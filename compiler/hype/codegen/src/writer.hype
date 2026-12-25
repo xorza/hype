@@ -15,6 +15,7 @@ use frame.Frame
 use ir.name.Name
 use ir.program.Functions
 use ir.verify.{Stage, Verify, verify}
+use link.frame.{Caller, SavedReg}
 use machine.{Machine, Main, Start, Status, Then}
 use names.{Item, Names}
 use plan.Plan
@@ -44,6 +45,8 @@ pub struct Writer[M] {
     pub links: Vec[Link],
     pub lines: Vec[CodeLine],
     pub calls: Vec[CalledAt],
+    pub saved: Vec[SavedReg],
+    pub returns: Vec[usize],
     /// The name each function has in the executable's symbols.
     pub symbols: String,
 }
@@ -72,6 +75,7 @@ pub struct LinePlace {
 pub struct Written {
     /// Which of the functions of the round it is.
     pub nth: usize,
+    pub caller: Caller,
     pub ends: Ends,
     /// Why there is no code.
     pub error: Option[CodegenError],
@@ -84,6 +88,8 @@ pub struct Ends {
     pub links: usize,
     pub lines: usize,
     pub calls: usize,
+    pub saved: usize,
+    pub returns: usize,
     pub symbols: usize,
 }
 
@@ -117,6 +123,8 @@ impl[M: Machine] Writer[M] {
             links: Vec.new(heap),
             lines: Vec.new(heap),
             calls: Vec.new(heap),
+            saved: Vec.new(heap),
+            returns: Vec.new(heap),
             symbols: String.new(heap),
         )
     }
@@ -129,6 +137,8 @@ impl[M: Machine] Writer[M] {
         self.links.clear()
         self.lines.clear()
         self.calls.clear()
+        self.saved.clear()
+        self.returns.clear()
         self.symbols.clear()
     }
 
@@ -147,6 +157,8 @@ impl[M: Machine] Writer[M] {
             let code = self.asm.code()
             self.code.push_all(code.bytes.as_slice())
             self.links.push_all(code.links.as_slice())
+            self.saved.push_all(code.saved.as_slice())
+            self.returns.push_all(code.returns.as_slice())
             let program = job.program
             if items[nth] is .Instance(instance) {
                 for call in &code.rows.calls {
@@ -167,9 +179,13 @@ impl[M: Machine] Writer[M] {
                 links: self.links.len(),
                 lines: self.lines.len(),
                 calls: self.calls.len(),
+                saved: self.saved.len(),
+                returns: self.returns.len(),
                 symbols: self.symbols.len(),
             )
-            self.functions.push(Written(nth:, ends:, error:))
+            self.functions.push(
+                Written(nth:, caller: caller(items[nth], job.system), ends:, error:),
+            )
         }
     }
 
@@ -225,12 +241,14 @@ impl[M: Machine] Writer[M] {
                 let run = self.names.function(Item.Instance(runtime))
                 self.asm.write_fault_entry(&mut self.names, system, run)
             },
+            .SignalReturn => self.asm.write_signal_return(),
             .Instance(instance) => {
                 let registers = job.registers
                 let function = job.functions.list.get(&instance) else {
                     panic("a function that is named is built")
                 }
-                self.selected.select(&self.asm, Target(program:, registers:), function)
+                let linkage = program.linkage(program.instances[instance].def)
+                self.selected.select(&self.asm, Target(program:, registers:, linkage:), function)
                 self.allocator.allocate(function, &self.selected, registers, &mut self.plan)
                 if job.verify == Verify.Every {
                     if verify(self.heap, function, Stage.Finished) is Err(fault) {
@@ -270,6 +288,15 @@ impl[M: Machine] Writer[M] {
     }
 }
 
+/// What is above a function on the stack. Windows calls the first as any other, so it has a frame record too.
+fn caller(item: Item, system: System) -> Caller {
+    match item {
+        .Start if system != System.Windows => Caller.Nobody,
+        .SignalReturn => Caller.Interrupted,
+        _ => Caller.OfRecord,
+    }
+}
+
 /// The line of a place in the code of `instance`.
 fn line_place(program: &Program, rows: &Rows, instance: InstanceId, place: CodePlace) -> LinePlace {
     let instance = match place.call {
@@ -289,6 +316,7 @@ fn push_symbol(out: &mut String, program: &Program, item: Item) {
         .Panic => out.append("panic"),
         .ThreadEntry(..) => out.append("thread"),
         .FaultEntry(..) => out.append("fault"),
+        .SignalReturn => out.append("signal_return"),
         .Instance(value) => out.append(instance_path(program, program.instances[value])),
     }
 }

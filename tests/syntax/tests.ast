@@ -1,6 +1,6 @@
 File
   items:
-    Test asyncness=Plain name=a row is as wide as the map
+    Test kind=Test asyncness=Plain name=a row is as wide as the map
       body: Block
         statements:
           Call
@@ -13,7 +13,7 @@ File
                     Int 2
                     Int 2
                 rhs: Int 4
-    Test asyncness=Plain name=it has what `main` has: é
+    Test kind=Test asyncness=Plain name=it has what `main` has: é
       docs:
         Doc /// Of a test.
       attributes:
@@ -43,7 +43,7 @@ File
               callee: Name read
               args:
                 Name heap
-    Test asyncness=Async name=a page is fetched
+    Test kind=Test asyncness=Async name=a page is fetched
       ret: Bracket
         base: Name Result
         args:
@@ -53,7 +53,7 @@ File
         UsedEffect form=Plain
           effect: Name Net
       body: Block
-    Test asyncness=Plain name=an effect alone
+    Test kind=Test asyncness=Plain name=an effect alone
       uses:
         UsedEffect form=Plain
           effect: Name Clock

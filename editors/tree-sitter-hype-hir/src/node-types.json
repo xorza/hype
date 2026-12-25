@@ -1319,6 +1319,10 @@
     "named": false
   },
   {
+    "type": "Function",
+    "named": false
+  },
+  {
     "type": "Let",
     "named": false
   },
@@ -1356,6 +1360,10 @@
   },
   {
     "type": "dyn",
+    "named": false
+  },
+  {
+    "type": "extern",
     "named": false
   },
   {

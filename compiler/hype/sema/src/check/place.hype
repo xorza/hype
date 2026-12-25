@@ -9,13 +9,14 @@ use check.fit.{held_to, known, known_for}
 use check.offered.after_dot
 use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_mut}
 use check.reflection.reflected_value
+use collections.list_pool.no_ids
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, Expr, ExprId}
-use program.adt
+use program.{NO_ARGS, adt}
 use program.adt.adt_fields
-use program.def.DefKind
+use program.def.{DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.comptime_error.ComptimeError
@@ -29,6 +30,7 @@ use program.subst.is_concrete
 use program.ty.{TyId, TyKind}
 use resolve.{Named, types}
 use resolve.reflection.reflected
+use resolve.signatures.signature
 use source.span.Location
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.IntType
@@ -175,6 +177,18 @@ pub(parent) fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> Ex
     }
 }
 
+/// A name of the variable `def` of a library, written at `node`: the place its address points to.
+pub(parent) fn library_variable(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
+    let signature = signature(&mut checker.names, def) catch _ { return checker.error_expr(node) }
+    if checker.walk.unsafe_depth == 0 {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.Check(CheckError.UnsafeVariable(at))).drop()
+    }
+    let call = Expr.Call(callee: def, generics: NO_ARGS, args: no_ids())
+    let address = checker.push(call, signature.ret, node)
+    checker.push(Expr.Deref(address), checker.names.program.pointee(signature.ret), node)
+}
+
 /// What an expression refers to through every reference, and itself where it is none.
 pub(parent) fn through_references(checker: &mut Checker, mut expr: ExprId) -> ExprId {
     loop {
@@ -272,7 +286,7 @@ pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> O
     ty = checker.resolved(ty)
     loop {
         ty = match checker.kind(ty) {
-            .Fn(..) | .Closure(..) => {
+            .Fn(..) | .ExternFn(..) | .Closure(..) => {
                 return Some(field_of(checker, base, name, checker.node(base)))
             },
             .Ref(pointee:, ..) => pointee,
@@ -333,8 +347,16 @@ fn changeable_from(
                     _ => panic("only a reference and a pointer are read through"),
                 }
                 if mutability == Mutability.Shared {
+                    let named = match checker.body.exprs[reference] {
+                        .Call(callee:, ..) if checker.names.program.defs[callee].kind ==
+                                DefKind.ExternLet => { Some(callee) },
+                        _ => None,
+                    }
                     checker.names
                         .error(match change {
+                            .Assign | .Borrow if named is Some(declared) => {
+                                SemaError.Place(PlaceError.LibraryLet(at:, declared:))
+                            },
                             .Run => SemaError.Place(PlaceError.RunBehindShared(at)),
                             .Assign | .Borrow => SemaError.Place(
                                 PlaceError.BehindShared(through:, at:),

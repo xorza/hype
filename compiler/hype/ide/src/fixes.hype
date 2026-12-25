@@ -1,0 +1,393 @@
+//! How each thing that is missing is written.
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use names.{colon_of_short, def_of, names_of}
+use rewrite.Rewrite
+use sema.program.Program
+use sema.program.def.{DefId, Parent}
+use sema.program.member_key.NodeKey
+use sema.program.missing.MissingField
+use sema.program.record.{Meaning, TokenKey}
+use sema.program.ty.TyKind
+use source.source_file.FileId
+use source.span.{Location, Span}
+use syntax.node.{Node, NodeId}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.token_text
+
+/// Puts a comma after the last of `written` where it has none, so that more may be written after it.
+pub fn end_list(program: &Program, file: FileId, written: &[NodeId], rewrite: &mut Rewrite) {
+    let last = written.last() else { return }
+    let ast = program.ast(file)
+    let last = ast.last_token(*last)
+    let kind = ast.tokens().kind_at(last.index() + 1)
+    // The colon of a field written short is after its last token.
+    if kind != TokenKind.Comma {
+        let end = ast.tokens().span(program.files()[file].text(), last).end()
+        rewrite.put(Span.new(end, end), String.from(program.heap, ","))
+    }
+}
+
+/// Writes the arms that the `match` of what is at `at` lacks after those it has.
+pub fn write_arms(
+    program: &Program,
+    file: FileId,
+    at: Span,
+    rewrite: &mut Rewrite,
+) -> Result[(), String] {
+    let heap = program.heap
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    let record = program.record.as_ref() else { panic("an editor's program has one") }
+    let arms = record.missing_arms.get(Location(file:, span: at)) else {
+        panic("they were offered")
+    }
+    for nth in 0..ast.node_count() {
+        let id = NodeId.new(nth)
+        let (scrutinees:, arms: written) = match ast.node(id) {
+            .Match(scrutinees:, arms:) => (scrutinees: ast.list(scrutinees), arms:),
+            _ => { continue },
+        }
+        if ast.span(text, scrutinees[0]).start() != at.start() {
+            continue
+        }
+        end_list(program, file, ast.list(written), rewrite)
+        mut lines = String.new(heap)
+        for pattern in &arms.patterns {
+            lines.append("${pattern} => not_implemented(),\n")
+        }
+        let close = ast.tokens().get(ast.last_token(id)).start
+        rewrite.put(Span.new(close, close), lines.move())
+        for def in &arms.named {
+            rewrite.name(*def)?
+        }
+        return rewrite.name(not_implemented(program)?)
+    }
+    panic("the check found the match")
+}
+
+/// The value written at `at`, and its fields.
+pub fn value_at(
+    program: &Program,
+    file: FileId,
+    at: Span,
+) -> Option[(node: NodeId, fields: &[NodeId])] {
+    let ast = program.ast(file)
+    for nth in 0..ast.node_count() {
+        let node = NodeId.new(nth)
+        let fields = match ast.node(node) {
+            .Call(args:, ..) => ast.list(args),
+            .Tuple(fields) => ast.list(fields),
+            _ => { continue },
+        }
+        if ast.span(program.files()[file].text(), node) == at {
+            return Some((node:, fields:))
+        }
+    }
+    None
+}
+
+/// Writes `fields` after those that the value at `at` has.
+pub fn write_fields(
+    program: &Program,
+    file: FileId,
+    at: Span,
+    fields: &[MissingField],
+    rewrite: &mut Rewrite,
+) -> Result[(), String] {
+    let heap = program.heap
+    let ast = program.ast(file)
+    let (node:, fields: written) = value_at(program, file, at) else { panic("it was offered") }
+    end_list(program, file, written, rewrite)
+    mut more = String.new(heap)
+    for MissingField(name:, given:, ..) in fields {
+        let name = program.text(*name)
+        match given {
+            .Binding => more.append("${name}:, "),
+            .Moved => more.append("${name}: ${name}.move(), "),
+            .Nothing => {
+                more.append("${name}: not_implemented(), ")
+                rewrite.name(not_implemented(program)?)?
+            },
+        }
+    }
+    let close = ast.tokens().get(ast.last_token(node)).start
+    rewrite.put(Span.new(close, close), more.move())
+    Ok(())
+}
+
+/// Adds `used` to what the function or the test `user` says it uses.
+pub fn write_effect(
+    program: &Program,
+    used: DefId,
+    user: DefId,
+    rewrite: &mut Rewrite,
+) -> Result[(), String] {
+    let heap = program.heap
+    let file = program.def_file(user)
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    let name = program.name(used)
+    let (effects:, body:, is_plain:) = match ast.node(program.defs[user].node) {
+        .Fn(used_effects:, body: Some(body), ..) => (
+            effects: ast.list(used_effects),
+            body:,
+            is_plain: false,
+        ),
+        // `test "a" { }`, with no `fn` to say it after.
+        .Test(used_effects:, body:, ..) => (
+            effects: ast.list(used_effects),
+            body:,
+            is_plain: ast.tokens().kind_at(ast.first_token(body).index() - 1) == TokenKind.StrEnd,
+        ),
+        _ => panic("a body uses it"),
+    }
+    let (at:, text: put) = match effects.last() {
+        Some(last) => (at: ast.span(text, *last).end(), text: String.from(heap, ", ${name}")),
+        None => (
+            at: ast.span(text, body).start(),
+            text: String.from(heap, "${if is_plain { "fn() " } else { "" }}uses ${name} "),
+        ),
+    }
+    rewrite.put(Span.new(at, at), put.move())
+    rewrite.name(used)
+}
+
+/// What makes the binding that is named first at `name` a `mut`. `None` where the language has no such form.
+pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option[(at: Span, text: String)] {
+    let heap = program.heap
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    let tokens = ast.tokens()
+    let token = tokens.at(name.start())
+    let start = Span.new(name.start(), name.start())
+    for nth in 0..ast.node_count() {
+        match ast.node(NodeId.new(nth)) {
+            .Param(name: declared, ..) if declared == token => return Some(
+                (at: start, text: String.from(heap, "mut ")),
+            ),
+            .Let(pattern:, ..) if ast.first_token(pattern) == token => {
+                let before = tokens.span(text, TokenId.new(token.index() - 1))
+                return Some((at: before, text: String.from(heap, "mut")))
+            },
+            _ => { },
+        }
+    }
+    // What a pattern binds to a reference is no place of its own.
+    let held = program.record.as_ref()?.holds_of(TokenKey(file:, token:))?
+    if program.types[held.ty] is .Ref(..) {
+        return None
+    }
+    if colon_of_short(tokens, token) is Some(colon) {
+        let end = tokens.span(text, colon).end()
+        let name = &text[name.start()..name.end()]
+        return Some((at: Span.new(end, end), text: String.from(heap, " mut ${name}")))
+    }
+    let is_pattern = (0..ast.node_count()).any(|nth| {
+        ast.node(NodeId.new(nth)) == Node.Name && ast.first_token(NodeId.new(nth)) == token
+    })
+    is_pattern.then(|| (at: start, text: String.from(heap, "mut ")))
+}
+
+/// The `impl` whose header is written at `at`, and what it has. `None` of one that a `@derive` stands for.
+pub fn impl_at(
+    program: &Program,
+    file: FileId,
+    at: Span,
+) -> Option[(node: NodeId, header: NodeId, items: &[NodeId])] {
+    let ast = program.ast(file)
+    for nth in 0..ast.node_count() {
+        let node = NodeId.new(nth)
+        if ast.node(node) is .Impl(implemented: Some(header), items:, ..) &&
+                ast.span(program.files()[file].text(), header) == at {
+            return Some((node:, header:, items: ast.list(items)))
+        }
+    }
+    None
+}
+
+/// Writes `functions`, which its trait or its effect declares, in the `impl` whose header is at `at`.
+pub fn write_functions(
+    program: &Program,
+    file: FileId,
+    at: Span,
+    functions: &[DefId],
+    rewrite: &mut Rewrite,
+) -> Result[(), String] {
+    let heap = program.heap
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    let (node:, header:, items:) = impl_at(program, file, at) else { panic("it was offered") }
+    let args = match ast.node(header) {
+        .Bracket(args:, ..) => ast.list(args),
+        _ => &[],
+    }
+    let of = match program.defs[functions[0]].parent {
+        .Trait(of) => of,
+        _ => panic("a trait declares it"),
+    }
+    let declared = program.ast(program.def_file(of))
+    let params = match declared.node(program.defs[of].node) {
+        .Trait(generics:, ..) => declared.list(generics),
+        _ => &[],
+    }
+    mut signature = Signature(
+        program:,
+        named: Vec.new(heap),
+        params:,
+        args: Vec.new(heap),
+        text: String.new(heap),
+    )
+    for arg in args {
+        let at = ast.span(text, *arg)
+        signature.args.push(&text[at.start()..at.end()])
+    }
+    for nth in 0..functions.len() {
+        if nth > 0 || !items.is_empty() {
+            signature.text.append("\n")
+        }
+        signature.function(functions[nth])?
+        signature.text.append(" { not_implemented() }\n")
+    }
+    let close = ast.tokens().get(ast.last_token(node)).start
+    let Signature(text: written, named:, ..) = signature.move()
+    rewrite.put(Span.new(close, close), written.move())
+    for def in &named {
+        rewrite.name(*def)?
+    }
+    rewrite.name(not_implemented(program)?)
+}
+
+/// What a trait declares, as an `impl` of it writes it in another module.
+struct Signature {
+    program: &Program,
+    /// The items that it names.
+    named: Vec[DefId],
+    /// The parameters of the trait, in its file.
+    params: &[NodeId],
+    /// What the header writes for them.
+    args: Vec[&Str],
+    text: String,
+}
+
+impl Signature {
+    fn function(self: &mut Self, def: DefId) -> Result[(), String] {
+        let file = self.program.def_file(def)
+        let ast = self.program.ast(file)
+        let node = self.program.defs[def].node
+        let name = match ast.node(node) {
+            .Fn(name:, ..) => name,
+            _ => panic("a function is declared by one"),
+        }
+        // Its documentation, its markers and its `pub` are the trait's.
+        mut start = name.index() - 1
+        while ast.tokens().kind_at(start - 1) is .KwAsync | .KwUnsafe {
+            start -= 1
+        }
+        self.tokens(file, TokenId.new(start), ast.last_token(node))
+    }
+
+    /// Writes the tokens from `first` to `last`, each name of the trait's module so that it stands for the same.
+    fn tokens(self: &mut Self, file: FileId, first: TokenId, last: TokenId) -> Result[(), String] {
+        let program = self.program
+        let ast = program.ast(file)
+        let text = program.files()[file].text()
+        let tokens = ast.tokens()
+        mut nth = first.index()
+        while nth <= last.index() {
+            let token = TokenId.new(nth)
+            let at = tokens.span(text, token)
+            let is_member = nth > first.index() && tokens.kind_at(nth - 1) == TokenKind.Dot
+            let is_name = tokens.kind_at(nth) == TokenKind.Ident && !is_member
+            let meaning = if is_name { meaning_at(program, file, at.start()) } else { None }
+            if meaning is Some(.Module(_)) {
+                // What stands after the dots is named alone.
+                nth = past_modules(program, file, nth)
+                continue
+            }
+            self.name(file, token, meaning)?
+            if nth < last.index() {
+                let after = tokens.get(TokenId.new(nth + 1)).start
+                let between = &text[at.end()..after]
+                self.text.append(if between.contains("//") { "\n" } else { between })
+            }
+            nth += 1
+        }
+        Ok(())
+    }
+
+    /// Writes the name `token`, or what the header has in its place.
+    fn name(
+        self: &mut Self,
+        file: FileId,
+        token: TokenId,
+        meaning: Option[Meaning],
+    ) -> Result[(), String] {
+        let program = self.program
+        let ast = program.ast(file)
+        let name = token_text(ast.tokens(), program.files()[file].text(), token)
+        if meaning is Some(.Declared(node)) && name != "Self" {
+            for nth in 0..self.params.len() {
+                if node != NodeKey(file:, node: self.params[nth]) {
+                    continue
+                }
+                let arg = self.args.as_slice().get(nth) else {
+                    // The header is wrong, and is told so.
+                    fail String.from(program.heap, "the header does not state `${name}`")
+                }
+                self.text.append(*arg)
+                return Ok(())
+            }
+            if def_of(program, node) is Some(def) && program.defs[def].parent == Parent.Module {
+                self.named.push(def)
+            }
+        }
+        self.text.append(name)
+        Ok(())
+    }
+}
+
+/// The token past the modules that the path at `nth` starts with, one or more.
+pub fn past_modules(program: &Program, file: FileId, nth: usize) -> usize {
+    let ast = program.ast(file)
+    mut nth = nth
+    // Each is two tokens on.
+    loop {
+        let start = ast.tokens().get(TokenId.new(nth)).start
+        if !(meaning_at(program, file, start) is Some(.Module(_))) {
+            return nth
+        }
+        nth += 2
+    }
+}
+
+fn meaning_at(program: &Program, file: FileId, start: usize) -> Option[Meaning] {
+    for name in names_of(program, file)? {
+        if name.start == start {
+            return Some(name.meaning)
+        }
+    }
+    None
+}
+
+/// The function of `core` that stands where something is still to be written, or that this one has none.
+fn not_implemented(program: &Program) -> Result[DefId, String] {
+    if program.core is Some(core) {
+        for (key: path, value: module) in &program.package(core).modules {
+            let names = program.paths.get(*path)
+            if names.len() != 1 || program.text(names[0]) != "panic" {
+                continue
+            }
+            for (key: name, value: def) in &program.module(*module).items {
+                if program.text(*name) == "not_implemented" {
+                    return *def
+                }
+            }
+        }
+    }
+    fail String.from(program.heap, "`core` has no `not_implemented` to write")
+}

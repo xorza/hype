@@ -1,0 +1,163 @@
+//! What is not written where the check finds an error by that, for an editor that offers to write it.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use program.{Program, RUN}
+use program.def.{Def, DefId, DefKind}
+use program.error.SemaError
+use program.member_key.MemberKey
+use program.package.Symbol
+use program.tests.file
+use source.diagnostic.Diagnostic
+use source.source_file.FileId
+use source.span.{Location, Span}
+
+/// What is missing at `at` of a file, where the check tells `message`.
+export struct Missing { export at: Span, export message: String, export what: What }
+
+@derive(Eq)
+export enum What {
+    /// A declaration of the name that stands there.
+    Name,
+    /// Arms of the `match` that matches what stands there.
+    Arms(arms: &MissingArms),
+    /// One of these traits, brought in: each has the function named there.
+    Trait(traits: &[DefId]),
+    /// These functions, in the order their trait or their effect declares them, in the `impl` whose header is there.
+    Functions(functions: Vec[DefId]),
+    /// These fields, of the value there.
+    Fields(fields: &[MissingField]),
+    /// `used`, among the effects that the function `user` declares.
+    Effect(used: DefId, user: DefId),
+    /// The `.await()` of the call there.
+    Await,
+    /// `mut`, for the binding that this token names first.
+    Mut(name: Span),
+}
+
+/// Arms that cover what a `match` leaves out.
+@derive(Eq)
+export struct MissingArms {
+    /// What each matches.
+    export patterns: Vec[String],
+    /// The structs that these name.
+    export named: Vec[DefId],
+}
+
+/// A field that a value lacks.
+@derive(Copy, Eq)
+export struct MissingField { export name: Symbol, export given: FieldGiven }
+
+/// What a field may be given where its value is written.
+@derive(Copy, Eq)
+export enum FieldGiven {
+    /// The binding of its name, which is copied.
+    Binding,
+    /// The binding of its name, which is given away.
+    Moved,
+    /// None there has its name and its type.
+    Nothing,
+}
+
+/// What is missing in `file` where a place of `within` is wrong, as far as the program is checked, in the order the errors
+/// were found. What is so in one instance of a function alone is none, as others may lack nothing there.
+export fn missing(program: &Program, file: FileId, within: Span) -> Vec[Missing] {
+    mut missing: Vec[Missing] = Vec.new(program.heap)
+    let record = program.record.as_ref() else { return missing }
+    let broken = program.broken_names()
+    for nth in 0..program.errors.len() {
+        let error = &program.errors[nth]
+        let (at:, what:) = match *error {
+            .Resolve(.Unresolved(at)) => (at:, what: What.Name),
+            .Pattern(.NonExhaustive(at:, ..)) => {
+                let arms = record.missing_arms.get(at) else { continue }
+                (at:, what: What.Arms(arms))
+            },
+            .Check(.NoMethod(at:, ..)) => {
+                let traits = record.missing_traits.get(at) else { continue }
+                (at:, what: What.Trait(traits.as_slice()))
+            },
+            .Trait(.ImplItemMissing(at:, declared:)) => {
+                if program.defs[declared].kind != DefKind.Fn {
+                    continue
+                }
+                (at:, what: What.Functions(Vec.from(program.heap, [declared])))
+            },
+            .Check(.MissingField(at:, ..)) => {
+                let fields = record.missing_fields.get(at) else { continue }
+                (at:, what: What.Fields(fields.as_slice()))
+            },
+            .Effect(.EffectUndeclared(effect_def: used, user: .Function(user), at:, ..)) => {
+                let user = declaring(program, user, used) else { continue }
+                (at:, what: What.Effect(used:, user:))
+            },
+            .Check(.NotAwaited(at:, ..)) => (at:, what: What.Await),
+            .Place(.NotMutable(at:, declared:, ..)) => (at:, what: What.Mut(declared.span)),
+            _ => { continue },
+        }
+        let is_here = at.file == file &&
+            at.span.start() <= within.end() &&
+            at.span.end() >= within.start() &&
+            !program.asts[file].is_broken(at.span)
+        if !is_here || program.instance_errors.iter().any(|of| of.errors.contains(nth)) {
+            continue
+        }
+        if error.missing_name(program) is Some(name) && broken.contains(&name) {
+            continue
+        }
+        // What one place lacks is written at once.
+        if &what is .Functions(functions) &&
+                missing.as_mut_slice().last_mut() is
+                    Some(Missing(at: before, what: .Functions(all), ..)) &&
+                *before == at.span {
+            let after = functions[0]
+            all.insert(all.as_slice().count_before(|def| def.index() < after.index()), after)
+            continue
+        }
+        if &what is .Fields(_) &&
+                missing.last() is Some(Missing(at: before, what: .Fields(_), ..)) &&
+                *before == at.span {
+            continue
+        }
+        let Diagnostic(message:, ..) = error.diagnostic(program)
+        missing.push(Missing(at: at.span, message: message.move(), what: what.move()))
+    }
+    missing
+}
+
+/// The function that `user` is written in, or is, where it may declare that it uses `effect_def`. One that a trait declares does
+/// so where the trait does.
+fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option[DefId] {
+    mut user = user
+    // Each is written in the one after it.
+    while program.defs[user].parent is .Body(outer) {
+        user = outer
+    }
+    let Def(kind:, name:, parent:, ..) = program.defs[user]
+    if kind != DefKind.Fn {
+        return None
+    }
+    let declared = match parent {
+        .Impl(block) => match program.impls[block].header() {
+            Some(header) => *program.trait_items.get(&MemberKey(def: header.def, name:))?,
+            None => return Some(user),
+        },
+        .Module | .Trait(_) => return Some(user),
+        .Struct(_) | .Body(_) => return None,
+    }
+    match program.signatures[declared] {
+        .Done(Ok(signature)) => {
+            program.effects
+                .get(signature.effects)
+                .iter()
+                .any(|used| used.def == effect_def)
+                .then(|| user)
+        },
+        _ => None,
+    }
+}

@@ -8,6 +8,29 @@ use ir.inst
 use reg.{FpReg, Reg}
 use width.Width
 
+/// A register of the system that code reads or writes.
+@derive(Copy, Eq)
+pub(parent) enum SystemReg {
+    /// Whether instructions take the same time for all data: its bit [`DIT_BIT`].
+    Dit,
+    /// What the processor has, whose four bits from [`HAS_DIT_BIT`] on are not zero where that is `Dit`. Linux
+    /// [gives it to programs](https://www.kernel.org/doc/html/latest/arch/arm64/cpu-feature-registers.html).
+    Features,
+}
+
+pub(parent) comptime DIT_BIT: u64 = 24
+
+pub(parent) comptime HAS_DIT_BIT: u64 = 48
+
+impl SystemReg {
+    fn field(self: Self) -> u64 {
+        match self {
+            .Dit => 0xb_42a0,
+            .Features => 0x8_0400,
+        }
+    }
+}
+
 /// One A64 instruction, of the forms the backend writes. Every register is read as 64 bits
 /// unless a form says otherwise.
 @derive(Copy, Eq)
@@ -89,6 +112,12 @@ pub(parent) enum Inst {
     Adrp(rd: Reg),
     /// `svc #0`: a system call.
     Svc,
+    /// `mrs`: a register of the system, one of [`SystemReg`], to a general one, and `msr`, the other way.
+    ReadSystem(rt: Reg, from: SystemReg),
+    WriteSystem(to: SystemReg, rt: Reg),
+    /// `dsb nsh` and `isb`: what comes after is done as all before it says.
+    Dsb,
+    Isb,
     /// `fmov` of a general register's bits to a floating-point one.
     FmovToFp(size: FloatSize, rd: FpReg, rn: Reg),
     /// `fmov` of a floating-point register's bits to a general one, the rest of it zero.
@@ -116,8 +145,16 @@ pub(parent) enum Inst {
     /// `fcvtzs` and `fcvtzu`: the 64-bit integer of a float with its fraction dropped,
     /// with a sign or without as `extension` says.
     FloatToInt(extension: Extension, size: FloatSize, rd: Reg, rn: FpReg),
+    /// An instruction on the parts of floating-point registers: `rd` is of `rn` and `rm`, or of `rn`
+    /// alone where it takes one, and `rm` is `v0`. The rest of it is `word`.
+    Parts(word: u64, rd: FpReg, rn: FpReg, rm: FpReg),
+    /// One that reads a general register, and one that gives its result in one.
+    ToParts(word: u64, rd: FpReg, rn: Reg),
+    FromParts(word: u64, rd: Reg, rn: FpReg),
+    /// `movi`: each byte of a floating-point register is a number below 256.
+    MovBytes(rd: FpReg, imm: u64),
     /// `fcvt`: the float of the size `to` nearest the float of the other size.
-    Fcvt(to: FloatSize, rd: FpReg, rn: FpReg),
+    Fcvt(from: FloatSize, to: FloatSize, rd: FpReg, rn: FpReg),
 }
 
 /// An operation on one float, the last three to a whole number.
@@ -377,20 +414,25 @@ impl Cond {
     }
 }
 
-/// The bit that tells an `f64` operation from an `f32` one.
+/// The bits that tell which float an operation is on.
 fn size_field(size: FloatSize) -> u64 {
     match size {
         .S => 0,
         .D => 1 << 22,
+        .H => 3 << 22,
     }
 }
 
 impl FpWidth {
-    /// How a load or a store moves a float.
-    pub(parent) fn of(size: FloatSize) -> Self {
+    /// That of a value stored in `size` bytes.
+    pub(parent) fn of(size: u64) -> Self {
         match size {
-            .S => FpWidth.S,
-            .D => FpWidth.D,
+            1 => FpWidth.B,
+            2 => FpWidth.H,
+            4 => FpWidth.S,
+            8 => FpWidth.D,
+            16 => FpWidth.Q,
+            _ => panic("a register holds up to 16 bytes"),
         }
     }
 
@@ -592,10 +634,15 @@ impl Inst {
             .Udf => 0,
             .Adrp(rd) => 0x9000_0000 | or_zr(rd),
             .Svc => 0xd400_0001,
+            .ReadSystem(rt:, from:) => 0xd530_0000 | from.field() | or_zr(rt),
+            .WriteSystem(to:, rt:) => 0xd510_0000 | to.field() | or_zr(rt),
+            .Dsb => 0xd503_379f,
+            .Isb => 0xd503_3fdf,
             .FmovToFp(size:, rd:, rn:) => {
                 let word: u64 = match size {
                     .S => 0x1e27_0000,
                     .D => 0x9e67_0000,
+                    .H => 0x1ee7_0000,
                 }
                 word | or_zr(rn) << 5 | fp(rd)
             },
@@ -603,6 +650,7 @@ impl Inst {
                 let word: u64 = match size {
                     .S => 0x1e26_0000,
                     .D => 0x9e66_0000,
+                    .H => 0x1ee6_0000,
                 }
                 word | fp(rn) << 5 | or_zr(rd)
             },
@@ -644,12 +692,20 @@ impl Inst {
                 size_field(size) |
                 fp(rn) << 5 |
                 or_zr(rd),
-            .Fcvt(to:, rd:, rn:) => {
-                let word: u64 = match to {
-                    .D => 0x1e22_c000,
-                    .S => 0x1e62_4000,
+            .Parts(word:, rd:, rn:, rm:) => word | fp(rm) << 16 | fp(rn) << 5 | fp(rd),
+            .ToParts(word:, rd:, rn:) => word | or_zr(rn) << 5 | fp(rd),
+            .FromParts(word:, rd:, rn:) => word | fp(rn) << 5 | or_zr(rd),
+            .MovBytes(rd:, imm:) => {
+                assert(imm < 1 << 8)
+                0x4f00_e400 | imm >> 5 << 16 | (imm & 31) << 5 | fp(rd)
+            },
+            .Fcvt(from:, to:, rd:, rn:) => {
+                let to: u64 = match to {
+                    .S => 0,
+                    .D => 1,
+                    .H => 3,
                 }
-                word | fp(rn) << 5 | fp(rd)
+                0x1e22_4000 | size_field(from) | to << 15 | fp(rn) << 5 | fp(rd)
             },
         }
     }

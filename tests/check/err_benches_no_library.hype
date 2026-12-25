@@ -1,0 +1,8 @@
+//- package
+name = "hype.core"
+unsafe = true
+//- main
+// The library has nothing that times a bench, which is told once.
+bench "is timed by nobody" { }
+
+bench "nor is this" { }

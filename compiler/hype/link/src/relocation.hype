@@ -54,6 +54,8 @@ export enum SymbolRef {
     Datum(id: DatumId),
     /// The eight bytes that hold the address of a function of the system's library.
     Import(id: ImportId),
+    /// The table that an executable for Linux moves its own addresses by.
+    Moved,
 }
 
 /// How an instruction holds an address, in four of its bytes: aarch64's named as its ELF

@@ -1,0 +1,22 @@
+//! Instructions that take the same time whatever they compute with, for code that keeps a secret.
+
+/// What `run` gives, with the processor told to take the same time for each instruction whatever its data is,
+/// where it has to be told. ARM's from version 8.4 on do, for [the instructions that say
+/// so](https://developer.arm.com/documentation/ddi0595/latest/AArch64-Registers/DIT--Data-Independent-Timing),
+/// and the others need no telling. It holds for this thread until `run` returns.
+///
+/// It does not make `run` keep its secrets: a branch, an index and a division still tell of what they are given.
+export fn even_timing[@must_close T](run: fn() -> T) -> T {
+    let was = set_even_timing(true)
+    let given = run()
+    if !was {
+        set_even_timing(false).drop()
+    }
+    given.move()
+}
+
+/// Whether instructions took the same time for all data, as they do from now on where `is_on`.
+@intrinsic
+fn set_even_timing(is_on: bool) -> bool {
+    false
+}

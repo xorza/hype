@@ -83,8 +83,11 @@ impl<'a> Operators<'a> {
                     operators.assign(dest, Rvalue::Use(value), written)
                 }
                 [operand] => {
-                    debug_assert_eq!(operator, LangOperator::Neg);
-                    let op = UnOp::Neg;
+                    let op = match operator {
+                        LangOperator::Neg => UnOp::Neg,
+                        LangOperator::Not => UnOp::Not,
+                        _ => unreachable!("it takes two operands"),
+                    };
                     operators.assign(dest, Rvalue::Unary { op, operand }, written)
                 }
                 [lhs, rhs] => operators.binary(operator, lhs, rhs, written),
@@ -120,6 +123,7 @@ impl<'a> Operators<'a> {
                 self.cmp(lhs, rhs, written)
             }
             LangOperator::Neg
+            | LangOperator::Not
             | LangOperator::Show
             | LangOperator::Parse
             | LangOperator::IntoIter => {
@@ -431,8 +435,7 @@ impl Mir {
 
     /// The body of what an executable of `tests` starts at, each by its name and what runs it:
     /// it asks the library's `is_test` for one after another, and gives the status of the first
-    /// it is true for. Where it is for none, the library's `no_test` says so, and the status is
-    /// 1.
+    /// it is true for. Where it is for none, the library's `no_test` says so and gives the status.
     pub(crate) fn of_tests(
         program: &mut Program,
         tests: &[(ValueId, InstanceId)],
@@ -441,11 +444,10 @@ impl Mir {
         let mut mir = Self::empty(0);
         let status = mir.push_local(program.types.intern(TyKind::Int(IntType::U8)));
         let is_run = mir.push_local(program.types.intern(TyKind::Bool));
-        let unit = mir.push_local(program.types.intern(TyKind::Unit));
         let count = index::from_usize(tests.len());
-        // Three blocks a test, then two for none, and the end.
+        // Three blocks a test, then one for none, and the end.
         let asked = |nth: u32| BlockId::new(3 * nth);
-        let ended = BlockId::new(3 * count + 2);
+        let ended = BlockId::new(3 * count + 1);
         for (nth, &(name, start)) in (0..).zip(tests) {
             let [told, run] = [1, 2].map(|of| BlockId::new(3 * nth + of));
             let args = [Operand::Const(name)];
@@ -470,11 +472,8 @@ impl Mir {
             };
             mir.push_block(&[], call, node);
         }
-        let told = BlockId::new(3 * count + 1);
-        let tell = mir.lang_call(program, LangItem::NoTest, &[], unit, told);
+        let tell = mir.lang_call(program, LangItem::NoTest, &[], status, ended);
         mir.push_block(&[], tell, node);
-        let end = Statement::Assign(status, Rvalue::Use(Self::status(program, 1)));
-        mir.push_block(&[end], Terminator::Goto(ended), node);
         mir.push_block(&[], Terminator::Return, node);
         mir
     }

@@ -1,0 +1,11 @@
+//- package
+name = "corpus.panic_simd_load"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.simd.Simd
+
+fn main() {
+    let numbers = [1_i32, 2, 3]
+    Simd[i32, 4].load(&numbers).drop()
+}

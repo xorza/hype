@@ -1,23 +1,28 @@
 use collections.id.Id
 use core.alloc.Heap
-use core.cmp.max
+use core.cmp.{max, min}
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use ir.function.{Function, Slot}
-use ir.inst.ValueId
+use ir.inst.{Class, Inst, Op, ValueId}
 use plan.Plan
 
 /// Where a function keeps what it holds in memory. From the stack pointer upwards: the arguments its
-/// calls pass on the stack, the values that left their registers, and its slots. The registers it
-/// gives back, the caller's frame pointer and the address to return to stand above them.
+/// calls pass on the stack, the values that left their registers, its slots, and the registers of floats it
+/// gives back. The general registers it gives back, the caller's frame pointer and the address to return to stand above
+/// them.
 pub struct Frame {
     /// Where each slot is, in bytes above the stack pointer.
     slots: Vec[u64],
     /// Where each value that left its register is, by its index.
     spills: Vec[Option[u64]],
-    /// The bytes below the registers it gives back.
+    /// Where the registers of floats are that it gives back.
+    saved_floats: u64,
+    /// The bytes below the general registers it gives back.
     pub size: u64,
+    /// Where the caller's frame pointer is, which the function's own points at.
+    record: u64,
 }
 
 /// The bytes the caller's frame pointer and the address to return to take.
@@ -33,6 +38,9 @@ comptime ALIGN: u64 = 16
 
 /// The bytes a register takes.
 comptime WORD: u64 = 8
+
+/// The bytes C keeps of a register of floats.
+pub comptime WHOLE_FLOAT: u64 = 16
 
 /// Past every size there is: what a sum of sizes stays at, for the bound to refuse.
 comptime SIZE_PAST_ALL: u64 = 0xffff_ffff_ffff_ffff
@@ -57,7 +65,7 @@ fn bounded(end: u64, saved: u64, came: u64) -> Option[u64] {
 
 impl Frame {
     pub fn new(heap: Heap) -> Self {
-        Frame(slots: Vec.new(heap), spills: Vec.new(heap), size: 0)
+        Frame(slots: Vec.new(heap), spills: Vec.new(heap), saved_floats: 0, size: 0, record: 0)
     }
 
     /// Lays out the frame of a function whose calls pass `passed_size` bytes on the stack: whether it
@@ -67,9 +75,10 @@ impl Frame {
         self.spills.clear()
         self.spills.resize(function.insts.len(), None)
         for value in &plan.spilled {
-            end = multiple_from(end, WORD)
+            let bytes = function.insts[*value].class.bytes()
+            end = multiple_from(end, min(bytes, ALIGN))
             self.spills[value.index()] = Some(end)
-            end = saturating_add(end, WORD)
+            end = saturating_add(end, bytes)
         }
         self.slots.clear()
         for slot in &function.slots {
@@ -79,18 +88,36 @@ impl Frame {
             self.slots.push(at)
             end = saturating_add(at, slot.size)
         }
+        // Right under the general registers, so where they are from the frame pointer is no matter of the frame's
+        // size, which Windows is told nothing of.
+        if !plan.saved_floats.is_empty() {
+            end = multiple_from(end, ALIGN)
+            self.saved_floats = end
+            end = saturating_add(end, WHOLE_FLOAT * u64.from(plan.saved_floats.len()))
+        }
         let saved = WORD * u64.from(plan.saved.len())
         mut came = 0_u64
-        for (offset:, ..) in &plan.came_on_stack {
-            came = max(came, *offset + WORD)
+        for (value:, offset:) in &plan.came_on_stack {
+            came = max(came, *offset + function.insts[*value].class.bytes())
         }
         let size = bounded(end, saved, came) else { return false }
         self.size = size
+        self.record = size + saved
         // Those the caller passed on the stack are read where they came.
         for (value:, offset:) in &plan.came_on_stack {
-            self.spills[value.index()] = Some(size + saved + RECORD_SIZE + *offset)
+            self.spills[value.index()] = Some(self.record + RECORD_SIZE + *offset)
         }
         true
+    }
+
+    /// Where the register of floats `nth` is that it gives back.
+    pub fn saved_float(self: &Self, nth: usize) -> u64 {
+        self.saved_floats + WHOLE_FLOAT * u64.from(nth)
+    }
+
+    /// How far below the frame pointer that is.
+    pub fn saved_float_below(self: &Self, nth: usize) -> u64 {
+        self.record - self.saved_float(nth)
     }
 
     /// Where a slot is, in bytes above the stack pointer.
@@ -124,4 +151,26 @@ test "a frame is a multiple of 16 bytes up to its bound" {
     assert(bounded(16_777_168, 0, 17) == None)
     // A sum of sizes that saturated.
     assert(bounded(SIZE_PAST_ALL, 8, 0) == None)
+}
+
+test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    mut plan = Plan.new(heap)
+    let origin = Id.new(0)
+    for class in &[Class.Word, Class.V256, Class.F32, Class.V128, Class.Word] {
+        plan.spilled.push(function.insts.push(Inst(op: Op.Param, class: *class, origin:)))
+    }
+    let last = plan.spilled[4]
+    plan.spilled.truncate(4)
+    plan.came_on_stack.push((value: last, offset: 40))
+    mut frame = Frame.new(heap)
+    assert(frame.lay_out(&function, &plan, 8))
+    // From the 8 bytes passed on, a vector at a multiple of 16: 8, 16, 48, 64.
+    let at = [8_u64, 16, 48, 64]
+    for nth in 0..4_usize {
+        assert(frame.spill(plan.spilled[nth]) == at[nth])
+    }
+    assert(frame.size == 80)
+    // Past the frame, and the two words above it.
+    assert(frame.spill(last) == 80 + 16 + 40)
 }

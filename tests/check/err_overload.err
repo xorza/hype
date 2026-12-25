@@ -46,9 +46,9 @@ src/main.hype:145:13: error: `Point` does not implement `Add[Point]`
 src/main.hype:146:13: error: `Point` does not implement `Neg`
     let r = -Point(x: 1)
             ^^^^^^^^^^^^
-src/main.hype:147:13: error: this operator does not take `Point`
+src/main.hype:147:13: error: this operator calls the trait marked `@lang(bit_and)`, which no package of the program declares
     let s = Point(x: 1) & Point(x: 2)
-            ^^^^^^^^^^^
+            ^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:148:18: error: expected `Money`, found an integer
     let t = a == 1
                  ^

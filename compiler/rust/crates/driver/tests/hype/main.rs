@@ -26,10 +26,14 @@ mod lsp;
 mod messages;
 mod processor;
 mod program;
+mod random;
+mod random_calls;
 mod random_program;
+mod refactorings;
 mod releases;
 mod run;
 mod run_and_test;
+mod secrets;
 mod self_hosted;
 
 use host::{HOST, TARGETS, executable, executable_name, mark};
@@ -259,7 +263,8 @@ fn library_beside(group: &str) {
 }
 
 /// Removes from the folder `package`, and what is in it, the files that the compiler in Rust leaves out
-/// of a package, each with the modules in its folder: what is left is the same to both compilers.
+/// of a package, each with the modules in its folder, and what it reads as blank: what is left is the same to both
+/// compilers.
 fn leave_out(package: &Path) {
     let mut folders = vec![package.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -268,9 +273,17 @@ fn leave_out(package: &Path) {
             // The folder of a file that is left out went with it.
             if path.is_dir() {
                 folders.push(path);
-            } else if path.extension().is_some_and(|it| it == "hype")
-                && Tokens::leaves_out(&fs::read_to_string(&path).unwrap())
-            {
+                continue;
+            }
+            if path.extension().is_none_or(|it| it != "hype") {
+                continue;
+            }
+            let mut text = fs::read_to_string(&path).unwrap();
+            if let Some(known) = Tokens::without_halves(&text) {
+                text = known;
+                fs::write(&path, &text).unwrap();
+            }
+            if Tokens::leaves_out(&text) {
                 let below = path.with_extension("");
                 if below.exists() {
                     fs::remove_dir_all(&below).unwrap();
@@ -282,12 +295,18 @@ fn leave_out(package: &Path) {
     }
 }
 
-/// Copies the package that starts itself, and the library, to where each lies in the repository, of
+/// Copies the package `name` of `tests/packages`, and the library, to where each lies in the repository, of
 /// which `group` stands for the root. Returns the package's folder.
-fn children_beside(group: &str) -> PathBuf {
-    let package = SCRATCH.folder(&format!("{group}/tests/packages/children"), &[]);
-    copy_tree(&packages().join("children"), &package, 0);
+fn package_beside(group: &str, name: &str) -> PathBuf {
+    let package = SCRATCH.folder(&format!("{group}/tests/packages/{name}"), &[]);
+    copy_tree(&packages().join(name), &package, 0);
     library_beside(group);
+    package
+}
+
+/// The package that starts itself, as [`package_beside`] has it.
+fn children_beside(group: &str) -> PathBuf {
+    let package = package_beside(group, "children");
     fs::create_dir_all(package.join("inside")).unwrap();
     package
 }
@@ -438,6 +457,10 @@ fn run_native() {
 /// program refers to: for every target, as the machine that runs this is one alone.
 #[test]
 fn an_executable_lists_each_address_its_data_holds() {
+    lists_addresses("tables", bootstrap, |target| Vec::from(mark(target)));
+}
+
+fn lists_addresses(group: &str, compiler: fn(&Path, &[&str]) -> Run, mark: fn(&str) -> Vec<u8>) {
     const PROGRAM: &str = "\
 comptime LINE = [\"many\", \"last\", \"many\", \"many\"]
 comptime LINES = [LINE, LINE, LINE, LINE, LINE, LINE, LINE, LINE]
@@ -451,12 +474,12 @@ fn text(table: &Table, nth: usize) -> &Str { table.copies[nth][0][0][0] }
 
 fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
 ";
-    library_beside("tables");
-    let program = Program::new("tables", "tables", PROGRAM);
-    for (target, mark) in TARGETS {
+    library_beside(group);
+    let program = Program::new(group, "tables", PROGRAM);
+    for (target, _) in TARGETS {
         let args = ["build", "--target", target, &program.name];
-        assert_eq!(bootstrap(&program.above, &args), printed(""), "{target}");
-        let file = executable(&program.executable(target), mark);
+        assert_eq!(compiler(&program.above, &args), printed(""), "{target}");
+        let file = executable(&program.executable(target), &mark(target));
         let read = Executable::read(&file);
         let word = |bytes: &[u8]| u64::from_le_bytes(bytes[..8].try_into().unwrap());
         let addresses = Executable::addresses(&file).unwrap_or_else(|| {
@@ -705,7 +728,9 @@ a folder of its own
 one that leaves another behind
 64 at once
 each that does not start
+a path of any length
 no other file
+an input
 one
 three
 ";
@@ -758,7 +783,7 @@ fn a_child_is_waited_for() {
 use std.process.{Child, Command, Processes, Streams}
 
 fn main() -> Result[(), IoError] uses Processes {
-    let child = Child.start(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read))?
+    let child = Child.start(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read(&[])))?
 }
 "#;
     const ERROR: &str = "\

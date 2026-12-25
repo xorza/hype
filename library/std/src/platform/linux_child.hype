@@ -10,7 +10,10 @@ use core.target.Os
 use fs.OpenMode
 use intrinsics.{clone_child, syscall}
 use platform.buffer.{Buffer, SIZE, new_buffer}
-use platform.linux.{CLONE, SIGPIPE, SIG_DFL, close, map, number, on_signal, open, result, unmap}
+use platform.linux.{
+    CLONE, SIGPIPE, SIG_DFL, SIG_IGN, STOPS, action_of, close, hold_stops, let_through, map, number,
+    on_signal, open, result, unmap,
+}
 use platform.{posix, system}
 use platform.text_list.TextList
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
@@ -36,9 +39,12 @@ comptime CLONE_FLAGS = 0x5111_usize
 comptime STACK = 0x10000_usize
 
 comptime O_CLOEXEC = 0x80000_usize
+comptime O_NONBLOCK = 0x800_usize
+comptime F_SETFL = 4_usize
 comptime F_DUPFD_CLOEXEC = 1030_usize
 comptime FIONREAD = 0x541b_usize
 comptime SIGKILL = 9_usize
+comptime EINTR = 4_isize
 
 /// What the child is to do, which it reads in this program's memory. The folder's address is 0
 /// where it has none of its own.
@@ -49,6 +55,8 @@ struct Task {
     folder: usize,
     /// The files that become its streams, each past the three.
     streams: Option[Array[i32, 3]],
+    /// The signals that wait in this program.
+    held: u64,
     /// Why it is no other program: a number below zero.
     failed: isize,
 }
@@ -74,6 +82,7 @@ pub(parent) unsafe fn start(
             None => 0,
         },
         streams:,
+        held: 0,
         failed: 0,
     )
     unsafe { begin(&mut task) }
@@ -104,6 +113,27 @@ pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
     }
 }
 
+/// A pipe whose `from` is a child's input. A write to `to` that finds no room is an error.
+pub(parent) unsafe fn input_pipe() -> Result[Pipe, IoError] {
+    mut ends = [0_i32, 0]
+    let at: *mut Array[i32, 2] = &mut ends
+    result(unsafe { syscall(PIPE2, at.address(), O_CLOEXEC, 0, 0, 0, 0) })?.drop()
+    let to = ends[1]
+    let changed = unsafe { syscall(FCNTL, usize.from(to), F_SETFL, O_NONBLOCK, 0, 0, 0) }
+    if result(changed) is Err(why) {
+        unsafe { close(ends[0]) }
+        unsafe { close(to) }
+        fail why
+    }
+    match past_streams(ends[0]) {
+        Ok(from) => Ok(Pipe(from:, to:)),
+        Err(why) => {
+            unsafe { close(to) }
+            fail why
+        },
+    }
+}
+
 /// The file by a number that is no stream's, which one has where this program was started with
 /// less than three: the child would put a stream in its place.
 fn past_streams(file: i32) -> Result[i32, IoError] {
@@ -125,7 +155,10 @@ unsafe fn begin(task: &mut Task) -> Result[Started, IoError] {
         top.write(argument.cast())
         mut end = [-1_i32]
         let end_at: *mut Array[i32, 1] = &mut end
+        // The child has the handlers of this program, and its memory, until it lets them through.
+        task.held = hold_stops()
         let given = clone_child(CLONE, CLONE_FLAGS, top.address(), end_at.address(), 0, 0, 0)
+        let_through(task.held)
         unmap(stack, STACK)
         let process = i64.from(result(given)?)
         if task.failed == 0 {
@@ -162,6 +195,12 @@ impl Task {
             }
             // A signal that is ignored stays so in another program, which would not expect it.
             on_signal(SIGPIPE, SIG_DFL)
+            for signal in &STOPS {
+                if action_of(*signal)[0] != SIG_IGN {
+                    on_signal(*signal, SIG_DFL)
+                }
+            }
+            let_through(self.held)
             if self.folder != 0 {
                 let given = syscall(CHDIR, self.folder, 0, 0, 0, 0, 0)
                 if given < 0 {
@@ -197,8 +236,13 @@ unsafe fn poll(asked: &mut [u64], ns: Option[i64]) -> Result[(), IoError] {
         let at: *mut Array[i64, 2] = &mut time
         time_at = at.address()
     }
-    result(unsafe { syscall(PPOLL, asked_at.address(), count, time_at, 0, 0, 0) })?.drop()
-    Ok(())
+    loop {
+        let given = unsafe { syscall(PPOLL, asked_at.address(), count, time_at, 0, 0, 0) }
+        // A signal ends it, with the time that is left written in the place of the time.
+        if given != -EINTR {
+            return result(given)?.drop()
+        }
+    }
 }
 
 pub(parent) unsafe fn unread(pipe: i32) -> Result[usize, IoError] {

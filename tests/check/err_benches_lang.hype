@@ -1,0 +1,11 @@
+//- package
+name = "hype.core"
+unsafe = true
+//- main
+// What times a bench is not of the shape the compiler takes.
+bench "is timed by nobody" { }
+
+struct Heap {}
+
+@lang(bench_of)
+fn bench_of(a: u8) -> u8 { a }

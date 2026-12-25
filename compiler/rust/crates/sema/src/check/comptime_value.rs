@@ -2,7 +2,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{BinaryOp, IntType, Node, NodeId, NodeList, UnaryOp};
+use syntax::{BinaryOp, IntType, Node, NodeId, NodeList, TestKind, UnaryOp};
 
 use crate::check::flow::LoopFrame;
 use crate::check::statement::ArmValues;
@@ -378,11 +378,11 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the name at `node` is the `test` of the condition being computed: the whole of it,
-    /// or one side of an operator that a condition is told through.
+    /// Whether the name at `node` is the `test` or the `bench` of the condition being computed:
+    /// the whole of it, or one side of an operator that a condition is told through.
     pub(super) fn is_test_word(&self, node: NodeId) -> bool {
         let is_told = |at| self.is_told_through(at, node);
-        self.names.token_text(self.names.first_token(node)) == "test"
+        TestKind::of_word(self.names.token_text(self.names.first_token(node))).is_some()
             && self.walk.condition.is_some_and(is_told)
     }
 

@@ -33,11 +33,11 @@ a b []
 Some(6) None
 None Some(None) Some(Some(true))
 Some(Some(false))
-Some(Holder(number: 1, flag: true, letter: 􏿿)) false
+Some(Holder(number: 1, flag: true, letter: '􏿿')) false
 None true
-Some(kept)
+Some("kept")
 None
-Some()
+Some("")
 Some(Some(true))
 Some(None)
 None
@@ -47,5 +47,5 @@ Held(C) X
 Y Z
 Z Held(C)
 Held(A) Held(B)
-None Some(Holder(number: 7, flag: true, letter: q))
+None Some(Holder(number: 7, flag: true, letter: 'q'))
 --- status 0

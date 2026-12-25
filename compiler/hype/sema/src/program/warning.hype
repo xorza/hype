@@ -8,7 +8,7 @@ use core.string.String
 use core.vec.Vec
 use program.Program
 use program.deprecated.deprecated_places
-use program.package.{Role, Symbol}
+use program.package.Symbol
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.span.Location
 
@@ -47,7 +47,7 @@ pub fn warn(program: &mut Program, warning: Warning) {
     let module = program.file_modules[warning.at.file] else {
         panic("what is told of is in a module")
     }
-    if program.packages[program.modules[module].package].place.role == Role.Built {
+    if program.packages[program.modules[module].package].is_built() {
         program.warnings.push(warning)
     }
 }

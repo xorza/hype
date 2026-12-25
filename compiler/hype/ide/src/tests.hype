@@ -284,18 +284,21 @@ test "a hover shows what is declared" fn(heap: Heap) {
 }
 
 test "a type is found behind a value" fn(heap: Heap) {
-    let shapes = "pub struct Point { pub x: u8, pub next: &[Point] }\npub enum Dot { A }\n"
+    let shapes =
+        "pub struct Point { pub x: u8, pub next: &[Point] }\npub enum Dot { A }\n@layout(c) pub struct Of { x: u8 }\npub unsafe extern \"c\" let held: Of\n"
     let main = "
-        use shapes.{Dot, Point}
+        use shapes.{Dot, Point, held}
         fn dot(of: &Point) -> &Dot { unread() }
         fn f(at: &mut Point, n: u8) {
             let d = dot(at)
             let m = at.next
             let k = n
+            unsafe { held }.drop()
         }
     "
     let program = program(heap, main, shapes)
     let cases = [
+        (part: "held }", places: " shapes 3:23"),
         (part: "at:", places: " shapes 1:12"),
         (part: "dot(at)", places: " shapes 2:10"),
         (part: "d =", places: " shapes 2:10"),
@@ -383,6 +386,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
         impl Equal for Num { fn eq(self: &Self, other: &Self) -> bool { true } }
         @lang(eq)
         trait Equal { fn eq(self: &Self, other: &Self) -> bool }
+        unsafe extern "c" let held: Num
     "
     let program = program(heap, main, shapes)
     let source = &program.files()[MAIN]
@@ -420,6 +424,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
         20: Num=Struct+
         21: Equal=Interface Num=Struct eq=Method+ other=Parameter+
         23: Equal=Interface+ eq=Method+ other=Parameter+
+        24: held=Variable+ Num=Struct
     "
     assert(lines.as_str() == expected)
 }

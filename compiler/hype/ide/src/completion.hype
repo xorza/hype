@@ -10,6 +10,7 @@ use core.set.Set
 use core.string.String
 use core.vec.Vec
 use hover.{declaration, docs_of, docs_text}
+use names.has_letters
 use sema.program.{Program, builtin}
 use sema.program.adt.variants
 use sema.program.audience.sees
@@ -24,7 +25,7 @@ use source.span.Span
 use syntax.node.Node
 use syntax.token.TokenKind
 use text_edit.TextEdit
-use used_lines.{UsedLines, path_before}
+use used_lines.{UsedLines, packages_named, path_before}
 
 /// A text with a name of the server's own in the place of the word the cursor is in, or before nothing.
 export struct AskedText {
@@ -60,7 +61,7 @@ impl AskedText {
 
 /// A name is letters, digits and `_`, all of them ASCII.
 fn is_of_word(byte: u8) -> bool {
-    is_digit(byte) || byte == 0x5f || lower(byte) >= 0x61 && lower(byte) <= 0x7a
+    is_digit(byte) || byte == 0x5f || char.from(byte).is_ascii_letter()
 }
 
 fn is_digit(byte: u8) -> bool {
@@ -95,6 +96,7 @@ export enum ItemKind {
     Function,
     Method,
     Field,
+    /// A binding, or a variable of a library.
     Variable,
     TypeParam,
     Struct,
@@ -299,6 +301,7 @@ impl Offers {
             .Trait => ItemKind.Trait,
             .Effect => ItemKind.Effect,
             .Comptime => ItemKind.Constant,
+            .ExternLet => ItemKind.Variable,
             .TypeName | .AssocType => ItemKind.TypeName,
             .Closure => panic("a closure has no name"),
         }
@@ -310,7 +313,7 @@ impl Offers {
                 self.last().form = if params.len() == 0 { Form.Empty } else { Form.Call }
             }
             self.declaration(node)
-        } else if ast.node(of.node) is .ComptimeLet(..) {
+        } else if ast.node(of.node) is .ComptimeLet(..) | .ExternLet(..) {
             self.declaration(node)
         }
         self.document(node)
@@ -349,9 +352,8 @@ impl Offers {
         let before = program.paths.get(path)
         mut seen: Set[Symbol] = Set.new(program.heap)
         if package == own && before.is_empty() {
-            for (key: name, ..) in &program.package(own).dependencies {
-                seen.insert(*name).drop()
-                self.plain(program.text(*name), ItemKind.Module, Rank.Module)
+            for (name:, ..) in &packages_named(program, own) {
+                self.plain(*name, ItemKind.Module, Rank.Module)
             }
         }
         for (key: one, value: module) in &program.package(package).modules {
@@ -418,13 +420,14 @@ impl Offers {
         }
         let own = module.package
         self.away_items(own, &seen, sense)
-        for (value: package, ..) in &program.package(own).dependencies {
+        for (package:, ..) in &packages_named(program, own) {
             self.away_items(*package, &seen, sense)
         }
     }
 
     fn may_be(self: &Self, def: DefId, sense: Sense) -> bool {
-        sense == Sense.Any || !(self.program.defs[def].kind is .Fn | .ExternFn | .Comptime)
+        sense == Sense.Any ||
+            !(self.program.defs[def].kind is .Fn | .ExternFn | .ExternLet | .Comptime)
     }
 
     /// The items of a package that a `use` may bring in, whose names the typed letters are in.
@@ -452,29 +455,13 @@ impl Offers {
         let lines = self.lines.as_ref() else { return false }
         mut path = path_before(self.program, self.module, module) else { return false }
         path.append(name)
-        let edit = lines.adding(heap, path.as_str())
+        let edit = lines.adding(heap, &[String.from(heap, path.as_str())])
         self.item(def, Rank.Away, Form.Call)
         self.last().used = Some(edit.move())
         self.last().from = Some(path.move())
         self.away_count += 1
         true
     }
-}
-
-/// Whether the letters are in the name, in their order, the case of each aside.
-fn has_letters(name: &Str, letters: &Str) -> bool {
-    let wanted = letters.as_bytes()
-    mut found = 0_usize
-    for byte in name.as_bytes() {
-        if found < wanted.len() && lower(*byte) == lower(wanted[found]) {
-            found += 1
-        }
-    }
-    found == wanted.len()
-}
-
-fn lower(byte: u8) -> u8 {
-    if byte >= 0x41 && byte < 0x5b { byte + 0x20 } else { byte }
 }
 
 /// `text` with one space for each run of them and of line ends.

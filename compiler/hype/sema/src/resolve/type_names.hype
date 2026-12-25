@@ -85,7 +85,7 @@ pub fn head(resolver: &mut Resolver, node: NodeId) -> Head {
     mut node = node
     loop {
         node = match resolver.node(node) {
-            .Dyn(..) | .FnType(..) => return Head.Ty,
+            .Dyn(..) | .FnType(..) | .ExternFnType(..) => return Head.Ty,
             .Paren(inner) => inner,
             .Unary(op: .Ref | .RefMut | .Deref | .DerefMut, operand:) => operand,
             .Bracket(base:, ..) => base,
@@ -155,7 +155,7 @@ fn item_head(resolver: &Resolver, def: DefId) -> Head {
         // A trait and an effect too, so one is told to be no type.
         .Struct | .Enum | .Trait | .Effect | .TypeName => Head.Ty,
         .Comptime => Head.Binding(def),
-        .Fn | .ExternFn | .AssocType | .Closure => Head.Value,
+        .Fn | .ExternFn | .ExternLet | .AssocType | .Closure => Head.Value,
     }
 }
 

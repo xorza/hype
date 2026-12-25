@@ -21,7 +21,7 @@ pub enum Result[T, E] { Ok(value: T), Err(error: E) }
 pub trait Show { fn show(self: &Self, out: &mut Writer) }
 
 @lang(writer)
-pub struct Writer { sink: &mut fn(&Str) }
+pub struct Writer { sink: &mut fn(&Str), is_inside: bool }
 
 @lang(fmt)
 pub struct Fmt { pieces: &[Piece] }
@@ -32,6 +32,7 @@ pub enum Piece {
     Signed(value: i64, width: usize),
     Unsigned(value: u64, width: usize),
     Hex(value: u64, width: usize),
+    F16(value: f32, width: usize),
     F32(value: f32, width: usize),
     F64(value: f64, width: usize),
     Fixed(value: f64, width: usize, precision: usize),
@@ -50,7 +51,7 @@ fn main_failed(error: &dyn Show) { }
 fn is_test(name: &Str) -> bool { name.len() == 0 }
 
 @lang(no_test)
-fn no_test() { }
+fn no_test() -> u8 { 1 }
 //- text
 @lang
 impl Str {

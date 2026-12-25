@@ -2,13 +2,10 @@
 //! imports and nothing else: the system's `kernel32.dll` where one names none.
 //!
 //! The file is the headers, then a section for each part of the program, on a page of its own in
-//! memory: `.text`, the code; `.rdata`, the read-only data, the imports and the one record of how
-//! a function is unwound; `.data`, the writable data; `.pdata`, an entry a function, which a
-//! debugger walks the stack by; and `.reloc`, where each address of the data is. Then the debug
-//! info, whose sections' names are longer than the format has room for, and stand among the
-//! symbols' as the GNU and LLVM linkers write them: gdb reads them there. A symbol a function and
-//! the names end it, which only a tool reads. An executable with debug info has a PDB too, for
-//! the debuggers that read no DWARF, and in `.buildid` the record that names it.
+//! memory: `.text`, the code; `.rdata`, the read-only data, the imports, the records of how
+//! functions are [unwound](unwind) and the one that names the PDB; `.data`, the writable data; `.pdata`, an
+//! entry a function, which a debugger walks the stack by; and `.reloc`, where each address of the
+//! data is. All else that a debugger reads is in the [PDB](pdb) beside it.
 //!
 //! The code names every address by its distance, so the loader places the image anywhere and
 //! changes nothing in it but the imports and what `.reloc` lists. An image that holds no address
@@ -19,20 +16,20 @@
 //! [PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) and
 //! [x64 exception handling](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64).
 
-use collections.sha256.digest
 use core.alloc.Heap
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use dwarf
 use error.LinkError
 use file.{File, next_multiple, put_u32_at}
+use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
 use object.{ALIGN_MAX, Addresses, FunctionId, ImportId, Object, SLOT_LEN}
 use pdb
-use pdb.{AGE, ID_LEN, Pdb}
-use row.{Row, SourcePlace}
+use pdb.AGE
+use pe.unwind.Unwind
+use std.threads.Threads
 
 /// Where the file's first byte is in memory if the loader leaves the image there, as
 /// Microsoft's linker places an executable.
@@ -126,21 +123,7 @@ comptime SYSTEM_LIBRARY: &Str = "kernel32.dll"
 
 comptime IMPORT_DESCRIPTOR_LEN: usize = 20
 
-/// `push rbp` and `mov rbp, rsp`, which every function starts with.
-comptime PROLOGUE: Array[u8, 4] = [0x55, 0x48, 0x89, 0xe5]
-
-/// How a function that starts so is unwound, wherever in it the program is and whatever its
-/// frame takes: version 1 and no handler, a prologue of 4 bytes, 2 codes, the frame's
-/// register `rbp`. Then the codes, the last first: at 4 `rbp` was set, `UWOP_SET_FPREG`, and
-/// at 1 it was pushed, `UWOP_PUSH_NONVOL` with the register 5.
-comptime UNWIND: Array[u8, 8] = [1, 4, 2, 5, 4, 3, 1, 0x50]
-
 comptime RUNTIME_FUNCTION_LEN: usize = 12
-
-/// `IMAGE_SYM_DTYPE_FUNCTION`, and a symbol other files may name.
-comptime SYMBOL_TYPE: usize = 0x20
-
-comptime IMAGE_SYM_CLASS_EXTERNAL: u8 = 2
 
 /// The entry that says where the record of the PDB is, which follows it, and what of the
 /// record is before the id.
@@ -150,6 +133,9 @@ comptime IMAGE_DEBUG_TYPE_CODEVIEW: usize = 2
 
 comptime PDB_MARK: &Str = "RSDS"
 
+/// What the name of the PDB is without.
+comptime EXE: &Str = ".exe"
+
 /// A table of the image: where it is from the image's first byte, and its bytes.
 @derive(Copy)
 struct Directory { addr: usize, size: usize }
@@ -158,7 +144,7 @@ comptime NO_DIRECTORY: Directory = Directory(addr: 0, size: 0)
 
 struct Section {
     /// Eight bytes at most.
-    name: String,
+    name: &Str,
     flags: usize,
     addr: usize,
     bytes: Vec[u8],
@@ -271,8 +257,28 @@ fn relocation_table(heap: Heap, start: usize, places: &[usize]) -> File {
     file
 }
 
-/// Every address here is a distance from the image's first byte, as the format states them.
-pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkError] {
+/// The entry of the debug directory, which is at `addr`, and the record it is of, whose id is zeros.
+fn pdb_record(heap: Heap, addr: usize, pdb_name: &Str) -> File {
+    mut record = File.new(heap)
+    // Four bytes with no meaning, no time and no version; the bytes of the record, and where it is in
+    // memory and in the file, the last zeros here.
+    record.pad_to(12)
+    record.put_u32(IMAGE_DEBUG_TYPE_CODEVIEW)
+    record.put_u32(PDB_MARK.len() + ID_LEN + 4 + pdb_name.len() + 1)
+    record.put_u32(addr + DEBUG_ENTRY_LEN)
+    record.put_u32(0)
+    record.put_bytes(PDB_MARK.as_bytes())
+    record.pad_to(DEBUG_ENTRY_LEN + PDB_MARK.len() + ID_LEN)
+    record.put_u32(AGE)
+    record.put_text(pdb_name)
+    record
+}
+
+/// Every address here is a distance from the image's first byte, as the format states them. `name` is that
+/// of the executable's file.
+pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError]
+        uses Threads {
+    let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
     mut data = object.lay_out_data(heap)
     let text_addr = SECTION_ALIGN
     let read_only_addr = next_multiple(text_addr + object.code_len(), SECTION_ALIGN)
@@ -282,13 +288,15 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     )
     let imports_addr = next_multiple(addresses_addr + data.addresses.bytes.len(), SLOT_LEN)
     // The names an import table holds are found by 31 bits, so before one is written the
-    // object is held to a size that keeps it in them: a function's name is there but once.
-    let debug = dwarf.sections(heap, object, BASE + text_addr)?
-    let has_pdb = !debug.is_empty()
-    if has_pdb && !pdb.fits(object) {
+    // object is held to a size that keeps it in them.
+    if !pdb.fits(object) {
         fail LinkError.TooLarge
     }
-    mut rest = data.writable.bytes.len() + RUNTIME_FUNCTION_LEN * object.functions.len()
+    let unwind = Unwind.new(heap, object)
+    mut rest = data.writable.bytes.len() +
+        RUNTIME_FUNCTION_LEN * object.functions.len() +
+        unwind.records.len() +
+        pdb_name.len()
     for import in &object.imports {
         rest += 2 * SLOT_LEN + import.name.len() + 4
         // Each is of a library of its own at the most, but for the system's.
@@ -296,18 +304,17 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
             rest += 2 * SLOT_LEN + IMPORT_DESCRIPTOR_LEN + library.len() + 1
         }
     }
-    for section in &debug {
-        rest += section.bytes.len()
-    }
     // An address is in a block of its own at the most.
     rest += 12 * data.address_places.len()
-    // Nine sections' ends, and the tables' fixed part, are less than a page each.
-    if imports_addr + rest + 10 * SECTION_ALIGN > IMAGE_SIZE_MAX {
+    // Five sections' ends, and the tables' fixed part, are less than a page each.
+    if imports_addr + rest + 6 * SECTION_ALIGN > IMAGE_SIZE_MAX {
         fail LinkError.TooLarge
     }
     let imports = Imports.new(heap, object, imports_addr)
     let unwind_addr = next_multiple(imports_addr + imports.file.len(), 4)
-    let writable_addr = next_multiple(unwind_addr + UNWIND.len(), SECTION_ALIGN)
+    let record_addr = unwind_addr + unwind.records.len()
+    let record = pdb_record(heap, record_addr, pdb_name.as_str())
+    let writable_addr = next_multiple(record_addr + record.len(), SECTION_ALIGN)
     let pdata_addr = next_multiple(writable_addr + data.writable.bytes.len(), SECTION_ALIGN)
 
     let addrs = Addresses(
@@ -316,6 +323,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
         addresses: BASE + addresses_addr,
         writable: BASE + writable_addr,
         slots: imports.slot_addrs.as_slice(),
+        moved: None,
     )
     object.patch_data(&mut data, addrs)?
     let code = object.patched_code(heap, &data, addrs)?
@@ -327,36 +335,15 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     read_only.pad_to(imports_addr - read_only_addr)
     read_only.put_bytes(imports.file.bytes.as_slice())
     read_only.pad_to(unwind_addr - read_only_addr)
-    read_only.put_bytes(&UNWIND)
+    read_only.put_bytes(unwind.records.as_slice())
+    read_only.put_bytes(record.bytes.as_slice())
 
     mut pdata = File.new(heap)
-    mut symbols = File.new(heap)
-    // The names, after how many bytes they take, these four among them.
-    mut names = File.new(heap)
-    // The sections' first: a header has seven digits for where one is, a symbol 32 bits.
-    mut named = Vec.new(heap)
-    for section in debug.move() {
-        let name = String.from(heap, "/${4 + names.len()}")
-        assert(name.len() <= SECTION_NAME_LEN)
-        names.put_bytes(".".as_bytes())
-        names.put_text(section.name)
-        named.push((name: name.move(), bytes: section.bytes.move()))
-    }
-    for function in &object.functions {
-        assert((&code[function.code.start()..]).starts_with(&PROLOGUE))
+    for id in object.functions.ids() {
+        let function = &object.functions[id]
         pdata.put_u32(text_addr + function.code.start())
         pdata.put_u32(text_addr + function.code.end())
-        pdata.put_u32(unwind_addr)
-        // A name of any length is where it is among the names, after four bytes of zeros.
-        symbols.put_u32(0)
-        symbols.put_u32(4 + names.len())
-        symbols.put_u32(function.code.start())
-        // The first section, `.text`.
-        symbols.put_u16(1)
-        symbols.put_u16(SYMBOL_TYPE)
-        symbols.put_u8(IMAGE_SYM_CLASS_EXTERNAL)
-        symbols.put_u8(0)
-        names.put_text(object.text(function.name))
+        pdata.put_u32(unwind_addr + unwind.places[id.index()])
     }
     let exceptions = Directory(addr: pdata_addr, size: pdata.len())
     let relocations = relocation_table(heap, addresses_addr, data.address_places.as_slice())
@@ -396,7 +383,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
         if !bytes.is_empty() {
             sections.push(
                 Section(
-                    name: String.from(heap, *name),
+                    name: *name,
                     flags: *flags,
                     addr: *addr,
                     bytes: Vec.from_slice(heap, bytes.as_slice()),
@@ -404,57 +391,17 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
             )
         }
     }
-    mut image_end = next_multiple(relocations_addr + relocations_size, SECTION_ALIGN)
-    for (name:, bytes:) in named.move() {
-        let end = next_multiple(image_end + bytes.len(), SECTION_ALIGN)
-        sections.push(
-            Section(
-                name: name.move(),
-                flags: INITIALIZED_DATA | DISCARDABLE | READ,
-                addr: image_end,
-                bytes: bytes.move(),
-            ),
-        )
-        image_end = end
-    }
+    let image_end = next_multiple(relocations_addr + relocations_size, SECTION_ALIGN)
     mut directories = Vec.filled(heap, DIRECTORY_COUNT, NO_DIRECTORY)
     directories[IMPORT_DIRECTORY] = imports.descriptors
     directories[IMPORT_ADDRESS_DIRECTORY] = imports.slots
     directories[EXCEPTION_DIRECTORY] = exceptions
+    directories[DEBUG_DIRECTORY] = Directory(addr: record_addr, size: DEBUG_ENTRY_LEN)
     if relocations_size > 0 {
         directories[RELOCATION_DIRECTORY] = Directory(
             addr: relocations_addr,
             size: relocations_size,
         )
-    }
-
-    // Where the record that names the PDB is in the file, in the last section.
-    mut record_at = 0_usize
-    if has_pdb {
-        mut record = File.new(heap)
-        // Four bytes with no meaning, no time and no version; the bytes of the record, and
-        // where it is in memory and in the file, the last filled in below.
-        record.pad_to(12)
-        record.put_u32(IMAGE_DEBUG_TYPE_CODEVIEW)
-        record.put_u32(PDB_MARK.len() + ID_LEN + 4 + pdb_name.len() + 1)
-        record.put_u32(image_end + DEBUG_ENTRY_LEN)
-        record.put_u32(0)
-        record.put_bytes(PDB_MARK.as_bytes())
-        record.pad_to(DEBUG_ENTRY_LEN + PDB_MARK.len() + ID_LEN)
-        record.put_u32(AGE)
-        record.put_text(pdb_name)
-        directories[DEBUG_DIRECTORY] = Directory(addr: image_end, size: DEBUG_ENTRY_LEN)
-        let end = next_multiple(image_end + record.len(), SECTION_ALIGN)
-        // Last and in a section of its own, so what runs is where it would be without.
-        sections.push(
-            Section(
-                name: String.from(heap, ".buildid"),
-                flags: INITIALIZED_DATA | READ,
-                addr: image_end,
-                bytes: record.bytes.move(),
-            ),
-        )
-        image_end = end
     }
     let headers_len = DOS_HEADER_LEN +
         COFF_HEADER_LEN +
@@ -462,9 +409,9 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
         SECTION_HEADER_LEN * sections.len()
     let headers_size = next_multiple(headers_len, FILE_ALIGN)
     let code_size = sections[0].raw_size()
-    mut symbols_offset = headers_size
+    mut file_size = headers_size
     for section in &sections {
-        symbols_offset += section.raw_size()
+        file_size += section.raw_size()
     }
 
     mut file = File.new(heap)
@@ -477,8 +424,9 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     file.put_u16(sections.len())
     // No time, so two builds of one program are one file.
     file.put_u32(0)
-    file.put_u32(symbols_offset)
-    file.put_u32(object.functions.len())
+    // No symbols, which the format has left behind.
+    file.put_u32(0)
+    file.put_u32(0)
     file.put_u16(OPTIONAL_HEADER_LEN)
     file.put_u16(FILE_FLAGS)
 
@@ -487,7 +435,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     // No version of the linker.
     file.put_u16(0)
     file.put_u32(code_size)
-    file.put_u32(symbols_offset - headers_size - code_size)
+    file.put_u32(file_size - headers_size - code_size)
     // Nothing is zeros alone.
     file.put_u32(0)
     file.put_u32(text_addr + entry.code.start())
@@ -521,7 +469,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     mut offset = headers_size
     for section in &sections {
         let end = file.len() + SECTION_NAME_LEN
-        file.put_bytes(section.name.as_str().as_bytes())
+        file.put_bytes(section.name.as_bytes())
         file.pad_to(end)
         file.put_u32(section.bytes.len())
         file.put_u32(section.addr)
@@ -534,60 +482,21 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     }
     assert(file.len() == headers_len)
     file.pad_to(headers_size)
+    mut entry_at = 0_usize
     for section in &sections {
-        record_at = file.len() + DEBUG_ENTRY_LEN
+        if section.addr == read_only_addr {
+            entry_at = file.len() + record_addr - read_only_addr
+        }
         let end = file.len() + section.raw_size()
         file.put_bytes(section.bytes.as_slice())
         file.pad_to(end)
     }
-    assert(file.len() == symbols_offset)
-    file.put_bytes(symbols.bytes.as_slice())
-    file.put_u32(4 + names.len())
-    file.put_bytes(names.bytes.as_slice())
-
-    if !has_pdb {
-        return Ok(Linked(executable: file.bytes.move(), pdb: None))
-    }
+    assert(file.len() == file_size)
+    let record_at = entry_at + DEBUG_ENTRY_LEN
     put_u32_at(file.bytes.as_mut_slice(), record_at - 4, u32.from(record_at))
-    mut pdb = Pdb.new(heap, object, &file.bytes[headers_at..headers_len])?
-    // The id is of what both files hold, so two builds of one program are one.
-    let file_len = file.len()
-    for stream in &pdb.streams {
-        file.put_bytes(stream.as_slice())
-    }
-    mut hash = Vec.new(heap)
-    digest(heap, file.bytes.as_slice(), &mut hash)
-    file.bytes.truncate(file_len)
-    let id = &hash[..ID_LEN]
-    let id_at = record_at + PDB_MARK.len()
-    file.bytes[id_at..id_at + ID_LEN].copy_from(id)
-    let pdb = pdb.write(heap, id)?
-    Ok(Linked(executable: file.bytes.move(), pdb: Some(pdb.move())))
-}
 
-test "a section with debug info finds its name whatever the functions take" fn(heap: Heap) {
-    mut object = Object.new(heap)
-    let source = object.add_source("src/main.hype")
-    let place = Some(SourcePlace(source:, line: 1, col: 1))
-    object.add_row(Row(offset: 0, place:, call: None, is_prologue_end: true))
-    // Past what the seven digits of a section's name count.
-    mut name = String.new(heap)
-    for _ in 0..1_000_000_usize {
-        name.append("0123456789")
-    }
-    object.add_function(name.as_str(), &PROLOGUE).drop()
-    let linked = link(heap, &object, "a.pdb") catch _ {
-        panic("it is no larger than a file may be")
-    }
-    let headers = &linked.executable.as_slice()[..FILE_ALIGN * 2]
-    // The first after the four bytes of the names' length, the next after `.debug_abbrev` and a zero.
-    for name in &["/4\0\0\0\0\0\0", "/18\0\0\0\0\0"] {
-        mut count = 0_usize
-        for at in 0..headers.len() {
-            if (&headers[at..]).starts_with(name.as_bytes()) {
-                count += 1
-            }
-        }
-        assert(count == 1)
-    }
+    mut debug = pdb.write(heap, object, &file.bytes[headers_at..headers_len])?
+    identify(heap, file.bytes.as_mut_slice(), record_at + PDB_MARK.len(), &mut debug)
+    let DebugFile(bytes:, ..) = debug.move()
+    Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: pdb_name.move()))
 }

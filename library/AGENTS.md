@@ -9,8 +9,15 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   and `intrinsics.hype` of each package has the others it needs, `pub`, so what both ask the compiler for is declared in
   both. Refused: all of them in the one file, by which a program writes `core.intrinsics.size_of` or a name has two homes;
   those of `core` exported for `std`, and so for every program.
+- **An `@intrinsic` of `core` that has a body is an ordinary function a backend may have an instruction for**, as those of
+  `simd.hype`: the interpreter and the compiler in Rust run the body and learn nothing new, and it says what the
+  operation gives. As Rust's intrinsics with a [fallback
+  body](https://doc.rust-lang.org/unstable-book/language-features/intrinsics.html). Refused: each operation in the
+  interpreter too, written twice.
 - **The tests of `core` run with the workspace's**, as what says which test to run is an item of `std`. Refused: a copy of
   it in `core`, which would have to ask the system for its argument.
+- **The benches stand in `std.bench`, those of `core`'s code too**, as `core` cannot name what times one, and the compiler in Rust
+  leaves out a file that has one. Cost: a private part has none beside it.
 - **What `core` has for `std` alone is an `export`**, as they are two packages:
   `text_buffer.show_buffered`. Refused: a word by which one package shows an item to another it names.
 - **A release is a tag `v<version>` of this repository**, on a commit where `std`'s manifest states that version, which
@@ -60,8 +67,8 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   call has.
 - **A thread's stack is 8 MiB**, as the first one's, so recursion reaches as deep in each. On Linux the library maps it,
   with a page below it that no one may touch, and the system clears a word at the thread's end, as Zig does.
-- **Where a program for Linux loads a library, its threads are glibc's**, by `platform/linked.hype`, as a bare one shares `errno`
-  and the allocator's cache with the thread that started it, and crashes. They are `libpthread.so.0`'s, which has them before glibc
+- **Where a program for Linux loads a library, its threads are the C library's**, by `platform/linked.hype`, as a bare one shares `errno`
+  and the allocator's cache with the thread that started it, and crashes. They are `libpthread.so.0`'s, a name musl answers to, and which has them before glibc
   [2.34](https://sourceware.org/pipermail/libc-alpha/2021-August/129718.html) and is an empty file that leads to them after.
 - **A panic writes its thread's number into a word before it prints**, and a thread that finds another's there stops for
   good. A panic inside a panic's message finds its own. Refused: a lock of the system's, which ends the program where a
@@ -74,8 +81,8 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   each compiler to write.
 - **What holds values in a row has `Eq`, `Ord`, `Hash` and `Show` where they have it, and has it by the slice's own**: `[T]`, `Array`
   and `Vec` compare, hash and show alike, and a `Deque` as they do, so one stands for another in a test or a `Map`. A `Box` has what its value has, and `()` all
-  four. A row shows as `[1, 2, 3]`, each value as it shows itself, which is Swift's
-  [`description`](https://developer.apple.com/documentation/swift/array/description) but for its quotes around a text. Refused: a row
+  four. A row shows as `[1, 2, 3]`, each value as it stands inside another, as Swift's
+  [`description`](https://developer.apple.com/documentation/swift/array/description). Refused: a row
   with no `Show`, as Rust's `Display` has it, where an `assert` names the type and not the values.
 - **A `Map` goes through its keys in the order they came in**, as Python's
   [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict), as no result may depend on a random seed
@@ -112,6 +119,11 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   [Go](https://pkg.go.dev/path/filepath#IsAbs) and Python
   [since 3.13](https://docs.python.org/3/library/os.path.html#os.path.isabs). Refused: one answer to `/a` on every system, which says
   that a path is fixed where it is not. Cost: it differs between the systems, as they do.
+- **A path of any length goes to Windows, which a program sees nothing of**: one that is long, or relative and so perhaps long, is made whole
+  by `GetFullPathNameW`, and is marked by a `\\?\` from 248 units on, [as Rust does](https://github.com/rust-lang/rust/blob/1.84.0/library/std/src/sys/path/windows.rs),
+  in the one place that makes a path UTF-16. One that is marked already is left as it is, a `/` or a `..` in it too. Refused: the bit in the
+  process's own block that Go sets, which nobody documents; the manifest's `longPathAware`, which works only where the machine's owner has set the
+  registry too; the mark on every path, after which `/` and `..` mean something else. Cost: a call for each relative path, which asks no disk.
 - **What is only to be read is moved over and taken away on Windows too**, as on the other systems the rights of its folder
   alone say so: the mark is taken off first, and put back where the system refuses for another reason.
 - **A file may be run as a program where the system says so, `Fs.is_program`**, by which `find_program` passes over the others as a
@@ -152,6 +164,18 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   one count, so threads share it with no lock. Refused: PCG and xoshiro, as [NumPy](https://numpy.org/doc/stable/reference/random/bit_generators/index.html) and
   Rust have, whose state of 128 bits and more asks for one; a choice of generators. Cost: no number comes twice in 2^64, which a simulation of
   some 2^32 draws could tell from chance.
+- **`Made` makes a value of any type by chance, for the tests that take one, and zeros make the simplest**: `@derive(Made)` is enough where every
+  part has it. So a failure is made smaller by lowering the numbers a value was made of, as
+  [Hypothesis](https://hypothesis.works/articles/compositional-shrinking/) does, and a type states nothing for it. Refused: a `shrink` for each type,
+  as QuickCheck's, which gives values that break the type's own rule.
+- **The numbers of a test follow from its name, and a case has two rows of them**, one for its values and one for what it asks `Random` for itself, so
+  one more of either moves none of the other. Its values are made of 4,096 by chance and then zeros, so one that holds its own type ends, and
+  of more than 65,536 is a panic. The test's own go on by chance. Refused: zeros there too, by which a test that shuffles a long list would
+  shuffle a part of it, and not say so.
+- **What runs the cases is three `@lang` functions of `std.random`**, which the compiler's own start of a test calls, so a test that takes nothing by
+  chance has none of it. What an executable of tests is asked for by its arguments is theirs to read.
+- **A made number has first a count of bits and then those, and is an end of its type one time in ten**, so 3 comes as often as what is past 2^62.
+  A list has one value more 7 times in 8. Refused: every number as likely, by which none is ever small.
 - **`Fs.info(path)` gives the kind, the size and the time of the last change by one question to the system**, of what a link leads to. Refused: a
   function for each, as `is_folder`, between which the file may change. What is no file has the size 0, as each system has another number
   for a folder.
@@ -177,8 +201,22 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   has to choose. They are written out in the code: a table and its script are more than the list.
 - **The search for a text is Two-Way**, linear for any text and with no memory. Refused: comparing at each
   place, quadratic for a text someone chose to be.
-- **A `char`'s method says `ascii` where Unicode has a wider answer**, which takes tables and waits for a user,
-  as upper and lower case do.
+- **A `char`'s method says `ascii` where Unicode has a wider answer.** A name of a format, as a header of HTTP, is compared by
+  `eq_ignoring_ascii_case`.
+- **`text.to_upper(heap)` and `text.to_lower(heap)` go by Unicode's whole rules**: `ß` is `SS`, and a sigma that ends a word is `ς`.
+  Refused: a rule of one language, as Turkish has for `i`, which neither is told; the system's language, by which one program
+  gives two results; a case for titles, until a program asks.
+- **`a.eq_ignoring_case(b)` compares by Unicode's whole folding, and `text.fold_case(heap)` gives the text it compares by**, for the
+  key of a `Map`, as Python's [`casefold`](https://docs.python.org/3/library/stdtypes.html#str.casefold). Unicode
+  [promises](https://www.unicode.org/policies/stability_policy.html) that no folding changes. Refused: the comparison alone, as Go
+  has it, by which people take `to_lower`, and `straße` and `STRASSE` are two keys; Go's folding of a character to one, by which
+  104 differ from their own upper case, where here `ı` alone does. Cost: `é` in one character and in two are not the same.
+- **`c.to_upper()` and `c.to_lower()` of a `char` give an iterator**, as Rust's, as one may become three. Cost: a text put together
+  from them has the wrong sigma at the end of a word.
+- **The tables of upper and lower case are written by the script of the widths**, `unicode.hype`, so the two are never of different
+  versions, and `UNICODE_VERSION` says which. The folding has none, as it is the lower case of the upper case but for five runs.
+  A program that calls nothing of it has none of them, and one that calls `to_upper` or `to_lower` has 3 or 4 KB
+  ([measured](../docs/research/2026-12-24-c-musl-paths-case-bench.md#upper-and-lower-case)).
 - **An `Iterator` has `map`, `filter`, `take`, `skip`, `enumerate`, `zip`, `rev` and `collect`**, under
   [Rust's](https://doc.rust-lang.org/std/iter/trait.Iterator.html) names, each a method of the trait that gives a struct over
   it. What it gives of two is a tuple with names, `(at:, item:)` and `(first:, second:)`, as a `Map`'s `(key:, value:)`. Refused: only
@@ -213,6 +251,11 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   [musl's](https://git.musl-libc.org/cgit/musl/tree/src/math), off by less than one place in the last digit, where a better version changes what programs
   compute; the system's, which differ.
 - **Those of an `f32` are [CORE-MATH](https://core-math.gitlabpages.inria.fr/)'s**, under its MIT license, computed in `f64`.
+- **Those of an `f16` are the `f64`'s, rounded again**, which is the exact result [rounded once for every
+  input](../docs/research/2026-12-25-f16.md#is-it-rounded-once), all 65,536 of each held by a test. Refused: the `f32`'s, wrong for 29 of them; code of its own,
+  faster, until a program needs it.
+- **An `f16` has a module of its own, and `core` names the type nowhere else but in an `impl` for it**, as [the compiler in Rust](../compiler/rust/AGENTS.md)
+  knows no such type. `Piece.F16` holds an `f32`, which has the number exactly, and `parse` hands the bits over by a pointer.
 - **Those of an `f64` have a first step in two floats, right to 2^-72 of the result, and one second step for all**, in numbers of 320 bits, which
   says on which side of the middle between two floats the result is, [Ziv's](https://dl.acm.org/doi/10.1145/114697.116813) way. The bound the first is trusted to is
   2^-68, 16 times what [was measured](../docs/research/2026-12-24-hidden-tags-and-library.md#functions-of-floats) at the most. `asin`, `acos`, `atan` and `atan2` are one function of a point. Refused:
@@ -251,8 +294,8 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 - **`runtime_start` ignores `SIGPIPE`, and a child is given the system's own way back**, as in Rust. An ignored signal stays so
   in the program a child becomes, which would then write on where nobody reads. The backend calls the function
   before `main`, so no write asks for it. Refused: a handler that does nothing, as
-  [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/start.zig) has, which a child does not get, but which takes
-  code of its own for each system to return from; the signal held back around each write, several system calls more. Cost: a
+  [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/start.zig) has, which a child does not get, but by which each write to a pipe
+  nobody reads runs it; the signal held back around each write, several system calls more. Cost: a
   program its parent has ignore the signal does not pass that on.
 - **A full stack is told by where the fault is**: at most 64 KiB from the stack pointer, where a program has memory for as long as its stack has room.
   One rule serves the first thread, those of ours, and C's, on Linux and macOS alike. Windows has an exception for it. Refused: the bounds of the
@@ -296,7 +339,7 @@ and all that waits goes on by `Task.call`.
 - **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the
   rest at the first error, as Swift's and Trio's groups.
 - **`sleep` is an operation of `Tasks`.** Refused: of `Clock`, whose file the compiler in Rust needs, so it can hold nothing
-  `async`; an effect of its own, which a test gives another in the place of. Cost: a test of a timeout waits in real time.
+  `async`; an effect of its own, which a test gives another in the place of.
 - **`Tasks.blocking` has 512 threads at most**, as
   [Tokio](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.max_blocking_threads), and more wait their turn. They
   are not counted among the processors' threads, as most wait for the system. A stop does not end one, so it gives no `Stopped`.
@@ -320,6 +363,25 @@ and all that waits goes on by `Task.call`.
   turn. Who calls one holds the lock that the task takes before it leaves what it waits on, so none is called that has ended.
 - **What waits looks again each time it goes on**, at what it waits for and at whether it is stopped, so a call for no reason
   does no harm.
+- **A `World` runs tasks in an order left to chance, and its clock jumps to the next timer once all wait**, so a server is tested in a
+  hundred orders by `@cases(100)`, and an hour's timeout takes no time. It is a `Scheduler` with one worker and a loop of its own, which `Random`
+  alone tells what to do: so a failure repeats, and is made smaller towards zeros, the order that the tasks became ready in with nothing late. As
+  [FoundationDB](https://apple.github.io/foundationdb/testing.html) and [turmoil](https://github.com/tokio-rs/turmoil) do. Refused: the clock
+  alone, as Go's [`synctest`](https://pkg.go.dev/testing/synctest), by which nothing decides the order and a server needs a `Net` of
+  each test's; a seed of the world's own, and a schedule printed to be run again, as
+  [Shuttle](https://github.com/awslabs/shuttle)'s; every order in turn, as [Loom](https://github.com/tokio-rs/loom), whose number grows past any
+  test's time. Cost: who forgets `with Clock` reads the real one, and nothing says so.
+- **A turn in a world has 128 operations, halved 0 to 7 times by chance**, so tasks are parted where nothing waits too. A race between two atomic
+  operations is not found.
+- **A world's network is one machine's that has every address, in memory**, for TCP, UDP and paths. What is sent is late, in pieces, and with
+  a `Weather` that says so cut, lost or there twice. It holds a program to the strictest of the systems: who closes an
+  end with bytes left to read has the other lose what it had not read. What is sent takes 10 µs at the least, so a task that asks over and over
+  has time pass. Refused: none for the least, by which a `timeout` around such a one never ends. Cost: one that asks nothing of the network and
+  never waits holds the clock still.
+- **What a world does not have is a panic that says what to put in the place**: the system's sockets and requests to stop, by which the clock would
+  stand still or jump past what comes. `Fs`, `Threads` and a child are the system's there too. `Tasks.blocking` runs its closure where it stands, as
+  another thread would bring an order that nobody picks.
+- **`World` is for a program as for a test**: a game may run its rules so.
 - **Where every task waits for another, the program panics**, as Go's
   [`checkdead`](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go): no timer is set, and no other thread works.
 - **A timer lies in the frame of who waits for it**, in a heap through those frames, as
@@ -332,6 +394,34 @@ and all that waits goes on by `Task.call`.
   a wait on an address there and on Windows, for the reasons a lock is none.
 - **The scheduler is made as it is first asked for**, by the entry of an `async` `main` or by `Net.listen`, and its place is one of the
   words the program starts with, as those of `Env` are: a socket is opened and closed in plain code, where no task says whose it is.
+
+## Requests to stop
+
+`std.signals` is the effect `Signals`, and `tasks/requests.hype` what it is on each system.
+
+- **`Signals.listen()` gives a must-close value, and while one is open a request to stop ends each wait on it and does nothing else.** `close`
+  gives the system its own way back, so a second Ctrl-C ends a program that hangs as it cleans up. As Go's
+  [`NotifyContext`](https://pkg.go.dev/os/signal#NotifyContext). Refused: a wait alone, as
+  [Tokio's](https://docs.rs/tokio/latest/tokio/signal/fn.ctrl_c.html), which takes Ctrl-C for the rest of the run with no word; tasks stopped
+  unasked, by which one that never waits cannot be ended.
+- **A request is one thing on each system**: Ctrl-C, a service manager's, and the terminal closed. That is `SIGINT`, `SIGTERM` and `SIGHUP`, and on
+  Windows Ctrl-C, Ctrl-Break and the window closed. How Windows asks a service to stop is another way, not covered. Refused: `SIGHUP` as a word to
+  read the settings anew, which Windows does not have; which of them it was, until a program needs it.
+- **A request stays made**: each `wait` on that value returns at once from then on, whoever asks and however often. Refused: a wait that uses it up,
+  as Tokio's, by which a server that took a connection at that moment waits for ever. Cost: a prompt that takes many Ctrl-C opens a new value for
+  each.
+- **One that was ignored as the program started stays so**, as [`nohup`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/nohup.html)
+  has it.
+- **Linux has a handler that ends the wait of the poller, macOS tells of the signal in its `kqueue`, and Windows calls a function.** Refused:
+  `signalfd`, for which every thread has to hold the signal back, those of a C library too. On macOS a handler that does nothing keeps the
+  system from ending the program. Refused there: the signal ignored, which it then is in a child too.
+- **No other call notices it**: the handlers have `SA_RESTART`, and the wait for a child, which [is not begun
+  again](https://man7.org/linux/man-pages/man7/signal.7.html), is asked again for the time left. On Linux a child is started with the signals held
+  back until it has the system's own way, as it runs in this program's memory.
+- **After the window is closed Windows ends the program in 5 s, or as soon as the function it called returns**, so that never does, as
+  [Go's](https://github.com/golang/go/blob/go1.24.0/src/runtime/os_windows.go).
+- **Who waits for a request waits for the outside, as for a socket**, so it is no "every task waits". Cost: tasks that wait for each other beside it
+  are not told of.
 
 ## The network
 
@@ -347,6 +437,11 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   as [tokio](https://github.com/tokio-rs/tokio/blob/tokio-1.48.0/tokio/src/net/tcp/stream.rs)'s `shutdown_std` does. A stream a listener gave is closed before that is.
 - **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
   order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
+- **`write_some` waits until the system takes at least one byte and gives how many**, as [Rust's
+  `write`](https://doc.rust-lang.org/std/io/trait.Write.html#tymethod.write). One that is stopped has written nothing, so whoever shares a connection
+  goes on from there. On Windows it asks for room by the call that [libuv](https://github.com/libuv/libuv/blob/v1.x/src/win/winsock.c) and
+  [mio](https://github.com/tokio-rs/mio/blob/master/src/sys/windows/afd.rs) go by, and then writes at once, since a write that waits there may have sent some where it is
+  stopped. Refused: `ProcessSocketNotifications`, which starts with Windows 10's build 20348. Cost: a second call beside `write`, whose number a caller may forget.
 - **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as
   [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll.go). An operation asks the system first and waits only
   where there is nothing yet. Refused: `io_uring`, which Docker's
@@ -358,10 +453,12 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **Windows waits by a completion port, into the program's own buffer.** One that is stopped is canceled and
   [waited for](https://devblogs.microsoft.com/oldnewthing/20110202-00/?p=11613), so the system never writes to a buffer that is
   gone. A future that can be dropped has to copy.
-- **On Windows a thread of the pool waits for `connect`**, by an event for the connection and one for the stop. `ConnectEx`, which tells
-  the port, is given only as a pointer to call, which the language does not. Refused: a plain `connect` that is stopped by closing the
-  socket from another thread, as the number may be another socket's before the call begins. Cost: 512 are made at once at most. One to a
-  path is the plain call, which `ConnectEx` does not take either and nothing says never waits.
+- **On Windows a connection is made by
+  [`ConnectEx`](https://learn.microsoft.com/en-us/windows/win32/api/mswsock/nc-mswsock-lpfn_connectex)**, which tells the port, as
+  [Go's](https://github.com/golang/go/blob/go1.24.0/src/internal/poll/fd_windows.go) are. It is asked for by its number each time, a call that
+  never waits, so nothing keeps it. Refused: a thread of the pool that waits for `connect`, of which there are 512 at most. Cost: the socket is given an address first, so all the connections of a machine share
+  its ports, where `connect` has them for each address it reaches. One to a path is the plain call, which `ConnectEx` does not take and nothing
+  says never waits.
 - **The record of a socket is used again and its memory never given back**, as an event the system gave before the socket was closed
   may be looked at after. That calls the next one's task for no reason, which does no harm. Refused: a count of the uses beside the
   pointer, as Go's `fdseq`, by which such an event is told apart.
@@ -369,8 +466,22 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   and shows one that came over IPv4 by its plain address. Where the machine has no IPv6 it takes the other alone.
 - **A connection to no machine's address is one to this machine**, as [Go's](https://pkg.go.dev/net#Dial): Linux and macOS take it so and
   Windows refuses it.
-- **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write. Refused, until a program needs
-  one: options of a socket.
+- **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write.
+- **A `TcpStream` asks after 15 s of silence whether the other end is there, again each 15 s, and gives up after 9**, as
+  [Go](https://pkg.go.dev/net#KeepAliveConfig) has it unasked, so a `read` from a machine that lost its power ends, with `TimedOut` on every
+  system. `stream.keep_alive` changes it or turns it off. Refused: the systems' own two hours; `TCP_USER_TIMEOUT` and its like, which on Linux
+  also cut one that lives and reads nothing for that long. Cost: four system calls for each connection, and where what was written has not
+  come the system's own bound counts, [13 to 30 minutes](https://man7.org/linux/man-pages/man7/tcp.7.html) on Linux, and `Tasks.timeout` is
+  the way to a shorter one. Windows 10, version 1709, is [the oldest that has
+  it](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-tcp-socket-options).
+- **A time of a `KeepAlive` is rounded up to a second, and one out of bounds is a panic**, by the bounds of Linux, the narrowest, on every
+  system.
+- **Each `UdpSocket` may send to a whole network**, which systems refuse until a socket asks, as
+  [Go's](https://github.com/golang/go/blob/go1.24.0/src/net/sockopt_linux.go). Refused: a switch for what the address says. Cost: one sent
+  there by mistake is no error.
+- **Refused, each until a program needs it**: the sizes of a socket's buffers, which systems choose better by themselves; `SO_REUSEPORT`, whose
+  meaning differs from system to system; joining a group of receivers; `SO_LINGER`, which
+  [Tokio](https://docs.rs/tokio/latest/tokio/net/struct.TcpSocket.html) calls "always incorrect" for its sockets.
 - **A listener takes a port whose last connections are not forgotten yet, `SO_REUSEADDR`**, on Linux and macOS as Go's, so a server starts
   again at once. Windows does so unasked, and the option there gives one port to two programs. A `UdpSocket` does not, as
   Linux gives one port to two that both ask for it.
@@ -425,13 +536,18 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   program writes later is not heard.
 - `read` takes an `Instant` it returns by, and is then `Late`, whether or not there is something to read. Refused: a
   `Duration`, which starts again with each piece.
-- `Streams` is `Shared` or `Read`: this program's three streams, or an empty input and both outputs read. Refused: each
-  stream chosen by itself, and writing to a child's input, until a program needs one.
+- `Streams` is `Shared` or `Read(input)`: this program's three streams, or an input of the bytes given and both outputs read. Refused: each
+  stream chosen by itself, and writing to a child's input as it runs, until a program needs one.
+- An input has 65,536 bytes at most, what a pipe holds on [Linux](https://man7.org/linux/man-pages/man7/pipe.7.html) and macOS, and more is an
+  `InvalidArgument`. So all of it is in the pipe before the child starts, and neither `start` nor `read` waits for the child to take it. Refused: the
+  rest written by `read`, which then has the input to keep, and by a thread; a file, as it is written to a disk.
 - A child gets the files it is told and no other, on each system, whatever other threads open meanwhile.
 - `program` is a path from this program's folder, whatever `folder` the child gets, and is a file's as it stands:
   Windows adds no `.exe`. Refused: a bare name looked for in `PATH` by the same field, which Windows looks for in the
   current folder first. `find_program(heap, name)` looks through `PATH` and adds the `.exe`, and passes over a folder
   that is not named from the root, as Go's [`LookPath`](https://pkg.go.dev/os/exec#LookPath) refuses one.
+- The `folder` a child gets on Windows is made whole and never marked, which [it does not take there](https://bugs.python.org/issue36213), and
+  one of more than 258 units is an `InvalidPath`. Cost: `hype test` runs no test of a package in such a folder.
 - A child has this program's environment, and `vars` adds to it or takes the place of a variable there. Refused: an
   environment written whole, by which who sets one variable forgets another, as Windows starts little without
   `SystemRoot`; one taken away, until a program needs that.

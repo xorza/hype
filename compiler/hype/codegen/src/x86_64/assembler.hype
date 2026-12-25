@@ -1,6 +1,6 @@
 //! x86-64: what its instructions ask of the registers, and the instructions of each step.
 
-use arguments.{Convention, PastParams, RegisterOrder, StackSlots}
+use arguments.{Convention, NoRoom, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
@@ -22,18 +22,21 @@ use link.relocation.RelocationKind
 use machine.{BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp}
 use names.{Named, Names}
 use reg.{FpReg, Reg}
-use registers.{AnyReg, Need, Needs, RegSet, Registers}
+use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
 use sema.value.bin_op.BinOp
 use sema.value.int
 use sema.value.panic_kind.PanicKind
 use syntax.number_type.{IntType, Signedness}
 use system.System
 use width.Width
-use x86_64.encoding.is_imm32
-use x86_64.inst
+use x86_64.encoding.{Size, is_imm32}
+use x86_64.{inst, vector}
 use x86_64.inst.{BinaryOp, Block, Cond, CountOp, Index, Inst, RoundMode, ShiftOp, UnaryOp}
-use x86_64.reg.{R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM15}
+use x86_64.reg.{
+    R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15,
+}
 use x86_64.runtime.{Runtime, linux, write_main}
+use x86_64.vector.{SECOND_TEMP, TO_F16, TO_F32}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
 pub struct X64Assembler {
@@ -58,9 +61,9 @@ comptime DISTANCE_LEN: usize = 4
 comptime LOOP_ALIGN: usize = 16
 
 /// What an instruction needs on its way, which no value is in.
-comptime TEMP: Reg = R11
+pub(parent) comptime TEMP: Reg = R11
 
-comptime FP_TEMP: FpReg = XMM15
+pub(parent) comptime FP_TEMP: FpReg = XMM15
 
 /// How far apart the stack's pages are touched as a frame grows: a page, so no step is over the pages
 /// that guard the stack's end.
@@ -130,6 +133,7 @@ fn system_v(heap: Heap) -> Convention {
         order: RegisterOrder.ByKind,
         stack: StackSlots.Words,
         past_params: PastParams.AsParam,
+        no_room: NoRoom.Leaves,
         shadow_size: 0,
     )
 }
@@ -152,10 +156,22 @@ impl Machine for X64Assembler {
             general: bank.move(),
             floats: float_bank.move(),
             kept: RegSet.of(general(heap, &kept).as_slice()),
+            kept_by_c: match system {
+                .Linux => NO_REGS,
+                .Macos => panic("no code is written for macOS on x86-64"),
+                .Windows => {
+                    mut kept = RegSet.of(general(heap, &[RDI, RSI]).as_slice())
+                    for number in 6_u8..16 {
+                        kept.add(AnyReg.float(FpReg(number:)))
+                    }
+                    kept
+                },
+            },
             lost:,
             scratch: AnyReg.general(TEMP),
             float_scratch: AnyReg.float(FP_TEMP),
             table: AnyReg.general(RAX),
+            result_address: None,
             hype: system_v(heap),
             external: match system {
                 .Linux => system_v(heap),
@@ -167,6 +183,7 @@ impl Machine for X64Assembler {
                     order: RegisterOrder.ByPosition,
                     stack: StackSlots.Words,
                     past_params: PastParams.InBothKinds,
+                    no_room: NoRoom.Leaves,
                     shadow_size: 32,
                 ),
             },
@@ -229,7 +246,8 @@ impl Machine for X64Assembler {
             .Load(from:, ..) => needs.operands[0] = base_need(function, from.base),
             .Store(access:, to:, value:) => {
                 needs.operands[0] = base_need(function, to.base)
-                let is_held = constant(function, value) is Some(_) &&
+                let is_held = function.insts[value].class == Class.Word &&
+                    constant(function, value) is Some(_) &&
                     (access.bytes() < 8 || held(function, value) is Some(_))
                 if is_held {
                     let nth: usize = if to.index is Some(_) { 2 } else { 1 }
@@ -239,6 +257,23 @@ impl Machine for X64Assembler {
             .Copy(to:, from:, ..) => {
                 needs.operands[0] = base_need(function, to)
                 needs.operands[1] = base_need(function, from)
+            },
+            .Splat(value:, ..) => {
+                if constant(function, value) is Some(_) {
+                    needs.operands[0] = Need.Inside
+                }
+            },
+            .VectorShift(count:, ..) => {
+                if constant(function, count) is Some(_) {
+                    needs.operands[1] = Need.Inside
+                }
+            },
+            .Vector(op: .Lt, lanes: .U64, ..) => needs.lost.add(AnyReg.float(SECOND_TEMP)),
+            // The halves are in the first two of the registers a call gives its results in.
+            .MulWide(..) => {
+                needs.operands[0] = Need.In(AnyReg.general(RAX))
+                needs.lost.add(AnyReg.general(RAX))
+                needs.lost.add(AnyReg.general(RDX))
             },
             // The instruction compares with `rax` and gives what was there in it.
             .AtomicCompareSwap(..) => {
@@ -296,8 +331,9 @@ impl Machine for X64Assembler {
     fn enter(self: &mut Self, saved: &[AnyReg], size: u64) {
         self.push(Inst.Push(RBP))
         self.mov(RBP, RSP)
-        for reg in saved {
-            self.push(Inst.Push(reg.reg()))
+        for nth in 0..saved.len() {
+            self.push(Inst.Push(saved[nth].reg()))
+            self.code.save(saved[nth], 8 * u64.from(nth + 1))
         }
         self.grow(size, 8 * u64.from(saved.len()))
     }
@@ -311,6 +347,7 @@ impl Machine for X64Assembler {
             self.push(Inst.Pop(saved[saved.len() - nth].reg()))
         }
         self.push(Inst.Pop(RBP))
+        self.code.returns_here()
         self.push(Inst.Ret)
     }
 
@@ -347,7 +384,11 @@ impl Machine for X64Assembler {
                 )
             },
             .FloatUnary(op: .Neg, ..) => {
-                let sign: u64 = if class == Class.F32 { 1 << 31 } else { SIGN }
+                let sign: u64 = match class {
+                    .F16 => 1 << 15,
+                    .F32 => 1 << 31,
+                    _ => SIGN,
+                }
                 let rd = given_fp(result)
                 self.mov_imm(TEMP, sign)
                 self.push(Inst.MovToFp(size: FloatSize.D, rd: FP_TEMP, rn: TEMP))
@@ -412,26 +453,43 @@ impl Machine for X64Assembler {
                 let size = FloatSize.of_class(function.insts[value].class)
                 self.float_to_int(size, ty, given(result), fp(places[0]))
             },
-            .FloatToFloat(..) => self.push(
-                Inst.FloatToFloat(
-                    to: FloatSize.of_class(class),
-                    rd: given_fp(result),
-                    rn: fp(places[0]),
-                ),
-            ),
-            .Bits(value) => if class == Class.Word {
-                let size = FloatSize.of_class(function.insts[value].class)
-                self.push(Inst.MovFromFp(size:, rd: given(result), rn: fp(places[0])))
-            } else {
-                let size = FloatSize.of_class(class)
-                self.push(Inst.MovToFp(size:, rd: given_fp(result), rn: word(places[0])))
+            .FloatToFloat(value) => {
+                let (rd:, rn:) = (rd: given_fp(result), rn: fp(places[0]))
+                let size = Size.Least
+                self.push(match function.insts[value].class, class {
+                    // Of four, of which one is meant.
+                    .F16, .F32 => Inst.Packed(of: TO_F32, size:, rd:, rn: XMM0, rm: rn),
+                    .F32, .F16 => {
+                        Inst.PackedBy(of: TO_F16, size:, rd: rn, rn: XMM0, rm: rd, by: 0)
+                    },
+                    _, _ => Inst.FloatToFloat(to: FloatSize.of_class(class), rd:, rn:),
+                })
+            },
+            .Bits(value) => match function.insts[value].class, class {
+                .Word, _ => {
+                    let size = if class == Class.F16 {
+                        FloatSize.S
+                    } else {
+                        FloatSize.of_bits(class)
+                    }
+                    self.push(Inst.MovToFp(size:, rd: given_fp(result), rn: word(places[0])))
+                },
+                .F16, .Word => {
+                    let rd = given(result)
+                    self.push(Inst.MovFromFp(size: FloatSize.S, rd:, rn: fp(places[0])))
+                    self.push(Inst.Extend(width: Width.H, extension: Extension.Zero, rd:, rn: rd))
+                },
+                from, .Word => {
+                    let size = FloatSize.of_bits(from)
+                    self.push(Inst.MovFromFp(size:, rd: given(result), rn: fp(places[0])))
+                },
+                _, _ => self.mov_fp(given_fp(result), fp(places[0])),
             },
             .Load(access:, from:) => {
                 let from = self.reached(from, places)
                 match access {
-                    .F32 | .F64 => {
-                        let size = FloatSize.of_class(access.class())
-                        self.push(Inst.LoadFp(size:, rd: given_fp(result), from:))
+                    .F16 | .F32 | .F64 | .V16 | .V32 | .V64 | .V128 | .V256 => {
+                        self.load_fp(given_fp(result), from, access.bytes())
                     },
                     _ => {
                         let width = Width.of(access.bytes())
@@ -446,26 +504,36 @@ impl Machine for X64Assembler {
             .Store(access:, to:, ..) => {
                 let value = places[if to.index is Some(_) { 2_usize } else { 1 }]
                 let to = self.reached(to, places)
-                let width = Width.of(access.bytes())
                 match value {
                     .Const(bits) => {
+                        let width = Width.of(access.bytes())
                         self.push(Inst.StoreImm(width:, imm: i64.wrapping_from(bits), to:))
                     },
                     .Reg(reg) => if reg.is_float() {
-                        self.push(
-                            Inst.StoreFp(
-                                size: FloatSize.of_class(access.class()),
-                                rn: reg.fp(),
-                                to:,
-                            ),
-                        )
+                        self.store_fp(reg.fp(), to, access.bytes())
                     } else {
+                        let width = Width.of(access.bytes())
                         self.push(Inst.Store(width:, rn: reg.reg(), to:))
                     },
                     .Frame(..) => panic("an address is stored from a register"),
                 }
             },
+            .Vector(..) |
+            .VectorShift(..) |
+            .VectorMulAdd(..) |
+            .Splat(..) |
+            .Lookup(..) |
+            .Select(..) |
+            .Concat(..) |
+            .Reversed(..) |
+            .Widened(..) |
+            .Narrowed(..) |
+            .LaneBits(..) => vector.write(self, step),
             .Copy(size:, ..) => self.copy(base_of(places[0]), base_of(places[1]), size),
+            .Hidden(..) => self.mov(given(result), word(places[0])),
+            .MulWide(..) => self.push(Inst.Unary(op: UnaryOp.Mul, rd: word(places[1]))),
+            .MulHigh(..) => panic("one instruction gives both halves"),
+            .EvenTiming(..) => panic("no processor of the kind has it"),
             // A plain load: the store is the one that waits, as compilers
             // [map them](https://www.cl.cam.ac.uk/~pes20/cpp/cpp0xmappings.html).
             .AtomicLoad(..) => {
@@ -527,20 +595,23 @@ impl Machine for X64Assembler {
         self.push_branch(Inst.Jmp, to)
     }
 
-    fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg) {
+    fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg, class: Class) {
         let size = FloatSize.D
         match to.is_float(), from.is_float() {
             false, false => self.mov(to.reg(), from.reg()),
-            true, true => self.mov_fp(to.fp(), from.fp()),
+            true, true => {
+                let block = if class == Class.V256 { Block.B32 } else { Block.B16 }
+                self.mov_vector(block, to.fp(), from.fp())
+            },
             true, false => self.push(Inst.MovToFp(size:, rd: to.fp(), rn: from.reg())),
             false, true => self.push(Inst.MovFromFp(size:, rd: to.reg(), rn: from.fp())),
         }
     }
 
-    fn load_word(self: &mut Self, to: AnyReg, offset: u64) {
+    fn load_low(self: &mut Self, to: AnyReg, offset: u64, bytes: u64) {
         let from = inst.Address.past(RSP, i64.from(offset))
         if to.is_float() {
-            self.push(Inst.LoadFp(size: FloatSize.D, rd: to.fp(), from:))
+            self.load_fp(to.fp(), from, bytes)
         } else {
             self.push(Inst.Load(width: Width.X, extension: Extension.Zero, rd: to.reg(), from:))
         }
@@ -549,8 +620,7 @@ impl Machine for X64Assembler {
     fn store_low(self: &mut Self, from: AnyReg, offset: u64, bytes: u64) {
         let to = inst.Address.past(RSP, i64.from(offset))
         if from.is_float() {
-            let size = if bytes == 4 { FloatSize.S } else { FloatSize.D }
-            self.push(Inst.StoreFp(size:, rn: from.fp(), to:))
+            self.store_fp(from.fp(), to, bytes)
         } else {
             self.push(Inst.Store(width: Width.of(bytes), rn: from.reg(), to:))
         }
@@ -575,14 +645,16 @@ impl Machine for X64Assembler {
         self.push_linked(Inst.LeaRip(to), target)
     }
 
+    fn address_of_import(self: &mut Self, to: Reg, import: Id[Named]) {
+        self.push_linked(Inst.LoadRip(to), import)
+    }
+
     fn call(self: &mut Self, target: Id[Named]) {
         self.push_linked(Inst.Call, target)
     }
 
-    /// The function may have float instructions of the older form, which wait where the upper half of a
-    /// register is not zero. No code here has one.
     fn call_import(self: &mut Self, import: Id[Named], variadic_floats: Option[usize]) {
-        self.push(Inst.ZeroUpper)
+        self.hand_to_c()
         // In `al`, by which a variadic function of System V saves the registers of floats.
         if variadic_floats is Some(count) {
             self.mov_imm(RAX, u64.from(count))
@@ -594,6 +666,17 @@ impl Machine for X64Assembler {
         self.load(Width.W, Extension.Sign, TEMP, Mem(base: table, offset: i64.from(offset)))
         self.arith(BinaryOp.Add, TEMP, table)
         self.push(Inst.CallReg(TEMP))
+    }
+
+    fn call_pointer(self: &mut Self, function: Reg) {
+        self.hand_to_c()
+        self.push(Inst.CallReg(function))
+    }
+
+    /// C may have float instructions of the older form, which wait where the upper half of a register is
+    /// not zero. No code here has one.
+    fn hand_to_c(self: &mut Self) {
+        self.push(Inst.ZeroUpper)
     }
 
     fn syscall(self: &mut Self) {
@@ -637,11 +720,14 @@ impl Machine for X64Assembler {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.fault_entry(run)
     }
+
+    fn write_signal_return(self: &mut Self) {
+        linux.return_from_signal(self)
+    }
 }
 
-/// The register an instruction gives its word in.
 /// The register a word is read from.
-fn word(place: Place) -> Reg {
+pub(parent) fn word(place: Place) -> Reg {
     match place {
         .Reg(reg) => reg.reg(),
         _ => panic("the word is in a register"),
@@ -703,10 +789,36 @@ impl X64Assembler {
         self.push(Inst.MovImm(rd:, imm: value))
     }
 
-    fn mov_fp(self: &mut Self, rd: FpReg, rn: FpReg) {
+    /// The low 16 bytes or 32 of a register of floats to another.
+    pub(parent) fn mov_vector(self: &mut Self, block: Block, rd: FpReg, rn: FpReg) {
         if rd != rn {
-            self.push(Inst.MovFp(rd:, rn:))
+            self.push(Inst.MovFp(block:, rd:, rn:))
         }
+    }
+
+    fn mov_fp(self: &mut Self, rd: FpReg, rn: FpReg) {
+        self.mov_vector(Block.B16, rd, rn)
+    }
+
+    /// The low 2, 4, 8, 16 or 32 bytes of a register of floats, from a place and to one.
+    fn load_fp(self: &mut Self, rd: FpReg, from: inst.Address, bytes: u64) {
+        self.push(match bytes {
+            2 => Inst.LoadPair(rd:, from:),
+            4 => Inst.LoadFp(size: FloatSize.S, rd:, from:),
+            8 => Inst.LoadFp(size: FloatSize.D, rd:, from:),
+            16 => Inst.LoadBlock(block: Block.B16, rd:, from:),
+            _ => Inst.LoadBlock(block: Block.B32, rd:, from:),
+        })
+    }
+
+    fn store_fp(self: &mut Self, rn: FpReg, to: inst.Address, bytes: u64) {
+        self.push(match bytes {
+            2 => Inst.StorePair(rn:, to:),
+            4 => Inst.StoreFp(size: FloatSize.S, rn:, to:),
+            8 => Inst.StoreFp(size: FloatSize.D, rn:, to:),
+            16 => Inst.StoreBlock(block: Block.B16, rn:, to:),
+            _ => Inst.StoreBlock(block: Block.B32, rn:, to:),
+        })
     }
 
     pub(parent) fn load(self: &mut Self, width: Width, extension: Extension, rd: Reg, mem: Mem) {
@@ -1160,6 +1272,7 @@ impl X64Assembler {
         let least = match size {
             .S => 0xdf00_0000_u64,
             .D => 0xc3e0_0000_0000_0000,
+            .H => panic("an `f16` becomes an integer by way of an `f32`"),
         }
         self.mov_imm(TEMP, least)
         self.push(Inst.MovToFp(size:, rd: FP_TEMP, rn: TEMP))

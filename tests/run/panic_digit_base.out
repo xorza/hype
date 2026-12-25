@@ -1,5 +1,5 @@
 --- stderr
-hype.core/src/character.hype:38:9: panic: assertion `left <= right` failed
+hype.core/src/character.hype:73:9: panic: assertion `left <= right` failed
   left:  37
   right: 36
 --- status 101

@@ -47,9 +47,11 @@ impl Resolver<'_> {
             &program.generic_params[index::to_usize(generics.start)..index::to_usize(generics.end)];
         let fields = program.fields(fields);
         params.len() == item.params().len()
-            && params
-                .iter()
-                .all(|param| matches!(param.kind, GenericKind::Ty { .. }))
+            && params.iter().enumerate().all(|(nth, param)| {
+                // The parts a `Simd` has are the one number among the parameters.
+                let is_value = item == LangItem::Simd && nth == 1;
+                matches!(param.kind, GenericKind::Value(_)) == is_value
+            })
             && fields.len() == item.fields().len()
             && fields.iter().zip(item.fields()).all(|(field, shape)| {
                 program.symbols[field.name] == *shape.name
@@ -124,7 +126,9 @@ impl Resolver<'_> {
                         self.is_plain_fn(def, signature, &params, LangTy::Bool)
                     }
                     LangItem::ParseNumber => self.is_parse_number(def, signature),
-                    LangItem::NoTest => self.is_plain_fn(def, signature, &[], LangTy::Unit),
+                    LangItem::NoTest => {
+                        self.is_plain_fn(def, signature, &[], LangTy::Int(IntType::U8))
+                    }
                     LangItem::RuntimePanic => {
                         let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)

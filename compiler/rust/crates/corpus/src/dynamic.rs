@@ -11,7 +11,7 @@ pub struct Dynamic {
     pub functions: Vec<(String, u64)>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Segment {
     kind: u32,
     flags: u32,
@@ -27,6 +27,7 @@ impl Dynamic {
         const PT_LOAD: u32 = 1;
         const PT_DYNAMIC: u32 = 2;
         const PT_INTERP: u32 = 3;
+        const PT_PHDR: u32 = 6;
         const PT_GNU_RELRO: u32 = 0x6474_e552;
         const WRITABLE: u32 = 6;
         /// The largest page a kernel runs.
@@ -59,6 +60,18 @@ impl Dynamic {
             assert!(of(PT_DYNAMIC).is_none());
             return None;
         };
+        // By where its headers are and where the file has them, the loader learns how far it was moved.
+        assert_eq!(
+            segments[0],
+            Segment {
+                kind: PT_PHDR,
+                flags: 4,
+                offset: headers,
+                addr: headers,
+                file_len: 56 * count,
+                memory_len: 56 * count,
+            }
+        );
         let loaded: Vec<_> = segments.iter().filter(|it| it.kind == PT_LOAD).collect();
         for pair in loaded.windows(2) {
             let end = pair[0].addr + pair[0].memory_len;
@@ -95,6 +108,8 @@ impl Dynamic {
                 1 => libraries.push(value),
                 // For a debugger.
                 21 => assert_eq!(value, 0),
+                // That it is no library.
+                0x6fff_fffb => assert_eq!(value, 0x0800_0000),
                 _ => known[usize::try_from(tag).unwrap()] = value,
             }
         }

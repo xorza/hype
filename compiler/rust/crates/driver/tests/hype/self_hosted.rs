@@ -18,13 +18,13 @@ use source::SourceFile;
 use syntax::{Ast, Tokens};
 
 use crate::compiler::{COMPILER, PACKAGE, hype};
-use crate::host::{HOST, TARGETS, WINDOWS, executable_name};
+use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable_name, mark_of_hype};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{Run, WELL, ended, gave, printed, transcript};
 use crate::{
     OF_BOTH, OF_HYPE, SCRATCH, bootstrap, children_beside, copy_tree, leave_out, library_beside,
-    repository_beside, starts_others, with_dot_names, workspace,
+    lists_addresses, repository_beside, starts_others, with_dot_names, workspace,
 };
 
 /// A run of `check` both compilers are asked for.
@@ -263,7 +263,7 @@ impl Case {
         self.folder.parent().unwrap().to_path_buf()
     }
 
-    fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         String::from(self.folder.file_name().unwrap().to_str().unwrap())
     }
 }
@@ -450,6 +450,12 @@ fn a_file_is_parsed_as_the_one_in_rust_parses_it() {
     let root = repository();
     let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
+        // The parser in Rust knows no such suffix.
+        .filter(|path| {
+            !fs::read_to_string(root.join(path))
+                .unwrap()
+                .contains("_f16")
+        })
         .partition(|path| is_manifest_path(path) || path.starts_with("tests/manifest/"));
 
     let mut mutator = Mutator::new(SEED);
@@ -551,6 +557,9 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut checks = Vec::new();
     let root = repository_beside("self/of-both");
+    // Where the repository has them, as one names the library by its path.
+    let packages = root.join("tests/packages");
+    copy_tree(&crate::packages(), &packages, 0);
     leave_out(&root);
     // The blocks alone: they are made of the typed bodies, which `Suite::Check` compares.
     checks.push(Check {
@@ -571,9 +580,6 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
             });
         }
     }
-    // Where the repository has them, as one names the library by its path.
-    let packages = root.join("tests/packages");
-    copy_tree(&crate::packages(), &packages, 0);
     for entry in fs::read_dir(&packages).unwrap() {
         checks.push(Check {
             folder: packages.clone(),
@@ -756,6 +762,75 @@ fn expected(group: &str, suite: Suite) -> impl Iterator<Item = (Case, String)> {
     cases(group, &corpus).into_iter().zip(expected)
 }
 
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn an_executable_of_the_one_in_hype_lists_each_address_its_data_holds() {
+    lists_addresses("self/tables", hype, mark_of_hype);
+}
+
+/// The system puts a program at another address each time, whether or not it loads a library, and what it says of
+/// its own addresses is right. No one writes to them once it has started.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_at_an_address_no_one_knows() {
+    const PROGRAM: &str = "\
+use core.alloc.Heap
+use std.env.Env
+use std.out.Out
+
+EXTERN
+comptime NAMES = [\"a\", \"b\"]
+
+fn main(heap: Heap) uses Env, Out {
+    CALL
+    let names = &NAMES
+    let at: *Array[&Str, 2] = names
+    Out.print(\"${names[0]}${names[1]} ${at.address()}\")
+    let args = Env.args() catch _ { return }
+    if args.len() > 1 {
+        let at: *mut usize = at.cast_mut().cast()
+        unsafe { at.write(0) }
+        Out.print(\"written\")
+    }
+}
+";
+    library_beside("self/moved");
+    let mut programs = vec![("bare", *HOST, "", "")];
+    for target in &*LINUX_HOSTS {
+        let declared = "unsafe extern \"libc.so.6\" fn getpid() -> i32";
+        programs.push(("linked", target, declared, "unsafe { getpid() }.drop()"));
+    }
+    for (name, target, declared, call) in programs {
+        let text = PROGRAM.replace("EXTERN", declared).replace("CALL", call);
+        let text = format!(
+            "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
+             dependencies = (std: (path: \"../library/std\"))\n//- main\n{text}"
+        );
+        let program = Program::of_case("self/moved", name, &text);
+        let args = ["build", "--verify", "--target", target, &program.name];
+        assert_eq!(hype(&program.above, &args), printed(""));
+        let run = |args: &[&str]| ended(program.native_of(target).args(args), &program.above);
+        let address = |run: &Run| {
+            let line = run.stdout.lines().next().unwrap();
+            line.strip_prefix("ab ").unwrap().parse::<u64>().unwrap()
+        };
+        let runs = [(); 8].map(|()| run(&[]));
+        for one in &runs {
+            assert_eq!((one.status, &*one.stderr), (Some(0), ""));
+        }
+        let addresses: HashSet<u64> = runs.iter().map(address).collect();
+        // Windows chooses one for as long as the system runs.
+        if *HOST != WINDOWS {
+            assert!(addresses.len() > 1, "{name}: {addresses:?}");
+        }
+        let written = run(&["write"]);
+        // Windows has a number for it, `STATUS_ACCESS_VIOLATION`, and the others a signal.
+        let denied = (*HOST == WINDOWS).then_some(0xc000_0005_u32.cast_signed());
+        assert_eq!(written.status, denied, "{name}");
+        assert_eq!(written.stdout.lines().count(), 1, "{name}");
+    }
+}
+
 /// An executable for Windows and one for macOS load each library that a function it calls is declared of, and
 /// no other. On Linux each is named.
 #[test]
@@ -897,31 +972,32 @@ fn main() uses Env, Out, Threads {
 }
 ";
     library_beside("self/stack");
-    let mut programs = vec![("alone", "", "")];
-    if HOST.ends_with("-linux") {
+    let mut programs = vec![("alone", *HOST, "", "")];
+    for target in &*LINUX_HOSTS {
         programs.push((
             "linked",
+            target,
             "unsafe extern \"libc.so.6\" fn getpid() -> i32\n",
             "unsafe { getpid() }.drop()",
         ));
     }
-    for (name, library, call) in programs {
+    for (name, target, library, call) in programs {
         let main = PROGRAM.replace("LIBRARY\n", library).replace("CALL", call);
         let text = format!(
             "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
              dependencies = (std: (path: \"../library/std\"))\n//- main\n{main}"
         );
         let program = Program::of_case("self/stack", name, &text);
-        let built = hype(&program.above, &["build", "--verify", &program.name]);
-        assert_eq!(built, printed(""));
+        let args = ["build", "--verify", "--target", target, &program.name];
+        assert_eq!(hype(&program.above, &args), printed(""));
         for how in ["down", "wide", "thread"] {
             assert_eq!(
-                ended(program.native().arg(how), &program.above),
+                ended(program.native_of(target).arg(how), &program.above),
                 gave(101, "started\n", "panic: out of stack\n"),
-                "{name} {how}"
+                "{name} {target} {how}"
             );
         }
-        let faulted = ended(program.native().arg("nowhere"), &program.above);
+        let faulted = ended(program.native_of(target).arg("nowhere"), &program.above);
         // `STATUS_ACCESS_VIOLATION`, and elsewhere a signal, which is no status.
         let status = (*HOST == WINDOWS).then_some(0xc000_0005_u32.cast_signed());
         assert_eq!((faulted.status, &*faulted.stderr), (status, ""), "{name}");
@@ -977,7 +1053,7 @@ fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
         &["--check"],
         &["check", "a", "b"],
         &["check", "-"],
-        &["check", "--strip"],
+        &["check", "--fast"],
         &["check", "--target"],
         &["check", "--target", "x"],
         &["check", "--dump", "x"],
@@ -1411,6 +1487,19 @@ fn a_match_of_any_length_is_checked_whole() {
     }
 }
 
+/// Whether an `extern fn` of the text is named where it is not called: a value the compiler in Hype
+/// alone has.
+fn names_extern_value(text: &str) -> bool {
+    text.split("extern fn ").skip(1).any(|declared| {
+        let name = declared.split('(').next().unwrap();
+        text.match_indices(name).any(|(at, _)| {
+            let is_whole = !text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+            let rest = &text[at + name.len()..];
+            is_whole && !rest.starts_with(|c: char| c == '(' || c.is_alphanumeric() || c == '_')
+        })
+    })
+}
+
 /// Changed copies of the cases that name no library, as a program is wrong in more ways than the
 /// cases are.
 #[test]
@@ -1450,7 +1539,9 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     let lines = text.lines().filter(|line| line.contains("version"));
                     lines.map(String::from).collect::<Vec<_>>()
                 };
-                if versions(&text) != versions(case.files()[changed].1) || Tokens::leaves_out(&text)
+                if versions(&text) != versions(case.files()[changed].1)
+                    || Tokens::leaves_out(&text)
+                    || names_extern_value(&text)
                 {
                     continue;
                 }

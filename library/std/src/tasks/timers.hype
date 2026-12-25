@@ -9,6 +9,7 @@ use core.panic.assert
 use core.ptr.dangling
 use core.vec.Vec
 use tasks.scope.Scope
+use tasks.source.Source
 use tasks.task.{Task, is_at}
 use tasks.worker.Worker
 
@@ -17,15 +18,22 @@ pub struct Timer {
     links: Links,
     /// Whose timers it is among, from when it is set.
     pub worker: *mut Worker,
-    /// Of `system.now_ns`.
+    /// Of `Scheduler.now_ns`.
     pub at_ns: i64,
+    /// How many were set before it among those timers.
+    nth: u64,
     pub is_set: bool,
     pub calls: Calls,
 }
 
 /// What it calls when its time is up.
 @derive(Copy)
-pub enum Calls { Task(task: *mut Task), Deadline(deadline: *mut Deadline) }
+pub enum Calls {
+    Task(task: *mut Task),
+    Deadline(deadline: *mut Deadline),
+    /// Those that wait at a socket of a `World`.
+    Source(source: *mut Source),
+}
 
 /// A scope that is stopped once its time is up.
 pub struct Deadline {
@@ -44,17 +52,29 @@ comptime NO_LINKS: Links = Links(left: None, right: None, parent: None)
 pub comptime NEVER = 0x7fff_ffff_ffff_ffff_i64
 
 /// A binary tree, whole but for the end of its last row, where none is before its parent.
-pub struct Timers { first: Option[*mut Timer], count: usize }
+pub struct Timers {
+    first: Option[*mut Timer],
+    count: usize,
+    /// How many were ever set.
+    set_count: u64,
+}
 
 impl Timer {
     pub fn new(at_ns: i64, calls: Calls) -> Timer {
-        Timer(links: NO_LINKS, worker: dangling(), at_ns:, is_set: false, calls:)
+        Timer(links: NO_LINKS, worker: dangling(), at_ns:, nth: 0, is_set: false, calls:)
+    }
+
+    /// Whether it comes first, as of two at one time the one that was set first does.
+    unsafe fn is_before(self: &Self, other: *mut Timer) -> bool {
+        unsafe {
+            self.at_ns < (*other).at_ns || self.at_ns == (*other).at_ns && self.nth < (*other).nth
+        }
     }
 }
 
 impl Timers {
     pub fn new() -> Timers {
-        Timers(first: None, count: 0)
+        Timers(first: None, count: 0, set_count: 0)
     }
 
     pub fn first(self: &Self) -> Option[*mut Timer] {
@@ -70,6 +90,8 @@ impl Timers {
         unsafe {
             assert(!(*timer).is_set)
             (*timer).is_set = true
+            (*timer).nth = self.set_count
+            self.set_count += 1
             self.count += 1
             let (parent:, place:) = self.place(self.count)
             (*timer).links = Links(left: None, right: None, parent:)
@@ -95,10 +117,10 @@ impl Timers {
             loop {
                 let Links(left:, right:, ..) = (*last).links
                 mut least = last
-                if left is Some(left) && (*left).at_ns < (*least).at_ns {
+                if left is Some(left) && (*left).is_before(least) {
                     least = left
                 }
-                if right is Some(right) && (*right).at_ns < (*least).at_ns {
+                if right is Some(right) && (*right).is_before(least) {
                     least = right
                 }
                 if is_at(Some(least), last) {
@@ -142,7 +164,7 @@ impl Timers {
         unsafe {
             loop {
                 let above = (*timer).links.parent else { break }
-                if (*above).at_ns <= (*timer).at_ns {
+                if !(*timer).is_before(above) {
                     break
                 }
                 self.swap(above, timer)
@@ -216,10 +238,16 @@ test "timers come in the order of their times" fn(heap: Heap) {
             }
         }
         mut before = -1_i64
+        mut address = 0_usize
         loop {
             let first = timers.first() else { break }
             assert((*first).at_ns >= before)
+            // They lie in the order they were set.
+            if (*first).at_ns == before {
+                assert(first.address() > address)
+            }
             before = (*first).at_ns
+            address = first.address()
             timers.remove(first)
             left -= 1
         }

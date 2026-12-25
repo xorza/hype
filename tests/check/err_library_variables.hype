@@ -1,0 +1,32 @@
+//- package
+name = "corpus.err_library_variables"
+unsafe = true
+dependencies = (safe: (path: "safe"))
+//- safe/package
+name = "corpus.safe"
+//- safe/main
+unsafe extern "libfoo.so" let refused: i32
+//- main
+struct Pair { a: i32, b: i32 }
+
+unsafe extern "libfoo.so" let foo: i32
+extern "libfoo.so" let bare: i32
+unsafe extern "libfoo.so" let pair: Pair
+unsafe extern "libfoo.so" mut text: &Str
+unsafe extern "libfoo.so" let unknown: Missing
+@inline unsafe extern "libfoo.so" let marked: i32
+unsafe extern "libfoo.so" let foo: i64
+
+impl Pair {
+    unsafe extern "libfoo.so" let inside: i32
+}
+
+comptime KNOWN: i32 = unsafe { foo }
+
+fn named() -> i32 {
+    unsafe { foo = 1 }
+    unsafe { foo() }
+    let at: foo = 1
+    let read = foo
+    read
+}

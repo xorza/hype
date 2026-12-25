@@ -55,6 +55,16 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
             }
             Out.print("input ${count}, file 7 ${seven}")
         },
+        "echo" => {
+            mut room: Array[u8, 1000] = Array.filled(0)
+            loop {
+                let count = In.read(room.as_mut_slice())?
+                if count == 0 {
+                    break
+                }
+                Out.write(Str.from_bytes(&room[..count]) else { "?" })?
+            }
+        },
         "leave" => {
             // It ends by a panic, as a child that is started has to be waited for.
             Out.print("left")

@@ -18,6 +18,7 @@ use program.error.trait_error.TraitError
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
 use program.impl_block.Owner
 use program.lang.LangItem
+use program.layouts.{is_passed_to_c, is_returned_by_c}
 use program.lazy.Lazy
 use program.named_type.NamedType
 use program.named_values.{computed_arg, named_value, with_values}
@@ -85,6 +86,7 @@ pub(parent) fn ty_behind(
             let returned = Returned(ret:, from:)
             return fn_ty(resolver, asyncness, params, returned, used_effects, marks, audience)
         },
+        .ExternFnType(params:, ret:) => return extern_fn_ty(resolver, params, ret, audience),
         .Bracket(base:, args:) => (base:, written: Some(args)),
         // `[u8]`: a slice.
         .ArrayLiteral(items) if items.len() == 1 => {
@@ -199,7 +201,10 @@ pub(parent) fn ty_behind(
         Ok(.Builtin(.Lang(..))) => { panic("the library's items are named as they are") },
         Ok(.Builtin(.ArrayTy)) => unreachable(),
         Ok(.Def(def)) => match resolver.program.defs[def].kind {
-            .Fn | .ExternFn | .Trait | .Effect | .Comptime => not_a_type(resolver, node),
+            .Fn | .ExternFn | .ExternLet | .Trait | .Effect | .Comptime => not_a_type(
+                resolver,
+                node,
+            ),
             .Struct | .Enum | .TypeName => unreachable(),
             .Closure => panic("a closure has no name a program writes"),
             .AssocType => panic("an associated type is named after its type"),
@@ -626,20 +631,16 @@ pub fn arg(
             )
             Ok(Arg.Ty(ty))
         },
-        .Value(ty) => match value_arg(resolver, node, ty?) {
-            Ok(each) => Ok(Arg.Value(each)),
-            Err(reported) => fail reported,
+        .Value(ty) => {
+            let value = value_arg(resolver, node, ty?)?
+            Ok(Arg.Value(resolver.value_in_instance(value)))
         },
     }
 }
 
 /// The value written at `node` for a value parameter of the type `ty`: an integer
 /// literal, a value parameter of the type, or a comptime value of it.
-pub(parent) fn value_arg(
-    resolver: &mut Resolver,
-    node: NodeId,
-    ty: IntType,
-) -> Result[ValueId, Reported] {
+pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[ValueId, Reported] {
     let (literal:, is_negative:) = match resolver.node(node) {
         .Int => (literal: node, is_negative: false),
         .Unary(op: .Neg, operand:) if resolver.node(operand) == Node.Int => {
@@ -853,6 +854,47 @@ fn fn_ty(
             ),
         ),
     )
+}
+
+/// `extern fn(A) -> R`, which takes and returns what a register passes.
+fn extern_fn_ty(
+    resolver: &mut Resolver,
+    params: NodeList,
+    ret: Option[NodeId],
+    audience: Audience,
+) -> TyId {
+    mut tys = Vec.new(resolver.program.heap)
+    for nth in 0..params.len() {
+        let written = resolver.nth(params, nth)
+        let param = ty(resolver, written, audience)
+        tys.push(
+            if is_passed_to_c(resolver.program, param) {
+                param
+            } else {
+                no_c_type(resolver, written)
+            },
+        )
+    }
+    let ret = match ret {
+        Some(written) => {
+            let ret = ty(resolver, written, audience)
+            if is_returned_by_c(resolver.program, ret) { ret } else { no_c_type(resolver, written) }
+        },
+        None => resolver.intern(TyKind.Unit),
+    }
+    let error = resolver.intern(TyKind.Error)
+    if ret == error || tys.contains(&error) {
+        return error
+    }
+    let params = resolver.program.types.lists.intern(tys.as_slice())
+    resolver.intern(TyKind.ExternFn(params:, ret:))
+}
+
+/// Reports the type written at `node`, which no function called as C's are takes or returns.
+fn no_c_type(resolver: &mut Resolver, node: NodeId) -> TyId {
+    let at = resolver.at(node)
+    resolver.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
+    resolver.intern(TyKind.Error)
 }
 
 /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.

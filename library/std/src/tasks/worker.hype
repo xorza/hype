@@ -4,7 +4,6 @@ use core.marker.Sync
 use core.sync.{Atomic, Mutex}
 use platform.system
 use runtime
-use tasks.poller.Poller
 use tasks.queue.Queue
 use tasks.run.resume
 use tasks.scheduler.Scheduler
@@ -16,7 +15,7 @@ use threads.{Placed, PlacedWork, ThreadStart}
 comptime TURNS_PER_LOOK = 64_u32
 
 pub struct Worker {
-    scheduler: *mut Scheduler,
+    pub scheduler: *mut Scheduler,
     /// Its number among the scheduler's.
     pub nth: usize,
     pub start: ThreadStart,
@@ -53,7 +52,7 @@ impl PlacedWork for Worker {
         loop {
             unsafe {
                 let task = Worker.next(worker)
-                if Worker.turn(worker, task) {
+                if Worker.turn(worker, task, BUDGET) {
                     return
                 }
             }
@@ -101,11 +100,11 @@ impl Worker {
         }
     }
 
-    /// Gives a task its turn, and gives whether it was that of `main` and has ended.
-    unsafe fn turn(worker: *mut Worker, task: *mut Task) -> bool {
+    /// Gives a task its turn of at most `budget` operations, and gives whether it was that of `main` and has ended.
+    pub unsafe fn turn(worker: *mut Worker, task: *mut Task, budget: u32) -> bool {
         unsafe {
             (*task).worker = worker
-            (*task).budget = BUDGET
+            (*task).budget = budget
             (*task).state.store(TaskState.Running)
             if resume((*task).job.get(), task.cast()) {
                 let is_of_main = (*task).is_of_main
@@ -134,7 +133,7 @@ impl Worker {
                 (*scheduler).call_due(worker)
                 if (*scheduler).poller.is_used() && (*scheduler).take_poller(worker) {
                     let count = (*scheduler).poller.wait((*worker).events, Some(0))
-                    Poller.tell((*worker).events, count, worker)
+                    (*scheduler).tell((*worker).events, count, worker)
                     (*scheduler).give_poller(worker)
                 }
                 has_looked = true
@@ -208,7 +207,7 @@ impl Worker {
                     if count > 0 {
                         // Before it tells, so that no other is called for what it runs itself.
                         scheduler.leave_idle(worker)
-                        Poller.tell((*worker).events, count, worker)
+                        scheduler.tell((*worker).events, count, worker)
                     }
                 }
             }

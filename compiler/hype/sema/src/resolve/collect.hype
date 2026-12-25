@@ -13,7 +13,7 @@ use program.error.lang_error.LangError
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.{Holder, ResolveError}
 use program.error.trait_error.TraitError
-use program.hint.misplaced_marker
+use program.hint.{marker_name, misplaced_marker}
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
 use program.lang.{LangItem, LangMarker, is_name}
 use program.lazy.Lazy
@@ -23,7 +23,7 @@ use program.package.PackageId
 use program.reflected.is_of_type
 use program.reported.Reported
 use syntax.ast.Ast
-use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, Visibility}
+use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, TestKind, Visibility}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -227,9 +227,10 @@ impl Collector {
                         .ComptimeLet(..), .Ty(..) => {
                             self.declare(module, member, Parent.Impl(block))
                         },
-                        .Test(name:, ..), _ => {
+                        .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
-                            self.program.errors.push(SemaError.Marker(MarkerError.TestPlace(at)))
+                            let wrong = MarkerError.TestPlace(kind:, at:)
+                            self.program.errors.push(SemaError.Marker(wrong))
                         },
                         _, .Ty(..) => self.misplaced(Holder.Impl, module, member),
                         _, .Trait(..) => self.misplaced(Holder.ImplOfTrait, module, member),
@@ -242,10 +243,22 @@ impl Collector {
             },
             // Resolved once every module's items are known.
             .Use(..) => { },
-            .Test(attributes:, name:, ..) => {
-                for attribute in self.program.asts[file].list(attributes) {
-                    let at = self.program.node_location(file, *attribute)
-                    self.program.errors.push(SemaError.Marker(MarkerError.TestMarker(at)))
+            .Test(kind:, attributes:, name:, ..) => {
+                mut first = None
+                for nth in 0..attributes.len() {
+                    let attribute = self.nth(module, attributes, nth)
+                    let at = self.program.node_location(file, attribute)
+                    let is_cases = marker_name(self.program, file, attribute) == Some("cases")
+                    if !is_cases || kind == TestKind.Bench {
+                        let wrong = MarkerError.TestMarker(kind:, at:)
+                        self.program.errors.push(SemaError.Marker(wrong))
+                    } else if first is Some(first) {
+                        self.program.errors.push(
+                            SemaError.Resolve(ResolveError.WrittenTwice(at:, first:)),
+                        )
+                    } else {
+                        first = Some(at)
+                    }
                 }
                 self.test(module, item, name)
             },
@@ -255,7 +268,7 @@ impl Collector {
         }
     }
 
-    /// Declares a test, whose name is that of no other test of its module.
+    /// Declares a test or a bench, whose name is that of no other of its module.
     fn test(self: &mut Self, module: ModuleId, item: NodeId, name: TokenId) {
         let file = self.program.modules[module].file
         let tokens = self.program.asts[file].tokens()
@@ -292,11 +305,9 @@ impl Collector {
         let file = self.program.modules[module].file
         let ast = &self.program.asts[file]
         let (kind:, name:, visibility:, attributes:) = match ast.node(item) {
-            .Fn(attributes:, visibility:, asyncness:, linkage:, name:, ..) => {
-                let kind = match linkage {
-                    .Own => DefKind.Fn,
-                    .Extern => DefKind.ExternFn,
-                }
+            .Fn(attributes:, visibility:, asyncness:, linkage:, library:, name:, body:, ..) => {
+                let is_elsewhere = linkage == Linkage.Extern && (body is None || library is Some(_))
+                let kind = if is_elsewhere { DefKind.ExternFn } else { DefKind.Fn }
                 let at = self.program.token_location(file, name)
                 if parent != Parent.Module && linkage == Linkage.Extern {
                     self.program.errors.push(SemaError.Trait(TraitError.ExternInImpl(at)))
@@ -334,6 +345,12 @@ impl Collector {
             ),
             .ComptimeLet(attributes:, visibility:, name:, ..) => (
                 kind: DefKind.Comptime,
+                name:,
+                visibility:,
+                attributes: Some(attributes),
+            ),
+            .ExternLet(attributes:, visibility:, name:, ..) => (
+                kind: DefKind.ExternLet,
                 name:,
                 visibility:,
                 attributes: Some(attributes),
@@ -436,9 +453,10 @@ impl Collector {
                     match self.program.asts[file].node(member), kind {
                         .Fn(..), _ => self.declare(module, member, Parent.Trait(def)),
                         .AssocType(..), .Trait => self.declare(module, member, Parent.Trait(def)),
-                        .Test(name:, ..), _ => {
+                        .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
-                            self.program.errors.push(SemaError.Marker(MarkerError.TestPlace(at)))
+                            let wrong = MarkerError.TestPlace(kind:, at:)
+                            self.program.errors.push(SemaError.Marker(wrong))
                         },
                         _, .Effect => self.misplaced(Holder.Effect, module, member),
                         _, _ => self.misplaced(Holder.Trait, module, member),

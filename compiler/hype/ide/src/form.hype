@@ -1,0 +1,227 @@
+//! What the changes of a form share: where one is asked for, and how its parts are written again.
+
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
+use rewrite.{Piece, Rewrite}
+use sema.code.Code
+use sema.program.Program
+use slot.{Parents, is_open}
+use source.source_file.FileId
+use source.span.Span
+use syntax.ast.Ast
+use syntax.node.{BinaryOp, Node, NodeId}
+use syntax.power.Power
+use syntax.token.TokenId
+
+/// An `if`, a `match`, an `else` or a `catch` that is to have another form.
+pub struct Form {
+    pub program: &Program,
+    pub file: FileId,
+    pub node: NodeId,
+    pub code: Code,
+    pub parents: Parents,
+}
+
+/// Where a value is written.
+pub enum Side {
+    /// Before an `is`.
+    Tested,
+    /// After a `!`.
+    Negated,
+    /// On a side of `&&`.
+    Joined,
+    /// Before an `else` or a `catch`.
+    Taken,
+    /// After an `else`.
+    Fallback,
+    /// In the head of an `if` or a `match`.
+    Head,
+}
+
+impl Side {
+    /// Whether `value` takes parentheses there.
+    fn is_apart(self: &Self, value: Node) -> bool {
+        // What is above it may not go on after its `}`.
+        let is_block = value is
+            .If(..) |
+                .Match(..) |
+                .For(..) |
+                .While(..) |
+                .Loop(_) |
+                .With(..) |
+                .Block(_) |
+                .Comptime(_)
+        let is_loose = value is .Else(..) | .Catch(..) | .Closure(..)
+        match self {
+            .Head => is_block || value is .Else(..) | .Catch(..),
+            .Fallback => value is .Binary(..) | .Range(..) | .Is(..),
+            .Taken => is_block || is_loose,
+            .Tested => is_block ||
+                is_loose ||
+                value is .Range(..) | .Is(..) | .Unary(op: .Not, ..) ||
+                value is .Binary(op:, ..) && Power.of(op) <= Power.of(BinaryOp.Eq),
+            .Negated => is_block || is_loose || value is .Range(..) | .Is(..) | .Binary(..),
+            .Joined => is_block ||
+                is_loose ||
+                value is .Range(..) ||
+                value is .Binary(op:, ..) && Power.of(op) < Power.of(BinaryOp.And),
+        }
+    }
+}
+
+impl Form {
+    /// The one whose keyword is selected, or that is selected whole. `is_one` says which nodes are.
+    pub fn new(
+        program: &Program,
+        file: FileId,
+        selection: Span,
+        is_one: &fn(Node) -> bool,
+    ) -> Option[Form] from program {
+        let ast = program.ast(file)
+        let text = program.files()[file].text()
+        for nth in 0..ast.node_count() {
+            let node = NodeId.new(nth)
+            if !is_one(ast.node(node)) {
+                continue
+            }
+            let keyword = match ast.node(node) {
+                .Else(value:, ..) | .Catch(value:, ..) => {
+                    TokenId.new(ast.last_token(value).index() + 1)
+                },
+                _ => ast.first_token(node),
+            }
+            let at = ast.tokens().span(text, keyword)
+            if at.start() <= selection.start() && selection.end() <= at.end() ||
+                    ast.span(text, node) == selection {
+                let parents = Parents.new(program.heap, ast)
+                // Another branch may be compiled for another system.
+                if parents.of(node) is Some(above) && ast.node(above) is .Comptime(_) {
+                    return None
+                }
+                let code = Code.around(program, file, at)?
+                return Some(
+                    Form(program:, file:, node:, code: code.move(), parents: parents.move()),
+                )
+            }
+        }
+        None
+    }
+
+    pub fn ast(self: &Self) -> &Ast from inner(self) {
+        self.program.ast(self.file)
+    }
+
+    pub fn text(self: &Self) -> &Str from inner(self) {
+        self.program.files()[self.file].text()
+    }
+
+    /// Whether it is the `if` of an `else if`, where nothing else may stand.
+    pub fn is_chained(self: &Self) -> bool {
+        match self.parents.of(self.node) {
+            Some(above) => match self.ast().node(above) {
+                .If(otherwise: Some(otherwise), ..) => otherwise == self.node,
+                _ => false,
+            },
+            None => false,
+        }
+    }
+
+    /// What is in the parentheses around a value.
+    pub fn inner(self: &Self, value: NodeId) -> NodeId {
+        match self.ast().node(value) {
+            .Paren(inner) => self.inner(inner),
+            _ => value,
+        }
+    }
+
+    /// The one value that a block is, where no comment stands beside it and it may be a value with no block.
+    pub fn alone(self: &Self, block: NodeId) -> Option[NodeId] {
+        let ast = self.ast()
+        let one = match ast.node(block) {
+            .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
+            _ => return None,
+        }
+        let is_value = !(ast.node(one) is .Let(..) | .Defer(_) | .ComptimeLet(..))
+        (is_value && !self.loses_comment(block, &[one])).then(|| one)
+    }
+
+    /// Whether a comment stands in `node` and in none of `kept`, which are parts of it.
+    pub fn loses_comment(self: &Self, node: NodeId, kept: &[NodeId]) -> bool {
+        let ast = self.ast()
+        let tokens = ast.tokens()
+        (ast.first_token(node).index()..ast.last_token(node).index()).any(|nth| {
+            let is_kept = kept
+                .iter()
+                .any(
+                    |one| ast.first_token(*one).index() <= nth &&
+                        nth < ast.last_token(*one).index(),
+                )
+            let start = tokens.span(self.text(), TokenId.new(nth)).end()
+            !is_kept && self.text()[start..tokens.get(TokenId.new(nth + 1)).start].contains("//")
+        })
+    }
+}
+
+/// What is written in the place of a form.
+pub struct Written { form: &Form, pieces: Vec[Piece] }
+
+impl Written {
+    pub fn new(form: &Form) -> Written {
+        Written(form:, pieces: Vec.new(form.program.heap))
+    }
+
+    pub fn text(self: &mut Self, text: &Str) {
+        self.pieces.push(Piece.Text(String.from(self.form.program.heap, text)))
+    }
+
+    /// `node` as it is written.
+    pub fn kept(self: &mut Self, node: NodeId) {
+        let form = self.form
+        self.pieces.push(Piece.Kept(file: form.file, at: form.ast().span(form.text(), node)))
+    }
+
+    /// A name as it is written.
+    pub fn token(self: &mut Self, token: TokenId) {
+        let form = self.form
+        let at = form.ast().tokens().span(form.text(), token)
+        self.pieces.push(Piece.Kept(file: form.file, at:))
+    }
+
+    /// The value at `node`, in parentheses where it takes them at `side`.
+    pub fn value(self: &mut Self, node: NodeId, side: Side) {
+        let node = self.form.inner(node)
+        let is_apart = side.is_apart(self.form.ast().node(node))
+        if is_apart {
+            self.text("(")
+        }
+        self.kept(node)
+        if is_apart {
+            self.text(")")
+        }
+    }
+
+    /// The value at `node` as a block.
+    pub fn block(self: &mut Self, node: NodeId) {
+        if self.form.ast().node(node) is .Block(_) {
+            self.kept(node)
+            return
+        }
+        self.text("{\n")
+        self.kept(node)
+        self.text("\n}")
+    }
+
+    /// Puts it where the form is, which `now` is once it is read again.
+    pub fn put(self: Self, now: Node, rewrite: &mut Rewrite) {
+        let Written(form:, pieces: mut pieces) = self.move()
+        let ast = form.ast()
+        if is_open(ast, &form.parents, form.node, now) {
+            let heap = form.program.heap
+            pieces.insert(0, Piece.Text(String.from(heap, "(")))
+            pieces.push(Piece.Text(String.from(heap, ")")))
+        }
+        rewrite.write(ast.span(form.text(), form.node), pieces.move())
+    }
+}

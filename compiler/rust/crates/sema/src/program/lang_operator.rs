@@ -15,6 +15,8 @@ pub(crate) enum LangOperator {
     Assign(BinOp),
     /// `-a`.
     Neg,
+    /// `!a`.
+    Not,
     /// `Ord.cmp`, which no operator writes: what `<` and `==` say at once.
     Cmp,
     /// `Show.show`, which a `${x}` calls: a value's text, as the library's `show_piece`
@@ -28,12 +30,17 @@ pub(crate) enum LangOperator {
 }
 
 impl LangOperator {
-    const ALL: [Self; 21] = [
+    const ALL: [Self; 32] = [
         Self::Binary(BinOp::Add),
         Self::Binary(BinOp::Sub),
         Self::Binary(BinOp::Mul),
         Self::Binary(BinOp::Div),
         Self::Binary(BinOp::Rem),
+        Self::Binary(BinOp::BitAnd),
+        Self::Binary(BinOp::BitOr),
+        Self::Binary(BinOp::BitXor),
+        Self::Binary(BinOp::Shl),
+        Self::Binary(BinOp::Shr),
         Self::Binary(BinOp::Eq),
         Self::Binary(BinOp::Ne),
         Self::Binary(BinOp::Lt),
@@ -45,7 +52,13 @@ impl LangOperator {
         Self::Assign(BinOp::Mul),
         Self::Assign(BinOp::Div),
         Self::Assign(BinOp::Rem),
+        Self::Assign(BinOp::BitAnd),
+        Self::Assign(BinOp::BitOr),
+        Self::Assign(BinOp::BitXor),
+        Self::Assign(BinOp::Shl),
+        Self::Assign(BinOp::Shr),
         Self::Neg,
+        Self::Not,
         Self::Cmp,
         Self::Show,
         Self::Parse,
@@ -60,6 +73,11 @@ impl LangOperator {
             Self::Binary(BinOp::Mul) => (LangItem::Mul, "mul"),
             Self::Binary(BinOp::Div) => (LangItem::Div, "div"),
             Self::Binary(BinOp::Rem) => (LangItem::Rem, "rem"),
+            Self::Binary(BinOp::BitAnd) => (LangItem::BitAnd, "bit_and"),
+            Self::Binary(BinOp::BitOr) => (LangItem::BitOr, "bit_or"),
+            Self::Binary(BinOp::BitXor) => (LangItem::BitXor, "bit_xor"),
+            Self::Binary(BinOp::Shl) => (LangItem::Shl, "shl"),
+            Self::Binary(BinOp::Shr) => (LangItem::Shr, "shr"),
             Self::Binary(BinOp::Eq) => (LangItem::Eq, "eq"),
             Self::Binary(BinOp::Ne) => (LangItem::Eq, "ne"),
             Self::Binary(BinOp::Lt) => (LangItem::Ord, "lt"),
@@ -71,21 +89,18 @@ impl LangOperator {
             Self::Assign(BinOp::Mul) => (LangItem::MulAssign, "mul_assign"),
             Self::Assign(BinOp::Div) => (LangItem::DivAssign, "div_assign"),
             Self::Assign(BinOp::Rem) => (LangItem::RemAssign, "rem_assign"),
+            Self::Assign(BinOp::BitAnd) => (LangItem::BitAndAssign, "bit_and_assign"),
+            Self::Assign(BinOp::BitOr) => (LangItem::BitOrAssign, "bit_or_assign"),
+            Self::Assign(BinOp::BitXor) => (LangItem::BitXorAssign, "bit_xor_assign"),
+            Self::Assign(BinOp::Shl) => (LangItem::ShlAssign, "shl_assign"),
+            Self::Assign(BinOp::Shr) => (LangItem::ShrAssign, "shr_assign"),
             Self::Neg => (LangItem::Neg, "neg"),
+            Self::Not => (LangItem::Not, "not"),
             Self::Cmp => (LangItem::Ord, "cmp"),
             Self::Show => (LangItem::Show, "show"),
             Self::Parse => (LangItem::Parse, "parse"),
             Self::IntoIter => (LangItem::IntoIterator, "into_iter"),
-            Self::Binary(
-                BinOp::Shl
-                | BinOp::Shr
-                | BinOp::BitAnd
-                | BinOp::BitXor
-                | BinOp::BitOr
-                | BinOp::AddWrapping
-                | BinOp::SubWrapping
-                | BinOp::MulWrapping,
-            )
+            Self::Binary(BinOp::AddWrapping | BinOp::SubWrapping | BinOp::MulWrapping)
             | Self::Assign(_) => return None,
         })
     }
@@ -125,6 +140,7 @@ impl LangOperator {
             (Self::IntoIter, _) => false,
             (Self::Neg, TyKind::Int(int)) => int.signedness() == Signedness::Signed,
             (Self::Neg, _) => matches!(ty, TyKind::Float(_)),
+            (Self::Not, _) => matches!(ty, TyKind::Int(_) | TyKind::Bool),
             (Self::Binary(op), TyKind::Float(_)) if self.is_of(LangItem::Ord) => {
                 debug_assert!(op.is_comparison());
                 false
@@ -176,6 +192,9 @@ mod tests {
             (LangItem::MulAssign, numbers),
             (LangItem::DivAssign, numbers),
             (LangItem::RemAssign, integers),
+            (LangItem::BitAnd, integers),
+            (LangItem::ShrAssign, integers),
+            (LangItem::Not, [true, true, false, true, false, false]),
             (LangItem::Show, [true, true, true, true, true, false]),
             (LangItem::Parse, numbers),
             (LangItem::Copy, [false; 6]),
@@ -195,7 +214,7 @@ mod tests {
             assert!(item.items().iter().any(|declared| declared.name == name));
         }
         assert_eq!(LangOperator::find(LangItem::Ord, "eq"), None);
-        assert_eq!(LangOperator::Binary(BinOp::Shl).method(), None);
+        assert_eq!(LangOperator::Binary(BinOp::AddWrapping).method(), None);
         assert_eq!(LangOperator::Assign(BinOp::Eq).method(), None);
     }
 }

@@ -16,7 +16,7 @@ export effect Clock {
     export fn time(self: &Self) -> Time
 }
 
-struct SystemClock { }
+pub struct SystemClock { }
 
 @default
 impl Clock for SystemClock {

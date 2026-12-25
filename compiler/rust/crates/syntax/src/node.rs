@@ -160,6 +160,34 @@ tags! {
 }
 
 tags! {
+    /// What runs a `test "…"` or a `bench "…"`, and is built for that alone.
+    TestKind {
+        /// `hype test`
+        Test,
+        /// `hype bench`
+        Bench,
+    }
+}
+
+impl TestKind {
+    /// The kind that `word` starts, which is a word there and in a condition.
+    pub fn of_word(word: &str) -> Option<Self> {
+        match word {
+            "test" => Some(Self::Test),
+            "bench" => Some(Self::Bench),
+            _ => None,
+        }
+    }
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Test => "test",
+            Self::Bench => "bench",
+        }
+    }
+}
+
+tags! {
     /// Whether a function is called only in an `unsafe` block, or a trait implemented by an
     /// `unsafe impl` alone.
     Safety {
@@ -333,9 +361,10 @@ nodes! {
         uses: NodeList,
         body: Option<NodeId>,
     },
-    /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`. `name` is the
-    /// text between the quotes.
+    /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`, or `bench` in the
+    /// place of `test`. `name` is the text between the quotes.
     Test {
+        kind: TestKind,
         docs: NodeList,
         attributes: NodeList,
         when: Option<NodeId>,
@@ -430,6 +459,20 @@ nodes! {
         implemented: Option<NodeId>,
         ty: NodeId,
         items: NodeList,
+    },
+    /// `unsafe extern "libc.so.6" let stdout: *mut u8`: a variable of another language's library, which
+    /// `mut` in the place of `let` says may be written.
+    ExternLet {
+        docs: NodeList,
+        attributes: NodeList,
+        when: Option<NodeId>,
+        visibility: Visibility,
+        safety: Safety,
+        /// The text between the quotes after `extern`.
+        library: Option<TokenId>,
+        mutability: Mutability,
+        name: TokenId,
+        ty: NodeId,
     },
     /// `use world.map`, or `use world.{map, Tile}`, whose `names` stand after `path` each. With no
     /// braces there are none. The path is a `Name`, or `Field`s of one.
@@ -542,6 +585,11 @@ nodes! {
         from: NodeList,
         uses: NodeList,
         marks: NodeList,
+    },
+    /// `extern fn(*u8, usize) -> i32`, the type of a function called as C's are.
+    ExternFnType {
+        params: NodeList,
+        ret: Option<NodeId>,
     },
     /// `fn(heap: Heap) -> T { … }`, the value of a `comptime` binding: what its function returns.
     /// `signature` is a `FnType`.

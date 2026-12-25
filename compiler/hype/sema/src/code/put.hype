@@ -1,0 +1,117 @@
+//! Where the value of a `let` may stand for its name.
+
+use code.{Code, Motion, Part, Turn, parts_of}
+use code.reads.{Read, Uses, is_taken_for_another}
+use core.cmp.Eq
+use core.iter.Iterator
+use core.vec.Vec
+use hir.{BindingId, ExprId, Pat, Role}
+use program.ty.TyId
+use syntax.node.{Mutability, Node, NodeId}
+use syntax.token.TokenId
+
+/// A `let` that its value may stand for wherever it is read.
+export struct Put {
+    export statement: NodeId,
+    export value: NodeId,
+    export ty: TyId,
+    export reads: Vec[Read],
+}
+
+/// That of the `let` that declares the name `token`. `None` where the same things would not happen, as often and in the
+/// same order.
+export fn put(code: &Code, token: TokenId) -> Option[Put] {
+    let hir = &code.body.hir
+    let binding = bound_at(code, token)?
+    if hir.bindings[binding].mutability == Mutability.Mutable {
+        return None
+    }
+    let declared = hir.exprs.ids().find(|one| match hir.exprs[*one] {
+        .Let(pat:, ..) => hir.pats[pat] == Pat.Binding(binding),
+        _ => false,
+    })?
+    let of = match hir.exprs[declared] {
+        .Let(value:, ..) => value,
+        _ => return None,
+    }
+    if is_taken_for_another(hir, of) {
+        return None
+    }
+    let statement = hir.nodes[declared]
+    let value = match code.ast().node(statement) {
+        .Let(value:, ..) => value,
+        _ => return None,
+    }
+    let read_at = Uses.new(code, binding)
+    let moved = code.motion(of)
+    if read_at.exprs.is_empty() || !read_at.may_be(moved) {
+        return None
+    }
+    if !read_at.exprs.iter().all(|one| is_reached(code, *one, declared, moved)) {
+        return None
+    }
+    Some(Put(statement:, value:, ty: hir.bindings[binding].ty, reads: read_at.reads()))
+}
+
+/// The binding that the name `token` declares. `None` where that is one for each turn of a `comptime for`.
+fn bound_at(code: &Code, token: TokenId) -> Option[BindingId] {
+    let hir = &code.body.hir
+    mut found: Option[BindingId] = None
+    for binding in hir.bindings.ids() {
+        if code.body.binding_tokens[binding.index()] != token ||
+                hir.bindings[binding].role != Role.Named {
+            continue
+        }
+        if found is Some(_) {
+            return None
+        }
+        found = Some(binding)
+    }
+    found
+}
+
+/// Whether nothing between the statement `declared` and `expr` tells a value there from one that is evaluated at
+/// `expr`.
+fn is_reached(code: &Code, expr: ExprId, declared: ExprId, moved: Motion) -> bool {
+    let hir = &code.body.hir
+    let block = code.parents[declared] else { return false }
+    mut parts = Vec.new(code.program.heap)
+    mut child = expr
+    loop {
+        let parent = code.parents[child] else {
+            // The body of a closure, which runs when it is called.
+            if !moved.is_free() {
+                return false
+            }
+            child = closure_of(code, child) else { return false }
+            continue
+        }
+        parts.clear()
+        parts_of(hir, parent, &mut parts)
+        // What is before the `let` is before both.
+        mut is_after = parent != block
+        for Part(part:, turn:) in &parts {
+            if *part == child {
+                if *turn != Turn.Once && !moved.is_free() {
+                    return false
+                }
+                break
+            }
+            if is_after && !code.passes(moved, *part) {
+                return false
+            }
+            is_after = is_after || *part == declared
+        }
+        if parent == block {
+            return true
+        }
+        child = parent
+    }
+}
+
+/// The value of the closure whose body `root` is.
+fn closure_of(code: &Code, root: ExprId) -> Option[ExprId] {
+    let hir = &code.body.hir
+    let ty = hir.closures.iter().find(|one| one.root == root)?.ty
+    hir.exprs.ids().find(|one| hir.tys[*one] == ty && hir.exprs[*one] is .Struct(_))
+}

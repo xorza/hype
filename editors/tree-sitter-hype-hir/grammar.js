@@ -13,6 +13,7 @@ const TEXT_KINDS = [
   "Binding",
   "Call",
   "Await",
+  "Function",
   "Field",
   "Let",
   "Variant",
@@ -94,9 +95,9 @@ module.exports = grammar({
             field("binding", $._binding),
           ),
           // `Call Player.heal`: a function of a type is called by the type's name and its own. One that
-          // may wait is called by `Await`.
+          // may wait is called by `Await`, and `Function` is the address of one.
           seq(
-            field("kind", alias(choice("Call", "Await"), $.kind)),
+            field("kind", alias(choice("Call", "Await", "Function"), $.kind)),
             " ",
             optional(seq(choice(field("owner", $.name), $.impl, $.pointer_owner), ".")),
             field("callee", $.name),

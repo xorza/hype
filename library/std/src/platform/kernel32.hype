@@ -49,6 +49,12 @@ pub(parent) unsafe extern fn CreateNamedPipeW(
     timeout_ms: u32,
     security: usize,
 ) -> isize
+pub(parent) unsafe extern fn CreatePipe(
+    from: *mut isize,
+    to: *mut isize,
+    security: usize,
+    size: u32,
+) -> i32
 pub(parent) unsafe extern fn CreateProcessW(
     program: *u16,
     line: *mut u16,
@@ -99,6 +105,12 @@ pub(parent) unsafe extern fn GetFinalPathNameByHandleW(
     into: *mut u16,
     len: u32,
     flags: u32,
+) -> u32
+pub(parent) unsafe extern fn GetFullPathNameW(
+    path: *u16,
+    size: u32,
+    into: *mut u16,
+    name: usize,
 ) -> u32
 pub unsafe extern fn GetLastError() -> u32
 pub(parent) unsafe extern fn GetOverlappedResult(
@@ -159,7 +171,7 @@ pub(parent) unsafe extern fn RemoveDirectoryW(path: *u16) -> i32
 pub unsafe extern fn SetEvent(event: isize) -> i32
 pub(parent) unsafe extern fn SetFileAttributesW(path: *u16, attributes: u32) -> i32
 pub(parent) unsafe extern fn SetThreadStackGuarantee(size: *mut u32) -> i32
-pub(parent) unsafe extern fn Sleep(ms: u32)
+pub unsafe extern fn Sleep(ms: u32)
 pub(parent) unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32
 pub(parent) unsafe extern fn UpdateProcThreadAttribute(
     list: *mut u8,

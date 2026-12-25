@@ -31,12 +31,12 @@ impl Mutator {
     }
 
     /// A number under `bound`, which is not zero.
-    fn below(&mut self, bound: usize) -> usize {
+    pub fn below(&mut self, bound: usize) -> usize {
         usize::try_from(self.next() % u64::try_from(bound).unwrap()).unwrap()
     }
 
     /// A place in `text` between two characters, its ends included.
-    fn boundary(&mut self, text: &str) -> usize {
+    pub fn boundary(&mut self, text: &str) -> usize {
         let mut at = self.below(text.len() + 1);
         while !text.is_char_boundary(at) {
             at -= 1;

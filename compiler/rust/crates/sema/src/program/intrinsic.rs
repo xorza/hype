@@ -106,6 +106,9 @@ pub enum Intrinsic {
     /// read or written that the program has no memory at. It runs `@lang(runtime_fault)` with what the
     /// system says of it. 0 in a program this compiler builds, which has no such function.
     FaultEntry,
+    /// `fn signal_return() -> usize`: the address of what the handler of a signal returns to on Linux, which
+    /// has the program go on where it was. 0 in a program this compiler builds, which has no handler.
+    SignalReturn,
     /// `unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]`: `size` bytes
     /// of the heap at a multiple of `align`, or `None` where it has no more or `align` is no
     /// power of two of 4096 at most.
@@ -153,7 +156,7 @@ pub enum Intrinsic {
 
 impl Intrinsic {
     /// The words `start_data` gives.
-    pub const START_WORDS: u64 = 7;
+    pub const START_WORDS: u64 = 8;
 
     /// What `random_word` gives where no system is asked: the first digits of pi.
     pub const FIXED_WORD: u64 = 0x243f_6a88_85a3_08d3;
@@ -178,6 +181,7 @@ impl Intrinsic {
             (None, "clone_child") => Self::CloneChild,
             (None, "thread_entry") => Self::ThreadEntry,
             (None, "fault_entry") => Self::FaultEntry,
+            (None, "signal_return") => Self::SignalReturn,
             (None, "heap_alloc") => Self::HeapAlloc,
             (None, "heap_free") => Self::HeapFree,
             (None, "copy_bytes") => Self::CopyBytes,
@@ -270,6 +274,7 @@ impl Intrinsic {
             }
             Self::ThreadEntry => "fn thread_entry() -> usize",
             Self::FaultEntry => "fn fault_entry() -> usize",
+            Self::SignalReturn => "fn signal_return() -> usize",
             Self::HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
             Self::CopyBytes => "unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)",
@@ -322,6 +327,7 @@ impl Intrinsic {
                 | Self::CloneChild
                 | Self::ThreadEntry
                 | Self::FaultEntry
+                | Self::SignalReturn
                 | Self::HeapAlloc
                 | Self::HeapFree
                 | Self::CopyBytes
@@ -434,6 +440,7 @@ mod tests {
             ("clone_child", Intrinsic::CloneChild),
             ("thread_entry", Intrinsic::ThreadEntry),
             ("fault_entry", Intrinsic::FaultEntry),
+            ("signal_return", Intrinsic::SignalReturn),
         ] {
             assert_eq!(Intrinsic::find(None, name), Some(intrinsic));
         }

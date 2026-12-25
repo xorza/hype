@@ -123,6 +123,8 @@ class Dumper:
             elif ty == "Visibility":
                 level = next((word for word in ("export", "parent", "pub") if word in tokens), None)
                 line += f" {name}={VISIBILITY[level]}"
+            elif ty == "TestKind":
+                line += f" {name}={tokens[0].capitalize()}"
             elif ty == "Asyncness":
                 line += f" {name}={'Async' if 'async' in tokens else 'Plain'}"
             elif ty == "EffectForm":
@@ -447,7 +449,7 @@ SOURCE_EXPECTATIONS = r"""
 (field "." @p05.punctuation.accessor)
 ((name) @p06.support.type
   (#match? @p06.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Fmt|Type|Never|Array|Option|Result)$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f16|f32|f64|bool|char|Str|Fmt|Type|Never|Array|Option|Result)$"
   ))
 ((name) @p06.support.constant (#any-of? @p06.support.constant "Some" "None" "Ok" "Err"))
 ((name) @p07.variable.other.constant (#match? @p07.variable.other.constant "^[A-Z][A-Z0-9_]+$"))
@@ -503,7 +505,7 @@ HIR_EXPECTATIONS = r"""
 (param name: (name) @p01.variable.parameter)
 ((type) @p01.support.type
   (#match? @p01.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Never|\\(\\)|\\{(integer|float|error)\\})$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f16|f32|f64|bool|char|Str|Never|\\(\\)|\\{(integer|float|error)\\})$"
   ))
 (type) @p02.entity.name.type
 (label) @p01.variable.other.property
@@ -523,7 +525,7 @@ HIR_EXPECTATIONS = r"""
 (unit) @p01.constant.language.unit
 (string) @p01.string.quoted.double
 (char) @p01.string.quoted.single
-["async" "mut"] @p01.storage.modifier
+["async" "extern" "mut"] @p01.storage.modifier
 "&" @p01.keyword.operator
 (package) @p01.entity.name.namespace
 (record_field name: (field) @p01.variable.other.property)
@@ -541,7 +543,7 @@ MIR_EXPECTATIONS = r"""
 (local name: (name) @p01.entity.name.variable)
 ((type) @p01.support.type
   (#match? @p01.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Never|\\(\\))$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f16|f32|f64|bool|char|Str|Never|\\(\\))$"
   ))
 (type) @p02.entity.name.type
 (op) @p01.keyword.operator
@@ -556,7 +558,8 @@ MIR_EXPECTATIONS = r"""
 (char) @p01.string.quoted.single
 ["goto" "switch" "else" "call" "await" "drop" "assert" (return)] @p01.keyword.control
 ["StorageLive" "StorageDead" "Deinit" "slot" "const"] @p01.keyword.other
-["move" "mut" "async"] @p01.storage.modifier
+["move" "mut" "async" "extern"] @p01.storage.modifier
+(function_address "fn" @p01.keyword.other)
 "&" @p01.keyword.operator
 (package) @p01.entity.name.namespace
 "dyn" @p01.storage.modifier

@@ -1,0 +1,42 @@
+//! A request on macOS is a signal, which the poller tells of. Its handler does nothing, and is there so that the
+//! system does not end the program. An ignored signal would stay so in a child.
+
+@when(target.os == Os.Macos) module
+
+use core.target
+use core.target.Os
+use platform.macos.{SIG_IGN, STOPS, action_of, set_action}
+use tasks.poller.Poller
+use tasks.requests.Before
+
+/// `SA_ONSTACK` and `SA_RESTART`, past the 4 bytes of the mask.
+comptime FLAGS = 0x3_u64 << 32
+
+pub unsafe fn start(poller: &Poller, before: &mut Before) {
+    let entry: extern fn(i32) = ignore
+    let at: *extern fn(i32) = &entry
+    unsafe {
+        for nth in 0..STOPS.len() {
+            let signal = STOPS[nth]
+            before[nth] = action_of(signal)
+            // `nohup` has one ignored, and it stays so.
+            if before[nth][0] != u64.from(SIG_IGN) {
+                poller.hear(signal, true)
+                set_action(signal, &[at.cast().read(), FLAGS, 0, 0])
+            }
+        }
+    }
+}
+
+pub unsafe fn stop(poller: &Poller, before: &Before) {
+    unsafe {
+        for nth in 0..STOPS.len() {
+            if before[nth][0] != u64.from(SIG_IGN) {
+                set_action(STOPS[nth], &before[nth])
+                poller.hear(STOPS[nth], false)
+            }
+        }
+    }
+}
+
+extern fn ignore(_signal: i32) { }

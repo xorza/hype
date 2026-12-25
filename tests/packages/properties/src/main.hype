@@ -1,0 +1,120 @@
+//! Rules that a value made by chance breaks, each a wrong one, and what holds for every value.
+
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.Eq
+use core.fmt.Show
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use std.clock.Duration
+use std.out.Out
+use std.random.Random
+use std.random.made.Made
+use std.tasks.Tasks
+
+comptime MANY: u32 = 100
+
+@derive(Eq, Made, Show)
+struct Order { id: u32, tags: Vec[String], price: i64 }
+
+@derive(Made, Show)
+enum Sum {
+    Number(value: i32),
+    Add(left: Box[Sum], right: Box[Sum]),
+    Divide(left: Box[Sum], right: Box[Sum]),
+}
+
+impl Sum {
+    /// What it comes to, wrapping: `None` where it divides by none.
+    fn total(self: &Self) -> Option[i32] {
+        match self {
+            .Number(value) => Some(*value),
+            .Add(left:, right:) => Some(left.total()?.wrapping_add(right.total()?)),
+            .Divide(left:, right:) => {
+                let (left:, right:) = (left: left.total()?, right: right.total()?)
+                match right {
+                    0 => None,
+                    -1 => Some(0_i32.wrapping_sub(left)),
+                    _ => Some(left / right),
+                }
+            },
+        }
+    }
+
+    /// Whether a 0 is written as a divisor.
+    fn has_zero(self: &Self) -> bool {
+        match self {
+            .Number(_) => false,
+            .Add(left:, right:) => left.has_zero() || right.has_zero(),
+            .Divide(left:, right:) => { right.is_zero() || left.has_zero() || right.has_zero() },
+        }
+    }
+
+    fn is_zero(self: &Self) -> bool {
+        match self {
+            .Number(value) => *value == 0,
+            _ => false,
+        }
+    }
+}
+
+@cases(100)
+test "a list is the same backwards" fn(heap: Heap, list: Vec[u8]) {
+    mut other = Vec.from_slice(heap, list.as_slice())
+    other.as_mut_slice().reverse()
+    assert(list == other)
+}
+
+@cases(100)
+test "a list has fewer than 3 different numbers" fn(list: Vec[i64]) {
+    let count = (0..list.len())
+        .filter(|at| !list.as_slice()[..*at].iter().any(|other| *other == list[*at]))
+        .count()
+    assert(count < 3)
+}
+
+@cases(100)
+test "a number at a place picked in the list is below 1000" fn(list: Vec[u16])
+        uses Out, Random {
+    if !list.is_empty() {
+        let at = Random.below(list.len())
+        Out.print("at ${at}")
+        assert(list[at] < 1000)
+    }
+}
+
+@cases(MANY)
+test "no price is below 0 with a tag past 2 bytes" fn(
+    order: Order,
+    heap: Heap,
+) -> Result[(), String] {
+    if order.price < 0 && order.tags.iter().any(|tag| tag.len() > 2) {
+        fail String.from(heap, "at ${order.price}")
+    }
+    Ok(())
+}
+
+@cases(1000)
+test "a sum with no 0 written as a divisor divides by none" fn(sum: Sum) {
+    assert(sum.has_zero() || sum.total() is Some(_))
+}
+
+@cases(50)
+test "a wait passes" async fn(count: u8)
+        uses Tasks {
+    Tasks.sleep(Duration(ns: i64.from(count))).await().drop()
+    assert(count < 200)
+}
+
+@cases(50)
+test "an order is itself" fn(order: Order) {
+    assert(order == order)
+}
+
+test "a throw is the same in each run" fn()
+        uses Random {
+    // One of 2^64: it is told by the test's name alone.
+    assert(Random.bits() == 0)
+}

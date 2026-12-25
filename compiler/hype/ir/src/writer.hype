@@ -183,7 +183,9 @@ impl Writer {
             .Copy(to:, size:, ..) => {
                 self.write(Some(Written(to: self.address(Address.of(to)), size:)))
             },
-            // What another thread did before is seen after it.
+            // What another thread did before is seen after an atomic operation.
+            .Hidden(..) |
+            .EvenTiming(..) |
             .AtomicLoad(..) |
             .AtomicStore(..) |
             .AtomicSwap(..) |
@@ -254,7 +256,18 @@ impl Writer {
             .IntToFloat(..) |
             .FloatToInt(..) |
             .FloatToFloat(..) |
-            .Bits(..) => { },
+            .Bits(..) |
+            .Vector(..) |
+            .VectorShift(..) |
+            .VectorMulAdd(..) |
+            .Splat(..) |
+            .Lookup(..) |
+            .Select(..) |
+            .Concat(..) |
+            .Reversed(..) |
+            .Widened(..) |
+            .Narrowed(..) |
+            .LaneBits(..) => { },
             .Copy(to:, from:, size:) => {
                 let place = self.address(Address.of(from))
                 let written = Written(to: self.address(Address.of(to)), size:)

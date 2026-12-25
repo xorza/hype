@@ -124,7 +124,7 @@ impl[M: Machine + Send] Compiler[M] {
             fail error
         }
         let from = if place.index == 0 {
-            Ends(names: 0, code: 0, links: 0, lines: 0, calls: 0, symbols: 0)
+            Ends(names: 0, code: 0, links: 0, lines: 0, calls: 0, saved: 0, returns: 0, symbols: 0)
         } else {
             writer.functions[place.index - 1].ends
         }
@@ -136,10 +136,17 @@ impl[M: Machine + Send] Compiler[M] {
         }
         let start = self.symbols.object.code_len()
         assert(start % FUNCTION_ALIGN == 0)
+        for reg in &writer.saved[from.saved..to.saved] {
+            self.symbols.object.add_saved(*reg)
+        }
+        for at in &writer.returns[from.returns..to.returns] {
+            self.symbols.object.add_return(*at)
+        }
         self.symbols.add(
             program,
             &writer.symbols.as_str()[from.symbols..to.symbols],
             &writer.code[from.code..to.code],
+            written.caller,
             &writer.lines[from.lines..to.lines],
             &writer.calls[from.calls..to.calls],
         )

@@ -10,6 +10,7 @@ use fmt.format_tree
 use hover.docs_of
 use sema.program.Program
 use sema.program.module.ModuleId
+use sema.program.package.PackageId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.Node
@@ -59,20 +60,38 @@ impl UsedLines {
         is_right.then(|| UsedLines(at:, text: String.from(heap, lines)))
     }
 
-    /// What adds `path` to them, in the one style.
-    pub fn adding(self: &Self, heap: Heap, path: &Str) -> TextEdit {
-        if self.text.is_empty() {
-            return TextEdit(at: self.at, text: String.from(heap, "use ${path}\n\n"))
+    /// What adds `paths`, one or more, to them, in the one style.
+    pub fn adding(self: &Self, heap: Heap, paths: &[String]) -> TextEdit {
+        assert(!paths.is_empty())
+        mut more = String.from(heap, self.text.as_str())
+        if !more.is_empty() && !more.as_str().ends_with('\n') {
+            more.append("\n")
         }
-        let end = if self.text.as_str().ends_with('\n') { "" } else { "\n" }
-        let more = String.from(heap, "${self.text}${end}use ${path}\n")
+        for path in paths {
+            more.append("use ${path}\n")
+        }
         let lines = format_tree.format(heap, &Ast.parse(heap, more.as_str()), more.as_str())
+        if self.text.is_empty() {
+            return TextEdit(at: self.at, text: String.from(heap, "${lines}\n"))
+        }
         let edit = difference(heap, self.text.as_str(), lines.as_str()) else {
             panic("a name that is brought in is not offered")
         }
         let at = Span.new(self.at.start() + edit.at.start(), self.at.start() + edit.at.end())
         TextEdit(at:, text: edit.text.move())
     }
+}
+
+/// The packages beside `own` whose names a `use` in it starts with: those its manifest states, and `core`.
+pub fn packages_named(program: &Program, own: PackageId) -> Vec[(name: &Str, package: PackageId)] {
+    mut packages: Vec[(name: &Str, package: PackageId)] = Vec.new(program.heap)
+    for (key: name, value: package) in &program.package(own).dependencies {
+        packages.push((name: program.text(*name), package: *package))
+    }
+    if program.core is Some(core) && core != own {
+        packages.push((name: "core", package: core))
+    }
+    packages
 }
 
 /// The path of a module as a `use` of the module `from` writes it, with a dot after it. `None` of a package that
@@ -82,22 +101,31 @@ pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Optio
     let to = program.module(module).package
     mut path = String.new(program.heap)
     if own != to {
-        for (key: name, value: package) in &program.package(own).dependencies {
+        for (name:, package:) in &packages_named(program, own) {
             if *package == to {
-                path.append(program.text(*name))
+                path.append(*name)
                 path.append(".")
-                break
             }
         }
         if path.is_empty() {
             return None
         }
     }
-    for name in program.paths.get(program.module(module).path) {
-        path.append(program.text(*name))
-        path.append(".")
-    }
+    path.append(path_of(program, module).as_str())
+    path.append(".")
     Some(path.move())
+}
+
+/// The path of a module in its package.
+pub fn path_of(program: &Program, module: ModuleId) -> String {
+    mut path = String.new(program.heap)
+    for name in program.paths.get(program.module(module).path) {
+        if !path.is_empty() {
+            path.append(".")
+        }
+        path.append(program.text(*name))
+    }
+    path
 }
 
 test "a name is brought in where it stands" fn(heap: Heap) {
@@ -127,7 +155,7 @@ test "a name is brought in where it stands" fn(heap: Heap) {
         let lines = UsedLines.new(heap, &ast, case.text, case.text.len()) else {
             panic("it has a place")
         }
-        let edit = lines.adding(heap, case.path)
+        let edit = lines.adding(heap, &[String.from(heap, case.path)])
         assert(edit.text.as_str() == case.added)
         assert(edit.at == Span.new(case.start, case.end))
     }

@@ -1,0 +1,136 @@
+//! The requests to stop that the system makes of the program: by Ctrl-C, by who manages it, or as its terminal
+//! closes. While nobody listens the system ends the program by itself.
+
+use core.panic.panic
+use core.sync.{Atomic, Mutex}
+use core.target
+use core.target.Os
+use tasks.Stopped
+use tasks.poller.Poller
+use tasks.requests.{linux, macos, windows}
+use tasks.run.end_turn
+use tasks.scheduler.Scheduler
+use tasks.task.{Task, begin, this_task}
+use tasks.waiters.{Waiter, Waiters}
+
+pub struct Requests {
+    /// How many were made while somebody listened. One who listens is asked by each past the number as it began.
+    made: Atomic[usize],
+    /// How many of them those that wait were called for.
+    told: Atomic[usize],
+    state: Mutex[State],
+}
+
+struct State {
+    /// How many listen.
+    listening: usize,
+    waiters: Waiters[()],
+    /// What Linux and macOS did on each signal before anybody listened, and do again once nobody does.
+    before: Before,
+    /// Whether Windows has the function that it calls.
+    is_called: bool,
+}
+
+/// An action for each of three signals, as `set_action` of either system takes one.
+pub comptime Before = Array[Array[u64, 4], 3]
+
+impl Requests {
+    pub fn new() -> Requests {
+        let state = State(
+            listening: 0,
+            waiters: Waiters.new(),
+            before: Array.filled(Array.filled(0)),
+            is_called: false,
+        )
+        Requests(made: Atomic.new(0), told: Atomic.new(0), state: Mutex.new(state.move()))
+    }
+
+    /// Listens from here on, until `close`, and gives the number of the last request that is none of this one's.
+    pub unsafe fn listen(self: &Self, poller: &Poller) -> usize {
+        self.state.lock(|state| unsafe {
+            let last = self.made.load()
+            if state.listening == 0 {
+                poller.start_use()
+                comptime match target.os {
+                    .Linux => linux.start(&mut state.before),
+                    .Macos => macos.start(poller, &mut state.before),
+                    .Windows => windows.start(&mut state.is_called),
+                }
+            }
+            state.listening += 1
+            last
+        })
+    }
+
+    pub unsafe fn close(self: &Self, poller: &Poller) {
+        self.state.lock(|state| unsafe {
+            state.listening -= 1
+            if state.listening == 0 {
+                comptime match target.os {
+                    .Linux => linux.stop(&state.before),
+                    .Macos => macos.stop(poller, &state.before),
+                    // What it calls stays, and asks `is_heard`.
+                    .Windows => { },
+                }
+            }
+        })
+    }
+
+    pub fn is_heard(self: &Self) -> bool {
+        self.state.lock(|state| state.listening > 0)
+    }
+
+    /// Counts a request, which `tell` is to follow on a worker. The handler of a signal calls it, so it takes no
+    /// lock.
+    pub fn note(self: &Self) {
+        self.made.add(1).drop()
+    }
+
+    /// Has those that wait go on, where a request was made since the last call.
+    pub unsafe fn tell(self: &Self) {
+        let made = self.made.load()
+        if made == self.told.load() {
+            return
+        }
+        self.state.lock(|state| unsafe {
+            self.told.store(made)
+            state.waiters.end_all()
+        })
+    }
+
+    /// Waits for a request past the number `last`.
+    pub async unsafe fn wait(self: &Self, last: usize) -> Result[(), Stopped] {
+        let task = this_task().await()
+        if unsafe { Task.is_of_world(task) } {
+            panic(
+                "nobody asks a task of a `World` to stop: put a `Signals` of the test's in the place",
+            )
+        }
+        begin(task).await()?
+        mut waiter: Waiter[()] = Waiter.new(task, None)
+        let at: *mut Waiter[()] = &mut waiter
+        unsafe {
+            let is_made = self.state.lock(|state| unsafe {
+                // One that is made after this look is told of once the lock is free.
+                let is_made = self.made.load() > last
+                if !is_made {
+                    state.waiters.push(at)
+                }
+                is_made
+            })
+            if is_made {
+                return Ok(())
+            }
+            Task.outside(&*task).add(1).drop()
+            defer Task.outside(&*task).sub(1).drop()
+            loop {
+                end_turn().await()
+                match self.state.lock(|state| unsafe { state.waiters.poll(at) }) {
+                    .Done => return Ok(()),
+                    .Stopped => fail Stopped(),
+                    .NotYet => (),
+                }
+            }
+        }
+    }
+}

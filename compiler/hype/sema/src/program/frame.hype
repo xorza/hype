@@ -145,7 +145,7 @@ export fn wait_of(
                 _ => WaitOf.Fn,
             })
         },
-        .Virtual(..) => None,
+        .Virtual(..) | .Pointer(..) => None,
         .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
     }
 }

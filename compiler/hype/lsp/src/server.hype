@@ -14,22 +14,26 @@ use documents.Documents
 use drawn.write_color_options
 use error_list.Style
 use framing.write_message
+use ide.actions.ACTION_KINDS
+use ide.change.changed
 use ide.completion.{AskedText, CURSOR_NAME, Completion, completion}
 use ide.file_kind.FileKind
 use ide.folding.folds
 use ide.outline.{Symbol, outline}
-use ide.rename.{Rename, rename}
 use ide.text_edit.format
+use ide.trial.{Trial, Tried}
 use json.{Json, Value}
 use json_writer.JsonWriter
-use offers.{write_changes, write_completion, write_edit}
+use offers.{write_completion, write_edit}
+use picked.Picked
 use position.{Encoding, offset, write_range}
-use protocol.{Failure, REQUEST_FAILED, fold_kind, symbol_kind}
-use question.{Checked, Question, QuestionKind, Reach}
+use protocol.{Failure, REQUEST_FAILED, action_kind, fold_kind, symbol_kind}
+use question.{Checked, Question, QuestionKind, Reach, version_of}
+use search.Search
 use sema.program.{Program, RUN}
 use sema.program.progress.check_cursor
 use source.source_file.SourceFile
-use told.Told
+use told.{Told, text_of}
 use uri
 use workspaces.{Listener, Unread, Workspaces, file_at}
 
@@ -42,6 +46,8 @@ export struct Server {
     /// Whether the editor asks again for the colors, and for the hints, where it is asked to.
     redraws_colors: bool,
     redraws_hints: bool,
+    /// Whether the editor asks for the changes of an action once one is picked.
+    resolves_actions: bool,
     /// How many times it was asked to.
     ask_count: usize,
     documents: Documents,
@@ -49,6 +55,7 @@ export struct Server {
     told: Told,
     /// Those whose program is not read yet, in the order they came in.
     questions: Vec[Question],
+    searches: Vec[Search],
 }
 
 /// How many questions wait at most: more than an editor asks between two texts.
@@ -73,9 +80,8 @@ export enum Reason {
     Check,
     /// To answer `question`: the text of its document is `asked`'s.
     Completion(question: Question, asked: AskedText),
-    /// To see that `rename`, which the request `id` asks for, makes no other program. `changes` is the answer
-    /// then.
-    Rename(id: String, rename: Rename, changes: String),
+    /// To hold it to `trial`, as it has the changes that the request `id` asks for. `answer` is what is said then.
+    Trial(id: String, trial: Trial, answer: String),
 }
 
 @derive(Copy, Eq)
@@ -98,11 +104,13 @@ impl Server {
             tells_files: false,
             redraws_colors: false,
             redraws_hints: false,
+            resolves_actions: false,
             ask_count: 0,
             documents: Documents.new(heap),
             workspaces: Workspaces.new(heap),
             told: Told.new(heap),
             questions: Vec.new(heap),
+            searches: Vec.new(heap),
         )
     }
 
@@ -158,7 +166,9 @@ impl Server {
             }
             trial = match &question.kind {
                 .OfPlace(what: .Completion, ..) => self.completion_trial(question.move(), out),
-                .OfPlace(what: .Rename(_), ..) => self.rename_trial(question.move(), out),
+                .OfPlace(what: .Rename(_), ..) | .Action(..) => {
+                    self.changes_trial(question.move(), out)
+                },
                 _ => {
                     self.questions.push(question.move())
                     None
@@ -197,18 +207,17 @@ impl Server {
         }
     }
 
-    /// One whose program is not checked to its end goes on to wait.
-    fn rename_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
+    /// The program that has the changes a question asks for. Where too little is checked to know them, it goes on to
+    /// wait.
+    fn changes_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
         let heap = self.heap
         let id = question.id.as_str()
-        let (at:, name:) = match &question.kind {
-            .OfPlace(at:, what: .Rename(name)) => (at: *at, name: name.as_str()),
-            _ => { panic("a question of another name") },
+        let reach = match &question.kind {
+            .Action(reach:, ..) => *reach,
+            _ => Reach.Program,
         }
-        let Checked(program:, file:, folder:) = match self.workspaces.checked(
-            question.document(&self.documents),
-            Reach.Program,
-        ) {
+        let document = question.document(&self.documents)
+        let checked = match self.workspaces.checked(document, reach) {
             .Waits => {
                 self.questions.push(question.move())
                 return None
@@ -219,27 +228,20 @@ impl Server {
             },
             .Checked(checked) => checked,
         }
-        let at = offset(&program.files()[file], at, self.style.encoding)
-        let rename = match rename(program, folder, file, at, name) {
-            Ok(rename) => rename.move(),
+        let encoding = self.style.encoding
+        let picked = Picked.of(&question.kind, checked, &self.documents, encoding)
+        let Picked(tried: Tried(changes:, trial:, ..), answer:) = match picked.move() {
+            Ok(picked) => picked.move(),
             Err(why) => {
                 self.refuse(id, why.as_str(), out)
                 return None
             },
         }
-        // The places are in the texts as they are, which go with their program.
-        mut changes = JsonWriter.new(heap)
-        write_changes(
-            program,
-            rename.changes.as_slice(),
-            &self.documents,
-            self.style.encoding,
-            &mut changes,
-        )
+        let Checked(program:, folder:, ..) = checked
         mut texts = self.documents.texts()
         for one in program.files().ids() {
             let source = &program.files()[one]
-            if rename.text_of(heap, one, source.text()) is Some(text) {
+            if changed(heap, changes.as_slice(), one, source.text()) is Some(text) {
                 texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
             }
         }
@@ -249,10 +251,10 @@ impl Server {
                 before: self.workspaces.lend(folder.as_str()),
                 folder: folder.move(),
                 texts: texts.move(),
-                reason: Reason.Rename(
+                reason: Reason.Trial(
                     id: String.from(heap, id),
-                    rename: rename.move(),
-                    changes: changes.out.move(),
+                    trial: trial.move(),
+                    answer: answer.move(),
                 ),
             ),
         )
@@ -300,12 +302,12 @@ impl Server {
             .Completion(question:, asked:) => {
                 return self.complete(folder, &question, &asked, given.move(), out)
             },
-            .Rename(id:, rename:, changes:) => {
-                return self.finish_rename(
+            .Trial(id:, trial:, answer:) => {
+                return self.finish_trial(
                     folder,
                     id.as_str(),
-                    &rename,
-                    changes.as_str(),
+                    &trial,
+                    answer.as_str(),
                     given.move(),
                     out,
                 )
@@ -343,25 +345,24 @@ impl Server {
         self.workspaces.take_back(folder, program.move())
     }
 
-    /// Answers with the changes, where the program that has them is the one it was.
-    fn finish_rename(
+    /// Gives `answer`, where the program that has the changes is what it is to be.
+    fn finish_trial(
         self: &mut Self,
         folder: &Str,
         id: &Str,
-        rename: &Rename,
-        changes: &Str,
+        trial: &Trial,
+        answer: &Str,
         given: Result[Program, Unread],
         out: &mut String,
     ) {
         mut program = given.move() catch _ {
             return self.refuse(id, "the files of the program changed", out)
         }
-        program.check()
-        if rename.refusal(&program) is Some(why) {
+        if trial.refusal(&mut program) is Some(why) {
             self.refuse(id, why.as_str(), out)
         } else {
             mut json = self.answer(id)
-            json.plain(changes)
+            json.plain(answer)
             json.close_object()
             write_message(json.out.as_str(), out)
         }
@@ -409,7 +410,7 @@ impl Server {
 
     /// Has the programs be those of the open files, once the folder of each is known.
     fn follow(self: &mut Self, out: &mut String) {
-        if self.documents.iter().all(|one| !(one.value.home is .Unasked)) {
+        if self.has_homes() {
             mut listener = Listener(
                 documents: &self.documents,
                 style: self.style,
@@ -418,6 +419,11 @@ impl Server {
             )
             self.workspaces.follow(&mut listener)
         }
+    }
+
+    /// Whether it is known of each document what it is checked in.
+    fn has_homes(self: &Self) -> bool {
+        self.documents.iter().all(|one| !(one.value.home is .Unasked))
     }
 
     /// Tells the errors of a document that is in no program.
@@ -490,6 +496,9 @@ impl Server {
                 Err(failure) => self.fail_request(id, failure, out),
             }
         }
+        if method == "workspace/symbol" {
+            return self.search(id, params, out)
+        }
         mut json = self.answer(id)
         let done = match method {
             "initialize" => self.start(params, &mut json),
@@ -514,10 +523,17 @@ impl Server {
 
     /// Answers a question, or keeps it until it can be.
     fn ask(self: &mut Self, id: &Str, kind: QuestionKind, params: Option[Value], out: &mut String) {
-        match uri_of(params) {
+        let asked = if kind is .Action(..) { data_of(params) } else { params }
+        match uri_of(asked) {
             Some(name) if self.documents.get(name) is Some(_) => {
-                if self.questions.len() == QUESTION_COUNT_MAX {
+                if self.is_full() {
                     return self.fail_request(id, Failure.TooMany, out)
+                }
+                if &kind is .Action(version:, ..) {
+                    let document = self.documents.get(name) else { return }
+                    if text_of(version) != text_of(&document.version) {
+                        return self.fail_request(id, Failure.Changed, out)
+                    }
                 }
                 // The places a rename gives are in the files as they are now, which this editor tells nothing of.
                 if &kind is .OfPlace(what: .Rename(_), ..) && !self.tells_files {
@@ -532,8 +548,46 @@ impl Server {
         }
     }
 
+    /// Whether as many wait as are kept.
+    fn is_full(self: &Self) -> bool {
+        self.questions.len() + self.searches.len() == QUESTION_COUNT_MAX
+    }
+
+    /// Answers what the workspaces declare, or keeps the question until they are read.
+    fn search(self: &mut Self, id: &Str, params: Option[Value], out: &mut String) {
+        let asked = query_of(params) else { return self.fail_request(id, Failure.BadParams, out) }
+        if self.is_full() {
+            return self.fail_request(id, Failure.TooMany, out)
+        }
+        let id = String.from(self.heap, id)
+        self.searches.push(Search(id: id.move(), asked: String.from(self.heap, asked)))
+        self.answer_questions(out)
+    }
+
+    fn answer_searches(self: &mut Self, out: &mut String) {
+        if self.searches.is_empty() || !self.has_homes() {
+            return
+        }
+        let programs = self.workspaces.programs() else { return }
+        for search in &self.searches {
+            mut json = self.answer(search.id.as_str())
+            let encoding = self.style.encoding
+            search.write_answer(
+                self.heap,
+                programs.as_slice(),
+                &self.documents,
+                encoding,
+                &mut json,
+            )
+            json.close_object()
+            write_message(json.out.as_str(), out)
+        }
+        self.searches.clear()
+    }
+
     /// Answers the questions whose program is read.
     fn answer_questions(self: &mut Self, out: &mut String) {
+        self.answer_searches(out)
         for question in replace(&mut self.questions, Vec.new(self.heap)) {
             let reach = question.kind.reach() else {
                 self.questions.push(question.move())
@@ -627,6 +681,7 @@ impl Server {
         self.tells_files = tells_files(params) is Some(_)
         self.redraws_colors = redraws(params, "semanticTokens") is Some(_)
         self.redraws_hints = redraws(params, "inlayHint") is Some(_)
+        self.resolves_actions = resolves_actions(params) is Some(_)
         json.open_object()
         json.name("capabilities")
         json.open_object()
@@ -655,6 +710,7 @@ impl Server {
             "documentHighlightProvider",
             "referencesProvider",
             "inlayHintProvider",
+            "workspaceSymbolProvider",
         ] {
             json.name(*name)
             json.plain(true)
@@ -666,6 +722,19 @@ impl Server {
         json.name("prepareProvider")
         json.plain(true)
         json.close_object()
+        if self.resolves_actions {
+            json.name("codeActionProvider")
+            json.open_object()
+            json.name("codeActionKinds")
+            json.open_list()
+            for kind in &ACTION_KINDS {
+                json.text(action_kind(*kind))
+            }
+            json.close_list()
+            json.name("resolveProvider")
+            json.plain(true)
+            json.close_object()
+        }
         json.name("completionProvider")
         json.open_object()
         json.name("triggerCharacters")
@@ -913,8 +982,17 @@ fn id_text(heap: Heap, id: Option[Value]) -> String {
     json.out
 }
 
+/// What an action has of the server's.
+fn data_of(action: Option[Value]) -> Option[Value] {
+    action?.get("data")
+}
+
 fn uri_of(params: Option[Value]) -> Option[&Str] {
     params?.get("textDocument")?.get("uri")?.text()
+}
+
+fn query_of(params: Option[Value]) -> Option[&Str] {
+    params?.get("query")?.text()
 }
 
 /// Whether the editor counts places in bytes too, which every one does in units of UTF-16.
@@ -940,6 +1018,17 @@ fn takes_snippets(params: Option[Value]) -> Option[()] {
     document.get("completion")?.get("completionItem")?.get("snippetSupport")?.is_true().then(|| ())
 }
 
+/// Whether the editor takes actions, keeps what each is found by, and asks for its changes. One that does not would
+/// need all of them at once.
+fn resolves_actions(params: Option[Value]) -> Option[()] {
+    let document = params?.get("capabilities")?.get("textDocument")?
+    let action = document.get("codeAction")?
+    action.get("codeActionLiteralSupport")?.drop()
+    let is_found = action.get("dataSupport")?.is_true()
+    let resolved = action.get("resolveSupport")?.get("properties")?
+    (is_found && resolved.items().any(|one| one.text() == Some("edit"))).then(|| ())
+}
+
 fn tells_files(params: Option[Value]) -> Option[()] {
     let workspace = params?.get("capabilities")?.get("workspace")?
     workspace.get("didChangeWatchedFiles")?.get("dynamicRegistration")?.is_true().then(|| ())
@@ -949,11 +1038,4 @@ fn tells_files(params: Option[Value]) -> Option[()] {
 fn redraws(params: Option[Value], what: &Str) -> Option[()] {
     let workspace = params?.get("capabilities")?.get("workspace")?
     workspace.get(what)?.get("refreshSupport")?.is_true().then(|| ())
-}
-
-/// The editor's number for the text of a document: some say `null`, as
-/// [the protocol once let them](https://microsoft.github.io/language-server-protocol/specifications/specification-3-15/#versionedTextDocumentIdentifier),
-/// and the text is new all the same.
-fn version_of(document: Value) -> Option[&Str] {
-    document.get("version")?.number()
 }

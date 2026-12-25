@@ -820,6 +820,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             declared.push(*def)
         }
     }
+    mut lacked: Vec[DefId] = Vec.new(resolver.program.heap)
     for item in declared.move() {
         let name = resolver.program.defs[item].name
         if resolver.program.impl_items.contains(&ImplItemKey(block:, name:)) {
@@ -831,11 +832,19 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             resolver.error(SemaError.Trait(TraitError.ImplItemMissing(at:, declared:))).drop()
             if resolver.program.defs[item].kind == DefKind.AssocType {
                 resolver.program.lacked_assocs.insert(ImplItemKey(block:, name:)).drop()
+            } else {
+                lacked.push(item)
             }
         } else if resolver.program.impl_generics[block].is_empty() {
             let at = resolver.program.header_location(block)
             let args = header.args
             resolver.program.defaults_taken.push(DefaultTaken(item:, args:, at:))
+        }
+    }
+    if resolver.program.record is Some(_) {
+        // An editor writes them, by what their names stand for.
+        for item in lacked.move() {
+            signature(resolver, item).drop()
         }
     }
     mut items: Vec[(item: DefId, of: DefId)] = Vec.new(resolver.program.heap)

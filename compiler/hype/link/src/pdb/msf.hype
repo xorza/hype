@@ -47,11 +47,14 @@ fn write_in(file: &mut File, blocks: &[usize], bytes: &[u8]) {
     }
 }
 
-/// The bytes of a file of streams, Microsoft's
+/// A file of streams, and where in it each starts.
+pub(parent) struct Streams { pub(parent) bytes: Vec[u8], pub(parent) starts: Vec[usize] }
+
+/// A file of streams, Microsoft's
 /// [multi-stream file](https://llvm.org/docs/PDB/MsfFile.html): blocks of 4 KiB, a directory of
 /// which each stream takes, and in every 4096 blocks the second and the third for a map of the
 /// blocks that are free. None is: a program's file is written once.
-pub(parent) fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Vec[u8], LinkError] {
+pub(parent) fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Streams, LinkError] {
     mut stream_blocks = 0_usize
     for stream in streams {
         stream_blocks += block_count(stream.len())
@@ -116,13 +119,16 @@ pub(parent) fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Vec[u8], LinkErr
     }
     write_at(&mut file, DIRECTORY_MAP_BLOCK, map.bytes.as_slice())
     write_in(&mut file, directory_places.as_slice(), directory.bytes.as_slice())
+    mut starts = Vec.new(heap)
     mut at = 0_usize
     for stream in streams {
+        // One of no bytes is nowhere.
+        starts.push(if stream.is_empty() { 0 } else { places[at] * BLOCK_SIZE })
         let count = block_count(stream.len())
         write_in(&mut file, &places[at..at + count], stream.as_slice())
         at += count
     }
-    Ok(file.bytes.move())
+    Ok(Streams(bytes: file.bytes.move(), starts: starts.move()))
 }
 
 /// Holds a file of one stream of `count` blocks to end before the block `expected`.
@@ -131,8 +137,11 @@ fn ends_before(heap: Heap, count: usize, expected: usize) {
     mut streams = Vec.new(heap)
     streams.push(Vec.filled(heap, count * BLOCK_SIZE, 1_u8))
     let file = write(heap, streams.as_slice()) catch _ { panic("the streams fit a file") }
-    assert(u32_at(file.as_slice(), 40) == u32.from(expected))
-    assert(file.len() == expected * BLOCK_SIZE)
+    assert(u32_at(file.bytes.as_slice(), 40) == u32.from(expected))
+    assert(file.bytes.len() == expected * BLOCK_SIZE)
+    // The header, two maps, the directory's list, and its blocks, each of 1024 numbers.
+    let directory = block_count(4 * (2 + count))
+    assert(file.starts.as_slice() == &[(4 + directory) * BLOCK_SIZE])
 }
 
 test "the maps of the free blocks are stepped over" fn(heap: Heap) {

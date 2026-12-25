@@ -1,0 +1,371 @@
+//! The operations of `core.simd` as instructions, in place of calls of their bodies.
+
+use build.{Building, float, half_vector}
+use core.panic.panic
+use inst.{Class, Op, ValueId}
+use lanes.{Lanes, VectorOp}
+use sema.mir.{Operand, Place}
+use sema.program.instance.InstanceId
+use sema.program.layouts.repr
+use sema.program.vector_intrinsic.VectorIntrinsic
+use sema.value.bin_op.BinOp
+use syntax.number_type.{FloatType, IntType, U64}
+use vectors.{Vectors, vectors}
+
+/// The bytes of the smallest register.
+comptime LEAST = 16_u64
+
+/// Builds a call of `called`, which `intrinsic` is, where the compiler has instructions for it: whether it does.
+pub(parent) fn call(
+    b: &mut Building,
+    intrinsic: VectorIntrinsic,
+    called: InstanceId,
+    args: &[Operand],
+    dest: Place,
+) -> bool {
+    let program = b.program
+    let types = program.signature_types(called)
+    let of = if intrinsic is .Filled { types.ret } else { types.params[0] }
+    let from = vectors(program, of) else { return false }
+    let start = b.by.values.len()
+    // Whether what it gives is a number, and no vectors.
+    let number = match intrinsic {
+        .Filled => {
+            let part = b.scalar(args[0]).value
+            let all = b.push(Op.Splat(lanes: from.lanes, value: part), from.access.class())
+            for _ in 0..from.count {
+                b.by.values.push(all)
+            }
+            None
+        },
+        .FromBits => {
+            read(b, args[0], from)
+            None
+        },
+        .Converted => {
+            let made = vectors(program, types.ret) else { panic("it gives a `Simd`") }
+            if from.lanes == Lanes.F16 && made.lanes == Lanes.F32 {
+                widened(b, args[0], from, made)
+            } else if from.lanes == Lanes.F32 && made.lanes == Lanes.F16 {
+                narrowed(b, args[0], from, made)
+            } else {
+                return false
+            }
+            None
+        },
+        .Shl => shifted(b, BinOp.Shl, args, from),
+        .Shr => shifted(b, BinOp.Shr, args, from),
+        .MulAdd | .Select => of_three(b, intrinsic is .Select, args, from),
+        .Sum => {
+            read(b, args[0], from)
+            Some(sum(b, start, from))
+        },
+        .Rotated => {
+            let by = program.last_number(called) * from.lanes.bytes()
+            rotated(b, args[0], from.size() - by, from)
+        },
+        .Reversed => reversed(b, args[0], from),
+        .Lookup => {
+            read(b, args[0], from)
+            let places = vectors(program, types.params[1]) else { panic("places are bytes") }
+            looked_up(b, args[1], places)
+        },
+        .ToBits => {
+            read(b, args[0], from)
+            Some(bits(b, start, from))
+        },
+        _ => match operator(intrinsic, from.lanes) {
+            Some(op) => of_two(b, op, args, from),
+            None => return false,
+        },
+    }
+    match number {
+        Some(number) => {
+            b.by.values.truncate(start)
+            let scalar = match repr(program, types.ret) {
+                .Scalar(scalar) => scalar,
+                _ => panic("it gives a number"),
+            }
+            b.write_scalar(dest, scalar, number)
+        },
+        None => {
+            let to = b.place(dest)
+            let count = b.by.values.len() - start
+            let made = vectors(program, types.ret) else { panic("it gives a `Simd`") }
+            for nth in 0..count {
+                let value = b.by.values[start + nth]
+                b.store_at(to.base, to.offset + made.offset(u64.from(nth)), made.access, value)
+            }
+            b.by.values.truncate(start)
+        },
+    }
+    true
+}
+
+/// The operator that an intrinsic of two vectors is, where the compiler has instructions for it.
+fn operator(intrinsic: VectorIntrinsic, lanes: Lanes) -> Option[VectorOp] {
+    let bytes = lanes.bytes()
+    let is_float = lanes.is_float()
+    let (op:, is_there:) = match intrinsic {
+        .Add => (op: VectorOp.Add, is_there: true),
+        .Sub => (op: VectorOp.Sub, is_there: true),
+        .Mul => (op: VectorOp.Mul, is_there: is_float || bytes == 2 || bytes == 4),
+        .Div => (op: VectorOp.Div, is_there: is_float),
+        .SaturatingAdd => (op: VectorOp.AddSaturating, is_there: bytes <= 2),
+        .SaturatingSub => (op: VectorOp.SubSaturating, is_there: bytes <= 2),
+        .And => (op: VectorOp.And, is_there: true),
+        .Or => (op: VectorOp.Or, is_there: true),
+        .Xor => (op: VectorOp.Xor, is_there: true),
+        .EqEach => (op: VectorOp.Eq, is_there: true),
+        .LtEach => (op: VectorOp.Lt, is_there: true),
+        .LeEach => (op: VectorOp.Le, is_there: is_float),
+        .Min => (op: VectorOp.Min, is_there: is_float || bytes < 8),
+        .Max => (op: VectorOp.Max, is_there: is_float || bytes < 8),
+        .AesRound => (op: VectorOp.AesRound, is_there: true),
+        .AesLastRound => (op: VectorOp.AesLastRound, is_there: true),
+        .MulCarryless => (op: VectorOp.MulCarryless, is_there: true),
+        _ => return None,
+    }
+    if is_there { Some(op) } else { None }
+}
+
+/// Adds the vectors of an operand to the values.
+fn read(b: &mut Building, operand: Operand, of: Vectors) {
+    let at = b.operand_place(operand)
+    for nth in 0..of.count {
+        let value = b.load_at(at.base, at.offset + of.offset(nth), of.access)
+        b.by.values.push(value)
+    }
+}
+
+/// Takes the values from `start` on away, but for those of the result, which begin at `made`.
+fn settle(b: &mut Building, start: usize, made: usize) {
+    let count = b.by.values.len() - made
+    for nth in 0..count {
+        let value = b.by.values[made + nth]
+        b.by.values[start + nth] = value
+    }
+    b.by.values.truncate(start + count)
+}
+
+fn of_two(b: &mut Building, op: VectorOp, args: &[Operand], of: Vectors) -> Option[ValueId] {
+    let start = b.by.values.len()
+    let count = usize.from(of.count)
+    read(b, args[0], of)
+    read(b, args[1], of)
+    for nth in 0..count {
+        let lhs = b.by.values[start + nth]
+        let rhs = b.by.values[start + count + nth]
+        let value = operated(b, op, of, of.access.bytes(), lhs, rhs)
+        b.by.values.push(value)
+    }
+    settle(b, start, start + 2 * count)
+    None
+}
+
+/// An operator on the parts of the first `bytes` of two vectors: those after are any.
+fn operated(
+    b: &mut Building,
+    op: VectorOp,
+    of: Vectors,
+    bytes: u64,
+    lhs: ValueId,
+    rhs: ValueId,
+) -> ValueId {
+    let class = of.access.class()
+    if is_by_f32(b, of.lanes) && !(op is .And | .Or | .Xor) {
+        return half_vector.of_two(b, op, bytes, class, lhs, rhs)
+    }
+    b.push(Op.Vector(op:, lanes: of.lanes, lhs:, rhs:), class)
+}
+
+/// Whether the processor computes with no parts of the kind but as `f32`.
+fn is_by_f32(b: &Building, lanes: Lanes) -> bool {
+    lanes == Lanes.F16 && float.computed(b, FloatType.F16) != FloatType.F16
+}
+
+/// The `f32` of each `f16`: two vectors for one that fills its register, else one.
+fn widened(b: &mut Building, operand: Operand, of: Vectors, to: Vectors) {
+    let start = b.by.values.len()
+    read(b, operand, of)
+    let count = b.by.values.len() - start
+    let each = usize.from(to.count) / count
+    for nth in 0..count {
+        let value = b.by.values[start + nth]
+        for part in 0..each {
+            let value = b.push(Op.Widened(is_upper: part == 1, value:), to.access.class())
+            b.by.values.push(value)
+        }
+    }
+    settle(b, start, start + count)
+}
+
+/// The `f16` nearest each `f32`, of two vectors or of the one there is.
+fn narrowed(b: &mut Building, operand: Operand, of: Vectors, to: Vectors) {
+    let start = b.by.values.len()
+    read(b, operand, of)
+    let count = b.by.values.len() - start
+    let each = count / usize.from(to.count)
+    for nth in 0..usize.from(to.count) {
+        let low = b.by.values[start + nth * each]
+        let high = if each == 2 { Some(b.by.values[start + nth * 2 + 1]) } else { None }
+        let value = b.push(Op.Narrowed(low:, high:), to.access.class())
+        b.by.values.push(value)
+    }
+    settle(b, start, start + count)
+}
+
+fn of_three(b: &mut Building, is_select: bool, args: &[Operand], of: Vectors) -> Option[ValueId] {
+    let start = b.by.values.len()
+    let count = usize.from(of.count)
+    for nth in 0..3_usize {
+        read(b, args[nth], of)
+    }
+    for nth in 0..count {
+        let first = b.by.values[start + nth]
+        let second = b.by.values[start + count + nth]
+        let third = b.by.values[start + 2 * count + nth]
+        let class = of.access.class()
+        let value = if is_select {
+            b.push(Op.Select(mask: first, yes: second, no: third), class)
+        } else if is_by_f32(b, of.lanes) {
+            half_vector.mul_add(b, of.access.bytes(), class, [first, second, third])
+        } else {
+            b.push(Op.VectorMulAdd(lanes: of.lanes, a: first, b: second, c: third), class)
+        }
+        b.by.values.push(value)
+    }
+    settle(b, start, start + 3 * count)
+    None
+}
+
+fn shifted(b: &mut Building, op: BinOp, args: &[Operand], of: Vectors) -> Option[ValueId] {
+    let start = b.by.values.len()
+    read(b, args[0], of)
+    let count = b.scalar(args[1]).value
+    for nth in start..b.by.values.len() {
+        let value = b.by.values[nth]
+        let op = Op.VectorShift(op:, lanes: of.lanes, value:, count:)
+        let value = b.push(op, of.access.class())
+        b.by.values[nth] = value
+    }
+    None
+}
+
+/// The bytes from `from` on, with the first ones after the last.
+fn rotated(b: &mut Building, operand: Operand, from: u64, of: Vectors) -> Option[ValueId] {
+    let start = b.by.values.len()
+    let count = usize.from(of.count)
+    let class = of.access.class()
+    let register = of.register()
+    read(b, operand, of)
+    if of.size() < register {
+        // As often as the register holds it.
+        let lanes = match of.size() {
+            2 => Lanes.U16,
+            4 => Lanes.U32,
+            _ => Lanes.U64,
+        }
+        let part = b.push(Op.Bits(b.by.values[start]), Class.Word)
+        let value = b.push(Op.Splat(lanes:, value: part), class)
+        b.by.values[start] = value
+    }
+    for nth in 0..of.count {
+        let at = (from + of.offset(nth)) % of.size()
+        let which = usize.from(at / register)
+        let by = u32.from(at % register)
+        let low = b.by.values[start + which]
+        let high = b.by.values[start + (which + 1) % count]
+        let value = concat(b, by, low, high, class)
+        b.by.values.push(value)
+    }
+    settle(b, start, start + count)
+    None
+}
+
+fn concat(b: &mut Building, by: u32, low: ValueId, high: ValueId, class: Class) -> ValueId {
+    if by == 0 { low } else { b.push(Op.Concat(by:, low:, high:), class) }
+}
+
+fn reversed(b: &mut Building, operand: Operand, of: Vectors) -> Option[ValueId] {
+    let start = b.by.values.len()
+    let count = usize.from(of.count)
+    let class = of.access.class()
+    read(b, operand, of)
+    for nth in 0..count {
+        let value = b.by.values[start + count - 1 - nth]
+        let value = b.push(Op.Reversed(lanes: of.lanes, value:), class)
+        // Those of a part of a register are the last then.
+        let past = u32.from(of.register() - of.access.bytes())
+        let value = concat(b, past, value, value, class)
+        b.by.values.push(value)
+    }
+    settle(b, start, start + count)
+    None
+}
+
+/// What the table, the last of the values, has at each place.
+fn looked_up(b: &mut Building, operand: Operand, of: Vectors) -> Option[ValueId] {
+    let start = b.by.values.len()
+    let table = b.by.values[start - 1]
+    read(b, operand, of)
+    for nth in start..b.by.values.len() {
+        let places = b.by.values[nth]
+        let value = b.push(Op.Lookup(table:, places:), of.access.class())
+        b.by.values[nth] = value
+    }
+    settle(b, start - 1, start)
+    None
+}
+
+/// The sum of the parts of the values from `start` on, the second half of them always added to the first.
+fn sum(b: &mut Building, start: usize, of: Vectors) -> ValueId {
+    let lanes = of.lanes
+    let class = of.access.class()
+    mut count = usize.from(of.count)
+    while count > 1 {
+        count /= 2
+        for nth in 0..count {
+            let lhs = b.by.values[start + nth]
+            let rhs = b.by.values[start + count + nth]
+            let value = operated(b, VectorOp.Add, of, of.access.bytes(), lhs, rhs)
+            b.by.values[start + nth] = value
+        }
+    }
+    mut left = b.by.values[start]
+    mut half = of.access.bytes() / 2
+    while half >= lanes.bytes() {
+        let rhs = concat(b, u32.from(half), left, left, class)
+        left = operated(b, VectorOp.Add, of, half, left, rhs)
+        half /= 2
+    }
+    let part = b.push(Op.Bits(left), lanes.class())
+    if lanes.is_float() || lanes.bytes() == 8 {
+        return part
+    }
+    b.push(Op.Extend(ty: lanes.int(), value: part), Class.Word)
+}
+
+/// A bit for each part of the masks from `start` on, the first part's the lowest.
+fn bits(b: &mut Building, start: usize, of: Vectors) -> ValueId {
+    let each = of.access.bytes() / of.lanes.bytes()
+    mut all: Option[ValueId] = None
+    for nth in 0..of.count {
+        let mask = b.by.values[start + usize.from(nth)]
+        mut part = b.push(Op.LaneBits(lanes: of.lanes, mask:), Class.Word)
+        if of.access.bytes() < LEAST {
+            // The rest of the register is anything.
+            let held = b.word((1 << each) - 1)
+            part = b.int(BinOp.BitAnd, part, held)
+        }
+        all = Some(match all {
+            Some(all) => {
+                let by = b.word(nth * each)
+                let part = b.push(Op.Int(op: BinOp.Shl, ty: U64, lhs: part, rhs: by), Class.Word)
+                b.int(BinOp.BitOr, all, part)
+            },
+            None => part,
+        })
+    }
+    all else { panic("a value has a vector") }
+}

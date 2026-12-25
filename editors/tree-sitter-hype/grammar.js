@@ -201,6 +201,7 @@ module.exports = grammar({
         $.effect,
         $.impl,
         $.assoc_type,
+        $.extern_let,
         $.use,
         $.let,
         alias($._item_comptime_let, $.comptime_let),
@@ -231,11 +232,11 @@ module.exports = grammar({
         optional(field("body", $.block)),
       ),
 
-    // `test` is no keyword: a name wherever no item starts.
+    // `test` and `bench` are no keywords: each is a name wherever no item starts.
     test: ($) =>
       seq(
         optional($._above),
-        "test",
+        choice("test", "bench"),
         '"',
         field("name", $.str_text),
         '"',
@@ -258,13 +259,24 @@ module.exports = grammar({
         visibility(),
         optional(field("asyncness", "async")),
         optional(field("safety", "unsafe")),
-        optional(
-          seq(
-            field("linkage", "extern"),
-            optional(seq('"', field("library", $.str_text), '"')),
-          ),
-        ),
+        optional(seq(field("linkage", "extern"), optional($._library))),
         "fn",
+      ),
+
+    _library: ($) => seq('"', field("library", $.str_text), '"'),
+
+    // A variable of a library.
+    extern_let: ($) =>
+      seq(
+        optional($._above),
+        visibility(),
+        optional(field("safety", "unsafe")),
+        "extern",
+        optional($._library),
+        field("mutability", choice("let", "mut")),
+        field("name", $.name),
+        ":",
+        field("ty", $._operand),
       ),
 
     _params: ($) =>
@@ -542,6 +554,7 @@ module.exports = grammar({
         $.continue,
         $.fail,
         $.fn_type,
+        $.extern_fn_type,
         $.mut_bind,
       ),
 
@@ -831,6 +844,19 @@ module.exports = grammar({
         ),
       ),
 
+    extern_fn_type: ($) =>
+      prec.right(
+        POWER.TAIL,
+        seq(
+          "extern",
+          "fn",
+          "(",
+          commaList(field("params", $._operand)),
+          ")",
+          optional(seq("->", field("ret", $._prefixed))),
+        ),
+      ),
+
     comptime_fn: ($) => seq(field("signature", $.fn_type), field("body", $.block)),
 
     // Below a name that is an operand: `&mut a` is one operator on `a`.
@@ -917,8 +943,8 @@ module.exports = grammar({
 
     wildcard: (_) => "_",
 
-    // `test` is a name too where the lexer looks for the item of it.
-    name: ($) => choice($._word, "test"),
+    // `test` and `bench` are names too where the lexer looks for the item of each.
+    name: ($) => choice($._word, "test", "bench"),
 
     _word: (_) => /[a-zA-Z_][a-zA-Z0-9_]*/,
 

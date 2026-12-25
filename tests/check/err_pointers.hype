@@ -80,6 +80,9 @@ fn thread_entry() -> *mut u8
 fn fault_entry() -> *mut u8
 
 @intrinsic
+fn signal_return() -> *mut u8
+
+@intrinsic
 fn out_of_memory()
 
 // What a `panic` is made of, with no library to write its message.

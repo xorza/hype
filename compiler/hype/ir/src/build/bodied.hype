@@ -1,0 +1,57 @@
+//! The functions of `core` whose call the compiler may have instructions for, by the kind of processor.
+
+use build.{Building, vector}
+use core.panic.panic
+use inst.{Class, EvenTiming, Op}
+use sema.mir.{Operand, Place}
+use sema.program.instance.InstanceId
+use sema.value.bin_op.BinOp
+use sema.value.scalar.Scalar
+use syntax.number_type.U64
+use target.platform.{Arch, Os}
+
+/// Builds a call of `called` where the compiler has instructions for it: whether it does.
+pub(parent) fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest: Place) -> bool {
+    let target = b.program.target
+    match b.program.bodied_intrinsic_of(called) {
+        None => return false,
+        Some(.Vector(intrinsic)) => return vector.call(b, intrinsic, called, args, dest),
+        Some(.MulWide) => {
+            let lhs = b.scalar(args[0]).value
+            let rhs = b.scalar(args[1]).value
+            let (high:, low:) = match target.arch {
+                .X86_64 => {
+                    let product = b.push(Op.MulWide(lhs:, rhs:), Class.Nothing)
+                    let low = b.push(Op.Given(call: product, nth: 0), Class.Word)
+                    let high = b.push(Op.Given(call: product, nth: 1), Class.Word)
+                    (high:, low:)
+                },
+                .Aarch64 => {
+                    let high = b.push(Op.MulHigh(lhs:, rhs:), Class.Word)
+                    let low = b.push(Op.Int(op: BinOp.MulWrapping, ty: U64, lhs:, rhs:), Class.Word)
+                    (high:, low:)
+                },
+            }
+            b.write_pair(dest, high, low)
+        },
+        Some(.HiddenAddress) => {
+            let at = b.scalar(args[0]).value
+            let at = b.push(Op.Hidden(at), Class.Word)
+            b.write_scalar(dest, Scalar.Pointer, at)
+        },
+        Some(.SetEvenTiming) => {
+            let by = match target.arch {
+                .X86_64 => return false,
+                .Aarch64 => match target.os {
+                    .Linux => EvenTiming.Asked,
+                    .Macos => EvenTiming.WithBarrier,
+                    .Windows => panic("no code is written for Windows on aarch64"),
+                },
+            }
+            let is_on = b.scalar(args[0]).value
+            let was = b.push(Op.EvenTiming(is_on:, by:), Class.Word)
+            b.write_scalar(dest, Scalar.Bool, was)
+        },
+    }
+    true
+}

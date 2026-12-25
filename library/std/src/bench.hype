@@ -1,0 +1,249 @@
+//! How long the calls of a bench take, as `hype bench` tells it.
+
+use clock.{Clock, Duration, Instant, SystemClock}
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.{forget, hidden_address}
+use core.panic.assert
+use core.string.String
+use core.sync.Atomic
+use core.vec.Vec
+use platform.system
+use test.{LINE_START, print}
+use time.Time
+
+/// What times a bench, by one call of `run` or `run_on`.
+export struct Bench { heap: Heap }
+
+/// How long a turn goes on before a run counts, and then how long it runs.
+comptime TURN = Duration(ns: 100_000_000)
+/// How long a run is to take: long beside a reading of the clock, and short beside a turn.
+comptime RUN_NS = 1_000_000_u64
+/// How many calls a run has at the most.
+comptime CALLS_MAX = 1_u64 << 24
+/// As many where each has an input of its own, which all lie in memory at once.
+comptime INPUTS_MAX = 1_000_u64
+/// How many runs a turn has at the most, where making the inputs takes no time.
+comptime RUNS_MAX = 1_000_usize
+
+impl Bench {
+    /// Times the calls of `job`. What it gives counts as used, so the work stays, and ends in the time
+    /// as well.
+    export fn run[T](self: Self, job: &mut fn() -> T) {
+        let job = hidden(job)
+        with Clock = SystemClock() {
+            turn(self.heap, CALLS_MAX, |calls| {
+                let start = Reading.new()
+                for _ in 0..calls {
+                    hidden(job()).drop()
+                }
+                start.past()
+            }).tell()
+        }
+    }
+
+    /// Times the calls of `job`, each with an input that `make` made for it. Neither the making nor the end
+    /// of an input is in the time.
+    export fn run_on[I, T](self: Self, make: &mut fn() -> I, job: &mut fn(&mut I) -> T) {
+        let job = hidden(job)
+        mut inputs: Vec[I] = Vec.new(self.heap)
+        with Clock = SystemClock() {
+            turn(self.heap, INPUTS_MAX, |calls| {
+                for _ in 0..calls {
+                    inputs.push(make())
+                }
+                let start = Reading.new()
+                for input in &mut inputs {
+                    hidden(job(input)).drop()
+                }
+                let ran = start.past()
+                inputs.clear()
+                ran
+            }).tell()
+        }
+    }
+}
+
+/// What the compiler calls for a bench that takes a `Bench`.
+@lang(bench_of)
+fn bench_of(heap: Heap) -> Bench {
+    Bench(heap:)
+}
+
+/// `value`, of which the compiler knows nothing, so a bench computes with it as with what it has read. For
+/// benches alone: no safety may rest on it.
+export fn hidden[T](value: T) -> T {
+    mut value = value.move()
+    let at: *mut T = &mut value
+    let at: *mut T = hidden_address(at.cast()).cast()
+    let given = unsafe { at.read() }
+    forget(value.move())
+    given.move()
+}
+
+/// What a run took, all its calls together.
+@derive(Copy)
+struct Ran { ns: u64, allocations: u64 }
+
+/// A moment before a run.
+@derive(Copy)
+struct Reading { at: Instant, allocations: u64 }
+
+impl Reading {
+    fn new() -> Reading
+            uses Clock {
+        let allocations = allocation_count()
+        Reading(at: Clock.now(), allocations:)
+    }
+
+    fn past(self: Self) -> Ran
+            uses Clock {
+        let took = Clock.now() - self.at
+        Ran(ns: u64.from(took.ns), allocations: allocation_count() - self.allocations)
+    }
+}
+
+/// How many blocks this program has asked its heap for.
+fn allocation_count() -> u64 {
+    unsafe { system.shared_word(system.ALLOCATIONS) }.load()
+}
+
+/// What a turn found.
+@derive(Copy)
+struct Turn {
+    /// The median of what a call took in each run.
+    call_ns: f64,
+    /// Of all the runs, together with how many calls they had.
+    allocations: u64,
+    calls: u64,
+}
+
+impl Turn {
+    fn tell(self: Self) {
+        print(1, "${LINE_START}${self.call_ns} ${self.allocations} ${self.calls}\n")
+    }
+}
+
+/// Runs for a while as a processor grows warm and the calls of a run are counted out, and then for as long in runs
+/// that count.
+fn turn(heap: Heap, calls_max: u64, run: &mut fn(u64) -> Ran) -> Turn
+        uses Clock {
+    let is_warm = Clock.now() + TURN
+    mut calls = 1_u64
+    loop {
+        calls = next_calls(calls, run(calls).ns, calls_max)
+        if Clock.now() >= is_warm {
+            break
+        }
+    }
+    let end = Clock.now() + TURN
+    mut runs_ns: Vec[u64] = Vec.new(heap)
+    mut allocations = 0_u64
+    loop {
+        let ran = run(calls)
+        runs_ns.push(ran.ns)
+        allocations += ran.allocations
+        if runs_ns.len() == RUNS_MAX || Clock.now() >= end {
+            break
+        }
+    }
+    runs_ns.as_mut_slice().sort()
+    let count = runs_ns.len()
+    let middle = runs_ns[(count - 1) / 2] + runs_ns[count / 2]
+    Turn(
+        call_ns: f64.from(middle) / 2.0 / f64.from(calls),
+        allocations:,
+        calls: calls * u64.from(count),
+    )
+}
+
+/// How many calls the next run has, where one of `calls` took `ns`: as many as take `RUN_NS`, `max` at most, and
+/// no more than ten times as many, as the clock says little of a short one.
+fn next_calls(calls: u64, ns: u64, max: u64) -> u64 {
+    let most = if calls * 10 < max { calls * 10 } else { max }
+    if ns == 0 {
+        return most
+    }
+    let wanted = calls * RUN_NS / ns
+    if wanted == 0 { 1 } else if wanted < most { wanted } else { most }
+}
+
+test "a run has as many calls as take a millisecond" {
+    let cases = [
+        // 1 of 100 us, so 10 of them.
+        (calls: 1_u64, ns: 100_000_u64, max: CALLS_MAX, next: 10_u64),
+        // 1,000,000 / 30 = 33,333, and ten times as many at most.
+        (calls: 1, ns: 30, max: CALLS_MAX, next: 10),
+        (calls: 10_000, ns: 300_000, max: CALLS_MAX, next: 33_333),
+        (calls: 10_000, ns: 300_000, max: INPUTS_MAX, next: 1_000),
+        (calls: 100, ns: 4_000_000, max: CALLS_MAX, next: 25),
+        (calls: 1, ns: 5_000_000_000, max: CALLS_MAX, next: 1),
+        (calls: 7, ns: 0, max: CALLS_MAX, next: 70),
+        (calls: 200, ns: 0, max: INPUTS_MAX, next: 1_000),
+        (calls: CALLS_MAX, ns: 1, max: CALLS_MAX, next: CALLS_MAX),
+    ]
+    for (calls:, ns:, max:, next:) in &cases {
+        assert(next_calls(*calls, *ns, *max) == *next)
+    }
+}
+
+/// A clock that goes on by what is added to it alone.
+@when(test)
+struct SetClock { ns: &Atomic[i64] }
+
+impl Clock for SetClock {
+    fn now(self: &Self) -> Instant {
+        Instant(ns: self.ns.load())
+    }
+
+    fn time(self: &Self) -> Time {
+        Time.from_unix(0, 0)
+    }
+}
+
+test "a turn gives the median of its runs" fn(heap: Heap) {
+    let ns = Atomic.new(0_i64)
+    mut nth = 0_u64
+    mut counts: Vec[u64] = Vec.new(heap)
+    // A call takes 2 us, and in each second run 6 us once the turn counts.
+    let found = with Clock = SetClock(ns: &ns) {
+        turn(heap, CALLS_MAX, |calls| {
+            nth += 1
+            counts.push(calls)
+            let is_slow = ns.load() >= TURN.ns && nth % 2 == 0
+            let took = calls * (if is_slow { 6_000 } else { 2_000 })
+            ns.add(i64.from(took)).drop()
+            Ran(ns: took, allocations: calls * 3)
+        })
+    }
+    assert(&counts.as_slice()[..5] == &[1_u64, 10, 100, 500, 500])
+    // 0.222 ms and 100 runs of 1 ms before it counts, and then 25 of 3 ms and 25 of 1 ms.
+    assert(counts.len() == 153)
+    assert(found.call_ns == 4_000.0)
+    assert(found.calls == 25_000)
+    assert(found.allocations == 75_000)
+}
+
+test "what is hidden is itself" fn(heap: Heap) {
+    assert(hidden(7_u8) == 7)
+    let text = String.from(heap, "a text")
+    assert(hidden(text.as_str()) == "a text")
+    assert(hidden(text.move()).as_str() == "a text")
+    hidden(())
+}
+
+bench "a call of nothing" fn(bench: Bench) {
+    bench.run(|| { })
+}
+
+bench "a block of the heap" fn(heap: Heap, bench: Bench) {
+    bench.run(|| Vec.filled(heap, 16, 0_u8))
+}
+
+bench "a list of 1,000 is sorted" fn(heap: Heap, bench: Bench) {
+    bench.run_on(
+        || (0..1_000_u64).map(|nth| nth * 7_919 % 1_000).collect(heap),
+        |list| list.as_mut_slice().sort(),
+    )
+}

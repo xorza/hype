@@ -1,0 +1,76 @@
+//- package
+name = "corpus.err_test_cases"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What a test that is given values gets wrong: how it states its cases, what it takes and what its
+// values are.
+use core.alloc.Heap
+use core.fmt.Show
+use core.vec.Vec
+use std.random.Random
+use std.random.made.Made
+
+comptime NONE: u32 = 0
+comptime MANY: u32 = 3
+
+struct Bare { a: u8 }
+
+@derive(Made)
+struct Unseen { a: u8 }
+
+@cases
+test "says no number" fn(a: u8) { }
+
+@cases()
+test "says nothing" fn(a: u8) { }
+
+@cases(1, 2)
+test "says two" fn(a: u8) { }
+
+@cases(0)
+test "says none" fn(a: u8) { }
+
+@cases(NONE)
+test "says none by a name" fn(a: u8) { }
+
+@cases("many")
+test "says a text" fn(a: u8) { }
+
+@cases(3)
+@cases(4)
+test "says it twice" fn(a: u8) { }
+
+@cases(3)
+test "is alike" { }
+
+@cases(3)
+test "is alike with the heap" fn(heap: Heap) { }
+
+@cases(3)
+test "takes two heaps" fn(heap: Heap, a: u8, other: Heap) { }
+
+@cases(3)
+test "is not made" fn(a: u8, bare: Bare, rest: Vec[Bare]) { }
+
+@cases(3)
+test "is not shown" fn(unseen: Unseen) { }
+
+@cases(3)
+test "takes a reference" fn(a: &u8) { }
+
+@cases(3)
+test "returns a number" fn(a: u8) -> u8 { a }
+
+@cases(3)
+fn no_test() { }
+
+test "says nothing of its cases" fn(a: u8) { }
+
+@cases(MANY)
+test "is right" fn(a: u8, heap: Heap, list: Vec[u8]) -> Result[(), u8] {
+    Ok(())
+}
+
+@cases(MANY)
+test "is right by its own numbers" fn() uses Random { Random.bits().drop() }

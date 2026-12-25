@@ -6,6 +6,7 @@ use core.target
 use core.target.Os
 use net.calls.{linux, macos, windows}
 use net.failure.Failure
+use net.keep_alive.{KeepAlive, Times}
 use net.raw_address.RawAddress
 use platform.system.PIECE_MAX
 
@@ -23,10 +24,22 @@ pub struct Message {
 
 comptime SOL_SOCKET: i32 = if target.os == Os.Linux { 1 } else { 0xffff }
 comptime SO_REUSEADDR: i32 = if target.os == Os.Linux { 2 } else { 4 }
+comptime SO_KEEPALIVE: i32 = if target.os == Os.Linux { 9 } else { 8 }
+comptime SO_BROADCAST: i32 = if target.os == Os.Linux { 6 } else { 0x20 }
 comptime IPV6_V6ONLY: i32 = if target.os == Os.Linux { 26 } else { 27 }
 comptime IPPROTO_TCP = 6_i32
 comptime IPPROTO_IPV6 = 41_i32
 comptime TCP_NODELAY = 1_i32
+
+/// The numbers of the options for how a connection asks whether the other end is there: after how long, how long
+/// after each, and how often.
+struct KeepOptions { idle: i32, interval: i32, count: i32 }
+
+comptime KEEP: KeepOptions = match target.os {
+    .Linux => KeepOptions(idle: 4, interval: 5, count: 6),
+    .Macos => KeepOptions(idle: 0x10, interval: 0x101, count: 0x102),
+    .Windows => KeepOptions(idle: 3, interval: 17, count: 16),
+}
 
 /// Has a listener take a port the last one of the program has connections at that are not forgotten yet.
 /// Windows lets it without being asked, where this would let two programs have one port at once.
@@ -43,9 +56,31 @@ pub(parent) unsafe fn take_both_kinds(socket: usize) -> Result[(), Failure] {
     unsafe { set_option(socket, IPPROTO_IPV6, IPV6_V6ONLY, 0) }
 }
 
+/// Has what is asked of a connection at once never wait. The other systems' sockets are made so.
+pub(parent) unsafe fn never_wait(socket: usize) -> Result[(), Failure] {
+    comptime if target.os == Os.Windows { unsafe { windows.never_wait(socket) } } else { Ok(()) }
+}
+
 /// Has a small write go at once, and not wait for more to go with it.
 pub(parent) unsafe fn write_at_once(socket: usize) -> Result[(), Failure] {
     unsafe { set_option(socket, IPPROTO_TCP, TCP_NODELAY, 1) }
+}
+
+/// Has a connection ask whether the other end is there after `keep`, or never.
+pub(parent) unsafe fn keep_alive(socket: usize, keep: Option[KeepAlive]) -> Result[(), Failure] {
+    unsafe {
+        let keep = keep else { return set_option(socket, SOL_SOCKET, SO_KEEPALIVE, 0) }
+        let Times(idle_s:, interval_s:, count:) = Times.of(keep)
+        set_option(socket, IPPROTO_TCP, KEEP.idle, idle_s)?
+        set_option(socket, IPPROTO_TCP, KEEP.interval, interval_s)?
+        set_option(socket, IPPROTO_TCP, KEEP.count, count)?
+        set_option(socket, SOL_SOCKET, SO_KEEPALIVE, 1)
+    }
+}
+
+/// Lets a message go to every machine of a network, by its address for that.
+pub(parent) unsafe fn reach_all(socket: usize) -> Result[(), Failure] {
+    unsafe { set_option(socket, SOL_SOCKET, SO_BROADCAST, 1) }
 }
 
 /// A program this one starts does not get the socket.

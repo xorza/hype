@@ -6,6 +6,7 @@ use core.vec.Vec
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.option_inner
 use program.audience.audience_of_member
+use program.bodied_intrinsic.BodiedIntrinsic
 use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
 use program.error.SemaError
@@ -13,7 +14,7 @@ use program.error.effect_error.{EffectError, OperationWhy}
 use program.error.lang_error.LangError
 use program.error.resolve_error.ResolveError
 use program.generic_param.GenericParam
-use program.hint.{Hint, bare_marker, hint}
+use program.hint.{Hint, bare_marker, hint, marker_name}
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_shapes.LangTy
@@ -22,11 +23,12 @@ use program.lazy.Lazy
 use program.named_values.signature_with_values
 use program.ownership.is_copy
 use program.reported.Reported
-use program.result_source.result_of
+use program.result_source.{NO_SOURCES, result_of}
 use program.signature.{Arity, Signature}
 use program.ty.{FnHead, FnTy, ParamTy, TyId, TyKind}
 use program.used_effect.{operation_of, passed_effects}
 use resolve.{Resolver, SelfOf}
+use resolve.adts.is_c_field
 use resolve.borrowed_from.{
     FromOf, FromParams, Returned, declared_sources, named_sources, reports_several,
 }
@@ -38,6 +40,7 @@ use resolve.types.{reference, ty}
 use syntax.function.Function
 use syntax.node.{Asyncness, Linkage, Mutability, NodeId, Safety}
 use syntax.number_type.IntType
+use syntax.token.TokenKind
 
 /// What the declaration of a function states, read once.
 pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
@@ -52,10 +55,61 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repor
     }
     let signature = resolver.away(|resolver| {
         resolver.enter_function(def)
-        read_signature(resolver, def)
+        if resolver.program.defs[def].kind == DefKind.ExternLet {
+            variable_signature(resolver, def)
+        } else {
+            read_signature(resolver, def)
+        }
     })
     resolver.program.signatures[def] = Lazy.Done(signature)
     signature
+}
+
+/// Of the variable `def` of a library: what gives its address.
+fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
+    let node = resolver.program.defs[def].node
+    let (attributes:, safety:, mutability:, written:) = match resolver.node(node) {
+        .ExternLet(attributes:, safety:, mutability:, ty: written, ..) => (
+            attributes:,
+            safety:,
+            mutability:,
+            written:,
+        ),
+        _ => { panic("a variable of a library is declared by itself") },
+    }
+    if safety == Safety.Safe {
+        let at = resolver.at_token(resolver.token_of(node, TokenKind.KwExtern))
+        resolver.error(SemaError.Resolve(ResolveError.SafeExternLet(at))).drop()
+    }
+    if resolver.program.is_unsafe_refused(resolver.module) {
+        let at = resolver.program.def_location(def)
+        resolver.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
+    }
+    for nth in 0..attributes.len() {
+        let marker = resolver.nth(attributes, nth)
+        if !is_deprecated(resolver.program, resolver.file, marker) {
+            own_marker(resolver, def, node, marker)?
+        }
+    }
+    let audience = audience_of_member(resolver.program, def)
+    let pointee = ty(resolver, written, audience)
+    if !is_c_field(resolver, pointee) {
+        let at = resolver.at(written)
+        fail resolver.error(SemaError.Resolve(ResolveError.ExternLetType(at)))
+    }
+    Ok(
+        Signature(
+            params: resolver.program.types.lists.intern(&[]),
+            ret: resolver.intern(TyKind.Ptr(mutability:, pointee:)),
+            has_receiver: false,
+            safety: Safety.Unsafe,
+            asyncness: Asyncness.Plain,
+            arity: Arity.Fixed,
+            effects: NO_EFFECTS,
+            result_from: NO_SOURCES,
+            given: NO_POSITIONS,
+        ),
+    )
 }
 
 fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
@@ -95,6 +149,11 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     for nth in 0..attributes.len() {
         let marker = resolver.nth(attributes, nth)
         if is_lang(resolver, marker) || is_deprecated(resolver.program, resolver.file, marker) {
+            continue
+        }
+        // What it states is read where the runs of the tests are.
+        if resolver.node(function.node) is .Test(..) &&
+                marker_name(resolver.program, file, marker) == Some("cases") {
             continue
         }
         if is_marker(resolver, marker, "intrinsic") &&
@@ -208,7 +267,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         operation_form(resolver, def, signature)
     }
     if is_intrinsic {
-        intrinsic(resolver, def, self_of, self_ty, signature)?
+        intrinsic(resolver, def, self_of, self_ty, signature, body is Some(_))?
     }
     Ok(signature)
 }
@@ -216,12 +275,16 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
 /// Reads which function the compiler supplies the function `def` marked `@intrinsic`
 /// is, declared in a module, `self_of` `None`, or in a block, whose type is `self_ty`:
 /// the one of its name, of the shape the compiler takes. None is a trait's or an impl's.
+///
+/// One of `core` that has a body, `has_body`, and is none of them is an ordinary function, which a backend may
+/// have an instruction for.
 pub(parent) fn intrinsic(
     resolver: &mut Resolver,
     def: DefId,
     self_of: Option[SelfOf],
     self_ty: Option[TyId],
     signature: Signature,
+    has_body: bool,
 ) -> Result[(), Reported] {
     let at = resolver.program.def_location(def)
     let name = resolver.program.name(def)
@@ -229,6 +292,13 @@ pub(parent) fn intrinsic(
         None => Intrinsic.find(None, name),
         Some(.Ty(target)) => Intrinsic.find(Some(target.owner), name),
         Some(.Impl(..) | .Trait) => None,
+    }
+    let package = resolver.program.modules[resolver.module].package
+    if found is None && has_body && self_of is None && resolver.program.core == Some(package) {
+        if BodiedIntrinsic.find(name) is Some(bodied) {
+            resolver.program.bodied_intrinsics.insert(def, bodied).drop()
+        }
+        return Ok(())
     }
     let intrinsic = found else {
         let reported = resolver.error(SemaError.Lang(LangError.UnknownIntrinsic(at)))
@@ -432,7 +502,7 @@ pub(parent) fn intrinsic(
                 program.types[ret] == TyKind.Bool &&
                 safety == Safety.Unsafe
         },
-        .ThreadEntry | .FaultEntry, None => {
+        .ThreadEntry | .FaultEntry | .SignalReturn, None => {
             generics.is_empty() && params.is_empty() && ret == usize_ty && safety == Safety.Safe
         },
         .Syscall | .Clone | .CloneChild, None => {

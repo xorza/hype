@@ -90,7 +90,7 @@ fn checked_with_core(fixture: &Fixture<'_>, core: &[(String, String)]) -> Checke
             let module = path.strip_prefix("src/").unwrap();
             let module = module.strip_suffix(".hype").unwrap();
             let names: Vec<&str> = module.split('/').collect();
-            program.add_module(core, &names, file(format!("hype.core/{path}"), text));
+            program.add_known_module(core, &names, file(format!("hype.core/{path}"), text));
         }
     }
     for &from in &packages {

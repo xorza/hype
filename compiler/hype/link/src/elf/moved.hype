@@ -1,0 +1,106 @@
+//! The table of the addresses that the program's data holds. The system puts the program where it pleases, so the
+//! program adds to each how far that is, as the first thing it does. No loader reads the table.
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use elf.{Part, SHF_ALLOC, Section, add_name}
+use file.File
+
+/// What stands before the words: where the table is in the file's own addresses, where the data starts that is
+/// writable only while it is moved, how many bytes that has, and how many words follow.
+comptime HEADER_LEN: usize = 32
+
+comptime WORD_LEN: usize = 8
+
+comptime SHT_RELR: usize = 19
+
+/// How many eights of bytes after the last address told of one word of marks is of.
+comptime MARKS: usize = 63
+
+/// Where the table is, which is read-only.
+@derive(Copy)
+pub(parent) struct Moved { pub(parent) part: Part }
+
+/// What the program makes writable to move it, from the start of a page of the smallest size on. The larger page that this is
+/// in, where the system has such, holds nothing else of the program.
+@derive(Copy)
+pub(parent) struct Protected { pub(parent) addr: usize, pub(parent) size: usize }
+
+/// The table of `words` words that starts at `offset` in the file, a multiple of 8.
+pub(parent) fn table_at(offset: usize, words: usize) -> Moved {
+    let size = HEADER_LEN + WORD_LEN * words
+    // The file's first byte is at address 0.
+    Moved(part: Part(offset:, addr: offset, size:, align: 8))
+}
+
+/// The addresses at `places`, in order and each a multiple of 8, in the form of
+/// [RELR](https://maskray.me/blog/2021-10-31-relative-relocations-and-relr): one that is even is where an
+/// address is, and one that is odd has a bit for each of the 63 eights of bytes that follow the last.
+pub(parent) fn relr(heap: Heap, places: &[usize]) -> Vec[usize] {
+    mut words = Vec.new(heap)
+    mut at = 0_usize
+    while at < places.len() {
+        assert(places[at] % WORD_LEN == 0)
+        words.push(places[at])
+        mut from = places[at] + WORD_LEN
+        at += 1
+        loop {
+            mut marks = 0_usize
+            while at < places.len() && places[at] - from < MARKS * WORD_LEN {
+                marks |= 1 << (places[at] - from) / WORD_LEN
+                at += 1
+            }
+            if marks == 0 {
+                break
+            }
+            words.push(marks << 1 | 1)
+            from += MARKS * WORD_LEN
+        }
+    }
+    words
+}
+
+impl Moved {
+    pub(parent) fn put(self: Self, file: &mut File, protected: Protected, words: &[usize]) {
+        file.pad_to(self.part.offset)
+        file.put_u64(self.part.addr)
+        file.put_u64(protected.addr)
+        file.put_u64(protected.size)
+        file.put_u64(words.len())
+        for word in words {
+            file.put_u64(*word)
+        }
+        assert(file.len() == self.part.end())
+    }
+
+    /// Adds the section of the words, which a tool reads.
+    pub(parent) fn add_section(self: Self, sections: &mut Vec[Section], names: &mut File) {
+        let Part(offset:, addr:, size:, align:) = self.part
+        let words = Part(
+            offset: offset + HEADER_LEN,
+            addr: addr + HEADER_LEN,
+            size: size - HEADER_LEN,
+            align:,
+        )
+        mut section = words.section(add_name(names, "", ".relr.dyn"), SHF_ALLOC)
+        section.kind = SHT_RELR
+        section.entry_len = WORD_LEN
+        sections.push(section)
+    }
+}
+
+test "a word is an address, or marks 63 after it" fn(heap: Heap) {
+    assert(relr(heap, &[]).is_empty())
+    assert(relr(heap, &[0x1_0000]).as_slice() == &[0x1_0000])
+    // The first and the third after 0x1_0000: bits 0 and 2, then a 1 below them.
+    assert(relr(heap, &[0x1_0000, 0x1_0008, 0x1_0018]).as_slice() == &[0x1_0000, 0b1011])
+    // The 63rd after it is the last of a word, and the 64th the first of the next.
+    let last = 0x1_0000_usize + 8 * 63
+    assert(relr(heap, &[0x1_0000, last]).as_slice() == &[0x1_0000, 1 << 63 | 1])
+    let words = relr(heap, &[0x1_0000, last, last + 8])
+    assert(words.as_slice() == &[0x1_0000, 1 << 63 | 1, 0b11])
+    // With none marked between them an address is told of by itself.
+    assert(relr(heap, &[0x1_0000, last + 8]).as_slice() == &[0x1_0000, last + 8])
+}

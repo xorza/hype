@@ -40,9 +40,14 @@ export struct Variable { export name: &Str, export value: &Str }
 export enum Streams {
     /// This program's three streams.
     Shared,
-    /// An empty input, and two outputs that `Child.read` gives.
-    Read,
+    /// An input of these bytes, and two outputs that `Child.read` gives. More than `INPUT_MAX` bytes are an
+    /// error.
+    Read(input: &[u8]),
 }
+
+/// How many bytes a child is given as its input at the most: what a pipe holds on each system, so all of them are
+/// there before the child starts, and nobody waits for it to read them.
+export comptime INPUT_MAX = 0x10000_usize
 
 /// How a child ended.
 @derive(Copy, Eq)
@@ -223,11 +228,18 @@ struct SystemProcesses { }
 impl Processes for SystemProcesses {
     fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
         unsafe {
-            if command.streams == Streams.Shared {
-                let started = system.start_child(command, None)?
-                return Ok(ChildFiles.new(started, -1, -1))
+            let input = match command.streams {
+                .Shared => {
+                    let started = system.start_child(command, None)?
+                    return Ok(ChildFiles.new(started, -1, -1))
+                },
+                .Read(input) => {
+                    if input.len() > INPUT_MAX {
+                        fail IoError.InvalidArgument
+                    }
+                    system.input_of(input)?
+                },
             }
-            let input = system.empty_input()?
             defer system.close(input)
             let output = system.new_pipe()?
             defer system.close(output.to)

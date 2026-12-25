@@ -1,0 +1,153 @@
+//! A value that is written where a name of it was read.
+
+use core.cmp.Eq
+use core.string.String
+use core.vec.Vec
+use open_number.is_open_number
+use rewrite.{Edit, Piece}
+use sema.code.called.Meant
+use sema.code.reads.Read
+use sema.program.Program
+use sema.program.names.ty_source
+use sema.program.ty.TyId
+use slot.{Parents, is_open}
+use source.source_file.FileId
+use source.span.Span
+use syntax.ast.Ast
+use syntax.node.{NO_NODES, Node, NodeId, UnaryOp}
+use syntax.token.TokenKind
+
+pub struct StandIn {
+    pub program: &Program,
+    pub file: FileId,
+    pub node: NodeId,
+    pub meant: Meant,
+    /// Its type, where its name alone said that.
+    pub told: Option[TyId],
+}
+
+/// What is written, and the node that is once it is read again.
+pub struct Placed { pub edit: Edit, pub node: Node }
+
+/// What is written of a value, and in the place of what.
+struct Met { place: NodeId, node: NodeId, meant: Meant }
+
+impl StandIn {
+    fn ast(self: &Self) -> &Ast from inner(self) {
+        self.program.ast(self.file)
+    }
+
+    fn text_of(self: &Self, node: NodeId) -> &Str from inner(self) {
+        let file = &self.program.files()[self.file]
+        file.slice(self.ast().span(file.text(), node))
+    }
+
+    /// Writes it in `file` where `name` is read. `None` where it would not be on the one line of a text.
+    pub fn at(self: &Self, file: FileId, parents: &Parents, name: NodeId) -> Option[Placed] {
+        let heap = self.program.heap
+        let ast = self.program.ast(file)
+        let text = self.program.files()[file].text()
+        let Met(place:, node:, meant:) = self.met(ast, parents, name)
+        if parents.is_in_text(ast, place) && self.text_of(node).contains("\n") {
+            return None
+        }
+        mut at = ast.span(text, place)
+        mut pieces = Vec.new(heap)
+        if parents.of(place) is Some(above) &&
+                ast.node(above) is .Labeled(name: label, ..) &&
+                label == ast.first_token(place) {
+            pieces.push(Piece.Text(String.from(heap, "${&text[at.start()..at.end()]}: ")))
+            at = ast.span(text, above)
+        }
+        let written = match meant {
+            .AsWritten => self.ast().node(node),
+            .Lent(.Shared) => Node.Unary(op: UnaryOp.Ref, operand: node),
+            .Lent(.Mutable) => Node.Unary(op: UnaryOp.RefMut, operand: node),
+            .Moved => Node.Call(callee: node, args: NO_NODES),
+        }
+        let is_apart = is_open(ast, parents, place, written)
+        if is_apart {
+            pieces.push(Piece.Text(String.from(heap, "(")))
+        }
+        self.write(node, meant, &mut pieces)
+        if is_apart {
+            pieces.push(Piece.Text(String.from(heap, ")")))
+        }
+        let node = if is_apart { Node.Paren(node) } else { written }
+        Some(Placed(edit: Edit(at:, pieces: pieces.move()), node:))
+    }
+
+    /// Writes all of it.
+    pub fn whole(self: &Self, out: &mut Vec[Piece]) {
+        self.write(self.node, self.meant, out)
+    }
+
+    fn write(self: &Self, node: NodeId, meant: Meant, out: &mut Vec[Piece]) {
+        let heap = self.program.heap
+        match meant {
+            .Lent(.Shared) => out.push(Piece.Text(String.from(heap, "&"))),
+            .Lent(.Mutable) => out.push(Piece.Text(String.from(heap, "&mut "))),
+            .AsWritten | .Moved => { },
+        }
+        if self.told is Some(ty) && is_open_number(self.program, self.file, node) {
+            let ty = ty_source(self.program, ty)
+            out.push(Piece.Text(String.from(heap, "${self.text_of(node)}_${ty}")))
+            return
+        }
+        let text = self.program.files()[self.file].text()
+        out.push(Piece.Kept(file: self.file, at: self.ast().span(text, node)))
+        if meant == Meant.Moved {
+            out.push(Piece.Text(String.from(heap, ".move()")))
+        }
+    }
+
+    /// `*x` of what `&x` stands for is `x`, and `x.y` is of it too.
+    fn met(self: &Self, ast: &Ast, parents: &Parents, name: NodeId) -> Met {
+        let whole = unwrapped(self.ast(), self.node)
+        let met = Met(place: name, node: whole, meant: self.meant)
+        let lent = match self.meant, self.ast().node(whole) {
+            .Lent(_), _ => whole,
+            .AsWritten, .Unary(op: .Ref | .RefMut, operand:) => unwrapped(self.ast(), operand),
+            _, _ => return met,
+        }
+        if parents.of(name) is Some(above) {
+            match ast.node(above) {
+                .Unary(op: .Deref, ..) => return Met(
+                    place: above,
+                    node: lent,
+                    meant: Meant.AsWritten,
+                ),
+                .Field(..) => return Met(place: name, node: lent, meant: Meant.AsWritten),
+                .Bracket(base:, ..) if base == name => {
+                    return Met(place: name, node: lent, meant: Meant.AsWritten)
+                },
+                _ => { },
+            }
+        }
+        met
+    }
+}
+
+/// What is in the parentheses around a value.
+pub fn unwrapped(ast: &Ast, value: NodeId) -> NodeId {
+    match ast.node(value) {
+        .Paren(inner) => unwrapped(ast, inner),
+        _ => value,
+    }
+}
+
+/// Where a name is read: all of `name.move()` where that gives it away.
+pub fn read_at(ast: &Ast, parents: &Parents, read: &Read) -> NodeId {
+    if read.is_given { moved_at(ast, parents, read.node) else read.node } else { read.node }
+}
+
+/// All of `place.move()`, where `place` is written so.
+pub fn moved_at(ast: &Ast, parents: &Parents, place: NodeId) -> Option[NodeId] {
+    let field = parents.of(place)?
+    match ast.node(field) {
+        .Field(name:, ..) if ast.tokens().kind_at(name.index()) == TokenKind.KwMove => {
+            parents.of(field)
+        },
+        _ => None,
+    }
+}

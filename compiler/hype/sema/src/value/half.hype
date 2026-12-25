@@ -1,0 +1,102 @@
+//! An `f16` by its 16 bits, computed with whole numbers and an `f64`, which has the number of each: the machine
+//! that compiles may have no such float, and the compiler in Rust, which builds this one, knows none.
+
+use core.cmp.max
+use core.float.{f64_bits, f64_of}
+use core.panic.assert
+
+/// The bits of its fraction, and of an `f64`'s.
+comptime FRACTION: u64 = 10
+
+comptime WIDE_FRACTION: u64 = 52
+
+comptime SIGN: u64 = 1 << 15
+
+pub comptime INFINITE: u64 = 0x7c00
+
+/// How many of the smallest there is, 2^-24, are 1.
+comptime UNITS: f64 = 16_777_216.0
+
+/// The number of the `f16` whose bits are `bits`. A NaN keeps its fraction.
+export fn number(bits: u64) -> f64 {
+    let sign = (bits & SIGN) << 48
+    let magnitude = bits & (SIGN - 1)
+    if magnitude >= INFINITE {
+        let fraction = (magnitude & INFINITE - 1) << WIDE_FRACTION - FRACTION
+        return f64_of(sign | 0x7ff << WIDE_FRACTION | fraction)
+    }
+    let exponent = magnitude >> FRACTION
+    let size = if exponent == 0 {
+        f64.from(magnitude) / UNITS
+    } else {
+        // The exponent of 1 is 15 here and 1023 there.
+        f64_of((magnitude << WIDE_FRACTION - FRACTION) + (1023 - 15 << WIDE_FRACTION))
+    }
+    f64_of(sign | f64_bits(size))
+}
+
+/// The bits of the `f16` nearest to `value`, and of two as near the one whose last bit is zero: an
+/// infinity from 65,520 on. A NaN keeps the highest bits of its fraction.
+export fn bits(value: f64) -> u64 {
+    let wide = f64_bits(value)
+    let sign = wide >> 48 & SIGN
+    let size = value.abs()
+    if value != value {
+        return sign | INFINITE | wide >> WIDE_FRACTION - FRACTION & INFINITE - 1 | 1 << FRACTION - 1
+    }
+    if size >= 65_520.0 {
+        return sign | INFINITE
+    }
+    let magnitude = f64_bits(size)
+    // From 2^-14 on the last bit's unit is the exponent's own, below it that of the smallest.
+    let exponent = max(magnitude >> WIDE_FRACTION, 1023 - 14)
+    // The number in units, below 2^11: with 2^52 added its fraction is rounded away, half to even.
+    comptime WHOLE: f64 = 4_503_599_627_370_496.0
+    let unit = f64_of(exponent - FRACTION << WIDE_FRACTION)
+    let units = u64.from(size / unit + WHOLE - WHOLE)
+    // One unit past the last is the next exponent's first.
+    sign | (exponent - (1023 - 14) << FRACTION) + units
+}
+
+test "an `f16` is the number of its bits" {
+    let cases = [
+        (bits: 0_u64, number: 0.0_f64),
+        (bits: 0x0001, number: 0.000000059604644775390625),
+        (bits: 0x03ff, number: 0.000060975551605224609375),
+        (bits: 0x0400, number: 0.00006103515625),
+        (bits: 0x3555, number: 0.333251953125),
+        (bits: 0x3c00, number: 1.0),
+        (bits: 0xc000, number: -2.0),
+        (bits: 0x7bff, number: 65_504.0),
+        (bits: 0x7c00, number: 1.0 / 0.0),
+        (bits: 0xfc00, number: -1.0 / 0.0),
+    ]
+    for (bits: of, number: expected) in &cases {
+        assert(number(*of) == *expected)
+        assert(bits(*expected) == *of)
+    }
+    assert(f64_bits(number(SIGN)) == f64_bits(-0.0))
+    let nan = number(0xfe01)
+    assert(nan != nan)
+    assert(bits(nan) == 0xfe01)
+}
+
+test "every `f16` reads back as it" {
+    for of in 0..0x1_0000_u64 {
+        let magnitude = of & (SIGN - 1)
+        // A NaN that signals is one no more.
+        let expected = if magnitude > INFINITE { of | 0x200 } else { of }
+        assert(bits(number(of)) == expected)
+    }
+}
+
+test "a number is rounded to the nearest once" {
+    for of in 0..INFINITE {
+        // Halfway to the next, which past the largest is 65,536.
+        let next = if of + 1 == INFINITE { 65_536.0 } else { number(of + 1) }
+        let middle = (number(of) + next) / 2.0
+        assert(bits(middle) == of + (of & 1))
+        assert(bits(f64_of(f64_bits(middle) - 1)) == of)
+        assert(bits(f64_of(f64_bits(middle) + 1)) == of + 1)
+    }
+}

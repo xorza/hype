@@ -1,0 +1,64 @@
+File
+  items:
+    Test kind=Bench asyncness=Plain name=a key is found
+      params:
+        Param mutability=Shared name=heap
+          ty: Name Heap
+        Param mutability=Shared name=bench
+          ty: Name Bench
+      body: Block
+        statements:
+          Call
+            callee: Field name=run
+              base: Name bench
+            args:
+              Closure asyncness=Plain capture=ByRef
+                body: Call
+                  callee: Name find
+                  args:
+                    Name heap
+    Test kind=Bench asyncness=Async name=a file is read
+      docs:
+        Doc /// Of a bench.
+      when: When
+        condition: Binary op=Eq
+          lhs: Field name=os
+            base: Name target
+          rhs: Field name=Linux
+            base: Name Os
+      params:
+        Param mutability=Shared name=bench
+          ty: Name Bench
+      ret: Bracket
+        base: Name Result
+        args:
+          Unit
+          Name IoError
+      uses:
+        UsedEffect form=Plain
+          effect: Name Fs
+      body: Block
+    Test kind=Bench asyncness=Plain name=nothing is timed
+      body: Block
+    Use
+      path: Field name=bench
+        base: Name std
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=bench
+      params:
+        Param mutability=Shared name=bench
+          ty: Field name=Bench
+            base: Name bench
+      body: Block
+        statements:
+          Call
+            callee: Name bench
+            args:
+              Str
+                pieces:
+                  StrText a
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=filled
+      when: When
+        condition: Binary op=Or
+          lhs: Name test
+          rhs: Name bench
+      body: Block

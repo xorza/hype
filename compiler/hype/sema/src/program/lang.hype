@@ -38,6 +38,17 @@ export enum LangItem {
     MulAssign,
     DivAssign,
     RemAssign,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+    Not,
+    BitAndAssign,
+    BitOrAssign,
+    BitXorAssign,
+    ShlAssign,
+    ShrAssign,
     Eq,
     Ord,
     Ordering,
@@ -84,13 +95,18 @@ export enum LangItem {
     AssertFailedAt,
     IsTest,
     NoTest,
+    TestCases,
+    NextCase,
+    MadeValue,
+    BenchOf,
     Parse,
     ParseError,
     ParseNumber,
+    Simd,
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 66] = [
+pub comptime LANG_ITEMS: Array[LangItem, 82] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -108,6 +124,17 @@ pub comptime LANG_ITEMS: Array[LangItem, 66] = [
     LangItem.MulAssign,
     LangItem.DivAssign,
     LangItem.RemAssign,
+    LangItem.BitAnd,
+    LangItem.BitOr,
+    LangItem.BitXor,
+    LangItem.Shl,
+    LangItem.Shr,
+    LangItem.Not,
+    LangItem.BitAndAssign,
+    LangItem.BitOrAssign,
+    LangItem.BitXorAssign,
+    LangItem.ShlAssign,
+    LangItem.ShrAssign,
     LangItem.Eq,
     LangItem.Ord,
     LangItem.Ordering,
@@ -154,9 +181,14 @@ pub comptime LANG_ITEMS: Array[LangItem, 66] = [
     LangItem.AssertFailedAt,
     LangItem.IsTest,
     LangItem.NoTest,
+    LangItem.TestCases,
+    LangItem.NextCase,
+    LangItem.MadeValue,
+    LangItem.BenchOf,
     LangItem.Parse,
     LangItem.ParseError,
     LangItem.ParseNumber,
+    LangItem.Simd,
 ]
 
 /// The functions a call of `panic` and of `assert` runs: a panic in one is where the program calls
@@ -177,7 +209,7 @@ impl LangItem {
 /// A variant of `Piece`: how a value of the language's own types is shown. In the order `Piece`
 /// declares them.
 @derive(Copy, Eq, VariantIndex)
-pub enum PieceKind { Text, Signed, Unsigned, Hex, F32, F64, Fixed, Bool, Char, Value }
+pub enum PieceKind { Text, Signed, Unsigned, Hex, F16, F32, F64, Fixed, Bool, Char, Value }
 
 impl PieceKind {
     /// The type the number a piece holds is first made one of, where it is a number.
@@ -198,6 +230,7 @@ impl PieceKind {
                 .Signed => PieceKind.Signed,
                 .Unsigned => PieceKind.Unsigned,
             },
+            .Float(.F16) => PieceKind.F16,
             .Float(.F32) => PieceKind.F32,
             .Float(.F64) => PieceKind.F64,
             .Bool => PieceKind.Bool,
@@ -282,11 +315,12 @@ pub fn is_name(ast: &Ast, text: &Str, node: NodeId, name: &Str) -> bool {
 test "a piece stands where its variant does" fn(heap: Heap) {
     let shapes = LangShapes.new(heap)
     let variants = shapes.variants(LangItem.Piece)
-    assert(variants.len() == 10)
+    assert(variants.len() == 11)
     assert(shapes.text(variants[PieceKind.Text.variant_index()].name) == "Text")
     assert(shapes.text(variants[PieceKind.Hex.variant_index()].name) == "Hex")
     assert(shapes.text(variants[PieceKind.Fixed.variant_index()].name) == "Fixed")
     assert(shapes.text(variants[PieceKind.Value.variant_index()].name) == "Value")
+    assert(PieceKind.F16.number(&shapes) == Some(NumberType.Float(FloatType.F32)))
     assert(PieceKind.F32.number(&shapes) == Some(NumberType.Float(FloatType.F32)))
     assert(PieceKind.Text.number(&shapes) is None)
 }

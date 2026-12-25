@@ -24,7 +24,7 @@ export enum Builtin {
 }
 
 /// The names a program may write anywhere, but for the integers of an odd size.
-export comptime NAMES: Array[&Str, 25] = [
+export comptime NAMES: Array[&Str, 26] = [
     "Array",
     "Err",
     "Fmt",
@@ -38,6 +38,7 @@ export comptime NAMES: Array[&Str, 25] = [
     "Str",
     "bool",
     "char",
+    "f16",
     "f32",
     "f64",
     "i16",

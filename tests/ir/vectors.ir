@@ -1,0 +1,160 @@
+main.main
+    s0: 32 align 4
+    s1: 64 align 8
+    s2: 2 align 1
+    s3: 2 align 1
+b0:
+    Store[i32](s0, 1)
+    Store[i32](s0 + 4, 2)
+    Store[i32](s0 + 8, 3)
+    Store[i32](s0 + 12, 4)
+    Store[i32](s0 + 16, 5)
+    Store[i32](s0 + 20, 6)
+    Store[i32](s0 + 24, 7)
+    Store[i32](s0 + 28, 8)
+    v17: v128 = Load[v128](s0)
+    v18: v128 = Load[v128](s0 + 16)
+    v20: v128, v21: v128 = Call main.sum(v17, v18, v17, v18)
+    Store[word](s1, 1)
+    Store[word](s1 + 8, 2)
+    Store[word](s1 + 16, 3)
+    Store[word](s1 + 24, 4)
+    Store[word](s1 + 32, 5)
+    Store[word](s1 + 40, 6)
+    Store[word](s1 + 48, 7)
+    Store[word](s1 + 56, 8)
+    v31: v128 = Load[v128](s1)
+    v32: v128 = Load[v128](s1 + 16)
+    v33: v128 = Load[v128](s1 + 32)
+    v34: v128 = Load[v128](s1 + 48)
+    v36: v128, v37: v128, v38: v128, v39: v128 = Call main.wide(v31, v32, v33, v34, v31, v32, v33, v34)
+    Store[u8](s2, 1)
+    Store[u8](s2 + 1, 2)
+    Store[u8](s3, 3)
+    Store[u8](s3 + 1, 4)
+    v46: v128 = Load[v16](s2)
+    v47: v128 = Load[v16](s3)
+    v49: v128 = Call main.narrow(v46, v47)
+    v50: v128 = Splat[i8](3)
+    v52: v128 = Call main.product(v50, v50)
+    v55: v128 = Call main.filled(1.0)
+    v56: v128 = Splat[i16](1)
+    v58: word = Call main.total(v56, v56, v56, v56)
+    v59: v128 = Splat[u16](1)
+    v61: word = Call main.bits(v59, v59, v59, v59)
+    v63: word = Call main.few_bits(v59)
+    v64: v128 = Splat[u32](1)
+    v66: v128, v67: v128, v68: v128, v69: v128 = Call main.rotated(v64, v64, v64, v64)
+    v70: v128 = Splat[u8](1)
+    v72: v128 = Call main.few_rotated(v70)
+    v74: v128 = Call main.reversed(v59)
+    v76: v128 = Splat[f16](1.0)
+    v78: v128 = Splat[f16](2.0)
+    v80: v128 = Call main.halves(v76, v78)
+    v82: f16 = Call main.half_total(v76)
+    v84: v128 = Call main.half_product(v76)
+    v86: v128, v87: v128, v88: v128, v89: v128 = Call main.widened(v76, v76)
+    v90: v128 = Splat[f32](1.0)
+    v92: v128, v93: v128 = Call main.rounded(v90, v90, v90, v90)
+    return
+main.sum
+b0(v0: v128, v1: v128, v2: v128, v3: v128):
+    v4: v128 = Add[i32](v0, v2)
+    v5: v128 = Add[i32](v1, v3)
+    return v4, v5
+main.wide
+b0(v0: v128, v1: v128, v2: v128, v3: v128, v4: v128, v5: v128, v6: v128, v7: v128):
+    v8: v128 = Add[u64](v0, v4)
+    v9: v128 = Add[u64](v1, v5)
+    v10: v128 = Add[u64](v2, v6)
+    v11: v128 = Add[u64](v3, v7)
+    return v8, v9, v10, v11
+main.narrow
+b0(v0: v128, v1: v128):
+    v2: v128 = Add[u8](v0, v1)
+    return v2
+main.product
+b0(v0: v128, v1: v128):
+    return v0
+main.filled
+b0(v0: f32):
+    v1: v128 = Splat[f32](v0)
+    return v1
+main.total
+b0(v0: v128, v1: v128, v2: v128, v3: v128):
+    v4: v128 = Add[i16](v0, v2)
+    v5: v128 = Add[i16](v1, v3)
+    v6: v128 = Add[i16](v4, v5)
+    v7: v128 = Concat[8](v6, v6)
+    v8: v128 = Add[i16](v6, v7)
+    v9: v128 = Concat[4](v8, v8)
+    v10: v128 = Add[i16](v8, v9)
+    v11: v128 = Concat[2](v10, v10)
+    v12: v128 = Add[i16](v10, v11)
+    v13: word = Bits(v12)
+    v14: word = Extend[i16](v13)
+    return v14
+main.bits
+b0(v0: v128, v1: v128, v2: v128, v3: v128):
+    v4: word = LaneBits[u16](v0)
+    v5: word = LaneBits[u16](v1)
+    v7: word = Shl[u64](v5, 8)
+    v8: word = BitOr[usize](v4, v7)
+    v9: word = LaneBits[u16](v2)
+    v11: word = Shl[u64](v9, 16)
+    v12: word = BitOr[usize](v8, v11)
+    v13: word = LaneBits[u16](v3)
+    v15: word = Shl[u64](v13, 24)
+    v16: word = BitOr[usize](v12, v15)
+    return v16
+main.few_bits
+b0(v0: v128):
+    v1: word = LaneBits[u16](v0)
+    v3: word = BitAnd[usize](v1, 15)
+    return v3
+main.rotated
+b0(v0: v128, v1: v128, v2: v128, v3: v128):
+    v4: v128 = Concat[4](v3, v0)
+    v5: v128 = Concat[4](v0, v1)
+    v6: v128 = Concat[4](v1, v2)
+    v7: v128 = Concat[4](v2, v3)
+    return v4, v5, v6, v7
+main.few_rotated
+b0(v0: v128):
+    v1: word = Bits(v0)
+    v2: v128 = Splat[u32](v1)
+    v3: v128 = Concat[3](v2, v2)
+    return v3
+main.reversed
+b0(v0: v128):
+    v1: v128 = Reversed[u16](v0)
+    v2: v128 = Concat[8](v1, v1)
+    return v2
+main.halves
+b0(v0: v128, v1: v128):
+    v2: v128 = Add[f16](v0, v1)
+    return v2
+main.half_total
+b0(v0: v128):
+    v1: v128 = Concat[4](v0, v0)
+    v2: v128 = Add[f16](v0, v1)
+    v3: v128 = Concat[2](v2, v2)
+    v4: v128 = Add[f16](v2, v3)
+    v5: f16 = Bits(v4)
+    return v5
+main.half_product
+b0(v0: v128):
+    v1: v128 = MulAdd[f16](v0, v0, v0)
+    return v1
+main.widened
+b0(v0: v128, v1: v128):
+    v2: v128 = Widened(v0)
+    v3: v128 = WidenedUpper(v0)
+    v4: v128 = Widened(v1)
+    v5: v128 = WidenedUpper(v1)
+    return v2, v3, v4, v5
+main.rounded
+b0(v0: v128, v1: v128, v2: v128, v3: v128):
+    v4: v128 = Narrowed(v0, v1)
+    v5: v128 = Narrowed(v2, v3)
+    return v4, v5

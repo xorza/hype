@@ -1,0 +1,189 @@
+//! What is written in a file by an action: parts of its text put in the place of others, in the one style.
+
+use change.Change
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use fmt.format_tree
+use sema.program.Program
+use sema.program.audience.sees
+use sema.program.builtin.Builtin
+use sema.program.def.DefId
+use sema.program.module.{Entity, ModuleId}
+use source.source_file.FileId
+use source.span.Span
+use standing.Standing
+use syntax.ast.Ast
+use text_edit.{TextEdit, difference}
+use used_lines.{UsedLines, path_before}
+
+/// What an edit writes.
+pub enum Piece {
+    Text(text: String),
+    /// What a file has at a place, whose names go on to stand for what they did.
+    Kept(file: FileId, at: Span),
+    /// `name:`, a field written short, which stands for what the names at `label` and `name` do.
+    Short(file: FileId, label: Span, name: Span),
+}
+
+/// `pieces`, in their order, in the place of what is at `at`.
+pub struct Edit { pub at: Span, pub pieces: Vec[Piece] }
+
+/// Changes of one file, which is a module of `program`.
+pub struct Rewrite {
+    program: &Program,
+    file: FileId,
+    module: ModuleId,
+    /// Those of what is written, none in another.
+    edits: Vec[Edit],
+    /// The paths that are to be brought in.
+    used: Vec[String],
+}
+
+impl Rewrite {
+    pub fn new(program: &Program, file: FileId, module: ModuleId) -> Rewrite {
+        let heap = program.heap
+        Rewrite(program:, file:, module:, edits: Vec.new(heap), used: Vec.new(heap))
+    }
+
+    pub fn put(self: &mut Self, at: Span, text: String) {
+        self.write(at, Vec.from(self.program.heap, [Piece.Text(text.move())]))
+    }
+
+    pub fn write(self: &mut Self, at: Span, pieces: Vec[Piece]) {
+        self.edits.push(Edit(at:, pieces: pieces.move()))
+    }
+
+    /// The item of the file that holds `at`.
+    pub fn item_around(self: &Self, at: Span) -> Span {
+        let ast = self.program.ast(self.file)
+        let text = self.program.files()[self.file].text()
+        let items = match ast.node(ast.root()) {
+            .File(items:, ..) => ast.list(items),
+            _ => &[],
+        }
+        for item in items {
+            let around = ast.span(text, *item)
+            if around.start() <= at.start() && at.end() <= around.end() {
+                return around
+            }
+        }
+        panic("a body is in an item")
+    }
+
+    /// What each name of the file is to stand for.
+    pub fn standing(self: &mut Self) -> Standing {
+        // Stable, so what is put at one place stays in the order it was.
+        self.edits.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+        Standing.new(self.program, self.file, self.edits.as_slice())
+    }
+
+    pub fn bring_in(self: &mut Self, path: &Str) {
+        if !self.used.iter().any(|one| one.as_str() == path) {
+            self.used.push(String.from(self.program.heap, path))
+        }
+    }
+
+    /// Has the name of `def` stand for it in the module, or says why it cannot.
+    pub fn name(self: &mut Self, def: DefId) -> Result[(), String] {
+        let program = self.program
+        let name = program.name(def)
+        let of = program.defs[def]
+        let module = program.module(self.module)
+        if module.items.get(&of.name) is Some(own) {
+            if *own != def {
+                fail self.is_taken(name)
+            }
+            return Ok(())
+        }
+        if module.imports.get(&of.name) is Some(import) {
+            if import.target != Ok(Entity.Def(def)) {
+                fail self.is_taken(name)
+            }
+            return Ok(())
+        }
+        if Builtin.from_name(name) is Some(_) {
+            return Ok(())
+        }
+        if !sees(program, self.module, of.module, of.visibility) {
+            fail String.from(program.heap, "`${name}` is not seen in this module")
+        }
+        mut path = path_before(program, self.module, of.module) else {
+            fail String.from(
+                program.heap,
+                "`${name}` is of a package that this one does not depend on",
+            )
+        }
+        path.append(name)
+        self.bring_in(path.as_str())
+        Ok(())
+    }
+
+    fn is_taken(self: &Self, name: &Str) -> String {
+        String.from(self.program.heap, "`${name}` stands for another thing in this module")
+    }
+
+    /// The changes that make it: each item that has one is laid out again, and no other.
+    pub fn finish(mut self: Self) -> Result[Vec[Change], String] {
+        let heap = self.program.heap
+        let file = self.file
+        let text = self.program.files()[file].text()
+        let ast = self.program.ast(file)
+        mut changes: Vec[Change] = Vec.new(heap)
+        if !self.used.is_empty() {
+            let lines = UsedLines.new(heap, ast, text, text.len()) else {
+                fail String.from(heap, "the `use` lines are not whole")
+            }
+            let TextEdit(at:, text:) = lines.adding(heap, self.used.as_slice())
+            changes.push(Change(file:, at:, text: text.move()))
+        }
+        // Stable, so what is put at one place stays in the order it was.
+        self.edits.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+        let items = match ast.node(ast.root()) {
+            .File(items:, ..) => ast.list(items),
+            _ => &[],
+        }
+        mut next = 0_usize
+        for item in items {
+            let at = ast.span(text, *item)
+            mut written = String.new(heap)
+            mut done = at.start()
+            while next < self.edits.len() && self.edits[next].at.end() <= at.end() {
+                let edit = &self.edits[next]
+                written.append(&text[done..edit.at.start()])
+                for piece in &edit.pieces {
+                    match piece {
+                        .Text(text) => written.append(text.as_str()),
+                        .Kept(file:, at:) => {
+                            written.append(self.program.files()[*file].slice(*at))
+                        },
+                        .Short(file:, name:, ..) => {
+                            written.append(self.program.files()[*file].slice(*name))
+                            written.append(":")
+                        },
+                    }
+                }
+                done = edit.at.end()
+                next += 1
+            }
+            if written.is_empty() && done == at.start() {
+                continue
+            }
+            written.append(&text[done..at.end()])
+            let tree = Ast.parse(heap, written.as_str())
+            if !tree.errors().is_empty() {
+                fail String.from(heap, "what is written would not be read as it is meant")
+            }
+            let laid_out = format_tree.format(heap, &tree, written.as_str())
+            let laid_out = laid_out.as_str().strip_suffix('\n') else laid_out.as_str()
+            if difference(heap, &text[at.start()..at.end()], laid_out) is Some(edit) {
+                let edit = edit.move()
+                let at = Span.new(at.start() + edit.at.start(), at.start() + edit.at.end())
+                changes.push(Change(file:, at:, text: edit.text.move()))
+            }
+        }
+        Ok(changes.move())
+    }
+}

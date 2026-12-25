@@ -1,0 +1,21 @@
+//- package
+name = "corpus.extern_linux_value"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// An external function named as a value on Linux that names no library, as a call of one is told.
+use std.out.Out
+use core.target
+use core.target.Os
+
+unsafe extern fn getpid() -> i32
+
+fn main() uses Out {
+    comptime if target.os == Os.Linux {
+        if false {
+            let f: extern fn() -> i32 = getpid
+        }
+    }
+    Out.print(1_i64)
+}

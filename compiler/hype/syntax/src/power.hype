@@ -1,0 +1,64 @@
+//! How tightly each operator holds what is on its sides.
+
+use core.cmp.{Eq, Ord, Ordering}
+use core.marker.Copy
+use node.BinaryOp
+
+/// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
+/// assignment and the ranges.
+@derive(Copy, Eq)
+export struct Power { level: u8 }
+
+pub comptime ASSIGNMENT = Power(level: 0)
+pub comptime ELSE = Power(level: 1)
+pub comptime RANGE = Power(level: 2)
+comptime OR = Power(level: 3)
+comptime AND = Power(level: 4)
+pub comptime COMPARISON = Power(level: 5)
+pub comptime BIT_OR = Power(level: 6)
+comptime BIT_XOR = Power(level: 7)
+comptime BIT_AND = Power(level: 8)
+comptime SHIFT = Power(level: 9)
+comptime SUM = Power(level: 10)
+comptime PRODUCT = Power(level: 11)
+/// Above every operator: only a prefix or a postfix expression.
+pub comptime PREFIX = Power(level: 12)
+
+impl Ord for Power {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.level.cmp(&other.level)
+    }
+}
+
+impl Power {
+    /// That of an operator between two operands.
+    export fn of(op: BinaryOp) -> Power {
+        match op {
+            .Mul | .Div | .Rem => PRODUCT,
+            .Add | .Sub => SUM,
+            .Shl | .Shr => SHIFT,
+            .BitAnd => BIT_AND,
+            .BitXor => BIT_XOR,
+            .BitOr => BIT_OR,
+            .Eq | .Ne | .Lt | .Le | .Gt | .Ge => COMPARISON,
+            .And => AND,
+            .Or => OR,
+            .Assign |
+            .AddAssign |
+            .SubAssign |
+            .MulAssign |
+            .DivAssign |
+            .RemAssign |
+            .BitAndAssign |
+            .BitOrAssign |
+            .BitXorAssign |
+            .ShlAssign |
+            .ShrAssign => ASSIGNMENT,
+        }
+    }
+
+    /// The next tighter one: what the right side of a left-associative operator is read at.
+    pub fn tighter(self: Self) -> Power {
+        Power(level: self.level + 1)
+    }
+}

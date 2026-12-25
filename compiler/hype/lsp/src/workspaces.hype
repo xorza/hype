@@ -210,6 +210,19 @@ impl Workspaces {
         Standing.Waits
     }
 
+    /// Every program. `None` while one is still to be read.
+    pub fn programs(self: &Self) -> Option[Vec[&Program]] {
+        mut programs: Vec[&Program] = Vec.new(self.heap)
+        for workspace in &self.all {
+            match &workspace.state {
+                .Changed(_) => return None,
+                .Unread => { },
+                .Read(program:, ..) => programs.push(program),
+            }
+        }
+        Some(programs.move())
+    }
+
     /// Whether [`check`](Self::check) has something to do.
     pub fn is_to_check(self: &Self) -> bool {
         self.all.iter().any(|one| one.state is .Read(stage: .Declared | .Open, ..))

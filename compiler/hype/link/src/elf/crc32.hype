@@ -1,0 +1,61 @@
+//! The checksum of a debug file, by which gdb holds one that it finds to the executable: the
+//! [CRC-32 of its manual](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html).
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use file.u32_at
+
+comptime POLYNOMIAL: u32 = 0xedb8_8320
+
+/// How many bytes one step reads, each by a table of its own.
+comptime STEP: usize = 8
+
+comptime TABLE_LEN: usize = 256
+
+/// What a byte does to a checksum where no byte follows it, then where one does, up to seven.
+fn tables(heap: Heap) -> Vec[u32] {
+    mut tables = Vec.new(heap)
+    for byte in 0..TABLE_LEN {
+        mut value = u32.from(byte)
+        for _ in 0..8_u32 {
+            value = if value & 1 == 1 { value >> 1 ^ POLYNOMIAL } else { value >> 1 }
+        }
+        tables.push(value)
+    }
+    for nth in TABLE_LEN..STEP * TABLE_LEN {
+        let value = tables[nth - TABLE_LEN]
+        tables.push(value >> 8 ^ tables[low_byte(value)])
+    }
+    tables
+}
+
+fn low_byte(value: u32) -> usize {
+    usize.from(value & 0xff)
+}
+
+pub(parent) fn crc32(heap: Heap, bytes: &[u8]) -> u32 {
+    let tables = tables(heap)
+    mut value = 0xffff_ffff_u32
+    mut at = 0_usize
+    while bytes.len() - at >= STEP {
+        let words = [value ^ u32_at(bytes, at), u32_at(bytes, at + 4)]
+        value = 0
+        for nth in 0..STEP {
+            let byte = low_byte(words[nth / 4] >> 8 * u32.from(nth % 4))
+            value ^= tables[(STEP - 1 - nth) * TABLE_LEN + byte]
+        }
+        at += STEP
+    }
+    for byte in &bytes[at..] {
+        value = value >> 8 ^ tables[low_byte(value ^ u32.from(*byte))]
+    }
+    !value
+}
+
+test "a checksum is that of every other tool" fn(heap: Heap) {
+    assert(crc32(heap, "".as_bytes()) == 0)
+    // The check value of CRC-32/ISO-HDLC, a step and a byte, then five steps and three bytes.
+    assert(crc32(heap, "123456789".as_bytes()) == 0xcbf4_3926)
+    assert(crc32(heap, "The quick brown fox jumps over the lazy dog".as_bytes()) == 0x414f_a339)
+}

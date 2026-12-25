@@ -1,0 +1,50 @@
+//! A question of what the open workspaces declare, which is of no document.
+
+use core.alloc.Heap
+use core.string.String
+use documents.Documents
+use ide.symbols.found
+use json_writer.JsonWriter
+use position.{Encoding, write_range}
+use protocol.symbol_kind
+use sema.program.Program
+use workspaces.name_of
+
+/// One that waits where a program is not read yet. No change ends it, as it has no place in a text.
+pub struct Search {
+    /// The editor's, as JSON has it.
+    pub id: String,
+    pub asked: String,
+}
+
+impl Search {
+    /// Writes a list of `SymbolInformation`.
+    pub fn write_answer(
+        self: &Self,
+        heap: Heap,
+        programs: &[&Program],
+        documents: &Documents,
+        encoding: Encoding,
+        json: &mut JsonWriter,
+    ) {
+        json.open_list()
+        for one in &found(heap, programs, self.asked.as_str()) {
+            json.open_object()
+            json.name("name")
+            json.text(one.name.as_str())
+            json.name("kind")
+            json.plain(symbol_kind(one.kind))
+            json.name("containerName")
+            json.text(one.module.as_str())
+            json.name("location")
+            json.open_object()
+            json.name("uri")
+            json.text(name_of(heap, documents, one.source).as_str())
+            json.name("range")
+            write_range(one.source, one.name_at, encoding, json)
+            json.close_object()
+            json.close_object()
+        }
+        json.close_list()
+    }
+}

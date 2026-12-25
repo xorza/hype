@@ -56,6 +56,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -215,6 +219,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -385,6 +393,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -584,6 +596,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -759,6 +775,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -944,6 +964,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -1114,6 +1138,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -1259,6 +1287,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -1423,6 +1455,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -1718,6 +1754,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -1902,6 +1942,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -2082,6 +2126,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -2233,6 +2281,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -2405,6 +2457,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -2564,6 +2620,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -2748,6 +2808,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -2952,6 +3016,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -3132,6 +3200,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -3279,6 +3351,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -3530,6 +3606,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -3701,6 +3781,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -3921,6 +4005,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -4095,6 +4183,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -4243,6 +4335,10 @@
             "named": true
           },
           {
+            "type": "extern_let",
+            "named": true
+          },
+          {
             "type": "fn",
             "named": true
           },
@@ -4382,6 +4478,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -4552,6 +4652,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -4738,6 +4842,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -4949,6 +5057,604 @@
     }
   },
   {
+    "type": "extern_fn_type",
+    "named": true,
+    "fields": {
+      "params": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "array",
+            "named": true
+          },
+          {
+            "type": "await",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "bracket",
+            "named": true
+          },
+          {
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "char",
+            "named": true
+          },
+          {
+            "type": "closure",
+            "named": true
+          },
+          {
+            "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
+            "type": "fail",
+            "named": true
+          },
+          {
+            "type": "false",
+            "named": true
+          },
+          {
+            "type": "field",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "for",
+            "named": true
+          },
+          {
+            "type": "if",
+            "named": true
+          },
+          {
+            "type": "int",
+            "named": true
+          },
+          {
+            "type": "is",
+            "named": true
+          },
+          {
+            "type": "loop",
+            "named": true
+          },
+          {
+            "type": "match",
+            "named": true
+          },
+          {
+            "type": "mut_bind",
+            "named": true
+          },
+          {
+            "type": "name",
+            "named": true
+          },
+          {
+            "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
+            "type": "str",
+            "named": true
+          },
+          {
+            "type": "true",
+            "named": true
+          },
+          {
+            "type": "try",
+            "named": true
+          },
+          {
+            "type": "tuple",
+            "named": true
+          },
+          {
+            "type": "unary",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          },
+          {
+            "type": "unsafe",
+            "named": true
+          },
+          {
+            "type": "variant_name",
+            "named": true
+          },
+          {
+            "type": "while",
+            "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
+          },
+          {
+            "type": "with",
+            "named": true
+          }
+        ]
+      },
+      "ret": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "array",
+            "named": true
+          },
+          {
+            "type": "await",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "bracket",
+            "named": true
+          },
+          {
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "char",
+            "named": true
+          },
+          {
+            "type": "closure",
+            "named": true
+          },
+          {
+            "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
+            "type": "fail",
+            "named": true
+          },
+          {
+            "type": "false",
+            "named": true
+          },
+          {
+            "type": "field",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "for",
+            "named": true
+          },
+          {
+            "type": "if",
+            "named": true
+          },
+          {
+            "type": "int",
+            "named": true
+          },
+          {
+            "type": "loop",
+            "named": true
+          },
+          {
+            "type": "match",
+            "named": true
+          },
+          {
+            "type": "mut_bind",
+            "named": true
+          },
+          {
+            "type": "name",
+            "named": true
+          },
+          {
+            "type": "paren",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
+            "type": "str",
+            "named": true
+          },
+          {
+            "type": "true",
+            "named": true
+          },
+          {
+            "type": "try",
+            "named": true
+          },
+          {
+            "type": "tuple",
+            "named": true
+          },
+          {
+            "type": "unary",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          },
+          {
+            "type": "unsafe",
+            "named": true
+          },
+          {
+            "type": "variant_name",
+            "named": true
+          },
+          {
+            "type": "while",
+            "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
+          },
+          {
+            "type": "with",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "extern_let",
+    "named": true,
+    "fields": {
+      "attributes": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "attribute",
+            "named": true
+          }
+        ]
+      },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
+      "library": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "str_text",
+            "named": true
+          }
+        ]
+      },
+      "mutability": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "let",
+            "named": false
+          },
+          {
+            "type": "mut",
+            "named": false
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      },
+      "safety": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "unsafe",
+            "named": false
+          }
+        ]
+      },
+      "ty": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "array",
+            "named": true
+          },
+          {
+            "type": "await",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "bracket",
+            "named": true
+          },
+          {
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "char",
+            "named": true
+          },
+          {
+            "type": "closure",
+            "named": true
+          },
+          {
+            "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
+            "type": "fail",
+            "named": true
+          },
+          {
+            "type": "false",
+            "named": true
+          },
+          {
+            "type": "field",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "for",
+            "named": true
+          },
+          {
+            "type": "if",
+            "named": true
+          },
+          {
+            "type": "int",
+            "named": true
+          },
+          {
+            "type": "is",
+            "named": true
+          },
+          {
+            "type": "loop",
+            "named": true
+          },
+          {
+            "type": "match",
+            "named": true
+          },
+          {
+            "type": "mut_bind",
+            "named": true
+          },
+          {
+            "type": "name",
+            "named": true
+          },
+          {
+            "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
+            "type": "str",
+            "named": true
+          },
+          {
+            "type": "true",
+            "named": true
+          },
+          {
+            "type": "try",
+            "named": true
+          },
+          {
+            "type": "tuple",
+            "named": true
+          },
+          {
+            "type": "unary",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          },
+          {
+            "type": "unsafe",
+            "named": true
+          },
+          {
+            "type": "variant_name",
+            "named": true
+          },
+          {
+            "type": "while",
+            "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
+          },
+          {
+            "type": "with",
+            "named": true
+          }
+        ]
+      },
+      "visibility": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": "export",
+            "named": false
+          },
+          {
+            "type": "parent",
+            "named": false
+          },
+          {
+            "type": "pub",
+            "named": false
+          }
+        ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "fail",
     "named": true,
     "fields": {
@@ -5010,6 +5716,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -5175,6 +5885,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -5362,6 +6076,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -5526,6 +6244,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -5673,6 +6395,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -5872,6 +6598,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -6027,6 +6757,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -6204,6 +6938,10 @@
           },
           {
             "type": "enum",
+            "named": true
+          },
+          {
+            "type": "extern_let",
             "named": true
           },
           {
@@ -6414,6 +7152,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -6689,6 +7431,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -6848,6 +7594,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -7043,6 +7793,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -7202,6 +7956,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -7370,6 +8128,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -7623,6 +8385,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -7753,6 +8519,10 @@
             "named": true
           },
           {
+            "type": "extern_let",
+            "named": true
+          },
+          {
             "type": "fn",
             "named": true
           },
@@ -7842,6 +8612,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -8039,6 +8813,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -8198,6 +8976,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -8387,6 +9169,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -8555,6 +9341,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -8714,6 +9504,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -8884,6 +9678,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -9082,6 +9880,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -9314,6 +10116,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -9490,6 +10296,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -9658,6 +10468,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -9817,6 +10631,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -9998,6 +10816,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -10331,6 +11153,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -10559,6 +11385,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -10767,6 +11597,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -10921,6 +11755,10 @@
             "named": true
           },
           {
+            "type": "extern_let",
+            "named": true
+          },
+          {
             "type": "fn",
             "named": true
           },
@@ -11059,6 +11897,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -11223,6 +12065,10 @@
           },
           {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -11412,6 +12258,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -11571,6 +12421,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -11771,6 +12625,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -11977,6 +12835,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -12150,6 +13012,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -12405,6 +13271,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -12580,6 +13450,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -12766,6 +13640,10 @@
             "named": true
           },
           {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -12925,6 +13803,10 @@
           },
           {
             "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
             "named": true
           },
           {
@@ -13225,6 +14107,10 @@
   },
   {
     "type": "await",
+    "named": false
+  },
+  {
+    "type": "bench",
     "named": false
   },
   {

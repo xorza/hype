@@ -128,6 +128,30 @@ async fn met(heap: Heap, listener: &UnixListener) -> Result[(), NetError]
     ).await()
     left?
     tell("one: ${right}")
+    ends(listener).await()?
+    Ok(())
+}
+
+async fn read_one(listener: &UnixListener) -> Result[usize, NetError]
+        uses Net {
+    let stream = listener.accept().await()?
+    defer stream.close()
+    stream.read(&mut [0_u8]).await()
+}
+
+// The other end writes its last as it is accepted and read, so the two meet in any order.
+async fn ends(listener: &UnixListener) -> Result[(), NetError]
+        uses Net, Tasks, Out {
+    for _ in 0..200_u32 {
+        let (left:, right:) = Tasks.join(
+            async || read_one(listener).await(),
+            async || failure(PATH).await(),
+        ).await()
+        if left? > 0 || right is Some(_) {
+            tell("an end that is none")
+        }
+    }
+    tell("ends")
     Ok(())
 }
 

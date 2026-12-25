@@ -1,0 +1,70 @@
+//! One run of a test, in a process of its own.
+
+use child.end
+use core.alloc.Heap
+use core.io_error.IoError
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use std.clock.Instant
+use std.process.{Child, ChildRead, Command, Ended, Processes, Streams}
+use test_report.{Outcome, Tail}
+
+/// Where the tests of a package run.
+@derive(Copy)
+pub struct TestPlace {
+    /// Runs the test its first argument names.
+    pub executable: &Str,
+    /// The package's folder.
+    pub folder: &Str,
+}
+
+/// What becomes of a run that goes on past the time it was given.
+@derive(Copy)
+pub enum Overdue { Kill, WaitUntil(until: Option[Instant]) }
+
+/// Runs a test to its end, which `args` name and `input` is given to, and asks `overdue` each time that `until` is
+/// past. `None` where that has it killed.
+pub fn run(
+    heap: Heap,
+    place: TestPlace,
+    args: &[&Str],
+    input: &[u8],
+    until: Option[Instant],
+    overdue: &mut fn() -> Overdue,
+) -> Result[Option[Outcome], IoError]
+        uses Processes {
+    let command = Command(
+        program: place.executable,
+        args:,
+        folder: Some(place.folder),
+        streams: Streams.Read(input),
+    )
+    mut child = Child.start(&command)?
+    mut output = Tail.new(heap)
+    mut error = Tail.new(heap)
+    mut room = Vec.filled(heap, 0x2000, 0_u8)
+    mut until = until
+    loop {
+        match child.read(room.as_mut_slice(), until) {
+            Ok(.Output(count)) => output.push(&room[..count]),
+            Ok(.Error(count)) => error.push(&room[..count]),
+            Ok(.Late) => {
+                match overdue() {
+                    .Kill => {
+                        end(child.move())
+                        return Ok(None)
+                    },
+                    .WaitUntil(next) => until = next,
+                }
+            },
+            Ok(.Ended) => break,
+            Err(cause) => {
+                end(child.move())
+                fail cause
+            },
+        }
+    }
+    let ended = child.wait()?
+    Ok(Some(Outcome(ended:, output: output.move(), error: error.move())))
+}

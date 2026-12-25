@@ -1,0 +1,180 @@
+//! What a selection is in the tree of its file.
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use sema.program.Program
+use source.source_file.FileId
+use source.span.Span
+use syntax.ast.Ast
+use syntax.node.{Node, NodeId}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.{Tokens, token_text}
+
+/// Whole tokens of a file, from `first` to `last`, which are a value or statements of a block.
+pub struct Selected {
+    /// The tokens and the comments that are selected with them.
+    pub at: Span,
+    pub program: &Program,
+    pub file: FileId,
+    pub first: TokenId,
+    pub last: TokenId,
+}
+
+/// Statements that follow each other in `block`.
+@derive(Copy, Eq)
+pub struct Statements { pub block: NodeId, pub first: usize, pub count: usize }
+
+impl Statements {
+    pub fn nodes(self: &Self, ast: &Ast) -> &[NodeId] from ast {
+        match ast.node(self.block) {
+            .Block(statements) => &ast.list(statements)[self.first..self.first + self.count],
+            _ => panic("they are a block's"),
+        }
+    }
+}
+
+impl Selected {
+    /// What `at` holds, less the spaces at its ends. `None` where that cuts a token or a comment, or is no token.
+    pub fn new(program: &Program, file: FileId, at: Span) -> Option[Selected] {
+        let text = program.files()[file].text()
+        let tokens = program.ast(file).tokens()
+        let chosen = &text[at.start()..at.end()]
+        let start = at.start() + (chosen.len() - chosen.trim_start().len())
+        let end = at.end() - (chosen.len() - chosen.trim_end().len())
+        if start >= end {
+            return None
+        }
+        mut first = tokens.at(start)
+        // One that is before a comment is not selected.
+        if tokens.span(text, first).end() <= start && first.index() + 1 < tokens.count() {
+            first = TokenId.new(first.index() + 1)
+        }
+        mut last = tokens.at(end)
+        while last.index() > first.index() && tokens.get(last).start >= end {
+            last = TokenId.new(last.index() - 1)
+        }
+        let whole = tokens.span(text, last)
+        let is_whole = tokens.get(first).start >= start &&
+            whole.end() <= end &&
+            !is_in_comment(tokens, text, start) &&
+            !is_in_comment(tokens, text, end)
+        let at = Span.new(start, end)
+        if is_whole { Some(Selected(at:, program:, file:, first:, last:)) } else { None }
+    }
+
+    fn ast(self: &Self) -> &Ast from inner(self) {
+        self.program.ast(self.file)
+    }
+
+    /// The nodes that are all of it, those inside others among them.
+    pub fn nodes(self: &Self) -> Vec[NodeId] {
+        let ast = self.ast()
+        mut nodes = Vec.new(self.program.heap)
+        for nth in 0..ast.node_count() {
+            let node = NodeId.new(nth)
+            if ast.first_token(node) == self.first && ast.last_token(node) == self.last {
+                nodes.push(node)
+            }
+        }
+        nodes
+    }
+
+    /// The statements of one block that are all of it.
+    pub fn statements(self: &Self) -> Option[Statements] {
+        let ast = self.ast()
+        for nth in 0..ast.node_count() {
+            let block = NodeId.new(nth)
+            let statements = match ast.node(block) {
+                .Block(statements) => ast.list(statements),
+                _ => { continue },
+            }
+            for first in 0..statements.len() {
+                if ast.first_token(statements[first]) != self.first {
+                    continue
+                }
+                for end in first..statements.len() {
+                    if ast.last_token(statements[end]) == self.last {
+                        return Some(Statements(block:, first:, count: end + 1 - first))
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// The statement that it is in, or is, of the innermost block with one.
+    pub fn statement(self: &Self) -> Option[Statements] {
+        let ast = self.ast()
+        mut found: Option[(statements: Statements, len: usize)] = None
+        for nth in 0..ast.node_count() {
+            let block = NodeId.new(nth)
+            let statements = match ast.node(block) {
+                .Block(statements) => ast.list(statements),
+                _ => { continue },
+            }
+            let len = ast.last_token(block).index() - ast.first_token(block).index()
+            for first in 0..statements.len() {
+                let statement = statements[first]
+                let holds = ast.first_token(statement).index() <= self.first.index() &&
+                    self.last.index() <= ast.last_token(statement).index()
+                let is_inner = match &found {
+                    Some(found) => len < found.len,
+                    None => true,
+                }
+                if holds && is_inner {
+                    found = Some((statements: Statements(block:, first:, count: 1), len:))
+                }
+            }
+        }
+        Some(found.move()?.statements)
+    }
+}
+
+/// Whether a comment stands between two tokens, or two that are between them.
+pub fn has_comment(ast: &Ast, text: &Str, first: TokenId, last: TokenId) -> bool {
+    let tokens = ast.tokens()
+    (first.index()..last.index()).any(|nth| {
+        let start = tokens.span(text, TokenId.new(nth)).end()
+        text[start..tokens.get(TokenId.new(nth + 1)).start].contains("//")
+    })
+}
+
+/// Whether a comment has text on both sides of `at`.
+fn is_in_comment(tokens: &Tokens, text: &Str, at: usize) -> bool {
+    let line = match text[..at].rfind('\n') {
+        Some(end) => end + 1,
+        None => 0,
+    }
+    let before = tokens.span(text, tokens.at(at))
+    let start = if before.end() <= at && before.end() > line { before.end() } else { line }
+    let is_after = before.end() <= at || before.start() >= at
+    is_after && text[start..at].contains("//") && !text[at..].starts_with("\n") && at < text.len()
+}
+
+/// `name`, or with the first number from 2 on that no name in the text at `at` is.
+pub fn free_name(program: &Program, file: FileId, at: Span, name: &Str) -> String {
+    let heap = program.heap
+    let text = program.files()[file].text()
+    let tokens = program.ast(file).tokens()
+    mut free = String.from(heap, name)
+    mut number = 2_usize
+    // Each turn is for one more name of the text, which has an end.
+    loop {
+        let is_taken = tokens.ids().any(|token| {
+            let start = tokens.get(token).start
+            at.start() <= start &&
+                start < at.end() &&
+                tokens.kind_at(token.index()) == TokenKind.Ident &&
+                token_text(tokens, text, token) == free.as_str()
+        })
+        if !is_taken {
+            return free
+        }
+        free = String.from(heap, "${name}_${number}")
+        number += 1
+    }
+}

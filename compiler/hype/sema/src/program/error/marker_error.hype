@@ -9,6 +9,7 @@ use program.names.ty_name
 use program.ty.TyId
 use source.diagnostic.Diagnostic
 use source.span.Location
+use syntax.node.TestKind
 
 /// What is wrong with a marker.
 @derive(Copy, Eq)
@@ -25,10 +26,14 @@ pub enum MarkerError {
     ExactPlace(at: Location),
     /// `@inline` or `@cold` on anything but a function with a body.
     HintPlace(at: Location),
-    /// A marker on a test.
-    TestMarker(at: Location),
+    /// A marker on a test other than `@cases`.
+    TestMarker(kind: TestKind, at: Location),
+    /// `@cases` without one number from 1 on.
+    CasesForm(at: Location),
+    /// `@cases` on a test that takes no value and uses nothing that gives another number in each run.
+    CasesAlike(at: Location),
     /// A test in an item of its module.
-    TestPlace(at: Location),
+    TestPlace(kind: TestKind, at: Location),
     /// `@deprecated` without one text that says what to use.
     DeprecatedForm(at: Location),
     /// `@deprecated` on what has no name of its own.
@@ -92,14 +97,31 @@ impl MarkerError {
                 ),
                 location: at,
             ),
-            .TestMarker(at) => (
-                message: String.from(program.heap, "a test takes no marker"),
+            .TestMarker(kind:, at:) => (
+                message: String.from(program.heap, match kind {
+                    .Test => "a test takes no marker but `@cases(100)`, how many times it runs",
+                    .Bench => "a bench takes no marker",
+                }),
                 location: at,
             ),
-            .TestPlace(at) => (
+            .CasesForm(at) => (
                 message: String.from(
                     program.heap,
-                    "a test stands in a module, and in no other item",
+                    "`@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`",
+                ),
+                location: at,
+            ),
+            .CasesAlike(at) => (
+                message: String.from(
+                    program.heap,
+                    "each run of the test is alike: it takes no value beside the heap, and has no `uses Random`",
+                ),
+                location: at,
+            ),
+            .TestPlace(kind:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "a ${kind.word()} stands in a module, and in no other item",
                 ),
                 location: at,
             ),

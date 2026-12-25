@@ -6,11 +6,13 @@ dependencies = (std: (path: "../library/std"))
 // Connections over TCP, each to a listener of the program's own. A time is long where it is not to pass.
 use core.alloc.Heap
 use core.fmt.Show
+use core.panic.assert
 use core.sync.Atomic
 use core.vec.Vec
 use std.clock.Duration
 use std.net.{Net, TcpListener, TcpStream}
 use std.net.address.{Address, Ip}
+use std.net.keep_alive.KeepAlive
 use std.net.net_error.NetError
 use std.out.Out
 use std.tasks.Tasks
@@ -121,6 +123,52 @@ async fn stopped(listener: &TcpListener) -> Result[(), NetError]
         Ok(1_u32)
     }).await()
     tell("no connection: ${accepted}")
+    Ok(())
+}
+
+async fn write_last(stream: &TcpStream, bytes: &[u8]) -> Result[usize, NetError]
+        uses Net {
+    let count = stream.write_some(bytes).await()?
+    stream.finish()?
+    Ok(count)
+}
+
+// Writes until the system takes no more, in pieces of which each gives how many went, up to the one that is
+// stopped: that one has written nothing, so what comes is the pieces, and who writes next goes on from there.
+async fn in_pieces(heap: Heap, listener: &TcpListener) -> Result[(), NetError]
+        uses Net, Tasks, Out {
+    let (near:, far:) = pair(listener).await()?
+    defer near.close()
+    defer far.close()
+    assert(near.write_some(&[]).await()? == 0)
+    let bytes: Vec[u8] = Vec.filled(heap, 100_000, 1)
+    mut written = 0_u64
+    mut is_full = false
+    while !is_full {
+        let piece = Tasks.timeout(
+            Duration(ns: 50_000_000),
+            async || near.write_some(bytes.as_slice()).await(),
+        ).await()
+        match piece {
+            Ok(count) => {
+                assert(count > 0)
+                assert(count <= bytes.len())
+                written += u64.from(count)
+            },
+            Err(.TimedOut) => is_full = true,
+            Err(error) => fail error,
+        }
+    }
+    mut there: Vec[u8] = Vec.filled(heap, 65536, 0)
+    let (left:, right:) = Tasks.join(
+        async || read_all(&far, there.as_mut_slice()).await(),
+        async || write_last(&near, &[2, 2, 2]).await(),
+    ).await()
+    assert(right? == 3)
+    let (count:, sum:) = left?
+    assert(count == written + 3)
+    assert(sum == written + 6)
+    tell("in pieces: ${written > 0}")
     Ok(())
 }
 
@@ -367,18 +415,37 @@ async fn served(heap: Heap, listener: &TcpListener) -> Result[(), NetError]
     Ok(())
 }
 
+// Whether each system takes the most and the least there is, on both kinds of end.
+async fn kept_alive(listener: &TcpListener) -> Result[(), NetError]
+        uses Net, Tasks, Out {
+    let (near:, far:) = pair(listener).await()?
+    defer near.close()
+    defer far.close()
+    let second = Duration(ns: 1_000_000_000)
+    let long = Duration(ns: 32_767_000_000_000)
+    near.keep_alive(Some(KeepAlive(idle: second, interval: second, count: 1)))?
+    near.keep_alive(Some(KeepAlive(idle: long, interval: long, count: 127)))?
+    far.keep_alive(None)?
+    far.write("on".as_bytes()).await()?
+    mut into = [0_u8, 0]
+    tell("kept alive: ${near.read(&mut into).await()?}")
+    Ok(())
+}
+
 async fn all(heap: Heap) -> Result[(), NetError]
         uses Net, Tasks, Out {
     let listener = Net.listen(Address.local(0))?
     defer listener.close()
     large(heap, &listener).await()?
     stopped(&listener).await()?
+    in_pieces(heap, &listener).await()?
     raced().await()?
     failures(&listener).await()?
     both_kinds().await()?
     busy(&listener).await()?
     turns(heap, &listener).await()?
     served(heap, &listener).await()?
+    kept_alive(&listener).await()?
     Ok(())
 }
 

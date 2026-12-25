@@ -24,7 +24,7 @@ use resolve.adts.enum_variants
 use resolve.signatures.{is_job, signature}
 use source.span.Location
 use syntax.node.{Asyncness, Mutability, NodeId, Safety}
-use syntax.number_type.{IntType, U64, U8}
+use syntax.number_type.{IntType, U32, U64, U8}
 use syntax.token.TokenId
 use value.int.value
 
@@ -50,7 +50,14 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     let fields = adt_fields(program, def) else { return false }
     let fields = adt.fields(program, fields)
     let stated = shapes.fields(item)
-    if !has_ty_params(program, def, shapes.params(item).len()) || fields.len() != stated.len() {
+    // The parts a `Simd` has are the one number among the parameters.
+    let has_params = if item == LangItem.Simd {
+        let params = items_of(program.generic_params.as_slice(), program.generics[def])
+        params.len() == 2 && params[0].kind is .Ty(..) && params[1].kind is .Value(..)
+    } else {
+        has_ty_params(program, def, shapes.params(item).len())
+    }
+    if !has_params || fields.len() != stated.len() {
         return false
     }
     for nth in 0..fields.len() {
@@ -123,7 +130,8 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
                     },
                     .IsTest => { is_plain_fn(resolver, def, signature, &[text], LangTy.Bool) },
                     .ParseNumber => is_parse_number(resolver, def, signature),
-                    .NoTest => is_plain_fn(resolver, def, signature, &[], LangTy.Unit),
+                    .NoTest => is_plain_fn(resolver, def, signature, &[], LangTy.Int(U8)),
+                    .BenchOf => is_bench_of(resolver, def, signature),
                     .RuntimePanic => {
                         is_plain_fn(resolver, def, signature, &[text], LangTy.Unit)
                     },
@@ -150,6 +158,12 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
                         is_plain_fn(resolver, def, signature, &[], LangTy.Unit)
                     },
                     .RuntimeRun => is_runtime_run(resolver.program, signature),
+                    .TestCases | .NextCase | .MadeValue => is_of_cases(
+                        resolver,
+                        item,
+                        def,
+                        signature,
+                    ),
                     _ => is_runtime_typed(resolver, item, def, signature),
                 }),
                 Err(reported) => Err(reported),
@@ -408,6 +422,73 @@ fn is_runtime_run(program: &Program, signature: Signature) -> bool {
         params.len() == 1 &&
         is_job(program, params[0]) &&
         program.types[signature.ret] == TyKind.Unit
+}
+
+/// Whether `def`, of `signature`, makes what times a bench of the heap: a struct of no parameter.
+fn is_bench_of(resolver: &mut Resolver, def: DefId, signature: Signature) -> bool {
+    let heap = match resolver.program.lang.get(LangItem.Heap) {
+        Some(def) => resolver.intern(TyKind.Adt(def:, args: NO_ARGS)),
+        None => return false,
+    }
+    let program = &*resolver.program
+    program.generics[def].is_empty() &&
+        is_plain_struct(program, signature.ret) &&
+        signature.safety == Safety.Safe &&
+        signature.asyncness == Asyncness.Plain &&
+        program.effects.get(signature.effects).is_empty() &&
+        program.types.lists.get(signature.params) == &[heap]
+}
+
+fn is_plain_struct(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Adt(def:, args:) => program.defs[def].kind == DefKind.Struct && args == NO_ARGS,
+        _ => false,
+    }
+}
+
+/// Whether `def`, of `signature`, is the function `item` of a test's cases: safe, and of the one type
+/// that `test_cases` returns, a struct of no parameter.
+fn is_of_cases(resolver: &mut Resolver, item: LangItem, def: DefId, signature: Signature) -> bool {
+    let cases = if item == LangItem.TestCases {
+        signature.ret
+    } else {
+        let first = resolver.program.lang.get(LangItem.TestCases) else { return false }
+        match signatures.signature(resolver, first) {
+            Ok(first) => first.ret,
+            // It is reported.
+            Err(_) => return true,
+        }
+    }
+    let is_struct = is_plain_struct(resolver.program, cases)
+    let heap = match resolver.program.lang.get(LangItem.Heap) {
+        Some(def) => resolver.intern(TyKind.Adt(def:, args: NO_ARGS)),
+        None => return false,
+    }
+    let text = resolver.intern(TyKind.StrTy)
+    let text = resolver.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: text))
+    let mutability = if item == LangItem.NextCase { Mutability.Mutable } else { Mutability.Shared }
+    let lent = resolver.intern(TyKind.Ref(mutability:, pointee: cases))
+    let count = resolver.intern(TyKind.Int(U32))
+    let is_next = resolver.intern(TyKind.Bool)
+    let program = &*resolver.program
+    let params = program.types.lists.get(signature.params)
+    is_struct &&
+        signature.safety == Safety.Safe &&
+        signature.asyncness == Asyncness.Plain &&
+        program.effects.get(signature.effects).is_empty() &&
+        match item {
+            .TestCases => program.generics[def].is_empty() && params == &[heap, text, count],
+            .NextCase => {
+                program.generics[def].is_empty() && params == &[lent] && signature.ret == is_next
+            },
+            _ => {
+                let is_made = match program.types[signature.ret] {
+                    .Param(..) => true,
+                    _ => false,
+                }
+                has_ty_params(program, def, 1) && params == &[heap, text, lent] && is_made
+            },
+        }
 }
 
 /// `*mut u8`, which the heap gives and takes.

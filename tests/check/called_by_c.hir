@@ -1,0 +1,129 @@
+main.<Quiet as Out>.print(self: &Quiet, n: i32) -> ()
+  Block: ()
+main.by_first(a: *u8, b: *u8) -> i32
+  Block: i32
+    value: Block: i32
+      value: Sub: i32
+        Convert Exact to i32: i32
+          Deref: u8
+            Binding a: *u8
+        Convert Exact to i32: i32
+          Deref: u8
+            Binding b: *u8
+main.doubled(x: i64) -> i64
+  Block: i64
+    value: Mul: i64
+      Literal 2: i64
+      Binding x: i64
+main.prints(into: *mut u8, n: i32) -> ()
+  Block: ()
+    Let into#1: *Handed
+      Pointer: *Handed
+        Call *mut T.cast[u8, Handed]: *mut Handed
+          Binding into: *mut u8
+    Block: ()
+      Call Out.print[dyn Out]: ()
+        Field out: &dyn Out
+          Deref: Handed
+            Binding into#1: *Handed
+        Binding n: i32
+      value: Call asks: ()
+    value: Match: ()
+      Arm: ()
+        Binding Out: Quiet
+        Block: ()
+          Let Out#1: &Quiet
+            Ref: &Quiet
+              Binding Out: Quiet
+          value: Block: ()
+            value: Call Out.print[Quiet]: ()
+              Binding Out#1: &Quiet
+              Binding n: i32
+      Struct: Quiet
+main.runs(f: &fn(i64) -> i64) -> i64
+  Block: i64
+    value: CallFn: i64
+      Literal 1: i64
+      Binding f: &fn(i64) -> i64
+main.uses_them(data: *mut u8, Out: &impl Out) -> i64
+  Block: i64
+    Let order: extern fn(*u8, *u8) -> i32
+      Function by_first: extern fn(*u8, *u8) -> i32
+    Let of_library: extern fn(i64) -> i64
+      Function seek: extern fn(i64) -> i64
+    Let mut hooks: Hooks
+      Struct: Hooks
+        notify: Variant Some: Option[extern fn(*mut u8, i32)]
+          value: Function prints: extern fn(*mut u8, i32)
+        data: Binding data: *mut u8
+    Assign: ()
+      Field notify: Option[extern fn(*mut u8, i32)]
+        Binding hooks: Hooks
+      Variant None: Option[extern fn(*mut u8, i32)]
+    Let copied: extern fn(i64) -> i64
+      If: extern fn(i64) -> i64
+        cond: Is: bool
+          Variant None: Option[extern fn(*mut u8, i32)]
+          Field notify: Option[extern fn(*mut u8, i32)]
+            Binding hooks: Hooks
+        then: Block: extern fn(i64) -> i64
+          value: Function doubled: extern fn(i64) -> i64
+        else: Block: extern fn(i64) -> i64
+          value: Binding of_library: extern fn(i64) -> i64
+    value: Block: i64
+      Let ended: extern fn()
+        Match: extern fn()
+          Arm: extern fn()
+            Variant Some: Option[extern fn()]
+              value: Binding else: extern fn()
+            Binding else: extern fn()
+          Arm: Never
+            Variant None: Option[extern fn()]
+            Block: Never
+              value: Return: Never
+                Literal 0: i64
+          Call sort: Option[extern fn()]
+            Binding data: *mut u8
+            Literal 1: usize
+            Binding order: extern fn(*u8, *u8) -> i32
+      CallFn: ()
+        Binding ended: extern fn()
+      Call tell: ()
+        Literal 1: i64
+        Binding copied: extern fn(i64) -> i64
+        Field notify: Option[extern fn(*mut u8, i32)]
+          Binding hooks: Hooks
+      value: Add: i64
+        Add: i64
+          CallFn: i64
+            Literal 3: i64
+            Binding copied: extern fn(i64) -> i64
+          Call runs: i64
+            Unsize: &fn(i64) -> i64
+              Ref: &main.uses_them.{closure#0}[impl Out]
+                Closure: main.uses_them.{closure#0}[impl Out]
+        Call doubled: i64
+          Literal 4: i64
+main.uses_them.{closure#0}(x: i64) -> i64
+  Call doubled: i64
+    Binding x: i64
+main.mirrored(p: Point, n: u8) -> Point
+  Block: Point
+    value: Struct: Point
+      x: Field y: f64
+        Binding p: Point
+      y: Field x: f64
+        Binding p: Point
+main.passes_structs(points: Array3) -> Point
+  Block: Point
+    Let point: Point
+      Block: Point
+        value: Call moved: Point
+          Function mirrored: extern fn(Point, u8) -> Point
+          Move: Array3
+            Binding points: Array3
+    value: Block: Point
+      value: Call mirrored: Point
+        Move: Point
+          Binding point: Point
+        Literal 1: u8

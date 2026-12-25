@@ -2,6 +2,7 @@ use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
 use sema.program.comptime_value.{Global, GlobalId}
+use sema.program.def.DefId
 use sema.program.instance.InstanceId
 use sema.program.package.Symbol
 use sema.program.vtable.VTableId
@@ -16,10 +17,14 @@ export enum Name {
     ThreadEntry(runtime: InstanceId),
     /// What the system calls at a fault: it calls the library's `runtime_fault`, this instance.
     FaultEntry(runtime: InstanceId),
+    /// What the handler of a signal returns to on Linux.
+    SignalReturn,
     /// The text of a string literal.
     Text(id: Symbol),
     /// Data known at compile time.
     Global(id: GlobalId),
+    /// A variable of a library, whose address the loader gives.
+    Import(id: DefId),
     /// The table of a `dyn` or a `fn`.
     Table(id: VTableId),
     /// The block of the library's heap, of the type that `runtime`, `runtime_alloc` or

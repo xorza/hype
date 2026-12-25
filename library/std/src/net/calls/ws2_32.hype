@@ -22,12 +22,6 @@ pub unsafe extern "ws2_32.dll" fn GetAddrInfoW(
     wanted: *u8,
     first: *mut usize,
 ) -> i32
-pub unsafe extern "ws2_32.dll" fn WSAEnumNetworkEvents(
-    socket: usize,
-    event: isize,
-    into: *mut i32,
-) -> i32
-pub unsafe extern "ws2_32.dll" fn WSAEventSelect(socket: usize, event: isize, what: i32) -> i32
 pub unsafe extern "ws2_32.dll" fn WSAGetLastError() -> i32
 pub unsafe extern "ws2_32.dll" fn WSAGetOverlappedResult(
     socket: usize,
@@ -41,7 +35,7 @@ pub unsafe extern "ws2_32.dll" fn WSAIoctl(
     what: u32,
     from: *u32,
     from_size: u32,
-    into: usize,
+    into: Option[*mut u8],
     into_size: u32,
     count: *mut u32,
     overlapped: usize,
@@ -78,6 +72,7 @@ pub unsafe extern "ws2_32.dll" fn WSARecv(
     overlapped: *mut u8,
     called: usize,
 ) -> i32
+pub unsafe extern "ws2_32.dll" fn WSAPoll(asked: *mut u64, count: u32, ms: i32) -> i32
 pub unsafe extern "ws2_32.dll" fn WSASend(
     socket: usize,
     buffers: *u64,
@@ -101,12 +96,14 @@ pub unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
 pub unsafe extern "ws2_32.dll" fn connect(socket: usize, to: *mut u8, len: i32) -> i32
 pub unsafe extern "ws2_32.dll" fn getpeername(socket: usize, into: *mut u8, len: *mut u32) -> i32
 pub unsafe extern "ws2_32.dll" fn getsockname(socket: usize, into: *mut u8, len: *mut u32) -> i32
+pub unsafe extern "ws2_32.dll" fn ioctlsocket(socket: usize, what: u32, value: *mut u32) -> i32
 pub unsafe extern "ws2_32.dll" fn listen(socket: usize, waiting_max: i32) -> i32
+pub unsafe extern "ws2_32.dll" fn send(socket: usize, bytes: *u8, len: i32, flags: i32) -> i32
 pub unsafe extern "ws2_32.dll" fn setsockopt(
     socket: usize,
     level: i32,
     option: i32,
-    value: *u8,
+    value: Option[*u8],
     len: i32,
 ) -> i32
 pub unsafe extern "ws2_32.dll" fn shutdown(socket: usize, how: i32) -> i32

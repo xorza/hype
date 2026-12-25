@@ -20,7 +20,7 @@ Decisions of the backend, and of the files `link` writes for it.
   saving the five in each function that uses them, which is every one.
 - **On x86-64 every branch takes 32 bits.** Refused: short ones where they reach, a second pass over the
   function, which is the optimizing backend's.
-- **The floor is the language's, x86-64-v3 and ARMv8.1**, and a program of this backend does not ask the processor for
+- **The floor is the language's, x86-64-v3 and ARMv8.1 with AES**, and a program of this backend does not ask the processor for
   it, as it runs where the compiler is developed. Cost: on an older one it ends by a signal, or `lzcnt` counts wrong.
 - **An external function is called by its system's rule, a function of Hype by one of its own.** Apple's
   packs what it passes on the stack; Microsoft's passes four arguments, by position, and leaves the callee
@@ -69,4 +69,6 @@ Decisions of the backend, and of the files `link` writes for it.
 - **The PE file names its functions in `.pdata`**, so a debugger walks the stack, and in a COFF symbol table,
   as the other two formats have them.
 - **Its stack is 8 MiB**, as the other systems' and the interpreter's, so recursion reaches as deep.
-- **The ELF file is not position-independent.** Cost: no randomization of its addresses.
+- **The ELF file is not position-independent**, but for that of the compiler in Hype, which
+  [moves its own addresses](../../../hype/link/AGENTS.md#the-address-of-a-program-for-linux). What this one builds is that compiler
+  and its tests. Cost: no randomization of their addresses.

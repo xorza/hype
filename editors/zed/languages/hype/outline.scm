@@ -11,7 +11,7 @@
   name: (name) @name) @item
 
 (test
-  "test" @context
+  ["test" "bench"] @context
   name: (str_text) @name) @item
 
 (struct
@@ -47,6 +47,12 @@
   implemented: (_)? @name
   "for"? @context
   ty: (_) @name) @item
+
+(extern_let
+  ["export" "pub"]? @context
+  "extern" @context
+  mutability: _ @context
+  name: (name) @name) @item
 
 (comptime_let
   ["export" "pub"]? @context

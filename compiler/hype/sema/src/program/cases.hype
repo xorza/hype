@@ -1,0 +1,138 @@
+//! The cases of a test: how many `@cases` states, and what makes its values and its random numbers.
+
+use collections.id.Run
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use program.Program
+use program.def.DefId
+use program.entry.Entry
+use program.error.SemaError
+use program.error.instance_error.InstanceError
+use program.error.lang_error.{LangError, LangUse}
+use program.error.marker_error.MarkerError
+use program.hint.marker_name
+use program.lang.LangItem
+use program.reported.Reported
+use program.solve.solve
+use program.subst.subst_args
+use program.trait_ref.TraitRef
+use program.ty.{Arg, TyId}
+use resolve.Resolver
+use resolve.types.value_arg
+use syntax.node.{Node, NodeId}
+use syntax.number_type.U32
+use syntax.tokens.token_text
+use value.{Value, ValueId}
+
+/// How often a run of tests runs one.
+@derive(Copy)
+export enum TestRuns {
+    /// Once, alike each time.
+    Alike,
+    /// Once, with random numbers that follow from its name.
+    Drawn,
+    /// As many times as its `@cases` states, each with other numbers.
+    Cases(count: u32),
+}
+
+/// The type of what the library makes the values and the random numbers of a test by, where it has it:
+/// what its `test_cases` returns.
+pub fn cases_ty(program: &Program) -> Option[TyId] {
+    match program.signatures[program.lang.get(LangItem.TestCases)?] {
+        .Done(Ok(signature)) => Some(signature.ret),
+        _ => None,
+    }
+}
+
+/// How many cases the test `def` states, where it does. One that states no number from 1 on is reported.
+pub fn stated_cases(program: &mut Program, def: DefId) -> Result[Option[u32], Reported] {
+    let file = program.def_file(def)
+    let marker = marker_of(program, def) else { return None }
+    let value = match program.asts[file].node(marker) {
+        .Attribute(value) => value,
+        _ => panic("a marker's node is its attribute"),
+    }
+    let wrong = SemaError.Marker(MarkerError.CasesForm(program.node_location(file, marker)))
+    let stated = match program.asts[file].node(value) {
+        .Call(args:, ..) if args.len() == 1 => program.asts[file].list(args)[0],
+        _ => fail program.report(wrong),
+    }
+    let module = program.defs[def].module
+    let count = value_arg(&mut Resolver.new(program, module), stated, U32)?
+    match program.types.values[count] {
+        .Int(bits:, ..) if bits > 0 => Some(u32.from(bits)),
+        _ => fail program.report(wrong),
+    }
+}
+
+/// The `@cases` of the test `def`, the first where there are more.
+fn marker_of(program: &Program, def: DefId) -> Option[NodeId] {
+    let file = program.def_file(def)
+    let ast = &program.asts[file]
+    let attributes = match ast.node(program.defs[def].node) {
+        .Test(attributes:, ..) => attributes,
+        _ => return None,
+    }
+    for attribute in ast.list(attributes) {
+        if marker_name(program, file, *attribute) == Some("cases") {
+            return Some(*attribute)
+        }
+    }
+    None
+}
+
+/// Whether what the library makes the cases by is whole. What it lacks is reported for the test `def`.
+pub fn has_cases(program: &mut Program, def: DefId) -> bool {
+    for item in &[LangItem.TestCases, LangItem.NextCase, LangItem.MadeValue] {
+        if program.lang.get(*item) is None {
+            let at = program.def_location(def)
+            let by = LangUse.Cases
+            program.errors.push(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:)))
+            return false
+        }
+    }
+    true
+}
+
+/// Holds the type of the value that the test `def` takes at `nth` to what the library makes and shows
+/// one by: the bounds of its `made_value`.
+pub fn value_is_made(program: &mut Program, def: DefId, nth: usize, ty: TyId) {
+    let made = program.lang.get(LangItem.MadeValue) else { panic("the library has it") }
+    let given = program.types.args.intern(&[Arg.Ty(ty)])
+    for nth_bound in program.bounds[made] {
+        let TraitRef(def: missing, args:) = program.predicates[nth_bound].trait_ref
+        let args = subst_args(program, args, given)
+        if solve(program, TraitRef(def: missing, args:), Run.new(0, 0)) is Err(_) {
+            let file = program.def_file(def)
+            let at = program.node_location(file, param(program, def, nth))
+            program.errors.push(SemaError.Instance(InstanceError.ValueNotMade(ty:, missing:, at:)))
+            return
+        }
+    }
+}
+
+/// The name of each value that the test `def` takes, as it is printed: of the heap too.
+pub fn value_names(program: &mut Program, def: DefId, count: usize) -> Vec[ValueId] {
+    let file = program.def_file(def)
+    mut names = Vec.new(program.heap)
+    for nth in 0..count {
+        let name = match program.asts[file].node(param(program, def, nth)) {
+            .Param(name:, ..) => name,
+            _ => panic("a tree with no error holds whole parameters"),
+        }
+        let text = token_text(program.asts[file].tokens(), program.files[file].text(), name)
+        let name = Value.Text(program.symbols.intern(text))
+        names.push(program.types.values.intern(name))
+    }
+    names.move()
+}
+
+fn param(program: &Program, def: DefId, nth: usize) -> NodeId {
+    let ast = &program.asts[program.def_file(def)]
+    match ast.node(program.defs[def].node) {
+        .Test(params:, ..) => ast.list(params)[nth],
+        _ => panic("a test is given its values"),
+    }
+}

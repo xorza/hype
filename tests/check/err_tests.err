@@ -10,13 +10,13 @@ test "twice" { }
 src/main.hype:10:7: note: declared here
 test "twice" { }
       ^^^^^
-src/main.hype:14:1: error: a test takes no marker
+src/main.hype:14:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @inline
 ^^^^^^^
-src/main.hype:17:1: error: a test takes no marker
+src/main.hype:17:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @deprecated("use `other`")
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:20:1: error: a test takes no marker
+src/main.hype:20:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @test
 ^^^^^
 src/main.hype:20:1: error: the compiler has no marker `@test` here, and one of the program's own is a struct, named with a capital
@@ -28,16 +28,16 @@ src/main.hype:23:1: error: the compiler has no marker `@test` here, and one of t
 src/main.hype:26:32: error: `twice` is not declared
 test "no name of the module" { twice() }
                                ^^^^^
-src/main.hype:29:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+src/main.hype:29:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "takes a number" fn(count: i32) { }
       ^^^^^^^^^^^^^^
-src/main.hype:31:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+src/main.hype:31:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "returns a status" fn() -> u8 { 0 }
       ^^^^^^^^^^^^^^^^
-src/main.hype:33:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+src/main.hype:33:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "returns a number" fn() -> i32 { 0 }
       ^^^^^^^^^^^^^^^^
-src/main.hype:35:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+src/main.hype:35:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "returns a status or an error" fn() -> Result[u8, Hidden] { 0 }
       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:37:7: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
@@ -49,18 +49,18 @@ test "has a dyn" fn() uses dyn Clock { }
 src/main.hype:41:7: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
 test "hides its error" fn() -> Result[(), Hidden] { }
       ^^^^^^^^^^^^^^^
-src/main.hype:43:1: error: a test takes no marker
+src/main.hype:43:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @off(false)
 ^^^^^^^^^^^
 src/main.hype:43:1: error: the compiler has no marker `@off(false)` here, and one of the program's own is a struct, named with a capital
 @off(false)
 ^^^^^^^^^^^
-src/main.hype:46:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+src/main.hype:46:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "missing type" fn() -> Missing { }
       ^^^^^^^^^^^^
 src/main.hype:46:29: error: `Missing` is not declared
 test "missing type" fn() -> Missing { }
                             ^^^^^^^
-lib/src/main.hype:1:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+lib/src/main.hype:1:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "of a dependency" fn(count: i32) { }
       ^^^^^^^^^^^^^^^

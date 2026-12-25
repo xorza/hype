@@ -36,12 +36,19 @@ pub struct Facts {
     memory: u64,
     /// Whether any way through it returns.
     is_returning: bool,
+    /// Whether it sets how long instructions take: in a caller, what is computed between two such could be
+    /// computed before.
+    is_timing: bool,
 }
 
 impl Facts {
     pub fn of(function: &Function) -> Self {
         mut size = 0_usize
+        mut is_timing = false
         for inst in &function.insts {
+            if inst.op is .EvenTiming(..) {
+                is_timing = true
+            }
             if !inst.op.is_remade() && !(inst.op is .Param | .Given(..)) {
                 size += 1
             }
@@ -57,7 +64,7 @@ impl Facts {
                 is_returning = true
             }
         }
-        Facts(size:, memory:, is_returning:)
+        Facts(size:, memory:, is_returning:, is_timing:)
     }
 }
 
@@ -212,7 +219,7 @@ impl Inliner {
                 }
                 let instance = match known {
                     .Function(instance) => instance,
-                    .Extern(..) | .Slot(..) => continue,
+                    .Extern(..) | .Pointer(..) | .Slot(..) => continue,
                 }
                 let place = finished.places.get(&instance) else { panic("what is called is built") }
                 let facts = finished.facts[*place]
@@ -223,6 +230,7 @@ impl Inliner {
                 }
                 if is_small &&
                         facts.is_returning &&
+                        !facts.is_timing &&
                         facts.memory <= MEMORY_MAX &&
                         size + facts.size <= CALLER_SIZE_MAX {
                     size += facts.size
@@ -365,7 +373,7 @@ fn known_callee(program: &Program, function: &Function, callee: Callee) -> Calle
             },
             _ => callee,
         },
-        .Function(..) | .Extern(..) => callee,
+        .Function(..) | .Extern(..) | .Pointer(..) => callee,
     }
 }
 

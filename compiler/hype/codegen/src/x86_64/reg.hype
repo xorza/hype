@@ -43,4 +43,7 @@ pub(parent) comptime XMM0: FpReg = FpReg(number: 0)
 
 pub(parent) comptime XMM1: FpReg = FpReg(number: 1)
 
+/// What the comparison of vectors takes besides.
+pub(parent) comptime XMM14: FpReg = FpReg(number: 14)
+
 pub(parent) comptime XMM15: FpReg = FpReg(number: 15)

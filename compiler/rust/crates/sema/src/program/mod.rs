@@ -2,6 +2,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::borrow::Borrow;
 use core::fmt;
 use core::fmt::Write;
 use core::ops::Range;
@@ -12,7 +13,7 @@ use collections::{
 use manifest::{Dependency, Manifest, ManifestError, Standing, UnsafeCode, Workspace};
 use source::{Diagnostic, FileId, Location, Note, SourceFile};
 use syntax::{
-    Ast, BitWidth, IntType, Node, NodeId, Safety, Signedness, TokenId, Visibility, is_name,
+    Ast, BitWidth, IntType, Node, NodeId, Safety, Signedness, TokenId, Tokens, Visibility, is_name,
 };
 use target::Target;
 
@@ -137,6 +138,8 @@ pub struct Program {
     /// The workspaces its packages are members of, by their files.
     workspaces: IndexMap<FileId, Result<Workspace, Reported>>,
     pub(crate) modules: Table<Module>,
+    /// The files that hold what this compiler does not know, whole: the one it builds holds those of `core`.
+    unknown_files: Vec<UnknownFile>,
     pub(crate) defs: Table<Def>,
     pub(crate) impls: Table<ImplBlock>,
     /// The function of each name that a type's `impl` blocks declare.
@@ -365,6 +368,26 @@ impl Default for Limits {
     }
 }
 
+/// The file of a module that holds what this compiler does not know.
+#[derive(Debug)]
+struct UnknownFile {
+    package: PackageId,
+    path: Vec<String>,
+    text: String,
+    /// Whether the program has no such module.
+    is_left_out: bool,
+}
+
+/// The path in its package of the file of the module at `path`.
+fn module_path<S: Borrow<str>>(path: &[S]) -> String {
+    format!(
+        "{}/{}.{}",
+        Module::FOLDER,
+        path.join("/"),
+        Module::EXTENSION
+    )
+}
+
 impl Program {
     /// A program with no package yet, compiled for `target`.
     pub fn new(target: Target) -> Self {
@@ -472,6 +495,7 @@ impl Program {
             defaults_taken: Vec::new(),
             instance_errors: Vec::new(),
             is_checked: false,
+            unknown_files: Vec::new(),
         }
     }
 
@@ -616,6 +640,42 @@ impl Program {
         module
     }
 
+    /// Adds what this compiler knows of a module, as [`Tokens`] tells it: nothing of one that is left out, nor of those in
+    /// its folder, which are added after it.
+    pub fn add_known_module(&mut self, package: PackageId, path: &[&str], file: SourceFile) {
+        let unknown = |file: &SourceFile, is_left_out| UnknownFile {
+            package,
+            path: path.iter().copied().map(String::from).collect(),
+            text: String::from(file.text()),
+            is_left_out,
+        };
+        let is_below = |above: &UnknownFile| {
+            above.is_left_out
+                && above.package == package
+                && path.len() > above.path.len()
+                && above
+                    .path
+                    .iter()
+                    .zip(path)
+                    .all(|(above, name)| above == name)
+        };
+        let known = Tokens::without_halves(file.text());
+        if self.unknown_files.iter().any(is_below)
+            || Tokens::leaves_out(known.as_deref().unwrap_or_else(|| file.text()))
+        {
+            self.unknown_files.push(unknown(&file, true));
+            return;
+        }
+        let file = match known {
+            Some(known) => {
+                self.unknown_files.push(unknown(&file, false));
+                SourceFile::new(String::from(file.name()), known).expect("it is as long")
+            }
+            None => file,
+        };
+        self.add_module(package, path, file);
+    }
+
     /// The package `core`, where the program has it.
     pub const fn core(&self) -> Option<PackageId> {
         self.core
@@ -633,22 +693,24 @@ impl Program {
 
     /// The files of `core`, each one's path in the package before its text, the manifest first.
     pub(crate) fn core_files(&self) -> Vec<String> {
-        let Some(core) = self.core else {
+        let Some(id) = self.core else {
             return Vec::new();
         };
-        let core = &self.packages[core];
+        let core = &self.packages[id];
         let text = |file: FileId| String::from(self.files[file].text());
+        let of_core = || self.unknown_files.iter().filter(|file| file.package == id);
         let mut files = vec![String::from(Manifest::FILE), text(core.manifest_file)];
         for (&path, &module) in &core.modules {
             let names = self.paths[path].iter().map(|&name| &self.symbols[name]);
             let names: Vec<&str> = names.collect();
-            files.push(format!(
-                "{}/{}.{}",
-                Module::FOLDER,
-                names.join("/"),
-                Module::EXTENSION
-            ));
-            files.push(text(self.modules[module].file));
+            files.push(module_path(&names));
+            let whole = of_core().find(|file| file.path == names);
+            files.push(
+                whole.map_or_else(|| text(self.modules[module].file), |file| file.text.clone()),
+            );
+        }
+        for file in of_core().filter(|file| file.is_left_out) {
+            files.extend([module_path(&file.path), file.text.clone()]);
         }
         files
     }
@@ -1323,6 +1385,10 @@ impl Program {
                 },
             ) => mutability == stated && self.is_lang_ty(item, pointee, *inner),
             (LangTy::Slice(inner), TyKind::Slice(elem)) => self.is_lang_ty(item, elem, *inner),
+            (LangTy::Array(inner, nth), TyKind::Array { elem, len }) => {
+                self.is_lang_ty(item, elem, *inner)
+                    && matches!(self.types.values[len], Value::Param { index, .. } if index == nth)
+            }
             (LangTy::Fn(inner), TyKind::Fn(FnTy { params, ret, .. })) => {
                 self.types[ret] == TyKind::Unit
                     && matches!(self.types.lists[params], [param] if self.is_lang_ty(item, param, *inner))

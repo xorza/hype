@@ -34,9 +34,9 @@ use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.token.TokenId
 
 /// An effect the code being checked may use, and the binding that holds what it passes for it:
-/// a `&` to the implementation, or its pair.
+/// a `&` to the implementation, or its pair. A function that C calls is handed none.
 @derive(Copy)
-pub struct InForce { effect_def: DefId, binding: BindingId }
+pub struct InForce { pub effect_def: DefId, pub binding: Option[BindingId] }
 
 /// Puts `effect` in force, with the implementation a binding of the type `ty`, new here, is
 /// passed. `token` is where an error would show the binding, which no name reaches.
@@ -47,7 +47,7 @@ pub(parent) fn enter_effect(
     token: TokenId,
 ) -> BindingId {
     let binding = hidden(checker, Role.Effect(effect_def), effect_def, ty, token)
-    checker.walk.in_force.push(InForce(effect_def:, binding:))
+    checker.walk.in_force.push(InForce(effect_def:, binding: Some(binding)))
     binding
 }
 
@@ -87,14 +87,14 @@ pub(parent) fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol
     }
 }
 
-/// The binding that holds what the code being checked passes for `effect`, which `callee`,
-/// called at `node`, uses. Comptime code has none, whatever is around it.
+/// What the code being checked has for `effect`, which `callee`, called at `node`, uses: an error
+/// where it may not use it. Comptime code has none, whatever is around it.
 pub(parent) fn in_force(
     checker: &mut Checker,
     effect_def: DefId,
     callee: EffectCallee,
     node: NodeId,
-) -> Result[BindingId, Reported] {
+) -> Result[InForce, Reported] {
     let function = checker.body.function else { panic("a body is being checked") }
     let user = match checker.names.program.defs[function].kind {
         .Comptime => EffectUser.Comptime,
@@ -103,9 +103,8 @@ pub(parent) fn in_force(
     if user is .Function(..) {
         let in_force = checker.walk.in_force.as_slice()
         for back in (0..in_force.len()).rev() {
-            let InForce(effect_def: of, binding:, ..) = in_force[back]
-            if of == effect_def {
-                return binding
+            if in_force[back].effect_def == effect_def {
+                return in_force[back]
             }
         }
     }
@@ -122,7 +121,13 @@ fn effect_value(
     callee: EffectCallee,
     node: NodeId,
 ) -> Result[ExprId, Reported] {
-    let binding = in_force(checker, effect_def, callee, node)?
+    let InForce(binding:, ..) = in_force(checker, effect_def, callee, node)?
+    let binding = binding else {
+        let at = checker.names.at(node)
+        fail checker.names.error(
+            SemaError.Effect(EffectError.EffectNotPassed(effect_def:, callee:, at:)),
+        )
+    }
     capture(checker, binding, node)
     Ok(checker.push(Expr.Binding(binding), checker.body.bindings[binding].ty, node))
 }

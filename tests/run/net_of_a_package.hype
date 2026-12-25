@@ -8,6 +8,7 @@ use core.alloc.Heap
 use core.vec.Vec
 use std.net.Net
 use std.net.address.{Address, Ip}
+use std.net.keep_alive.KeepAlive
 use std.net.net_error.NetError
 use std.net.socket.{Accepted, Bound, Received}
 use std.out.Out
@@ -57,7 +58,15 @@ impl Net for Numbered {
         Ok(())
     }
 
+    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+        Ok(bytes.len())
+    }
+
     fn finish(self: &Self, stream: usize) -> Result[(), NetError] {
+        Ok(())
+    }
+
+    fn keep_alive(self: &Self, stream: usize, keep: Option[KeepAlive]) -> Result[(), NetError] {
         Ok(())
     }
 

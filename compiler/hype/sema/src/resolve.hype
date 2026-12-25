@@ -384,6 +384,14 @@ impl Resolver {
         }
     }
 
+    /// A value of a type's argument, as [`in_instance`](Self::in_instance) gives a type.
+    pub fn value_in_instance(self: &Self, value: ValueId) -> ValueId {
+        match self.instance_args {
+            Some(args) => subst_value(self.program, value, args),
+            None => value,
+        }
+    }
+
     /// Whether the body of one instance is being read.
     pub fn is_in_instance(self: &Self) -> bool {
         self.instance_args is Some(_)
@@ -1075,6 +1083,7 @@ impl Resolver {
                 .Ref(..) |
                 .Dyn(..) |
                 .Fn(..) |
+                .ExternFn(..) |
                 .Param(..) |
                 .Assoc(..) => Err(self.error(SemaError.Lang(LangError.LangImplForm(at)))),
                 .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
@@ -1192,6 +1201,7 @@ impl Resolver {
             .Param(..) |
             .Assoc(..) |
             .Fn(..) |
+            .ExternFn(..) |
             .Dyn(..) => fail self.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
             .Tuple(..) => fail self.error(SemaError.Trait(TraitError.ImplOfTuple(at))),
             .Error => fail Reported(),

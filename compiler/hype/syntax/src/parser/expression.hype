@@ -1,8 +1,7 @@
 //! Statements, expressions, types and patterns: one grammar, of operators over what stands alone.
 
 use ast.Unreadable
-use core.cmp.{Eq, Ord, Ordering}
-use core.marker.Copy
+use core.cmp.{Eq, Ord}
 use core.panic.panic
 use error.{Expected, SyntaxErrorKind}
 use node.{
@@ -10,80 +9,43 @@ use node.{
     Visibility,
 }
 use parser.{Body, Marks, Parser, UsesOf}
+use power.{ASSIGNMENT, BIT_OR, COMPARISON, ELSE, PREFIX, Power, RANGE}
 use token.{TokenId, TokenKind}
 
-/// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
-/// assignment and the ranges.
-@derive(Copy, Eq)
-struct Power { level: u8 }
-
-comptime ASSIGNMENT = Power(level: 0)
-comptime ELSE = Power(level: 1)
-comptime RANGE = Power(level: 2)
-comptime OR = Power(level: 3)
-comptime AND = Power(level: 4)
-comptime COMPARISON = Power(level: 5)
-comptime BIT_OR = Power(level: 6)
-comptime BIT_XOR = Power(level: 7)
-comptime BIT_AND = Power(level: 8)
-comptime SHIFT = Power(level: 9)
-comptime SUM = Power(level: 10)
-comptime PRODUCT = Power(level: 11)
-/// Above every operator: only a prefix or a postfix expression.
-comptime PREFIX = Power(level: 12)
-
-impl Ord for Power {
-    fn cmp(self: &Self, other: &Self) -> Ordering {
-        self.level.cmp(&other.level)
-    }
-}
-
-impl Power {
-    /// The next tighter one: what the right side of a left-associative operator is read at.
-    fn tighter(self: Self) -> Power {
-        Power(level: self.level + 1)
-    }
-}
-
-/// An operator between two operands.
-struct Infix { op: BinaryOp, power: Power }
-
-impl Infix {
-    fn of(kind: TokenKind) -> Option[Infix] {
-        let (op:, power:) = match kind {
-            .Star => (op: BinaryOp.Mul, power: PRODUCT),
-            .Slash => (op: BinaryOp.Div, power: PRODUCT),
-            .Percent => (op: BinaryOp.Rem, power: PRODUCT),
-            .Plus => (op: BinaryOp.Add, power: SUM),
-            .Minus => (op: BinaryOp.Sub, power: SUM),
-            .Shl => (op: BinaryOp.Shl, power: SHIFT),
-            .Shr => (op: BinaryOp.Shr, power: SHIFT),
-            .Amp => (op: BinaryOp.BitAnd, power: BIT_AND),
-            .Caret => (op: BinaryOp.BitXor, power: BIT_XOR),
-            .Pipe => (op: BinaryOp.BitOr, power: BIT_OR),
-            .EqEq => (op: BinaryOp.Eq, power: COMPARISON),
-            .BangEq => (op: BinaryOp.Ne, power: COMPARISON),
-            .Lt => (op: BinaryOp.Lt, power: COMPARISON),
-            .LtEq => (op: BinaryOp.Le, power: COMPARISON),
-            .Gt => (op: BinaryOp.Gt, power: COMPARISON),
-            .GtEq => (op: BinaryOp.Ge, power: COMPARISON),
-            .AmpAmp => (op: BinaryOp.And, power: AND),
-            .PipePipe => (op: BinaryOp.Or, power: OR),
-            .Eq => (op: BinaryOp.Assign, power: ASSIGNMENT),
-            .PlusEq => (op: BinaryOp.AddAssign, power: ASSIGNMENT),
-            .MinusEq => (op: BinaryOp.SubAssign, power: ASSIGNMENT),
-            .StarEq => (op: BinaryOp.MulAssign, power: ASSIGNMENT),
-            .SlashEq => (op: BinaryOp.DivAssign, power: ASSIGNMENT),
-            .PercentEq => (op: BinaryOp.RemAssign, power: ASSIGNMENT),
-            .AmpEq => (op: BinaryOp.BitAndAssign, power: ASSIGNMENT),
-            .PipeEq => (op: BinaryOp.BitOrAssign, power: ASSIGNMENT),
-            .CaretEq => (op: BinaryOp.BitXorAssign, power: ASSIGNMENT),
-            .ShlEq => (op: BinaryOp.ShlAssign, power: ASSIGNMENT),
-            .ShrEq => (op: BinaryOp.ShrAssign, power: ASSIGNMENT),
-            _ => return None,
-        }
-        Infix(op:, power:)
-    }
+/// The operator between two operands that a token is.
+fn infix(kind: TokenKind) -> Option[BinaryOp] {
+    Some(match kind {
+        .Star => BinaryOp.Mul,
+        .Slash => BinaryOp.Div,
+        .Percent => BinaryOp.Rem,
+        .Plus => BinaryOp.Add,
+        .Minus => BinaryOp.Sub,
+        .Shl => BinaryOp.Shl,
+        .Shr => BinaryOp.Shr,
+        .Amp => BinaryOp.BitAnd,
+        .Caret => BinaryOp.BitXor,
+        .Pipe => BinaryOp.BitOr,
+        .EqEq => BinaryOp.Eq,
+        .BangEq => BinaryOp.Ne,
+        .Lt => BinaryOp.Lt,
+        .LtEq => BinaryOp.Le,
+        .Gt => BinaryOp.Gt,
+        .GtEq => BinaryOp.Ge,
+        .AmpAmp => BinaryOp.And,
+        .PipePipe => BinaryOp.Or,
+        .Eq => BinaryOp.Assign,
+        .PlusEq => BinaryOp.AddAssign,
+        .MinusEq => BinaryOp.SubAssign,
+        .StarEq => BinaryOp.MulAssign,
+        .SlashEq => BinaryOp.DivAssign,
+        .PercentEq => BinaryOp.RemAssign,
+        .AmpEq => BinaryOp.BitAndAssign,
+        .PipeEq => BinaryOp.BitOrAssign,
+        .CaretEq => BinaryOp.BitXorAssign,
+        .ShlEq => BinaryOp.ShlAssign,
+        .ShrEq => BinaryOp.ShrAssign,
+        _ => return None,
+    })
 }
 
 pub(parent) fn statement(parser: &mut Parser) -> NodeId {
@@ -149,8 +111,8 @@ fn action(parser: &mut Parser) -> NodeId {
 }
 
 fn assignment(parser: &Parser) -> Option[BinaryOp] {
-    let infix = Infix.of(parser.kind())?
-    (infix.power == ASSIGNMENT).then(|| infix.op)
+    let op = infix(parser.kind())?
+    (Power.of(op) == ASSIGNMENT).then(|| op)
 }
 
 /// `place = value`, from its operator on.
@@ -281,18 +243,19 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
             after_comparison(parser)
             continue
         }
-        let infix = Infix.of(kind) else { return lhs }
-        if infix.power < min {
+        let op = infix(kind) else { return lhs }
+        let power = Power.of(op)
+        if power < min {
             return lhs
         }
         parser.refuse_after_block()
-        if infix.op.is_comparison() {
+        if op.is_comparison() {
             refuse_not(parser, lhs)
         }
         parser.skip()
-        let rhs = binary(parser, infix.power.tighter())
-        lhs = parser.finish(start, Node.Binary(op: infix.op, lhs:, rhs:))
-        if infix.op.is_comparison() {
+        let rhs = binary(parser, power.tighter())
+        lhs = parser.finish(start, Node.Binary(op:, lhs:, rhs:))
+        if op.is_comparison() {
             after_comparison(parser)
         }
     }
@@ -338,7 +301,7 @@ fn refuse_not(parser: &mut Parser, lhs: NodeId) {
 /// Reports a comparison that stands right after another.
 fn after_comparison(parser: &mut Parser) {
     let kind = parser.kind()
-    if kind == TokenKind.KwIs || Infix.of(kind) is Some(next) && next.op.is_comparison() {
+    if kind == TokenKind.KwIs || infix(kind) is Some(op) && op.is_comparison() {
         parser.error(SyntaxErrorKind.ChainedComparison)
     }
 }
@@ -503,6 +466,7 @@ fn primary(parser: &mut Parser) -> NodeId {
         .KwMatch => match_expression(parser, arm),
         .KwFn => fn_type(parser),
         .KwAsync => if parser.nth(1) == TokenKind.KwFn { fn_type(parser) } else { closure(parser) },
+        .KwExtern => extern_fn_type(parser),
         .Pipe | .PipePipe | .KwMove => closure(parser),
         .LBracket => {
             parser.skip()
@@ -593,6 +557,7 @@ fn starts_expression(kind: TokenKind) -> bool {
             .KwMove |
             .KwAsync |
             .KwFn |
+            .KwExtern |
             .KwReturn |
             .KwBreak |
             .KwContinue |
@@ -883,6 +848,22 @@ fn fn_type(parser: &mut Parser) -> NodeId {
         start,
         Node.FnType(asyncness:, params:, ret:, from:, used_effects: effects, marks:),
     )
+}
+
+fn extern_fn_type(parser: &mut Parser) -> NodeId {
+    let start = parser.pos()
+    parser.skip()
+    if !parser.expect(TokenKind.KwFn) {
+        return parser.finish(start, Node.Error)
+    }
+    let params = if parser.expect(TokenKind.LParen) {
+        parser.comma_list(TokenKind.RParen, ty)
+    } else {
+        NO_NODES
+    }
+    let ret = parser.eat(TokenKind.Arrow).then(|| binary(parser, PREFIX))
+    parser.refuse_unit(ret)
+    parser.finish(start, Node.ExternFnType(params:, ret:))
 }
 
 fn fn_type_param(parser: &mut Parser) -> NodeId {

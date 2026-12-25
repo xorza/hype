@@ -1,24 +1,18 @@
 src/main.hype:1:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 unsafe extern fn write(fd: i32) -> isize
                  ^^^^^
-src/main.hype:3:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
-unsafe extern fn body() { }
-                 ^^^^
-src/main.hype:3:25: error: an `extern` function has no body
-unsafe extern fn body() { }
-                        ^^^
-src/main.hype:5:4: error: this function has no body
+src/main.hype:3:4: error: this function has no body
 fn none()
    ^^^^
-src/main.hype:7:11: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:5:11: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 unsafe fn first(p: i32) -> i32 { p }
           ^^^^^
-src/main.hype:10:5: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:8:5: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
     unsafe {
     ^^^^^^
-src/main.hype:13:5: error: an `unsafe fn` is called in an `unsafe` block
+src/main.hype:11:5: error: an `unsafe fn` is called in an `unsafe` block
     write(2).drop()
     ^^^^^^^^
-src/main.hype:14:13: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:12:13: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
     let n = unsafe { 1_i32 }
             ^^^^^^

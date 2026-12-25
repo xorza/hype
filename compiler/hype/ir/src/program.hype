@@ -147,7 +147,7 @@ impl Functions {
         mut nth = 0_usize
         for function in gather(heap, workers.as_mut_slice(), next) {
             let function = function.move() else { panic("each is made") }
-            left.calls_library = left.calls_library || calls_library(&function)
+            left.calls_library = left.calls_library || calls_library(program, &function)
             left.list.insert(reached.list[nth], function.move()).drop()
             nth += 1
         }
@@ -182,28 +182,44 @@ fn build_all(
     Ok(functions.move())
 }
 
-fn calls_library(function: &Function) -> bool {
-    function.insts.iter().any(|inst| inst.op is .Call(callee: .Extern(..), ..))
+fn calls_library(program: &Program, function: &Function) -> bool {
+    function.insts.iter().any(|inst| imported(program, inst.op) is Some(_))
 }
 
-/// Whether a function of a library is called, on Linux: an error where two of one name are, of two
-/// libraries.
+/// What an instruction needs of a library: the function it calls, or the variable it has the address
+/// of.
+fn imported(program: &Program, op: Op) -> Option[DefId] {
+    match op {
+        .Call(callee: .Extern(callee), ..) if program.is_extern(callee) => {
+            Some(program.instances[callee].def)
+        },
+        .Name(.Import(def)) => Some(def),
+        _ => None,
+    }
+}
+
+/// Whether a function or a variable of a library is named, on Linux: an error where two of one name
+/// are, of two libraries, or two libraries by one name.
 fn loads_library(steps: Steps, functions: &[Function]) -> Result[bool, Unbuilt] {
     let Steps(heap:, program:, ..) = steps
     mut called: Map[&Str, DefId] = Map.new(heap)
+    mut files: Map[&Str, DefId] = Map.new(heap)
     for function in functions {
         for inst in &function.insts {
-            let callee = match inst.op {
-                .Call(callee: .Extern(callee), ..) => callee,
-                _ => continue,
-            }
-            let def = program.instances[callee].def
+            let def = imported(program, inst.op) else { continue }
             let name = program.name(def)
             let other = *(called.get(&name) else { &def })
             if program.library_of(def) != program.library_of(other) {
                 fail Unbuilt.TwoLibraries(callee: def, other:)
             }
             called.insert(name, other).drop()
+            let library = program.library_of(def) else { continue }
+            let file = program.target.library_name(library).name
+            let other = *(files.get(&file) else { &def })
+            if program.library_of(other) != Some(library) {
+                fail Unbuilt.OneFile(callee: def, other:)
+            }
+            files.insert(file, other).drop()
         }
     }
     Ok(!called.is_empty())
@@ -495,7 +511,9 @@ impl Reached {
 /// Runs `then` with each function an instruction names, in turn.
 fn each_named(program: &Program, op: Op, then: &mut fn(InstanceId)) {
     match op {
+        .Call(callee: .Extern(instance), ..) if program.is_extern(instance) => { },
         .Call(callee: .Function(instance), ..) |
+        .Call(callee: .Extern(instance), ..) |
         .Name(.Function(instance)) |
         .Name(.ThreadEntry(instance)) |
         .Name(.FaultEntry(instance)) |

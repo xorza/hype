@@ -1,0 +1,3 @@
+--- stderr
+hype.core/src/simd.hype:434:22: panic: integer overflow
+--- status 101

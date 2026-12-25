@@ -1,0 +1,76 @@
+//! The id by which a debugger knows that an executable and a debug file are of one build.
+
+use collections.sha256.digest
+use core.alloc.Heap
+use core.cmp.min
+use core.iter.Iterator
+use core.panic.assert
+use core.vec.Vec
+use std.threads.Threads
+
+pub comptime ID_LEN: usize = 16
+
+/// How much of a file is hashed by itself, so that several threads hash one.
+comptime PIECE_LEN: usize = 1 << 20
+
+/// The bytes of a debug file but for its id, whose place is zeros.
+pub struct DebugFile { pub bytes: Vec[u8], pub id_at: usize }
+
+struct Piece { bytes: &[u8], hash: Vec[u8] }
+
+/// Puts the id of the two files in both, at `id_at` in the executable, where zeros are.
+pub fn identify(heap: Heap, executable: &mut [u8], id_at: usize, debug: &mut DebugFile)
+        uses Threads {
+    let id = id_of(heap, executable, debug.bytes.as_slice())
+    executable[id_at..id_at + ID_LEN].copy_from(id.as_slice())
+    debug.bytes[debug.id_at..debug.id_at + ID_LEN].copy_from(id.as_slice())
+}
+
+/// The start of a hash of the hashes of the files' pieces, as
+/// [LLD](https://github.com/llvm/llvm-project/blob/main/lld/ELF/Writer.cpp) makes one, so two builds of a
+/// program have one id. It is marked as a UUID made of a hash, which macOS and Windows take it for.
+fn id_of(heap: Heap, executable: &[u8], debug: &[u8]) -> Vec[u8]
+        uses Threads {
+    mut pieces = Vec.new(heap)
+    for file in &[executable, debug] {
+        mut start = 0_usize
+        while start < file.len() {
+            let end = min(file.len(), start + PIECE_LEN)
+            pieces.push(Piece(bytes: &(*file)[start..end], hash: Vec.new(heap)))
+            start = end
+        }
+    }
+    Threads.each(pieces.as_mut_slice(), |piece| digest(heap, piece.bytes, &mut piece.hash))
+    mut hashes: Vec[u8] = Vec.new(heap)
+    for piece in &pieces {
+        hashes.push_all(piece.hash.as_slice())
+    }
+    mut id = Vec.new(heap)
+    digest(heap, hashes.as_slice(), &mut id)
+    id.truncate(ID_LEN)
+    let version = id[6]
+    let variant = id[8]
+    id[6] = version & 0x0f | 0x30
+    id[8] = variant & 0x3f | 0x80
+    id
+}
+
+test "an id is of every byte of both files" fn(heap: Heap)
+        uses Threads {
+    // Two pieces and a byte, and one piece.
+    mut files = [Vec.filled(heap, 2 * PIECE_LEN + 1, 0_u8), Vec.filled(heap, 3, 0_u8)]
+    let first = id_of(heap, files[0].as_slice(), files[1].as_slice())
+    assert(first.len() == ID_LEN)
+    let places = [
+        (file: 0_usize, at: 0_usize),
+        (file: 0, at: PIECE_LEN),
+        (file: 0, at: 2 * PIECE_LEN),
+        (file: 1, at: 2),
+    ]
+    for (file:, at:) in &places {
+        files[*file][*at] = 1
+        assert(id_of(heap, files[0].as_slice(), files[1].as_slice()) != first)
+        files[*file][*at] = 0
+    }
+    assert(id_of(heap, files[0].as_slice(), files[1].as_slice()) == first)
+}

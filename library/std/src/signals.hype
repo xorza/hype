@@ -1,0 +1,67 @@
+//! What the system tells a program from outside it.
+
+use tasks.Stopped
+use tasks.scheduler.Scheduler
+
+/// The requests to stop that a program is made: Ctrl-C, a service manager's, and its terminal closed. An
+/// implementation names one who listens by a number of its own, which `StopRequest` alone passes to it.
+export effect Signals {
+    fn start(self: &Self) -> usize
+
+    async fn wait(self: &Self, number: usize) -> Result[(), Stopped]
+
+    fn end(self: &Self, number: usize)
+}
+
+/// A request to stop, which the program has asked to be told of until `close`. Meanwhile one does nothing but
+/// end each `wait`, and without it the system ends the program.
+@must_close
+export struct StopRequest { number: usize, signals: &dyn Signals }
+
+impl Signals {
+    /// Listens for a request to stop from here on. One that the program was started to ignore, as by `nohup`, is
+    /// none.
+    export fn listen() -> StopRequest from Signals
+            uses Signals {
+        StopRequest(number: Signals.start(), signals: Signals)
+    }
+}
+
+impl StopRequest {
+    /// Waits until the program is asked to stop, or does not where it was since `listen`. After the window of its
+    /// console was closed Windows ends it within 5 s.
+    export async fn wait(self: &Self) -> Result[(), Stopped]
+            uses Signals {
+        self.signals.wait(self.number).await()
+    }
+
+    /// Has the next request end the program at once, unless somebody else listens.
+    export fn close(self: Self)
+            uses Signals {
+        let StopRequest(number:, signals:) = self
+        signals.end(number)
+    }
+}
+
+struct SystemSignals { }
+
+@default
+impl Signals for SystemSignals {
+    fn start(self: &Self) -> usize {
+        unsafe {
+            let scheduler = &*Scheduler.of_program()
+            scheduler.requests.listen(&scheduler.poller)
+        }
+    }
+
+    async fn wait(self: &Self, number: usize) -> Result[(), Stopped] {
+        unsafe { (*Scheduler.of_program()).requests.wait(number).await() }
+    }
+
+    fn end(self: &Self, _number: usize) {
+        unsafe {
+            let scheduler = &*Scheduler.of_program()
+            scheduler.requests.close(&scheduler.poller)
+        }
+    }
+}

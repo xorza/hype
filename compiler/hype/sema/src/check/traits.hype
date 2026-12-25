@@ -89,6 +89,29 @@ pub(parent) fn trait_method(
     })
 }
 
+/// Reports that a value of `ty`, or the type, has no function named at `name`, `of` as an error names it.
+pub(parent) fn no_method(
+    checker: &mut Checker,
+    ty: TyId,
+    of: FieldsOwner,
+    name: TokenId,
+) -> Reported {
+    let at = checker.names.at_token(name)
+    if checker.names.program.record is Some(_) {
+        let symbol = checker.names.symbol(name)
+        mut traits: Vec[DefId] = Vec.new(checker.heap)
+        for candidate in traits_of(checker, ty, Sought.All) {
+            if has_function(checker.names.program, candidate.def, symbol) {
+                traits.push(candidate.def)
+            }
+        }
+        if &mut checker.names.program.record is Some(record) {
+            record.missing_traits.add(at, Some(traits.move()))
+        }
+    }
+    checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
+}
+
 /// The traits that give the type `ty` a method `symbol`, as [`trait_method`] looks it up.
 pub(parent) fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[Candidate] {
     traits_of(checker, ty, Sought.Method(symbol))

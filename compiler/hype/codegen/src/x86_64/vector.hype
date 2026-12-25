@@ -1,0 +1,470 @@
+//! The instructions of what is done with vectors. No branch and no address depends on the parts, so
+//! the time it takes says nothing of them.
+
+use core.cmp.Eq
+use core.panic.panic
+use extension.Extension
+use float.FloatSize
+use ir.function.Function
+use ir.inst.{Class, Op}
+use ir.lanes.{Lanes, VectorOp}
+use ir.simplify.constant
+use machine.{Place, Places, Step, fp, given, given_fp}
+use reg.{FpReg, Reg}
+use sema.value.bin_op.BinOp
+use width.Width
+use x86_64.assembler.{FP_TEMP, TEMP, X64Assembler, word}
+use x86_64.encoding.{Prefix, Size, Table, Vex}
+use x86_64.inst.{Block, Inst, ShiftOp}
+use x86_64.reg.{XMM0, XMM14}
+
+/// What an instruction of two vectors needs besides `FP_TEMP`.
+pub(parent) comptime SECOND_TEMP: FpReg = XMM14
+
+comptime ONES: u64 = 0xffff_ffff_ffff_ffff
+
+/// How `vcmpps` compares: a NaN is equal to none, below none and above none.
+comptime EQUAL: u8 = 0
+
+comptime LESS: u8 = 0x11
+
+comptime LESS_OR_EQUAL: u8 = 0x12
+
+/// The halves of a register in the other order, for `vpshufd`.
+comptime HALVES_SWAPPED: u8 = 0x4e
+
+/// Four in the other order.
+comptime FOUR_REVERSED: u8 = 0x1b
+
+comptime PAIRS_SWAPPED: u8 = 0xb1
+
+/// `vcvtph2ps`: the `f32` of each `f16` of the lower half of a register, or of its first ones.
+pub(parent) comptime TO_F32: Vex = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0x13)
+
+/// `vcvtps2ph`, as a store: the `f16` nearest each `f32`, of two the even one where it is given a 0.
+pub(parent) comptime TO_F16: Vex = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode: 0x1d)
+
+comptime XOR: Vex = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0xef)
+
+comptime OR: Vex = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0xeb)
+
+/// The instructions of a table that have the prefix 0x66.
+pub(parent) fn common(opcode: u8) -> Vex {
+    Vex(table: Table.X0f, prefix: Prefix.X66, opcode:)
+}
+
+pub(parent) fn second(opcode: u8) -> Vex {
+    Vex(table: Table.X0f38, prefix: Prefix.X66, opcode:)
+}
+
+pub(parent) fn third(opcode: u8) -> Vex {
+    Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode:)
+}
+
+/// An instruction on floats, whose prefix tells their size.
+fn of_floats(lanes: Lanes, opcode: u8) -> Vex {
+    let prefix = match lanes {
+        .F32 => Prefix.Nothing,
+        .F64 => Prefix.X66,
+        _ => panic("the form asks for it of an `f32` or an `f64`"),
+    }
+    Vex(table: Table.X0f, prefix:, opcode:)
+}
+
+/// The nth of those that take parts of 1, 2, 4 and 8 bytes.
+fn by_width(lanes: Lanes, of: Array[Vex, 4]) -> Vex {
+    of[usize.from(lanes.bytes().trailing_zeros())]
+}
+
+/// Whether each part of the first is greater than that of the second, as signed integers.
+fn greater(lanes: Lanes) -> Vex {
+    by_width(lanes, [common(0x64), common(0x65), common(0x66), second(0x37)])
+}
+
+fn equal(lanes: Lanes) -> Vex {
+    by_width(lanes, [common(0x74), common(0x75), common(0x76), second(0x29)])
+}
+
+fn less(lanes: Lanes) -> Vex {
+    by_width(lanes, [common(0xf8), common(0xf9), common(0xfa), common(0xfb)])
+}
+
+/// The least or the greatest of two integers of up to 4 bytes.
+fn extreme(is_max: bool, lanes: Lanes) -> Vex {
+    match lanes, is_max {
+        .I8, false => second(0x38),
+        .I16, false => common(0xea),
+        .I32, false => second(0x39),
+        .U8, false => common(0xda),
+        .U16, false => second(0x3a),
+        .U32, false => second(0x3b),
+        .I8, true => second(0x3c),
+        .I16, true => common(0xee),
+        .I32, true => second(0x3d),
+        .U8, true => common(0xde),
+        .U16, true => second(0x3e),
+        .U32, true => second(0x3f),
+        _, _ => panic("the form asks for it of integers of up to 32 bits"),
+    }
+}
+
+/// The instruction that is an operator by itself.
+fn single(op: VectorOp, lanes: Lanes) -> Option[Vex] {
+    let is_signed = lanes.is_signed()
+    let is_byte = lanes.bytes() == 1
+    Some(match op {
+        .Add if lanes.is_float() => of_floats(lanes, 0x58),
+        .Mul if lanes.is_float() => of_floats(lanes, 0x59),
+        .Sub if lanes.is_float() => of_floats(lanes, 0x5c),
+        .Div => of_floats(lanes, 0x5e),
+        .Eq | .Min | .Max if lanes.is_float() => return None,
+        .Add => by_width(lanes, [common(0xfc), common(0xfd), common(0xfe), common(0xd4)]),
+        .Sub => less(lanes),
+        .Mul => if lanes.bytes() == 2 { common(0xd5) } else { second(0x40) },
+        .AddSaturating => common(match is_signed, is_byte {
+            true, true => 0xec,
+            true, false => 0xed,
+            false, true => 0xdc,
+            false, false => 0xdd,
+        }),
+        .SubSaturating => common(match is_signed, is_byte {
+            true, true => 0xe8,
+            true, false => 0xe9,
+            false, true => 0xd8,
+            false, false => 0xd9,
+        }),
+        .And => common(0xdb),
+        .Or => OR,
+        .Xor => XOR,
+        .Eq => equal(lanes),
+        .Min => extreme(false, lanes),
+        .Max => extreme(true, lanes),
+        .AesRound => second(0xdc),
+        .AesLastRound => second(0xdd),
+        .Lt | .Le | .MulCarryless => return None,
+    })
+}
+
+/// `vextracti128`: the upper half of a register. It names what it reads as a store does.
+fn half_of(rd: FpReg, rn: FpReg) -> Inst {
+    Inst.PackedBy(of: third(0x39), size: Size.Long, rd: rn, rn: XMM0, rm: rd, by: 1)
+}
+
+fn block_of(class: Class) -> Block {
+    if class == Class.V256 { Block.B32 } else { Block.B16 }
+}
+
+/// Writes what is done with the parts of registers.
+struct Writer { asm: &mut X64Assembler, lanes: Lanes, block: Block }
+
+/// Writes an instruction whose result or first operand is a vector.
+pub(parent) fn write(asm: &mut X64Assembler, step: Step) {
+    let Step(function:, op:, class:, result:, places:) = step
+    let block = block_of(class)
+    match op {
+        .Vector(op:, lanes:, ..) => {
+            mut writer = Writer(asm:, lanes:, block:)
+            writer.of_two(op, given_fp(result), fp(places[0]), fp(places[1]))
+        },
+        .VectorShift(op:, lanes:, ..) => {
+            mut writer = Writer(asm:, lanes:, block:)
+            writer.shift_parts(op, given_fp(result), places)
+        },
+        .VectorMulAdd(lanes:, ..) => {
+            let size = match block, lanes == Lanes.F64 {
+                .B16, false => Size.Least,
+                .B16, true => Size.Wide,
+                .B32, false => Size.Long,
+                .B32, true => Size.LongWide,
+            }
+            let rd = given_fp(result)
+            let (a:, b:, c:) = (a: fp(places[0]), b: fp(places[1]), c: fp(places[2]))
+            // By the form that changes the register the result is in.
+            let mul_add = second(0xa8)
+            if rd == c {
+                asm.push(Inst.Packed(of: second(0xb8), size:, rd:, rn: a, rm: b))
+            } else if rd == b {
+                asm.push(Inst.Packed(of: mul_add, size:, rd:, rn: a, rm: c))
+            } else {
+                asm.mov_vector(block, rd, a)
+                asm.push(Inst.Packed(of: mul_add, size:, rd:, rn: b, rm: c))
+            }
+        },
+        .Splat(lanes:, ..) => {
+            mut writer = Writer(asm:, lanes:, block:)
+            writer.splat(given_fp(result), places[0])
+        },
+        .Lookup(..) => {
+            mut writer = Writer(asm:, lanes: Lanes.U8, block:)
+            writer.looked_up(given_fp(result), fp(places[0]), fp(places[1]))
+        },
+        .Select(..) => {
+            let (mask:, yes:, no:) = (mask: fp(places[0]), yes: fp(places[1]), no: fp(places[2]))
+            mut writer = Writer(asm:, lanes: Lanes.U8, block:)
+            writer.packed_by(third(0x4c), given_fp(result), no, yes, mask.number << 4)
+        },
+        .Concat(by:, ..) => {
+            mut writer = Writer(asm:, lanes: Lanes.U8, block:)
+            writer.concat(u8.from(by), given_fp(result), fp(places[0]), fp(places[1]))
+        },
+        .Reversed(lanes:, ..) => {
+            mut writer = Writer(asm:, lanes:, block:)
+            writer.reversed(given_fp(result), fp(places[0]))
+        },
+        .Widened(is_upper:, ..) => {
+            mut from = fp(places[0])
+            if is_upper {
+                asm.push(half_of(FP_TEMP, from))
+                from = FP_TEMP
+            }
+            mut writer = Writer(asm:, lanes: Lanes.F32, block:)
+            writer.packed(TO_F32, given_fp(result), XMM0, from)
+        },
+        .Narrowed(low:, high:) => {
+            let block = block_of(function.insts[low].class)
+            let rd = given_fp(result)
+            mut writer = Writer(asm:, lanes: Lanes.F32, block:)
+            if high is Some(_) {
+                writer.packed_by(TO_F16, fp(places[1]), XMM0, FP_TEMP, 0)
+                writer.packed_by(TO_F16, fp(places[0]), XMM0, rd, 0)
+                // `vinserti128`: the one as the upper half of the other.
+                writer.packed_by(third(0x38), rd, rd, FP_TEMP, 1)
+            } else {
+                writer.packed_by(TO_F16, fp(places[0]), XMM0, rd, 0)
+            }
+        },
+        .LaneBits(lanes:, mask:) => {
+            let block = block_of(function.insts[mask].class)
+            mut writer = Writer(asm:, lanes:, block:)
+            writer.lane_bits(given(result), fp(places[0]))
+        },
+        _ => panic("it is of no vector"),
+    }
+}
+
+impl Writer {
+    fn packed(self: &mut Self, of: Vex, rd: FpReg, rn: FpReg, rm: FpReg) {
+        self.asm.push(Inst.Packed(of:, size: self.block.size(), rd:, rn:, rm:))
+    }
+
+    fn packed_by(self: &mut Self, of: Vex, rd: FpReg, rn: FpReg, rm: FpReg, by: u8) {
+        self.asm.push(Inst.PackedBy(of:, size: self.block.size(), rd:, rn:, rm:, by:))
+    }
+
+    /// `rd` has the parts of `rn` in another order.
+    fn shuffle(self: &mut Self, prefix: Prefix, rd: FpReg, rn: FpReg, order: u8) {
+        let of = Vex(table: Table.X0f, prefix:, opcode: 0x70)
+        self.packed_by(of, rd, XMM0, rn, order)
+    }
+
+    fn of_two(self: &mut Self, op: VectorOp, rd: FpReg, lhs: FpReg, rhs: FpReg) {
+        let lanes = self.lanes
+        if single(op, lanes) is Some(of) {
+            return self.packed(of, rd, lhs, rhs)
+        }
+        match op {
+            .Eq => self.compare(rd, lhs, rhs, EQUAL),
+            .Le => self.compare(rd, lhs, rhs, LESS_OR_EQUAL),
+            .Lt if lanes.is_float() => self.compare(rd, lhs, rhs, LESS),
+            .Lt if lanes.is_signed() => self.packed(greater(lanes), rd, rhs, lhs),
+            .Lt if lanes == Lanes.U64 => {
+                // With the highest bit of each turned, they compare as signed ones do.
+                self.splat(FP_TEMP, Place.Const(ONES))
+                self.shift_by(BinOp.Shl, lanes, FP_TEMP, FP_TEMP, 63)
+                self.packed(XOR, SECOND_TEMP, FP_TEMP, rhs)
+                self.packed(XOR, FP_TEMP, FP_TEMP, lhs)
+                self.packed(greater(lanes), rd, SECOND_TEMP, FP_TEMP)
+            },
+            .Lt => {
+                // Where the first is not the greater one of the two, or equal.
+                self.packed(extreme(true, lanes), FP_TEMP, lhs, rhs)
+                self.packed(equal(lanes), FP_TEMP, FP_TEMP, lhs)
+                self.splat(rd, Place.Const(ONES))
+                self.packed(XOR, rd, rd, FP_TEMP)
+            },
+            // The instruction gives its second operand where one is a NaN, or both are zeros. In both
+            // orders the results differ only there, and the bits of both are a NaN, or `-0.0`.
+            .Min => {
+                self.packed(of_floats(lanes, 0x5d), FP_TEMP, lhs, rhs)
+                self.packed(of_floats(lanes, 0x5d), rd, rhs, lhs)
+                self.packed(OR, rd, rd, FP_TEMP)
+            },
+            // Less the bits they differ in, a NaN stays one, and `-0.0 - -0.0` is `0.0`.
+            .Max => {
+                self.packed(of_floats(lanes, 0x5f), FP_TEMP, lhs, rhs)
+                self.packed(of_floats(lanes, 0x5f), rd, rhs, lhs)
+                self.packed(XOR, rd, rd, FP_TEMP)
+                self.packed(OR, FP_TEMP, FP_TEMP, rd)
+                self.packed(of_floats(lanes, 0x5c), rd, FP_TEMP, rd)
+            },
+            .MulCarryless => self.packed_by(third(0x44), rd, lhs, rhs, 0),
+            _ => panic("it is one instruction"),
+        }
+    }
+
+    /// `vcmpps`.
+    fn compare(self: &mut Self, rd: FpReg, lhs: FpReg, rhs: FpReg, by: u8) {
+        self.packed_by(of_floats(self.lanes, 0xc2), rd, lhs, rhs, by)
+    }
+
+    /// Every part of `rd` is a number. `TEMP` is lost where that is a constant.
+    fn splat(self: &mut Self, rd: FpReg, value: Place) {
+        let all = ONES >> 64 - 8 * self.lanes.bytes()
+        let from = match value {
+            .Const(bits) if bits & all == 0 => return self.packed(XOR, rd, rd, rd),
+            .Const(bits) if bits & all == all => return self.packed(equal(Lanes.U32), rd, rd, rd),
+            .Const(bits) => {
+                self.asm.mov_imm(TEMP, bits & all)
+                TEMP
+            },
+            .Reg(reg) if reg.is_float() => return self.spread(rd, reg.fp()),
+            _ => word(value),
+        }
+        self.asm.push(Inst.MovToFp(size: FloatSize.D, rd:, rn: from))
+        self.spread(rd, rd)
+    }
+
+    /// Every part of `rd` is the first one of `rn`.
+    fn spread(self: &mut Self, rd: FpReg, rn: FpReg) {
+        let of = [second(0x78), second(0x79), second(0x58), second(0x59)]
+        self.packed(by_width(self.lanes, of), rd, XMM0, rn)
+    }
+
+    /// Each part, read as one of `lanes`, shifted by a number. None of 8 or 64 bits goes by its sign.
+    fn shift_by(self: &mut Self, op: BinOp, lanes: Lanes, rd: FpReg, rn: FpReg, by: u8) {
+        let opcode: u8 = match lanes.bytes() {
+            4 => 0x72,
+            8 => 0x73,
+            _ => 0x71,
+        }
+        let nth: u8 = match op, lanes {
+            .Shl, _ => 6,
+            _, .I16 | .I32 => 4,
+            _, _ => 2,
+        }
+        self.asm.push(Inst.PackedShift(of: common(opcode), nth:, block: self.block, rd:, rn:, by:))
+    }
+
+    /// No instruction shifts parts of 8 bits: they go two by two, and lose what came from the other one.
+    /// None shifts those of 64 by their sign either: it is a bit then of a number without one, and
+    /// the difference with that bit has it in all those above.
+    fn shift_parts(self: &mut Self, op: BinOp, rd: FpReg, places: Places) {
+        let lanes = self.lanes
+        let rn = fp(places[0])
+        let count = places[1]
+        if count is .Const(by) {
+            self.shift_by(op, lanes, rd, rn, u8.from(by))
+        } else {
+            let opcode: u8 = match op, lanes {
+                .Shl, .I32 | .U32 => 0xf2,
+                .Shl, .I64 | .U64 => 0xf3,
+                .Shl, _ => 0xf1,
+                _, .I16 => 0xe1,
+                _, .I32 => 0xe2,
+                _, .U32 => 0xd2,
+                _, .I64 | .U64 => 0xd3,
+                _, _ => 0xd1,
+            }
+            self.asm.push(Inst.MovToFp(size: FloatSize.D, rd: FP_TEMP, rn: word(count)))
+            self.packed(common(opcode), rd, rn, FP_TEMP)
+        }
+        if lanes.bytes() == 1 {
+            self.splat_shifted(op, 0xff, count)
+            self.packed(common(0xdb), rd, rd, FP_TEMP)
+        }
+        if op == BinOp.Shr && lanes is .I8 | .I64 {
+            self.splat_shifted(op, 1 << 8 * lanes.bytes() - 1, count)
+            self.packed(XOR, rd, rd, FP_TEMP)
+            self.packed(less(lanes), rd, rd, FP_TEMP)
+        }
+    }
+
+    /// Every part of `FP_TEMP` is a number shifted by a count.
+    fn splat_shifted(self: &mut Self, op: BinOp, bits: u64, count: Place) {
+        let is_left = op == BinOp.Shl
+        if count is .Const(by) {
+            let bits = if is_left { bits << by } else { bits >> by }
+            return self.splat(FP_TEMP, Place.Const(bits))
+        }
+        self.asm.mov_imm(TEMP, bits)
+        let op = if is_left { ShiftOp.Shl } else { ShiftOp.Shr }
+        self.asm.push(Inst.Shift(op:, rd: TEMP, rn: TEMP, by: word(count)))
+        self.asm.push(Inst.MovToFp(size: FloatSize.D, rd: FP_TEMP, rn: TEMP))
+        self.spread(FP_TEMP, FP_TEMP)
+    }
+
+    /// The instruction gives 0 for a place whose highest bit is one, and reads the lowest four else.
+    fn looked_up(self: &mut Self, rd: FpReg, table: FpReg, places: FpReg) {
+        // 16 and all past it have that bit once this is added.
+        self.splat(FP_TEMP, Place.Const(0x70))
+        self.packed(common(0xdc), FP_TEMP, places, FP_TEMP)
+        mut table = table
+        if self.block == Block.B32 {
+            // Each half reads its own.
+            self.packed_by(third(0x38), rd, table, table, 1)
+            table = rd
+        }
+        self.packed(second(0x00), rd, table, FP_TEMP)
+    }
+
+    /// `vpalignr` takes the bytes of each half of a register by itself.
+    fn concat(self: &mut Self, by: u8, rd: FpReg, low: FpReg, high: FpReg) {
+        let align = third(0x0f)
+        if self.block == Block.B16 {
+            return self.packed_by(align, rd, high, low, by)
+        }
+        // The upper half of the one and the lower one of the other.
+        let between = if by == 16 { rd } else { FP_TEMP }
+        self.packed_by(third(0x46), between, low, high, 0x21)
+        if by < 16 {
+            self.packed_by(align, rd, between, low, by)
+        } else if by > 16 {
+            self.packed_by(align, rd, high, between, by - 16)
+        }
+    }
+
+    fn reversed(self: &mut Self, rd: FpReg, rn: FpReg) {
+        let bytes = self.lanes.bytes()
+        if self.block == Block.B16 && bytes == 4 {
+            return self.shuffle(Prefix.X66, rd, rn, FOUR_REVERSED)
+        }
+        // Those of 8 bytes, then what is in each.
+        if self.block == Block.B32 {
+            let (of:, size:) = (of: third(0x00), size: Size.LongWide)
+            self.asm.push(Inst.PackedBy(of:, size:, rd:, rn: XMM0, rm: rn, by: FOUR_REVERSED))
+        } else {
+            self.shuffle(Prefix.X66, rd, rn, HALVES_SWAPPED)
+        }
+        if bytes == 4 {
+            self.shuffle(Prefix.X66, rd, rd, PAIRS_SWAPPED)
+        } else if bytes < 4 {
+            self.shuffle(Prefix.XF2, rd, rd, FOUR_REVERSED)
+            self.shuffle(Prefix.XF3, rd, rd, FOUR_REVERSED)
+        }
+        if bytes == 1 {
+            self.shift_by(BinOp.Shl, Lanes.U16, FP_TEMP, rd, 8)
+            self.shift_by(BinOp.Shr, Lanes.U16, rd, rd, 8)
+            self.packed(OR, rd, rd, FP_TEMP)
+        }
+    }
+
+    fn lane_bits(self: &mut Self, rd: Reg, mask: FpReg) {
+        let (of:, size:, rn:) = match self.lanes.bytes() {
+            1 => (of: common(0xd7), size: self.block.size(), rn: mask),
+            2 => {
+                // A byte for each, in one register of 16: of the upper half, or zeros.
+                if self.block == Block.B32 {
+                    self.asm.push(half_of(FP_TEMP, mask))
+                } else {
+                    self.splat(FP_TEMP, Place.Const(0))
+                }
+                self.block = Block.B16
+                self.packed(common(0x63), FP_TEMP, mask, FP_TEMP)
+                (of: common(0xd7), size: Size.Least, rn: FP_TEMP)
+            },
+            4 => (of: of_floats(Lanes.F32, 0x50), size: self.block.size(), rn: mask),
+            _ => (of: of_floats(Lanes.F64, 0x50), size: self.block.size(), rn: mask),
+        }
+        self.asm.push(Inst.MaskBits(of:, size:, rd:, rn:))
+    }
+}

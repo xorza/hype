@@ -130,9 +130,56 @@ impl Dump {
             },
             .MulAdd(a:, b:, c:) => {
                 self.out.append("MulAdd(")
-                self.value(a)
-                self.out.append(", ")
-                self.pair(b, c)
+                self.three(a, b, c)
+            },
+            .Vector(op:, lanes:, lhs:, rhs:) => {
+                self.out.append("${op.name()}[${lanes.name()}](")
+                self.pair(lhs, rhs)
+            },
+            .VectorShift(op:, lanes:, value:, count:) => {
+                self.out.append("${op}[${lanes.name()}](")
+                self.pair(value, count)
+            },
+            .VectorMulAdd(lanes:, a:, b:, c:) => {
+                self.out.append("MulAdd[${lanes.name()}](")
+                self.three(a, b, c)
+            },
+            .Splat(lanes:, value:) => {
+                self.out.append("Splat[${lanes.name()}]")
+                self.unary("", value)
+            },
+            .Lookup(table:, places:) => {
+                self.out.append("Lookup(")
+                self.pair(table, places)
+            },
+            .Select(mask:, yes:, no:) => {
+                self.out.append("Select(")
+                self.three(mask, yes, no)
+            },
+            .Concat(by:, low:, high:) => {
+                self.out.append("Concat[${by}](")
+                self.pair(low, high)
+            },
+            .Reversed(lanes:, value:) => {
+                self.out.append("Reversed[${lanes.name()}]")
+                self.unary("", value)
+            },
+            .Widened(is_upper:, value:) => {
+                self.out.append(if is_upper { "WidenedUpper" } else { "Widened" })
+                self.unary("", value)
+            },
+            .Narrowed(low:, high:) => {
+                self.out.append("Narrowed(")
+                self.value(low)
+                if high is Some(high) {
+                    self.out.append(", ")
+                    self.value(high)
+                }
+                self.out.append(')')
+            },
+            .LaneBits(lanes:, mask:) => {
+                self.out.append("LaneBits[${lanes.name()}]")
+                self.unary("", mask)
             },
             .Compare(test) => self.test(test),
             .Extend(ty:, value:) => {
@@ -165,6 +212,22 @@ impl Dump {
                 self.out.append("Copy[${size}](")
                 self.pair(to, from)
             },
+            .Hidden(at) => self.unary("Hidden", at),
+            .EvenTiming(is_on:, by:) => {
+                let name = match by {
+                    .Asked => "EvenTiming[asked]",
+                    .WithBarrier => "EvenTiming[barrier]",
+                }
+                self.unary(name, is_on)
+            },
+            .MulWide(lhs:, rhs:) => {
+                self.out.append("MulWide(")
+                self.pair(lhs, rhs)
+            },
+            .MulHigh(lhs:, rhs:) => {
+                self.out.append("MulHigh(")
+                self.pair(lhs, rhs)
+            },
             .AtomicLoad(at) => self.unary("AtomicLoad", at),
             .AtomicStore(at:, value:) => {
                 self.out.append("AtomicStore(")
@@ -176,9 +239,7 @@ impl Dump {
             },
             .AtomicCompareSwap(at:, old:, new:) => {
                 self.out.append("AtomicCompareSwap(")
-                self.value(at)
-                self.out.append(", ")
-                self.pair(old, new)
+                self.three(at, old, new)
             },
             .Check(test:, kind:) => {
                 self.out.append("Check(")
@@ -192,6 +253,10 @@ impl Dump {
                     .Slot(table:, slot:) => {
                         self.out.append("slot ${slot} of ")
                         self.value(table)
+                    },
+                    .Pointer(function:, ..) => {
+                        self.out.append("at ")
+                        self.value(function)
                     },
                 }
                 self.out.append('(')
@@ -230,6 +295,12 @@ impl Dump {
         self.out.append(')')
     }
 
+    fn three(self: &mut Self, first: ValueId, second: ValueId, third: ValueId) {
+        self.value(first)
+        self.out.append(", ")
+        self.pair(second, third)
+    }
+
     fn values(self: &mut Self, run: Run) {
         let values = self.function.list(run)
         for nth in 0..values.len() {
@@ -265,10 +336,11 @@ impl Dump {
         match inst.op {
             .Const(bits) => {
                 let value = match inst.class {
+                    .F16 => Value.Float(ty: FloatType.F16, bits:),
                     .F32 => Value.Float(ty: FloatType.F32, bits:),
                     .F64 => Value.Float(ty: FloatType.F64, bits:),
                     // The least of the two ways to write it.
-                    .Word | .Nothing => Value.Int(ty: IntType.Isize, bits:),
+                    .Word | .Nothing | .V128 | .V256 => Value.Int(ty: IntType.Isize, bits:),
                 }
                 self.constant(value)
             },
@@ -291,12 +363,14 @@ impl Dump {
                 self.out.append("entry ")
                 self.path(runtime)
             },
+            .SignalReturn => self.out.append("signal return"),
             .Text(text) => self.constant(Value.Text(text)),
             .Global(global) => dump_global(program, global, self.out),
             .Table(table) => {
                 let VTable(ty:, of:, ..) = program.tables[table]
                 self.out.append("table ${ty_name(program, ty)} as ${ty_name(program, of)}")
             },
+            .Import(def) => self.out.append("import ${program.name(def)}"),
             .HeapState(..) => self.out.append("heap state"),
             .StartData => self.out.append("start data"),
         }

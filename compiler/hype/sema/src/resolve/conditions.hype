@@ -14,7 +14,7 @@ use program.lang.{LANG_ITEMS, LangItem}
 use program.package.Symbol
 use resolve.Resolver
 use resolve.imports.imported_module
-use syntax.node.{BinaryOp, NodeId, NodeList}
+use syntax.node.{BinaryOp, NodeId, NodeList, TestKind}
 use syntax.token.TokenId
 use target.platform.{Arch, Os}
 
@@ -78,7 +78,8 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
         .Enum(when:, ..) |
         .Trait(when:, ..) |
         .Effect(when:, ..) |
-        .ComptimeLet(when:, ..) => when,
+        .ComptimeLet(when:, ..) |
+        .ExternLet(when:, ..) => when,
         _ => None,
     }
     let is_part = match parent {
@@ -100,8 +101,8 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
         let stated = stated(resolver, when, Under.Def(def))
         condition = resolver.program.conditions.both(condition, stated)
     }
-    if kind == DefKind.Fn && resolver.node(node) is .Test(..) {
-        let tested = resolver.program.conditions.fact(Fact.Test, true)
+    if kind == DefKind.Fn && resolver.node(node) is .Test(kind:, ..) {
+        let tested = resolver.program.conditions.fact(Fact.Built(kind), true)
         condition = resolver.program.conditions.both(condition, tested)
     }
     if condition != resolver.known {
@@ -129,10 +130,10 @@ fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
     implied(resolver, condition, true, TestIs.Word, 0)
 }
 
-/// What `test` is where something is asked.
+/// What `test` and `bench` are where something is asked.
 @derive(Copy, Eq)
 enum TestIs {
-    /// Whether the tests are built, in a condition.
+    /// Whether those are built, in a condition.
     Word,
     /// A name like any other, in what a binding holds and what a `comptime match` is of.
     Name,
@@ -160,7 +161,9 @@ fn implied(
                 conditions.either(lhs, rhs)
             }
         },
-        .Name if test == TestIs.Word && is_test(resolver, node) => Some(Fact.Test),
+        .Name if test == TestIs.Word && built_word(resolver, node) is Some(kind) => {
+            Some(Fact.Built(kind))
+        },
         .Name | .Field(..) => {
             if depth < BINDING_DEPTH_MAX && binding_at(resolver, node) is Some((def:, value:)) {
                 return resolver.away(|resolver| {
@@ -190,8 +193,8 @@ fn implied(
     }
 }
 
-fn is_test(resolver: &Resolver, node: NodeId) -> bool {
-    resolver.token_text(resolver.first_token(node)) == "test"
+fn built_word(resolver: &Resolver, node: NodeId) -> Option[TestKind] {
+    TestKind.of_word(resolver.token_text(resolver.first_token(node)))
 }
 
 /// The `comptime` binding of a module that `node` names, and what it holds.

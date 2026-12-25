@@ -1,0 +1,58 @@
+//! An `if` whose branches change their places.
+
+use form.{Form, Side, Written}
+use rewrite.Rewrite
+use sema.code.tested.guards_alike
+use sema.program.Program
+use source.source_file.FileId
+use source.span.Span
+use syntax.node.{BinaryOp, Node, NodeId, UnaryOp}
+
+pub fn turn_if(
+    program: &Program,
+    file: FileId,
+    selection: Span,
+    rewrite: &mut Rewrite,
+) -> Option[()] {
+    let form = Form.new(program, file, selection, |node| node is .If(otherwise: Some(_), ..))?
+    let ast = form.ast()
+    let (condition:, then:, otherwise:) = match ast.node(form.node) {
+        .If(condition:, then:, otherwise: Some(otherwise)) => (condition:, then:, otherwise:),
+        _ => return None,
+    }
+    if !(ast.node(otherwise) is .Block(_)) ||
+            !guards_alike(&form.code, condition, false) ||
+            form.loses_comment(form.node, &[condition, then, otherwise]) {
+        return None
+    }
+    mut written = Written.new(&form)
+    written.text("if ")
+    negate(&form, form.inner(condition), &mut written)
+    written.text(" ")
+    written.kept(otherwise)
+    written.text(" else ")
+    written.kept(then)
+    written.put(ast.node(form.node), rewrite)
+    Some(())
+}
+
+/// Writes what holds where `condition` does not.
+fn negate(form: &Form, condition: NodeId, written: &mut Written) {
+    match form.ast().node(condition) {
+        .Unary(op: .Not, operand:) => written.value(operand, Side.Head),
+        .Binary(op: .Eq, lhs:, rhs:) => {
+            written.kept(lhs)
+            written.text(" != ")
+            written.kept(rhs)
+        },
+        .Binary(op: .Ne, lhs:, rhs:) => {
+            written.kept(lhs)
+            written.text(" == ")
+            written.kept(rhs)
+        },
+        _ => {
+            written.text("!")
+            written.value(condition, Side.Negated)
+        },
+    }
+}

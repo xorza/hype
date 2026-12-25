@@ -1,0 +1,13 @@
+//- package
+name = "corpus.panic_simd_add"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.simd.Simd
+
+/// The part that does not fit is the one the panic is of.
+fn main() {
+    let a = Simd.of([1_u8, 200, 3, 4])
+    let b = Simd.of([1_u8, 56, 3, 4])
+    (a + b).drop()
+}

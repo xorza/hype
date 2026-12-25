@@ -5,9 +5,9 @@ use core.cmp.Eq
 use core.string.String
 use documents.Documents
 use error_list.Style
+use ide.change.Change
 use ide.completion.{Completion, Form, Item, Rank}
 use ide.parameters.Parameters
-use ide.rename.Change
 use ide.text_edit.TextEdit
 use json_writer.JsonWriter
 use position.{Encoding, units, write_range}

@@ -1,14 +1,14 @@
 //! The targets a program is built for, and the one of them this machine is.
 
 use std::env::consts::{ARCH, OS};
-use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
+use std::{env, fs};
 
 pub(crate) const WINDOWS: &str = "x86_64-windows";
 
-/// The targets an executable is written for, each with what its file starts with: the
-/// mark of the format its system runs, up to the machine it is for.
+/// The targets an executable is written for, each with what its file starts with, as the compiler in Rust writes
+/// it: the mark of the format its system runs, up to the machine it is for.
 pub(crate) const TARGETS: [(&str, &[u8]); 4] = [
     (
         "aarch64-linux",
@@ -36,6 +36,23 @@ pub(crate) static HOST: LazyLock<&'static str> = LazyLock::new(|| {
     target
 });
 
+/// What a program for Linux that loads a library is built for to run here: this machine, and the same with musl where
+/// its loader is there, as in CI. None where the system is another.
+pub(crate) static LINUX_HOSTS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    if OS != "linux" {
+        return Vec::new();
+    }
+    let has_musl = Path::new(&format!("/lib/ld-musl-{ARCH}.so.1")).exists();
+    assert!(has_musl || env::var_os("CI").is_none(), "CI has musl");
+    let musl = match *HOST {
+        "aarch64-linux" => "aarch64-linux-musl",
+        _ => "x86_64-linux-musl",
+    };
+    let mut hosts = vec![*HOST];
+    hosts.extend(has_musl.then_some(musl));
+    hosts
+});
+
 /// The file of an executable for `target` in its folder, where no other name is given.
 pub(crate) fn executable_name(name: &str, target: &str) -> String {
     if target.ends_with("windows") {
@@ -45,9 +62,31 @@ pub(crate) fn executable_name(name: &str, target: &str) -> String {
     }
 }
 
+/// The bytes of the debug file of the executable at a path, which the compiler in Hype writes beside it.
+pub(crate) fn debug_file(path: &Path, target: &str) -> Vec<u8> {
+    let name = path.file_name().unwrap().to_str().unwrap();
+    let beside = match target.split_once('-').unwrap().1 {
+        "macos" => format!("{name}.dSYM/Contents/Resources/DWARF/{name}"),
+        "windows" => format!("{}.pdb", name.strip_suffix(".exe").unwrap()),
+        _ => format!("{name}.debug"),
+    };
+    let path = path.with_file_name(beside);
+    fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
 /// What the file of an executable for `target` starts with.
 pub(crate) fn mark(target: &str) -> &'static [u8] {
     TARGETS.into_iter().find(|&(of, _)| of == target).unwrap().1
+}
+
+/// What the file of an executable for `target` starts with that the compiler in Hype writes: for Linux, one the system
+/// may put anywhere.
+pub(crate) fn mark_of_hype(target: &str) -> Vec<u8> {
+    let mut mark = Vec::from(mark(target));
+    if target.ends_with("linux") {
+        mark[16] = 3;
+    }
+    mark
 }
 
 /// The bytes of an executable at a path: a file that starts with its format's mark.

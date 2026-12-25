@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use std::ffi::{OsStr, OsString};
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{self, Path, PathBuf};
 use std::time::SystemTime;
 
 use sema::{Arity, ExternArg, ExternResult, Machine, Program, Value};
@@ -183,7 +183,7 @@ impl<W: Write> System<'_, W> {
         let (ty, failure) = match name {
             "CreateFileW" | "FindFirstFileW" | "GetStdHandle" => (IntType::Isize, u64::MAX),
             "GetFileAttributesW" => (DWORD, u64::from(Self::INVALID)),
-            "GetFinalPathNameByHandleW" | "GetLastError" => (DWORD, 0),
+            "GetFinalPathNameByHandleW" | "GetFullPathNameW" | "GetLastError" => (DWORD, 0),
             "CloseHandle"
             | "CompareStringOrdinal"
             | "CreateDirectoryW"
@@ -253,16 +253,13 @@ impl<W: Write> System<'_, W> {
             }
             ("GetFinalPathNameByHandleW", &[file, into, len, _]) => {
                 let real = Self::real_path(self.asked_path(Self::number(file)?)?)?;
-                let units: Vec<u16> = real.encode_utf16().chain([0]).collect();
-                let count = u64::try_from(units.len()).expect("a `usize` is 64 bits at most");
-                // How long it is, with its end where it does not fit.
-                if count > Self::number(len)? {
-                    Ok(count)
-                } else {
-                    let bytes: Vec<u8> = units.iter().flat_map(|it| it.to_le_bytes()).collect();
-                    machine.fill(Self::pointer(into)?, &bytes)?;
-                    Ok(count - 1)
-                }
+                Self::give_path(machine, &real, into, len)
+            }
+            ("GetFullPathNameW", &[path, len, into, _]) => {
+                let path = Self::wide_path(machine, path)?;
+                let whole = path::absolute(path).map_err(|_| Errno::Invalid)?;
+                let whole = whole.to_str().ok_or(Errno::Invalid)?;
+                Self::give_path(machine, whole, into, len)
             }
             ("ReadFile", &[file, into, len, count, _]) => self
                 .read(machine, Self::number(file)?, into, Self::number(len)?)
@@ -304,6 +301,24 @@ impl<W: Write> System<'_, W> {
             Err(why) => return Err(why),
         };
         Ok(ExternResult::Value(Value::Int { ty, bits }))
+    }
+
+    /// Writes a path into room for `len` units, and gives how many it has, with its end where they are not written, as
+    /// it does not fit.
+    fn give_path(
+        machine: &mut Machine,
+        path: &str,
+        into: ExternArg,
+        len: ExternArg,
+    ) -> Result<u64, Unanswered> {
+        let units: Vec<u16> = path.encode_utf16().chain([0]).collect();
+        let count = u64::try_from(units.len()).expect("a `usize` is 64 bits at most");
+        if count > Self::number(len)? {
+            return Ok(count);
+        }
+        let bytes: Vec<u8> = units.iter().flat_map(|it| it.to_le_bytes()).collect();
+        machine.fill(Self::pointer(into)?, &bytes)?;
+        Ok(count - 1)
     }
 
     /// What the files of a folder are asked for with, `folder\\*`, or `C:*`.

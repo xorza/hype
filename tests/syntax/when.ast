@@ -73,7 +73,7 @@ File
             condition: Field name=audio
               base: Name options
           body: Block
-    Test asyncness=Plain name=on x86
+    Test kind=Test asyncness=Plain name=on x86
       when: When
         condition: Binary op=Eq
           lhs: Field name=arch

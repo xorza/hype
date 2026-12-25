@@ -8,6 +8,7 @@ use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
+use frame.Caller
 use object.{Function, Object}
 use row.{InlinedCall, Row, Source, SourcePlace}
 
@@ -165,7 +166,7 @@ test "a call has the code of those inside it" fn(heap: Heap) {
     object.add_row(
         Row(offset: 0, place: Some(at(source, 20)), call: Some(other), is_prologue_end: false),
     )
-    object.add_function("first", &[0, 0]).drop()
+    object.add_function("first", &[0, 0], Caller.OfRecord).drop()
 
     // `a` holds `b`, `c` has no code, and `d` is after `a`.
     let a = object.add_call(InlinedCall(function: callee, above: None, place: at(source, 3)))
@@ -182,7 +183,8 @@ test "a call has the code of those inside it" fn(heap: Heap) {
         )
         object.add_row(row)
     }
-    object.add_function("second", &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).drop()
+    let code = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    object.add_function("second", &code, Caller.OfRecord).drop()
 
     mut tree = CallTree.new(heap)
     for (function:, rows:) in object.functions_with_rows() {

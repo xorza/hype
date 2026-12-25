@@ -75,3 +75,19 @@ fn parent(parent: i32) -> i32 { parent }
 unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
 
 pub unsafe extern "my_lib.dll" fn printf(format: *u8, ...) -> i32
+
+/// A variable of a library.
+@when(target.os == Os.Linux) pub(parent) unsafe extern "libc.so.6" let stdout: *mut u8
+unsafe extern "libc.so.6" mut optind: i32
+extern let __stdoutp: *mut u8
+
+/// Called as C's functions are.
+unsafe extern fn by_age(a: *u8, b: *u8) -> i32 { (*a).age - (*b).age }
+
+pub extern fn ended()
+        uses Out {
+}
+
+unsafe extern "libc.so.6" fn qsort(base: *mut u8, order: extern fn(*u8, *u8) -> i32)
+
+struct Hooks { notify: Option[extern fn()], again: extern fn(Option[extern fn(i32,)],) -> *mut u8 }

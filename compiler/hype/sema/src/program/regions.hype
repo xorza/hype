@@ -170,6 +170,18 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
             }
             is_changed
         },
+        // It holds no value, and is one type alone for each argument.
+        .ExternFn(params:, ret:) => {
+            let Held(lent:, is_used:, ..) = held
+            let held = Held(by_value: false, invariant: true, lent:, is_used:)
+            mut is_changed = hold_params(program, start, ret, held)
+            for nth in 0..program.types.lists.get(params).len() {
+                if hold_params(program, start, program.types.lists.get(params)[nth], held) {
+                    is_changed = true
+                }
+            }
+            is_changed
+        },
         // What an impl makes of an argument of its trait is not known here.
         .Assoc(AssocTy(args:, ..)) | .Dyn(DynTy(args:, ..)) => {
             let Held(lent:, is_used:, ..) = held
@@ -424,7 +436,7 @@ pub fn given_variances(program: &Program, fn_ty: FnTy) -> Vec[Variance] {
 
 /// How many regions a type has, as [`region_variances`](Self::region_variances) orders
 /// them.
-pub fn region_count(program: &Program, ty: TyId) -> usize {
+export fn region_count(program: &Program, ty: TyId) -> usize {
     mut count = 0_usize
     region_variances(program, ty, Variance.Covariant, |_| count += 1)
     count

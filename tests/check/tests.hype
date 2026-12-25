@@ -24,7 +24,7 @@ test "same" { }
 fn is_test(name: &Str) -> bool { true }
 
 @lang(no_test)
-fn no_test() { }
+fn no_test() -> u8 { 1 }
 //- lib/package
 name = "corpus.lib"
 //- lib/main

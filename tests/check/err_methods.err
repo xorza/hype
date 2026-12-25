@@ -22,7 +22,7 @@ src/main.hype:16:26: error: `self` is a method's first parameter, and a `Self`, 
 src/main.hype:17:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
     fn twice(self: &&Self) { }
                    ^^^^^^
-src/main.hype:18:22: error: an `impl` block holds no external function: the function's name is its C symbol, which its type's would not be part of
+src/main.hype:18:22: error: an `impl` block holds no `extern` function: it is written beside the block
     unsafe extern fn open(fd: i32) -> i32
                      ^^^^
 src/main.hype:19:5: error: an `impl` block of no trait holds functions and `comptime` values alone

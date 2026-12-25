@@ -1,0 +1,84 @@
+//! The debug file of an executable for Linux, `pong.debug` beside `pong`: an ELF file with the headers of the
+//! executable's sections, in their order and at their addresses, with no bytes, as `objcopy --only-keep-debug` writes
+//! them, then the debug info and a symbol a function. gdb finds it by the name and the checksum that the executable's
+//! `.gnu_debuglink` holds, and LLDB by the id too.
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+use dwarf
+use elf.{
+    GLOBAL_FUNCTION, HEADER_LEN, Header, NOTE_LEN, SHT_PROGBITS, SHT_STRTAB, SHT_SYMTAB, SYMBOL_LEN,
+    Section, add_name, add_names, put_note, put_sections,
+}
+use error.LinkError
+use file.{File, next_multiple}
+use identity.DebugFile
+use object.Object
+
+/// The number of the code's section and where that is in memory.
+@derive(Copy)
+pub(parent) struct CodePlace { pub(parent) section: usize, pub(parent) addr: usize }
+
+/// `loaded` is the executable's sections but for those that only a tool reads, and `names` holds the names of these.
+pub(parent) fn write(
+    heap: Heap,
+    object: &Object,
+    header: Header,
+    loaded: &[Section],
+    names: &File,
+    code: CodePlace,
+) -> Result[DebugFile, LinkError] {
+    let debug = dwarf.sections(heap, object, header.arch, code.addr)?
+    mut section_names = File(bytes: Vec.from_slice(heap, names.bytes.as_slice()))
+    mut sections = Vec.from(heap, [loaded[0]])
+    for section in &loaded[1..] {
+        sections.push(section.in_debug_file(HEADER_LEN))
+    }
+    mut debug_end = HEADER_LEN + NOTE_LEN
+    for section in &debug {
+        let name = add_name(&mut section_names, ".", section.name)
+        sections.push(Section.of_file(name, SHT_PROGBITS, debug_end, section.bytes.len()))
+        debug_end += section.bytes.len()
+    }
+    // A symbol a function after the null one, and the names.
+    mut names = File.new(heap)
+    names.put_u8(0)
+    mut symbols = File.new(heap)
+    symbols.pad_to(SYMBOL_LEN)
+    for function in &object.functions {
+        symbols.put_u32(add_name(&mut names, "", object.text(function.name)))
+        symbols.put_u8(GLOBAL_FUNCTION)
+        symbols.put_u8(0)
+        symbols.put_u16(code.section)
+        symbols.put_u64(code.addr + function.code.start())
+        symbols.put_u64(function.code.len())
+    }
+    let symtab_offset = next_multiple(debug_end, 8)
+    let strtab_offset = symtab_offset + symbols.len()
+    let symtab_name = add_name(&mut section_names, "", ".symtab")
+    mut symtab = Section.of_file(symtab_name, SHT_SYMTAB, symtab_offset, symbols.len())
+    // Its symbols' names are in the section after it, and the first symbol that is not
+    // local is the one after the null symbol.
+    symtab.link = sections.len() + 1
+    symtab.info = 1
+    symtab.align = 8
+    symtab.entry_len = SYMBOL_LEN
+    sections.push(symtab)
+    let strtab_name = add_name(&mut section_names, "", ".strtab")
+    sections.push(Section.of_file(strtab_name, SHT_STRTAB, strtab_offset, names.len()))
+    let names_offset = strtab_offset + names.len()
+    let sections_offset = add_names(&mut sections, &mut section_names, names_offset)
+
+    mut file = File.new(heap)
+    header.put(&mut file, 0, sections_offset, sections.len())
+    let id_at = put_note(&mut file)
+    for section in &debug {
+        file.put_bytes(section.bytes.as_slice())
+    }
+    file.pad_to(symtab_offset)
+    file.put_bytes(symbols.bytes.as_slice())
+    file.put_bytes(names.bytes.as_slice())
+    put_sections(&mut file, sections.as_slice(), &section_names, sections_offset)
+    Ok(DebugFile(bytes: file.bytes.move(), id_at:))
+}

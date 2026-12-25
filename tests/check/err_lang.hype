@@ -178,6 +178,9 @@ fn assert_failed_at(place: &Str, left: &dyn Show, right: &dyn Show) -> Never { l
 fn is_test(name: Str) -> bool { true }
 @lang(no_test)
 fn no_test() -> bool { true }
+// Its number of parts is no parameter of it.
+@lang(simd)
+struct Simd[T, comptime N: usize] { parts: Array[T, 4] }
 // A number read as an `Option`, with no error an item is marked as.
 @lang(parse_number)
 fn parse_number[T](text: &Str) -> Option[T] { None }

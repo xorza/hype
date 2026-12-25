@@ -1,0 +1,279 @@
+//! What a call does, where the body of its function may stand for it.
+
+use code.{Code, Part, parts_of}
+use code.reads.{Read, Uses, is_taken_for_another}
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use hir.{BindingId, ExprId, Role}
+use program.Program
+use program.def.{DefId, DefKind}
+use program.generic_param.ParamOrigin
+use program.impl_block.ImplOf
+use program.ty.TyId
+use syntax.node.{Mutability, Node, NodeId}
+use syntax.token.{TokenId, TokenKind}
+
+/// A call whose function gives the value that its body ends with.
+export struct Called {
+    export def: DefId,
+    /// The type of its value where the call is.
+    export ty: TyId,
+    /// Of each parameter, in their order.
+    export args: Vec[Argument],
+    /// The places that the body gives away by ending with them. One written with no `.move()` takes it anywhere else.
+    export moved: Vec[NodeId],
+    /// The names that the body binds, its parameters the first.
+    export bound: &[TokenId],
+    /// Whether `Self` is the same type in the body as where the call is.
+    export is_of_one_type: bool,
+}
+
+/// How a value that is written is given, which nothing says but its place: that before the dot of a method.
+@derive(Copy, Eq)
+export enum Meant {
+    AsWritten,
+    /// As a reference to it.
+    Lent(mutability: Mutability),
+    /// As by `.move()`.
+    Moved,
+}
+
+export struct Argument {
+    /// The name that declares the parameter.
+    export token: TokenId,
+    export ty: TyId,
+    export mutability: Mutability,
+    /// The value as it is written at the call.
+    export node: NodeId,
+    export meant: Meant,
+    /// Whether the parameter alone states the type of what is given.
+    export is_taken_for_another: bool,
+    /// Where the body names the parameter.
+    export reads: Vec[Read],
+    /// Whether the value may stand there for it.
+    export is_free: bool,
+}
+
+/// That which is written at `node`. `None` of any that is no plain call of a function with a body, or whose body leaves it
+/// before its end.
+export fn called(code: &Code, node: NodeId) -> Option[Called] {
+    let hir = &code.body.hir
+    let program = code.program
+    mut found: Option[ExprId] = None
+    for expr in hir.exprs.ids() {
+        if hir.nodes[expr] == node && hir.exprs[expr] is .Call(..) {
+            if found is Some(_) {
+                return None
+            }
+            found = Some(expr)
+        }
+    }
+    let (def:, given:) = match hir.exprs[found?] {
+        .Call(callee:, args:, ..) => (def: callee, given: hir.lists.get(args)),
+        _ => return None,
+    }
+    // Another's names what is its own, and may be another with its next release.
+    if !code.is_of_package(def) {
+        return None
+    }
+    match program.defs[def].parent {
+        .Module => { },
+        // One that a trait gives is another for each type.
+        .Impl(block) if program.impls[block].of is .Ty(..) => { },
+        _ => return None,
+    }
+    match program.asts[program.def_file(def)].node(program.defs[def].node) {
+        .Fn(asyncness: .Plain, safety: .Safe, linkage: .Own, body: Some(_), ..) => { },
+        _ => return None,
+    }
+    let of = Code.of(program, def)?
+    mut ends = Vec.new(program.heap)
+    push_ends(&of, of.body.hir.root, &mut ends)
+    if leaves(&of) ||
+            is_kept(&of) ||
+            asks_a_bound(&of) ||
+            ends.iter().any(|one| is_wrapped(&of, *one)) {
+        return None
+    }
+    mut moved = Vec.new(program.heap)
+    for end in &ends {
+        if of.body.hir.exprs[*end] is .Move(_) {
+            moved.push(of.body.hir.nodes[*end])
+        }
+    }
+    // Those for its effects come after what is written.
+    let count = (0..of.body.hir.param_count)
+        .filter(|nth| of.body.hir.bindings[BindingId.new(*nth)].role == Role.Named)
+        .count()
+    let written = written(code, node, count)?
+    mut args = Vec.new(program.heap)
+    for nth in 0..written.len() {
+        args.push(argument(code, &of, nth, written[nth], given[nth])?)
+    }
+    let is_of_one_type = program.defs[def].parent == program.defs[code.def].parent &&
+        !is_generic(program, def)
+    Some(
+        Called(
+            def:,
+            ty: hir.tys[found?],
+            args: args.move(),
+            moved: moved.move(),
+            bound: of.body.binding_tokens.as_slice(),
+            is_of_one_type:,
+        ),
+    )
+}
+
+/// The arguments of a call as they are written, what is before the dot of a method the first of them.
+fn written(code: &Code, node: NodeId, count: usize) -> Option[Vec[NodeId]] {
+    let ast = code.ast()
+    let (callee:, args:) = match ast.node(node) {
+        .Call(callee:, args:) => (callee:, args: ast.list(args)),
+        _ => return None,
+    }
+    mut written = Vec.new(code.program.heap)
+    if args.len() < count {
+        match ast.node(callee) {
+            .Field(base:, ..) => written.push(base),
+            _ => return None,
+        }
+    }
+    for arg in args {
+        written.push(*arg)
+    }
+    if written.len() == count { Some(written.move()) } else { None }
+}
+
+/// `given`, which is written at `node`, for the parameter `nth` of the body `of`.
+fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> Option[Argument] {
+    let hir = &code.body.hir
+    // It would end as the block does, and not after the call.
+    if code.lends_ended(given) {
+        return None
+    }
+    let binding = BindingId.new(nth)
+    let param = of.body.hir.bindings[binding]
+    let read_at = Uses.new(of, binding)
+    let is_taken_for_another = is_taken_for_another(hir, given)
+    let moved = code.motion(given)
+    let is_free = !is_taken_for_another &&
+        param.mutability == Mutability.Shared &&
+        moved.is_free() &&
+        (read_at.exprs.is_empty() || read_at.may_be(moved))
+    // What a `let` refers to is there after it.
+    if !is_free && code.refers_to_made(given) {
+        return None
+    }
+    Some(
+        Argument(
+            token: of.body.binding_tokens[nth],
+            ty: hir.tys[given],
+            mutability: param.mutability,
+            node:,
+            meant: meant(code, node, given),
+            is_taken_for_another:,
+            reads: read_at.reads(),
+            is_free:,
+        ),
+    )
+}
+
+/// How `given`, which is written at `node`, is given.
+fn meant(code: &Code, node: NodeId, given: ExprId) -> Meant {
+    let hir = &code.body.hir
+    if hir.nodes[given] != node {
+        return Meant.AsWritten
+    }
+    match hir.exprs[given] {
+        .Move(_) => Meant.Moved,
+        .Ref(place:, borrow:) if !(code.ast().node(node) is .Unary(op: .Ref | .RefMut, ..)) => {
+            // Of a reference it is that again.
+            let is_again = hir.exprs[place] is .Deref(value) &&
+                hir.nodes[value] == node &&
+                hir.tys[value] == hir.tys[given]
+            if is_again { Meant.AsWritten } else { Meant.Lent(borrow.mutability()) }
+        },
+        _ => Meant.AsWritten,
+    }
+}
+
+/// Whether a body is left before its end, and not only a closure in it.
+fn leaves(code: &Code) -> bool {
+    let hir = &code.body.hir
+    hir.exprs.ids().any(|expr| {
+        if !(hir.exprs[expr] is .Return(_)) {
+            return false
+        }
+        mut child = expr
+        while code.parents[child] is Some(parent) {
+            child = parent
+        }
+        child == hir.root
+    })
+}
+
+/// Whether a call may state what a function is of, by its own parameters or those of its `impl`.
+fn is_generic(program: &Program, def: DefId) -> bool {
+    let start = program.generics[def].start()
+    let end = program.generics[def].end()
+    (start..end).any(|nth| program.generic_params[nth].origin == ParamOrigin.Written)
+}
+
+/// Whether a function of a trait is called of a type that a call states. The type may have one of its own by that name.
+fn asks_a_bound(code: &Code) -> bool {
+    let hir = &code.body.hir
+    let program = code.program
+    if !is_generic(program, code.def) {
+        return false
+    }
+    hir.exprs.ids().any(|expr| match hir.exprs[expr] {
+        .Call(callee:, ..) => match program.defs[callee].parent {
+            .Trait(of) => program.defs[of].kind != DefKind.Effect,
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
+/// Whether something ends by a destructor once a body has its value, which would live on where that is a part of another.
+fn is_kept(code: &Code) -> bool {
+    match code.body.hir.exprs[code.body.hir.root] {
+        .Block(tail: Some(tail), ..) => code.lends_ended(tail),
+        _ => false,
+    }
+}
+
+/// Pushes the expressions that `expr` has the value of one of.
+fn push_ends(code: &Code, expr: ExprId, out: &mut Vec[ExprId]) {
+    let hir = &code.body.hir
+    match hir.exprs[expr] {
+        .Block(tail: Some(tail), ..) => push_ends(code, tail, out),
+        .If(then:, otherwise: Some(otherwise), ..) => {
+            push_ends(code, then, out)
+            push_ends(code, otherwise, out)
+        },
+        .Match(arms:, ..) => for arm in hir.lists.get(arms) {
+            push_ends(code, *arm, out)
+        },
+        .Arm(value:, ..) => push_ends(code, value, out),
+        _ => out.push(expr),
+    }
+}
+
+/// Whether `expr`, which a body ends with, is made of the value written there because it is returned.
+fn is_wrapped(code: &Code, expr: ExprId) -> bool {
+    let hir = &code.body.hir
+    match hir.exprs[expr] {
+        .Chosen(..) => true,
+        .Variant(inits:, ..) => {
+            mut parts = Vec.new(code.program.heap)
+            for init in hir.lists.get(inits) {
+                parts_of(hir, *init, &mut parts)
+            }
+            parts.iter().any(|one| hir.nodes[one.part] == hir.nodes[expr])
+        },
+        _ => is_taken_for_another(hir, expr),
+    }
+}

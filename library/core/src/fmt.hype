@@ -2,6 +2,7 @@
 
 use character.encode
 use float
+use iter.Iterator
 use marker.Copy
 
 /// A type whose values have a text for people to read. By `@derive(Show)` a struct's is
@@ -24,7 +25,7 @@ export trait Show {
                             comptime if v.fields.len() != 1 {
                                 out.write("${f.name}: ")
                             }
-                            out.write("${a.get(f)}")
+                            out.show(&a.get(f))
                         }
                         if !is_bare {
                             out.put(")")
@@ -41,7 +42,8 @@ export trait Show {
                     out.put(", ")
                 }
                 is_first = false
-                out.write("${f.name}: ${self.get(f)}")
+                out.write("${f.name}: ")
+                out.show(&self.get(f))
             }
             out.put(")")
         }
@@ -50,17 +52,27 @@ export trait Show {
 
 /// Where the text of a value goes, piece by piece.
 @lang(writer)
-export struct Writer { sink: &mut fn(&Str) }
+export struct Writer {
+    sink: &mut fn(&Str),
+    /// Whether the value stands inside another, so a text is told from what is around it.
+    is_inside: bool,
+}
 
 impl Writer {
     /// One that hands each piece to `sink`, in order.
     export fn new(sink: &mut fn(&Str)) -> Writer {
-        Writer(sink:)
+        Writer(sink:, is_inside: false)
     }
 
     /// Writes a literal: `out.write("(${self.x}, ${self.y})")`.
     export fn write(self: &mut Self, text: Fmt) {
-        text.show(self)
+        text.show(&mut Writer(sink: self.sink, is_inside: false))
+    }
+
+    /// Writes a value as it stands inside another: a text and a `char` in quotes, with the escapes of a literal,
+    /// and any other as it shows itself. So `["a, b"]` is a list of one text.
+    export fn show(self: &mut Self, value: &dyn Show) {
+        value.show(&mut Writer(sink: self.sink, is_inside: true))
     }
 
     /// Writes `text` as it is.
@@ -93,6 +105,8 @@ export enum Piece {
     Signed(value: i64, width: usize),
     Unsigned(value: u64, width: usize),
     Hex(value: u64, width: usize),
+    /// An `f16`, as the `f32` that has its number.
+    F16(value: f32, width: usize),
     F32(value: f32, width: usize),
     F64(value: f64, width: usize),
     /// With `precision` digits after its point.
@@ -106,15 +120,65 @@ impl Copy for Piece { }
 
 impl Show for Fmt {
     fn show(self: &Self, out: &mut Writer) {
-        for piece in self.pieces {
-            show_piece(piece, out)
+        if out.is_inside {
+            out.put("\"")
+            Writer.new(|text| put_escaped(text, out)).write(*self)
+            out.put("\"")
+        } else {
+            for piece in self.pieces {
+                show_piece(piece, out)
+            }
         }
     }
 }
 
 impl Show for Str {
     fn show(self: &Self, out: &mut Writer) {
-        out.put(self)
+        if out.is_inside {
+            out.put("\"")
+            put_escaped(self, out)
+            out.put("\"")
+        } else {
+            out.put(self)
+        }
+    }
+}
+
+/// Writes a text as it stands in a literal, with `\$` where a `${` would begin a substitution.
+fn put_escaped(text: &Str, out: &mut Writer) {
+    // What needs no escape goes in one piece.
+    mut start = 0_usize
+    mut chars = text.chars()
+    loop {
+        let at = text.len() - chars.as_str().len()
+        let c = chars.next() else break
+        let rest = chars.as_str()
+        let is_escaped = match c {
+            '"' | '\\' => true,
+            '$' => rest.starts_with('{'),
+            _ => c.is_control(),
+        }
+        if is_escaped {
+            out.put(&text[start..at])
+            escape(c, out)
+            start = text.len() - rest.len()
+        }
+    }
+    out.put(&text[start..])
+}
+
+/// Writes a character that a literal has no other way to hold.
+fn escape(c: char, out: &mut Writer) {
+    match c {
+        '\0' => out.put("\\0"),
+        '\t' => out.put("\\t"),
+        '\r' => out.put("\\r"),
+        '\n' => out.put("\\n"),
+        '\'' => out.put("\\'"),
+        '"' => out.put("\\\""),
+        '\\' => out.put("\\\\"),
+        '$' => out.put("\\$"),
+        _ => out.write("\\u{${u32.from(c):x}}"),
     }
 }
 
@@ -124,7 +188,7 @@ impl Show for () {
     }
 }
 
-/// `[1, 2, 3]`, each value as it shows itself.
+/// `[1, 2, 3]`, each value as it shows inside another.
 impl[T: Show] Show for [T] {
     fn show(self: &Self, out: &mut Writer) {
         out.put("[")
@@ -134,7 +198,7 @@ impl[T: Show] Show for [T] {
                 out.put(", ")
             }
             is_first = false
-            out.write("${value}")
+            out.show(&value)
         }
         out.put("]")
     }
@@ -177,6 +241,7 @@ fn show_piece(piece: &Piece, out: &mut Writer) {
         },
         .Unsigned(value:, width:) => show_integer(value, false, 10, width, out),
         .Hex(value:, width:) => show_integer(value, false, 16, width, out),
+        .F16(value:, width:) => float.show_shortest(float.of_f16(value), width, out),
         .F32(value:, width:) => float.show_shortest(float.of_f32(value), width, out),
         .F64(value:, width:) => float.show_shortest(float.of_f64(value), width, out),
         .Fixed(value:, width:, precision:) => {
@@ -188,12 +253,26 @@ fn show_piece(piece: &Piece, out: &mut Writer) {
             out.pad(width, text.len())
         },
         .Char(value:, width:) => {
-            mut bytes = [0_u8, 0, 0, 0]
-            out.put(encode(value, &mut bytes))
-            out.pad(width, 1)
+            if out.is_inside {
+                out.put("'")
+                if value is '\'' | '\\' || value.is_control() {
+                    escape(value, out)
+                } else {
+                    put_char(value, out)
+                }
+                out.put("'")
+            } else {
+                put_char(value, out)
+                out.pad(width, 1)
+            }
         },
         .Value(value) => value.show(out),
     }
+}
+
+fn put_char(value: char, out: &mut Writer) {
+    mut bytes = [0_u8, 0, 0, 0]
+    out.put(encode(value, &mut bytes))
 }
 
 fn show_integer(magnitude: u64, is_negative: bool, base: u64, width: usize, out: &mut Writer) {

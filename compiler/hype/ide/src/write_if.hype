@@ -1,0 +1,98 @@
+//! A `match` of two arms as an `if`.
+
+use core.cmp.Eq
+use form.{Form, Side, Written}
+use rewrite.Rewrite
+use sema.code.tested.{Matched, TestedArm, two_arms}
+use sema.program.Program
+use source.source_file.FileId
+use source.span.Span
+use syntax.node.{Node, NodeId}
+
+pub fn write_if(
+    program: &Program,
+    file: FileId,
+    selection: Span,
+    rewrite: &mut Rewrite,
+) -> Option[()] {
+    let form = Form.new(program, file, selection, |node| node is .Match(..))?
+    let arms = two_arms(&form.code, form.node)?
+    let ast = form.ast()
+    let (value:, first:, second:) = match ast.node(form.node) {
+        .Match(scrutinees:, arms:) => (
+            value: ast.list(scrutinees)[0],
+            first: ast.list(arms)[0],
+            second: ast.list(arms)[1],
+        ),
+        _ => return None,
+    }
+    let is_first = tests_first(&arms.first, &arms.second)?
+    let (tested:, other:) = if is_first {
+        (tested: first, other: second)
+    } else {
+        (tested: second, other: first)
+    }
+    let (pattern:, then:) = parts_of(&form, tested)?
+    let (pattern: _, then: otherwise) = parts_of(&form, other)?
+    let is_block = |node: NodeId| ast.node(node) is .Block(_)
+    if !(arms.first.may_end_block || is_block(if is_first { then } else { otherwise })) ||
+            !(arms.second.may_end_block || is_block(if is_first { otherwise } else { then })) ||
+            form.loses_comment(form.node, &[value, pattern, then, otherwise]) {
+        return None
+    }
+    mut written = Written.new(&form)
+    written.text("if ")
+    // A `bool` is its own test.
+    let (then:, otherwise:) = match ast.node(pattern) {
+        .True => (then:, otherwise:),
+        .False => (then: otherwise, otherwise: then),
+        _ => (then:, otherwise:),
+    }
+    if ast.node(pattern) is .True | .False {
+        written.value(value, Side.Head)
+    } else {
+        written.value(value, Side.Tested)
+        written.text(" is ")
+        written.kept(pattern)
+    }
+    written.text(" ")
+    written.block(then)
+    let is_nothing = match ast.node(otherwise) {
+        .Unit => true,
+        .Block(statements) => statements.is_empty() && !form.loses_comment(otherwise, &[]),
+        _ => false,
+    }
+    if !is_nothing {
+        written.text(" else ")
+        if ast.node(otherwise) is .If(..) {
+            written.kept(otherwise)
+        } else {
+            written.block(otherwise)
+        }
+    }
+    written.put(Node.If(condition: value, then:, otherwise: Some(otherwise)), rewrite)
+    Some(())
+}
+
+/// Whether the pattern of the first arm is the one to test, and not that of the second. `None` where neither may be: an `else`
+/// has no name for what it is of.
+fn tests_first(first: &TestedArm, second: &TestedArm) -> Option[bool] {
+    if !second.test.binds && first.test.matched != Matched.Any {
+        return Some(true)
+    }
+    if first.test.binds {
+        return None
+    }
+    // It is asked for first, so none that it matches may be the other's.
+    match first.test.matched, second.test.matched {
+        .Variant(nth:, ..), .Variant(nth: other, ..) if nth != other => Some(false),
+        _, _ => None,
+    }
+}
+
+fn parts_of(form: &Form, arm: NodeId) -> Option[(pattern: NodeId, then: NodeId)] {
+    match form.ast().node(arm) {
+        .Arm(patterns:, value:, ..) => Some((pattern: form.ast().list(patterns)[0], then: value)),
+        _ => None,
+    }
+}

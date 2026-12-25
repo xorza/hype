@@ -1,4 +1,4 @@
-//! `run` and `test`, which the compiler in Hype alone has.
+//! `run`, `test` and `bench`, which the compiler in Hype alone has.
 
 use std::fs;
 use std::path::PathBuf;
@@ -7,8 +7,8 @@ use std::process::Command;
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
-use crate::run::{ended, fed, gave, printed};
-use crate::{SCRATCH, library_beside, workspace};
+use crate::run::{Run, ended, fed, gave, printed};
+use crate::{SCRATCH, library_beside, package_beside, workspace};
 
 /// Tests that end in each way there is, the first of them the slowest.
 const TESTED: &str = r#"//- package
@@ -132,11 +132,10 @@ test world.wait: waits and fails ... failed
             "src/main.hype:10:23: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
         )
     );
-    let several = "error: an executable of tests takes one argument, the name of a test\n";
+    let none = "error: an executable of tests takes the name of a test\n";
     for (args, error) in [
         (&["main: is not"][..], "error: no test `main: is not`\n"),
-        (&[], several),
-        (&["main: counts", "main: counts"], several),
+        (&[], none),
     ] {
         assert_eq!(
             ended(Command::new(&program).args(args), &folder),
@@ -174,6 +173,175 @@ fn the_tests_whose_name_holds_a_text_are_run() {
     );
 }
 
+/// Few tries each, so a slow machine makes them in the 10 seconds a run has: the tests of `case_search` hold what longer
+/// searches end at.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_failure_is_made_smaller() {
+    let folder = package_beside("tests-smaller", "properties");
+    let ran = |only: &str, more: &[&str], expected: &str| {
+        let args = [&["test", "--only", only][..], more].concat();
+        let expected = format!("{expected}\n1 of 1 test failed, 7 not run\n");
+        assert_eq!(hype(&folder, &args), gave(1, &expected, ""));
+    };
+    let expected = "\
+test main: a list is the same backwards ... failed at case 1 of 100
+    list: [1, 0]
+    src/main.hype:67:5: panic: assertion `left == right` failed
+      left:  [1, 0]
+      right: [0, 1]
+";
+    ran("backwards", &[], expected);
+    ran("backwards", &["--jobs", "1"], expected);
+    // Another seed fails in another case, of twice as many.
+    let expected = "\
+test main: a wait passes ... failed at case 12 of 100 with --seed 3
+    count: 200
+    src/main.hype:108:5: panic: assertion `left < right` failed
+      left:  200
+      right: 200
+";
+    ran("a wait", &["--seed", "3", "--times", "2"], expected);
+    // One with no cases is printed as it was found.
+    let expected = "\
+test main: a throw is the same in each run ... failed
+    src/main.hype:119:5: panic: assertion `left == right` failed
+      left:  16028005419543033415
+      right: 0
+";
+    ran("a throw", &[], expected);
+}
+
+/// The executable runs the cases it is asked for, and prints the values of one that runs alone.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_case_of_a_test_runs_alone() {
+    let folder = package_beside("tests-cases", "properties");
+    assert_eq!(
+        hype(&folder, &["test", "--only", "is itself"]),
+        gave(
+            0,
+            "test main: an order is itself ... ok\n\n1 test passed, 7 not run\n",
+            ""
+        )
+    );
+    let program = folder.join(format!(
+        "build/{}/{}",
+        *HOST,
+        executable_name("corpus.properties.test", *HOST)
+    ));
+    let case =
+        |name: &str, args: &[&str]| ended(Command::new(&program).arg(name).args(args), &folder);
+    let list = "main: a list is the same backwards";
+    let found = gave(
+        101,
+        "list: [12, 10, 20, 0, 119]\n",
+        "src/main.hype:67:5: panic: assertion `left == right` failed\n  \
+         left:  [12, 10, 20, 0, 119]\n  right: [119, 0, 20, 10, 12]\n",
+    );
+    assert_eq!(case(list, &["7", "3", "4"]), found);
+    // One of several prints no value.
+    let several = case(list, &["7", "3", "100"]);
+    assert_eq!(
+        several,
+        Run {
+            stdout: String::new(),
+            ..found
+        }
+    );
+    // The same numbers handed over: how many the values are made of, those, and the test's own.
+    let given = |values: &[u64], own: &[u64]| {
+        let count = [values.len() as u64];
+        let words = count.iter().chain(values).chain(own);
+        let bytes: Vec<u8> = words.flat_map(|word| word.to_le_bytes()).collect();
+        let place = "main: a number at a place picked in the list is below 1000";
+        fed(
+            Command::new(&program).args([place, "numbers"]),
+            &folder,
+            &bytes,
+        )
+    };
+    assert_eq!(given(&[], &[]), printed("list: []\n"));
+    assert_eq!(given(&[1], &[]), printed("list: [0]\nat 0\n"));
+}
+
+const BENCHED: &str = r#"//- package
+name = "mona.benched"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.alloc.Heap
+use core.vec.Vec
+use std.bench.Bench
+
+bench "a block" fn(heap: Heap, bench: Bench) { bench.run(|| Vec.filled(heap, 9, 0_u8)) }
+
+bench "fails" fn(bench: Bench) -> Result[(), i64] { fail 7 }
+
+bench "times nothing" fn(bench: Bench) { }
+
+@when(bench)
+bench "is there" fn(bench: Bench) { }
+
+@when(test)
+bench "is not there" fn(bench: Bench) { }
+
+test "is no bench" { }
+"#;
+
+/// The ten turns of a bench that passes take 2 s, so one turn of it runs here, by the executable.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
+    let program = Program::of_case("benches", "benched", BENCHED);
+    library_beside("benches");
+    let folder = program.folder();
+    let above = folder.parent().unwrap();
+    let nothing =
+        "    it has timed nothing: neither `run` nor `run_on` of its `Bench` was called\n";
+    let expected =
+        format!("bench main: times nothing ... failed\n{nothing}\n1 of 1 bench failed\n");
+    let only = |text| ["bench", "benched", "--only", text];
+    assert_eq!(hype(above, &only("times")), gave(1, &expected, ""));
+    let expected = "bench main: fails ... failed\n    error: 7\n\n1 of 1 bench failed\n";
+    assert_eq!(hype(above, &only("fail")), gave(1, expected, ""));
+    let no_name = "error: no bench's name holds `is not`\n";
+    assert_eq!(hype(above, &only("is not")), gave(1, "", no_name));
+
+    let built = format!(
+        "benched/build/{}/{}",
+        *HOST,
+        executable_name("mona.benched.bench", *HOST)
+    );
+    let executable = above.join(&built);
+    let run = |args: &[&str]| ended(Command::new(&executable).args(args), &folder);
+    let names = "\0main: a block\n\0main: fails\n\0main: times nothing\n\0main: is there\n";
+    assert_eq!(run(&[]), printed(names));
+    assert_eq!(
+        run(&["main: a"]),
+        gave(1, "", "error: no bench `main: a`\n")
+    );
+    let turn = run(&["main: a block"]);
+    assert_eq!((turn.status, turn.stderr.as_str()), (Some(0), ""));
+    let line = turn.stdout.strip_prefix('\0').unwrap();
+    let [call_ns, allocations, calls] = line.trim_end().split(' ').collect::<Vec<_>>()[..] else {
+        panic!("{line:?} has three numbers");
+    };
+    assert!(call_ns.parse::<f64>().unwrap() > 0.0, "{line:?}");
+    assert_eq!(allocations, calls);
+
+    let against = |older| hype(above, &["bench", "benched", "--against", older]);
+    let is_new =
+        ": error: this run writes the file: a copy under another name stays the older build\n";
+    assert_eq!(against(&built), gave(1, "", &format!("{built}{is_new}")));
+    let older = COMPILER.to_str().unwrap();
+    let no_names =
+        ": error: this tells no benches: `hype bench` of the older code builds one that does\n";
+    // A path is told with `/` on every system.
+    let told = older.replace('\\', "/");
+    assert_eq!(against(older), gave(1, "", &format!("{told}{no_names}")));
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_package_with_no_tests_passes() {
@@ -187,6 +355,7 @@ fn a_package_with_no_tests_passes() {
         ],
     );
     assert_eq!(hype(&folder, &["test"]), passed);
+    assert_eq!(hype(&folder, &["bench"]), printed("0 benches\n"));
     assert!(!folder.join("build").exists());
 }
 
@@ -268,6 +437,23 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
         printed("test mona.lib/number: counts ... ok\n\n1 test passed, 1 not run\n")
     );
 
+    // An older build is of one package.
+    for file in ["app/src/main.hype", "libs/lib/src/number.hype"] {
+        let code = fs::read_to_string(root.join(file)).unwrap();
+        let bench = "\nbench \"a\" fn(bench: Bench) { }\n";
+        fs::write(
+            root.join(file),
+            format!("use std.bench.Bench\n{code}{bench}"),
+        )
+        .unwrap();
+    }
+    let several = "error: `--against` takes an older build of one package, and several have benches: \
+                   `app`, `libs/lib`\n";
+    assert_eq!(
+        hype(&root, &["bench", "--against", "old"]),
+        gave(1, "", several)
+    );
+
     // Two programs: `run` is told which.
     let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
                    command takes the folder of one\n";
@@ -336,8 +522,13 @@ test "passes" { }
     let mut built: Vec<String> = fs::read_dir(build.join(*HOST))
         .unwrap()
         .map(|file| file.unwrap().path())
-        .filter(|file| file.extension() != Some("pdb".as_ref()))
         .map(|file| file.file_name().unwrap().to_str().unwrap().to_owned())
+        // Each has its debug file beside it.
+        .filter(|name| {
+            ![".pdb", ".debug", ".dSYM"]
+                .iter()
+                .any(|end| name.ends_with(end))
+        })
         .collect();
     built.sort_unstable();
     let expected = ["corpus.program.test", "greet"].map(|name| executable_name(name, *HOST));

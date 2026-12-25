@@ -5,7 +5,6 @@ use crate::hir::{Borrow, Expr, ExprId, LogicOp};
 use crate::program::error::SemaError;
 use crate::program::error::check_error::CheckError;
 use crate::program::error::place_error::PlaceError;
-use crate::program::lang::LangItem;
 use crate::program::lang_operator::LangOperator;
 use crate::program::ty::{TyId, TyKind, VarKind};
 use crate::value::bin_op::{BinOp, Operands};
@@ -84,10 +83,14 @@ impl Checker<'_> {
         };
         let hint = self.operand_hint(expect);
         let value = self.infer_expr(operand, hint);
-        let item = (op == UnOp::Neg).then_some(LangItem::Neg);
+        let operator = match op {
+            UnOp::Neg => LangOperator::Neg,
+            _ => LangOperator::Not,
+        };
+        let item = operator.method().map(|(item, _)| item);
         let ty = self.known_for(self.body.tys[value], item, operand);
-        if op == UnOp::Neg && !self.is_builtin_operand(ty) {
-            return self.negation_trait(value, node);
+        if !self.is_builtin_operand(ty) {
+            return self.unary_trait(operator, value, node);
         }
         let value = self.held_to(value, hint);
         let mut ty = self.ty(value);

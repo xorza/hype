@@ -1,0 +1,209 @@
+//! What the packages of a workspace declare, found by a part of its name.
+
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use names.has_letters
+use outline.{SymbolKind, outline}
+use sema.program.Program
+use source.source_file.SourceFile
+use source.span.Span
+use tests.unchecked
+use used_lines.path_of
+
+/// How many are given at most.
+export comptime FOUND_COUNT_MAX: usize = 100
+
+export struct Found {
+    export name: String,
+    export kind: SymbolKind,
+    /// The path of its module.
+    export module: String,
+    export source: &SourceFile,
+    export name_at: Span,
+    fit: Fit,
+}
+
+/// How a name has the letters asked for, the best first.
+@derive(Copy, Eq, Show)
+enum Fit {
+    /// They are all of it.
+    Whole,
+    Start,
+    /// They start a word in it.
+    Word,
+    /// They are in it, others between them.
+    Apart,
+}
+
+impl Fit {
+    fn place(self: Self) -> u8 {
+        match self {
+            .Whole => 0,
+            .Start => 1,
+            .Word => 2,
+            .Apart => 3,
+        }
+    }
+}
+
+/// What `programs` declare whose names have the letters of `asked` in their order, the best of them first. Of what
+/// is built alone, as others' names would bury a person's own.
+export fn found(heap: Heap, programs: &[&Program], asked: &Str) -> Vec[Found] from programs {
+    mut found: Vec[Found] = Vec.new(heap)
+    for program in programs {
+        let program = *program
+        for file in program.files().ids() {
+            let module = program.file_modules[file] else { continue }
+            if !program.package(program.module(module).package).is_built() {
+                continue
+            }
+            let source = &program.files()[file]
+            for symbol in outline(heap, program.ast(file), source.text()) {
+                if symbol.kind == SymbolKind.Impl {
+                    continue
+                }
+                let fit = fit(symbol.name.as_str(), asked) else { continue }
+                found.push(
+                    Found(
+                        name: symbol.name.move(),
+                        kind: symbol.kind,
+                        module: path_of(program, module),
+                        source:,
+                        name_at: symbol.name_at,
+                        fit:,
+                    ),
+                )
+            }
+        }
+    }
+    found.as_mut_slice().sort_by(|a, b| a.compared_to(b))
+    found.truncate(FOUND_COUNT_MAX)
+    found
+}
+
+impl Found {
+    fn compared_to(self: &Self, other: &Self) -> Ordering {
+        if self.fit != other.fit {
+            self.fit.place().cmp(&other.fit.place())
+        } else if self.name.len() != other.name.len() {
+            self.name.len().cmp(&other.name.len())
+        } else if self.source.name() != other.source.name() {
+            self.source.name().cmp(other.source.name())
+        } else {
+            self.name_at.start().cmp(&other.name_at.start())
+        }
+    }
+}
+
+/// How `name` has the letters of `asked`, the case of each aside. `None` where it has not.
+fn fit(name: &Str, asked: &Str) -> Option[Fit] {
+    if !has_letters(name, asked) {
+        return None
+    }
+    if starts_with(name, asked) {
+        return Some(if name.len() == asked.len() { Fit.Whole } else { Fit.Start })
+    }
+    let bytes = name.as_bytes()
+    for at in 1..bytes.len() {
+        if is_word_start(bytes, at) && starts_with(&name[at..], asked) {
+            return Some(Fit.Word)
+        }
+    }
+    Some(Fit.Apart)
+}
+
+fn starts_with(name: &Str, asked: &Str) -> bool {
+    mut rest = name.chars()
+    asked.chars().all(|letter| if rest.next() is Some(c) {
+        c.eq_ignoring_ascii_case(letter)
+    } else {
+        false
+    })
+}
+
+/// Whether a word starts at `at`, after 0: `b` of `a_b`, `B` of `aB` and of `ABc`.
+fn is_word_start(name: &[u8], at: usize) -> bool {
+    let before = char.from(name[at - 1])
+    let c = char.from(name[at])
+    if is_large(c) {
+        return !is_large(before) || at + 1 < name.len() && is_small(char.from(name[at + 1]))
+    }
+    is_small(c) && !before.is_ascii_letter() && !before.is_ascii_digit()
+}
+
+fn is_large(c: char) -> bool {
+    c >= 'A' && c <= 'Z'
+}
+
+fn is_small(c: char) -> bool {
+    c >= 'a' && c <= 'z'
+}
+
+test "a name has the letters of a word before those that lie apart" fn() {
+    let cases = [
+        (name: "find", fit: Some(Fit.Whole)),
+        (name: "Find", fit: Some(Fit.Whole)),
+        (name: "finding", fit: Some(Fit.Start)),
+        (name: "re_find", fit: Some(Fit.Word)),
+        (name: "ReFind", fit: Some(Fit.Word)),
+        (name: "IDFinder", fit: Some(Fit.Word)),
+        (name: "a test finds", fit: Some(Fit.Word)),
+        // No word starts at its `f`.
+        (name: "REFIND", fit: Some(Fit.Apart)),
+        (name: "refind", fit: Some(Fit.Apart)),
+        (name: "file_and", fit: Some(Fit.Apart)),
+        (name: "fin", fit: None),
+        (name: "dnif", fit: None),
+    ]
+    for case in &cases {
+        assert(fit(case.name, "find") == case.fit)
+        assert(fit(case.name, "FIND") == case.fit)
+        assert(fit(case.name, "") == Some(Fit.Start))
+    }
+}
+
+test "the best names of a workspace come first" fn(heap: Heap) {
+    let main = "
+        fn spot() { }
+        struct Spots { on_spot: u8, x: u8 }
+        impl Spots { fn spot(self: &Self) { } }
+        enum E { Spot }
+        test \"a spot\" { }
+        fn s_p_o_t( { }
+    "
+    let program = unchecked(heap, main, "trait Spot { }")
+    mut lines = String.new(heap)
+    let programs = [&program]
+    let found = found(heap, &programs, "spot")
+    for one in &found {
+        let line = one.source.line_col(one.name_at.start()).line
+        lines.append("${one.name} ${one.module}:${line} ${one.fit}\n")
+    }
+    assert(
+        lines.as_str() ==
+            "spot main:0 Whole\nspot main:2 Whole\nSpot main:3 Whole\nSpot shapes:0 Whole\nSpots main:1 Start\na spot main:4 Word\non_spot main:1 Word\ns_p_o_t main:5 Apart\n",
+    )
+}
+
+test "no more names are given than are asked for" fn(heap: Heap) {
+    mut text = String.new(heap)
+    for nth in 100..100 + FOUND_COUNT_MAX {
+        text.append("fn a${nth}() { }\n")
+    }
+    text.append("fn b() { }\n")
+    let program = unchecked(heap, text.as_str(), "")
+    let programs = [&program, &program]
+    let all = found(heap, &programs[..1], "")
+    assert(all.len() == FOUND_COUNT_MAX)
+    // The shortest is the first, and the last of those alike is left out.
+    assert(all[0].name.as_str() == "b")
+    assert(all[FOUND_COUNT_MAX - 1].name.as_str() == "a198")
+    assert(found(heap, &programs, "b").len() == 2)
+    assert(found(heap, &[], "").is_empty())
+}

@@ -33,6 +33,9 @@ pub enum EffectError {
     EffectDyn(effect_def: DefId, why: EffectDynWhy, at: Location),
     /// A call at `at` of `callee`, which uses `effect`, in code of `user` that does not.
     EffectUndeclared(effect_def: DefId, callee: EffectCallee, user: EffectUser, at: Location),
+    /// A call at `at` of `callee`, which takes the implementation of `effect` in force, in a function
+    /// that C calls, which is handed none.
+    EffectNotPassed(effect_def: DefId, callee: EffectCallee, at: Location),
     /// A `main` or a test uses an effect no impl of which is marked `@default`. `at` is its
     /// name.
     EntryEffect(entry: Entry, effect_def: DefId, at: Location),
@@ -142,14 +145,7 @@ impl EffectError {
                 (message: message.move(), location: at)
             },
             .EffectUndeclared(effect_def:, callee:, user:, at:) => {
-                let callee = match callee {
-                    .Function(callee) => String.from(
-                        program.heap,
-                        "`${item_name(program, callee)}`",
-                    ),
-                    .Fn => String.from(program.heap, "this `fn`"),
-                    .Reference => String.from(program.heap, "a reference to its implementation"),
-                }
+                let callee = callee_phrase(program, callee)
                 let effect_def = program.name(effect_def)
                 let message = match user {
                     .Function(user) => String.from(
@@ -161,6 +157,15 @@ impl EffectError {
                         "${callee} uses `${effect_def}`, and what is computed as the program is compiled has no effects",
                     ),
                 }
+                (message: message.move(), location: at)
+            },
+            .EffectNotPassed(effect_def:, callee:, at:) => {
+                let callee = callee_phrase(program, callee)
+                let effect_def = program.name(effect_def)
+                let message = String.from(
+                    program.heap,
+                    "${callee} takes the implementation of `${effect_def}` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none",
+                )
                 (message: message.move(), location: at)
             },
             .EntryEffect(entry:, effect_def:, at:) => (
@@ -223,6 +228,15 @@ impl EffectError {
             },
         }
         told(message.move(), location, notes.move())
+    }
+}
+
+/// What `callee` is in an error's text.
+fn callee_phrase(program: &Program, callee: EffectCallee) -> String {
+    match callee {
+        .Function(callee) => String.from(program.heap, "`${item_name(program, callee)}`"),
+        .Fn => String.from(program.heap, "this `fn`"),
+        .Reference => String.from(program.heap, "a reference to its implementation"),
     }
 }
 

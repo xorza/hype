@@ -101,6 +101,23 @@ pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result[(
     }
 }
 
+/// Writes the first of the bytes, once the system takes any, and gives how many.
+pub(parent) async unsafe fn write_some(
+    source: *mut Source,
+    bytes: &[u8],
+) -> Result[usize, NetError] {
+    unsafe {
+        enter(source, Side.Write).await()?
+        defer Source.leave(source, Side.Write)
+        loop {
+            match calls.write_to((*source).number, bytes) {
+                Ok(count) => return Ok(count),
+                Err(failure) => wait(source, Side.Write, failure).await()?,
+            }
+        }
+    }
+}
+
 /// The next message. One with no room for all of it is lost.
 pub(parent) async unsafe fn receive(
     source: *mut Source,

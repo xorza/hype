@@ -90,6 +90,12 @@ pub fn thread_entry() -> usize
 @intrinsic
 pub fn fault_entry() -> usize
 
+/// The address of what the handler of a signal returns to, for its `SA_RESTORER`. 0 in a program that the
+/// compiler in Rust builds.
+@intrinsic
+@when(target.os == Os.Linux)
+pub fn signal_return() -> usize
+
 /// Ends the program with the status 101.
 @intrinsic
 pub fn panic_end() -> Never

@@ -87,8 +87,6 @@ pub(crate) enum ResolveError {
     SafeExtern { at: Location },
     /// A function with no body that is not `extern`. `at` is its name.
     MissingBody { at: Location },
-    /// An `extern` function with a body. `at` is the body.
-    ExternBody { at: Location },
     /// A struct that holds itself by value. `at` is the field's type that closes the circle.
     Cycle { def: DefId, at: Location },
     /// A type an `extern` function does not take or return. `at` is the type.
@@ -298,12 +296,12 @@ impl ResolveError {
             }
             Self::LayoutField { at } => (
                 String::from(
-                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct",
+                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct",
                 ),
                 at,
             ),
             Self::VariadicOwn { at } => (
-                String::from("only an `extern` function takes more arguments, past `...`"),
+                String::from("only a function of a library takes more arguments, past `...`"),
                 at,
             ),
             Self::WrittenTwice { at, first } => {
@@ -317,11 +315,12 @@ impl ResolveError {
                 at,
             ),
             Self::SafeExtern { at } => (
-                String::from("an external function is written `unsafe extern fn`"),
+                String::from(
+                    "an external function is written `unsafe extern fn`, and one that C calls has a body",
+                ),
                 at,
             ),
             Self::MissingBody { at } => (String::from("this function has no body"), at),
-            Self::ExternBody { at } => (String::from("an `extern` function has no body"), at),
             Self::Cycle { def, at } => (
                 format!(
                     "this field makes `{}` hold itself",
@@ -331,7 +330,7 @@ impl ResolveError {
             ),
             Self::ExternType { at } => (
                 String::from(
-                    "an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one",
+                    "an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct",
                 ),
                 at,
             ),

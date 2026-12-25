@@ -1,16 +1,16 @@
 src/main.hype:1:8: error: `char` is the language's name, and a program cannot declare it
 struct char { }
        ^^^^
-src/main.hype:4:17: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:4:17: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
 struct Key { c: char }
                 ^^^^
 src/main.hype:6:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 unsafe extern fn key(c: char) -> char
                  ^^^
-src/main.hype:6:25: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:6:25: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn key(c: char) -> char
                         ^^^^
-src/main.hype:6:34: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:6:34: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn key(c: char) -> char
                                  ^^^^
 src/main.hype:9:18: error: expected `char`, found `u32`

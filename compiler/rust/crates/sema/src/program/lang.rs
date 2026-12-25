@@ -30,6 +30,17 @@ pub(crate) enum LangItem {
     MulAssign,
     DivAssign,
     RemAssign,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+    Not,
+    BitAndAssign,
+    BitOrAssign,
+    BitXorAssign,
+    ShlAssign,
+    ShrAssign,
     Eq,
     Ord,
     Ordering,
@@ -75,6 +86,7 @@ pub(crate) enum LangItem {
     Parse,
     ParseError,
     ParseNumber,
+    Simd,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -191,6 +203,11 @@ const fn operator(name: &'static str) -> LangTraitItem {
     )
 }
 
+/// `-a`, which takes it.
+const fn unary_operator(name: &'static str) -> LangTraitItem {
+    function(name, &[("self", LangTy::SelfTy)], LangTy::Assoc("Output"))
+}
+
 /// `a += b`, which takes `b` and changes `a`.
 const fn assigning(name: &'static str) -> LangTraitItem {
     function(
@@ -302,15 +319,7 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
     LangSpec::traits("mul", "Mul", &["Rhs"], &[OUTPUT, operator("mul")]),
     LangSpec::traits("div", "Div", &["Rhs"], &[OUTPUT, operator("div")]),
     LangSpec::traits("rem", "Rem", &["Rhs"], &[OUTPUT, operator("rem")]),
-    LangSpec::traits(
-        "neg",
-        "Neg",
-        &[],
-        &[
-            OUTPUT,
-            function("neg", &[("self", LangTy::SelfTy)], LangTy::Assoc("Output")),
-        ],
-    ),
+    LangSpec::traits("neg", "Neg", &[], &[OUTPUT, unary_operator("neg")]),
     LangSpec::traits(
         "add_assign",
         "AddAssign",
@@ -340,6 +349,52 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "RemAssign",
         &["Rhs"],
         &[assigning("rem_assign")],
+    ),
+    LangSpec::traits(
+        "bit_and",
+        "BitAnd",
+        &["Rhs"],
+        &[OUTPUT, operator("bit_and")],
+    ),
+    LangSpec::traits("bit_or", "BitOr", &["Rhs"], &[OUTPUT, operator("bit_or")]),
+    LangSpec::traits(
+        "bit_xor",
+        "BitXor",
+        &["Rhs"],
+        &[OUTPUT, operator("bit_xor")],
+    ),
+    LangSpec::traits("shl", "Shl", &["Rhs"], &[OUTPUT, operator("shl")]),
+    LangSpec::traits("shr", "Shr", &["Rhs"], &[OUTPUT, operator("shr")]),
+    LangSpec::traits("not", "Not", &[], &[OUTPUT, unary_operator("not")]),
+    LangSpec::traits(
+        "bit_and_assign",
+        "BitAndAssign",
+        &["Rhs"],
+        &[assigning("bit_and_assign")],
+    ),
+    LangSpec::traits(
+        "bit_or_assign",
+        "BitOrAssign",
+        &["Rhs"],
+        &[assigning("bit_or_assign")],
+    ),
+    LangSpec::traits(
+        "bit_xor_assign",
+        "BitXorAssign",
+        &["Rhs"],
+        &[assigning("bit_xor_assign")],
+    ),
+    LangSpec::traits(
+        "shl_assign",
+        "ShlAssign",
+        &["Rhs"],
+        &[assigning("shl_assign")],
+    ),
+    LangSpec::traits(
+        "shr_assign",
+        "ShrAssign",
+        &["Rhs"],
+        &[assigning("shr_assign")],
     ),
     LangSpec::traits("eq", "Eq", &[], &[comparison("eq"), comparison("ne")]),
     LangSpec::traits(
@@ -585,10 +640,10 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "writer",
         "Writer",
         &[],
-        &[field(
-            "sink",
-            LangTy::Ref(Mutability::Mutable, &LangTy::Fn(&STR)),
-        )],
+        &[
+            field("sink", LangTy::Ref(Mutability::Mutable, &LangTy::Fn(&STR))),
+            field("is_inside", LangTy::Bool),
+        ],
     ),
     // What the compiler makes a literal with substitutions of.
     LangSpec::structure(
@@ -631,7 +686,7 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
     // What an executable of tests asks whether to run the one named.
     LangSpec::function("is_test", "is_test", "fn is_test(name: &Str) -> bool"),
     // What it calls where it ran none.
-    LangSpec::function("no_test", "no_test", "fn no_test()"),
+    LangSpec::function("no_test", "no_test", "fn no_test() -> u8"),
     LangSpec::traits(
         "parse",
         "Parse",
@@ -665,10 +720,17 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "parse_number",
         "fn parse_number[T](text: &Str) -> Result[T, ParseError]",
     ),
+    // What a backend may keep in registers of several numbers.
+    LangSpec::structure(
+        "simd",
+        "Simd",
+        &["T", "N"],
+        &[field("parts", LangTy::Array(&LangTy::Param(0), 1))],
+    ),
 ];
 
 /// `Piece`'s variants, in the order of [`PieceKind`].
-const PIECES: [LangVariant; 10] = [
+const PIECES: [LangVariant; 11] = [
     LangVariant {
         name: "Text",
         fields: &[field("value", STR), WIDTH],
@@ -684,6 +746,11 @@ const PIECES: [LangVariant; 10] = [
     LangVariant {
         name: "Hex",
         fields: &[field("value", bits_64(Signedness::Unsigned)), WIDTH],
+    },
+    // An `f16`, which only the compiler in Hype knows.
+    LangVariant {
+        name: "F16",
+        fields: &[field("value", LangTy::Float(FloatType::F32)), WIDTH],
     },
     LangVariant {
         name: "F32",
@@ -719,7 +786,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    pub(crate) const ALL: [Self; 62] = [
+    pub(crate) const ALL: [Self; 74] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -737,6 +804,17 @@ impl LangItem {
         Self::MulAssign,
         Self::DivAssign,
         Self::RemAssign,
+        Self::BitAnd,
+        Self::BitOr,
+        Self::BitXor,
+        Self::Shl,
+        Self::Shr,
+        Self::Not,
+        Self::BitAndAssign,
+        Self::BitOrAssign,
+        Self::BitXorAssign,
+        Self::ShlAssign,
+        Self::ShrAssign,
         Self::Eq,
         Self::Ord,
         Self::Ordering,
@@ -782,6 +860,7 @@ impl LangItem {
         Self::Parse,
         Self::ParseError,
         Self::ParseNumber,
+        Self::Simd,
     ];
 
     /// The functions a call of `panic` and of `assert` runs: a panic in one is where the program
@@ -906,6 +985,8 @@ pub(crate) enum LangTy {
     /// A raw pointer to it.
     Pointer(Mutability, &'static Self),
     Slice(&'static Self),
+    /// An array of as many values as the item's parameter at the position says.
+    Array(&'static Self, u32),
     /// A `dyn` of a lang trait of no parameter but `Self`.
     Dyn(LangItem),
     /// A `fn` that takes one value and gives none.
@@ -958,6 +1039,11 @@ impl LangTy {
                 elem.write(item, f)?;
                 f.write_str("]")
             }
+            Self::Array(elem, len) => {
+                f.write_str("Array[")?;
+                elem.write(item, f)?;
+                write!(f, ", {}]", item.params()[index::to_usize(len)])
+            }
             Self::Dyn(of) => write!(f, "dyn {}", of.name()),
             Self::Fn(param) => {
                 f.write_str("fn(")?;
@@ -983,6 +1069,8 @@ pub(crate) enum PieceKind {
     Signed,
     Unsigned,
     Hex,
+    #[expect(dead_code, reason = "only the compiler in Hype knows an `f16`")]
+    F16,
     F32,
     F64,
     Fixed,
@@ -1312,7 +1400,7 @@ mod tests {
         );
         assert_eq!(
             LangItem::Writer.shape().to_string(),
-            "`Writer` is a struct with the fields `sink: &mut fn(&Str)`"
+            "`Writer` is a struct with the fields `sink: &mut fn(&Str)` and `is_inside: bool`"
         );
         assert_eq!(
             LangItem::Fmt.shape().to_string(),
@@ -1322,11 +1410,11 @@ mod tests {
             LangItem::Piece.shape().to_string(),
             "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, \
              with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: \
-             usize`, `Hex`, with `value: u64` and `width: usize`, `F32`, with `value: f32` and \
-             `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with \
-             `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` \
-             and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, \
-             with `value: &dyn Show`"
+             usize`, `Hex`, with `value: u64` and `width: usize`, `F16`, with `value: f32` and \
+             `width: usize`, `F32`, with `value: f32` and `width: usize`, `F64`, with `value: \
+             f64` and `width: usize`, `Fixed`, with `value: f64`, `width: usize` and \
+             `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with \
+             `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`"
         );
         assert_eq!(
             LangItem::Iterator.shape().to_string(),

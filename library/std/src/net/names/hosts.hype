@@ -5,7 +5,6 @@ use core.iter.Iterator
 use core.panic.assert
 use core.vec.Vec
 use net.address.Ip
-use net.names.message.lower
 
 /// Writes the addresses `text` has for a name. A line it does not understand is left out.
 pub(parent) fn find(text: &Str, name: &Str, into: &mut Vec[Ip]) {
@@ -19,24 +18,12 @@ pub(parent) fn find(text: &Str, name: &Str, into: &mut Vec[Ip]) {
         let first = words.next() else { continue }
         let ip = Ip.parse(first) else { continue }
         for word in words.move() {
-            if is_same(word.strip_suffix(".") else { word }, plain) {
+            if plain.eq_ignoring_ascii_case(word.strip_suffix(".") else { word }) {
                 into.push(ip)
                 break
             }
         }
     }
-}
-
-fn is_same(a: &Str, b: &Str) -> bool {
-    if a.len() != b.len() {
-        return false
-    }
-    for nth in 0..a.len() {
-        if lower(a.as_bytes()[nth]) != lower(b.as_bytes()[nth]) {
-            return false
-        }
-    }
-    true
 }
 
 test "a name is found in the lines that have it" fn(heap: Heap) {

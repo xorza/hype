@@ -574,6 +574,7 @@ impl Parser<'_> {
             T::KwMatch => return self.match_expression(Self::arm),
             T::KwFn => return self.fn_type(),
             T::KwAsync if self.nth(1) == T::KwFn => return self.fn_type(),
+            T::KwExtern => return self.extern_fn_type(),
             T::Pipe | T::PipePipe | T::KwMove | T::KwAsync => return self.closure(),
             T::LBracket => {
                 self.bump();
@@ -666,6 +667,7 @@ impl Parser<'_> {
                 | T::PipePipe
                 | T::KwMove
                 | T::KwAsync
+                | T::KwExtern
                 | T::KwFn
                 | T::KwReturn
                 | T::KwBreak
@@ -983,6 +985,22 @@ impl Parser<'_> {
             marks,
         };
         self.finish(start, fn_type)
+    }
+
+    fn extern_fn_type(&mut self) -> NodeId {
+        let start = self.pos;
+        self.bump();
+        if !self.expect(T::KwFn) {
+            return self.finish(start, Node::Error);
+        }
+        let params = if self.expect(T::LParen) {
+            self.comma_list(T::RParen, Self::ty)
+        } else {
+            NodeList::EMPTY
+        };
+        let ret = self.eat(T::Arrow).then(|| self.binary(Power::Prefix));
+        self.refuse_unit(ret);
+        self.finish(start, Node::ExternFnType { params, ret })
     }
 
     fn fn_type_param(&mut self) -> NodeId {

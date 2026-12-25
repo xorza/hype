@@ -37,6 +37,12 @@ pub fn named(program: &Program, file: FileId, offset: usize) -> Option[Named] {
     if meanings.is_empty() { None } else { Some(Named(at:, meanings: meanings.move())) }
 }
 
+/// The name that `selection` is in, or all of.
+pub fn named_whole(program: &Program, file: FileId, selection: Span) -> Option[Named] {
+    let named = named(program, file, selection.start())?
+    if selection.end() <= named.at.end() { Some(named.move()) } else { None }
+}
+
 pub fn names_of(program: &Program, file: FileId) -> Option[&Set[NameUse]] {
     program.record.as_ref()?.names_of(file)
 }
@@ -90,6 +96,7 @@ fn declared_name(ast: &Ast, node: NodeId) -> TokenId {
         .Effect(name:, ..) |
         .AssocType(name:, ..) |
         .ComptimeLet(name:, ..) |
+        .ExternLet(name:, ..) |
         .Labeled(name:, ..) |
         .TypeParam(name:, ..) |
         .ValueParam(name:, ..) => name,
@@ -125,6 +132,7 @@ fn ty_of(program: &Program, meaning: Meaning) -> Option[TyId] {
     let def = def_of(program, node)?
     match program.signatures[def], program.defs[def].kind {
         .Done(Ok(signature)), .Fn | .ExternFn => Some(signature.ret),
+        .Done(Ok(signature)), .ExternLet => Some(program.pointee(signature.ret)),
         // Its declaration has something wrong, or it is no function.
         _, _ => None,
     }
@@ -191,4 +199,16 @@ pub fn colon_of_short(tokens: &Tokens, name: TokenId) -> Option[TokenId] {
         after += 1
     }
     (tokens.kind_at(after) is .Comma | .RParen).then(|| TokenId.new(colon))
+}
+
+/// Whether the letters are in the name, in their order, the case of each aside.
+pub fn has_letters(name: &Str, letters: &Str) -> bool {
+    mut wanted = letters.chars()
+    mut next = wanted.next()
+    for c in name.chars() {
+        if next is Some(letter) && c.eq_ignoring_ascii_case(letter) {
+            next = wanted.next()
+        }
+    }
+    next is None
 }

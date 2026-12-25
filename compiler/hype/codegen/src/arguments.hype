@@ -1,10 +1,12 @@
 use core.alloc.Heap
 use core.cmp.{Eq, max}
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use frame.multiple_from
-use ir.inst.Class
+use ir.inst.{Access, Class}
+use ir.leaves.Leaf
 use reg.{FpReg, Reg}
 use registers.AnyReg
 
@@ -28,6 +30,7 @@ pub struct Convention {
     pub order: RegisterOrder,
     pub stack: StackSlots,
     pub past_params: PastParams,
+    pub no_room: NoRoom,
     /// The bytes the caller leaves free above its stack pointer for the callee, below the
     /// arguments on the stack.
     pub shadow_size: u64,
@@ -45,10 +48,19 @@ pub enum RegisterOrder {
 /// The bytes of the stack an argument takes.
 @derive(Copy, Eq)
 pub enum StackSlots {
-    /// 8 each.
+    /// 8 each, and a vector its own size, aligned to it.
     Words,
     /// Its own size, aligned to it.
     Packed,
+}
+
+/// What a struct that finds too few registers of a kind, and goes on the stack, leaves of them.
+@derive(Copy, Eq)
+pub enum NoRoom {
+    /// All, for the arguments after it, as [System V](https://gitlab.com/x86-psABIs/x86-64-ABI) has it.
+    Leaves,
+    /// None, as [AAPCS64](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst) has it.
+    Ends,
 }
 
 /// How an argument past a variadic function's parameters travels.
@@ -68,7 +80,7 @@ pub enum PastParams {
     InBothKinds,
 }
 
-/// Where a value of at most 8 bytes travels.
+/// Where a scalar or a vector travels.
 @derive(Copy, Eq)
 pub enum ArgLoc {
     Reg(reg: AnyReg),
@@ -78,6 +90,9 @@ pub enum ArgLoc {
 
 /// The bytes of the stack one argument takes.
 comptime STACK_SLOT: u64 = 8
+
+/// The most integers a struct goes in registers as. One in more goes on the stack.
+comptime STRUCT_WORDS_MAX: usize = 2
 
 impl Arguments {
     /// Those of a call that passed none yet.
@@ -126,9 +141,47 @@ impl Arguments {
         }
     }
 
+    /// Adds where the next argument travels, a struct in these parts: each in a register, or all on the stack as
+    /// they lie in it.
+    pub fn next_struct(
+        self: &mut Self,
+        convention: &Convention,
+        parts: &[Leaf],
+        into: &mut Vec[ArgLoc],
+    ) {
+        let words = parts.iter().filter(|part| part.access.class() == Class.Word).count()
+        let floats = parts.len() - words
+        if words <= STRUCT_WORDS_MAX {
+            if self.integer_next + words <= convention.integers.len() &&
+                    self.float_next + floats <= convention.floats.len() {
+                for part in parts {
+                    into.push(self.next(convention, part.access.class(), part.access.bytes()))
+                }
+                return
+            }
+            if convention.no_room == NoRoom.Ends {
+                if words > 0 {
+                    self.integer_next = convention.integers.len()
+                } else {
+                    self.float_next = convention.floats.len()
+                }
+            }
+        }
+        let last = parts[parts.len() - 1]
+        let size = last.offset + last.access.bytes()
+        // Floats alone are packed, as each by itself would be.
+        let is_packed = convention.stack == StackSlots.Packed && words == 0
+        let step = if is_packed { last.access.bytes() } else { STACK_SLOT }
+        let start = multiple_from(self.stack_size, step)
+        for part in parts {
+            into.push(ArgLoc.Stack(offset: start + part.offset, bytes: part.access.bytes()))
+        }
+        self.stack_size = start + multiple_from(size, step)
+    }
+
     fn on_stack(self: &mut Self, convention: &Convention, bytes: u64) -> ArgLoc {
         let taken = match convention.stack {
-            .Words => STACK_SLOT,
+            .Words => max(bytes, STACK_SLOT),
             .Packed => bytes,
         }
         let offset = multiple_from(self.stack_size, taken)
@@ -151,12 +204,14 @@ fn convention(heap: Heap, count: u8, past_params: PastParams) -> Convention {
         .OnStack => (order: RegisterOrder.ByKind, stack: StackSlots.Packed, shadow_size: 0),
         .InBothKinds => (order: RegisterOrder.ByPosition, stack: StackSlots.Words, shadow_size: 32),
     }
+    let no_room = if stack == StackSlots.Packed { NoRoom.Ends } else { NoRoom.Leaves }
     Convention(
         integers: integers.move(),
         floats: floats.move(),
         order:,
         stack:,
         past_params:,
+        no_room:,
         shadow_size:,
     )
 }
@@ -216,6 +271,15 @@ test "each kind fills its registers then the stack" fn(heap: Heap) {
         ],
         32,
     )
+    // Vectors go where floats do, and take their own size.
+    let vector = (class: Class.V128, bytes: 16_u64)
+    let wide = (class: Class.V256, bytes: 32_u64)
+    travel(
+        &words,
+        &[vector, double, word, vector, word, word, wide],
+        &[float(0), float(1), integer(0), stack(0, 16), integer(1), stack(16, 8), stack(32, 32)],
+        64,
+    )
     // Packed, each at its size and aligned to it: 4 bytes at 0, 1 at 4, 8 at 8 and 1 at 16.
     let args = [word, word, half, byte, word, byte]
     let expected = [integer(0), integer(1), stack(0, 4), stack(4, 1), stack(8, 8), stack(16, 1)]
@@ -227,6 +291,66 @@ test "each kind fills its registers then the stack" fn(heap: Heap) {
     travel(&positions, &args, &expected, 48)
     // The 32 bytes are there for a call that passes nothing.
     travel(&positions, &[], &[], 32)
+}
+
+/// Holds where each part of the next argument, a struct, travels.
+@when(test)
+fn travels(
+    heap: Heap,
+    arguments: &mut Arguments,
+    convention: &Convention,
+    parts: &[Leaf],
+    expected: &[ArgLoc],
+) {
+    mut found = Vec.new(heap)
+    arguments.next_struct(convention, parts, &mut found)
+    assert(found.as_slice() == expected)
+}
+
+test "a struct is in registers whole, or on the stack whole" fn(heap: Heap) {
+    let part = |offset: u64, access: Access| Leaf(offset:, access:)
+    let two = [part(0, Access.Word), part(8, Access.U32)]
+    let mixed = [part(0, Access.F64), part(8, Access.Word)]
+    let singles = [part(0, Access.F32), part(4, Access.F32), part(8, Access.F32)]
+    let byte = [part(0, Access.U8)]
+    let three = [part(0, Access.Word), part(8, Access.Word), part(16, Access.U16)]
+
+    // System V: what one finds too few registers for, those after it take.
+    let words = convention(heap, 3, PastParams.AsParam)
+    mut arguments = Arguments.of(&words)
+    travels(heap, &mut arguments, &words, &two, &[integer(0), integer(1)])
+    travels(heap, &mut arguments, &words, &two, &[stack(0, 8), stack(8, 4)])
+    travels(heap, &mut arguments, &words, &mixed, &[float(0), integer(2)])
+    // Three words are in none, whatever is left, and take 24 bytes.
+    travels(heap, &mut arguments, &words, &three, &[stack(16, 8), stack(24, 8), stack(32, 2)])
+    assert(arguments.stack_size == 40)
+    // The one float register taken, both parts are on the stack.
+    let one = convention(heap, 1, PastParams.AsParam)
+    mut arguments = Arguments.of(&one)
+    assert(arguments.next(&one, Class.F64, 8) == float(0))
+    travels(heap, &mut arguments, &one, &mixed, &[stack(0, 8), stack(8, 8)])
+    assert(arguments.next(&one, Class.Word, 8) == integer(0))
+
+    // Apple's: no later argument takes what a struct found too few of. Floats are packed, 12 bytes from the next
+    // multiple of 4, and anything else takes words.
+    let packed = convention(heap, 3, PastParams.OnStack)
+    mut arguments = Arguments.of(&packed)
+    travels(heap, &mut arguments, &packed, &two, &[integer(0), integer(1)])
+    travels(heap, &mut arguments, &packed, &two, &[stack(0, 8), stack(8, 4)])
+    assert(arguments.next(&packed, Class.Word, 1) == stack(16, 1))
+    assert(arguments.next(&packed, Class.F32, 4) == float(0))
+    travels(heap, &mut arguments, &packed, &singles, &[stack(20, 4), stack(24, 4), stack(28, 4)])
+    assert(arguments.next(&packed, Class.F32, 4) == stack(32, 4))
+    travels(heap, &mut arguments, &packed, &byte, &[stack(40, 1)])
+    assert(arguments.stack_size == 48)
+
+    // Windows: one word, in the register of its place or above the 32 bytes.
+    let positions = convention(heap, 2, PastParams.InBothKinds)
+    mut arguments = Arguments.of(&positions)
+    assert(arguments.next(&positions, Class.F64, 8) == float(0))
+    travels(heap, &mut arguments, &positions, &byte, &[integer(1)])
+    travels(heap, &mut arguments, &positions, &byte, &[stack(32, 1)])
+    assert(arguments.stack_size == 40)
 }
 
 test "an argument past the parameters has its own rule" fn(heap: Heap) {

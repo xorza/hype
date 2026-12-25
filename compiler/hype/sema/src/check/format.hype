@@ -172,7 +172,7 @@ fn substitution(
     }
     let unfit = if format.width is Some(_) && kind == PieceKind.Value {
         Some(FormatPart.Width)
-    } else if format.precision is Some(_) && !(kind is .F32 | .F64) {
+    } else if format.precision is Some(_) && !(kind is .F16 | .F32 | .F64) {
         Some(FormatPart.Precision)
     } else if format.is_hex && !(kind is .Signed | .Unsigned) {
         Some(FormatPart.Hex)

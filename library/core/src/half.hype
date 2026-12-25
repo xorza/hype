@@ -1,0 +1,281 @@
+//! `f16`, IEEE 754's binary16. It stands by itself, as the compiler in Rust knows no such float and leaves out a
+//! file that names it.
+
+use cmp.max
+use float.{f32_bits, f32_of, f64_bits, f64_of}
+use panic.assert
+
+export fn f16_bits(value: f16) -> u16 {
+    let at: *f16 = &value
+    let bits: *u16 = at.cast()
+    unsafe { bits.read() }
+}
+
+export fn f16_of(bits: u16) -> f16 {
+    let at: *u16 = &bits
+    let value: *f16 = at.cast()
+    unsafe { value.read() }
+}
+
+/// Half the memory of an `f32`, and a tenth of a percent of a number for the step to the next: up to 65,504,
+/// and whole numbers alone from 1,024 on. It is to store numbers in, of which a program computes in
+/// `f32`: a sum of ones in `f16` ends at 2,048.
+@lang
+impl f16 {
+    /// It without its sign.
+    export fn abs(self: Self) -> f16 {
+        f16_of(f16_bits(self) & 0x7fff)
+    }
+
+    /// The whole number nearest to it, and of two as near the one further from zero.
+    export fn round(self: Self) -> f16 {
+        f16.from(f32.from(self).round())
+    }
+
+    /// `e` to the power of it.
+    export fn exp(self: Self) -> f16 {
+        rounded(f64.from(self).exp())
+    }
+
+    /// Its natural logarithm: `-inf` of zero, and no number below.
+    export fn ln(self: Self) -> f16 {
+        rounded(f64.from(self).ln())
+    }
+
+    /// Its logarithm in base 2, as `ln`.
+    export fn log2(self: Self) -> f16 {
+        rounded(f64.from(self).log2())
+    }
+
+    /// Its logarithm in base 10, as `ln`.
+    export fn log10(self: Self) -> f16 {
+        rounded(f64.from(self).log10())
+    }
+
+    /// It to the power of `exponent`: no number where it is below zero and `exponent` not whole.
+    export fn pow(self: Self, exponent: f16) -> f16 {
+        rounded(f64.from(self).pow(f64.from(exponent)))
+    }
+
+    /// The sine of it, in radians, as each angle here.
+    export fn sin(self: Self) -> f16 {
+        rounded(f64.from(self).sin())
+    }
+
+    export fn cos(self: Self) -> f16 {
+        rounded(f64.from(self).cos())
+    }
+
+    export fn tan(self: Self) -> f16 {
+        rounded(f64.from(self).tan())
+    }
+
+    /// The angle whose sine it is, from `-pi / 2` to `pi / 2`: no number past 1 or -1.
+    export fn asin(self: Self) -> f16 {
+        rounded(f64.from(self).asin())
+    }
+
+    /// The angle whose cosine it is, from 0 to `pi`: no number past 1 or -1.
+    export fn acos(self: Self) -> f16 {
+        rounded(f64.from(self).acos())
+    }
+
+    /// The angle whose tangent it is, from `-pi / 2` to `pi / 2`.
+    export fn atan(self: Self) -> f16 {
+        rounded(f64.from(self).atan())
+    }
+
+    /// The angle from the x axis to the point `(x, self)`, from `-pi` to `pi`.
+    export fn atan2(self: Self, x: f16) -> f16 {
+        rounded(f64.from(self).atan2(f64.from(x)))
+    }
+}
+
+/// The `f16` nearest to a function's result, and past the largest an infinity.
+fn rounded(value: f64) -> f16 {
+    f16.checked_from(value) else if value > 0.0 { 1.0 / 0.0 } else { -1.0 / 0.0 }
+}
+
+/// The bits of the `f16` nearest to `value`, by whole numbers alone: how many of the smallest there is it
+/// has, and what is left of them. All NaNs are one.
+@when(test)
+fn nearest(value: f64) -> u16 {
+    let wide = f64_bits(value)
+    let sign = u16.from(wide >> 63) << 15
+    let magnitude = wide & 0x7fff_ffff_ffff_ffff
+    let exponent = i64.from(magnitude >> 52) - 1023
+    if exponent == 1024 && magnitude << 12 != 0 {
+        return 0x7e00
+    }
+    if exponent > 15 {
+        return sign | 0x7c00
+    }
+    if exponent < -25 {
+        return sign
+    }
+    // Its unit is the exponent less 10, and that of the smallest below -14.
+    let mantissa = magnitude & (1 << 52) - 1 | 1 << 52
+    let unit = max(exponent, -14)
+    let shift = u64.from(42 + unit - exponent)
+    let units = mantissa >> shift
+    let left = mantissa & (1 << shift) - 1
+    let half = 1_u64 << shift - 1
+    let is_up = left > half || left == half && units & 1 == 1
+    sign | u16.from((u64.from(unit + 14) << 10) + units + if is_up { 1 } else { 0 })
+}
+
+@when(test)
+fn bits(value: f16) -> u16 {
+    if value == value { f16_bits(value) } else { 0x7e00 }
+}
+
+/// Holds what is done with two numbers and with three to what an `f64` gives, rounded once.
+@when(test)
+fn holds(a: f16, b: f16) {
+    let (x:, y:) = (x: f64.from(a), y: f64.from(b))
+    assert(bits(a + b) == nearest(x + y))
+    assert(bits(a - b) == nearest(x - y))
+    assert(bits(a * b) == nearest(x * y))
+    assert(bits(a / b) == nearest(x / y))
+    assert(bits(a.mul_add(b, a)) == nearest(x * y + x))
+    assert(bits(b.mul_add(b, a)) == nearest(y * y + x))
+    assert((a < b) == (x < y))
+    assert((a <= b) == (x <= y))
+    assert((a == b) == (x == y))
+    assert((a != b) == (x != y))
+}
+
+test "what is done with one number is right for each there is" {
+    for of in 0..0x1_0000_u32 {
+        let value = f16_of(u16.from(of))
+        assert(f16_bits(value) == u16.from(of))
+        assert(f16_bits(-value) == u16.from(of ^ 0x8000))
+        assert(f16_bits(value.abs()) == u16.from(of & 0x7fff))
+        let wide = f64.from(value)
+        assert(nearest(wide) == bits(value))
+        assert(bits(value.sqrt()) == nearest(wide.sqrt()))
+        assert(bits(value.floor()) == nearest(wide.floor()))
+        assert(bits(value.ceil()) == nearest(wide.ceil()))
+        assert(bits(value.trunc()) == nearest(wide.trunc()))
+        assert(bits(value.round()) == nearest(wide.round()))
+        assert(i32.checked_from(value) == i32.checked_from(wide))
+        assert(u8.checked_from(value) == u8.checked_from(wide))
+        assert(u64.checked_from(value) == u64.checked_from(wide))
+        if value - value == 0.0 {
+            assert(f16.from(wide) == value)
+            assert(f16.from(f32.from(value)) == value)
+        }
+    }
+}
+
+test "a float is rounded to an `f16` once" {
+    for of in 0..0x7c00_u16 {
+        // The middle to the next, and what is just at each side of it.
+        let next = if of == 0x7bff { 65_536.0 } else { f64.from(f16_of(of + 1)) }
+        let middle = (f64.from(f16_of(of)) + next) / 2.0
+        for wide in &[middle, f64_of(f64_bits(middle) - 1), f64_of(f64_bits(middle) + 1)] {
+            let is_past = nearest(*wide) == 0x7c00
+            let expected = if is_past { None } else { Some(f16_of(nearest(*wide))) }
+            assert(f16.checked_from(*wide) == expected)
+            assert(
+                f16.checked_from(-*wide) ==
+                    (if expected is Some(value) { Some(-value) } else { None }),
+            )
+        }
+        let narrow = f32.from(middle)
+        for value in &[narrow, f32_of(f32_bits(narrow) - 1), f32_of(f32_bits(narrow) + 1)] {
+            let expected = nearest(f64.from(*value))
+            let expected = if expected == 0x7c00 { None } else { Some(f16_of(expected)) }
+            assert(f16.checked_from(*value) == expected)
+        }
+    }
+    // Far below the smallest, an infinity, and what is no number.
+    assert(f16_bits(f16.from(-1e-300_f64)) == 0x8000)
+    assert(f16_bits(f16.from(1.0_f64 / 0.0)) == 0x7c00)
+    assert(bits(f16.from(0.0_f64 / 0.0)) == 0x7e00)
+}
+
+test "each integer that an `f16` does not make infinite becomes one" {
+    for of in -65_540..65_541_i32 {
+        let is_past = of.abs() >= 65_520
+        let expected = if is_past { None } else { Some(f16_of(nearest(f64.from(of)))) }
+        assert(f16.checked_from(of) == expected)
+        assert(f16.checked_from(i64.from(of)) == expected)
+        if of >= 0 {
+            assert(f16.checked_from(u64.from(of)) == expected)
+        }
+        if u16.checked_from(of) is Some(of) {
+            assert(f16.checked_from(of) == expected)
+        }
+    }
+    assert(f16.checked_from(-9_223_372_036_854_775_808_i64) is None)
+    assert(f16.checked_from(9_223_372_036_854_775_807_i64) is None)
+    assert(f16.checked_from(0xffff_ffff_ffff_ffff_u64) is None)
+    assert(f16.from(-128_i8) == -128.0)
+}
+
+test "what is done with two numbers is rounded once" {
+    // Each kind of number: none, the smallest with and without a first bit, about 1, the largest, and no number.
+    let others = [
+        0_u16, 1, 0x03ff, 0x0400, 0x1555, 0x3555, 0x3bff, 0x3c00, 0x3c01, 0x4248, 0x6400, 0x7bff,
+        0x7c00, 0x7e00, 0x8001, 0xb800, 0xbc01, 0xfbff, 0xfc00,
+    ]
+    for of in 0..0x1_0000_u32 {
+        for other in &others {
+            holds(f16_of(u16.from(of)), f16_of(*other))
+        }
+    }
+    // By an `f32` this one is rounded twice, and wrong.
+    // -10164 lies between -10160 and -10168, and what is added to it decides.
+    let small = -0.00021076202_f16
+    assert((-5376.0_f16).mul_add(1.890625, small) == -10168.0)
+}
+
+/// What `of` gives for each `f16` there is, as one number.
+@when(test)
+fn all(of: &fn(f16) -> f16) -> u32 {
+    mut hash = 2_166_136_261_u32
+    for nth in 0..0x1_0000_u32 {
+        hash = (hash ^ u32.from(bits(of(f16_of(u16.from(nth)))))).wrapping_mul(16_777_619)
+    }
+    hash
+}
+
+test "a function of one number gives the exact result rounded once for each there is" {
+    // Of the results in 113 bits, as `libquadmath` has them.
+    assert(all(&|x: f16| x.exp()) == 0x6cfe_f486)
+    assert(all(&|x: f16| x.ln()) == 0x3da9_fa73)
+    assert(all(&|x: f16| x.log2()) == 0x232e_1403)
+    assert(all(&|x: f16| x.log10()) == 0x8c92_adde)
+    assert(all(&|x: f16| x.sin()) == 0x1b58_9d6d)
+    assert(all(&|x: f16| x.cos()) == 0xb613_9ac9)
+    assert(all(&|x: f16| x.tan()) == 0x0438_2961)
+    assert(all(&|x: f16| x.asin()) == 0x83d4_bdb5)
+    assert(all(&|x: f16| x.acos()) == 0x87ac_e1c6)
+    assert(all(&|x: f16| x.atan()) == 0xc832_cff5)
+    // The largest whose power is no infinity, and the next.
+    assert(11.0859375_f16.exp() == 65248.0)
+    assert(11.09375_f16.exp() == 1.0 / 0.0)
+    assert((-1.0_f16).ln() != (-1.0_f16).ln())
+}
+
+test "a function of two numbers gives the exact result rounded once" {
+    let others = [
+        0_u16, 1, 0x03ff, 0x0400, 0x1555, 0x3555, 0x3bff, 0x3c00, 0x3c01, 0x4248, 0x6400, 0x7bff,
+        0x7c00, 0x7e00, 0x8000, 0x8001, 0xb800, 0xbc01, 0xc000, 0xc200, 0xfbff, 0xfc00,
+    ]
+    mut powers = 2_166_136_261_u32
+    mut angles = powers
+    for nth in 0..0x1_0000_u32 {
+        let x = f16_of(u16.from(nth))
+        for other in &others {
+            let y = f16_of(*other)
+            powers = (powers ^ u32.from(bits(x.pow(y)))).wrapping_mul(16_777_619)
+            angles = (angles ^ u32.from(bits(x.atan2(y)))).wrapping_mul(16_777_619)
+        }
+    }
+    // As of one number.
+    assert(powers == 0x3837_c48b)
+    assert(angles == 0x463c_a851)
+    assert((-300.0_f16).pow(3.0) == -1.0 / 0.0)
+}

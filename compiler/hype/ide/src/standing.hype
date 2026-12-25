@@ -1,0 +1,205 @@
+//! That what is written in another form names the same things.
+
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use names.{declared_at, names_of}
+use rewrite.Edit
+use sema.program.Program
+use sema.program.record.NameUse
+use source.source_file.FileId
+use source.span.Span
+use syntax.ast.Ast
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.Tokens
+
+/// What the names of a file are to stand for, once it is written in another form. Its places are those it has now, as a
+/// name that stays, or that is written at another place too, has one.
+export struct Standing { pub file: FileId, names: Vec[Expected] }
+
+/// A name of the file, in their order, but for those of `use` lines.
+struct Expected {
+    /// Where it is now. `None` of one that is new.
+    from: Option[Place],
+    /// Where what it stands for is declared: two places where it is short for two.
+    declared: Vec[Place],
+}
+
+@derive(Copy, Eq)
+struct Place { file: FileId, start: usize }
+
+impl Standing {
+    /// That of `file` with `edits`, in the order of their places, none in another.
+    pub fn new(program: &Program, file: FileId, edits: &[Edit]) -> Standing {
+        let heap = program.heap
+        mut standing = Standing(file:, names: Vec.new(heap))
+        mut known = Known(program:, sorted: Vec.new(heap))
+        mut next = 0_usize
+        mut done = 0_usize
+        for start in &names_in(heap, program.ast(file), program.files()[file].text()) {
+            while next < edits.len() && edits[next].at.start() <= *start {
+                standing.write(&mut known, &edits[next])
+                done = edits[next].at.end()
+                next += 1
+            }
+            if *start >= done {
+                standing.keep(&mut known, file, *start)
+            }
+        }
+        while next < edits.len() {
+            standing.write(&mut known, &edits[next])
+            next += 1
+        }
+        standing
+    }
+
+    fn write(self: &mut Self, known: &mut Known, edit: &Edit) {
+        let program = known.program
+        for piece in &edit.pieces {
+            match piece {
+                .Text(text) => {
+                    mut errors = Vec.new(program.heap)
+                    let tokens = Tokens.lex(program.heap, text.as_str(), &mut errors)
+                    for token in tokens.ids() {
+                        if tokens.kind_at(token.index()) == TokenKind.Ident {
+                            self.names.push(Expected(from: None, declared: Vec.new(program.heap)))
+                        }
+                    }
+                },
+                .Short(file:, label:, name:) => {
+                    mut declared = known.declared(*file, label.start())
+                    for place in &known.declared(*file, name.start()) {
+                        declared.push(*place)
+                    }
+                    let from = Some(Place(file: *file, start: name.start()))
+                    self.names.push(Expected(from:, declared: declared.move()))
+                },
+                .Kept(file:, at:) => {
+                    let tokens = program.ast(*file).tokens()
+                    mut nth = tokens.at(at.start()).index()
+                    while nth < tokens.count() {
+                        let start = tokens.get(TokenId.new(nth)).start
+                        if start >= at.end() {
+                            break
+                        }
+                        // The first may be before it, where that starts with a space.
+                        if start >= at.start() && tokens.kind_at(nth) == TokenKind.Ident {
+                            self.keep(known, *file, start)
+                        }
+                        nth += 1
+                    }
+                },
+            }
+        }
+    }
+
+    fn keep(self: &mut Self, known: &mut Known, file: FileId, start: usize) {
+        self.names.push(
+            Expected(from: Some(Place(file:, start:)), declared: known.declared(file, start)),
+        )
+    }
+
+    /// Where a name of `after`, the program with the file in its other form, stands for another thing, if one does.
+    pub fn differs_at(self: &Self, after: &Program) -> Option[usize] {
+        let heap = after.heap
+        let starts = names_in(heap, after.ast(self.file), after.files()[self.file].text())
+        mut known = Known(program: after, sorted: Vec.new(heap))
+        for nth in 0..starts.len() {
+            // Another count is of names that the style writes in another way.
+            let expected = self.names.as_slice().get(nth) else { return Some(starts[nth]) }
+            if expected.from is None {
+                continue
+            }
+            let declared = known.declared(self.file, starts[nth])
+            if declared.is_empty() != expected.declared.is_empty() {
+                return Some(starts[nth])
+            }
+            for place in &declared {
+                let place = if place.file == self.file {
+                    self.place_before(starts.as_slice(), *place)
+                } else {
+                    Some(*place)
+                }
+                let place = place else { return Some(starts[nth]) }
+                if !expected.declared.contains(&place) {
+                    return Some(starts[nth])
+                }
+            }
+        }
+        if starts.len() < self.names.len() { Some(0) } else { None }
+    }
+
+    /// Where the name that is at `place` of the other form is now. `None` of one that is new.
+    fn place_before(self: &Self, starts: &[usize], place: Place) -> Option[Place] {
+        let nth = starts.count_before(|start| *start < place.start)
+        if starts.get(nth) != Some(&place.start) {
+            // The start of a module, or a name in a `use`.
+            return Some(place)
+        }
+        self.names[nth].from
+    }
+}
+
+/// The names that a program tells the meaning of, each file's in the order of their places, once one is asked for.
+struct Known { program: &Program, sorted: Vec[(file: FileId, names: Vec[NameUse])] }
+
+impl Known {
+    /// Where what the name at `start` stands for is declared.
+    fn declared(self: &mut Self, file: FileId, start: usize) -> Vec[Place] {
+        let program = self.program
+        if self.sorted.iter().all(|one| one.file != file) {
+            mut sorted: Vec[NameUse] = Vec.new(program.heap)
+            if names_of(program, file) is Some(names) {
+                for one in names {
+                    sorted.push(*one)
+                }
+            }
+            sorted.as_mut_slice().sort_by(|a, b| a.start.cmp(&b.start))
+            self.sorted.push((file:, names: sorted.move()))
+        }
+        mut declared: Vec[Place] = Vec.new(program.heap)
+        for one in &self.sorted {
+            if one.file != file {
+                continue
+            }
+            let names = one.names.as_slice()
+            mut nth = names.count_before(|one| one.start < start)
+            while nth < names.len() && names[nth].start == start {
+                if declared_at(program, names[nth].meaning) is Some(at) {
+                    declared.push(Place(file: at.file, start: at.span.start()))
+                }
+                nth += 1
+            }
+        }
+        declared
+    }
+}
+
+/// Where each name of a file starts, but for those of its `use` lines, which the style sorts.
+fn names_in(heap: Heap, ast: &Ast, text: &Str) -> Vec[usize] {
+    mut lines: Vec[Span] = Vec.new(heap)
+    let items = match ast.node(ast.root()) {
+        .File(items:, ..) => ast.list(items),
+        _ => &[],
+    }
+    for item in items {
+        if ast.node(*item) is .Use(..) {
+            lines.push(ast.span(text, *item))
+        }
+    }
+    mut starts: Vec[usize] = Vec.new(heap)
+    mut next = 0_usize
+    for token in ast.tokens().ids() {
+        let start = ast.tokens().get(token).start
+        while next < lines.len() && lines[next].end() <= start {
+            next += 1
+        }
+        let is_used = next < lines.len() && lines[next].start() <= start
+        if !is_used && ast.tokens().kind_at(token.index()) == TokenKind.Ident {
+            starts.push(start)
+        }
+    }
+    starts
+}

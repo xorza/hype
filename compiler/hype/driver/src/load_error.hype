@@ -44,6 +44,12 @@ pub enum LoadError {
     Release(by: String, repository: String, at: Option[At], cause: ReleaseError),
     /// A manifest that is not changed as it was asked.
     Edit(path: String, cause: EditError),
+    /// An executable that names no benches, or not as this compiler's do.
+    NoBenches(executable: String),
+    /// Packages whose benches are to run against one older executable.
+    SeveralBenched(folders: Vec[String]),
+    /// An older executable that is the one this run writes.
+    OlderIsNew(executable: String),
     /// No folder in `PATH` has a `git`.
     NoGit,
     /// The variable that says where the cache lies is not set.
@@ -106,6 +112,21 @@ impl Show for LoadError {
                 out.write("${*cause}")
             },
             .Edit(path:, cause:) => out.write("${*path}: error: ${*cause}"),
+            .NoBenches(executable) => out.write(
+                "${*executable}: error: this tells no benches: `hype bench` of the older code builds one that does",
+            ),
+            .SeveralBenched(folders) => {
+                out.put(
+                    "error: `--against` takes an older build of one package, and several have benches:",
+                )
+                for nth in 0..folders.len() {
+                    out.put(if nth == 0 { "" } else { "," })
+                    out.write(" `${folders[nth]}`")
+                }
+            },
+            .OlderIsNew(executable) => out.write(
+                "${*executable}: error: this run writes the file: a copy under another name stays the older build",
+            ),
             .NoGit => {
                 out.put(
                     "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it",

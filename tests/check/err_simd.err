@@ -1,0 +1,69 @@
+src/main.hype:10:17: error: `bool` does not implement `Part`
+fn parts(flags: Simd[bool, 4], a: Simd[f32, 4], b: Simd[u32, 2]) {
+                ^^^^^^^^^^^^^
+hype.core/src/simd.hype:120:23: note: required by this bound
+export struct Simd[T: Part, comptime N: usize] { parts: Array[T, N] }
+                      ^^^^
+src/main.hype:11:10: error: expected `Simd[f32, 4]`, found `Simd[u32, 2]`
+    (a + b).drop()
+         ^
+src/main.hype:12:6: error: `f32` does not implement `IntegerPart`
+    (a & a).drop()
+     ^^^^^
+hype.core/src/simd.hype:500:41: note: required by this impl
+impl[T: IntegerPart, comptime N: usize] BitAnd[Simd[T, N]] for Simd[T, N] {
+                                        ^^^^^^^^^^^^^^^^^^
+src/main.hype:13:5: error: `f32` does not implement `IntegerPart`
+    a.wrapping_add(a).drop()
+    ^^^^^^^^^^^^^^^^^
+hype.core/src/simd.hype:250:9: note: required by this bound
+impl[T: IntegerPart, comptime N: usize] Simd[T, N] {
+        ^^^^^^^^^^^
+src/main.hype:14:5: error: `u32` does not implement `FloatPart`
+    b.sum().drop()
+    ^^^^^^^
+hype.core/src/simd.hype:303:9: note: required by this bound
+impl[T: FloatPart, comptime N: usize] Simd[T, N] {
+        ^^^^^^^^^
+src/main.hype:19:4: error: the compiler supplies no function `simd_add` here: `@intrinsic` marks one it does
+fn simd_add(a: u8, b: u8) -> u8 {
+   ^^^^^^^^
+src/main.hype:19:33: error: a function marked `@intrinsic` has no body: the compiler supplies it
+fn simd_add(a: u8, b: u8) -> u8 {
+                                ^
+hype.core/src/simd.hype:139:18: error: computing `Simd.HELD` panicked: a `Simd` has 2, 4, 8, 16, 32 or 64 parts
+        comptime HELD: () = held_count(N)
+                 ^^^^
+hype.core/src/simd.hype:132:9: note: panicked here
+        panic("a `Simd` has 2, 4, 8, 16, 32 or 64 parts")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:4:5: note: found in the instance `Simd.of[u8, 3]`
+    Simd.of([1_u8, 2, 3]).drop()
+    ^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/simd.hype:145:18: error: computing `Simd.HELD` panicked: a `Simd` has 2, 4, 8, 16, 32 or 64 parts
+        comptime HELD: () = held_count(N)
+                 ^^^^
+hype.core/src/simd.hype:132:9: note: panicked here
+        panic("a `Simd` has 2, 4, 8, 16, 32 or 64 parts")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:5:5: note: found in the instance `Simd.filled[u8, 128]`
+    Simd[u8, 128].filled(1).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/simd.hype:171:18: error: computing `Simd.HELD` panicked: a `Simd` is made from the bits of one of as many bytes
+        comptime HELD: () = held_size(size_of[Simd[U, M]](), size_of[Self]())
+                 ^^^^
+hype.core/src/simd.hype:355:9: note: panicked here
+        panic("a `Simd` is made from the bits of one of as many bytes")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:7:5: note: found in the instance `Simd.from_bits[u32, 4, u8, 4]`
+    Simd[u32, 4].from_bits(Simd.of([1_u8, 2, 3, 4])).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/simd.hype:343:14: error: computing `HELD` panicked: a `Simd` is rotated by fewer places than it has parts
+    comptime HELD: () = held_places(BY, N)
+             ^^^^
+hype.core/src/simd.hype:349:9: note: panicked here
+        panic("a `Simd` is rotated by fewer places than it has parts")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:6:5: note: found in the instance `rotated[4, u8, 4]`
+    rotated[4](Simd.of([1_u8, 2, 3, 4])).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

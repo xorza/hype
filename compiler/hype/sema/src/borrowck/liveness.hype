@@ -247,7 +247,7 @@ impl Liveness {
                 self.read(lhs)
                 self.read(rhs)
             },
-            .Measure(..) | .Lend(..) | .LendConstant(..) => { },
+            .Measure(..) | .Lend(..) | .LendConstant(..) | .Function(..) => { },
             .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) => {
                 self.use_place(place)
             },

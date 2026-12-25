@@ -27,7 +27,7 @@
 
 ; The types the language names: every other is a struct's.
 ((type) @type.builtin
-  (#match? @type.builtin "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Never|\\(\\)|\\{(integer|float|error)\\})$"))
+  (#match? @type.builtin "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f16|f32|f64|bool|char|Str|Never|\\(\\)|\\{(integer|float|error)\\})$"))
 
 (label) @property
 
@@ -79,6 +79,7 @@
 
 [
   "async"
+  "extern"
   "mut"
   "dyn"
   "impl"

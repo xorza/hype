@@ -472,6 +472,7 @@ impl Borrowck {
                     .Measure(..) |
                     .Lend(..) |
                     .LendConstant(..) |
+                    .Function(..) |
                     .MeasureOf(..) |
                     .Distance(..) |
                     .Address(..) => { },
@@ -668,6 +669,8 @@ impl Borrowck {
                 sources.push_all(past_captures(program, fn_ty.head.result_from).as_slice())
                 self.relate_given(fn_ty, args, results, at)
             },
+            // Nothing C returns is held to what it is given.
+            .Pointer(..) => { },
             .Instance(..) | .Virtual(..) => { panic("a body is checked as it is lowered") },
         }
         for source in &sources {
@@ -1545,7 +1548,7 @@ impl Borrowck {
                 self.used(at, read(lhs), state, each)
                 self.used(at, read(rhs), state, each)
             },
-            .Measure(..) | .Lend(..) | .LendConstant(..) => { },
+            .Measure(..) | .Lend(..) | .LendConstant(..) | .Function(..) => { },
             .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
                 for field in self.mir.operands(fields) {
                     self.used(at, read(*field), state, each)

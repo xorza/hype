@@ -8,19 +8,21 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use frame.Frame
+use frame.{Frame, WHOLE_FLOAT}
 use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
 use ir.inst.{Class, ValueId}
 use ir.name.slot_offset
 use machine.{BranchStep, Machine, Place, Places, Step}
-use names.{Item, Names}
+use names.{Item, Named, Names}
 use plan.{Action, Plan, Reads}
 use registers.{Need, Needs, Registers}
 use rows.{CodeCall, CodePlace}
 use select.Selected
 use sema.program.Program
+use sema.program.def.DefId
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.signature.Arity
+use syntax.node.Linkage
 
 /// What writing a function fills on its way, kept for the next one.
 pub struct Buffers {
@@ -93,6 +95,15 @@ impl[M: Machine] Emitter[M] {
         let source = self.program.def_location(own).span.start()
         self.asm.code_mut().row(CodePlace(call: None, source:))
         self.asm.enter(self.plan.saved.as_slice(), self.frame.size)
+        for nth in 0..self.plan.saved_floats.len() {
+            self.asm.store_low(
+                self.plan.saved_floats[nth],
+                self.frame.saved_float(nth),
+                WHOLE_FLOAT,
+            )
+            let below = self.frame.saved_float_below(nth)
+            self.asm.code_mut().save(self.plan.saved_floats[nth], below)
+        }
         for block in function.blocks.ids() {
             self.block(block)
         }
@@ -173,15 +184,30 @@ impl[M: Machine] Emitter[M] {
     fn act(self: &mut Self, action: Action) {
         match action {
             .Inst(value) => self.inst(value),
-            .Move(to:, from:) => self.asm.mov_any(to, from),
-            .Load(to:, value:) => self.asm.load_word(to, self.frame.spill(value)),
-            .Store(value:, from:) => self.asm.store_low(from, self.frame.spill(value), 8),
+            .Move(to:, from:, class:) => self.asm.mov_any(to, from, class),
+            .Load(to:, value:) => {
+                self.asm.load_low(to, self.frame.spill(value), self.bytes_kept(value))
+            },
+            .Store(value:, from:) => {
+                self.asm.store_low(from, self.frame.spill(value), self.bytes_kept(value))
+            },
+            .CopyWords(to:, from:) => {
+                let by = self.registers.scratch
+                for nth in 0..self.bytes_kept(to) / 8 {
+                    self.asm.load_low(by, self.frame.spill(from) + 8 * nth, 8)
+                    self.asm.store_low(by, self.frame.spill(to) + 8 * nth, 8)
+                }
+            },
             .Pass(offset:, bytes:, from:) => self.asm.store_low(from, offset, bytes),
             .Remake(to:, value:) => {
                 let inst = self.function.insts[value]
                 match inst.op {
                     .Const(bits) => self.asm.constant(to, bits),
                     .Slot(slot) => self.asm.frame_address(to.reg(), self.frame.slot(slot)),
+                    .Name(.Import(def)) => {
+                        let name = self.import(def)
+                        self.asm.address_of_import(to.reg(), name)
+                    },
                     .Name(name) => {
                         let name = self.names.data(name)
                         self.asm.address_of(to.reg(), name)
@@ -192,17 +218,27 @@ impl[M: Machine] Emitter[M] {
         }
     }
 
+    /// The function or the variable `def` of a library.
+    fn import(self: &mut Self, def: DefId) -> Id[Named] {
+        self.names.import(self.program.name(def), self.program.library_of(def))
+    }
+
     fn moves(self: &mut Self, run: Run) {
         for nth in run {
             self.act(self.plan.actions[nth])
         }
     }
 
+    /// The bytes of a value's place in memory.
+    fn bytes_kept(self: &Self, value: ValueId) -> u64 {
+        self.function.insts[value].class.bytes()
+    }
+
     /// Writes a value to its place in memory, where it has one and is given in a register.
     fn keep(self: &mut Self, value: ValueId) {
         if self.plan.is_in_memory[value.index()] {
             if self.plan.given[value.index()] is Some(reg) {
-                self.asm.store_low(reg, self.frame.spill(value), 8)
+                self.asm.store_low(reg, self.frame.spill(value), self.bytes_kept(value))
             }
         }
     }
@@ -218,9 +254,17 @@ impl[M: Machine] Emitter[M] {
                     let name = self.names.function(Item.Instance(callee))
                     self.asm.call(name)
                 },
+                .Extern(callee) if !program.is_extern(callee) => {
+                    let name = self.names.function(Item.Instance(callee))
+                    self.asm.call(name)
+                },
+                .Pointer(..) => {
+                    let function = reads[0] else { panic("the address is in a register") }
+                    self.asm.call_pointer(function.reg())
+                },
                 .Extern(callee) => {
                     let def = program.instances[callee].def
-                    let name = self.names.import(program.name(def), program.library_of(def))
+                    let name = self.import(def)
                     let is_variadic = program.arity(def) == Arity.Variadic
                     let passed = self.selected.needs[value.index()].passed
                     let floats = is_variadic.then(|| self.float_count(passed))
@@ -302,6 +346,13 @@ impl[M: Machine] Emitter[M] {
             },
             .Return(..) => {
                 self.row(block.origin)
+                if self.selected.linkage == Linkage.Extern {
+                    self.asm.hand_to_c()
+                }
+                for nth in 0..self.plan.saved_floats.len() {
+                    let reg = self.plan.saved_floats[nth]
+                    self.asm.load_low(reg, self.frame.saved_float(nth), WHOLE_FLOAT)
+                }
                 self.asm.leave(self.plan.saved.as_slice())
             },
             // The call before does not return.

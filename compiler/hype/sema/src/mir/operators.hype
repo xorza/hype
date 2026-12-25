@@ -13,6 +13,7 @@ use mir.{
 }
 use program.{NO_ARGS, Program}
 use program.adt.{result_variants, variant_field_ty}
+use program.bench.bench_ty
 use program.def.DefId
 use program.entry.StartError
 use program.instance.{Instance, InstanceId}
@@ -20,7 +21,7 @@ use program.lang.{LangItem, PieceKind}
 use program.lang_operator.LangOperator
 use program.layouts.position
 use program.solve.builtin_operator
-use program.ty.{TyId, TyKind}
+use program.ty.{Arg, ArgsId, TyId, TyKind}
 use syntax.node.{Mutability, NodeId}
 use syntax.number_type.{IntType, U8}
 use value.{Value, ValueId}
@@ -84,11 +85,14 @@ impl Operators {
                 } else {
                     operators.binary(heap, operator, lhs, rhs, written)
                 },
-                None => if operator == LangOperator.IntoIter {
-                    operators.assign(dest, Rvalue.Use(lhs), written)
-                } else {
-                    assert(operator == LangOperator.Neg)
-                    operators.assign(dest, Rvalue.Unary(op: UnOp.Neg, operand: lhs), written)
+                None => {
+                    let value = match operator {
+                        .Neg => Rvalue.Unary(op: UnOp.Neg, operand: lhs),
+                        .Not => Rvalue.Unary(op: UnOp.Not, operand: lhs),
+                        .IntoIter => Rvalue.Use(lhs),
+                        _ => panic("it takes two operands"),
+                    }
+                    operators.assign(dest, value, written)
                 },
             }
             operators.mir.blocks[block].terminator = Terminator.Goto(first)
@@ -120,7 +124,7 @@ impl Operators {
                 let rhs = Operand.Copy(self.lent(heap, rhs))
                 self.cmp(lhs, rhs, written)
             },
-            .Neg | .Show | .Parse | .IntoIter => { panic("it is no binary operator") },
+            .Neg | .Not | .Show | .Parse | .IntoIter => { panic("it is no binary operator") },
         }
     }
 
@@ -274,21 +278,49 @@ pub fn of_drop(heap: Heap, pointer: TyId, unit: TyId, node: NodeId) -> Mir {
     mir
 }
 
-/// The body of what a run starts at that calls `called`, a `main` or a test, and gives the
-/// status it returns, or 0. Where it returns a `Result`, an error of `error` is given to the
+/// What the library makes a test's values and its random numbers by.
+pub struct CaseArgs {
+    /// The type of it.
+    pub cases: TyId,
+    /// The name of each parameter the test is written with.
+    pub names: Vec[ValueId],
+}
+
+impl CaseArgs {
+    /// The type of a reference to it.
+    pub fn lent(self: &Self, program: &mut Program) -> TyId {
+        program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: self.cases))
+    }
+}
+
+/// What the start of a run calls.
+pub struct StartOf {
+    /// A `main`, a test or a bench.
+    pub called: InstanceId,
+    /// The error it may return.
+    pub error: Option[StartError],
+    /// Of a test that is given values or random numbers.
+    pub cases: Option[CaseArgs],
+}
+
+/// The body of what a run starts at that calls a `main` or a test, and gives the
+/// status it returns, or 0. Where it returns a `Result`, an error is given to the
 /// library's `main_failed`, and the status is 1. The body of a closure, called with its captures by
-/// `env`, writes the status to what the first of them refers to.
-pub fn of_start(
-    program: &mut Program,
-    called: InstanceId,
-    error: Option[StartError],
-    env: Option[TyId],
-    node: NodeId,
-) -> Mir {
+/// `env`, writes the status to what the first of them refers to. What makes a test's values is the one
+/// parameter, or the second capture.
+pub fn of_start(program: &mut Program, started: &StartOf, env: Option[TyId], node: NodeId) -> Mir {
+    let called = started.called
     let u8_ty = program.types.intern(TyKind.Int(U8))
-    mut mir = empty(program.heap, if env is Some(_) { 1 } else { 0 })
+    let has_param = env is Some(_) || &started.cases is Some(_)
+    mut mir = empty(program.heap, if has_param { 1 } else { 0 })
     let status = match env {
-        None => mir.push_local(u8_ty),
+        None => {
+            let status = mir.push_local(u8_ty)
+            if &started.cases is Some(cases) {
+                mir.push_local(cases.lent(program)).drop()
+            }
+            status
+        },
         Some(env) => {
             mir.push_local(program.types.intern(TyKind.Unit)).drop()
             mut status = mir.push_local(env)
@@ -298,18 +330,24 @@ pub fn of_start(
             status
         },
     }
-    // What it is given has no bytes: the heap, and a reference to the implementation of
-    // each effect.
     let called_mir = program.mir(called)
     let result = mir.push_local(called_mir.locals[RESULT].ty)
+    let tys = (0..called_mir.param_count)
+        .map(|nth| called_mir.locals[Mir.param(nth)].ty)
+        .collect(program.heap)
+    let heap = program.lang.get(LangItem.Heap)
+    let bench = bench_ty(program)
     mut given = Vec.new(program.heap)
     mut args = Vec.new(program.heap)
-    for each in 0..called_mir.param_count {
-        let local = Mir.param(each)
-        let ty = called_mir.locals[local].ty
+    for nth in 0..tys.len() {
+        let ty = tys[nth]
         let arg = mir.push_local(ty)
-        match program.types[ty] {
-            .Ref(pointee:, ..) => {
+        match program.types[ty], &started.cases {
+            .Ref(pointee:, ..), Some(cases) if pointee == cases.cases => {
+                args.push(Operand.Copy(given_cases(program.heap, &mut mir, env)))
+            },
+            // Else it has no bytes: the implementation of an effect, and the heap.
+            .Ref(pointee:, ..), _ => {
                 let implementation = mir.push_local(pointee)
                 given.push(
                     Statement.Assign(
@@ -317,19 +355,50 @@ pub fn of_start(
                         value: Rvalue.Ref(borrow: Borrow.Shared, place: implementation),
                     ),
                 )
+                args.push(Operand.Move(arg))
             },
-            _ => { },
+            .Adt(def:, ..), _ if Some(def) == heap => args.push(Operand.Move(arg)),
+            _, _ if Some(ty) == bench => {
+                let heap = mir.push_local(heap_ty(program))
+                let made = BlockId.new(mir.blocks.len() + 1)
+                let asked = [Operand.Move(heap)]
+                let make = lang_call(&mut mir, program, LangItem.BenchOf, &asked, arg, made)
+                mir.push_block(&[], make, node).drop()
+                args.push(Operand.Move(arg))
+            },
+            _, Some(cases) => {
+                let heap = mir.push_local(heap_ty(program))
+                let made_by = given_cases(program.heap, &mut mir, env)
+                let asked = [
+                    Operand.Move(heap),
+                    Operand.Const(cases.names[nth]),
+                    Operand.Copy(made_by),
+                ]
+                let made = BlockId.new(mir.blocks.len() + 1)
+                let generics = program.types.args.intern(&[Arg.Ty(ty)])
+                let make = generic_lang_call(
+                    &mut mir,
+                    program,
+                    (item: LangItem.MadeValue, generics:),
+                    &asked,
+                    arg,
+                    made,
+                )
+                mir.push_block(&[], make, node).drop()
+                args.push(Operand.Move(arg))
+            },
+            _, None => panic("a run that makes no value starts with none"),
         }
-        args.push(Operand.Move(arg))
     }
     let args = mir.operands.intern(args.as_slice())
     let zero = status_of(program, 0)
     let one = status_of(program, 1)
-    let returned = BlockId.new(1)
+    let first = mir.blocks.len()
+    let returned = BlockId.new(first + 1)
     let call = Terminator.Call(callee: Callee.Instance(called), args:, dest: result, next: returned)
     mir.push_block(given.as_slice(), call, node).drop()
     let result_ty = mir.locals[result.local].ty
-    let StartError(error:, shown:) = error else {
+    let StartError(error:, shown:) = started.error else {
         let value = if result_ty == u8_ty { Operand.Move(result) } else { zero }
         let end = Statement.Assign(place: status, value: Rvalue.Use(value))
         mir.push_block(&[end], Terminator.Return, node).drop()
@@ -340,10 +409,10 @@ pub fn of_start(
     let error = mir.push_local(error)
     let shown = mir.push_local(shown)
     let unit = mir.push_local(program.types.intern(TyKind.Unit))
-    let ended = BlockId.new(2)
-    let failed = BlockId.new(3)
-    let told = BlockId.new(4)
-    let dropped = BlockId.new(5)
+    let ended = BlockId.new(first + 2)
+    let failed = BlockId.new(first + 3)
+    let told = BlockId.new(first + 4)
+    let dropped = BlockId.new(first + 5)
     let (first: ok, second: err) = result_variants(program)
     let cases = mir.cases.intern(&[Case(value: u64.from(ok), target: ended)])
     let read = Statement.Assign(place: tag, value: Rvalue.Discriminant(result))
@@ -379,20 +448,51 @@ pub fn of_start(
     mir
 }
 
+/// Where a start is given what makes a test's values: its one parameter, or the second capture of a
+/// closure.
+fn given_cases(heap: Heap, mir: &mut Mir, env: Option[TyId]) -> Place {
+    let param = Place.whole(Mir.param(0))
+    match env {
+        None => param,
+        Some(_) => {
+            let captured = mir.project(heap, param, Projection.Deref)
+            mir.project(heap, captured, Projection.Field(1))
+        },
+    }
+}
+
+fn heap_ty(program: &mut Program) -> TyId {
+    let def = program.lang.get(LangItem.Heap) else { panic("what makes a value takes the heap") }
+    program.types.intern(TyKind.Adt(def:, args: NO_ARGS))
+}
+
 /// The body of what a run starts at whose `main` or test may wait: the library's `runtime_run` is
-/// given the closure of the type `closure`, which writes the status by the one reference it captures.
-pub fn of_async_start(program: &mut Program, closure: TyId, node: NodeId) -> Mir {
-    mut mir = empty(program.heap, 0)
+/// given the closure of the type `closure`, which writes the status by the first reference it captures. The
+/// second is the parameter `cases`, where the test is given values or random numbers.
+pub fn of_async_start(
+    program: &mut Program,
+    closure: TyId,
+    cases: Option[TyId],
+    node: NodeId,
+) -> Mir {
+    mut mir = empty(program.heap, if cases is Some(_) { 1 } else { 0 })
     let u8_ty = program.types.intern(TyKind.Int(U8))
     let run = program.lang.get(LangItem.RuntimeRun) else { panic("the library has what runs it") }
     let job_ty = program.types.lists.get(program.signature(run).params)[0]
     let status = mir.push_local(u8_ty)
+    if cases is Some(cases) {
+        mir.push_local(cases).drop()
+    }
     let captured = mir.push_local(mut_ref(program, u8_ty))
     let made = mir.push_local(closure)
     let lent = mir.push_local(mut_ref(program, closure))
     let job = mir.push_local(job_ty)
     let unit = mir.push_local(program.types.intern(TyKind.Unit))
-    let fields = mir.operands.intern(&[Operand.Move(captured)])
+    mut fields = Vec.from(program.heap, [Operand.Move(captured)])
+    if cases is Some(_) {
+        fields.push(Operand.Copy(Place.whole(Mir.param(0))))
+    }
+    let fields = mir.operands.intern(fields.as_slice())
     let erased = Rvalue.Erase(operand: Operand.Move(lent), ty: program.pointee(job_ty))
     let make = [
         Statement.Assign(place: status, value: Rvalue.Use(status_of(program, 0))),
@@ -411,8 +511,7 @@ pub fn of_async_start(program: &mut Program, closure: TyId, node: NodeId) -> Mir
 
 /// The body of what an executable of `tests` starts at, each by its name and what runs it:
 /// it asks the library's `is_test` for one after another, and gives the status of the first
-/// it is true for. Where it is for none, the library's `no_test` says so, and the status is
-/// 1.
+/// it is true for. Where it is for none, the library's `no_test` says so and gives the status.
 pub fn of_tests(
     program: &mut Program,
     tests: &[(name: ValueId, instance: InstanceId)],
@@ -421,10 +520,9 @@ pub fn of_tests(
     mut mir = empty(program.heap, 0)
     let status = mir.push_local(program.types.intern(TyKind.Int(U8)))
     let is_run = mir.push_local(program.types.intern(TyKind.Bool))
-    let unit = mir.push_local(program.types.intern(TyKind.Unit))
     let count = tests.len()
-    // Three blocks a test, then two for none, and the end.
-    let ended = BlockId.new(3 * count + 2)
+    // Three blocks a test, then one for none, and the end.
+    let ended = BlockId.new(3 * count + 1)
     for nth in 0..tests.len() {
         let (name:, instance: start) = tests[nth]
         let told = BlockId.new(3 * nth + 1)
@@ -443,11 +541,62 @@ pub fn of_tests(
         let call = Terminator.Call(callee: Callee.Instance(start), args:, dest: status, next: ended)
         mir.push_block(&[], call, node).drop()
     }
-    let told = BlockId.new(3 * count + 1)
-    let tell = lang_call(&mut mir, program, LangItem.NoTest, &[], unit, told)
+    let tell = lang_call(&mut mir, program, LangItem.NoTest, &[], status, ended)
     mir.push_block(&[], tell, node).drop()
-    let end = Statement.Assign(place: status, value: Rvalue.Use(status_of(program, 1)))
+    mir.push_block(&[], Terminator.Return, node).drop()
+    mir
+}
+
+/// The body of what an executable of tests starts at for one of `count` cases, the test `name`: `case` is given the
+/// library's `cases`, one after another, until one ends with a status that is not 0.
+pub fn of_cases(
+    program: &mut Program,
+    case: InstanceId,
+    cases: TyId,
+    name: ValueId,
+    count: ValueId,
+    node: NodeId,
+) -> Mir {
+    mut mir = empty(program.heap, 0)
+    let status = mir.push_local(program.types.intern(TyKind.Int(U8)))
+    let held = mir.push_local(cases)
+    let changed = mir.push_local(mut_ref(program, cases))
+    let lent_ty = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: cases))
+    let lent = mir.push_local(lent_ty)
+    let is_more = mir.push_local(program.types.intern(TyKind.Bool))
+    let heap = mir.push_local(heap_ty(program))
+    let (next:, asked:, run:, ran:, passed:, ended:) = (
+        next: BlockId.new(1),
+        asked: BlockId.new(2),
+        run: BlockId.new(3),
+        ran: BlockId.new(4),
+        passed: BlockId.new(5),
+        ended: BlockId.new(6),
+    )
+    let args = [Operand.Move(heap), Operand.Const(name), Operand.Const(count)]
+    let begin = lang_call(&mut mir, program, LangItem.TestCases, &args, held, next)
+    mir.push_block(&[], begin, node).drop()
+    let lend = Statement.Assign(
+        place: changed,
+        value: Rvalue.Ref(borrow: Borrow.Mutable, place: held),
+    )
+    let args = [Operand.Move(changed)]
+    let ask = lang_call(&mut mir, program, LangItem.NextCase, &args, is_more, asked)
+    mir.push_block(&[lend], ask, node).drop()
+    let cases = mir.cases.intern(&[Case(value: 1, target: run)])
+    let switch = Terminator.Switch(value: Operand.Copy(is_more), cases:, otherwise: passed)
+    mir.push_block(&[], switch, node).drop()
+    let lend = Statement.Assign(place: lent, value: Rvalue.Ref(borrow: Borrow.Shared, place: held))
+    let args = mir.operands.intern(&[Operand.Copy(lent)])
+    let call = Terminator.Call(callee: Callee.Instance(case), args:, dest: status, next: ran)
+    mir.push_block(&[lend], call, node).drop()
+    let cases = mir.cases.intern(&[Case(value: 0, target: next)])
+    let switch = Terminator.Switch(value: Operand.Copy(status), cases:, otherwise: ended)
+    mir.push_block(&[], switch, node).drop()
+    let end = Statement.Assign(place: status, value: Rvalue.Use(status_of(program, 0)))
     mir.push_block(&[end], Terminator.Goto(ended), node).drop()
+    let returned = BlockId.new(7)
+    mir.push_block(&[], Terminator.Drop(place: held, next: returned), node).drop()
     mir.push_block(&[], Terminator.Return, node).drop()
     mir
 }
@@ -471,11 +620,23 @@ fn lang_call(
     dest: Place,
     next: BlockId,
 ) -> Terminator {
-    let def = program.lang.get(item)
+    generic_lang_call(mir, program, (item:, generics: NO_ARGS), args, dest, next)
+}
+
+/// A call of the library's function `item` with the arguments `generics`.
+fn generic_lang_call(
+    mir: &mut Mir,
+    program: &Program,
+    of: (item: LangItem, generics: ArgsId),
+    args: &[Operand],
+    dest: Place,
+    next: BlockId,
+) -> Terminator {
+    let def = program.lang.get(of.item)
     Terminator.Call(
         callee: Callee.Item(
             def: def else { panic("a run that calls it is made where the library has it") },
-            args: NO_ARGS,
+            args: of.generics,
         ),
         args: mir.operands.intern(args),
         dest:,

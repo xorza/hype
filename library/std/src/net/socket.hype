@@ -8,7 +8,7 @@ use core.ptr.from_address
 use core.target
 use core.target.Os
 use net.address.{Address, Ip}
-use net.calls
+use net.{calls, keep_alive}
 use net.calls.Kind
 use net.failure.Failure
 use net.net_error.NetError
@@ -16,7 +16,7 @@ use net.raw_address.{RawAddress, family_number}
 use tasks.scheduler.Scheduler
 use tasks.source.{Family, Side, Source}
 use tasks.task
-use tasks.task.this_task
+use tasks.task.{Task, this_task}
 
 /// A socket at an address of this machine, and that address.
 @derive(Copy)
@@ -31,7 +31,7 @@ export struct Accepted { export socket: usize, export from: Address }
 export struct Received { export count: usize, export from: Address }
 
 /// How many connections wait to be accepted: a system takes its own bound where that is less.
-comptime WAITING_MAX = 4096_i32
+pub(parent) comptime WAITING_MAX = 4096_i32
 
 /// The record a number stands for, which `Bound`, `Accepted` or a connection has.
 pub(parent) unsafe fn source_of(socket: usize) -> *mut Source {
@@ -74,8 +74,9 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result[Address, Failur
         if family == Family.V6 {
             calls.take_both_kinds(socket)?
         }
-        if kind == Kind.Stream {
-            calls.reuse_port(socket)?
+        match kind {
+            .Stream => calls.reuse_port(socket)?,
+            .Datagram => calls.reach_all(socket)?,
         }
         calls.bind_socket(socket, &mut RawAddress.of(at, family))?
         if kind == Kind.Stream {
@@ -178,6 +179,12 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut 
         if family != Family.Unix {
             // Where it fails, small writes are slower.
             calls.write_at_once(socket).drop()
+            // Where it fails, what waits for one that is gone goes on waiting.
+            calls.keep_alive(socket, Some(keep_alive.USUAL)).drop()
+        }
+        if calls.never_wait(socket) is Err(failure) {
+            calls.close_socket(socket)
+            fail NetError.from(failure)
         }
         open(socket, family)?
     }
@@ -185,11 +192,23 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut 
 
 /// Starts what may wait, where it enters no socket first.
 pub(parent) async fn begin() -> Result[(), NetError] {
-    task.begin(this_task().await()).await()?
+    task.begin(task_of_system().await()).await()?
+}
+
+/// The task that asks, which waits for what the system tells.
+async fn task_of_system() -> *mut Task {
+    let task = this_task().await()
+    if unsafe { Task.is_of_world(task) } {
+        panic(
+            "a task of a `World` has no socket of the system: put `world.net()` in the place of `Net`",
+        )
+    }
+    task
 }
 
 /// Has the task be the one that reads or writes, until it leaves.
 pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), NetError] {
+    task_of_system().await().drop()
     unsafe { Source.enter(source, side).await() }?
 }
 

@@ -33,6 +33,24 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   branch to a block that panics, two more blocks for each `a + b`, which every step walks.
 - **An instruction gives one value, and what a call gives are `Given` instructions right after it**, as QBE's and Go's
   form have one result each. Refused: a run of results for each instruction, an index more to every use.
+- **The product of two words in 128 bits is one instruction on x86-64, `MulWide`, whose halves are `Given` too, and two on aarch64**, as
+  [Go](https://github.com/golang/go/blob/master/src/cmd/compile/internal/ssa/_gen/ARM64.rules) has it, since `mul` gives both and `umulh` one. Refused: `MulHigh`
+  on both, a second product on x86-64, which has one unit for them.
+- **No branch and no address is made of `wrapping_` arithmetic, `& | ^`, a shift by a constant, `mul_wide`, an operation of `Simd` that is an instruction or a comparison kept as
+  a value**, a promise to code that keeps a secret, held by `a_secret_is_branched_by_nowhere`, which reads the machine code of a choice, a comparison, a sum
+  and a swap on both processors. `+`, `-`, `*`, `from` and a shift by an unknown count end in a jump to a panic, and `if`, `&&`, `||`, `==` of slices, an index
+  and `/` are what they say, so such code has none of them.
+- **A function that sets `EvenTiming` stays a call**, as what is computed between two of them could be computed before the first in a caller. On Linux the
+  processor is asked each time by `mrs`, which the kernel [answers](https://www.kernel.org/doc/html/latest/arch/arm64/cpu-feature-registers.html) in 0.2 µs. Refused:
+  what it says kept from the start, one more word of the runtime.
+- **A `Simd` is taken apart into values of a register's size as the form is built**, 32 bytes on x86-64 and 16 on aarch64, so nothing after
+  knows one that is larger. Refused: a value of any size that `codegen` splits, by which a value is in several registers.
+- **An operation of `Simd` is one instruction of the form where the target has instructions for it, and else the call of its body in
+  `core`.**
+- **An operation on `f16` is done in `f32` where the processor computes with none**, x86-64 here, and rounded back, both of them instructions of the
+  form. `+ - * /` and a root are [rounded as once so](../../../docs/research/2026-12-25-f16.md#is-it-rounded-once), and `a * b + c` is not: it goes by way
+  of a sum whose last bit says that something was lost, of a number by an `f64` and of a vector within `f32`, which holds twice as many parts.
+  Refused: the wide form chosen in `codegen`, which would have no registers left for it.
 - **A constant and an address are made again wherever they are read**, so where they stand in the form says nothing.
 - **Where an instruction was written is a node of the tree, and no offset**, as the line a panic prints and the one a
   debugger steps to differ, and both come from the node.
@@ -42,6 +60,13 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   tag is as short as on one of its own.
 - **A value of few leaves is passed and returned in registers, a leaf each**, so an `Option[u64]` is two. Refused: the address
   of a copy, a store and a load for each `next()`; System V's classes, which are for C.
+- **A struct on its way to C or from it is taken apart by the rules of the target**, `c_rules`, into parts that are words or floats, not its
+  scalars. What is placed where is `codegen`'s, which asks for the same parts. A part that ends past the struct, as of 11 bytes, is read from a
+  copy with room for it. What System V has on the stack goes as its words, each a value. Refused: a copy straight to the stack,
+  an address in the form of memory that the next call writes over. Cost: a struct of kilobytes, passed by value, goes through registers on x86-64
+  Linux.
+- **A result of C in memory is written to memory of the call's own, then copied**, as
+  [System V asks](https://gitlab.com/x86-psABIs/x86-64-ABI) that no other name reach it, and `*p = f(p)` has one.
 - **A closure is passed by its address however small**, as a function called through a table is given it where it is.
 - **An argument that leaves a local is lent where it lies**, and the callee owns that memory. Refused: a copy for each, as
   C's conventions ask.
@@ -49,6 +74,9 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   calls are changed once all is built. Refused: a `comptime` constant that says so, as what is reached is known after the check; a
   key of the manifest, which a person must remember; the start of a thread as the backend's own instructions, a call of five
   functions for each processor.
+- **`Hidden` gives an address of which nothing is known, nor of what is there**, so what lies there is stored before it and read after,
+  as through a pointer that a call gave. It is one move in the machine code. Refused: a function that is never put in its caller's place, a call in
+  what a bench times.
 - **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/ir/` keeps what small
   functions become, each `@cold`, so that it is seen by itself.
 

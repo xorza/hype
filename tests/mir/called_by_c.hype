@@ -1,0 +1,19 @@
+//- package
+name = "corpus.called_by_c"
+unsafe = true
+//- main
+// The address of a function that C calls, and of one of a library, and a call through one.
+unsafe extern "libfoo.so" fn give(f: extern fn(i32) -> i32) -> Option[extern fn(i32) -> i32]
+
+extern fn doubled(x: i32) -> i32 { 2 * x }
+
+fn main() -> u8 {
+    let given = unsafe { give(doubled) }
+    match given {
+        Some(f) => unsafe { f(3).drop() },
+        None => { },
+    }
+    let again = give
+    unsafe { again(doubled).drop() }
+    0
+}

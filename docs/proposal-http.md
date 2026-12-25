@@ -35,8 +35,8 @@ are [here](research/2026-12-24-cryptography-tls-http.md#http).
   [nginx](https://nginx.org/en/docs/http/ngx_http_core_module.html) and Go, but for the 64 KiB and the 100 empty frames, which are my own. Resets are
   counted whoever sent them, as MadeYouReset made servers send them. Cost: one byte each 59 s holds a place.
 - **It is held to [h2spec](https://github.com/summerwind/h2spec), to curl, nginx and Go both ways, and each attack named here and in the note is a
-  test**, in [a world with its own clock and network](proposal-simulated-tasks.md), so a slow client takes no time. `h2spec` holds the server alone.
-  Parsers are held by [rules over made bytes](proposal-property-tests.md), and may fail but not panic.
+  test**, in [a world with its own clock and network](../library/AGENTS.md#tasks), so a slow client takes no time. `h2spec` holds the server alone.
+  Parsers are held by [rules over made bytes](DESIGN.md#attributes), and may fail but not panic.
 
 ## Mine, to be refused
 
@@ -59,7 +59,7 @@ are [here](research/2026-12-24-cryptography-tls-http.md#http).
   left is told by its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream,
   or its connection of 1.1.
 - **Once the closure `until` ends, `serve` takes no more, closes the quiet connections, lets each request end for 30 s and stops the rest.** So it is
-  given a wait for [a request to stop](proposal-stop-requests-and-keep-alive.md). As axum's
+  given a wait for [a request to stop](../library/AGENTS.md#requests-to-stop). As axum's
   [`with_graceful_shutdown`](https://docs.rs/axum/latest/axum/serve/struct.Serve.html#method.with_graceful_shutdown). A stop from outside cuts all, as
   everywhere. Refused: a `Server` with a `stop()`, for which a second task has to hold it; a stop that cuts all, by which each new version fails
   requests. Cost: one more argument for a server that never stops.

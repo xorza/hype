@@ -1,0 +1,6 @@
+nobody sends: every task of the world waits, 3 in all, and nothing can wake one
+a run in a run: a `World` has one `run` at a time
+the system's network: a task of a `World` has no socket of the system: put `world.net()` in the place of `Net`
+the network of another world: a socket of a `World` is waited for outside its `run`
+the system's signals: nobody asks a task of a `World` to stop: put a `Signals` of the test's in the place
+--- status 0

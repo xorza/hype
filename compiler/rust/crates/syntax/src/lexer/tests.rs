@@ -1141,13 +1141,34 @@ fn what_nobody_sees_is_told_of_and_passed_over() {
 }
 
 #[test]
-fn a_file_is_left_out_by_a_word_or_a_library() {
+fn a_file_is_left_out_by_a_word_what_is_of_c_the_cases_of_a_test_a_bench_or_an_f16() {
     let left_out = [
         ("async fn f() { }", true),
         ("fn f() { g(async || { }) }", true),
         ("fn f() { g().await() }", true),
         ("unsafe extern \"a.dll\" fn f()", true),
         ("unsafe extern fn f()", false),
+        ("unsafe extern fn f(a: i32) -> i32 { a }", true),
+        ("extern fn f(\n    a: i32,\n)\n        uses Out {\n}", true),
+        ("unsafe extern fn f()\nfn g() { }", false),
+        ("struct S { f: extern fn(i32) -> i32 }", true),
+        ("@cases(3)\ntest \"a\" fn(a: u8) { }", true),
+        ("@cases", true),
+        ("bench \"a\" fn(b: Bench) { }", true),
+        ("fn f() { }\n// Of it.\nbench \"a\" { }", true),
+        (
+            "@when(bench)\nfn bench(bench: &Str) { bench(\"a\") }",
+            false,
+        ),
+        ("fn f(a: &[f16]) { }", true),
+        ("fn f() { g(1.5_f16) }", true),
+        ("fn f() { g(5_f16) }", true),
+        ("let a = 2.5e-3_f16 // It.\n", true),
+        ("fn f(a_f16: u8) { }", false),
+        // No digits of an `f16`: a number in hex.
+        ("fn f() { g(0x5_f16, 1.5_f32, F16, f160) }", false),
+        ("// f16\nfn f() { g(\"f16\", \"${1.5}\") }", false),
+        ("@casesof(3)\nfn cases() { }", false),
         // No word of the code.
         ("// async\nfn f() -> &Str { \"async extern\" }", false),
         ("fn asyncs(extern_: &Str) { }", false),
@@ -1155,5 +1176,29 @@ fn a_file_is_left_out_by_a_word_or_a_library() {
     ];
     for (text, is_left_out) in left_out {
         assert_eq!(Tokens::leaves_out(text), is_left_out, "{text:?}");
+    }
+}
+
+#[test]
+fn an_impl_for_an_f16_is_blank_and_what_is_beside_it_stays_where_it_was() {
+    let texts = [
+        (
+            "impl A for u8 { }\nimpl A for f16 {\n    fn a() { if b { 'é' } }\n}\nfn c() { }",
+            Some(
+                "impl A for u8 { }\n                \n                            \n \nfn c() { }",
+            ),
+        ),
+        ("impl[T] A[T] for f16 { }", Some("                        ")),
+        // One the file is left out by.
+        ("impl f16 { }", None),
+        ("impl A for u8 { fn a() { for f16 in b { } } }", None),
+        ("fn a() { for f16 in b { } }", None),
+        ("impl A[f16] for u8 { }", None),
+        ("}", None),
+        ("impl A for f16 {", None),
+        ("", None),
+    ];
+    for (text, left) in texts {
+        assert_eq!(Tokens::without_halves(text).as_deref(), left, "{text:?}");
     }
 }

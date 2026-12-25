@@ -1,0 +1,50 @@
+|||
+Hello, World 42!|HELLO, WORLD 42!|hello, world 42!|hello, world 42!
+Straße|STRASSE|straße|strasse
+ŉx ẞ|ʼNX ẞ|ŉx ß|ʼnx ss
+İstanbul ı|İSTANBUL I|i̇stanbul ı|i̇stanbul ı
+ÀÉÎ àéî ÿ Ÿ|ÀÉÎ ÀÉÎ Ÿ Ÿ|àéî àéî ÿ ÿ|àéî àéî ÿ ÿ
+ΐ ᾀ|Ϊ́ ἈΙ|ΐ ᾀ|ΐ ἀι
+ĀāĂă Ꭰ ꭰ ᏸ|ĀĀĂĂ Ꭰ Ꭰ Ᏸ|āāăă ꭰ ꭰ ᏸ|āāăă Ꭰ Ꭰ Ᏸ
+𐐀𐐨 𞤀|𐐀𐐀 𞤀|𐐨𐐨 𞤢|𐐨𐐨 𞤢
+日本 😀|日本 😀|日本 😀|日本 😀
+οδος
+οδος σοφος.
+σ
+ σ
+ας'
+ασ'α
+α'ς
+άς́
+1σ
+σς
+ʰσ
+STRASSE straße true true false
+STRASSE Straẞe true true false
+ΟΔΟΣ οδος true true false
+ΟΔΟΣ οδοσ true true false
+K K true true false
+I ı false false false
+I İ false false false
+é é false false false
+ss sss false false false
+  true true true
+ a false false false
+a A. a.
+ß S.S. ß.
+ΐ Ι.̈.́. ΐ.
+İ İ. i.̇.
+Σ Σ. σ.
+1 1. 1.
+@AZ[`AZ{é @az[`az{é
+@@
+Aa
+Zz
+[[
+``
+Aa
+Zz
+{{
+éé
+18.0.0
+--- status 0

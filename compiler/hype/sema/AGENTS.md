@@ -6,9 +6,11 @@ What `sema` has here and the one in Rust has not. The rest is
 ## The check, for an editor
 
 - **What each name stands for is written down where it is resolved**, in every file of an editor's program, with the type of
-  each binding and field. `Hir` ends with its body, and stays so. Hover, definitions, references and colors read this
-  record. A check of the compiler takes as long with it as without. Refused: of open files alone, which is one more state
-  to keep; the type at each node, which nothing shows.
+  each binding and field. Hover, definitions, references and colors read this record. A check of the compiler takes as long with it as without. Refused: of open files alone, which is one more state
+  to keep.
+- **The `Hir` of each body with nothing wrong stays, for an editor alone**: it is what tells how often a value is evaluated,
+  and in which order, for code that is written at another place. It costs 40 MB at 65,000 lines and no time that shows. Refused:
+  the body checked again when it is asked for, a second way into the check.
 - **A file with a syntax error is checked, for an editor alone**: what holds the error reports the syntax error and no other,
   and still gives its types; every other item is checked in full. `hype check` goes on to stop there. Refused: the last
   text that parsed, whose places are no longer the file's.

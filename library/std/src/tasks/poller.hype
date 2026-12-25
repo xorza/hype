@@ -12,7 +12,7 @@ use tasks.worker.Worker
 pub struct Poller {
     /// The system's numbers of the queue, and of what ends a wait on Linux.
     system: (queue: usize, alarm: usize),
-    /// Whether it has had a socket.
+    /// Whether it has had a socket, or the program listened for a request to stop.
     is_used: Atomic[bool],
 }
 
@@ -34,13 +34,29 @@ impl Poller {
         Poller(system:, is_used: Atomic.new(false))
     }
 
+    /// One for what never asks it, as a `World`.
+    pub fn none() -> Poller {
+        Poller(system: (queue: 0, alarm: 0), is_used: Atomic.new(false))
+    }
+
+    /// Has workers that are busy look at it too, from here on.
+    pub fn start_use(self: &Self) {
+        self.is_used.store(true)
+    }
+
+    /// Has it tell of a signal, or no more.
+    @when(target.os == Os.Macos)
+    pub unsafe fn hear(self: &Self, signal: i32, is_heard: bool) {
+        unsafe { macos.hear(self.system.queue, signal, is_heard) }
+    }
+
     pub fn is_used(self: &Self) -> bool {
         self.is_used.load()
     }
 
     /// Has it tell of a socket from here on, until that is closed. It gives the system's error.
     pub unsafe fn attach(self: &Self, source: *mut Source) -> Result[(), i32] {
-        self.is_used.store(true)
+        self.start_use()
         unsafe {
             comptime match target.os {
                 .Linux => linux.attach(self.system.queue, source),

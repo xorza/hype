@@ -423,11 +423,6 @@ impl<'p> Checker<'p> {
                 self.names
                     .error(SemaError::Resolve(ResolveError::MissingBody { at }));
             }
-            (DefKind::ExternFn, Some(body)) => {
-                let at = self.names.at(body);
-                self.names
-                    .error(SemaError::Resolve(ResolveError::ExternBody { at }));
-            }
             _ => {}
         }
         if (kind == DefKind::ExternFn || safety == Safety::Unsafe)
@@ -1257,7 +1252,7 @@ impl<'p> Checker<'p> {
 
     fn name(&mut self, node: NodeId, expect: Expect) -> ExprId {
         if self.is_test_word(node) {
-            // This compiler checks the tests, and builds none.
+            // This compiler checks the tests, and builds none, nor any bench.
             return self.constant(Value::Bool(false), self.bool, node);
         }
         let token = self.names.first_token(node);

@@ -3,6 +3,7 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use program.Program
+use program.def.DefId
 use program.error.{note, text_at, told}
 use program.names.{ty_name, ty_phrase}
 use program.package.Symbol
@@ -22,6 +23,8 @@ pub enum PlaceError {
     NotAPlace(at: Location),
     /// What is reached through a `&` or a `*T`, assigned to or lent as `&mut`.
     BehindShared(through: Through, at: Location),
+    /// A variable of a library declared by `let`, assigned to or lent as `&mut`.
+    LibraryLet(at: Location, declared: DefId),
     /// A place given away by its bare name, of a type that is not copied.
     NotCopyable(ty: TyId, at: Location),
     /// What is reached through a reference or a pointer, given away or taken, of a type
@@ -111,6 +114,12 @@ impl PlaceError {
                     }),
                     location: at,
                 )
+            },
+            .LibraryLet(at:, declared:) => {
+                notes = note(program, "declared here", program.def_location(declared))
+                let message =
+                    "a variable of a library that is written is declared `mut`, and not `let`"
+                (message: String.from(program.heap, message), location: at)
             },
             .NotCopyable(ty:, at:) if program.types[ty] is .Closure(..) => (
                 message: String.from(

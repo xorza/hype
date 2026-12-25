@@ -54,6 +54,9 @@ impl Parent {
 export enum DefKind {
     Fn,
     ExternFn,
+    /// A variable of a library. Its signature is that of a function that takes nothing and gives its
+    /// address, which a name of it calls and reads through.
+    ExternLet,
     Struct,
     Enum,
     Trait,
@@ -92,6 +95,7 @@ impl Def {
             .Trait(name:, ..) |
             .Effect(name:, ..) |
             .ComptimeLet(name:, ..) |
+            .ExternLet(name:, ..) |
             .Labeled(name:, ..) |
             .AssocType(name:, ..) => name,
             .FieldDecl(name:, ..) => ast.first_token(name),

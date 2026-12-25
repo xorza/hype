@@ -537,6 +537,10 @@ impl Rewriter {
         if from.class() != to.class() {
             let raw = if from.class() == Class.Word { to } else { Access.raw(from.bytes()) }
             value = self.writer.push(Op.Bits(value), raw.class())
+            if from.class().is_vector() && raw.int() is Some(ty) {
+                // What is in the vector past the access may be anything.
+                value = self.writer.push(Op.Extend(ty:, value:), Class.Word)
+            }
             if from.class() != Class.Word {
                 return self.converted(value, raw, to)
             }

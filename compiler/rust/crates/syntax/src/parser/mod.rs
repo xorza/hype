@@ -5,7 +5,8 @@ use collections::{Id, index};
 use crate::ast::Ast;
 use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
 use crate::node::{
-    Asyncness, EffectForm, Linkage, Mutability, Node, NodeId, NodeList, Safety, Shown, Visibility,
+    Asyncness, EffectForm, Linkage, Mutability, Node, NodeId, NodeList, Safety, Shown, TestKind,
+    Visibility,
 };
 use crate::parser::unclosed::Unclosed;
 use crate::token::{TokenId, TokenKind as T};
@@ -599,14 +600,17 @@ impl<'a> Parser<'a> {
             | T::KwPub
             | T::KwExport
             | T::At => true,
-            _ => self.at_type_item() || self.at_test(),
+            _ => self.at_type_item() || self.at_test().is_some(),
         }
     }
 
-    /// Whether `test "name"` starts here: `test` is a word only there, as a module may have the
-    /// name.
-    fn at_test(&self) -> bool {
-        self.at_word("test") && matches!(self.nth(1), T::StrStart | T::BlockStart)
+    /// Which `test "name"` or `bench "name"` starts here: each is a word only there, as a module may
+    /// have the name.
+    fn at_test(&self) -> Option<TestKind> {
+        if !self.at(T::Ident) || !matches!(self.nth(1), T::StrStart | T::BlockStart) {
+            return None;
+        }
+        TestKind::of_word(self.word(self.pos))
     }
 
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
@@ -626,7 +630,8 @@ impl<'a> Parser<'a> {
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
     /// it, in whatever order. Elsewhere `fn` and `async fn` start a type, `async` a closure
-    /// and `unsafe` a block. `extern` and `unsafe fn` start nothing else.
+    /// and `unsafe` a block. `extern`, which starts a variable of a library too, and `unsafe fn` start
+    /// nothing else.
     fn at_function(&self) -> bool {
         let mut n = 0;
         let mut is_unsafe = false;
@@ -745,11 +750,19 @@ impl<'a> Parser<'a> {
             Safety::Safe
         };
         let kind = self.kind();
+        if matches!(kind, T::KwLet | T::KwMut)
+            && words.linkage == Linkage::Extern
+            && words.asyncness == Asyncness::Plain
+        {
+            return self.extern_let(start, marks, words);
+        }
         // An item that takes no attribute, and one that takes no `pub` or `export` either.
         let unmarkable = match kind {
             T::KwImpl => visibility != Visibility::Private,
-            T::KwUse | T::KwLet | T::KwMut => self.pos > start,
-            _ if self.at_type_item() || self.at_test() => visibility != Visibility::Private,
+            T::KwUse | T::KwLet | T::KwMut => !has_words && self.pos > start,
+            _ if self.at_type_item() || self.at_test().is_some() => {
+                visibility != Visibility::Private
+            }
             _ => false,
         };
         if unmarkable {
@@ -759,12 +772,12 @@ impl<'a> Parser<'a> {
         {
             self.error_at(self.ast.token_range(when).0, SyntaxErrorKind::WhenPlace);
         }
-        if matches!(kind, T::KwUse | T::KwLet | T::KwMut) {
+        if !has_words && matches!(kind, T::KwUse | T::KwLet | T::KwMut) {
             self.stray_docs(docs);
         }
         match kind {
             T::KwFn => self.function(start, marks, words),
-            // After `extern`, which starts nothing but a function.
+            // After `extern`, which starts a function or a variable alone.
             _ if has_words => {
                 self.expected(Expected::Token(T::KwFn));
                 self.error_line(start)
@@ -773,7 +786,7 @@ impl<'a> Parser<'a> {
                 self.type_item(start, marks, visibility, safety)
             }
             T::KwImpl => self.implementation(start, marks, safety),
-            _ if self.at_test() => self.test(start, marks),
+            _ if let Some(kind) = self.at_test() => self.test(kind, start, marks),
             _ if self.at_type_item() => {
                 self.bump();
                 let Some(name) = self.name() else {
@@ -805,6 +818,35 @@ impl<'a> Parser<'a> {
                 self.error_line(start)
             }
         }
+    }
+
+    /// `let name: T` or `mut name: T`, a variable of a library, after its `words`.
+    fn extern_let(&mut self, start: u32, marks: Marks, words: Words) -> NodeId {
+        let mutability = if self.at(T::KwMut) {
+            Mutability::Mutable
+        } else {
+            Mutability::Shared
+        };
+        self.bump();
+        let Some(name) = self.name() else {
+            return self.error_line(start);
+        };
+        self.expect(T::Colon);
+        let ty = self.ty();
+        self.finish(
+            start,
+            Node::ExternLet {
+                docs: marks.docs,
+                attributes: marks.attributes,
+                when: marks.when,
+                visibility: words.visibility,
+                safety: words.safety,
+                library: words.library,
+                mutability,
+                name,
+                ty,
+            },
+        )
     }
 
     /// What follows `use`: names with dots between them, the last of which may be several in braces.
@@ -910,10 +952,10 @@ impl<'a> Parser<'a> {
         self.finish(start, function)
     }
 
-    fn test(&mut self, start: u32, marks: Marks) -> NodeId {
+    fn test(&mut self, kind: TestKind, start: u32, marks: Marks) -> NodeId {
         self.bump();
         let start_of_name = Id::new(self.pos);
-        let name = self.plain_text(SyntaxErrorKind::TestName);
+        let name = self.plain_text(SyntaxErrorKind::TestName(kind));
         let name = name.unwrap_or(start_of_name);
         let mut asyncness = Asyncness::Plain;
         let mut params = NodeList::EMPTY;
@@ -937,6 +979,7 @@ impl<'a> Parser<'a> {
         }
         let body = self.block();
         let test = Node::Test {
+            kind,
             docs: marks.docs,
             attributes: marks.attributes,
             when: marks.when,

@@ -39,9 +39,13 @@ comptime SIGSEGV = 11_i32
 comptime SIGPIPE = 13_i32
 comptime SIGCHLD = 20_i32
 comptime SIG_DFL = 0_usize
-comptime SIG_IGN = 1_usize
+pub comptime SIG_IGN = 1_usize
 /// What is called is told of the fault, `SA_SIGINFO`, and runs on the stack that `sigaltstack` names, `SA_ONSTACK`.
-comptime FAULT_FLAGS = 0x41_u64
+/// `SA_SIGINFO` and `SA_ONSTACK`, past the 4 bytes of the mask: what is called is told of the fault, and runs on the
+/// stack that `sigaltstack` names.
+comptime FAULT_FLAGS = 0x41_u64 << 32
+/// The requests to stop: `SIGHUP`, `SIGINT` and `SIGTERM`.
+pub comptime STOPS = [1_i32, 2, 15]
 /// Of a `stack_t`: there is none.
 comptime SS_DISABLE = 4_usize
 comptime F_GETFD = 1_i32
@@ -235,17 +239,25 @@ pub(parent) unsafe fn start() {
 
 /// Has the system call `entry` at a fault, but where a library that was loaded before has it call something.
 pub(parent) unsafe fn on_fault(entry: usize) {
-    // A `sigaction`: what is called, and in one word the mask, 4 bytes, and the flags.
-    let action = [u64.from(entry), FAULT_FLAGS << 32]
-    for signal in [SIGBUS, SIGSEGV].as_slice() {
-        mut before = [0_u64, 0]
+    for signal in &[SIGBUS, SIGSEGV] {
         unsafe {
-            c.sigaction(*signal, &action[0], &mut before[0]).drop()
-            if before[0] != 0 {
-                c.sigaction(*signal, &before[0], &mut before[0]).drop()
+            if action_of(*signal)[0] == u64.from(SIG_DFL) {
+                set_action(*signal, &[u64.from(entry), FAULT_FLAGS, 0, 0])
             }
         }
     }
+}
+
+/// What the system does on `signal`, a `sigaction`: the function it calls, or one of its two ways, and in one word the
+/// signals that wait meanwhile, 4 bytes, and the flags. The other two are Linux's.
+pub unsafe fn action_of(signal: i32) -> Array[u64, 4] {
+    mut action = [0_u64, 0, 0, 0]
+    unsafe { c.sigaction(signal, None, Some(action.as_mut_slice().as_mut_ptr())) }.drop()
+    action
+}
+
+pub unsafe fn set_action(signal: i32, action: &Array[u64, 4]) {
+    unsafe { c.sigaction(signal, Some(action.as_slice().as_ptr()), None) }.drop()
 }
 
 pub(parent) unsafe fn forget_faults() {

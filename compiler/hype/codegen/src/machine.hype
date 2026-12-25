@@ -64,16 +64,17 @@ pub trait Machine {
 
     fn branch(self: &mut Self, to: Label)
 
-    /// The bits of one register to another, of either kind.
-    fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg)
+    /// A value of a class from one register to another, of either kind, but a vector's.
+    fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg, class: Class)
 
-    /// The word this many bytes above the stack pointer, to a register of either kind.
-    fn load_word(self: &mut Self, to: AnyReg, offset: u64)
+    /// The 8 bytes this many above the stack pointer, or the 16 or 32 of a vector, to a register of either
+    /// kind.
+    fn load_low(self: &mut Self, to: AnyReg, offset: u64, bytes: u64)
 
     /// The low `bytes` of a register of either kind, to this many bytes above the stack pointer.
     fn store_low(self: &mut Self, from: AnyReg, offset: u64, bytes: u64)
 
-    /// The bits of a number, to a register of either kind.
+    /// The bits of a number, to a register of either kind, with zeros above them.
     fn constant(self: &mut Self, to: AnyReg, bits: u64)
 
     /// The address this many bytes above the stack pointer.
@@ -81,6 +82,9 @@ pub trait Machine {
 
     /// The address of something of the program.
     fn address_of(self: &mut Self, to: Reg, target: Id[Named])
+
+    /// The address of a variable of a library, out of the eight bytes the loader wrote it to.
+    fn address_of_import(self: &mut Self, to: Reg, import: Id[Named])
 
     /// A call of a function of the program.
     fn call(self: &mut Self, target: Id[Named])
@@ -92,6 +96,12 @@ pub trait Machine {
 
     /// A call of the function whose distance from `table` is in the four bytes `offset` past it.
     fn call_slot(self: &mut Self, table: Reg, offset: u64)
+
+    /// A call of the function at an address, called as C's are.
+    fn call_pointer(self: &mut Self, function: Reg)
+
+    /// Leaves the registers as code of C may have them, which runs next: it returns to it, or calls it.
+    fn hand_to_c(self: &mut Self)
 
     fn syscall(self: &mut Self)
 
@@ -116,6 +126,9 @@ pub trait Machine {
     /// What `system` calls at a fault: runs `run`, given where it says which address is at fault, and where
     /// the registers are, and has the program go on from there if that returns.
     fn write_fault_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named])
+
+    /// What the handler of a signal returns to on Linux: the kernel gives the registers back.
+    fn write_signal_return(self: &mut Self)
 }
 
 /// An instruction to write.

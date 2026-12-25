@@ -7,10 +7,14 @@ use core.map.Map
 use core.marker.Copy
 use core.set.Set
 use core.vec.Vec
+use hir.Hir
+use program.def.DefId
 use program.member_key.NodeKey
+use program.missing.{MissingArms, MissingField}
 use program.module.ModuleId
 use program.ty.TyId
 use source.source_file.FileId
+use source.span.Location
 use syntax.node.Mutability
 use syntax.token.TokenId
 
@@ -39,6 +43,15 @@ export struct NameUse { export start: usize, export meaning: Meaning }
 @derive(Copy, Eq)
 export struct Holds { export ty: TyId, export mutability: Mutability }
 
+/// A body as it is checked.
+pub struct CheckedBody {
+    pub hir: Hir,
+    /// The name that declares each of its bindings.
+    pub binding_tokens: Vec[TokenId],
+    /// The types of its expressions whose values are copied where they are given.
+    pub copied: Set[TyId],
+}
+
 /// A body may be checked more than once, as for each turn of a `comptime for`, and its names stand here
 /// once.
 export struct Record {
@@ -50,11 +63,45 @@ export struct Record {
     holds: Map[TokenKey, Option[Holds]],
     /// Of a field.
     field_tys: Map[NodeKey, TyId],
+    /// Of each function and each test whose body has nothing wrong, but of one that reflects.
+    pub bodies: Map[DefId, CheckedBody],
+    /// The arms that the `match` lacks whose error is told at a place.
+    export missing_arms: Lacked[MissingArms],
+    /// The fields that the value there lacks.
+    pub missing_fields: Lacked[Vec[MissingField]],
+    /// The traits not brought in that have the function named there.
+    pub missing_traits: Lacked[Vec[DefId]],
+}
+
+/// What is missing at each place where the check tells so. `None` where it is not written, or is another each time.
+export struct Lacked[T] { by_place: Map[Location, Option[T]] }
+
+impl[T: Eq] Lacked[T] {
+    pub fn add(self: &mut Self, at: Location, lacked: Option[T]) {
+        let is_other = match self.by_place.get(&at) {
+            Some(before) => *before != lacked,
+            None => false,
+        }
+        self.by_place.insert(at, if is_other { None } else { lacked.move() }).drop()
+    }
+
+    export fn get(self: &Self, at: Location) -> Option[&T] {
+        self.by_place.get(&at)?.as_ref()
+    }
 }
 
 impl Record {
     pub(parent) fn new(heap: Heap) -> Record {
-        Record(heap:, names: Vec.new(heap), holds: Map.new(heap), field_tys: Map.new(heap))
+        Record(
+            heap:,
+            names: Vec.new(heap),
+            holds: Map.new(heap),
+            field_tys: Map.new(heap),
+            bodies: Map.new(heap),
+            missing_arms: Lacked(by_place: Map.new(heap)),
+            missing_fields: Lacked(by_place: Map.new(heap)),
+            missing_traits: Lacked(by_place: Map.new(heap)),
+        )
     }
 
     pub(parent) fn name(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {

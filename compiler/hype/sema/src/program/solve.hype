@@ -340,8 +340,16 @@ fn solve_thread(
     let ty = self_arg(program, goal)
     let kind = program.types[ty]
     let parts = match kind {
-        .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Infer(..) | .Error =>
-            Vec.new(program.heap),
+        .Bool |
+        .Char |
+        .Int(..) |
+        .Float(..) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .ExternFn(..) |
+        .Infer(..) |
+        .Error => Vec.new(program.heap),
         .Ref(mutability: .Shared, pointee:) => Vec.from(
             program.heap,
             [Part(step: None, which: ThreadTrait.Sync, ty: pointee)],
@@ -918,6 +926,15 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
                 ).as_slice() ==
                     program.positions.get(fn_ty.given_params)
         },
+        .ExternFn(params:, ret:), .ExternFn(params: to, ret: to_ret) => {
+            let count = program.types.lists.get(params).len()
+            count == program.types.lists.get(to).len() &&
+                all_below(count, |nth| {
+                    let param = program.types.lists.get(params)[nth]
+                    match_ty(program, param, program.types.lists.get(to)[nth], bindings)
+                }) &&
+                match_ty(program, ret, to_ret, bindings)
+        },
         .Ref(mutability:, pointee:), .Ref(mutability: to, pointee: to_pointee) => mutability ==
             to &&
             match_ty(program, pointee, to_pointee, bindings),
@@ -1062,6 +1079,19 @@ impl Sides {
                     }
                 }
                 of.unify_tys(fn_ty.ret, other.ret, holes, inner)
+            },
+            .ExternFn(params:, ret:), .ExternFn(params: other, ret: other_ret) => {
+                let params = program.types.lists.get(params)
+                let other = program.types.lists.get(other)
+                if params.len() != other.len() {
+                    return false
+                }
+                for nth in 0..params.len() {
+                    if !of.unify_tys(params[nth], other[nth], holes, inner) {
+                        return false
+                    }
+                }
+                of.unify_tys(ret, other_ret, holes, inner)
             },
             _, _ => x == y,
         }

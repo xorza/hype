@@ -103,9 +103,9 @@ pub(parent) fn read_uses(
     if used_effects.is_empty() {
         return
     }
-    let of = match resolver.program.defs[def].kind {
-        .ExternFn => UsesOf.ExternFn,
-        _ => UsesOf.Fn,
+    let of = match resolver.program.linkage(def) {
+        .Extern => UsesOf.ExternFn,
+        .Own => UsesOf.Fn,
     }
     let effects = effect_uses.used_effects(resolver, used_effects, of, audience)
     let run = resolver.program.generics[def]

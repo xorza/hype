@@ -1,15 +1,17 @@
 //! The debug info of an executable as [DWARF 5](https://dwarfstd.org/dwarf5std.html): one unit
 //! for the program, an entry a function, with one for each call that a function stands in the place
-//! of, and the table of lines. Every string stands where it is used, so there is no table of strings.
+//! of, the table of lines, and how each function finds its [caller](frames). Every string stands where it is used, so there is no table of strings.
 
 use calls.{CallTree, Step}
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.vec.Vec
+use dwarf.frames
 use error.LinkError
 use file.File
 use object.{Function, Object}
 use row.SourcePlace
+use target.platform.Arch
 
 /// A section of debug info, which each format names in its own way.
 pub struct DebugSection {
@@ -128,25 +130,47 @@ comptime LINE_BASE: i64 = -5
 
 comptime LINE_RANGE: i64 = 14
 
-/// The debug info of the object, whose code is at `text` in memory: nothing for one with no
-/// rows.
+/// The debug info of the object, whose code is at `text` in memory.
 pub fn sections(
     heap: Heap,
     object: &Object,
+    arch: Arch,
     text: usize,
 ) -> Result[Vec[DebugSection], LinkError] from static {
+    let unit = Unit.new(heap, object, text)
+    let info = with_len(heap, &unit.entries)?
+    let ranges = with_len(heap, &unit.ranges)?
+    let lines = with_len(heap, &line_table(heap, object, text)?)?
     mut sections = Vec.new(heap)
-    if !object.rows.is_empty() {
-        let unit = Unit.new(heap, object, text)
-        let info = with_len(heap, &unit.entries)?
-        let ranges = with_len(heap, &unit.ranges)?
-        let lines = with_len(heap, &line_table(heap, object, text)?)?
-        sections.push(DebugSection(name: "debug_abbrev", bytes: abbreviations(heap)))
-        sections.push(DebugSection(name: "debug_info", bytes: info.move()))
-        sections.push(DebugSection(name: "debug_line", bytes: lines.move()))
-        sections.push(DebugSection(name: "debug_rnglists", bytes: ranges.move()))
-    }
+    sections.push(DebugSection(name: "debug_abbrev", bytes: abbreviations(heap)))
+    sections.push(DebugSection(name: "debug_aranges", bytes: address_ranges(heap, object, text)))
+    let frames = frames.section(heap, object, arch, text)
+    sections.push(DebugSection(name: "debug_frame", bytes: frames.move()))
+    sections.push(DebugSection(name: "debug_info", bytes: info.move()))
+    sections.push(DebugSection(name: "debug_line", bytes: lines.move()))
+    sections.push(DebugSection(name: "debug_rnglists", bytes: ranges.move()))
     Ok(sections.move())
+}
+
+/// Which code the one unit is of, as the unit says itself: LLDB
+/// [asks no unit](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolFile/DWARF/DWARFDebugInfo.cpp)
+/// of a `dSYM` for it.
+fn address_ranges(heap: Heap, object: &Object, text: usize) -> Vec[u8] {
+    mut file = File.new(heap)
+    // What follows this number: 12 bytes to the first range, which is aligned to its own 16, and two ranges.
+    file.put_u32(12 + 2 * 16)
+    // The version, which DWARF 5 left as it was, and the first unit of its section.
+    file.put_u16(2)
+    file.put_u32(0)
+    file.put_u8(ADDRESS_LEN)
+    // No segments.
+    file.put_u8(0)
+    file.pad_to(16)
+    file.put_u64(text)
+    file.put_u64(object.code_len())
+    // The end of the ranges.
+    file.pad_to(48)
+    file.bytes.move()
 }
 
 /// The bytes after how many they are, in the form that holds under 4 GiB.

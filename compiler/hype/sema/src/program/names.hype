@@ -7,8 +7,10 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
+use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId}
+use program.generic_param.TyDefault
 use program.impl_block.{Owner, OwnerRef}
 use program.instance.Instance
 use program.lang.LangItem
@@ -18,11 +20,12 @@ use program.result_source.{ResultOf, is_by_rule}
 use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
 use source.span.Location
+use syntax.node.TestKind
 use value.{Value, ValueId, ValueText}
 use value.panic_kind.PanicKind
 
@@ -147,6 +150,74 @@ pub(parent) fn ty_path(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Path)
 }
 
+/// The type as a file may have it, less each last argument that is its parameter's default.
+export fn ty_source(program: &Program, ty: TyId) -> TyName {
+    TyName(program:, ty:, naming: Naming.Source)
+}
+
+/// Pushes the struct, enum and trait of each name in the text of [`ty_source`](ty_source). `false` where a program cannot
+/// write that text, as that of a closure's type.
+export fn push_named(program: &Program, ty: TyId, out: &mut Vec[DefId]) -> bool {
+    let facts = program.types.facts(ty)
+    if facts.holds_infer ||
+            facts.holds_error ||
+            facts.holds_closure ||
+            facts.node_count > SAID_MAX {
+        return false
+    }
+    push_defs(program, ty, out)
+    true
+}
+
+fn push_defs(program: &Program, ty: TyId, out: &mut Vec[DefId]) {
+    match program.types[ty] {
+        .Bool |
+        .Char |
+        .Int(_) |
+        .Float(_) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Param(_) |
+        .Closure(_) |
+        .Infer(_) |
+        .Error => { },
+        .ArrayTy(elem: inner, ..) |
+        .Slice(inner) |
+        .Ptr(pointee: inner, ..) |
+        .Ref(pointee: inner, ..) => push_defs(program, inner, out),
+        .Adt(def:, args:) => {
+            out.push(def)
+            let args = program.types.args.get(args)
+            push_args_defs(program, &args[..stated_count(program, def, args)], out)
+        },
+        .Dyn(DynTy(def:, args:, ..)) => {
+            out.push(def)
+            push_args_defs(program, program.types.args.get(args), out)
+        },
+        .Assoc(AssocTy(args:, ..)) => {
+            push_args_defs(program, program.types.args.get(args), out)
+        },
+        .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
+            for param in program.types.lists.get(params) {
+                push_defs(program, *param, out)
+            }
+            push_defs(program, ret, out)
+        },
+        .Tuple(fields) => for field in program.types.tuples.get(fields) {
+            push_defs(program, field.ty, out)
+        },
+    }
+}
+
+fn push_args_defs(program: &Program, args: &[Arg], out: &mut Vec[DefId]) {
+    for arg in args {
+        if *arg is .Ty(ty) {
+            push_defs(program, ty, out)
+        }
+    }
+}
+
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
 pub fn args_text(program: &Program, args: ArgsId) -> ArgsText {
     ArgsText(program:, args: program.types.args.get(args), naming: Naming.Name)
@@ -259,12 +330,20 @@ impl Show for DefPath {
     }
 }
 
-fn is_test(program: &Program, def: DefId) -> bool {
-    let Def(module:, name:, ..) = program.defs[def]
-    program.modules[module].tests.get(&name) == Some(&def)
+/// Which `def` is, where it is a test or a bench.
+pub fn test_kind(program: &Program, def: DefId) -> Option[TestKind] {
+    // What starts one has its node, and a name of its own.
+    let Def(module:, name:, node:, ..) = program.defs[def]
+    if program.modules[module].tests.get(&name) != Some(&def) {
+        return None
+    }
+    match program.asts[program.def_file(def)].node(node) {
+        .Test(kind:, ..) => Some(kind),
+        _ => None,
+    }
 }
 
-/// A test, shown by its module's path and its text.
+/// A test or a bench, shown by its module's path and its text.
 @derive(Copy)
 export struct TestName { program: &Program, def: DefId }
 
@@ -320,7 +399,7 @@ impl Show for ItemName {
         }
         let name = symbols.text(program.defs[self.def].name)
         // A test's name is a text, and holds no `"`.
-        if is_test(program, self.def) {
+        if test_kind(program, self.def) is Some(_) {
             return out.write("\"${name}\"")
         }
         out.put(name)
@@ -349,6 +428,8 @@ impl Show for InstancePath {
 @derive(Copy, Eq)
 enum Naming {
     Name,
+    /// As `Name`, in a text that is read again.
+    Source,
     /// The module's path before the name.
     Path,
     /// The path, and of a `fn` what no program writes, so two types have two texts.
@@ -359,7 +440,7 @@ impl Naming {
     /// Writes what this calls `def`, a struct, an enum or a trait.
     fn def(self: Self, program: &Program, def: DefId, out: &mut Writer) {
         match self {
-            .Name => out.put(program.symbols.text(program.defs[def].name)),
+            .Name | .Source => out.put(program.symbols.text(program.defs[def].name)),
             .Path | .Symbol => DefPath(program:, def:, naming: self).show(out),
         }
     }
@@ -378,7 +459,11 @@ impl Show for ArgsText {
             match arg {
                 .Ty(ty) => {
                     let name = TyName(program: self.program, ty:, naming: self.naming)
+                    // What follows the comma would be one more of its effects.
+                    let is_apart = self.naming == Naming.Source && has_effects(self.program, ty)
+                    out.put(if is_apart { "(" } else { "" })
                     TyPart(name:).show(out)
+                    out.put(if is_apart { ")" } else { "" })
                 },
                 .Value(value) => out.write("${value_text(self.program, value)}"),
             }
@@ -550,13 +635,32 @@ impl Show for TyName {
                     }
                 }
             },
+            .ExternFn(params:, ret:) => {
+                out.put("extern fn(")
+                let params = self.program.types.lists.get(params)
+                for nth in 0..params.len() {
+                    if nth > 0 {
+                        out.put(", ")
+                    }
+                    self.part(params[nth]).show(out)
+                }
+                out.put(")")
+                if self.program.types[ret] != TyKind.Unit {
+                    out.write(" -> ${self.part(ret)}")
+                }
+            },
             .Closure(ClosureTy(def:, args:)) => {
                 let path = DefPath(program: self.program, def:, naming: self.naming)
                 out.write("${path}${self.args(args)}")
             },
             .Adt(def:, args:) => {
                 self.def(def, out)
-                self.args(args).show(out)
+                let ArgsText(program:, args:, naming:) = self.args(args)
+                let count = match naming {
+                    .Source => stated_count(program, def, args),
+                    _ => args.len(),
+                }
+                ArgsText(program:, args: &args[..count], naming:).show(out)
             },
             .Param(param) => out.put(self.program.symbols.text(param.name)),
             .Assoc(assoc) => {
@@ -592,6 +696,33 @@ impl Show for TyName {
             },
             .Error => out.put("{error}"),
         }
+    }
+}
+
+/// How many of the arguments of `def`, a struct or an enum, a type is written with: none that is the default at its
+/// end.
+fn stated_count(program: &Program, def: DefId, args: &[Arg]) -> usize {
+    let start = program.generics[def].start()
+    mut count = args.len()
+    while count > 0 {
+        let default = match program.generic_params[start + count - 1].kind {
+            .Ty(default: Some(TyDefault(ty: .Done(Ok(ty)), ..)), ..) => ty,
+            _ => { break },
+        }
+        if args[count - 1] != Arg.Ty(default) {
+            break
+        }
+        count -= 1
+    }
+    count
+}
+
+fn has_effects(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Fn(FnTy(params:, ..)) => {
+            fn_written_count(program, params) < program.types.lists.get(params).len()
+        },
+        _ => false,
     }
 }
 

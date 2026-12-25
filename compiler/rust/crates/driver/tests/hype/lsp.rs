@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -91,7 +92,7 @@ fn asked(kind: &str, uri: &str, line: usize, character: usize) -> String {
 }
 
 /// A notice of the file `path` of `folder`, which is told of by its text.
-fn opened(folder: &Path, path: &str, text: &str) -> String {
+pub(crate) fn opened(folder: &Path, path: &str, text: &str) -> String {
     let (uri, text) = (uri(&folder.join(path)), quoted(text));
     format!(
         r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"hype","version":1,"text":{text}}}}}}}"#
@@ -99,7 +100,7 @@ fn opened(folder: &Path, path: &str, text: &str) -> String {
 }
 
 /// A notice that the open file `uri` has another text.
-fn changed(uri: &str, version: usize, text: &str) -> String {
+pub(crate) fn changed(uri: &str, version: usize, text: &str) -> String {
     let text = quoted(text);
     format!(
         r#"{{"jsonrpc":"2.0","method":"textDocument/didChange","params":{{"textDocument":{{"uri":"{uri}","version":{version}}},"contentChanges":[{{"text":{text}}}]}}}}"#
@@ -107,7 +108,7 @@ fn changed(uri: &str, version: usize, text: &str) -> String {
 }
 
 /// As the server writes it, but for what a folder of a test's has none of.
-fn uri(path: &Path) -> String {
+pub(crate) fn uri(path: &Path) -> String {
     let path = path.to_str().unwrap().replace('\\', "/");
     format!(
         "file://{}{path}",
@@ -141,7 +142,7 @@ static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("lsp/cache", &
 const WAIT_MAX: Duration = Duration::from_secs(60);
 
 /// A server that has started, with its input open. It is stopped with the test that has it.
-struct Server {
+pub(crate) struct Server {
     child: Child,
     input: Option<ChildStdin>,
     said: Receiver<String>,
@@ -149,7 +150,7 @@ struct Server {
 }
 
 impl Server {
-    fn start() -> Self {
+    pub(crate) fn start() -> Self {
         let mut child = Command::new(&*COMPILER)
             .arg("lsp")
             .env("HYPE_CACHE", &*CACHE)
@@ -172,19 +173,18 @@ impl Server {
             said,
             reader: Some(reader),
         };
-        server
-            .send(r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{}}}"#);
+        server.send(r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{"textDocument":{"codeAction":{"codeActionLiteralSupport":{},"dataSupport":true,"resolveSupport":{"properties":["edit"]}}}}}}"#);
         server.next();
         server
     }
 
-    fn send(&mut self, message: &str) {
+    pub(crate) fn send(&mut self, message: &str) {
         let input = self.input.as_mut().unwrap();
         input.write_all(frame(message).as_bytes()).unwrap();
     }
 
     /// The next message, once it comes.
-    fn next(&mut self) -> String {
+    pub(crate) fn next(&mut self) -> String {
         self.next_or_end().unwrap()
     }
 
@@ -218,6 +218,20 @@ impl Drop for Server {
     }
 }
 
+/// The actions in an answer, as they are written.
+pub(crate) fn actions(said: &str) -> impl Iterator<Item = &str> {
+    const START: &str = r#"{"title":"#;
+    let list = said
+        .split_once(r#""result":["#)
+        .map_or("", |(_, list)| list);
+    let list = list.strip_suffix("]}").unwrap_or("");
+    list.match_indices(START).map(move |(at, _)| {
+        let action = &list[at..];
+        let end = action[1..].find(START).unwrap_or(action.len());
+        &action[..end]
+    })
+}
+
 /// The next message of a server's output, or `None` at its end.
 fn read(output: &mut BufReader<ChildStdout>) -> Option<String> {
     let mut header = String::new();
@@ -227,7 +241,8 @@ fn read(output: &mut BufReader<ChildStdout>) -> Option<String> {
     let len = header.trim().strip_prefix("Content-Length: ").unwrap();
     let mut message = vec![0; len.parse().unwrap()];
     output.read_line(&mut header).unwrap();
-    output.read_exact(&mut message).unwrap();
+    // Of a server that is stopped as it writes, no whole one comes.
+    output.read_exact(&mut message).ok()?;
     Some(String::from_utf8(message).unwrap())
 }
 
@@ -475,6 +490,7 @@ fn no_text_of_a_file_ends_the_server() {
         .filter(|folder| !folder.ends_with("err_dependencies"))
         .collect();
     assert!(!folders.is_empty());
+    let picked_count = AtomicUsize::new(0);
     side_by_side(&folders, |nth, folder| {
         let main = folder.join("src/main.hype");
         let text = fs::read_to_string(&main).unwrap();
@@ -505,6 +521,8 @@ fn no_text_of_a_file_ends_the_server() {
                     character,
                 ));
             }
+            // All that its every place lacks.
+            server.send(&asked("codeAction", &uri(&main), mutant.lines().count(), 0));
             let line = format!(
                 r#"{{"uri":"{}","diagnostics":[{{"range":{{"start":{{"line":{line},"#,
                 uri(&beside)
@@ -515,7 +533,15 @@ fn no_text_of_a_file_ends_the_server() {
                 if said.contains(&line) {
                     break;
                 }
+                for action in actions(&said) {
+                    picked_count.fetch_add(1, Relaxed);
+                    server.send(&format!(
+                        r#"{{"id":2,"method":"codeAction/resolve","params":{action}}}"#
+                    ));
+                }
             }
         }
     });
+    // Some of the texts lack something.
+    assert!(picked_count.into_inner() >= 10);
 }

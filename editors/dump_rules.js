@@ -47,7 +47,7 @@ module.exports = (word) => ({
   fn_type: ($) =>
     prec.right(
       seq(
-        optional(seq("async", " ")),
+        optional(seq(choice("async", "extern"), " ")),
         "fn(",
         optional(commas(choice($._type, $.record_field))),
         ")",

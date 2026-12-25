@@ -6,8 +6,10 @@ use core.hash.Hash
 use core.marker.Copy
 use core.panic.panic
 use function.{Origin, Slot}
+use lanes.{Lanes, VectorOp}
 use name.Name
 use sema.program.instance.InstanceId
+use sema.program.ty.TyId
 use sema.value.bin_op.BinOp
 use sema.value.layout.Layout
 use sema.value.panic_kind.PanicKind
@@ -34,8 +36,14 @@ export enum Class {
     Nothing,
     /// A register of 64 bits. A narrower number is extended to them as its type says.
     Word,
+    /// The bits above are any, as of an `f32`.
+    F16,
     F32,
     F64,
+    /// A vector, in a register of floats. Those of fewer bytes than the register lie in its low ones, and
+    /// the others are any.
+    V128,
+    V256,
 }
 
 @derive(Copy, Eq, Hash)
@@ -72,14 +80,45 @@ export enum Op {
     FloatToInt(ty: IntType, value: ValueId),
     /// The float of the class nearest one of the other size.
     FloatToFloat(value: ValueId),
-    /// The bits of a float as a word, an `f32`'s in the low half with zeros above, or of a word as
-    /// the float of the class.
+    /// The bits of a float as a word, an `f32`'s and an `f16`'s in the low ones with zeros above, or of a word as
+    /// the float of the class. The low bits of a vector as either, and a word as those of a vector.
     Bits(value: ValueId),
+    /// An operator of two vectors of the class.
+    Vector(op: VectorOp, lanes: Lanes, lhs: ValueId, rhs: ValueId),
+    /// Each part shifted by a count below its bits: to the left, or to the right as its type says.
+    VectorShift(op: BinOp, lanes: Lanes, value: ValueId, count: ValueId),
+    /// `a * b + c` of each part, a float, rounded once.
+    VectorMulAdd(lanes: Lanes, a: ValueId, b: ValueId, c: ValueId),
+    /// A vector whose every part is the scalar.
+    Splat(lanes: Lanes, value: ValueId),
+    /// The byte of a table of 16 at each place that a vector says, and 0 for one past the last.
+    Lookup(table: ValueId, places: ValueId),
+    /// The bits of `yes` where those of `mask` are ones, and of `no` where they are zeros. Each part of
+    /// the mask is one of the two.
+    Select(mask: ValueId, yes: ValueId, no: ValueId),
+    /// The bytes from `by` on, fewer than a vector's, of `low` with `high` after it.
+    Concat(by: u32, low: ValueId, high: ValueId),
+    /// The parts in the other order.
+    Reversed(lanes: Lanes, value: ValueId),
+    /// The `f32` of each `f16` in a half of a vector's register, the upper one or the lower: as many as the
+    /// class holds.
+    Widened(is_upper: bool, value: ValueId),
+    /// The `f16` nearest each `f32` of `low`, and then of `high`, an infinity past the largest. With no `high`
+    /// the parts after are any.
+    Narrowed(low: ValueId, high: Option[ValueId]),
+    /// A bit for each part of a mask, the first part's the lowest, those of all the register.
+    LaneBits(lanes: Lanes, mask: ValueId),
     Load(access: Access, from: Address),
     /// The value is held as a load by the same access gives it.
     Store(access: Access, to: Address, value: ValueId),
     /// Copies bytes between two addresses, which are equal or whose bytes are apart.
     Copy(to: ValueId, from: ValueId, size: u64),
+    /// The address itself, of which nothing is known, nor of what is there: who hides it may have written
+    /// anything.
+    Hidden(at: ValueId),
+    /// Whether the thread's instructions took the same time for all data, as they do from here on where `is_on`.
+    /// It counts as written memory.
+    EvenTiming(is_on: ValueId, by: EvenTiming),
     /// The word at an address, read at once. It and the two after it run in one order for every
     /// thread.
     AtomicLoad(at: ValueId),
@@ -93,11 +132,24 @@ export enum Op {
     Check(test: Test, kind: PanicKind),
     /// A call, whose results are the instructions after it.
     Call(callee: Callee, args: Run),
-    /// What a call gives, by its position among its results.
+    /// The product of two words, whose lower half and then the upper are the instructions after it.
+    MulWide(lhs: ValueId, rhs: ValueId),
+    /// The upper half of the product of two words.
+    MulHigh(lhs: ValueId, rhs: ValueId),
+    /// What a call gives, or a `MulWide`, by its position among its results.
     Given(call: ValueId, nth: u32),
     /// A system call of Linux: its number, then its words. Where there is a function to run, the
     /// call starts a thread or a child, which runs it.
     Syscall(args: Run, run: Option[InstanceId]),
+}
+
+/// How aarch64 is told that instructions are to take the same time for all data.
+@derive(Copy, Eq, Hash)
+export enum EvenTiming {
+    /// The processor is asked first, as one before ARMv8.4 has no such bit: it gives `false` then.
+    Asked,
+    /// Each has it, and [Apple's](https://github.com/golang/go/issues/77776) goes by it after a barrier alone.
+    WithBarrier,
 }
 
 /// The function a call runs.
@@ -105,15 +157,34 @@ export enum Op {
 export enum Callee {
     /// One with a body.
     Function(instance: InstanceId),
-    /// One of a library.
+    /// One called as C's are: of a library, or of the program with a body.
     Extern(instance: InstanceId),
+    /// The one at an address, called as C's are, whose type, an `extern fn`, is `ty`.
+    Pointer(function: ValueId, ty: TyId),
     /// The one in a slot of the table at an address.
     Slot(table: ValueId, slot: u32),
 }
 
 /// How a value lies in memory.
 @derive(Copy, Eq, Hash)
-export enum Access { I8, U8, I16, U16, I32, U32, Word, F32, F64 }
+export enum Access {
+    I8,
+    U8,
+    I16,
+    U16,
+    I32,
+    U32,
+    Word,
+    F16,
+    F32,
+    F64,
+    /// A vector, of as many bits.
+    V16,
+    V32,
+    V64,
+    V128,
+    V256,
+}
 
 impl Access {
     /// How a scalar lies, or `None` for one of no bytes.
@@ -123,6 +194,7 @@ impl Access {
             .Bool => Access.U8,
             .Char => Access.U32,
             .Pointer => Access.Word,
+            .Float(.F16) => Access.F16,
             .Float(.F32) => Access.F32,
             .Float(.F64) => Access.F64,
             .Int(ty) => match Layout.int(ty).size, ty.signedness() {
@@ -144,25 +216,39 @@ impl Access {
             2 => Access.U16,
             4 => Access.U32,
             8 => Access.Word,
-            _ => panic("a scalar is of 1, 2, 4 or 8 bytes"),
+            _ => Access.vector(bytes),
+        }
+    }
+
+    /// A vector of so many bytes.
+    pub fn vector(bytes: u64) -> Self {
+        match bytes {
+            2 => Access.V16,
+            4 => Access.V32,
+            8 => Access.V64,
+            16 => Access.V128,
+            32 => Access.V256,
+            _ => panic("a vector is of 2, 4, 8, 16 or 32 bytes"),
         }
     }
 
     export fn bytes(self: Self) -> u64 {
         match self {
             .I8 | .U8 => 1,
-            .I16 | .U16 => 2,
-            .I32 | .U32 | .F32 => 4,
-            .Word | .F64 => 8,
+            .I16 | .U16 | .F16 | .V16 => 2,
+            .I32 | .U32 | .F32 | .V32 => 4,
+            .Word | .F64 | .V64 => 8,
+            .V128 => 16,
+            .V256 => 32,
         }
     }
 
-    /// The integer it takes, or `None` for a whole word and a float.
+    /// The integer it takes, or `None` for a whole word, a float and a vector.
     export fn int(self: Self) -> Option[IntType] {
         let signedness = match self {
             .I8 | .I16 | .I32 => Signedness.Signed,
             .U8 | .U16 | .U32 => Signedness.Unsigned,
-            .Word | .F32 | .F64 => return None,
+            _ => return None,
         }
         match BitWidth.new(self.bytes() * 8) {
             Some(width) => Some(IntType.Bits(signedness:, width:)),
@@ -172,8 +258,11 @@ impl Access {
 
     export fn class(self: Self) -> Class {
         match self {
+            .F16 => Class.F16,
             .F32 => Class.F32,
             .F64 => Class.F64,
+            .V16 | .V32 | .V64 | .V128 => Class.V128,
+            .V256 => Class.V256,
             _ => Class.Word,
         }
     }
@@ -187,15 +276,36 @@ impl Access {
             .I32 => "i32",
             .U32 => "u32",
             .Word => "word",
+            .F16 => "f16",
             .F32 => "f32",
             .F64 => "f64",
+            .V16 => "v16",
+            .V32 => "v32",
+            .V64 => "v64",
+            .V128 => "v128",
+            .V256 => "v256",
         }
     }
 }
 
 impl Class {
+    /// The bytes that memory it is kept in takes.
+    export fn bytes(self: Self) -> u64 {
+        match self {
+            .Nothing => 0,
+            .Word | .F16 | .F32 | .F64 => 8,
+            .V128 => 16,
+            .V256 => 32,
+        }
+    }
+
+    export fn is_vector(self: Self) -> bool {
+        self is .V128 | .V256
+    }
+
     pub fn of_float(ty: FloatType) -> Self {
         match ty {
+            .F16 => Class.F16,
             .F32 => Class.F32,
             .F64 => Class.F64,
         }
@@ -205,8 +315,11 @@ impl Class {
         match self {
             .Nothing => "nothing",
             .Word => "word",
+            .F16 => "f16",
             .F32 => "f32",
             .F64 => "f64",
+            .V128 => "v128",
+            .V256 => "v256",
         }
     }
 }
@@ -392,6 +505,12 @@ impl Operands {
         operands
     }
 
+    fn three(first: ValueId, second: ValueId, third: ValueId) -> Self {
+        mut operands = Operands.two(first, second)
+        operands.push(third)
+        operands
+    }
+
     pub fn list(listed: Run) -> Self {
         mut operands = Operands.none()
         operands.listed = listed
@@ -424,13 +543,15 @@ impl Op {
     export fn operands(self: Self) -> Operands {
         match self {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) => Operands.none(),
-            .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) => Operands.two(lhs, rhs),
-            .Compare(test) | .Check(test:, ..) => Operands.two(test.lhs, test.rhs),
-            .MulAdd(a:, b:, c:) => {
-                mut operands = Operands.two(a, b)
-                operands.push(c)
-                operands
+            .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) | .Vector(lhs:, rhs:, ..) => {
+                Operands.two(lhs, rhs)
             },
+            .VectorShift(value:, count:, ..) => Operands.two(value, count),
+            .Lookup(table:, places:) => Operands.two(table, places),
+            .Concat(low:, high:, ..) | .Narrowed(low:, high: Some(high)) => Operands.two(low, high),
+            .Compare(test) | .Check(test:, ..) => Operands.two(test.lhs, test.rhs),
+            .MulAdd(a:, b:, c:) | .VectorMulAdd(a:, b:, c:, ..) => Operands.three(a, b, c),
+            .Select(mask:, yes:, no:) => Operands.three(mask, yes, no),
             .FloatUnary(value:, ..) |
             .Count(value:, ..) |
             .Extend(value:, ..) |
@@ -438,6 +559,13 @@ impl Op {
             .FloatToInt(value:, ..) |
             .FloatToFloat(value) |
             .Bits(value) |
+            .Splat(value:, ..) |
+            .Reversed(value:, ..) |
+            .Widened(value:, ..) |
+            .Narrowed(low: value, high: None) |
+            .LaneBits(mask: value, ..) |
+            .Hidden(value) |
+            .EvenTiming(is_on: value, ..) |
             .AtomicLoad(value) => Operands.one(value),
             .Load(from:, ..) => Operands.address(from),
             .Store(to:, value:, ..) => {
@@ -445,16 +573,14 @@ impl Op {
                 operands.push(value)
                 operands
             },
+            .MulWide(lhs:, rhs:) | .MulHigh(lhs:, rhs:) => Operands.two(lhs, rhs),
             .Copy(to:, from:, ..) => Operands.two(to, from),
             .AtomicStore(at:, value:) | .AtomicSwap(at:, new: value) => Operands.two(at, value),
-            .AtomicCompareSwap(at:, old:, new:) => {
-                mut operands = Operands.two(at, old)
-                operands.push(new)
-                operands
-            },
+            .AtomicCompareSwap(at:, old:, new:) => Operands.three(at, old, new),
             .Call(callee:, args:) => {
                 mut operands = match callee {
                     .Slot(table:, ..) => Operands.one(table),
+                    .Pointer(function:, ..) => Operands.one(function),
                     .Function(..) | .Extern(..) => Operands.none(),
                 }
                 operands.listed = args
@@ -480,11 +606,35 @@ impl Op {
             .FloatToInt(ty:, value:) => Op.FloatToInt(ty:, value: now(value)),
             .FloatToFloat(value) => Op.FloatToFloat(now(value)),
             .Bits(value) => Op.Bits(now(value)),
+            .Vector(op:, lanes:, lhs:, rhs:) => {
+                Op.Vector(op:, lanes:, lhs: now(lhs), rhs: now(rhs))
+            },
+            .VectorShift(op:, lanes:, value:, count:) => {
+                Op.VectorShift(op:, lanes:, value: now(value), count: now(count))
+            },
+            .VectorMulAdd(lanes:, a:, b:, c:) => {
+                Op.VectorMulAdd(lanes:, a: now(a), b: now(b), c: now(c))
+            },
+            .Splat(lanes:, value:) => Op.Splat(lanes:, value: now(value)),
+            .Lookup(table:, places:) => Op.Lookup(table: now(table), places: now(places)),
+            .Select(mask:, yes:, no:) => { Op.Select(mask: now(mask), yes: now(yes), no: now(no)) },
+            .Concat(by:, low:, high:) => Op.Concat(by:, low: now(low), high: now(high)),
+            .Reversed(lanes:, value:) => Op.Reversed(lanes:, value: now(value)),
+            .Widened(is_upper:, value:) => Op.Widened(is_upper:, value: now(value)),
+            .Narrowed(low:, high:) => {
+                let high = if high is Some(high) { Some(now(high)) } else { None }
+                Op.Narrowed(low: now(low), high:)
+            },
+            .LaneBits(lanes:, mask:) => Op.LaneBits(lanes:, mask: now(mask)),
             .Load(access:, from:) => Op.Load(access:, from: from.by(now)),
             .Store(access:, to:, value:) => {
                 Op.Store(access:, to: to.by(now), value: now(value))
             },
             .Copy(to:, from:, size:) => Op.Copy(to: now(to), from: now(from), size:),
+            .MulWide(lhs:, rhs:) => Op.MulWide(lhs: now(lhs), rhs: now(rhs)),
+            .MulHigh(lhs:, rhs:) => Op.MulHigh(lhs: now(lhs), rhs: now(rhs)),
+            .Hidden(at) => Op.Hidden(now(at)),
+            .EvenTiming(is_on:, by:) => Op.EvenTiming(is_on: now(is_on), by:),
             .AtomicLoad(at) => Op.AtomicLoad(now(at)),
             .AtomicStore(at:, value:) => Op.AtomicStore(at: now(at), value: now(value)),
             .AtomicSwap(at:, new:) => Op.AtomicSwap(at: now(at), new: now(new)),
@@ -495,6 +645,7 @@ impl Op {
             .Call(callee:, args:) => {
                 let callee = match callee {
                     .Slot(table:, slot:) => Callee.Slot(table: now(table), slot:),
+                    .Pointer(function:, ty:) => Callee.Pointer(function: now(function), ty:),
                     .Function(..) | .Extern(..) => callee,
                 }
                 Op.Call(callee:, args:)

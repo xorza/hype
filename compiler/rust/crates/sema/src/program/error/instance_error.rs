@@ -98,13 +98,16 @@ impl InstanceError {
                 at,
             ),
             Self::EntrySignature { entry, at } => (
-                format!(
-                    "{entry} takes the heap, `heap: Heap`, or nothing, and returns {}",
-                    match entry {
-                        Entry::Main => "nothing, a `u8` or a `Result` of either",
-                        Entry::Test => "nothing or a `Result` of nothing",
+                String::from(match entry {
+                    Entry::Main => {
+                        "`main` takes the heap, `heap: Heap`, or nothing, and returns nothing, a `u8` \
+                         or a `Result` of either"
                     }
-                ),
+                    Entry::Test => {
+                        "a test takes the heap, `heap: Heap`, and values made by chance where \
+                         `@cases(100)` stands above it, and returns nothing or a `Result` of nothing"
+                    }
+                }),
                 at,
             ),
             Self::EntryErrorHidden { entry, ty, at } => (

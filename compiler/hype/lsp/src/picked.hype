@@ -1,0 +1,125 @@
+//! What a person picks from a menu, and what it writes once it is picked.
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use documents.Documents
+use ide.actions.{Action, actions}
+use ide.rename.rename
+use ide.trial.Tried
+use json_writer.JsonWriter
+use offers.write_changes
+use position.{Encoding, Position, offset, write_place}
+use protocol.action_kind
+use question.{Checked, QuestionKind, span_of}
+
+/// What the actions were asked for with, which each has as its `data`, so that the server finds it again.
+pub struct AskedActions {
+    /// The document's name.
+    pub name: &Str,
+    pub version: Option[&Str],
+    pub from: Position,
+    pub to: Position,
+    /// The kinds that are asked for. `None` for all.
+    pub only: Option[&Vec[String]],
+}
+
+impl AskedActions {
+    /// Whether a kind, or one that it is of, is asked for: `refactor` is what `refactor.extract` is of.
+    fn has(self: &Self, kind: &Str) -> bool {
+        let only = self.only else { return true }
+        only.iter().any(|one| {
+            let rest = kind.strip_prefix(one.as_str()) else { return false }
+            rest.is_empty() || rest.starts_with('.') || one.is_empty()
+        })
+    }
+}
+
+/// Writes a list of `CodeAction`, with no `edit`.
+pub fn write_actions(actions: &[Action], asked: &AskedActions, json: &mut JsonWriter) {
+    json.open_list()
+    for action in actions {
+        if !asked.has(action_kind(action.kind)) {
+            continue
+        }
+        open_action(action, json)
+        json.name("data")
+        json.open_object()
+        json.name("textDocument")
+        json.open_object()
+        json.name("uri")
+        json.text(asked.name)
+        if asked.version is Some(version) {
+            json.name("version")
+            json.plain(version)
+        }
+        json.close_object()
+        json.name("range")
+        json.open_object()
+        json.name("start")
+        write_place(asked.from, json)
+        json.name("end")
+        write_place(asked.to, json)
+        json.close_object()
+        json.close_object()
+        json.close_object()
+    }
+    json.close_list()
+}
+
+/// Writes a `CodeAction` up to its last fields, whose object is open.
+fn open_action(action: &Action, json: &mut JsonWriter) {
+    json.open_object()
+    json.name("title")
+    json.text(action.title.as_str())
+    json.name("kind")
+    json.text(action_kind(action.kind))
+    if action.is_preferred {
+        json.name("isPreferred")
+        json.plain(true)
+    }
+}
+
+/// The changes that a person picked, and what is said once they are tried.
+pub struct Picked { pub tried: Tried, pub answer: String }
+
+impl Picked {
+    /// What `question` asks to be changed, or why nothing is. The places are in the texts as they are.
+    pub fn of(
+        question: &QuestionKind,
+        checked: Checked,
+        documents: &Documents,
+        encoding: Encoding,
+    ) -> Result[Picked, String] {
+        let Checked(program:, file:, folder:) = checked
+        let source = &program.files()[file]
+        mut json = JsonWriter.new(program.heap)
+        let tried = match question {
+            .OfPlace(at:, what: .Rename(name)) => {
+                let at = offset(source, *at, encoding)
+                let tried = rename(program, folder, file, at, name.as_str())?
+                write_changes(program, tried.changes.as_slice(), documents, encoding, &mut json)
+                tried.move()
+            },
+            .Action(from:, to:, title:, ..) => {
+                let actions = actions(program, file, span_of(source, *from, *to, encoding))
+                let action = actions.iter().find(|one| one.title == *title) else {
+                    fail String.from(
+                        program.heap,
+                        "the program changed, and this is offered no more",
+                    )
+                }
+                let tried = action.tried(program)?
+                open_action(action, &mut json)
+                json.name("edit")
+                write_changes(program, tried.changes.as_slice(), documents, encoding, &mut json)
+                json.close_object()
+                tried.move()
+            },
+            _ => { panic("a question that changes nothing") },
+        }
+        Ok(Picked(tried: tried.move(), answer: json.out.move()))
+    }
+}

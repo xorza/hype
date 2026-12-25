@@ -50,7 +50,7 @@ fn returned(n: i32) -> Fmt { "${n}" }
 pub trait Show { fn show(self: &Self, out: &mut Writer) }
 
 @lang(writer)
-pub struct Writer { sink: &mut fn(&Str) }
+pub struct Writer { sink: &mut fn(&Str), is_inside: bool }
 
 @lang(fmt)
 pub struct Fmt { pieces: &[Piece] }
@@ -61,6 +61,7 @@ pub enum Piece {
     Signed(value: i64, width: usize),
     Unsigned(value: u64, width: usize),
     Hex(value: u64, width: usize),
+    F16(value: f32, width: usize),
     F32(value: f32, width: usize),
     F64(value: f64, width: usize),
     Fixed(value: f64, width: usize, precision: usize),

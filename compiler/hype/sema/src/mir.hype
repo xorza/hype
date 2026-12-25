@@ -14,7 +14,7 @@ use core.vec.Vec
 use hir.Borrow
 use program.{Program, instances}
 use program.adt.{field_name, field_ty, variant_field_ty, variant_fields, variant_name}
-use program.closure.subst_fn
+use program.closure.{subst_fn, subst_tys}
 use program.comptime_value.{Global, GlobalId, dump_global}
 use program.def.DefId
 use program.instance.{Instance, InstanceId}
@@ -136,6 +136,9 @@ export enum Callee {
     /// What the call gives and gets is `params`, the first a reference of one word, and
     /// `ret`.
     Virtual(asyncness: Asyncness, params: TysId, ret: TyId, slot: usize),
+    /// The function whose address, an `extern fn`, the first argument is, which takes the others: they
+    /// are of the types `params`.
+    Pointer(params: TysId, ret: TyId),
 }
 
 @derive(Copy, Eq, Hash)
@@ -226,6 +229,9 @@ export enum Rvalue {
     /// As lowered, a `&` to the constant `def` of an `impl` block, whose arguments name the body's
     /// parameters: `Lend` of what it computes in a body that runs.
     LendConstant(def: DefId, args: ArgsId),
+    /// The address of the function `def`, called as C's are, which has no type parameters or is a
+    /// library's.
+    Function(def: DefId),
     /// A reference to the place.
     Ref(borrow: Borrow, place: Place),
     /// A struct or a tuple of the type `ty`, from a value a field in the order declared. No
@@ -478,7 +484,7 @@ impl Mir {
                             self.visit_operand(lhs, each)
                             self.visit_operand(rhs, each)
                         },
-                        .Measure(..) | .Lend(..) | .LendConstant(..) => { },
+                        .Measure(..) | .Lend(..) | .LendConstant(..) | .Function(..) => { },
                         .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) =>
                             self.visit_place(place, each),
                         .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
@@ -658,7 +664,7 @@ impl Mir {
                     def:,
                     args: subst_args(program, of, args),
                 ),
-                .Ref(..) | .Discriminant(..) | .Len(..) | .Lend(..) => continue,
+                .Ref(..) | .Discriminant(..) | .Len(..) | .Lend(..) | .Function(..) => continue,
             }
             self.statements[nth] = Statement.Assign(place: to, value: rvalue)
         }
@@ -675,6 +681,10 @@ impl Mir {
                             args: subst_args(program, inner, args),
                         ),
                         .Fn(fn_ty) => Callee.Fn(subst_fn(program, fn_ty, args, None)),
+                        .Pointer(params:, ret:) => Callee.Pointer(
+                            params: subst_tys(program, params, args, None),
+                            ret: subst(program, ret, args),
+                        ),
                         .Instance(..) | .Virtual(..) => {
                             panic("a generic body's calls are as lowered")
                         },
@@ -753,7 +763,7 @@ impl Mir {
                     let instance = match callee {
                         .Item(def:, args:) => Some(Instance(def:, args:)),
                         .Instance(instance) => Some(instances.instance(program, instance)),
-                        .Fn(..) | .Virtual(..) => None,
+                        .Fn(..) | .Virtual(..) | .Pointer(..) => None,
                     }
                     mut args = self.operands.get(args)
                     // A call through a `fn` or a `dyn` names no function: its first argument
@@ -954,6 +964,7 @@ impl Mir {
                 self.dump_place(program, place, out)
                 out.append(')')
             },
+            .Function(def) => out.append("extern fn ${def_path(program, def)}"),
             .Unsize(operand) => {
                 out.append("Unsize(")
                 self.dump_operand(program, operand, out)

@@ -385,7 +385,7 @@
       "patterns": [
         {
           "comment": "The name of a test holds blanks, and ends the line.",
-          "match": "(?<=Test asyncness=Plain |Test asyncness=Async )(name)(=)(.*)$",
+          "match": "(?:(?<=Test kind=Test asyncness=Plain |Test kind=Test asyncness=Async )|(?<=Test kind=Bench asyncness=Plain |Test kind=Bench asyncness=Async ))(name)(=)(.*)$",
           "captures": {
             "1": {
               "name": "entity.other.attribute-name.hype-ast"

@@ -1,9 +1,10 @@
-//! The debugger of the system a test runs on, over an executable the compiler in Hype writes: it
-//! stops at a function and at a line, steps by line, and names the stack. Windows has none of its
+//! The debuggers of the system a test runs on, over an executable the compiler in Hype writes: each
+//! stops at a function and at a line, steps by line, names the stack, and shows what a caller's registers held. Linux has gdb and LLDB. Windows has none of its
 //! own, so there it is the library its debuggers read a PDB by. No gate runs these but
 //! CI's, as a machine needs no debugger to build the compiler: `cargo gate-debug`.
 
-use std::env::consts::OS;
+use std::env::consts::{ARCH, OS};
+use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -115,6 +116,28 @@ main.main main.hype:19 main.hype:20 main.scaled>main.hype:16,main.hype:20 main.h
 main.scaled>main.hype:16,main.hype:20
 ";
 
+/// A debugger that is driven by a script.
+#[derive(Clone, Copy)]
+struct Debugger {
+    program: &'static str,
+    script: &'static str,
+    /// Before the script's path.
+    args: &'static [&'static str],
+}
+
+const DEBUGGERS: [Debugger; 2] = [
+    Debugger {
+        program: "gdb",
+        script: GDB,
+        args: &["-nx", "-batch", "-x"],
+    },
+    Debugger {
+        program: "lldb",
+        script: LLDB,
+        args: &["--no-lldbinit", "--batch", "--source"],
+    },
+];
+
 #[test]
 #[ignore = "runs the system's debugger, which CI has"]
 fn a_debugger_steps_by_line() {
@@ -128,24 +151,123 @@ fn a_debugger_steps_by_line() {
     let args = ["build", "--output", "pong.exe"];
     assert_eq!(hype(&package, &args), printed(""));
 
-    // The one place these ask what machine they are on: each system has a debugger of its own.
-    let (program, script, args): (_, _, &[&str]) = match OS {
-        "linux" => ("gdb", GDB, &["-nx", "-batch", "-x"]),
-        "macos" => ("lldb", LLDB, &["--no-lldbinit", "--batch", "--source"]),
-        "windows" => return check_lines(&package),
+    // The one place these ask what machine they are on: each system has debuggers of its own.
+    match OS {
+        "linux" => {
+            for debugger in DEBUGGERS {
+                check_stops(&package, debugger);
+            }
+        }
+        "macos" => check_stops(&package, DEBUGGERS[1]),
+        "windows" => check_lines(&package),
         _ => panic!("no debugger is known for {OS}"),
-    };
+    }
+}
+
+/// Holds a debugger to the stops of the program in `package`.
+fn check_stops(package: &Path, debugger: Debugger) {
+    let text = run_script(package, debugger, debugger.script);
+    let stops: Vec<(&str, u32)> = text.lines().filter_map(stop).collect();
+    assert_eq!(stops, STOPS, "{}: {text}", debugger.program);
+}
+
+/// What a debugger prints as it runs a script over the program in `package`.
+fn run_script(package: &Path, debugger: Debugger, script: &str) -> String {
+    let Debugger { program, args, .. } = debugger;
     fs::write(package.join("script"), script).unwrap();
     let run = Command::new(program)
         .args(args)
         .args(["script", "./pong.exe"])
-        .current_dir(&package)
+        .current_dir(package)
         .output()
         .unwrap_or_else(|error| panic!("{program}: {error}"));
-    let text = String::from_utf8_lossy(&run.stdout);
-    let stops: Vec<(&str, u32)> = text.lines().filter_map(stop).collect();
-    let errors = String::from_utf8_lossy(&run.stderr);
-    assert_eq!(stops, STOPS, "{text}\n{errors}");
+    let [text, errors] = [&run.stdout, &run.stderr].map(|bytes| String::from_utf8_lossy(bytes));
+    format!("{text}\n{errors}")
+}
+
+/// The registers that a call gives back, which `debugger/holds.hype` fills with the numbers from 1001 on.
+fn kept_registers() -> Vec<String> {
+    match ARCH {
+        "x86_64" => ["rbx", "r12", "r13", "r14", "r15"].map(String::from).into(),
+        "aarch64" => (19..29).map(|number| format!("x{number}")).collect(),
+        _ => panic!("no registers are known for {ARCH}"),
+    }
+}
+
+#[test]
+#[ignore = "runs the system's debugger, which CI has"]
+fn a_debugger_shows_what_a_callers_registers_held() {
+    let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../library/std");
+    let manifest = format!(
+        "name = \"mona.pong\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
+         dependencies = (std: (path: {std:?}))\n"
+    );
+    let package = SCRATCH.folder(
+        "debugger/holds",
+        &[
+            ("package.hype", manifest.as_bytes()),
+            ("src/main.hype", include_bytes!("debugger/holds.hype")),
+        ],
+    );
+    let args = ["build", "--output", "pong.exe"];
+    assert_eq!(hype(&package, &args), printed(""));
+    match OS {
+        "linux" => {
+            let [gdb, lldb] = DEBUGGERS;
+            check_each_instruction(&package, gdb);
+            check_registers(&package, lldb);
+        }
+        "macos" => check_registers(&package, DEBUGGERS[1]),
+        "windows" => {
+            let run = Command::new(package.join("pong.exe")).output().unwrap();
+            let text = String::from_utf8_lossy(&run.stdout).replace('\r', "");
+            assert_eq!(text, "1001\n1002\n1003\n1004\n1005\n");
+        }
+        _ => panic!("no debugger is known for {OS}"),
+    }
+}
+
+/// Holds gdb to what the registers of `holds` held at each instruction of `inner`, from its first to its return.
+fn check_each_instruction(package: &Path, gdb: Debugger) {
+    let registers = kept_registers();
+    let back = match ARCH {
+        "x86_64" => "*(long *)$sp",
+        _ => "$lr",
+    };
+    let mut script = format!(
+        "set confirm off\nset pagination off\nset debuginfod enabled off\n\
+         break *'main.inner'\nrun\nset $back = (long){back}\nset $steps = 0\nset $wrong = 0\n"
+    );
+    let mut is_wrong = String::from("(long)$pc != $back");
+    for (register, held) in registers.iter().zip(1001..) {
+        write!(is_wrong, " || (long)${register} != {held}").unwrap();
+    }
+    write!(
+        script,
+        "while (long)$pc != $back\nup-silently\nif {is_wrong}\nset $wrong = $wrong + 1\nend\n\
+         down-silently\nnexti\nset $steps = $steps + 1\nend\n\
+         printf \"wrong at %d of many: %d\\n\", $wrong, $steps > 40\n"
+    )
+    .unwrap();
+    let text = run_script(package, gdb, &script);
+    assert!(text.contains("wrong at 0 of many: 1\n"), "{text}");
+}
+
+/// Holds LLDB to what the registers of `holds` held, from the function that `inner` calls.
+fn check_registers(package: &Path, lldb: Debugger) {
+    let script = "breakpoint set --name main.leaf\nrun\nup\nup\nregister read\n";
+    let text = run_script(package, lldb, script);
+    let held: Vec<(String, i64)> = text
+        .lines()
+        .filter_map(|line| {
+            let (name, value) = line.trim().split_once(" = 0x")?;
+            let value = value.split(' ').next()?;
+            Some((String::from(name), i64::from_str_radix(value, 16).ok()?))
+        })
+        .filter(|(_, value)| (1001..=1010).contains(value))
+        .collect();
+    let expected: Vec<(String, i64)> = kept_registers().into_iter().zip(1001..).collect();
+    assert_eq!(held, expected, "{text}");
 }
 
 /// Asks Windows for the lines of the program in `package`.

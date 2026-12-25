@@ -1,0 +1,248 @@
+//! The cases of a test that is given values or asks for random numbers: which are run, and what each is
+//! made of. The compiler calls these for such a test, one that an executable's first argument names.
+
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.sync.Atomic
+use core.text_buffer.show_buffered
+use core.vec.Vec
+use platform.system
+use random.{Random, SeededRandom}
+use random.case_numbers.{BY_CHANCE, CaseNumbers}
+use random.made.Made
+
+/// How many numbers the values of one case are made of at the most.
+comptime MADE_OF_MAX = 0x10000_usize
+
+/// Numbers in an order.
+struct Numbers { from: Source, asked: Atomic[usize] }
+
+/// Where numbers come from: a seed, or who handed them over, and then zeros.
+enum Source { Seeded(random: SeededRandom), Handed(words: Vec[u64]) }
+
+impl Numbers {
+    fn new(from: Source) -> Numbers {
+        Numbers(from: from.move(), asked: Atomic.new(0))
+    }
+}
+
+/// The cases that a run of one test has, and the numbers of the one that runs, by which the test's own
+/// `Random` goes. Its values are made of others, so one more of either moves none of the rest.
+pub struct Cases {
+    /// `None` where the numbers of the one case were handed over.
+    seed: Option[u64],
+    /// The one to run next, and the one before which the run ends.
+    next: u64,
+    end: u64,
+    of_values: Numbers,
+    of_test: Numbers,
+    /// Whether the values are printed, as a case that runs alone tells them.
+    is_told: bool,
+}
+
+impl Cases {
+    /// Those from the case at `next` to the one before `end` of a test whose numbers begin at `seed`.
+    fn of_seed(seed: u64, next: u64, end: u64) -> Cases {
+        assert(next < end)
+        let CaseNumbers(of_values:, of_test:) = CaseNumbers.new(seed, next)
+        Cases(
+            seed: Some(seed),
+            next:,
+            end:,
+            of_values: Numbers.new(Source.Seeded(of_values.move())),
+            of_test: Numbers.new(Source.Seeded(of_test.move())),
+            is_told: end - next == 1,
+        )
+    }
+
+    /// The next number that the test asks for itself.
+    fn own(self: &Self) -> u64 {
+        let nth = self.of_test.asked.add(1)
+        match &self.of_test.from {
+            .Seeded(random) => random.next(),
+            .Handed(words) => if nth < words.len() { words[nth] } else { 0 },
+        }
+    }
+}
+
+impl Random for Cases {
+    fn bits(self: &Self) -> u64 {
+        self.own()
+    }
+}
+
+/// The cases of the test `name`, which states `count`: all, or those that the arguments after the name
+/// pick. `<seed> <first> <end>` are the cases from `first` to the one before `end` with the numbers of the
+/// seed, and `numbers` one case of the numbers that the standard input holds.
+@lang(test_cases)
+fn test_cases(heap: Heap, name: &Str, count: u32) -> Cases {
+    let args = unsafe { system.start_words().read() }
+    if args == 3 && argument(2) == "numbers" {
+        let (of_values:, of_test:) = handed(heap)
+        return Cases(
+            seed: None,
+            next: 0,
+            end: 1,
+            of_values: of_values.move(),
+            of_test: of_test.move(),
+            is_told: true,
+        )
+    }
+    match args {
+        2 => Cases.of_seed(CaseNumbers.seed(name), 0, u64.from(count)),
+        5 => Cases.of_seed(number(2), number(3), number(4)),
+        _ => panic("after the name of a test stand `<seed> <first> <end>`, `numbers` or nothing"),
+    }
+}
+
+/// Goes on to the next case, where there is one.
+@lang(next_case)
+fn next_case(cases: &mut Cases) -> bool {
+    if cases.next == cases.end {
+        return false
+    }
+    if cases.seed is Some(seed) {
+        let CaseNumbers(of_values:, of_test:) = CaseNumbers.new(seed, cases.next)
+        cases.of_values = Numbers.new(Source.Seeded(of_values.move()))
+        cases.of_test = Numbers.new(Source.Seeded(of_test.move()))
+    }
+    cases.next += 1
+    true
+}
+
+/// A value for the parameter `name` of the test, before which those of the parameters written before it were
+/// made.
+@lang(made_value)
+fn made_value[T: Made + Show](heap: Heap, name: &Str, cases: &Cases) -> T {
+    let value = with Random = OfValues(cases:) { T.made(heap) }
+    if cases.is_told {
+        let told = Told(name:, value: &value)
+        // A test whose output is closed runs on.
+        show_buffered("${told}", |text| unsafe { system.print(1, text) } catch _ { })
+    }
+    value.move()
+}
+
+/// What the values of a case are made of.
+struct OfValues { cases: &Cases }
+
+impl Random for OfValues {
+    fn bits(self: &Self) -> u64 {
+        let numbers = &self.cases.of_values
+        let nth = numbers.asked.add(1)
+        if nth == MADE_OF_MAX {
+            panic(
+                "the values of a case are made of more than ${MADE_OF_MAX} numbers: zeros have to make one that ends",
+            )
+        }
+        match &numbers.from {
+            .Seeded(random) if nth < BY_CHANCE => random.next(),
+            .Handed(words) if nth < words.len() => words[nth],
+            _ => 0,
+        }
+    }
+}
+
+/// A value and the parameter it is for, `order: Order(id: 0)`.
+struct Told[T] { name: &Str, value: &T }
+
+impl[T: Show] Show for Told[T] {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("${self.name}: ")
+        out.show(self.value)
+        out.put("\n")
+    }
+}
+
+/// The numbers on the standard input, words of 8 bytes, the lowest first: how many the values are made of,
+/// those, and then the test's own.
+fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
+    mut words = Vec.new(heap)
+    mut room: Array[u8, 4096] = Array.filled(0)
+    mut word = 0_u64
+    mut len = 0_usize
+    loop {
+        let count = unsafe { system.read(0, room.as_mut_slice()) } catch cause {
+            panic("the numbers of the case are not read: ${cause}")
+        }
+        if count == 0 {
+            break
+        }
+        for byte in &room[..count] {
+            word |= u64.from(*byte) << 8 * u64.from(len % 8)
+            len += 1
+            if len % 8 == 0 {
+                words.push(word)
+                word = 0
+            }
+        }
+    }
+    assert(len % 8 == 0)
+    assert(!words.is_empty())
+    let own = words.remove(0)
+    let count = usize.from(own)
+    let of_test = Vec.from_slice(heap, &words[count..])
+    words.truncate(count)
+    (
+        of_values: Numbers.new(Source.Handed(words.move())),
+        of_test: Numbers.new(Source.Handed(of_test.move())),
+    )
+}
+
+fn argument(at: usize) -> &Str {
+    Str.from_bytes(unsafe { system.arg(at) }) else { "" }
+}
+
+fn number(at: usize) -> u64 {
+    match u64.parse(argument(at)) {
+        Ok(number) => number,
+        Err(why) => panic("the argument `${argument(at)}` is no number: ${why}"),
+    }
+}
+
+@cases(20)
+test "a case has the numbers of its place, whatever ran before it" fn(heap: Heap, seed: u64) {
+    mut both = Cases.of_seed(seed, 0, 3)
+    assert(next_case(&mut both))
+    let _: u64 = made_value(heap, "a", &both)
+    both.own().drop()
+    assert(next_case(&mut both))
+    let second: u64 = made_value(heap, "a", &both)
+    let own = both.own()
+    assert(next_case(&mut both))
+    assert(!next_case(&mut both))
+
+    mut alone = Cases.of_seed(seed, 1, 3)
+    assert(next_case(&mut alone))
+    // What the test asks for itself moves no value.
+    assert(alone.own() == own)
+    let again: u64 = made_value(heap, "a", &alone)
+    assert(again == second)
+    assert(CaseNumbers.new(seed, 0).of_test.next() != own)
+}
+
+test "zeros come after the numbers of a value" fn(heap: Heap) {
+    let words = Vec.from(heap, [1_u64])
+    let cases = Cases(
+        seed: None,
+        next: 0,
+        end: 1,
+        of_values: Numbers.new(Source.Handed(words.move())),
+        of_test: Numbers.new(Source.Handed(Vec.from(heap, [7]))),
+        is_told: false,
+    )
+    let list: Vec[bool] = made_value(heap, "a", &cases)
+    // The one number says that a value comes, which is made of zeros, and so is the end.
+    assert(list == Vec.from(heap, [false]))
+    assert(cases.own() == 7)
+    assert(cases.own() == 0)
+
+    let seeded = Cases.of_seed(1, 0, 1)
+    for nth in 0..BY_CHANCE + 3 {
+        let word = { with Random = OfValues(cases: &seeded) { Random.bits() } }
+        // A 0 by chance comes once in 2^64 words.
+        assert((word == 0) == (nth >= BY_CHANCE))
+    }
+}

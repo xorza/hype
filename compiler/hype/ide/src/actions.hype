@@ -1,0 +1,412 @@
+//! What may be written at a place, by a title that a person picks.
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use fixes.{impl_at, mut_of, value_at, write_arms, write_effect, write_fields, write_functions}
+use join_if.join_if
+use put_body.put_body
+use put_value.put_value
+use rename.{errors_of, names_known}
+use rewrite.Rewrite
+use sema.code.tested.Fallible
+use sema.program.Program
+use sema.program.audience.sees
+use sema.program.def.DefId
+use sema.program.missing.{Missing, MissingField, missing}
+use sema.program.module.ModuleId
+use sema.program.package.PackageId
+use source.source_file.FileId
+use source.span.{Location, Span}
+use syntax.node.{Node, NodeId}
+use syntax.token.{TokenId, TokenKind}
+use take_function.take_out_function
+use take_out.take_out_value
+use trial.{Trial, Tried}
+use turn_if.turn_if
+use used_lines.{packages_named, path_before}
+use write_fallback.write_fallback
+use write_if.write_if
+use write_match.write_match
+
+/// What a file may be given, and not how, which is known once it is picked.
+export struct Action {
+    export title: String,
+    export kind: ActionKind,
+    /// Whether it is the one answer to what is wrong.
+    export is_preferred: bool,
+    file: FileId,
+    module: ModuleId,
+    work: Work,
+}
+
+@derive(Copy, Eq)
+export enum ActionKind {
+    /// It writes what is missing.
+    Fix,
+    /// It writes a part of the code apart, by a name.
+    TakeOut,
+    /// It writes a part of the code where its name was.
+    PutInPlace,
+    /// It writes a part of the code in another form.
+    Rewrite,
+}
+
+export comptime ACTION_KINDS: Array[ActionKind, 4] = [
+    ActionKind.Fix,
+    ActionKind.TakeOut,
+    ActionKind.PutInPlace,
+    ActionKind.Rewrite,
+]
+
+enum Work {
+    /// Brings in the name at the end of `path`, which nothing declares, as `message` says.
+    BringIn(path: String, message: String),
+    /// Writes arms for the `match` of what is at `at`.
+    Arms(at: Span, message: String),
+    /// Brings in `def`, a trait.
+    Trait(def: DefId, message: String),
+    /// Writes `functions` in the `impl` whose header is at `at`.
+    Functions(at: Span, functions: Vec[DefId], message: String),
+    /// Writes `fields` in the value that is at `at`.
+    Fields(at: Span, fields: Vec[MissingField], message: String),
+    /// Adds `used` to the effects of `user`.
+    Effect(used: DefId, user: DefId, message: String),
+    /// Puts `text` at `at`.
+    Put(at: Span, text: String, message: String),
+    /// Writes the program in another form, which does the same.
+    Refactor(refactoring: Refactoring, selection: Span),
+}
+
+@derive(Copy, Eq)
+enum Refactoring {
+    /// The selected value as a `let` before its statement.
+    Value,
+    /// The selected value or statements as a function.
+    Function,
+    /// The value of a `let` where its name, which is selected, is read.
+    Let,
+    /// The body of the function whose name is selected at a call of it.
+    Call,
+    /// The selected `match` as an `if` by an `is`.
+    If,
+    /// The selected `if`, `else` or `catch` as a `match`.
+    Match,
+    /// The selected `match` as an `else`.
+    Else,
+    /// The selected `match` as a `catch`.
+    Catch,
+    /// The branches of the selected `if`, each in the other's place.
+    Turn,
+    /// The selected `if` and the one in it as one.
+    Join,
+}
+
+comptime REFACTORINGS: Array[Refactoring, 10] = [
+    Refactoring.Value,
+    Refactoring.Function,
+    Refactoring.Let,
+    Refactoring.Call,
+    Refactoring.If,
+    Refactoring.Match,
+    Refactoring.Else,
+    Refactoring.Catch,
+    Refactoring.Turn,
+    Refactoring.Join,
+]
+
+impl Refactoring {
+    fn title(self: Self) -> &Str {
+        match self {
+            .Value => "Take out into a `let`",
+            .Function => "Take out into a function",
+            .Let => "Put the value where it is read",
+            .Call => "Put the body where the function is called",
+            .If => "Write the `match` as an `if`",
+            .Match => "Write it as a `match`",
+            .Else => "Write the `match` as an `else`",
+            .Catch => "Write the `match` as a `catch`",
+            .Turn => "Turn the `if` round",
+            .Join => "Join the two `if`s by `&&`",
+        }
+    }
+
+    fn kind(self: Self) -> ActionKind {
+        match self {
+            .Value | .Function => ActionKind.TakeOut,
+            .Let | .Call => ActionKind.PutInPlace,
+            .If | .Match | .Else | .Catch | .Turn | .Join => ActionKind.Rewrite,
+        }
+    }
+
+    /// Writes it, or nothing where it is not to be offered.
+    fn write(
+        self: Self,
+        program: &Program,
+        file: FileId,
+        selection: Span,
+        rewrite: &mut Rewrite,
+    ) -> Option[()] {
+        match self {
+            .Value => take_out_value(program, file, selection, rewrite),
+            .Function => take_out_function(program, file, selection, rewrite),
+            .Let => put_value(program, file, selection, rewrite),
+            .Call => put_body(program, file, selection, rewrite),
+            .If => write_if(program, file, selection, rewrite),
+            .Match => write_match(program, file, selection, rewrite),
+            .Else => write_fallback(program, file, selection, Fallible.OptionTy, rewrite),
+            .Catch => write_fallback(program, file, selection, Fallible.ResultTy, rewrite),
+            .Turn => turn_if(program, file, selection, rewrite),
+            .Join => join_if(program, file, selection, rewrite),
+        }
+    }
+}
+
+/// What may be written in `file` where `selection` is, whose bodies are checked.
+export fn actions(program: &Program, file: FileId, selection: Span) -> Vec[Action] {
+    mut offers = Offers(program:, file:, actions: Vec.new(program.heap))
+    let module = program.file_modules[file] else { return offers.actions }
+    for missing in missing(program, file, selection) {
+        let start = offers.actions.len()
+        offers.missing(module, missing.move())
+        if offers.actions.len() == start + 1 {
+            offers.actions[start].is_preferred = true
+        }
+    }
+    for refactoring in &REFACTORINGS {
+        mut rewrite = Rewrite.new(program, file, module)
+        if refactoring.write(program, file, selection, &mut rewrite) is Some(_) {
+            offers.refactor(module, *refactoring, selection)
+        }
+    }
+    offers.actions.move()
+}
+
+struct Offers { program: &Program, file: FileId, actions: Vec[Action] }
+
+impl Offers {
+    fn missing(self: &mut Self, module: ModuleId, missing: Missing) {
+        let program = self.program
+        let heap = program.heap
+        let ast = program.ast(self.file)
+        let text = program.files()[self.file].text()
+        let Missing(at:, message:, what:, ..) = missing.move()
+        // What a program says of itself may be made at a place where nothing of the kind is written.
+        let is_written = match &what {
+            .Functions(_) => impl_at(program, self.file, at) is Some(_),
+            .Fields(_) => value_at(program, self.file, at) is Some(_),
+            _ => true,
+        }
+        if !is_written {
+            return
+        }
+        let (title:, work:) = match what.move() {
+            .Name => return self.bring_in(module, at, message.as_str()),
+            .Trait(traits) => {
+                for def in traits {
+                    let of = program.defs[*def]
+                    let before = path_before(program, module, of.module) else { continue }
+                    if !sees(program, module, of.module, of.visibility) {
+                        continue
+                    }
+                    let work = Work.Trait(def: *def, message: String.from(heap, message.as_str()))
+                    let title = String.from(heap, "Add `use ${before}${program.name(*def)}`")
+                    self.fix(module, title.move(), work.move())
+                }
+                return
+            },
+            .Arms(_) => (
+                title: String.from(heap, "Write the arms that are left out"),
+                work: Work.Arms(at:, message: message.move()),
+            ),
+            .Functions(functions) => (
+                title: String.from(heap, "Write the functions that are left out"),
+                work: Work.Functions(at:, functions: functions.move(), message: message.move()),
+            ),
+            .Fields(fields) => (
+                title: String.from(heap, "Write the fields that are left out"),
+                work: Work.Fields(
+                    at:,
+                    fields: Vec.from_slice(heap, fields),
+                    message: message.move(),
+                ),
+            ),
+            .Effect(used:, user:) => {
+                let of = match ast.node(program.defs[user].node) {
+                    .Test(..) => String.from(heap, "the test"),
+                    _ => String.from(heap, "`${program.name(user)}`"),
+                }
+                (
+                    title: String.from(heap, "Add `uses ${program.name(used)}` to ${of}"),
+                    work: Work.Effect(used:, user:, message: message.move()),
+                )
+            },
+            .Await => {
+                let at = Span.new(at.end(), at.end())
+                (
+                    title: String.from(heap, "Write `.await()`"),
+                    work: Work.Put(
+                        at:,
+                        text: String.from(heap, ".await()"),
+                        message: message.move(),
+                    ),
+                )
+            },
+            .Mut(name) => {
+                let (at:, text: put) = mut_of(program, self.file, name) else { return }
+                (
+                    title: String.from(
+                        heap,
+                        "Declare `${&text[name.start()..name.end()]}` by `mut`",
+                    ),
+                    work: Work.Put(at:, text: put.move(), message: message.move()),
+                )
+            },
+        }
+        self.fix(module, title.move(), work.move())
+    }
+
+    fn refactor(self: &mut Self, module: ModuleId, refactoring: Refactoring, selection: Span) {
+        self.actions.push(
+            Action(
+                title: String.from(self.program.heap, refactoring.title()),
+                kind: refactoring.kind(),
+                is_preferred: false,
+                file: self.file,
+                module:,
+                work: Work.Refactor(refactoring:, selection:),
+            ),
+        )
+    }
+
+    fn fix(self: &mut Self, module: ModuleId, title: String, work: Work) {
+        // One place may be wrong in the same way twice.
+        if self.actions.iter().any(|one| one.title == title) {
+            return
+        }
+        self.actions.push(
+            Action(
+                title: title.move(),
+                kind: ActionKind.Fix,
+                is_preferred: false,
+                file: self.file,
+                module:,
+                work: work.move(),
+            ),
+        )
+    }
+
+    /// Offers a line for each item and each module that has the name at `at`, those of the package first.
+    fn bring_in(self: &mut Self, module: ModuleId, at: Span, message: &Str) {
+        let program = self.program
+        let tokens = program.ast(self.file).tokens()
+        let token = tokens.at(at.start())
+        // It is looked for in what is before the dot.
+        if token.index() > 0 && tokens.kind_at(token.index() - 1) == TokenKind.Dot {
+            return
+        }
+        let name = program.files()[self.file].slice(at)
+        let own = program.module(module).package
+        self.of_package(module, own, name, message)
+        for (package:, ..) in &packages_named(program, own) {
+            self.of_package(module, *package, name, message)
+        }
+    }
+
+    fn of_package(self: &mut Self, from: ModuleId, package: PackageId, name: &Str, message: &Str) {
+        let program = self.program
+        let symbol = program.symbols.find(name) else { return }
+        for (key: path, value: module) in &program.package(package).modules {
+            if *module == from {
+                continue
+            }
+            let names = program.paths.get(*path)
+            let is_named = names.last() == Some(&symbol)
+            let has_name = match program.module(*module).items.get(&symbol) {
+                Some(def) => sees(program, from, *module, program.defs[*def].visibility),
+                None => false,
+            }
+            if !is_named && !has_name {
+                continue
+            }
+            let before = path_before(program, from, *module) else { continue }
+            let before = before.as_str()
+            if is_named {
+                self.bring_in_path(from, &before[..before.len() - 1], message)
+            }
+            if has_name {
+                self.bring_in_path(
+                    from,
+                    String.from(program.heap, "${before}${name}").as_str(),
+                    message,
+                )
+            }
+        }
+    }
+
+    fn bring_in_path(self: &mut Self, from: ModuleId, path: &Str, message: &Str) {
+        let heap = self.program.heap
+        let title = String.from(heap, "Add `use ${path}`")
+        let work = Work.BringIn(path: String.from(heap, path), message: String.from(heap, message))
+        self.fix(from, title.move(), work.move())
+    }
+}
+
+impl Action {
+    /// The changes it is, or why it is none.
+    export fn tried(self: &Self, program: &Program) -> Result[Tried, String] {
+        mut rewrite = Rewrite.new(program, self.file, self.module)
+        let message = match &self.work {
+            .BringIn(path:, message:) => {
+                rewrite.bring_in(path.as_str())
+                message
+            },
+            .Arms(at:, message:) => {
+                write_arms(program, self.file, *at, &mut rewrite)?
+                message
+            },
+            .Trait(def:, message:) => {
+                rewrite.name(*def)?
+                message
+            },
+            .Functions(at:, functions:, message:) => {
+                write_functions(program, self.file, *at, functions.as_slice(), &mut rewrite)?
+                message
+            },
+            .Fields(at:, fields:, message:) => {
+                write_fields(program, self.file, *at, fields.as_slice(), &mut rewrite)?
+                message
+            },
+            .Effect(used:, user:, message:) => {
+                write_effect(program, *used, *user, &mut rewrite)?
+                message
+            },
+            .Put(at:, text:, message:) => {
+                rewrite.put(*at, String.from(program.heap, text.as_str()))
+                message
+            },
+            .Refactor(refactoring:, selection:) => {
+                return self.refactored(program, *refactoring, *selection, rewrite.move())
+            },
+        }
+        let name = program.files()[self.file].name()
+        let trial = Trial.written(program, name, message.as_str())
+        Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
+    }
+
+    fn refactored(
+        self: &Self,
+        program: &Program,
+        refactoring: Refactoring,
+        selection: Span,
+        mut rewrite: Rewrite,
+    ) -> Result[Tried, String] {
+        names_known(program)?
+        refactoring.write(program, self.file, selection, &mut rewrite) else panic("it was offered")
+        let trial = Trial.Refactored(standing: rewrite.standing(), errors: errors_of(program))
+        Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
+    }
+}

@@ -10,7 +10,9 @@ use core.ptr.from_address
 use core.target
 use core.target.Os
 use fs.{FileInfo, OpenMode}
-use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, syscall}
+use intrinsics.{
+    atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
+}
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
 use platform.system.{FAULT_STACK, Moved}
@@ -33,6 +35,7 @@ comptime FUTEX = number(98, 202)
 comptime SCHED_GETAFFINITY = number(123, 204)
 comptime SIGALTSTACK = number(132, 131)
 comptime RT_SIGACTION = number(134, 13)
+comptime RT_SIGPROCMASK = number(135, 14)
 comptime GETTID = number(178, 186)
 comptime CLOCK_GETTIME = number(113, 228)
 comptime STATX = number(291, 332)
@@ -74,19 +77,25 @@ comptime CLOCK_MONOTONIC = 1_usize
 /// What a `struct stat` has too, the kind, the size and the times among it.
 comptime STATX_BASIC_STATS = 0x7ff_usize
 
+/// The requests to stop: `SIGHUP`, `SIGINT` and `SIGTERM`.
+pub comptime STOPS = [1_usize, 2, 15]
+/// The same as a `sigset_t`, where a signal is the bit of its number less one.
+comptime STOPS_SET = 0x4003_u64
 pub(parent) comptime SIGSEGV = 11_usize
 pub(parent) comptime SIGPIPE = 13_usize
 comptime SIGCHLD = 17_usize
 /// What the system does by itself: `SIGPIPE` ends the program, and `SIGCHLD` does nothing.
-pub(parent) comptime SIG_DFL = 0_usize
-comptime SIG_IGN = 1_usize
+pub(parent) comptime SIG_DFL = 0_u64
+pub comptime SIG_IGN = 1_u64
 
-/// Of `asm/signal.h`: what is called is told of the fault, and runs on the stack that `sigaltstack` names.
-/// x86-64 takes it only with a word that says where it returns to, which our entry never does.
-comptime FAULT_FLAGS = match target.arch {
-    .Aarch64 => 0x0800_0004_usize,
-    .X86_64 => 0x0c00_0004_usize,
-}
+/// Of `asm/signal.h`. What is called is told more than the number of the signal.
+comptime SA_SIGINFO = 0x4_u64
+/// It returns to the address that the action gives. x86-64 takes no action without.
+pub comptime SA_RESTORER = 0x0400_0000_u64
+/// It runs on the stack that `sigaltstack` names, where the thread has one.
+pub comptime SA_ONSTACK = 0x0800_0000_u64
+/// A system call goes on after it, but for [a few](https://man7.org/linux/man-pages/man7/signal.7.html).
+pub comptime SA_RESTART = 0x1000_0000_u64
 /// Of a `stack_t`: there is none.
 comptime SS_DISABLE = 2_usize
 
@@ -293,25 +302,49 @@ pub(parent) unsafe fn start() {
     }
 }
 
-/// What the system does on `signal`: `SIG_DFL` or `SIG_IGN`.
-pub(parent) unsafe fn on_signal(signal: usize, action: usize) {
-    // A `sigaction` of the kernel: what is done, and its flags, its return and its mask, 8 bytes, which
-    // these two have no use for.
-    let action = [action, 0, 0, 0]
+/// Has the system do its own on `signal`, `SIG_DFL`, or nothing, `SIG_IGN`.
+pub(parent) unsafe fn on_signal(signal: usize, action: u64) {
+    unsafe { set_action(signal, &[action, 0, 0, 0]) }
+}
+
+/// What the system does on `signal`, a `sigaction` of the kernel: the function it calls, or one of its two ways,
+/// the flags, what the function returns to, and which signals wait meanwhile.
+pub unsafe fn action_of(signal: usize) -> Array[u64, 4] {
+    mut action = [0_u64, 0, 0, 0]
+    let at = action.as_mut_slice().as_mut_ptr().address()
+    unsafe { syscall(RT_SIGACTION, signal, 0, at, 8, 0, 0) }.drop()
+    action
+}
+
+pub unsafe fn set_action(signal: usize, action: &Array[u64, 4]) {
     let at = action.as_slice().as_ptr().address()
     unsafe { syscall(RT_SIGACTION, signal, at, 0, 8, 0, 0) }.drop()
 }
 
+/// Has each request to stop wait that is made of this thread, and gives which signals waited before, for `let_through`.
+pub(parent) unsafe fn hold_stops() -> u64 {
+    let held = STOPS_SET
+    mut before = 0_u64
+    let held: *u64 = &held
+    let at: *mut u64 = &mut before
+    // The first is `SIG_BLOCK`.
+    unsafe { syscall(RT_SIGPROCMASK, 0, held.address(), at.address(), 8, 0, 0) }.drop()
+    before
+}
+
+/// Has those signals wait, and no other.
+pub(parent) unsafe fn let_through(before: u64) {
+    let at: *u64 = &before
+    // The first is `SIG_SETMASK`.
+    unsafe { syscall(RT_SIGPROCMASK, 2, at.address(), 0, 8, 0, 0) }.drop()
+}
+
 /// Has the kernel call `entry` at a fault, but where a library that was loaded before has it call something.
 pub(parent) unsafe fn on_fault(entry: usize) {
-    let action = [entry, FAULT_FLAGS, 0, 0]
-    mut before = [0_usize, 0, 0, 0]
     unsafe {
-        let start = action.as_slice().as_ptr().address()
-        let old = before.as_mut_slice().as_mut_ptr().address()
-        syscall(RT_SIGACTION, SIGSEGV, start, old, 8, 0, 0).drop()
-        if before[0] != SIG_DFL {
-            syscall(RT_SIGACTION, SIGSEGV, old, 0, 8, 0, 0).drop()
+        if action_of(SIGSEGV)[0] == SIG_DFL {
+            let flags = SA_SIGINFO | SA_RESTORER | SA_ONSTACK
+            set_action(SIGSEGV, &[u64.from(entry), flags, u64.from(signal_return()), 0])
         }
     }
 }

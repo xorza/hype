@@ -330,6 +330,7 @@ fn call_run(
             table: table else { panic("it is called through its table") },
             slot: u32.from(slot),
         ),
+        .Pointer(..) => panic("no `extern fn` waits"),
         .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
     }
     run(b, callee, frame, task)

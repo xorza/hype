@@ -1,0 +1,156 @@
+//! The debug file of an executable for macOS, which stands in the bundle `pong.dSYM` beside `pong`: a Mach-O file
+//! with the executable's segments and sections, at their addresses and with no bytes, as Apple's `dsymutil` writes
+//! them, then a symbol a function and the debug info. LLDB
+//! [finds it](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolLocator/DebugSymbols/SymbolLocatorDebugSymbols.cpp)
+//! by its path and holds it to the executable by the UUID of both. The bundle has no `Info.plist`, which nothing asks
+//! for that finds one beside its executable.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use dwarf
+use error.LinkError
+use file.{File, next_multiple}
+use identity.DebugFile
+use macho.{
+    Commands, HEADER_LEN, LC_SYMTAB, Loaded, PAGE_SIZE, Part, Section, Segment, Symbols,
+    VM_PROT_READ, put_header,
+}
+use object.Object
+use target.platform.Arch
+
+comptime MH_DSYM: usize = 10
+
+/// A section only a debugger reads: `S_ATTR_DEBUG`.
+comptime S_DEBUG: usize = 0x0200_0000
+
+/// Where what the file has bytes of is in it.
+@derive(Copy)
+struct Layout { symbols: Part, names: Part, debug: Part }
+
+impl Layout {
+    /// The commands of a file laid out so, whose length does not depend on where anything is. `end` is where in
+    /// memory the segments end.
+    fn commands(
+        self: Self,
+        heap: Heap,
+        object: &Object,
+        segments: &[Loaded],
+        debug: &[dwarf.DebugSection],
+        end: usize,
+    ) -> Commands {
+        mut commands = Commands.new(heap)
+        commands.uuid()
+        commands.build_version()
+        commands.numbers(
+            LC_SYMTAB,
+            &[self.symbols.offset, object.functions.len(), self.names.offset, self.names.size],
+        )
+        for Loaded(segment:, sections:) in segments {
+            mut segment = *segment
+            segment.offset = 0
+            segment.file_size = 0
+            mut sections = Vec.from_slice(heap, sections.as_slice())
+            for section in &mut sections {
+                section.offset = 0
+            }
+            commands.segment(segment, sections.as_slice())
+        }
+        let linkedit = Part(
+            offset: self.symbols.offset,
+            size: self.names.end() - self.symbols.offset,
+        )
+        commands.segment(tool_segment("__LINKEDIT", end, linkedit), &[])
+
+        let start = end + linkedit.pages()
+        let names = debug.iter().map(|section| String.from(heap, "__${section.name}")).collect(heap)
+        mut sections = Vec.new(heap)
+        mut before = 0_usize
+        for nth in 0..debug.len() {
+            let size = debug[nth].bytes.len()
+            sections.push(
+                Section(
+                    name: names[nth].as_str(),
+                    addr: start + before,
+                    size:,
+                    offset: self.debug.offset + before,
+                    align_bits: 0,
+                    flags: S_DEBUG,
+                ),
+            )
+            before += size
+        }
+        commands.segment(tool_segment("__DWARF", start, self.debug), sections.as_slice())
+        commands
+    }
+}
+
+/// The segment of a part that no loader maps.
+fn tool_segment(name: &Str, addr: usize, part: Part) -> Segment {
+    Segment(
+        name:,
+        addr:,
+        size: part.pages(),
+        offset: part.offset,
+        file_size: part.size,
+        protection: VM_PROT_READ,
+        flags: 0,
+    )
+}
+
+/// `segments` are those of the program, which end at `end` in memory.
+pub(parent) fn write(
+    heap: Heap,
+    object: &Object,
+    segments: &[Loaded],
+    end: usize,
+) -> Result[DebugFile, LinkError] {
+    // After `__PAGEZERO`, the first section of the first segment is the code.
+    let text = segments[1].sections[0].addr
+    let debug = dwarf.sections(heap, object, Arch.Aarch64, text)?
+    mut debug_len = 0_usize
+    for section in &debug {
+        debug_len += section.bytes.len()
+    }
+    let Symbols(table: mut table, names: mut names) = Symbols.new(heap)
+    for function in &object.functions {
+        table.put_u32(names.len())
+        // Local, and in the first section, `__text`.
+        table.put_u8(0x0e)
+        table.put_u8(1)
+        table.put_u16(0)
+        table.put_u64(text + function.code.start())
+        names.put_text(object.text(function.name))
+    }
+
+    let none = Part(offset: 0, size: 0)
+    let commands_len = Layout(symbols: none, names: none, debug: none)
+        .commands(heap, object, segments, debug.as_slice(), end)
+        .file
+        .len()
+    let symbols = Part(
+        offset: next_multiple(HEADER_LEN + commands_len, PAGE_SIZE),
+        size: table.len(),
+    )
+    let names_part = Part(offset: symbols.end(), size: names.len())
+    let debug_part = Part(offset: next_multiple(names_part.end(), PAGE_SIZE), size: debug_len)
+    // The format holds an offset in the file in 32 bits.
+    if debug_part.end() >> 32 != 0 {
+        fail LinkError.TooLarge
+    }
+    let layout = Layout(symbols:, names: names_part, debug: debug_part)
+    let commands = layout.commands(heap, object, segments, debug.as_slice(), end)
+
+    mut file = File.new(heap)
+    put_header(&mut file, MH_DSYM, 0, &commands)
+    file.pad_to(symbols.offset)
+    file.put_bytes(table.bytes.as_slice())
+    file.put_bytes(names.bytes.as_slice())
+    file.pad_to(debug_part.offset)
+    for section in &debug {
+        file.put_bytes(section.bytes.as_slice())
+    }
+    Ok(DebugFile(bytes: file.bytes.move(), id_at: HEADER_LEN + commands.uuid_at))
+}

@@ -371,6 +371,14 @@ impl<'p> Resolver<'p> {
         }
     }
 
+    /// A value of a type's argument, as [`in_instance`](Self::in_instance) gives a type.
+    fn value_in_instance(&self, value: ValueId) -> ValueId {
+        match self.instance_args {
+            Some(args) => self.program.subst_value(value, args),
+            None => value,
+        }
+    }
+
     /// Whether the body of one instance is being read.
     pub(crate) const fn is_in_instance(&self) -> bool {
         self.instance_args.is_some()

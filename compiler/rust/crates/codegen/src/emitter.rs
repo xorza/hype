@@ -887,7 +887,11 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                         self.thread_entry(dest, run)?;
                     }
                     Some(Intrinsic::StartData) => self.start_data(dest),
-                    Some(fixed @ (Intrinsic::RandomWord | Intrinsic::FaultEntry)) => {
+                    Some(
+                        fixed @ (Intrinsic::RandomWord
+                        | Intrinsic::FaultEntry
+                        | Intrinsic::SignalReturn),
+                    ) => {
                         let word = match fixed {
                             Intrinsic::RandomWord => Intrinsic::FIXED_WORD,
                             _ => 0,

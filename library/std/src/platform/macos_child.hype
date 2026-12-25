@@ -2,6 +2,7 @@
 
 @when(target.os == Os.Macos) module
 
+use core.cmp.max
 use core.io_error.IoError
 use core.target
 use core.target.Os
@@ -19,9 +20,12 @@ comptime POSIX_SPAWN_SETSIGDEF = 0x4_i16
 comptime SIGPIPE_ALONE = 0x1000_u32
 comptime F_GETFD = 1_i32
 comptime F_DUPFD_CLOEXEC = 67_i32
+comptime F_SETFL = 4_i32
+comptime O_NONBLOCK = 4_i32
 comptime FIONREAD = 0x4004667f_u64
 comptime SIGKILL = 9_i32
 comptime ESRCH = 3_i32
+comptime EINTR = 4_i32
 
 /// Starts a child with three files as its streams, or with this program's.
 pub(parent) unsafe fn start(
@@ -149,6 +153,25 @@ pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
     }
 }
 
+/// A pipe whose `from` is a child's input. A write to `to` that finds no room is an error.
+pub(parent) unsafe fn input_pipe() -> Result[Pipe, IoError] {
+    mut ends = [0_i32, 0]
+    unsafe { macos.done(c.pipe(ends.as_mut_slice().as_mut_ptr())) }?
+    let to = ends[1]
+    if unsafe { macos.done(c.fcntl(to, F_SETFL, O_NONBLOCK)) } is Err(why) {
+        unsafe { macos.close(ends[0]) }
+        unsafe { macos.close(to) }
+        fail why
+    }
+    match past_streams(ends[0]) {
+        Ok(from) => Ok(Pipe(from:, to:)),
+        Err(why) => {
+            unsafe { macos.close(to) }
+            fail why
+        },
+    }
+}
+
 /// The file by a number that is no stream's, which one has where this program was started with
 /// less than three: the child would put a stream in its place.
 fn past_streams(file: i32) -> Result[i32, IoError] {
@@ -163,23 +186,36 @@ fn past_streams(file: i32) -> Result[i32, IoError] {
 
 pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
     mut asked = posix.asked(child)
-    // No end at -1.
-    let ms = match ns {
-        Some(ns) => whole_ms(ns, 0x7fffffff),
-        None => -1_i64,
+    let start = unsafe { macos.now_ns() }
+    loop {
+        let ms = match ns {
+            Some(ns) => {
+                let passed = unsafe { macos.now_ns() } - start
+                whole_ms(max(ns - passed, 0), 0x7fffffff)
+            },
+            None => -1_i64,
+        }
+        if poll(asked.as_mut_slice(), i32.from(ms))? {
+            return Ok(posix.ready(&asked))
+        }
     }
-    if unsafe { c.poll(asked.as_mut_slice().as_mut_ptr(), 3, i32.from(ms)) } < 0 {
-        fail unsafe { macos.error() }
-    }
-    Ok(posix.ready(&asked))
 }
 
 pub(parent) unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
     mut asked = [posix.pollfd(file)]
-    if unsafe { c.poll(asked.as_mut_slice().as_mut_ptr(), 1, 0) } < 0 {
-        fail unsafe { macos.error() }
-    }
+    while !poll(asked.as_mut_slice(), 0)? { }
     Ok(posix.is_said(asked[0]))
+}
+
+/// Waits until one of the files has something to say, or `ms` have passed, at -1 without an end, and gives whether
+/// no signal cut it short.
+fn poll(asked: &mut [u64], ms: i32) -> Result[bool, IoError] {
+    unsafe {
+        if c.poll(asked.as_mut_ptr(), u32.from(asked.len()), ms) >= 0 {
+            return Ok(true)
+        }
+        if *c.__error() != EINTR { fail macos.error() } else { Ok(false) }
+    }
 }
 
 pub(parent) unsafe fn unread(pipe: i32) -> Result[usize, IoError] {

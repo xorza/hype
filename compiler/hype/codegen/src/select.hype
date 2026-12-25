@@ -7,15 +7,20 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use draft.Draft
-use ir.function.{BlockId, ENTRY, End, Function}
+use ir.c_rules.Way
+use ir.function.{BlockId, ENTRY, End, Function, OWN}
 use ir.inst.{Access, Address, Callee, Class, Op, Scaled, ValueId}
+use ir.leaves.Leaves
 use ir.live.has_effect
 use ir.simplify.constant
 use machine.Machine
 use registers.{AnyReg, NO_REGS, Need, Needs, Registers}
 use sema.program.Program
 use sema.program.layouts.repr
+use sema.program.ty.TyId
 use sema.value.bin_op.BinOp
+use sema.value.scalar.Repr
+use syntax.node.Linkage
 use syntax.number_type.IntType
 use system.System
 use target.platform
@@ -24,6 +29,8 @@ use x86_64.assembler.X64Assembler
 /// The instructions of a function as a machine takes them: which are still needed, each with what it
 /// asks of the registers.
 pub struct Selected {
+    /// How the function is called.
+    pub linkage: Linkage,
     /// By the index of the instruction, as it was but for the address of a load or a store, which
     /// takes in what was added to it.
     pub ops: Vec[Op],
@@ -39,6 +46,9 @@ pub struct Selected {
     pub passed_size: u64,
     /// The register that each value is best given in, by its index: the one it is passed in next.
     pub hints: Vec[Option[AnyReg]],
+    leaves: Leaves,
+    /// Where the arguments of a call of a function of C travel.
+    to_c: Vec[ArgLoc],
     /// How often each value is read, by its index, before and after selection.
     counts_before: Vec[u32],
     counts: Vec[u32],
@@ -48,18 +58,21 @@ pub struct Selected {
 @derive(Copy)
 pub struct Pass { pub value: ValueId, pub to: ArgLoc }
 
-/// What every function of a program is selected for.
+/// What a function is selected for, and how it is called.
 @derive(Copy)
-pub struct Target { pub program: &Program, pub registers: &Registers }
+pub struct Target { pub program: &Program, pub registers: &Registers, pub linkage: Linkage }
 
 impl Selected {
     pub fn new(heap: Heap) -> Self {
         Selected(
+            linkage: Linkage.Own,
             ops: Vec.new(heap),
             needs: Vec.new(heap),
             ends: Vec.new(heap),
             passes: Vec.new(heap),
             incoming: Vec.new(heap),
+            leaves: Leaves.new(heap),
+            to_c: Vec.new(heap),
             passed_size: 0,
             hints: Vec.new(heap),
             counts_before: Vec.new(heap),
@@ -82,6 +95,7 @@ impl Selected {
     /// jump back, and what a block takes stays.
     pub fn select[M: Machine](self: &mut Self, machine: &M, target: Target, function: &Function) {
         let count = function.insts.len()
+        self.linkage = target.linkage
         self.ops.clear()
         self.count_before(function)
         self.needs.clear()
@@ -94,7 +108,7 @@ impl Selected {
         self.hints.resize(count, None)
         self.counts.clear()
         self.counts.resize(count, 0)
-        self.take_params(target.registers, function)
+        self.take_params(target, function)
         for from_last in 1..function.blocks.len() + 1 {
             let block = BlockId.new(function.blocks.len() - from_last)
             self.end(machine, target, function, block)
@@ -124,13 +138,24 @@ impl Selected {
         }
     }
 
-    fn take_params(self: &mut Self, registers: &Registers, function: &Function) {
+    fn take_params(self: &mut Self, target: Target, function: &Function) {
         self.incoming.clear()
-        mut arguments = Arguments.of(&registers.hype)
-        for param in function.blocks[ENTRY].params {
-            let class = function.insts[ValueId.new(param)].class
-            let loc = arguments.next(&registers.hype, class, 8)
-            self.incoming.push(loc)
+        let Target(program:, registers:, linkage:) = target
+        match linkage {
+            .Own => {
+                mut arguments = Arguments.of(&registers.hype)
+                for param in function.blocks[ENTRY].params {
+                    let class = function.insts[ValueId.new(param)].class
+                    let loc = arguments.next(&registers.hype, class, class.bytes())
+                    self.incoming.push(loc)
+                }
+            },
+            .Extern => {
+                let instance = function.origins[OWN].instance
+                let (params:, ret:) = program.signature_types(instance)
+                self.pass_to_c(target, params, ret).drop()
+                self.incoming.push_all(self.to_c.as_slice())
+            },
         }
     }
 
@@ -217,7 +242,7 @@ impl Selected {
             },
             .Call(callee:, args:) => {
                 mut needs = self.passing(|to| to.arguments(target, function, callee, args))
-                if callee is .Slot(..) {
+                if callee is .Slot(..) | .Pointer(..) {
                     needs.operands[0] = Need.In(registers.table)
                 }
                 // The last call before a stop does not return, so it loses nothing that is read.
@@ -263,6 +288,38 @@ impl Selected {
         }
     }
 
+    /// Finds where each value travels that a function called as C's are is given, in the order the form has them,
+    /// and gives what those past its parameters go on from.
+    fn pass_to_c(self: &mut Self, target: Target, params: &[TyId], ret: TyId) -> Arguments {
+        let Target(program:, registers:, ..) = target
+        let convention = &registers.external
+        mut arguments = Arguments.of(convention)
+        self.to_c.clear()
+        if self.leaves.passed(program, Linkage.Extern, Way.Returned, ret) is .ByAddress {
+            self.to_c.push(match registers.result_address {
+                Some(reg) => ArgLoc.Reg(reg),
+                None => arguments.next(convention, Class.Word, 8),
+            })
+        }
+        for param in params {
+            match self.leaves.passed(program, Linkage.Extern, Way.Given, *param) {
+                .ByAddress => self.to_c.push(arguments.next(convention, Class.Word, 8)),
+                .Apart(parts) => {
+                    let parts = &self.leaves.list[parts.start()..parts.end()]
+                    if repr(program, *param) == Repr.Aggregate {
+                        arguments.next_struct(convention, parts, &mut self.to_c)
+                        continue
+                    }
+                    for part in parts {
+                        let access = part.access
+                        self.to_c.push(arguments.next(convention, access.class(), access.bytes()))
+                    }
+                },
+            }
+        }
+        arguments
+    }
+
     /// Where the arguments of a call travel.
     fn arguments(self: &mut Self, target: Target, function: &Function, callee: Callee, args: Run) {
         let registers = target.registers
@@ -273,26 +330,24 @@ impl Selected {
                 mut arguments = Arguments.of(&registers.hype)
                 for value in args {
                     let class = function.insts[*value].class
-                    let to = arguments.next(&registers.hype, class, 8)
+                    let to = arguments.next(&registers.hype, class, class.bytes())
                     self.passes.push(Pass(value: *value, to:))
                 }
                 size = arguments.stack_size
             },
-            .Extern(callee) => {
-                let convention = &registers.external
-                mut arguments = Arguments.of(convention)
-                mut nth = 0_usize
-                for param in target.program.signature_types(callee).params {
-                    let scalar = match repr(target.program, *param) {
-                        .Scalar(scalar) => scalar,
-                        _ => panic("an external function takes scalars"),
-                    }
-                    let access = Access.of(scalar) else { continue }
-                    let to = arguments.next(convention, access.class(), access.bytes())
-                    self.passes.push(Pass(value: args[nth], to:))
-                    nth += 1
+            .Extern(..) | .Pointer(..) => {
+                let program = target.program
+                let (params:, ret:) = match callee {
+                    .Extern(callee) => program.signature_types(callee),
+                    .Pointer(ty:, ..) => program.extern_fn_types(ty),
+                    _ => panic("the others are called as Hype's are"),
                 }
-                for value in &args[nth..] {
+                let convention = &registers.external
+                mut arguments = self.pass_to_c(target, params, ret)
+                for nth in 0..self.to_c.len() {
+                    self.passes.push(Pass(value: args[nth], to: self.to_c[nth]))
+                }
+                for value in &args[self.to_c.len()..] {
                     let class = function.insts[*value].class
                     let (loc:, also:) = arguments.next_variadic(convention, class)
                     self.passes.push(Pass(value: *value, to: loc))
@@ -418,7 +473,7 @@ fn selects[M: Machine](heap: Heap, shift: u64, offset: u64, is_shared: bool, exp
     }
     let program = Program.new(heap, target)
     let registers = M.registers(heap, System.Linux)
-    let target = Target(program: &program, registers: &registers)
+    let target = Target(program: &program, registers: &registers, linkage: Linkage.Own)
     mut selected = Selected.new(heap)
     selected.select(&M.new(heap), target, &draft.function)
     assert(selected.ops[load.index()] == Op.Load(access: Access.Word, from: expected))
@@ -458,7 +513,7 @@ fn calls_lose[M: Machine](heap: Heap, is_stopped: bool) {
     })
     let registers = M.registers(heap, System.Linux)
     mut selected = Selected.new(heap)
-    let target = Target(program: &program, registers: &registers)
+    let target = Target(program: &program, registers: &registers, linkage: Linkage.Own)
     selected.select(&M.new(heap), target, &draft.function)
     assert(selected.needs[first.index()].lost == registers.lost)
     let lost = if is_stopped { NO_REGS } else { registers.lost }

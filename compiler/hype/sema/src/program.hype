@@ -22,6 +22,7 @@ use mir.{Callee, Mir}
 use mir.destroy.Destroyer
 use mir.operators.Operators
 use program.adt_region.AdtRegion
+use program.bodied_intrinsic.BodiedIntrinsic
 use program.comptime_value.{
     Comptime, ComptimeOf, Constant, Global, GlobalId, GlobalLink, LinkTarget, push_wide,
 }
@@ -50,9 +51,9 @@ use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.must_close.MustClose
 use program.named_type.{NamedType, hold_named}
 use program.named_values.{NamedAt, UnsureFn, settle_values}
-use program.names.{PathKind, args_text, def_path, instance_path, item_name}
+use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
 use program.options.{OPTIONS, Options, Shared, set_options}
-use program.package.{Package, PackageId, PackagePlace, Role, Symbol}
+use program.package.{Package, PackageId, PackagePlace, Symbol}
 use program.progress.{Progress, check_more}
 use program.record.{Meaning, Record}
 use program.reported.Reported
@@ -87,7 +88,7 @@ use source.span.Location
 use syntax.ast.{Ast, Unreadable}
 use syntax.function.function
 use syntax.name.is_name
-use syntax.node.{Asyncness, NodeId, Safety, Visibility}
+use syntax.node.{Asyncness, Linkage, NodeId, Safety, TestKind, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use syntax.token.TokenId
 use target.platform.Target
@@ -269,6 +270,8 @@ export struct Program {
     /// The function the compiler supplies that each function marked `@intrinsic` is, where
     /// it supplies one of its name.
     pub intrinsics: Map[DefId, Result[Intrinsic, Reported]],
+    /// The functions of `core` that a backend may have an instruction for.
+    pub bodied_intrinsics: Map[DefId, BodiedIntrinsic],
     /// The captures of each closure type a body holds, with its arguments put in.
     pub closure_tuples: Map[TyId, TyId],
     /// Whether each function's body is checked, which is done when first asked for: by the
@@ -317,8 +320,8 @@ export struct Program {
     export deprecated: Map[NodeKey, Symbol],
     /// Where each thing is there.
     pub conditions: Conditions,
-    /// Whether the tests are built: what `test` is in a condition.
-    export builds_tests: bool,
+    /// Whether the tests are built, or the benches: what `test` and `bench` are in a condition.
+    export builds: Option[TestKind],
     pub warnings: Vec[Warning],
     pub defaults_taken: Vec[DefaultTaken],
     /// The errors of each instance that has any, one inside another before it.
@@ -467,6 +470,7 @@ impl Program {
             closure_captures: Map.new(heap),
             closure_effects: Map.new(heap),
             intrinsics: Map.new(heap),
+            bodied_intrinsics: Map.new(heap),
             closure_tuples: Map.new(heap),
             bodies: SideTable.new(heap),
             comptimes: SideTable.new(heap),
@@ -490,7 +494,7 @@ impl Program {
             marker_runs: Map.new(heap),
             deprecated: Map.new(heap),
             conditions: Conditions.new(heap),
-            builds_tests: false,
+            builds: None,
             warnings: Vec.new(heap),
             defaults_taken: Vec.new(heap),
             instance_errors: Vec.new(heap),
@@ -691,7 +695,7 @@ impl Program {
     pub fn is_brought(self: &Self, def: DefId) -> bool {
         self.core is Some(core) &&
             self.modules[self.defs[def].module].package == core &&
-            self.packages[core].place.role == Role.Dependency
+            !self.packages[core].is_built()
     }
 
     /// The files of `core`, each one's path in the package before its text, the manifest first.
@@ -1058,7 +1062,7 @@ impl Program {
         self.packages[package].tests.as_ref()
     }
 
-    /// Whether a module of a package has a test, whatever runs it.
+    /// Whether a module of a package has a test or a bench, whatever runs it.
     export fn has_tests(self: &Self, package: PackageId) -> bool {
         self.modules.iter().any(|module| module.package == package && !module.tests.is_empty())
     }
@@ -1096,7 +1100,7 @@ impl Program {
     pub fn package_prefix(self: &Self, package: PackageId, path: PathKind, out: &mut Writer) {
         let is_the_one = self.packages
             .ids()
-            .all(|id| (id == package) == (self.packages[id].place.role == Role.Built))
+            .all(|id| (id == package) == (self.packages[id].is_built()))
         if is_the_one {
             return
         }
@@ -1130,13 +1134,7 @@ impl Program {
                 diagnostics.push(item.move())
             }
         }
-        // What an item with a syntax error has the name of may be what it declares.
-        mut declared = Set.new(self.heap)
-        for file in self.files.ids() {
-            for name in self.asts[file].broken_names(self.heap, self.files[file].text()) {
-                declared.insert(name).drop()
-            }
-        }
+        let declared = self.broken_names()
         for nth in 0..self.errors.len() {
             let error = &self.errors[nth]
             if error.missing_name(self) is Some(name) && declared.contains(&name) {
@@ -1172,6 +1170,17 @@ impl Program {
             }
         }
         shown
+    }
+
+    /// The names in items with a syntax error, which may declare what is found nowhere else.
+    pub fn broken_names(self: &Self) -> Set[&Str] {
+        mut names = Set.new(self.heap)
+        for file in self.files.ids() {
+            for name in self.asts[file].broken_names(self.heap, self.files[file].text()) {
+                names.insert(name).drop()
+            }
+        }
+        names
     }
 
     /// Whether a place is in an item with a syntax error, where what else is wrong may be so by that.
@@ -1280,6 +1289,33 @@ impl Program {
         }
     }
 
+    /// What an instance is of the functions of `core` that a backend may have an instruction for.
+    export fn bodied_intrinsic_of(self: &Self, instance: InstanceId) -> Option[BodiedIntrinsic] {
+        match self.bodied_intrinsics.get(&self.instances[instance].def) {
+            Some(intrinsic) => Some(*intrinsic),
+            None => None,
+        }
+    }
+
+    /// The number that the last generic parameter of an instance is given, which is a value.
+    export fn last_number(self: &Self, instance: InstanceId) -> u64 {
+        let args = self.types.args.get(self.instances[instance].args)
+        match args[args.len() - 1] {
+            .Value(value) if self.types.values[value] is .Int(bits:, ..) => bits,
+            _ => panic("a function that runs has a number for it"),
+        }
+    }
+
+    /// The type of the parts of a type that is the library's `Simd`.
+    export fn simd_part(self: &Self, ty: TyId) -> Option[TyId] {
+        match self.types[ty] {
+            .Adt(def:, args:) if self.lang.get(LangItem.Simd) == Some(def) => {
+                Some(args_ty(self, args, 0))
+            },
+            _ => None,
+        }
+    }
+
     /// The instance of the library's function that a call of an intrinsic runs in an executable,
     /// where the library declares it and a call of the intrinsic reached it.
     export fn runtime_function(self: &Self, intrinsic: Intrinsic) -> Option[InstanceId] {
@@ -1321,9 +1357,24 @@ impl Program {
         self.instances.get(&Instance(def:, args: NO_ARGS))
     }
 
-    /// Whether an instance is of an external function, which has no body.
+    /// The instance of a function a body has the address of.
+    export fn instance_of(self: &Self, def: DefId) -> InstanceId {
+        self.instances.get(&Instance(def:, args: NO_ARGS)) else {
+            panic("a function a body names is reached")
+        }
+    }
+
+    /// How the function or the test `def` is called.
+    export fn linkage(self: &Self, def: DefId) -> Linkage {
+        match self.asts[self.def_file(def)].node(self.defs[def].node) {
+            .Fn(linkage:, ..) => linkage,
+            _ => Linkage.Own,
+        }
+    }
+
+    /// Whether an instance is of an external function or variable, which has no body.
     export fn is_extern(self: &Self, instance: InstanceId) -> bool {
-        self.defs[self.instances[instance].def].kind == DefKind.ExternFn
+        self.defs[self.instances[instance].def].kind is .ExternFn | .ExternLet
     }
 
     /// Whether the function `def`, whose declaration is read, may wait.
@@ -1334,12 +1385,15 @@ impl Program {
         }
     }
 
-    /// The library an external function's declaration names, or `None` for one of the system's.
+    /// The library the declaration of an external function or variable names, or `None` for one of the system's.
     export fn library_of(self: &Self, def: DefId) -> Option[&Str] {
         let def = &self.defs[def]
         let file = self.modules[def.module].file
         let ast = &self.asts[file]
-        let library = function(ast, def.node).library?
+        let library = match ast.node(def.node) {
+            .Fn(library:, ..) | .ExternLet(library:, ..) => library?,
+            _ => panic("another item is of no library"),
+        }
         let source = &self.files[file]
         source.slice(ast.tokens().span(source.text(), library))
     }
@@ -1375,8 +1429,19 @@ impl Program {
     export fn callee_types(self: &Self, callee: Callee) -> (params: &[TyId], ret: TyId) {
         match callee {
             .Instance(callee) => self.signature_types(callee),
-            .Virtual(params:, ret:, ..) => (params: self.types.lists.get(params), ret:),
+            .Virtual(params:, ret:, ..) | .Pointer(params:, ret:) => (
+                params: self.types.lists.get(params),
+                ret:,
+            ),
             .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+        }
+    }
+
+    /// The types that the function at an `extern fn`, of the type `ty`, takes and returns.
+    export fn extern_fn_types(self: &Self, ty: TyId) -> (params: &[TyId], ret: TyId) {
+        match self.types[ty] {
+            .ExternFn(params:, ret:) => (params: self.types.lists.get(params), ret:),
+            _ => panic("another type is no address of a function"),
         }
     }
 
@@ -1557,6 +1622,11 @@ impl Program {
                 mutability == stated && self.is_lang_id(item, pointee, inner)
             },
             .Slice(inner), .Slice(elem) => self.is_lang_id(item, elem, inner),
+            .ArrayOf(elem: inner, len: nth), .ArrayTy(elem:, len:) => {
+                self.is_lang_id(item, elem, inner) &&
+                    self.types.values[len] is .Param(index:, ..) &&
+                    index == nth
+            },
             .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
                 let params = self.types.lists.get(params)
                 self.types[ret] == TyKind.Unit &&

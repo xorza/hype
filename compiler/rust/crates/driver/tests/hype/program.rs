@@ -67,7 +67,12 @@ impl Program {
 
     /// Runs the executable that was built for this machine.
     pub(crate) fn native(&self) -> Command {
-        Command::new(self.executable(*HOST))
+        self.native_of(*HOST)
+    }
+
+    /// Runs the one that was built for `target`, which this machine runs.
+    pub(crate) fn native_of(&self, target: &str) -> Command {
+        Command::new(self.executable(target))
     }
 
     /// Builds it for this machine, with nothing said.

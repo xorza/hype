@@ -5,7 +5,7 @@ use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType}
-use value.{f32_of, int}
+use value.{f32_of, half, int}
 use value.panic_kind.PanicKind
 
 /// An operator of two values that evaluates both.
@@ -129,6 +129,19 @@ impl BinOp {
     /// panics, and a comparison with a NaN is false but `!=`.
     export fn eval_float(self: Self, ty: FloatType, lhs: u64, rhs: u64) -> u64 {
         match ty {
+            // An `f64` has more than twice the bits, so what is rounded there and then here is the
+            // exact result rounded once.
+            .F16 => {
+                let a = half.number(lhs)
+                let b = half.number(rhs)
+                half.bits(match self {
+                    .Add => a + b,
+                    .Sub => a - b,
+                    .Mul => a * b,
+                    .Div => a / b,
+                    _ => return bit(self.compare_floats(a, b)),
+                })
+            },
             .F32 => {
                 let a = f32_of(lhs)
                 let b = f32_of(rhs)
@@ -294,6 +307,13 @@ test "a float operation follows IEEE 754" {
     // An `f32` rounds as an `f32`: 16777216 is 2^24, the first it cannot add 1 to.
     assert(narrow(BinOp.Add, 16_777_216.0, 1.0) == 16_777_216.0)
     assert(narrow(BinOp.Add, 1.5, 2.25) == 3.75)
+    // 1024 + 0.5 lies between two, and goes to the even one; 60000 twice is past the largest.
+    let half = FloatType.F16
+    assert(BinOp.Add.eval_float(half, 0x6400, 0x3800) == 0x6400)
+    assert(BinOp.Add.eval_float(half, 0x6401, 0x3800) == 0x6402)
+    assert(BinOp.Add.eval_float(half, 0x7b53, 0x7b53) == 0x7c00)
+    assert(BinOp.Div.eval_float(half, 0x3c00, 0x4200) == 0x3555)
+    assert(BinOp.Lt.eval_float(half, 0xbc00, 0x3c00) == 1)
     let nan = 0.0_f64 / 0.0
     // An operator, and what it says of 1 and 2, 2 and 2, 2 and 1, and of a NaN.
     let cases = [

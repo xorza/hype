@@ -74,7 +74,7 @@ pub fn set_options(program: &mut Program) {
         let Shared(workspace:, name:, package:) = program.options.shared[nth]
         let is_built = program.packages
             .iter()
-            .any(|of| of.place.role == Role.Built && of.place.workspace == Some(workspace))
+            .any(|of| of.is_built() && of.place.workspace == Some(workspace))
         if !is_built {
             continue
         }

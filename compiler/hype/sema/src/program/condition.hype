@@ -19,7 +19,7 @@ use program.def.{Def, DefId, Parent}
 use program.impl_block.ImplId
 use program.module.ModuleId
 use program.specialize.specialized
-use syntax.node.NodeId
+use syntax.node.{NodeId, TestKind}
 use target.platform.{Arch, Os}
 use value.Value
 
@@ -28,8 +28,8 @@ pub comptime ConditionId = Id[Condition]
 /// A thing a build is or is not.
 @derive(Copy, Eq, Hash)
 pub enum Fact {
-    /// `test`: the tests are built.
-    Test,
+    /// `test`, or `bench`: those are built.
+    Built(kind: TestKind),
     Arch(arch: Arch),
     Os(os: Os),
     /// Any other `comptime` expression, which is one wherever it is the same.
@@ -55,7 +55,7 @@ struct Pair { known: ConditionId, needed: ConditionId }
 /// One build, as far as a condition asks.
 @derive(Copy)
 struct Build {
-    is_test: bool,
+    tests: Option[TestKind],
     arch: Arch,
     os: Os,
     /// The expressions that are told apart, each of which holds where its bit in `holding` is set.
@@ -198,8 +198,8 @@ impl Conditions {
         for holding in 0..1_usize << asked.len() {
             for os in &systems {
                 for arch in &arches {
-                    for is_test in &[false, true] {
-                        let build = Build(is_test: *is_test, arch: *arch, os: *os, asked:, holding:)
+                    for tests in &[None, Some(TestKind.Test), Some(TestKind.Bench)] {
+                        let build = Build(tests: *tests, arch: *arch, os: *os, asked:, holding:)
                         if self.holds_in(known, &build) && !self.holds_in(needed, &build) {
                             return false
                         }
@@ -226,7 +226,7 @@ impl Conditions {
             .Always => true,
             .Fact(fact:, holds:) => {
                 let is_so = match fact {
-                    .Test => build.is_test,
+                    .Built(kind) => build.tests == Some(kind),
                     .Arch(arch) => build.arch == arch,
                     .Os(os) => build.os == os,
                     .Asked(asked) => match build.asked.iter().position(|of| *of == asked) {
@@ -255,7 +255,7 @@ impl Conditions {
             .Fact(fact:, holds:) => {
                 let operator = if holds { "==" } else { "!=" }
                 match fact {
-                    .Test => out.append(if holds { "test" } else { "!test" }),
+                    .Built(kind) => out.append("${if holds { "" } else { "!" }}${kind.word()}"),
                     .Arch(arch) => {
                         out.append("target.arch ${operator} Arch.${variant_name(&arch)}")
                     },
@@ -388,8 +388,9 @@ pub fn condition_of(program: &mut Program, def: DefId) -> ConditionId {
 
 test "a condition implies what holds in each of its builds" fn(heap: Heap) {
     mut all = Conditions.new(heap)
-    let tested = all.fact(Fact.Test, true)
-    let shipped = all.fact(Fact.Test, false)
+    let tested = all.fact(Fact.Built(TestKind.Test), true)
+    let shipped = all.fact(Fact.Built(TestKind.Test), false)
+    let benched = all.fact(Fact.Built(TestKind.Bench), true)
     let linux = all.fact(Fact.Os(Os.Linux), true)
     let macos = all.fact(Fact.Os(Os.Macos), true)
     let windows = all.fact(Fact.Os(Os.Windows), true)
@@ -420,6 +421,9 @@ test "a condition implies what holds in each of its builds" fn(heap: Heap) {
         (known: tested, needed: ALWAYS, is_implied: true),
         (known: ALWAYS, needed: tested, is_implied: false),
         (known: tested, needed: shipped, is_implied: false),
+        // A build is of the tests, of the benches or of neither.
+        (known: benched, needed: shipped, is_implied: true),
+        (known: shipped, needed: benched, is_implied: false),
         (known: both, needed: tested, is_implied: true),
         (known: both, needed: linux, is_implied: true),
         (known: tested, needed: both, is_implied: false),
@@ -456,8 +460,8 @@ test "a condition implies what holds in each of its builds" fn(heap: Heap) {
 
 test "a condition is written as it is taken" fn(heap: Heap) {
     mut all = Conditions.new(heap)
-    let tested = all.fact(Fact.Test, true)
-    let shipped = all.fact(Fact.Test, false)
+    let tested = all.fact(Fact.Built(TestKind.Test), true)
+    let shipped = all.fact(Fact.Built(TestKind.Test), false)
     let linux = all.fact(Fact.Os(Os.Linux), true)
     let not_arm = all.fact(Fact.Arch(Arch.Aarch64), false)
     let one_of = all.either(shipped, linux)

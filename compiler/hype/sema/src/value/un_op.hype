@@ -5,7 +5,7 @@ use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType}
-use value.{f32_of, int}
+use value.{f32_of, half, int}
 use value.panic_kind.PanicKind
 
 @derive(Copy, Eq, Hash, Show)
@@ -42,6 +42,18 @@ impl UnOp {
     /// The operator on a float of the type `ty`, as its bits.
     export fn eval_float(self: Self, ty: FloatType, operand: u64) -> u64 {
         match ty {
+            .F16 => {
+                let x = half.number(operand)
+                // Of a NaN too, a negation is the bit of the sign.
+                half.bits(match self {
+                    .Neg => return operand ^ 1 << 15,
+                    .Sqrt => x.sqrt(),
+                    .Floor => x.floor(),
+                    .Ceil => x.ceil(),
+                    .Trunc => x.trunc(),
+                    _ => panic("${self} takes no float"),
+                })
+            },
             .F32 => {
                 let x = f32_of(operand)
                 u64.from(
@@ -73,6 +85,8 @@ impl UnOp {
 /// `a * b + c` of three floats of the type `ty`, as their bits, rounded once.
 export fn mul_add(ty: FloatType, a: u64, b: u64, c: u64) -> u64 {
     match ty {
+        // The product is exact, and what the sum loses in an `f64` decides no rounding.
+        .F16 => half.bits(half.number(a) * half.number(b) + half.number(c)),
         .F32 => u64.from(f32_bits(f32_of(a).mul_add(f32_of(b), f32_of(c)))),
         .F64 => f64_bits(f64_of(a).mul_add(f64_of(b), f64_of(c))),
     }
@@ -108,6 +122,6 @@ test "a negative past its type is a panic" {
     assert(UnOp.Ceil.eval_float(FloatType.F64, below) == f64_bits(-2.0))
     assert(UnOp.Trunc.eval_float(FloatType.F64, below) == f64_bits(-2.0))
     assert(UnOp.Sqrt.eval_float(FloatType.F64, f64_bits(2.25)) == f64_bits(1.5))
-    let half = u64.from(f32_bits(0.5))
-    assert(UnOp.Neg.eval_float(FloatType.F32, half) == u64.from(f32_bits(-0.5)))
+    let part = u64.from(f32_bits(0.5))
+    assert(UnOp.Neg.eval_float(FloatType.F32, part) == u64.from(f32_bits(-0.5)))
 }

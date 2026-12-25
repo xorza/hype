@@ -1,0 +1,6 @@
+src/main.hype:2:8: error: a bench that may wait is run by the item marked `@lang(runtime_run)`, which no package of the program declares
+bench "waits" async fn(bench: Bench) { }
+       ^^^^^
+src/main.hype:4:8: error: the error a bench returns is printed by the item marked `@lang(show)`, which no package of the program declares
+bench "fails" fn(bench: Bench) -> Result[(), u8] { Result.Ok(()) }
+       ^^^^^

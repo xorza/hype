@@ -497,6 +497,10 @@
                         {
                           "type": "STRING",
                           "value": "Await"
+                        },
+                        {
+                          "type": "STRING",
+                          "value": "Function"
                         }
                       ]
                     },
@@ -877,6 +881,10 @@
         },
         {
           "type": "STRING",
+          "value": "Function"
+        },
+        {
+          "type": "STRING",
           "value": "Field"
         },
         {
@@ -939,6 +947,10 @@
         {
           "type": "STRING",
           "value": "Await"
+        },
+        {
+          "type": "STRING",
+          "value": "Function"
         },
         {
           "type": "STRING",
@@ -1008,6 +1020,10 @@
                   {
                     "type": "STRING",
                     "value": "Await"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Function"
                   },
                   {
                     "type": "STRING",
@@ -1112,6 +1128,10 @@
               {
                 "type": "STRING",
                 "value": "Await"
+              },
+              {
+                "type": "STRING",
+                "value": "Function"
               },
               {
                 "type": "STRING",
@@ -1294,6 +1314,10 @@
                     {
                       "type": "STRING",
                       "value": "Await"
+                    },
+                    {
+                      "type": "STRING",
+                      "value": "Function"
                     },
                     {
                       "type": "STRING",
@@ -1594,6 +1618,10 @@
                 },
                 {
                   "type": "STRING",
+                  "value": "Function"
+                },
+                {
+                  "type": "STRING",
                   "value": "Field"
                 },
                 {
@@ -1653,8 +1681,17 @@
                 "type": "SEQ",
                 "members": [
                   {
-                    "type": "STRING",
-                    "value": "async"
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "STRING",
+                        "value": "async"
+                      },
+                      {
+                        "type": "STRING",
+                        "value": "extern"
+                      }
+                    ]
                   },
                   {
                     "type": "STRING",
@@ -1921,6 +1958,10 @@
                 },
                 {
                   "type": "STRING",
+                  "value": "Function"
+                },
+                {
+                  "type": "STRING",
                   "value": "Field"
                 },
                 {
@@ -2001,6 +2042,10 @@
                 {
                   "type": "STRING",
                   "value": "Await"
+                },
+                {
+                  "type": "STRING",
+                  "value": "Function"
                 },
                 {
                   "type": "STRING",
@@ -2137,6 +2182,10 @@
                       },
                       {
                         "type": "STRING",
+                        "value": "Function"
+                      },
+                      {
+                        "type": "STRING",
                         "value": "Field"
                       },
                       {
@@ -2211,6 +2260,10 @@
                 {
                   "type": "STRING",
                   "value": "Await"
+                },
+                {
+                  "type": "STRING",
+                  "value": "Function"
                 },
                 {
                   "type": "STRING",
@@ -2294,6 +2347,10 @@
                 {
                   "type": "STRING",
                   "value": "Await"
+                },
+                {
+                  "type": "STRING",
+                  "value": "Function"
                 },
                 {
                   "type": "STRING",
@@ -2404,6 +2461,10 @@
                               },
                               {
                                 "type": "STRING",
+                                "value": "Function"
+                              },
+                              {
+                                "type": "STRING",
                                 "value": "Field"
                               },
                               {
@@ -2497,6 +2558,10 @@
                     {
                       "type": "STRING",
                       "value": "Await"
+                    },
+                    {
+                      "type": "STRING",
+                      "value": "Function"
                     },
                     {
                       "type": "STRING",
@@ -2655,6 +2720,10 @@
               {
                 "type": "STRING",
                 "value": "Await"
+              },
+              {
+                "type": "STRING",
+                "value": "Function"
               },
               {
                 "type": "STRING",

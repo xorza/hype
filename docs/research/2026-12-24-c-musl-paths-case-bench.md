@@ -45,6 +45,9 @@ By Unicode 18.0.0's `UnicodeData.txt`, `SpecialCasing.txt` and `CaseFolding.txt`
   sigma, Turkish, Azeri and Lithuanian.
 - The final sigma asks which characters are `Cased`, 163 runs, and `Case_Ignorable`, 468 runs. 330 characters are both.
 - The whole folding is the lower case of the upper case for all but 174 characters in 5 runs: `ı`, `ẞ` and Cherokee.
+- As built, 2026-12-25: a program that uses none of it keeps its size to the byte. One that prints its arguments grows from 42.1 KB to 51.2 with
+  `to_upper`, 54.5 with `to_lower`, 54.7 with `fold_case` and 61.4 with all three, where `to_ascii_lower` takes it to 44.9. A check of one line
+  takes 0.7 ms more, of 126. 1,601 characters have another in upper case in this version, 103 of them several, one of those past 16 bits.
 - **Two characters that are a pair of cases stay one, and [folding](https://www.unicode.org/policies/stability_policy.html) is stable; the mappings
   may change.**
 

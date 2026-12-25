@@ -191,6 +191,33 @@ export enum Asyncness {
     Async,
 }
 
+/// What runs a `test "…"` or a `bench "…"`, and is built for that alone.
+@derive(Copy, Eq, Field, Hash, Show)
+export enum TestKind {
+    /// `hype test`
+    Test,
+    /// `hype bench`
+    Bench,
+}
+
+impl TestKind {
+    /// The kind that `word` starts, which is a word there and in a condition.
+    export fn of_word(word: &Str) -> Option[TestKind] {
+        match word {
+            "test" => Some(TestKind.Test),
+            "bench" => Some(TestKind.Bench),
+            _ => None,
+        }
+    }
+
+    export fn word(self: Self) -> &Str from static {
+        match self {
+            .Test => "test",
+            .Bench => "bench",
+        }
+    }
+}
+
 /// Whether a function is called only in an `unsafe` block, or a trait implemented by an
 /// `unsafe impl` alone.
 @derive(Copy, Eq, Field)
@@ -283,7 +310,7 @@ export enum BinaryOp {
 }
 
 impl BinaryOp {
-    pub fn is_comparison(self: Self) -> bool {
+    export fn is_comparison(self: Self) -> bool {
         self is .Eq | .Ne | .Lt | .Le | .Gt | .Ge
     }
 }
@@ -329,9 +356,10 @@ export enum Node {
         used_effects: NodeList,
         body: Option[NodeId],
     ),
-    /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`. `name` is the
-    /// text between the quotes.
+    /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`, or `bench` in the
+    /// place of `test`. `name` is the text between the quotes.
     Test(
+        kind: TestKind,
         docs: NodeList,
         attributes: NodeList,
         when: Option[NodeId],
@@ -387,6 +415,20 @@ export enum Node {
         variants: NodeList,
     ),
     Variant(docs: NodeList, attributes: NodeList, name: TokenId, fields: NodeList),
+    /// `unsafe extern "libc.so.6" let stdout: *mut u8`: a variable of another language's library, which
+    /// `mut` in the place of `let` says may be written.
+    ExternLet(
+        docs: NodeList,
+        attributes: NodeList,
+        when: Option[NodeId],
+        visibility: Visibility,
+        safety: Safety,
+        /// The text between the quotes after `extern`.
+        library: Option[TokenId],
+        mutability: Mutability,
+        name: TokenId,
+        ty: NodeId,
+    ),
     /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`. Each impl
     /// of an `unsafe trait` is an `unsafe impl`.
     Trait(
@@ -539,6 +581,8 @@ export enum Node {
         used_effects: NodeList,
         marks: NodeList,
     ),
+    /// `extern fn(*u8, usize) -> i32`, the type of a function called as C's are.
+    ExternFnType(params: NodeList, ret: Option[NodeId]),
     /// `fn(heap: Heap) -> T { … }`, the value of a `comptime` binding: what its function returns.
     /// `signature` is a `FnType`.
     ComptimeFn(signature: NodeId, body: NodeId),

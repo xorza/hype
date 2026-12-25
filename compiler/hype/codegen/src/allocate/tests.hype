@@ -10,6 +10,7 @@ use core.vec.Vec
 use draft.Draft
 use ir.function.{End, Function}
 use ir.inst.{Class, Cond, Op, ValueId}
+use ir.lanes.{Lanes, VectorOp}
 use ir.verify.{Stage, verify}
 use machine.Machine
 use plan.{Action, Plan}
@@ -17,6 +18,7 @@ use registers.AnyReg
 use select.{Selected, Target}
 use sema.program.Program
 use sema.value.bin_op.BinOp
+use syntax.node.Linkage
 use syntax.number_type.IntType
 use system.System
 use target.platform
@@ -41,11 +43,12 @@ comptime NEVER_WRITTEN: usize = 31
 ///         (a, b, x, y) = (b, a, y, x)
 ///     return a, b, x, y
 /// ```
-fn crowded(heap: Heap) -> Function {
+///
+/// The floats are of a class, which may be that of vectors.
+fn crowded(heap: Heap, class: Class) -> Function {
     mut draft = Draft.new(heap)
     mut params: Vec[Class] = Vec.filled(heap, 10, Class.Word)
-    params.push_all(&[Class.F64, Class.F64, Class.F64, Class.F64, Class.F64])
-    params.push_all(&[Class.F64, Class.F64, Class.F64, Class.F64, Class.F64])
+    params.resize(20, class)
     draft.block(params.as_slice()).drop()
     mut words: Vec[ValueId] = Vec.new(heap)
     mut floats: Vec[ValueId] = Vec.new(heap)
@@ -53,11 +56,11 @@ fn crowded(heap: Heap) -> Function {
         let word = draft.int(BinOp.Add, ValueId.new(nth % 10), ValueId.new(nth * 3 % 10))
         words.push(word)
         let lhs = ValueId.new(10 + nth % 10)
-        floats.push(draft.float(BinOp.Mul, lhs, ValueId.new(10 + nth * 7 % 10)))
+        floats.push(product(&mut draft, class, lhs, ValueId.new(10 + nth * 7 % 10)))
     }
     draft.jump(1, &[words[0], words[1], floats[0], floats[1]])
 
-    let first = draft.block(&[Class.Word, Class.Word, Class.F64, Class.F64])
+    let first = draft.block(&[Class.Word, Class.Word, class, class])
     let a = ValueId.new(first)
     let b = ValueId.new(first + 1)
     let x = ValueId.new(first + 2)
@@ -71,18 +74,18 @@ fn crowded(heap: Heap) -> Function {
     args.push(c)
     let call = draft.call(args.as_slice())
     let given = draft.give(Class.Word, Op.Given(call:, nth: 0))
-    let other = draft.give(Class.F64, Op.Given(call:, nth: 1))
+    let other = draft.give(class, Op.Given(call:, nth: 1))
     mut sum = given
     for word in &words {
         sum = draft.int(BinOp.Add, sum, *word)
     }
-    mut product = other
+    mut all = other
     for float in &floats {
-        product = draft.float(BinOp.Mul, product, *float)
+        all = product(&mut draft, class, all, *float)
     }
-    let two = draft.give(Class.F64, Op.Const(0x4000_0000_0000_0000))
-    let more = draft.float(BinOp.Add, product, two)
-    let whole = draft.give(Class.Word, Op.FloatToInt(ty: IntType.Isize, value: more))
+    let zero = draft.give(class, Op.Const(0))
+    let last = product(&mut draft, class, all, zero)
+    let whole = draft.give(Class.Word, Op.Bits(last))
     draft.branch(Cond.Ge, sum, whole, (yes: 3, no: 2))
 
     draft.block(&[]).drop()
@@ -92,6 +95,13 @@ fn crowded(heap: Heap) -> Function {
     let values = draft.function.push_list(&[a, b, x, y])
     draft.end(End.Return(values))
     draft.function.move()
+}
+
+fn product(draft: &mut Draft, class: Class, lhs: ValueId, rhs: ValueId) -> ValueId {
+    if class.is_vector() {
+        return draft.give(class, Op.Vector(op: VectorOp.And, lanes: Lanes.U8, lhs:, rhs:))
+    }
+    draft.float(BinOp.Mul, lhs, rhs)
 }
 
 /// Plans the function with the first `count` registers of each kind alone, or with all where there are
@@ -104,7 +114,11 @@ fn is_planned[M: Machine](heap: Heap, function: &Function, system: System, count
     registers.general.truncate(count)
     registers.floats.truncate(count)
     mut selected = Selected.new(heap)
-    selected.select(&M.new(heap), Target(program: &program, registers: &registers), function)
+    selected.select(
+        &M.new(heap),
+        Target(program: &program, registers: &registers, linkage: Linkage.Own),
+        function,
+    )
     mut plan = Plan.new(heap)
     // One that is used again forgets the function before.
     mut allocator = Allocator.new(heap)
@@ -119,8 +133,10 @@ fn is_planned[M: Machine](heap: Heap, function: &Function, system: System, count
         let action = plan.actions[nth]
         plan.actions[nth] = match action {
             .Inst(..) => continue,
-            .Move(to:, ..) | .Load(to:, ..) | .Remake(to:, ..) => Action.Move(to:, from: other),
-            .Store(value:, ..) => Action.Store(value:, from: other),
+            .Move(to:, ..) | .Load(to:, ..) | .Remake(to:, ..) => {
+                Action.Move(to:, from: other, class: Class.Word)
+            },
+            .Store(value:, ..) | .CopyWords(to: value, ..) => Action.Store(value:, from: other),
             .Pass(offset:, bytes:, ..) => Action.Pass(offset:, bytes:, from: other),
         }
         if check(heap, function, &selected, &registers, &plan) is Ok(_) {
@@ -137,12 +153,14 @@ fn is_planned[M: Machine](heap: Heap, function: &Function, system: System, count
 }
 
 test "a plan has each value where it is read" fn(heap: Heap) {
-    let function = crowded(heap)
-    if verify(heap, &function, Stage.Finished) is Err(fault) {
-        panic("${fault}")
-    }
-    for count in 4_usize..40 {
-        is_planned[X64Assembler](heap, &function, System.Linux, count)
-        is_planned[A64Assembler](heap, &function, System.Linux, count)
+    for class in &[Class.F64, Class.V128] {
+        let function = crowded(heap, *class)
+        if verify(heap, &function, Stage.Finished) is Err(fault) {
+            panic("${fault}")
+        }
+        for count in 4_usize..40 {
+            is_planned[X64Assembler](heap, &function, System.Linux, count)
+            is_planned[A64Assembler](heap, &function, System.Linux, count)
+        }
     }
 }

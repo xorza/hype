@@ -650,7 +650,10 @@ impl Resolver<'_> {
                 });
                 Ok(Arg::Ty(ty))
             }
-            GenericKind::Value(ty) => self.value_arg(node, ty?).map(Arg::Value),
+            GenericKind::Value(ty) => {
+                let value = self.value_arg(node, ty?)?;
+                Ok(Arg::Value(self.value_in_instance(value)))
+            }
         }
     }
 

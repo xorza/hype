@@ -2,7 +2,7 @@
 
 use aarch64.inst.{
     BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatUnaryOp, FpWidth, ImmOp, Inst, LogicalOp, Mask,
-    MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
+    MulAddOp, SystemReg, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, V0, V1, X0, X1, X16, X2, X9, ZR}
 use core.panic.{assert, panic}
@@ -88,8 +88,8 @@ fn to_int(extension: Extension, size: FloatSize, rd: Reg, rn: FpReg) -> Inst {
     Inst.FloatToInt(extension:, size:, rd:, rn:)
 }
 
-fn fcvt(to: FloatSize, rd: FpReg, rn: FpReg) -> Inst {
-    Inst.Fcvt(to:, rd:, rn:)
+fn fcvt(from: FloatSize, to: FloatSize, rd: FpReg, rn: FpReg) -> Inst {
+    Inst.Fcvt(from:, to:, rd:, rn:)
 }
 
 fn ldar(rt: Reg, base: Reg) -> Inst {
@@ -265,6 +265,8 @@ test "floats move and compute in both sizes" {
     encodes(from_fp(FloatSize.S, LR, V0), 0x1e26_0000 | 30)
     encodes(from_fp(FloatSize.D, X0, V31), 0x9e66_0000 | (31 << 5))
     encodes(from_fp(FloatSize.D, LR, V0), 0x9e66_0000 | 30)
+    encodes(to_fp(FloatSize.H, V31, LR), 0x1ee7_03df)
+    encodes(from_fp(FloatSize.H, LR, V31), 0x1ee6_03fe)
     // An `f64` sets bit 22. `rm` at bit 16.
     encodes(float(FloatOp.Mul, FloatSize.S, V0, V31, V0), 0x1e20_0800 | (31 << 5))
     encodes(
@@ -276,12 +278,14 @@ test "floats move and compute in both sizes" {
     encodes(float(FloatOp.Add, FloatSize.S, V0, V31, V31), 0x1e20_2800 | (31 << 16) | (31 << 5))
     encodes(float(FloatOp.Add, FloatSize.D, V31, V0, V0), 0x1e20_2800 | (1 << 22) | 31)
     encodes(float(FloatOp.Sub, FloatSize.S, V31, V0, V0), 0x1e20_3800 | 31)
+    encodes(float(FloatOp.Add, FloatSize.H, V31, V0, V1), 0x1ee1_281f)
     encodes(
         float(FloatOp.Sub, FloatSize.D, V0, V31, V31),
         0x1e20_3800 | (1 << 22) | (31 << 16) | (31 << 5),
     )
     encodes(float_unary(FloatUnaryOp.Neg, FloatSize.S, V0, V31), 0x1e21_43e0)
     encodes(float_unary(FloatUnaryOp.Neg, FloatSize.D, V31, V0), 0x1e61_401f)
+    encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.H, V0, V31), 0x1ee1_c3e0)
     encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.S, V0, V31), 0x1e21_c3e0)
     encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.D, V31, V0), 0x1e61_c01f)
     encodes(float_unary(FloatUnaryOp.Floor, FloatSize.D, V0, V31), 0x1e65_43e0)
@@ -294,6 +298,8 @@ test "floats move and compute in both sizes" {
     encodes(Inst.Clz(rd: X0, rn: LR), 0xdac0_13c0)
     encodes(Inst.Clz(rd: LR, rn: X0), 0xdac0_101e)
     encodes(Inst.Rbit(rd: X0, rn: LR), 0xdac0_03c0)
+    encodes(Inst.Fmadd(size: FloatSize.H, rd: V0, rn: V31, rm: V1, ra: V0), 0x1fc1_03e0)
+    encodes(Inst.Fcmp(size: FloatSize.H, rn: V31, rm: V0), 0x1ee0_23e0)
     encodes(Inst.Fcmp(size: FloatSize.S, rn: V0, rm: V31), 0x1e20_2000 | (31 << 16))
     encodes(Inst.Fcmp(size: FloatSize.D, rn: V31, rm: V0), 0x1e20_2000 | (1 << 22) | (31 << 5))
 }
@@ -310,9 +316,13 @@ test "a number converts between an integer and a float and between floats" {
     encodes(to_int(Extension.Zero, FloatSize.D, X0, V0), 0x9e79_0000)
     encodes(to_int(Extension.Zero, FloatSize.S, X0, V0), 0x9e39_0000)
     encodes(to_int(Extension.Sign, FloatSize.D, LR, V31), 0x9e78_03fe)
-    encodes(fcvt(FloatSize.D, V0, V0), 0x1e22_c000)
-    encodes(fcvt(FloatSize.S, V0, V0), 0x1e62_4000)
-    encodes(fcvt(FloatSize.S, V31, V30), 0x1e62_43df)
+    encodes(fcvt(FloatSize.S, FloatSize.D, V0, V0), 0x1e22_c000)
+    encodes(fcvt(FloatSize.D, FloatSize.S, V0, V0), 0x1e62_4000)
+    encodes(fcvt(FloatSize.D, FloatSize.S, V31, V30), 0x1e62_43df)
+    encodes(fcvt(FloatSize.H, FloatSize.S, V31, V30), 0x1ee2_43df)
+    encodes(fcvt(FloatSize.H, FloatSize.D, V30, V31), 0x1ee2_c3fe)
+    encodes(fcvt(FloatSize.S, FloatSize.H, V31, V30), 0x1e23_c3df)
+    encodes(fcvt(FloatSize.D, FloatSize.H, V30, V31), 0x1e63_c3fe)
 }
 
 test "a word changes at once" {
@@ -327,6 +337,15 @@ test "a word changes at once" {
     encodes(Inst.Swpal(rs: LR, rt: ZR, base: SP), 0xf8fe_83ff)
     encodes(Inst.Casal(rs: X1, rt: X2, base: X16), 0xc8e1_fe02)
     encodes(Inst.Casal(rs: LR, rt: ZR, base: SP), 0xc8fe_ffff)
+}
+
+test "a register of the system is read and written" {
+    // The words of LLVM's assembler.
+    encodes(Inst.ReadSystem(rt: X0, from: SystemReg.Dit), 0xd53b_42a0)
+    encodes(Inst.ReadSystem(rt: X9, from: SystemReg.Features), 0xd538_0409)
+    encodes(Inst.WriteSystem(to: SystemReg.Dit, rt: X16), 0xd51b_42b0)
+    encodes(Inst.Dsb, 0xd503_379f)
+    encodes(Inst.Isb, 0xd503_3fdf)
 }
 
 fn logical(op: LogicalOp, rd: Reg, rn: Reg, bits: u64) -> Inst {
@@ -510,4 +529,18 @@ test "a branch is by a register that is zero" {
     encodes(Inst.BCond(cond: Cond.Pl, offset: 1), 0x5400_0025)
     // `b.vc #4`.
     encodes(Inst.BCond(cond: Cond.Vc, offset: 1), 0x5400_0027)
+}
+
+test "the parts of a register are worked on together" {
+    // The words `llvm-mc` gives.
+    // `add v31.16b, v0.16b, v1.16b`.
+    encodes(Inst.Parts(word: 0x4e20_8400, rd: V31, rn: V0, rm: V1), 0x4e21_841f)
+    // `sub v0.2d, v31.2d, v30.2d`.
+    encodes(Inst.Parts(word: 0x6ee0_8400, rd: V0, rn: V31, rm: V30), 0x6efe_87e0)
+    // `dup v31.2d, x9`.
+    encodes(Inst.ToParts(word: 0x4e08_0c00, rd: V31, rn: X9), 0x4e08_0d3f)
+    // `umov w16, v31.h[0]`.
+    encodes(Inst.FromParts(word: 0x0e02_3c00, rd: X16, rn: V31), 0x0e02_3ff0)
+    // `movi v31.16b, #165`.
+    encodes(Inst.MovBytes(rd: V31, imm: 165), 0x4f05_e4bf)
 }

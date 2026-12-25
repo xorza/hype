@@ -1,0 +1,32 @@
+//! How a function finds its caller and what the caller's registers held, which a debugger reads to show a value of
+//! the caller's.
+
+use core.cmp.Eq
+use core.marker.Copy
+
+/// What is above a function on the stack.
+@derive(Copy, Eq)
+export enum Caller {
+    /// Nothing a debugger may show: the program starts here.
+    Nobody,
+    /// The function that called this one, which starts by a frame record: it writes the caller's frame pointer below
+    /// the address to return to, and its own frame pointer is where that is.
+    OfRecord,
+    /// What a signal interrupted: a handler returns here, and the system has all registers.
+    Interrupted,
+}
+
+@derive(Copy, Eq)
+export enum RegKind { General, Float }
+
+/// A register of the caller's that a function writes to its frame and gives back as it returns.
+@derive(Copy, Eq)
+export struct SavedReg {
+    /// The bytes of the function up to the end of the instruction that writes it.
+    export at: usize,
+    export kind: RegKind,
+    /// The number an instruction names it with.
+    export number: u8,
+    /// How far below the function's frame pointer it is.
+    export below: usize,
+}

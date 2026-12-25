@@ -59,6 +59,8 @@ export enum TyKind {
     /// it is two words, where its captures are and that code, and whoever holds it owns the
     /// captures where their writer keeps them, to call it once.
     Fn(fn_ty: FnTy),
+    /// `extern fn(A) -> R`: the address of a function called as C's are, copied, which owns nothing.
+    ExternFn(params: TysId, ret: TyId),
     /// The value a closure, `def`, makes of what it captures: a struct of its captures, which
     /// `Program::closure_captures` gives as a tuple, and of no other type.
     Closure(closure: ClosureTy),

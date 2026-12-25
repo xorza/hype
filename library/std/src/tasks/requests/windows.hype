@@ -1,0 +1,40 @@
+//! A request on Windows is a call of a function, on a thread the system starts for it.
+
+@when(target.os == Os.Windows) module
+
+use core.panic.assert
+use core.target
+use core.target.Os
+use platform.kernel32
+use tasks.scheduler.Scheduler
+
+/// The first that ends the program once the function returns, `CTRL_CLOSE_EVENT`. Ctrl-C and Ctrl-Break are before
+/// it, and the end of the session and of the system after.
+comptime CLOSE = 2_u32
+comptime INFINITE = 0xffff_ffff_u32
+
+unsafe extern fn SetConsoleCtrlHandler(handler: Option[extern fn(u32) -> i32], adds: i32) -> i32
+
+/// The function stays once it is there: to take one away while it is called
+/// [may wait for its end](https://github.com/dotnet/runtime/blob/v9.0.0/src/libraries/System.Private.CoreLib/src/System/Runtime/InteropServices/PosixSignalRegistration.Windows.cs).
+pub unsafe fn start(is_called: &mut bool) {
+    if !*is_called {
+        *is_called = true
+        assert(unsafe { SetConsoleCtrlHandler(Some(requested), 1) } != 0)
+    }
+}
+
+extern fn requested(kind: u32) -> i32 {
+    unsafe {
+        if !Scheduler.is_heard() {
+            // The next function there is, the last of which ends the program.
+            return 0
+        }
+        Scheduler.request()
+        // The program has 5 s until it is ended.
+        while kind >= CLOSE {
+            kernel32.Sleep(INFINITE)
+        }
+    }
+    1
+}

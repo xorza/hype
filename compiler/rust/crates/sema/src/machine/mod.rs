@@ -1418,7 +1418,9 @@ impl Machine {
                 self.memory.write(to.at, Scalar::Bool.size(), 0)
             }
             // The run has no address to give.
-            Intrinsic::ThreadEntry | Intrinsic::FaultEntry => Err(Undefined::NoPointer),
+            Intrinsic::ThreadEntry | Intrinsic::FaultEntry | Intrinsic::SignalReturn => {
+                Err(Undefined::NoPointer)
+            }
             Intrinsic::StartData => {
                 // A run of no program, as comptime's, started with nothing.
                 let start = self.start.ok_or(Undefined::NoPointer)?;

@@ -39,13 +39,15 @@ The compiler a user runs, with every tool of the language. What a program may wr
   [Csmith](https://github.com/csmith-project/csmith) finds wrong code by comparing compilers: a function that is well formed may still have
   lost a store, which `--verify` does not see. Refused: seeds that change with each run, by which a gate fails for what the
   change did not do.
+- **Passing structs by value is held to a C compiler**, by calls made at random both ways, each side reading every field. On Windows, whose machine has
+  no `cc`, it is `rustc`, which passes a `#[repr(C)]` struct by the same rules.
 - **The interpreter is comptime's alone here**: a call of an external function ends the run. The one in Rust
   answers those calls for `bootstrap interpret`, which tests a backend, as the reference does.
 - **[Fetching](driver/AGENTS.md) is here alone**: the reference builds what lies in folders, and says of a `git` entry and of
   `pins` that it does not check them. So the packages of this repository name each other, and `std`, by `path`.
 - **[The formatter](fmt/AGENTS.md) and [the debug info](link/AGENTS.md) are here alone**, so no second one says
   what they give: `cargo gate-self` holds them to the cases and to what reads them.
-- **`run` and `test` are here alone, and `interpret` the reference's**, as it tests a backend. The tests of a package
+- **`run`, `test` and `bench` are here alone, and `interpret` the reference's**, as it tests a backend. The tests of a package
   are made by both, so `check --dump mir` holds what an executable of them starts at.
 - **`fmt --stdin` tells a manifest from a module by what parses.** A text of comments alone is both, and is written
   alike. Where neither parses, the errors are of the one that got further, a module's where they are even, and name

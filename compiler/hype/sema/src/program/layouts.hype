@@ -58,6 +58,7 @@ export fn repr(program: &Program, ty: TyId) -> Repr {
             }
         },
         .Fn(..) => Repr.Pair(first: Scalar.Pointer, second: Scalar.Int(IntType.Usize)),
+        .ExternFn(..) => Repr.Scalar(Scalar.Pointer),
         .StrTy | .Slice(..) | .Dyn(..) => {
             panic("a `Str`, a slice and a `dyn` are reached through an address alone")
         },
@@ -159,6 +160,7 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
             Some(if is_unsized(program, pointee) { WIDE_POINTER } else { POINTER })
         },
         .Fn(..) => Some(WIDE_POINTER),
+        .ExternFn(..) => Some(POINTER),
         .Closure(ClosureTy(def:, ..)) => {
             let held = layout(program, captures(program, ty))?
             if !program.is_async(def) {
@@ -191,7 +193,7 @@ fn spare(program: &Program, ty: TyId) -> Option[Spare] {
         .Char => Spare.of(Scalar.Char),
         .Int(ty) => Spare.of(Scalar.Int(ty)),
         // The first word of one of two is an address too.
-        .Ref(..) | .Ptr(..) | .Fn(..) => Some(OF_ADDRESS),
+        .Ref(..) | .Ptr(..) | .Fn(..) | .ExternFn(..) => Some(OF_ADDRESS),
         _ => None,
     }
 }
@@ -496,14 +498,45 @@ fn is_address(laid: &Laid) -> bool {
     }
 }
 
-/// Whether a value of a type is a pointer as C has one: a raw pointer of one word, or an
-/// `Option` of one, whose `None` is C's null.
+/// Whether a value of a type is a pointer as C has one: a raw pointer of one word or an `extern fn`,
+/// or an `Option` of one, whose `None` is C's null.
 pub fn is_c_pointer(program: &Program, ty: TyId) -> bool {
     let pointer = option_inner(program, ty) else ty
     match program.types[pointer] {
         .Ptr(pointee:, ..) => !is_unsized(program, pointee),
+        .ExternFn(..) => true,
         _ => false,
     }
+}
+
+/// Whether a function called as C's are takes a value of the type: what a register holds, or a struct that C
+/// lays out. A type that is an error passes, as its error is reported.
+pub fn is_passed_to_c(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Bool | .Int(..) | .Float(..) | .Error => true,
+        .Adt(def:, ..) if has_c_layout(program, def) => true,
+        .Ptr(..) | .ExternFn(..) | .Adt(..) => is_c_pointer(program, ty),
+        // C has no type whose every value is a character.
+        .Char |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Tuple(..) |
+        .ArrayTy(..) |
+        .Slice(..) |
+        .Dyn(..) |
+        .Fn(..) |
+        .Ref(..) |
+        .Closure(..) |
+        .Param(..) |
+        .Assoc(..) => false,
+        .Infer(..) => panic("a signature states its types"),
+    }
+}
+
+/// Whether such a function returns a value of the type: what it takes, nothing, or never.
+pub fn is_returned_by_c(program: &Program, ty: TyId) -> bool {
+    is_passed_to_c(program, ty) || program.types[ty] is .Unit | .NeverTy
 }
 
 /// Whether the struct `def` is marked `@layout(c)`, read from its declaration: a struct

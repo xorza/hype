@@ -77,6 +77,28 @@ impl[T: Copy + Neg + Ord] T {
     }
 }
 
+@lang(integer)
+impl[T: Copy] T {
+    /// The product of two `u64`, which has up to 128 bits: `high` is how often 2^64 goes into it, and `low`
+    /// what remains. It takes the same time for all numbers.
+    export fn mul_wide(self: Self, by: T) -> (high: u64, low: u64) {
+        comptime HELD: () = assert(T.name == "u64")
+        HELD
+        mul_wide(u64.from(self), u64.from(by))
+    }
+}
+
+@intrinsic
+fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64) {
+    let half = 0xffff_ffff_u64
+    let (a_high:, a_low:) = (a_high: a >> 32, a_low: a & half)
+    let (b_high:, b_low:) = (b_high: b >> 32, b_low: b & half)
+    // Each is a product of two numbers below 2^32, and at the most two numbers below 2^32 more.
+    let middle = a_high * b_low + (a_low * b_low >> 32)
+    let other = a_low * b_high + (middle & half)
+    (high: a_high * b_high + (middle >> 32) + (other >> 32), low: a.wrapping_mul(b))
+}
+
 /// The number whose digits in `base`, from 2 to 36, are the whole of `text`, letters of either
 /// case, with no sign.
 export fn parse_digits(text: &Str, base: u32) -> Result[u64, ParseError] {
@@ -113,15 +135,36 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result[u64, ParseError] {
     value
 }
 
+/// The bits of the `f16` nearest to the number that is the whole of `text`, as `parse` reads it.
+export fn parse_f16_bits(text: &Str) -> Result[u16, ParseError] {
+    if text.is_empty() {
+        fail ParseError.Empty
+    }
+    let (is_negative:, start:) = sign_of(text)
+    let sign = if is_negative { 1_u16 << 15 } else { 0 }
+    u16.from(decimal.read(text, start, &decimal.F16)?) | sign
+}
+
+/// Whether a number begins with a `-`, and where it does past its sign.
+fn sign_of(text: &Str) -> (is_negative: bool, start: usize) {
+    let is_negative = text.starts_with('-')
+    (is_negative:, start: if is_negative || text.starts_with('+') { 1_usize } else { 0 })
+}
+
 /// What the language gives each number type as its `parse`.
 @lang(parse_number)
 fn parse_number[T](text: &Str) -> Result[T, ParseError] {
     if text.is_empty() {
         fail ParseError.Empty
     }
-    let is_negative = text.starts_with('-')
-    let start = if is_negative || text.starts_with('+') { 1_usize } else { 0 }
-    comptime if T.name == "f32" {
+    let (is_negative:, start:) = sign_of(text)
+    comptime if T.name == "f16" {
+        // By a pointer, as the compiler in Rust reads this file and knows no `f16`.
+        let bits = parse_f16_bits(text)?
+        let at: *u16 = &bits
+        let value: *T = at.cast()
+        unsafe { value.read() }
+    } else if T.name == "f32" {
         let sign = if is_negative { 1_u32 << 31 } else { 0 }
         float.f32_of(u32.from(decimal.read(text, start, &decimal.F32)?) | sign)
     } else if T.name == "f64" {
@@ -203,6 +246,24 @@ test "the largest float and the smallest end half way to the next" fn(heap: Heap
     assert(f64.parse(half) == Ok(0.0_f64))
     let above = String.from(heap, "${half}1")
     assert(f64.parse(above.as_str()) == Ok(float.f64_of(1)))
+}
+
+test "an `f16` is rounded once" {
+    assert(parse_f16_bits("1") == Ok(0x3c00))
+    assert(parse_f16_bits("-0.1") == Ok(0xae66))
+    assert(parse_f16_bits("inf") == Ok(0x7c00))
+    assert(parse_f16_bits("-inf") == Ok(0xfc00))
+    assert(parse_f16_bits("NaN") == Ok(0x7e00))
+    assert(parse_f16_bits("") == Err(ParseError.Empty))
+    // The largest is 65504, and from 65520 on 65536 would be as near.
+    assert(parse_f16_bits("65519.99") == Ok(0x7bff))
+    assert(parse_f16_bits("65520") == Err(ParseError.OutOfRange))
+    // 2^-25, half the smallest, is as near to zero, and what is just past it is not.
+    assert(parse_f16_bits("2.98023223876953125e-8") == Ok(0))
+    assert(parse_f16_bits("2.98023223876953126e-8") == Ok(1))
+    // 1 + 2^-11 is halfway to the next, and as an `f64` what is just past it is no more than that.
+    assert(parse_f16_bits("1.00048828125") == Ok(0x3c00))
+    assert(parse_f16_bits("1.00048828125000000000000001") == Ok(0x3c01))
 }
 
 test "what a float is written as reads back as it" fn(heap: Heap) {

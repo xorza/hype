@@ -18,7 +18,8 @@ use check.reflection.{
     field_by_name, get, holds_fields, payload_field, reflected_len, variant_of_name,
 }
 use check.traits.{
-    has_bound_method, may_have_method, oblige, trait_call, trait_candidates, trait_method,
+    has_bound_method, may_have_method, no_method, oblige, trait_call, trait_candidates,
+    trait_method,
 }
 use check.walk.Called
 use collections.id.Run
@@ -81,7 +82,7 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
                 // `isize` and `usize` are 64 bits.
                 .Int(int) => int.bits() is 32 | 64,
                 .Float(float) => float == FloatType.F64,
-                .Ptr(..) | .Adt(..) => is_c_pointer(checker.names.program, ty),
+                .Ptr(..) | .ExternFn(..) | .Adt(..) => is_c_pointer(checker.names.program, ty),
                 .Error => true,
                 _ => false,
             }
@@ -90,30 +91,6 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
                 checker.names.error(SemaError.Check(CheckError.VariadicType(ty:, at:))).drop()
             }
         }
-    }
-}
-
-/// Whether an `extern` function takes a value of the type, called as C calls a function:
-/// with what a register holds. A type that is an error passes, as its error is reported.
-pub(parent) fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
-    match checker.kind(ty) {
-        .Bool | .Int(..) | .Float(..) | .Error => true,
-        .Ptr(..) | .Adt(..) => is_c_pointer(checker.names.program, ty),
-        // C has no type whose every value is a character.
-        .Char |
-        .Unit |
-        .NeverTy |
-        .StrTy |
-        .Tuple(..) |
-        .ArrayTy(..) |
-        .Slice(..) |
-        .Dyn(..) |
-        .Fn(..) |
-        .Ref(..) |
-        .Closure(..) |
-        .Param(..) |
-        .Assoc(..) => false,
-        .Infer(..) => panic("a signature states its types"),
     }
 }
 
@@ -357,7 +334,7 @@ pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
             checker,
             args,
         ),
-        .Fn(FnTy(params:, ret:, ..)) => {
+        .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
             for nth in 0..checker.names.program.types.lists.get(params).len() {
                 forget_ty(checker, checker.names.program.types.lists.get(params)[nth])
             }
@@ -458,7 +435,7 @@ pub(parent) fn call(
             },
             .Struct => return struct_value(checker, def, written, args, node),
             .Enum | .Trait | .Effect => { checker.expected(Expected.Function, callee) },
-            .Comptime => {
+            .Comptime | .ExternLet => {
                 let place = place(checker, callee, Expect.Anything)
                 return call_fn(checker, place, callee, args, node)
             },
@@ -530,9 +507,7 @@ fn call_on_type(
                 if traits.has_unread_bound(&mut checker.names, ty) {
                     Err(Reported())
                 } else {
-                    let of = FieldsOwner.Ty(ty)
-                    let at = checker.names.at_token(name)
-                    Err(checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))))
+                    Err(no_method(checker, ty, FieldsOwner.Ty(ty), name))
                 }
             }
             if found is Ok((def:, args: instance)) {
@@ -636,10 +611,7 @@ fn function_of_type(
     let found = if has_own_method(checker, owner, ty, symbol) {
         own_method(checker, owner, of, owner_args, name, node)
     } else {
-        trait_method(checker, ty, name, node) else {
-            let at = checker.names.at_token(name)
-            Err(checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))))
-        }
+        trait_method(checker, ty, name, node) else Err(no_method(checker, ty, of, name))
     }
     if found is Err(_) {
         forget_args(checker, owner_args)
@@ -845,7 +817,9 @@ fn type_named(
                 .Fn | .ExternFn => fail nothing_after_dot(checker, base),
                 .Closure => panic("a closure has no name a program writes"),
                 .Effect => Ok((before: BeforeDot.Effect(def), stated: written)),
-                .Comptime => { panic("a comptime binding before a dot is a value") },
+                .Comptime | .ExternLet => {
+                    panic("a constant or a variable before a dot is a value")
+                },
                 .TypeName => panic("a name for a type is gone through"),
                 .AssocType => { panic("an associated type is named after its type") },
             }
@@ -967,8 +941,7 @@ fn method_call(
             .Adt(def:, ..) => FieldsOwner.Def(def),
             _ => FieldsOwner.Ty(ty),
         }
-        let at = checker.names.at_token(name)
-        checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))).drop()
+        no_method(checker, ty, of, name).drop()
         break
     }
     let (def:, args: instance) = found catch _ {

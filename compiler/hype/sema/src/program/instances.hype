@@ -72,10 +72,11 @@ pub struct Reach {
     run_by: RunBy,
     reached: Result[(), Reported],
     /// What the body being walked calls, the tables it makes, each `dyn` it takes as one of a trait
-    /// its own builds on, and the instances of all.
+    /// its own builds on, each function it takes the address of, and the instances of all.
     calls: Vec[(block: BlockId, callee: Callee, node: NodeId)],
     tables: Vec[(ty: TyId, of: TyId, node: NodeId)],
     upcasts: Vec[(from: DynTy, to: TyId, node: NodeId)],
+    functions: Vec[(def: DefId, node: NodeId)],
     reaches: Vec[(instance: InstanceId, node: NodeId)],
     /// What the table being made calls.
     slots: Vec[InstanceId],
@@ -100,6 +101,7 @@ impl Reach {
             calls: Vec.new(program.heap),
             tables: Vec.new(program.heap),
             upcasts: Vec.new(program.heap),
+            functions: Vec.new(program.heap),
             reaches: Vec.new(program.heap),
             slots: Vec.new(program.heap),
         )
@@ -123,6 +125,7 @@ impl Reach {
             self.calls.clear()
             self.tables.clear()
             self.upcasts.clear()
+            self.functions.clear()
             self.reaches.clear()
             let mir = program.mirs.get(&caller) else { panic("walked as it has a body") }
             // One of a type that holds an error, which the body itself has not.
@@ -145,8 +148,8 @@ impl Reach {
                     .Call(callee:, ..) => { self.calls.push((block:, callee:, node:)) },
                     _ => { },
                 }
-                for statement in mir.statements(block) {
-                    match *statement {
+                for nth in mir.blocks[block].statements {
+                    match mir.statements[nth] {
                         .Assign(value: .Erase(operand:, ty:), ..) => {
                             let place = match operand {
                                 .Copy(place) | .Move(place) => place,
@@ -161,6 +164,17 @@ impl Reach {
                             // The table takes the place of a second word.
                             assert(!is_unsized(program, from))
                             self.tables.push((ty: from, of: ty, node:))
+                        },
+                        .Assign(value: .Function(def), ..) => {
+                            let node = mir.nodes[nth]
+                            if self.run_by == RunBy.Compiler {
+                                let at = program.location(program.instances[caller].def, node)
+                                let error = ComptimeError.ComptimeExternFn(at)
+                                program.errors.push(SemaError.Comptime(error))
+                                self.reached = Err(Reported())
+                                continue
+                            }
+                            self.functions.push((def:, node:))
                         },
                         .Assign(value: .Own(place:, ty:), ..) => {
                             self.tables.push((ty: mir.place_ty(program, place), of: ty, node:))
@@ -205,8 +219,13 @@ impl Reach {
                         rewrite_callee(program, caller, *block, written)
                     },
                     .Instance(instance) => self.reaches.push((instance: *instance, node: *node)),
-                    .Virtual(..) => { },
+                    .Virtual(..) | .Pointer(..) => { },
                 }
+            }
+            for (def:, node:) in &self.functions {
+                let named = Instance(def: *def, args: NO_ARGS)
+                let instance = reached_by(program, named, caller, *node)
+                self.reaches.push((instance:, node: *node))
             }
             for (from:, to:, node:) in &self.upcasts {
                 let count = first_slot(program) + dyn_slots(program, *from).len()
@@ -287,7 +306,7 @@ impl Reach {
                     continue
                 }
                 let Instance(def:, args:) = program.instances[instance]
-                if program.defs[def].kind == DefKind.ExternFn {
+                if program.is_extern(instance) {
                     continue
                 }
                 let intrinsic = program.intrinsic_of(instance)

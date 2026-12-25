@@ -6,7 +6,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType, NumberType}
 use value.bin_op.bit
-use value.{f32_of, int}
+use value.{f32_of, half, int}
 use value.int.Number
 use value.panic_kind.PanicKind
 use value.scalar.{CHAR_NUMBER, Scalar, char_of}
@@ -108,24 +108,30 @@ fn exact(from: NumberType, to: NumberType, bits: u64) -> Result[u64, PanicKind] 
         .Int(from), .Int(to) => {
             int.bits(to, int.value(from, bits)) else { fail PanicKind.Overflow }
         },
-        .Int(from), .Float(to) => { Ok(int_to_float(int.value(from, bits), to)) },
+        .Int(from), .Float(to) => int_to_float(int.value(from, bits), to),
         .Float(from), .Int(to) => float_to_int(float_value(from, bits), to),
         .Float(from), .Float(to) => float_to_float(float_value(from, bits), to),
     }
 }
 
 /// The float of the type `from` whose bits are `bits`, as an `f64`, which holds every
-/// `f32` exactly.
+/// other exactly.
 fn float_value(from: FloatType, bits: u64) -> f64 {
     match from {
+        .F16 => half.number(bits),
         .F32 => f64.from(f32_of(bits)),
         .F64 => f64_of(bits),
     }
 }
 
-/// The float nearest the number.
-fn int_to_float(value: Number, to: FloatType) -> u64 {
+/// The float nearest the number, or a panic where that is infinite, as an `f16` may be.
+fn int_to_float(value: Number, to: FloatType) -> Result[u64, PanicKind] {
     match to {
+        // Each of those that fit is an `f64` exactly.
+        .F16 => {
+            let size = f64.from(value.size())
+            float_to_float(if value.is_negative() { -size } else { size }, to)?
+        },
         .F32 => {
             let size = f32.from(value.size())
             u64.from(f32_bits(if value.is_negative() { -size } else { size }))
@@ -137,9 +143,16 @@ fn int_to_float(value: Number, to: FloatType) -> u64 {
     }
 }
 
-/// An `f64` becomes the `f32` nearest it, or a panic where that is infinite and it is not.
+/// An `f64` becomes the float nearest it, or a panic where that is infinite and it is not.
 fn float_to_float(value: f64, to: FloatType) -> Result[u64, PanicKind] {
     match to {
+        .F16 => {
+            let narrow = half.bits(value)
+            if narrow & 0x7fff == half.INFINITE && value - value == 0.0 {
+                fail PanicKind.Overflow
+            }
+            narrow
+        },
         .F32 => {
             let narrow = f32.checked_from(value) else { fail PanicKind.Overflow }
             u64.from(f32_bits(narrow))
@@ -238,6 +251,14 @@ test "a number becomes the nearest float" {
     assert(exact_f32("f64", f64_bits(-1.0 / 0.0)) == narrow(-1.0 / 0.0))
     assert(Conversion.Fits.eval(number("f64"), number("f32"), half) == Ok(0))
     assert(exact_f32("f64", f64_bits(0.1)) == narrow(0.1))
+    // An `f16` holds 65519 as 65504, and is the first that does not hold each integer.
+    let to = number("f16")
+    assert(Conversion.Exact.eval(number("i32"), to, 65_519) == Ok(0x7bff))
+    assert(Conversion.Exact.eval(number("i32"), to, 65_520) == Err(PanicKind.Overflow))
+    assert(Conversion.Exact.eval(number("i32"), to, u64.wrapping_from(-3_i64)) == Ok(0xc200))
+    assert(Conversion.Exact.eval(number("f64"), to, f64_bits(-65_520.0)) == Err(PanicKind.Overflow))
+    assert(Conversion.Exact.eval(number("f64"), to, f64_bits(-1.0 / 0.0)) == Ok(0xfc00))
+    assert(Conversion.Exact.eval(to, number("i8"), 0xc200) == Ok(u64.wrapping_from(-3_i64)))
     // 2^64 - 1 rounds up to 2^64.
     let wide = Conversion.Exact.eval(number("u64"), number("f64"), 0xffff_ffff_ffff_ffff)
     assert(wide == Ok(f64_bits(18_446_744_073_709_551_616.0)))

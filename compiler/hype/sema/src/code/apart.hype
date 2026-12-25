@@ -1,0 +1,442 @@
+//! What a part of a body takes, gives and uses, where it is to be a function of its own.
+
+use code.{Code, Part, Turn, Use, Written, parts_of}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.vec.Vec
+use hir.{BindingId, Expr, ExprId, Hir, Pat, PatId, Role}
+use program.def.DefId
+use program.ownership.acts_at_end
+use program.regions.region_count
+use program.ty.{FnHead, FnTy, TyId, TyKind}
+use syntax.node.{Asyncness, Mutability, NodeId}
+use syntax.token.TokenId
+
+/// A part of a body as a function.
+export struct Apart {
+    /// In the order they are declared.
+    export inputs: Vec[Input],
+    /// What it binds that is read after it, in the order declared.
+    export outputs: Vec[Output],
+    /// The type of the value it ends with, where that is more than `()`.
+    export value: Option[TyId],
+    export used_effects: Vec[DefId],
+    export asyncness: Asyncness,
+}
+
+/// A binding from around the part that it names.
+export struct Input {
+    /// The name that declares it.
+    export token: TokenId,
+    export ty: TyId,
+    export passing: Passing,
+    /// Whether the part gives it another value.
+    export mutability: Mutability,
+    /// Where the part names it.
+    export names: Vec[NodeId],
+}
+
+@derive(Copy, Eq)
+export enum Passing {
+    /// It is copied, or a reference that is passed on.
+    Value,
+    /// It is given away.
+    Given,
+    /// It is a `&mut`, of which a `&` does.
+    Read,
+    Lent(mutability: Mutability),
+}
+
+@derive(Copy)
+export struct Output {
+    export token: TokenId,
+    export ty: TyId,
+    /// Whether it is changed after the part.
+    export mutability: Mutability,
+    export is_copied: bool,
+}
+
+/// The part, as it is looked at.
+struct Cut {
+    code: &Code,
+    /// Its tokens.
+    first: usize,
+    last: usize,
+    /// The expressions that it is, in their order.
+    roots: Vec[ExprId],
+    /// What gives a closure what it captures, which has the node of the name in its body, and the closure's.
+    captures: Map[ExprId, NodeId],
+}
+
+/// The value written at `node` as a function that gives it.
+export fn value_apart(code: &Code, node: NodeId) -> Option[Apart] {
+    let Written(outer:, value:) = code.value_at(node)?
+    // What it lends would end with the function.
+    if code.lends_ended(outer) {
+        return None
+    }
+    mut cut = Cut.new(code, node, node)
+    cut.roots.push(outer)
+    cut.apart(Some(code.body.hir.tys[value]))
+}
+
+/// The statements from `first` to `last`, which are in one block, as a function.
+export fn statements_apart(code: &Code, first: NodeId, last: NodeId) -> Option[Apart] {
+    let hir = &code.body.hir
+    mut cut = Cut.new(code, first, last)
+    mut value: Option[TyId] = None
+    mut is_end = false
+    for expr in hir.exprs.ids() {
+        if !cut.holds(expr) {
+            continue
+        }
+        let parent = code.parents[expr] else {
+            let ty = hir.closures.iter().find(|one| one.root == expr)?.ty
+            // One that the part makes has its body in it.
+            if !hir.exprs.ids().any(|one| hir.tys[one] == ty && cut.holds(one)) {
+                cut.roots.push(expr)
+                value = Some(hir.tys[expr])
+                is_end = true
+            }
+            continue
+        }
+        if cut.holds(parent) {
+            continue
+        }
+        // The body of a `comptime for` is here once for each turn.
+        if cut.roots.iter().any(|one| hir.nodes[*one] == hir.nodes[expr]) {
+            return None
+        }
+        cut.roots.push(expr)
+        match hir.exprs[parent] {
+            .Block(stmts:, tail:) => {
+                if tail == Some(expr) {
+                    value = Some(hir.tys[expr])
+                }
+                is_end = is_end ||
+                    tail == Some(expr) ||
+                    tail is None && hir.lists.get(stmts).last() == Some(&expr)
+            },
+            _ => return None,
+        }
+    }
+    if cut.roots.is_empty() || !is_end && cut.ends_sooner() {
+        return None
+    }
+    cut.apart(value)
+}
+
+impl Cut {
+    fn new(code: &Code, first: NodeId, last: NodeId) -> Cut {
+        let ast = code.ast()
+        let hir = &code.body.hir
+        mut captures: Map[ExprId, NodeId] = Map.new(code.program.heap)
+        for expr in hir.exprs.ids() {
+            if hir.exprs[expr] is .Struct(_) && code.program.types[hir.tys[expr]] is .Closure(_) {
+                push_parts(code.program.heap, hir, expr, hir.nodes[expr], &mut captures)
+            }
+        }
+        Cut(
+            code:,
+            captures: captures.move(),
+            first: ast.first_token(first).index(),
+            last: ast.last_token(last).index(),
+            roots: Vec.new(code.program.heap),
+        )
+    }
+
+    fn hir(self: &Self) -> &Hir from inner(self) {
+        &self.code.body.hir
+    }
+
+    fn holds_token(self: &Self, token: TokenId) -> bool {
+        self.first <= token.index() && token.index() <= self.last
+    }
+
+    fn holds(self: &Self, expr: ExprId) -> bool {
+        let node = *(self.captures.get(&expr) else &self.hir().nodes[expr])
+        let ast = self.code.ast()
+        self.holds_token(ast.first_token(node)) && self.holds_token(ast.last_token(node))
+    }
+
+    fn token_of(self: &Self, binding: BindingId) -> TokenId {
+        self.code.body.binding_tokens[binding.index()]
+    }
+
+    /// Whether a value that the statements bind ends by a destructor with their function, and not with the block.
+    fn ends_sooner(self: &Self) -> bool {
+        let hir = self.hir()
+        for root in &self.roots {
+            let pat = match hir.exprs[*root] {
+                .Let(pat:, ..) => pat,
+                _ => continue,
+            }
+            mut bound = Vec.new(self.code.program.heap)
+            self.push_bound(pat, &mut bound)
+            for binding in &bound {
+                if !acts_at_end(self.code.program, hir.bindings[*binding].ty) {
+                    continue
+                }
+                let is_read_after = hir.exprs
+                    .ids()
+                    .any(|one| hir.exprs[one] == Expr.Binding(*binding) && !self.holds(one))
+                if !is_read_after && !self.is_given(*binding) {
+                    return true
+                }
+            }
+        }
+        false
+    }
+
+    fn push_bound(self: &Self, pat: PatId, out: &mut Vec[BindingId]) {
+        let hir = self.hir()
+        match hir.pats[pat] {
+            .Binding(binding) | .Lent(binding:, ..) => out.push(binding),
+            .Deref(inner) => self.push_bound(inner, out),
+            .Fields(inner) | .Variant(fields: inner, ..) => {
+                for one in hir.pat_lists.get(inner) {
+                    self.push_bound(*one, out)
+                }
+            },
+            // Each side binds the same.
+            .Or(sides) => if hir.pat_lists.get(sides).first() is Some(side) {
+                self.push_bound(*side, out)
+            },
+            .Wild | .Literal(_) | .Text(..) => { },
+        }
+    }
+
+    /// Whether all of the binding is given away wherever the part is evaluated to its end.
+    fn is_given(self: &Self, binding: BindingId) -> bool {
+        let hir = self.hir()
+        hir.exprs.ids().any(|expr| {
+            hir.exprs[expr] == Expr.Binding(binding) &&
+                self.code.use_of(expr) == Use.Gives &&
+                self.is_certain(expr)
+        })
+    }
+
+    fn is_certain(self: &Self, expr: ExprId) -> bool {
+        mut child = expr
+        mut parts = Vec.new(self.code.program.heap)
+        while !self.roots.contains(&child) {
+            let parent = self.code.parents[child] else { return false }
+            parts.clear()
+            parts_of(self.hir(), parent, &mut parts)
+            if parts.iter().any(|one| one.part == child && one.turn != Turn.Once) {
+                return false
+            }
+            child = parent
+        }
+        true
+    }
+
+    fn apart(self: &Self, value: Option[TyId]) -> Option[Apart] {
+        let hir = self.hir()
+        let program = self.code.program
+        let heap = program.heap
+        mut asyncness = Asyncness.Plain
+        for root in &self.roots {
+            if self.leaves(*root, Around(is_loop: false, is_block: false)) {
+                return None
+            }
+            if self.waits(*root) {
+                asyncness = Asyncness.Async
+            }
+        }
+        mut uses_of: Vec[(binding: BindingId, inside: Vec[ExprId], outside: Vec[ExprId])] = Vec.new(
+            heap,
+        )
+        for binding in hir.bindings.ids() {
+            uses_of.push((binding:, inside: Vec.new(heap), outside: Vec.new(heap)))
+        }
+        for expr in hir.exprs.ids() {
+            if hir.exprs[expr] is .Binding(binding) {
+                let of = &mut uses_of[binding.index()]
+                if self.holds(expr) { of.inside.push(expr) } else { of.outside.push(expr) }
+            }
+        }
+        mut apart = Apart(
+            inputs: Vec.new(heap),
+            outputs: Vec.new(heap),
+            value: match value {
+                Some(ty) if program.types[ty] != TyKind.Unit => Some(ty),
+                _ => None,
+            },
+            used_effects: Vec.new(heap),
+            asyncness:,
+        )
+        // What the part gives may refer to what is lent to it, and not to a copy.
+        let holds = |ty: TyId| region_count(program, ty) > 0
+        let gives_loan = apart.value is Some(ty) && holds(ty) ||
+            uses_of.iter().any(|of| {
+                let bound = &hir.bindings[of.binding]
+                bound.role == Role.Named &&
+                    !of.outside.is_empty() &&
+                    self.holds_token(self.token_of(of.binding)) &&
+                    holds(bound.ty)
+            })
+        for (binding:, inside:, outside:) in &uses_of {
+            let token = self.token_of(*binding)
+            let ty = hir.bindings[*binding].ty
+            let is_own = self.holds_token(token)
+            match hir.bindings[*binding].role {
+                .Effect(def) | .Implementation(def) => {
+                    if !is_own && !inside.is_empty() && !apart.used_effects.contains(&def) {
+                        apart.used_effects.push(def)
+                    }
+                },
+                .Pattern => { },
+                .Named if is_own => if !outside.is_empty() {
+                    let is_changed = outside.iter().any(|one| self.code.use_of(*one) == Use.Changes)
+                    apart.outputs.push(
+                        Output(
+                            token:,
+                            ty:,
+                            mutability: if is_changed {
+                                Mutability.Mutable
+                            } else {
+                                Mutability.Shared
+                            },
+                            is_copied: self.code.body.copied.contains(&ty),
+                        ),
+                    )
+                },
+                .Named => if !inside.is_empty() {
+                    apart.inputs.push(
+                        self.input(*binding, inside.as_slice(), outside.as_slice(), gives_loan)?,
+                    )
+                },
+            }
+        }
+        // One result alone has a place.
+        if apart.value is Some(_) && !apart.outputs.is_empty() {
+            return None
+        }
+        Some(apart.move())
+    }
+
+    fn input(
+        self: &Self,
+        binding: BindingId,
+        inside: &[ExprId],
+        outside: &[ExprId],
+        gives_loan: bool,
+    ) -> Option[Input] {
+        let hir = self.hir()
+        let program = self.code.program
+        let ty = hir.bindings[binding].ty
+        mut names: Vec[NodeId] = Vec.new(program.heap)
+        mut is_changed = false
+        mut is_given = false
+        mut is_changed_behind = false
+        let is_mut_reference = self.code.is_mut_reference(ty)
+        mut is_lent = false
+        for one in inside {
+            let node = hir.nodes[*one]
+            if !self.captures.contains(one) && !names.contains(&node) {
+                names.push(node)
+            }
+            match self.code.use_of(*one) {
+                .Reads => { },
+                .Lends => { is_lent = true },
+                .Changes => { is_changed = true },
+                .ChangesBehind => if is_mut_reference {
+                    is_changed_behind = true
+                } else {
+                    is_changed = true
+                },
+                .Gives => { is_given = true },
+                .GivesPart => return None,
+            }
+        }
+        let is_reference = program.types[ty] is .Ref(..)
+        let is_read_after = outside.iter().any(|one| {
+            self.last < self.code.ast().first_token(hir.nodes[*one]).index()
+        })
+        let passing = if is_given {
+            // It has another value then.
+            if is_changed && is_read_after {
+                return None
+            }
+            // It would end with the function where it is not given on.
+            if acts_at_end(program, ty) && !self.is_given(binding) {
+                return None
+            }
+            Passing.Given
+        } else if is_changed {
+            // A reference to a reference is no form that a person writes.
+            if is_reference {
+                return None
+            }
+            Passing.Lent(Mutability.Mutable)
+        } else if is_mut_reference && !is_changed_behind {
+            Passing.Read
+        } else if is_reference || self.code.body.copied.contains(&ty) && !(is_lent && gives_loan) {
+            Passing.Value
+        } else {
+            Passing.Lent(Mutability.Shared)
+        }
+        Some(
+            Input(
+                token: self.token_of(binding),
+                ty:,
+                passing:,
+                mutability: if is_changed { Mutability.Mutable } else { Mutability.Shared },
+                names: names.move(),
+            ),
+        )
+    }
+
+    /// Whether something in `expr` goes on after what it is in, or as a block around it ends.
+    fn leaves(self: &Self, expr: ExprId, around: Around) -> bool {
+        let hir = self.hir()
+        let around = match hir.exprs[expr] {
+            .Return(_) => return true,
+            .Break | .Continue => return !around.is_loop,
+            .Defer(_) if !around.is_block => return true,
+            .While(..) | .Loop(_) => Around(is_loop: true, is_block: around.is_block),
+            .Block(..) => Around(is_loop: around.is_loop, is_block: true),
+            _ => around,
+        }
+        mut parts = Vec.new(self.code.program.heap)
+        parts_of(hir, expr, &mut parts)
+        parts.iter().any(|one| self.leaves(one.part, around))
+    }
+
+    /// Whether `expr` waits for a function.
+    fn waits(self: &Self, expr: ExprId) -> bool {
+        let hir = self.hir()
+        let program = self.code.program
+        let is_own = match hir.exprs[expr] {
+            .Call(callee:, ..) => program.is_async(callee),
+            .CallFn(callee:, ..) => {
+                let ty = match program.types[hir.tys[callee]] {
+                    .Ref(pointee:, ..) => pointee,
+                    _ => hir.tys[callee],
+                }
+                program.types[ty] is .Fn(FnTy(head: FnHead(asyncness: .Async, ..), ..))
+            },
+            _ => false,
+        }
+        mut parts = Vec.new(program.heap)
+        parts_of(hir, expr, &mut parts)
+        is_own || parts.iter().any(|one| self.waits(one.part))
+    }
+}
+
+fn push_parts(heap: Heap, hir: &Hir, expr: ExprId, node: NodeId, out: &mut Map[ExprId, NodeId]) {
+    mut parts = Vec.new(heap)
+    parts_of(hir, expr, &mut parts)
+    for Part(part:, ..) in &parts {
+        out.insert(*part, node).drop()
+        push_parts(heap, hir, *part, node, out)
+    }
+}
+
+/// What of the part is around an expression of it.
+@derive(Copy)
+struct Around { is_loop: bool, is_block: bool }

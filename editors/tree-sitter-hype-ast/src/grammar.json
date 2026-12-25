@@ -468,6 +468,14 @@
                   "value": " "
                 },
                 {
+                  "type": "SYMBOL",
+                  "name": "attribute"
+                },
+                {
+                  "type": "STRING",
+                  "value": " "
+                },
+                {
                   "type": "ALIAS",
                   "content": {
                     "type": "SYMBOL",

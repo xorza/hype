@@ -356,6 +356,13 @@ impl Machine {
                                 Err(what) => return undefined(program, frame, block, what),
                             }
                         },
+                        // Nothing the compiler computes holds an address of a function.
+                        .Pointer(..) => return undefined(
+                            program,
+                            frame,
+                            block,
+                            Undefined.NoPointer,
+                        ),
                         .Item(..) | .Fn(..) => {
                             panic("a call of a body that runs is of its instance")
                         },
@@ -902,6 +909,7 @@ impl Machine {
                 self.memory.write(to, result.size(), bits)?
             },
             .LendConstant(..) => panic("a body that runs names what each constant computed"),
+            .Function(..) => panic("one is refused where the compiler reaches it"),
             .Lend(global) => {
                 let at = self.global(program, global)
                 self.memory.write_pointer(to, at)?
@@ -1193,7 +1201,7 @@ impl Machine {
                 self.memory.write(to.at, Scalar.Bool.size(), 0)
             },
             // The run has no address to give.
-            .ThreadEntry | .FaultEntry => fail Undefined.NoPointer,
+            .ThreadEntry | .FaultEntry | .SignalReturn => fail Undefined.NoPointer,
             // A run of comptime's is of no program that a system started with something.
             .StartData => fail Undefined.NoPointer,
             _ => panic("the calls that stay are these, a system's and a panic's"),

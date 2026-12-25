@@ -1,0 +1,99 @@
+//! Whether what is written in the place of a value is read as one.
+
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.vec.Vec
+use syntax.ast.Ast
+use syntax.node.{Node, NodeId, UnaryOp}
+use syntax.power.Power
+
+/// What each node of a tree is a part of.
+pub struct Parents { above: Vec[Option[NodeId]] }
+
+impl Parents {
+    pub fn new(heap: Heap, ast: &Ast) -> Parents {
+        mut above: Vec[Option[NodeId]] = Vec.new(heap)
+        mut children: Vec[NodeId] = Vec.new(heap)
+        for _ in 0..ast.node_count() {
+            above.push(None)
+        }
+        for nth in 0..ast.node_count() {
+            children.clear()
+            ast.children(NodeId.new(nth), &mut children)
+            for child in &children {
+                above[child.index()] = Some(NodeId.new(nth))
+            }
+        }
+        Parents(above: above.move())
+    }
+
+    pub fn of(self: &Self, node: NodeId) -> Option[NodeId] {
+        self.above[node.index()]
+    }
+
+    /// Whether a node stands in a text, which is on one line.
+    pub fn is_in_text(self: &Self, ast: &Ast, node: NodeId) -> bool {
+        mut child = node
+        while self.of(child) is Some(above) {
+            if ast.node(above) is .Subst(..) {
+                return true
+            }
+            child = above
+        }
+        false
+    }
+}
+
+/// Whether `value` takes parentheses where `place` stands, a node of `ast`.
+pub fn is_open(ast: &Ast, parents: &Parents, place: NodeId, value: Node) -> bool {
+    // A postfix holds all of these.
+    if value is
+            .Name |
+                .Int |
+                .Float |
+                .Char |
+                .True |
+                .False |
+                .StrLiteral(_) |
+                .Unit |
+                .Paren(_) |
+                .Tuple(_) |
+                .ArrayLiteral(_) |
+                .Call(..) |
+                .Bracket(..) |
+                .Field(..) |
+                .Try(_) |
+                .Await(_) {
+        return false
+    }
+    let above = parents.of(place) else { return false }
+    match ast.node(above) {
+        .Block(_) |
+        .Paren(_) |
+        .Let(..) |
+        .Labeled(..) |
+        .Tuple(_) |
+        .ArrayLiteral(_) |
+        .Subst(..) |
+        .Return(_) => false,
+        .Call(callee: base, ..) | .Bracket(base:, ..) => base == place,
+        .Arm(value: of, ..) if of == place => false,
+        // It is what comes after an `else`.
+        .If(otherwise: Some(of), ..) if of == place => !(value is .If(..) | .Block(_)),
+        // The block after it would be read as a part of the others.
+        .If(..) | .While(..) | .Match(..) | .For(..) => {
+            !(value is .Binary(..) | .Unary(..) | .Is(..) | .Range(..))
+        },
+        .Binary(op:, lhs:, ..) => match value {
+            .Unary(op: .Not, ..) => op.is_comparison(),
+            .Unary(..) => false,
+            .Binary(op: inner, ..) => {
+                let (inner:, outer:) = (inner: Power.of(inner), outer: Power.of(op))
+                inner < outer || inner == outer && (lhs != place || op.is_comparison())
+            },
+            _ => true,
+        },
+        _ => true,
+    }
+}

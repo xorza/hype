@@ -10,7 +10,7 @@ use manifest.unsafe_list.UnsafeList
 use program.Program
 use program.error.SemaError
 use program.error.package_error.PackageError
-use program.package.{Chooser, PackageId, Role, Symbol}
+use program.package.{Chooser, PackageId, Symbol}
 use program.reported.Reported
 use source.source_file.FileId
 use source.span.Location
@@ -30,7 +30,7 @@ fn listing_file(program: &Program, package: PackageId) -> FileId {
 pub(parent) fn hold_to_unsafe_lists(program: &mut Program) {
     mut built: Vec[PackageId] = Vec.new(program.heap)
     for id in program.packages.ids() {
-        if program.packages[id].place.role == Role.Built {
+        if program.packages[id].is_built() {
             built.push(id)
         }
     }

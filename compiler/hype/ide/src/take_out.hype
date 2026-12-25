@@ -1,0 +1,78 @@
+//! A part of a body that is written before it, by a name.
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
+use open_number.has_open_number
+use rewrite.{Piece, Rewrite}
+use selected.{Selected, free_name}
+use sema.code.{Code, Named, NamedRead}
+use sema.program.Program
+use sema.program.names.ty_source
+use source.source_file.FileId
+use source.span.Span
+use syntax.node.{Node, NodeId}
+use type_text.type_text
+
+/// The value that a selection is, which may be a `let` before `statement`.
+struct Value { node: NodeId, statement: NodeId, named: Named }
+
+/// The selected value as a `let`, where it may be one.
+fn value(program: &Program, file: FileId, selection: Span) -> Option[Value] {
+    let selected = Selected.new(program, file, selection)?
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    let around = selected.statement()?
+    let statement = around.nodes(ast)[0]
+    let code = Code.around(program, file, ast.span(text, statement))?
+    for node in &selected.nodes() {
+        // It has a name, would be alone where it was, or is written as no value of its own.
+        let is_apart = match ast.node(statement) {
+            .Let(value:, ..) => value == *node,
+            _ => statement == *node,
+        }
+        if is_apart || ast.node(*node) is .Name | .Block(_) | .Labeled(..) {
+            return None
+        }
+        if code.read_named(*node, statement, around.block) is Some(named) {
+            return Some(Value(node: *node, statement:, named:))
+        }
+    }
+    None
+}
+
+pub fn take_out_value(
+    program: &Program,
+    file: FileId,
+    selection: Span,
+    rewrite: &mut Rewrite,
+) -> Option[()] {
+    let heap = program.heap
+    let Value(node:, statement:, named:) = value(program, file, selection)?
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    let at = ast.span(text, node)
+    let statement = ast.span(text, statement)
+    let name = free_name(program, file, rewrite.item_around(statement), "value")
+    mut start = String.from(heap, "let ${name}")
+    let ty = String.from(heap, "${ty_source(program, named.ty)}")
+    if has_open_number(program, file, node, ty.as_str().contains("[")) {
+        start.append(": ")
+        start.append(type_text(program, named.ty, rewrite)?.as_str())
+    }
+    start.append(" = ")
+    rewrite.write(
+        Span.new(statement.start(), statement.start()),
+        Vec.from(
+            heap,
+            [Piece.Text(start.move()), Piece.Kept(file:, at:), Piece.Text(String.from(heap, "\n"))],
+        ),
+    )
+    let read = match named.read {
+        .Name => name.move(),
+        .Move => String.from(heap, "${name}.move()"),
+    }
+    rewrite.put(at, read.move())
+    Some(())
+}

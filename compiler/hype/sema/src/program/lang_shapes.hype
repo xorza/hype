@@ -138,6 +138,8 @@ pub enum LangTy {
     /// A raw pointer to it.
     Pointer(mutability: Mutability, pointee: Id[LangTy]),
     Slice(elem: Id[LangTy]),
+    /// An array of as many values as the item's parameter at `len` says.
+    ArrayOf(elem: Id[LangTy], len: usize),
     /// A `dyn` of a lang trait of no parameter but `Self`.
     Dyn(item: LangItem),
     /// A `fn` that takes one value and gives none.
@@ -362,6 +364,15 @@ impl LangShapes {
         self.method(name, &params, output)
     }
 
+    /// `-a`, which takes it.
+    fn unary_operator(self: &mut Self, item: LangItem, name: &Str, trait_name: &Str) {
+        self.begin(item, DefKind.Trait, name, trait_name)
+        self.assoc("Output")
+        let params = [self.field("self", LangTy.SelfTy)]
+        let output = self.assoc_ty("Output")
+        self.method(name, &params, output)
+    }
+
     /// `a += b`, which takes `b` and changes `a`.
     fn assigning(self: &mut Self, item: LangItem, name: &Str, trait_name: &Str) {
         self.begin(item, DefKind.Trait, name, trait_name)
@@ -410,16 +421,23 @@ impl LangShapes {
         self.operator(LangItem.Mul, "mul", "Mul")
         self.operator(LangItem.Div, "div", "Div")
         self.operator(LangItem.Rem, "rem", "Rem")
-        self.begin(LangItem.Neg, DefKind.Trait, "neg", "Neg")
-        self.assoc("Output")
-        let params = [self.field("self", LangTy.SelfTy)]
-        let output = self.assoc_ty("Output")
-        self.method("neg", &params, output)
+        self.unary_operator(LangItem.Neg, "neg", "Neg")
         self.assigning(LangItem.AddAssign, "add_assign", "AddAssign")
         self.assigning(LangItem.SubAssign, "sub_assign", "SubAssign")
         self.assigning(LangItem.MulAssign, "mul_assign", "MulAssign")
         self.assigning(LangItem.DivAssign, "div_assign", "DivAssign")
         self.assigning(LangItem.RemAssign, "rem_assign", "RemAssign")
+        self.operator(LangItem.BitAnd, "bit_and", "BitAnd")
+        self.operator(LangItem.BitOr, "bit_or", "BitOr")
+        self.operator(LangItem.BitXor, "bit_xor", "BitXor")
+        self.operator(LangItem.Shl, "shl", "Shl")
+        self.operator(LangItem.Shr, "shr", "Shr")
+        self.unary_operator(LangItem.Not, "not", "Not")
+        self.assigning(LangItem.BitAndAssign, "bit_and_assign", "BitAndAssign")
+        self.assigning(LangItem.BitOrAssign, "bit_or_assign", "BitOrAssign")
+        self.assigning(LangItem.BitXorAssign, "bit_xor_assign", "BitXorAssign")
+        self.assigning(LangItem.ShlAssign, "shl_assign", "ShlAssign")
+        self.assigning(LangItem.ShrAssign, "shr_assign", "ShrAssign")
         self.begin(LangItem.Eq, DefKind.Trait, "eq", "Eq")
         self.comparison("eq", LangTy.Bool)
         self.comparison("ne", LangTy.Bool)
@@ -567,7 +585,7 @@ impl LangShapes {
         self.method("show", &params, LangTy.Unit)
         let written = self.tys.push(text)
         let sink = self.reference(Mutability.Mutable, LangTy.Fn(written))
-        let fields = [self.field("sink", sink)]
+        let fields = [self.field("sink", sink), self.field("is_inside", LangTy.Bool)]
         self.structure(LangItem.Writer, "writer", "Writer", &[], &fields)
         // What the compiler makes a literal with substitutions of.
         let piece = self.tys.push(LangTy.Item(LangItem.Piece))
@@ -580,6 +598,7 @@ impl LangShapes {
         self.piece("Signed", bits_64(Signedness.Signed))
         self.piece("Unsigned", bits_64(Signedness.Unsigned))
         self.piece("Hex", bits_64(Signedness.Unsigned))
+        self.piece("F16", LangTy.Float(FloatType.F32))
         self.piece("F32", LangTy.Float(FloatType.F32))
         self.piece("F64", LangTy.Float(FloatType.F64))
         let fields = [
@@ -616,7 +635,21 @@ impl LangShapes {
         // What an executable of tests asks whether to run the one named.
         self.function(LangItem.IsTest, "is_test", "fn is_test(name: &Str) -> bool")
         // What it calls where it ran none.
-        self.function(LangItem.NoTest, "no_test", "fn no_test()")
+        self.function(LangItem.NoTest, "no_test", "fn no_test() -> u8")
+        // What the cases of a test are run by: `Cases` is what the library names so.
+        self.function(
+            LangItem.TestCases,
+            "test_cases",
+            "fn test_cases(heap: Heap, name: &Str, count: u32) -> Cases",
+        )
+        self.function(LangItem.NextCase, "next_case", "fn next_case(cases: &mut Cases) -> bool")
+        self.function(
+            LangItem.MadeValue,
+            "made_value",
+            "fn made_value[T: Made + Show](heap: Heap, name: &Str, cases: &Cases) -> T",
+        )
+        // What makes what times a bench: `Bench` is what the library names so.
+        self.function(LangItem.BenchOf, "bench_of", "fn bench_of(heap: Heap) -> Bench")
         self.begin(LangItem.Parse, DefKind.Trait, "parse", "Parse")
         self.assoc("Error")
         let params = [self.field("text", text)]
@@ -635,6 +668,10 @@ impl LangShapes {
             "parse_number",
             "fn parse_number[T](text: &Str) -> Result[T, ParseError]",
         )
+        // What the backend keeps in registers of several numbers.
+        let parts = LangTy.ArrayOf(elem: self.tys.push(LangTy.Param(0)), len: 1)
+        let fields = [self.field("parts", parts)]
+        self.structure(LangItem.Simd, "simd", "Simd", &["T", "N"], &fields)
     }
 
     /// Writes a type as `item` declares it.
@@ -671,6 +708,11 @@ impl LangShapes {
                 out.put("[")
                 self.write_ty(elem, item, out)
                 out.put("]")
+            },
+            .ArrayOf(elem:, len:) => {
+                out.put("Array[")
+                self.write_ty(elem, item, out)
+                out.write(", ${self.names.text(self.params(item)[len])}]")
             },
             .Dyn(of) => out.write("dyn ${self.name(of)}"),
             .Fn(param) => {
@@ -847,6 +889,10 @@ test "a shape is told from its parts" fn(heap: Heap) {
             item: LangItem.Range,
             shape: "`Range[T]` is a struct with the fields `start: T` and `end: T`",
         ),
+        (
+            item: LangItem.Simd,
+            shape: "`Simd[T, N]` is a struct with the fields `parts: Array[T, N]`",
+        ),
         (item: LangItem.Heap, shape: "`Heap` is a struct with the fields `private: ()`"),
         (
             item: LangItem.RuntimeFree,
@@ -865,13 +911,14 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (item: LangItem.Shared, shape: "`Shared[T]` is a struct with the fields `value: T`"),
         (
             item: LangItem.Writer,
-            shape: "`Writer` is a struct with the fields `sink: &mut fn(&Str)`",
+            shape:
+                "`Writer` is a struct with the fields `sink: &mut fn(&Str)` and `is_inside: bool`",
         ),
         (item: LangItem.FmtTy, shape: "`Fmt` is a struct with the fields `pieces: &[Piece]`"),
         (
             item: LangItem.Piece,
             shape:
-                "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: usize`, `Hex`, with `value: u64` and `width: usize`, `F32`, with `value: f32` and `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`",
+                "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: usize`, `Hex`, with `value: u64` and `width: usize`, `F16`, with `value: f32` and `width: usize`, `F32`, with `value: f32` and `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`",
         ),
         (
             item: LangItem.Iterator,

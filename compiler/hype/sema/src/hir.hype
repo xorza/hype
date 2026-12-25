@@ -205,8 +205,11 @@ pub enum Expr {
     Let(pat: PatId, value: ExprId),
     /// A call of `callee` with the arguments of its generic parameters, `generics`.
     Call(callee: DefId, generics: ArgsId, args: IdList[Expr]),
-    /// A call of the closure a `fn`, `callee`, holds or a `&fn` or a `&mut fn` refers to.
+    /// A call of the closure a `fn`, `callee`, holds or a `&fn` or a `&mut fn` refers to, or of the
+    /// function whose address `callee`, an `extern fn`, is.
     CallFn(callee: ExprId, args: IdList[Expr]),
+    /// The address of the function `def`, an `extern fn`.
+    Function(def: DefId),
     /// A closure, a struct of what it captures, given where a `fn` is taken by value: the
     /// `fn` keeps it where it is made.
     Own(value: ExprId),
@@ -472,6 +475,7 @@ impl Hir {
                     _ => "CallFn",
                 })
             },
+            .Function(def) => out.append("Function ${item_name(program, def)}"),
             .Own(closure) => {
                 children[0] = (label: "", child: Some(closure))
                 out.append("Own")

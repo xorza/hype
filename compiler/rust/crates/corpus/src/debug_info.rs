@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::byte_reader::ByteReader;
 use crate::executable::Executable;
 
-/// What the DWARF of an executable says of its code: its one unit's functions, and the rows
+/// What the DWARF of a debug file says of its code: its one unit's functions, and the rows
 /// its line table gives, each as a debugger computes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DebugInfo {
@@ -77,15 +77,11 @@ impl Attribute<'_> {
 }
 
 impl DebugInfo {
-    /// The debug info of an executable that has any. What a unit or a table states and this
-    /// does not know of is a panic.
-    pub fn read(executable: &Executable) -> Option<Self> {
-        let names = ["debug_abbrev", "debug_info", "debug_line", "debug_rnglists"];
-        let sections = names.map(|name| executable.section(name));
-        let [Some(abbrev), Some(info), Some(line), Some(ranges)] = sections else {
-            assert_eq!(sections, [None; 4], "all of its sections or none");
-            return None;
-        };
+    /// The debug info of a file. What a unit or a table states and this does not know of is a panic.
+    pub fn read(file: &Executable) -> Self {
+        let section = |name| file.section(name).unwrap_or_else(|| panic!("no {name}"));
+        let [abbrev, info, line, ranges] =
+            ["debug_abbrev", "debug_info", "debug_line", "debug_rnglists"].map(section);
         let (files, rows, end) = Self::line_table(&line.bytes);
         let mut unit = Unit {
             reader: ByteReader::at(&info.bytes, 0),
@@ -95,11 +91,29 @@ impl DebugInfo {
             start: 0,
             inlined: HashMap::new(),
         };
-        Some(Self {
-            functions: unit.functions(),
+        let functions = unit.functions();
+
+        let mut table = ByteReader::at(&section("debug_aranges").bytes, 0);
+        // The version 2, the first unit, addresses of 8 bytes and no segments, up to a multiple of 16.
+        let head = (
+            table.u32(),
+            table.u16(),
+            table.u32(),
+            table.u8(),
+            table.u8(),
+        );
+        assert_eq!(head, (44, 2, 0, 8, 0));
+        table.skip(4);
+        let last = functions.last().unwrap();
+        let len = last.addr + u64::from(last.len) - unit.start;
+        let ranges = [(); 4].map(|()| table.u64());
+        assert_eq!(ranges, [unit.start, len, 0, 0]);
+        assert!(table.is_empty());
+        Self {
+            functions,
             rows,
             end,
-        })
+        }
     }
 
     fn abbreviations(section: &[u8]) -> HashMap<u64, Abbreviation> {

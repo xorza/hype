@@ -164,15 +164,17 @@ fn power_of_two(value: u64) -> Option[u64] {
 
 fn float_ty(class: Class) -> FloatType {
     match class {
+        .F16 => FloatType.F16,
         .F32 => FloatType.F32,
         .F64 => FloatType.F64,
-        .Nothing | .Word => panic("a float is of a float's class"),
+        _ => panic("a float is of a float's class"),
     }
 }
 
 /// A float that is computed here. Machines give a NaN of different bits, so one stays theirs.
 fn float(class: Class, bits: u64) -> Simpler {
     let is_nan = match float_ty(class) {
+        .F16 => bits & 0x7fff > 0x7c00,
         .F32 => bits & 0x7fff_ffff > 0x7f80_0000,
         .F64 => bits & 0x7fff_ffff_ffff_ffff > 0x7ff0_0000_0000_0000,
     }
@@ -251,7 +253,10 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
         },
         .Bits(value) => match function.insts[value].op {
             .Const(bits) => Simpler.Const(bits),
-            .Bits(value) if function.insts[value].class == class => Simpler.Value(value),
+            // A vector is not what its low bits are.
+            .Bits(value) if function.insts[value].class == class && !class.is_vector() => {
+                Simpler.Value(value)
+            },
             _ => Simpler.Same,
         },
         _ => Simpler.Same,

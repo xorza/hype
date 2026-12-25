@@ -4,6 +4,7 @@
 //! again with it, and refused unless each name stands for what it did. What a program says of its own names, by
 //! reflection, changes with them.
 
+use change.Change
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, Ordering}
 use core.iter.Iterator
@@ -25,17 +26,14 @@ use syntax.name.is_name
 use syntax.node.Visibility
 use syntax.token.{Token, TokenId, TokenKind}
 use syntax.tokens.token_text
+use trial.{Trial, Tried}
 
 /// A name that may be changed.
 export struct Renamable { export at: Span, export name: String, meaning: Meaning }
 
-/// A name in the place of what is at `at`.
-export struct Change { export file: FileId, export at: Span, export text: String }
-
+/// What the program is with another name.
 export struct Rename {
-    /// In the order of the files and of the places in each.
-    export changes: Vec[Change],
-    /// Where each name is once these are made, and where what it stands for is declared.
+    /// Where each name is once the changes are made, and where what it stands for is declared.
     expected: Vec[Link],
     /// What is wrong with the program now.
     errors: Vec[String],
@@ -77,8 +75,8 @@ export fn renamable(
         if !is_inside(folder, source) {
             fail String.from(heap, "`${name}` is declared outside of this folder, in ${source}")
         }
-        if program.ast(node.file).node(node.node) is .Fn(linkage: .Extern, ..) {
-            fail String.from(heap, "`${name}` is the name of a function of another language")
+        if program.ast(node.file).node(node.node) is .Fn(linkage: .Extern, ..) | .ExternLet(..) {
+            fail String.from(heap, "`${name}` is a name of another language")
         }
     }
     let place = declared_at(program, meaning) else { panic("what a name stands for is declared") }
@@ -103,18 +101,13 @@ export fn rename(
     file: FileId,
     offset: usize,
     name: &Str,
-) -> Result[Rename, String] {
+) -> Result[Tried, String] {
     let heap = program.heap
     if !is_name(heap, name) {
         fail String.from(heap, "`${name}` is not a name")
     }
     let of = renamable(program, folder, file, offset)?
-    for one in program.files().ids() {
-        if !program.ast(one).errors().is_empty() {
-            let source = program.files()[one].name()
-            fail String.from(heap, "${source} has a syntax error, so not all its names are known")
-        }
-    }
+    names_known(program)?
     let meant = with_its_kin(program, of.meaning)
     let is_field = is_field(program, of.meaning)
     let old = of.name.as_str()
@@ -167,14 +160,26 @@ export fn rename(
     let moves = Moves.new(heap, changes.as_slice(), value_at)
     let expected = links(program, &moves)
     let errors = errors_of(program)
-    Ok(
-        Rename(
-            changes: changes.move(),
-            expected: expected.move(),
-            errors: errors.move(),
-            entry_count: entry_count(program),
-        ),
+    let rename = Rename(
+        expected: expected.move(),
+        errors: errors.move(),
+        entry_count: entry_count(program),
     )
+    Ok(Tried(changes: changes.move(), trial: Trial.Rename(rename.move())))
+}
+
+/// Whether the names of all files are known, or why not.
+pub fn names_known(program: &Program) -> Result[(), String] {
+    for one in program.files().ids() {
+        if !program.ast(one).errors().is_empty() {
+            let source = program.files()[one].name()
+            fail String.from(
+                program.heap,
+                "${source} has a syntax error, so not all its names are known",
+            )
+        }
+    }
+    Ok(())
 }
 
 /// The part of a file in which a name may stand for one of `meant`. `None` where none may.
@@ -284,7 +289,7 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
     None
 }
 
-fn place_text(program: &Program, file: FileId, offset: usize) -> String {
+pub fn place_text(program: &Program, file: FileId, offset: usize) -> String {
     let source = &program.files()[file]
     let at = source.line_col(offset)
     String.from(program.heap, "${source.name()}:${at.line + 1}:${at.col + 1}")
@@ -301,7 +306,20 @@ fn entry_count(program: &Program) -> usize {
     count
 }
 
-fn errors_of(program: &Program) -> Vec[String] {
+/// What is wrong with a program that had `errors`, where it has more.
+pub fn new_error(errors: &[String], after: &Program) -> Option[String] {
+    let found = errors_of(after)
+    if found.len() <= errors.len() {
+        return None
+    }
+    mut nth = 0_usize
+    while nth < errors.len() && errors[nth] == found[nth] {
+        nth += 1
+    }
+    Some(String.from(after.heap, "the program would be wrong: ${found[nth]}"))
+}
+
+pub fn errors_of(program: &Program) -> Vec[String] {
     let errors = program
         .diagnostics()
         .iter()
@@ -405,35 +423,13 @@ impl Link {
 }
 
 impl Rename {
-    /// The text of a file with the changes. `None` of one that has none.
-    export fn text_of(self: &Self, heap: Heap, file: FileId, text: &Str) -> Option[String] {
-        mut changed: Option[String] = None
-        mut done = 0_usize
-        for change in &self.changes {
-            if change.file == file {
-                mut out = changed.move() else String.new(heap)
-                out.append(&text[done..change.at.start()])
-                out.append(change.text.as_str())
-                done = change.at.end()
-                changed = Some(out.move())
-            }
-        }
-        mut out = changed.move()?
-        out.append(&text[done..])
-        Some(out.move())
-    }
-
     /// Why the changes are not to be made, where they are not: `after` is the program with them, checked to its
     /// end.
-    export fn refusal(self: &Self, after: &Program) -> Option[String] {
+    pub fn refusal(self: &Self, after: &Program) -> Option[String] {
         let heap = after.heap
-        let errors = errors_of(after)
-        if errors.len() > self.errors.len() {
-            mut nth = 0_usize
-            while nth < self.errors.len() && self.errors[nth] == errors[nth] {
-                nth += 1
-            }
-            return Some(String.from(heap, "the program would be wrong: ${errors[nth]}"))
+        let wrong = new_error(self.errors.as_slice(), after)
+        if wrong is Some(_) {
+            return wrong.move()
         }
         if entry_count(after) != self.entry_count {
             return Some(String.from(heap, "a system starts the function `main`, by its name"))

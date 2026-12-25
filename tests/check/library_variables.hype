@@ -1,0 +1,23 @@
+//- package
+name = "corpus.library_variables"
+unsafe = true
+//- main
+@layout(c)
+struct Pair { a: i32, b: i32 }
+
+unsafe extern "libfoo.so" let foo_name: *u8
+unsafe extern "libfoo.so" mut foo_count: i32
+unsafe extern "libfoo.so" mut foo_pair: Pair
+unsafe extern "libfoo.so" let foo_table: Array[Option[*Pair], 4]
+
+fn reads(at: usize) -> i32 {
+    unsafe {
+        let first = *foo_name
+        foo_count += 1
+        foo_pair.b = foo_count
+        let count = &mut foo_count
+        *count = i32.from(first)
+        let pair = foo_table[at] else { return foo_count }
+        (*pair).a
+    }
+}

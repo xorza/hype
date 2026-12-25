@@ -10,12 +10,11 @@ use core.panic.panic
 use core.vec.Vec
 use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
 use node.{
-    Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety,
+    Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety, TestKind,
     Visibility,
 }
 use parser.expression
 use parser.unclosed.Unclosed
-use source.hidden_char.is_control
 use source.span.Span
 use token.{TokenId, TokenKind}
 use tokens.token_text
@@ -726,14 +725,17 @@ impl Parser {
             .KwFn | .KwAsync | .KwExtern => self.at_function(),
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => true,
             .KwImpl | .KwUse | .KwPub | .KwExport | .At => true,
-            _ => self.at_type_item() || self.at_test(),
+            _ => self.at_type_item() || self.at_test() is Some(_),
         }
     }
 
-    /// Whether `test "name"` starts here: `test` is a word only there, as a module may have the
-    /// name.
-    fn at_test(self: &Self) -> bool {
-        self.at_word("test") && self.nth(1) is .StrStart | .BlockStart
+    /// Which `test "name"` or `bench "name"` starts here: each is a word only there, as a module may
+    /// have the name.
+    fn at_test(self: &Self) -> Option[TestKind] {
+        if !self.at(TokenKind.Ident) || !(self.nth(1) is .StrStart | .BlockStart) {
+            return None
+        }
+        TestKind.of_word(self.word(self.pos))
     }
 
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
@@ -753,7 +755,8 @@ impl Parser {
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
     /// it, in whatever order. Elsewhere `fn` and `async fn` start a type, `async` a closure
-    /// and `unsafe` a block. `extern` and `unsafe fn` start nothing else.
+    /// and `unsafe` a block. `extern`, which starts a variable of a library too, and `unsafe fn` start
+    /// nothing else.
     fn at_function(self: &Self) -> bool {
         mut n = 0_usize
         mut is_unsafe = false
@@ -867,11 +870,15 @@ impl Parser {
             Safety.Safe
         }
         let is_type_item = self.at_type_item()
-        let is_statement = self.at(TokenKind.KwUse) ||
-            self.at(TokenKind.KwLet) ||
-            self.at(TokenKind.KwMut)
+        let is_variable = self.at(TokenKind.KwLet) || self.at(TokenKind.KwMut)
+        if is_variable && words.linkage == Linkage.Extern && words.asyncness == Asyncness.Plain {
+            return self.extern_let(start, marks, words)
+        }
+        let is_statement = !has_words && (is_variable || self.at(TokenKind.KwUse))
         // An item that takes no attribute, and one that takes no `pub` or `export` either.
-        let is_unmarkable = if self.at(TokenKind.KwImpl) || is_type_item || self.at_test() {
+        let is_unmarkable = if self.at(TokenKind.KwImpl) ||
+                is_type_item ||
+                self.at_test() is Some(_) {
             visibility != Visibility.Private
         } else {
             is_statement && self.pos > start
@@ -888,7 +895,7 @@ impl Parser {
         if self.at(TokenKind.KwFn) {
             return self.function(start, marks, words)
         }
-        // After `extern`, which starts nothing but a function.
+        // After `extern`, which starts a function or a variable alone.
         if has_words {
             self.expected(Expected.Token(TokenKind.KwFn))
             return self.error_line(start)
@@ -896,8 +903,8 @@ impl Parser {
         if is_type_item {
             return self.assoc_type(start, marks)
         }
-        if self.at_test() {
-            return self.test(start, marks)
+        if self.at_test() is Some(kind) {
+            return self.test(kind, start, marks)
         }
         match self.kind() {
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => {
@@ -921,6 +928,33 @@ impl Parser {
                 self.error_line(start)
             },
         }
+    }
+
+    /// `let name: T` or `mut name: T`, a variable of a library, after its `words`.
+    fn extern_let(self: &mut Self, start: usize, marks: Marks, words: FnWords) -> NodeId {
+        let mutability = if self.at(TokenKind.KwMut) {
+            Mutability.Mutable
+        } else {
+            Mutability.Shared
+        }
+        self.skip()
+        let name = self.name() else { return self.error_line(start) }
+        self.expect(TokenKind.Colon).drop()
+        let ty = expression.ty(self)
+        self.finish(
+            start,
+            Node.ExternLet(
+                docs: marks.docs,
+                attributes: marks.attributes,
+                when: marks.when,
+                visibility: words.visibility,
+                safety: words.safety,
+                library: words.library,
+                mutability:,
+                name:,
+                ty:,
+            ),
+        )
     }
 
     /// An `Error` node for an item or a statement that cannot be read: the rest of its line.
@@ -1029,10 +1063,10 @@ impl Parser {
         )
     }
 
-    fn test(self: &mut Self, start: usize, marks: Marks) -> NodeId {
+    fn test(self: &mut Self, kind: TestKind, start: usize, marks: Marks) -> NodeId {
         self.skip()
         let start_of_name = TokenId.new(self.pos)
-        let name = self.plain_text(SyntaxErrorKind.TestName) else { start_of_name }
+        let name = self.plain_text(SyntaxErrorKind.TestName(kind)) else { start_of_name }
         mut asyncness = Asyncness.Plain
         mut params = NO_NODES
         mut ret: Option[NodeId] = None
@@ -1056,6 +1090,7 @@ impl Parser {
         self.finish(
             start,
             Node.Test(
+                kind:,
                 docs: marks.docs,
                 attributes: marks.attributes,
                 when: marks.when,
@@ -1086,7 +1121,7 @@ impl Parser {
     fn is_plain(self: &Self, at: usize) -> bool {
         token_text(self.ast.tokens(), self.text, TokenId.new(at))
             .chars()
-            .all(|c| c != '\\' && !is_control(c))
+            .all(|c| c != '\\' && !c.is_control())
     }
 
     /// Whether the token here is the last of the parameters.

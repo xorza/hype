@@ -13,6 +13,7 @@ comptime DIGITS_MAX = 768_i64
 /// `mantissa_bits` at most and the exponent no less than `exponent_min`.
 pub struct Format { mantissa_bits: i64, exponent_min: i64, infinite: u64 }
 
+pub comptime F16 = Format(mantissa_bits: 11, exponent_min: -24, infinite: 0x7c00)
 pub comptime F32 = Format(mantissa_bits: 24, exponent_min: -149, infinite: 0x7f80_0000)
 pub comptime F64 = Format(mantissa_bits: 53, exponent_min: -1074, infinite: 0x7ff0_0000_0000_0000)
 

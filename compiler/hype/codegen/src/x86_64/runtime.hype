@@ -7,11 +7,12 @@ use core.panic.panic
 use machine.{Machine, Main, Mem, Start, Status, Then}
 use names.{Named, Names}
 use reg.Reg
+use registers.AnyReg
 use system.System
 use width.Width
 use x86_64.assembler.X64Assembler
 use x86_64.inst.{BinaryOp, Cond, Inst}
-use x86_64.reg.{R12, R9, RAX, RBX, RCX, RDI, RDX, RSI}
+use x86_64.reg.{R12, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI}
 use x86_64.runtime.{floor, linux, windows}
 
 /// One function of the runtime as it is written.
@@ -61,11 +62,15 @@ impl Runtime {
     pub(parent) fn start(self: &mut Self, start: Start) {
         let Start(words:, then:) = start
         let lacking = self.asm.code.label()
+        let not_moved = self.asm.code.label()
         match self.system {
             .Linux => {
                 // What the loader left, which it asks the C library to run at the program's end.
                 self.asm.mov(R9, RDX)
+                // No caller's frame is above it.
+                self.asm.mov_imm(RBP, 0)
                 floor.check(self.asm, lacking)
+                linux.move_addresses(self.asm, self.names.moved(), not_moved)
                 linux.started(self.asm)
                 self.asm.address_of(RBX, words)
                 self.asm.store(Width.X, RAX, Mem(base: RBX, offset: 0))
@@ -85,8 +90,17 @@ impl Runtime {
             },
             .Library(main) => linux.start_library(self.asm, self.names, main),
         }
+        if self.system == System.Linux {
+            self.asm.code.bind(not_moved)
+            self.end_told(linux.NOT_MOVED)
+        }
         self.asm.code.bind(lacking)
-        let line = self.names.text(floor.LACKING)
+        self.end_told(floor.LACKING)
+    }
+
+    /// Prints a line to the standard error and ends the program.
+    fn end_told(self: &mut Self, line: &Str) {
+        let line = self.names.text(line)
         self.asm.address_of(RDI, line.name)
         self.asm.mov_imm(RSI, line.len)
         self.end_panicked()
@@ -96,7 +110,8 @@ impl Runtime {
     /// returns.
     pub(parent) fn panic(self: &mut Self, lock: Option[Id[Named]]) {
         let frame_size = self.frame_size()
-        self.asm.enter(&[], frame_size)
+        // What a debugger shows of the caller is right with the two that this writes to.
+        self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], frame_size)
         if lock is Some(lock) {
             self.asm.push(Inst.Push(RDI))
             self.asm.push(Inst.Push(RSI))
@@ -144,7 +159,7 @@ impl Runtime {
                 self.asm.mov(RDI, RSI)
                 self.asm.mov(RSI, RDX)
                 self.asm.call(run)
-                linux.return_from_signal(self.asm)
+                self.asm.leave(&[])
             },
             .Macos => { panic("no code is written for macOS on x86-64") },
             .Windows => {

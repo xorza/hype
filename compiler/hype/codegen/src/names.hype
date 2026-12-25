@@ -31,6 +31,8 @@ pub enum Item {
     ThreadEntry(runtime: InstanceId),
     /// What the system calls at a fault: it calls the library's `runtime_fault`, this instance.
     FaultEntry(runtime: InstanceId),
+    /// What the handler of a signal returns to, on Linux.
+    SignalReturn,
     /// An instance of a function with a body.
     Instance(value: InstanceId),
 }
@@ -43,9 +45,11 @@ pub struct LineKey { pub kind: PanicKind, pub file: FileId, pub at: usize }
 @derive(Copy, Eq)
 pub enum Named {
     Function(item: Item),
-    /// The eight bytes that hold the address of a function of a library, both named by a part of
-    /// the text. The system's has no name here.
+    /// The eight bytes that hold the address of a function or a variable of a library, both named by a
+    /// part of the text. The system's has no name here.
     Import(name: Span, library: Option[Span]),
+    /// The table that a program for Linux moves its own addresses by.
+    Moved,
     /// The line a panic prints, this part of the text.
     Line(key: LineKey, line: Span),
     /// What the runtime prints, this part of the text.
@@ -100,11 +104,12 @@ impl Names {
             .Function(instance) => Named.Function(Item.Instance(instance)),
             .ThreadEntry(runtime) => Named.Function(Item.ThreadEntry(runtime)),
             .FaultEntry(runtime) => Named.Function(Item.FaultEntry(runtime)),
+            .SignalReturn => Named.Function(Item.SignalReturn),
             _ => Named.Data(name),
         })
     }
 
-    /// The function of `library`, or of the system's where that is `None`, of the name C has it
+    /// The function or the variable of `library`, or of the system's where that is `None`, of the name C has it
     /// under.
     pub fn import(self: &mut Self, name: &Str, library: Option[&Str]) -> Id[Named] {
         let start = self.text.len()
@@ -118,6 +123,10 @@ impl Names {
             None => None,
         }
         self.name(Named.Import(name:, library:))
+    }
+
+    pub fn moved(self: &mut Self) -> Id[Named] {
+        self.name(Named.Moved)
     }
 
     /// A line that no panic prints.

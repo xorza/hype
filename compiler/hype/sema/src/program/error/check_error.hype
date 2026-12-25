@@ -124,8 +124,16 @@ pub enum CheckError {
     UnsafeCall(at: Location),
     /// What a pointer points to, read or written outside an `unsafe` block. `at` is the `*`.
     UnsafeDeref(at: Location),
+    /// A variable of a library named outside an `unsafe` block.
+    UnsafeVariable(at: Location),
     /// An `unsafe fn` given where a `fn` type is taken, which is called outside a block.
     UnsafeFnValue(at: Location),
+    /// A call through an `extern fn` outside an `unsafe` block.
+    UnsafePointerCall(at: Location),
+    /// A function of the program that is no `extern fn`, given where one is taken.
+    OwnFnValue(at: Location),
+    /// A function that takes more arguments, past `...`, named where a value is.
+    VariadicValue(at: Location),
     /// `*mut x`, where a value is. `at` is all of it.
     PointerOf(at: Location),
     /// A generic argument left out of an expression that nothing in its statement states:
@@ -271,7 +279,7 @@ impl CheckError {
             .VariadicType(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer or an `Option` of one, not ${ty_phrase(program, ty)}",
+                    "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not ${ty_phrase(program, ty)}",
                 ),
                 location: at,
             ),
@@ -574,10 +582,38 @@ impl CheckError {
                 ),
                 location: at,
             ),
+            .UnsafeVariable(at) => (
+                message: String.from(
+                    program.heap,
+                    "a variable of a library is read and written in an `unsafe` block",
+                ),
+                location: at,
+            ),
             .UnsafeFnValue(at) => (
                 message: String.from(
                     program.heap,
                     "an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block",
+                ),
+                location: at,
+            ),
+            .UnsafePointerCall(at) => (
+                message: String.from(
+                    program.heap,
+                    "an `extern fn` is called in an `unsafe` block, as C may have given it",
+                ),
+                location: at,
+            ),
+            .OwnFnValue(at) => (
+                message: String.from(
+                    program.heap,
+                    "a function is given to C where it is declared `extern fn`, by which it is called as C's are",
+                ),
+                location: at,
+            ),
+            .VariadicValue(at) => (
+                message: String.from(
+                    program.heap,
+                    "a function that takes more arguments, past `...`, is no value: no `extern fn` type says so",
                 ),
                 location: at,
             ),

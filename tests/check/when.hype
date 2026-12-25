@@ -166,4 +166,4 @@ impl Eq for Os {
 fn is_test(name: &Str) -> bool { true }
 
 @lang(no_test)
-fn no_test() { }
+fn no_test() -> u8 { 1 }

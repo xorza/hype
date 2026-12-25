@@ -1,0 +1,18 @@
+//- package
+name = "hype.core"
+//- main
+// The library times a bench, and has nothing that runs one that waits or prints an error.
+bench "waits" async fn(bench: Bench) { }
+
+bench "fails" fn(bench: Bench) -> Result[(), u8] { Result.Ok(()) }
+
+@lang(heap)
+struct Heap { private: () }
+
+struct Bench {}
+
+@lang(bench_of)
+fn bench_of(heap: Heap) -> Bench { Bench() }
+
+@lang(result)
+enum Result[T, E] { Ok(value: T), Err(error: E) }
