@@ -1,6 +1,113 @@
-# What is given away on purpose: each is one function and one answer of it.
+# What is given away on purpose. Each is one function and what a caller of it learns, as the source has it.
 {
    whether a tag is the right one
    Memcheck:Cond
-   fun:hype.crypto/chacha20poly1305.*.open
+   fun:*.open
+}
+{
+   whether a number is below the modulus: a private key, a number of random bytes, which else is made anew, one of a key of RSA
+   Memcheck:Cond
+   fun:*bigmod.Nat.from_bytes*
+}
+{
+   how many bits a coordinate has that is a part of the signature
+   Memcheck:Cond
+   fun:*bigmod.bit_len*
+   fun:*bigmod.Nat.from_overflowing_bytes*
+}
+{
+   whether a private key of ECDH is 0
+   Memcheck:Cond
+   fun:*ecdh.public_key_of*
+}
+{
+   whether a private key of ECDSA is 0
+   Memcheck:Cond
+   fun:*ecdsa.public_point*
+}
+{
+   whether the random bytes of a signature are 0
+   Memcheck:Cond
+   fun:*ecdsa.random_point*
+}
+{
+   whether a number of a signature is 0
+   Memcheck:Cond
+   fun:*ecdsa.sign[*
+}
+{
+   whether a public key is infinity, which a multiple of the generator below its order is not
+   Memcheck:Cond
+   fun:*nistec.Point>.bytes
+}
+{
+   whether a shared point or that of a signature is infinity
+   Memcheck:Cond
+   fun:*nistec.Point>.bytes_x
+}
+{
+   whether a shared secret of X25519 is 0
+   Memcheck:Cond
+   fun:*ecdh.PrivateKey.ecdh
+}
+{
+   the zeros that a number of a signature starts with
+   Memcheck:Cond
+   fun:*cryptobyte.add_asn1_int_bytes
+}
+{
+   a part of a public key of ML-KEM, whose seed is a hash of the secret one
+   Memcheck:Cond
+   fun:*mlkem.field.NttElement.sample
+}
+{
+   the first bits of a number of a key of RSA
+   Memcheck:Cond
+   fun:*cryptobyte.String.read_asn1_integer
+}
+{
+   how many limbs a number of a key of RSA has
+   Memcheck:Cond
+   fun:*bigmod.Nat.trimmed*
+}
+{
+   how many bits a number of a key of RSA has
+   Memcheck:Cond
+   fun:*bigmod.Nat.bit_len_var_time*
+}
+{
+   how many bits a number of a key of RSA has, of its first limb
+   Memcheck:Cond
+   fun:*bigmod.bit_len*
+   fun:*bigmod.Nat.bit_len_var_time*
+}
+{
+   whether a prime of RSA is 0, 1 or even
+   Memcheck:Cond
+   fun:*bigmod.Modulus.new*
+}
+{
+   whether a prime of RSA is even, before a product
+   Memcheck:Cond
+   fun:*bigmod.Nat.mul[*
+}
+{
+   whether a prime of RSA is even, before a power
+   Memcheck:Cond
+   fun:*bigmod.Nat.exp[*
+}
+{
+   whether the exponent of a prime is right
+   Memcheck:Cond
+   fun:*rsa.checked_exponent
+}
+{
+   whether the numbers of a key of RSA are those of one
+   Memcheck:Cond
+   fun:*rsa.PrivateKey.from_der
+}
+{
+   whether a signature of RSA is right, which else is not given out
+   Memcheck:Cond
+   fun:*rsa.PrivateKey.decrypt
 }

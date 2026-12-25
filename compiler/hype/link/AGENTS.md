@@ -48,8 +48,9 @@ Decisions of the debug info and of the libraries a program names, which this com
 - **The id is a hash of the executable and of its debug file**, made with the places of the id and the checksum zero, so two machines build the same
   bytes. The checksum of the finished debug file goes into the executable next, and the signature of a Mach-O file last. Refused: a random id or a
   time, as Microsoft's linker has.
-- **A debug file repeats the headers of the executable's sections, in their order and at their addresses, with no bytes**, as `objcopy
-  --only-keep-debug` and `dsymutil` write one, and has a symbol a function. A Mach-O executable keeps the symbols of its imports.
+- **A debug file repeats the headers of the executable's segments and sections, in their order and at their addresses, with no bytes**, as
+  `objcopy --only-keep-debug` and `dsymutil` write one, and has a symbol a function. Valgrind [takes no
+  file](https://sourceware.org/git/?p=valgrind.git;a=blob;f=coregrind/m_debuginfo/readelf.c) without the segments. A Mach-O executable keeps the symbols of its imports.
 - **The DWARF has a table of addresses**, `.debug_aranges`, which says what its one unit does: LLDB [asks no
   unit](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolFile/DWARF/DWARFDebugInfo.cpp) of a `dSYM` for its code, and showed no
   line without it.

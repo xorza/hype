@@ -1,14 +1,14 @@
 //! The debug file of an executable for Linux, `pong.debug` beside `pong`: an ELF file with the headers of the
-//! executable's sections, in their order and at their addresses, with no bytes, as `objcopy --only-keep-debug` writes
-//! them, then the debug info and a symbol a function. gdb finds it by the name and the checksum that the executable's
+//! executable's segments and sections, in their order and at their addresses, with no bytes, as `objcopy
+//! --only-keep-debug` writes them, then the debug info and a symbol a function. gdb finds it by the name and the checksum that the executable's
 //! `.gnu_debuglink` holds, and LLDB by the id too.
 
 use core.alloc.Heap
 use core.vec.Vec
 use dwarf
 use elf.{
-    GLOBAL_FUNCTION, HEADER_LEN, Header, NOTE_LEN, SHT_PROGBITS, SHT_STRTAB, SHT_SYMTAB, SYMBOL_LEN,
-    Section, add_name, add_names, put_note, put_sections,
+    GLOBAL_FUNCTION, HEADER_LEN, Header, NOTE_LEN, PROGRAM_HEADER_LEN, SHT_PROGBITS, SHT_STRTAB,
+    SHT_SYMTAB, SYMBOL_LEN, Section, Segment, add_name, add_names, put_note, put_sections,
 }
 use error.LinkError
 use file.{File, next_multiple}
@@ -22,6 +22,7 @@ pub(parent) fn write(
     heap: Heap,
     object: &Object,
     header: Header,
+    segments: &[Segment],
     loaded: &[Section],
     names: &File,
     code_section: usize,
@@ -32,10 +33,11 @@ pub(parent) fn write(
     let debug = dwarf.sections(heap, object, header.arch, data, addrs)?
     mut section_names = File(bytes: Vec.from_slice(heap, names.bytes.as_slice()))
     mut sections = Vec.from(heap, [loaded[0]])
+    let note_offset = HEADER_LEN + PROGRAM_HEADER_LEN * segments.len()
     for section in &loaded[1..] {
-        sections.push(section.in_debug_file(HEADER_LEN))
+        sections.push(section.in_debug_file(note_offset))
     }
-    mut debug_end = HEADER_LEN + NOTE_LEN
+    mut debug_end = note_offset + NOTE_LEN
     for section in &debug {
         let name = add_name(&mut section_names, ".", section.name)
         sections.push(Section.of_file(name, SHT_PROGBITS, debug_end, section.bytes.len()))
@@ -71,7 +73,10 @@ pub(parent) fn write(
     let sections_offset = add_names(&mut sections, &mut section_names, names_offset)
 
     mut file = File.new(heap)
-    header.put(&mut file, 0, sections_offset, sections.len())
+    header.put(&mut file, segments.len(), sections_offset, sections.len())
+    for segment in segments {
+        segment.in_debug_file().write(&mut file)
+    }
     let id_at = put_note(&mut file)
     for section in &debug {
         file.put_bytes(section.bytes.as_slice())

@@ -38,7 +38,7 @@ comptime PAGE_MIN: usize = 0x1000
 
 pub comptime HEADER_LEN: usize = 64
 
-comptime PROGRAM_HEADER_LEN: usize = 56
+pub comptime PROGRAM_HEADER_LEN: usize = 56
 
 comptime SECTION_HEADER_LEN: usize = 64
 
@@ -132,16 +132,35 @@ pub struct Section {
 
 /// A program header: what is mapped, and how. It is `memory_size` bytes in memory, those past the file's
 /// zeros.
-fn segment(file: &mut File, kind: usize, flags: usize, part: Part, memory_size: usize) {
-    file.put_u32(kind)
-    file.put_u32(flags)
-    file.put_u64(part.offset)
-    // The address in memory, and the physical one, which nothing reads.
-    file.put_u64(part.addr)
-    file.put_u64(part.addr)
-    file.put_u64(part.size)
-    file.put_u64(memory_size)
-    file.put_u64(if kind == PT_LOAD { SEGMENT_ALIGN } else { 0 })
+@derive(Copy)
+pub struct Segment { kind: usize, flags: usize, part: Part, memory_size: usize }
+
+impl Segment {
+    fn new(kind: usize, flags: usize, part: Part) -> Self {
+        Segment(kind:, flags:, part:, memory_size: part.size)
+    }
+
+    /// The segment as the debug file has it: these headers and the note, which are at the same place there, and no
+    /// bytes of any other.
+    pub fn in_debug_file(self: Self) -> Self {
+        mut segment = self
+        if segment.kind != PT_PHDR && segment.kind != PT_NOTE {
+            segment.part.size = 0
+        }
+        segment
+    }
+
+    pub fn write(self: &Self, file: &mut File) {
+        file.put_u32(self.kind)
+        file.put_u32(self.flags)
+        file.put_u64(self.part.offset)
+        // The address in memory, and the physical one, which nothing reads.
+        file.put_u64(self.part.addr)
+        file.put_u64(self.part.addr)
+        file.put_u64(self.part.size)
+        file.put_u64(self.memory_size)
+        file.put_u64(if self.kind == PT_LOAD { SEGMENT_ALIGN } else { 0 })
+    }
 }
 
 impl Section {
@@ -241,7 +260,7 @@ impl Header {
         file.put_u16(machine(self.arch))
         file.put_u32(1)
         file.put_u64(self.entry)
-        file.put_u64(if segment_count == 0 { 0 } else { HEADER_LEN })
+        file.put_u64(HEADER_LEN)
         file.put_u64(sections_offset)
         // No flags.
         file.put_u32(0)
@@ -411,6 +430,35 @@ pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[L
         let name = add_name(&mut section_names, "", name)
         sections.push(data.part.section(name, flags))
     }
+    mut segments = Vec.new(heap)
+    if dynamic.as_ref() is Some(dynamic) {
+        // Before every other segment, as the format has it.
+        let headers = Part(
+            offset: HEADER_LEN,
+            addr: HEADER_LEN,
+            size: headers_len - HEADER_LEN,
+            align: 8,
+        )
+        segments.push(Segment.new(PT_PHDR, PF_R, headers))
+        segments.push(Segment.new(PT_INTERP, PF_R, dynamic.tables.loader))
+    }
+    // The code's segment starts at the file's first byte, so the headers and the tables are in it.
+    let first = Part(offset: 0, addr: 0, size: text.end(), align: 1)
+    segments.push(Segment.new(PT_LOAD, PF_R | PF_X, first))
+    for data in &datas {
+        let part = data.part.with_above(data.above)
+        let DataPart(memory_size:, flags:, ..) = *data
+        segments.push(Segment(kind: PT_LOAD, flags:, part:, memory_size:))
+        if data.held is .Written(written) {
+            segments.push(Segment.new(PT_DYNAMIC, PF_R | PF_W, written.entries))
+            segments.push(Segment(kind: PT_GNU_RELRO, flags: PF_R, part: data.part, memory_size:))
+        }
+    }
+    segments.push(Segment.new(PT_NOTE, PF_R, note))
+    // A stack that is not executable.
+    let stack = Part(offset: 0, addr: 0, size: 0, align: 1)
+    segments.push(Segment.new(PT_GNU_STACK, PF_R | PF_W, stack))
+    assert(segments.len() == segment_count)
     let entry = object.functions[FunctionId.new(0)]
     let header = Header(arch: target.arch, entry: text.addr + entry.code.start())
     let loaded = sections.as_slice()
@@ -418,6 +466,7 @@ pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[L
         heap,
         object,
         header,
+        segments.as_slice(),
         loaded,
         &section_names,
         text_section,
@@ -438,32 +487,9 @@ pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[L
     mut file = File.new(heap)
     header.put(&mut file, segment_count, sections_offset, sections.len())
 
-    if dynamic.as_ref() is Some(dynamic) {
-        // Before every other segment, as the format has it.
-        let headers = Part(
-            offset: HEADER_LEN,
-            addr: HEADER_LEN,
-            size: headers_len - HEADER_LEN,
-            align: 8,
-        )
-        segment(&mut file, PT_PHDR, PF_R, headers, headers.size)
-        let loader = dynamic.tables.loader
-        segment(&mut file, PT_INTERP, PF_R, loader, loader.size)
+    for segment in &segments {
+        segment.write(&mut file)
     }
-    // The code's segment starts at the file's first byte, so the headers and the tables are in it.
-    let first = Part(offset: 0, addr: 0, size: text.end(), align: 1)
-    segment(&mut file, PT_LOAD, PF_R | PF_X, first, first.size)
-    for data in &datas {
-        let part = data.part.with_above(data.above)
-        segment(&mut file, PT_LOAD, data.flags, part, data.memory_size)
-        if data.held is .Written(written) {
-            segment(&mut file, PT_DYNAMIC, PF_R | PF_W, written.entries, written.entries.size)
-            segment(&mut file, PT_GNU_RELRO, PF_R, data.part, data.memory_size)
-        }
-    }
-    segment(&mut file, PT_NOTE, PF_R, note, note.size)
-    // A stack that is not executable.
-    segment(&mut file, PT_GNU_STACK, PF_R | PF_W, Part(offset: 0, addr: 0, size: 0, align: 1), 0)
     assert(file.len() == headers_len)
     let id_at = put_note(&mut file)
     if dynamic.as_ref() is Some(dynamic) {

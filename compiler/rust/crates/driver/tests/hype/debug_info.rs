@@ -19,6 +19,10 @@ use crate::run::printed;
 /// The line a PDB has for code that no source line wrote.
 const HIDDEN_LINE: u32 = 0xfe_efee;
 
+/// The kinds of the program headers whose bytes a debug file has: a note, and these headers.
+const PT_NOTE: u32 = 4;
+const PT_PHDR: u32 = 6;
+
 /// The innermost call whose code is at `addr`.
 fn call_at(calls: &[DebugCall], addr: u64) -> Option<&DebugCall> {
     let has_addr = |call: &&DebugCall| call.runs.iter().any(|run| (run.0..run.1).contains(&addr));
@@ -816,6 +820,14 @@ fn an_executable_and_its_debug_file_are_of_one_build() {
             // The name, its end, and zeros up to 4 bytes.
             assert_eq!(name, b"a.exe.debug\0");
             assert_eq!(sum, crc32(&debug).to_le_bytes());
+
+            let mut segments = Executable::segments(&file);
+            for segment in &mut segments {
+                if !matches!(segment.kind, PT_NOTE | PT_PHDR) {
+                    segment.file_size = 0;
+                }
+            }
+            assert_eq!(Executable::segments(&debug), segments, "{target}");
         }
         // The sections that are loaded, by their names, places and sizes, are those of the other, which has
         // bytes of no more than the id.

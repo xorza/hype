@@ -21,7 +21,40 @@ pub struct Section {
     pub bytes: Vec<u8>,
 }
 
+/// A program header of an ELF file, but for its alignment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Segment {
+    pub kind: u32,
+    pub flags: u32,
+    pub offset: u64,
+    pub addr: u64,
+    pub file_size: u64,
+    pub memory_size: u64,
+}
+
 impl Executable {
+    /// The program headers of an ELF file, in their order.
+    pub fn segments(file: &[u8]) -> Vec<Segment> {
+        let offset = ByteReader::at(file, 32).u64();
+        let mut lens = ByteReader::at(file, 54);
+        let (len, count) = (u64::from(lens.u16()), u64::from(lens.u16()));
+        let segment = |nth: u64| {
+            let mut header = ByteReader::at(file, offset + nth * len);
+            let (kind, flags) = (header.u32(), header.u32());
+            let (offset, addr) = (header.u64(), header.u64());
+            header.skip(8);
+            Segment {
+                kind,
+                flags,
+                offset,
+                addr,
+                file_size: header.u64(),
+                memory_size: header.u64(),
+            }
+        };
+        (0..count).map(segment).collect()
+    }
+
     /// The sections of an ELF, a Mach-O or a PE file, a panic for what is none of them.
     pub fn read(file: &[u8]) -> Self {
         let sections = match file {
