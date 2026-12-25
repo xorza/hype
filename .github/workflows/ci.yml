@@ -26,6 +26,8 @@ jobs:
     name: gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      C_DRIVER: ${{ github.workspace }}/compiler/c/build/native/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
     # The cargo workspace, whose aliases cargo finds from its folder. An action's own steps run at
     # the root whatever this says.
     defaults:
@@ -66,12 +68,22 @@ jobs:
           command: cd compiler/rust && cargo --locked gate-test
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-doctest
+      - name: Build the C bootstrap for the driver and self-hosting tests
+        if: ${{ !cancelled() }}
+        working-directory: compiler/c
+        run: |
+          cmake --preset native -DBUILD_TESTING=OFF
+          cmake --build --preset native --parallel 3 --target bootstrap-c
+      - name: Run the driver tests with C
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: HYPE_TEST_BOOTSTRAP="$C_DRIVER" cargo test --locked --all-features --package driver --test hype
       # What loads a library runs by musl's loader too.
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: sudo apt-get update && sudo apt-get install --yes musl-tools
       - if: ${{ !cancelled() }}
-        timeout-minutes: 15
-        run: cargo --locked gate-self
+        timeout-minutes: 30
+        run: HYPE_BOOTSTRAP_C="$C_DRIVER" cargo --locked gate-self
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: sudo apt-get update && sudo apt-get install --yes gdb lldb
       - if: ${{ !cancelled() }}
@@ -81,7 +93,6 @@ jobs:
         if: failure()
 
   bootstrap-c:
-    if: github.ref == 'refs/heads/bootstrap-c' || github.head_ref == 'bootstrap-c'
     name: bootstrap-c (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

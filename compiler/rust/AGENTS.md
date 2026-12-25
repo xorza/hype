@@ -1,7 +1,8 @@
 # The compiler in Rust
 
-The compiler that builds the one in Hype, and the reference that one is held to: `bootstrap`, which checks, builds and
-interprets a package. No tool is added here ([why](../../docs/DESIGN.md#implementation)). The
+`bootstrap` checks, builds and interprets a package. It is the reference for the
+[C bootstrap](../c/AGENTS.md) and for the shared language in Hype. Keep both bootstraps in
+agreement, including what they leave out. No tool is added here ([why](../../docs/DESIGN.md#implementation)). The
 language is [`DESIGN.md`](../../docs/DESIGN.md)'s. [`ARCHITECTURE.md`](ARCHITECTURE.md) is this compiler:
 the forms a program goes through, who owns what, the order the work flows in, and the decisions
 behind that shape. Every `cargo` command runs from this folder.
@@ -51,7 +52,7 @@ Decisions:
   `std` is one package. Refused: a package of such files, to which `std` would export how it asks the system; an older
   `std` kept beside, each fix made twice. Cost: what one of them declares is an unknown name to every other file, and
   a struct given by value to a function of the system's library, which no token tells, is an error. The
-  parser takes both, so the cases of `tests/syntax/` hold the two compilers to one tree.
+  parser takes both, so the cases of `tests/syntax/` hold all compilers to one tree.
 - **It has no `allow_effects`**, and a manifest with one is an error to it: the packages it builds are one workspace, whose members are
   in no list. Refused: the key read and not held to, which would take a program that the language refuses with no word.
 - **An `impl` of a trait for `f16` it reads as blank**, as such a one stands in the file of its trait, which the compiler needs. Refused:
@@ -146,7 +147,11 @@ it fast.
   read of the compiler itself and of the tour, not of each case; and a case is built for this machine, where it runs, and
   for one other target in turn, the compiler itself for all. Refused: every case for every target, which takes the suite
   past the 30 seconds one may take. Cost: a build that fails for one other target alone may go unseen on this machine.
-- **The compiler that `gate-self` runs is built from the one its last run kept**, in cargo's own folder for what tests
+- **CI builds `hype` independently through C and Rust.** The [two runs](../c/AGENTS.md#verification)
+  use `HYPE_TEST_BOOTSTRAP` to run the driver tests with C and `HYPE_BOOTSTRAP_C` to start
+  `gate-self` at C. The latter checks the resulting executable against the Rust build and compares
+  both bootstraps and Hype on shared cases, including changed and randomly generated programs.
+- **By default `gate-self` starts at the compiler its last run kept**, in cargo's own folder for what tests
   write, as what the compiler in Rust builds is not optimized and is slow to build the next. The build that starts at
   the compiler in Rust still runs, beside the tests, and has to give the same bytes; it is also what the tests run where
   none is kept, or where the kept one does not compile the source. Refused: a kept one in the repository, whose bytes no
@@ -154,7 +159,7 @@ it fast.
 - **The changed copies of the cases are checked 64 as one workspace, and the programs made at random built eight as
   one**, as reading `core` and checking `std` are most of what one alone costs
   ([measured](../../docs/research/2026-12-25-self-hosting-by-test.md#with-a-kept-compiler-and-batches)). A workspace
-  the two compilers differ on is checked again a member at a time, so what is told is of one. A case whose manifest says more
+  the compilers differ on is checked again a member at a time, so what is told is of one. A case whose manifest says more
   than its name and `unsafe`, or that has several packages, stays alone.
 - **The tests of the repository's packages run by the compiler in Hype, as one workspace.** Refused: a member at a time,
   side by side, which takes as long, as three of the members each check most of the compiler
