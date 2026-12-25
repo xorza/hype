@@ -3,7 +3,9 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/tls13.rs
 
 use check.inappropriate_message
-use client.common.{AwaitedVerdict, ClientAuthDetails, ClientHelloDetails, ServerCertDetails}
+use client.common.{
+    AwaitedVerdict, ClientAuthDetails, ClientHelloDetails, ServerCertDetails, Sessions,
+}
 use client.config.ClientConfig
 use client.hs.{ClientHelloInput, ClientState, misbehaved, process_alpn_protocol}
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
@@ -26,6 +28,7 @@ use msgs.persist.{ClientSessionCommon, Tls13ClientSessionValue}
 use pki_types.server_name.OwnedServerName
 use provider.kx.{ActiveKeyExchange, KxGroup}
 use provider.secret.SecretBlock
+use state
 use std.clock.Clock
 use std.random.Random
 use std.time.Time
@@ -37,7 +40,7 @@ use tls13.auth.{emit_certificate, emit_certificate_verify}
 use tls13.key_schedule.{
     KeyScheduleEarly, KeyScheduleHandshake, KeySchedulePreHandshake, KeyScheduleResumption,
 }
-use tls13.traffic.Traffic
+use tls13.traffic.{Tickets, Traffic}
 use verification.error.CertificateError
 use verification.webpki.verify_tls13_signature
 
@@ -544,67 +547,11 @@ impl ExpectFinished {
             .move()
             .into_traffic(common, &transcript.current_hash())
         common.start_traffic()
+        let tickets = Tickets.new(config.heap, suite, resumption.move(), verified_s)
+        let traffic = Traffic(key_schedule: key_schedule.move(), tickets: Some(tickets.move()))
         ClientState.ExpectTraffic(
-            ExpectTraffic(
-                config:,
-                server_name: server_name.move(),
-                suite:,
-                traffic: Traffic(key_schedule: key_schedule.move()),
-                resumption: resumption.move(),
-                verified_s:,
-            ),
+            traffic: state.Traffic.Tls13(traffic.move()),
+            sessions: Sessions(config:, server_name: server_name.move()),
         )
-    }
-}
-
-/// Everything has been set up: what comes are the bytes of a program, tickets, and new keys.
-pub struct ExpectTraffic {
-    config: &ClientConfig,
-    server_name: OwnedServerName,
-    suite: Tls13CipherSuite,
-    pub traffic: Traffic,
-    resumption: KeyScheduleResumption,
-    verified_s: i64,
-}
-
-impl ExpectTraffic {
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: &Message) -> Result[(), Error]
-            uses Clock {
-        match &m.payload {
-            .ApplicationData(payload) => common.take_received_plaintext(*payload),
-            .Handshake(parsed: .NewSessionTicketTls13(new_ticket), ..) => {
-                self.handle_new_ticket(common, new_ticket)
-            },
-            .Handshake(parsed: .KeyUpdate(key_update), ..) => {
-                self.traffic.handle_key_update(common, *key_update)?
-            },
-            _ => { fail inappropriate_message(m) },
-        }
-        return ()
-    }
-
-    /// Keeps the ticket for another connection by the same settings.
-    fn handle_new_ticket(self: &Self, common: &CommonState, nst: &NewSessionTicketPayloadTls13)
-            uses Clock {
-        // "The value of zero indicates that the ticket should be discarded immediately." - RFC8446 4.6.1
-        if nst.lifetime == 0 {
-            return
-        }
-        let chain = common.peer_certificates.as_ref() else { return }
-        // It outlives the connection.
-        let heap = self.config.heap
-        let session = Tls13ClientSessionValue(
-            suite: self.suite,
-            age_add: nst.age_add,
-            common: ClientSessionCommon(
-                ticket: Vec.from_slice(heap, nst.ticket.bytes.as_slice()),
-                secret: self.resumption.derive_ticket_psk(nst.nonce.bytes.as_slice()),
-                epoch_s: Clock.time().unix_s(),
-                lifetime_secs: nst.lifetime,
-                verified_s: self.verified_s,
-                server_cert_chain: clone_chain(heap, chain),
-            ),
-        )
-        self.config.sessions.insert_tls13_ticket(self.server_name.as_ref(), session.move())
     }
 }

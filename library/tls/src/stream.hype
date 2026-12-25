@@ -1,5 +1,6 @@
 //! TLS over a connection of `Net`.
 
+use client.common.Sessions
 use client.config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use conn.{Connection, ConnectionCore}
@@ -17,13 +18,14 @@ use error.Error
 use msgs.deframer.buffers.DeframerVecBuffer
 use pki_types.server_name.ServerName
 use server.config.ServerConfig
+use state.Traffic
 use std.channel.{Channel, ChannelError}
-use std.clock.Clock
+use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
 use std.net.address.Address
 use std.net.net_error.NetError
 use std.random.Random
-use std.tasks.Tasks
+use std.tasks.{Tasks, TimedOut}
 use vecbuf.ByteQueue
 
 /// A connection whose bytes nobody between the two ends reads or changes: what one end writes the other reads. One task may
@@ -31,7 +33,9 @@ use vecbuf.ByteQueue
 @must_close
 export struct TlsStream {
     tcp: TcpStream,
-    core: Mutex[ConnectionCore],
+    core: Mutex[ConnectionCore[Traffic]],
+    /// Where the sessions of a client go.
+    sessions: Option[Sessions],
     /// What was received and not handled. Who took it out is the one that reads.
     reading: Channel[DeframerVecBuffer],
     /// What was sealed and not sent. Who took it out is the one that writes, so records go out by their numbers.
@@ -53,45 +57,53 @@ export enum TlsError {
 impl TlsStream {
     /// Has the server that `tcp` leads to show that it is `server_name`, by one whom `config` trusts, and agrees with it on
     /// keys. It offers to speak `protocols`, such as `h2` and `http/1.1`, the first of them before the others, and `protocol` tells
-    /// which it is. `tcp` is closed where that fails.
+    /// which it is. `tcp` is closed where that fails, or takes longer than `time`.
     export async fn connect(
         heap: Heap,
         tcp: TcpStream,
         config: &ClientConfig,
         server_name: ServerName,
         protocols: &[&Str],
+        time: Duration,
     ) -> Result[TlsStream, TlsError] from (config, tcp)
             uses Clock, Net, Random, Tasks {
         let connection = Connection.client(heap, config, server_name, protocols)
-        TlsStream.over(heap, tcp.move(), connection.move()).await()
+        TlsStream.over(heap, tcp.move(), connection.move(), time).await()
     }
 
     /// Shows the client that `tcp` leads to who this server is, by `config`, and agrees with it on keys. The first of `protocols`
     /// that the client offers is spoken, and one that offers others alone is refused, unless there are none here. `tcp` is closed
-    /// where that fails. A client that says nothing is waited for, so a server calls it by `Tasks.timeout`.
+    /// where that fails, or takes longer than `time`, as with a client that says nothing.
     export async fn accept(
         heap: Heap,
         tcp: TcpStream,
         config: &ServerConfig,
         protocols: &[&Str],
+        time: Duration,
     ) -> Result[TlsStream, TlsError] from (config, tcp)
             uses Clock, Net, Random, Tasks {
-        TlsStream.over(heap, tcp.move(), Connection.server(heap, config, protocols)).await()
+        let connection = Connection.server(heap, config, protocols)
+        TlsStream.over(heap, tcp.move(), connection.move(), time).await()
     }
 
     async fn over(
         heap: Heap,
         tcp: TcpStream,
         connection: Connection,
+        time: Duration,
     ) -> Result[TlsStream, TlsError] from (connection, tcp)
             uses Clock, Net, Random, Tasks {
         mut connection = connection.move()
-        let result = shake_hands(&mut connection, &tcp).await()
+        let result = Tasks.timeout(
+            time,
+            async || shake_hands(&mut connection, &tcp).await(),
+        ).await()
         result catch error {
             tcp.close()
             fail error
         }
         let Connection(core:, deframer_buffer:) = connection.move()
+        let (core:, sessions:) = core.move().into_traffic()
         let reading = Channel.new(heap, 1)
         reading.try_send(deframer_buffer.move()).drop()
         let writing = Channel.new(heap, 1)
@@ -99,6 +111,7 @@ impl TlsStream {
         TlsStream(
             tcp: tcp.move(),
             core: Mutex.new(core.move()),
+            sessions: sessions.move(),
             reading: reading.move(),
             writing: writing.move(),
         )
@@ -152,7 +165,13 @@ impl TlsStream {
             return 0
         }
         loop {
-            let handled = self.core.lock(|core| core.read(buffer, into))
+            let handled = self.core.lock(|core| {
+                let handled = core.read(buffer, into)
+                if self.sessions.as_ref() is Some(sessions) {
+                    sessions.keep(&mut core.state)
+                }
+                handled
+            })
             let handled = handled catch error {
                 // What tells the other end why, if it is still there.
                 self.write(&[]).await().drop()
@@ -329,6 +348,12 @@ impl From[Error] for TlsError {
 impl From[NetError] for TlsError {
     fn from(error: NetError) -> TlsError {
         TlsError.Net(error)
+    }
+}
+
+impl From[TimedOut] for TlsError {
+    fn from(_error: TimedOut) -> TlsError {
+        TlsError.Net(NetError.TimedOut)
     }
 }
 

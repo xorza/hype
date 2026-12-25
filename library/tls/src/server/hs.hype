@@ -25,7 +25,7 @@ use provider.sign.{CertifiedKey, SigningKey}
 use server.config.ServerConfig
 use server.{tls12, tls13}
 use server.tls12.Tls12State
-use state.Traffic
+use state.{Handler, Traffic}
 use std.clock.Clock
 use std.random.Random
 use suites.SupportedCipherSuite
@@ -39,7 +39,7 @@ pub enum ServerState {
     ExpectCertificate(state: tls13.ExpectCertificate),
     ExpectCertificateVerify(state: tls13.ExpectCertificateVerify),
     ExpectFinished(state: tls13.ExpectFinished),
-    ExpectTraffic(state: tls13.ExpectTraffic),
+    ExpectTraffic(traffic: Traffic),
     /// What follows where this side chose 1.2.
     Tls12(state: Tls12State),
     /// Nothing, as a message was an error.
@@ -50,8 +50,8 @@ impl ServerState {
     /// Takes the next message, and becomes what waits for the one after it.
     pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
             uses Clock, Random {
-        if self is .ExpectTraffic(state) {
-            return state.handle(common, &m)
+        if self is .ExpectTraffic(traffic) {
+            return traffic.handle(common, m.move())
         }
         if self is .Tls12(state) {
             return state.handle(common, m.move())
@@ -68,11 +68,19 @@ impl ServerState {
     }
 
     /// What there is once both sides agreed on keys.
-    pub fn traffic(self: &mut Self) -> Option[Traffic] {
+    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
         match self {
-            .ExpectTraffic(state) => Some(Traffic.Tls13(&mut state.traffic)),
-            .Tls12(state) => Some(Traffic.Tls12(state.secrets()?)),
+            .ExpectTraffic(traffic) => Some(traffic),
+            .Tls12(state) => state.traffic(),
             _ => None,
+        }
+    }
+
+    pub fn into_traffic(self: Self) -> Traffic {
+        match self.move() {
+            .ExpectTraffic(traffic) => traffic.move(),
+            .Tls12(state) => state.move().into_traffic(),
+            _ => unreachable(),
         }
     }
 }

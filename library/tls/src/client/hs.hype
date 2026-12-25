@@ -3,7 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/hs.rs
 
 use check.inappropriate_message
-use client.common.{AwaitedVerdict, ClientHelloDetails}
+use client.common.{AwaitedVerdict, ClientHelloDetails, Sessions}
 use client.config.ClientConfig
 use client.{tls12, tls13}
 use client.tls12.Tls12State
@@ -29,7 +29,7 @@ use msgs.message.{Message, PlainMessage}
 use msgs.persist.{Tls12ClientSessionValue, Tls13ClientSessionValue}
 use pki_types.server_name.{OwnedServerName, ServerName}
 use provider.kx.{KX_GROUPS, KxGroup}
-use state.Traffic
+use state.{Handler, Traffic}
 use std.clock.Clock
 use std.random.Random
 use suites.SupportedCipherSuite
@@ -48,7 +48,7 @@ pub enum ClientState {
     ExpectCertificateVerify(state: tls13.ExpectCertificateVerify),
     AwaitVerdict(state: tls13.AwaitVerdict),
     ExpectFinished(state: tls13.ExpectFinished),
-    ExpectTraffic(state: tls13.ExpectTraffic),
+    ExpectTraffic(traffic: Traffic, sessions: Sessions),
     /// What follows where the server chose 1.2.
     Tls12(state: Tls12State),
     /// Nothing, as a message was an error.
@@ -59,8 +59,10 @@ impl ClientState {
     /// Takes the next message, and becomes what waits for the one after it.
     pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
             uses Clock, Random {
-        if self is .ExpectTraffic(state) {
-            return state.handle(common, &m)
+        if self is .ExpectTraffic(traffic:, sessions:) {
+            let handled = traffic.handle(common, m.move())
+            sessions.keep(traffic)
+            return handled
         }
         if self is .Tls12(state) {
             return state.handle(common, m.move())
@@ -75,7 +77,7 @@ impl ClientState {
             .ExpectCertificate(state) => state.move().handle(common, m.move())?,
             .ExpectCertificateVerify(state) => state.move().handle(m.move())?,
             .ExpectFinished(state) => state.move().handle(common, &m)?,
-            .AwaitVerdict(_) | .ExpectTraffic(_) | .Tls12(_) | .Failed => unreachable(),
+            .AwaitVerdict(_) | .ExpectTraffic(..) | .Tls12(_) | .Failed => unreachable(),
         }
         return ()
     }
@@ -106,11 +108,21 @@ impl ClientState {
     }
 
     /// What there is once both sides agreed on keys.
-    pub fn traffic(self: &mut Self) -> Option[Traffic] {
+    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
         match self {
-            .ExpectTraffic(state) => Some(Traffic.Tls13(&mut state.traffic)),
-            .Tls12(state) => Some(Traffic.Tls12(state.secrets()?)),
+            .ExpectTraffic(traffic:, ..) => Some(traffic),
+            .Tls12(state) => state.traffic(),
             _ => None,
+        }
+    }
+
+    pub fn into_traffic(self: Self) -> (traffic: Traffic, sessions: Option[Sessions]) {
+        match self.move() {
+            .ExpectTraffic(traffic:, sessions:) => {
+                (traffic: traffic.move(), sessions: Some(sessions.move()))
+            },
+            .Tls12(state) => (traffic: state.move().into_traffic(), sessions: None),
+            _ => unreachable(),
         }
     }
 

@@ -37,7 +37,7 @@ let config = ClientConfig.new(heap, &trust)
 
 let name = ServerName.parse("example.com")?
 let tcp = Net.connect(heap, "example.com", 443).await()?
-let stream = TlsStream.connect(heap, tcp.move(), &config, name, &["http/1.1"]).await()?
+let stream = TlsStream.connect(heap, tcp.move(), &config, name, &["http/1.1"], Duration(ns: 10_000_000_000)).await()?
 stream.write(request).await()?
 stream.finish().await()?
 let count = stream.read(&mut room).await()?
@@ -54,14 +54,14 @@ let certified = CertifiedKey.from_pem(heap, certificates, key)?
 let config = ServerConfig.new(heap, certified.move())
 
 let tcp = listener.accept().await()?
-let stream = TlsStream.accept(heap, tcp.move(), &config, &["http/1.1"]).await()?
+let stream = TlsStream.accept(heap, tcp.move(), &config, &["http/1.1"], Duration(ns: 10_000_000_000)).await()?
 ```
 
 - **The settings and who is trusted are made once** and lent to each connection.
 - **A connection that ends without the other end's word is an error**, `TlsError.CutOff`, as anybody on the way can cut it. Some servers never say it,
   Google's among them, so a protocol that tells the length of what it sends, as HTTP does, goes by that and asks for no more.
-- **`Tasks.timeout` bounds a handshake**, as it does any other wait: `connect` and `accept` themselves wait for as long as the other end is there. A
-  server that accepts without it is held up by whoever says nothing.
+- **`connect` and `accept` take the time that a handshake may last**, as whoever says nothing holds up the other end without it. `Tasks.timeout` bounds
+  any other wait.
 - **A second connection by the same settings goes on with the session of the first**, which saves the certificates and their signatures. A client keeps
   the sessions of 256 servers in its settings, and a server gives its own to the clients, sealed by a key that it keeps in its settings and changes
   every six hours, so two processes that share a name do not know each other's. By 1.3 each connection has fresh keys all the same. By 1.2 it goes on

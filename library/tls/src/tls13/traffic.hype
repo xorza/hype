@@ -1,17 +1,60 @@
-//! What a side does once both agreed on keys, but for the tickets.
+//! What a side does once both agreed on keys.
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/tls13.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/tls13.rs
 
+use check.inappropriate_message
+use client.handy.MAX_TLS13_TICKETS_PER_SERVER
 use common_state.CommonState
+use core.alloc.Heap
+use core.deque.Deque
+use core.vec.Vec
 use error.Error
 use msgs.enums.KeyUpdateRequest
-use tls13.key_schedule.KeyScheduleTraffic
+use msgs.handshake.{NewSessionTicketPayloadTls13, clone_chain}
+use msgs.message.Message
+use msgs.persist.{ClientSessionCommon, Tls13ClientSessionValue}
+use std.clock.Clock
+use tls13.Tls13CipherSuite
+use tls13.key_schedule.{KeyScheduleResumption, KeyScheduleTraffic}
 
-pub struct Traffic { pub key_schedule: KeyScheduleTraffic }
+/// Everything has been set up: what comes are the bytes of a program, new keys, and tickets for a client.
+pub struct Traffic {
+    pub key_schedule: KeyScheduleTraffic,
+    /// There for a client alone.
+    pub tickets: Option[Tickets],
+}
+
+/// The sessions that a server's tickets are for.
+pub struct Tickets {
+    /// Of the settings, as a session outlives the connection.
+    heap: Heap,
+    suite: Tls13CipherSuite,
+    resumption: KeyScheduleResumption,
+    /// When the server showed its certificates, in seconds since 1970.
+    verified_s: i64,
+    /// The latest, which nobody took yet.
+    oldest_first: Deque[Tls13ClientSessionValue],
+}
 
 impl Traffic {
-    pub fn handle_key_update(
+    pub fn handle(self: &mut Self, common: &mut CommonState, m: &Message) -> Result[(), Error]
+            uses Clock {
+        match &m.payload {
+            .ApplicationData(payload) => common.take_received_plaintext(*payload),
+            .Handshake(parsed: .NewSessionTicketTls13(new_ticket), ..) => {
+                let tickets = self.tickets.as_mut() else { fail inappropriate_message(m) }
+                tickets.receive(common, new_ticket)
+            },
+            .Handshake(parsed: .KeyUpdate(key_update), ..) => {
+                self.handle_key_update(common, *key_update)?
+            },
+            _ => { fail inappropriate_message(m) },
+        }
+        return ()
+    }
+
+    fn handle_key_update(
         self: &mut Self,
         common: &mut CommonState,
         key_update_request: KeyUpdateRequest,
@@ -34,5 +77,52 @@ impl Traffic {
 
     pub fn export_keying_material(self: &Self, output: &mut [u8], label: &[u8], context: &[u8]) {
         self.key_schedule.export_keying_material(output, label, context)
+    }
+}
+
+impl Tickets {
+    pub fn new(
+        heap: Heap,
+        suite: Tls13CipherSuite,
+        resumption: KeyScheduleResumption,
+        verified_s: i64,
+    ) -> Tickets {
+        Tickets(
+            heap:,
+            suite:,
+            resumption: resumption.move(),
+            verified_s:,
+            oldest_first: Deque.new(heap),
+        )
+    }
+
+    fn receive(self: &mut Self, common: &CommonState, nst: &NewSessionTicketPayloadTls13)
+            uses Clock {
+        // "The value of zero indicates that the ticket should be discarded immediately." - RFC8446 4.6.1
+        if nst.lifetime == 0 {
+            return
+        }
+        let chain = common.peer_certificates.as_ref() else { return }
+        let session = Tls13ClientSessionValue(
+            suite: self.suite,
+            age_add: nst.age_add,
+            common: ClientSessionCommon(
+                ticket: Vec.from_slice(self.heap, nst.ticket.bytes.as_slice()),
+                secret: self.resumption.derive_ticket_psk(nst.nonce.bytes.as_slice()),
+                epoch_s: Clock.time().unix_s(),
+                lifetime_secs: nst.lifetime,
+                verified_s: self.verified_s,
+                server_cert_chain: clone_chain(self.heap, chain),
+            ),
+        )
+        if self.oldest_first.len() == MAX_TLS13_TICKETS_PER_SERVER {
+            self.oldest_first.pop_front().drop()
+        }
+        self.oldest_first.push_back(session.move())
+    }
+
+    /// The first of the sessions that came and were not taken.
+    pub fn take(self: &mut Self) -> Option[Tls13ClientSessionValue] {
+        self.oldest_first.pop_front()
     }
 }

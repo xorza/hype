@@ -9,7 +9,7 @@ use core.number.Parse
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use std.clock.Clock
+use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.net.{Net, TcpStream}
@@ -66,7 +66,13 @@ async fn serve(
     len: usize,
 ) -> Result[(), TlsError]
         uses Clock, Net, Out, Random, Tasks {
-    let stream = TlsStream.accept(heap, tcp.move(), config, protocols).await()?
+    let stream = TlsStream.accept(
+        heap,
+        tcp.move(),
+        config,
+        protocols,
+        Duration(ns: 10_000_000_000),
+    ).await()?
     defer stream.close()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let is_known = !stream.peer_certificates(heap).is_empty()

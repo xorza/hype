@@ -15,7 +15,7 @@ use error.Error
 use pki_types.server_name.ServerName
 use provider.kx.KxGroup
 use server.config.{ClientCertificate, ServerConfig}
-use std.clock.Clock
+use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
 use std.net.address.{Address, Ip}
 use std.net.net_error.NetError
@@ -32,6 +32,9 @@ use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name,
 comptime NOW = At(unix_s: 1_750_000_000)
 
 comptime HOUR_S = 3600_i64
+
+/// For a handshake.
+comptime TIME: Duration = Duration(ns: 10_000_000_000)
 
 /// Everybody of a test: an authority, whom it is the word of that the others are who they say.
 struct Cast { heap: Heap, root: Party, of_root: Vec[u8] }
@@ -123,7 +126,7 @@ async fn serve(
     protocols: &[&Str],
 ) -> Result[Seen, TlsError]
         uses Clock, Net, Random, Tasks {
-    let tls = TlsStream.accept(heap, tcp.move(), config, protocols).await()?
+    let tls = TlsStream.accept(heap, tcp.move(), config, protocols, TIME).await()?
     defer tls.close()
     let text = read_all(heap, &tls).await()?
     tls.write("the answer".as_bytes()).await()?
@@ -140,7 +143,7 @@ async fn ask(
 ) -> Result[Seen, TlsError]
         uses Clock, Net, Random, Tasks {
     let name = some(ServerName.parse(name))
-    let tls = TlsStream.connect(heap, tcp.move(), config, name, protocols).await()?
+    let tls = TlsStream.connect(heap, tcp.move(), config, name, protocols, TIME).await()?
     defer tls.close()
     tls.write("the question".as_bytes()).await()?
     tls.finish().await()?
@@ -396,5 +399,37 @@ test "a server that no authority vouches for is refused, and told so" fn(heap: H
         let expected = Error.InvalidCertificate(CertificateError.UnknownIssuer)
         assert(client == TlsError.Tls(expected))
         assert(is_told(server, AlertDescription.UnknownCa))
+    }
+}
+
+test "a handshake takes no longer than it may, whoever says nothing" fn(heap: Heap)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let client = with Clock = NOW { ClientConfig.new(heap, &trust) }
+    let server = with Clock = NOW { cast.server("example.com", 2) }
+    let world = World.new(heap, Weather.USUAL)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                defer listener.close()
+                let at = Address(ip: Ip.V4([192, 0, 2, 7]), port: 443)
+                let silent = Net.connect_to(at).await() catch why { panic("${why}") }
+                defer silent.close()
+                let tcp = listener.accept().await() catch why { panic("${why}") }
+                let since = Clock.now()
+                assert(serve(heap, tcp.move(), &server, &[]).await() is Err(.Net(.TimedOut)))
+                assert(Clock.now() - since == TIME)
+
+                let tcp = Net.connect_to(at).await() catch why { panic("${why}") }
+                let silent = listener.accept().await() catch why { panic("${why}") }
+                defer silent.close()
+                let since = Clock.now()
+                let asked = ask(heap, tcp.move(), &client, "example.com", &[]).await()
+                assert(asked is Err(.Net(.TimedOut)))
+                assert(Clock.now() - since == TIME)
+            })
+        }
     }
 }

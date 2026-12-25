@@ -2,7 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/common_state.rs
 
-use client.common.AwaitedVerdict
+use client.common.{AwaitedVerdict, Sessions}
 use client.hs.ClientState
 use common_state.CommonState
 use core.panic.unreachable
@@ -12,26 +12,56 @@ use server.hs.ServerState
 use std.clock.Clock
 use std.random.Random
 use tls12.ConnectionSecrets
+use tls12.handshake.receive_traffic
 use tls13.traffic
 use verification.error.CertificateError
 
-/// What there is once both sides agreed on keys.
-pub enum Traffic { Tls12(secrets: &ConnectionSecrets), Tls13(traffic: &mut traffic.Traffic) }
+/// What takes the messages of a connection.
+pub trait Handler {
+    /// Takes the next message.
+    fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+            uses Clock, Random
 
-pub enum State { Client(state: ClientState), Server(state: ServerState) }
+    /// Whether a certificate waits for a verdict, before which no message is handled.
+    fn is_verdict_awaited(self: &Self) -> bool
 
-impl State {
-    /// Takes the next message, and becomes what waits for the one after it.
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+    /// What there is once both sides agreed on keys.
+    fn traffic(self: &mut Self) -> Option[&mut Traffic]
+
+    /// A record of the other side could not be opened.
+    fn handle_decrypt_error(self: &Self)
+}
+
+/// What there is once both sides agreed on keys. It refers to no settings, so what holds a connection behind a lock is not held to
+/// the very time that they are lent for.
+pub enum Traffic { Tls12(secrets: ConnectionSecrets), Tls13(traffic: traffic.Traffic) }
+
+impl Handler for Traffic {
+    fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
             uses Clock, Random {
         match self {
-            .Client(state) => state.handle(common, m.move()),
-            .Server(state) => state.handle(common, m.move()),
+            .Tls12(_) => receive_traffic(common, &m),
+            .Tls13(traffic) => traffic.handle(common, &m),
         }
     }
 
-    /// The certificate that waits for a verdict, before which no message is handled. A server asks no system about one, which might
-    /// wait for the network, so it looks at it as it comes.
+    fn is_verdict_awaited(self: &Self) -> bool {
+        false
+    }
+
+    fn traffic(self: &mut Self) -> Option[&mut Traffic] {
+        Some(self)
+    }
+
+    fn handle_decrypt_error(self: &Self) { }
+}
+
+/// What a connection waits for from its first message on.
+pub enum State { Client(state: ClientState), Server(state: ServerState) }
+
+impl State {
+    /// The certificate that waits for a verdict. A server asks no system about one, which might wait for the network, so it looks at
+    /// it as it comes.
     pub fn awaited_verdict(self: &Self) -> Option[AwaitedVerdict] {
         match self {
             .Client(state) => state.awaited_verdict(),
@@ -51,16 +81,37 @@ impl State {
         }
     }
 
-    /// What there is once both sides agreed on keys.
-    pub fn traffic(self: &mut Self) -> Option[Traffic] {
+    /// What there is once both sides agreed on keys, and for a client where the sessions go that are made later.
+    pub fn into_traffic(self: Self) -> (traffic: Traffic, sessions: Option[Sessions]) {
+        match self.move() {
+            .Client(state) => state.move().into_traffic(),
+            .Server(state) => (traffic: state.move().into_traffic(), sessions: None),
+        }
+    }
+}
+
+impl Handler for State {
+    /// Becomes what waits for the message after it.
+    fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+            uses Clock, Random {
+        match self {
+            .Client(state) => state.handle(common, m.move()),
+            .Server(state) => state.handle(common, m.move()),
+        }
+    }
+
+    fn is_verdict_awaited(self: &Self) -> bool {
+        self.awaited_verdict() is Some(_)
+    }
+
+    fn traffic(self: &mut Self) -> Option[&mut Traffic] {
         match self {
             .Client(state) => state.traffic(),
             .Server(state) => state.traffic(),
         }
     }
 
-    /// A record of the other side could not be opened.
-    pub fn handle_decrypt_error(self: &Self) {
+    fn handle_decrypt_error(self: &Self) {
         match self {
             .Client(state) => state.handle_decrypt_error(),
             .Server(_) => { },

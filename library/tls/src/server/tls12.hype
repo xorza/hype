@@ -26,13 +26,12 @@ use provider.kx.{ActiveKeyExchange, KxGroup}
 use provider.sign.CertifiedKey
 use server.config.{ClientAuth, ClientCertificate, ServerConfig}
 use server.hs.{Chosen, is_same_host, misbehaved, process_extensions}
+use state.{Handler, Traffic}
 use std.clock.Clock
 use std.random.Random
 use ticketer.TICKET_LIFETIME_S
 use tls12.{ConnectionRandoms, ConnectionSecrets, DOWNGRADE_SENTINEL, Tls12CipherSuite}
-use tls12.handshake.{
-    emit, emit_ccs_and_finished, receive_ccs, receive_finished, receive_traffic, signed_server_kx,
-}
+use tls12.handshake.{emit, emit_ccs_and_finished, receive_ccs, receive_finished, signed_server_kx}
 use verification.webpki.{SUPPORTED_VERIFY_SCHEMES, verify_tls12_signature}
 
 /// What a server waits for once it chose TLS 1.2.
@@ -42,7 +41,7 @@ pub enum Tls12State {
     ExpectCertificateVerify(state: ExpectCertificateVerify),
     ExpectCcs(state: Ending),
     ExpectFinished(state: Ending),
-    ExpectTraffic(secrets: ConnectionSecrets),
+    ExpectTraffic(traffic: Traffic),
     /// Nothing, as a message was an error.
     Failed,
 }
@@ -51,8 +50,8 @@ impl Tls12State {
     /// Takes the next message, and becomes what waits for the one after it.
     pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
             uses Clock, Random {
-        if self is .ExpectTraffic(_) {
-            return receive_traffic(common, &m)
+        if self is .ExpectTraffic(traffic) {
+            return traffic.handle(common, m.move())
         }
         *self = match replace(self, Tls12State.Failed) {
             .ExpectCertificate(state) => state.move().handle(common, m.move())?,
@@ -68,10 +67,17 @@ impl Tls12State {
         return ()
     }
 
-    pub fn secrets(self: &Self) -> Option[&ConnectionSecrets] {
+    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
         match self {
-            .ExpectTraffic(secrets) => Some(secrets),
+            .ExpectTraffic(traffic) => Some(traffic),
             _ => None,
+        }
+    }
+
+    pub fn into_traffic(self: Self) -> Traffic {
+        match self.move() {
+            .ExpectTraffic(traffic) => traffic.move(),
+            _ => unreachable(),
         }
     }
 }
@@ -491,7 +497,7 @@ impl Ending {
             emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)
         }
         common.start_traffic()
-        Tls12State.ExpectTraffic(ending.secrets.move())
+        Tls12State.ExpectTraffic(Traffic.Tls12(ending.secrets.move()))
     }
 
     fn emit_ticket(self: &mut Self, common: &mut CommonState)

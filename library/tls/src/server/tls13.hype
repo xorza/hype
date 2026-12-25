@@ -29,6 +29,7 @@ use server.hs.{
     Chosen, ExpectClientHello, PreviousClientHello, ServerState, is_same_host, misbehaved,
     process_extensions,
 }
+use state
 use std.clock.Clock
 use std.random.Random
 use ticketer.TICKET_LIFETIME_S
@@ -575,7 +576,7 @@ impl ExpectFinished {
         // Application data may now flow, even if we have client auth enabled.
         common.start_traffic()
         ServerState.ExpectTraffic(
-            ExpectTraffic(traffic: Traffic(key_schedule: key_schedule.move())),
+            state.Traffic.Tls13(Traffic(key_schedule: key_schedule.move(), tickets: None)),
         )
     }
 }
@@ -623,21 +624,5 @@ fn emit_tickets(
                 payload: flight.move(),
             ),
         )
-    }
-}
-
-/// Everything has been set up: what comes are the bytes of a program, and new keys.
-pub struct ExpectTraffic { pub traffic: Traffic }
-
-impl ExpectTraffic {
-    pub fn handle(self: &mut Self, common: &mut CommonState, m: &Message) -> Result[(), Error] {
-        match &m.payload {
-            .ApplicationData(payload) => common.take_received_plaintext(*payload),
-            .Handshake(parsed: .KeyUpdate(key_update), ..) => {
-                self.traffic.handle_key_update(common, *key_update)?
-            },
-            _ => { fail inappropriate_message(m) },
-        }
-        return ()
     }
 }

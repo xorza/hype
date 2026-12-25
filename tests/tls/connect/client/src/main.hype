@@ -9,7 +9,7 @@ use core.number.Parse
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use std.clock.Clock
+use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
@@ -73,7 +73,14 @@ async fn ask(
     let tcp = Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
         panic("cannot connect")
     }
-    let stream = TlsStream.connect(heap, tcp.move(), config, server_name, protocols).await()?
+    let stream = TlsStream.connect(
+        heap,
+        tcp.move(),
+        config,
+        server_name,
+        protocols,
+        Duration(ns: 10_000_000_000),
+    ).await()?
     defer stream.close()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let output = talk(heap, &stream, input).await()?

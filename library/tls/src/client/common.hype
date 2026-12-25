@@ -11,8 +11,9 @@ use enums.SignatureScheme
 use msgs.codec.CodePoint
 use msgs.enums.ExtensionType
 use msgs.handshake.{CertificateChain, ExtensionStruct, ServerExtensions}
-use pki_types.server_name.ServerName
+use pki_types.server_name.{OwnedServerName, ServerName}
 use provider.sign.CertifiedKey
+use state.Traffic
 use std.time.Time
 use verification.error.CertificateError
 
@@ -43,6 +44,20 @@ impl AwaitedVerdict {
             self.server_cert.ocsp_response.as_slice(),
             now,
         )
+    }
+}
+
+/// Where a client keeps the sessions of a server.
+pub struct Sessions { pub config: &ClientConfig, pub server_name: OwnedServerName }
+
+impl Sessions {
+    /// Keeps those of the tickets that came, for other connections by the same settings.
+    pub fn keep(self: &Self, traffic: &mut Traffic) {
+        if traffic is .Tls13(traffic) && traffic.tickets.as_mut() is Some(tickets) {
+            while tickets.take() is Some(session) {
+                self.config.sessions.insert_tls13_ticket(self.server_name.as_ref(), session.move())
+            }
+        }
     }
 }
 

@@ -70,6 +70,15 @@ is [here](../../docs/research/2026-12-24-cryptography-tls-http.md).
   and by 1.2 opens those that a ticket came of or went on with; and servers that share a name do not know each other's.
 - **A server has a certificate from the start, and `add_certificate` gives it others**, of which the client's name and signatures choose, else the first,
   as in [Go](https://pkg.go.dev/crypto/tls#Config.Certificates). Refused: a function that chooses, as rustls' `ResolvesServerCert`, until a program asks for it.
+- **`connect` and `accept` take the time that a handshake may last**, and close the connection after it, as Go's
+  [`TLSHandshakeTimeout`](https://pkg.go.dev/net/http#Transport) and
+  [Kestrel](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.server.kestrel.https.httpsconnectionadapteroptions.handshaketimeout) do. Refused:
+  a caller's `Tasks.timeout`, whose closure may never run and so takes no connection that has to be closed.
+- **The protocols that a connection offers are given with it**, not with the settings, as by rustls'
+  [`new_with_alpn`](https://docs.rs/rustls/latest/rustls/client/struct.ClientConnection.html), so settings that are lent serve every protocol.
+- **What goes on after a handshake refers to no settings**: a `TlsStream` has them beside its lock and keeps there the sessions that a ticket is for. Behind the
+  lock they would hold each value that has a `TlsStream` to the very time they are lent for, and no function could be given a `&` to one and give back a part of
+  it. Refused: the settings shared by an `Arc`, as rustls has them, a count that each connection changes.
 - **A server's protocols go by its order, and a client that offers none of them is refused**, as [RFC 7301](https://www.rfc-editor.org/rfc/rfc7301#section-3.2) has it.
   One that offers no protocol at all is served.
 - **`ask_certificate` takes a `Trust` of the program's own and refuses `Trust.system`**, which would let in whoever has a certificate for a name of the

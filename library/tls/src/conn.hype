@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/conn.rs
 
+use client.common.Sessions
 use client.config.ClientConfig
 use client.hs.ClientHelloInput
 use common_state.{CommonState, HandshakeKind, Side}
@@ -20,7 +21,7 @@ use provider.cipher.{AeadKey, Iv, LessSafeKey}
 use record_layer.{MessageDecrypter, MessageEncrypter, RecordLayer}
 use server.config.ServerConfig
 use server.hs.{ExpectClientHello, ServerState}
-use state.State
+use state.{Handler, State, Traffic}
 use std.clock.Clock
 use std.random.Random
 use test_clock.At
@@ -30,8 +31,8 @@ use trust.Trust
 use verification.error.CertificateError
 
 /// A connection without the bytes that it received.
-pub struct ConnectionCore {
-    pub state: State,
+pub struct ConnectionCore[S] {
+    pub state: S,
     /// Why it failed, after which it takes nothing more.
     error: Option[Error],
     pub common_state: CommonState,
@@ -54,8 +55,8 @@ pub enum ReadOutcome {
 /// <https://github.com/google/boringssl/blob/dec5989b793c56ad4dd32173bd2d8595ca78b398/ssl/tls_record.cc#L124-L128>
 comptime ALLOWED_CONSECUTIVE_EMPTY_FRAGMENTS_MAX = 32_u8
 
-impl ConnectionCore {
-    pub fn new(state: State, common_state: CommonState) -> ConnectionCore {
+impl ConnectionCore[State] {
+    fn new(state: State, common_state: CommonState) -> ConnectionCore[State] {
         let hs_deframer = HandshakeDeframer.new(common_state.heap)
         ConnectionCore(
             state: state.move(),
@@ -66,6 +67,47 @@ impl ConnectionCore {
         )
     }
 
+    /// What is left to do of it once both sides agreed on keys, and for a client where the sessions go that are made later.
+    pub fn into_traffic(self: Self) -> (core: ConnectionCore[Traffic], sessions: Option[Sessions]) {
+        let ConnectionCore(
+            state:,
+            error:,
+            common_state:,
+            hs_deframer:,
+            seen_consecutive_empty_fragments:,
+        ) = self.move()
+        let (traffic:, sessions:) = state.move().into_traffic()
+        let core = ConnectionCore(
+            state: traffic.move(),
+            error:,
+            common_state: common_state.move(),
+            hs_deframer: hs_deframer.move(),
+            seen_consecutive_empty_fragments:,
+        )
+        (core: core.move(), sessions: sessions.move())
+    }
+
+    /// Asks who is trusted about the certificate that waits for it, and goes on with the answer.
+    fn verify_certificate(self: &mut Self) -> Result[(), Error]
+            uses Clock, Random {
+        self.check_error()?
+        let awaiting = self.state.awaited_verdict() else { panic("no certificate is awaited") }
+        self.handle_verdict(awaiting.verify_certificate(self.common_state.heap, Clock.time()))
+    }
+
+    pub fn handle_verdict(
+        self: &mut Self,
+        verdict: Result[(), CertificateError],
+    ) -> Result[(), Error]
+            uses Clock, Random {
+        self.state.handle_verdict(&mut self.common_state, verdict) catch error {
+            fail self.failed(error)
+        }
+        return ()
+    }
+}
+
+impl[S: Handler] ConnectionCore[S] {
     /// Whether a message was received in part, of which the rest is in records that come.
     pub fn is_in_handshake_message(self: &Self) -> bool {
         !self.hs_deframer.is_aligned()
@@ -94,7 +136,7 @@ impl ConnectionCore {
             uses Clock, Random {
         self.check_error()?
         mut buffer_progress = self.hs_deframer.progress()
-        while !self.common_state.has_received_close_notify && self.state.awaited_verdict() is None {
+        while !self.common_state.has_received_close_notify && !self.state.is_verdict_awaited() {
             let found = self.process_next(
                 deframer_buffer.filled_mut(),
                 &mut buffer_progress,
@@ -356,25 +398,6 @@ impl ConnectionCore {
         }
     }
 
-    /// Asks who is trusted about the certificate that waits for it, and goes on with the answer.
-    fn verify_certificate(self: &mut Self) -> Result[(), Error]
-            uses Clock, Random {
-        self.check_error()?
-        let awaiting = self.state.awaited_verdict() else { panic("no certificate is awaited") }
-        self.handle_verdict(awaiting.verify_certificate(self.common_state.heap, Clock.time()))
-    }
-
-    pub fn handle_verdict(
-        self: &mut Self,
-        verdict: Result[(), CertificateError],
-    ) -> Result[(), Error]
-            uses Clock, Random {
-        self.state.handle_verdict(&mut self.common_state, verdict) catch error {
-            fail self.failed(error)
-        }
-        return ()
-    }
-
     /// Fills `output` with key material that both sides have, for `label` and `context`.
     pub fn export_keying_material(
         self: &mut Self,
@@ -385,7 +408,7 @@ impl ConnectionCore {
         assert(label.len() <= LABEL_LEN_MAX)
         self.check_error()?
         let traffic = self.state.traffic() else { fail Error.HandshakeNotComplete }
-        match traffic.move() {
+        match traffic {
             .Tls13(traffic) => {
                 // It has no difference between none and an empty one.
                 traffic.export_keying_material(output, label, context else &[])
@@ -433,7 +456,7 @@ impl ConnectionCore {
 /// A program gives it what was received, by `room` and `received`, has it handled by `process`, and sends what `sendable`
 /// gives, until `is_handshaking` is no more. As `is_certificate_awaited`, by a client, it calls `verify_certificate`, before which
 /// nothing goes on: on macOS and Windows that may wait for the network, so a program with tasks calls it by `Tasks.blocking`.
-export struct Connection { pub core: ConnectionCore, pub deframer_buffer: DeframerVecBuffer }
+export struct Connection { pub core: ConnectionCore[State], pub deframer_buffer: DeframerVecBuffer }
 
 impl Connection {
     /// The side of a client, whose hello is there to be sent. It offers to speak `protocols`, such as `h2` and `http/1.1`, the
@@ -497,7 +520,7 @@ impl Connection {
 
     /// Whether the certificate of the other side is to be looked at before anything else.
     export fn is_certificate_awaited(self: &Self) -> bool {
-        self.core.state.awaited_verdict() is Some(_)
+        self.core.state.is_verdict_awaited()
     }
 
     /// Looks at the certificate of the other side, for which `is_certificate_awaited`. `process` goes on after it.
