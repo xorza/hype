@@ -59,7 +59,7 @@ Constructor constructor(Checker *c, const Node *n, Type want) {
     const Record *record = type.record;
     const Variant *variant = variant_named(record, name);
     if (!variant) {
-        if (method_named(c->checked, type, name)) {
+        if (associated_item(c->checked, type, name)) {
             return (Constructor){0};
         }
         const char *start = combine(c->arena, "`", record->item->name, "` has no variant `");
@@ -101,6 +101,15 @@ const Member *named_field(Checker *c, Type type, const Variant *variant, const N
         return NULL;
     }
     if (!variant) {
+        if (arg->kind == N_FIELD_VALUE) {
+            const Member *m = member_of(type, name);
+            if (m) {
+                return m;
+            }
+            const char *start = combine(c->arena, "`", type.name, "` has no field `");
+            check_error(c, required(arg, R_NAME), combine(c->arena, start, name, "`"));
+            return NULL;
+        }
         return find_member(c, type, arg->first);
     }
     const Member *member = variant_field(type.record, variant, name);

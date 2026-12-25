@@ -5,6 +5,7 @@ typedef enum {
     LI_NONE,
     LI_OPTION,
     LI_RESULT,
+    LI_SHARED,
     LI_COPY,
     LI_SEND,
     LI_SYNC,
@@ -72,6 +73,8 @@ typedef struct {
 } LangItems;
 
 bool lang_marker(const Syntax *s, const Node *attr);
+typedef enum { UNMARKED_IMPL, BUILTIN_IMPL, INTEGER_IMPL } ImplMark;
+ImplMark impl_mark(Syntax *s, const Node *block);
 Lang read_lang(Syntax *s, const Node *n);
 void register_lang(LangItems *items, Lang kind, const Item *item);
 Lang implicit_type(const char *name);

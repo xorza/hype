@@ -6,7 +6,7 @@ bool prepare(Checked *checked) {
     for (Package *p = program->packages; p; p = p->next) {
         bool wrong = !manifest_valid(&p->manifest);
         for (Module *m = p->modules; m; m = m->next) {
-            if (m->syntax.problem_count) {
+            if (m->syntax.error_count) {
                 wrong = true;
             }
         }

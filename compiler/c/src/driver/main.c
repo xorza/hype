@@ -146,7 +146,10 @@ static int run(Arena *arena, const Command *command) {
                 Program current = {
                     .arena = arena, .target = command->target, .diagnostics = {.arena = arena}};
                 status = compile(&current, command, &one);
-                program.diagnostics = current.diagnostics;
+                if (current.diagnostics.length) {
+                    append(&program.diagnostics,
+                           (Text){current.diagnostics.data, current.diagnostics.length});
+                }
                 if (status != EXIT_SUCCESS) {
                     break;
                 }

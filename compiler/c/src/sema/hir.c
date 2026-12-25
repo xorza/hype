@@ -6,6 +6,9 @@
 uint64_t mask_of(Type type) {
     return type.bits == 64 ? UINT64_MAX : ((UINT64_C(1) << type.bits) - 1);
 }
+uint64_t stored_bits(Type type, uint64_t value) {
+    return negative(type, value) ? value | ~mask_of(type) : value;
+}
 bool negative(Type type, uint64_t value) {
     return type.kind == SIGNED && value > (mask_of(type) >> 1U);
 }
@@ -170,6 +173,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
                                         [BOUND] = "Binding ",
                                         [ALTERNATIVE] = "Or",
                                         [MATCH] = "Match",
+                                        [CHOSEN] = "Chosen ",
                                         [ARM] = "Arm",
                                         [IS] = "Is",
                                         [WILD] = "Wild",
@@ -221,6 +225,9 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     case VARIANT:
         write_string(out, expr->value.variant->name);
         break;
+    case CHOSEN:
+        decimal(out, expr->value.chosen);
+        break;
     case GLOBAL:
         write_string(out, expr->named->function->qualified);
         break;
@@ -267,8 +274,8 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     write_string(out, "\n");
     for (const Expr *item = expr->first; item; item = item->next) {
         const char *prefix = "";
-        if (expr->kind == BLOCK && expr->node->kind != N_FOR && !item->next && item->kind != LET &&
-            item->kind != UNPACK && item->kind != DEFER) {
+        if (expr->kind == BLOCK && expr->node->kind != N_FOR && expr->node->kind != N_COMPTIME &&
+            !item->next && item->kind != LET && item->kind != UNPACK && item->kind != DEFER) {
             prefix = "value: ";
         }
         if (expr->kind == ARM && expr->value.arm.guard == item) {
@@ -296,7 +303,8 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
 }
 void dump_hir(const Checked *checked, Buffer *out) {
     for (const Function *f = checked->bodies; f; f = f->next_body) {
-        if (!f->body || f->origin || (!f->package->built && f->package == checked->program->core)) {
+        if (!f->body || (f->origin && !f->reflecting) ||
+            (!f->package->built && f->package == checked->program->core)) {
             continue;
         }
         write_string(out, f->qualified);

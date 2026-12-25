@@ -108,19 +108,16 @@ static void normalize(Buffer *out, Type type) {
 static bool indirect(Type type) {
     return type.record || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
 }
-static void load(const Emitter *e, Operand value) {
-    Buffer *out = e->code;
-    if (value.slot == SIZE_MAX) {
-        uint64_t bits = value.value;
-        if (negative(value.type, bits)) {
-            bits |= ~mask_of(value.type);
-        }
-        BYTES(out, "\x48\xb8");
-        little(out, bits, 8);
-        return;
+static void adjusted(const Emitter *e, size_t slot, const Projection *field, size_t offset) {
+    address(e, slot, field);
+    if (offset) {
+        BYTES(e->code, "\x49\x81\xc3");
+        little(e->code, offset, 4);
     }
-    address(e, value.slot, value.field);
-    switch (layout_of(value.type).size) {
+}
+static void load_memory(const Emitter *e, size_t width) {
+    Buffer *out = e->code;
+    switch (width) {
     case 0:
         BYTES(out, "\x31\xc0");
         return;
@@ -139,16 +136,49 @@ static void load(const Emitter *e, Operand value) {
     default:
         abort();
     }
+}
+static void load(const Emitter *e, Operand value) {
+    Buffer *out = e->code;
+    if (value.slot == SIZE_MAX) {
+        BYTES(out, "\x48\xb8");
+        little(out, stored_bits(value.type, value.value), 8);
+        return;
+    }
+    address(e, value.slot, value.field);
+    load_memory(e, layout_of(value.type).size);
     if (value.type.kind == SIGNED || value.type.kind == UNSIGNED) {
         normalize(out, value.type);
     }
 }
-static void adjusted(const Emitter *e, size_t slot, const Projection *field, size_t offset) {
-    address(e, slot, field);
-    if (offset) {
-        BYTES(e->code, "\x49\x81\xc3");
-        little(e->code, offset, 4);
+static void discriminant(const Emitter *e, Operand value) {
+    const Record *r = value.type.record;
+    const EnumTag tag = r->tag;
+    adjusted(e, value.slot, value.field, tag.offset);
+    load_memory(e, tag.width);
+    if (tag.holder == SIZE_MAX) {
+        return;
     }
+    Buffer *out = e->code;
+    BYTES(out, "\x48\xb9");
+    little(out, tag.first, 8);
+    if (r->variant_count == 2) {
+        BYTES(out, "\x48\x39\xc8");
+        if (tag.holder == 0) {
+            BYTES(out, "\x0f\x94\xc0");
+        } else {
+            BYTES(out, "\x0f\x95\xc0");
+        }
+        BYTES(out, "\x0f\xb6\xc0");
+        return;
+    }
+    // Clamp to the holder, then rotate back to declaration order as in variant_index.
+    BYTES(out, "\x48\x29\xc8\xb9");
+    little(out, r->variant_count - 1, 4);
+    BYTES(out, "\x48\x39\xc8\x48\x0f\x43\xc1\xb9");
+    little(out, tag.holder + 1, 4);
+    BYTES(out, "\x48\x01\xc8\xb9");
+    little(out, r->variant_count, 4);
+    BYTES(out, "\x48\x89\xc2\x48\x29\xca\x48\x0f\x43\xc2");
 }
 static void store(const Emitter *e, size_t slot, const Projection *field, size_t offset,
                   size_t bytes) {
@@ -562,9 +592,7 @@ static void emit(Emitter *e, const Instruction *i) {
     case DEINIT:
         break;
     case DISCRIMINANT: {
-        Operand tag = i->left;
-        tag.type = written_type(i);
-        load(e, tag);
+        discriminant(e, i->left);
         store_result(e, i);
         break;
     }
@@ -637,9 +665,12 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     case ASSEMBLE: {
         if (i->at->kind == VARIANT) {
-            const Type tag = tag_type(i->at->type.record);
-            load(e, (Operand){.type = tag, .slot = SIZE_MAX, .value = i->at->value.variant->index});
-            store(e, i->dest, i->field, 0, layout_of(tag).size);
+            const Record *r = i->at->type.record;
+            uint64_t tag = 0;
+            if (tag_bits(r, i->at->value.variant->index, &tag)) {
+                load(e, (Operand){.type = primitive("u64"), .slot = SIZE_MAX, .value = tag});
+                store(e, i->dest, i->field, r->tag.offset, r->tag.width);
+            }
         }
         for (size_t j = 0; j < input_count(i); j++) {
             copy_value(e, i, field_offset(i->at->type, field_start(i->at) + j), i->args[j]);

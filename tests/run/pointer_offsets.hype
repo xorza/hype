@@ -5,6 +5,30 @@ unsafe = true
 use core.mem.{align_of, size_of}
 
 struct Pair { first: u8, last: u32 }
+
+struct Packed { first: u8, word: u32, last: u16 }
+@layout(c)
+struct External { first: u8, word: u32, last: u16 }
+
+enum Code { A, Data(n: i7), B, C }
+enum Row { Empty, Small(n: u8), Large(a: u8, b: u32) }
+
+comptime KEPT = [Code.A, Code.Data(-1), Code.B, Code.C, Code.Data(-64), Code.Data(63)]
+
+fn code(v: &Code) -> i7 {
+    match v {
+        .A => 3,
+        .B => 5,
+        .C => 7,
+        .Data(n) => *n,
+    }
+}
+
+fn byte[T](value: &T, at: usize) -> u8 {
+    let raw: *T = value
+    let bytes: *u8 = raw.cast()
+    unsafe { *bytes.add(at) }
+}
 fn measure[T]() -> usize {
     size_of[T]() + align_of[T]()
 }
@@ -29,6 +53,54 @@ fn main() -> u8 {
     }
     if measure[Pair]() != 12 || measure[Array[u32, 3]]() != 16 {
         return 4
+    }
+    let packed = Packed(first: 1, word: 2, last: 3)
+    let external = External(first: 1, word: 2, last: 3)
+    if size_of[Packed]() != 8 ||
+            byte(&packed, 0) != 2 ||
+            byte(&packed, 4) != 3 ||
+            byte(&packed, 6) != 1 {
+        return 5
+    }
+    if size_of[External]() != 12 ||
+            byte(&external, 0) != 1 ||
+            byte(&external, 4) != 2 ||
+            byte(&external, 8) != 3 {
+        return 6
+    }
+    let row = Row.Large(a: 17, b: 11)
+    if size_of[Row]() != 8 || byte(&row, 0) != 11 || byte(&row, 4) != 17 || byte(&row, 5) != 2 {
+        return 7
+    }
+    if size_of[Code]() != 1 || size_of[Option[Code]]() != 1 || size_of[Option[*u32]]() != 8 {
+        return 8
+    }
+    if code(&KEPT[0]) != 3 ||
+            code(&KEPT[1]) != -1 ||
+            code(&KEPT[2]) != 5 ||
+            code(&KEPT[3]) != 7 ||
+            code(&KEPT[4]) != -64 ||
+            code(&KEPT[5]) != 63 {
+        return 9
+    }
+    if byte(&KEPT[0], 0) != 66 ||
+            byte(&KEPT[1], 0) != 255 ||
+            byte(&KEPT[2], 0) != 64 ||
+            byte(&KEPT[3], 0) != 65 {
+        return 10
+    }
+    let some: Option[Code] = Some(Code.Data(-2))
+    let missing: Option[Code] = None
+    if byte(&some, 0) != 254 ||
+            byte(&missing, 0) != 67 ||
+            !(some is Some(.Data(-2))) ||
+            !(missing is None) {
+        return 11
+    }
+    let addr: Option[*u32] = Some(read)
+    let none: Option[*u32] = None
+    if !(addr is Some(_)) || !(none is None) {
+        return 12
     }
     0
 }

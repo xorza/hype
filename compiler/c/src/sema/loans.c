@@ -301,10 +301,10 @@ void check_loans(Function *f, Arena *arena) {
     for (const Local *l = f->mir->locals; l; l = l->next) {
         loans.locals[l->slot] = l;
     }
-    const size_t before = loans.syntax->problem_count;
+    const size_t before = loans.syntax->error_count;
     liveness(&loans);
     flow(&loans);
-    if (loans.syntax->problem_count != before) {
+    if (loans.syntax->error_count != before) {
         f->invalid = true;
     } else {
         arena_rewind(arena, mark);

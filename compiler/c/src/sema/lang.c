@@ -11,6 +11,7 @@ typedef struct {
 static const Spec specs[LI_COUNT] = {
     [LI_OPTION] = {"option", "Option", N_ENUM},
     [LI_RESULT] = {"result", "Result", N_ENUM},
+    [LI_SHARED] = {"shared", "Shared", N_STRUCT},
     [LI_COPY] = {"copy", "Copy", N_TRAIT},
     [LI_SEND] = {"send", "Send", N_TRAIT},
     [LI_SYNC] = {"sync", "Sync", N_TRAIT},
@@ -97,7 +98,7 @@ bool lang_marker(const Syntax *s, const Node *attr) {
     const Node *callee = v->kind == N_CALL ? required(v, R_CALLEE) : v;
     return callee->kind == N_NAME && equals(spelling(s, callee->first), "lang");
 }
-Lang read_lang(Syntax *s, const Node *n) {
+static const Node *lang_argument(Syntax *s, const Node *n) {
     const Node *marker = NULL;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         if (!lang_marker(s, a)) {
@@ -105,17 +106,31 @@ Lang read_lang(Syntax *s, const Node *n) {
         }
         const Node *value = required(a, R_VALUE);
         const Node *arg = child(value, R_ARGS);
+        const bool named = arg && arg->kind == N_NAME && !arg->next;
         const bool valid =
-            n->kind == N_IMPL ? value->kind == N_NAME : arg && arg->kind == N_NAME && !arg->next;
+            n->kind == N_IMPL
+                ? value->kind == N_NAME || (named && equals(spelling(s, arg->first), "integer"))
+                : named;
         if (marker || !valid) {
             diagnose(s, (Problem){.span = span_of(a),
                                   .text = "an item takes one `@lang(name)`, and an `impl` block of "
-                                          "a built-in type `@lang` alone"});
-            return LI_NONE;
+                                          "a built-in type `@lang` alone, or `@lang(integer)`"});
+            return NULL;
         }
         marker = value;
     }
-    if (!marker || n->kind == N_IMPL) {
+    return marker;
+}
+ImplMark impl_mark(Syntax *s, const Node *block) {
+    const Node *marker = lang_argument(s, block);
+    if (!marker) {
+        return UNMARKED_IMPL;
+    }
+    return marker->kind == N_NAME ? BUILTIN_IMPL : INTEGER_IMPL;
+}
+Lang read_lang(Syntax *s, const Node *n) {
+    const Node *marker = lang_argument(s, n);
+    if (!marker) {
         return LI_NONE;
     }
     const Node *arg = required(marker, R_ARGS);

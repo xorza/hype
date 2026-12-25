@@ -81,6 +81,8 @@ add_library(compiler OBJECT
     src/sema/bounds.c
     src/sema/constants.c
     src/sema/comptime.c
+    src/sema/choose.c
+    src/sema/reflection.c
     src/sema/type_name.c
     src/sema/generics.c
     src/sema/instance.c
@@ -189,7 +191,7 @@ if(BUILD_TESTING)
             set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
         endforeach()
     endfunction()
-    program_tests(check empty comptime_types err_lent_constants err_trait_named err_comptime_chain err_comptime_lifetimes iteration err_iteration traits err_traits err_method_names err_number_traits
+    program_tests(check empty reflection conditions err_comptime_branches lent_constants comptime err_comptime comptime_types err_condition_panics err_comptime_match err_lent_constants err_trait_named err_comptime_chain err_comptime_lifetimes iteration err_iteration traits err_traits err_method_names err_number_traits
         overload err_operators err_overload err_missing_assoc
         err_text_patterns err_filled err_threads_safe err_tests_no_library err_never err_no_library lang functions err_chars err_extern err_layout err_modules err_calls pointers numbers err_core err_builtin_blocks err_lang_package patterns err_patterns err_wrong_forms chars enums err_enums generics
         err_too_many_cases arrays literals err_arrays err_generics err_too_large control statements

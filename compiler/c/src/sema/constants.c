@@ -18,7 +18,10 @@ static void relocate(Checked *checked, size_t offset, size_t target, const Expr 
     checked->relocations = r;
 }
 bool promotable(const Expr *e) {
-    if (e->kind == LITERAL || e->kind == GLOBAL) {
+    if (e->kind == GLOBAL) {
+        return e->named->value != NULL;
+    }
+    if (e->kind == LITERAL) {
         return true;
     }
     if (e->kind == BORROW) {
@@ -60,8 +63,11 @@ static void store(Builder *b, const Expr *e, size_t offset) {
         }
     } else if (e->kind != LITERAL) {
         if (e->kind == VARIANT) {
-            write_bits((unsigned char *)pool->data + offset,
-                       layout_of(tag_type(e->type.record)).size, e->value.variant->index);
+            const Record *r = e->type.record;
+            uint64_t tag = 0;
+            if (tag_bits(r, e->value.variant->index, &tag)) {
+                write_bits((unsigned char *)pool->data + offset + r->tag.offset, r->tag.width, tag);
+            }
         }
         size_t index = field_start(e);
         for (const Expr *child = e->first; child; child = child->next) {
@@ -76,7 +82,8 @@ static void store(Builder *b, const Expr *e, size_t offset) {
     } else {
         const size_t bytes = layout_of(e->type).size;
         if (bytes) {
-            write_bits((unsigned char *)pool->data + offset, bytes, e->value.bits);
+            write_bits((unsigned char *)pool->data + offset, bytes,
+                       stored_bits(e->type, e->value.bits));
         }
     }
 }
@@ -133,7 +140,7 @@ static bool keep_refs(Checked *checked, Type type, size_t start, size_t limit) {
     assert(r);
     size_t first = 0, count = r->count;
     if (type.kind == ENUM_TYPE) {
-        const size_t tag = (size_t)read_bits(bytes, layout_of(tag_type(r)).size);
+        const size_t tag = variant_index(r, bytes);
         if (tag >= r->variant_count) {
             return false;
         }
@@ -155,7 +162,7 @@ Expr *keep_result(Checker *c, const unsigned char *bytes) {
     Expr *value = make_expr(c, c->function->node, LITERAL, type, NULL);
     const size_t size = layout_of(type).size;
     if ((!reference(type) && type.bits) || type.kind == UNIT) {
-        value->value.bits = read_bits(bytes, size);
+        value->value.bits = read_bits(bytes, size) & mask_of(type);
         return value;
     }
     Buffer *pool = &c->checked->constants;

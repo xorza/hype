@@ -207,6 +207,7 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     const Type type = failed->args.args[0].type;
     const char *prefix = combine(c->arena, "`", type.name, "` does not implement `");
     Problem problem = {.span = span_of(n),
+                       .after_inference = true,
                        .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`")};
     if (bound->module && bound->at && bound->at->kind != N_TRAIT) {
         problem.note_file = &bound->module->syntax.file;

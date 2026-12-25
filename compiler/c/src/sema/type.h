@@ -86,9 +86,19 @@ struct Variant {
     const Token *at;
     size_t index, start, count;
 };
+typedef struct {
+    size_t offset, width;
+    uint64_t first, count;
+} Spare;
+typedef struct {
+    size_t offset, width, holder;
+    uint64_t first;
+} EnumTag;
 struct Record {
     size_t count, depth, expanding;
     Layout layout;
+    Spare spare;
+    EnumTag tag;
     bool needs_drop, holds_ref, must_close, non_exhaustive, c_layout;
     Member *members;
     Variant *variants;
@@ -117,6 +127,8 @@ bool unsized(Type type);
 size_t align_up(size_t size, size_t alignment);
 bool layout_fields(Record *record);
 Type tag_type(const Record *record);
+bool tag_bits(const Record *record, size_t variant, uint64_t *out);
+size_t variant_index(const Record *record, const unsigned char *bytes);
 const Variant *variant_named(const Record *record, const char *name);
 const Member *variant_field(const Record *record, const Variant *variant, const char *name);
 const Member *member_of(Type type, const char *name);

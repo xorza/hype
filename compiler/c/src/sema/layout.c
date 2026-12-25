@@ -1,4 +1,5 @@
-#include "type.h"
+#include "base/bytes.h"
+#include "lang.h"
 #include <assert.h>
 
 bool unsized(Type type) {
@@ -29,60 +30,182 @@ Layout layout_of(Type type) {
     const size_t bytes = type.bits <= 8 ? 1 : type.bits <= 16 ? 2 : type.bits <= 32 ? 4 : 8;
     return (Layout){bytes, bytes};
 }
-static bool fields(Member *members, size_t count, Layout *result) {
-    Layout layout = {0, 1};
-    for (size_t index = 0; index < count; index++) {
-        Member *field = &members[index];
-        const Layout part = layout_of(field->type);
-        if (!part.alignment) {
-            return false;
-        }
-        field->offset = align_up(layout.size, part.alignment);
-        if (field->offset > INT64_MAX || part.size > INT64_MAX - field->offset) {
-            return false;
-        }
-        layout.size = field->offset + part.size;
-        if (part.alignment > layout.alignment) {
-            layout.alignment = part.alignment;
+static Spare spare(Type type) {
+    while (type.kind == ARRAY_TYPE && type.count) {
+        type = *type.element;
+    }
+    if (type.record) {
+        return type.record->spare;
+    }
+    if (reference(type) || pointer(type)) {
+        return (Spare){.width = 8, .count = 1};
+    }
+    if (type.kind == BOOLEAN) {
+        return (Spare){.width = 1, .first = 2, .count = 254};
+    }
+    if (type.kind == CHARACTER) {
+        return (Spare){.width = 4, .first = 0x110000, .count = UINT64_C(0x100000000) - 0x110000};
+    }
+    if (type.kind == SIGNED || type.kind == UNSIGNED) {
+        const size_t width = layout_of(type).size;
+        if (type.bits < 8 * width) {
+            const uint64_t values = UINT64_C(1) << type.bits;
+            const uint64_t mask = UINT64_MAX >> (64 - 8 * width);
+            return (Spare){.width = width,
+                           .first = type.kind == SIGNED ? values / 2 : values,
+                           .count = mask - values + 1};
         }
     }
-    *result = layout;
+    return (Spare){0};
+}
+
+typedef struct {
+    Layout layout;
+    Spare spare;
+} Fields;
+
+static bool fields(Record *r, size_t start, size_t count, Fields *out) {
+    size_t sizes[9] = {0};
+    size_t length = 0, alignment = 1;
+    for (size_t i = 0; i < count; ++i) {
+        Member *field = &r->members[start + i];
+        const Layout part = layout_of(field->type);
+        if (!part.alignment || part.size > INT64_MAX - length) {
+            return false;
+        }
+        assert(part.alignment <= 8);
+        if (part.alignment > alignment) {
+            alignment = part.alignment;
+        }
+        if (r->c_layout) {
+            length = align_up(length, part.alignment);
+            if (length > INT64_MAX || part.size > INT64_MAX - length) {
+                return false;
+            }
+            field->offset = length;
+        } else {
+            field->offset = sizes[part.alignment];
+            sizes[part.alignment] += part.size;
+        }
+        length += part.size;
+    }
+    // Each alignment group starts at the end of all larger groups.
+    size_t before = 0;
+    for (size_t align = alignment; align; align /= 2) {
+        const size_t bytes = sizes[align];
+        sizes[align] = before;
+        before += bytes;
+    }
+    Spare best = {0};
+    for (size_t i = 0; i < count; ++i) {
+        Member *field = &r->members[start + i];
+        if (!r->c_layout) {
+            field->offset += sizes[layout_of(field->type).alignment];
+        }
+        Spare available = spare(field->type);
+        if (available.count > best.count) {
+            best = available;
+            best.offset += field->offset;
+        }
+    }
+    *out = (Fields){.layout = {length, alignment}, .spare = best};
+    return true;
+}
+static bool enum_layout(Record *r, Layout *layout) {
+    size_t payloads = 0, holder = 0;
+    Spare available = {0};
+    for (size_t i = 0; i < r->variant_count; ++i) {
+        const Variant *v = &r->variants[i];
+        Fields row;
+        if (!fields(r, v->start, v->count, &row)) {
+            return false;
+        }
+        if (row.layout.alignment > layout->alignment) {
+            layout->alignment = row.layout.alignment;
+        }
+        if (row.layout.size > layout->size) {
+            layout->size = row.layout.size;
+        }
+        if (row.layout.size) {
+            ++payloads;
+            holder = i;
+            available = row.spare;
+        }
+    }
+    const size_t others = r->variant_count - 1;
+    if (payloads == 1 && others && others <= available.count) {
+        r->tag = (EnumTag){.width = available.width,
+                           .offset = available.offset,
+                           .holder = holder,
+                           .first = available.first};
+        available.first += others;
+        available.count -= others;
+        r->spare = available;
+        return true;
+    }
+    const Type position = tag_type(r);
+    assert(position.bits <= 32);
+    const Layout tag = layout_of(position);
+    const size_t offset = align_up(layout->size, tag.alignment);
+    if (offset > INT64_MAX - tag.size) {
+        return false;
+    }
+    r->tag = (EnumTag){.width = tag.size, .offset = offset, .holder = SIZE_MAX};
+    const uint64_t range = UINT64_C(1) << position.bits;
+    r->spare = (Spare){.width = tag.size,
+                       .offset = offset,
+                       .first = r->variant_count,
+                       .count = range - r->variant_count};
+    layout->size = offset + tag.size;
+    if (tag.alignment > layout->alignment) {
+        layout->alignment = tag.alignment;
+    }
     return true;
 }
 bool layout_fields(Record *record) {
     Layout layout = {0, 1};
-    if (!record->variant_count) {
-        if (!fields(record->members, record->count, &layout)) {
+    if (record->variant_count) {
+        if (!enum_layout(record, &layout)) {
             return false;
         }
     } else {
-        const Layout tag = layout_of(tag_type(record));
-        for (size_t i = 0; i < record->variant_count; ++i) {
-            const Variant *v = &record->variants[i];
-            Layout row = {0, 1};
-            if (!fields(v->count ? record->members + v->start : NULL, v->count, &row)) {
-                return false;
-            }
-            if (row.alignment > layout.alignment) {
-                layout.alignment = row.alignment;
-            }
-            if (row.size > layout.size) {
-                layout.size = row.size;
-            }
-        }
-        const size_t base = align_up(tag.size, layout.alignment);
-        if (layout.size > INT64_MAX - base) {
+        Fields shape;
+        if (!fields(record, 0, record->count, &shape)) {
             return false;
         }
-        layout.size += base;
-        if (tag.alignment > layout.alignment) {
-            layout.alignment = tag.alignment;
-        }
-        for (size_t j = 0; j < record->count; ++j) {
-            record->members[j].offset += base;
+        layout = shape.layout;
+        // Another thread can change the bytes inside Shared during a tag read.
+        if (!is_lang((Type){.record = record}, LI_SHARED)) {
+            record->spare = shape.spare;
         }
     }
     layout.size = align_up(layout.size, layout.alignment);
     record->layout = layout;
     return layout.size <= INT64_MAX;
+}
+bool tag_bits(const Record *r, size_t variant, uint64_t *out) {
+    const EnumTag tag = r->tag;
+    assert(variant < r->variant_count);
+    if (tag.holder == variant) {
+        return false;
+    }
+    if (tag.holder == SIZE_MAX) {
+        *out = variant;
+    } else {
+        const size_t index = (variant + r->variant_count - tag.holder - 1) % r->variant_count;
+        *out = tag.first + index;
+    }
+    return true;
+}
+size_t variant_index(const Record *r, const unsigned char *bytes) {
+    const EnumTag tag = r->tag;
+    const uint64_t raw = read_bits(bytes + tag.offset, tag.width);
+    if (tag.holder == SIZE_MAX) {
+        return (size_t)raw;
+    }
+    const uint64_t relative = raw - tag.first;
+    if (relative >= r->variant_count - 1) {
+        return tag.holder;
+    }
+    return (tag.holder + 1 + (size_t)relative) % r->variant_count;
 }

@@ -1,6 +1,7 @@
 #include "comptime.h"
 #include "instance.h"
 #include "interpret.h"
+#include "reflection.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -109,7 +110,10 @@ static bool prepare_calls(Checker *c) {
 
 static void failed(Checker *c, Execution result) {
     const Item *item = c->function->constant->item;
-    const char *name = combine(c->arena, "computing `", item->name, "` ");
+    const char *name = c->picking ? "computing what this matches "
+                       : item->node->kind == N_IF || item->node->kind == N_COMPTIME
+                           ? "computing this condition "
+                           : combine(c->arena, "computing `", item->name, "` ");
     Problem problem = {.span = item->at->span};
     const Instruction *i = result.at;
     switch (result.status) {
@@ -160,23 +164,51 @@ static void failed(Checker *c, Execution result) {
 static void evaluate(Checker *c) {
     Function *f = c->function;
     Constant *constant = f->constant;
-    const Node *value = required(f->node, R_VALUE);
-    const size_t before = c->syntax->problem_count;
-    const Node *type = child(f->node, R_TY);
-    if (type) {
-        f->result = read_type(c, type);
+    const Node *n = f->node->kind == N_COMPTIME ? required(f->node, R_INNER) : f->node;
+    const size_t before = c->syntax->error_count;
+    const Node *value = n;
+    if (n->kind == N_IF || n->kind == N_WHEN) {
+        value = required(n, R_CONDITION);
+        f->result = primitive("bool");
+    } else if (n->kind == N_MATCH) {
+        c->picking = n;
+        f->result = primitive("usize");
+    } else {
+        value = required(n, R_VALUE);
+        const Node *type = child(n, R_TY);
+        if (type) {
+            c->exposure = tag_of(n, R_VISIBILITY);
+            f->result = read_type(c, type);
+            c->exposure = V_PRIVATE;
+        }
+    }
+    if (f->generics.count && !f->origin && reflects(c, value)) {
+        f->reflecting = true;
+        f->per_instance = true;
+        if (f->result.kind == UNKNOWN) {
+            diagnose(c->syntax,
+                     (Problem){.span = constant->item->at->span,
+                               .text = "this asks what a parameter of its `impl` block is, so it "
+                                       "states its type: `comptime NAME: usize = …`"});
+            f->invalid = true;
+        }
+        return;
     }
     f->body = check_as(c, value, f->result, GIVEN);
-    if (!type) {
+    if (f->result.kind == UNKNOWN) {
         f->result = f->body->type;
     }
     finish_body(c->checked, f);
-    if (before != c->syntax->problem_count || f->result.kind == UNKNOWN || f->invalid) {
+    if (before != c->syntax->error_count || f->result.kind == UNKNOWN || f->invalid) {
         f->invalid = true;
         return;
     }
+    if (!f->origin && f->generics.count) {
+        constant->type = f->result;
+        return;
+    }
     lower_body(c->checked, f);
-    if (!prepare_calls(c)) {
+    if (f->invalid || !prepare_calls(c)) {
         f->invalid = true;
         return;
     }
@@ -211,9 +243,15 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
     Checker inner = {.checked = c->checked,
                      .arena = c->arena,
                      .function = constant->function,
+                     .generics = constant->function->generics,
                      .module = item->module,
                      .syntax = &item->module->syntax,
                      .bindings = constant->scope};
+    inner.turn = constant->turn;
+    if (constant->enclosing) {
+        inner.generics = constant->enclosing->generics;
+        inner.function->owner = constant->enclosing->owner;
+    }
     constant->state = EVALUATING;
     c->checked->constant_depth++;
     evaluate(&inner);
@@ -233,23 +271,191 @@ Expr *computed(Checker *c, Constant *constant, const Node *at) {
     return expr;
 }
 
+Constant *constant_definition(Checker *c, const Node *n, const Token *id, const char *name) {
+    Item *item = NEW(c->arena, Item, 1);
+    Constant *value = NEW(c->arena, Constant, 1);
+    *item = (Item){.name = name, .at = id, .node = n, .module = c->module, .value.constant = value};
+    *value = (Constant){.item = item, .scope = c->bindings, .kind = CONSTANT_VALUE};
+    return value;
+}
+static Constant *local_value(Checker *c, const Node *n, const Token *id) {
+    Constant *value = constant_definition(c, n, id, copy_text(c->arena, spelling(c->syntax, id)));
+    value->enclosing = c->function;
+    value->turn = c->turn;
+    compute_item(c, value->item, n);
+    return value;
+}
+
+Expr *pick_value(Checker *c, const Node *n) {
+    return local_value(c, n, n->first)->value;
+}
 Expr *local_constant(Checker *c, const Node *n) {
     const Token *id = token_of(n, R_NAME);
-    if (!child(n, R_TY) && starts_type(c, required(n, R_VALUE))) {
+    Type type = reflected_type(c, required(n, R_VALUE));
+    if (!child(n, R_TY) && type.kind != UNKNOWN) {
+        Turn *alias = NEW(c->arena, Turn, 1);
+        *alias = (Turn){.name = copy_text(c->arena, spelling(c->syntax, id)),
+                        .outer = c->turn,
+                        .value = {.owner = type}};
+        c->turn = alias;
+    } else if (!child(n, R_TY) && starts_type(c, required(n, R_VALUE))) {
         diagnose(c->syntax, (Problem){.span = id->span,
                                       .text = "a name for a type is declared in a module, outside "
                                               "its functions and its `impl` blocks"});
     } else {
-        Item *item = NEW(c->arena, Item, 1);
-        Constant *value = NEW(c->arena, Constant, 1);
-        *item = (Item){.name = copy_text(c->arena, spelling(c->syntax, id)),
-                       .at = id,
-                       .node = n,
-                       .module = c->module,
-                       .value.constant = value};
-        *value = (Constant){.item = item, .scope = c->bindings, .kind = CONSTANT_VALUE};
-        compute_item(c, item, n);
+        Constant *value = local_value(c, n, id);
         bind_name(c, id, value->value ? value->type : unknown)->constant = value;
     }
     return make_expr(c, n, LITERAL, (Type){.kind = UNIT, .name = "()"}, NULL);
+}
+static bool depends_on_arguments(Type type) {
+    if (type.kind == UNKNOWN || type.parameter || type.nested > TYPE_LIMIT) {
+        return true;
+    }
+    if (type.element) {
+        return depends_on_arguments(*type.element);
+    }
+    const Record *r = type.record;
+    if (!r) {
+        return false;
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < r->count; i++) {
+            if (depends_on_arguments(r->members[i].type)) {
+                return true;
+            }
+        }
+    }
+    for (size_t i = 0; i < r->generics.count; i++) {
+        const Argument a = r->generics.args[i];
+        if (a.symbol || depends_on_arguments(a.type)) {
+            return true;
+        }
+    }
+    return false;
+}
+static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
+    const Token *id = token_of(n, R_NAME);
+    const Token *at = token_of(f->node, R_NAME);
+    check_visibility(c->module, id, f->module, f->node, at);
+    const Node *base = required(n, R_BASE);
+    const Item *type = owner.record ? owner.record->item : NULL;
+    if (base->kind == N_BRACKET && type) {
+        Generics g = fresh_arguments(c->arena, owner.record->generics);
+        if (!read_arguments(c, base, type->name, g, 0, g.count) ||
+            !complete_arguments(c, base, g)) {
+            return make_expr(c, n, LITERAL, unknown, NULL);
+        }
+        owner = record_instance(c->arena, type->value.record, g);
+    }
+    Generics g = fresh_arguments(c->arena, f->generics);
+    const bool implicit = type && owner.record == type->value.record &&
+                          owner.record->generics.count && base->kind == N_NAME &&
+                          !equals(spelling(c->syntax, base->first), "Self");
+    if (!implicit) {
+        infer(g, f->owner, owner);
+    }
+    if (!complete_arguments(c, base, g)) {
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    const Type expected = substitute(c->arena, g, f->owner);
+    if (!implicit && !same_type(owner, expected)) {
+        const char *name = copy_text(c->arena, spelling(c->syntax, id));
+        const char *start = combine(c->arena, "`", name, "` is declared for `");
+        const char *middle = combine(c->arena, start, expected.name, "`, not for `");
+        diagnose(c->syntax, (Problem){.span = id->span,
+                                      .text = combine(c->arena, middle, owner.name, "`"),
+                                      .note_file = &f->module->syntax.file,
+                                      .note_span = at->span,
+                                      .note = "declared here"});
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    if (!g.count) {
+        return computed(c, f->constant, n);
+    }
+    if (!c->function) {
+        diagnose(c->syntax, (Problem){.span = id->span,
+                                      .text = "this is computed for the arguments of its `impl` "
+                                              "block, so it is no argument of a type",
+                                      .note_file = &f->module->syntax.file,
+                                      .note_span = at->span,
+                                      .note = "declared here"});
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    if (f->constant->state == EVALUATING && f->result.kind == UNKNOWN) {
+        cycle(c->syntax, f->constant->item, n);
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    if (f->constant->state == PENDING) {
+        compute_item(c, f->constant->item, n);
+    }
+    if (f->invalid || f->result.kind == UNKNOWN) {
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    Function *instance = function_instance(c->arena, f, g);
+    if (instance->constant == f->constant) {
+        Item *item = NEW(c->arena, Item, 1);
+        *item = *f->constant->item;
+        instance->constant = NEW(c->arena, Constant, 1);
+        *instance->constant =
+            (Constant){.item = item, .function = instance, .kind = CONSTANT_VALUE};
+        item->value.constant = instance->constant;
+    }
+    if (depends_on_arguments(owner)) {
+        c->function->per_instance = true;
+        Expr *e = make_expr(c, n, GLOBAL, instance->result, NULL);
+        e->named = instance->constant;
+        return e;
+    }
+    instance->qualified = f->qualified;
+    return computed(c, instance->constant, n);
+}
+Expr *associated_value(Checker *c, const Node *n) {
+    const Node *base = required(n, R_BASE);
+    const Node *head = base->kind == N_BRACKET ? required(base, R_BASE) : base;
+    if (head->kind != N_NAME && head->kind != N_FIELD) {
+        return NULL;
+    }
+    const char *name = copy_text(c->arena, spelling(c->syntax, head->first));
+    for (const Binding *b = c->bindings; b; b = b->outer) {
+        if (!strcmp(name, b->name)) {
+            return NULL;
+        }
+    }
+    Type owner = primitive(name);
+    if (head->kind == N_NAME && !strcmp(name, "Self") && c->function) {
+        owner = c->function->owner;
+    } else if (owner.kind == UNKNOWN) {
+        const Item *item = item_named(c->module, name);
+        if (head->kind == N_FIELD) {
+            if (!item || !item->node || item->node->kind != N_FILE ||
+                required(head, R_BASE)->kind != N_NAME) {
+                return NULL;
+            }
+            item = item_named(item->module, copy_text(c->arena, spelling(c->syntax, head->last)));
+        }
+        if (!item || !item->node) {
+            return NULL;
+        }
+        if (type_name(item)) {
+            owner = named_type(c, item, base);
+        } else if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
+            owner = declared_type(c, item, base);
+        }
+    }
+    if ((!owner.record || !owner.record->item) && owner.kind != SIGNED && owner.kind != UNSIGNED) {
+        return NULL;
+    }
+    const Token *id = token_of(n, R_NAME);
+    const char *member = copy_text(c->arena, spelling(c->syntax, id));
+    Function *f = associated_item(c->checked, owner, member);
+    if (f && f->constant) {
+        return member_value(c, n, f, owner);
+    }
+    if (owner.kind == ENUM_TYPE) {
+        return NULL;
+    }
+    const char *start = combine(c->arena, "`", owner.name, "` has no `comptime` value `");
+    diagnose(c->syntax, (Problem){.span = id->span, .text = combine(c->arena, start, member, "`")});
+    return make_expr(c, n, LITERAL, unknown, NULL);
 }

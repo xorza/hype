@@ -1,3 +1,4 @@
+#include "check.h"
 #include "instance.h"
 #include "mir.h"
 #include "traits.h"
@@ -119,7 +120,10 @@ static void too_deep(Arena *arena, const Function *caller, const Instruction *i)
                   .note = again->text});
 }
 void instantiate_body(Checked *checked, Function *f) {
-    if (!f->mir && f->origin->mir) {
+    if (!f->mir && f->origin->per_instance && !f->origin->invalid) {
+        check_body(checked, f);
+        lower_body(checked, f);
+    } else if (!f->mir && f->origin->mir) {
         f->body = f->origin->body;
         f->mir = body(checked->program->arena, f);
         finish_body(checked, f);

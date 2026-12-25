@@ -25,8 +25,56 @@ struct Table { row: &[Half], name: &Str }
 
 comptime TABLE = Table(name: WORDS[1], row: &ROW)
 
+struct Scale[comptime N: usize] { }
+
+impl[comptime N: usize] Scale[N] {
+    comptime FACTOR = N * 2
+    comptime PAIR = [N, Self.FACTOR]
+    fn second() -> usize {
+        Self.PAIR[1]
+    }
+}
+
+impl Table {
+    comptime LAST = WIDTH
+}
+
 fn borrowed() -> &Table {
     &Table(name: "abc", row: &[7, 8])
+}
+
+enum Choice { First, Other }
+
+comptime CHOICE = Choice.Other
+
+fn fields[T](value: &T) -> u16 {
+    mut sum = 0_u16
+    comptime for f in T.fields {
+        comptime if f.type.name == "u16" {
+            sum += value.get(f)
+        }
+    }
+    sum
+}
+
+enum Number { Empty, One(n: u16), Two(a: u16, b: u16) }
+
+fn total[E](value: &E) -> u16 {
+    mut sum = 0_u16
+    match value {
+        comptime for v in E.variants {
+            v(data) => {
+                comptime for f in v.fields {
+                    sum += data.get(f)
+                }
+            },
+        }
+    }
+    sum
+}
+
+fn divide(n: u16) -> u16 {
+    100 / n
 }
 
 fn main() -> u8 {
@@ -46,6 +94,38 @@ fn main() -> u8 {
     let view = borrowed()
     if view.row.len() != 2 || view.row[0] != 7 || view.name != "abc" {
         return 5
+    }
+    let a = comptime if SIZE == 0 { divide(0) } else if SIZE == 3 { divide(4) } else { 7_u16 }
+    let b = comptime match CHOICE, WIDTH {
+        .Other, 2 if SIZE == 3 => a + 1,
+        _, _ => divide(0),
+    }
+    if a != 25 || b != 26 {
+        return 6
+    }
+    mut count = 0_i32
+    comptime if false {
+        count += 1
+    }
+    comptime if true {
+        count += 2
+    }
+    if count != 2 {
+        return 7
+    }
+    if Scale[4].second() != 8 || Scale[7].second() != 14 || Scale[6].PAIR[0] != 6 {
+        return 8
+    }
+    if ROW[Table.LAST] != 257 {
+        return 9
+    }
+    if fields(&(a: 3_u16, flag: true, c: 7_u16)) != 10 {
+        return 10
+    }
+    if total(&Number.Empty) != 0 ||
+            total(&Number.One(9)) != 9 ||
+            total(&Number.Two(b: 12, a: 5)) != 17 {
+        return 11
     }
     0
 }

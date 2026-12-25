@@ -90,7 +90,7 @@ static void copy_value(unsigned char *dest, const Mir *mir, const Stack *stack, 
     if (value.literal) {
         memcpy(dest, stack->data + STACK_BYTES + value.value, size);
     } else if (value.slot == SIZE_MAX) {
-        write_bits(dest, size, value.value);
+        write_bits(dest, size, stored_bits(value.type, value.value));
     } else {
         memmove(dest, stack->data + position(stack, mir, value.slot, value.field, size), size);
     }
@@ -339,9 +339,9 @@ static void run(const Checked *checked, const Function *entry, Machine *machine,
         case DEINIT:
             break;
         case DISCRIMINANT: {
-            Operand tag = i->left;
-            tag.type = written_type(i);
-            write_bits(memory + dest, width, read_value(mir, stack, tag));
+            const Record *r = i->left.type.record;
+            const size_t start = position(stack, mir, i->left.slot, i->left.field, r->layout.size);
+            write_bits(memory + dest, width, variant_index(r, memory + start));
             break;
         }
         case CAST:
@@ -412,8 +412,11 @@ static void run(const Checked *checked, const Function *entry, Machine *machine,
         }
         case ASSEMBLE: {
             if (i->at->kind == VARIANT) {
-                write_bits(memory + dest, layout_of(tag_type(i->at->type.record)).size,
-                           i->at->value.variant->index);
+                const Record *r = i->at->type.record;
+                uint64_t tag = 0;
+                if (tag_bits(r, i->at->value.variant->index, &tag)) {
+                    write_bits(memory + dest + r->tag.offset, r->tag.width, tag);
+                }
             }
             for (size_t j = 0; j < input_count(i); j++) {
                 copy_value(memory + dest + field_offset(i->at->type, field_start(i->at) + j), mir,
@@ -443,7 +446,7 @@ static void run(const Checked *checked, const Function *entry, Machine *machine,
                 return;
             }
             if (i->dest != SIZE_MAX) {
-                write_bits(memory + dest, width, result);
+                write_bits(memory + dest, width, stored_bits(written_type(i), result));
             }
             break;
         }
@@ -455,7 +458,7 @@ static void run(const Checked *checked, const Function *entry, Machine *machine,
                 return;
             }
             if (i->dest != SIZE_MAX) {
-                write_bits(memory + dest, width, result);
+                write_bits(memory + dest, width, stored_bits(written_type(i), result));
             }
             break;
         }

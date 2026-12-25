@@ -609,12 +609,17 @@ bool report_errors(Program *program) {
     for (Workspace *ws = program->workspaces; ws; ws = ws->next) {
         manifest_errors(&ws->manifest, out);
     }
+    bool wrong = out->length != 0;
     for (Package *p = program->packages; p; p = p->next) {
+        size_t before = out->length;
         manifest_errors(&p->manifest, out);
+        wrong = wrong || out->length != before;
         for (Module *m = p->modules; m; m = m->next) {
+            before = out->length;
             module_name(m, out);
+            wrong = wrong || out->length != before || m->syntax.error_count != 0;
             report(&m->syntax, out);
         }
     }
-    return out->length != 0;
+    return wrong;
 }

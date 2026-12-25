@@ -119,8 +119,10 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
             constant = value->value.constant;
         }
     }
-    if (constant) {
-        Expr *e = computed(c, constant, n);
+    Expr *e = constant             ? computed(c, constant, n)
+              : n->kind == N_FIELD ? associated_value(c, n)
+                                   : NULL;
+    if (e) {
         if (e->type.kind == UNKNOWN) {
             return false;
         }

@@ -170,9 +170,9 @@ static const Item *item_of(Module *from, Module *module, const Token *at) {
         named(s, at, name, "` is not declared");
         return NULL;
     }
-    const size_t before = s->problem_count;
+    const size_t before = s->error_count;
     check_visibility(from, at, module, item->node, item->at);
-    return before == s->problem_count ? item : NULL;
+    return before == s->error_count ? item : NULL;
 }
 const Item *lookup_item(Module *here, const Node *path) {
     Syntax *s = &here->syntax;
@@ -337,13 +337,13 @@ static void collect(LangItems *lang, Package *package, Module *m) {
             continue;
         }
         item->node = n;
-        const size_t before = s->problem_count;
+        const size_t before = s->error_count;
         const Lang kind = read_lang(s, n);
         if (kind != LI_NONE) {
             register_lang(lang, kind, item);
-        } else if (before == s->problem_count) {
+        } else if (before == s->error_count) {
             check_name(s, item->at, item->name);
-            if (before != s->problem_count) {
+            if (before != s->error_count) {
                 *item = (Item){0};
                 continue;
             }

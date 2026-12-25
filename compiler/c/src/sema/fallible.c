@@ -24,11 +24,11 @@ Expr *fail_expr(Checker *c, const Node *n) {
     if (c->deferred) {
         diagnose(c->syntax,
                  (Problem){.span = n->first->span, .text = "`fail` cannot leave a deferred call"});
-    } else if (holds(result, LI_RESULT)) {
+    } else if (!c->function->constant && holds(result, LI_RESULT)) {
         const Type error = result.record->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
         value = make_variant(c, n, result, 1, given_error);
-    } else if (result.kind != UNKNOWN) {
+    } else if (c->function->constant || result.kind != UNKNOWN) {
         diagnose(
             c->syntax,
             (Problem){.span = n->first->span,
@@ -160,7 +160,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
     const Token *op = n->last;
     if (n->kind == N_TRY) {
         const Lang expected = option ? LI_OPTION : LI_RESULT;
-        if (!holds(c->function->result, expected)) {
+        if (c->function->constant || !holds(c->function->result, expected)) {
             diagnose(c->syntax,
                      (Problem){.span = op->span,
                                .text = option ? "`?` on an `Option` returns its `None`, and what "

@@ -21,6 +21,8 @@ typedef struct {
     size_t parameter_count;
     const Expr *scope, *statement;
     Checked *checked;
+    enum { ALL_BRANCHES, ONE_BRANCH } branches;
+    bool saw_choice;
 } Builder;
 bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args);
 void jump(Builder *b, BasicBlock *to);

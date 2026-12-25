@@ -24,6 +24,7 @@ const char *builtin_name(Builtin op);
 size_t method_arity(Builtin op);
 typedef struct Machine Machine;
 typedef struct Constant Constant;
+typedef struct Turn Turn;
 typedef struct Binding Binding;
 struct Binding {
     const char *name;
@@ -36,6 +37,7 @@ struct Binding {
     size_t occurrence;
     Constant *constant;
     Function *function;
+    const Member *payload;
     Binding *outer, *previous;
 };
 typedef struct Expr Expr;
@@ -67,6 +69,7 @@ typedef enum {
     BOUND,
     ALTERNATIVE,
     MATCH,
+    CHOSEN,
     ARM,
     IS,
     BLOCK,
@@ -108,9 +111,11 @@ struct Expr {
         struct {
             Expr *guard;
             Shape **rows;
+            bool looped;
             size_t count;
         } arm;
         size_t arity;
+        size_t chosen;
     } value;
 };
 typedef struct Mir Mir;
@@ -131,7 +136,7 @@ struct Function {
     Trait *trait;
     const Implementation *implementation;
     Intrinsic intrinsic;
-    bool invalid, checking;
+    bool invalid, checking, per_instance, reflecting;
     Constant *constant;
     Mir *mir;
     Function *next, *next_method, *next_body;
@@ -141,6 +146,8 @@ struct Constant {
     Function *function;
     Constant *previous;
     Binding *scope;
+    Function *enclosing;
+    const Turn *turn;
     enum { UNCLASSIFIED, CLASSIFYING, TYPE_NAME, CONSTANT_VALUE } kind;
     enum { PENDING, EVALUATING, EVALUATED } state;
     Type type;
@@ -171,6 +178,7 @@ void show_text(Buffer *out, Text text);
 void show_literal(Buffer *out, Type type, uint64_t bits);
 uint64_t mask_of(Type type);
 bool negative(Type type, uint64_t value);
+uint64_t stored_bits(Type type, uint64_t value);
 bool is_place(const Expr *value);
 Tag assignment_op(Tag op);
 void check_packages(Program *program);

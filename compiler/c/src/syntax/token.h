@@ -198,7 +198,7 @@ typedef struct {
     const char *note;
     const Note *more_notes;
     size_t note_count, order;
-    bool after_inference;
+    bool after_inference, warning;
     enum { AT_SPAN, AT_FILE } place;
 } Problem;
 typedef struct {
@@ -207,7 +207,7 @@ typedef struct {
     Token *tokens;
     size_t count;
     Problem *problems;
-    size_t problem_count, capacity;
+    size_t problem_count, error_count, capacity;
 } Syntax;
 
 void diagnose(Syntax *s, Problem problem);

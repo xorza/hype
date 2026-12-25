@@ -4,12 +4,15 @@
 #include <string.h>
 
 static bool builtin_owner(Type a, Type b) {
+    if (b.kind == TYPE_PARAM) {
+        return a.kind == SIGNED || a.kind == UNSIGNED;
+    }
     if (a.kind != b.kind) {
         return false;
     }
     return b.element || same_type(a, b);
 }
-Function *method_named(const Checked *checked, Type type, const char *name) {
+Function *associated_item(const Checked *checked, Type type, const char *name) {
     const bool nominal = type.record && type.record->item;
     Function *head = nominal ? type.record->item->value.record->methods : checked->builtin_methods;
     for (Function *f = head; f; f = f->next_method) {
@@ -24,6 +27,10 @@ Function *method_named(const Checked *checked, Type type, const char *name) {
     return NULL;
 }
 
+Function *method_named(const Checked *checked, Type type, const char *name) {
+    Function *f = associated_item(checked, type, name);
+    return f && !f->constant ? f : NULL;
+}
 bool has_receiver(const Function *f) {
     return f->owner.name && f->arity && !strcmp(f->params[0].name, "self");
 }
@@ -46,12 +53,13 @@ void enqueue(Checked *checked, Function *f) {
     f->index = checked->count++;
     checked->tail = &f->next;
 }
-static bool builtin_header(Type type, Generics g) {
+static bool builtin_header(Type type, Generics g, ImplMark mark) {
+    if (mark == INTEGER_IMPL) {
+        return type.kind == TYPE_PARAM && g.count == 1 && type.parameter == g.params[0];
+    }
     switch (type.kind) {
     case BOOLEAN:
     case CHARACTER:
-    case SIGNED:
-    case UNSIGNED:
     case FLOAT:
     case STR_TYPE:
         return !g.count;
@@ -75,10 +83,8 @@ static void methods(Checker *c, const Node *block) {
         return;
     }
     const Node *ty = required(block, R_TY);
-    const size_t before = c->syntax->problem_count;
-    (void)read_lang(c->syntax, block);
-    const bool builtin = child(block, R_ATTRIBUTES) && before == c->syntax->problem_count &&
-                         lang_marker(c->syntax, child(block, R_ATTRIBUTES));
+    const ImplMark mark = impl_mark(c->syntax, block);
+    const bool builtin = mark != UNMARKED_IMPL;
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
     c->indirect = library;
@@ -100,16 +106,18 @@ static void methods(Checker *c, const Node *block) {
         return;
     }
     const Item *item = owner.record ? owner.record->item : NULL;
-    if (item && builtin) {
+    if (item && mark == BUILTIN_IMPL) {
         check_error(c, ty,
                     "`@lang` marks a block of a built-in type: the functions of a struct, an enum "
                     "or an effect are in a block with no marker");
         return;
     }
-    if (!item && !builtin_header(owner, c->generics)) {
-        check_error(c, ty,
-                    "a block marked `@lang` is of a number, `bool`, `char`, `Str`, `[T]`, "
-                    "`Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone");
+    if (builtin && !builtin_header(owner, c->generics, mark)) {
+        check_error(
+            c, ty,
+            "a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, "
+            "`Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one "
+            "marked `@lang(integer)` of its one parameter");
         return;
     }
     if (item && c->module != item->module) {
@@ -141,14 +149,14 @@ static void methods(Checker *c, const Node *block) {
     Function **head = record ? &record->methods : &c->checked->builtin_methods;
     const char *owner_name = item ? item->name : owner.kind == ARRAY_TYPE ? "Array" : owner.name;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
-        if (n->kind != N_FN) {
+        if (n->kind != N_FN && n->kind != N_COMPTIME_LET) {
             check_error(c, n,
                         "an `impl` block of no trait holds functions and `comptime` values alone");
             continue;
         }
         const Token *at = token_of(n, R_NAME);
         const char *name = copy_text(c->arena, spelling(c->syntax, at));
-        if (tag_of(n, R_LINKAGE) == V_EXTERN) {
+        if (n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN) {
             diagnose(
                 c->syntax,
                 (Problem){.span = at->span,
@@ -156,7 +164,8 @@ static void methods(Checker *c, const Node *block) {
                                   "is its C symbol, which its type's would not be part of"});
             continue;
         }
-        if (!strcmp(name, "drop") || !strcmp(name, "move")) {
+        if (!strcmp(name, "drop") || !strcmp(name, "move") ||
+            (n->kind == N_COMPTIME_LET && !strcmp(name, "name"))) {
             diagnose(c->syntax,
                      (Problem){.span = at->span,
                                .text = combine(
@@ -170,7 +179,9 @@ static void methods(Checker *c, const Node *block) {
             redeclared(c->syntax, at, name, variant->at);
             continue;
         }
-        const Function *old = method_named(c->checked, owner, name);
+        // Every integer shares one method namespace.
+        const Type lookup = mark == INTEGER_IMPL ? primitive("i32") : owner;
+        const Function *old = associated_item(c->checked, lookup, name);
         if (old) {
             redeclared(c->syntax, at, name, token_of(old->node, R_NAME));
             continue;
@@ -184,6 +195,19 @@ static void methods(Checker *c, const Node *block) {
                         .owner = owner,
                         .node = n,
                         .next_method = *head};
+        if (n->kind == N_COMPTIME_LET) {
+            if (!child(n, R_TY) && starts_type(c, required(n, R_VALUE))) {
+                diagnose(c->syntax,
+                         (Problem){.span = at->span,
+                                   .text = "a name for a type is declared in a module, outside its "
+                                           "functions and its `impl` blocks"});
+                continue;
+            }
+            f->result = (Type){.name = "?"};
+            f->qualified = qualified_name(c->arena, c->checked, c->module, f->name);
+            f->constant = constant_definition(c, n, at, f->name);
+            f->constant->function = f;
+        }
         *head = f;
         if (!library) {
             enqueue(c->checked, f);

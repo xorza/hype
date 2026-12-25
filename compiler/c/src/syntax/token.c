@@ -126,6 +126,9 @@ void diagnose(Syntax *s, Problem problem) {
         }
         s->problems = next;
     }
+    if (!problem.warning) {
+        s->error_count++;
+    }
     problem.order = s->problem_count;
     s->problems[s->problem_count++] = problem;
 }
@@ -329,11 +332,12 @@ void report(Syntax *s, Buffer *out) {
         const Problem *issue = &s->problems[i];
         if (issue->place == AT_FILE) {
             write_string(out, s->file.path);
-            write_string(out, ": error: ");
+            write_string(out, issue->warning ? ": warning: " : ": error: ");
             append(out, (Text){text.data, text.length});
             repeat(out, '\n', 1);
         } else {
-            render(&s->file, issue->span, "error", (Text){text.data, text.length}, out);
+            render(&s->file, issue->span, issue->warning ? "warning" : "error",
+                   (Text){text.data, text.length}, out);
         }
         if (issue->note) {
             const Text note = {issue->note, strlen(issue->note)};

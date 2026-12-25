@@ -397,7 +397,9 @@ void check_cases(Checker *c, Expr *expr) {
             m.rows[m.height++] = (Row){row, cells};
             index++;
         }
-        check_reached(c, cases, start, index);
+        if (!arm->value.arm.looped) {
+            check_reached(c, cases, start, index);
+        }
         if (arm->value.arm.guard) {
             m.height = before;
         }
@@ -411,7 +413,7 @@ void check_cases(Checker *c, Expr *expr) {
     if (missing == TOO_COMPLEX) {
         diagnose(c->syntax, complex);
     } else if (expr->kind == IS) {
-        if (missing == COVERED) {
+        if (missing == COVERED && !expr->value.arm.looped) {
             diagnose(c->syntax,
                      (Problem){.span = span,
                                .text = "every value matches this pattern, so `is` tests nothing"});

@@ -401,12 +401,59 @@ static void bind_storage(Builder *b, const Expr *shape, Cleanup *oldest_defer) {
         oldest_defer->outer = storage;
     }
 }
+static void chosen_value(Builder *b, const Expr *e, size_t dest) {
+    Cleanup *mark = b->cleanup;
+    const Expr *before = b->statement;
+    b->statement = e;
+    into(b, e, dest);
+    if (b->block) {
+        unwind(b, mark);
+    }
+    b->cleanup = mark;
+    b->statement = before;
+}
+static void lower_choice(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *first = expr->first;
+    assert(first);
+    if (b->branches == ONE_BRANCH || !first->next) {
+        for (size_t i = 0; i < expr->value.chosen; i++) {
+            assert(first->next);
+            first = first->next;
+        }
+        chosen_value(b, first, dest);
+        return;
+    }
+    b->saw_choice = true;
+    BasicBlock *join = fresh(b);
+    for (const Expr *e = first; e; e = e->next) {
+        BasicBlock *other = NULL;
+        if (e->next) {
+            BasicBlock *arm = fresh(b);
+            other = fresh(b);
+            emit(b, (Instruction){.kind = SWITCH,
+                                  .at = expr,
+                                  .left = {.type = primitive("bool"), .slot = SIZE_MAX},
+                                  .target = arm,
+                                  .other = other});
+            place(b, arm);
+        }
+        chosen_value(b, e, dest);
+        jump(b, join);
+        if (other) {
+            place(b, other);
+        }
+    }
+    place(b, join);
+}
 void into(Builder *b, const Expr *expr, size_t dest) {
     if (!b->block) {
         return;
     }
     const Expr *arg = expr->first;
     switch (expr->kind) {
+    case CHOSEN:
+        lower_choice(b, expr, dest);
+        break;
     case BLOCK: {
         const Expr *saved_scope = b->scope, *saved_statement = b->statement;
         b->scope = expr;
@@ -645,19 +692,11 @@ void lower(Checked *checked, Function *first) {
         }
     }
 }
-void lower_body(Checked *checked, Function *f) {
-    if (!f->body || f->invalid || f->mir) {
-        return;
-    }
+static bool build_body(Checked *checked, Function *f, Builder b) {
     Arena *arena = checked->program->arena;
     f->mir = NEW(arena, Mir, 1);
     *f->mir = (Mir){0};
-    Builder b = {.arena = arena,
-                 .mir = f->mir,
-                 .parameter_count = f->arity,
-                 .checked = checked,
-                 .scope = f->body,
-                 .statement = f->body};
+    b.mir = f->mir;
     local(&b, f->result, NULL);
     for (size_t i = 0; i < f->arity; i++) {
         local(&b, f->params[i].type, f->params[i].name);
@@ -666,4 +705,30 @@ void lower_body(Checked *checked, Function *f) {
     into(&b, f->body, 0);
     unwind(&b, NULL);
     emit(&b, (Instruction){.kind = RET});
+
+    return b.saw_choice;
+}
+void lower_body(Checked *checked, Function *f) {
+    if (!f->body || f->invalid || f->mir) {
+        return;
+    }
+    Arena *arena = checked->program->arena;
+    const size_t start = checked->constants.length;
+    Relocation *references = checked->relocations;
+    Builder b = {.arena = arena,
+                 .parameter_count = f->arity,
+                 .checked = checked,
+                 .scope = f->body,
+                 .statement = f->body};
+    if (build_body(checked, f, b)) {
+        // Move and loan checks see even the branches discarded before execution.
+        check_flow(f, arena);
+        checked->constants.length = start;
+        checked->relocations = references;
+        f->mir = NULL;
+        if (!f->invalid) {
+            b.branches = ONE_BRANCH;
+            (void)build_body(checked, f, b);
+        }
+    }
 }

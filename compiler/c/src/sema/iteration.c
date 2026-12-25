@@ -162,9 +162,9 @@ static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) 
     const Type item = option.record->members[0].type;
     Expr subject = {.kind = CALL, .node = n, .type = item};
     const Node *pattern = required(n, R_PATTERN);
-    const size_t before = c->syntax->problem_count;
+    const size_t before = c->syntax->error_count;
     Expr *pat = check_pattern(c, pattern, &subject, c->bindings);
-    if (c->syntax->problem_count == before && item.kind != UNKNOWN) {
+    if (c->syntax->error_count == before && item.kind != UNKNOWN) {
         Expr *unpack = make_expr(c, n, UNPACK, item, pat);
         pat->next = &subject;
         check_cases(c, unpack);

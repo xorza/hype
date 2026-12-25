@@ -276,14 +276,14 @@ void check_flow(Function *f, Arena *arena) {
     }
     if (mir->has_moves) {
         Flow flow = {.arena = arena, .function = f};
-        const size_t before = f->module->syntax.problem_count;
+        const size_t before = f->module->syntax.error_count;
         collect_paths(&flow);
         Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
         for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
             scan_block(&scan);
         }
         propagate(&scan);
-        if (scan.syntax->problem_count != before) {
+        if (scan.syntax->error_count != before) {
             f->invalid = true;
         } else {
             elaborate_drops(&flow);

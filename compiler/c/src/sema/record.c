@@ -39,9 +39,10 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
         c->field = required(d, R_TY);
         Type field_type = read_type(c, c->field);
         if (record->c_layout && field_type.kind != UNKNOWN && !c_field(field_type)) {
-            check_error(c, c->field,
-                        "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a "
-                        "type with a size, an array of them or a `@layout(c)` struct");
+            check_error(
+                c, c->field,
+                "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a "
+                "type with a size, an `Option` of one, an array of them or a `@layout(c)` struct");
         }
         if (field_type.record && field_type.record->depth >= record->depth) {
             if (field_type.record->depth >= 256) {

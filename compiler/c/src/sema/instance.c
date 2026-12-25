@@ -268,9 +268,13 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     f->result = substitute(arena, args, master->result);
     f->owner = substitute(arena, args, master->owner);
     f->generics = args;
+    f->body = NULL;
     f->params = NEW(arena, Binding, master->arity);
     for (size_t i = 0; i < master->arity; i++) {
         f->params[i] = master->params[i];
+        f->params[i].outer = i ? &f->params[i - 1] : NULL;
+        f->params[i].previous = f->params[i].outer;
+        f->params[i].function = f;
         f->params[i].type = substitute(arena, args, f->params[i].type);
     }
     f->index = SIZE_MAX;

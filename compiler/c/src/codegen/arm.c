@@ -172,7 +172,7 @@ void arm_load(Arm *a, unsigned reg, Operand value) {
     const Type type = value.type;
     const size_t size = layout_of(type).size;
     if (value.slot == SIZE_MAX || !size) {
-        immediate(a, reg, negative(type, value.value) ? value.value | ~mask_of(type) : value.value);
+        immediate(a, reg, stored_bits(type, value.value));
         return;
     }
     address(a, value.slot, value.field);
@@ -181,16 +181,41 @@ void arm_load(Arm *a, unsigned reg, Operand value) {
         arm_narrow(a, reg, type);
     }
 }
-static void destination(Arm *a, const Instruction *i, size_t offset) {
-    address(a, i->dest, i->field);
+static void adjusted(Arm *a, size_t slot, const Projection *field, size_t offset) {
+    address(a, slot, field);
     if (offset) {
         immediate(a, 12, offset);
         inst(a, 0x8b0c0129);
     }
 }
+static void discriminant(Arm *a, Operand of) {
+    const Record *r = of.type.record;
+    const EnumTag tag = r->tag;
+    adjusted(a, of.slot, of.field, tag.offset);
+    inst(a, 0x39400120U | size_code(tag.width));
+    if (tag.holder == SIZE_MAX) {
+        return;
+    }
+    immediate(a, 1, tag.first);
+    if (r->variant_count == 2) {
+        inst(a, 0xeb01001f);
+        inst(a, tag.holder == 0 ? 0x9a9f17e0U : 0x9a9f07e0U);
+        return;
+    }
+    // Clamp to the holder, then rotate back to declaration order as in variant_index.
+    inst(a, 0xcb010000);
+    immediate(a, 1, r->variant_count - 1);
+    inst(a, 0xeb01001f);
+    inst(a, 0x9a813000);
+    immediate(a, 1, tag.holder + 1);
+    inst(a, 0x8b010000);
+    immediate(a, 1, r->variant_count);
+    inst(a, 0xeb010002);
+    inst(a, 0x9a802040);
+}
 static void store(Arm *a, const Instruction *i, size_t offset, size_t size) {
     if (i->dest != SIZE_MAX && size) {
-        destination(a, i, offset);
+        adjusted(a, i->dest, i->field, offset);
         inst(a, 0x39000120U | size_code(size));
     }
 }
@@ -229,7 +254,7 @@ static void copy_value(Arm *a, const Instruction *i, size_t offset, Operand arg)
     if (indirect(arg.type)) {
         arm_operand_address(a, arg);
         inst(a, 0xaa0903ea);
-        destination(a, i, offset);
+        adjusted(a, i->dest, i->field, offset);
         copy_bytes(a, bytes);
     } else {
         arm_load(a, 0, arg);
@@ -268,7 +293,7 @@ static void invoke(Arm *a, const Instruction *i) {
         inst(a, 0xcb2c63ff);
     }
     if (via) {
-        destination(a, i, 0);
+        adjusted(a, i->dest, i->field, 0);
         argument_slot(a, 0, 9);
     }
     for (size_t k = 0; k < i->arity; k++) {
@@ -321,7 +346,7 @@ static void emit(Arm *a, const Instruction *i) {
         if (i->dest != SIZE_MAX && total) {
             copy_value(a, i, 0, i->left);
             if (total > size) {
-                destination(a, i, 0);
+                adjusted(a, i->dest, i->field, 0);
                 inst(a, 0xaa0903ea);
                 immediate(a, 12, size);
                 inst(a, 0x8b0c0129);
@@ -373,17 +398,19 @@ static void emit(Arm *a, const Instruction *i) {
         break;
     case ASSEMBLE:
         if (i->at->kind == VARIANT) {
-            immediate(a, 0, i->at->value.variant->index);
-            store(a, i, 0, layout_of(tag_type(i->at->type.record)).size);
+            const Record *r = i->at->type.record;
+            uint64_t tag = 0;
+            if (tag_bits(r, i->at->value.variant->index, &tag)) {
+                immediate(a, 0, tag);
+                store(a, i, r->tag.offset, r->tag.width);
+            }
         }
         for (size_t k = 0; k < input_count(i); ++k) {
             copy_value(a, i, field_offset(i->at->type, field_start(i->at) + k), i->args[k]);
         }
         break;
     case DISCRIMINANT: {
-        Operand tag = i->left;
-        tag.type = written_type(i);
-        arm_load(a, 0, tag);
+        discriminant(a, i->left);
         store_result(a, i);
         break;
     }
