@@ -23,3 +23,11 @@ fn tuples() -> i32 {
     let seven = single().only
     sum(ba) + r.min + min + hi + top
 }
+
+fn unit_pattern(result: Result[(), u8], unit: &()) -> u8 {
+    let () = ()
+    match result {
+        Ok(()) => match unit { () => 1 },
+        Err(n) => n,
+    }
+}
