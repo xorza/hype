@@ -20,19 +20,18 @@ static bool candidate(Checker *c, Trait *trait, Type owner) {
         args.args[i].type = owner;
     }
     const Bound goal = {.trait = trait, .args = args};
-    const Selection selected = select_impl(c->arena, &goal);
-    if (selected.kind != MISSING || selected.reason == CLOSE_ARGUMENT) {
+    if (builtin_trait(&goal) ||
+        (trait->lang == LI_INTO_ITERATOR && select_impl(c->arena, &goal).kind == BUILT_IN)) {
         return true;
     }
-    if (args.count > 1) {
-        for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
-            const Type pattern = impl->header.args.args[0].type;
-            if (pattern.kind == TYPE_PARAM) {
-                return true;
-            }
-            if (pattern.kind == owner.kind &&
-                (!record_if_any(owner) ||
-                 (record_if_any(pattern) && record_of(owner)->item == record_of(pattern)->item))) {
+    // Method lookup matches only the receiver. The call reports the bounds
+    // of the chosen impl once its arguments are known.
+    for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
+        const Type pattern = impl->header.args.args[0].type;
+        if (pattern.kind == TYPE_PARAM || pattern.kind == owner.kind) {
+            Generics given = fresh_arguments(c->arena, impl->generics);
+            infer(given, pattern, owner);
+            if (same_type(substitute(c->arena, given, pattern), owner)) {
                 return true;
             }
         }
@@ -91,13 +90,22 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
     return found;
 }
 
-bool possible_method(Checker *c, Type owner, const Token *at) {
-    if (!owner.variable) {
+typedef struct {
+    Type first;
+    size_t differing;
+} Fits;
+
+static bool states_same(Type one, Type other, size_t index) {
+    if (!record_if_any(one) || !record_if_any(other)) {
         return false;
     }
-    if (owner.kind == TYPE_PARAM) {
-        return true;
-    }
+    const Generics a = record_of(one)->generics, b = record_of(other)->generics;
+    return index < a.count && index < b.count && !argument_variable(a.args[index]) &&
+           same_argument(a.args[index], b.args[index]);
+}
+
+static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
+    Fits fits = {.differing = SIZE_MAX};
     const Scope *scope = c->module->scope;
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
     for (size_t i = 0; i < scope->capacity; ++i) {
@@ -107,21 +115,62 @@ bool possible_method(Checker *c, Type owner, const Token *at) {
         }
         for (const Implementation *impl = item->value.trait->impls; impl; impl = impl->next) {
             Type pattern = impl->header.args.args[0].type;
-            if (could_be(pattern, owner)) {
-                return true;
+            if (record_if_any(owner) && record_if_any(pattern) &&
+                record_of(pattern)->item != record_of(owner)->item) {
+                continue;
+            }
+            const Type own = open_impl_owner(c->arena, impl);
+            if (own.kind == UNKNOWN || !could_be(owner, own)) {
+                continue;
+            }
+            if (fits.first.kind == UNKNOWN) {
+                fits.first = own;
+                if (!record_if_any(owner)) {
+                    return fits;
+                }
+                continue;
+            }
+            // Report the first argument in declaration order that the impls do not all state alike.
+            const Generics g = record_of(owner)->generics;
+            for (size_t j = 0; j < g.count && j < fits.differing; ++j) {
+                if (argument_variable(g.args[j]) && !states_same(fits.first, own, j)) {
+                    fits.differing = j;
+                    break;
+                }
             }
         }
     }
-    return false;
+    return fits;
+}
+bool possible_method(Checker *c, Type owner, const Token *at) {
+    return owner.variable &&
+           (owner.kind == TYPE_PARAM || fitting_impls(c, owner, at).first.kind != UNKNOWN);
 }
 Function *bound_method(Checker *c, Type owner, const Token *at) {
     const Bound *bounds = bounds_of(c, owner);
     return bounds ? lookup_method(c, owner, at, bounds) : NULL;
 }
 
-Function *trait_method(Checker *c, Type owner, const Token *at) {
+static Function *trait_method(Checker *c, Type owner, const Token *at) {
     return owner.kind == TYPE_PARAM ? bound_method(c, owner, at)
                                     : lookup_method(c, owner, at, NULL);
+}
+
+Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const Token *at) {
+    Function *method = trait_method(c, *owner, at);
+    if (method || !owner->variable || !record_if_any(*owner)) {
+        return method;
+    }
+    const Fits fits = fitting_impls(c, *owner, at);
+    if (fits.differing != SIZE_MAX) {
+        cannot_infer(c, base, record_of(*owner)->generics.params[fits.differing]->name);
+        return NULL;
+    }
+    if (fits.first.kind == UNKNOWN || !equate(fits.first, *owner)) {
+        return NULL;
+    }
+    *owner = resolve_type(c->arena, *owner);
+    return trait_method(c, *owner, at);
 }
 
 Function *resolve_method(Arena *arena, Function *instance) {

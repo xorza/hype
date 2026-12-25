@@ -226,11 +226,8 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
     if (type.kind == INFER_TYPE || unbound_number(type)) {
         return project_type(&goal, a->name, param->node);
     }
-    const Selection selected = select_impl(arena, &goal);
-    if (selected.kind == ASSUMED || (selected.kind == MISSING && open_argument(goal.args))) {
-        return project_type(&goal, a->name, param->node);
-    }
-    if (selected.kind == BUILT_IN) {
+    if (builtin_trait(&goal) ||
+        (goal.trait->lang == LI_INTO_ITERATOR && select_impl(arena, &goal).kind == BUILT_IN)) {
         if (goal.trait->lang == LI_PARSE) {
             const Item *item = goal.trait->checked->lang.items[LI_PARSE_ERROR];
             if (!item) {
@@ -244,11 +241,39 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
         }
         return type;
     }
-    if (selected.impl) {
-        Association *b = binding(selected.impl, a->name);
-        if (b) {
-            return substitute(arena, selected.args, impl_type(selected.impl, b));
+    ImplMatch match = {0};
+    if (type.kind == TYPE_PARAM) {
+        const Selection selected = select_impl(arena, &goal);
+        if (selected.kind == ASSUMED) {
+            return project_type(&goal, a->name, param->node);
         }
+        match.impl = selected.impl;
+        match.args = selected.args;
+    } else {
+        // The header fixes the associated type even when a bound on the impl fails.
+        match = matching_impl(arena, &goal);
     }
-    return unknown;
+    Association *b = match.impl ? binding(match.impl, a->name) : NULL;
+    if (!b) {
+        if (open_argument(goal.args)) {
+            return project_type(&goal, a->name, param->node);
+        }
+        return unknown;
+    }
+    // Impl headers can refer to one another. Stop the whole substitution on
+    // reaching the bound, or every field of a tuple starts the same walk again.
+    Checked *checked = goal.trait->checked;
+    if (checked->endless_projection || checked->projection_depth > SOLVE_DEPTH_MAX ||
+        argument_types(match.args) > TYPE_LIMIT) {
+        checked->endless_projection = checked->projection_depth != 0;
+        return unknown;
+    }
+    ++checked->projection_depth;
+    const Type result = substitute(arena, match.args, impl_type(match.impl, b));
+    --checked->projection_depth;
+    if (checked->endless_projection) {
+        checked->endless_projection = checked->projection_depth != 0;
+        return unknown;
+    }
+    return result;
 }

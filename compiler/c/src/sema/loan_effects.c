@@ -1,68 +1,6 @@
-#include "effects.h"
+#include "effect_holds.h"
 #include "loans.h"
 #include <assert.h>
-
-typedef enum { MAY_CALL, MAY_HOLD, HAS_PARAMETER } Query;
-typedef struct Reading Reading;
-struct Reading {
-    const Record *record;
-    const Reading *outer;
-};
-
-// Only an argument can contribute a parameter of the caller. A parameter
-// written in a field declaration belongs to the record being visited.
-static bool contains(Type type, Query query, bool argument, const Reading *seen) {
-    while (element_if_any(type)) {
-        type = *element_of(type);
-    }
-    if (type.kind == TYPE_PARAM) {
-        const Parameter *p = parameter_if_any(type);
-        return argument && (query != HAS_PARAMETER || p->projection ||
-                            (p->node && p->node->kind == N_TYPE_PARAM));
-    }
-    if (type.kind == FUNCTION_TYPE) {
-        return query != HAS_PARAMETER;
-    }
-    if (type.kind == DYN_TYPE) {
-        return query == MAY_HOLD || (query == MAY_CALL && !is_effect(object_bound(type)->trait));
-    }
-    const Record *r = record_if_any(type);
-    if (!r) {
-        return false;
-    }
-    if (r->closure && query != HAS_PARAMETER) {
-        return true;
-    }
-    if (r->closure || type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < r->count; ++i) {
-            if (contains(r->members[i].type, query, argument, seen)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    for (size_t i = 0; i < r->generics.count; ++i) {
-        if (contains(r->generics.args[i].type, query, argument, seen)) {
-            return true;
-        }
-    }
-    if (query == HAS_PARAMETER) {
-        return false;
-    }
-    const Record *original = r->item->value.record;
-    for (const Reading *p = seen; p; p = p->outer) {
-        if (p->record == original) {
-            return false;
-        }
-    }
-    const Reading reading = {.record = original, .outer = seen};
-    for (size_t i = 0; i < original->count; ++i) {
-        if (contains(original->members[i].type, query, false, &reading)) {
-            return true;
-        }
-    }
-    return false;
-}
 
 typedef enum { OPERATION_ARGUMENT, IMPLEMENTATION_VALUE } Use;
 typedef enum { NONE_HELD, HELD_BY_PARAMETER, HELD_BY_CALLER, USED_EFFECT } Held;
@@ -80,13 +18,13 @@ struct Restriction {
 
 static void restrict_value(Loans *loans, Restriction **list, Operand arg, const Trait *effect,
                            const Node *at, Use use) {
-    const Query query = use == OPERATION_ARGUMENT ? MAY_CALL : MAY_HOLD;
-    if (arg.slot == SIZE_MAX || !contains(arg.type, query, true, NULL)) {
+    const EffectQuery query = use == OPERATION_ARGUMENT ? MAY_CALL : MAY_HOLD;
+    if (arg.slot == SIZE_MAX || !holds_value(loans->function, arg.type, query)) {
         return;
     }
     const size_t count = region_count(arg.type);
     const bool parameter =
-        use == IMPLEMENTATION_VALUE && contains(arg.type, HAS_PARAMETER, true, NULL);
+        use == IMPLEMENTATION_VALUE && holds_value(loans->function, arg.type, HAS_PARAMETER);
     if (!count && !parameter) {
         return;
     }
@@ -145,7 +83,7 @@ static void trace(Restriction *list, Lifetime *from, const Trait *effect, const 
         return;
     }
     const Held held = effect ? USED_EFFECT : name ? HELD_BY_CALLER : HELD_BY_PARAMETER;
-    reach(from);
+    reach(from, NULL);
     for (Restriction *r = list; r; r = r->next) {
         if (r->held >= held || (effect && r->use == OPERATION_ARGUMENT && r->effect != effect)) {
             continue;
@@ -165,7 +103,7 @@ static void trace(Restriction *list, Lifetime *from, const Trait *effect, const 
 }
 
 static void trace_given(Restriction *list, Lifetime *from, Type type, const Binding *binding) {
-    if (!binding->effect && !contains(type, MAY_HOLD, true, NULL)) {
+    if (!binding->effect && !holds_value(binding->function, type, MAY_HOLD)) {
         return;
     }
     const size_t count = region_count(type);
@@ -204,7 +142,7 @@ static void trace_inputs(Loans *loans, Restriction *list) {
                     trace(list, &local->regions[j], effect, NULL);
                 }
             } else if (i->kind == ERASE_TYPE && i->args[0].slot != SIZE_MAX &&
-                       contains(i->args[0].type, HAS_PARAMETER, true, NULL)) {
+                       holds_value(f, i->args[0].type, HAS_PARAMETER)) {
                 loans->at = i;
                 const size_t count = region_count(i->at->type);
                 for (size_t j = 0; j < count; ++j) {

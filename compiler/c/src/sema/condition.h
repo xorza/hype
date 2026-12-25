@@ -1,6 +1,7 @@
 #pragma once
 #include "check.h"
 
+bool condition_operand(const Node *site, const Node *name);
 const BuildCondition *test_condition(Module *m);
 const char *os_variant(Os os);
 const char *arch_variant(Arch arch);

@@ -16,14 +16,14 @@ struct Variable {
     Variable *next;
 };
 
+Variable *argument_variable(Argument arg) {
+    return arg.symbol && arg.symbol->inferred ? arg.symbol->inferred : arg.type.variable;
+}
 Variable *open_argument(Generics args) {
     for (size_t i = 0; i < args.count; i++) {
-        const Parameter *symbol = args.args[i].symbol;
-        if (symbol && symbol->inferred) {
-            return symbol->inferred;
-        }
-        if (args.args[i].type.variable) {
-            return args.args[i].type.variable;
+        Variable *v = argument_variable(args.args[i]);
+        if (v) {
+            return v;
         }
     }
     return NULL;
@@ -305,7 +305,27 @@ static Generics open_header(Arena *arena, Generics params) {
     return g;
 }
 
+static bool valid_header(const Implementation *impl) {
+    for (size_t i = 0; i < impl->generics.count; ++i) {
+        const Parameter *p = impl->generics.params[i];
+        if (p->node->kind == N_VALUE_PARAM && p->invalid_bound) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Type open_impl_owner(Arena *arena, const Implementation *impl) {
+    if (!valid_header(impl)) {
+        return (Type){0};
+    }
+    return substitute(arena, open_header(arena, impl->generics), impl->header.args.args[0].type);
+}
+
 bool overlapping_headers(Arena *arena, const Implementation *a, const Implementation *b) {
+    if (!valid_header(a) || !valid_header(b)) {
+        return false;
+    }
     // Both sides can bind a parameter, as in Pair[T, u8] and Pair[i32, U].
     const ArenaMark mark = arena_mark(arena);
     Headers headers = {.left = open_header(arena, a->generics),
@@ -425,6 +445,10 @@ static void apply_use(Checker *c, const Obligation *pending, Type want) {
     Expr *slot = pending->input.value;
     slot->type = resolve_type(c->arena, slot->type);
     if (slot->type.variable || slot->type.kind == UNKNOWN) {
+        return;
+    }
+    if (pending->use == DISCARD_VALUE) {
+        check_discard(c, pending->node, slot->type);
         return;
     }
     Expr *input = NEW(c->arena, Expr, 1);
@@ -598,6 +622,11 @@ void settle_numbers(Checker *c, const Variable *mark) {
         }
     }
 }
+void cannot_infer(Checker *c, const Node *site, const char *name) {
+    check_error(c, site,
+                combine(c->arena, "nothing here states the argument of `", name,
+                        "`: a call states it in `[]`"));
+}
 void settle_body(Checker *c) {
     Function *root_fn = c->function;
     if (!root_fn->variables) {
@@ -608,9 +637,7 @@ void settle_body(Checker *c) {
     bool solved = true;
     for (const Variable *v = root_fn->variables; v; v = v->next) {
         if (!v->assigned.name && v->value.type.kind == UNKNOWN) {
-            check_error(c, v->site,
-                        combine(c->arena, "nothing here states the argument of `", v->name,
-                                "`: a call states it in `[]`"));
+            cannot_infer(c, v->site, v->name);
             solved = false;
         }
     }

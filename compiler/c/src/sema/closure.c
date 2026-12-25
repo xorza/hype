@@ -2,6 +2,7 @@
 #include "effects.h"
 #include "inference.h"
 #include "instance.h"
+#include "names.h"
 #include "regions.h"
 #include "traits.h"
 #include <assert.h>
@@ -131,8 +132,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
                   .generics = f->generics,
                   .closure = f,
                   .count = captures.count,
-                  .state = COMPLETE,
-                  .depth = 1};
+                  .state = COMPLETE};
     Type type = {.kind = STRUCT_TYPE,
                  .data.record = r,
                  .name = r->name,
@@ -283,7 +283,6 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
     }
     f->params = NEW(inner->arena, Binding, f->arity + f->effects.passed);
     memset(f->params, 0, (f->arity + f->effects.passed) * sizeof(Binding));
-    bool valid = true;
     const Binding *outer = inner->bindings;
     for (size_t i = 0; p; p = p->next, i++) {
         const Node *pattern = named ? NULL : required(p, R_PATTERN);
@@ -302,11 +301,10 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
         } else if (named && (type.kind == UNKNOWN ||
                              (!named->generics.count && unresolved_projection(type)))) {
             type = named->params[i].type;
-        } else if (type.kind == UNKNOWN && !target && !inner->invalid_hint) {
+        } else if (type.kind == UNKNOWN && !target) {
             check_error(
                 inner, pattern,
                 "nothing here states what the closure takes, so its parameter does, as `|x: i32|`");
-            valid = false;
         }
         Binding *b = &f->params[i + 1];
         *b = (Binding){
@@ -320,8 +318,8 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
             .mutable = !named && pattern->kind == N_MUT_BIND,
             .outer = inner->bindings,
             .previous = inner->history};
-        if (simple && !named && !check_name(inner->syntax, id, b->name)) {
-            valid = false;
+        if (simple && !named) {
+            check_binding_name(inner->syntax, b);
         }
         if (target) {
             b->from = target->params[i].from;
@@ -331,7 +329,7 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
         const Binding *beside = inner->bindings;
         if (simple) {
             inner->bindings = b;
-        } else if (pattern->kind != N_WILDCARD && valid) {
+        } else if (pattern->kind != N_WILDCARD && type.kind != UNKNOWN) {
             Expr *source = binding(inner, pattern, b);
             if (!copyable(type)) {
                 source = make_expr(inner, pattern, TAKE, type, source);
@@ -360,7 +358,7 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
         b->source = target->params[i - 1].source;
         b->from = target->params[i - 1].from;
     }
-    return valid;
+    return true;
 }
 
 static Expr *named_body(Checker *c, Function *named, const Function *target) {
@@ -464,6 +462,25 @@ static Expr *called_once(Checker *c, const Node *n, Expr *value, const Function 
 
 Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind passing) {
     const Function *f = record_of(closure)->closure;
+    Type actual = f->callable;
+    if (target.threads != LOCAL_ONLY && actual.threads != target.threads) {
+        (void)check_threads(c, n, closure, target.threads);
+        const Type marked = thread_type(c->arena, actual, target.threads);
+        if (could_be(target, marked)) {
+            actual = marked;
+        }
+    }
+    if (signature_of(actual)->result.kind == UNKNOWN) {
+        return target;
+    }
+    if (signature_of(target)->result.kind == UNKNOWN &&
+        signature_of(target)->arity == signature_of(actual)->arity) {
+        return actual;
+    }
+    if (!accepts_regions(signature_of(actual), signature_of(target)) &&
+        !require_type(c, n, target, actual)) {
+        return target;
+    }
     const Type receiver = f->params[0].type;
     if (!reference(receiver) && passing != FUNCTION_TYPE) {
         check_error(c, n,
@@ -474,16 +491,6 @@ Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind p
                     "this closure changes what it captured, and is taken as one that changes "
                     "nothing: `&mut` lends it, as a `&mut fn`");
     }
-    Type actual = f->callable;
-    if (target.threads != LOCAL_ONLY && actual.threads != target.threads) {
-        (void)check_threads(c, n, closure, target.threads);
-        actual = thread_type(c->arena, actual, target.threads);
-    }
-    if (signature_of(target)->result.kind == UNKNOWN &&
-        signature_of(target)->arity == signature_of(actual)->arity) {
-        return actual;
-    }
-    require_type(c, n, target, actual);
     return target;
 }
 Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want) {
@@ -528,6 +535,9 @@ Expr *closure_receiver(Checker *c, const Node *n, Expr *value) {
 }
 
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
+    if (c->invalid_hint) {
+        return make_expr(c, n, CLOSURE, unknown, NULL);
+    }
     const bool boxed = c->boxed_arg == n;
     if (boxed) {
         want = reference_to(c->arena, SHARED_REF, c->boxed_fn);
@@ -542,8 +552,20 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                         "`unsafe` block");
             return make_expr(c, n, CLOSURE, unknown, NULL);
         }
-        if (!named->result.name || named->invalid_signature) {
+        if (!named->result.name || named->unread_signature) {
             return make_expr(c, n, CLOSURE, unknown, NULL);
+        }
+        if (named->invalid_signature) {
+            bool incomplete = named->result.kind == UNKNOWN;
+            for (size_t i = 0; i < named->arity && !incomplete; ++i) {
+                incomplete = named->params[i].type.kind == UNKNOWN;
+            }
+            if (incomplete && target && !named->generics.count) {
+                other_function(c, n, named, target);
+            }
+            if (incomplete || named->generics.count) {
+                return make_expr(c, n, CLOSURE, unknown, NULL);
+            }
         }
     }
     const size_t before = c->syntax->error_count;
@@ -561,7 +583,6 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     inner.function = f;
     inner.deferred = false;
     inner.loop = NULL;
-    inner.in_unsafe = false;
     Expr *prefix = NULL, **tail = &prefix;
     // Constrain the written parameters of a named function independently of
     // the effects it captures at the conversion site.
@@ -587,6 +608,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (!closure_params(&inner, f, target, named, &tail)) {
         return make_expr(c, n, CLOSURE, unknown, NULL);
     }
+    const bool valid_params = before == c->syntax->error_count;
     inner.invalid_hint = false;
     Expr *body = named ? named_body(&inner, named, target)
                        : check_as(&inner, required(n, R_BODY), f->result,
@@ -602,15 +624,22 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     }
     f->body = body;
     c->history = inner.history;
-    if (f->invalid || before != c->syntax->error_count) {
-        return make_expr(c, n, CLOSURE, unknown, NULL);
-    }
     if (is_closure(f->result)) {
-        check_error(c, target ? n : body->node,
-                    "a `fn` takes no closure and gives none, as each is of a type of its own: a "
-                    "`Box[fn]` holds any");
+        if (!root->invalid_fn_type) {
+            check_error(
+                c, target ? n : body->node,
+                "a `fn` takes no closure and gives none, as each is of a type of its own: a "
+                "`Box[fn]` holds any");
+            root->invalid_fn_type = true;
+        }
         f->invalid = true;
         return make_expr(c, n, CLOSURE, unknown, NULL);
+    }
+    if (f->invalid || before != c->syntax->error_count) {
+        if (!valid_params || named) {
+            return make_expr(c, n, CLOSURE, unknown, NULL);
+        }
+        f->invalid = true;
     }
     bool captures_result = !target && holds_reference(f->result);
     if (captures_result) {
@@ -643,8 +672,9 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (target && !boxed) {
         f->callable = thread_type(c->arena, f->callable, expected.threads);
     }
+    const size_t prior = c->syntax->error_count;
     Expr *closure = environment(c, f, want, NULL);
-    if (before != c->syntax->error_count) {
+    if (prior != c->syntax->error_count) {
         f->invalid = true;
         return make_expr(c, n, CLOSURE, unknown, NULL);
     }

@@ -16,6 +16,9 @@ bool behind_reference(const Expr *value) {
 }
 
 void moved_part(Checker *c, const Node *site, Type owner) {
+    if (c->function->invalid_signature || incomplete_layout(owner)) {
+        return;
+    }
     check_error(
         c, site,
         combine(
@@ -43,7 +46,7 @@ bool cannot_take(Checker *c, const Expr *place) {
 static Function *box_access(Checker *c, const Item *access, Expr *lent) {
     Function *f = access->value.function;
     signature(c->checked, f);
-    if (f->arity != 1 || f->invalid) {
+    if (f->arity != 1 || f->invalid_signature) {
         return NULL;
     }
     Generics args = fresh_arguments(c->arena, f->generics);
@@ -76,6 +79,10 @@ void changeable(Checker *c, Expr *place, Change change) {
     bool indirect = false;
     while (base->kind == PROJECT || base->kind == DEREF || base->kind == INDEX ||
            base->kind == SLICE) {
+        if ((base->kind == PROJECT && !base->value.member) ||
+            (base->kind == DEREF && base->first->type.kind == UNKNOWN)) {
+            return;
+        }
         if (base->kind == DEREF) {
             if (pointer(base->first->type)) {
                 if (base->first->type.kind == RAW_PTR) {
@@ -113,7 +120,8 @@ void changeable(Checker *c, Expr *place, Change change) {
                             base->value.binding->name, "` is changed here"));
         return;
     }
-    if (indirect || (base->type.kind == UNKNOWN && base->kind != CALL)) {
+    if (indirect || (base->type.kind == UNKNOWN && base->kind != CALL && base->kind != TUPLE &&
+                     base->kind != BINDING && base->kind != BINARY)) {
         return;
     }
     if (base->named || base->kind == PARAM_VALUE) {
@@ -179,11 +187,9 @@ Expr *deref(Checker *c, const Node *n, Expr *value) {
     } else if (reference(type)) {
         type = *element_of(type);
     } else if (type.kind != UNKNOWN) {
-        const bool unbound = type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
-        const char *message =
-            unbound ? combine(c->arena, "this operator does not take ", type.name, "")
-                    : combine(c->arena, "this operator does not take `", type.name, "`");
-        check_error(c, value->node, message);
+        check_error(
+            c, value->node,
+            combine(c->arena, "this operator does not take ", type_phrase(c->arena, type), ""));
         type = (Type){.kind = UNKNOWN, .name = "?"};
     }
     return make_expr(c, n, DEREF, type, value);

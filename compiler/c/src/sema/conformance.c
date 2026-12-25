@@ -315,7 +315,8 @@ static bool implements_signature(Arena *arena, Function *f, const Function *decl
     if (result.kind != UNKNOWN && !written_alike(result, f->result)) {
         return false;
     }
-    if (result.kind != UNKNOWN) {
+    bool complete = result.kind != UNKNOWN;
+    if (complete) {
         f->result = result;
     }
     for (size_t i = 0; i < f->arity; ++i) {
@@ -326,11 +327,16 @@ static bool implements_signature(Arena *arena, Function *f, const Function *decl
                 return false;
             }
             f->params[i].type = ty;
+        } else {
+            complete = false;
         }
     }
-    Contract *contract = NEW(arena, Contract, 1);
-    *contract = (Contract){.declaration = decl, .arguments = g};
-    f->contract = contract;
+    // An unresolved associated type leaves the body to the references it wrote.
+    if (complete) {
+        Contract *contract = NEW(arena, Contract, 1);
+        *contract = (Contract){.declaration = decl, .arguments = g};
+        f->contract = contract;
+    }
     return true;
 }
 static bool same_sources(Checker *c, const Function *f, const Function *decl) {
@@ -342,6 +348,9 @@ static bool same_sources(Checker *c, const Function *f, const Function *decl) {
     }
     if (several_sources(c, f)) {
         return true;
+    }
+    if (f->arity != decl->arity) {
+        return false;
     }
     for (size_t i = 0; i < f->arity; ++i) {
         if (f->params[i].source != decl->params[i].source) {
@@ -377,12 +386,15 @@ static void check_method(Checker *c, Function *f) {
     if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {
         message = unsafe_fn ? "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
                             : "the trait declares this an `unsafe fn`, and the impl writes it `fn`";
-    } else if (!implements_signature(c->arena, f, decl) || !same_sources(c, f, decl)) {
-        message = combine(
-            c->arena, "`", name,
-            is_effect(trait)
-                ? "` is not of the shape its effect declares, with the impl's arguments put in"
-                : "` is not of the shape its trait declares, with the impl's arguments put in");
+    } else {
+        const bool matches = implements_signature(c->arena, f, decl);
+        if (!same_sources(c, f, decl) || !matches) {
+            message = combine(
+                c->arena, "`", name,
+                is_effect(trait)
+                    ? "` is not of the shape its effect declares, with the impl's arguments put in"
+                    : "` is not of the shape its trait declares, with the impl's arguments put in");
+        }
     }
     if (message) {
         diagnose(c->syntax, (Problem){.span = token->span,

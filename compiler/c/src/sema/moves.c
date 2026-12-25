@@ -372,11 +372,9 @@ static void prepare_frame(Function *f, Arena *arena) {
     }
     mir->offsets[mir->count] = mir->frame_size;
 }
-void check_flow(Function *f, Arena *arena) {
+typedef enum { CHECK_BODY, CHECK_ALTERNATIVES, DROP_CHOSEN } FlowStage;
+static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     Mir *mir = f->mir;
-    if (!mir || f->invalid || mir->offsets) {
-        return;
-    }
     Arena scratch = {.exhausted = arena->exhausted};
     Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
     if (mir->has_moves) {
@@ -393,18 +391,22 @@ void check_flow(Function *f, Arena *arena) {
         }
         propagate(&scan);
         arena_rewind(arena, mark);
-        for (const MovedUse *use = scan.missing; use; use = use->next) {
-            report_move(scan.syntax, use->use, use->moved);
-        }
-        if (!f->origin || f->origin->reflecting) {
-            check_closing(&scan);
+        if (stage != DROP_CHOSEN) {
+            for (const MovedUse *use = scan.missing; use; use = use->next) {
+                report_move(scan.syntax, use->use, use->moved);
+            }
+            if (!f->origin || f->origin->reflecting) {
+                check_closing(&scan);
+            }
         }
         if (scan.syntax->error_count != before) {
             f->invalid = true;
         }
     }
-    check_loans(&flow);
-    if (mir->has_moves && !f->invalid) {
+    if (stage != DROP_CHOSEN) {
+        check_loans(&flow);
+    }
+    if (stage != CHECK_ALTERNATIVES && mir->has_moves && !f->invalid) {
         elaborate_drops(&flow);
     }
     arena_clear(&scratch);
@@ -414,7 +416,26 @@ void finalize_mir(Checked *checked, Function *f) {
         return;
     }
     Arena *arena = checked->program->arena;
-    check_flow(f, arena);
+    // Generic bodies are outside the specialization queue. Their closures must
+    // say which effects they ask of the enclosing function before it is checked.
+    if (f->generics.count && !f->origin) {
+        for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
+            finalize_mir(checked, inner);
+        }
+    }
+    // Discarded alternatives are checked with all the closures they contain.
+    // Only their chosen replacement needs drops.
+    Mir *chosen = f->mir;
+    if (chosen->all_branches) {
+        f->mir = chosen->all_branches;
+        check_flow(f, arena, CHECK_ALTERNATIVES);
+        f->mir = chosen;
+        if (!f->invalid && chosen->has_moves) {
+            check_flow(f, arena, DROP_CHOSEN);
+        }
+    } else {
+        check_flow(f, arena, CHECK_BODY);
+    }
     if (f->invalid) {
         return;
     }

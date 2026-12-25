@@ -11,6 +11,21 @@ Span list_span(const Node *items) {
     return span;
 }
 
+static const Binding *first_bound(const Expr *pat) {
+    if (pat->kind == BOUND) {
+        return pat->value.binding;
+    }
+    if (pat->kind == WILD) {
+        return NULL;
+    }
+    for (const Expr *part = pat->first; part; part = part->next) {
+        const Binding *found = first_bound(part);
+        if (found) {
+            return found;
+        }
+    }
+    return NULL;
+}
 Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     if (n->kind == N_PAREN) {
         return check_condition(c, required(n, R_INNER), guarded);
@@ -34,18 +49,17 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     if (destructures(c, required(n, R_PATTERN))) {
         value = pattern_subject(c, value);
     }
-    const size_t before = c->syntax->error_count;
     const size_t variants = c->variant_patterns;
     Expr *pat = check_pattern(c, required(n, R_PATTERN), value, outer);
     pat->next = value;
     Expr *e = make_expr(c, n, IS, boolean, pat);
     e->value.arm.looped = c->variant_patterns != variants;
-    if (pat->type.kind != UNKNOWN && value->type.kind != UNKNOWN &&
-        c->syntax->error_count == before) {
+    if (pat->type.kind != UNKNOWN && value->type.kind != UNKNOWN) {
         record_match(c, e);
     }
     if (!guarded) {
-        for (const Binding *b = c->bindings; b != outer; b = b->outer) {
+        const Binding *b = first_bound(pat);
+        if (b) {
             diagnose(c->syntax,
                      (Problem){.span = b->at->span,
                                .text = combine(c->arena, "nothing can read `", b->name,
@@ -145,10 +159,10 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
         const Node *arm = it.node;
         c->turn = it.turn;
         const Node *patterns = required(arm, R_PATTERNS);
-        if (node_count(patterns) != arity) {
+        const bool aligned = node_count(patterns) == arity;
+        if (!aligned) {
             wrong_count(c, patterns, arity);
             complete = false;
-            continue;
         }
         Expr *branch = make_expr(c, arm, ARM, unknown, NULL);
         branch->value.arm.looped = looped;
@@ -161,14 +175,17 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
         const Expr *value = values;
         const size_t before = c->syntax->error_count;
         for (const Node *pat = patterns; pat; pat = pat->next) {
-            assert(value);
-            *parts = check_pattern(c, pat, value, outer);
+            const Expr *subject = aligned ? value : make_expr(c, pat, LITERAL, unknown, NULL);
+            assert(subject);
+            *parts = check_pattern(c, pat, subject, outer);
             assert(*parts);
             if ((*parts)->type.kind == UNKNOWN) {
                 complete = false;
             }
             parts = &(*parts)->next;
-            value = value->next;
+            if (aligned) {
+                value = value->next;
+            }
         }
         if (it.selected && (c->variant_patterns != variants ||
                             (it.turn != saved && (!it.next || it.next->turn == saved)))) {

@@ -31,7 +31,7 @@ struct Binding {
     const char *name;
     Type type;
     const Token *at;
-    bool mutable, guarded;
+    bool mutable, guarded, invalid_name;
     enum { IMPLICIT_NAME, UNREAD_NAME, READ_NAME } usage;
     enum { NO_BORROW, BORROW_PARAM, BORROW_INNER } source;
     const Node *from;
@@ -170,6 +170,7 @@ struct Function {
     Function *enclosing, *first_closure, *last_closure, *next_closure;
     size_t closure_count;
     Type callable;
+    const struct ClosureUse *asks;
     // Positions introduced by type arguments, counting the result before the parameters.
     size_t given_count;
     const size_t *given;
@@ -183,7 +184,8 @@ struct Function {
     Effects effects;
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
-    bool invalid, invalid_signature, invalid_value, unread_signature, checking, reflecting;
+    bool invalid, invalid_signature, invalid_value, unread_signature, invalid_fn_type, missing_body,
+        checking, reflecting;
     Constant *constant;
     Mir *mir;
     Function *next, *next_method, *next_body;
@@ -238,7 +240,10 @@ typedef struct {
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail;
     size_t built, constant_depth, effect_count;
+    size_t projection_depth;
+    bool endless_projection;
     const struct FieldValue *reading;
+    struct FieldCycle *cycles;
     Machine *machine;
     Buffer constants;
     Relocation *relocations;

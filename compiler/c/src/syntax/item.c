@@ -522,6 +522,10 @@ static Node *constant(Parser *p, const Token *start, Marks m, Tag visible) {
     return MAKE(p, start, COMPTIME_LET, MARKS(m), TAG_OF(VISIBILITY, visible), TOKEN_OF(NAME, id),
                 CHILD_OF(TY, type), CHILD_OF(VALUE, value));
 }
+// A local constant stays inside the enclosing block's recovery boundary.
+Node *parse_local_constant(Parser *p) {
+    return constant(p, p->at, (Marks){0}, V_PRIVATE);
+}
 static Node *item_after(Parser *p, Node *doc) {
     const Token *start = p->at;
     const Marks m = annotations(p, doc);

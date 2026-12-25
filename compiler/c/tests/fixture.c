@@ -84,6 +84,12 @@ static int split(Fixture *fixture, const char *source) {
             end++;
         }
         const size_t next = end + (end < input.length ? 1U : 0U);
+        // Match the corpus split in compiler/rust/crates/corpus/src/corpus.rs.
+        static const char effects[] = "allow_effects =";
+        if (end - line >= sizeof effects - 1 &&
+            !memcmp(input.data + line, effects, sizeof effects - 1)) {
+            return HYPE_ONLY;
+        }
         if (end - line >= 4 && !memcmp(input.data + line, "//- ", 4)) {
             if (start || !blank) {
                 int result = section(fixture, name, (Text){input.data + start, line - start});

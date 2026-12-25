@@ -73,6 +73,7 @@ void finish_number(Checker *c, Expr *expr);
 void type_mismatch(Checker *c, const Node *n, Type want, Type actual);
 bool require_type(Checker *c, const Node *n, Type want, Type actual);
 Type hint(Checker *c, const Node *n);
+void check_discard(Checker *c, const Node *at, Type type);
 Expr *check_as(Checker *c, const Node *n, Type want, Expect expect);
 bool read_integer(Checker *c, const Node *n, Type type, uint64_t *bits);
 typedef struct {
@@ -85,6 +86,7 @@ typedef enum { VALUE_CONSTRUCTOR, PATTERN_CONSTRUCTOR } Construction;
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use);
 const Member *named_field(Checker *c, Constructor ctor, const Node *arg);
 bool arguments(Checker *c, const Node *n, size_t arity);
+void rest_outside_pattern(Checker *c, const Node *n);
 const char *field_name(Checker *c, const Node *n);
 const char *declared_name(Type type);
 const Member *find_member(Checker *c, Type type, const Token *at);
@@ -102,6 +104,7 @@ const char *qualified_module(Arena *arena, const Checked *checked, const Module 
 const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
                            const char *identifier);
 void signature(Checked *checked, Function *f);
+void missing_body(Syntax *syntax, const Node *n);
 void check_body(Checked *checked, Function *f);
 void finish_body(Checked *checked, Function *f);
 void check_bodies(Checked *checked, Function *first);
@@ -109,6 +112,7 @@ bool accepts_argument(Checker *c, const Node *at, const char *name, const Parame
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t count);
 Type default_type(Checker *c, const Item *item, Parameter *p);
+Type infer_instance(Checker *c, const Node *base, Record *master);
 Type read_instance(Checker *c, const Item *item, const Node *site);
 void infer_from_expr(Checker *c, Generics g, Type pattern, const Node *n);
 bool complete_arguments(Checker *c, const Node *n, Generics args);

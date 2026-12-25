@@ -47,6 +47,9 @@ Type read_array(Checker *c, const Node *n) {
         return unknown;
     }
     const Type item = read_type(c, element);
+    if (item.kind == UNKNOWN && c->reading_header) {
+        return unknown;
+    }
     Argument length = {0};
     if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
         return unknown;

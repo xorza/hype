@@ -269,6 +269,12 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
         schedule(work, callee);
         return;
     }
+    for (size_t i = 0; i < callee->generics.count; ++i) {
+        if (incomplete_layout(callee->generics.args[i].type)) {
+            caller->invalid = true;
+            return;
+        }
+    }
     Checked *checked = work->checked;
     if (caller->depth >= 128 || argument_types(callee->generics) > TYPE_LIMIT) {
         caller->invalid = true;

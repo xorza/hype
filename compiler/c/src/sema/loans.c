@@ -78,13 +78,16 @@ static Lifetime *dest(Loans *loans, const Instruction *i, size_t position) {
 
 // A shortest path gives the last assignment responsible for each extended borrow.
 // The links and visit stamps are reused by the next search, including on cycles.
-void reach(Lifetime *start) {
+void reach(Lifetime *start, const bool *through) {
     Lifetime *tail = start;
     start->via = NULL;
     start->blame = NULL;
     start->visited = start;
     start->next = NULL;
     for (Lifetime *p = start; p; p = p->next) {
+        if (through && p->slot != SIZE_MAX && !through[p->slot]) {
+            continue;
+        }
         for (const Constraint *link = p->first; link; link = link->next) {
             Lifetime *to = link->shorter;
             if (to->visited != start) {
@@ -133,7 +136,7 @@ static void borrow_place(Loans *loans, Point *point) {
     }
 }
 
-static const Function *function_inside(Type type) {
+const Function *function_inside(Type type) {
     if (reference(type) || pointer(type)) {
         type = *element_of(type);
     } else if (record_if_any(type) && record_of(type)->generics.count) {
@@ -351,8 +354,11 @@ void check_loans(const Flow *paths) {
             constrain(&loans, &block->points[n]);
         }
     }
-    check_effects(&loans);
     check_signature(&loans);
+    const size_t prior = loans.syntax->error_count;
+    check_effects(&loans);
+    const ClosureUse *uses =
+        prior == loans.syntax->error_count ? check_withs(&loans, paths->scratch) : NULL;
     assert(!loans.joins);
     check_access(&loans);
     if (loans.syntax->error_count != before) {
@@ -362,5 +368,12 @@ void check_loans(const Flow *paths) {
         }
     } else {
         arena_rewind(arena, mark);
+        f->asks = NULL;
+        for (const ClosureUse *use = uses; use; use = use->next) {
+            ClosureUse *kept = NEW(arena, ClosureUse, 1);
+            *kept = *use;
+            kept->next = f->asks;
+            f->asks = kept;
+        }
     }
 }

@@ -2,7 +2,7 @@
 #include "type.h"
 
 #define RANDOM_BITS UINT64_C(0x243f6a8885a308d3)
-enum { START_WORDS = 8 };
+enum { START_WORDS = 9 };
 
 typedef enum {
     NO_INTRINSIC,

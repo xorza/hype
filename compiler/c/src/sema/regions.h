@@ -17,6 +17,7 @@ typedef struct {
 
 void analyze_regions(Program *program);
 RegionInfo region_info(Type type, size_t position);
+bool own_region(Type type);
 size_t region_count(Type type);
 bool given_region(const Function *f, size_t position);
 void signature_regions(Arena *arena, const Function *declared, Function *actual);

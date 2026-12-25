@@ -43,8 +43,8 @@ void define_trait(Checker *c, Item *item) {
             self->unsized = true;
         } else if (mark_named(c->syntax, attr, "must_close")) {
             self->must_close = true;
-        } else if (!lang_marker(c->syntax, attr) && !deprecated_marker(c->syntax, attr) &&
-                   !speed_hint(c->syntax, attr)) {
+        } else if ((n->kind == N_EFFECT || !lang_marker(c->syntax, attr)) &&
+                   !deprecated_marker(c->syntax, attr) && !speed_hint(c->syntax, attr)) {
             refuse_marker(c->syntax, attr);
         }
     }

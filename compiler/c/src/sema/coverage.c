@@ -389,7 +389,7 @@ static void check_cases(Checker *c, Expr *expr) {
     }
     size_t index = 0;
     for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
-        const size_t start = index, before = m.height;
+        const size_t before = m.height;
         for (size_t i = 0; i < arm->value.arm.count; ++i) {
             const Shape *patterns = arm->value.arm.rows[i];
             const Shape **cells = (const Shape **)NEW(c->arena, const Shape *, arity);
@@ -412,9 +412,6 @@ static void check_cases(Checker *c, Expr *expr) {
             m.rows[m.height++] = (Row){row, cells};
             index++;
         }
-        if (!arm->value.arm.looped) {
-            check_reached(c, cases, start, index);
-        }
         if (arm->value.arm.guard) {
             m.height = before;
         }
@@ -427,7 +424,18 @@ static void check_cases(Checker *c, Expr *expr) {
     const Outcome missing = useful(&q, m, out);
     if (missing == TOO_COMPLEX) {
         diagnose(c->syntax, complex);
-    } else if (expr->kind == IS) {
+        return;
+    }
+    // A partial search cannot report the reachability of individual arms.
+    size_t start = 0;
+    for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
+        const size_t end = start + arm->value.arm.count;
+        if (!arm->value.arm.looped) {
+            check_reached(c, cases, start, end);
+        }
+        start = end;
+    }
+    if (expr->kind == IS) {
         if (missing == COVERED && !expr->value.arm.looped) {
             diagnose(c->syntax,
                      (Problem){.span = span,

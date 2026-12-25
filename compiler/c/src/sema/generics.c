@@ -176,6 +176,10 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     Expr *e = constant             ? computed(c, constant, n)
               : n->kind == N_FIELD ? associated_value(c, n)
                                    : NULL;
+    if (!e && n->kind == N_FIELD && required(n, R_BASE)->kind == N_BRACKET) {
+        (void)lookup_item(c->module, n);
+        return false;
+    }
     if (e) {
         if (c->function && (e->kind != LITERAL || !same_type(e->type, type))) {
             c->function->invalid_value = true;
@@ -235,7 +239,8 @@ bool accepts_argument(Checker *c, const Node *at, const char *name, const Parame
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t total) {
     const Node *callee = at->kind == N_CALL ? required(at, R_CALLEE) : at;
-    const Node *list = callee->kind == N_BRACKET ? child(callee, R_ARGS) : NULL;
+    const Node *owner = callee->kind == N_FIELD ? required(callee, R_BASE) : callee;
+    const Node *list = owner->kind == N_BRACKET ? child(owner, R_ARGS) : NULL;
     const size_t written = count(list);
     if (written > total) {
         wrong_generic_count(c, at, name, total, total, written);
@@ -315,6 +320,14 @@ static bool gives_parameter(Type type) {
     }
     return false;
 }
+Type infer_instance(Checker *c, const Node *base, Record *master) {
+    Generics g = fresh_arguments(c->arena, master->generics);
+    if (!read_arguments(c, base, master->item->name, g, 0, g.count) || !infer_missing(c, base, g)) {
+        return unknown;
+    }
+    return record_instance(c->arena, master, g);
+}
+
 Type read_instance(Checker *c, const Item *item, const Node *site) {
     const Node *n = site->kind == N_CALL ? required(site, R_CALLEE) : site;
     Record *master = item->value.record;

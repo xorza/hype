@@ -93,11 +93,23 @@ void relate(Loans *loans, Lifetime *from, Lifetime *into, bool invariant, const 
 Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, size_t position);
 Lifetime *argument_lifetime(Loans *loans, Operand arg, size_t position);
 Lifetime *new_lifetimes(Loans *loans, size_t count);
-void reach(Lifetime *start);
+void reach(Lifetime *start, const bool *through);
 bool holds_parameter(Type type, const Parameter *parameter);
 bool handed_parameter(const Function *f, const Parameter *parameter);
 void assume_contract(Loans *loans, Contract contract);
 void constrain_call(Loans *loans, const Instruction *call);
 void check_signature(Loans *loans);
 void check_effects(Loans *loans);
+
+typedef struct ClosureUse ClosureUse;
+struct ClosureUse {
+    enum { ASK_PARAMETER, ASK_GIVEN, ASK_CAPTURE } kind;
+    const Trait *effect;
+    const Node *at;
+    const char *name;
+    size_t position;
+    const ClosureUse *next;
+};
+const Function *function_inside(Type type);
+const ClosureUse *check_withs(Loans *loans, Arena *scratch);
 void check_access(Loans *loans);

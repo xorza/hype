@@ -235,6 +235,11 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
             "`.await()` stands right after the call it waits for, as `fetch(url).await()`",
         [ERR_CHAINED_COMPARISON] = "comparisons do not chain: put one of them in parentheses",
         [ERR_LET_MUT] = "a variable is declared by `mut` alone, as `mut n = 1`",
+        [ERR_NAME_WITHOUT_WORD] =
+            "a new name takes a `let` or a `mut`, before it or before the brackets around it",
+        [ERR_SECOND_WORD] =
+            ("this name has its `let` or `mut` already, before the brackets: where only some "
+             "change, each name takes its own and the brackets none"),
         [ERR_ARM_GOES_ON] =
             "an arm ends with a `,`: with none, a line below that starts with `.` goes on with it",
         [ERR_CHAINED_RANGE] = "ranges do not chain: put one of them in parentheses",

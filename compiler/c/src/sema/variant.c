@@ -84,23 +84,26 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
                                            : "` has no fields, and is written with no `()`"));
         return (Constructor){.type = unknown, .base = base};
     }
-    if (variant->count == 1 && !arguments(c, n, 1)) {
+    if (use == PATTERN_CONSTRUCTOR && variant->count == 1 && !arguments(c, n, 1)) {
         return (Constructor){.type = unknown, .base = base};
     }
     return (Constructor){.type = type, .variant = variant, .base = base};
+}
+void rest_outside_pattern(Checker *c, const Node *n) {
+    check_error(c, n, "`..` stands for the fields a pattern leaves out, and this is none");
 }
 const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
     const Type type = ctor.type;
     const Variant *variant = ctor.variant;
     if (arg->kind == N_REST) {
-        check_error(c, arg, "`..` stands for the fields a pattern leaves out, and this is none");
+        rest_outside_pattern(c, arg);
         return NULL;
     }
     if (ctor.fields == DECLARED_FIELDS && variant && variant->count == 1) {
         if (arg->kind == N_LABELED) {
             diagnose(
                 c->syntax,
-                (Problem){.span = arg->first->span,
+                (Problem){.span = token_of(arg, R_NAME)->span,
                           .text =
                               "a variant of one field is written without its name, as `Some(x)`"});
             return NULL;
@@ -125,16 +128,17 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
             check_error(c, required(arg, R_NAME), combine(c->arena, start, name, "`"));
             return NULL;
         }
-        return find_member(c, type, arg->first);
+        return find_member(c, type, token_of(arg, R_NAME));
     }
+    const Token *label = arg->kind == N_LABELED ? token_of(arg, R_NAME) : arg->first;
     const Member *member = variant_field(record_if_any(type), variant, name);
     if (member) {
-        note_use(c->module, arg->first, record_of(type)->item->module, member->at);
+        note_use(c->module, label, record_of(type)->item->module, member->at);
     } else {
         const char *owner = combine(c->arena, declared_name(type), ".", variant->name);
         const char *prefix = combine(c->arena, "`", owner, "` has no field `");
         diagnose(c->syntax,
-                 (Problem){.span = arg->first->span, .text = combine(c->arena, prefix, name, "`")});
+                 (Problem){.span = label->span, .text = combine(c->arena, prefix, name, "`")});
     }
     return member;
 }

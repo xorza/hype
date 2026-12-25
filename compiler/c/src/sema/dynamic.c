@@ -4,7 +4,6 @@
 #include "effects.h"
 #include "inference.h"
 #include "instance.h"
-#include "regions.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -343,25 +342,6 @@ bool may_upcast(Type target, Type source) {
     }
     const Bound *sup = dynamic_bound(source, object_bound(target)->trait);
     return sup && same_arguments(sup->args, object_bound(target)->args);
-}
-// A function taking a fresh reference on every call can also accept a fixed one.
-// Every reference it gives, and every one it may keep, must still be permitted.
-static bool accepts_regions(const Function *given, const Function *target) {
-    const size_t results = region_count(target->result);
-    for (size_t i = 0; i < given->given_count; ++i) {
-        if (!given_region(target, given->given[i])) {
-            return false;
-        }
-    }
-    for (size_t i = 0; i < target->given_count && target->given[i] < results; ++i) {
-        if (!given_region(given, target->given[i])) {
-            return false;
-        }
-    }
-    Function fitted = *given;
-    fitted.given_count = target->given_count;
-    fitted.given = target->given;
-    return same_signature(&fitted, target);
 }
 Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
     const Type from = value->type;

@@ -209,7 +209,7 @@ typedef struct {
     const size_t *offsets, *positions;
 } DerivedFields;
 struct Record {
-    size_t count, depth, expanding;
+    size_t count, expanding;
     Layout layout;
     Spare spare;
     EnumTag tag;
@@ -230,6 +230,7 @@ struct Record {
 };
 
 Type primitive(const char *name);
+const char *type_phrase(Arena *arena, Type type);
 bool depends_on_arguments(Type type);
 bool abstract_arguments(Generics args);
 bool reference(Type type);
@@ -253,6 +254,8 @@ bool has_destructor(Type type);
 bool may_destroy(Type type);
 bool unbound_number(Type type);
 const char *nested_type_name(Type type);
+typedef enum { TYPE_ARGUMENT, FUNCTION_RESULT } TypePosition;
+void write_type_part(Buffer *out, Type type, TypePosition position);
 bool same_type(Type a, Type b);
 Layout layout_of(Type type);
 bool unsized(Type type);

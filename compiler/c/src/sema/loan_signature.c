@@ -273,7 +273,7 @@ static void check_hidden(Signature s, Violation **prior, ParamRegions p, Lifetim
         return;
     }
     Loans *loans = s.loans;
-    reach(longer);
+    reach(longer, NULL);
     if (loans->constant.visited == longer) {
         violation(s, prior, longer, &loans->constant, p.parameter);
         return;
@@ -306,7 +306,7 @@ void check_signature(Loans *loans) {
             if (loans->constant.known == longer) {
                 continue;
             }
-            reach(longer);
+            reach(longer, NULL);
             if (loans->constant.visited == longer) {
                 violation(s, &prior, longer, &loans->constant, NULL);
             }

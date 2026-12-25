@@ -8,15 +8,12 @@ static const Type unit = {.kind = UNIT, .name = "()"};
 static bool ident(Checker *c, const Node *n, const char *name) {
     return n->kind == N_NAME && equals(spelling(c->syntax, n->first), name);
 }
-static bool parameter(Checker *c, const Node *n) {
-    if (n->kind != N_NAME) {
-        return false;
-    }
-    if (ident(c, n, "Self")) {
+static bool parameter_word(const Checker *c, Text word) {
+    if (c->function->owner.name && equals(word, "Self")) {
         return true;
     }
     for (size_t i = 0; i < c->generics.count; ++i) {
-        if (ident(c, n, c->generics.params[i]->name)) {
+        if (equals(word, c->generics.params[i]->name)) {
             return true;
         }
     }
@@ -27,14 +24,8 @@ static bool names_parameter(Checker *c, const Node *n) {
         return false;
     }
     for (const Token *t = n->first; t <= n->last; ++t) {
-        const Text word = spelling(c->syntax, t);
-        if (c->function->owner.name && equals(word, "Self")) {
+        if (parameter_word(c, spelling(c->syntax, t))) {
             return true;
-        }
-        for (size_t i = 0; i < c->generics.count; i++) {
-            if (equals(word, c->generics.params[i]->name)) {
-                return true;
-            }
         }
     }
     return false;
@@ -66,16 +57,25 @@ bool type_property(Text name) {
     return equals(name, "fields") || equals(name, "variants") || equals(name, "name") ||
            equals(name, "is_number") || equals(name, "is_enum") || equals(name, "is_copy");
 }
+static bool bound_function(Checker *c, Text method) {
+    const char *name = copy_text(c->arena, method);
+    for (size_t i = 0; i < c->generics.count; ++i) {
+        for (const Bound *b = c->generics.params[i]->bounds; b; b = b->next) {
+            if (trait_item(b->trait, name)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+static bool parameter_field(const Checker *c, const Node *node) {
+    const Node *base = required(node, R_BASE);
+    return base->kind == N_NAME && parameter_word(c, spelling(c->syntax, base->first));
+}
 bool reflects(Checker *c, const Node *node) {
-    if (node->kind == N_FIELD && parameter(c, required(node, R_BASE))) {
-        const Text name = spelling(c->syntax, token_of(node, R_NAME));
-        if ((equals(name, "attr") || equals(name, "has")) &&
-            !bound_method(c, reflected_type(c, required(node, R_BASE)), token_of(node, R_NAME))) {
-            return true;
-        }
-        if (type_property(name)) {
-            return true;
-        }
+    if (node->kind == N_FIELD && parameter_field(c, node) &&
+        type_property(spelling(c->syntax, token_of(node, R_NAME)))) {
+        return true;
     }
     if ((node->kind == N_COMPTIME_LET && names_parameter(c, node)) ||
         (node->kind == N_COMPTIME && chooses_instance(c, required(node, R_INNER)))) {
@@ -87,7 +87,17 @@ bool reflects(Checker *c, const Node *node) {
             continue;
         }
         for (const Node *child_node = arg->value.node; child_node; child_node = child_node->next) {
-            if (reflects(c, child_node)) {
+            const Node *part = child_node;
+            if (node->kind == N_CALL && arg->role == R_CALLEE && part->kind == N_FIELD) {
+                // `T.name()` calls a method. Only the two marker queries can reflect here.
+                const Text name = spelling(c->syntax, token_of(part, R_NAME));
+                if ((equals(name, "attr") || equals(name, "has")) && parameter_field(c, part) &&
+                    !bound_function(c, name)) {
+                    return true;
+                }
+                part = required(part, R_BASE);
+            }
+            if (reflects(c, part)) {
                 return true;
             }
         }
@@ -101,6 +111,10 @@ const Turn *turn_named(Checker *c, const Node *n) {
         }
     }
     return NULL;
+}
+const Turn *variant_call(Checker *c, const Node *call) {
+    const Turn *turn = call->kind == N_CALL ? turn_named(c, required(call, R_CALLEE)) : NULL;
+    return turn && turn->value.kind == REFLECT_VARIANT ? turn : NULL;
 }
 static bool property(Checker *c, const Node *n, const char *name) {
     return n->kind == N_FIELD && equals(spelling(c->syntax, token_of(n, R_NAME)), name);

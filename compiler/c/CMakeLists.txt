@@ -118,6 +118,7 @@ add_library(compiler OBJECT
     src/sema/methods.c
     src/sema/traits.c
     src/sema/effects.c
+    src/sema/effect_holds.c
     src/sema/entry.c
     src/sema/conformance.c
     src/sema/associated.c
@@ -139,6 +140,7 @@ add_library(compiler OBJECT
     src/sema/loans.c
     src/sema/loan_call.c
     src/sema/loan_effects.c
+    src/sema/loan_withs.c
     src/sema/loan_signature.c
     src/sema/regions.c
     src/sema/associated_regions.c

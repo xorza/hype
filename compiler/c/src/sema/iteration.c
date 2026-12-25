@@ -38,13 +38,14 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
         last = check_as(c, end, unknown, GIVEN);
         bound = last->type;
     }
-    Expr *first = start ? check_as(c, start, bound, GIVEN) : make_expr(c, n, LITERAL, bound, NULL);
+    const Expect usage = last && bound.kind == UNKNOWN ? INVALID_HINT : GIVEN;
+    Expr *first = start ? check_as(c, start, bound, usage) : make_expr(c, n, LITERAL, bound, NULL);
     if (bound.kind != UNKNOWN && !could_be(bound, first->type)) {
         return make_expr(c, n, STRUCT, unknown, first);
     }
     if (end) {
-        const Expect usage = first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
-        first->next = last ? last : check_as(c, end, first->type, usage);
+        const Expect end_usage = first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
+        first->next = last ? last : check_as(c, end, first->type, end_usage);
     }
     if (first->type.kind == UNKNOWN) {
         return make_expr(c, n, STRUCT, unknown, first);

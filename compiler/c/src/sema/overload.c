@@ -59,19 +59,14 @@ bool builtin_operand(Type type) {
     }
 }
 
-static Trait *required_trait(Checker *c, const Node *n, Lang lang) {
+static Function *operator_decl(Checker *c, const Node *n, Operator op) {
     const Item *item =
-        require_lang(c->syntax, &c->checked->lang, lang, span_of(n), "this operator calls");
-    return item ? item->value.trait : NULL;
+        require_lang(c->syntax, &c->checked->lang, op.lang, span_of(n), "this operator calls");
+    return item ? method_of(item->value.trait, op.name) : NULL;
 }
 
-static Function *operator_method(Checker *c, const Node *n, Operator op, Type self, Type other) {
-    Trait *trait = required_trait(c, n, op.lang);
-    if (!trait || self.kind == UNKNOWN) {
-        return NULL;
-    }
-    Function *f = method_of(trait, op.name);
-    if (!f) {
+static Function *operator_method(Checker *c, const Node *n, Function *f, Type self, Type other) {
+    if (!f || self.kind == UNKNOWN) {
         return NULL;
     }
     signature(c->checked, f);
@@ -86,7 +81,10 @@ static Function *operator_method(Checker *c, const Node *n, Operator op, Type se
     }
     if (!check_bounds(c, n, f, args)) {
         abandon_inference(other);
-        return NULL;
+        if (f->result.kind != TYPE_PARAM || !type_parameter(f->result)->projection) {
+            return NULL;
+        }
+        return function_instance(c->arena, f, args);
     }
     Function *call = function_instance(c->arena, f, args);
     (void)resolve_method(c->arena, call);
@@ -94,9 +92,13 @@ static Function *operator_method(Checker *c, const Node *n, Operator op, Type se
 }
 
 void text_equality(Checker *c, const Node *n) {
-    if (!c->checked->text_eq &&
-        require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n), "a text is matched by")) {
-        c->checked->text_eq = operator_method(c, n, operators[V_EQ], primitive("Str"), unknown);
+    if (!c->checked->text_eq) {
+        const Item *item =
+            require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n), "a text is matched by");
+        if (item) {
+            Function *eq = method_of(item->value.trait, operators[V_EQ].name);
+            c->checked->text_eq = operator_method(c, n, eq, primitive("Str"), unknown);
+        }
     }
     if (!c->checked->text_eq) {
         c->function->invalid = true;
@@ -171,6 +173,14 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     if (!known_for(c, owner, LI_INDEX, base->node)) {
         return make_expr(c, n, INDEX, unknown, base);
     }
+    Function *decl = operator_decl(c, n, (Operator){LI_INDEX, "index"});
+    if (!decl) {
+        // An open range only has a meaning once the index operation is known.
+        if (index->kind != N_RANGE) {
+            (void)check_as(c, index, unknown, PLACE);
+        }
+        return call_expr(c, n, NULL, NULL);
+    }
     Expr *place = borrow(c, base->node, base, SHARED_REF);
     const OperandHint hint = rhs_hint(c, LI_INDEX, owner, index);
     const bool outer = c->invalid_hint;
@@ -179,7 +189,7 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     c->invalid_hint = outer;
     const Type other = operand_type(value, hint);
     place->next = given(c, value, other, GIVEN);
-    Function *method = operator_method(c, n, (Operator){LI_INDEX, "index"}, owner, other);
+    Function *method = operator_method(c, n, decl, owner, other);
     Expr *call = call_expr(c, n, method, place);
     return deref(c, n, call);
 }
@@ -192,8 +202,8 @@ Expr *mutable_index(Checker *c, Expr *call) {
     Expr *lent = call->first;
     assert(lent->kind == BORROW);
     Expr *base = lent->first;
-    Function *method = operator_method(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"},
-                                       base->type, lent->next->type);
+    Function *decl = operator_decl(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"});
+    Function *method = operator_method(c, call->node, decl, base->type, lent->next->type);
     if (!method) {
         c->function->invalid = true;
     }
@@ -211,7 +221,7 @@ Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
         return make_expr(c, n, CALL, unknown, arg);
     }
     Expr *value = given(c, arg, type, GIVEN);
-    Function *method = operator_method(c, n, op, type, unknown);
+    Function *method = operator_method(c, n, operator_decl(c, n, op), type, unknown);
     return call_expr(c, n, method, value);
 }
 
@@ -234,8 +244,8 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
         compare ? (OperandHint){.type = type} : rhs_hint(c, op.lang, type, rhs);
     Expr *right = check_as(c, rhs, hint.type, PLACE);
     const Type other = compare ? unknown : operand_type(right, hint);
-    if (!c->checked->lang.items[op.lang]) {
-        (void)required_trait(c, n, op.lang);
+    Function *decl = operator_decl(c, n, op);
+    if (!decl) {
         left->next = right;
         return call_expr(c, n, NULL, left);
     }
@@ -252,7 +262,7 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
         right = given(c, right, other, GIVEN);
     }
     left->next = right;
-    Function *method = operator_method(c, n, op, type, other);
+    Function *method = operator_method(c, n, decl, type, other);
     return call_expr(c, n, method, left);
 }
 

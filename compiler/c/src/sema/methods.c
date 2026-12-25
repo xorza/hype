@@ -97,13 +97,9 @@ static bool builtin_header(Type type, Generics g, ImplMark mark) {
         return false;
     }
 }
-static bool methods(Checker *c, const Node *block) {
+static bool methods(Checker *c, const Node *block, ImplMark mark) {
     const Node *trait = child(block, R_IMPLEMENTED);
     const bool library = c->module->scope->package->embedded;
-    const ImplMark mark = impl_mark(c->syntax, block);
-    if (mark == INVALID_IMPL) {
-        return false;
-    }
     if (trait) {
         return implement(c, block);
     }
@@ -250,9 +246,17 @@ static bool methods(Checker *c, const Node *block) {
     }
     return true;
 }
+void missing_body(Syntax *syntax, const Node *n) {
+    diagnose(syntax,
+             (Problem){.span = token_of(n, R_NAME)->span, .text = "this function has no body"});
+}
 static void impl_items(Checker *c, const Node *block) {
     const bool of_trait = child(block, R_IMPLEMENTED) != NULL;
-    const bool resolved = methods(c, block);
+    const ImplMark mark = impl_mark(c->syntax, block);
+    if (mark == INVALID_IMPL) {
+        return;
+    }
+    const bool resolved = methods(c, block, mark);
     for (const Node *item = child(block, R_ITEMS); item; item = item->next) {
         if (!resolved && of_trait && (item->kind == N_ASSOC_TYPE || item->kind == N_FN) &&
             repeated_member(c, block, item)) {
@@ -268,6 +272,9 @@ static void impl_items(Checker *c, const Node *block) {
                 read_bounds(c, args, c->generics.count);
                 Function f = {.node = item, .module = c->module};
                 read_effects(c, &f);
+                if (!child(item, R_BODY) && tag_of(item, R_LINKAGE) != V_EXTERN) {
+                    missing_body(c->syntax, item);
+                }
             }
         } else if (of_trait && item->kind != N_ASSOC_TYPE) {
             check_error(

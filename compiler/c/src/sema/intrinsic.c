@@ -18,7 +18,7 @@ typedef enum {
     SIGNED_WORD,
     U64_ARG,
     BOOL_ARG,
-    WORD_PTR,
+    START_PTR,
     BYTE_PTR,
     BYTE_MUT_PTR,
     U64_PTR,
@@ -146,7 +146,7 @@ static const Signature signatures[INTRINSIC_COUNT] = {
     [RANDOM_WORD] = {"random_word", FREE_FUNCTION, 0, V_SAFE, U64_ARG, {{0}}},
     [ARRAY_FILLED] = {"filled", ARRAY_METHOD, 0, V_SAFE, ARRAY_ARG, {{"value", T_ARG}}},
     [FORGET] = {"forget", FREE_FUNCTION, 1, V_SAFE, VOID_RESULT, {{"value", T_ARG}}},
-    [START_DATA] = {"start_data", FREE_FUNCTION, 0, V_UNSAFE, WORD_PTR, {{0}}},
+    [START_DATA] = {"start_data", FREE_FUNCTION, 0, V_UNSAFE, START_PTR, {{0}}},
     [OUT_OF_MEMORY] = {"out_of_memory", FREE_FUNCTION, 0, V_SAFE, NEVER_RESULT, {{0}}},
     [UNREACHABLE_CODE] = {"unreachable", FREE_FUNCTION, 0, V_SAFE, NEVER_RESULT, {{0}}},
     [NOT_IMPLEMENTED] = {"not_implemented", FREE_FUNCTION, 0, V_SAFE, NEVER_RESULT, {{0}}},
@@ -163,7 +163,6 @@ static const char *const spellings[] = {[VOID_RESULT] = "()",
                                         [SIGNED_WORD] = "isize",
                                         [U64_ARG] = "u64",
                                         [BOOL_ARG] = "bool",
-                                        [WORD_PTR] = "*mut usize",
                                         [BYTE_PTR] = "*u8",
                                         [BYTE_MUT_PTR] = "*mut u8",
                                         [U64_PTR] = "*mut u64",
@@ -251,14 +250,16 @@ static bool matches(const Function *f, Form form, Type actual) {
     case BOOL_ARG:
     case NEVER_RESULT:
         return same_type(actual, primitive(spellings[form]));
-    case WORD_PTR:
+    case START_PTR:
+        return actual.kind == MUT_PTR && element_of(actual)->kind == ARRAY_TYPE &&
+               !parameter_if_any(*element_of(actual)) &&
+               array_length(*element_of(actual)) == START_WORDS &&
+               matches(f, WORD, *element_of(*element_of(actual)));
     case BYTE_MUT_PTR:
     case BYTE_PTR:
     case U64_PTR:
         return actual.kind == (form == BYTE_PTR ? RAW_PTR : MUT_PTR) &&
-               same_type(*element_of(actual), primitive(form == WORD_PTR  ? "usize"
-                                                        : form == U64_PTR ? "u64"
-                                                                          : "u8"));
+               same_type(*element_of(actual), primitive(form == U64_PTR ? "u64" : "u8"));
     case VOID_RESULT:
         return actual.kind == UNIT;
     case TEXT:
@@ -318,7 +319,13 @@ static const char *expected(Arena *arena, const Signature *spec) {
     write_string(&b, ")");
     if (spec->result != VOID_RESULT) {
         write_string(&b, " -> ");
-        write_string(&b, spellings[spec->result]);
+        if (spec->result == START_PTR) {
+            write_string(&b, "*mut Array[usize, ");
+            decimal(&b, START_WORDS);
+            write_string(&b, "]");
+        } else {
+            write_string(&b, spellings[spec->result]);
+        }
     }
     repeat(&b, 0, 1);
     return b.data;

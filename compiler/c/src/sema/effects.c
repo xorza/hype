@@ -321,9 +321,7 @@ Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
     const Bound goal = goal_for(c->arena, effect, value->type);
-    if (!check_requirement(c, source, &goal)) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
-    }
+    (void)check_requirement(c, source, &goal);
     Binding *outer = c->bindings;
     Binding *stored = bind_name(c, name->last, value->type);
     stored->effect = effect;

@@ -67,9 +67,13 @@ void end_names(Checker *c, BlockNames *block) {
     }
 }
 
+void check_binding_name(Syntax *syntax, Binding *binding) {
+    binding->invalid_name = !check_name(syntax, binding->at, binding->name);
+}
+
 static bool matches(const Binding *b, Chain chain, const char *name, const Token *except) {
     if (chain == VISIBLE) {
-        if (b->effect || (except && b->at == except)) {
+        if (b->effect || b->invalid_name || (except && b->at == except)) {
             return false;
         }
     } else if (b->payload && !b->payload->first) {

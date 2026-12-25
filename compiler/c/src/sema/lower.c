@@ -920,14 +920,11 @@ void lower_body(Checked *checked, Function *f) {
                  .scope = f->body,
                  .statement = f->body};
     if (build_body(checked, f, b)) {
-        // Move and loan checks see even the branches discarded before execution.
-        check_flow(f, arena);
+        Mir *all = f->mir;
         checked->constants.length = start;
         checked->relocations = references;
-        f->mir = NULL;
-        if (!f->invalid) {
-            b.branches = ONE_BRANCH;
-            (void)build_body(checked, f, b);
-        }
+        b.branches = ONE_BRANCH;
+        (void)build_body(checked, f, b);
+        f->mir->all_branches = all;
     }
 }

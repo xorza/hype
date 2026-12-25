@@ -296,13 +296,13 @@ static Lang target(const Module *m, const Node *n) {
         }
         if (n->kind == N_CALL) {
             const Item *f = path_item(m, required(n, R_CALLEE));
-            if (f && f->node->kind == N_FN && f->module->scope->package->manifest.name &&
-                !strcmp(f->module->scope->package->manifest.name, "hype.core")) {
-                if (!strcmp(f->name, "target_os")) {
-                    return LI_OS;
-                }
-                if (!strcmp(f->name, "target_arch")) {
-                    return LI_ARCH;
+            if (f && f->node && f->node->kind == N_FN) {
+                const Lang which = !strcmp(f->name, "target_os")     ? LI_OS
+                                   : !strcmp(f->name, "target_arch") ? LI_ARCH
+                                                                     : LI_NONE;
+                const Item *declared = m->scope->lang->items[which];
+                if (declared && declared->module->scope->package == f->module->scope->package) {
+                    return which;
                 }
             }
             break;
@@ -317,7 +317,16 @@ static Lang target(const Module *m, const Node *n) {
     return LI_NONE;
 }
 static const BuildCondition *variant(Module *m, Lang which, const Node *n) {
-    if (n->kind != N_FIELD && n->kind != N_VARIANT_NAME) {
+    if (which == LI_NONE) {
+        return NULL;
+    }
+    if (n->kind == N_FIELD) {
+        const Item *base = path_item(m, required(n, R_BASE));
+        const Item *item = m->scope->lang->items[which];
+        if (!base || !item || base->node != item->node) {
+            return NULL;
+        }
+    } else if (n->kind != N_VARIANT_NAME) {
         return NULL;
     }
     const Text name = spelling(&m->syntax, n->last);
@@ -336,6 +345,30 @@ static const BuildCondition *variant(Module *m, Lang which, const Node *n) {
         }
     }
     return NULL;
+}
+
+// Only the logical operators of a build condition give `test` and `bench` their special meaning.
+bool condition_operand(const Node *site, const Node *name) {
+    if (site->kind == N_COMPTIME) {
+        site = required(site, R_INNER);
+    }
+    if (site->kind != N_IF && site->kind != N_WHEN) {
+        return false;
+    }
+    const Node *n = required(site, R_CONDITION);
+    while (n != name) {
+        if (n->kind == N_PAREN) {
+            n = required(n, R_INNER);
+        } else if (n->kind == N_UNARY && tag_of(n, R_OP) == V_NOT) {
+            n = required(n, R_OPERAND);
+        } else if (n->kind == N_BINARY && (tag_of(n, R_OP) == V_AND || tag_of(n, R_OP) == V_OR)) {
+            const Node *right = required(n, R_RHS);
+            n = name->first->span.start < right->first->span.start ? required(n, R_LHS) : right;
+        } else {
+            return false;
+        }
+    }
+    return true;
 }
 
 static const BuildCondition *read_expression(Module *m, const Node *n, size_t depth) {

@@ -68,7 +68,7 @@ Type signature_type(Arena *arena, Function *f) {
             label(&name, i);
             write_string(&name, ": ");
         }
-        write_string(&name, nested_type_name(p->type));
+        write_string(&name, p->type.kind == UNKNOWN ? "{error}" : nested_type_name(p->type));
         if (p->type.variable) {
             variable = p->type.variable;
         }
@@ -77,7 +77,11 @@ Type signature_type(Arena *arena, Function *f) {
     repeat(&name, ')', 1);
     if (f->result.kind != UNIT) {
         write_string(&name, " -> ");
-        write_string(&name, nested_type_name(f->result));
+        if (f->result.kind == UNKNOWN) {
+            write_string(&name, "{error}");
+        } else {
+            write_type_part(&name, f->result, FUNCTION_RESULT);
+        }
     }
     if (stated) {
         sources(&name, f, count);
@@ -126,7 +130,7 @@ Type function_type(Checker *c, const Node *n) {
     read_effects(c, f);
     effect_parameters(c, f);
     ThreadMarks marks = LOCAL_ONLY;
-    if (!thread_marks(c, n, &marks) || !valid || !result_sources(c, f)) {
+    if (!thread_marks(c, n, &marks) || !result_sources(c, f) || !valid) {
         return unknown;
     }
     return thread_type(c->arena, signature_type(c->arena, f), marks);
@@ -148,6 +152,25 @@ bool same_signature(const Function *a, const Function *b) {
         }
     }
     return true;
+}
+// A function taking a fresh reference on every call can also accept a fixed one.
+// Every reference it gives, and every one it may keep, must still be permitted.
+bool accepts_regions(const Function *given, const Function *target) {
+    const size_t results = region_count(target->result);
+    for (size_t i = 0; i < given->given_count; ++i) {
+        if (!given_region(target, given->given[i])) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < target->given_count && target->given[i] < results; ++i) {
+        if (!given_region(given, target->given[i])) {
+            return false;
+        }
+    }
+    Function fitted = *given;
+    fitted.given_count = target->given_count;
+    fitted.given = target->given;
+    return same_signature(&fitted, target);
 }
 Type substitute_function(Arena *arena, Generics args, Type pattern) {
     const Function *old = signature_of(pattern);

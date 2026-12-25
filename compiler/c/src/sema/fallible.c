@@ -2,6 +2,7 @@
 #include "comptime.h"
 #include "inference.h"
 #include "instance.h"
+#include "reflection.h"
 #include "traits.h"
 
 static bool holds(Type type, Lang lang) {
@@ -74,7 +75,7 @@ Expr *returned(Checker *c, Expr *e, Type want) {
         return e;
     }
     if (e->kind == VARIANT && holds(want, LI_RESULT) && same_type(want, e->type) &&
-        e->value.variant->index == 1) {
+        e->value.variant->index == 1 && !variant_call(c, e->node)) {
         check_error(c, e->node, "an error is returned by `fail`, as `fail e` in place of `Err(e)`");
     }
     const Type inner = success_type(want);
@@ -153,14 +154,14 @@ static Expr *field_value(Checker *c, const Node *n, const Expr *field) {
 }
 static Expr *wrong_type(Checker *c, const Node *n, Type type) {
     if (type.kind != UNKNOWN) {
-        const char *message = n->kind == N_TRY
-                                  ? "`?` takes an `Option` or a `Result`, and this is `"
-                              : n->kind == N_ELSE ? "`else` takes an `Option`, and this is `"
-                                                  : "`catch` takes a `Result`, and this is `";
-        const char *suffix = holds(type, LI_RESULT)   ? "`, which `catch _ { ... }` takes"
-                             : holds(type, LI_OPTION) ? "`, which `else` takes"
-                                                      : "`";
-        check_error(c, required(n, R_VALUE), combine(c->arena, message, type.name, suffix));
+        const char *message = n->kind == N_TRY ? "`?` takes an `Option` or a `Result`, and this is "
+                              : n->kind == N_ELSE ? "`else` takes an `Option`, and this is "
+                                                  : "`catch` takes a `Result`, and this is ";
+        const char *suffix = holds(type, LI_RESULT)   ? ", which `catch _ { ... }` takes"
+                             : holds(type, LI_OPTION) ? ", which `else` takes"
+                                                      : "";
+        check_error(c, required(n, R_VALUE),
+                    combine(c->arena, message, type_phrase(c->arena, type), suffix));
     }
     const Node *handler = child(n, n->kind == N_CATCH ? R_HANDLER : R_OTHERWISE);
     if (handler) {

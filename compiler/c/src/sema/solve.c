@@ -52,7 +52,7 @@ static bool provided(Lang lang, Type type) {
         return false;
     }
 }
-static bool builtin(const Bound *goal) {
+bool builtin_trait(const Bound *goal) {
     const Type type = goal->args.args[0].type;
     const Lang lang = goal->trait->lang;
     if (lang == LI_COPY && type.kind != TYPE_PARAM && type.kind != STRUCT_TYPE &&
@@ -70,6 +70,16 @@ static bool builtin(const Bound *goal) {
     return true;
 }
 static Selection solve(Arena *arena, const Bound *goal, size_t depth);
+
+static Selection prerequisite(Arena *arena, const Bound *goal, size_t depth) {
+    Selection result = solve(arena, goal, depth + 1);
+    if (result.kind == MISSING && !result.cause) {
+        Bound *why = NEW(arena, Bound, 1);
+        *why = *goal;
+        result.cause = why;
+    }
+    return result;
+}
 
 static Selection explain(Arena *arena, Selection result, Note note) {
     enum { TRACE_LIMIT = 8 };
@@ -100,14 +110,9 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
         for (const Bound *b = p->bounds; b; b = b->next) {
             Bound needed = *b;
             needed.args = substitute_arguments(arena, args, b->args);
-            Selection selected = solve(arena, &needed, depth + 1);
+            Selection selected = prerequisite(arena, &needed, depth);
             provisional = provisional || selected.provisional;
             if (selected.kind == MISSING) {
-                if (!selected.cause) {
-                    Bound *why = NEW(arena, Bound, 1);
-                    *why = needed;
-                    selected.cause = why;
-                }
                 if (impl->header.at) {
                     selected = explain(arena, selected,
                                        (Note){&impl->module->syntax.file, span_of(impl->header.at),
@@ -153,13 +158,7 @@ static Selection held_type(Arena *arena, const Checked *checked, Lang which, Typ
     if (!goal.trait) {
         return (Selection){.kind = BUILT_IN};
     }
-    Selection s = solve(arena, &goal, depth + 1);
-    if (s.kind == MISSING && !s.cause) {
-        Bound *why = NEW(arena, Bound, 1);
-        *why = goal;
-        s.cause = why;
-    }
-    return s;
+    return prerequisite(arena, &goal, depth);
 }
 static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
     const Type type = goal->args.args[0].type;
@@ -236,6 +235,35 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
     return (Selection){.kind = BUILT_IN};
 }
 
+ImplMatch matching_impl(Arena *arena, const Bound *goal) {
+    const Type type = goal->args.args[0].type;
+    ImplMatch match = {0};
+    for (const Implementation *impl = goal->trait->impls; impl; impl = impl->next) {
+        const Generics header = impl->header.args;
+        const Type pattern = header.args[0].type;
+        if (header.count != goal->args.count ||
+            (pattern.kind != TYPE_PARAM && pattern.kind != type.kind)) {
+            continue;
+        }
+        if (record_if_any(type) && record_if_any(pattern) &&
+            record_of(pattern)->item == record_of(type)->item) {
+            match.explicit_impl = true;
+        }
+        Generics args = fresh_arguments(arena, impl->generics);
+        infer_arguments(args, header, goal->args);
+        if (!inferred(args)) {
+            continue;
+        }
+        Generics found = substitute_arguments(arena, args, header);
+        if (same_arguments(found, goal->args)) {
+            match.impl = impl;
+            match.args = args;
+            return match;
+        }
+    }
+    return match;
+}
+
 static Selection search(Arena *arena, const Bound *goal, size_t depth) {
     const Type type = goal->args.args[0].type;
     if (goal->trait->lang == LI_INTO_ITERATOR) {
@@ -267,39 +295,32 @@ static Selection search(Arena *arena, const Bound *goal, size_t depth) {
             }
         }
     }
-    if (builtin(goal)) {
-        return (Selection){.kind = BUILT_IN};
-    }
-    Selection result = {0};
-    bool explicit_impl = false;
-    for (const Implementation *impl = goal->trait->impls; impl; impl = impl->next) {
-        const Generics header = impl->header.args;
-        const Type pattern = header.args[0].type;
-        if (header.count != goal->args.count ||
-            (pattern.kind != TYPE_PARAM && pattern.kind != type.kind)) {
-            continue;
-        }
-        if (record_if_any(type) && record_if_any(pattern) &&
-            record_of(pattern)->item == record_of(type)->item) {
-            explicit_impl = true;
-        }
-        Generics args = fresh_arguments(arena, impl->generics);
-        infer_arguments(args, header, goal->args);
-        if (!inferred(args)) {
-            continue;
-        }
-        Generics found = substitute_arguments(arena, args, header);
-        if (same_arguments(found, goal->args)) {
-            result = requirements(arena, impl, args, depth);
-            if (result.kind != MISSING) {
-                return result;
+    if (builtin_trait(goal)) {
+        Selection result = {.kind = BUILT_IN};
+        if (goal->trait->lang != LI_COPY) {
+            for (const Bound *b = goal->trait->supers; b; b = b->next) {
+                if (b->inherited) {
+                    continue;
+                }
+                Bound needed = *b;
+                needed.args = substitute_arguments(arena, goal->args, b->args);
+                const Selection selected = prerequisite(arena, &needed, depth);
+                if (selected.kind == MISSING) {
+                    return selected;
+                }
+                result.provisional |= selected.provisional;
             }
         }
+        return result;
     }
-    if (thread_trait(goal->trait->lang) && !explicit_impl) {
+    const ImplMatch match = matching_impl(arena, goal);
+    if (match.impl) {
+        return requirements(arena, match.impl, match.args, depth);
+    }
+    if (thread_trait(goal->trait->lang) && !match.explicit_impl) {
         return structural(arena, goal, depth);
     }
-    return result;
+    return (Selection){0};
 }
 
 static size_t hash_goal(Generics g) {
@@ -536,6 +557,10 @@ void check_type_uses(Checker *c) {
     c->checked->uses = NULL;
 }
 bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args) {
+    // An effect's only argument is checked where `with` gives it, once for all its operations.
+    if (is_effect(function->trait)) {
+        return true;
+    }
     bool valid = true;
     for (size_t i = 0; i < args.count; ++i) {
         const Parameter *p = args.params[i];

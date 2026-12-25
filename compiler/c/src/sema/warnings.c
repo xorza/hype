@@ -64,7 +64,9 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
     }
     Syntax *s = &m->syntax;
     const Node *first = NULL;
-    check_hints(s, n);
+    if (n->kind != N_FN) {
+        check_hints(s, n);
+    }
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         if (!deprecated_marker(s, a)) {
             if ((n->kind == N_STRUCT || n->kind == N_ENUM || n->kind == N_FIELD_DECL ||
@@ -72,9 +74,6 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
                 program_marker(s, a)) {
                 attach_marker(m, n, a);
                 continue;
-            }
-            if (n->kind == N_VARIANT && !speed_hint(s, a)) {
-                unknown_marker(s, a);
             }
             if (n->kind == N_COMPTIME_LET && !lang_marker(s, a) && !speed_hint(s, a)) {
                 refuse_marker(s, a);

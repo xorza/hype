@@ -167,13 +167,13 @@ bool result_sources(Checker *c, Function *f) {
         return true;
     }
     size_t candidates = 0;
-    const bool method = has_receiver(f) && !operation(f);
+    const bool receiver = has_receiver(f);
+    const bool method = receiver && !operation(f);
     bool known = true;
     for (size_t i = 0; i < f->arity; ++i) {
         Binding *b = &f->params[i];
         const bool meant =
-            result &&
-            (method ? i == 0 : !b->effect && (i || !operation(f)) && region_count(b->type));
+            result && (method ? i == 0 : !b->effect && (i || !receiver) && region_count(b->type));
         candidates += meant;
         if (!from) {
             b->source = meant ? BORROW_PARAM : NO_BORROW;

@@ -122,6 +122,7 @@ struct BasicBlock {
 struct Mir {
     size_t count, block_count;
     bool has_moves, constant_ready, queued;
+    Mir *all_branches;
     Function *next_reached;
     const Function *preparing;
     size_t *offsets, frame_size;
@@ -158,7 +159,6 @@ void operator_method_body(Checked *checked, Function *f);
 bool lower_operator(Checked *checked, Mir *mir, Instruction *call);
 void note_instance(const Function *f, size_t first);
 void instantiate_body(Checked *checked, Function *f);
-void check_flow(Function *f, Arena *arena);
 void finalize_mir(Checked *checked, Function *f);
 size_t first_method(const Checked *checked);
 Layout table_layout(Type object);

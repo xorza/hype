@@ -35,13 +35,15 @@ bool inferred(Generics g) {
     }
     return true;
 }
+bool same_argument(Argument a, Argument b) {
+    return a.bits == b.bits && a.symbol == b.symbol && same_type(a.type, b.type);
+}
 bool same_arguments(Generics a, Generics b) {
     if (a.count != b.count) {
         return false;
     }
     for (size_t i = 0; i < a.count; i++) {
-        const Argument x = a.args[i], y = b.args[i];
-        if (x.bits != y.bits || x.symbol != y.symbol || !same_type(x.type, y.type)) {
+        if (!same_argument(a.args[i], b.args[i])) {
             return false;
         }
     }
@@ -188,7 +190,7 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
         } else if (g.params[i]->node->kind == N_VALUE_PARAM) {
             show_literal(&out, arg.type, arg.bits);
         } else {
-            write_string(&out, nested_type_name(arg.type));
+            write_type_part(&out, arg.type, TYPE_ARGUMENT);
         }
     }
     repeat(&out, ']', 1);
@@ -439,7 +441,6 @@ static void fill(Arena *arena, Record *master, Record *record) {
     record->non_exhaustive = master->non_exhaustive;
     record->c_layout = master->c_layout;
     record->invalid_fields = master->invalid_fields;
-    record->depth = 1;
     record->must_close = master->must_close;
     record->derived = master->derived;
     record->closure = master->closure;
@@ -461,9 +462,6 @@ static void fill(Arena *arena, Record *master, Record *record) {
         record->holds_ref = record->holds_ref || holds_reference(m->type);
         record->holds_open = record->holds_open || must_close(m->type);
         record->needs_drop = record->needs_drop || needs_drop(m->type);
-        if (record_if_any(m->type) && record_of(m->type)->depth >= record->depth) {
-            record->depth = record_of(m->type)->depth + 1;
-        }
     }
     if (!layout_fields(record)) {
         invalid_layout(arena, master, record);
