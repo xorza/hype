@@ -73,7 +73,7 @@ jobs:
         timeout-minutes: 15
         run: cargo --locked gate-self
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: command -v gdb || { sudo apt-get update && sudo apt-get install --yes gdb; }
+        run: sudo apt-get update && sudo apt-get install --yes gdb lldb
       - if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: cargo --locked gate-debug

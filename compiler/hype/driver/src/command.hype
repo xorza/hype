@@ -9,7 +9,6 @@ use core.mem.replace
 use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
-use executable.{DebugInfo, ORDINARY, Options}
 use format_run.FormatMode
 use ir.verify.Verify
 use manifest.folder_path.is_inward
@@ -34,7 +33,8 @@ pub enum Command {
         target: Option[Target],
         /// Where the executable is written: in the package's `build` where none is named.
         output: Option[&Str],
-        options: Options,
+        /// Whether the compiler holds what it makes to its own rules.
+        verify: Verify,
     ),
     /// Write a package's files in the one style, or name those that are not.
     Format(package: &Str, mode: FormatMode),
@@ -171,7 +171,6 @@ pub comptime USAGE: &Str = "
     Options of build:
       --output <path>         Where the executable is written: build/<target>/<name> in the
                               package's folder, or its workspace's, where none is named
-      --strip                 Leave out the debug info, by which a debugger finds a source line
 
     Options of test:
       --only <text>           The tests to run: those whose name, as "world.map: a row is read", holds
@@ -211,7 +210,6 @@ struct Arguments {
     target: Option[Target],
     dump: Option[Dump],
     output: Option[&Str],
-    is_strip: bool,
     /// Asked for by the compiler's own tests, so the usage does not name it.
     is_verified: bool,
     is_check: bool,
@@ -246,10 +244,7 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
                     package: given.package else ".",
                     target: given.target,
                     output: given.output,
-                    options: Options(
-                        debug_info: if given.is_strip { DebugInfo.Strip } else { DebugInfo.Keep },
-                        verify: if given.is_verified { Verify.Every } else { Verify.Skip },
-                    ),
+                    verify: if given.is_verified { Verify.Every } else { Verify.Skip },
                 ),
             )
         },
@@ -332,7 +327,7 @@ impl Kind {
         match option {
             "--target" => self == Kind.Check || self == Kind.Build,
             "--dump" => self == Kind.Check,
-            "--output" | "--strip" | "--verify" => self == Kind.Build,
+            "--output" | "--verify" => self == Kind.Build,
             "--only" => self == Kind.Test || self == Kind.Bench,
             "--against" => self == Kind.Bench,
             "--jobs" | "--seed" | "--times" => self == Kind.Test,
@@ -350,7 +345,6 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         target: None,
         dump: None,
         output: None,
-        is_strip: false,
         is_verified: false,
         is_check: false,
         is_input: false,
@@ -390,7 +384,6 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
             fail UsageError.UnknownOption(argument)
         }
         let is_repeated = match argument {
-            "--strip" => replace(&mut given.is_strip, true),
             "--verify" => replace(&mut given.is_verified, true),
             "--check" => replace(&mut given.is_check, true),
             "--stdin" => replace(&mut given.is_input, true),
@@ -486,39 +479,33 @@ test "a check is of a package for a target" {
     checks(&["check", "--dump", "ir"], (package: ".", target: None, dump: Some(Dump.Ir)))
 }
 
-/// Holds a build to the package, the target, the path and the options it is of.
+/// Holds a build to the package, the target, the path and the checks it is of.
 @when(test)
 fn builds(
     args: &[&Str],
-    expected: (package: &Str, target: Option[&Str], output: Option[&Str], options: Options),
+    expected: (package: &Str, target: Option[&Str], output: Option[&Str], verify: Verify),
 ) {
     match parse(args) {
-        Ok(.Build(package:, target:, output:, options:)) => {
+        Ok(.Build(package:, target:, output:, verify:)) => {
             assert(package == expected.package)
             assert(target == match expected.target {
                 Some(name) => Target.from_name(name),
                 None => None,
             })
             assert(output == expected.output)
-            assert(options == expected.options)
+            assert(verify == expected.verify)
         },
         _ => panic("a build is asked for"),
     }
 }
 
 test "a build is written where it is told" {
-    builds(&["build"], (package: ".", target: None, output: None, options: ORDINARY))
+    builds(&["build"], (package: ".", target: None, output: None, verify: Verify.Skip))
     builds(
-        &["build", "--strip", "pong", "--output", "out/p", "--target", "x86_64-linux"],
-        (
-            package: "pong",
-            target: Some("x86_64-linux"),
-            output: Some("out/p"),
-            options: Options(debug_info: DebugInfo.Strip, verify: Verify.Skip),
-        ),
+        &["build", "pong", "--output", "out/p", "--target", "x86_64-linux"],
+        (package: "pong", target: Some("x86_64-linux"), output: Some("out/p"), verify: Verify.Skip),
     )
-    let options = Options(debug_info: DebugInfo.Keep, verify: Verify.Every)
-    builds(&["build", "--verify"], (package: ".", target: None, output: None, options:))
+    builds(&["build", "--verify"], (package: ".", target: None, output: None, verify: Verify.Every))
 }
 
 test "a command line that is no command says why" fn(heap: Heap) {
@@ -530,10 +517,10 @@ test "a command line that is no command says why" fn(heap: Heap) {
     refused(heap, &["check", "--target", "linux"], "no target `linux`")
     refused(heap, &["check", "--dump", "ast"], "no form `ast`")
     refused(heap, &["check", "--dump", "hir", "--dump", "mir"], "`--dump` is given twice")
-    refused(heap, &["check", "--strip"], "no option `--strip`")
+    refused(heap, &["check", "--verify"], "no option `--verify`")
     refused(heap, &["check", "--output", "a"], "no option `--output`")
     refused(heap, &["build", "--dump", "hir"], "no option `--dump`")
-    refused(heap, &["build", "--strip", "--strip"], "`--strip` is given twice")
+    refused(heap, &["build", "--verify", "--verify"], "`--verify` is given twice")
     refused(heap, &["build", "--output", "a", "--output", "b"], "`--output` is given twice")
     refused(heap, &["check", "--stdin"], "no option `--stdin`")
     refused(heap, &["fmt", "--stdin", "--check"], "`--stdin` goes without `--check`")

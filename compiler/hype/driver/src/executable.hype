@@ -3,9 +3,7 @@
 use codegen.compile.compile
 use codegen.error.CodegenError
 use core.alloc.Heap
-use core.cmp.Eq
 use core.io_error.IoError
-use core.marker.Copy
 use core.path
 use core.string.String
 use ir.error.Unbuilt
@@ -21,31 +19,20 @@ use std.threads.Threads
 use target.platform.Os
 use whole_file
 
-/// Whether an executable says where its code was written.
-@derive(Copy, Eq)
-pub enum DebugInfo { Keep, Strip }
-
-/// How an executable is written.
-@derive(Copy, Eq)
-pub struct Options { pub debug_info: DebugInfo, pub verify: Verify }
-
-/// How it is where nothing else is asked.
-pub comptime ORDINARY: Options = Options(debug_info: DebugInfo.Keep, verify: Verify.Skip)
-
 /// Why a program with nothing wrong is no executable.
 enum BuildError { Codegen(cause: CodegenError), Link(cause: LinkError), Output(cause: IoError) }
 
-/// Compiles the program from `entry` and writes its executable to `output`, and what a debugger
-/// reads beside it. With anything in the way, that is the error, as it prints.
+/// Compiles the program from `entry` and writes its executable to `output`, and before it what a
+/// debugger reads, beside it. With anything in the way, that is the error, as it prints.
 pub fn write(
     heap: Heap,
     program: &Program,
     entry: InstanceId,
     output: &Str,
-    options: Options,
+    verify: Verify,
 ) -> Result[(), String]
         uses Clock, Fs, Threads {
-    match written(heap, program, entry, output, options) {
+    match written(heap, program, entry, output, verify) {
         Ok(_) => Ok(()),
         Err(.Codegen(cause)) => fail described(heap, program, cause),
         Err(.Link(cause)) => fail String.from(heap, "error: ${cause}"),
@@ -58,29 +45,20 @@ fn written(
     program: &Program,
     entry: InstanceId,
     output: &Str,
-    options: Options,
+    verify: Verify,
 ) -> Result[(), BuildError]
         uses Clock, Fs, Threads {
-    let name = path.name(output) else ""
-    let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
-    let linked = match compile(heap, program, entry, options.verify) {
-        Ok(mut object) => {
-            if options.debug_info == DebugInfo.Strip {
-                object.strip()
-            }
-            match object.link(heap, program.target, pdb_name.as_str()) {
-                Ok(linked) => linked.move(),
-                Err(cause) => fail BuildError.Link(cause),
-            }
+    let name = path.name(output) else { fail BuildError.Output(IoError.InvalidPath) }
+    let linked = match compile(heap, program, entry, verify) {
+        Ok(object) => match object.link(heap, program.target, name) {
+            Ok(linked) => linked.move(),
+            Err(cause) => fail BuildError.Link(cause),
         },
         Err(cause) => fail BuildError.Codegen(cause),
     }
-    let folder = path.parent(output) else ""
-    output_of(Fs.make_folders(folder))?
-    if &linked.pdb is Some(pdb) {
-        let beside = path.join(heap, folder, pdb_name.as_str())
-        output_of(whole_file.write(heap, beside.as_str(), pdb.as_slice(), OpenMode.Write))?
-    }
+    let debug = path.join(heap, path.parent(output) else "", linked.debug_path.as_str())
+    output_of(Fs.make_folders(path.parent(debug.as_str()) else ""))?
+    output_of(whole_file.write(heap, debug.as_str(), linked.debug.as_slice(), OpenMode.Write))?
     // Another run may start the one that is there.
     let bytes = linked.executable.as_slice()
     output_of(whole_file.write(heap, output, bytes, OpenMode.WriteProgram))
@@ -106,8 +84,6 @@ pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
         Err(cause) => fail String.from(heap, "${program}: error: ${cause}"),
     }
 }
-
-comptime EXE: &Str = ".exe"
 
 fn output_of(result: Result[(), IoError]) -> Result[(), BuildError] {
     match result {

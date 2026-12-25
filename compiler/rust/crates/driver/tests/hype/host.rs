@@ -62,6 +62,18 @@ pub(crate) fn executable_name(name: &str, target: &str) -> String {
     }
 }
 
+/// The bytes of the debug file of the executable at a path, which the compiler in Hype writes beside it.
+pub(crate) fn debug_file(path: &Path, target: &str) -> Vec<u8> {
+    let name = path.file_name().unwrap().to_str().unwrap();
+    let beside = match target.split_once('-').unwrap().1 {
+        "macos" => format!("{name}.dSYM/Contents/Resources/DWARF/{name}"),
+        "windows" => format!("{}.pdb", name.strip_suffix(".exe").unwrap()),
+        _ => format!("{name}.debug"),
+    };
+    let path = path.with_file_name(beside);
+    fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
 /// What the file of an executable for `target` starts with.
 pub(crate) fn mark(target: &str) -> &'static [u8] {
     TARGETS.into_iter().find(|&(of, _)| of == target).unwrap().1

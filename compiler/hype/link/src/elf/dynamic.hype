@@ -55,10 +55,10 @@ comptime DT_FLAGS_1: usize = 0x6fff_fffb
 
 comptime DF_1_PIE: usize = 0x0800_0000
 
-/// The sections of the symbols and of their names: those of [`Tables`] come first after the null one.
-comptime SYMBOLS_SECTION: usize = 2
+/// The sections of the symbols and of their names: those of [`Tables`] follow the null one and the note.
+comptime SYMBOLS_SECTION: usize = 3
 
-comptime NAMES_SECTION: usize = 4
+comptime NAMES_SECTION: usize = 5
 
 /// The folders to look in, with a `:` between them.
 comptime DT_RUNPATH: usize = 29
@@ -253,9 +253,9 @@ impl Tables {
         ]
     }
 
-    /// Adds a section a table after the null one.
+    /// Adds a section a table.
     pub(parent) fn add_sections(self: Self, sections: &mut Vec[Section], names: &mut File) {
-        assert(sections.len() == 1)
+        assert(sections.len() == SYMBOLS_SECTION - 1)
         let name = add_name(names, "", ".rela.dyn")
         mut relocations = self.relocations.section(name, SHF_ALLOC)
         relocations.kind = SHT_RELA

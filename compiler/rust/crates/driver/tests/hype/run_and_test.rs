@@ -522,8 +522,13 @@ test "passes" { }
     let mut built: Vec<String> = fs::read_dir(build.join(*HOST))
         .unwrap()
         .map(|file| file.unwrap().path())
-        .filter(|file| file.extension() != Some("pdb".as_ref()))
         .map(|file| file.file_name().unwrap().to_str().unwrap().to_owned())
+        // Each has its debug file beside it.
+        .filter(|name| {
+            ![".pdb", ".debug", ".dSYM"]
+                .iter()
+                .any(|end| name.ends_with(end))
+        })
         .collect();
     built.sort_unstable();
     let expected = ["corpus.program.test", "greet"].map(|name| executable_name(name, *HOST));

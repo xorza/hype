@@ -157,7 +157,7 @@ it fast.
 - **The tests of the repository's packages run by the compiler in Hype, as one workspace.** Refused: a member at a time,
   side by side, which takes as long, as three of the members each check most of the compiler
   ([measured](../../docs/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).
-- **`cargo gate-debug` runs the system's own debugger**, on Windows `dbghelp.dll`, over an executable the compiler
+- **`cargo gate-debug` runs the system's own debuggers**, gdb and LLDB on Linux and `dbghelp.dll` on Windows, over an executable the compiler
   in Hype writes, and CI alone runs it: a machine needs none to build the compiler.
 
 ## Conventions

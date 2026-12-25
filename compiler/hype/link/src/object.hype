@@ -15,6 +15,7 @@ use macho
 use pe
 use relocation.{DataRelocation, Relocation, distance}
 use row.{InlinedCall, Inlinee, Row, Source, SourcePlace}
+use std.threads.Threads
 use target.platform.{Arch, Target}
 
 export comptime FunctionId = Id[Function]
@@ -34,7 +35,7 @@ export struct Object {
     pub relocations: Vec[Relocation],
     pub data_relocations: Vec[DataRelocation],
     pub sources: Table[Source],
-    /// By their offsets. Where there are any, each function starts with one.
+    /// By their offsets. Each function starts with one.
     pub rows: Vec[Row],
     /// Those of each function in a row, each after the one it is in.
     export calls: Table[InlinedCall],
@@ -239,8 +240,7 @@ impl Object {
     }
 
     /// Adds a row after the others: of the function added next, by where
-    /// [`code_len`](Self::code_len) is now. An executable has debug info where its object has
-    /// rows.
+    /// [`code_len`](Self::code_len) is now.
     export fn add_row(self: &mut Self, row: Row) {
         if self.rows.last() is Some(last) {
             assert(last.offset < row.offset)
@@ -257,12 +257,6 @@ impl Object {
     /// Adds a call that what it calls stands in the place of: of the function added next, as a row is.
     export fn add_call(self: &mut Self, call: InlinedCall) -> Id[InlinedCall] {
         self.calls.push(call)
-    }
-
-    /// Forgets where the code was written, and with it an executable's debug info. The names
-    /// of its functions stay.
-    export fn strip(self: &mut Self) {
-        self.rows.clear()
     }
 
     fn add_name(self: &mut Self, name: &Str) -> Run {
@@ -327,37 +321,32 @@ impl Object {
         self.code.len()
     }
 
-    /// Each function with its rows, for an object with any.
+    /// Each function with its rows.
     pub fn functions_with_rows(self: &Self) -> FunctionRows {
         FunctionRows(object: self, function: 0, row: 0)
     }
 
-    /// The executable for `target`, which starts at the first function. Its code
-    /// is of the target's architecture, which nothing here can see. `pdb_name` is the name its PDB
-    /// will have beside it, where there is one.
-    export fn link(
-        self: &Self,
-        heap: Heap,
-        target: Target,
-        pdb_name: &Str,
-    ) -> Result[Linked, LinkError] {
+    /// The executable for `target`, which starts at the first function, and its debug file. The code
+    /// is of the target's architecture, which nothing here can see. `name` is that of the
+    /// executable's file.
+    export fn link(self: &Self, heap: Heap, target: Target, name: &Str) -> Result[Linked, LinkError]
+            uses Threads {
         assert(self.functions.len() != 0)
-        let executable = match target.os {
-            .Linux => elf.link(heap, self, target)?,
+        match target.os {
+            .Linux => elf.link(heap, self, target, name),
             .Macos => {
                 if target.arch != Arch.Aarch64 {
                     fail LinkError.Unsupported(target)
                 }
-                macho.link(heap, self)?
+                macho.link(heap, self, name)
             },
             .Windows => {
                 if target.arch != Arch.X86_64 {
                     fail LinkError.Unsupported(target)
                 }
-                return pe.link(heap, self, pdb_name)
+                pe.link(heap, self, name)
             },
         }
-        Ok(Linked(executable: executable.move(), pdb: None))
     }
 
     /// The datums gathered by kind, in the order added.
@@ -446,22 +435,31 @@ fn appended(buffer: &mut Vec[u8], bytes: &[u8]) -> Run {
     Run.new(start, buffer.len())
 }
 
-test "an executable is of the format of its target" fn(heap: Heap) {
+test "an executable is of the format of its target" fn(heap: Heap)
+        uses Threads {
     mut object = Object.new(heap)
+    object.add_row(Row(offset: 0, place: None, call: None, is_prologue_end: false))
     // What a function of a PE file starts with.
     object.add_function("start", &[0x55, 0x48, 0x89, 0xe5]).drop()
+    let elf = [0x7f_u8, 0x45, 0x4c, 0x46]
+    let macho = [0xcf_u8, 0xfa, 0xed, 0xfe]
     let starts = [
-        (target: "aarch64-linux", start: Some([0x7f_u8, 0x45, 0x4c, 0x46])),
-        (target: "x86_64-linux", start: Some([0x7f, 0x45, 0x4c, 0x46])),
-        (target: "aarch64-macos", start: Some([0xcf, 0xfa, 0xed, 0xfe])),
-        (target: "x86_64-macos", start: None),
-        (target: "x86_64-windows", start: Some([0x4d, 0x5a, 0, 0])),
-        (target: "aarch64-windows", start: None),
+        (target: "aarch64-linux", start: Some(elf), debug: "a.exe.debug"),
+        (target: "x86_64-linux", start: Some(elf), debug: "a.exe.debug"),
+        (
+            target: "aarch64-macos",
+            start: Some(macho),
+            debug: "a.exe.dSYM/Contents/Resources/DWARF/a.exe",
+        ),
+        (target: "x86_64-macos", start: None, debug: ""),
+        (target: "x86_64-windows", start: Some([0x4d, 0x5a, 0, 0]), debug: "a.pdb"),
+        (target: "aarch64-windows", start: None, debug: ""),
     ]
-    for (target:, start:) in &starts {
+    for (target:, start:, debug:) in &starts {
         let target = Target.from_name(*target) else { panic("it is a target") }
-        match object.link(heap, target, "a.pdb") {
+        match object.link(heap, target, "a.exe") {
             Ok(linked) => {
+                assert(linked.debug_path.as_str() == *debug)
                 assert(Some(true) == match start.as_ref() {
                     Some(start) => Some(linked.executable.as_slice().starts_with(start.as_slice())),
                     None => None,

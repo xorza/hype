@@ -10,8 +10,7 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what a debugger lacks.
 
-1. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
-    release](release-roadmap.md#before-it).
+1. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**.
 
 ## Decisions
 
@@ -42,6 +41,11 @@ Taken as the items were built, where their proposals left them open.
 
 - **An `impl` of a trait for `f16` stands in the file of its trait, and the compiler in Rust reads it as blank**, where the proposal had every file with
   an `f16` left out: `Simd` and `Made` are in files that the compiler needs. Refused: the type in both compilers.
+
+- **The debug file came before what else goes into it**, the first of its proposal's batches, as the others write to it.
+- **Its DWARF has a table of addresses, which the proposal did not name**: LLDB [takes a `dSYM`'s
+  code](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolFile/DWARF/DWARFDebugInfo.cpp) from there alone. It is on every
+  system, one form. A `dSYM` has no `Info.plist`, which nothing asks for that finds it beside its executable. Refused: one, for Spotlight's search.
 
 ## Changed
 

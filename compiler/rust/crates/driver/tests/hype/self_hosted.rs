@@ -1053,7 +1053,7 @@ fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
         &["--check"],
         &["check", "a", "b"],
         &["check", "-"],
-        &["check", "--strip"],
+        &["check", "--fast"],
         &["check", "--target"],
         &["check", "--target", "x"],
         &["check", "--dump", "x"],

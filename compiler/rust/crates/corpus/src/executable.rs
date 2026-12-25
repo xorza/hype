@@ -2,8 +2,8 @@ use std::str;
 
 use crate::byte_reader::ByteReader;
 
-/// An executable of any of the formats the compiler writes, by its sections: read apart from
-/// what wrote it, so a test holds the bytes to the format and not to the writer.
+/// An executable of any of the formats the compiler writes, or the debug file of one, by its sections: read
+/// apart from what wrote it, so a test holds the bytes to the format and not to the writer.
 #[derive(Debug)]
 pub struct Executable {
     sections: Vec<Section>,
@@ -15,6 +15,9 @@ pub struct Section {
     pub name: String,
     /// Where it is in memory: zero for one that is not loaded.
     pub addr: u64,
+    /// How many bytes it has in memory.
+    pub size: u64,
+    /// None in a debug file, for a section of its executable.
     pub bytes: Vec<u8>,
 }
 
@@ -30,32 +33,51 @@ impl Executable {
         Self { sections }
     }
 
-    /// The id a PE file shares with its PDB, how often that was written, and the PDB's name:
-    /// `None` for one that names none.
-    pub fn pdb_record(file: &[u8]) -> Option<([u8; 16], u32, String)> {
+    /// The id an ELF or a Mach-O file shares with its debug file.
+    pub fn id(file: &[u8]) -> [u8; 16] {
+        const LC_UUID: u32 = 0x1b;
+        if file[0] == 0x7f {
+            let read = Self::read(file);
+            let note = read.section("note.gnu.build-id").unwrap();
+            // The lengths of the owner's name and of the id, and its kind.
+            let head = b"\x04\0\0\0\x10\0\0\0\x03\0\0\0GNU\0";
+            return note.bytes.strip_prefix(head).unwrap().try_into().unwrap();
+        }
+        let mut at = 32;
+        for _ in 0..ByteReader::at(file, 16).u32() {
+            let mut command = ByteReader::at(file, at);
+            let kind = command.u32();
+            let len = u64::from(command.u32());
+            if kind == LC_UUID {
+                return command.bytes(16).try_into().unwrap();
+            }
+            at += len;
+        }
+        panic!("the file has no UUID");
+    }
+
+    /// The id a PE file shares with its PDB, how often that was written, and the PDB's name.
+    pub fn pdb_record(file: &[u8]) -> ([u8; 16], u32, String) {
         let optional = u64::from(ByteReader::at(file, 60).u32()) + 24;
         let mut directory = ByteReader::at(file, optional + 112 + 6 * 8);
         let addr = u64::from(directory.u32());
-        let len = directory.u32();
-        if len == 0 {
-            assert_eq!(addr, 0);
-            return None;
-        }
-        assert_eq!(len, 28, "one entry");
+        assert_eq!(directory.u32(), 28, "one entry");
         let base = ByteReader::at(file, optional + 24).u64();
         let executable = Self::read(file);
-        let section = executable.section("buildid").unwrap();
-        assert_eq!(section.addr, base + addr);
-        let mut entry = ByteReader::at(&section.bytes, 12);
+        let loaded = executable.at(base + addr);
+        let mut entry = ByteReader::at(loaded, 12);
         // The kind of the record, how long it is, and where, in memory and in the file.
         assert_eq!(entry.u32(), 2);
         let record_len = u64::from(entry.u32());
         assert_eq!(u64::from(entry.u32()), addr + 28);
-        let mut record = ByteReader::at(file, u64::from(entry.u32()));
-        assert_eq!(record_len, section.bytes.len() as u64 - 28);
+        let record = ByteReader::at(file, u64::from(entry.u32())).bytes(record_len);
+        assert!(loaded[28..].starts_with(record));
+        let mut record = ByteReader::at(record, 0);
         assert_eq!(record.bytes(4), b"RSDS");
         let id = record.bytes(16).try_into().unwrap();
-        Some((id, record.u32(), String::from(record.text())))
+        let read = (id, record.u32(), String::from(record.text()));
+        assert!(record.is_empty());
+        read
     }
 
     /// The places of an image that how far it was moved is added to, by their addresses, each with the
@@ -324,24 +346,28 @@ impl Executable {
     }
 
     fn elf(file: &[u8]) -> Vec<Section> {
+        const SHT_NOBITS: u32 = 8;
         let headers = ByteReader::at(file, 40).u64();
         let mut counts = ByteReader::at(file, 58);
         let [entry_len, count, names] = [(); 3].map(|()| u64::from(counts.u16()));
-        // The name, the address, and the run of the file.
+        // The name, the address, the size, and the run of the file.
         let header = |nth: u64| {
             let mut reader = ByteReader::at(file, headers + nth * entry_len);
             let name = reader.u32();
-            reader.skip(4 + 8);
+            let has_bytes = reader.u32() != SHT_NOBITS;
+            reader.skip(8);
             let [addr, offset, size] = [(); 3].map(|()| reader.u64());
-            (name, addr, ByteReader::at(file, offset).bytes(size))
+            let run = ByteReader::at(file, offset).bytes(if has_bytes { size } else { 0 });
+            (name, addr, size, run)
         };
-        let (_, _, names) = header(names);
+        let (_, _, _, names) = header(names);
         (1..count)
             .map(|nth| {
-                let (name, addr, bytes) = header(nth);
+                let (name, addr, size, bytes) = header(nth);
                 Section {
                     name: named(ByteReader::at(names, u64::from(name)).text()),
                     addr,
+                    size,
                     bytes: Vec::from(bytes),
                 }
             })
@@ -369,10 +395,13 @@ impl Executable {
                 let [addr, size] = [(); 2].map(|()| reader.u64());
                 let offset = u64::from(reader.u32());
                 reader.skip(7 * 4);
+                // A section starts past the header, so at 0 is none.
+                let held = if offset == 0 { 0 } else { size };
                 sections.push(Section {
                     name: named(name),
                     addr,
-                    bytes: Vec::from(ByteReader::at(file, offset).bytes(size)),
+                    size,
+                    bytes: Vec::from(ByteReader::at(file, offset).bytes(held)),
                 });
             }
         }
@@ -380,28 +409,25 @@ impl Executable {
     }
 
     fn pe(file: &[u8]) -> Vec<Section> {
-        const SYMBOL_LEN: u64 = 18;
         let headers = u64::from(ByteReader::at(file, 60).u32());
         let mut reader = ByteReader::at(file, headers + 6);
         let count = reader.u16();
         reader.skip(4);
-        let [symbols, symbol_count] = [(); 2].map(|()| u64::from(reader.u32()));
+        // Where the symbols are, and how many.
+        reader.skip(8);
         let optional_len = u64::from(reader.u16());
-        let names = symbols + symbol_count * SYMBOL_LEN;
         let optional = headers + 24;
         let base = ByteReader::at(file, optional + 24).u64();
         let mut reader = ByteReader::at(file, optional + optional_len);
         (0..count)
             .map(|_| {
                 let name = padded(reader.bytes(8));
-                let name = name.strip_prefix('/').map_or(name, |at| {
-                    ByteReader::at(file, names + at.parse::<u64>().unwrap()).text()
-                });
                 let [size, addr, _, offset] = [(); 4].map(|()| u64::from(reader.u32()));
                 reader.skip(16);
                 Section {
                     name: named(name),
                     addr: base + addr,
+                    size,
                     bytes: Vec::from(ByteReader::at(file, offset).bytes(size)),
                 }
             })

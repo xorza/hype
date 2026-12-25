@@ -2,10 +2,12 @@
 //! computes with.
 
 use std::fs;
-use std::ops::Range;
+
+use corpus::{DebugInfo, Executable};
 
 use crate::SCRATCH;
 use crate::compiler::hype;
+use crate::host::debug_file;
 use crate::run::printed;
 
 /// Each but the last is made of what `compiler/hype/ir/AGENTS.md` names, over values in registers alone.
@@ -39,43 +41,6 @@ fn main() {
 }
 ";
 
-/// The word of `bytes` of `file` at `at`.
-fn number(file: &[u8], at: usize, bytes: usize) -> usize {
-    let mut word = [0; 8];
-    word[..bytes].copy_from_slice(&file[at..at + bytes]);
-    usize::from_le_bytes(word)
-}
-
-/// Where the code of each function is in an ELF file of 64 bits, by its name.
-fn functions(file: &[u8]) -> Vec<(String, Range<usize>)> {
-    // The table of the sections, 64 bytes each: a type at 4, an address at 16, a place at 24, a size at 32
-    // and the section of its names at 40.
-    let sections = number(file, 40, 8);
-    let section = |nth: usize| sections + 64 * nth;
-    let symbols = (0..number(file, 60, 2))
-        .map(section)
-        .find(|&at| number(file, at + 4, 4) == 2)
-        .expect("the file has symbols");
-    let names = number(file, section(number(file, symbols + 40, 4)) + 24, 8);
-    let start = number(file, symbols + 24, 8);
-    let count = number(file, symbols + 32, 8) / 24;
-    let mut found = Vec::new();
-    for at in (0..count).map(|nth| start + 24 * nth) {
-        if file[at + 4] & 0xf != 2 {
-            continue;
-        }
-        let name = &file[names + number(file, at, 4)..];
-        let name = &name[..name.iter().position(|&byte| byte == 0).unwrap()];
-        let of = section(number(file, at + 6, 2));
-        let place = number(file, at + 8, 8) - number(file, of + 16, 8) + number(file, of + 24, 8);
-        found.push((
-            String::from_utf8(name.to_vec()).unwrap(),
-            place..place + number(file, at + 16, 8),
-        ));
-    }
-    found
-}
-
 /// Whether a branch by a condition may be in the code: on x86-64 whether its bytes are, which the code here
 /// has for nothing else.
 fn branches(target: &str, code: &[u8]) -> bool {
@@ -107,12 +72,15 @@ fn a_secret_is_branched_by_nowhere() {
         let args = ["build", ".", "--target", target, "--output"];
         let built = hype(&folder, &[&args[..], &[output.to_str().unwrap()]].concat());
         assert_eq!(built, printed(""));
-        let file = fs::read(&output).unwrap();
-        let of_main: Vec<_> = functions(&file)
-            .into_iter()
-            .filter_map(|(name, code)| {
-                let name = name.strip_prefix("main.")?;
-                (name != "main").then(|| (String::from(name), branches(target, &file[code])))
+        let file = Executable::read(&fs::read(&output).unwrap());
+        let info = DebugInfo::read(&Executable::read(&debug_file(&output, target)));
+        let of_main: Vec<_> = info
+            .functions
+            .iter()
+            .filter_map(|function| {
+                let name = function.name.strip_prefix("main.")?;
+                let code = &file.at(function.addr)[..function.len as usize];
+                (name != "main").then(|| (String::from(name), branches(target, code)))
             })
             .collect();
         let mut names: Vec<_> = of_main.iter().map(|(name, _)| name.as_str()).collect();

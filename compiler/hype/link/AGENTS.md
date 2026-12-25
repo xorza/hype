@@ -12,23 +12,32 @@ Decisions of the debug info and of the libraries a program names, which this com
   its brace, as rustc has it.
 - **What stands in the place of a call is told of as that call**: a row is of the innermost one, whose name, place and
   lines both formats have, so a debugger shows a frame for each and stops at the function wherever it is. Refused: its
-  code as lines of the caller, where a panic's stack and a breakpoint would miss it. Cost: two fifths of the compiler's
-  executable, which `--strip` leaves out.
+  code as lines of the caller, where a panic's stack and a breakpoint would miss it. Cost: some 7 MB
+  of the 10 MB of the compiler's debug file.
 - **The code of a call is a list of runs, in a section of lists**, as the ways that panic are written past the rest.
   Refused: a start and a length where it is one run, a second form to save a few bytes.
 - **A function that is both called and put in the place of calls has two entries that do not name each other**, against
   the advice of [DWARF 5](https://dwarfstd.org/doc/DWARF5.pdf), 3.3.8.3. gdb, LLDB and LLVM read either alone.
 - **A function starts its body no later than at the end of its first block**, or one whose first step is a loop would
   stop a debugger at each turn.
-- **Debug info is DWARF 5 in the executable, on every system**, on macOS in a `__DWARF` segment that is not
-  compressed, as [Go](https://github.com/golang/go/issues/62577) writes one. Refused: a `dSYM`, a second file.
-- **The DWARF sections of a PE file have long names, through the string table**, as the GNU and LLVM linkers
-  write them and gdb reads them. Microsoft's format has none in an executable; its loader reads no name.
-- **A PE file with debug info has a PDB beside it too**, as Visual Studio reads nothing else and gdb reads the
-  DWARF. Refused: DWARF alone, with no lines in the one; a PDB alone, with none in the other. Cost: a second
-  writer, after LLVM's [description](https://llvm.org/docs/PDB/index.html) and, for the hashes, its source.
-- **The executable names its PDB by the file's name alone, and the id they share is a hash of both**, so two
-  machines build the same bytes and no folder is named. Refused: a random id or a time, as Microsoft's linker has.
+- **Debug info is in a file beside the executable, on every system**, DWARF 5 for Linux and macOS and a PDB for Windows. Refused:
+  [Go's](https://github.com/golang/go/issues/62577) way, all of it in the executable; DWARF for gdb on Windows too, a second file with the same,
+  written and tested twice. Cost: gdb there shows no lines of Hype.
+- **Each file is found as its system's debuggers look.** gdb goes by the name and the checksum of
+  [`.gnu_debuglink`](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html), LLDB follows the same [once there is a build
+  id](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolVendor/ELF/SymbolVendorELF.cpp), and on macOS takes the bundle beside
+  the executable by its UUID. A PE file names its PDB by the file's name alone, so no folder is named.
+- **The id is a hash of the executable and of its debug file**, made with the places of the id and the checksum zero, so two machines build the same
+  bytes. The checksum of the finished debug file goes into the executable next, and the signature of a Mach-O file last. Refused: a random id or a
+  time, as Microsoft's linker has.
+- **A debug file repeats the headers of the executable's sections, in their order and at their addresses, with no bytes**, as `objcopy
+  --only-keep-debug` and `dsymutil` write one, and has a symbol a function. A Mach-O executable keeps the symbols of its imports.
+- **The DWARF has a table of addresses**, `.debug_aranges`, which says what its one unit does: LLDB [asks no
+  unit](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolFile/DWARF/DWARFDebugInfo.cpp) of a `dSYM` for its code, and showed no
+  line without it.
+- **The debug file is written first, then the executable, each moved into place whole.** Between the two a debugger finds another id and shows no
+  lines. Nothing in it is compressed: it stays at home.
+- **A PDB is written after LLVM's [description](https://llvm.org/docs/PDB/index.html)** and, for the hashes, its source.
 - **A line of the PDB has no column**, as Clang [leaves it out](https://github.com/llvm/llvm-project/blob/main/clang/lib/Driver/ToolChains/Clang.cpp):
   Microsoft's debuggers ask for the end of a column too, which no row knows.
 - **One unit for the program, and in it an entry a function.** Refused: a unit a module, which splits the generic

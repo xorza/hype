@@ -15,7 +15,6 @@ use core.string.String
 use core.vec.Vec
 use destination
 use executable
-use executable.{ORDINARY, Options}
 use format_run.{format_input, format_packages}
 use host.host
 use ir.program.Functions
@@ -61,8 +60,8 @@ fn main(heap: Heap) -> u8
     }
     match command.parse(&args[1..]) {
         Ok(.Check(package:, target:, dump:)) => { check(heap, package, target else host(), dump) },
-        Ok(.Build(package:, target:, output:, options:)) => {
-            build(heap, package, target else host(), output, options)
+        Ok(.Build(package:, target:, output:, verify:)) => {
+            build(heap, package, target else host(), output, verify)
         },
         Ok(.Run(package:, args:)) => run(heap, package, args),
         Ok(.Test(package:, only:, options:)) => test(heap, package, only, options),
@@ -172,7 +171,7 @@ fn checked(
 
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
 /// program of `folder` to `output`, where that is given.
-fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], options: Options) -> u8
+fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], verify: Verify) -> u8
         uses Clock, Env, Fs, Out, Processes, Threads {
     mut packages = Vec.new(heap)
     if output is Some(_) {
@@ -189,7 +188,7 @@ fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], options
     // Each is a program of its own, so an executable is the same bytes whether its package is built
     // alone or with the others.
     for package in packages.move() {
-        if build_package(heap, package.move(), target, output, options) is None {
+        if build_package(heap, package.move(), target, output, verify) is None {
             return FAILURE
         }
     }
@@ -203,7 +202,7 @@ fn build_package(
     folder: String,
     target: Target,
     output: Option[&Str],
-    options: Options,
+    verify: Verify,
 ) -> Option[String]
         uses Clock, Env, Fs, Out, Processes, Threads {
     mut packages = Vec.new(heap)
@@ -227,7 +226,7 @@ fn build_package(
             },
         },
     }
-    write_executable(heap, &session, entry, output.move(), options)
+    write_executable(heap, &session, entry, output.move(), verify)
 }
 
 /// Compiles the program from `entry` to an executable at `output`, which is returned. `None` with
@@ -237,10 +236,10 @@ fn write_executable(
     session: &Session,
     entry: InstanceId,
     output: String,
-    options: Options,
+    verify: Verify,
 ) -> Option[String]
         uses Clock, Fs, Out, Threads {
-    match executable.write(heap, &session.program, entry, output.as_str(), options) {
+    match executable.write(heap, &session.program, entry, output.as_str(), verify) {
         Ok(_) => Some(output.move()),
         Err(error) => {
             tell(String.from(heap, "${error}\n").as_str())
@@ -257,7 +256,9 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
         Ok(package) => package.move(),
         Err(error) => return not_read(heap, &error),
     }
-    let output = build_package(heap, package.move(), host(), None, ORDINARY) else { return FAILURE }
+    let output = build_package(heap, package.move(), host(), None, Verify.Skip) else {
+        return FAILURE
+    }
     match executable.run(heap, output.as_str(), args) {
         Ok(status) => status,
         Err(error) => {
@@ -400,7 +401,7 @@ fn built_tests(heap: Heap, found: FoundTests) -> Option[Vec[PackageTests]]
     mut packages: Vec[PackageTests] = Vec.new(heap)
     for FoundPackage(of:, entry:) in found.move() {
         let output = String.from(heap, of.executable.as_str())
-        write_executable(heap, &session, entry, output.move(), ORDINARY)?.drop()
+        write_executable(heap, &session, entry, output.move(), Verify.Skip)?.drop()
         packages.push(of.move())
     }
     Some(packages.move())

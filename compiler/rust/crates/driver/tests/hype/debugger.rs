@@ -1,5 +1,5 @@
-//! The debugger of the system a test runs on, over an executable the compiler in Hype writes: it
-//! stops at a function and at a line, steps by line, and names the stack. Windows has none of its
+//! The debuggers of the system a test runs on, over an executable the compiler in Hype writes: each
+//! stops at a function and at a line, steps by line, and names the stack. Linux has gdb and LLDB. Windows has none of its
 //! own, so there it is the library its debuggers read a PDB by. No gate runs these but
 //! CI's, as a machine needs no debugger to build the compiler: `cargo gate-debug`.
 
@@ -115,6 +115,28 @@ main.main main.hype:19 main.hype:20 main.scaled>main.hype:16,main.hype:20 main.h
 main.scaled>main.hype:16,main.hype:20
 ";
 
+/// A debugger that is driven by a script.
+#[derive(Clone, Copy)]
+struct Debugger {
+    program: &'static str,
+    script: &'static str,
+    /// Before the script's path.
+    args: &'static [&'static str],
+}
+
+const DEBUGGERS: [Debugger; 2] = [
+    Debugger {
+        program: "gdb",
+        script: GDB,
+        args: &["-nx", "-batch", "-x"],
+    },
+    Debugger {
+        program: "lldb",
+        script: LLDB,
+        args: &["--no-lldbinit", "--batch", "--source"],
+    },
+];
+
 #[test]
 #[ignore = "runs the system's debugger, which CI has"]
 fn a_debugger_steps_by_line() {
@@ -128,24 +150,37 @@ fn a_debugger_steps_by_line() {
     let args = ["build", "--output", "pong.exe"];
     assert_eq!(hype(&package, &args), printed(""));
 
-    // The one place these ask what machine they are on: each system has a debugger of its own.
-    let (program, script, args): (_, _, &[&str]) = match OS {
-        "linux" => ("gdb", GDB, &["-nx", "-batch", "-x"]),
-        "macos" => ("lldb", LLDB, &["--no-lldbinit", "--batch", "--source"]),
-        "windows" => return check_lines(&package),
+    // The one place these ask what machine they are on: each system has debuggers of its own.
+    match OS {
+        "linux" => {
+            for debugger in DEBUGGERS {
+                check_stops(&package, debugger);
+            }
+        }
+        "macos" => check_stops(&package, DEBUGGERS[1]),
+        "windows" => check_lines(&package),
         _ => panic!("no debugger is known for {OS}"),
-    };
+    }
+}
+
+/// Holds a debugger to the stops of the program in `package`.
+fn check_stops(package: &Path, debugger: Debugger) {
+    let Debugger {
+        program,
+        script,
+        args,
+    } = debugger;
     fs::write(package.join("script"), script).unwrap();
     let run = Command::new(program)
         .args(args)
         .args(["script", "./pong.exe"])
-        .current_dir(&package)
+        .current_dir(package)
         .output()
         .unwrap_or_else(|error| panic!("{program}: {error}"));
     let text = String::from_utf8_lossy(&run.stdout);
     let stops: Vec<(&str, u32)> = text.lines().filter_map(stop).collect();
     let errors = String::from_utf8_lossy(&run.stderr);
-    assert_eq!(stops, STOPS, "{text}\n{errors}");
+    assert_eq!(stops, STOPS, "{program}: {text}\n{errors}");
 }
 
 /// Asks Windows for the lines of the program in `package`.
