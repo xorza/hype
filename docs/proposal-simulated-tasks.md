@@ -5,6 +5,7 @@ all wait, and a network in memory. So a server is tested in a hundred orders in 
 others do it, and a trial, are [here](research/2026-12-25-addresses-tests-editor-debug.md#tasks-in-an-order-made-by-chance).
 
 ```
+@cases(100)
 test "a request that is late is asked for once more" fn(heap: Heap, late: Late)
         uses Random, Tasks {
     let world = World.new(heap, Weather(delay_max: Duration(ns: 20_000_000_000), cuts: 1))
@@ -29,10 +30,10 @@ The names are to be settled as it is built. That a closure waits by `Tasks` and 
 ## Mine, to be refused
 
 - **All chance is `Random`'s**, drawn by the loop in `world.run`: which of the tasks that are ready goes on, how late what is sent arrives, and where
-  it is cut in two. So there is no second seed: `with Random = SeededRandom.new(7)` repeats a run, and a [test that takes a
-  value](proposal-property-tests.md) runs a hundred orders and makes one that fails smaller. Nothing is drawn where one task alone is ready. A turn
-  draws two numbers at most and what is sent three, so the 65,536 of a case are enough for ten thousand of each. Refused: a seed of the world's own,
-  and a schedule printed to be run again, as Shuttle's.
+  it is cut in two. So there is no second seed: a test [repeats](proposal-property-tests.md) as it is, and one under `@cases(100)` runs a hundred
+  orders and has one that fails made smaller. Nothing is drawn where one task alone is ready. A turn draws two numbers at most and what is sent three,
+  so the 4,096 that a case has by chance are enough for a thousand of each, and after them all goes in line. Refused: a seed of the world's own, and a
+  schedule printed to be run again, as Shuttle's.
 - **A zero is the first task in line, with nothing late and nothing cut**, so a smaller failure is nearer to what a real run does. It rests on
   `Random.below` giving 0 for a zero, which [tests by properties](proposal-property-tests.md) change it to.
 - **`world.run` is a plain function that ends when its closure does**, and a test that calls it is no `async fn`. It has a `Scheduler` of its own with

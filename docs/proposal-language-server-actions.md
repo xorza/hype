@@ -5,8 +5,12 @@ is found in the whole workspace. What others offer is [here](research/2026-12-25
 
 ## Decided one by one
 
-- **What is missing, and refactorings of four kinds**: code taken out, a thing put in the place of its uses, a change of form, and an item moved to
-  another module.
+- **What is missing, and refactorings of three kinds**: code taken out, a thing put in the place of its uses, and a change of form.
+- **An item moved to another module waits**, as where it may go is not decided. The protocol has no way to ask, so each place is a line in the menu: a
+  new file alone, as gopls has it, or the modules that the file uses too.
+- **An effect that is missing is added to the function at the cursor alone**, and its callers are told next, by the same offer. Refused: an offer for
+  every caller up to one that has it, as IntelliJ's for exceptions, which edits many files and widens signatures that nobody has read. Cost: a pick
+  for each level.
 
 ## Mine, to be refused
 
@@ -47,7 +51,7 @@ is found in the whole workspace. What others offer is [here](research/2026-12-25
 - **A field gets the binding of its name and type**, with `.move()` where it is not copied, else `not_implemented()`. A pattern gets none.
 - **An `impl` gets its functions, not its types**, which nothing states.
 - **Each `use` that the written text needs comes with it**, `core.panic.not_implemented` among them. A name the module may not see refuses the action.
-- **An effect is added to a function alone**, not to a `comptime` value, or to an `impl` of a trait that does not declare it.
+- **An effect is added to a function**, not to a `comptime` value, or to an `impl` of a trait that does not declare it.
 
 ### Refactorings
 
@@ -65,11 +69,6 @@ is found in the whole workspace. What others offer is [here](research/2026-12-25
 - **Change of form**: a `match` of two arms to `if is`, or to `else` of an `Option` and `catch` of a `Result`, and back; an `if` with an `else` turned
   round, by `!( )`; and an `if` that is all another holds, neither with an `else`, joined by `&&`. A `match` changes only where what it tests is a
   place or has no destructor, as `is` ends it before the `else`. An `if` whose `is` binds a name is not turned round.
-- **Move**: an item, with its `impl` blocks and the tests that name it and nothing else of the module, to a new file beside its own, named after it in
-  lower case with `_`. The `use` lines of each file of the workspace follow. What is now named from farther, moved or left behind, gets the narrowest
-  of `pub(parent)` and `pub` that does. Its kind is
-  [`refactor.move`](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.18/language/codeAction.md). An editor
-  that takes no `documentChanges` with `create` is offered none. The trial's texts may name a file that is not on the disk.
 
 ### A name in the workspace
 
@@ -89,7 +88,6 @@ is found in the whole workspace. What others offer is [here](research/2026-12-25
 4. Take out.
 5. Put in place.
 6. Change of form.
-7. Move, which edits several files.
 
 Each is held by cases of a text, a selection and what it becomes, by one that is refused, and by the check that the program has the errors it had.
 Each refactoring is also made in the cases of `tests/run/`, at places picked by a fixed sequence, and each program prints what it did. `ide/AGENTS.md`

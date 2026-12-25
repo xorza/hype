@@ -7,7 +7,8 @@
 - **A program that loads `libc.so.6` runs on musl once it names musl's loader.** One that calls `puts` and has two threads that each call `malloc` and
   `free` 200,000 times gave the right sums in 200 of 200 runs, after `/lib64/ld-linux-x86-64.so.2` was replaced in the file by
   `/lib/ld-musl-x86_64.so.1`. So musl answers to the names `libc.so.6` and `libpthread.so.0`, and has each function `std` asks for.
-- The same file, unchanged and given to musl's loader as an argument, crashed after its first line in each of 12 runs. Why was not looked into.
+- The same file, unchanged and given to musl's loader as an argument, crashed after its first line in each of 12 runs. Why was not looked into, as no
+  program is started so. By the loader it names it ran right in each of 3.
 - By its [own list](https://wiki.musl-libc.org/functional-differences-from-glibc.html): a thread's stack is 128 KiB where none is asked for, and `std`
   asks for one; `dlclose` does nothing.
 
@@ -40,8 +41,10 @@ By Unicode 18.0.0's `UnicodeData.txt`, `SpecialCasing.txt` and `CaseFolding.txt`
 
 - 1,525 characters have another in upper case and 1,508 in lower, in 213 and 195 runs of one distance, every character or every other: 3.3 KB at 8
   bytes a run.
-- 104 become several, or have a case for titles, whatever stands around them, as `ß`. 16 depend on what does or on the language: the final sigma,
-  Turkish, Azeri and Lithuanian.
+- 104 become several, whatever stands around them, 103 in upper case, as `ß`, and `İ` in lower. 16 depend on what does or on the language: the final
+  sigma, Turkish, Azeri and Lithuanian.
+- The final sigma asks which characters are `Cased`, 163 runs, and `Case_Ignorable`, 468 runs. 330 characters are both.
+- The whole folding is the lower case of the upper case for all but 174 characters in 5 runs: `ı`, `ẞ` and Cherokee.
 - **Two characters that are a pair of cases stay one, and [folding](https://www.unicode.org/policies/stability_policy.html) is stable; the mappings
   may change.**
 

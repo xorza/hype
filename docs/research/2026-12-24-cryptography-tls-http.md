@@ -86,4 +86,4 @@ AES's instructions by the form a language gives them, in C:
   [CONTINUATION flood](https://www.radware.com/blog/security/http-2-continuation-flood/); and resets that the server is brought to send, which the
   count of the first did not see,
   [MadeYouReset](https://blog.cloudflare.com/madeyoureset-an-http-2-vulnerability-thwarted-by-rapid-reset-mitigations).
-- [h2spec](https://github.com/summerwind/h2spec) holds a server to the RFC. Its last change is of 2023.
+- [h2spec](https://github.com/summerwind/h2spec) holds a server to the RFC. Its last change is of June 2022.
