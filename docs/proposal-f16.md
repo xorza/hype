@@ -67,5 +67,4 @@ fn energy(samples: &[f16]) -> f32 {
 
 ## Batches
 
-1. The functions, from `f64`'s. All 65,536 of each are a `test` of `core`, as the interpreter would take too long over them.
-2. `Simd[f16, N]`.
+1. `Simd[f16, N]`.
