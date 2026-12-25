@@ -1,19 +1,72 @@
 //! What a connection's bytes go over.
 
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
 use error.HttpError
+use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
 use std.net.address.Address
+use std.random.Random
+use std.tasks.Tasks
+use tls.client.config.ClientConfig
+use tls.pki_types.server_name.ServerName
+use tls.server.config.ServerConfig
+use tls.stream.TlsStream
 
 /// What a connection's bytes go over: of the several there are each is known here, so nothing above is generic.
 @must_close
-pub enum Transport { Plain(stream: TcpStream) }
+pub enum Transport { Plain(stream: TcpStream), Tls(stream: TlsStream) }
+
+/// What a server speaks HTTP over.
+@derive(Copy)
+export enum Over {
+    /// The connection itself, for `http`.
+    Tcp,
+    /// TLS, for `https`, by the certificates of these settings.
+    Tls(config: &ServerConfig),
+}
+
+/// What is spoken over TLS, the first before the others.
+comptime PROTOCOLS: Array[&Str, 1] = ["http/1.1"]
 
 impl Transport {
+    /// Has the server that `tcp` leads to show that it is `name`. `tcp` is closed where that fails, or takes longer than `time`.
+    pub async fn connect(
+        heap: Heap,
+        tcp: TcpStream,
+        config: &ClientConfig,
+        name: ServerName,
+        time: Duration,
+    ) -> Result[Transport, HttpError] from (tcp, config)
+            uses Clock, Net, Random, Tasks {
+        let stream = TlsStream.connect(heap, tcp.move(), config, name, &PROTOCOLS, time).await()?
+        Transport.Tls(stream.move())
+    }
+
+    /// Agrees with the client that `tcp` leads to on what they speak over. `tcp` is closed where that fails, or takes longer than
+    /// `time`.
+    pub async fn accept(
+        heap: Heap,
+        tcp: TcpStream,
+        over: Over,
+        time: Duration,
+    ) -> Result[Transport, HttpError] from (tcp, over)
+            uses Clock, Net, Random, Tasks {
+        let config = match over {
+            .Tcp => return Transport.Plain(tcp.move()),
+            .Tls(config) => config,
+        }
+        let stream = TlsStream.accept(heap, tcp.move(), config, &PROTOCOLS, time).await()?
+        Transport.Tls(stream.move())
+    }
+
     /// Fills `into` from its start, and gives how many bytes have come: 0 once no more do.
     pub async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         match self {
             .Plain(stream) => stream.read(into).await()?,
+            .Tls(stream) => stream.read(into).await()?,
         }
     }
 
@@ -22,20 +75,31 @@ impl Transport {
             uses Net {
         match self {
             .Plain(stream) => stream.write_some(bytes).await()?,
+            .Tls(stream) => stream.write_some(bytes).await()?,
         }
     }
 
     /// Says that no more is written.
-    pub fn finish(self: &Self) -> Result[(), HttpError]
+    pub async fn finish(self: &Self) -> Result[(), HttpError]
             uses Net {
         match self {
             .Plain(stream) => stream.finish()?,
+            .Tls(stream) => stream.finish().await()?,
         }
     }
 
     pub fn peer(self: &Self) -> Address {
         match self {
             .Plain(stream) => stream.peer(),
+            .Tls(stream) => stream.peer(),
+        }
+    }
+
+    /// The certificates that the other end showed, each in DER and its own first.
+    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+        match self {
+            .Plain(_) => Vec.new(heap),
+            .Tls(stream) => stream.peer_certificates(heap),
         }
     }
 
@@ -43,6 +107,7 @@ impl Transport {
             uses Net {
         match self.move() {
             .Plain(stream) => stream.close(),
+            .Tls(stream) => stream.close(),
         }
     }
 }

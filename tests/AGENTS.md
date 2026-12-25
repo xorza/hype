@@ -33,6 +33,9 @@ Valgrind runs, with each secret marked as undefined.
 - **`connect.py`** has `connect/client` and `connect/server` speak with OpenSSL and with Go.
 - **`timing.py`** runs `timing/main.hype` under Valgrind, by the script of `crypto/`.
 
+`http/` holds [`hype.http`](../library/http/README.md) to others there too: its `connect.py` has `client` and `server` speak with Go, curl and nginx, each case with
+TLS and without. nginx passes what it is asked on to `server`, so one case holds both ends to it.
+
 `bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.
 
 A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that

@@ -12,6 +12,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use erased.Erased
 use net.Net
+use random.Random
 use tasks.group.Group
 use tasks.place.{Copied, Original, Place}
 use tasks.pool.{Call, Request}
@@ -131,19 +132,21 @@ impl Tasks {
     }
 
     /// As `each`, for a library that hands what it has opened to its caller, as a server does each request: `job` is the
-    /// caller's, and what it is given may ask the clock, the network and the tasks that the library uses. Each run asks for
+    /// caller's, and what it is given may ask the clock, the network, chance and the tasks that the library uses. Each run asks for
     /// a little of `heap`.
     export async fn serve[@must_close T: Send](
         heap: Heap,
         at_most: usize,
         next: &mut async fn() -> Option[T],
-        job: &async fn(T) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+        job: &async fn(T) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
     )
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         let original = unsafe { Original.new(Erased.new(job)) }
         Tasks.each(heap, at_most, next, async |item| {
             mut copy: Copied[T] = unsafe { Copied.new(heap, original) }
-            let job: &mut async fn(T) uses dyn Clock, dyn Net, dyn Tasks = unsafe { copy.get() }
+            let job: &mut async fn(T) uses dyn Clock, dyn Net, dyn Random, dyn Tasks = unsafe {
+                copy.get()
+            }
             job(item.move()).await()
         }).await()
     }

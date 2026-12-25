@@ -26,13 +26,14 @@ use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
+use transport.Over
 
 /// Runs a server of `handler` while a client does all it is told to, one connection after another.
 fn met(
     heap: Heap,
     limits: ServerLimits,
     steps: &[Step],
-    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
 )
         uses Random, Tasks {
     // All that goes over one connection does in the second that the world starts at.
@@ -47,6 +48,7 @@ fn met(
                     async || serve(
                         heap,
                         &listener,
+                        Over.Tcp,
                         &limits,
                         async || left.receive().await().drop(),
                         handler,
@@ -77,7 +79,7 @@ async fn connected() -> TcpStream from Net
 
 /// Answers by the path, and fails where the client does.
 async fn by_path(heap: Heap, request: Request)
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     let path = String.from(heap, request.path())
     match path.as_str() {
         "/echo" => echo(heap, request.move()).await().drop(),
@@ -100,7 +102,7 @@ async fn by_path(heap: Heap, request: Request)
 
 /// Answers with the body of the request, ten bytes at most, and with what stands behind it as a header.
 async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     mut request = request.move()
     let body = request.body.read_all(heap, 10).await() catch error {
         let status = if error is .TooLong(_) {
@@ -122,7 +124,7 @@ async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]
 
 /// Answers with `abc` in two pieces, and something behind it where nobody knows its length.
 async fn stream(heap: Heap, request: Request, length: Length) -> Result[(), HttpError]
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     let reply = request.start(Status.OK, length).await()?
     defer reply.close()
     reply.write("ab".as_bytes()).await()?
@@ -379,6 +381,7 @@ test "whatever comes, each answer is one and the connection ends" fn(heap: Heap,
                     async || serve(
                         heap,
                         &listener,
+                        Over.Tcp,
                         &ServerLimits(),
                         async || left.receive().await().drop(),
                         async |request| by_path(heap, request.move()).await(),
@@ -463,6 +466,7 @@ test "a server that is to stop answers those there are, and takes no more" fn(he
                             let result = serve(
                                 heap,
                                 &listener,
+                                Over.Tcp,
                                 &ServerLimits(),
                                 async || stopped.receive().await().drop(),
                                 async |request| {
@@ -524,6 +528,7 @@ test "no more connections are open at once than was said" fn(heap: Heap)
                     async || serve(
                         heap,
                         &listener,
+                        Over.Tcp,
                         &ServerLimits(connection_count_max: 2),
                         async || left.receive().await().drop(),
                         async |request| {

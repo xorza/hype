@@ -24,6 +24,8 @@ export struct ClientLimits {
     export connection_count_max: usize = 100,
     /// One that had no request for so long is not used again, as the other end may be about to close it.
     export quiet_time: Duration = Duration(ns: 90_000_000_000),
+    /// For agreeing with a server of https on keys.
+    export handshake_time: Duration = HANDSHAKE_TIME,
     /// How many redirects of one request it follows. One more is an error.
     export redirect_count_max: usize = 10,
 }
@@ -34,6 +36,8 @@ export struct ServerLimits {
     export message: MessageLimits = MessageLimits(),
     /// The connections it has open at once. More wait until one ends.
     export connection_count_max: usize = 10_000,
+    /// For agreeing with a client of https on keys.
+    export handshake_time: Duration = HANDSHAKE_TIME,
     /// For a request up to its body, from the first byte on.
     export head_time: Duration = Duration(ns: 30_000_000_000),
     /// A connection with no request for so long is closed.
@@ -45,6 +49,10 @@ export struct ServerLimits {
     /// And for how long.
     export unread_time: Duration = Duration(ns: 5_000_000_000),
 }
+
+/// As in [Kestrel](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.server.kestrel.https.httpsconnectionadapteroptions.handshaketimeout)
+/// and [Go](https://pkg.go.dev/net/http#pkg-variables).
+comptime HANDSHAKE_TIME: Duration = Duration(ns: 10_000_000_000)
 
 /// How many answers that say that the answer is still to come are read for one request.
 pub comptime INTERIM_COUNT_MAX = 100_usize

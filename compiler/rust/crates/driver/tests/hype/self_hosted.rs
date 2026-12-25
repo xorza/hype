@@ -634,11 +634,12 @@ fn leave_out_members(root: &Path) {
         "library/tls",
         "tests/tls",
         "library/http",
+        "tests/http",
     ];
     let of_both = |line: &&str| !apart.iter().any(|folder| line.contains(folder));
     let kept: Vec<&str> = text.lines().filter(of_both).collect();
-    // Each package and its entry among the dependencies, two members of `tests/crypto` and three of `tests/tls`.
-    assert_eq!(text.lines().count() - kept.len(), 11);
+    // Each package and its entry among the dependencies, two members of `tests/crypto`, three of `tests/tls` and two of `tests/http`.
+    assert_eq!(text.lines().count() - kept.len(), 13);
     fs::write(path, kept.join("\n")).unwrap();
 }
 

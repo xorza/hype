@@ -147,7 +147,7 @@ jobs:
       - uses: xorza/rust-ci/setup@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
         with:
           folder: compiler/rust
-      - run: sudo apt-get update && sudo apt-get install --yes valgrind
+      - run: sudo apt-get update && sudo apt-get install --yes nginx valgrind
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tests/crypto/peer/go.mod
@@ -163,6 +163,8 @@ jobs:
         run: tests/tls/bogo.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
       - if: ${{ !cancelled() }}
         run: tests/tls/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+      - if: ${{ !cancelled() }}
+        run: tests/http/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
       - if: ${{ !cancelled() }}
         run: tests/crypto/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
       - if: ${{ !cancelled() }}

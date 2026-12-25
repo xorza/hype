@@ -1,7 +1,9 @@
 //! What a server is asked, and what it answers.
 
 use body.{Body, Source}
+use core.alloc.Heap
 use core.string.String
+use core.vec.Vec
 use error.HttpError
 use h1.connection.Connection
 use h1.reader.Asked
@@ -13,6 +15,7 @@ use status.Status
 use std.clock.Clock
 use std.net.Net
 use std.net.address.Address
+use std.random.Random
 use std.tasks.Tasks
 use stop.Stop
 
@@ -79,17 +82,23 @@ impl Request {
         self.body.http().peer()
     }
 
+    /// The certificates that the client showed, each in DER and its own first, where the server asks for them by `ask_certificate`
+    /// of its settings of TLS.
+    export fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+        self.body.http().peer_certificates(heap)
+    }
+
     /// Answers with the whole of a body, which may be empty, and is that of a `Get` where the request is a `Head`: it is
     /// counted and not sent.
     export async fn answer(self: Self, status: Status, body: &[u8]) -> Result[(), HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         let result = self.write_whole(status, body).await()
         self.close()
         result
     }
 
     async fn write_whole(self: &Self, status: Status, body: &[u8]) -> Result[(), HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         let http = self.body.http()
         let length = Length.Known(u64.from(body.len()))
         let first = &body[..if body.len() <= PIECE_MAX { body.len() } else { 0 }]
@@ -100,7 +109,7 @@ impl Request {
 
     /// Sends the start of an answer whose body is written after, `length` bytes of it.
     export async fn start(self: Self, status: Status, length: Length) -> Result[Reply, HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         let started = self.reply(status, length, "".as_bytes()).await()
         let Request(body:, ..) = self.move()
         started catch error {
@@ -116,7 +125,7 @@ impl Request {
         length: Length,
         first: &[u8],
     ) -> Result[(), HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         let http = self.body.http()
         if self.stop.is_on() {
             http.end_soon()

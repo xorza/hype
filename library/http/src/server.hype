@@ -12,25 +12,27 @@ use status.Status
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpListener, TcpStream}
 use std.net.net_error.NetError
+use std.random.Random
 use std.tasks.Tasks
 use stop.Stop
-use transport.Transport
+use transport.{Over, Transport}
 
 /// How long nobody is accepted where the system has no more room, as some of those there are will end.
 comptime FULL_WAIT: Duration = Duration(ns: 10_000_000)
 
-/// Answers whoever connects to `listener`: `handler` is run with each request, many at once.
+/// Answers whoever connects to `listener`, and speaks by `over`: `handler` is run with each request, many at once.
 ///
 /// It goes on until `until` ends. Then it takes no more, closes the connections that nobody asks on, and gives the requests that
 /// are there `limits.grace_time` to be answered. It does so too where the listener fails, and gives that error.
 export async fn serve(
     heap: Heap,
     listener: &TcpListener,
+    over: Over,
     limits: &ServerLimits,
     until: &mut async fn() + Send,
-    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
 ) -> Result[(), NetError]
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     let stop = Stop.new(heap)
     let both = Tasks.race(
         async || {
@@ -65,8 +67,15 @@ export async fn serve(
                     }
                 },
                 async |tcp| {
-                    let http = Connection.new(heap, Transport.Plain(tcp.move()), limits.message)
+                    let transport = Transport.accept(
+                        heap,
+                        tcp.move(),
+                        over,
+                        limits.handshake_time,
+                    ).await() catch _ { return }
+                    let http = Connection.new(heap, transport.move(), limits.message)
                     attend(heap, &http, limits, &stop, handler).await()
+                    http.part(limits).await()
                     http.close()
                 },
             ).await()
@@ -87,9 +96,9 @@ async fn attend(
     http: &Connection,
     limits: &ServerLimits,
     stop: &Stop,
-    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
 )
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     mut is_first = true
     Tasks.serve(
         heap,
@@ -112,7 +121,7 @@ async fn next(
     limits: &ServerLimits,
     stop: &Stop,
 ) -> Option[Request] from (http, stop)
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     if !http.is_asked(limits.quiet_time, stop).await() {
         return None
     }
@@ -124,7 +133,7 @@ async fn next(
                 http
                     .reply(status, &Headers.new(heap), Length.Known(0), "".as_bytes()).await()
                     .drop()
-                http.part(limits).await()
+                http.finish(None).await().drop()
             }
             None
         },

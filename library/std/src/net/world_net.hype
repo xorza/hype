@@ -418,9 +418,9 @@ test "what was written before the end is read after it" fn(heap: Heap)
 async fn hand_out(
     heap: Heap,
     listener: &TcpListener,
-    job: &async fn(TcpStream) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+    job: &async fn(TcpStream) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
 )
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     mut left = 3_u32
     Tasks.serve(
         heap,

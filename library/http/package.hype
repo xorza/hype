@@ -1,4 +1,4 @@
-// HTTP/1.1 as a client, written from the RFCs.
+// HTTP/1.1, written from the RFCs.
 name = "hype.http"
 version = "0.1.0"
-dependencies = (std: workspace)
+dependencies = (std: workspace, tls: workspace)

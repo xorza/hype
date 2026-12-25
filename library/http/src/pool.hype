@@ -12,7 +12,11 @@ use std.channel.Channel
 use std.clock.Clock
 use std.leases.{Lease, Leases}
 use std.net.{Connector, Net}
+use std.net.net_error.NetError
+use std.random.Random
 use std.tasks.Tasks
+use tls.client.config.ClientConfig
+use tls.pki_types.server_name.ServerName
 use transport.Transport
 use url.{Origin, Scheme}
 
@@ -20,6 +24,7 @@ use url.{Origin, Scheme}
 @must_close
 pub struct Pool {
     heap: Heap,
+    config: &ClientConfig,
     limits: ClientLimits,
     connector: Connector,
     kept: Leases[Kept],
@@ -54,10 +59,11 @@ pub struct Held { lease: Lease[Kept], places: &Places }
 pub enum Choice { Any, New }
 
 impl Pool {
-    pub fn new(heap: Heap, limits: ClientLimits) -> Pool from Net
+    pub fn new(heap: Heap, config: &ClientConfig, limits: ClientLimits) -> Pool from (Net, config)
             uses Net {
         Pool(
             heap:,
+            config:,
             limits:,
             connector: Connector.new(),
             kept: Leases.new(heap, limits.connection_count_max),
@@ -70,10 +76,7 @@ impl Pool {
 
     /// A connection to `origin` that no other request has. Where there are as many as there may be it waits for one.
     pub async fn connection(self: &Self, origin: &Origin, choice: Choice) -> Result[Held, HttpError]
-            uses Clock, Net, Tasks {
-        if origin.scheme == Scheme.Https {
-            fail HttpError.NoTls
-        }
+            uses Clock, Net, Random, Tasks {
         loop {
             self.close_stale()
             if choice == Choice.Any && self.kept.find(|kept| kept.begin(origin)) is Some(lease) {
@@ -103,18 +106,14 @@ impl Pool {
 
     /// Connects, where a place is taken for it.
     async fn connect(self: &Self, origin: &Origin) -> Result[Lease[Kept], HttpError]
-            uses Net, Tasks {
-        let tcp = self.connector.connect(
-            self.heap,
-            origin.host.as_str(),
-            origin.port,
-        ).await() catch error {
+            uses Clock, Net, Random, Tasks {
+        let transport = self.transport(origin).await() catch error {
             self.places.leave()
-            fail HttpError.Net(error)
+            fail error
         }
         let kept = Kept(
             origin: origin.copied(self.heap),
-            http: Connection.new(self.heap, Transport.Plain(tcp.move()), self.limits.message),
+            http: Connection.new(self.heap, transport.move(), self.limits.message),
             is_used: Atomic.new(true),
             is_worn: Atomic.new(false),
         )
@@ -122,6 +121,27 @@ impl Pool {
             kept.close(&self.places)
             panic("each connection has a place")
         }
+    }
+
+    async fn transport(
+        self: &Self,
+        origin: &Origin,
+    ) -> Result[Transport, HttpError] from inner(self)
+            uses Clock, Net, Random, Tasks {
+        let host = origin.host.as_str()
+        if origin.scheme == Scheme.Http {
+            return Transport.Plain(self.connector.connect(self.heap, host, origin.port).await()?)
+        }
+        // What is no name of a server has no address either.
+        let name = ServerName.parse(host) else { fail HttpError.Net(NetError.NameNotFound) }
+        let tcp = self.connector.connect(self.heap, host, origin.port).await()?
+        Transport.connect(
+            self.heap,
+            tcp.move(),
+            self.config,
+            name,
+            self.limits.handshake_time,
+        ).await()
     }
 
     /// Closes those that nobody used for as long as one is kept.

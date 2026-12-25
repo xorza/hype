@@ -358,7 +358,7 @@ and all that waits goes on by `Task.call`.
   run. What it captures is `Sync` and only read, and the copy ends nothing. The next item takes the place of one whose run has ended, so
   a server asks for memory only as more connections are open at once than ever before.
 - **`Tasks.serve` is `each` for a library that hands what it has opened to its caller**, as a server does each request. The type of its closure
-  declares `dyn Clock`, `dyn Net` and `dyn Tasks`, as what is handed over holds the library's own, which the caller's closure may ask by
+  declares `dyn Clock`, `dyn Net`, `dyn Random` and `dyn Tasks`, as what is handed over holds the library's own, which the caller's closure may ask by
   [no other way](../docs/DESIGN.md#side-effects). It is here as a closure is copied by `unsafe` alone, which `hype.http` has none of. Refused: those effects in the type of
   `each`, by which every closure is called through a table; a closure that makes one for each request, which could capture nothing by reference; a trait for a
   handler, by which each server is a type.

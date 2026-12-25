@@ -1,7 +1,7 @@
 # hype.http
 
-HTTP/1.1, as a client and as a server, over a connection of `std`. The [proposal](../../docs/proposal-http.md) says what is still to come: `https` and
-HTTP/2.
+HTTP/1.1, as a client and as a server, by `http` and by `https`, whose TLS is that of [`hype.tls`](../tls/README.md). The
+[proposal](../../docs/proposal-http.md) says what is still to come: HTTP/2.
 
 **Nobody has audited this package**, or attacked it yet. It is written for Hype from the RFCs,
 [9110](https://www.rfc-editor.org/rfc/rfc9110) and [9112](https://www.rfc-editor.org/rfc/rfc9112), and has no `unsafe` code.
@@ -10,9 +10,13 @@ HTTP/2.
 use http.client.Client
 use http.limits.ClientLimits
 use http.url.Url
+use tls.client.config.ClientConfig
+use tls.trust.Trust
 
-let client = Client.new(heap, ClientLimits())
-let url = Url.parse(heap, "http://example.com/")?
+let trust = Trust.system(heap)?
+let config = ClientConfig.new(heap, &trust)
+let client = Client.new(heap, &config, ClientLimits())
+let url = Url.parse(heap, "https://example.com/")?
 let answer = client.get(&url).await()?
 let page = answer.body.read_all(heap, 1_000_000).await()?
 answer.close()
@@ -20,6 +24,8 @@ client.close()
 ```
 
 - **A program has one `Client`** and lends it to each task that asks, as it keeps the connections for the requests that come after.
+- **The settings of TLS are the program's**, lent to the client: whom it trusts to say who a server is, here whom the system does, and a certificate of its own
+  where a server asks for one. A client of `http` alone is lent those of `Trust.new(heap)`, which trusts nobody and reads no file.
 - **A status is no error**: `answer.status` tells what became of the request, and an error that nothing did.
 - **`client.send` takes a method, headers and a whole body**, and follows redirects. `client.start` gives an `Exchange`, whose body is written piece by
   piece, while another task may read the answer:
@@ -44,13 +50,19 @@ A server is one call, which runs its last argument with each request:
 use http.limits.ServerLimits
 use http.server.serve
 use http.status.Status
+use http.transport.Over
 use std.net.address.Address
+use tls.provider.sign.CertifiedKey
+use tls.server.config.ServerConfig
 
-let listener = Net.listen(Address.any(80))?
+let certified = CertifiedKey.from_pem(heap, certificates, key)?
+let config = ServerConfig.new(heap, certified.move())
+let listener = Net.listen(Address.any(443))?
 let signals = Signals.listen()
 let result = serve(
     heap,
     &listener,
+    Over.Tls(&config),
     &ServerLimits(),
     async || signals.wait().await().drop(),
     async |request| match request.path() {
@@ -62,6 +74,7 @@ signals.close()
 listener.close()
 ```
 
+- **`Over.Tcp` speaks `http`**, and a program that has both calls `serve` twice, by `Tasks.join`.
 - **It goes on until the closure before the handler ends**, here by a request to stop. Then it takes no more connections, gives the requests that are there 30 s
   to be answered, and returns.
 - **A request is must-close, so none is forgotten**: `request.answer` sends a whole body, `request.start` gives a `Reply` that is written piece by piece, and
@@ -70,3 +83,14 @@ listener.close()
   handler first reads it.
 - **What cannot be read in one way alone never comes to the handler**: it is answered by 400, or 414, 417, 431, 501 or 505, one that is late by 408, and the
   connection ends. `ServerLimits` has each bound.
+- **`request.peer_certificates` tells who the client is**, where the settings of TLS ask for that by `ask_certificate`.
+
+It connects, so a program that names this package lets it and `hype.tls`:
+
+```
+allow_unsafe = ["hype.std", "hype.tls"]
+allow_effects = (
+    Clock: ["hype.http", "hype.tls"], Fs: ["hype.tls"], Net: ["hype.http", "hype.tls"], Tasks: ["hype.http", "hype.tls"],
+    Random: ["hype.crypto", "hype.http", "hype.tls"],
+)
+```

@@ -8,6 +8,8 @@ use core.panic.unreachable
 use std.channel.ChannelError
 use std.net.net_error.NetError
 use std.tasks.TimedOut
+use tls.error.Error
+use tls.stream.TlsError
 use url.UrlError
 
 @non_exhaustive
@@ -23,8 +25,8 @@ export enum HttpError {
     TooLong(part: Part),
     /// The program wrote more of a body, or less, than it had said it would, or one where none may be.
     WrongLength,
-    /// The address is one of https, which this client does not speak.
-    NoTls,
+    /// One of the two ends does not keep to TLS, or does not trust the other.
+    Tls(error: Error),
     /// The answer after as many redirects as are followed is one more.
     TooManyRedirects,
     /// A redirect leads to what is no address.
@@ -91,6 +93,17 @@ impl From[NetError] for HttpError {
     }
 }
 
+impl From[TlsError] for HttpError {
+    fn from(error: TlsError) -> HttpError {
+        match error {
+            .Tls(error) => HttpError.Tls(error),
+            .Net(error) => HttpError.Net(error),
+            .CutOff => HttpError.CutOff,
+            _ => unreachable(),
+        }
+    }
+}
+
 impl From[TimedOut] for HttpError {
     fn from(_timed_out: TimedOut) -> HttpError {
         HttpError.Net(NetError.TimedOut)
@@ -123,7 +136,7 @@ impl Show for HttpError {
             .TooLong(.Headers) => out.put("the headers are too long"),
             .TooLong(.Body) => out.put("the body is too long"),
             .WrongLength => out.put("the body is not as long as was said"),
-            .NoTls => out.put("the client speaks no https"),
+            .Tls(error) => out.write("${error}"),
             .TooManyRedirects => out.put("too many redirects"),
             .BadRedirect(error) => out.write("a redirect to nowhere: ${error}"),
         }

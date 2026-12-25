@@ -24,6 +24,8 @@ use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
+use tls.client.config.ClientConfig
+use tls.trust.Trust
 use url.Url
 
 /// Runs `job` with a client whose requests come to the server, whatever their port, and gives the result once the server has
@@ -32,9 +34,11 @@ fn met[R: Send](
     heap: Heap,
     limits: ClientLimits,
     steps: &[Step],
-    job: &mut async fn(&Client) -> R uses dyn Clock, dyn Net, dyn Tasks + Send,
+    job: &mut async fn(&Client) -> R uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
 ) -> R
         uses Random, Tasks {
+    let trust = Trust.new(heap)
+    let config = ClientConfig.new(heap, &trust)
     let world = World.new(heap, Weather.USUAL)
     for name in &["a", "b"] {
         world.name(*name, &[Ip.V4([192, 0, 2, 1])])
@@ -53,7 +57,7 @@ fn met[R: Send](
                         }
                     },
                     async || {
-                        let client = Client.new(heap, limits)
+                        let client = Client.new(heap, &config, limits)
                         let result = job(&client).await()
                         client.close()
                         result
@@ -74,7 +78,7 @@ fn url(heap: Heap, text: &Str) -> Url {
 struct Read { status: u16, headers: Headers, body: Vec[u8], trailers: Headers }
 
 async fn read(heap: Heap, answer: Answer) -> Result[Read, HttpError]
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     let body = answer.body.read_all(heap, 1000).await() catch error {
         answer.close()
         fail error
@@ -302,20 +306,20 @@ test "an answer longer than it may be is refused" fn(heap: Heap)
 
 /// What a client gets of an address.
 async fn asked(heap: Heap, client: &Client, address: &Str) -> Result[Read, HttpError]
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     let answer = client.get(&url(heap, address)).await()?
     read(heap, answer.move()).await()
 }
 
 /// The text of the body that a client gets of an address, or what went wrong.
 async fn text_at(heap: Heap, client: &Client, address: &Str) -> String
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     text_of(heap, asked(heap, client, address).await())
 }
 
 /// As `text_at`, of what is answered to a body.
 async fn text_to(heap: Heap, client: &Client, method: Method, address: &Str, body: &Str) -> String
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     let answer = client.send(
         method,
         &url(heap, address),
@@ -657,12 +661,6 @@ test "a redirect that leads nowhere is an error, and one with no address an answ
         "HTTP/1.1 302 Found\r\nlocation: http://a b/\r\ncontent-length: 0\r\n\r\n",
     )
     assert(bad is Err(.BadRedirect(.BadHost)))
-    let secure = read_of(
-        heap,
-        Method.Get,
-        "HTTP/1.1 302 Found\r\nlocation: https://a/\r\ncontent-length: 0\r\n\r\n",
-    )
-    assert(secure is Err(.NoTls))
     for says in &[
         "HTTP/1.1 302 Found\r\ncontent-length: 0\r\n\r\n",
         "HTTP/1.1 300 Choices\r\nlocation: /y\r\ncontent-length: 0\r\n\r\n",

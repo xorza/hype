@@ -55,10 +55,10 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
   failed before its answer is sent once more only where its method may be repeated and its body is whole, or the server said it was not processed, as
   [Go](https://pkg.go.dev/net/http#Transport) and [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-8.7) have it. Refused: one for the whole
   program, global state.
-- **It has no effect of its own: what it asks is `Net`, `Tasks`, `Clock` and `Random`**, and a client of https is lent the
-  [`Trust`](../library/tls/AGENTS.md) its program made. A test starts a server on this machine, or gives another `Net`. Refused: an effect `Http`, a
+- **It has no effect of its own: what it asks is `Net`, `Tasks`, `Clock` and `Random`**, and a client is lent the
+  [settings of TLS](../library/tls/AGENTS.md) its program made. A test starts a server on this machine, or gives another `Net`. Refused: an effect `Http`, a
   second way to put something in the place of the same call.
-- **A server is one call, `serve(heap, listener, limits, until, handler)`, whose handler is an `&async fn(Request) + Sync`**, over `Tasks.each`, so
+- **A server is one call, `serve(heap, listener, over, limits, until, handler)`, whose handler is an `&async fn(Request) + Sync`**, over `Tasks.each`, so
   connections have a bound. A connection of 2 has one task that always reads, beside the `Tasks.each` of its handlers, which reads nothing while its
   places are full. A request keeps its place until its handler has ended, also after a reset, which is what stops Rapid Reset. A handler whose client
   left is told by its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream,
@@ -110,7 +110,7 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
   waits as a client, for which the plan names no number. Refused: no bound, as Go's, for which a program that forgot one hangs.
 - **A client answers a `Location` that is no address with an error**, `BadRedirect`, and one that is missing is an answer.
 - **No header is added that a program did not give**, as `user-agent`, by which a program tells of itself what it did not mean to.
-- **The type of a handler declares the effects a request asks**, `uses dyn Clock, dyn Net, dyn Tasks`, as the connection is of the `Net` that `serve` was
+- **The type of a handler declares the effects a request asks**, `uses dyn Clock, dyn Net, dyn Random, dyn Tasks`, as the connection is of the `Net` that `serve` was
   given; [`Tasks.serve`](../library/AGENTS.md#tasks) runs it.
 - **An answer has a `date` where the program gave none**, as the [RFC](https://www.rfc-editor.org/rfc/rfc9110#section-6.6.1) asks of who has a clock. It is
   the one header that is added.
@@ -129,7 +129,22 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
 - **A target may have any visible ASCII but `#`**, as clients send `|` and `[` unescaped, and a handler gets it as it was sent. What stands for a machine is
   held to the grammar of a host.
 
+- **A client is lent the settings of TLS, `Client.new(heap, &config, limits)`**, and so has its program's `Trust` and its certificate, as Go's
+  [`TLSClientConfig`](https://pkg.go.dev/net/http#Transport). Refused: the `Trust` alone, with the settings made by the client, as no struct holds a value that
+  refers to another of its own, and none could show a certificate; an `Option`, by which a client that was given nothing learns so at its first `https`. Cost: two
+  lines in each program, also of one that asks by `http` alone.
+- **What a server speaks over is an argument, `Over.Tcp` or `Over.Tls(&config)`**, so nobody serves in the clear by leaving something out. Refused: a second function
+  for TLS, as Go's [`ServeTLS`](https://pkg.go.dev/net/http#Server.ServeTLS); a listener of either sort, which takes a trait for the two there are.
+- **A handshake may take 10 s at either end**, as [Go's client](https://pkg.go.dev/net/http#pkg-variables) and
+  [Kestrel](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.server.kestrel.https.httpsconnectionadapteroptions.handshaketimeout) have it. It runs in
+  the task of its connection, so one that says nothing holds up nobody else, and takes one of the places.
+- **A server says by TLS that no more comes only behind an answer that is whole**, so a body that goes to the end of the connection and was cut
+  [is seen to be](https://www.rfc-editor.org/rfc/rfc9112#section-9.8). A client takes such a body with no word of its end as `CutOff`.
+- **A client closes a connection with no word to the server**, where the [RFC](https://www.rfc-editor.org/rfc/rfc9112#section-9.8) demands one, as `close` neither waits
+  nor fails, and the word is a write. The server loses nothing by it, as no request is under way then. Refused: a `close` that waits, in each place where a kept connection is
+  let go.
+- **A name that no certificate can have is told as one that is not found**, before anything connects.
+
 ## Batches
 
-3. TLS under both.
 4. HPACK and the frames of 2 with no network, then the server, the client, `h2spec` and the attacks on 2.

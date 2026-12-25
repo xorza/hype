@@ -9,6 +9,7 @@ use headers.Headers
 use pool.Held
 use std.clock.Clock
 use std.net.Net
+use std.random.Random
 use std.tasks.Tasks
 
 /// What the other end sends behind its headers, read as it comes. One task may read it as another writes.
@@ -39,7 +40,7 @@ impl Body {
     /// Fills `into` from its start with what comes next, once something has, and gives how many bytes that is: 0 at the end
     /// of the body.
     export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         self.http().read(into).await()
     }
 
@@ -49,7 +50,7 @@ impl Body {
         heap: Heap,
         length_max: usize,
     ) -> Result[Vec[u8], HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         mut bytes = Vec.new(heap)
         mut length = 0_usize
         loop {

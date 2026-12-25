@@ -17,7 +17,9 @@ use headers.Headers
 use limits.{INTERIM_COUNT_MAX, MessageLimits}
 use method.Method
 use status.Status
+use std.clock.Clock
 use std.net.Net
+use std.random.Random
 use transport.Transport
 
 /// Who reads has it, one task at a time.
@@ -97,7 +99,7 @@ impl Reader {
 
     /// The next request, up to its body. After an error none comes.
     pub async fn request(self: &mut Self, transport: &Transport) -> Result[Asked, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         // Some of its lines may be read where it fails.
         self.next = Next.Failed(HttpError.CutOff)
         self.trailers.clear()
@@ -132,7 +134,7 @@ impl Reader {
 
     /// The answer, up to its body. It is read once, and after an error not at all.
     pub async fn answer(self: &mut Self, transport: &Transport) -> Result[AnswerHead, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         let method = match self.next {
             .Answer(to) => to,
             .Failed(error) => fail error,
@@ -151,7 +153,7 @@ impl Reader {
         transport: &Transport,
         method: Method,
     ) -> Result[AnswerHead, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         for _ in 0..INTERIM_COUNT_MAX {
             let first = StatusLine.parse(self.line(transport).await()?)?
             let headers = self.headers(transport, Folding.Joined).await()?
@@ -180,7 +182,7 @@ impl Reader {
         transport: &Transport,
         into: &mut [u8],
     ) -> Result[usize, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         let result = self.read_piece(transport, into).await()
         if result is .Err(error) && !error.is_of_wait() {
             self.next = Next.Failed(error)
@@ -193,7 +195,7 @@ impl Reader {
         transport: &Transport,
         into: &mut [u8],
     ) -> Result[usize, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         loop {
             match self.next {
                 .Nothing => return 0,
@@ -243,7 +245,7 @@ impl Reader {
 
     /// Waits until something has come that is not read, or the connection ended.
     pub async fn hear(self: &mut Self, transport: &Transport) -> Result[(), HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         if self.input.is_empty() {
             let count = transport.read(self.input.unfilled()).await()?
             self.input.filled(count)
@@ -253,7 +255,7 @@ impl Reader {
 
     /// Throws away what has come, and what comes next, and gives how many bytes that is: 0 where the connection has ended.
     pub async fn pass_over(self: &mut Self, transport: &Transport) -> Result[usize, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         self.input.clear()
         transport.read(self.input.unfilled()).await()
     }
@@ -265,7 +267,7 @@ impl Reader {
         into: &mut [u8],
         left: u64,
     ) -> Result[usize, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         let room = min(u64.from(into.len()), left)
         let into = &mut into[..usize.wrapping_from(room)]
         let count = self.fetch(transport, into).await()?
@@ -281,7 +283,7 @@ impl Reader {
         transport: &Transport,
         into: &mut [u8],
     ) -> Result[usize, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         if into.is_empty() {
             return 0
         }
@@ -301,7 +303,7 @@ impl Reader {
         transport: &Transport,
         folding: Folding,
     ) -> Result[Headers, HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         mut headers = Headers.new(self.heap)
         loop {
             let limits = self.limits
@@ -323,7 +325,7 @@ impl Reader {
     }
 
     async fn line(self: &mut Self, transport: &Transport) -> Result[&[u8], HttpError]
-            uses Net {
+            uses Clock, Net, Random {
         while !self.input.has_line()? {
             let count = transport.read(self.input.unfilled()).await()?
             if count == 0 {

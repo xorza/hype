@@ -17,7 +17,9 @@ use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.net.Net
+use std.random.Random
 use std.tasks.Tasks
+use tls.client.config.ClientConfig
 use url.Url
 
 /// Whom requests are asked of. It keeps the connections that they went over for those that come after, so a program has one,
@@ -38,14 +40,19 @@ export struct Exchange {
 }
 
 impl Client {
-    export fn new(heap: Heap, limits: ClientLimits) -> Client from Net
+    /// A client that takes a server of https to be who it says where `config` does.
+    export fn new(
+        heap: Heap,
+        config: &ClientConfig,
+        limits: ClientLimits,
+    ) -> Client from (Net, config)
             uses Net {
-        Client(heap:, limits:, pool: Pool.new(heap, limits))
+        Client(heap:, limits:, pool: Pool.new(heap, config, limits))
     }
 
     /// What the server gives for `url`.
     export async fn get(self: &Self, url: &Url) -> Result[Answer, HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         self.send(Method.Get, url, &Headers.new(self.heap), "".as_bytes()).await()
     }
 
@@ -62,7 +69,7 @@ impl Client {
         headers: &Headers,
         body: &[u8],
     ) -> Result[Answer, HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         mut method = method
         mut url = url.copied(self.heap)
         mut headers = headers.copied(self.heap)
@@ -109,7 +116,7 @@ impl Client {
         headers: &Headers,
         length: Length,
     ) -> Result[Exchange, HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         let host = String.from(self.heap, &url.origin)
         let head = RequestHead(
             method:,
@@ -142,7 +149,7 @@ impl Client {
         headers: &Headers,
         body: &[u8],
     ) -> Result[Answer, HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         let host = String.from(self.heap, &url.origin)
         let head = RequestHead(
             method:,
@@ -182,7 +189,7 @@ impl Answer {
 
     /// Ends one whose body nobody asked for, and reads a short one that has come, so the connection is kept.
     async fn leave(self: Self)
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         mut room: Array[u8, LEFT_MAX] = Array.filled(0)
         mut length = 0_usize
         Tasks.timeout(LEFT_TIME, async || {
@@ -227,7 +234,7 @@ impl Exchange {
     /// The start of the answer, once it comes, which may be before the request is over. It is asked for once, and before
     /// `body` is read.
     export async fn answer(self: &Self) -> Result[AnswerHead, HttpError]
-            uses Clock, Net, Tasks {
+            uses Clock, Net, Random, Tasks {
         self.body.http().answer().await()
     }
 
@@ -246,7 +253,7 @@ async fn ask(
     head: &RequestHead,
     body: &[u8],
 ) -> Result[AnswerHead, HttpError]
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     if body.len() <= PIECE_MAX {
         let written = match http.ask(head, body).await() {
             Ok(_) => http.finish(None).await(),

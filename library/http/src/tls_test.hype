@@ -1,0 +1,364 @@
+//! A client and a server of https, over the network of a `World`.
+
+@when(test) module
+
+use client.Client
+use core.alloc.Heap
+use core.marker.{Send, Sync}
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use error.HttpError
+use headers.Headers
+use length.Length
+use limits.{ClientLimits, ServerLimits}
+use method.Method
+use request.Request
+use script.SECOND
+use server.serve
+use status.Status
+use std.channel.Channel
+use std.clock.{Clock, Duration}
+use std.net.{Net, TcpListener, TcpStream}
+use std.net.address.{Address, Ip}
+use std.net.net_error.NetError
+use std.random.Random
+use std.tasks.Tasks
+use std.tasks.world.{Weather, World}
+use tls.client.config.ClientConfig
+use tls.error.Error
+use tls.pki_types.server_name.ServerName
+use tls.provider.sign.CertifiedKey
+use tls.server.config.{ClientCertificate, ServerConfig}
+use tls.stream.{TlsError, TlsStream}
+use tls.trust.Trust
+use tls.verification.error.CertificateError
+use transport.Over
+use url.Url
+
+/// Of a server or a client named `a` or `b`, from 1999 to 2049, by its own word, in DER.
+comptime CERTIFICATE = "
+    308201563081fda003020102020101300a06082a8648ce3d04030230143112301006035504030c09687970652074657374301e170d39393031303130
+    30303030305a170d3439303130313030303030305a30143112301006035504030c096879706520746573743059301306072a8648ce3d020106082a86
+    48ce3d030107034200046ff03b949241ce1dadd43519e6960e0a85b41a69a05c328103aa2bce1594ca163c4f753a55bf01dc53f6c0b0c7eee78b40c6
+    ff7d25a96e2282b989cef71c144aa340303e300f0603551d1104083006820161820162301d0603551d250416301406082b0601050507030106082b06
+    010505070302300c0603551d130101ff04023000300a06082a8648ce3d0403020348003045022100f3898d6ea026bcc83ebf8933045e383450b5632a
+    6b8e830221a8e7e39987b17d022078e0bdf6d017d044faa074ca9b5fff46310e55b0d18961de3fe4013356613053
+"
+
+/// Its key by PKCS #8, the number of 32 bytes that are 1 each.
+comptime KEY = "
+    3041020100301306072a8648ce3d020106082a8648ce3d03010704273025020101042001010101010101010101010101010101010101010101010101
+    01010101010101
+"
+
+/// Where the names `a` and `b` lead to.
+comptime AT: Address = Address(ip: Ip.V4([192, 0, 2, 1]), port: 443)
+
+fn certificate(heap: Heap) -> CertifiedKey {
+    let certificate = bytes_of(heap, CERTIFICATE)
+    let key = bytes_of(heap, KEY)
+    CertifiedKey.from_der(heap, &[certificate.as_slice()], key.as_slice()) catch why {
+        panic("${why}")
+    }
+}
+
+/// Trusts who has the certificate.
+fn trust_in_it(heap: Heap) -> Trust {
+    mut trust = Trust.new(heap)
+    trust.add(heap, bytes_of(heap, CERTIFICATE).as_slice()) catch why { panic("${why}") }
+    trust
+}
+
+/// The bytes that a text of hexadecimal digits is.
+fn bytes_of(heap: Heap, text: &Str) -> Vec[u8] {
+    mut bytes = Vec.new(heap)
+    mut half: Option[u8] = None
+    for byte in text.as_bytes() {
+        let digit = "0123456789abcdef".as_bytes().position(byte) else { continue }
+        let digit = u8.wrapping_from(digit)
+        half = match half {
+            Some(high) => {
+                bytes.push(high * 16 + digit)
+                None
+            },
+            None => Some(digit),
+        }
+    }
+    bytes
+}
+
+/// Runs `job` with a listener that the names `a` and `b` lead to.
+fn at_home(
+    heap: Heap,
+    job: &mut async fn(&TcpListener) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+)
+        uses Random, Tasks {
+    let weather = Weather(delay_max: Duration(ns: 1_000_000), cuts_max: 0, losses_max: 0)
+    let world = World.new(heap, weather)
+    for name in &["a", "b"] {
+        world.name(*name, &[AT.ip])
+    }
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                job(&listener).await()
+                listener.close()
+            })
+        }
+    }
+}
+
+/// Runs `job` while requests are answered by `handler`.
+async fn served(
+    heap: Heap,
+    listener: &TcpListener,
+    config: &ServerConfig,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
+    job: &mut async fn() uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+)
+        uses Clock, Net, Random, Tasks {
+    let left: Channel[()] = Channel.new(heap, 0)
+    let both = Tasks.join(
+        async || serve(
+            heap,
+            listener,
+            Over.Tls(config),
+            &ServerLimits(),
+            async || left.receive().await().drop(),
+            handler,
+        ).await(),
+        async || {
+            job().await()
+            left.close()
+        },
+    ).await()
+    assert(both.left == Ok(()))
+}
+
+/// Tells who asks: where from, and how many certificates it shows.
+async fn who(heap: Heap, request: Request)
+        uses Clock, Net, Random, Tasks {
+    let certificates = request.peer_certificates(heap)
+    for shown in &certificates {
+        assert(shown.as_slice() == bytes_of(heap, CERTIFICATE).as_slice())
+    }
+    let text = String.from(heap, "${request.peer()} ${certificates.len()}")
+    request.answer(Status.OK, text.as_str().as_bytes()).await().drop()
+}
+
+/// What the client gets from `address`.
+async fn got(heap: Heap, client: &Client, address: &Str) -> Result[String, HttpError]
+        uses Clock, Net, Random, Tasks {
+    let url = Url.parse(heap, address) catch why { panic("${why}") }
+    let answer = client.send(Method.Get, &url, &Headers.new(heap), "".as_bytes()).await()?
+    let body = answer.body.read_all(heap, 1000).await()
+    answer.close()
+    String.from_bytes(body.move()?) else { panic("an answer is a text") }
+}
+
+test "https goes over one connection as http does, and each end knows the other" fn(heap: Heap)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    at_home(heap, async |listener| {
+        let known = ServerConfig.new(heap, certificate(heap))
+        mut asks = ServerConfig.new(heap, certificate(heap))
+        asks.ask_certificate(trust_in_it(heap), ClientCertificate.Required)
+        let nobody = ClientConfig.new(heap, &trust)
+        mut somebody = ClientConfig.new(heap, &trust)
+        somebody.present_certificate(certificate(heap))
+        for (server:, client:, count:) in &[
+            (server: &known, client: &nobody, count: "0"),
+            (server: &known, client: &somebody, count: "0"),
+            (server: &asks, client: &somebody, count: "1"),
+        ] {
+            served(
+                heap,
+                listener,
+                *server,
+                async |request| who(heap, request.move()).await(),
+                async || {
+                    let client = Client.new(heap, *client, ClientLimits())
+                    let first = got(heap, &client, "https://a/").await() catch why {
+                        panic("${why}")
+                    }
+                    let second = got(heap, &client, "https://a/").await() catch why {
+                        panic("${why}")
+                    }
+                    let third = got(heap, &client, "https://b/").await() catch why {
+                        panic("${why}")
+                    }
+                    assert(first.as_str().ends_with(*count))
+                    assert(first == second)
+                    assert(first != third)
+                    client.close()
+                },
+            ).await()
+        }
+    })
+}
+
+test "a server that nobody trusts, or that is no name, is not asked" fn(heap: Heap)
+        uses Random, Tasks {
+    let of_none = Trust.new(heap)
+    let of_it = trust_in_it(heap)
+    at_home(heap, async |listener| {
+        let server = ServerConfig.new(heap, certificate(heap))
+        served(
+            heap,
+            listener,
+            &server,
+            async |request| {
+                let _ = request
+                panic("a request came")
+            },
+            async || {
+                let config = ClientConfig.new(heap, &of_none)
+                let client = Client.new(heap, &config, ClientLimits())
+                assert(
+                    got(heap, &client, "https://a/").await() ==
+                        Err(
+                            HttpError.Tls(Error.InvalidCertificate(CertificateError.UnknownIssuer)),
+                        ),
+                )
+                client.close()
+
+                let config = ClientConfig.new(heap, &of_it)
+                let client = Client.new(heap, &config, ClientLimits())
+                assert(
+                    got(heap, &client, "https://-a/").await() ==
+                        Err(HttpError.Net(NetError.NameNotFound)),
+                )
+                client.close()
+            },
+        ).await()
+    })
+}
+
+test "a client that says nothing holds a place for as long as a handshake may take" fn(heap: Heap)
+        uses Random, Tasks {
+    at_home(heap, async |listener| {
+        let server = ServerConfig.new(heap, certificate(heap))
+        served(
+            heap,
+            listener,
+            &server,
+            async |request| who(heap, request.move()).await(),
+            async || {
+                let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
+                defer tcp.close()
+                let since = Clock.now()
+                assert(tcp.read(&mut Array[u8, 1].filled(0)).await() == Ok(0))
+                let waited = Clock.now() - since
+                assert(waited >= ServerLimits().handshake_time)
+                assert(waited < ServerLimits().handshake_time + SECOND)
+            },
+        ).await()
+    })
+}
+
+test "a body that goes to the end of the connection has one where the server says so" fn(heap: Heap)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    at_home(heap, async |listener| {
+        let server = ServerConfig.new(heap, certificate(heap))
+        let config = ClientConfig.new(heap, &trust)
+        for is_whole in &[true, false] {
+            Tasks.join(
+                async || {
+                    let tcp = listener.accept().await() catch why { panic("${why}") }
+                    let tls = accepted(heap, tcp.move(), &server).await()
+                    let asked = tls.read(&mut Array[u8, 1000].filled(0)).await()
+                    assert(asked is Ok(_))
+                    let says = "HTTP/1.1 200 OK\r\n\r\nto the end"
+                    tls.write(says.as_bytes()).await() catch why { panic("${why}") }
+                    if *is_whole {
+                        tls.finish().await() catch why { panic("${why}") }
+                    }
+                    tls.close()
+                },
+                async || {
+                    let client = Client.new(heap, &config, ClientLimits())
+                    let got = got(heap, &client, "https://a/").await()
+                    if *is_whole {
+                        assert((&got) is .Ok(text) && text.as_str() == "to the end")
+                    } else {
+                        assert(got is Err(.CutOff))
+                    }
+                    client.close()
+                },
+            ).await()
+                .drop()
+        }
+    })
+}
+
+async fn accepted(heap: Heap, tcp: TcpStream, config: &ServerConfig) -> TlsStream from (tcp, config)
+        uses Clock, Net, Random, Tasks {
+    TlsStream.accept(heap, tcp.move(), config, &["http/1.1"], SECOND).await() catch why {
+        panic("${why}")
+    }
+}
+
+test "a server says that an answer has ended only where it has" fn(heap: Heap)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    at_home(heap, async |listener| {
+        let server = ServerConfig.new(heap, certificate(heap))
+        let config = ClientConfig.new(heap, &trust)
+        served(
+            heap,
+            listener,
+            &server,
+            async |request| {
+                let is_whole = request.path() == "/whole"
+                let reply = request.start(Status.OK, Length.Unknown).await() catch why {
+                    panic("${why}")
+                }
+                reply.write("so far".as_bytes()).await() catch why { panic("${why}") }
+                if is_whole {
+                    reply.finish().await() catch why { panic("${why}") }
+                }
+                reply.close()
+            },
+            async || {
+                for (asks:, end:) in &[
+                    (asks: "GET /whole HTTP/1.0\r\n\r\n", end: Ok(())),
+                    (asks: "GET /cut HTTP/1.0\r\n\r\n", end: Err(TlsError.CutOff)),
+                ] {
+                    let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
+                    let name = ServerName.parse("a") else { panic("it is one") }
+                    let connected = TlsStream.connect(
+                        heap,
+                        tcp.move(),
+                        &config,
+                        name,
+                        &[],
+                        SECOND,
+                    ).await()
+                    let tls = connected catch why { panic("${why}") }
+                    defer tls.close()
+                    tls.write(asks.as_bytes()).await() catch why { panic("${why}") }
+                    mut text = Vec.new(heap)
+                    let last = to_the_end(&tls, &mut text).await()
+                    assert(last == *end)
+                    assert(text.as_slice().ends_with("so far".as_bytes()))
+                }
+            },
+        ).await()
+    })
+}
+
+/// Reads all that comes into `text`.
+async fn to_the_end(tls: &TlsStream, text: &mut Vec[u8]) -> Result[(), TlsError]
+        uses Clock, Net, Random {
+    mut room = Array[u8, 100].filled(0)
+    loop {
+        let count = tls.read(&mut room).await()?
+        if count == 0 {
+            return ()
+        }
+        text.push_all(&room[..count])
+    }
+}

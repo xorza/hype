@@ -25,6 +25,8 @@ members = [
     "tests/tls/connect/client",
     "tests/tls/connect/server",
     "tests/tls/harness",
+    "tests/http/client",
+    "tests/http/server",
 ]
 dependencies = (
     std: (path: "library/std"),
