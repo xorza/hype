@@ -212,7 +212,10 @@ impl Server {
     fn changes_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
         let heap = self.heap
         let id = question.id.as_str()
-        let reach = if question.kind is .Action(..) { Reach.File } else { Reach.Program }
+        let reach = match &question.kind {
+            .Action(reach:, ..) => *reach,
+            _ => Reach.Program,
+        }
         let document = question.document(&self.documents)
         let checked = match self.workspaces.checked(document, reach) {
             .Waits => {

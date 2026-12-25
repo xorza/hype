@@ -92,7 +92,7 @@ fn asked(kind: &str, uri: &str, line: usize, character: usize) -> String {
 }
 
 /// A notice of the file `path` of `folder`, which is told of by its text.
-fn opened(folder: &Path, path: &str, text: &str) -> String {
+pub(crate) fn opened(folder: &Path, path: &str, text: &str) -> String {
     let (uri, text) = (uri(&folder.join(path)), quoted(text));
     format!(
         r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"hype","version":1,"text":{text}}}}}}}"#
@@ -100,7 +100,7 @@ fn opened(folder: &Path, path: &str, text: &str) -> String {
 }
 
 /// A notice that the open file `uri` has another text.
-fn changed(uri: &str, version: usize, text: &str) -> String {
+pub(crate) fn changed(uri: &str, version: usize, text: &str) -> String {
     let text = quoted(text);
     format!(
         r#"{{"jsonrpc":"2.0","method":"textDocument/didChange","params":{{"textDocument":{{"uri":"{uri}","version":{version}}},"contentChanges":[{{"text":{text}}}]}}}}"#
@@ -108,7 +108,7 @@ fn changed(uri: &str, version: usize, text: &str) -> String {
 }
 
 /// As the server writes it, but for what a folder of a test's has none of.
-fn uri(path: &Path) -> String {
+pub(crate) fn uri(path: &Path) -> String {
     let path = path.to_str().unwrap().replace('\\', "/");
     format!(
         "file://{}{path}",
@@ -142,7 +142,7 @@ static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("lsp/cache", &
 const WAIT_MAX: Duration = Duration::from_secs(60);
 
 /// A server that has started, with its input open. It is stopped with the test that has it.
-struct Server {
+pub(crate) struct Server {
     child: Child,
     input: Option<ChildStdin>,
     said: Receiver<String>,
@@ -150,7 +150,7 @@ struct Server {
 }
 
 impl Server {
-    fn start() -> Self {
+    pub(crate) fn start() -> Self {
         let mut child = Command::new(&*COMPILER)
             .arg("lsp")
             .env("HYPE_CACHE", &*CACHE)
@@ -178,13 +178,13 @@ impl Server {
         server
     }
 
-    fn send(&mut self, message: &str) {
+    pub(crate) fn send(&mut self, message: &str) {
         let input = self.input.as_mut().unwrap();
         input.write_all(frame(message).as_bytes()).unwrap();
     }
 
     /// The next message, once it comes.
-    fn next(&mut self) -> String {
+    pub(crate) fn next(&mut self) -> String {
         self.next_or_end().unwrap()
     }
 
@@ -219,7 +219,7 @@ impl Drop for Server {
 }
 
 /// The actions in an answer, as they are written.
-fn actions(said: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn actions(said: &str) -> impl Iterator<Item = &str> {
     const START: &str = r#"{"title":"#;
     let list = said
         .split_once(r#""result":["#)

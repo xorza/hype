@@ -5,10 +5,11 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
-use rename.Rename
+use rename.{Rename, new_error, place_text}
 use sema.program.{Program, RUN}
 use sema.program.progress.check_file
 use source.diagnostic.{Diagnostic, Place}
+use standing.Standing
 
 /// Changes, in the order of the files and of the places in each, and what the program with them is held to.
 export struct Tried { export changes: Vec[Change], export trial: Trial }
@@ -18,6 +19,8 @@ export enum Trial {
     Rename(rename: Rename),
     /// What was missing is there: the file named `file` tells `message` less often than `count` times.
     Written(file: String, message: String, count: usize),
+    /// Nothing is wrong that was not before, by `errors`, and each name stands for what it did.
+    Refactored(standing: Standing, errors: Vec[String]),
 }
 
 impl Trial {
@@ -45,6 +48,16 @@ impl Trial {
                 }
                 let is_left = told_count(after, name.as_str(), message.as_str()) >= *count
                 is_left.then(|| String.from(after.heap, "it would still be wrong: ${message}"))
+            },
+            .Refactored(standing:, errors:) => {
+                after.check()
+                let wrong = new_error(errors.as_slice(), after)
+                if wrong is Some(_) {
+                    return wrong.move()
+                }
+                let start = standing.differs_at(after)?
+                let at = place_text(after, standing.file, start)
+                Some(String.from(after.heap, "a name would stand for another thing, at ${at}"))
             },
         }
     }

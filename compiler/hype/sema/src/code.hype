@@ -1,0 +1,454 @@
+//! What the check knows of a part of a body, for an editor that writes it at another place.
+
+use collections.list_pool.IdList
+use collections.table.SideTable
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use hir.{Expr, ExprId, Hir}
+use program.Program
+use program.def.{Def, DefId, DefKind}
+use program.ownership.{is_unsized, may_destroy}
+use program.record.CheckedBody
+use program.ty.{TyId, TyKind}
+use source.source_file.FileId
+use source.span.Span
+use syntax.ast.Ast
+use syntax.node.{Mutability, NodeId}
+use syntax.token.TokenKind
+
+/// The body of a function or a test with nothing wrong in it.
+export struct Code {
+    program: &Program,
+    export file: FileId,
+    export def: DefId,
+    body: &CheckedBody,
+    /// What each expression is a part of: none for the value of the body, and of a closure.
+    parents: SideTable[Expr, Option[ExprId]],
+}
+
+/// A value that may be a `let`.
+@derive(Copy)
+export struct Named { export ty: TyId, export read: NamedRead }
+
+/// How a value is read where its name stands for it.
+@derive(Copy, Eq)
+export enum NamedRead {
+    Name,
+    /// `name.move()`
+    Move,
+}
+
+/// How often a part is evaluated as what holds it is.
+@derive(Copy, Eq)
+enum Turn {
+    Once,
+    /// Not at all, or more than once, or later.
+    Maybe,
+}
+
+/// An expression that another holds, and when it runs as that one does.
+@derive(Copy)
+struct Part { part: ExprId, turn: Turn }
+
+/// What is lost where an expression is evaluated earlier than it was, from the least.
+@derive(Copy, Eq)
+enum Weight {
+    /// Nothing: it reads what there is and makes a value.
+    Quiet,
+    /// It may end the program.
+    Panics,
+    /// It may do anything.
+    Acts,
+}
+
+impl Weight {
+    fn or(self: Self, other: Weight) -> Weight {
+        if self == Weight.Acts || other == Weight.Quiet { self } else { other }
+    }
+}
+
+impl Code {
+    /// The body in `file` that holds `at`. `None` where none does, or where something is wrong with it, and of a function
+    /// that asks what its parameters are, whose names stand for others in each instance.
+    export fn around(program: &Program, file: FileId, at: Span) -> Option[Code] {
+        let module = program.file_modules[file]?
+        let text = program.files[file].text()
+        let bodies = &program.record.as_ref()?.bodies
+        for (key: def, value: body) in bodies {
+            let Def(kind:, module: of, node:, parent:, ..) = program.defs[*def]
+            if of != module || kind != DefKind.Fn || parent is .Body(_) {
+                continue
+            }
+            let around = program.asts[file].span(text, node)
+            if around.start() <= at.start() && at.end() <= around.end() {
+                mut parents = SideTable.new(program.heap)
+                for _ in body.hir.exprs.ids() {
+                    parents.push(None).drop()
+                }
+                mut code = Code(program:, file:, def: *def, body:, parents: parents.move())
+                code.find_parents()
+                return Some(code.move())
+            }
+        }
+        None
+    }
+
+    fn find_parents(self: &mut Self) {
+        let hir = &self.body.hir
+        mut parts = Vec.new(self.program.heap)
+        for expr in hir.exprs.ids() {
+            parts.clear()
+            parts_of(hir, expr, &mut parts)
+            for Part(part:, ..) in &parts {
+                self.parents[*part] = Some(expr)
+            }
+        }
+    }
+
+    fn ast(self: &Self) -> &Ast from inner(self) {
+        &self.program.asts[self.file]
+    }
+
+    /// What the value written at `node` is as a `let` before `statement`, one of the statements of `block`.
+    /// `None` where other things would happen then, or as often, or in another order.
+    export fn read_named(
+        self: &Self,
+        node: NodeId,
+        statement: NodeId,
+        block: NodeId,
+    ) -> Option[Named] {
+        let hir = &self.body.hir
+        let (outer:, inner:) = (match self.moved(node) {
+            Some(place) => self.move_of(place),
+            None => self.written_at(node),
+        }) else { return None }
+        let ty = hir.tys[inner]
+        if self.program.types[ty] is .Unit | .NeverTy ||
+                is_unsized(self.program, ty) ||
+                may_destroy(self.program, ty) {
+            return None
+        }
+        if is_place(hir, inner) {
+            // One that is lent, or a part of which is, is no copy.
+            mut lent = outer != inner
+            if self.parents[outer] is Some(parent) {
+                lent = lent || is_named_by(hir, parent, inner)
+            }
+            if lent {
+                return None
+            }
+        }
+        if self.lends_ended(outer) {
+            return None
+        }
+        let is_lent = match self.parents[outer] {
+            // A `for` keeps what it goes through.
+            Some(parent) => is_named_by(hir, parent, outer) &&
+                !(self.ast().node(hir.nodes[parent]) is .For(..)),
+            None => false,
+        }
+        let read = if is_lent || self.body.copied.contains(&ty) {
+            NamedRead.Name
+        } else {
+            NamedRead.Move
+        }
+        let weight = self.weight(outer)
+        mut parts = Vec.new(self.program.heap)
+        mut child = outer
+        loop {
+            let parent = self.parents[child] else { return None }
+            parts.clear()
+            parts_of(hir, parent, &mut parts)
+            if hir.nodes[parent] == block && hir.exprs[parent] is .Block(..) {
+                return self.is_in(hir.nodes[child], statement).then(|| Named(ty:, read:))
+            }
+            for Part(part:, turn:) in &parts {
+                if *part == child {
+                    if *turn != Turn.Once {
+                        return None
+                    }
+                    break
+                }
+                if self.weight(*part) != Weight.Quiet ||
+                        weight == Weight.Acts && self.reads_changing(*part) {
+                    return None
+                }
+            }
+            child = parent
+        }
+    }
+
+    /// The place that `node` gives away, as `place.move()`.
+    fn moved(self: &Self, node: NodeId) -> Option[NodeId] {
+        let ast = self.ast()
+        let callee = match ast.node(node) {
+            .Call(callee:, args:) if args.is_empty() => callee,
+            _ => return None,
+        }
+        match ast.node(callee) {
+            .Field(base:, name:) if ast.tokens().kind_at(name.index()) == TokenKind.KwMove => {
+                Some(base)
+            },
+            _ => None,
+        }
+    }
+
+    /// The expression that gives `place` away, which has its node.
+    fn move_of(self: &Self, place: NodeId) -> Option[(outer: ExprId, inner: ExprId)] {
+        let (outer:, ..) = self.written_at(place)?
+        let is_move = self.body.hir.exprs[outer] is .Move(_)
+        is_move.then(|| (outer:, inner: outer))
+    }
+
+    /// The expression that `node` is written for, with what the language adds to it, and the one inside. `None` where it is no
+    /// value, or stands for more than one.
+    fn written_at(self: &Self, node: NodeId) -> Option[(outer: ExprId, inner: ExprId)] {
+        let hir = &self.body.hir
+        mut found: Option[ExprId] = None
+        for expr in hir.exprs.ids() {
+            if hir.nodes[expr] != node {
+                continue
+            }
+            let is_outer = match self.parents[expr] {
+                Some(parent) => hir.nodes[parent] != node,
+                None => false,
+            }
+            if is_outer {
+                if found is Some(_) {
+                    return None
+                }
+                found = Some(expr)
+            }
+        }
+        let outer = found?
+        mut inner = outer
+        mut parts = Vec.new(self.program.heap)
+        loop {
+            parts.clear()
+            parts_of(hir, inner, &mut parts)
+            mut next: Option[ExprId] = None
+            for Part(part:, ..) in &parts {
+                if hir.nodes[*part] == node {
+                    if next is Some(_) {
+                        return None
+                    }
+                    next = Some(*part)
+                }
+            }
+            inner = next else { return Some((outer:, inner:)) }
+        }
+    }
+
+    fn is_in(self: &Self, node: NodeId, outer: NodeId) -> bool {
+        let ast = self.ast()
+        ast.first_token(outer).index() <= ast.first_token(node).index() &&
+            ast.last_token(node).index() <= ast.last_token(outer).index()
+    }
+
+    fn weight(self: &Self, expr: ExprId) -> Weight {
+        let hir = &self.body.hir
+        mut weight = self.own_weight(expr)
+        mut parts = Vec.new(self.program.heap)
+        parts_of(hir, expr, &mut parts)
+        for Part(part:, ..) in &parts {
+            weight = weight.or(self.weight(*part))
+        }
+        weight
+    }
+
+    /// That of an expression apart from its parts.
+    fn own_weight(self: &Self, expr: ExprId) -> Weight {
+        let hir = &self.body.hir
+        let is_int = |of: ExprId| self.program.types[hir.tys[of]] is .Int(..)
+        match hir.exprs[expr] {
+            .Call(..) |
+            .CallFn(..) |
+            .Assign(..) |
+            .Drop(..) |
+            .While(..) |
+            .Loop(..) |
+            .Defer(..) |
+            .Break |
+            .Continue |
+            .Return(..) |
+            .Error => Weight.Acts,
+            // What is behind a pointer may be changed by anyone.
+            .Deref(value) => {
+                if self.program.types[hir.tys[value]] is .Ref(..) {
+                    Weight.Quiet
+                } else {
+                    Weight.Acts
+                }
+            },
+            .Index(..) | .Slice(..) | .Convert(conversion: .Exact, ..) => Weight.Panics,
+            .Unary(op: .Neg, operand:) => if is_int(operand) {
+                Weight.Panics
+            } else {
+                Weight.Quiet
+            },
+            .Binary(op: .Mul | .Div | .Rem | .Add | .Sub | .Shl | .Shr, lhs:, ..) => {
+                if is_int(lhs) { Weight.Panics } else { Weight.Quiet }
+            },
+            _ => Weight.Quiet,
+        }
+    }
+
+    /// Whether the value of an expression depends on what may be changed.
+    fn reads_changing(self: &Self, expr: ExprId) -> bool {
+        let hir = &self.body.hir
+        match hir.exprs[expr] {
+            .Binding(binding) => return hir.bindings[binding].mutability == Mutability.Mutable,
+            .Deref(_) => return true,
+            // The place alone matters, and not what it holds. What is moved out of one is there no more.
+            .Ref(place:, ..) | .Move(place) if hir.exprs[place] is .Binding(_) => return false,
+            _ => { },
+        }
+        mut parts = Vec.new(self.program.heap)
+        parts_of(hir, expr, &mut parts)
+        parts.iter().any(|one| self.reads_changing(one.part))
+    }
+
+    /// Whether a value that something in `expr` makes, and only lends, ends by a destructor as its statement does.
+    fn lends_ended(self: &Self, expr: ExprId) -> bool {
+        let hir = &self.body.hir
+        mut parts = Vec.new(self.program.heap)
+        parts_of(hir, expr, &mut parts)
+        parts.iter().any(|one| {
+            !is_place(hir, one.part) &&
+                is_named_by(hir, expr, one.part) &&
+                may_destroy(self.program, hir.tys[one.part]) ||
+                self.lends_ended(one.part)
+        })
+    }
+}
+
+/// Whether an expression is a place, and not a value made there.
+fn is_place(hir: &Hir, expr: ExprId) -> bool {
+    match hir.exprs[expr] {
+        .Binding(_) | .Deref(_) | .Global(_) | .Constant(..) => true,
+        .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => is_place(hir, base),
+        _ => false,
+    }
+}
+
+/// Whether `expr` takes its part as a place, which it lends, changes or reads a part of, and not as a value.
+fn is_named_by(hir: &Hir, expr: ExprId, part: ExprId) -> bool {
+    match hir.exprs[expr] {
+        .Ref(place:, ..) => true,
+        .Field(..) | .Len(_) | .Move(_) | .Match(..) | .Is(..) => true,
+        // A value alone ends there.
+        .Drop(_) => is_place(hir, part),
+        .Index(base:, ..) | .Slice(base:, ..) => part == base,
+        .Assign(place:, ..) => part == place,
+        _ => false,
+    }
+}
+
+/// Pushes the parts of an expression, in the order they are evaluated.
+fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
+    match hir.exprs[expr] {
+        .Literal(_) |
+        .Binding(_) |
+        .Function(_) |
+        .Global(_) |
+        .Constant(..) |
+        .Break |
+        .Continue |
+        .Error => { },
+        .Let(value:, ..) |
+        .Own(value) |
+        .Init(value:, ..) |
+        .Field(base: value, ..) |
+        .Len(value) |
+        .Unsize(value) |
+        .Unmark(value) |
+        .Implementation(value) |
+        .Pointer(value) |
+        .Unary(operand: value, ..) |
+        .Convert(value:, ..) |
+        .Is(scrutinee: value, ..) |
+        .Ref(place: value, ..) |
+        .Deref(value) |
+        .Move(value) |
+        .Drop(value) => push(out, value, Turn.Once),
+        .Call(args:, ..) => push_all(hir, out, args, Turn.Once),
+        .CallFn(callee:, args:) => {
+            push(out, callee, Turn.Once)
+            push_all(hir, out, args, Turn.Once)
+        },
+        .Struct(inits) | .Variant(inits:, ..) => push_all(hir, out, inits, Turn.Once),
+        .ArrayOf(items) => push_all(hir, out, items, Turn.Once),
+        .Index(base:, index:) => {
+            push(out, base, Turn.Once)
+            push(out, index, Turn.Once)
+        },
+        .Slice(base:, start:, end:, ..) => {
+            push(out, base, Turn.Once)
+            for one in &[start, end] {
+                if *one is Some(one) {
+                    push(out, one, Turn.Once)
+                }
+            }
+        },
+        .MulAdd(floats) => for float in &floats {
+            push(out, *float, Turn.Once)
+        },
+        .Binary(lhs:, rhs:, ..) => {
+            push(out, lhs, Turn.Once)
+            push(out, rhs, Turn.Once)
+        },
+        .Logic(lhs:, rhs:, ..) => {
+            push(out, lhs, Turn.Once)
+            push(out, rhs, Turn.Maybe)
+        },
+        .Assign(place:, value:, ..) => {
+            push(out, place, Turn.Once)
+            push(out, value, Turn.Once)
+        },
+        .Block(stmts:, tail:) => {
+            push_all(hir, out, stmts, Turn.Once)
+            if tail is Some(tail) {
+                push(out, tail, Turn.Once)
+            }
+        },
+        .If(cond:, then:, otherwise:) => {
+            push(out, cond, Turn.Once)
+            push(out, then, Turn.Maybe)
+            if otherwise is Some(otherwise) {
+                push(out, otherwise, Turn.Maybe)
+            }
+        },
+        .Chosen(branches:, ..) => push_all(hir, out, branches, Turn.Maybe),
+        // The condition runs before each turn.
+        .While(cond:, body:) => {
+            push(out, cond, Turn.Maybe)
+            push(out, body, Turn.Maybe)
+        },
+        .Loop(body) => push(out, body, Turn.Maybe),
+        .Match(scrutinees:, arms:) => {
+            push_all(hir, out, scrutinees, Turn.Once)
+            push_all(hir, out, arms, Turn.Maybe)
+        },
+        .Arm(guard:, value:, ..) => {
+            if guard is Some(guard) {
+                push(out, guard, Turn.Maybe)
+            }
+            push(out, value, Turn.Maybe)
+        },
+        // It runs as its block ends.
+        .Defer(value) => push(out, value, Turn.Maybe),
+        .Return(value) => if value is Some(value) { push(out, value, Turn.Once) },
+    }
+}
+
+fn push(out: &mut Vec[Part], part: ExprId, turn: Turn) {
+    out.push(Part(part:, turn:))
+}
+
+fn push_all(hir: &Hir, out: &mut Vec[Part], parts: IdList[Expr], turn: Turn) {
+    for part in hir.lists.get(parts) {
+        push(out, *part, turn)
+    }
+}

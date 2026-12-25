@@ -36,6 +36,8 @@ the streams, the files and the clock. The times are
   move of the cursor. What it gives back names the document, its version, the selection and the title, and a text that changed
   between is `ContentModified`. An editor that cannot ask for the changes is offered none. Refused: all changes in the first
   answer, a check for each.
+- **Code in another form waits for the whole check**, 1.4 s at 65,000 lines, as what is wrong elsewhere is counted. What is missing
+  waits for its file alone.
 - **Completion, renaming and an action take a program of their own**, read before the one of the text as it is, which then takes its
   trees. Refused: the name put in the one program, whose errors would tell of it.
 - **All of an item is in the one answer**, its documentation too. Refused: `completionItem/resolve`, for which the server

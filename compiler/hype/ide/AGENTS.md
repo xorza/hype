@@ -46,6 +46,15 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   `impl` of a trait that does not declare it. Refused: an offer for every caller up to one that has it, as IntelliJ's for exceptions, which edits
   many files and widens signatures that nobody has read. Cost: a pick for each level.
 - **None is offered for what is wrong in one instance alone**, as others may lack nothing there.
+- **Code in another form does the same things, as often and in the same order**, the ends of values included. The `Hir` says so before
+  it is offered, as no count of errors would show it. Where it cannot tell, nothing is offered.
+- **It is tried as a new name is**: it is given where the whole program has no error more and each name in it stands for what it
+  did. None is offered in a body that reflects, or in a program with a syntax error.
+- **A value is taken out into a `let` before its statement** where nothing before it there has an effect or may panic, it runs once, and
+  it has no destructor. What is selected, less the spaces at its ends, is that value. It is named `value`, with a number where
+  that is taken, as the protocol has no way to ask for a name. A person renames it. Its type is written where a number in it has none.
+- **Comments in what moves go with it**, and where one would be lost the action is refused. gopls may lose it.
+- **`hype check` writes none of these.** Refused: a `--fix`, until someone asks for it.
 - **A name is found in what the workspace declares.** Refused: its dependencies, whose names bury one's own, and which going
   to a definition reaches. An `impl` block is none, as its type is found.
 - **A name matches where it holds the letters asked for, in order**, the 100 best first: the whole name, its start, the start

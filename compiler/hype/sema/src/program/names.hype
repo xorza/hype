@@ -7,6 +7,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
+use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId}
 use program.impl_block.{Owner, OwnerRef}
@@ -18,7 +19,7 @@ use program.result_source.{ResultOf, is_by_rule}
 use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
@@ -146,6 +147,62 @@ export fn ty_name(program: &Program, ty: TyId) -> TyName {
 /// of each struct, enum and trait in it: `ids.Id[world.Tile]`.
 pub(parent) fn ty_path(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Path)
+}
+
+/// Pushes the struct, enum and trait of each name in the text of [`ty_name`](ty_name). `false` where a program cannot
+/// write that text, as that of a closure's type.
+export fn push_named(program: &Program, ty: TyId, out: &mut Vec[DefId]) -> bool {
+    let facts = program.types.facts(ty)
+    if facts.holds_infer ||
+            facts.holds_error ||
+            facts.holds_closure ||
+            facts.node_count > SAID_MAX {
+        return false
+    }
+    push_defs(program, ty, out)
+    true
+}
+
+fn push_defs(program: &Program, ty: TyId, out: &mut Vec[DefId]) {
+    match program.types[ty] {
+        .Bool |
+        .Char |
+        .Int(_) |
+        .Float(_) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Param(_) |
+        .Closure(_) |
+        .Infer(_) |
+        .Error => { },
+        .ArrayTy(elem: inner, ..) |
+        .Slice(inner) |
+        .Ptr(pointee: inner, ..) |
+        .Ref(pointee: inner, ..) => push_defs(program, inner, out),
+        .Adt(def:, args:) | .Dyn(DynTy(def:, args:, ..)) => {
+            out.push(def)
+            push_args_defs(program, args, out)
+        },
+        .Assoc(AssocTy(args:, ..)) => push_args_defs(program, args, out),
+        .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
+            for param in program.types.lists.get(params) {
+                push_defs(program, *param, out)
+            }
+            push_defs(program, ret, out)
+        },
+        .Tuple(fields) => for field in program.types.tuples.get(fields) {
+            push_defs(program, field.ty, out)
+        },
+    }
+}
+
+fn push_args_defs(program: &Program, args: ArgsId, out: &mut Vec[DefId]) {
+    for arg in program.types.args.get(args) {
+        if *arg is .Ty(ty) {
+            push_defs(program, ty, out)
+        }
+    }
 }
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.

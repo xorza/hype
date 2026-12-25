@@ -37,6 +37,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, Captured, Expr, ExprId, Hir, Pat, PatId, Role}
@@ -60,8 +61,9 @@ use program.instance.Instance
 use program.layouts.{is_passed_to_c, is_returned_by_c, prepare}
 use program.lazy.Lazy
 use program.module.{Module, ModuleId}
+use program.ownership.is_copy
 use program.package.Symbol
-use program.record.Meaning
+use program.record.{CheckedBody, Meaning}
 use program.reported.Reported
 use program.signature.Signature
 use program.solve.{normalize_in, own_assoc_bounds}
@@ -656,6 +658,30 @@ impl Checker {
             let signature = self.names.program.signature(closure.def)
             if self.lower_checked(def, &hir, Root.Closure(nth), signature) is Some(mir) {
                 self.keep_mir(closure.def, mir.move())
+            }
+        }
+        if mir is Some(_) && self.names.program.record is Some(_) && !self.names.is_in_instance() {
+            mut copied: Set[TyId] = Set.new(self.heap)
+            mut seen: Set[TyId] = Set.new(self.heap)
+            let env = self.names.env()
+            for ty in &hir.tys {
+                if seen.insert(*ty) && is_copy(self.names.program, *ty, env) {
+                    copied.insert(*ty).drop()
+                }
+            }
+            if &mut self.names.program.record is Some(record) {
+                let tokens = self.body.binding_tokens.as_slice()
+                let binding_tokens = Vec.from_slice(self.heap, tokens)
+                record.bodies
+                    .insert(
+                        def,
+                        CheckedBody(
+                            hir: hir.move(),
+                            binding_tokens: binding_tokens.move(),
+                            copied: copied.move(),
+                        ),
+                    )
+                    .drop()
             }
         }
         mir

@@ -3,6 +3,7 @@
 use change.Change
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
+use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use fmt.format_tree
@@ -13,9 +14,20 @@ use sema.program.def.DefId
 use sema.program.module.{Entity, ModuleId}
 use source.source_file.FileId
 use source.span.Span
+use standing.Standing
 use syntax.ast.Ast
 use text_edit.{TextEdit, difference}
 use used_lines.{UsedLines, path_before}
+
+/// What an edit writes.
+pub enum Piece {
+    Text(text: String),
+    /// What a file has at a place, whose names go on to stand for what they did.
+    Kept(file: FileId, at: Span),
+}
+
+/// `pieces`, in their order, in the place of what is at `at`.
+pub struct Edit { pub at: Span, pub pieces: Vec[Piece] }
 
 /// Changes of one file, which is a module of `program`.
 pub struct Rewrite {
@@ -23,7 +35,7 @@ pub struct Rewrite {
     file: FileId,
     module: ModuleId,
     /// Those of what is written, none in another.
-    edits: Vec[TextEdit],
+    edits: Vec[Edit],
     /// The paths that are to be brought in.
     used: Vec[String],
 }
@@ -35,7 +47,35 @@ impl Rewrite {
     }
 
     pub fn put(self: &mut Self, at: Span, text: String) {
-        self.edits.push(TextEdit(at:, text: text.move()))
+        self.write(at, Vec.from(self.program.heap, [Piece.Text(text.move())]))
+    }
+
+    pub fn write(self: &mut Self, at: Span, pieces: Vec[Piece]) {
+        self.edits.push(Edit(at:, pieces: pieces.move()))
+    }
+
+    /// The item of the file that holds `at`.
+    pub fn item_around(self: &Self, at: Span) -> Span {
+        let ast = self.program.ast(self.file)
+        let text = self.program.files()[self.file].text()
+        let items = match ast.node(ast.root()) {
+            .File(items:, ..) => ast.list(items),
+            _ => &[],
+        }
+        for item in items {
+            let around = ast.span(text, *item)
+            if around.start() <= at.start() && at.end() <= around.end() {
+                return around
+            }
+        }
+        panic("a body is in an item")
+    }
+
+    /// What each name of the file is to stand for.
+    pub fn standing(self: &mut Self) -> Standing {
+        // Stable, so what is put at one place stays in the order it was.
+        self.edits.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+        Standing.new(self.program, self.file, self.edits.as_slice())
     }
 
     pub fn bring_in(self: &mut Self, path: &Str) {
@@ -111,7 +151,12 @@ impl Rewrite {
             while next < self.edits.len() && self.edits[next].at.end() <= at.end() {
                 let edit = &self.edits[next]
                 written.append(&text[done..edit.at.start()])
-                written.append(edit.text.as_str())
+                for piece in &edit.pieces {
+                    written.append(match piece {
+                        .Text(text) => text.as_str(),
+                        .Kept(file:, at:) => self.program.files()[*file].slice(*at),
+                    })
+                }
                 done = edit.at.end()
                 next += 1
             }

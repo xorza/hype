@@ -263,7 +263,7 @@ impl Case {
         self.folder.parent().unwrap().to_path_buf()
     }
 
-    fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         String::from(self.folder.file_name().unwrap().to_str().unwrap())
     }
 }

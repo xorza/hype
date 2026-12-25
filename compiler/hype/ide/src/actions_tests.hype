@@ -49,7 +49,7 @@ fn asked(heap: Heap, main: &Str, shapes: &Str) -> Program {
 }
 
 /// The titles of what is offered at the marks, a line each, one that is the only answer with a `*`.
-fn offered(heap: Heap, marked: &Str, shapes: &Str) -> String {
+pub fn offered(heap: Heap, marked: &Str, shapes: &Str) -> String {
     let (text:, at:) = selected(heap, marked)
     let program = asked(heap, text.as_str(), shapes)
     mut titles = String.new(heap)
@@ -61,7 +61,7 @@ fn offered(heap: Heap, marked: &Str, shapes: &Str) -> String {
 }
 
 /// The text once the action `title` is made at the marks, or why it is not.
-fn written(heap: Heap, marked: &Str, shapes: &Str, title: &Str) -> String {
+pub fn written(heap: Heap, marked: &Str, shapes: &Str, title: &Str) -> String {
     let (text:, at:) = selected(heap, marked)
     let program = asked(heap, text.as_str(), shapes)
     let actions = actions(&program, MAIN, at)

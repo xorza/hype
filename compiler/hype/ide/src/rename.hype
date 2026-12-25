@@ -107,12 +107,7 @@ export fn rename(
         fail String.from(heap, "`${name}` is not a name")
     }
     let of = renamable(program, folder, file, offset)?
-    for one in program.files().ids() {
-        if !program.ast(one).errors().is_empty() {
-            let source = program.files()[one].name()
-            fail String.from(heap, "${source} has a syntax error, so not all its names are known")
-        }
-    }
+    names_known(program)?
     let meant = with_its_kin(program, of.meaning)
     let is_field = is_field(program, of.meaning)
     let old = of.name.as_str()
@@ -171,6 +166,20 @@ export fn rename(
         entry_count: entry_count(program),
     )
     Ok(Tried(changes: changes.move(), trial: Trial.Rename(rename.move())))
+}
+
+/// Whether the names of all files are known, or why not.
+pub fn names_known(program: &Program) -> Result[(), String] {
+    for one in program.files().ids() {
+        if !program.ast(one).errors().is_empty() {
+            let source = program.files()[one].name()
+            fail String.from(
+                program.heap,
+                "${source} has a syntax error, so not all its names are known",
+            )
+        }
+    }
+    Ok(())
 }
 
 /// The part of a file in which a name may stand for one of `meant`. `None` where none may.
@@ -280,7 +289,7 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
     None
 }
 
-fn place_text(program: &Program, file: FileId, offset: usize) -> String {
+pub fn place_text(program: &Program, file: FileId, offset: usize) -> String {
     let source = &program.files()[file]
     let at = source.line_col(offset)
     String.from(program.heap, "${source.name()}:${at.line + 1}:${at.col + 1}")
@@ -297,7 +306,20 @@ fn entry_count(program: &Program) -> usize {
     count
 }
 
-fn errors_of(program: &Program) -> Vec[String] {
+/// What is wrong with a program that had `errors`, where it has more.
+pub fn new_error(errors: &[String], after: &Program) -> Option[String] {
+    let found = errors_of(after)
+    if found.len() <= errors.len() {
+        return None
+    }
+    mut nth = 0_usize
+    while nth < errors.len() && errors[nth] == found[nth] {
+        nth += 1
+    }
+    Some(String.from(after.heap, "the program would be wrong: ${found[nth]}"))
+}
+
+pub fn errors_of(program: &Program) -> Vec[String] {
     let errors = program
         .diagnostics()
         .iter()
@@ -405,13 +427,9 @@ impl Rename {
     /// end.
     pub fn refusal(self: &Self, after: &Program) -> Option[String] {
         let heap = after.heap
-        let errors = errors_of(after)
-        if errors.len() > self.errors.len() {
-            mut nth = 0_usize
-            while nth < self.errors.len() && self.errors[nth] == errors[nth] {
-                nth += 1
-            }
-            return Some(String.from(heap, "the program would be wrong: ${errors[nth]}"))
+        let wrong = new_error(self.errors.as_slice(), after)
+        if wrong is Some(_) {
+            return wrong.move()
         }
         if entry_count(after) != self.entry_count {
             return Some(String.from(heap, "a system starts the function `main`, by its name"))

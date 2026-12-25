@@ -1,0 +1,172 @@
+//! What each refactoring makes of a text.
+
+@when(test) module
+
+use actions_tests.{offered, written}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.panic.{assert, panic}
+use core.string.String
+
+comptime SHAPES: &Str = "
+    use core.ops.Destroy
+    pub fn seen(n: u8) -> u8 { n }
+    pub fn change(n: &mut u8) -> u8 { *n = 2
+        *n }
+    pub struct Part { pub n: u8, pub words: Array[u8, 2] }
+    pub struct Held { pub part: Part }
+    impl Held {
+        pub fn new() -> Held { Held(part: Part(n: 1, words: [1, 2])) }
+        pub fn n(self: &Self) -> u8 { self.part.n }
+        pub fn put(self: &mut Self, n: u8) { self.part.n = n }
+    }
+    pub struct Ends { pub n: u8 }
+    impl Destroy for Ends { fn destroy(self: &mut Self) { } }
+    pub struct Few[T] { pub n: T }
+    pub fn few[T](n: T) -> Few[T] { Few(n: n.move()) }
+    pub fn count(few: Few[u16]) -> u16 { few.n }
+
+    pub fn ends() -> Ends { Ends(n: 1) }
+"
+
+/// What a module that uses all of these begins with.
+comptime USED: &Str = "use shapes.{Ends, Held, Part, change, ends, seen}\n"
+
+/// What the refactoring `title` makes of a text, less its first line where that stays, or why it makes nothing.
+fn made(heap: Heap, text: &Str, title: &Str) -> String {
+    let text = String.from(heap, "${USED}${text}")
+    if !offered(heap, text.as_str(), SHAPES).as_str().contains(title) {
+        return String.from(heap, "it is not offered")
+    }
+    let made = written(heap, text.as_str(), SHAPES, title)
+    String.from(heap, made.as_str().strip_prefix(USED) else made.as_str())
+}
+
+/// Those of `texts` that the refactoring `title` is offered in.
+fn wrongly_offered(heap: Heap, texts: &[&Str], title: &Str) -> String {
+    mut wrong = String.new(heap)
+    for text in texts {
+        let text = String.from(heap, "${USED}${text}")
+        if offered(heap, text.as_str(), SHAPES).as_str().contains(title) {
+            wrong.append(text.as_str())
+        }
+    }
+    wrong
+}
+
+comptime VALUE: &Str = "Take out into a `let`"
+
+test "a value is taken out into a `let`" fn(heap: Heap) {
+    let cases = [
+        // After what does nothing.
+        (
+            text: "fn f(a: u8, b: u8) -> bool { a == ‹a + b› }\n",
+            written: "fn f(a: u8, b: u8) -> bool {\n    let value = a + b\n    a == value\n}\n",
+        ),
+        (
+            text: "fn f(a: u8, b: u8) -> bool { ‹a + b› == a }\n",
+            written: "fn f(a: u8, b: u8) -> bool {\n    let value = a + b\n    value == a\n}\n",
+        ),
+        // The spaces at the ends are none of it, and what is in it goes with it.
+        (
+            text:
+                "fn f(a: u8) -> u8 {\n    // One.\n    seen(seen(‹ a + // Two.\n        1 ›)) // Three.\n}\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    // One.\n    let value = a + // Two.\n        1\n    seen(seen(value)) // Three.\n}\n",
+        ),
+        // In a block of its own, and in a condition.
+        (
+            text: "fn f(a: u8) -> u8 { if ‹seen(a)› == 1 { 1 } else { 2 } }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    let value = seen(a)\n    if value == 1 { 1 } else { 2 }\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 { if a == 1 { seen(‹a * 2›) } else { 2 } }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    if a == 1 {\n        let value = a * 2\n        seen(value)\n    } else {\n        2\n    }\n}\n",
+        ),
+        // A name that is there is another's.
+        (
+            text: "fn f(value: u8) -> u8 { let value_2 = value\n    seen(‹value + value_2›) }\n",
+            written:
+                "fn f(value: u8) -> u8 {\n    let value_2 = value\n    let value_3 = value + value_2\n    seen(value_3)\n}\n",
+        ),
+        // A copy, and what is moved.
+        (
+            text: "fn f(p: Part) -> u8 { seen(‹p.n›) }\n",
+            written: "fn f(p: Part) -> u8 {\n    let value = p.n\n    seen(value)\n}\n",
+        ),
+        (
+            text: "fn f(p: Part) -> Held { Held(part: ‹p.move()›) }\n",
+            written:
+                "fn f(p: Part) -> Held {\n    let value = p.move()\n    Held(part: value.move())\n}\n",
+        ),
+        (
+            text: "fn f() { let c = |n: u8| { seen(‹n + 1›) }\n    c(1).drop() }\n",
+            written:
+                "fn f() {\n    let c = |n: u8| {\n        let value = n + 1\n        seen(value)\n    }\n    c(1).drop()\n}\n",
+        ),
+        // A number that something else said the type of.
+        (
+            text: "fn f(a: u8) -> bool { a == ‹1› }\n",
+            written: "fn f(a: u8) -> bool {\n    let value: u8 = 1\n    a == value\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> bool { a == ‹1 + 2_u8› }\n",
+            written: "fn f(a: u8) -> bool {\n    let value = 1 + 2_u8\n    a == value\n}\n",
+        ),
+        (
+            text: "fn f() -> u8 { seen(‹seen(1)›) }\n",
+            written: "fn f() -> u8 {\n    let value = seen(1)\n    seen(value)\n}\n",
+        ),
+        (
+            text: "use core.option.Option\nfn f(a: Option[u16]) -> bool { a == ‹Some(3)› }\n",
+            written:
+                "use core.option.Option\nfn f(a: Option[u16]) -> bool {\n    let value: Option[u16] = Some(3)\n    a == value\n}\n",
+        ),
+        (
+            text: "use shapes.{count, few}\nfn f() -> u16 { count(‹few(3)›) }\n",
+            written:
+                "use shapes.{Ends, Few, Held, Part, change, count, ends, few, seen}\nfn f() -> u16 {\n    let value: Few[u16] = few(3)\n    count(value.move())\n}\n",
+        ),
+        // What is read before it is changed by none of it.
+        (
+            text: "fn f(a: u8) -> u8 { mut b = a\n    b + ‹a * 2› }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    mut b = a\n    let value = a * 2\n    b + value\n}\n",
+        ),
+    ]
+    let others = [
+        // It may not be evaluated, or more than once.
+        "fn f(a: u8, b: u8) -> bool { a == 1 && ‹a == b› }\n",
+        "fn f(a: u8) { while ‹seen(a)› == 1 { } }\n",
+        "fn f(a: u8) -> u8 { match a { 1 => ‹a + 1›, _ => 2 } }\n",
+        "fn f(a: u8) { let c = |n: u8| ‹n + 1›\n    c(a).drop() }\n",
+        // What is before it may end the program, or do anything.
+        "fn f(a: u8, b: u8) -> u8 { a * b + ‹seen(a)› }\n",
+        "fn f(a: u8, b: u8) -> u8 { seen(b) ^ ‹a + 1› }\n",
+        // It may change what is read before it.
+        "fn f() -> u8 { mut a = 1_u8\n    a ^ ‹change(&mut a)› }\n",
+        // It ends by a destructor, or something in it does.
+        "fn f() { ‹ends()›.drop() }\n",
+        "fn f() -> u8 { seen(‹ends().n›) }\n",
+        // A place, of which a copy is another.
+        "fn f() { mut h = Held.new()\n    ‹h.part›.n = 2 }\n",
+        "fn f() -> u8 { mut h = Held.new()\n    change(&mut ‹h.part.n›) }\n",
+        "fn f() { mut h = Held.new()\n    ‹h›.put(2) }\n",
+        // Not a value, not all of one, and one that has a name.
+        "fn f(a: ‹u8›) -> u8 { a }\n",
+        "fn f(a: u8) -> u8 { seen(‹a + ›1) }\n",
+        "fn f(a: u8) -> u8 { seen(a ‹+ 1›) }\n",
+        "fn f(a: u8) -> u8 { a + ‹1 + 2› }\n",
+        "fn f(a: u8) -> u8 { let b = ‹a + 1›\n    b }\n",
+        "fn f(a: u8) -> u8 { ‹a + 1› }\n",
+        "fn f(a: u8) -> u8 { seen(‹›a) }\n",
+        // Something is wrong with the body.
+        "fn f(a: u8) -> bool { seen(‹a + 1›) }\n",
+    ]
+    assert(wrongly_offered(heap, &others, VALUE).as_str() == "")
+    for case in &cases {
+        assert(made(heap, case.text, VALUE).as_str() == case.written)
+    }
+}

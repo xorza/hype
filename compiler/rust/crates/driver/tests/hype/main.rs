@@ -28,6 +28,7 @@ mod program;
 mod random;
 mod random_calls;
 mod random_program;
+mod refactorings;
 mod releases;
 mod run;
 mod run_and_test;

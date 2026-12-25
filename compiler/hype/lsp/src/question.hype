@@ -10,7 +10,7 @@ use core.vec.Vec
 use document.Document
 use documents.Documents
 use drawn.{write_colors, write_hints}
-use ide.actions.actions
+use ide.actions.{ActionKind, actions}
 use ide.colors.colors
 use ide.hints.hints
 use ide.hover.hover
@@ -23,7 +23,7 @@ use json_writer.JsonWriter
 use offers.{write_markdown, write_parameters}
 use picked.{AskedActions, write_actions}
 use position.{Encoding, Position, offset, write_range}
-use protocol.Failure
+use protocol.{Failure, action_kind}
 use sema.program.Program
 use source.source_file.{FileId, SourceFile}
 use source.span.{Location, Span}
@@ -50,7 +50,14 @@ pub enum QuestionKind {
     Actions(from: Position, to: Position, only: Option[Vec[String]]),
     /// The changes of the action with this title, one of those between two places of the text that the editor calls
     /// `version`. They are tried in a program of its own.
-    Action(from: Position, to: Position, title: String, version: Option[String]),
+    Action(
+        from: Position,
+        to: Position,
+        title: String,
+        version: Option[String],
+        /// What is checked before it is known what it does.
+        reach: Reach,
+    ),
 }
 
 @derive(Eq)
@@ -161,7 +168,21 @@ fn action_of(heap: Heap, action: Option[Value]) -> Option[QuestionKind] {
     let (from:, to:) = between(data)?
     let title = String.from(heap, action?.get("title")?.text()?)
     let version = kept(heap, version_of(data?.get("textDocument")?))
-    Some(QuestionKind.Action(from:, to:, title: title.move(), version: version.move()))
+    // Only what writes something missing is held to its file alone.
+    let kind = match action?.get("kind") {
+        Some(kind) => kind.text(),
+        None => None,
+    }
+    let is_fix = kind == Some(action_kind(ActionKind.Fix))
+    Some(
+        QuestionKind.Action(
+            from:,
+            to:,
+            title: title.move(),
+            version: version.move(),
+            reach: if is_fix { Reach.File } else { Reach.Program },
+        ),
+    )
 }
 
 /// The editor's number for the text of a document: some say `null`, as

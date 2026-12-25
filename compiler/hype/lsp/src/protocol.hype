@@ -98,6 +98,7 @@ pub fn item_kind(kind: ItemKind) -> u8 {
 pub fn action_kind(kind: ActionKind) -> &Str {
     match kind {
         .Fix => "quickfix",
+        .TakeOut => "refactor.extract",
     }
 }
 
