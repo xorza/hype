@@ -253,44 +253,45 @@ void derived_regions(Arena *arena, Type owner, Record *record, Expansion fields)
         }
     }
 }
-static RegionInfo info_at(Type type, size_t first, size_t position, RegionInfo info) {
+static void info_at(Type type, size_t first, size_t position, RegionInfo *info) {
     while (type.element) {
         if (reference(type)) {
             if (position == first) {
-                return info;
+                return;
             }
-            info.outer = first++;
+            info->outer = first++;
             if (type.kind == MUT_REF && type.element->kind != DYN_TYPE &&
                 type.element->kind != FUNCTION_TYPE) {
-                info.invariant = true;
+                info->invariant = true;
             }
         } else if (type.kind == MUT_PTR) {
-            info.invariant = true;
+            info->invariant = true;
         }
         type = *type.element;
     }
     if (type.kind == FUNCTION_TYPE) {
         const Function *f = type.signature;
         if (position == first) {
-            info.hides = true;
+            info->hides = true;
         } else {
             const size_t given = f->given[position - first - 1];
             if (given >= region_count(f->result)) {
-                info.invariant = true;
+                info->invariant = true;
             } else {
                 const RegionInfo part = region_info(f->result, given);
-                info.invariant = info.invariant || part.invariant;
-                info.hides = part.hides;
+                info->invariant = info->invariant || part.invariant;
+                info->hides = part.hides;
             }
         }
-        return info;
+        return;
     }
     if (type.kind == TUPLE_TYPE || (type.record && type.record->closure)) {
         for (size_t j = 0; j < type.record->count; ++j) {
             const Type item = type.record->members[j].type;
             const size_t end = first + region_count(item);
             if (position < end) {
-                return info_at(item, first, position, info);
+                info_at(item, first, position, info);
+                return;
             }
             first = end;
         }
@@ -300,13 +301,13 @@ static RegionInfo info_at(Type type, size_t first, size_t position, RegionInfo i
         const bool has_region = dynamic || own_region(type);
         if (has_region && position == first) {
             if (dynamic) {
-                info.hides = true;
+                info->hides = true;
             } else {
                 const Record *r = type.record->item->value.record;
-                info.invariant = info.invariant || r->invariant;
-                info.hides = r->hides;
+                info->invariant = info->invariant || r->invariant;
+                info->hides = r->hides;
             }
-            return info;
+            return;
         }
         if (has_region) {
             ++first;
@@ -318,18 +319,19 @@ static RegionInfo info_at(Type type, size_t first, size_t position, RegionInfo i
             if (position < end) {
                 const Parameter *p = args.params[i];
                 if (has_region && !dynamic && p->lent) {
-                    info.outer = own;
+                    info->outer = own;
                 }
-                info.invariant = info.invariant || dynamic || p->invariant;
-                return info_at(item, first, position, info);
+                info->invariant = info->invariant || dynamic || p->invariant;
+                info_at(item, first, position, info);
+                return;
             }
             first = end;
         }
     }
     abort();
-    // TinyCC on Arm64 does not know that abort cannot return.
-    return info;
 }
 RegionInfo region_info(Type type, size_t position) {
-    return info_at(type, 0, position, (RegionInfo){.outer = SIZE_MAX});
+    RegionInfo info = {.outer = SIZE_MAX};
+    info_at(type, 0, position, &info);
+    return info;
 }
