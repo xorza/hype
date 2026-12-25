@@ -196,6 +196,25 @@ fn other[T: Not](a: T) -> T.Output {
     !a.move()
 }
 
+struct Pair[T] { first: T, second: T }
+
+impl[T: Copy] Pair[T] {
+    fn of(value: T) -> Self {
+        Pair(first: value, second: value)
+    }
+}
+
+impl[T: Eq] BitXor[Pair[T]] for Pair[T] {
+    type Output = i64
+
+    /// How many of the two differ.
+    fn bit_xor(self: Self, rhs: Self) -> i64 {
+        let first: i64 = if self.first != rhs.first { 1 } else { 0 }
+        let second: i64 = if self.second != rhs.second { 1 } else { 0 }
+        first + second
+    }
+}
+
 fn largest[T: Ord](a: T, b: T) -> T {
     if a >= b { a.move() } else { b.move() }
 }
@@ -208,7 +227,8 @@ fn equal[T: Ord](a: &T, b: &T) -> bool {
 // 1, equal under `Ord`; 3, a sum of values; 36, 30 + 7 - 1 from a grid indexed;
 // 14, 2 * (3 + 4), 8, 2 * 4, and 60, 5 * 3 * 4, a number on the left of another type;
 // of the bits 12 and 10: 8, 14, 6, 48, 3 and 243; changed in place, from 12: 8, 9, 6, 24 and 3;
-// by traits, of a set and of a number: 8 twice, then 243 and -13, and 0 of what holds.
+// by traits, of a set and of a number: 8 twice, then 243 and -13, and 0 of what holds;
+// 1, a literal's type told by the other side, in an impl for a generic type.
 fn main()
         uses Out {
     let a = Vec2(x: 1, y: 2)
@@ -264,4 +284,5 @@ fn main()
     say(i64.from(other(p).bits))
     say(other(12_i64))
     say_bool(other(true))
+    say(Pair(first: 3_u8, second: 4) ^ Pair.of(4))
 }

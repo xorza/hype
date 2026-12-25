@@ -231,6 +231,14 @@ impl[A, B] Pair[A, B] {
         if BOTH { Pair(a: b.move(), b: a.move()) } else { Pair(b: a.move(), a: b.move()) }
     }
 }
+
+/// Hands its own arguments on, where it is read for each type.
+fn numbers_of[T, comptime N: usize](a: &Array[T, N]) -> usize {
+    if T.is_number { count_of[T, N](a) } else { 0 }
+}
+fn count_of[T, comptime N: usize](a: &Array[T, N]) -> usize {
+    N
+}
 fn each(f: &fn(i32) uses dyn Out)
         uses dyn Out {
     f(1)
@@ -262,4 +270,5 @@ pub fn all()
     let q = p.move().swap()
     q.sizes()
     Out.print(level_of(&a))
+    Out.print(numbers_of(&[1_u8, 2, 3]))
 }

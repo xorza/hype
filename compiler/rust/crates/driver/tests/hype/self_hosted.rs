@@ -1481,6 +1481,19 @@ fn a_match_of_any_length_is_checked_whole() {
     }
 }
 
+/// Whether an `extern fn` of the text is named where it is not called: a value the compiler in Hype
+/// alone has.
+fn names_extern_value(text: &str) -> bool {
+    text.split("extern fn ").skip(1).any(|declared| {
+        let name = declared.split('(').next().unwrap();
+        text.match_indices(name).any(|(at, _)| {
+            let is_whole = !text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+            let rest = &text[at + name.len()..];
+            is_whole && !rest.starts_with(|c: char| c == '(' || c.is_alphanumeric() || c == '_')
+        })
+    })
+}
+
 /// Changed copies of the cases that name no library, as a program is wrong in more ways than the
 /// cases are.
 #[test]
@@ -1520,7 +1533,9 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     let lines = text.lines().filter(|line| line.contains("version"));
                     lines.map(String::from).collect::<Vec<_>>()
                 };
-                if versions(&text) != versions(case.files()[changed].1) || Tokens::leaves_out(&text)
+                if versions(&text) != versions(case.files()[changed].1)
+                    || Tokens::leaves_out(&text)
+                    || names_extern_value(&text)
                 {
                     continue;
                 }

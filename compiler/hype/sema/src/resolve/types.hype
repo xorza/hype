@@ -631,9 +631,9 @@ pub fn arg(
             )
             Ok(Arg.Ty(ty))
         },
-        .Value(ty) => match value_arg(resolver, node, ty?) {
-            Ok(each) => Ok(Arg.Value(each)),
-            Err(reported) => fail reported,
+        .Value(ty) => {
+            let value = value_arg(resolver, node, ty?)?
+            Ok(Arg.Value(resolver.value_in_instance(value)))
         },
     }
 }

@@ -1,0 +1,5 @@
+--- stderr
+hype.core/src/simd.hype:146:9: panic: assertion `left >= right` failed
+  left:  3
+  right: 4
+--- status 101

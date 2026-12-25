@@ -266,7 +266,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         operation_form(resolver, def, signature)
     }
     if is_intrinsic {
-        intrinsic(resolver, def, self_of, self_ty, signature)?
+        intrinsic(resolver, def, self_of, self_ty, signature, body is Some(_))?
     }
     Ok(signature)
 }
@@ -274,12 +274,16 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
 /// Reads which function the compiler supplies the function `def` marked `@intrinsic`
 /// is, declared in a module, `self_of` `None`, or in a block, whose type is `self_ty`:
 /// the one of its name, of the shape the compiler takes. None is a trait's or an impl's.
+///
+/// One of `core` that has a body, `has_body`, and is none of them is an ordinary function, which a backend may
+/// have an instruction for.
 pub(parent) fn intrinsic(
     resolver: &mut Resolver,
     def: DefId,
     self_of: Option[SelfOf],
     self_ty: Option[TyId],
     signature: Signature,
+    has_body: bool,
 ) -> Result[(), Reported] {
     let at = resolver.program.def_location(def)
     let name = resolver.program.name(def)
@@ -287,6 +291,10 @@ pub(parent) fn intrinsic(
         None => Intrinsic.find(None, name),
         Some(.Ty(target)) => Intrinsic.find(Some(target.owner), name),
         Some(.Impl(..) | .Trait) => None,
+    }
+    let package = resolver.program.modules[resolver.module].package
+    if found is None && has_body && self_of is None && resolver.program.core == Some(package) {
+        return Ok(())
     }
     let intrinsic = found else {
         let reported = resolver.error(SemaError.Lang(LangError.UnknownIntrinsic(at)))

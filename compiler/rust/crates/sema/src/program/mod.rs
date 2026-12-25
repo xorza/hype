@@ -1323,6 +1323,10 @@ impl Program {
                 },
             ) => mutability == stated && self.is_lang_ty(item, pointee, *inner),
             (LangTy::Slice(inner), TyKind::Slice(elem)) => self.is_lang_ty(item, elem, *inner),
+            (LangTy::Array(inner, nth), TyKind::Array { elem, len }) => {
+                self.is_lang_ty(item, elem, *inner)
+                    && matches!(self.types.values[len], Value::Param { index, .. } if index == nth)
+            }
             (LangTy::Fn(inner), TyKind::Fn(FnTy { params, ret, .. })) => {
                 self.types[ret] == TyKind::Unit
                     && matches!(self.types.lists[params], [param] if self.is_lang_ty(item, param, *inner))

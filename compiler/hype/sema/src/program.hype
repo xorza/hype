@@ -1586,6 +1586,11 @@ impl Program {
                 mutability == stated && self.is_lang_id(item, pointee, inner)
             },
             .Slice(inner), .Slice(elem) => self.is_lang_id(item, elem, inner),
+            .ArrayOf(elem: inner, len: nth), .ArrayTy(elem:, len:) => {
+                self.is_lang_id(item, elem, inner) &&
+                    self.types.values[len] is .Param(index:, ..) &&
+                    index == nth
+            },
             .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
                 let params = self.types.lists.get(params)
                 self.types[ret] == TyKind.Unit &&

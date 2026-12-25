@@ -138,6 +138,8 @@ pub enum LangTy {
     /// A raw pointer to it.
     Pointer(mutability: Mutability, pointee: Id[LangTy]),
     Slice(elem: Id[LangTy]),
+    /// An array of as many values as the item's parameter at `len` says.
+    ArrayOf(elem: Id[LangTy], len: usize),
     /// A `dyn` of a lang trait of no parameter but `Self`.
     Dyn(item: LangItem),
     /// A `fn` that takes one value and gives none.
@@ -665,6 +667,10 @@ impl LangShapes {
             "parse_number",
             "fn parse_number[T](text: &Str) -> Result[T, ParseError]",
         )
+        // What the backend keeps in registers of several numbers.
+        let parts = LangTy.ArrayOf(elem: self.tys.push(LangTy.Param(0)), len: 1)
+        let fields = [self.field("parts", parts)]
+        self.structure(LangItem.Simd, "simd", "Simd", &["T", "N"], &fields)
     }
 
     /// Writes a type as `item` declares it.
@@ -701,6 +707,11 @@ impl LangShapes {
                 out.put("[")
                 self.write_ty(elem, item, out)
                 out.put("]")
+            },
+            .ArrayOf(elem:, len:) => {
+                out.put("Array[")
+                self.write_ty(elem, item, out)
+                out.write(", ${self.names.text(self.params(item)[len])}]")
             },
             .Dyn(of) => out.write("dyn ${self.name(of)}"),
             .Fn(param) => {
@@ -876,6 +887,10 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (
             item: LangItem.Range,
             shape: "`Range[T]` is a struct with the fields `start: T` and `end: T`",
+        ),
+        (
+            item: LangItem.Simd,
+            shape: "`Simd[T, N]` is a struct with the fields `parts: Array[T, N]`",
         ),
         (item: LangItem.Heap, shape: "`Heap` is a struct with the fields `private: ()`"),
         (

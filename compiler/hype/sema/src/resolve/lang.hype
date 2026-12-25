@@ -50,7 +50,14 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     let fields = adt_fields(program, def) else { return false }
     let fields = adt.fields(program, fields)
     let stated = shapes.fields(item)
-    if !has_ty_params(program, def, shapes.params(item).len()) || fields.len() != stated.len() {
+    // The parts a `Simd` has are the one number among the parameters.
+    let has_params = if item == LangItem.Simd {
+        let params = items_of(program.generic_params.as_slice(), program.generics[def])
+        params.len() == 2 && params[0].kind is .Ty(..) && params[1].kind is .Value(..)
+    } else {
+        has_ty_params(program, def, shapes.params(item).len())
+    }
+    if !has_params || fields.len() != stated.len() {
         return false
     }
     for nth in 0..fields.len() {

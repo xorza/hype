@@ -102,10 +102,11 @@ export enum LangItem {
     Parse,
     ParseError,
     ParseNumber,
+    Simd,
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 81] = [
+pub comptime LANG_ITEMS: Array[LangItem, 82] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -187,6 +188,7 @@ pub comptime LANG_ITEMS: Array[LangItem, 81] = [
     LangItem.Parse,
     LangItem.ParseError,
     LangItem.ParseNumber,
+    LangItem.Simd,
 ]
 
 /// The functions a call of `panic` and of `assert` runs: a panic in one is where the program calls

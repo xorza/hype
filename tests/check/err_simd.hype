@@ -1,0 +1,23 @@
+use core.simd.{rotated, Simd}
+
+fn counts() {
+    Simd.of([1_u8, 2, 3]).drop()
+    Simd[u8, 128].filled(1).drop()
+    rotated[4](Simd.of([1_u8, 2, 3, 4])).drop()
+    Simd[u32, 4].from_bits(Simd.of([1_u8, 2, 3, 4])).drop()
+}
+
+fn parts(flags: Simd[bool, 4], a: Simd[f32, 4], b: Simd[u32, 2]) {
+    (a + b).drop()
+    (a & a).drop()
+    a.wrapping_add(a).drop()
+    b.sum().drop()
+}
+
+// A body stands for what a processor may do in `core` alone.
+@intrinsic
+fn simd_add(a: u8, b: u8) -> u8 {
+    a + b
+}
+
+fn main() { }

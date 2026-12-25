@@ -169,7 +169,7 @@ impl Resolver<'_> {
             self.operation_form(def, signature);
         }
         if is_intrinsic {
-            self.intrinsic(def, self_of, self_ty, signature)?;
+            self.intrinsic(def, self_of, self_ty, signature, body.is_some())?;
         }
         Ok(signature)
     }
@@ -177,12 +177,16 @@ impl Resolver<'_> {
     /// Reads which function the compiler supplies the function `def` marked `@intrinsic`
     /// is, declared in a module, `self_of` `None`, or in a block, whose type is `self_ty`:
     /// the one of its name, of the shape the compiler takes. None is a trait's or an impl's.
+    ///
+    /// One of `core` that has a body, `has_body`, and is none of them is an ordinary function, which a
+    /// backend may have an instruction for.
     pub(super) fn intrinsic(
         &mut self,
         def: DefId,
         self_of: Option<SelfOf>,
         self_ty: Option<TyId>,
         signature: Signature,
+        has_body: bool,
     ) -> Result<(), Reported> {
         let at = self.program.def_location(def);
         let name = self.program.name(def);
@@ -191,6 +195,10 @@ impl Resolver<'_> {
             Some(SelfOf::Type(target)) => Intrinsic::find(Some(target.owner), name),
             Some(SelfOf::Impl(_) | SelfOf::Trait) => None,
         };
+        let package = self.program.modules[self.module].package;
+        if found.is_none() && has_body && self_of.is_none() && self.program.core == Some(package) {
+            return Ok(());
+        }
         let Some(intrinsic) = found else {
             let reported = self.error(SemaError::Lang(LangError::UnknownIntrinsic { at }));
             self.program.intrinsics.insert(def, Err(reported));

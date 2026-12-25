@@ -86,6 +86,7 @@ pub(crate) enum LangItem {
     Parse,
     ParseError,
     ParseNumber,
+    Simd,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -719,6 +720,13 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "parse_number",
         "fn parse_number[T](text: &Str) -> Result[T, ParseError]",
     ),
+    // What a backend may keep in registers of several numbers.
+    LangSpec::structure(
+        "simd",
+        "Simd",
+        &["T", "N"],
+        &[field("parts", LangTy::Array(&LangTy::Param(0), 1))],
+    ),
 ];
 
 /// `Piece`'s variants, in the order of [`PieceKind`].
@@ -773,7 +781,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    pub(crate) const ALL: [Self; 73] = [
+    pub(crate) const ALL: [Self; 74] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -847,6 +855,7 @@ impl LangItem {
         Self::Parse,
         Self::ParseError,
         Self::ParseNumber,
+        Self::Simd,
     ];
 
     /// The functions a call of `panic` and of `assert` runs: a panic in one is where the program
@@ -971,6 +980,8 @@ pub(crate) enum LangTy {
     /// A raw pointer to it.
     Pointer(Mutability, &'static Self),
     Slice(&'static Self),
+    /// An array of as many values as the item's parameter at the position says.
+    Array(&'static Self, u32),
     /// A `dyn` of a lang trait of no parameter but `Self`.
     Dyn(LangItem),
     /// A `fn` that takes one value and gives none.
@@ -1022,6 +1033,11 @@ impl LangTy {
                 f.write_str("[")?;
                 elem.write(item, f)?;
                 f.write_str("]")
+            }
+            Self::Array(elem, len) => {
+                f.write_str("Array[")?;
+                elem.write(item, f)?;
+                write!(f, ", {}]", item.params()[index::to_usize(len)])
             }
             Self::Dyn(of) => write!(f, "dyn {}", of.name()),
             Self::Fn(param) => {

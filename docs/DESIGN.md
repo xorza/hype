@@ -806,6 +806,40 @@ let x: f32 = 5.0
 let flags: u3 = 0b101
 ```
 
+### Several numbers at once
+
+`core.simd.Simd[T, N]` is `N` numbers of the type `T` in one value, worked on together by the processor. What others chose, and what it is worth, is [here](research/2026-12-24-simd.md).
+
+```
+use core.simd.Simd
+
+fn count_lines(text: &[u8]) -> usize {
+    let newline = Simd[u8, 32].filled(10)
+    mut count = 0_usize
+    mut at = 0_usize
+    while text.len() - at >= 32 {
+        count += Simd[u8, 32].load(&text[at..]).eq_each(newline).count()
+        at += 32
+    }
+    count + count_one_by_one(&text[at..])
+}
+```
+
+- It is a type of the library for every target, typed by its parts, as Rust's [`Simd<T, N>`](https://doc.rust-lang.org/std/simd/struct.Simd.html), and a program written once with it gives the same numbers on each. Refused: one type of 128 bits with the parts in each operation's name, as WebAssembly's, by which a mix of kinds compiles; the processor's own types, as Go's [`archsimd`](https://pkg.go.dev/simd/archsimd), written once for each.
+- `N` is 2, 4, 8, 16, 32 or 64, whatever the processor has, and a value larger than a register is several of them. Refused: 128 bits at most, half the speed where registers have 256; the number of parts the machine has, as Go's and Highway's, by which a sum of floats depends on the machine. Cost: where registers are of 512 bits a program does not use them.
+- `T` is `u8` to `u64`, `i8` to `i64`, `usize`, `isize`, `f32` or `f64`. Another is an error where the type is written, and another `N` where a value of it is made. What a processor has no instruction for, as a product of `u64`, takes several, and the documentation says so.
+- It is an ordinary value, copyable, with no `unsafe` and no question to the processor, and computed at compile time too. It lies in memory as `Array[T, N]` does, aligned as it, and `Simd.of` and `to_array` go between them. Refused: `from` for `of`, by which `Simd.from([1_u8, 2])` does not know its type; a type that a function of C takes.
+- `load` takes the first `N` numbers of a slice, at any address, and `store` writes them. A shorter slice is a panic.
+- `+`, `-` and `*` of integers panic where a part does not fit, as a number's, and `wrapping_add` and its like and `saturating_add` stand beside them. So `+` means one thing, and generic code over `Add` takes a vector, as in [Zig's](https://ziglang.org/documentation/master/#Vectors) safe builds. In C a checked sum of `i32` [took](research/2026-12-24-simd.md#a-checked-sum) 1.8 times as long as one that wraps. Refused: a `+` that wraps, as Rust's, one operator with two meanings; none for integers, as Swift's. Division is a float's.
+- `==` gives one `bool`, as of any value. `a.eq_each(b)` and `a.lt_each(b)` give a `Mask[T, N]`, with `any`, `all`, `count`, `to_bits`, `select(yes, no)` and the operators of bits. It is its own type, as a processor holds it in different ways; in memory it is integers of the parts' width, all ones or zeros.
+- Where processors differ there is one answer. `a.min(b)` and `a.max(b)` give a NaN where either is one, as WebAssembly's, and `-0.0` is less than `0.0`. `table.lookup(places)` has a table of 16 bytes and any number of places, and one past the table gives 0. `a.mul_add(b, c)` is rounded once. `a.sum()` of floats adds the second half to the first, then the halves of that. The bits of a NaN are the processor's, as a number's.
+- A shift has one count, a `u32`, for all parts, and one not below the width is a panic. A count for each part waits for a program.
+- `from_each` converts each part as a number's `from` does and panics as it does, and `wrapping_from_each` keeps the low bits. `Simd[u64, 2].from_bits(a)` reads the same bytes as other parts, the lowest first, and a size that differs is an error. Refused: `a.cast[u64, 2]()`, as a call of a method states no argument of its own.
+- Parts are put in another order by `rotated[1](a)`, which moves each one place along and the last around, by `a.reversed()`, and by `lookup` for any other of bytes. Refused: the order in square brackets, as Rust's `simd_swizzle!`, for which arrays would have to be parameters of generic code. Cost: an odd order of larger parts is written as places of bytes.
+- `a.aes_round(key)` is x86-64's round, the key added last, and `a.aes_last_round(key)` the one that mixes nothing. `a.mul_carryless(b)` takes the first part of each. The rounds that undo wait for a program.
+- No operation branches on its parts or makes an address of them, a check that panics aside, so cryptography may use them.
+- Loops are not made into vectors by the compiler, as is [decided](../compiler/hype/codegen/AGENTS.md). Who wants one writes it.
+
 ### Strings
 
 `Str` is built into the language: UTF-8 of no size of its own, held behind a reference. A string literal is a `&Str`, which owns nothing. The owning `String` lives in the library and needs an allocator.

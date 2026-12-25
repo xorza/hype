@@ -19,7 +19,7 @@ use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
 use program.member_key.MemberKey
 use program.reported.Reported
-use program.solve.{fits_impl_self, impls_of, solve}
+use program.solve.{fits_impl_self, impls_of, self_arg, solve}
 use program.subst.is_concrete
 use program.trait_ref.TraitRef
 use program.ty.{Arg, TyId, VarKind}
@@ -257,7 +257,8 @@ pub(parent) fn lent_mut(
 /// What the operand after `Self` takes where the program has one impl for `ty` of the
 /// trait of `method` that states that parameter as a type `fits`, by which of the library's
 /// ranges it is, takes: so `grid[0]` indexes by the `usize` of `Index[usize]`, as Rust infers
-/// a trait's parameter from its one impl. Else nothing: a literal is told its type by something else.
+/// a trait's parameter from its one impl. In an impl for a generic type that is so where it takes
+/// what `Self` is. Else nothing: a literal is told its type by something else.
 fn rhs_hint(
     checker: &Checker,
     method: DefId,
@@ -282,6 +283,8 @@ fn rhs_hint(
                 continue
             } else if is_concrete(program, *stated) {
                 Expect.Ty(*stated)
+            } else if *stated == self_arg(program, header) {
+                Expect.Ty(ty)
             } else {
                 Expect.Anything
             },

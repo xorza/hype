@@ -57,6 +57,13 @@ Taken as the items were built, where their proposals left them open.
 - **A request to stop on macOS** has a handler that does nothing, where the proposal had the signal ignored: a child would be started with it
   ignored.
 
+- **`Simd`'s functions are `Simd.of([..])`, `rotated[1](a)` and `Simd[u64, 2].from_bits(a)`**, where the proposal had `from`, `a.rotated[1]()` and
+  `a.cast[u64, 2]()`: a trait's `from` tells a literal no type, and a call of a method states no argument of its own.
+- **Its operations take values and not references, and a shift's count is a `u32`**, as a `Simd` is copied like a number and a count is none of its
+  parts.
+- **A wrong number of parts is an error where a `Simd` is made**, where the proposal had it where the type is written: a type's parameters have no
+  condition.
+- **The operators of bits have a trait each, for any type**, which `Simd` needs as one of `core` that the compiler does not know the operators of.
 - **The tests and the benches of a module share their names**, which the proposal for benches left open.
 - **A bench that takes no `Bench` is an error of `hype check`**, where the proposal had it fail as it ran. One that never calls `run` still does.
 - **The compiler in Rust leaves out `std.bench`, as any file with a `bench`**, where the proposal had it know the names that are declared there. So

@@ -274,7 +274,8 @@ impl Checker<'_> {
     /// What the operand after `Self` takes where the program has one impl for `ty` of the
     /// trait of `method` that states that parameter as a type `fits`, by which of the library's
     /// ranges it is, takes: so `grid[0]` indexes by the `usize` of `Index[usize]`, as Rust infers
-    /// a trait's parameter from its one impl. Else nothing: a literal is told its type by something else.
+    /// a trait's parameter from its one impl. In an impl for a generic type that is so where it takes
+    /// what `Self` is. Else nothing: a literal is told its type by something else.
     fn rhs_hint(&self, method: DefId, ty: TyId, fits: impl Fn(Option<LangItem>) -> bool) -> Expect {
         let program = &*self.names.program;
         let Parent::Trait(trait_def) = program.defs[method].parent else {
@@ -286,14 +287,20 @@ impl Checker<'_> {
         let mut found = program
             .impls_of(trait_def)
             .filter(|&(block, _)| program.fits_impl_self(block, ty))
-            .map(|(_, header)| program.types.args[header.args].get(1).copied())
-            .filter(|&stated| match stated {
+            .map(|(_, header)| (header, program.types.args[header.args].get(1).copied()))
+            .filter(|&(_, stated)| match stated {
                 Some(Arg::Ty(stated)) => fits(self.range_of(stated)),
                 _ => true,
             });
         match (found.next(), found.next()) {
-            (Some(Some(Arg::Ty(stated))), None) if program.is_concrete(stated) => {
-                Expect::Type(stated)
+            (Some((header, Some(Arg::Ty(stated)))), None) => {
+                if program.is_concrete(stated) {
+                    Expect::Type(stated)
+                } else if stated == program.self_arg(header) {
+                    Expect::Type(ty)
+                } else {
+                    Expect::None
+                }
             }
             _ => Expect::None,
         }

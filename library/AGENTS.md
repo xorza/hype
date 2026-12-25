@@ -9,6 +9,11 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   and `intrinsics.hype` of each package has the others it needs, `pub`, so what both ask the compiler for is declared in
   both. Refused: all of them in the one file, by which a program writes `core.intrinsics.size_of` or a name has two homes;
   those of `core` exported for `std`, and so for every program.
+- **An `@intrinsic` of `core` that has a body is an ordinary function a backend may have an instruction for**, as those of
+  `simd.hype`: the interpreter and the compiler in Rust run the body and learn nothing new, and it says what the
+  operation gives. As Rust's intrinsics with a [fallback
+  body](https://doc.rust-lang.org/unstable-book/language-features/intrinsics.html). Refused: each operation in the
+  interpreter too, written twice.
 - **The tests of `core` run with the workspace's**, as what says which test to run is an item of `std`. Refused: a copy of
   it in `core`, which would have to ask the system for its argument.
 - **The benches stand in `std.bench`, those of `core`'s code too**, as `core` cannot name what times one, and the compiler in Rust
