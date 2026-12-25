@@ -59,7 +59,7 @@ are [here](research/2026-12-24-cryptography-tls-http.md#http).
   left is told by its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream,
   or its connection of 1.1.
 - **Once the closure `until` ends, `serve` takes no more, closes the quiet connections, lets each request end for 30 s and stops the rest.** So it is
-  given a wait for [a request to stop](proposal-stop-requests-and-keep-alive.md). As axum's
+  given a wait for [a request to stop](../library/AGENTS.md#requests-to-stop). As axum's
   [`with_graceful_shutdown`](https://docs.rs/axum/latest/axum/serve/struct.Serve.html#method.with_graceful_shutdown). A stop from outside cuts all, as
   everywhere. Refused: a `Server` with a `stop()`, for which a second task has to hold it; a stop that cuts all, by which each new version fails
   requests. Cost: one more argument for a server that never stops.

@@ -426,7 +426,7 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Bool
                     && safety == Safety::Unsafe
             }
-            (Intrinsic::ThreadEntry | Intrinsic::FaultEntry, None) => {
+            (Intrinsic::ThreadEntry | Intrinsic::FaultEntry | Intrinsic::SignalReturn, None) => {
                 generics.is_empty()
                     && params.is_empty()
                     && ret == usize_ty

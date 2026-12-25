@@ -157,10 +157,8 @@ pub fn exit_thread(asm: &mut X64Assembler) {
     asm.push(Inst.Syscall)
 }
 
-/// Ends what a signal called, after `enter`. The kernel left the address to return to below the registers, and
-/// a C library has a function there that does this.
+/// Where a handler of a signal returns to, with the registers above the stack pointer.
 pub fn return_from_signal(asm: &mut X64Assembler) {
-    asm.address(RSP, Mem(base: RBP, offset: 16))
     asm.mov_imm(RAX, SYS_RT_SIGRETURN)
     asm.push(Inst.Syscall)
 }

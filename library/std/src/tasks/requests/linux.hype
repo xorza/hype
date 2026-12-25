@@ -1,0 +1,42 @@
+//! A request on Linux is a signal, whose handler ends the wait in the poller.
+
+@when(target.os == Os.Linux) module
+
+use core.target
+use core.target.Os
+use intrinsics.signal_return
+use platform.linux.{SA_ONSTACK, SA_RESTART, SA_RESTORER, SIG_IGN, STOPS, action_of, set_action}
+use tasks.requests.Before
+use tasks.scheduler.Scheduler
+
+/// A system call that the signal cuts short is begun again, but for the few that never are.
+comptime FLAGS = SA_RESTORER | SA_ONSTACK | SA_RESTART
+
+pub unsafe fn start(before: &mut Before) {
+    let entry: extern fn(i32) = requested
+    let at: *extern fn(i32) = &entry
+    unsafe {
+        for nth in 0..STOPS.len() {
+            let signal = STOPS[nth]
+            before[nth] = action_of(signal)
+            // `nohup` has one ignored, and it stays so.
+            if before[nth][0] != SIG_IGN {
+                set_action(signal, &[at.cast().read(), FLAGS, u64.from(signal_return()), 0])
+            }
+        }
+    }
+}
+
+pub unsafe fn stop(before: &Before) {
+    unsafe {
+        for nth in 0..STOPS.len() {
+            if before[nth][0] != SIG_IGN {
+                set_action(STOPS[nth], &before[nth])
+            }
+        }
+    }
+}
+
+extern fn requested(_signal: i32) {
+    unsafe { Scheduler.request() }
+}

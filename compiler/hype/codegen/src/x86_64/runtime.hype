@@ -157,7 +157,7 @@ impl Runtime {
                 self.asm.mov(RDI, RSI)
                 self.asm.mov(RSI, RDX)
                 self.asm.call(run)
-                linux.return_from_signal(self.asm)
+                self.asm.leave(&[])
             },
             .Macos => { panic("no code is written for macOS on x86-64") },
             .Windows => {

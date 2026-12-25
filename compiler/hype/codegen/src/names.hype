@@ -31,6 +31,8 @@ pub enum Item {
     ThreadEntry(runtime: InstanceId),
     /// What the system calls at a fault: it calls the library's `runtime_fault`, this instance.
     FaultEntry(runtime: InstanceId),
+    /// What the handler of a signal returns to, on Linux.
+    SignalReturn,
     /// An instance of a function with a body.
     Instance(value: InstanceId),
 }
@@ -102,6 +104,7 @@ impl Names {
             .Function(instance) => Named.Function(Item.Instance(instance)),
             .ThreadEntry(runtime) => Named.Function(Item.ThreadEntry(runtime)),
             .FaultEntry(runtime) => Named.Function(Item.FaultEntry(runtime)),
+            .SignalReturn => Named.Function(Item.SignalReturn),
             _ => Named.Data(name),
         })
     }

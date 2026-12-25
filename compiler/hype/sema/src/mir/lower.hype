@@ -1731,6 +1731,7 @@ impl Lowerer {
             .CloneChild |
             .ThreadEntry |
             .FaultEntry |
+            .SignalReturn |
             .HeapAlloc |
             .HeapFree |
             .CopyBytes |

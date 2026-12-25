@@ -1368,6 +1368,12 @@ impl Building {
                 let run = runtime(program, called, intrinsic)?
                 self.push(Op.Name(Name.FaultEntry(run)), Class.Word)
             },
+            .SignalReturn => {
+                if !is_linux {
+                    fail Unbuilt.NoSyscall(self.instance)
+                }
+                self.push(Op.Name(Name.SignalReturn), Class.Word)
+            },
             .StartData => self.push(Op.Name(Name.StartData), Class.Word),
             // As many bytes as are written here are copied as a struct of the size is. Of any other
             // number a function copies them.

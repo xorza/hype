@@ -270,8 +270,8 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 - **`runtime_start` ignores `SIGPIPE`, and a child is given the system's own way back**, as in Rust. An ignored signal stays so
   in the program a child becomes, which would then write on where nobody reads. The backend calls the function
   before `main`, so no write asks for it. Refused: a handler that does nothing, as
-  [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/start.zig) has, which a child does not get, but which takes
-  code of its own for each system to return from; the signal held back around each write, several system calls more. Cost: a
+  [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/start.zig) has, which a child does not get, but by which each write to a pipe
+  nobody reads runs it; the signal held back around each write, several system calls more. Cost: a
   program its parent has ignore the signal does not pass that on.
 - **A full stack is told by where the fault is**: at most 64 KiB from the stack pointer, where a program has memory for as long as its stack has room.
   One rule serves the first thread, those of ours, and C's, on Linux and macOS alike. Windows has an exception for it. Refused: the bounds of the
@@ -351,6 +351,34 @@ and all that waits goes on by `Task.call`.
   a wait on an address there and on Windows, for the reasons a lock is none.
 - **The scheduler is made as it is first asked for**, by the entry of an `async` `main` or by `Net.listen`, and its place is one of the
   words the program starts with, as those of `Env` are: a socket is opened and closed in plain code, where no task says whose it is.
+
+## Requests to stop
+
+`std.signals` is the effect `Signals`, and `tasks/requests.hype` what it is on each system.
+
+- **`Signals.listen()` gives a must-close value, and while one is open a request to stop ends each wait on it and does nothing else.** `close`
+  gives the system its own way back, so a second Ctrl-C ends a program that hangs as it cleans up. As Go's
+  [`NotifyContext`](https://pkg.go.dev/os/signal#NotifyContext). Refused: a wait alone, as
+  [Tokio's](https://docs.rs/tokio/latest/tokio/signal/fn.ctrl_c.html), which takes Ctrl-C for the rest of the run with no word; tasks stopped
+  unasked, by which one that never waits cannot be ended.
+- **A request is one thing on each system**: Ctrl-C, a service manager's, and the terminal closed. That is `SIGINT`, `SIGTERM` and `SIGHUP`, and on
+  Windows Ctrl-C, Ctrl-Break and the window closed. How Windows asks a service to stop is another way, not covered. Refused: `SIGHUP` as a word to
+  read the settings anew, which Windows does not have; which of them it was, until a program needs it.
+- **A request stays made**: each `wait` on that value returns at once from then on, whoever asks and however often. Refused: a wait that uses it up,
+  as Tokio's, by which a server that took a connection at that moment waits for ever. Cost: a prompt that takes many Ctrl-C opens a new value for
+  each.
+- **One that was ignored as the program started stays so**, as [`nohup`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/nohup.html)
+  has it.
+- **Linux has a handler that ends the wait of the poller, macOS tells of the signal in its `kqueue`, and Windows calls a function.** Refused:
+  `signalfd`, for which every thread has to hold the signal back, those of a C library too. On macOS a handler that does nothing keeps the
+  system from ending the program. Refused there: the signal ignored, which it then is in a child too.
+- **No other call notices it**: the handlers have `SA_RESTART`, and the wait for a child, which [is not begun
+  again](https://man7.org/linux/man-pages/man7/signal.7.html), is asked again for the time left. On Linux a child is started with the signals held
+  back until it has the system's own way, as it runs in this program's memory.
+- **After the window is closed Windows ends the program in 5 s, or as soon as the function it called returns**, so that never does, as
+  [Go's](https://github.com/golang/go/blob/go1.24.0/src/runtime/os_windows.go).
+- **Who waits for a request waits for the outside, as for a socket**, so it is no "every task waits". Cost: tasks that wait for each other beside it
+  are not told of.
 
 ## The network
 

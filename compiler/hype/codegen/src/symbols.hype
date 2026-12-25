@@ -129,7 +129,7 @@ impl Symbols {
                 .Table(id) => self.table(program, id),
                 .HeapState(runtime) => self.heap_state(program, runtime),
                 .StartData => self.start_data(),
-                .Function(..) | .ThreadEntry(..) | .FaultEntry(..) => panic(
+                .Function(..) | .ThreadEntry(..) | .FaultEntry(..) | .SignalReturn => panic(
                     "a function is no data",
                 ),
             },

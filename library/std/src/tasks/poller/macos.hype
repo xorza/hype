@@ -15,7 +15,9 @@ comptime EINTR = 4_i32
 comptime EVFILT_READ = 0xffff_u64
 comptime EVFILT_WRITE = 0xfffe_u64
 comptime EVFILT_USER = 0xfff6_u64
+comptime EVFILT_SIGNAL = 0xfffa_u64
 comptime EV_ADD = 1_u64
+comptime EV_DELETE = 2_u64
 /// It is told once, and again as something new comes.
 comptime EV_CLEAR = 0x20_u64
 comptime EV_EOF = 0x8000_u64
@@ -46,6 +48,12 @@ pub unsafe fn attach(queue: usize, source: *mut Source) -> Result[(), i32] {
         }
         Ok(())
     }
+}
+
+pub unsafe fn hear(queue: usize, signal: i32, is_heard: bool) {
+    let flags = if is_heard { EV_ADD | EV_CLEAR } else { EV_DELETE }
+    let event = [u64.from(signal), EVFILT_SIGNAL | flags << 16, 0, 0]
+    unsafe { c.kevent(i32.from(queue), Some(event.as_slice().as_ptr()), 1, 0, 0, 0) }.drop()
 }
 
 pub unsafe fn wake(queue: usize) {
@@ -79,6 +87,9 @@ pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {
         let filter = what & 0xffff
         if filter == EVFILT_USER {
             return
+        }
+        if filter == EVFILT_SIGNAL {
+            return (*(*worker).scheduler).requests.note()
         }
         let source = from_address(usize.from(event.add(3).read()))
         let source = source else { panic("an event of a file is of a socket") }

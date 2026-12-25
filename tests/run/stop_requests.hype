@@ -1,0 +1,215 @@
+//- package
+name = "corpus.stop_requests"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Requests to stop, each made of a child: this program itself, by the name of what it is to do.
+use core.io_error.IoError
+use core.panic.{assert, panic}
+use core.target
+use core.target.Os
+use std.clock.Duration
+use std.env.Env
+use std.out.Out
+use std.process.{Child, Command, Ended, Processes, Streams}
+use std.signals.{Signals, StopRequest}
+use std.tasks.{Stopped, Tasks, TimedOut}
+
+comptime SHORT: Duration = Duration(ns: 20_000_000)
+comptime LONG: Duration = Duration(ns: 5_000_000_000)
+
+/// The one that nobody has a program ignore, and how it ends one that does not listen.
+comptime SURE: &Str = if target.os == Os.Windows { "INT" } else { "TERM" }
+comptime ENDED: Ended = if target.os == Os.Windows {
+    Ended.Exited(0xc000013a)
+} else {
+    Ended.Killed(15)
+}
+
+fn started(program: &Str, args: &[&Str]) -> Result[Ended, IoError]
+        uses Processes {
+    Child.start(&Command(program:, args:, streams: Streams.Shared))?.wait()
+}
+
+unsafe extern fn AllocConsole() -> i32
+unsafe extern fn FreeConsole() -> i32
+unsafe extern fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> i32
+unsafe extern fn SetConsoleCtrlHandler(handler: usize, adds: i32) -> i32
+
+/// Asks this program to stop. On Windows whoever shares its console is asked too, so a child has one of its own.
+fn ask(signal: &Str)
+        uses Processes {
+    comptime if target.os == Os.Windows {
+        let event = if signal == "INT" { 0_u32 } else { 1 }
+        assert(unsafe { GenerateConsoleCtrlEvent(event, 0) } != 0)
+    } else {
+        let args = ["-c", "kill -\"$0\" $PPID", signal]
+        assert(started("/bin/sh", &args) == Ok(Ended.Exited(0)))
+    }
+}
+
+/// Whether it was asked in time.
+async fn is_asked(stop: &StopRequest) -> bool
+        uses Signals, Tasks {
+    Tasks.timeout(LONG, async || waited(stop).await()).await() is Ok(_)
+}
+
+async fn waited(stop: &StopRequest) -> Result[(), TimedOut]
+        uses Signals {
+    stop.wait().await() catch _ { fail TimedOut() }
+}
+
+async fn kid(this: &Str, name: &Str, signal: &Str) -> u8
+        uses Out, Processes, Signals, Tasks {
+    comptime if target.os == Os.Windows {
+        unsafe {
+            FreeConsole().drop()
+            assert(AllocConsole() != 0)
+            // Who starts a program may have it ignore Ctrl-C.
+            assert(SetConsoleCtrlHandler(0, 0) != 0)
+        }
+    }
+    match name {
+        "nobody" => {
+            ask(signal)
+            Tasks.sleep(Duration(ns: 1_000_000_000)).await().drop()
+        },
+        "listens" => {
+            let stop = Signals.listen()
+            ask(signal)
+            // Each wait, whoever asks and however often.
+            assert(is_asked(&stop).await())
+            assert(is_asked(&stop).await())
+            stop.close()
+            return 7
+        },
+        "again" => {
+            let stop = Signals.listen()
+            ask(signal)
+            assert(is_asked(&stop).await())
+            stop.close()
+            Out.print("asked, and once more")
+            ask(signal)
+            Tasks.sleep(LONG).await().drop()
+        },
+        "several" => {
+            let first = Signals.listen()
+            let second = Signals.listen()
+            // None was made, and one that waits is stopped as any that does.
+            let (left:, right:) = Tasks.join(
+                async || Tasks.timeout(SHORT, async || waited(&first).await()).await(),
+                async || Tasks.timeout(SHORT, async || waited(&second).await()).await(),
+            ).await()
+            Out.print("before: ${left is Err(_)} ${right is Err(_)}")
+            let (left:, right:) = Tasks.join(async || is_asked(&first).await(), async || {
+                Tasks.sleep(SHORT).await().drop()
+                ask(signal)
+                is_asked(&second).await()
+            }).await()
+            Out.print("both: ${left} ${right}")
+            first.close()
+            // It was made before this one listened.
+            let third = Signals.listen()
+            let late = Tasks.timeout(SHORT, async || waited(&third).await()).await()
+            Out.print("later: ${late is Err(_)} ${is_asked(&second).await()}")
+            second.close()
+            ask(signal)
+            Out.print("the last: ${is_asked(&third).await()}")
+            third.close()
+        },
+        "busy" => {
+            // There is always a task to run, and no socket is open.
+            let stop = Signals.listen()
+            let (left:, right: _) = Tasks.race(async || is_asked(&stop).await(), async || {
+                ask(signal)
+                while Tasks.sleep(Duration(ns: 0)).await() is Ok(_) { }
+            }).await()
+            stop.close()
+            Out.print("busy: ${left}")
+        },
+        "parent" => {
+            // The child of one that listens does not, and what the parent waits for goes on.
+            let stop = Signals.listen()
+            let ended = started(this, &["nobody", signal]) catch _ { panic("not started") }
+            Out.print("a child: ${ended == ENDED}")
+            if target.os != Os.Windows {
+                let late = "sleep 0.05; kill -\"$0\" $PPID; sleep 0.05; echo done"
+                let args = ["-c", late, signal]
+                let command = Command(program: "/bin/sh", args: &args, streams: Streams.Read)
+                mut child = Child.start(&command) catch _ { panic("not started") }
+                mut room = [0_u8, 0, 0, 0, 0, 0, 0, 0]
+                let read = child.read(&mut room, None)
+                let ended = child.wait()
+                assert(read is Ok(.Output(5)))
+                assert(ended == Ok(Ended.Exited(0)))
+                assert(is_asked(&stop).await())
+            }
+            stop.close()
+        },
+        "ignores" => {
+            let stop = Signals.listen()
+            ask("HUP")
+            let late = Tasks.timeout(SHORT, async || waited(&stop).await()).await()
+            ask("TERM")
+            let is_asked = is_asked(&stop).await()
+            stop.close()
+            ask("HUP")
+            Out.print("ignored: ${late is Err(_)} ${is_asked}")
+        },
+        other => panic("no child does `${other}`"),
+    }
+    0
+}
+
+/// A system that asks at once whoever has the number 5.
+struct Asks { }
+
+impl Signals for Asks {
+    fn start(self: &Self) -> usize {
+        5
+    }
+
+    async fn wait(self: &Self, number: usize) -> Result[(), Stopped] {
+        if number == 5 { Ok(()) } else { fail Stopped() }
+    }
+
+    fn end(self: &Self, number: usize) {
+        assert(number == 5)
+    }
+}
+
+async fn main() -> Result[u8, IoError]
+        uses Env, Out, Processes, Signals, Tasks {
+    let args = Env.args() catch _ { panic("an argument is not UTF-8") }
+    let this = args[0]
+    if args.len() > 1 {
+        return Ok(kid(this, args[1], args[2]).await())
+    }
+    assert(started(this, &["nobody", SURE])? == ENDED)
+    assert(started(this, &["listens", SURE])? == Ended.Exited(7))
+    let others = if target.os == Os.Windows { ["BREAK", "BREAK"] } else { ["INT", "HUP"] }
+    for signal in &others {
+        // A shell has what it runs in the background ignore the first, and `nohup` the second.
+        if started(this, &["nobody", *signal])? != Ended.Exited(0) {
+            assert(started(this, &["listens", *signal])? == Ended.Exited(7))
+        }
+    }
+    assert(started(this, &["again", SURE])? == ENDED)
+    for name in &["several", "busy", "parent"] {
+        assert(started(this, &[*name, SURE])? == Ended.Exited(0))
+    }
+    if target.os == Os.Windows {
+        // No signal is ignored there.
+        Out.print("ignored: true true")
+    } else {
+        let args = ["-c", "trap '' HUP; exec \"$0\" ignores HUP", this]
+        assert(started("/bin/sh", &args)? == Ended.Exited(0))
+    }
+    with Signals = Asks() {
+        let stop = Signals.listen()
+        Out.print("another: ${stop.wait().await() is Ok(_)}")
+        stop.close()
+    }
+    Ok(0)
+}

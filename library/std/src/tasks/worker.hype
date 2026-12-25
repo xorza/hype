@@ -4,7 +4,6 @@ use core.marker.Sync
 use core.sync.{Atomic, Mutex}
 use platform.system
 use runtime
-use tasks.poller.Poller
 use tasks.queue.Queue
 use tasks.run.resume
 use tasks.scheduler.Scheduler
@@ -16,7 +15,7 @@ use threads.{Placed, PlacedWork, ThreadStart}
 comptime TURNS_PER_LOOK = 64_u32
 
 pub struct Worker {
-    scheduler: *mut Scheduler,
+    pub scheduler: *mut Scheduler,
     /// Its number among the scheduler's.
     pub nth: usize,
     pub start: ThreadStart,
@@ -134,7 +133,7 @@ impl Worker {
                 (*scheduler).call_due(worker)
                 if (*scheduler).poller.is_used() && (*scheduler).take_poller(worker) {
                     let count = (*scheduler).poller.wait((*worker).events, Some(0))
-                    Poller.tell((*worker).events, count, worker)
+                    (*scheduler).tell((*worker).events, count, worker)
                     (*scheduler).give_poller(worker)
                 }
                 has_looked = true
@@ -208,7 +207,7 @@ impl Worker {
                     if count > 0 {
                         // Before it tells, so that no other is called for what it runs itself.
                         scheduler.leave_idle(worker)
-                        Poller.tell((*worker).events, count, worker)
+                        scheduler.tell((*worker).events, count, worker)
                     }
                 }
             }

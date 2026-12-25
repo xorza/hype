@@ -295,6 +295,7 @@ impl Dump {
                 self.out.append("entry ")
                 self.path(runtime)
             },
+            .SignalReturn => self.out.append("signal return"),
             .Text(text) => self.constant(Value.Text(text)),
             .Global(global) => dump_global(program, global, self.out),
             .Table(table) => {

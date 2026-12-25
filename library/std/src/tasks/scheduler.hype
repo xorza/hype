@@ -10,6 +10,8 @@ use core.mem.size_of
 use core.panic.panic
 use core.ptr.from_address
 use core.sync.{Atomic, Mutex}
+use core.target
+use core.target.Os
 use erased.Erased
 use platform.system
 use runtime
@@ -17,6 +19,7 @@ use tasks.group.Group
 use tasks.poller.{EVENTS_SIZE, Poller}
 use tasks.pool.Pool
 use tasks.queue.Queue
+use tasks.requests.Requests
 use tasks.scope.Scope
 use tasks.source.{Family, Source}
 use tasks.task.{Task, is_at}
@@ -33,6 +36,7 @@ pub struct Scheduler {
     pub waits: Mutex[()],
     pub pool: Pool,
     pub poller: Poller,
+    pub requests: Requests,
     /// The records of sockets that are of none.
     sources: Mutex[Option[*mut Source]],
     /// How much the pool has to do and how many tasks wait for a socket: what a task may wait for, beside a
@@ -138,6 +142,7 @@ impl Scheduler {
                     waits: Mutex.new(()),
                     pool: Pool.new(),
                     poller: Poller.new(),
+                    requests: Requests.new(),
                     sources: Mutex.new(None),
                     outside: Atomic.new(0),
                     kept_until_ns: Atomic.new(0),
@@ -156,6 +161,30 @@ impl Scheduler {
                     panic("another thread wrote where its own is")
                 },
             }
+        }
+    }
+
+    /// Whether anybody listens for a request to stop, asked on a thread of the system's.
+    @when(target.os == Os.Windows)
+    pub unsafe fn is_heard() -> bool {
+        unsafe { (*Scheduler.of_program()).requests.is_heard() }
+    }
+
+    /// Notes a request to stop, where the system calls the program: it has a scheduler since somebody listened, and
+    /// nothing here takes a lock.
+    pub unsafe fn request() {
+        unsafe {
+            let scheduler = &*Scheduler.of_program()
+            scheduler.requests.note()
+            scheduler.poller.wake()
+        }
+    }
+
+    /// Calls the tasks that wait for what the poller gave, for `worker` to run.
+    pub unsafe fn tell(self: &Self, events: *mut u64, count: usize, worker: *mut Worker) {
+        unsafe {
+            Poller.tell(events, count, worker)
+            self.requests.tell()
         }
     }
 

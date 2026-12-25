@@ -674,6 +674,10 @@ impl Machine for X64Assembler {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.fault_entry(run)
     }
+
+    fn write_signal_return(self: &mut Self) {
+        linux.return_from_signal(self)
+    }
 }
 
 /// The register an instruction gives its word in.

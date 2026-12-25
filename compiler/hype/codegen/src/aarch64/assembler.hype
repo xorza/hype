@@ -560,6 +560,10 @@ impl Machine for A64Assembler {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.fault_entry(run)
     }
+
+    fn write_signal_return(self: &mut Self) {
+        linux.return_from_signal(self)
+    }
 }
 
 /// Whether an instruction of an operator holds its right operand.

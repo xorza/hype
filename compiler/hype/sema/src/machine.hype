@@ -1201,7 +1201,7 @@ impl Machine {
                 self.memory.write(to.at, Scalar.Bool.size(), 0)
             },
             // The run has no address to give.
-            .ThreadEntry | .FaultEntry => fail Undefined.NoPointer,
+            .ThreadEntry | .FaultEntry | .SignalReturn => fail Undefined.NoPointer,
             // A run of comptime's is of no program that a system started with something.
             .StartData => fail Undefined.NoPointer,
             _ => panic("the calls that stay are these, a system's and a panic's"),

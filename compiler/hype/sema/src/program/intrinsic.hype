@@ -107,6 +107,9 @@ export enum Intrinsic {
     /// read or written that the program has no memory at. It runs `@lang(runtime_fault)` with what the system
     /// says of it. 0 in a program that the compiler in Rust builds, which has no such function.
     FaultEntry,
+    /// `fn signal_return() -> usize`: the address of what the handler of a signal returns to on Linux, which has
+    /// the program go on where it was. 0 in a program that the compiler in Rust builds, which has no handler.
+    SignalReturn,
     /// `unsafe fn start_run(job: &mut async fn())`: makes the room of a run after the captures of
     /// `job` that of one not begun, which nothing runs. The closure stays where it is until it ends.
     StartRun,
@@ -186,6 +189,7 @@ impl Intrinsic {
             None, "clone_child" => Intrinsic.CloneChild,
             None, "thread_entry" => Intrinsic.ThreadEntry,
             None, "fault_entry" => Intrinsic.FaultEntry,
+            None, "signal_return" => Intrinsic.SignalReturn,
             None, "start_run" => Intrinsic.StartRun,
             None, "resume" => Intrinsic.Resume,
             None, "current_task" => Intrinsic.CurrentTask,
@@ -279,6 +283,7 @@ impl Intrinsic {
             },
             .ThreadEntry => "fn thread_entry() -> usize",
             .FaultEntry => "fn fault_entry() -> usize",
+            .SignalReturn => "fn signal_return() -> usize",
             .StartRun => "unsafe fn start_run(job: &mut async fn())",
             .Resume => "unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool",
             .CurrentTask => "async fn current_task() -> *mut u8",
@@ -341,6 +346,7 @@ impl Intrinsic {
                 .CloneChild |
                 .ThreadEntry |
                 .FaultEntry |
+                .SignalReturn |
                 .StartRun |
                 .Resume |
                 .CurrentTask |

@@ -131,6 +131,9 @@ pub trait Machine {
     /// What `system` calls at a fault: runs `run`, given where it says which address is at fault, and where
     /// the registers are, and has the program go on from there if that returns.
     fn write_fault_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named])
+
+    /// What the handler of a signal returns to on Linux: the kernel gives the registers back.
+    fn write_signal_return(self: &mut Self)
 }
 
 /// An instruction to write.

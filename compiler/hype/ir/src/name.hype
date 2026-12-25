@@ -17,6 +17,8 @@ export enum Name {
     ThreadEntry(runtime: InstanceId),
     /// What the system calls at a fault: it calls the library's `runtime_fault`, this instance.
     FaultEntry(runtime: InstanceId),
+    /// What the handler of a signal returns to on Linux.
+    SignalReturn,
     /// The text of a string literal.
     Text(id: Symbol),
     /// Data known at compile time.

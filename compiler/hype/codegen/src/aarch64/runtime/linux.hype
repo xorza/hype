@@ -23,6 +23,9 @@ comptime SYS_EXIT_GROUP: u64 = 94
 /// `exit(status)`: the thread ends.
 comptime SYS_EXIT: u64 = 93
 
+/// `rt_sigreturn()`: the program goes on with the registers that lie above the stack pointer.
+comptime SYS_RT_SIGRETURN: u64 = 139
+
 /// `mprotect(start, len, what)`.
 comptime SYS_MPROTECT: u64 = 226
 
@@ -189,6 +192,12 @@ pub(parent) fn write(asm: &mut A64Assembler, fd: u64) {
 /// The status is in `x0`, whose low byte the system takes.
 pub(parent) fn exit(asm: &mut A64Assembler) {
     asm.mov_imm(X8, SYS_EXIT_GROUP)
+    asm.push(Inst.Svc)
+}
+
+/// Where a handler of a signal returns to, with the registers above the stack pointer.
+pub fn return_from_signal(asm: &mut A64Assembler) {
+    asm.mov_imm(X8, SYS_RT_SIGRETURN)
     asm.push(Inst.Svc)
 }
 
