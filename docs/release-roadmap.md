@@ -19,3 +19,10 @@ The first release of Hype, and what who takes it needs, in the order it is recom
 8. **LLDB shows an enum right, with no script.** It lists every variant of the form that gdb shows well, and may take the wrong tag where that is not
    the first field. That is by its source, not tried, and matters once the types are written. What is looked into: a form
    that both read, one of its own for a `dSYM`, a script that comes with `hype`, and a change of LLDB.
+
+## Before `1.0.0`
+
+9. **How an exported effect gains an operation.** One that is added breaks each implementation in another package, as every fake of `Fs` in a test,
+   which is taken until `1.0.0` and no longer after it. The options found: an impl of a foreign effect ends in `..`, and what it lacks panics as it is
+   called; an operation may have a body, as [Rust's provided methods](https://doc.rust-lang.org/reference/items/traits.html), against `DESIGN.md`,
+   which has none in an effect; or an effect never grows, and an addition is a second effect.
