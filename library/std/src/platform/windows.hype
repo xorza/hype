@@ -22,6 +22,7 @@ use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{kernel32, system, windows_start}
 use platform.system.{FAULT_STACK, Moved}
 use platform.utf16.{Units, Utf8Writer}
+use platform.windows_path.{is_separator, without_mark}
 use time.Time
 
 pub(parent) comptime GENERIC_READ = 0x80000000_u32
@@ -405,10 +406,6 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
     }
 }
 
-fn is_separator(unit: u16) -> bool {
-    unit == 0x2f || unit == 0x5c
-}
-
 unsafe fn is_a_folder(path: *u16) -> bool {
     let attributes = unsafe { kernel32.GetFileAttributesW(path) }
     attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY != 0
@@ -433,19 +430,6 @@ unsafe fn is_below_file(path: *mut u16) -> bool {
         }
     }
     false
-}
-
-/// `C:\a` of `\\?\C:\a`, and `\\server\share\a` of `\\?\UNC\server\share\a`: after the mark a `/` parts no names.
-fn without_mark(real: &mut [u16]) -> &[u16] {
-    if real.len() > 5 && real[5] == 0x3a {
-        return &real[4..]
-    }
-    // `UNC\`.
-    if real.len() > 8 && &real[4..8] == &[0x55_u16, 0x4e, 0x43, 0x5c] {
-        real[6] = 0x5c
-        return &real[6..]
-    }
-    real
 }
 
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
@@ -697,16 +681,6 @@ pub(parent) fn error(code: u32) -> IoError {
         1295 => IoError.NoSpace,
         _ => IoError.Other(i32.wrapping_from(code)),
     }
-}
-
-test "a path loses the mark that keeps a `/` from parting names" {
-    // `\\?\C:\a`, `\\?\UNC\s\t` and `\\?\V\a`.
-    mut drive = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x43, 0x3a, 0x5c, 0x61]
-    assert(without_mark(&mut drive) == &[0x43_u16, 0x3a, 0x5c, 0x61])
-    mut share = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x55, 0x4e, 0x43, 0x5c, 0x73, 0x5c, 0x74]
-    assert(without_mark(&mut share) == &[0x5c_u16, 0x5c, 0x73, 0x5c, 0x74])
-    mut other = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x56, 0x5c, 0x61]
-    assert(without_mark(&mut other).len() == 7)
 }
 
 test "a folder is listed by each path it has" fn(heap: Heap) -> Result[(), IoError]

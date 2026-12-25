@@ -1,0 +1,30 @@
+//! A path of Windows, in units of UTF-16. It asks nothing of the system, so its tests run on any.
+
+use core.panic.assert
+
+pub(parent) fn is_separator(unit: u16) -> bool {
+    unit == 0x2f || unit == 0x5c
+}
+
+/// `C:\a` of `\\?\C:\a`, and `\\server\share\a` of `\\?\UNC\server\share\a`: after the mark a `/` parts no names.
+pub(parent) fn without_mark(real: &mut [u16]) -> &[u16] {
+    if real.len() > 5 && real[5] == 0x3a {
+        return &real[4..]
+    }
+    // `UNC\`.
+    if real.len() > 8 && &real[4..8] == &[0x55_u16, 0x4e, 0x43, 0x5c] {
+        real[6] = 0x5c
+        return &real[6..]
+    }
+    real
+}
+
+test "a path loses the mark that keeps a `/` from parting names" {
+    // `\\?\C:\a`, `\\?\UNC\s\t` and `\\?\V\a`.
+    mut drive = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x43, 0x3a, 0x5c, 0x61]
+    assert(without_mark(&mut drive) == &[0x43_u16, 0x3a, 0x5c, 0x61])
+    mut share = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x55, 0x4e, 0x43, 0x5c, 0x73, 0x5c, 0x74]
+    assert(without_mark(&mut share) == &[0x5c_u16, 0x5c, 0x73, 0x5c, 0x74])
+    mut other = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x56, 0x5c, 0x61]
+    assert(without_mark(&mut other).len() == 7)
+}
