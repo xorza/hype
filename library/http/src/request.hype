@@ -5,7 +5,6 @@ use core.alloc.Heap
 use core.string.String
 use core.vec.Vec
 use error.HttpError
-use h1.connection.Connection
 use headers.Headers
 use length.Length
 use message.{Asked, PIECE_MAX}
@@ -17,9 +16,10 @@ use std.net.address.Address
 use std.random.Random
 use std.tasks.Tasks
 use stop.Stop
+use way.Way
 
 /// What a client asks, which is answered through it: whole by `answer`, or piece by piece by `start`. One that is closed with
-/// no answer ends the connection, by which the client knows that there is none.
+/// no answer ends the connection, or its stream of HTTP/2, by which the client knows that there is none.
 @must_close
 export struct Request {
     export method: Method,
@@ -37,7 +37,7 @@ export struct Request {
 }
 
 /// An answer whose body is written piece by piece. One task may write it as another reads the body of the request. One that is
-/// closed before `finish` ends the connection, by which the client knows that it is not whole.
+/// closed before `finish` ends the connection, or its stream of HTTP/2, by which the client knows that it is not whole.
 @must_close
 export struct Reply {
     /// What the client sends still.
@@ -46,18 +46,18 @@ export struct Reply {
 
 impl Request {
     pub fn new(
-        http: &Connection,
+        way: Way,
         stop: &Stop,
         asked: Asked,
         answer_headers: Headers,
-    ) -> Request from (http, stop) {
+    ) -> Request from (way, stop) {
         let Asked(method:, target:, host:, headers:, ..) = asked.move()
         Request(
             method:,
             target: target.move(),
             host: host.move(),
             headers: headers.move(),
-            body: Body.new(Source.Lent(http)),
+            body: Body.new(Source.Lent(way)),
             answer_headers: answer_headers.move(),
             stop:,
         )
@@ -78,13 +78,13 @@ impl Request {
 
     /// The address of the other end, which a proxy is where one passes requests on.
     export fn peer(self: &Self) -> Address {
-        self.body.http().peer()
+        self.body.way().peer()
     }
 
     /// The certificates that the client showed, each in DER and its own first, where the server asks for them by `ask_certificate`
     /// of its settings of TLS.
     export fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
-        self.body.http().peer_certificates(heap)
+        self.body.way().peer_certificates(heap)
     }
 
     /// Answers with the whole of a body, which may be empty, and is that of a `Get` where the request is a `Head`: it is
@@ -98,12 +98,12 @@ impl Request {
 
     async fn write_whole(self: &Self, status: Status, body: &[u8]) -> Result[(), HttpError]
             uses Clock, Net, Random, Tasks {
-        let http = self.body.http()
+        let way = self.body.way()
         let length = Length.Known(u64.from(body.len()))
         let first = &body[..if body.len() <= PIECE_MAX { body.len() } else { 0 }]
         self.reply(status, length, first).await()?
-        http.write(&body[first.len()..]).await()?
-        http.finish(None).await()
+        way.write(&body[first.len()..]).await()?
+        way.finish(None).await()
     }
 
     /// Sends the start of an answer whose body is written after, `length` bytes of it.
@@ -125,11 +125,8 @@ impl Request {
         first: &[u8],
     ) -> Result[(), HttpError]
             uses Clock, Net, Random, Tasks {
-        let http = self.body.http()
-        if self.stop.is_on() {
-            http.end_soon()
-        }
-        http.reply(status, &self.answer_headers, length, first).await()
+        let is_last = self.stop.is_on()
+        self.body.way().reply(status, &self.answer_headers, length, first, is_last).await()
     }
 
     /// Ends it with no answer.
@@ -143,20 +140,20 @@ impl Request {
 impl Reply {
     /// Writes more of the body. It is on its way then, but is not known to have come.
     export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
-            uses Net, Tasks {
-        self.body.http().write(bytes).await()
+            uses Clock, Net, Random, Tasks {
+        self.body.way().write(bytes).await()
     }
 
     /// Says that the body is over. `WrongLength` where that is not where it was said to be.
     export async fn finish(self: &Self) -> Result[(), HttpError]
             uses Net, Tasks {
-        self.body.http().finish(None).await()
+        self.body.way().finish(None).await()
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
     export async fn finish_with(self: &Self, trailers: &Headers) -> Result[(), HttpError]
             uses Net, Tasks {
-        self.body.http().finish(Some(trailers)).await()
+        self.body.way().finish(Some(trailers)).await()
     }
 
     /// Ends it. It neither waits nor fails.

@@ -166,6 +166,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: tests/http/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
       - if: ${{ !cancelled() }}
+        run: tests/http/h2spec.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
+      - if: ${{ !cancelled() }}
         run: tests/crypto/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
       - if: ${{ !cancelled() }}
         run: tests/tls/timing.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"

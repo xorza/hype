@@ -254,13 +254,14 @@ impl Session {
     }
 
     pub fn awaited(self: &Self) -> Awaited {
-        if self.end is Some(_) {
+        let is_unused = self.is_unused()
+        if self.end is Some(_) || self.is_ending && is_unused {
             return Awaited.Nothing
         }
         if self.block is Some(_) {
             return Awaited.Headers
         }
-        if self.count() == 0 { Awaited.Request } else { Awaited.Any }
+        if is_unused { Awaited.Request } else { Awaited.Any }
     }
 
     /// How many streams there are.
@@ -280,14 +281,19 @@ impl Session {
     }
 
     /// Whether no request has it.
-    pub fn is_unused(self: &Self) -> bool {
+    fn is_unused(self: &Self) -> bool {
         self.count() == 0
+    }
+
+    /// Whether there is a place for one more request of this client's.
+    pub fn has_room(self: &Self) -> bool {
+        let count_max = min(usize.wrapping_from(self.stream_count_max), STREAM_COUNT_MAX)
+        self.is_open() && self.count() < count_max
     }
 
     /// A place for one more request of this client's, if there is one.
     pub fn reserve(self: &mut Self) -> Option[usize] {
-        if !self.is_open() ||
-                self.count() >= min(usize.wrapping_from(self.stream_count_max), STREAM_COUNT_MAX) {
+        if !self.has_room() {
             return None
         }
         let stream = Stream.new(self.heap, 0, Method.Get, Start.NotYet, self.stream_outbound)
@@ -391,7 +397,8 @@ impl Session {
         let stream = self.at_mut(nth)
         if stream.failure is Some(_) {
             self.give_back_unread(data.len())
-            return Ok(())
+            // What was on its way as this end reset the stream is passed over.
+            return self.refuse(header.stream, Code.StreamClosed)
         }
         let wrong = if stream.is_heard {
             Some(Code.StreamClosed)
@@ -561,7 +568,7 @@ impl Session {
     ) -> Result[(), Code] {
         let stream = self.at_mut(nth)
         if stream.failure is Some(_) {
-            return Ok(())
+            return self.refuse(block.stream, Code.StreamClosed)
         }
         if stream.is_heard {
             let error = HttpError.Malformed(Malformed.BadFrame)
@@ -871,6 +878,12 @@ impl Session {
         stream.method = head.method
         stream.rest = rest_of(head.length, false, is_over)
         Ok(())
+    }
+
+    /// Whether some of this end's message is still to go out, and may.
+    pub fn is_writing(self: &Self, nth: usize) -> bool {
+        let stream = self.at(nth)
+        !(stream.rest is .Nothing) && stream.failure is None
     }
 
     /// The start of an answer, once it has come. It is asked for once.

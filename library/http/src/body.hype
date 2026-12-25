@@ -4,13 +4,13 @@ use core.alloc.Heap
 use core.cmp.{max, min}
 use core.vec.Vec
 use error.{HttpError, Part}
-use h1.connection.Connection
 use headers.Headers
 use pool.Held
 use std.clock.Clock
 use std.net.Net
 use std.random.Random
 use std.tasks.Tasks
+use way.Way
 
 /// What the other end sends behind its headers, read as it comes. One task may read it as another writes.
 @must_close
@@ -19,10 +19,10 @@ export struct Body { of: Source }
 /// The connection it comes over.
 @must_close
 pub enum Source {
-    /// One of a client's, which the body has for itself.
+    /// One of a client's, which is kept for the next request.
     Held(held: Held),
     /// One of a server's, which it reads the next request from.
-    Lent(http: &Connection),
+    Lent(way: Way),
 }
 
 impl Body {
@@ -30,10 +30,10 @@ impl Body {
         Body(of: of.move())
     }
 
-    pub fn http(self: &Self) -> &Connection {
+    pub fn way(self: &Self) -> Way {
         match &self.of {
-            .Held(held) => held.http(),
-            .Lent(http) => *http,
+            .Held(held) => held.way(),
+            .Lent(way) => *way,
         }
     }
 
@@ -41,7 +41,7 @@ impl Body {
     /// of the body.
     export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
             uses Clock, Net, Random, Tasks {
-        self.http().read(into).await()
+        self.way().read(into).await()
     }
 
     /// All that comes, `TooLong` where that is more than `length_max` bytes.
@@ -73,7 +73,7 @@ impl Body {
 
     /// The headers behind the body, most often none. It is an error of the program's to ask before `read` has given 0.
     export async fn trailers(self: &Self, heap: Heap) -> Result[Headers, HttpError] {
-        self.http().trailers(heap).await()
+        self.way().trailers(heap).await()
     }
 
     /// Ends it, read or not. It neither waits nor fails.
@@ -82,7 +82,7 @@ impl Body {
         let Body(of:) = self.move()
         match of.move() {
             .Held(held) => held.end(),
-            .Lent(_) => (),
+            .Lent(way) => way.leave(),
         }
     }
 }

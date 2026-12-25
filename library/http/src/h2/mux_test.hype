@@ -1,0 +1,600 @@
+//! Connections of HTTP/2 over TLS: those of a server and of a client, against each other, and each against an end that says what it is
+//! told to.
+
+@when(test) module
+
+use client.{Client, Exchange}
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.{Send, Sync}
+use core.panic.{assert, panic}
+use core.string.String
+use core.sync.Atomic
+use core.vec.Vec
+use error.HttpError
+use h2.frame.{FrameHeader, HEADER_LENGTH, PREFACE}
+use h2.wire.Wire
+use headers.Headers
+use length.Length
+use limits.{ClientLimits, ServerLimits}
+use method.Method
+use request.Request
+use script.SECOND
+use server.serve
+use status.Status
+use std.channel.Channel
+use std.clock.{Clock, Duration}
+use std.monitor.Monitor
+use std.net.{Net, TcpListener}
+use std.net.net_error.NetError
+use std.random.Random
+use std.tasks.Tasks
+use tls.client.config.ClientConfig
+use tls.pki_types.server_name.ServerName
+use tls.server.config.ServerConfig
+use tls.stream.TlsStream
+use tls_world.{AT, at_home, certificate, served, trust_in_it}
+use transport.Over
+use url.Url
+
+/// One end that says what it is told to.
+@must_close
+struct End { heap: Heap, tls: TlsStream, wire: Wire, bytes: Vec[u8], has_preface: bool }
+
+/// What a client says first, and what a server answers to that.
+comptime CLIENT = "PREFACE\nSETTINGS 0"
+comptime SERVER = "SETTINGS 0 3=100;4=1048576;6=32768\nWINDOW 0 983041\nSETTINGS+ack 0\n"
+
+/// What a client asks by the stream `ID`.
+comptime ASK = "HEADERS+end ID :method=GET;:scheme=https;:path=/;:authority=a"
+
+impl End {
+    /// A client of the server that the name `a` leads to.
+    async fn connected(heap: Heap, config: &ClientConfig) -> End from (Net, config)
+            uses Clock, Net, Random, Tasks {
+        let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
+        let name = ServerName.parse("a") else { panic("it is one") }
+        let tls = TlsStream.connect(
+            heap,
+            tcp.move(),
+            config,
+            name,
+            &["h2"],
+            SECOND,
+        ).await() catch why { panic("${why}") }
+        End.new(heap, tls.move(), false)
+    }
+
+    async fn accepted(
+        heap: Heap,
+        listener: &TcpListener,
+        config: &ServerConfig,
+    ) -> End from (listener, config)
+            uses Clock, Net, Random, Tasks {
+        let tcp = listener.accept().await() catch why { panic("${why}") }
+        let tls = TlsStream.accept(heap, tcp.move(), config, &["h2"], SECOND).await() catch why {
+            panic("${why}")
+        }
+        End.new(heap, tls.move(), true)
+    }
+
+    fn new(heap: Heap, tls: TlsStream, has_preface: bool) -> End {
+        End(heap:, tls: tls.move(), wire: Wire.new(heap), bytes: Vec.new(heap), has_preface:)
+    }
+
+    async fn say(self: &mut Self, lines: &Str)
+            uses Net {
+        let bytes = self.wire.bytes(lines)
+        self.tls.write(bytes.as_slice()).await().drop()
+    }
+
+    /// Waits for just these lines.
+    async fn hear(self: &mut Self, lines: &Str)
+            uses Clock, Net, Random {
+        mut heard = String.new(self.heap)
+        while heard.as_str().len() < lines.len() {
+            let line = self.next().await() else { break }
+            heard.append(line.as_str())
+        }
+        if heard.as_str() != lines {
+            panic("expected ${lines}\nheard ${heard}")
+        }
+    }
+
+    /// The next frame as a line, or `None` at the end of the connection.
+    async fn next(self: &mut Self) -> Option[String]
+            uses Clock, Net, Random {
+        loop {
+            let start = if self.has_preface { PREFACE.len() } else { 0 }
+            if self.bytes.len() >= start + HEADER_LENGTH {
+                let header = FrameHeader.parse(&self.bytes[start..])
+                let end = start + HEADER_LENGTH + header.length
+                if self.bytes.len() >= end {
+                    self.has_preface = false
+                    let line = self.wire.lines(&self.bytes[..end])
+                    let left = self.bytes.len() - end
+                    self.bytes.as_mut_slice().copy_within(end..end + left, 0)
+                    self.bytes.truncate(left)
+                    return Some(line.move())
+                }
+            }
+            mut room: Array[u8, 1000] = Array.filled(0)
+            let count = self.tls.read(&mut room).await() catch _ { return None }
+            if count == 0 {
+                return None
+            }
+            self.bytes.push_all(&room[..count])
+        }
+    }
+
+    async fn wait_for_requests(self: &mut Self, count: usize)
+            uses Clock, Net, Random {
+        mut left = count
+        while left > 0 {
+            let line = self.next().await() else { panic("the client is gone") }
+            if line.as_str().starts_with("HEADERS") {
+                left -= 1
+            }
+        }
+    }
+
+    fn close(self: Self)
+            uses Net {
+        let End(tls:, ..) = self.move()
+        tls.close()
+    }
+}
+
+fn url(heap: Heap, text: &Str) -> Url {
+    Url.parse(heap, text) catch why { panic("${why}") }
+}
+
+/// What a client gets from `/` of `a`, or why it gets nothing.
+async fn got(heap: Heap, client: &Client, method: Method) -> String
+        uses Clock, Net, Random, Tasks {
+    let headers = Headers.new(heap)
+    let answer = client.send(method, &url(heap, "https://a/"), &headers, &[]).await() catch why {
+        return String.from(heap, why)
+    }
+    defer answer.close()
+    let body = answer.body.read_all(heap, 1000).await() catch why { return String.from(heap, why) }
+    String.from_bytes(body.move()) else { panic("an answer is a text") }
+}
+
+/// Runs `job` with a client, against a server of `handler`.
+fn met(
+    heap: Heap,
+    limits: ClientLimits,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
+    job: &mut async fn(&Client) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    at_home(heap, async |listener| {
+        let config = ClientConfig.new(heap, &trust)
+        served(heap, listener, &ServerConfig.new(heap, certificate(heap)), handler, async || {
+            let client = Client.new(heap, &config, limits)
+            job(&client).await()
+            client.close()
+        }).await()
+    })
+}
+
+/// Asks so often at once, and gives how many ports the server was asked from.
+async fn ports_of(heap: Heap, client: &Client, count: usize) -> usize
+        uses Clock, Net, Random, Tasks {
+    let ports: Monitor[Vec[String]] = Monitor.new(Vec.new(heap))
+    mut left = count
+    Tasks.each(
+        heap,
+        count,
+        async || {
+            if left == 0 {
+                return None
+            }
+            left -= 1
+            Some(())
+        },
+        async |_| {
+            let from = got(heap, client, Method.Get).await()
+            if !from.as_str().starts_with("192.0.2.") {
+                panic("no answer: ${from}")
+            }
+            ports.lock(move |ports| {
+                for port in &*ports {
+                    if *port == from {
+                        return
+                    }
+                }
+                ports.push(from.move())
+            })
+        },
+    ).await()
+    ports.lock(|ports| ports.len())
+}
+
+@cases(10)
+test "requests share a connection, and wait where there are no more" fn(heap: Heap)
+        uses Random, Tasks {
+    // 100 requests go over one connection at once.
+    for (connection_count_max:, count:, at_once:, ports:) in &[
+        (connection_count_max: 100_usize, count: 100_usize, at_once: 100_usize, ports: 1_usize),
+        (connection_count_max: 100, count: 150, at_once: 150, ports: 2),
+        (connection_count_max: 1, count: 150, at_once: 100, ports: 1),
+    ] {
+        // None is answered before so many are there.
+        let there = Monitor.new(0_usize)
+        met(
+            heap,
+            ClientLimits(connection_count_max: *connection_count_max),
+            async |request| {
+                there.lock(|there| *there += 1)
+                there.wait(|there| if *there >= *at_once { Some(()) } else { None }).await().drop()
+                let from = String.from(heap, request.peer())
+                request.answer(Status.OK, from.as_str().as_bytes()).await().drop()
+            },
+            async |client| assert(ports_of(heap, client, *count).await() == *ports),
+        )
+    }
+}
+
+/// Answers with the body of the request as it comes.
+async fn echo(request: Request)
+        uses Clock, Net, Random, Tasks {
+    let reply = request.start(Status.OK, Length.Unknown).await() catch _ { return }
+    defer reply.close()
+    mut room: Array[u8, 5000] = Array.filled(0)
+    loop {
+        let count = reply.body.read(&mut room).await() catch _ { return }
+        if count == 0 {
+            break
+        }
+        reply.write(&room[..count]).await() catch _ { return }
+    }
+    reply.finish().await().drop()
+}
+
+/// Sends so many bytes, each told by its place, and reads them back meanwhile.
+async fn send_and_read(heap: Heap, client: &Client, length: usize) -> Result[(), HttpError]
+        uses Clock, Net, Random, Tasks {
+    let exchange = client.start(
+        Method.Post,
+        &url(heap, "https://a/"),
+        &Headers.new(heap),
+        Length.Unknown,
+    ).await()?
+    defer exchange.close()
+    let both = Tasks.join(
+        async || write_counted(&exchange, length).await(),
+        async || read_counted(&exchange, length).await(),
+    ).await()
+    both.left?
+    both.right
+}
+
+async fn write_counted(exchange: &Exchange, length: usize) -> Result[(), HttpError]
+        uses Clock, Net, Random, Tasks {
+    mut piece: Array[u8, 7000] = Array.filled(0)
+    mut done = 0_usize
+    while done < length {
+        let count = min(length - done, piece.len())
+        for nth in 0..count {
+            piece[nth] = u8.wrapping_from((done + nth) % 251)
+        }
+        exchange.write(&piece[..count]).await()?
+        done += count
+    }
+    exchange.finish().await()
+}
+
+async fn read_counted(exchange: &Exchange, length: usize) -> Result[(), HttpError]
+        uses Clock, Net, Random, Tasks {
+    let _ = exchange.answer().await()?
+    mut room: Array[u8, 6000] = Array.filled(0)
+    mut done = 0_usize
+    loop {
+        let count = exchange.body.read(&mut room).await()?
+        if count == 0 {
+            break
+        }
+        for nth in 0..count {
+            assert(room[nth] == u8.wrapping_from((done + nth) % 251))
+        }
+        done += count
+    }
+    assert(done == length)
+    Ok(())
+}
+
+@cases(5)
+test "long bodies go both ways at once, whoever else is stopped" fn(heap: Heap)
+        uses Random, Tasks {
+    // More than the windows let through that nobody grows.
+    let length = 1_200_000_usize
+    met(heap, ClientLimits(), async |request| echo(request.move()).await(), async |client| {
+        let both = Tasks.join(
+            async || Tasks.join(
+                async || send_and_read(heap, client, length).await(),
+                async || send_and_read(heap, client, length).await(),
+            ).await(),
+            async || {
+                for nth in 1..20_i64 {
+                    let time = Duration(ns: nth * 200_000)
+                    let cut = Tasks.timeout(
+                        time,
+                        async || send_and_read(heap, client, length).await(),
+                    ).await()
+                    assert(cut is Err(_))
+                }
+            },
+        ).await()
+        assert(both.left.left == Ok(()))
+        assert(both.left.right == Ok(()))
+    })
+}
+
+@cases(5)
+test "a server ends a connection of which it waits too long for a request" fn(heap: Heap)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    let known = ClientConfig.new(heap, &trust)
+    let start = "HEADERS+open 1 :method=GET"
+    for (says:, time_s:) in &[(says: "", time_s: 75_i64), (says: start, time_s: 30)] {
+        at_home(heap, async |listener| {
+            served(
+                heap,
+                listener,
+                &ServerConfig.new(heap, certificate(heap)),
+                async |request| request.close(),
+                async || {
+                    mut end = End.connected(heap, &known).await()
+                    defer end.close()
+                    end.say(CLIENT).await()
+                    end.hear(SERVER).await()
+                    end.say(*says).await()
+                    let since = Clock.now()
+                    end.hear("GOAWAY 0 0 0\n").await()
+                    let waited = Clock.now() - since
+                    assert(end.next().await() is None)
+                    assert(waited > Duration(ns: (*time_s - 1) * SECOND.ns))
+                    assert(waited < Duration(ns: (*time_s + 1) * SECOND.ns))
+                },
+            ).await()
+        })
+    }
+}
+
+@cases(10)
+test "a server that is to stop answers the requests it has, and takes no more" fn(heap: Heap)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    let known = ClientConfig.new(heap, &trust)
+    at_home(heap, async |listener| {
+        let config = ServerConfig.new(heap, certificate(heap))
+        let stop: Channel[()] = Channel.new(heap, 0)
+        let count = Atomic.new(0_usize)
+        let both = Tasks.join(
+            async || serve(
+                heap,
+                listener,
+                Over.Tls(&config),
+                &ServerLimits(),
+                async || stop.receive().await().drop(),
+                async |request| {
+                    let _ = count.add(1)
+                    Tasks.sleep(SECOND).await().drop()
+                    request.answer(Status.NO_CONTENT, &[]).await().drop()
+                },
+            ).await(),
+            async || {
+                mut end = End.connected(heap, &known).await()
+                defer end.close()
+                end.say(CLIENT).await()
+                end.hear(SERVER).await()
+                end.say(ASK.replace(heap, "ID", "1").as_str()).await()
+                Tasks.sleep(Duration(ns: SECOND.ns / 2)).await().drop()
+                stop.close()
+                end.hear("GOAWAY 0 1 0\n").await()
+                end.say(ASK.replace(heap, "ID", "3").as_str()).await()
+                end.hear("HEADERS+end 1 :status=204;date=Sat, 01 Jan 2000 00:00:01 GMT\n").await()
+                assert(end.next().await() is None)
+            },
+        ).await()
+        assert(both.left == Ok(()))
+        assert(count.load() == 1)
+    })
+}
+
+test "a client that wastes what a server does is left alone" fn(heap: Heap)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    let known = ClientConfig.new(heap, &trust)
+    for (asks:, says:, count:) in &[
+        // CVE-2023-44487.
+        (asks: ASK, says: "\nRESET ID 8", count: 401_u32),
+        // CVE-2025-8671: the server is made to take them back.
+        (asks: ASK, says: "\nWINDOW ID 0", count: 401),
+        // CVE-2024-27316.
+        (asks: "CONTINUATION+open 1 *16384", says: "", count: 3),
+    ] {
+        at_home(heap, async |listener| {
+            let config = ServerConfig.new(heap, certificate(heap))
+            served(heap, listener, &config, async |request| request.close(), async || {
+                mut end = End.connected(heap, &known).await()
+                defer end.close()
+                end.say(CLIENT).await()
+                end.hear(SERVER).await()
+                if asks.starts_with("CONTINUATION") {
+                    end.say("HEADERS+open 1 *16384").await()
+                }
+                for nth in 0..*count {
+                    let id = String.from(heap, 2 * nth + 1)
+                    let lines = String.from(heap, "${*asks}${*says}")
+                    end.say(lines.as_str().replace(heap, "ID", id.as_str()).as_str()).await()
+                }
+                mut last = String.new(heap)
+                while end.next().await() is Some(line) {
+                    last = line.move()
+                }
+                assert(last.as_str().starts_with("GOAWAY 0 "))
+                assert(last.as_str().ends_with(" 11\n"))
+            }).await()
+        })
+    }
+}
+
+/// What a client says to a server of whom it asks for `/` of `a`.
+comptime ASKS = "PREFACE\nSETTINGS 0 2=0;4=1048576;6=32768\nWINDOW 0 983041\n"
+comptime ANSWER = "HEADERS ID :status=200\nDATA+end ID hello"
+
+/// Runs `job` with a client, against `other`.
+fn alone(
+    heap: Heap,
+    other: &mut async fn(&TcpListener) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+    job: &mut async fn(&Client) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    at_home(heap, async |listener| {
+        let config = ClientConfig.new(heap, &trust)
+        Tasks.join(async || other(listener).await(), async || {
+            let client = Client.new(heap, &config, ClientLimits())
+            job(&client).await()
+            client.close()
+        }).await()
+            .drop()
+    })
+}
+
+@cases(10)
+test "a request that a server has not looked at is sent again, three times" fn(heap: Heap)
+        uses Random, Tasks {
+    for (refused:, got_it:) in &[(refused: 3_u32, got_it: "hello"), (refused: 4, got_it: "")] {
+        alone(
+            heap,
+            async |listener| {
+                let config = ServerConfig.new(heap, certificate(heap))
+                mut end = End.accepted(heap, listener, &config).await()
+                defer end.close()
+                end.say("SETTINGS 0").await()
+                for nth in 0..*refused {
+                    end.wait_for_requests(1).await()
+                    end.say(String.from(heap, "RESET ${2 * nth + 1} 7").as_str()).await()
+                }
+                while end.next().await() is Some(line) {
+                    if line.as_str().starts_with("HEADERS+end 7 ") {
+                        end.say(ANSWER.replace(heap, "ID", "7").as_str()).await()
+                    }
+                }
+            },
+            async |client| {
+                let got = got(heap, client, Method.Post).await()
+                if got_it.is_empty() {
+                    assert(got == String.from(heap, HttpError.Refused))
+                } else {
+                    assert(got.as_str() == *got_it)
+                }
+            },
+        )
+    }
+}
+
+@cases(10)
+test "a client asks no server that has said it goes away" fn(heap: Heap)
+        uses Random, Tasks {
+    alone(
+        heap,
+        async |listener| {
+            let config = ServerConfig.new(heap, certificate(heap))
+            for _ in 0..2_u8 {
+                mut end = End.accepted(heap, listener, &config).await()
+                defer end.close()
+                end.say("SETTINGS 0").await()
+                end.hear(ASKS).await()
+                end.wait_for_requests(1).await()
+                end.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
+                end.say("GOAWAY 0 1 0").await()
+                while end.next().await() is Some(line) {
+                    if line.as_str().starts_with("HEADERS") {
+                        panic("it was asked again: ${line}")
+                    }
+                }
+            }
+        },
+        async |client| {
+            // What is no request to ask twice comes through.
+            for _ in 0..2_u8 {
+                assert(got(heap, client, Method.Post).await().as_str() == "hello")
+                Tasks.sleep(SECOND).await().drop()
+            }
+        },
+    )
+}
+
+@cases(5)
+test "a server that says nothing is waited for as long as was said" fn(heap: Heap)
+        uses Random, Tasks {
+    alone(
+        heap,
+        async |listener| {
+            let config = ServerConfig.new(heap, certificate(heap))
+            mut end = End.accepted(heap, listener, &config).await()
+            defer end.close()
+            end.say("SETTINGS 0").await()
+            while end.next().await() is Some(_) { }
+        },
+        async |client| {
+            let since = Clock.now()
+            let got = got(heap, client, Method.Get).await()
+            assert(got == String.from(heap, HttpError.Net(NetError.TimedOut)))
+            let waited = Clock.now() - since
+            assert(waited > Duration(ns: 60 * SECOND.ns))
+            assert(waited < Duration(ns: 61 * SECOND.ns))
+        },
+    )
+}
+
+@cases(10)
+test "what a connection that ended had is asked over one more" fn(heap: Heap)
+        uses Random, Tasks {
+    let count = 5_usize
+    alone(
+        heap,
+        async |listener| {
+            let config = ServerConfig.new(heap, certificate(heap))
+            for is_last in &[false, true] {
+                mut end = End.accepted(heap, listener, &config).await()
+                defer end.close()
+                end.say("SETTINGS 0").await()
+                if !*is_last {
+                    end.wait_for_requests(1).await()
+                    end.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
+                }
+                end.wait_for_requests(count).await()
+                if *is_last {
+                    for nth in 0..count {
+                        let id = String.from(heap, 2 * nth + 1)
+                        end.say(ANSWER.replace(heap, "ID", id.as_str()).as_str()).await()
+                    }
+                    while end.next().await() is Some(_) { }
+                }
+            }
+        },
+        async |client| {
+            assert(got(heap, client, Method.Get).await().as_str() == "hello")
+            mut left = count
+            Tasks.each(
+                heap,
+                count,
+                async || {
+                    if left == 0 {
+                        return None
+                    }
+                    left -= 1
+                    Some(())
+                },
+                async |_| assert(got(heap, client, Method.Get).await().as_str() == "hello"),
+            ).await()
+        },
+    )
+}

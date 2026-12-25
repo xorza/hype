@@ -1,0 +1,456 @@
+//! A connection of HTTP/2, of whichever end.
+//!
+//! No task runs for it that nobody asked for: of those that wait for something one reads for all, and hands that on as it ends. Whole
+//! frames are put out under the lock of the session, and one task at a time writes them, so the order of the headers is the order they go
+//! out in. Who is stopped leaves what is not written to whoever writes next.
+
+use answer_head.AnswerHead
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Send
+use core.sync.Atomic
+use core.vec.Vec
+use error.HttpError
+use h2.frame.{HEADER_LENGTH, PAYLOAD_MAX}
+use h2.session.{Awaited, Role, Session}
+use headers.Headers
+use input.Input
+use length.Length
+use limits.{MessageLimits, ServerLimits}
+use message.{Asked, ReplyHead, RequestHead}
+use status.Status
+use std.channel.Channel
+use std.clock.{Clock, Duration, Instant}
+use std.monitor.Monitor
+use std.net.Net
+use std.net.address.Address
+use std.net.net_error.NetError
+use std.random.Random
+use std.tasks.Tasks
+use stop.Stop
+use transport.Transport
+
+/// A connection that has several requests at once, each known by its place.
+@must_close
+pub struct Mux {
+    transport: Transport,
+    limits: MessageLimits,
+    session: Monitor[Session],
+    /// Who took it out is the one that reads.
+    reading: Channel[Input],
+    /// Who took it out is the one that writes.
+    writing: Channel[Outgoing],
+    /// When something came last.
+    heard_at_ns: Atomic[i64],
+}
+
+/// Frames on their way, of which `done` bytes are gone.
+struct Outgoing { bytes: Vec[u8], done: usize }
+
+/// Two of the longest frames.
+comptime ROOM: usize = 2 * (HEADER_LENGTH + PAYLOAD_MAX)
+
+impl Mux {
+    pub fn new(
+        heap: Heap,
+        transport: Transport,
+        role: Role,
+        limits: MessageLimits,
+        now: Instant,
+    ) -> Mux {
+        let reading = Channel.new(heap, 1)
+        reading.try_send(Input.new(heap, ROOM)).drop()
+        let writing = Channel.new(heap, 1)
+        writing.try_send(Outgoing(bytes: Vec.new(heap), done: 0)).drop()
+        Mux(
+            transport: transport.move(),
+            limits:,
+            session: Monitor.new(Session.new(heap, role, limits)),
+            reading: reading.move(),
+            writing: writing.move(),
+            heard_at_ns: Atomic.new(now.ns),
+        )
+    }
+
+    /// A place for one more request of a client's, if there is one.
+    pub fn reserve(self: &Self) -> Option[usize] {
+        self.session.lock(|session| session.reserve())
+    }
+
+    /// Whether there is a place for one more.
+    pub fn has_room(self: &Self) -> bool {
+        self.session.lock(|session| session.has_room())
+    }
+
+    /// Whether more requests may go out over it, as far as was heard of the other end by now.
+    pub async fn is_open(self: &Self) -> bool
+            uses Clock, Net, Random, Tasks {
+        let now = Duration(ns: 0)
+        // Where another reads, all that came is known.
+        if Tasks.timeout(now, async || self.take_turn().await()).await() is Ok(input) {
+            mut input = input.move()
+            Tasks.timeout(now, async || self.hear_all(&mut input).await()).await().drop()
+            self.reading.try_send(input.move()).drop()
+        }
+        self.session.lock(|session| session.is_open())
+    }
+
+    async fn take_turn(self: &Self) -> Result[Input, HttpError] {
+        self.reading.receive().await()?
+    }
+
+    pub fn heard_at(self: &Self) -> Instant {
+        Instant(ns: self.heard_at_ns.load())
+    }
+
+    /// Whether it takes no more requests, as far as was heard.
+    pub fn is_ending(self: &Self) -> bool {
+        self.session.lock(|session| !session.is_open())
+    }
+
+    /// Sends the start of a request with the first of its body.
+    pub async fn ask(
+        self: &Self,
+        place: usize,
+        head: &RequestHead,
+        first: &[u8],
+    ) -> Result[(), HttpError]
+            uses Clock, Net, Random, Tasks {
+        let count = self.write_by(|session| {
+            session.ask(place, head)?
+            session.put(place, first)
+        }).await()?
+        self.write(place, &first[count..]).await()
+    }
+
+    /// The answer, up to its body. It is waited for while the request goes out, and from then on as long as for a piece of a
+    /// body.
+    pub async fn answer(self: &Self, place: usize) -> Result[AnswerHead, HttpError]
+            uses Clock, Net, Random, Tasks {
+        loop {
+            let is_writing = self.session.lock(|session| session.is_writing(place))
+            match self.wait(|session| session.answer(place)).await() {
+                Err(error) if is_writing && error == HttpError.Net(NetError.TimedOut) => (),
+                result => return result.move(),
+            }
+        }
+    }
+
+    /// Answers what comes and hands on each request, until the connection is over. It is, also, once no request came for as long as
+    /// one is waited for, or its headers took too long.
+    pub async fn run(self: &Self, limits: &ServerLimits)
+            uses Clock, Net, Random, Tasks {
+        mut input = self.reading.receive().await() catch _ { return }
+        Tasks.race(
+            async || { self.hear_all(&mut input).await().drop() },
+            async || Tasks.race(
+                async || self.write_left().await(),
+                async || self.watch(limits).await(),
+            ).await()
+                .drop(),
+        ).await()
+            .drop()
+        self.reading.try_send(input.move()).drop()
+    }
+
+    /// Ends the connection where the client leaves it waiting.
+    async fn watch(self: &Self, limits: &ServerLimits)
+            uses Tasks {
+        loop {
+            let awaited = self.session.wait(|session| {
+                let awaited = session.awaited()
+                if awaited == Awaited.Any { None } else { Some(awaited) }
+            }).await() catch _ { return }
+            let time = match awaited {
+                .Nothing => return,
+                .Headers => limits.head_time,
+                .Request | .Any => limits.quiet_time,
+            }
+            let changed = Tasks.timeout(time, async || {
+                self.session.wait(|session| if session.awaited() == awaited {
+                    None
+                } else {
+                    Some(())
+                }).await() catch _ { fail HttpError.Net(NetError.Stopped) }
+                Ok(())
+            }).await()
+            changed catch error {
+                self.session.lock(|session| {
+                    session.end_soon()
+                    session.break_off(error)
+                })
+                return
+            }
+        }
+    }
+
+    /// The next request, or `None` once none comes any more. After `stop` those are left that have come.
+    pub async fn next_request(self: &Self, stop: &Stop) -> Option[(nth: usize, asked: Asked)]
+            uses Tasks {
+        let both = Tasks.race(
+            async || self.session.wait(|session| session.next_request()).await(),
+            async || stop.wait().await(),
+        ).await()
+        let (left:, ..) = both.move()
+        match left.move() {
+            Ok(next) => return next.move(),
+            Err(_) => (),
+        }
+        if !stop.is_on() {
+            return None
+        }
+        self.session.lock(|session| session.end_soon())
+        self.session.wait(|session| session.next_request()).await() catch _ { None }
+    }
+
+    /// Writes the start of an answer with the first of its body.
+    pub async fn reply(
+        self: &Self,
+        place: usize,
+        status: Status,
+        headers: &Headers,
+        length: Length,
+        first: &[u8],
+    ) -> Result[(), HttpError]
+            uses Clock, Net, Random, Tasks {
+        let head = ReplyHead(status:, headers:, length:, now: Clock.time())
+        let count = self.write_by(|session| {
+            session.reply(place, &head)?
+            session.put(place, first)
+        }).await()?
+        self.write(place, &first[count..]).await()
+    }
+
+    /// Says that no more is written, before it is closed, and waits for so long until the client has read that, as what it did not
+    /// read is lost otherwise.
+    pub async fn part(self: &Self, limits: &ServerLimits)
+            uses Clock, Net, Random, Tasks {
+        Tasks.timeout(limits.unread_time, async || {
+            self.flush().await()?
+            mut input = self.reading.receive().await()?
+            self.transport.finish().await()?
+            mut left = limits.unread_max
+            while left > 0 {
+                input.clear()
+                let count = self.transport.read(input.unfilled()).await()?
+                if count == 0 {
+                    break
+                }
+                left -= min(left, count)
+            }
+            Ok(())
+        }).await()
+            .drop()
+    }
+
+    /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
+    pub async fn read(self: &Self, place: usize, into: &mut [u8]) -> Result[usize, HttpError]
+            uses Clock, Net, Random, Tasks {
+        if self.session.lock(|session| session.is_awaited(place)) {
+            self.flush().await()?
+        }
+        self.wait(|session| session.read(place, into)).await()
+    }
+
+    /// The trailers of the body, which was read to its end.
+    pub fn trailers(self: &Self, place: usize) -> Headers {
+        self.session.lock(|session| session.trailers(place))
+    }
+
+    /// Writes more of the body.
+    pub async fn write(self: &Self, place: usize, bytes: &[u8]) -> Result[(), HttpError]
+            uses Clock, Net, Random, Tasks {
+        mut left = bytes
+        while !left.is_empty() {
+            self.wait(|session| session.room(place)).await()?
+            let count = self.write_by(|session| session.put(place, left)).await()?
+            left = &left[count..]
+        }
+        Ok(())
+    }
+
+    /// Writes the end of the message.
+    pub async fn finish(
+        self: &Self,
+        place: usize,
+        trailers: Option[&Headers],
+    ) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.write_by(|session| session.finish(place, trailers)).await()
+    }
+
+    /// Ends a request, read or not. What the other end is told of it goes out with the next write of any.
+    pub fn leave(self: &Self, place: usize) {
+        self.session.lock(|session| session.close(place))
+    }
+
+    /// What `take` gives of the session, once it does, in the time there is for a piece of a body. This task reads for all that
+    /// wait, unless another does.
+    async fn wait[R: Send](
+        self: &Self,
+        take: &mut fn(&mut Session) -> Option[Result[R, HttpError]] + Send,
+    ) -> Result[R, HttpError]
+            uses Clock, Net, Random, Tasks {
+        if self.session.lock(|session| take(session)) is Some(result) {
+            return result.move()
+        }
+        Tasks.timeout(self.limits.piece_time, async || self.wait_long(take).await()).await()
+    }
+
+    async fn wait_long[R: Send](
+        self: &Self,
+        take: &mut fn(&mut Session) -> Option[Result[R, HttpError]] + Send,
+    ) -> Result[R, HttpError]
+            uses Clock, Net, Random, Tasks {
+        let both = Tasks.race(
+            async || self.reading.receive().await(),
+            async || self.session.wait(take).await(),
+        ).await()
+        let (left:, right:) = both.move()
+        let taken = match right.move() {
+            Ok(result) => Some(result.move()),
+            Err(_) => None,
+        }
+        let input = left.move() catch _ {
+            return taken.move() else { fail HttpError.Net(NetError.Stopped) }
+        }
+        mut input = input.move()
+        let result = match taken.move() {
+            Some(result) => result.move(),
+            None => self.read_until(&mut input, take).await(),
+        }
+        self.reading.try_send(input.move()).drop()
+        result
+    }
+
+    /// Reads for all until `take` gives something, and writes what is left meanwhile, so that neither end waits for the other to
+    /// read.
+    async fn read_until[R: Send](
+        self: &Self,
+        input: &mut Input,
+        take: &mut fn(&mut Session) -> Option[Result[R, HttpError]] + Send,
+    ) -> Result[R, HttpError]
+            uses Clock, Net, Random, Tasks {
+        Tasks.race(
+            async || {
+                mut heard: Result[(), HttpError] = Ok(())
+                loop {
+                    // Who read before may have heard it, so it is asked for before anything more is read.
+                    if self.session.lock(|session| take(session)) is Some(result) {
+                        return result.move()
+                    }
+                    heard?
+                    heard = self.hear(input).await()
+                }
+            },
+            async || self.write_left().await(),
+        ).await().left
+    }
+
+    /// Reads until it is stopped, or the connection ends.
+    async fn hear_all(self: &Self, input: &mut Input) -> Result[(), HttpError]
+            uses Clock, Net, Random {
+        loop {
+            self.hear(input).await()?
+        }
+    }
+
+    /// Reads what has come, once something has.
+    async fn hear(self: &Self, input: &mut Input) -> Result[(), HttpError]
+            uses Clock, Net, Random {
+        let result = match self.transport.read(input.unfilled()).await() {
+            Ok(0) => Err(HttpError.CutOff),
+            other => other,
+        }
+        let count = result catch error {
+            if error != HttpError.Net(NetError.Stopped) {
+                self.session.lock(|session| session.break_off(error))
+            }
+            fail error
+        }
+        input.filled(count)
+        self.heard_at_ns.store(Clock.now().ns)
+        let used = self.session.lock(|session| session.hear(input.bytes()))
+        input.pass(used)
+        Ok(())
+    }
+
+    /// Writes what is to go out that nobody is about to write, until the connection is over.
+    async fn write_left(self: &Self)
+            uses Net, Tasks {
+        loop {
+            let is_left = self.session.wait(|session| if session.is_left() {
+                Some(true)
+            } else if session.end() is Some(_) {
+                Some(false)
+            } else {
+                None
+            }).await() catch _ { return }
+            if !is_left {
+                return
+            }
+            self.flush().await() catch _ { return }
+        }
+    }
+
+    async fn flush(self: &Self) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.write_by(|_| Ok(())).await()
+    }
+
+    /// What `put` gives, which puts frames out, once they are written.
+    async fn write_by[R](
+        self: &Self,
+        put: fn(&mut Session) -> Result[R, HttpError],
+    ) -> Result[R, HttpError]
+            uses Net, Tasks {
+        mut outgoing = self.writing.receive().await()?
+        let result = self.session.lock(put.move())
+        let written = self.write_out(&mut outgoing).await()
+        self.writing.try_send(outgoing.move()).drop()
+        written catch error {
+            self.session.lock(|session| if error == HttpError.Net(NetError.Stopped) {
+                session.leave()
+            } else {
+                session.break_off(error)
+            })
+            fail error
+        }
+        result
+    }
+
+    async fn write_out(self: &Self, outgoing: &mut Outgoing) -> Result[(), HttpError]
+            uses Net, Tasks {
+        loop {
+            if outgoing.done == outgoing.bytes.len() {
+                outgoing.bytes.clear()
+                outgoing.done = 0
+                self.session.lock(|session| session.take_out(&mut outgoing.bytes))
+                if outgoing.bytes.is_empty() {
+                    return Tasks.timeout(
+                        self.limits.piece_time,
+                        async || self.transport.flush().await(),
+                    ).await()
+                }
+            }
+            outgoing.done += Tasks.timeout(
+                self.limits.piece_time,
+                async || self.transport.write_some(&outgoing.bytes[outgoing.done..]).await(),
+            ).await()?
+        }
+    }
+
+    pub fn peer(self: &Self) -> Address {
+        self.transport.peer()
+    }
+
+    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+        self.transport.peer_certificates(heap)
+    }
+
+    pub fn close(self: Self)
+            uses Net {
+        let Mux(transport:, ..) = self.move()
+        transport.close()
+    }
+}

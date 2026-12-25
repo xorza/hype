@@ -127,7 +127,7 @@ async fn ask(heap: Heap, client: &Client, asked: Asked) -> Result[(), HttpError]
 }
 
 async fn write_all(exchange: &Exchange, bytes: &[u8]) -> Result[(), HttpError]
-        uses Clock, Net, Tasks {
+        uses Clock, Net, Random, Tasks {
     mut left = bytes
     while !left.is_empty() {
         let count = min(left.len(), PIECE)

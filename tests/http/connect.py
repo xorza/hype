@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Has `hype.http` speak with Go, curl and nginx, as a client and as a server, with TLS and without.
+"""Has `hype.http` speak with Go, curl and nginx, as a client and as a server, without TLS, and with it by HTTP/1.1 and by HTTP/2.
 
     tests/http/connect.py <hype> <folder> [--without-nginx]
 
@@ -9,6 +9,7 @@ passes on to `hype.http` what it is asked, so it is the client of one and the se
 
 import argparse
 import dataclasses
+import os
 import pathlib
 import signal
 import socket
@@ -44,6 +45,7 @@ http {{
     upstream behind {{ server 127.0.0.1:{behind}; keepalive 8; }}
     server {{
         listen 127.0.0.1:{port} {tls};
+        http2 {http2};
         location / {{
             proxy_pass {scheme}://behind;
             proxy_http_version 1.1;
@@ -56,6 +58,11 @@ http {{
     }}
 }}
 """
+
+
+def build(hype, programs, folder):
+    for name in programs:
+        subprocess.run([hype.resolve(), "build", HERE / name, "--output", folder / name], check=True)
 
 
 def openssl(*words):
@@ -74,6 +81,34 @@ def make_certificates(folder):
     openssl("req", "-new", "-key", folder / "end-key", "-subj", "/CN=end", "-out", folder / "request")
     by = ["-CA", folder / "authority", "-CAkey", folder / "authority-key", "-extfile", folder / "extensions"]
     openssl("x509", "-req", "-in", folder / "request", *by, "-days", "30", "-out", folder / "end")
+
+
+@dataclasses.dataclass(frozen=True)
+class Talk:
+    """Two ends, and what they speak. `hype.http` alone chooses HTTP/2 wherever there is TLS, so the other end states the version."""
+
+    client: str
+    server: str
+    scheme: str
+    version: int
+
+    def __str__(self):
+        return f"{self.client} to {self.server} by {self.scheme} of {self.version}"
+
+    def env(self):
+        return {**os.environ, "HTTP_VERSION": str(self.version)}
+
+
+def talks(with_nginx):
+    pairs = [("hype", "hype"), ("hype", "go"), ("go", "hype"), ("curl", "hype")]
+    if with_nginx:
+        # It asks who is behind it by HTTP/1.1.
+        pairs.append(("hype", "nginx"))
+    for client, server in pairs:
+        yield Talk(client, server, "http", 1)
+        if (client, server) != ("hype", "hype"):
+            yield Talk(client, server, "https", 1)
+        yield Talk(client, server, "https", 2)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -115,33 +150,35 @@ def cases():
     yield Case("long bodies at once", "/back", LONG, method="POST", text=LONG, count=8, at_once=4, clients=("hype", "go"))
 
 
-def client_command(name, case, url, folder):
-    if name != "curl":
-        program = [folder / "client"] if name == "hype" else [folder / "peer", "client"]
+def client_command(talk, case, url, folder):
+    if talk.client != "curl":
+        program = [folder / "client"] if talk.client == "hype" else [folder / "peer", "client"]
         end = [folder / "authority.der", folder / "end", folder / "end-key"]
         return [*program, *end, case.way, str(case.count), str(case.at_once), case.method, url]
-    command = ["curl", "-sS", "--http1.1", "--cacert", folder / "authority", "--cert", folder / "end", "--key", folder / "end-key"]
+    command = ["curl", "-sS", "--http2" if talk.version == 2 else "--http1.1", "--cacert", folder / "authority", "--cert", folder / "end", "--key", folder / "end-key"]
     command += {"GET": [], "HEAD": ["-I", "-o", "/dev/null"], "POST": ["-X", "POST"]}[case.method]
     if case.method == "POST":
         # By a file curl does not know the length of what it sends.
         command += ["-T", "-"] if case.way == "unknown" else ["--data-binary", "@-"]
     if case.at_once > 1:
         command += ["--parallel", "--parallel-max", str(case.at_once)]
-    return [*command, *case.options, "-w", "%{stderr}%{http_code}\\n", *[url] * case.count]
+    return [*command, *case.options, "-w", "%{stderr}%{http_code} %{http_version}\\n", *[url] * case.count]
 
 
-def wrong_of(name, server, case, url, folder):
+def wrong_of(talk, case, url, folder):
     """What went wrong, and nothing where it is as it is to be."""
     try:
-        ran = subprocess.run(client_command(name, case, url, folder), input=case.text, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+        command = client_command(talk, case, url, folder)
+        ran = subprocess.run(command, input=case.text, env=talk.env(), capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return "it did not end"
-    if name == "curl":
-        # It says the status beside what came.
-        expected = (case.body * case.count, f"{case.status}\n" * case.count)
+    if talk.client == "curl":
+        # It says the status and the version of the answer beside what came. One to a request of 1.0 is of 1.1.
+        version = "1.1" if talk.version == 1 or "-0" in case.options else "2"
+        expected = (case.body * case.count, f"{case.status} {version}\n" * case.count)
     else:
         # nginx passes no trailers on to a client that did not ask for them.
-        has_sum = case.path == "/echo" and server != "nginx"
+        has_sum = case.path == "/echo" and talk.server != "nginx"
         sum = len(case.body) if has_sum else "-"
         expected = (f"{case.status} {sum}\n{case.body}\n" * case.count, "")
     if ran.returncode == 0 and (ran.stdout, ran.stderr) == expected:
@@ -149,10 +186,11 @@ def wrong_of(name, server, case, url, folder):
     return f"status {ran.returncode}, {ran.stdout[:200]!r}, {ran.stderr[:400]!r}"
 
 
-def wrong_of_who(name, url, folder, has_certificate):
+def wrong_of_who(talk, url, folder, has_certificate):
     """The server is to see one connection, and who the client is where it asks for that. Some show who vouches for them too."""
     case = Case("", "/who", "", count=3)
-    ran = subprocess.run(client_command(name, case, url, folder), input="", capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+    command = client_command(talk, case, url, folder)
+    ran = subprocess.run(command, input="", env=talk.env(), capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
     told = {line for line in ran.stdout.splitlines() if line and line != "200 -"}
     if ran.returncode == 0 and len(told) == 1 and (told.pop().split()[1] != "0") == has_certificate:
         return None
@@ -162,9 +200,9 @@ def wrong_of_who(name, url, folder, has_certificate):
 class Server:
     """A program that answers until it is told to stop."""
 
-    def __init__(self, command, port=None):
+    def __init__(self, command, port=None, env=None):
         """Where no port is given, the program says one in its first line."""
-        self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True)
+        self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, env=env, text=True)
         self.port = port or self.process.stdout.readline().strip()
         if not str(self.port).isdecimal():
             raise RuntimeError(f"no server: {command}: {self.process.communicate()}")
@@ -179,14 +217,15 @@ class Server:
         return None if self.process.returncode == 0 and not errors else f"status {self.process.returncode}, {errors[:600]!r}"
 
 
-def start_nginx(behind, scheme, folder):
+def start_nginx(behind, talk, folder):
     """nginx passes on to the port `behind`, by the scheme that it is asked by."""
     home = pathlib.Path(tempfile.mkdtemp(prefix="nginx-", dir=folder))
     with socket.create_server(("127.0.0.1", 0)) as free:
         port = free.getsockname()[1]
     files = {"certificate": folder / "end", "key": folder / "end-key", "authority": folder / "authority"}
-    tls = "ssl" if scheme == "https" else ""
-    (home / "conf").write_text(NGINX.format(home=home, behind=behind, port=port, scheme=scheme, tls=tls, **files))
+    tls = "ssl" if talk.scheme == "https" else ""
+    http2 = "on" if talk.version == 2 else "off"
+    (home / "conf").write_text(NGINX.format(home=home, behind=behind, port=port, scheme=talk.scheme, tls=tls, http2=http2, **files))
     nginx = Server(["nginx", "-e", "stderr", "-p", home, "-c", home / "conf"], port)
     until = time.monotonic() + TIMEOUT_SECONDS
     while nginx.process.poll() is None and time.monotonic() < until:
@@ -205,21 +244,22 @@ def server_command(name, is_tls, asks, folder):
     return [*program, *files, folder / "authority.der" if asks else ""]
 
 
-def held(client, server, scheme, folder):
+def held(talk, folder):
     """Holds a client and a server to every case, and gives what came of each."""
-    is_tls = scheme == "https"
+    is_tls = talk.scheme == "https"
     # nginx shows no certificate to who is behind it, and the clients show theirs to whoever asks.
-    asks = is_tls and server != "nginx"
-    behind = Server(server_command("hype" if server == "nginx" else server, is_tls, asks, folder))
-    front = start_nginx(behind.port, scheme, folder) if server == "nginx" else None
-    url = f"{scheme}://127.0.0.1:{front.port if front else behind.port}"
+    asks = is_tls and talk.server != "nginx"
+    name = "hype" if talk.server == "nginx" else talk.server
+    behind = Server(server_command(name, is_tls, asks, folder), env=talk.env())
+    front = start_nginx(behind.port, talk, folder) if talk.server == "nginx" else None
+    url = f"{talk.scheme}://127.0.0.1:{front.port if front else behind.port}"
     for case in cases():
-        if client in case.clients:
-            yield case.title, wrong_of(client, server, case, url + case.path, folder)
+        if talk.client in case.clients:
+            yield case.title, wrong_of(talk, case, url + case.path, folder)
     if front:
         yield "the end of nginx", front.wrong_of_end()
     else:
-        yield "who it is", wrong_of_who(client, url + "/who", folder, asks)
+        yield "who it is", wrong_of_who(talk, url + "/who", folder, asks)
     yield "the end of the server", behind.wrong_of_end()
 
 
@@ -232,23 +272,19 @@ def main():
     folder = given.folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
 
-    for end in ["client", "server"]:
-        subprocess.run([given.hype.resolve(), "build", HERE / end, "--output", folder / end], check=True)
+    build(given.hype, ["client", "server"], folder)
     subprocess.run(["go", "build", "-o", folder / "peer", "."], cwd=HERE / "peer", check=True)
     make_certificates(folder)
 
-    pairs = [("hype", "hype"), ("hype", "go"), ("go", "hype"), ("curl", "hype")]
-    if not given.without_nginx:
-        pairs.append(("hype", "nginx"))
-    talks = [(*pair, scheme) for pair in pairs for scheme in ["http", "https"]]
-    with ThreadPoolExecutor(max_workers=len(talks)) as pool:
-        results = list(pool.map(lambda talk: list(held(*talk, folder)), talks))
+    held_to = list(talks(not given.without_nginx))
+    with ThreadPoolExecutor(max_workers=len(held_to)) as pool:
+        results = list(pool.map(lambda talk: list(held(talk, folder)), held_to))
     wrong = 0
-    for (client, server, scheme), result in zip(talks, results):
+    for talk, result in zip(held_to, results):
         for title, what in result:
             if what:
                 wrong += 1
-                print(f"{client} to {server} by {scheme}, {title}: {what}")
+                print(f"{talk}, {title}: {what}")
     print(f"{sum(map(len, results))} cases, {wrong} wrong")
     return 1 if wrong else 0
 

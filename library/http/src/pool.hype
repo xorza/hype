@@ -2,11 +2,15 @@
 
 use core.alloc.Heap
 use core.cmp.Eq
+use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.sync.{Atomic, Mutex}
+use core.vec.Vec
 use error.HttpError
 use h1.connection.Connection
+use h2.mux.Mux
+use h2.session.Role
 use limits.ClientLimits
 use std.channel.Channel
 use std.clock.Clock
@@ -19,8 +23,9 @@ use tls.client.config.ClientConfig
 use tls.pki_types.server_name.ServerName
 use transport.Transport
 use url.{Origin, Scheme}
+use way.{Http, Way}
 
-/// The connections of a client, for one request after another.
+/// The connections of a client, each of HTTP/1.1 for one request after another, and each of HTTP/2 for many at once.
 @must_close
 pub struct Pool {
     heap: Heap,
@@ -28,6 +33,7 @@ pub struct Pool {
     limits: ClientLimits,
     connector: Connector,
     kept: Leases[Kept],
+    trials: Mutex[Trials],
     places: Places,
 }
 
@@ -35,28 +41,62 @@ pub struct Pool {
 @must_close
 struct Kept {
     origin: Origin,
-    http: Connection,
-    /// Whether a request has it.
+    http: Http,
+    /// Whether a request has one of HTTP/1.1.
     is_used: Atomic[bool],
-    /// Whether one had it before.
-    is_worn: Atomic[bool],
 }
 
-/// How many connections there may be.
+/// The servers of https that a connection is made to of which nobody knows yet whether it is of HTTP/2. Who asks one of them waits for
+/// that, as one connection is enough then.
+struct Trials {
+    of: Vec[(origin: Origin, id: u64)],
+    /// How many there were.
+    count: u64,
+}
+
+/// How a request goes on that no connection has room for.
+@derive(Copy)
+enum Turn {
+    /// It makes one for itself.
+    Alone,
+    /// It makes one that others wait for.
+    Try(id: u64),
+    /// It waits for what another makes.
+    Wait(id: u64),
+}
+
+/// How many connections there may be, and who waits for one.
 struct Places {
     /// How many more, those that are being made not among them.
     free: Mutex[usize],
-    /// Told of each connection that is free again or gone, for whom waits for one.
-    freed: Channel[()],
+    /// How many requests have no connection yet.
+    waiting: Atomic[usize],
+    /// Word of a connection that has room or is gone, for one that waits, with how many may be asked whether it is of use to them.
+    word: Channel[usize],
 }
 
-/// A connection that a request has for itself.
+/// What a request has of a connection.
 @must_close
-pub struct Held { lease: Lease[Kept], places: &Places }
+pub struct Held {
+    lease: Lease[Kept],
+    places: &Places,
+    place: usize,
+    /// Whether it was kept from another request, so it may have ended since.
+    pub is_worn: bool,
+}
 
 /// Which connections a request may go over.
 @derive(Copy, Eq)
 pub enum Choice { Any, New }
+
+/// What was seen of the connections to a server as one was looked for.
+struct Seen {
+    /// The place in the one that was found.
+    place: Atomic[usize],
+    /// Whether one of them is of the version.
+    has_one: Atomic[bool],
+    has_two: Atomic[bool],
+}
 
 impl Pool {
     pub fn new(heap: Heap, config: &ClientConfig, limits: ClientLimits) -> Pool from (Net, config)
@@ -67,35 +107,118 @@ impl Pool {
             limits:,
             connector: Connector.new(),
             kept: Leases.new(heap, limits.connection_count_max),
+            trials: Mutex.new(Trials(of: Vec.new(heap), count: 0)),
             places: Places(
                 free: Mutex.new(limits.connection_count_max),
-                freed: Channel.new(heap, limits.connection_count_max),
+                waiting: Atomic.new(0),
+                word: Channel.new(heap, limits.connection_count_max),
             ),
         )
     }
 
-    /// A connection to `origin` that no other request has. Where there are as many as there may be it waits for one.
+    /// A connection to `origin` with room for a request. Where there are as many as there may be it waits for one.
     pub async fn connection(self: &Self, origin: &Origin, choice: Choice) -> Result[Held, HttpError]
             uses Clock, Net, Random, Tasks {
+        let _ = self.places.waiting.add(1)
+        let held = self.find(origin, choice).await()
+        let _ = self.places.waiting.sub(1)
+        held
+    }
+
+    async fn find(self: &Self, origin: &Origin, choice: Choice) -> Result[Held, HttpError]
+            uses Clock, Net, Random, Tasks {
+        mut askable = 0_usize
+        mut waited: Option[u64] = None
         loop {
             self.close_stale()
-            if choice == Choice.Any && self.kept.find(|kept| kept.begin(origin)) is Some(lease) {
-                let held = Held(lease: lease.move(), places: &self.places)
-                if held.http().is_quiet().await() {
+            let seen = Seen(
+                place: Atomic.new(0),
+                has_one: Atomic.new(false),
+                has_two: Atomic.new(false),
+            )
+            if choice == Choice.Any &&
+                    self.kept.find(|kept| kept.begin(origin, &seen)) is Some(lease) {
+                let held = Held(
+                    lease: lease.move(),
+                    places: &self.places,
+                    place: seen.place.load(),
+                    is_worn: true,
+                )
+                if held.way().is_open().await() {
+                    // There may be room for another too, or else a place.
+                    if held.has_more_room() || self.places.is_free() {
+                        self.places.tell()
+                    }
                     return held
                 }
                 held.end_for_good()
                 continue
             }
-            if self.places.take() {
-                return Held(lease: self.connect(origin).await()?, places: &self.places)
+            // One of HTTP/1.1 is for a request alone, so nobody waits to see what others lead to.
+            let is_for_one = choice == Choice.New ||
+                origin.scheme == Scheme.Http ||
+                seen.has_one.load()
+            // Nor does who waited for one that came to nothing.
+            let turn = if is_for_one {
+                Turn.Alone
+            } else {
+                self.turn(origin, if seen.has_two.load() { None } else { waited })
             }
-            if self.kept.take(|_| true) is Some(kept) {
-                kept.close(&self.places)
-                continue
+            if turn is .Wait(id) {
+                waited = Some(id)
+            } else {
+                let has_place = self.places.take()
+                if has_place {
+                    if self.places.is_free() {
+                        self.places.tell()
+                    }
+                    let made = self.connect(origin).await()
+                    if turn is .Try(id) {
+                        self.end_trial(id)
+                        self.places.tell()
+                    }
+                    return Held(lease: made?, places: &self.places, place: 0, is_worn: false)
+                }
+                if turn is .Try(id) {
+                    // Who waits for it has no place either, and has word once there is one.
+                    self.end_trial(id)
+                }
+                if self.kept.take(|_| true) is Some(kept) {
+                    kept.close(&self.places)
+                    continue
+                }
             }
-            self.places.freed.receive().await()?
+            if askable > 1 {
+                self.places.word.try_send(askable - 1).drop()
+            }
+            askable = self.places.word.receive().await()?
         }
+    }
+
+    /// The turn of who asks `origin`, and waited for the trial `waited` before.
+    fn turn(self: &Self, origin: &Origin, waited: Option[u64]) -> Turn {
+        self.trials.lock(|trials| {
+            for trial in &trials.of {
+                if trial.origin == *origin {
+                    let is_other = waited is Some(id) && id != trial.id
+                    return if is_other { Turn.Alone } else { Turn.Wait(trial.id) }
+                }
+            }
+            trials.count += 1
+            trials.of.push((origin: origin.copied(self.heap), id: trials.count))
+            Turn.Try(trials.count)
+        })
+    }
+
+    fn end_trial(self: &Self, id: u64) {
+        self.trials.lock(|trials| {
+            for nth in 0..trials.of.len() {
+                if trials.of[nth].id == id {
+                    let _ = trials.of.remove(nth)
+                    return
+                }
+            }
+        })
     }
 
     pub fn close(self: Self)
@@ -104,18 +227,30 @@ impl Pool {
         kept.close(|kept| kept.close(&places))
     }
 
-    /// Connects, where a place is taken for it.
+    /// Connects, where a place is taken for it, and takes the place 0 of the connection.
     async fn connect(self: &Self, origin: &Origin) -> Result[Lease[Kept], HttpError]
             uses Clock, Net, Random, Tasks {
         let transport = self.transport(origin).await() catch error {
             self.places.leave()
             fail error
         }
+        let http = if transport.is_of_two(self.heap) {
+            let http = Mux.new(
+                self.heap,
+                transport.move(),
+                Role.Client,
+                self.limits.message,
+                Clock.now(),
+            )
+            assert(http.reserve() == Some(0))
+            Http.Two(http.move())
+        } else {
+            Http.One(Connection.new(self.heap, transport.move(), self.limits.message))
+        }
         let kept = Kept(
             origin: origin.copied(self.heap),
-            http: Connection.new(self.heap, transport.move(), self.limits.message),
+            http: http.move(),
             is_used: Atomic.new(true),
-            is_worn: Atomic.new(false),
         )
         self.kept.put(kept.move()) catch kept {
             kept.close(&self.places)
@@ -156,45 +291,75 @@ impl Pool {
 }
 
 impl Held {
-    pub fn http(self: &Self) -> &Connection {
-        &self.lease.value().http
+    pub fn way(self: &Self) -> Way {
+        self.lease.value().http.way(self.place)
     }
 
-    /// Whether it was kept from another request, so it may have ended since.
-    pub fn is_worn(self: &Self) -> bool {
-        self.lease.value().is_worn.load()
+    /// Whether others can have it too.
+    fn has_more_room(self: &Self) -> bool {
+        match self.way() {
+            .One(_) => false,
+            .Two(http:, ..) => http.has_room(),
+        }
     }
 
     /// Ends the use of it. It is kept where another request can have it.
     pub fn end(self: Self)
             uses Net {
-        if !self.http().is_free() {
-            self.end_for_good()
-            return
+        match self.way() {
+            .One(http) => {
+                if !http.is_free() {
+                    self.end_for_good()
+                    return
+                }
+                self.lease.value().is_used.store(false)
+            },
+            .Two(http:, place:) => {
+                http.leave(place)
+                if http.is_ending() {
+                    self.lease.retire()
+                }
+            },
         }
-        let Held(lease:, places:) = self.move()
-        lease.value().is_worn.store(true)
-        lease.value().is_used.store(false)
-        if lease.end() is Some(kept) {
-            kept.close(places)
-        }
-        places.freed.try_send(()).drop()
+        self.give_back()
     }
 
+    /// Ends the use of it, and lets no other request have it. Those of HTTP/2 that have it go on.
     fn end_for_good(self: Self)
             uses Net {
-        let Held(lease:, places:) = self.move()
-        lease.retire()
+        self.way().leave()
+        self.lease.retire()
+        self.give_back()
+    }
+
+    fn give_back(self: Self)
+            uses Net {
+        let Held(lease:, places:, ..) = self.move()
         if lease.end() is Some(kept) {
             kept.close(places)
         }
+        places.tell()
     }
 }
 
 impl Kept {
-    /// Takes it for a request, if it leads there and no other has it.
-    fn begin(self: &Self, origin: &Origin) -> bool {
-        self.origin == *origin && self.is_used.compare_swap(false, true) is Ok(_)
+    /// Takes room in it for a request, if it leads there and has some.
+    fn begin(self: &Self, origin: &Origin, seen: &Seen) -> bool {
+        if self.origin != *origin {
+            return false
+        }
+        match &self.http {
+            .One(_) => {
+                seen.has_one.store(true)
+                self.is_used.compare_swap(false, true) is Ok(_)
+            },
+            .Two(http) => {
+                seen.has_two.store(true)
+                let place = http.reserve() else { return false }
+                seen.place.store(place)
+                true
+            },
+        }
     }
 
     fn close(self: Self, places: &Places)
@@ -217,8 +382,20 @@ impl Places {
         })
     }
 
+    fn is_free(self: &Self) -> bool {
+        self.free.lock(|free| *free > 0)
+    }
+
     fn leave(self: &Self) {
         self.free.lock(|free| *free += 1)
-        self.freed.try_send(()).drop()
+        self.tell()
+    }
+
+    /// Has one that waits look again. Where that has no use for what there is now, it tells the next.
+    fn tell(self: &Self) {
+        let count = self.waiting.load()
+        if count > 0 {
+            self.word.try_send(count).drop()
+        }
     }
 }

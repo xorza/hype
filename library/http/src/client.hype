@@ -6,7 +6,6 @@ use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.string.String
 use error.HttpError
-use h1.connection.Connection
 use headers.Headers
 use length.Length
 use limits.ClientLimits
@@ -21,6 +20,7 @@ use std.random.Random
 use std.tasks.Tasks
 use tls.client.config.ClientConfig
 use url.Url
+use way.Way
 
 /// Whom requests are asked of. It keeps the connections that they went over for those that come after, so a program has one,
 /// and lends it to each task that asks.
@@ -64,7 +64,8 @@ impl Client {
     /// All of the body goes out before the answer is read. A server that answers as it reads is asked by `start`, as the two would
     /// wait for each other once neither has room for more.
     ///
-    /// A request that may be asked twice is, where the connection it went over had ended before it came to the server.
+    /// A request that may be asked twice is, where the connection it went over had ended before it came to the server, and any that
+    /// the server says it has not looked at.
     export async fn send(
         self: &Self,
         method: Method,
@@ -131,7 +132,7 @@ impl Client {
         )
         let held = self.pool.connection(&url.origin, Choice.Any).await()?
         let stream = Body.new(Source.Held(held.move()))
-        let asked = stream.http().ask(&head, "".as_bytes()).await()
+        let asked = stream.way().ask(&head, "".as_bytes()).await()
         asked catch error {
             stream.close()
             fail error
@@ -164,22 +165,28 @@ impl Client {
             length: Length.Known(u64.from(body.len())),
         )
         mut choice = Choice.Any
+        mut again_count = 0_usize
         loop {
             let held = self.pool.connection(&url.origin, choice).await()?
-            let is_worn = held.is_worn()
+            let is_worn = held.is_worn
             let stream = Body.new(Source.Held(held.move()))
-            let error = match ask(self.heap, stream.http(), &head, body).await() {
+            let error = match ask(self.heap, stream.way(), &head, body).await() {
                 Ok(head) => return Ok(
                     Answer(status: head.status, headers: head.headers.move(), body: stream.move()),
                 ),
                 Err(error) => error,
             }
+            let is_of_one = stream.way() is .One(_)
             stream.close()
-            if !is_worn || !error.is_gone() || !method.is_idempotent() {
+            let is_unseen = is_worn && error.is_gone() && method.is_idempotent()
+            if !is_unseen && error != HttpError.Refused || again_count == AGAIN_COUNT_MAX {
                 fail error
             }
-            // One that was never used does not end so.
-            choice = Choice.New
+            again_count += 1
+            // One that was never used does not end so. The requests of one of HTTP/2 share the next as well.
+            if is_of_one {
+                choice = Choice.New
+            }
         }
     }
 }
@@ -217,30 +224,33 @@ impl Answer {
 comptime LEFT_MAX = 4096_usize
 comptime LEFT_TIME: Duration = Duration(ns: 100_000_000)
 
+/// How often a request is sent again, as it did not come to the server or was refused unseen.
+comptime AGAIN_COUNT_MAX = 3_usize
+
 impl Exchange {
     /// Writes more of the body. It is on its way then, but is not known to have come.
     export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
-            uses Net, Tasks {
-        self.body.http().write(bytes).await()
+            uses Clock, Net, Random, Tasks {
+        self.body.way().write(bytes).await()
     }
 
     /// Says that the body is over. `WrongLength` where that is not where it was said to be.
     export async fn finish(self: &Self) -> Result[(), HttpError]
             uses Net, Tasks {
-        self.body.http().finish(None).await()
+        self.body.way().finish(None).await()
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
     export async fn finish_with(self: &Self, trailers: &Headers) -> Result[(), HttpError]
             uses Net, Tasks {
-        self.body.http().finish(Some(trailers)).await()
+        self.body.way().finish(Some(trailers)).await()
     }
 
     /// The start of the answer, once it comes, which may be before the request is over. It is asked for once, and before
     /// `body` is read.
     export async fn answer(self: &Self) -> Result[AnswerHead, HttpError]
             uses Clock, Net, Random, Tasks {
-        self.body.http().answer().await()
+        self.body.way().answer().await()
     }
 
     /// Ends it, read or not. It neither waits nor fails.
@@ -252,33 +262,28 @@ impl Exchange {
 }
 
 /// Asks, and gives the start of the answer.
-async fn ask(
-    heap: Heap,
-    http: &Connection,
-    head: &RequestHead,
-    body: &[u8],
-) -> Result[AnswerHead, HttpError]
+async fn ask(heap: Heap, way: Way, head: &RequestHead, body: &[u8]) -> Result[AnswerHead, HttpError]
         uses Clock, Net, Random, Tasks {
     if body.len() <= PIECE_MAX {
-        let written = match http.ask(head, body).await() {
-            Ok(_) => http.finish(None).await(),
+        let written = match way.ask(head, body).await() {
+            Ok(_) => way.finish(None).await(),
             Err(error) => Err(error),
         }
         // Why a server closed the connection is told by what it said before that.
-        return http.answer().await() catch error {
+        return way.answer().await() catch error {
             written?
             fail error
         }
     }
-    http.ask(head, "".as_bytes()).await()?
+    way.ask(head, "".as_bytes()).await()?
     let refused: Channel[()] = Channel.new(heap, 0)
     let (left: written, right: answer) = Tasks.join(
         async || Tasks.race(
-            async || write_rest(http, body).await(),
+            async || write_rest(way, body).await(),
             async || refused.receive().await(),
         ).await().left,
         async || {
-            let answer = http.answer().await()
+            let answer = way.answer().await()
             // Of a body that was refused no more is sent, as by curl.
             if !((&answer) is .Ok(head) && head.status < Status.BAD_REQUEST) {
                 refused.close()
@@ -293,10 +298,10 @@ async fn ask(
 }
 
 /// Writes what is left of a body, and its end.
-async fn write_rest(http: &Connection, rest: &[u8]) -> Result[(), HttpError]
-        uses Net, Tasks {
-    http.write(rest).await()?
-    http.finish(None).await()
+async fn write_rest(way: Way, rest: &[u8]) -> Result[(), HttpError]
+        uses Clock, Net, Random, Tasks {
+    way.write(rest).await()?
+    way.finish(None).await()
 }
 
 /// Where the answer sends the request next, if it does.

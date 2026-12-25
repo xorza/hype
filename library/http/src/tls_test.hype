@@ -15,6 +15,7 @@ use method.Method
 use request.Request
 use script.SECOND
 use status.Status
+use std.channel.Channel
 use std.clock.Clock
 use std.net.{Net, TcpListener, TcpStream}
 use std.net.net_error.NetError
@@ -28,6 +29,7 @@ use tls.stream.{TlsError, TlsStream}
 use tls.trust.Trust
 use tls.verification.error.CertificateError
 use tls_world.{AT, CERTIFICATE, at_home, bytes_of, certificate, served, trust_in_it}
+use transport.Transport
 use url.Url
 
 /// Tells who asks: where from, and how many certificates it shows.
@@ -254,4 +256,54 @@ async fn to_the_end(tls: &TlsStream, text: &mut Vec[u8]) -> Result[(), TlsError]
         }
         text.push_all(&room[..count])
     }
+}
+
+test "what a write that was stopped has left goes out by a flush" fn(heap: Heap)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    at_home(heap, async |listener| {
+        let server = ServerConfig.new(heap, certificate(heap))
+        let config = ClientConfig.new(heap, &trust)
+        // How many bytes count as written.
+        let written: Channel[usize] = Channel.new(heap, 1)
+        Tasks.join(
+            async || {
+                let tcp = listener.accept().await() catch why { panic("${why}") }
+                let tls = accepted(heap, tcp.move(), &server).await()
+                defer tls.close()
+                let count = written.receive().await() catch why { panic("${why}") }
+                mut room: Array[u8, 1000] = Array.filled(0)
+                mut read = 0_usize
+                while read < count {
+                    read += tls.read(&mut room).await() catch why { panic("${why}") }
+                }
+                assert(read == count)
+            },
+            async || {
+                let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
+                let name = ServerName.parse("a") else { panic("it is one") }
+                let transport = Transport.connect(
+                    heap,
+                    tcp.move(),
+                    &config,
+                    name,
+                    SECOND,
+                ).await() catch why { panic("${why}") }
+                defer transport.close()
+                let piece: Array[u8, 1000] = Array.filled(1)
+                mut count = 0_usize
+                // The other end does not read yet, so one of them waits.
+                loop {
+                    count += Tasks.timeout(
+                        SECOND,
+                        async || transport.write_some(&piece).await(),
+                    ).await() catch _ { break }
+                }
+                written.send(count).await().drop()
+                assert(transport.flush().await() == Ok(()))
+                Tasks.sleep(SECOND).await().drop()
+            },
+        ).await()
+            .drop()
+    })
 }

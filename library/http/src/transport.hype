@@ -28,7 +28,9 @@ export enum Over {
 }
 
 /// What is spoken over TLS, the first before the others.
-comptime PROTOCOLS: Array[&Str, 1] = ["http/1.1"]
+comptime PROTOCOLS: Array[&Str, 2] = [H2, "http/1.1"]
+
+comptime H2 = "h2"
 
 impl Transport {
     /// Has the server that `tcp` leads to show that it is `name`. `tcp` is closed where that fails, or takes longer than `time`.
@@ -61,6 +63,14 @@ impl Transport {
         Transport.Tls(stream.move())
     }
 
+    /// Whether the two ends agreed on HTTP/2, which they do by TLS alone.
+    pub fn is_of_two(self: &Self, heap: Heap) -> bool {
+        match self {
+            .Plain(_) => false,
+            .Tls(stream) => stream.protocol(heap) is Some(protocol) && protocol.as_str() == H2,
+        }
+    }
+
     /// Fills `into` from its start, and gives how many bytes have come: 0 once no more do.
     pub async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
             uses Clock, Net, Random {
@@ -70,13 +80,23 @@ impl Transport {
         }
     }
 
-    /// Writes the first of the bytes and gives how many. One that was stopped has written none.
+    /// Writes the first of the bytes and gives how many. One that was stopped has written none, or left some of them for `flush`.
     pub async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, HttpError]
             uses Net {
         match self {
             .Plain(stream) => stream.write_some(bytes).await()?,
             .Tls(stream) => stream.write_some(bytes).await()?,
         }
+    }
+
+    /// Sends what a `write_some` that was stopped has left.
+    pub async fn flush(self: &Self) -> Result[(), HttpError]
+            uses Net {
+        match self {
+            .Plain(_) => (),
+            .Tls(stream) => stream.write_some(&[]).await()?.drop(),
+        }
+        Ok(())
     }
 
     /// Says that no more is written.

@@ -4,6 +4,8 @@ use core.alloc.Heap
 use core.marker.{Send, Sync}
 use error.{HttpError, Malformed, Part}
 use h1.connection.Connection
+use h2.mux.Mux
+use h2.session.{Role, STREAM_COUNT_MAX}
 use headers.Headers
 use length.Length
 use limits.ServerLimits
@@ -16,6 +18,7 @@ use std.random.Random
 use std.tasks.Tasks
 use stop.Stop
 use transport.{Over, Transport}
+use way.Way
 
 /// How long nobody is accepted where the system has no more room, as some of those there are will end.
 comptime FULL_WAIT: Duration = Duration(ns: 10_000_000)
@@ -73,6 +76,19 @@ export async fn serve(
                         over,
                         limits.handshake_time,
                     ).await() catch _ { return }
+                    if transport.is_of_two(heap) {
+                        let http = Mux.new(
+                            heap,
+                            transport.move(),
+                            Role.Server,
+                            limits.message,
+                            Clock.now(),
+                        )
+                        attend_all(heap, &http, limits, &stop, handler).await()
+                        http.part(limits).await()
+                        http.close()
+                        return
+                    }
                     let http = Connection.new(heap, transport.move(), limits.message)
                     attend(heap, &http, limits, &stop, handler).await()
                     http.part(limits).await()
@@ -114,6 +130,31 @@ async fn attend(
     ).await()
 }
 
+/// Answers the requests of a connection of HTTP/2, many at once.
+async fn attend_all(
+    heap: Heap,
+    http: &Mux,
+    limits: &ServerLimits,
+    stop: &Stop,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
+)
+        uses Clock, Net, Random, Tasks {
+    Tasks.join(
+        async || http.run(limits).await(),
+        async || Tasks.serve(
+            heap,
+            STREAM_COUNT_MAX,
+            async || {
+                let (nth:, asked:) = http.next_request(stop).await()?
+                let way = Way.Two(http:, place: nth)
+                Some(Request.new(way, stop, asked.move(), Headers.new(heap)))
+            },
+            handler,
+        ).await(),
+    ).await()
+        .drop()
+}
+
 /// The next request, or `None` where none comes that a handler has to answer.
 async fn next(
     heap: Heap,
@@ -126,7 +167,7 @@ async fn next(
         return None
     }
     match http.request(limits.head_time).await() {
-        Ok(asked) => Some(Request.new(http, stop, asked.move(), Headers.new(heap))),
+        Ok(asked) => Some(Request.new(Way.One(http), stop, asked.move(), Headers.new(heap))),
         Err(error) => {
             if status_of(error) is Some(status) {
                 http.end_soon()

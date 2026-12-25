@@ -1,5 +1,5 @@
 // Speaks HTTP by Go's net/http, for tests/http/connect.py: `peer client` and `peer server` take the arguments of the programs in
-// client/ and server/, and do and print the same.
+// client/ and server/, and do and print the same. By TLS it speaks the version that the variable HTTP_VERSION names, 1 or 2, and no other.
 package main
 
 import (
@@ -42,10 +42,13 @@ func ask(args []string) {
 	check(err)
 	input, err := io.ReadAll(os.Stdin)
 	check(err)
-	client := &http.Client{
-		Timeout:   20 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: config, MaxIdleConnsPerHost: atOnce, MaxConnsPerHost: atOnce},
+	transport := &http.Transport{
+		TLSClientConfig:     config,
+		MaxIdleConnsPerHost: atOnce,
+		MaxConnsPerHost:     atOnce,
+		ForceAttemptHTTP2:   version() == 2,
 	}
+	client := &http.Client{Timeout: 20 * time.Second, Transport: transport}
 	places := make(chan struct{}, atOnce)
 	var all sync.WaitGroup
 	var turn sync.Mutex
@@ -60,6 +63,7 @@ func ask(args []string) {
 			}
 			response, err := client.Do(request)
 			check(err)
+			checkVersion(response.TLS, response.ProtoMajor)
 			body, err := io.ReadAll(response.Body)
 			check(err)
 			check(response.Body.Close())
@@ -111,7 +115,14 @@ func answer(args []string) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	check(err)
 	fmt.Println(listener.Addr().(*net.TCPAddr).Port)
-	server := &http.Server{Handler: mux, ReadTimeout: 20 * time.Second, TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){}}
+	checked := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		checkVersion(r.TLS, r.ProtoMajor)
+		mux.ServeHTTP(w, r)
+	})
+	server := &http.Server{Handler: checked, ReadTimeout: 20 * time.Second}
+	if version() == 1 {
+		server.TLSNextProto = map[string]func(*http.Server, *tls.Conn, http.Handler){}
+	}
 	go func() {
 		stop := make(chan os.Signal, 1)
 		signal.Notify(stop, syscall.SIGTERM)
@@ -130,6 +141,18 @@ func answer(args []string) {
 	}
 	if err != http.ErrServerClosed {
 		log.Fatal(err)
+	}
+}
+
+func version() int {
+	version, err := strconv.Atoi(os.Getenv("HTTP_VERSION"))
+	check(err)
+	return version
+}
+
+func checkVersion(over *tls.ConnectionState, major int) {
+	if over != nil && major != version() {
+		log.Fatalf("HTTP/%d is spoken", major)
 	}
 }
 

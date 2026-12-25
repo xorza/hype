@@ -1,0 +1,163 @@
+//! One request and its answer, over a connection of either version.
+
+use answer_head.AnswerHead
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+use error.HttpError
+use h1.connection.Connection
+use h2.mux.Mux
+use headers.Headers
+use length.Length
+use message.RequestHead
+use status.Status
+use std.clock.{Clock, Instant}
+use std.net.Net
+use std.net.address.Address
+use std.random.Random
+use std.tasks.Tasks
+
+/// A connection, by the version that its two ends speak.
+@must_close
+pub enum Http { One(http: Connection), Two(http: Mux) }
+
+/// A connection as one request of it has it: all of one of HTTP/1.1, or a place in one of HTTP/2.
+@derive(Copy)
+pub enum Way { One(http: &Connection), Two(http: &Mux, place: usize) }
+
+impl Http {
+    /// The way of the request at `place`, which is 0 where there is but one.
+    pub fn way(self: &Self, place: usize) -> Way {
+        match self {
+            .One(http) => Way.One(http),
+            .Two(http) => Way.Two(http:, place:),
+        }
+    }
+
+    /// When something came last.
+    pub fn heard_at(self: &Self) -> Instant {
+        match self {
+            .One(http) => http.heard_at(),
+            .Two(http) => http.heard_at(),
+        }
+    }
+
+    pub fn close(self: Self)
+            uses Net {
+        match self.move() {
+            .One(http) => http.close(),
+            .Two(http) => http.close(),
+        }
+    }
+}
+
+impl Way {
+    /// Whether the other end is there for a request, as far as was heard of it by now.
+    pub async fn is_open(self: Self) -> bool
+            uses Clock, Net, Random, Tasks {
+        match self {
+            .One(http) => http.is_quiet().await(),
+            .Two(http:, ..) => http.is_open().await(),
+        }
+    }
+
+    /// Sends the start of a request with the first of its body, `PIECE_MAX` bytes at most.
+    pub async fn ask(self: Self, head: &RequestHead, first: &[u8]) -> Result[(), HttpError]
+            uses Clock, Net, Random, Tasks {
+        match self {
+            .One(http) => http.ask(head, first).await(),
+            .Two(http:, place:) => http.ask(place, head, first).await(),
+        }
+    }
+
+    /// The answer, up to its body. It is waited for while the request goes out, and from then on as long as for a piece of a
+    /// body.
+    pub async fn answer(self: Self) -> Result[AnswerHead, HttpError]
+            uses Clock, Net, Random, Tasks {
+        match self {
+            .One(http) => http.answer().await(),
+            .Two(http:, place:) => http.answer(place).await(),
+        }
+    }
+
+    /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most. Where it `is_last` no more requests are
+    /// taken behind it.
+    pub async fn reply(
+        self: Self,
+        status: Status,
+        headers: &Headers,
+        length: Length,
+        first: &[u8],
+        is_last: bool,
+    ) -> Result[(), HttpError]
+            uses Clock, Net, Random, Tasks {
+        match self {
+            .One(http) => {
+                if is_last {
+                    http.end_soon()
+                }
+                http.reply(status, headers, length, first).await()
+            },
+            // The client is told so apart from any answer.
+            .Two(http:, place:) => http.reply(place, status, headers, length, first).await(),
+        }
+    }
+
+    /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
+    pub async fn read(self: Self, into: &mut [u8]) -> Result[usize, HttpError]
+            uses Clock, Net, Random, Tasks {
+        match self {
+            .One(http) => http.read(into).await(),
+            .Two(http:, place:) => http.read(place, into).await(),
+        }
+    }
+
+    /// The trailers of the body, which was read to its end.
+    pub async fn trailers(self: Self, heap: Heap) -> Result[Headers, HttpError] {
+        match self {
+            .One(http) => http.trailers(heap).await(),
+            .Two(http:, place:) => http.trailers(place),
+        }
+    }
+
+    /// Writes more of the body.
+    pub async fn write(self: Self, bytes: &[u8]) -> Result[(), HttpError]
+            uses Clock, Net, Random, Tasks {
+        match self {
+            .One(http) => http.write(bytes).await(),
+            .Two(http:, place:) => http.write(place, bytes).await(),
+        }
+    }
+
+    /// Writes the end of the message.
+    pub async fn finish(self: Self, trailers: Option[&Headers]) -> Result[(), HttpError]
+            uses Net, Tasks {
+        match self {
+            .One(http) => http.finish(trailers).await(),
+            .Two(http:, place:) => http.finish(place, trailers).await(),
+        }
+    }
+
+    pub fn peer(self: Self) -> Address {
+        match self {
+            .One(http) => http.peer(),
+            .Two(http:, ..) => http.peer(),
+        }
+    }
+
+    pub fn peer_certificates(self: Self, heap: Heap) -> Vec[Vec[u8]] {
+        match self {
+            .One(http) => http.peer_certificates(heap),
+            .Two(http:, ..) => http.peer_certificates(heap),
+        }
+    }
+
+    /// Ends the request, read or not. It neither waits nor fails.
+    pub fn leave(self: Self) {
+        match self {
+            // Whoever has the connection sees how far it was read.
+            .One(_) => (),
+            .Two(http:, place:) => http.leave(place),
+        }
+    }
+}

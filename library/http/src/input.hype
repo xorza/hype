@@ -47,6 +47,18 @@ impl Input {
         self.end += count
     }
 
+    /// What there is.
+    pub fn bytes(self: &Self) -> &[u8] {
+        &self.room[self.start..self.end]
+    }
+
+    /// Throws away the first `count` bytes.
+    pub fn pass(self: &mut Self, count: usize) {
+        assert(count <= self.end - self.start)
+        self.start += count
+        self.scanned = 0
+    }
+
     /// Throws away what there is.
     pub fn clear(self: &mut Self) {
         self.start = self.end

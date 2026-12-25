@@ -328,7 +328,7 @@ test "a client reads the answer behind those that say it is to come" fn(heap: He
     assert(client.session.put(0, "d".as_bytes()) == Err(HttpError.CutOff))
     client.session.close(0)
     client.says("")
-    assert(client.session.is_unused())
+    assert(client.session.awaited() == Awaited.Request)
 }
 
 test "a client asks by one stream after another" fn(heap: Heap) {
@@ -511,6 +511,9 @@ test "what is not as the RFC has it ends its stream, or the connection" fn(heap:
         (lines: "HEADERS+end 3 NEXT\nDATA 3 a", out: "RESET 3 5\n"),
         (lines: "HEADERS+end 3 NEXT\nHEADERS+end 3 a=b", out: "RESET 3 5\n"),
         (lines: "HEADERS 1 a=b", out: "RESET 1 1\n"),
+        // Of a stream that is reset, by the client or by the server.
+        (lines: "RESET 1 8\nDATA 1 a", out: "RESET 1 5\n"),
+        (lines: "WINDOW 1 0\nDATA 1 a\nHEADERS+end 1 a=b", out: "RESET 1 1\n"),
         (lines: "HEADERS+end 1 :a=b", out: "RESET 1 1\n"),
         // What is told by a status.
         (lines: "HEADERS+end 3 NEXT;expect=x", out: "HEADERS+end 3 :status=417\n"),
