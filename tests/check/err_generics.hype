@@ -68,3 +68,27 @@ fn dangling() -> i64 {
     }
     *cell.value
 }
+
+fn related[T, U](first: Maybe[T], second: T, third: U) { }
+fn shared[T](first: T, second: T) { }
+
+fn bad_arguments() {
+    related(Maybe.Other(3_i64), 4, 5)
+    shared(missing(), 6)
+    shared(7, missing())
+}
+
+fn written_patterns(item: Maybe[i64], boxed: Boxed[i32, bool]) -> i64 {
+    let Boxed(A:, ..) = missing
+    let Boxed[u8](value:, ..) = boxed.move()
+    let number: i32 = value
+    match item.move() {
+        Maybe[u8].Just(v) => v,
+        Maybe[u16].Nothing => 0,
+    }
+}
+
+fn too_many_arguments(item: Maybe[i64]) {
+    let Maybe[i64, bool].Just(x) = item.move()
+    x.drop()
+}

@@ -1,0 +1,666 @@
+#include "traits.h"
+#include <assert.h>
+#include <string.h>
+
+typedef enum {
+    FORM_NONE,
+    VOID_FORM,
+    BOOL_FORM,
+    CHAR_FORM,
+    I64_FORM,
+    U64_FORM,
+    U8_FORM,
+    PARTS_FORM,
+    F32_FORM,
+    F64_FORM,
+    SIZE_FORM,
+    NEVER_FORM,
+    FIRST,
+    SECOND,
+    SELF_FORM,
+    SELF_REF,
+    SELF_MUT,
+    OUTPUT,
+    OUTPUT_REF,
+    OUTPUT_MUT,
+    NEXT_ITEM,
+    INTO_ITER,
+    ORDERING,
+    TEXT,
+    STATE_PTR,
+    BYTES_PTR,
+    BYTES_MUT,
+    WORD_MUT,
+    ALLOCATION,
+    VALUE_PTR,
+    BOX_REF,
+    BOX_MUT,
+    VALUE_REF,
+    VALUE_MUT,
+    WRITER_MUT,
+    SINK,
+    PIECES,
+    PIECE_REF,
+    FORMAT,
+    SHOWN,
+    PARSED,
+    NUMBER_RESULT
+} Form;
+typedef struct {
+    const char *name;
+    Form type;
+} Slot;
+typedef struct {
+    const char *name;
+    Form result;
+    Slot params[4];
+} Part;
+typedef struct {
+    const char *parameters[2];
+    Part parts[11];
+} LangShape;
+
+#define BINARY(label)                                                                              \
+    {                                                                                              \
+        {"Rhs"}, {                                                                                 \
+            {.name = "Output"}, {                                                                  \
+                label, OUTPUT, {                                                                   \
+                    {"self", SELF_FORM}, {                                                         \
+                        "rhs", FIRST                                                               \
+                    }                                                                              \
+                }                                                                                  \
+            }                                                                                      \
+        }                                                                                          \
+    }
+#define ASSIGNING(name)                                                                            \
+    {                                                                                              \
+        {"Rhs"}, {                                                                                 \
+            {                                                                                      \
+                name, VOID_FORM, {                                                                 \
+                    {"self", SELF_MUT}, {                                                          \
+                        "rhs", FIRST                                                               \
+                    }                                                                              \
+                }                                                                                  \
+            }                                                                                      \
+        }                                                                                          \
+    }
+#define COMPARISON(name, result)                                                                   \
+    {                                                                                              \
+        name, result, {                                                                            \
+            {"self", SELF_REF}, {                                                                  \
+                "other", SELF_REF                                                                  \
+            }                                                                                      \
+        }                                                                                          \
+    }
+#define FORMATTED(label, type)                                                                     \
+    {                                                                                              \
+        .name = (label), .params = {{"value", type}, {"width", SIZE_FORM}}                         \
+    }
+#define FUNCTION(ret, ...)                                                                         \
+    {                                                                                              \
+        .parts = {{"", ret, {__VA_ARGS__}}}                                                        \
+    }
+
+static const LangShape shapes[LI_COUNT] = {
+    [LI_OPTION] = {{"T"}, {{.name = "Some", .params = {{"", FIRST}}}, {.name = "None"}}},
+    [LI_RESULT] = {{"T", "E"},
+                   {{.name = "Ok", .params = {{"", FIRST}}},
+                    {.name = "Err", .params = {{"", SECOND}}}}},
+    [LI_SHARED] = {{"T"}, {{.name = "value", .result = FIRST}}},
+    [LI_DESTROY] = {.parts = {{"destroy", VOID_FORM, {{"self", SELF_MUT}}}}},
+    [LI_ADD] = BINARY("add"),
+    [LI_SUB] = BINARY("sub"),
+    [LI_MUL] = BINARY("mul"),
+    [LI_DIV] = BINARY("div"),
+    [LI_REM] = BINARY("rem"),
+    [LI_NEG] = {.parts = {{.name = "Output"}, {"neg", OUTPUT, {{"self", SELF_FORM}}}}},
+    [LI_BIT_AND] = BINARY("bit_and"),
+    [LI_BIT_OR] = BINARY("bit_or"),
+    [LI_BIT_XOR] = BINARY("bit_xor"),
+    [LI_SHL] = BINARY("shl"),
+    [LI_SHR] = BINARY("shr"),
+    [LI_NOT] = {.parts = {{.name = "Output"}, {"not", OUTPUT, {{"self", SELF_FORM}}}}},
+    [LI_BIT_AND_ASSIGN] = ASSIGNING("bit_and_assign"),
+    [LI_BIT_OR_ASSIGN] = ASSIGNING("bit_or_assign"),
+    [LI_BIT_XOR_ASSIGN] = ASSIGNING("bit_xor_assign"),
+    [LI_SHL_ASSIGN] = ASSIGNING("shl_assign"),
+    [LI_SHR_ASSIGN] = ASSIGNING("shr_assign"),
+    [LI_ADD_ASSIGN] = ASSIGNING("add_assign"),
+    [LI_SUB_ASSIGN] = ASSIGNING("sub_assign"),
+    [LI_MUL_ASSIGN] = ASSIGNING("mul_assign"),
+    [LI_DIV_ASSIGN] = ASSIGNING("div_assign"),
+    [LI_REM_ASSIGN] = ASSIGNING("rem_assign"),
+    [LI_EQ] = {.parts = {COMPARISON("eq", BOOL_FORM), COMPARISON("ne", BOOL_FORM)}},
+    [LI_ORD] = {.parts = {COMPARISON("cmp", ORDERING), COMPARISON("lt", BOOL_FORM),
+                          COMPARISON("le", BOOL_FORM), COMPARISON("gt", BOOL_FORM),
+                          COMPARISON("ge", BOOL_FORM)}},
+    [LI_ORDERING] = {.parts = {{.name = "Less"}, {.name = "Equal"}, {.name = "Greater"}}},
+    [LI_INDEX] = {{"Idx"},
+                  {{.name = "Output"},
+                   {"index", OUTPUT_REF, {{"self", SELF_REF}, {"index", FIRST}}}}},
+    [LI_INDEX_MUT] = {{"Idx"}, {{"index_mut", OUTPUT_MUT, {{"self", SELF_MUT}, {"index", FIRST}}}}},
+    [LI_FROM] = {{"T"}, {{"from", SELF_FORM, {{"value", FIRST}}}}},
+    [LI_RANGE] = {{"T"}, {{.name = "start", .result = FIRST}, {.name = "end", .result = FIRST}}},
+    [LI_RANGE_INCLUSIVE] = {{"T"},
+                            {{.name = "start", .result = FIRST}, {.name = "end", .result = FIRST}}},
+    [LI_RANGE_FROM] = {{"T"}, {{.name = "start", .result = FIRST}}},
+    [LI_ITERATOR] = {.parts = {{.name = "Item"}, {"next", NEXT_ITEM, {{"self", SELF_MUT}}}}},
+    [LI_INTO_ITERATOR] = {.parts = {{.name = "IntoIter"},
+                                    {"into_iter", INTO_ITER, {{"self", SELF_FORM}}}}},
+    [LI_ARCH] = {.parts = {{.name = "Aarch64"}, {.name = "X86_64"}}},
+    [LI_OS] = {.parts = {{.name = "Linux"}, {.name = "Macos"}, {.name = "Windows"}}},
+    [LI_HEAP] = {.parts = {{.name = "private", .result = VOID_FORM}}},
+    [LI_RUNTIME_ALLOC] =
+        FUNCTION(ALLOCATION, {"state", STATE_PTR}, {"size", SIZE_FORM}, {"align", SIZE_FORM}),
+    [LI_RUNTIME_FREE] = FUNCTION(VOID_FORM, {"state", STATE_PTR}, {"pointer", BYTES_MUT},
+                                 {"size", SIZE_FORM}, {"align", SIZE_FORM}),
+    [LI_RUNTIME_COPY] =
+        FUNCTION(VOID_FORM, {"from", BYTES_PTR}, {"to", BYTES_MUT}, {"size", SIZE_FORM}),
+    [LI_RUNTIME_PANIC] = FUNCTION(VOID_FORM, {"text", TEXT}),
+    [LI_RUNTIME_LOCK] = FUNCTION(VOID_FORM, {"word", WORD_MUT}),
+    [LI_RUNTIME_UNLOCK] = FUNCTION(VOID_FORM, {"word", WORD_MUT}),
+    [LI_RUNTIME_START_THREAD] = FUNCTION(BOOL_FORM, {"thread", WORD_MUT}, {"argument", BYTES_MUT}),
+    [LI_RUNTIME_THREAD] = FUNCTION(VOID_FORM, {"argument", BYTES_MUT}),
+    [LI_RUNTIME_FAULT] = FUNCTION(VOID_FORM, {"info", BYTES_MUT}, {"context", BYTES_MUT}),
+    [LI_RUNTIME_CHILD] = FUNCTION(VOID_FORM, {"argument", BYTES_MUT}),
+    [LI_RUNTIME_PANIC_LOCK] = {.parts = {{.name = "", .result = VOID_FORM}}},
+    [LI_RUNTIME_START] = {.parts = {{.name = "", .result = VOID_FORM}}},
+    [LI_START_THREAD] = FUNCTION(BOOL_FORM, {"thread", WORD_MUT}, {"argument", BYTES_MUT}),
+    [LI_WAIT_THREAD] = FUNCTION(VOID_FORM, {"thread", WORD_MUT}),
+    [LI_BOX] = {{"T", "A"},
+                {{.name = "pointer", .result = VALUE_PTR}, {.name = "alloc", .result = SECOND}}},
+    [LI_BOX_GET] = {{"T", "A"}, {{"", VALUE_REF, {{"of", BOX_REF}}}}},
+    [LI_BOX_GET_MUT] = {{"T", "A"}, {{"", VALUE_MUT, {{"of", BOX_MUT}}}}},
+    [LI_SHOW] = {.parts = {{"show", VOID_FORM, {{"self", SELF_REF}, {"out", WRITER_MUT}}}}},
+    [LI_WRITER] = {.parts = {{.name = "sink", .result = SINK},
+                             {.name = "is_inside", .result = BOOL_FORM}}},
+    [LI_FMT] = {.parts = {{.name = "pieces", .result = PIECES}}},
+    [LI_PIECE] = {.parts = {FORMATTED("Text", TEXT),
+                            FORMATTED("Signed", I64_FORM),
+                            FORMATTED("Unsigned", U64_FORM),
+                            FORMATTED("Hex", U64_FORM),
+                            FORMATTED("F16", F32_FORM),
+                            FORMATTED("F32", F32_FORM),
+                            FORMATTED("F64", F64_FORM),
+                            {.name = "Fixed",
+                             .params = {{"value", F64_FORM},
+                                        {"width", SIZE_FORM},
+                                        {"precision", SIZE_FORM}}},
+                            FORMATTED("Bool", BOOL_FORM),
+                            FORMATTED("Char", CHAR_FORM),
+                            {.name = "Value", .params = {{"value", SHOWN}}}}},
+    [LI_SHOW_PIECE] = FUNCTION(VOID_FORM, {"piece", PIECE_REF}, {"out", WRITER_MUT}),
+    [LI_PANIC_AT] = FUNCTION(NEVER_FORM, {"place", TEXT}, {"message", FORMAT}),
+    [LI_MAIN_FAILED] = FUNCTION(VOID_FORM, {"error", SHOWN}),
+    [LI_ASSERT_FAILED_AT] = FUNCTION(NEVER_FORM, {"place", TEXT}, {"comparison", TEXT},
+                                     {"left", SHOWN}, {"right", SHOWN}),
+    [LI_IS_TEST] = FUNCTION(BOOL_FORM, {"name", TEXT}),
+    [LI_NO_TEST] = {.parts = {{.name = "", .result = U8_FORM}}},
+    [LI_PARSE] = {.parts = {{.name = "Error"}, {"parse", PARSED, {{"text", TEXT}}}}},
+    [LI_PARSE_ERROR] = {.parts = {{.name = "Empty"},
+                                  {.name = "NotANumber", .params = {{"at", SIZE_FORM}}},
+                                  {.name = "OutOfRange"}}},
+    [LI_PARSE_NUMBER] = {{"T"}, {{"", NUMBER_RESULT, {{"text", TEXT}}}}},
+    [LI_SIMD] = {{"T", "N"}, {{.name = "parts", .result = PARTS_FORM}}}};
+static size_t parts(const LangShape *shape) {
+    size_t count = 0;
+    while (count < sizeof(shape->parts) / sizeof(*shape->parts) && shape->parts[count].name) {
+        ++count;
+    }
+    return count;
+}
+static size_t slots(const Part *part) {
+    size_t count = 0;
+    while (count < sizeof(part->params) / sizeof(*part->params) && part->params[count].name) {
+        ++count;
+    }
+    return count;
+}
+static size_t parameters_of(const LangShape *shape) {
+    return shape->parameters[1] ? 2U : shape->parameters[0] ? 1U : 0U;
+}
+static bool builtin_operator(Lang which) {
+    return (which >= LI_ADD && which <= LI_ORD) || which == LI_SHOW || which == LI_PARSE ||
+           which == LI_INTO_ITERATOR;
+}
+static const char *form_name(const LangShape *shape, Form form) {
+    static const char *const labels[] = {[VOID_FORM] = "()",
+                                         [BOOL_FORM] = "bool",
+                                         [CHAR_FORM] = "char",
+                                         [I64_FORM] = "i64",
+                                         [U64_FORM] = "u64",
+                                         [U8_FORM] = "u8",
+                                         [PARTS_FORM] = "Array[T, N]",
+                                         [F32_FORM] = "f32",
+                                         [F64_FORM] = "f64",
+                                         [SIZE_FORM] = "usize",
+                                         [NEVER_FORM] = "Never",
+                                         [SELF_FORM] = "Self",
+                                         [SELF_REF] = "&Self",
+                                         [SELF_MUT] = "&mut Self",
+                                         [OUTPUT] = "Self.Output",
+                                         [OUTPUT_REF] = "&Self.Output",
+                                         [OUTPUT_MUT] = "&mut Self.Output",
+                                         [NEXT_ITEM] = "Option[Self.Item]",
+                                         [INTO_ITER] = "Self.IntoIter",
+                                         [ORDERING] = "Ordering",
+                                         [TEXT] = "&Str",
+                                         [STATE_PTR] = "*mut S",
+                                         [BYTES_PTR] = "*u8",
+                                         [BYTES_MUT] = "*mut u8",
+                                         [WORD_MUT] = "*mut u64",
+                                         [ALLOCATION] = "Option[*mut u8]",
+                                         [VALUE_PTR] = "*mut T",
+                                         [BOX_REF] = "&Box[T, A]",
+                                         [BOX_MUT] = "&mut Box[T, A]",
+                                         [VALUE_REF] = "&T",
+                                         [VALUE_MUT] = "&mut T",
+                                         [WRITER_MUT] = "&mut Writer",
+                                         [SINK] = "&mut fn(&Str)",
+                                         [PIECES] = "&[Piece]",
+                                         [PIECE_REF] = "&Piece",
+                                         [FORMAT] = "Fmt",
+                                         [SHOWN] = "&dyn Show",
+                                         [PARSED] = "Result[Self, Self.Error]",
+                                         [NUMBER_RESULT] = "Result[T, ParseError]"};
+    if (form == FIRST || form == SECOND) {
+        return shape->parameters[form == FIRST ? 0 : 1];
+    }
+    assert(form != FORM_NONE);
+    return labels[form];
+}
+static void write_parameters(Buffer *out, Lang which) {
+    const LangShape *shape = &shapes[which];
+    const size_t count = parameters_of(shape);
+    if (count) {
+        write_string(out, which == LI_BOX_GET || which == LI_BOX_GET_MUT ? "[@unsized " : "[");
+        for (size_t i = 0; i < count; ++i) {
+            if (i) {
+                write_string(out, ", ");
+            }
+            write_string(out, shape->parameters[i]);
+        }
+        write_string(out, "]");
+    }
+}
+static void write_slot(Buffer *out, const LangShape *shape, Slot slot) {
+    write_string(out, slot.name);
+    write_string(out, ": ");
+    write_string(out, form_name(shape, slot.type));
+}
+static const char *separator(size_t i, size_t count) {
+    return i == 0 ? "" : i + 1 == count ? " and " : ", ";
+}
+static void write_signature(Buffer *out, const LangShape *shape, const Part *part) {
+    write_string(out, "(");
+    const size_t arity = slots(part);
+    for (size_t i = 0; i < arity; ++i) {
+        if (i) {
+            write_string(out, ", ");
+        }
+        write_slot(out, shape, part->params[i]);
+    }
+    write_string(out, ")");
+    if (part->result != VOID_FORM) {
+        write_string(out, " -> ");
+        write_string(out, form_name(shape, part->result));
+    }
+    write_string(out, "`");
+}
+static void write_variant(Buffer *out, const LangShape *shape, const Part *part) {
+    write_string(out, "`");
+    write_string(out, part->name);
+    write_string(out, "`, with ");
+    const size_t count = slots(part);
+    if (!count) {
+        write_string(out, "none");
+    } else if (count == 1 && !*part->params[0].name) {
+        write_string(out, "one field of type `");
+        write_string(out, form_name(shape, part->params[0].type));
+        write_string(out, "`");
+    } else {
+        for (size_t i = 0; i < count; ++i) {
+            write_string(out, separator(i, count));
+            write_string(out, "`");
+            write_slot(out, shape, part->params[i]);
+            write_string(out, "`");
+        }
+    }
+}
+static void describe(Buffer *out, Lang which, const Item *item) {
+    const NodeKind kind = item->node->kind;
+    const LangShape *shape = &shapes[which];
+    write_string(out, "`");
+    write_string(out, item->name);
+    if (kind == N_FN) {
+        write_string(out, "` is the function `fn ");
+        write_string(out, item->name);
+        write_parameters(out, which);
+        write_signature(out, shape, &shape->parts[0]);
+        return;
+    }
+    write_parameters(out, which);
+    write_string(out, kind == N_ENUM    ? "` has the variants "
+                      : kind == N_TRAIT ? "` is a trait with "
+                                        : "` is a struct with the fields ");
+    const size_t count = parts(shape);
+    if (!count) {
+        write_string(out, "no item");
+        return;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const Part *part = &shape->parts[i];
+        if (kind == N_ENUM) {
+            write_string(out, !i ? "" : i + 1 == count ? ", and " : ", ");
+            write_variant(out, shape, part);
+            continue;
+        }
+        write_string(out, separator(i, count));
+        if (kind == N_STRUCT) {
+            write_string(out, "`");
+            write_slot(out, shape, (Slot){part->name, part->result});
+            write_string(out, "`");
+        } else if (part->result == FORM_NONE) {
+            write_string(out, "the associated type `");
+            write_string(out, part->name);
+            write_string(out, "`");
+        } else {
+            write_string(out, "the function `");
+            write_string(out, part->name);
+            write_signature(out, shape, part);
+        }
+    }
+    if (builtin_operator(which)) {
+        write_string(out, ", and any other item is a function with a default");
+    }
+}
+static bool parameter(Type type, size_t index) {
+    return type.kind == TYPE_PARAM && type_parameter(type)->index == index;
+}
+static bool projection(Type type, const char *name) {
+    return type.kind == TYPE_PARAM && type_parameter(type)->projection &&
+           parameter(projection_owner(parameter_if_any(type)), 0) &&
+           !strcmp(projection_name(parameter_if_any(type)), name);
+}
+static bool item_type(Type type, Lang item, size_t arguments) {
+    return is_lang(type, item) && record_of(type)->generics.count == arguments;
+}
+static bool matches(Form form, Type type, size_t first) {
+    if (type.kind == UNKNOWN) {
+        return false;
+    }
+    switch (form) {
+    case FIRST:
+        return parameter(type, first);
+    case SECOND:
+        return parameter(type, first + 1);
+    case SELF_FORM:
+        return parameter(type, 0);
+    case SELF_REF:
+    case SELF_MUT:
+        return type.kind == (form == SELF_REF ? SHARED_REF : MUT_REF) &&
+               parameter(*element_of(type), 0);
+    case OUTPUT:
+        return projection(type, "Output");
+    case OUTPUT_REF:
+    case OUTPUT_MUT:
+        return type.kind == (form == OUTPUT_REF ? SHARED_REF : MUT_REF) &&
+               projection(*element_of(type), "Output");
+    case NEXT_ITEM:
+        return item_type(type, LI_OPTION, 1) &&
+               projection(record_of(type)->generics.args[0].type, "Item");
+    case INTO_ITER:
+        return projection(type, "IntoIter");
+    case ORDERING:
+        return item_type(type, LI_ORDERING, 0);
+    case TEXT:
+        return type.kind == SHARED_REF && element_of(type)->kind == STR_TYPE;
+    case STATE_PTR:
+        return type.kind == MUT_PTR && element_of(type)->kind == STRUCT_TYPE &&
+               record_of(*element_of(type))->item && !record_of(*element_of(type))->generics.count;
+    case BYTES_PTR:
+    case BYTES_MUT:
+        return type.kind == (form == BYTES_PTR ? RAW_PTR : MUT_PTR) &&
+               same_type(*element_of(type), primitive("u8"));
+    case WORD_MUT:
+        return type.kind == MUT_PTR && same_type(*element_of(type), primitive("u64"));
+    case ALLOCATION:
+        return item_type(type, LI_OPTION, 1) &&
+               matches(BYTES_MUT, record_of(type)->generics.args[0].type, first);
+    case VALUE_PTR:
+        return type.kind == MUT_PTR && parameter(*element_of(type), 0);
+    case BOX_REF:
+    case BOX_MUT:
+        return type.kind == (form == BOX_REF ? SHARED_REF : MUT_REF) &&
+               item_type(*element_of(type), LI_BOX, 2) &&
+               parameter(record_of(*element_of(type))->generics.args[0].type, 0) &&
+               parameter(record_of(*element_of(type))->generics.args[1].type, 1);
+    case VALUE_REF:
+    case VALUE_MUT:
+        return type.kind == (form == VALUE_REF ? SHARED_REF : MUT_REF) &&
+               parameter(*element_of(type), 0) && unsized(*element_of(type));
+    case WRITER_MUT:
+        return type.kind == MUT_REF && item_type(*element_of(type), LI_WRITER, 0);
+    case SINK:
+        return type.kind == MUT_REF && element_of(type)->kind == FUNCTION_TYPE &&
+               signature_of(*element_of(type))->arity == 1 &&
+               signature_of(*element_of(type))->result.kind == UNIT &&
+               matches(TEXT, signature_of(*element_of(type))->params[0].type, first);
+    case PIECES:
+        return type.kind == SHARED_REF && element_of(type)->kind == SLICE_TYPE &&
+               item_type(*element_of(*element_of(type)), LI_PIECE, 0);
+    case PIECE_REF:
+        return type.kind == SHARED_REF && item_type(*element_of(type), LI_PIECE, 0);
+    case FORMAT:
+        return item_type(type, LI_FMT, 0);
+    case SHOWN:
+        return type.kind == SHARED_REF && element_of(type)->kind == DYN_TYPE &&
+               object_bound(*element_of(type))->trait->lang == LI_SHOW &&
+               !trait_arguments(object_bound(*element_of(type))).count;
+    case PARSED:
+        return item_type(type, LI_RESULT, 2) &&
+               parameter(record_of(type)->generics.args[0].type, 0) &&
+               projection(record_of(type)->generics.args[1].type, "Error");
+    case NUMBER_RESULT:
+        return item_type(type, LI_RESULT, 2) &&
+               parameter(record_of(type)->generics.args[0].type, 0) &&
+               item_type(record_of(type)->generics.args[1].type, LI_PARSE_ERROR, 0);
+    case VOID_FORM:
+        return type.kind == UNIT;
+    case NEVER_FORM:
+        return type.kind == NEVER;
+    case BOOL_FORM:
+        return type.kind == BOOLEAN;
+    case CHAR_FORM:
+        return type.kind == CHARACTER;
+    case PARTS_FORM:
+        return type.kind == ARRAY_TYPE && parameter_if_any(type) &&
+               type_parameter(type)->index == 1 && parameter(*element_of(type), 0);
+    case U8_FORM:
+    case I64_FORM:
+    case U64_FORM:
+    case F32_FORM:
+    case F64_FORM:
+    case SIZE_FORM:
+        return same_type(type, primitive(form_name(NULL, form)));
+    case FORM_NONE:
+        break;
+    }
+    assert(false);
+    return false;
+}
+static bool aggregate_shape(const Record *record, const LangShape *shape) {
+    const Generics g = record->generics;
+    if (g.count != parameters_of(shape)) {
+        return false;
+    }
+    for (size_t i = 0; i < g.count; ++i) {
+        const bool value = shape == &shapes[LI_SIMD] && i == 1;
+        if ((g.params[i]->node->kind == N_VALUE_PARAM) != value) {
+            return false;
+        }
+    }
+    const size_t count = parts(shape);
+    if (record->item->node->kind == N_STRUCT) {
+        if (record->count != count) {
+            return false;
+        }
+        for (size_t i = 0; i < count; ++i) {
+            const Part *part = &shape->parts[i];
+            const Member *field = &record->members[i];
+            if (strcmp(field->name, part->name) != 0 || !matches(part->result, field->type, 0)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (record->variant_count != count) {
+        return false;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const Part *part = &shape->parts[i];
+        const Variant *variant = &record->variants[i];
+        if (strcmp(variant->name, part->name) != 0 || variant->count != slots(part)) {
+            return false;
+        }
+        for (size_t j = 0; j < variant->count; ++j) {
+            const Member *field = &record->members[variant->start + j];
+            const Slot slot = part->params[j];
+            if ((*slot.name && strcmp(field->name, slot.name) != 0) ||
+                !matches(slot.type, field->type, 0)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+static bool function_shape(const Function *f, const Part *part, size_t first) {
+    if (f->arity != slots(part) || !matches(part->result, f->result, first)) {
+        return false;
+    }
+    for (size_t i = 0; i < f->arity; ++i) {
+        if (!matches(part->params[i].type, f->params[i].type, first)) {
+            return false;
+        }
+    }
+    return true;
+}
+typedef enum { SHAPE_VALID, SHAPE_WRONG, SHAPE_UNREAD } ShapeCheck;
+static ShapeCheck trait_shape(const Trait *trait, const LangShape *shape) {
+    const size_t count = parts(shape);
+    if (trait->generics.count != 1 + parameters_of(shape)) {
+        return SHAPE_WRONG;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const Part *part = &shape->parts[i];
+        const Node *n = trait_item(trait, part->name);
+        if (!n) {
+            return SHAPE_WRONG;
+        }
+        if (part->result == FORM_NONE) {
+            if (n->kind != N_ASSOC_TYPE) {
+                return SHAPE_WRONG;
+            }
+            continue;
+        }
+        if (n->kind != N_FN || child(n, R_GENERICS)) {
+            return SHAPE_WRONG;
+        }
+        Function *method = method_of(trait, part->name);
+        if (!method) {
+            return SHAPE_WRONG;
+        }
+        signature(trait->checked, method);
+        if (method->unread_signature) {
+            return SHAPE_UNREAD;
+        }
+        if (!function_shape(method, part, 1)) {
+            return SHAPE_WRONG;
+        }
+    }
+    if (count && !builtin_operator(trait->lang)) {
+        return SHAPE_VALID;
+    }
+    const Item *item = trait->item;
+    for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+        if (n->kind != N_FN && n->kind != N_ASSOC_TYPE) {
+            continue;
+        }
+        if (count && n->kind == N_FN && child(n, R_BODY)) {
+            continue;
+        }
+        const Text name = spelling(&item->module->syntax, token_of(n, R_NAME));
+        size_t i = 0;
+        while (i < count && !equals(name, shape->parts[i].name)) {
+            ++i;
+        }
+        if (i == count) {
+            return SHAPE_WRONG;
+        }
+    }
+    return SHAPE_VALID;
+}
+static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
+    const LangShape *shape = &shapes[which];
+    if (item->node->kind == N_TRAIT) {
+        return trait_shape(item->value.trait, shape);
+    }
+    if (item->node->kind != N_FN) {
+        const Record *record = item->value.record;
+        if (record->invalid_fields) {
+            return SHAPE_UNREAD;
+        }
+        return aggregate_shape(record, shape) ? SHAPE_VALID : SHAPE_WRONG;
+    }
+    Function *f = item->value.function;
+    signature(checked, f);
+    if (f->generics.count != parameters_of(shape) || tag_of(f->node, R_SAFETY) == V_UNSAFE ||
+        !function_shape(f, shape->parts, 0)) {
+        return SHAPE_WRONG;
+    }
+    const Item *alloc = checked->lang.items[LI_RUNTIME_ALLOC];
+    if (which == LI_RUNTIME_FREE && alloc) {
+        Function *get = alloc->value.function;
+        signature(checked, get);
+        return get->invalid || (get->arity && same_type(get->params[0].type, f->params[0].type))
+                   ? SHAPE_VALID
+                   : SHAPE_WRONG;
+    }
+    return SHAPE_VALID;
+}
+bool check_lang_shapes(Checked *checked) {
+    bool valid = true;
+    for (Lang which = LI_OPTION; which < LI_COUNT; ++which) {
+        const Item *item = checked->lang.items[which];
+        if (!item || item->module->scope->package->embedded) {
+            continue;
+        }
+        Syntax *s = &item->module->syntax;
+        const size_t before = s->error_count;
+        const ShapeCheck shape = check_shape(checked, item, which);
+        if (shape == SHAPE_UNREAD) {
+            valid = false;
+        } else if (shape == SHAPE_WRONG) {
+            Buffer text = {.arena = s->arena};
+            write_string(&text, "`@lang(");
+            write_string(&text, lang_label(which));
+            write_string(&text, ")` marks an item of another shape: ");
+            describe(&text, which, item);
+            repeat(&text, 0, 1);
+            diagnose(s, (Problem){.span = item->at->span, .text = text.data});
+        }
+        if (which == LI_SHOW) {
+            (void)require_lang(s, &checked->lang, LI_SHOW_PIECE, item->at->span,
+                               "a number is shown by");
+        } else if (which == LI_PARSE) {
+            (void)require_lang(s, &checked->lang, LI_PARSE_ERROR, item->at->span,
+                               "a number is read by");
+            (void)require_lang(s, &checked->lang, LI_PARSE_NUMBER, item->at->span,
+                               "a number is read by");
+        }
+        if (before != s->error_count) {
+            valid = false;
+        }
+    }
+    return valid;
+}

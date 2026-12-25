@@ -1,6 +1,10 @@
 #include "comptime.h"
+#include "condition.h"
+#include "dynamic.h"
+#include "inference.h"
 #include "instance.h"
 #include "interpret.h"
+#include "reflection.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -39,6 +43,26 @@ void collect_constant(Checked *checked, const Item *item) {
     value->function = f;
     enqueue(checked, f);
 }
+void collect_defaults(Checked *checked, const Record *record) {
+    if (record->invalid_fields) {
+        for (const Item *item = record->defaults; item; item = item->next) {
+            Constant *value = item->value.constant;
+            value->function->invalid = true;
+            value->state = EVALUATED;
+        }
+        return;
+    }
+    for (size_t i = 0; i < record->count; i++) {
+        const Member *field = &record->members[i];
+        if (field->fallback) {
+            collect_constant(checked, field->fallback->item);
+            Function *f = field->fallback->function;
+            f->generics = record->generics;
+            f->owner = (Type){.kind = STRUCT_TYPE, .data.record = record, .name = record->name};
+            f->result = field->type;
+        }
+    }
+}
 static void cycle(Syntax *syntax, const Item *item, const Node *at) {
     diagnose(syntax,
              (Problem){.span = span_of(at),
@@ -47,69 +71,156 @@ static void cycle(Syntax *syntax, const Item *item, const Node *at) {
                        .note_span = item->at->span,
                        .note = "declared here"});
 }
+typedef struct FieldValue FieldValue;
+struct FieldValue {
+    const FieldValue *outer;
+    const Record *layout;
+    const Item *item;
+    const Node *at;
+};
+bool field_cycle(const Checked *checked, const Record *record) {
+    for (const FieldValue *v = checked->reading; v; v = v->outer) {
+        if (v->layout == record) {
+            cycle(&record->item->module->syntax, v->item, v->at);
+            return true;
+        }
+    }
+    return false;
+}
 typedef struct Pending Pending;
 struct Pending {
     Function *function;
     Pending *next;
 };
-static bool prepare_calls(Checker *c) {
-    Function *entry = c->function;
-    Pending first = {.function = entry};
-    Pending *tail = &first;
-    for (Pending *p = &first; p; p = p->next) {
+static bool prepare_function(Checker *c, Function *caller, Function *f, const Instruction *call,
+                             Pending **tail) {
+    if (!f) {
+        return false;
+    }
+    Function *master = f->origin ? f->origin : f;
+    if (master->checking || f->checking) {
+        cycle(&caller->module->syntax, c->function->constant->item, call->at->node);
+        return false;
+    }
+    check_body(c->checked, master);
+    if (master->invalid) {
+        return false;
+    }
+    lower_body(c->checked, master);
+    if (f->origin && !f->mir) {
+        if (caller->depth >= 128 || argument_types(f->generics) > TYPE_LIMIT) {
+            return false;
+        }
+        f->depth = caller->depth + 1;
+        f->caller = caller;
+        f->called_at = call->at->node;
+        instantiate_body(c->checked, f);
+        if (f->invalid) {
+            return false;
+        }
+    }
+    if (!f->mir && master->trait && master->intrinsic == NO_INTRINSIC) {
+        return false;
+    }
+    if (f->mir && !f->mir->constant_ready && f->mir->preparing != c->function) {
+        Pending *more = NEW(c->arena, Pending, 1);
+        *more = (Pending){.function = f};
+        (*tail)->next = more;
+        *tail = more;
+    }
+    return true;
+}
+static bool prepare_reachable(Checker *c, Pending *first) {
+    Pending *tail = first;
+    for (Pending *p = first; p; p = p->next) {
         Function *caller = p->function;
         if (caller->invalid) {
             return false;
         }
-        if (!caller->mir || caller->mir->offsets) {
+        if (!caller->mir || caller->mir->constant_ready || caller->mir->preparing == c->function) {
             continue;
+        }
+        caller->mir->preparing = c->function;
+        finalize_mir(c->checked, caller);
+        if (caller->invalid) {
+            return false;
         }
         for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
             Instruction *call = block->last;
-            if (call->kind != INVOKE) {
+            if (call->kind != INVOKE || call->data.call->method_slot) {
                 continue;
             }
-            if (call->callee->trait && lower_operator(c->checked, caller->mir, call)) {
+            call->data.call->method_slot = method_slot(call->data.call->callee);
+            if (call->data.call->method_slot) {
                 continue;
             }
-            Function *f = resolve_method(c->arena, call->callee);
-            call->callee = f;
-            Function *master = f->origin ? f->origin : f;
-            if (master->checking) {
-                cycle(&caller->module->syntax, entry->constant->item, call->at->node);
+            Function *f = resolve_method(c->arena, call->data.call->callee);
+            call->data.call->callee = f;
+            if (!prepare_function(c, caller, f, call, &tail)) {
                 return false;
-            }
-            check_body(c->checked, master);
-            if (master->invalid) {
-                return false;
-            }
-            lower_body(c->checked, master);
-            if (f->origin && !f->mir) {
-                if (caller->depth >= 128 || argument_types(f->generics) > TYPE_LIMIT) {
-                    return false;
-                }
-                f->depth = caller->depth + 1;
-                f->caller = caller;
-                f->called_at = call->at->node;
-                instantiate_body(c->checked, f);
-            }
-            if (f->mir && !f->mir->offsets) {
-                tail->next = NEW(c->arena, Pending, 1);
-                tail = tail->next;
-                *tail = (Pending){.function = f};
             }
         }
-        check_flow(caller, c->arena);
-        if (caller->invalid) {
-            return false;
+        for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
+            for (Instruction *i = block->first; i; i = i->next) {
+                if (i->kind == QUERY_LAYOUT && incomplete_layout(i->args[0].type)) {
+                    return false;
+                }
+                if (i->kind != ERASE_TYPE) {
+                    continue;
+                }
+                const VTable *t = prepare_table(c->checked, caller, i);
+                for (size_t k = first_method(c->checked); t && k < t->count; k++) {
+                    if (!prepare_function(c, caller, t->methods[k], i, &tail)) {
+                        return false;
+                    }
+                }
+            }
         }
     }
     return true;
 }
 
+// A cycle is ready only if all the functions it can reach have been checked.
+static bool prepare_calls(Checker *c) {
+    Pending first = {.function = c->function};
+    const bool ready = prepare_reachable(c, &first);
+    for (Pending *p = &first; p; p = p->next) {
+        Mir *mir = p->function->mir;
+        if (mir && mir->preparing == c->function) {
+            mir->constant_ready = ready;
+            mir->preparing = NULL;
+        }
+    }
+    return ready;
+}
+static const char *one_line(Arena *arena, Text text) {
+    Buffer out = {.arena = arena};
+    for (size_t pos = 0; pos < text.length;) {
+        if (pos) {
+            write_string(&out, ", ");
+        }
+        size_t first = pos, last = pos;
+        while (pos < text.length && text.data[pos] != '\n') {
+            if (!white_space(scalar(text.data, &pos))) {
+                last = pos;
+            } else if (first == last) {
+                first = last = pos;
+            }
+        }
+        append(&out, (Text){text.data + first, last - first});
+        if (pos < text.length) {
+            ++pos;
+        }
+    }
+    repeat(&out, 0, 1);
+    return out.data;
+}
 static void failed(Checker *c, Execution result) {
     const Item *item = c->function->constant->item;
-    const char *name = combine(c->arena, "computing `", item->name, "` ");
+    const char *name = c->picking ? "computing what this matches "
+                       : item->node->kind == N_IF || item->node->kind == N_COMPTIME
+                           ? "computing this condition "
+                           : combine(c->arena, "computing `", item->name, "` ");
     Problem problem = {.span = item->at->span};
     const Instruction *i = result.at;
     switch (result.status) {
@@ -117,11 +228,11 @@ static void failed(Checker *c, Execution result) {
         assert(false);
         return;
     case NO_EXTERNAL:
-        if (i->callee->intrinsic == SYSCALL) {
+        if (i->data.call->callee->intrinsic == SYSCALL) {
             problem.text =
                 combine(c->arena, name, "asks the system, which runs only in the program", "");
         } else {
-            const Function *function = i->callee;
+            const Function *function = i->data.call->callee;
             problem.note_file = &function->module->syntax.file;
             problem.note_span = token_of(function->node, R_NAME)->span;
             problem.note = "declared here";
@@ -132,7 +243,11 @@ static void failed(Checker *c, Execution result) {
         }
         break;
     case PANICKED:
-        problem.text = combine(c->arena, name, "panicked: ", trap_message(result.trap));
+        problem.text =
+            combine(c->arena, name, "panicked: ",
+                    result.trap == FINISH_PANIC
+                        ? one_line(c->arena, (Text){result.message.data, result.message.length})
+                        : trap_message(result.trap));
         problem.note = "panicked here";
         break;
     case OUT_OF_STEPS:
@@ -145,10 +260,13 @@ static void failed(Checker *c, Execution result) {
             "");
         problem.note = "called here";
         break;
-    case INVALID_REFERENCE:
-        problem.text = combine(c->arena, name, "uses an invalid reference", "");
+    case INVALID_REFERENCE: {
+        const Text before = {name, strlen(name) - 1};
+        problem.text =
+            combine(c->arena, copy_text(c->arena, before), ": ", undefined_message(result.why));
         problem.note = "here";
         break;
+    }
     }
     if (problem.note && !problem.note_file) {
         problem.note_file = &result.function->module->syntax.file;
@@ -157,36 +275,168 @@ static void failed(Checker *c, Execution result) {
     diagnose(c->syntax, problem);
 }
 
-static void evaluate(Checker *c) {
+bool standalone_constant(const Function *f) {
+    return f->constant && !f->arity;
+}
+static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
+    const Node *shape = required(fn, R_SIGNATURE);
+    const Node *param = child(shape, R_PARAMS);
+    const Node *more = param ? param->next : NULL;
+    if (!more) {
+        more = child(shape, R_FROM);
+    }
+    if (!more) {
+        more = child(shape, R_USES);
+    }
+    if (!more) {
+        more = child(shape, R_MARKS);
+    }
+    if (!more) {
+        more = stated;
+    }
+    if (!more && (!param || param->kind != N_PARAM)) {
+        more = param ? param : shape;
+    }
+    Type heap = unknown;
+    if (!more) {
+        heap = read_type(c, required(param, R_TY));
+        if (heap.kind == UNKNOWN) {
+            return false;
+        }
+        if (!is_lang(heap, LI_HEAP)) {
+            more = param;
+        }
+    }
+    if (more) {
+        check_error(
+            c, more,
+            "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else");
+        return false;
+    }
+    Function *f = c->function;
+    f->params = bind_name(c, token_of(param, R_NAME), heap);
+    f->params->slot = 1;
+    f->params->mutable = tag_of(param, R_MUTABILITY) == V_MUTABLE;
+    f->arity = 1;
+    const Node *ret = child(shape, R_RET);
+    f->result = ret ? read_type(c, ret) : (Type){.kind = UNIT, .name = "()"};
+    return f->result.kind != UNKNOWN;
+}
+static void check_value(Checker *c) {
     Function *f = c->function;
     Constant *constant = f->constant;
-    const Node *value = required(f->node, R_VALUE);
-    const size_t before = c->syntax->problem_count;
-    const Node *type = child(f->node, R_TY);
-    if (type) {
-        f->result = read_type(c, type);
+    const Node *n = f->node->kind == N_COMPTIME ? required(f->node, R_INNER) : f->node;
+    const size_t before = c->syntax->error_count;
+    const Node *value = n;
+    if (n->kind == N_FIELD_DECL) {
+        value = required(n, R_DEFAULT);
+    } else if (n->kind == N_IF || n->kind == N_WHEN) {
+        value = required(n, R_CONDITION);
+        f->result = primitive("bool");
+    } else if (n->kind == N_MATCH) {
+        c->picking = n;
+        f->result = primitive("usize");
+    } else {
+        value = required(n, R_VALUE);
+        const Node *type = child(n, R_TY);
+        if (value->kind == N_COMPTIME_FN) {
+            c->exposure = exposed_by(c->module, n, exposure_of_member(f));
+            if (!heap_function(c, value, type)) {
+                f->invalid = true;
+                return;
+            }
+            c->exposure = V_PRIVATE;
+            value = required(value, R_BODY);
+        } else if (type) {
+            c->exposure = exposed_by(c->module, n, exposure_of_member(f));
+            f->result = read_type(c, type);
+            c->exposure = V_PRIVATE;
+        }
     }
-    f->body = check_as(c, value, f->result, GIVEN);
-    if (!type) {
-        f->result = f->body->type;
+    if (f->generics.count && !f->origin && reflects(c, value)) {
+        f->reflecting = true;
+        if (f->result.kind == UNKNOWN) {
+            diagnose(c->syntax,
+                     (Problem){.span = constant->item->at->span,
+                               .text = "this asks what a parameter of its `impl` block is, so it "
+                                       "states its type: `comptime NAME: usize = …`"});
+            f->invalid = true;
+        }
+        return;
+    }
+    const Expect expect =
+        before != c->syntax->error_count || (n->kind == N_FIELD_DECL && f->result.kind == UNKNOWN)
+            ? INVALID_HINT
+        : standalone_constant(f) ? GIVEN
+        : f->result.kind == UNIT ? DISCARD
+                                 : RETURNED;
+    f->body = check_as(c, value, f->result, expect);
+    settle_body(c);
+    if (constant->setting) {
+        const OptionSetting *setting = constant->setting;
+        Checker from = *c;
+        from.syntax = setting->syntax;
+        const size_t errors = from.syntax->error_count;
+        const Type declared = f->body->type;
+        Expr *set = check_as(&from, required(setting->field, R_VALUE), declared, GIVEN);
+        settle_body(&from);
+        if (errors != from.syntax->error_count || set->kind != LITERAL) {
+            f->invalid = true;
+        } else {
+            set->node = value;
+            f->body = set;
+        }
+    }
+    if (f->result.kind == UNKNOWN) {
+        if (n->kind == N_FIELD_DECL) {
+            f->invalid = true;
+        } else {
+            f->result = f->body->type;
+        }
     }
     finish_body(c->checked, f);
-    if (before != c->syntax->problem_count || f->result.kind == UNKNOWN || f->invalid) {
+    if (before != c->syntax->error_count || f->result.kind == UNKNOWN || f->invalid) {
         f->invalid = true;
         return;
     }
-    lower_body(c->checked, f);
-    if (!prepare_calls(c)) {
+    constant->type = f->result;
+}
+
+static void evaluate(Checker *c) {
+    Function *f = c->function;
+    Constant *constant = f->constant;
+    if (f->origin && !f->origin->reflecting) {
+        lower_body(c->checked, f->origin);
+        if (!f->origin->mir || f->origin->invalid) {
+            f->invalid = true;
+            return;
+        }
+        instantiate_body(c->checked, f);
+    } else {
+        check_value(c);
+        if ((!f->origin && f->generics.count) || f->invalid) {
+            return;
+        }
+        lower_body(c->checked, f);
+    }
+    const size_t first = c->syntax->problem_count;
+    if (f->invalid || !prepare_calls(c)) {
         f->invalid = true;
+        if (f->origin) {
+            note_instance(f, first);
+        }
         return;
     }
     const Execution result = evaluate_constant(c->checked, f);
     if (result.status != FINISHED) {
         failed(c, result);
+        if (f->origin) {
+            note_instance(f, first);
+        }
         f->invalid = true;
         return;
     }
-    constant->value = keep_result(c, result.bytes);
+    constant->value = keep_result(c);
     if (!constant->value) {
         f->invalid = true;
         return;
@@ -211,12 +461,23 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
     Checker inner = {.checked = c->checked,
                      .arena = c->arena,
                      .function = constant->function,
+                     .generics = constant->function->generics,
                      .module = item->module,
                      .syntax = &item->module->syntax,
                      .bindings = constant->scope};
+    inner.turn = constant->turn;
+    if (constant->enclosing) {
+        inner.generics = constant->enclosing->generics;
+        inner.function->owner = constant->enclosing->owner;
+    }
     constant->state = EVALUATING;
     c->checked->constant_depth++;
+    const FieldValue reading = {c->checked->reading, c->layout, item, at};
+    if (c->layout) {
+        c->checked->reading = &reading;
+    }
     evaluate(&inner);
+    c->checked->reading = reading.outer;
     c->checked->constant_depth--;
     constant->state = EVALUATED;
 }
@@ -233,23 +494,254 @@ Expr *computed(Checker *c, Constant *constant, const Node *at) {
     return expr;
 }
 
+static Item *constant_decl(Checker *c, const Node *n, const Token *id, const char *name) {
+    Item *item = NEW(c->arena, Item, 1);
+    Constant *value = NEW(c->arena, Constant, 1);
+    *item = (Item){.name = name, .at = id, .node = n, .module = c->module, .value.constant = value};
+    *value = (Constant){.item = item, .scope = c->bindings, .kind = CONSTANT_VALUE};
+    return item;
+}
+Constant *constant_definition(Checker *c, const Node *n, const Token *id, const char *name) {
+    return constant_decl(c, n, id, name)->value.constant;
+}
+void declare_defaults(Checker *c, Record *record) {
+    if (record->state == COMPLETE) {
+        collect_defaults(c->checked, record);
+        return;
+    }
+    const Node *members = child(record->item->node, R_MEMBERS);
+    for (const Node *d = members; d; d = d->next) {
+        if (d->kind == N_COMPTIME) {
+            return;
+        }
+    }
+    Item **tail = &record->defaults;
+    for (const Node *d = members; d; d = d->next) {
+        if (d->kind != N_FIELD_DECL || !child(d, R_DEFAULT)) {
+            continue;
+        }
+        const Node *id = required(d, R_NAME);
+        if (id->kind != N_NAME) {
+            continue;
+        }
+        const char *name = copy_text(c->arena, spelling(c->syntax, id->first));
+        const Node *prior = members;
+        for (; prior != d; prior = prior->next) {
+            const Node *other = required(prior, R_NAME);
+            if (other->kind == N_NAME && equals(spelling(c->syntax, other->first), name)) {
+                break;
+            }
+        }
+        if (prior != d) {
+            continue;
+        }
+        const char *field = combine(c->arena, record->item->name, ".", name);
+        *tail = constant_decl(c, d, id->first, field);
+        collect_constant(c->checked, *tail);
+        tail = &(*tail)->next;
+    }
+}
+static Constant *local_value(Checker *c, const Node *n, const Token *id) {
+    const char *name = copy_text(c->arena, spelling(c->syntax, id));
+    const char *parent = c->function->name;
+    const char *dot = c->function->owner.name || c->function->effect_owner || c->function->trait ||
+                              c->function->implementation
+                          ? strrchr(parent, '.')
+                          : NULL;
+    if (dot) {
+        const char *owner = copy_text(c->arena, (Text){parent, (size_t)(dot - parent)});
+        name = combine(c->arena, owner, ".", name);
+    }
+    Constant *value = constant_definition(c, n, id, name);
+    value->enclosing = c->function;
+    value->turn = c->turn;
+    compute_item(c, value->item, n);
+    return value;
+}
+
+Expr *pick_value(Checker *c, const Node *n) {
+    return local_value(c, n, n->first)->value;
+}
 Expr *local_constant(Checker *c, const Node *n) {
     const Token *id = token_of(n, R_NAME);
-    if (!child(n, R_TY) && starts_type(c, required(n, R_VALUE))) {
-        diagnose(c->syntax, (Problem){.span = id->span,
-                                      .text = "a name for a type is declared in a module, outside "
-                                              "its functions and its `impl` blocks"});
+    const Node *expr = required(n, R_VALUE);
+    const bool infer = !child(n, R_TY);
+    Reflected info = infer ? read_reflected(c, expr) : (Reflected){0};
+    if (info.kind == REFLECT_TYPE || info.kind == REFLECT_FIELD || info.kind == REFLECT_VARIANT ||
+        info.kind == REFLECT_FIELDS || info.kind == REFLECT_VARIANTS ||
+        info.kind == INVALID_REFLECTION ||
+        (infer && info.kind == NOT_REFLECTED && starts_type(c, expr))) {
+        if (info.kind == NOT_REFLECTED) {
+            info.kind = INVALID_REFLECTION;
+            check_error(c, expr,
+                        "a name for a type is declared in a module, outside its functions and its "
+                        "`impl` blocks");
+        }
+        Turn *alias = NEW(c->arena, Turn, 1);
+        *alias = (Turn){
+            .name = copy_text(c->arena, spelling(c->syntax, id)), .outer = c->turn, .value = info};
+        c->turn = alias;
     } else {
-        Item *item = NEW(c->arena, Item, 1);
-        Constant *value = NEW(c->arena, Constant, 1);
-        *item = (Item){.name = copy_text(c->arena, spelling(c->syntax, id)),
-                       .at = id,
-                       .node = n,
-                       .module = c->module,
-                       .value.constant = value};
-        *value = (Constant){.item = item, .scope = c->bindings, .kind = CONSTANT_VALUE};
-        compute_item(c, item, n);
+        Constant *value = local_value(c, n, id);
         bind_name(c, id, value->value ? value->type : unknown)->constant = value;
     }
     return make_expr(c, n, LITERAL, (Type){.kind = UNIT, .name = "()"}, NULL);
+}
+static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
+    const Token *id = token_of(n, R_NAME);
+    const Token *at = token_of(f->node, R_NAME);
+    check_visibility(c->module, id, f->module, f->node, at);
+    check_available(c->module, id, f->module, f->node);
+    const Node *base = required(n, R_BASE);
+    const Item *type = record_if_any(owner) ? record_of(owner)->item : NULL;
+    if (base->kind == N_BRACKET && type) {
+        Generics g = fresh_arguments(c->arena, record_of(owner)->generics);
+        if (!read_arguments(c, base, type->name, g, 0, g.count) ||
+            !complete_arguments(c, base, g)) {
+            return make_expr(c, n, LITERAL, unknown, NULL);
+        }
+        owner = record_instance(c->arena, type->value.record, g);
+    }
+    Generics g = fresh_arguments(c->arena, f->generics);
+    const bool implicit = type && record_if_any(owner) == type->value.record &&
+                          record_of(owner)->generics.count && base->kind == N_NAME &&
+                          !equals(spelling(c->syntax, base->first), "Self");
+    if (!implicit) {
+        infer(g, f->owner, owner);
+    }
+    if (!complete_arguments(c, base, g)) {
+        if (f->constant->state == PENDING) {
+            compute_item(c, f->constant->item, n);
+        }
+        const Type result =
+            f->result.name && !depends_on_arguments(f->result) ? f->result : unknown;
+        return make_expr(c, n, LITERAL, result, NULL);
+    }
+    if (!implicit && !accepts_owner(c, id, f, owner, g)) {
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    if (g.count && !c->function) {
+        diagnose(c->syntax, (Problem){.span = id->span,
+                                      .text = "this is computed for the arguments of its `impl` "
+                                              "block, so it is no argument of a type",
+                                      .note_file = &f->module->syntax.file,
+                                      .note_span = at->span,
+                                      .note = "declared here"});
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    return constant_instance(c, n, f, g);
+}
+Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
+    if (!g.count) {
+        return computed(c, f->constant, n);
+    }
+    if (f->constant->state == EVALUATING && f->result.kind == UNKNOWN) {
+        cycle(c->syntax, f->constant->item, n);
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    if (f->constant->state == PENDING) {
+        compute_item(c, f->constant->item, n);
+    }
+    if (f->invalid || f->result.kind == UNKNOWN) {
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    Function *instance = function_instance(c->arena, f, g);
+    if (instance->constant == f->constant) {
+        Item *item = NEW(c->arena, Item, 1);
+        *item = *f->constant->item;
+        instance->constant = NEW(c->arena, Constant, 1);
+        *instance->constant =
+            (Constant){.item = item, .function = instance, .kind = CONSTANT_VALUE};
+        item->value.constant = instance->constant;
+    }
+    if (abstract_arguments(g)) {
+        Expr *e = make_expr(c, n, GLOBAL, instance->result, NULL);
+        e->named = instance->constant;
+        return e;
+    }
+    instance->qualified = f->qualified;
+    return computed(c, instance->constant, n);
+}
+typedef struct {
+    Type owner;
+    Constant *constant;
+    enum { NO_OWNER, TYPE_OWNER, EFFECT_OWNER } kind;
+} MemberConstant;
+static MemberConstant member_constant(Checker *c, const Node *n) {
+    const Node *base = required(n, R_BASE);
+    const Node *head = base->kind == N_BRACKET ? required(base, R_BASE) : base;
+    if (head->kind != N_NAME && head->kind != N_FIELD) {
+        return (MemberConstant){0};
+    }
+    const char *name = copy_text(c->arena, spelling(c->syntax, head->first));
+    if (local_binding(c, name)) {
+        return (MemberConstant){0};
+    }
+    Type owner = primitive(name);
+    if (head->kind == N_NAME && !strcmp(name, "Self") && c->function) {
+        owner = c->function->owner;
+    } else if (owner.kind == UNKNOWN) {
+        const Item *item = item_named(c->module, name);
+        if (head->kind == N_FIELD) {
+            if (!item || !item->node || item->node->kind != N_FILE ||
+                required(head, R_BASE)->kind != N_NAME) {
+                return (MemberConstant){0};
+            }
+            item = item_named(item->module, copy_text(c->arena, spelling(c->syntax, head->last)));
+        }
+        if (!item || !item->node) {
+            return (MemberConstant){0};
+        }
+        if (item->node->kind == N_EFFECT) {
+            const Token *id = token_of(n, R_NAME);
+            Function *value = named_method(item->value.trait->functions,
+                                           copy_text(c->arena, spelling(c->syntax, id)));
+            return (MemberConstant){.kind = EFFECT_OWNER,
+                                    .constant = value ? value->constant : NULL};
+        }
+        if (type_name(item)) {
+            owner = named_type(c, item, base);
+        } else if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
+            const bool indirect = c->indirect;
+            c->indirect = true;
+            owner = declared_type(c, item, base);
+            c->indirect = indirect;
+        }
+    }
+    if ((!record_if_any(owner) || !record_of(owner)->item) && owner.kind != SIGNED &&
+        owner.kind != UNSIGNED) {
+        return (MemberConstant){0};
+    }
+    const Token *id = token_of(n, R_NAME);
+    const char *member = copy_text(c->arena, spelling(c->syntax, id));
+    const Function *f = associated_item(c->checked, owner, member);
+    return (MemberConstant){.kind = TYPE_OWNER, .owner = owner, .constant = f ? f->constant : NULL};
+}
+const Item *qualified_constant(Checker *c, const Node *n) {
+    const Item *item = constant_item(c, n);
+    if (item) {
+        return item;
+    }
+    const MemberConstant found = member_constant(c, n);
+    return found.constant ? found.constant->item : NULL;
+}
+Expr *associated_value(Checker *c, const Node *n) {
+    const MemberConstant found = member_constant(c, n);
+    const Type owner = found.owner;
+    if (found.constant) {
+        return member_value(c, n, found.constant->function, owner);
+    }
+    if (found.kind == NO_OWNER || (found.kind == TYPE_OWNER && owner.kind != STRUCT_TYPE)) {
+        return NULL;
+    }
+    if (found.kind == EFFECT_OWNER) {
+        check_error(c, required(n, R_BASE), "expected a value");
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    const Token *id = token_of(n, R_NAME);
+    const char *member = copy_text(c->arena, spelling(c->syntax, id));
+    const char *start =
+        combine(c->arena, "`", record_of(owner)->item->name, "` has no `comptime` value `");
+    diagnose(c->syntax, (Problem){.span = id->span, .text = combine(c->arena, start, member, "`")});
+    return make_expr(c, n, LITERAL, unknown, NULL);
 }

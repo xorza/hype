@@ -5,7 +5,8 @@
 #define F32_OVERFLOW UINT64_C(0x47effffff0000000)
 #define F64_INFINITY UINT64_C(0x7ff0000000000000)
 
-bool parse_float(unsigned width, const char *digits, uint64_t *bits);
+bool parse_float(unsigned width, Text digits, uint64_t *bits);
+uint64_t integer_float(unsigned width, uint64_t value);
 void show_float(Buffer *out, unsigned width, uint64_t bits);
 uint64_t float_op(Tag op, unsigned width, uint64_t left, uint64_t right);
 

@@ -210,3 +210,24 @@ src/main.hype:245:66: error: the result refers to `(key:, value: _)`, and what a
 src/main.hype:250:12: error: an `unsafe fn` is called in an `unsafe` block
     run(|| tell(2))
            ^^^^^^^
+src/main.hype:256:8: error: expected `bool`, found a closure
+    if f { return f }
+       ^
+src/main.hype:256:19: error: expected `bool`, found a closure
+    if f { return f }
+                  ^
+src/main.hype:257:5: error: expected `bool`, found a closure
+    f
+    ^
+src/main.hype:262:5: error: expected `&fn(i32) -> i32`, found a closure
+    f
+    ^
+src/main.hype:267:16: error: the closure captures `f` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+    let g = || f
+               ^
+src/main.hype:269:27: error: the closure captures `two` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+        if false { return two.value }
+                          ^^^^^^^^^
+src/main.hype:270:9: error: the closure captures `two` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+        two.value
+        ^^^^^^^^^

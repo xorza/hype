@@ -9,13 +9,14 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
 
 ## Layout
 
-- **`compiler/rust/`** — the compiler in Rust, which builds the one in Hype and is the reference it is
-  held to: `bootstrap`. A cargo workspace, with an [`AGENTS.md`](compiler/rust/AGENTS.md).
+- **`compiler/rust/`** — the Rust bootstrap, `bootstrap`, and the reference for the other compilers.
+  A cargo workspace with an [`AGENTS.md`](compiler/rust/AGENTS.md).
 - **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs, a package for each
   stage, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
-- **`compiler/c/`** — the experimental C bootstrap is developed only on the `bootstrap-c` branch.
-  Leave it untouched on `master` and other branches, even when changes to the language, library
-  or shared tests break it. Rust builds the first `hype` and serves as the reference.
+- **`compiler/c/`** — the independent C bootstrap, `bootstrap-c`, with its own
+  [build and checks](compiler/c/AGENTS.md). C and Rust are first-class bootstraps on every branch.
+  Keep their functionality and diagnostics in agreement. Change both together when the bootstrap
+  language, commands or targets change, and cover the change in the shared tests.
 - **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto` and `tls`,
   ordinary packages a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
@@ -37,9 +38,9 @@ Decisions:
 
 ## Verification
 
-The gate and what each lane of it holds are in [`compiler/rust/AGENTS.md`](compiler/rust/AGENTS.md):
-its tests run the suites of `tests/`, check the library and hold the compiler in Hype to the one in
-Rust. Run the [C gate](compiler/c/AGENTS.md#verification) only on `bootstrap-c`.
+Run the [Rust gate](compiler/rust/AGENTS.md#verification) and [C gate](compiler/c/AGENTS.md#verification)
+for changes shared by the bootstraps. CI runs the driver tests against each and compares the bytes
+of `hype` built through each bootstrap on every supported host.
 
 - **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which

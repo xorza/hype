@@ -194,6 +194,42 @@ bb4:
     StorageDead(_2)
     StorageDead(_1)
     return
+main.run
+    _0: ()
+    _1: &fn() job
+bb0:
+    _0 = call slot 1 of _1() -> bb1
+bb1:
+    return
+main.set
+    _0: ()
+    _1: *mut i32 at
+    _2: &fn()
+    _3: &main.set.{closure#0}
+    _4: main.set.{closure#0}
+    _5: &*mut i32
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    StorageLive(_5)
+    _5 = &_1
+    _4 = (at: _5)
+    _3 = &_4
+    _2 = Erase(_3 as fn())
+    _0 = call main.run(_2) -> bb1
+bb1:
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.set.{closure#0}
+    _0: ()
+    _1: &main.set.{closure#0} captures
+bb0:
+    *(*(*_1).at) = 1_i32
+    return
 main.comptime
     _0: bool
 bb0:
@@ -267,6 +303,13 @@ bb0:
     StorageDead(_5)
     StorageDead(_4)
     StorageDead(_3)
+    return
+main.*mut T.drop_in_place[main.set.{closure#0}]
+    _0: ()
+    _1: *mut main.set.{closure#0}
+bb0:
+    drop *_1 -> bb1
+bb1:
     return
 main.apply[i64]
     _0: i64

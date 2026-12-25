@@ -1,9 +1,10 @@
 #include "loans.h"
 #include "lower.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
-typedef enum { READ, LEND, RESERVE, LEND_MUT, MOVE_VALUE, ASSIGN, END } Access;
+typedef enum { READ, LEND, RESERVE, LEND_MUT, MOVE_VALUE, ASSIGN, DESTROY_VALUE, END } Access;
 
 static size_t length(const Projection *p) {
     size_t count = 0;
@@ -15,28 +16,42 @@ static size_t length(const Projection *p) {
 static bool overlaps(const Projection *lent, const Projection *used, Access how) {
     const size_t a = length(lent), b = length(used);
     for (size_t n = a; n > b; --n) {
-        assert(lent);
+        if (!lent) {
+            abort();
+        }
         if ((how == END || how == ASSIGN) && lent->kind == DEREF_PATH) {
             return false;
         }
         lent = lent->parent;
     }
     for (size_t n = b; n > a; --n) {
-        assert(used);
+        if (!used) {
+            abort();
+        }
         used = used->parent;
     }
+    // Paths run back to the root. The difference nearest the root decides:
+    // two indices may alias, as may the fields of distinct variants.
+    bool overlap = true;
     while (lent) {
         assert(used);
-        if ((lent->kind != used->kind && (lent->kind < INDEX_PATH || used->kind < INDEX_PATH)) ||
-            (lent->kind == FIELD_PATH && lent->member->index != used->member->index)) {
-            return false;
+        if (lent->kind != used->kind) {
+            overlap = lent->kind >= INDEX_PATH && used->kind >= INDEX_PATH;
+        } else if (lent->kind == FIELD_PATH && lent->member->index != used->member->index) {
+            overlap = lent->member->variant != used->member->variant;
+        } else if (lent->kind >= INDEX_PATH &&
+                   (lent->start != used->start || lent->end != used->end)) {
+            overlap = true;
         }
         lent = lent->parent;
         used = used->parent;
     }
-    return true;
+    return overlap;
 }
 static const char *extract(const Loans *loans, const Node *node) {
+    while (node->kind == N_PAREN) {
+        node = required(node, R_INNER);
+    }
     const Span span = span_of(node);
     const char *data = loans->syntax->file.text.data;
     return copy_text(loans->arena, (Text){data + span.start, span.end - span.start});
@@ -47,8 +62,10 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
                                          [RESERVE] = "lends it as `&mut`",
                                          [LEND_MUT] = "lends it as `&mut`",
                                          [MOVE_VALUE] = "moves it",
-                                         [ASSIGN] = "assigns to it"};
-    if (how == LEND_MUT || how == MOVE_VALUE) {
+                                         [ASSIGN] = "assigns to it",
+                                         [DESTROY_VALUE] =
+                                             "runs a destructor, which may change it"};
+    if (how != DESTROY_VALUE) {
         const Span blame = span_of(at), original = span_of(loan->at->node);
         for (size_t j = 0; j < loans->syntax->problem_count; j++) {
             const Problem *problem = &loans->syntax->problems[j];
@@ -60,180 +77,297 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
         }
     }
     Arena *arena = loans->arena;
-    const char *name = loan->at->first->kind == BOUND && loans->locals[loan->left.slot]->name
-                           ? loans->locals[loan->left.slot]->name
-                           : extract(loans, loan->at->first->node);
+    const char *name =
+        loan->at->first->kind == BOUND && loans->locals[loan->args[0].slot].local->name
+            ? loans->locals[loan->args[0].slot].local->name
+            : extract(loans, loan->at->first->node);
     const char *lent = loan->at->type.kind == MUT_REF ? "` is lent as `&mut`" : "` is lent";
     const char *start = combine(arena, "`", name, lent);
     diagnose(
         loans->syntax,
-        (Problem){.span = span_of(at),
+        (Problem){.span = how == DESTROY_VALUE ? at->last->span : span_of(at),
                   .text = combine(arena, start, ", and the loan is still used: this ", reason[how]),
                   .note_file = &loans->syntax->file,
                   .note_span = span_of(loan->at->node),
                   .note = "lent here"});
 }
-static void ended(const Loans *loans, const Instruction *loan, size_t holder, const Node *at) {
-    const Local *local = loans->locals[loan->left.slot];
-    const bool result = !holder;
-    const char *name = local->name ? local->name : extract(loans, loan->at->first->node);
+static void ended(const Loans *loans, const Instruction *loan, Escape escape, const Node *at) {
+    const Local *local = loans->locals[loan->args[0].slot].local;
+    const bool result = escape == OUTLIVES_RESULT;
+    const Expr *of = loan->at->first;
+    const char *name = local->name && of->kind == BOUND ? local->name : extract(loans, of->node);
     const char *text =
-        result
+        escape == OUTLIVES_CONSTANT ? combine(loans->arena, "`", name,
+                                              "` ends, and a reference to it is given for a type "
+                                              "that an `impl` gives as one to constant data")
+        : !result && loan->at->kind == OWN ? "this value ends while a reference to it is still used"
+        : result
             ? combine(loans->arena, "the result refers to `", name, "`, which ends with the call")
             : combine(loans->arena, "`", name, "` ends while a reference to it is still used");
-    const Expr *of = loan->at->first;
     const Expr *base = of;
     while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
         base = base->first;
     }
     Note *why = NULL;
-    if (!local->name && loan->at->type.kind == SHARED_REF && !copyable(local->type) &&
-        (base->kind == GLOBAL || promotable(of))) {
+    if (!local->name && base->kind == CLOSURE) {
+        why = NEW(loans->arena, Note, 1);
+        *why =
+            (Note){.text = "a closure lives as long as the program where it captures nothing and "
+                           "its function has no type parameter: another is bound first, as `let f "
+                           "= |x: i32| x + n`, and is lent as `&f` or given as `f.move()`"};
+    } else if (!local->name && loan->at->type.kind == SHARED_REF && !copyable(local->type) &&
+               (base->kind == GLOBAL || promotable(of))) {
         why = NEW(loans->arena, Note, 1);
         *why = (Note){.text = combine(
                           loans->arena,
                           "a constant lives as long as the program where its type is `Copy`, and `",
                           local->type.name, "` is not")};
     }
-    diagnose(loans->syntax,
-             (Problem){.more_notes = why,
-                       .note_count = why ? 1U : 0U,
-                       .span = span_of(loan->at->node),
-                       .text = text,
-                       .note_file = &loans->syntax->file,
-                       .note_span = local->name ? at->last->span : span_of(at),
-                       .note = local->name ? "it ends here"
-                                           : "a value in no place ends with its statement"});
+    diagnose(
+        loans->syntax,
+        (Problem){.more_notes = why,
+                  .note_count = why ? 1U : 0U,
+                  .span = span_of(loan->at->node),
+                  .text = text,
+                  .note_file = &loans->syntax->file,
+                  .note_span = local->name ? at->last->span : span_of(at),
+                  .note = local->name ? "it ends here"
+                          : of->node->kind == N_STR
+                              ? "a text with `${…}` ends with its statement: `String.from` keeps it"
+                              : "a value in no place ends with its statement"});
 }
-static void access_place(Loans *loans, size_t slot, const Projection *field, const Node *at,
-                         Access how, const Instruction *activating) {
-    for (size_t j = 0; j < loans->count; ++j) {
-        const size_t holder = loans->active[j];
-        for (const Origin *p = loans->values[holder].origins; p; p = p->next) {
-            const Instruction *loan = p->loan;
-            if (!loan || loan == activating || loan->left.slot != slot ||
-                !overlaps(loan->left.field, field, how)) {
-                continue;
+struct Conflict {
+    Loan *loan;
+    Access how;
+    const Node *at;
+    Conflict *next;
+};
+
+static bool overwritten(const Projection *lent, const Projection *written) {
+    size_t a = length(lent), b = length(written);
+    if (a < b) {
+        return false;
+    }
+    while (a > b) {
+        lent = lent->parent;
+        --a;
+    }
+    for (; written; written = written->parent, lent = lent->parent) {
+        if (written->kind >= INDEX_PATH || written->kind != lent->kind ||
+            (written->kind == FIELD_PATH && written->member != lent->member)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool through_destructor(const Projection *lent, const Projection *used) {
+    const size_t stop = length(used);
+    bool through = false, owned = false;
+    for (size_t n = length(lent); n > stop; --n, lent = lent->parent) {
+        if (lent->kind == DEREF_PATH) {
+            if (lent->container.kind == SHARED_REF) {
+                return false;
             }
-            if (how == END) {
-                ended(loans, loan, holder, at);
-                return;
-            }
-            if (how == READ || how == LEND || how == RESERVE) {
-                if (loan->at->type.kind == SHARED_REF ||
-                    (loan->at->value.reserved && holder == loan->dest)) {
-                    continue;
-                }
-            }
-            message(loans, loan, at, how);
+            through = true;
+            owned = false;
+        } else if (through && has_destructor(lent->container)) {
+            owned = true;
+        }
+    }
+    return owned;
+}
+
+typedef struct {
+    Loans *loans;
+    Loan *loan;
+    Point *point;
+    const Instruction *made;
+    bool activated;
+} Visit;
+
+static void access_place(Visit visit, size_t slot, const Projection *field, const Node *at,
+                         Access how) {
+    const Instruction *loan = visit.made;
+    if (slot != loan->args[0].slot || !at || !overlaps(loan->args[0].field, field, how)) {
+        return;
+    }
+    if ((how == READ || how == LEND || how == RESERVE) && loan->kind == ADDRESS &&
+        (loan->at->type.kind == SHARED_REF || (loan->at->value.reserved && !visit.activated))) {
+        return;
+    }
+    if (how == DESTROY_VALUE && !through_destructor(loan->args[0].field, field)) {
+        return;
+    }
+    Conflict **tail = &visit.point->conflicts;
+    while (*tail) {
+        if ((*tail)->at == at && (*tail)->how == how &&
+            (*tail)->loan->made->instruction->args[0].slot == slot) {
             return;
         }
+        tail = &(*tail)->next;
     }
+    *tail = NEW(visit.loans->arena, Conflict, 1);
+    **tail = (Conflict){.loan = visit.loan, .at = at, .how = how};
 }
-static void check_input(Loans *loans, const Instruction *i, Operand arg) {
-    if (arg.slot == SIZE_MAX) {
-        return;
-    }
-    if (i->kind == ADDRESS) {
-        const Access how = i->at->value.reserved         ? RESERVE
-                           : i->at->type.kind == MUT_REF ? LEND_MUT
-                                                         : LEND;
-        access_place(loans, arg.slot, arg.field, i->at->first->node, how, NULL);
-    } else if (arg.use) {
-        const Expr *source = arg.use->kind == TAKE ? arg.use->first : arg.use;
-        access_place(loans, arg.slot, arg.field, source->node, arg.moving ? MOVE_VALUE : READ,
-                     NULL);
-    }
-    if (i->kind == INVOKE && arg.type.kind == MUT_REF) {
-        for (const Origin *p = loans->values[arg.slot].origins; p; p = p->next) {
-            const Instruction *loan = p->loan;
-            if (loan && loan->dest == arg.slot && loan->at->value.reserved) {
-                access_place(loans, loan->left.slot, loan->left.field, loan->at->node, LEND_MUT,
-                             loan);
+
+static const Node *use_site(const Expr *e) {
+    return e->kind == TAKE ? e->first->node : e->node;
+}
+static bool check_point(Visit *v) {
+    const Instruction *i = v->point->instruction;
+    const Function *f = v->loans->function;
+    const size_t lent = v->made->args[0].slot;
+    if (i->kind == DEINIT && i->at) {
+        access_place(*v, i->dest, i->field, use_site(i->at), MOVE_VALUE);
+    } else if (i->kind == DEAD) {
+        access_place(*v, i->dest, NULL, i->at->node, END);
+    } else if (i->kind == RET) {
+        if (lent && lent <= f->arity) {
+            access_place(*v, lent, NULL, f->body->node, END);
+        }
+    } else if (v->point->destroying) {
+        if (i->dest == lent) {
+            const Expr *end = i->args[0].use ? i->args[0].use : i->at;
+            access_place(*v, lent, i->field, end ? end->node : f->body->node, DESTROY_VALUE);
+        }
+    } else {
+        for (size_t j = 0; j < input_count(i); ++j) {
+            const Operand arg = i->args[j];
+            if (arg.slot != lent) {
+                continue;
+            }
+            if (i->kind == ADDRESS) {
+                const Access how = i->at->value.reserved         ? RESERVE
+                                   : i->at->type.kind == MUT_REF ? LEND_MUT
+                                                                 : LEND;
+                access_place(*v, lent, arg.field, i->at->first->node, how);
+            } else if (i->kind == ERASE_TYPE && i->at->kind == OWN) {
+                access_place(*v, lent, arg.field, i->at->first->node, MOVE_VALUE);
+            } else if (arg.use) {
+                const Access how = arg.moving ? MOVE_VALUE : READ;
+                access_place(*v, lent, arg.field, use_site(arg.use), how);
             }
         }
-    }
-}
-void check_access(Loans *loans, const Instruction *i) {
-    if (!loans->count) {
-        return;
-    }
-    if (i->kind == DEINIT && i->at) {
-        const Expr *source = i->at->kind == TAKE ? i->at->first : i->at;
-        access_place(loans, i->dest, i->field, source->node, MOVE_VALUE, NULL);
-    } else if (i->kind == DEAD) {
-        access_place(loans, i->dest, NULL, i->at->node, END, NULL);
-    } else if (i->kind == RET) {
-        for (size_t j = 1; j <= loans->function->arity; j++) {
-            access_place(loans, j, NULL, loans->function->body->node, END, NULL);
+        if (i->kind == INVOKE) {
+            for (size_t j = 0; j < i->data.call->arity; ++j) {
+                const size_t slot = i->args[j].slot;
+                if (slot == SIZE_MAX) {
+                    continue;
+                }
+                const Instruction *reserved = v->loans->locals[slot].reserved;
+                if (reserved == v->made) {
+                    v->activated = true;
+                } else if (reserved) {
+                    access_place(*v, reserved->args[0].slot, reserved->args[0].field,
+                                 reserved->at->first->node, LEND_MUT);
+                }
+            }
         }
-    } else {
-        for (size_t j = 0; j < input_count(i); j++) {
-            check_input(loans, i, input_at(i, j));
-        }
-        if (i->at && i->kind >= COPY && i->kind <= INVOKE && i->dest != SIZE_MAX && i->dest &&
-            loans->locals[i->dest]->name) {
-            access_place(loans, i->dest, i->field, i->at->node, ASSIGN, NULL);
+        if (i->at && i->kind >= COPY && i->kind <= INVOKE && i->dest == lent) {
+            access_place(*v, lent, i->field, i->at->node, ASSIGN);
         }
     }
+    return (i->kind < DEAD || i->kind > INVOKE || i->dest != lent ||
+            !overwritten(v->made->args[0].field, i->field)) &&
+           i != v->made;
 }
-static void returned(Loans *loans, const Instruction *i, const Binding *from) {
-    const Function *f = loans->function;
-    const Node *source = child(f->node, R_FROM);
-    const char *why = NULL;
-    if (source && source->kind == N_STATIC) {
-        why = "`, and `from static` says that it refers to nothing lent";
-    } else if (source) {
-        why = "`, and a result with a `from` depends on what that names alone";
-    } else if (f->owner.name && f->arity && !strcmp(f->params[0].name, "self")) {
-        why = reference(f->params[0].type)
-                  ? "`, and a method's result depends on `self` alone, unless `from` after its "
-                    "type names others"
-                  : "`, and the result of a method that takes `self` by value depends on what that "
-                    "refers to alone, unless `from` after its type names others";
-    } else {
-        why = "`, and a function's result depends on its one parameter that holds a reference, "
-              "unless `from` after its type names others";
-    }
-    diagnose(loans->syntax,
-             (Problem){.span = span_of(i->at->node),
-                       .text = combine(loans->arena, "the result refers to `", from->name, why)});
-}
-void check_store(Loans *loans, const Instruction *i, const Origin *origins) {
-    if (!i->at) {
-        return;
-    }
-    if (!i->dest) {
-        for (const Origin *p = origins; p; p = p->next) {
-            const Binding *b = p->parameter;
-            if (b && (b->source == NO_BORROW || (b->source == BORROW_INNER && !p->inner))) {
-                returned(loans, i, b);
+
+static void lifetime(Loans *loans, Loan *loan) {
+    reach(&loan->lifetime, NULL);
+    for (const Lifetime *p = loan->lifetime.next; p; p = p->next) {
+        if (p->slot <= loans->function->arity || p == &loans->constant) {
+            loan->universal = true;
+            if (!p->slot) {
+                loan->escape = OUTLIVES_RESULT;
                 return;
             }
+            if (p == &loans->constant) {
+                loan->escape = OUTLIVES_CONSTANT;
+            }
         }
+    }
+    if (!loan->universal) {
+        for (const Lifetime *p = loan->lifetime.next; p; p = p->next) {
+            if (p->slot == SIZE_MAX) {
+                continue;
+            }
+            for (const LiveRange *range = loans->locals[p->slot].live; range; range = range->next) {
+                for (Point *q = range->begin; q != range->end; ++q) {
+                    q->live = loan;
+                }
+            }
+        }
+    }
+}
+
+static bool arrive(Visit v, Point *point) {
+    if ((!v.loan->universal && point->live != v.loan) ||
+        (point->reached == v.loan && (point->activated || !v.activated))) {
+        return false;
+    }
+    point->reached = v.loan;
+    point->activated = v.activated;
+    return true;
+}
+
+static void queue_block(Visit v, const BasicBlock *block, Point **queue, size_t *end) {
+    if (block) {
+        Point *point = v.loans->regions[block->id].points;
+        if (arrive(v, point)) {
+            assert(*end < 1 + 2 * v.loans->function->mir->block_count);
+            queue[(*end)++] = point;
+        }
+    }
+}
+
+void check_access(Loans *loans) {
+    if (!loans->first) {
         return;
     }
-    const Projection *field = i->field;
-    while (field && field->kind != DEREF_PATH) {
-        field = field->parent;
-    }
-    if (!field) {
-        return;
-    }
-    for (const Origin *dest = loans->values[i->dest].origins; dest; dest = dest->next) {
-        if (!dest->parameter) {
+    // Only the initial visit starts inside a block. Each entry can be reached
+    // first with a reservation and once more with the loan activated.
+    Point **queue = (Point **)NEW(loans->arena, Point *, 1 + 2 * loans->function->mir->block_count);
+    for (Loan *loan = loans->first; loan; loan = loan->next) {
+        lifetime(loans, loan);
+        Visit v = {.loans = loans, .loan = loan, .made = loan->made->instruction};
+        assert(v.made->next);
+        if (!arrive(v, loan->made + 1)) {
             continue;
         }
-        for (const Origin *p = origins; p; p = p->next) {
-            if (p->parameter && p->parameter != dest->parameter) {
-                const char *start = combine(loans->arena, "a reference from `", p->parameter->name,
-                                            "` is stored in what `");
-                diagnose(loans->syntax,
-                         (Problem){.span = span_of(i->at->node),
-                                   .text = combine(loans->arena, start, dest->parameter->name,
-                                                   "` reaches, which no signature can show: the "
-                                                   "function returns a new value instead")});
-                return;
+        queue[0] = loan->made + 1;
+        size_t end = 1;
+        for (size_t next = 0; next < end; ++next) {
+            v.point = queue[next];
+            v.activated = v.point->activated;
+            while (check_point(&v)) {
+                const Instruction *i = v.point->instruction;
+                if (!i->next) {
+                    queue_block(v, i->target, queue, &end);
+                    queue_block(v, other_target(i), queue, &end);
+                    for (const SwitchCase *arm = more_cases(i); arm; arm = arm->next) {
+                        queue_block(v, arm->target, queue, &end);
+                    }
+                    break;
+                }
+                if (!arrive(v, v.point + 1)) {
+                    break;
+                }
+                ++v.point;
+            }
+        }
+    }
+    for (size_t j = 0; j < loans->function->mir->block_count; ++j) {
+        const Region *block = &loans->regions[j];
+        for (size_t k = 0; k < block->count; ++k) {
+            for (const Conflict *c = block->points[k].conflicts; c; c = c->next) {
+                Loan *loan = c->loan;
+                if (c->how != END) {
+                    message(loans, loan->made->instruction, c->at, c->how);
+                } else if (!loan->reported_end) {
+                    loan->reported_end = true;
+                    ended(loans, loan->made->instruction, loan->escape, c->at);
+                }
             }
         }
     }

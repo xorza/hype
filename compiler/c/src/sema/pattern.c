@@ -1,5 +1,9 @@
 #include "comptime.h"
+#include "inference.h"
+#include "names.h"
+#include "reflection.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -7,7 +11,9 @@ typedef struct {
     const Binding *outer;
     TypeKind via;
     const Expr *source;
-    bool taking;
+    enum { NO_ALTERNATIVE, FIRST_SIDE, LATER_SIDE } side;
+    bool taking, never;
+    Expr *payload;
 } Pattern;
 
 static Expr *read_pattern(Pattern p, const Node *n, Type type);
@@ -19,14 +25,67 @@ static const Binding *find(const Binding *head, const Binding *outer, const char
     }
     return NULL;
 }
+static void constant_pattern(Checker *c, Span span, const Module *module, Span declared) {
+    const char *name = copy_text(c->arena, span_text(c->syntax, span));
+    const char *start = combine(c->arena, "`", name,
+                                "` is a constant, and a name in a pattern "
+                                "is a new one: compare with it, as `n if n == ");
+    diagnose(c->syntax, (Problem){.span = span,
+                                  .text = combine(c->arena, start, name,
+                                                  "` does, or give what is bound another name"),
+                                  .note_file = &module->syntax.file,
+                                  .note_span = declared,
+                                  .note = "declared here"});
+}
+static bool shadows_constant(Checker *c, const Binding *b) {
+    const char *name = b->name;
+    const Span span = b->at->span;
+    const Binding *binding = shadowed_binding(c, b);
+    if (binding) {
+        if (!binding->constant) {
+            return false;
+        }
+        constant_pattern(c, span, c->module, binding->at->span);
+        return true;
+    }
+    const Parameter *param = parameter_named(c->generics, name);
+    if (param && param->node && param->node->kind == N_VALUE_PARAM) {
+        constant_pattern(c, span, c->module, span_of(param->node));
+        return true;
+    }
+    const Item *item = item_named(c->module, name);
+    if (item && item->node && item->node->kind == N_COMPTIME_LET && !type_name(item)) {
+        constant_pattern(c, span, item->module, token_of(item->node, R_NAME)->span);
+        return true;
+    }
+    return false;
+}
+Binding *pattern_binding(Checker *c, const Node *n, Type type) {
+    Binding *b = bind_local(c, n, type);
+    if (!shadows_constant(c, b) && b->name[0] >= 'A' && b->name[0] <= 'Z') {
+        const char *start =
+            combine(c->arena, "a pattern binds `", b->name, "` to any value: a variant is `.");
+        diagnose(c->syntax, (Problem){.span = b->at->span,
+                                      .text = combine(
+                                          c->arena, start, b->name,
+                                          "`, and a name for a value starts with a small letter")});
+    }
+    return b;
+}
 static Expr *bound(Pattern p, const Node *n, Type type) {
     Checker *c = p.c;
     const Type held = p.via == UNKNOWN ? type : reference_to(c->arena, p.via, type);
-    Binding *b = bind_local(c, n, held);
+    Binding *b = p.payload ? bind_local(c, n, held) : pattern_binding(c, n, held);
+    if (p.payload) {
+        b->payload = p.payload;
+        (void)shadows_constant(c, b);
+    }
     const Binding *old = find(b->outer, p.outer, b->name);
     if (old) {
         const bool earlier = old->at->span.start < b->at->span.start;
         redeclared(c->syntax, earlier ? b->at : old->at, b->name, earlier ? old->at : b->at);
+    } else if (p.side != LATER_SIDE) {
+        check_binding_name(c->syntax, b);
     }
     if (p.via == MUT_REF && behind_reference(p.source)) {
         for (const Expr *base = p.source; base; base = base->first) {
@@ -74,10 +133,8 @@ static void share_names(Pattern p, Expr *e, Binding *first, const Binding *outer
             diagnose(p.c->syntax, (Problem){.span = b->at->span,
                                             .text = combine(p.c->arena, "the sides of `|` bind `",
                                                             b->name, "` as `mut` and not")});
-        } else if (!same_type(b->type, other->type)) {
-            const char *head = combine(p.c->arena, "expected `", other->type.name, "`, found `");
-            check_error(p.c, e->node, combine(p.c->arena, head, b->type.name, "`"));
         }
+        (void)require_type(p.c, e->node, other->type, b->type);
         e->value.binding = other;
     }
     for (Expr *child_expr = e->first; child_expr; child_expr = child_expr->next) {
@@ -88,6 +145,9 @@ static bool either(const Node *n) {
     return n->kind == N_BINARY && tag_of(n, R_OP) == V_BIT_OR;
 }
 static Expr *alternatives(Pattern p, const Node *n, Type type) {
+    if (p.side == NO_ALTERNATIVE) {
+        p.side = FIRST_SIDE;
+    }
     Checker *c = p.c;
     size_t count = 1;
     for (const Node *op = n; either(op); op = required(op, R_LHS)) {
@@ -101,13 +161,22 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
     }
     arms[0] = part;
     Binding *outer = c->bindings, *history = c->history;
+    size_t before = c->syntax->error_count;
     Expr *e = make_expr(c, n, ALTERNATIVE, type, read_pattern(p, arms[0], type));
+    if (before != c->syntax->error_count || e->first->type.kind == UNKNOWN) {
+        e->type = (Type){.name = "?"};
+    }
+    p.side = LATER_SIDE;
     Binding *first = c->bindings, *after = c->history;
     Expr **tail = &e->first->next;
     for (size_t i = 1; i < count; i++) {
         c->history = history;
         c->bindings = outer;
+        before = c->syntax->error_count;
         *tail = read_pattern(p, arms[i], type);
+        if (before != c->syntax->error_count || (*tail)->type.kind == UNKNOWN) {
+            e->type = (Type){.name = "?"};
+        }
         for (const Binding *b = first; b != outer; b = b->outer) {
             if (!find(c->bindings, outer, b->name)) {
                 check_error(c, arms[i],
@@ -122,60 +191,153 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
     c->history = after;
     return e;
 }
+static const Item *pattern_item(Checker *c, const Node *id) {
+    const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;
+    const Node *head = base->kind == N_BRACKET ? required(base, R_BASE) : base;
+    const char *name = copy_text(c->arena, spelling(c->syntax, head->first));
+    const Item *item = item_named(c->module, name);
+    if (head->kind == N_NAME && id->kind == N_FIELD && item && item->node &&
+        item->node->kind == N_FILE) {
+        return lookup_item(c->module, id);
+    }
+    if (head->kind != N_NAME &&
+        (head->kind != N_FIELD || !item || !item->node || item->node->kind != N_FILE)) {
+        check_error(c, base, "expected a type");
+        return NULL;
+    }
+    if (primitive(name).kind != UNKNOWN || !strcmp(name, "Self") ||
+        parameter_named(c->generics, name)) {
+        check_error(c, base, "expected a type");
+        return NULL;
+    }
+    const Item *declared = lookup_item(c->module, head);
+    if (id->kind != N_FIELD || !declared || !declared->node) {
+        return declared;
+    }
+    check_error(c, base, "expected a type");
+    return NULL;
+}
+static Expr *patterns_alone(Pattern p, const Node *n) {
+    const Type error = {.name = "?"};
+    p.via = UNKNOWN;
+    p.taking = true;
+    Expr *recovery = make_expr(p.c, n, WILD, error, NULL);
+    Expr **tail = &recovery->first;
+    for (const Node *a = child(n, n->kind == N_TUPLE ? R_FIELDS : R_ARGS); a; a = a->next) {
+        if (a->kind != N_REST) {
+            *tail = read_pattern(p, a->kind == N_LABELED ? required(a, R_VALUE) : a, error);
+            tail = &(*tail)->next;
+        }
+    }
+    return recovery;
+}
 static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *variant) {
     Checker *c = p.c;
-    const Record *record = type.record;
+    const Record *record = record_of(type);
+    if (!variant && record->invalid_fields) {
+        c->function->invalid = true;
+        return patterns_alone(p, n);
+    }
     const size_t count = variant ? variant->count : record->count;
     const size_t start = variant ? variant->start : 0;
-    const Node **patterns = (const Node **)NEW(c->arena, const Node *, count);
+    const Type matched = p.never ? primitive("Never") : type;
+    Expr **patterns = (Expr **)NEW(c->arena, Expr *, count);
     for (size_t i = 0; i < count; i++) {
         patterns[i] = NULL;
     }
     const Node *fields = child(n, type.kind == TUPLE_TYPE ? R_FIELDS : R_ARGS);
-    bool rest = false;
-    const size_t before = c->syntax->problem_count;
+    const Node *rest = NULL;
+    bool labeled = true;
     for (const Node *field = fields; field; field = field->next) {
         if (field->kind == N_REST) {
             if (field->next) {
                 check_error(c, field, "`..` stands last, after the fields the pattern names");
             }
-            rest = true;
+            rest = field;
             continue;
         }
-        const Member *m = named_field(c, type, variant, field);
+        const Member *m = named_field(c, (Constructor){.type = type, .variant = variant}, field);
         if (!m) {
+            if (field->kind == N_COMPTIME) {
+                check_error(c, field, "expected a pattern");
+            } else {
+                const Node *value = field->kind == N_LABELED ? required(field, R_VALUE) : field;
+                (void)read_pattern(p, value, (Type){.name = "?"});
+            }
+            if (field->kind != N_LABELED || (variant && count == 1)) {
+                labeled = false;
+            }
             continue;
         }
+        const Node *value = field->kind == N_LABELED ? required(field, R_VALUE) : field;
+        const Type held = p.never ? matched : resolve_type(c->arena, m->type);
+        Expr *binding = read_pattern(p, value, held);
         if (patterns[m->index - start]) {
-            duplicate_field(c, field->first, m->name);
-            continue;
+            const Token *label = field->kind == N_LABELED ? token_of(field, R_NAME) : field->first;
+            duplicate_field(c, label->span, m->name);
         }
-        patterns[m->index - start] = field->kind == N_LABELED ? required(field, R_VALUE) : field;
+        patterns[m->index - start] = binding;
     }
-    if (!rest && type.kind == STRUCT_TYPE &&
-        record->item->module->scope->package != c->function->package) {
+    const bool foreign =
+        type.kind == STRUCT_TYPE && record->item->module->scope->package != c->function->package;
+    if (!rest && foreign) {
         check_error(
             c, n,
             combine(
-                c->arena, "`", type.record->item->name,
+                c->arena, "`", record_of(type)->item->name,
                 "` is of another package, which may give it a field: its pattern ends in `..`"));
     }
-    const bool complete = rest || before != c->syntax->problem_count;
-    const ExprKind kind = variant ? VARIANT : type.kind == TUPLE_TYPE ? TUPLE : STRUCT;
-    Expr *out = make_expr(c, n, kind, type, NULL);
+    const bool complete = rest || !labeled || foreign;
+    const ExprKind kind = p.never                   ? STRUCT
+                          : variant                 ? VARIANT
+                          : type.kind == TUPLE_TYPE ? TUPLE
+                                                    : STRUCT;
+    Expr *out = make_expr(c, n, kind, matched, NULL);
     out->value.variant = variant;
     Expr **tail = &out->first;
+    bool rest_visible = rest && type.kind == STRUCT_TYPE;
     for (size_t i = 0; i < count; i++) {
         const Member *m = &record->members[start + i];
-        const Node *binding = patterns[i];
+        Expr *binding = patterns[i];
         if (!binding && !complete) {
             check_error(c, n, combine(c->arena, "the field `", m->name, "` is missing"));
         }
-        *tail = binding ? read_pattern(p, binding, m->type) : make_expr(c, n, WILD, m->type, NULL);
-        (*tail)->label = m;
+        if (!binding && rest_visible) {
+            rest_visible = check_field_visibility(c, type, m, span_of(rest), IMPLICIT_FIELD);
+        }
+        const Type field_type = p.never ? matched : m->type;
+        *tail = binding ? binding : make_expr(c, rest ? rest : n, WILD, field_type, NULL);
+        (*tail)->label = p.never ? NULL : m;
         tail = &(*tail)->next;
     }
     return out;
+}
+static Expr *named_pattern(Pattern p, const Node *n, Type type, Constructor ctor) {
+    Checker *c = p.c;
+    const Record *record = record_of(ctor.type);
+    Record *master = record->item->value.record;
+    if (record == master && ctor.base->kind != N_BRACKET && record_if_any(type) &&
+        record_of(type)->item == record->item) {
+        return aggregate(p, n, type, ctor.variant);
+    }
+    Type named = ctor.type;
+    if (record == master && (master->generics.count || ctor.base->kind == N_BRACKET)) {
+        named = infer_instance(c, n, master);
+        if (named.kind == UNKNOWN) {
+            return patterns_alone(p, n);
+        }
+    }
+    if (type.kind == UNKNOWN || type.kind == NEVER || !equate(named, type)) {
+        if (type.kind != UNKNOWN && type.kind != NEVER) {
+            type_mismatch(c, n, type, named);
+            p.taking = true;
+        }
+        // Only the type being matched can supply the omitted arguments.
+        abandon_inference(named);
+    } else {
+        named = resolve_type(c->arena, named);
+    }
+    return aggregate(p, n, named, ctor.variant);
 }
 static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     Checker *c = p.c;
@@ -187,53 +349,127 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     }
     const bool implicit =
         n->kind == N_NAME && implicit_variant(spelling(c->syntax, n->first)) != LI_NONE;
-    if (n->kind == N_WILDCARD || type.kind == UNKNOWN) {
-        if (n->kind == N_NAME && !implicit) {
-            return bound(p, n, type);
-        }
-        if (implicit || (n->kind == N_CALL && required(n, R_CALLEE)->kind == N_NAME)) {
-            (void)constructor(c, n, type);
-        }
-        for (const Node *a = child(n, R_ARGS); a; a = a->next) {
-            (void)read_pattern(p, a->kind == N_LABELED ? required(a, R_VALUE) : a, type);
-        }
+    const Turn *turn = variant_call(c, n);
+    if (type.kind == UNKNOWN) {
+        c->function->invalid = true;
+    }
+    if (n->kind == N_WILDCARD) {
         return make_expr(c, n, WILD, type, NULL);
     }
     if ((n->kind == N_NAME && !implicit) || n->kind == N_MUT_BIND) {
         return bound(p, n, type);
     }
-    if (reference(type) && !(type.element->kind == STR_TYPE && n->kind == N_STR)) {
+    if (type.kind == UNKNOWN && !turn && !implicit && n->kind != N_CALL && n->kind != N_FIELD) {
+        return patterns_alone(p, n);
+    }
+    if (n->kind == N_FIELD) {
+        const Item *item = qualified_constant(c, n);
+        if (item) {
+            constant_pattern(c, span_of(n), item->module, token_of(item->node, R_NAME)->span);
+            return make_expr(c, n, WILD, (Type){.name = "?"}, NULL);
+        }
+    }
+    if (!known_for(c, type, LI_NONE, n)) {
+        return make_expr(c, n, WILD, (Type){.name = "?"}, NULL);
+    }
+    if (reference(type)) {
         if (p.via != SHARED_REF) {
             p.via = type.kind;
         }
-        return make_expr(c, n, DEREF, type, read_pattern(p, n, *type.element));
+        return make_expr(c, n, DEREF, type, read_pattern(p, n, *element_of(type)));
+    }
+    if (turn) {
+        ++c->variant_patterns;
+        const Variant *v = turn->value.part.variant;
+        const Node *pat = child(n, R_ARGS);
+        if (!pat || pat->next ||
+            (pat->kind == N_NAME && implicit_variant(spelling(c->syntax, pat->first)) != LI_NONE) ||
+            (pat->kind != N_NAME && pat->kind != N_MUT_BIND && pat->kind != N_WILDCARD)) {
+            check_error(
+                c, n, "the pattern of a loop's variant takes one name for all it holds, as `v(a)`");
+            return patterns_alone(p, n);
+        }
+        if (p.side != NO_ALTERNATIVE && pat->kind != N_WILDCARD) {
+            const Token *at = pat->kind == N_NAME ? pat->first : token_of(pat, R_NAME);
+            const char *name = copy_text(c->arena, spelling(c->syntax, at));
+            diagnose(c->syntax,
+                     (Problem){.span = at->span,
+                               .text = combine(c->arena, "`", name,
+                                               "` stands for all that one variant holds, and the "
+                                               "sides of `|` bind the same names")});
+            return make_expr(c, n, WILD, type, NULL);
+        }
+        if (type.kind != NEVER) {
+            (void)require_type(c, n, type, turn->value.owner);
+        }
+        type = turn->value.owner;
+        Expr *e = make_expr(c, n, VARIANT, type, NULL);
+        e->value.variant = v;
+        Expr **tail = &e->first;
+        if (!v->count && pat->kind != N_WILDCARD) {
+            Binding *name = bind_local(c, pat, (Type){.name = "()", .kind = UNIT});
+            (void)shadows_constant(c, name);
+            check_binding_name(c->syntax, name);
+            name->payload = e;
+        }
+        for (size_t i = 0; i < v->count; ++i) {
+            const Member *field = &record_of(type)->members[v->start + i];
+            Pattern part = p;
+            if (i) {
+                part.outer = c->bindings;
+            }
+            part.payload = e;
+            Expr *value = read_pattern(part, pat, field->type);
+            value->label = field;
+            *tail = value;
+            tail = &value->next;
+        }
+        return e;
+    }
+    p.never = type.kind == NEVER;
+    if (p.never && (n->kind == N_TUPLE || n->kind == N_UNIT)) {
+        Expr *out = make_expr(c, n, STRUCT, type, NULL);
+        Expr **tail = &out->first;
+        for (const Node *field = child(n, R_FIELDS); field; field = field->next) {
+            if (field->kind != N_REST) {
+                const Node *value = field->kind == N_LABELED ? required(field, R_VALUE) : field;
+                *tail = read_pattern(p, value, type);
+                tail = &(*tail)->next;
+            }
+        }
+        return out;
+    }
+    if (n->kind == N_UNIT) {
+        const Type unit = {.kind = UNIT, .name = "()"};
+        if (!require_type(c, n, type, unit)) {
+            return make_expr(c, n, WILD, (Type){.name = "?"}, NULL);
+        }
+        return make_expr(c, n, STRUCT, unit, NULL);
     }
     if (n->kind == N_TUPLE) {
         if (type.kind == TUPLE_TYPE) {
             return aggregate(p, n, type, NULL);
         }
-        check_error(
-            c, n, combine(c->arena, "`", type.name, "` is no tuple, and this pattern matches one"));
+        check_error(c, n,
+                    combine(c->arena, type_phrase(c->arena, type),
+                            " is no tuple, and this pattern matches one", ""));
+        return read_pattern(p, n, (Type){.name = "?"});
     } else if (implicit || n->kind == N_CALL || n->kind == N_FIELD || n->kind == N_VARIANT_NAME) {
-        const Constructor ctor = constructor(c, n, type);
+        const Constructor ctor = constructor(c, n, type, PATTERN_CONSTRUCTOR);
         if (ctor.variant) {
-            if (type.kind == NEVER) {
-                return aggregate(p, n, ctor.type, ctor.variant);
-            }
-            if (type.kind == ENUM_TYPE && ctor.type.record->item == type.record->item) {
-                return aggregate(p, n, type, ctor.variant);
-            }
-            const char *head = combine(c->arena, "expected `", type.name, "`, found `");
-            check_error(c, n, combine(c->arena, head, ctor.type.name, "`"));
+            return named_pattern(p, n, type, ctor);
         } else if (!ctor.base) {
             const Node *callee = n->kind == N_CALL ? required(n, R_CALLEE) : n;
             if (callee->kind == N_VARIANT_NAME) {
+                if (type.kind == UNKNOWN) {
+                    return patterns_alone(p, n);
+                }
                 check_error(c, callee,
-                            combine(c->arena, "this names a variant of what is matched, which is `",
-                                    type.name, "`, and no enum"));
+                            combine(c->arena, "this names a variant of what is matched, which is ",
+                                    type_phrase(c->arena, type), ", and no enum"));
             } else {
                 const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
-                const Item *item = lookup_item(c->module, id);
+                const Item *item = pattern_item(c, id);
                 if (type_name(item)) {
                     Type named = named_type(c, item, callee);
                     if (named.kind == STRUCT_TYPE && same_type(named, type)) {
@@ -249,35 +485,66 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                                             "` is a struct, written with its fields in `()`"));
                         return make_expr(c, n, WILD, type, NULL);
                     }
-                    if (type.kind == NEVER || callee->kind == N_BRACKET) {
-                        Type found = read_instance(c, item, n);
-                        if (found.kind == UNKNOWN) {
-                            return make_expr(c, n, WILD, type, NULL);
-                        }
-                        if (type.kind == NEVER || same_type(type, found)) {
-                            return aggregate(p, n, found, NULL);
-                        }
-                    } else if (type.kind == STRUCT_TYPE && type.record->item->node == item->node) {
-                        return aggregate(p, n, type, NULL);
+                    const Type named = declared_type(c, item, n);
+                    if (named.kind == STRUCT_TYPE) {
+                        return named_pattern(p, n, type,
+                                             (Constructor){.type = named, .base = callee});
                     }
-                    const char *head = combine(c->arena, "expected `", type.name, "`, found `");
-                    check_error(c, n, combine(c->arena, head, item->name, "`"));
-                } else if (item) {
-                    check_error(c, n, "expected a pattern");
+                } else if (item && item->node) {
+                    check_error(c, callee, "expected a type");
                 }
             }
         }
+        c->function->invalid = true;
+        return patterns_alone(p, n);
     } else if (n->kind == N_TRUE || n->kind == N_FALSE || n->kind == N_CHAR || n->kind == N_STR ||
-               n->kind == N_UNIT || n->kind == N_INT || n->kind == N_FLOAT ||
+               n->kind == N_INT || n->kind == N_FLOAT ||
                (n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG)) {
+        if (p.never) {
+            return make_expr(c, n, WILD, type, NULL);
+        }
         if (n->kind == N_STR) {
             text_equality(c, n);
+            if (type.kind == STR_TYPE) {
+                Expr *text = check_string(c, n, type);
+                if (text->type.kind != SHARED_REF) {
+                    require_type(c, n, type, text->type);
+                    return make_expr(c, n, WILD, type, NULL);
+                }
+                text->type = type;
+                return text;
+            }
         }
         return check_as(c, n, type, GIVEN);
     } else {
         check_error(c, n, "expected a pattern");
     }
     return make_expr(c, n, WILD, type, NULL);
+}
+bool destructures(Checker *c, const Node *pattern) {
+    while (pattern->kind == N_PAREN || either(pattern)) {
+        if (either(pattern)) {
+            if (destructures(c, required(pattern, R_RHS))) {
+                return true;
+            }
+            pattern = required(pattern, R_LHS);
+        } else {
+            pattern = required(pattern, R_INNER);
+        }
+    }
+    return pattern->kind == N_CALL || pattern->kind == N_FIELD || pattern->kind == N_VARIANT_NAME ||
+           pattern->kind == N_TUPLE || pattern->kind == N_UNIT ||
+           (pattern->kind == N_NAME &&
+            implicit_variant(spelling(c->syntax, pattern->first)) != LI_NONE);
+}
+Expr *pattern_subject(Checker *c, Expr *value) {
+    if (!is_place(value) && has_destructor(value->type)) {
+        moved_part(c, value->node, value->type);
+    }
+    if (is_place(value) && must_close(value->type) && !behind_reference(value)) {
+        return given(c, value, value->type, RETURNED);
+    }
+    return value;
 }
 Expr *check_pattern(Checker *c, const Node *pat, const Expr *value, const Binding *outer) {
     Pattern p = {.c = c, .outer = outer, .source = value, .taking = !is_place(value)};
@@ -296,14 +563,13 @@ static size_t combinations(const Expr *p) {
     }
     return count;
 }
-static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t total, size_t index) {
+static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t index) {
     Shape *fields = NEW(arena, Shape, count);
     for (size_t i = 0; i < count; i++, p = p->next) {
         assert(p);
         const size_t n = combinations(p);
-        total /= n;
-        size_t pick = index / total;
-        index %= total;
+        size_t pick = index % n;
+        index /= n;
         const Expr *item = p, *side = NULL;
         while (item->kind == ALTERNATIVE) {
             for (side = item->first; side; side = side->next) {
@@ -313,7 +579,9 @@ static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t total, si
                 }
                 pick -= width;
             }
-            assert(side);
+            if (!side) {
+                abort();
+            }
             item = side;
         }
         fields[i] = (Shape){.pattern = item, .side = side};
@@ -322,7 +590,7 @@ static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t total, si
             for (const Expr *arg = item->first; arg; arg = arg->next) {
                 ++width;
             }
-            fields[i].fields = expand(arena, item->first, width, combinations(item), pick);
+            fields[i].fields = expand(arena, item->first, width, pick);
         }
     }
     return fields;
@@ -336,11 +604,11 @@ bool expand_patterns(Checker *c, Expr *arm, size_t arity) {
             return false;
         }
     }
-    arm->value.arm.count = count;
+    arm->value.arm.count = (uint32_t)count;
     Shape **rows = (Shape **)NEW(c->arena, Shape *, count);
     arm->value.arm.rows = rows;
     for (size_t i = 0; i < count; i++) {
-        rows[i] = expand(c->arena, arm->first, arity, count, i);
+        rows[i] = expand(c->arena, arm->first, arity, i);
     }
     return true;
 }

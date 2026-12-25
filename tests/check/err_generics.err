@@ -103,3 +103,42 @@ src/main.hype:67:24: error: `b` ends while a reference to it is still used
 src/main.hype:68:5: note: it ends here
     }
     ^
+src/main.hype:76:19: error: `Maybe` has no method `Other`
+    related(Maybe.Other(3_i64), 4, 5)
+                  ^^^^^
+src/main.hype:76:36: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    related(Maybe.Other(3_i64), 4, 5)
+                                   ^
+src/main.hype:77:12: error: `missing` is not declared
+    shared(missing(), 6)
+           ^^^^^^^
+src/main.hype:78:15: error: `missing` is not declared
+    shared(7, missing())
+              ^^^^^^^
+src/main.hype:82:15: error: `Boxed` has no field `A`
+    let Boxed(A:, ..) = missing
+              ^
+src/main.hype:82:15: error: a pattern binds `A` to any value: a variant is `.A`, and a name for a value starts with a small letter
+    let Boxed(A:, ..) = missing
+              ^
+src/main.hype:82:25: error: `missing` is not declared
+    let Boxed(A:, ..) = missing
+                        ^^^^^^^
+src/main.hype:83:9: error: expected `Boxed[i32, bool]`, found `Boxed[u8, _]`
+    let Boxed[u8](value:, ..) = boxed.move()
+        ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:84:23: error: expected `i32`, found `u8`
+    let number: i32 = value
+                      ^^^^^
+src/main.hype:86:9: error: expected `Maybe[i64]`, found `Maybe[u8]`
+        Maybe[u8].Just(v) => v,
+        ^^^^^^^^^^^^^^^^^
+src/main.hype:86:30: error: expected `i64`, found `u8`
+        Maybe[u8].Just(v) => v,
+                             ^
+src/main.hype:87:9: error: expected `Maybe[i64]`, found `Maybe[u16]`
+        Maybe[u16].Nothing => 0,
+        ^^^^^^^^^^^^^^^^^^
+src/main.hype:92:9: error: `Maybe` takes 1 generic argument, and 2 are written
+    let Maybe[i64, bool].Just(x) = item.move()
+        ^^^^^^^^^^^^^^^^^^^^^^^^

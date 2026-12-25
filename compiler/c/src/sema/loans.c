@@ -1,282 +1,296 @@
 #include "loans.h"
+#include "lower.h"
+#include "same_regions.h"
 #include <assert.h>
 #include <string.h>
 
-static const Origin *insert(Arena *arena, const Origin *set, Origin value) {
-    for (const Origin *p = set; p; p = p->next) {
-        if (p->loan == value.loan && p->parameter == value.parameter && p->inner == value.inner &&
-            p->depth == value.depth) {
-            return set;
-        }
+Lifetime *new_lifetimes(Loans *loans, size_t count) {
+    Lifetime *values = NEW(loans->arena, Lifetime, count);
+    for (size_t i = 0; i < count; ++i) {
+        values[i] = (Lifetime){.slot = SIZE_MAX, .position = i};
     }
-    Origin *next = NEW(arena, Origin, 1);
-    *next = value;
-    next->next = set;
-    return next;
-}
-static const Origin *merge(Arena *arena, const Origin *set, const Origin *input) {
-    if (!set || set == input) {
-        return input;
-    }
-    for (const Origin *p = input; p; p = p->next) {
-        set = insert(arena, set, *p);
-    }
-    return set;
-}
-static void set_value(Loans *loans, size_t slot, const Origin *origins) {
-    Value *v = &loans->values[slot];
-    if (origins && !v->origins) {
-        assert(loans->count < loans->function->mir->count);
-        v->index = loans->count;
-        loans->active[loans->count++] = slot;
-    } else if (!origins && v->origins) {
-        const size_t last = loans->active[--loans->count];
-        loans->active[v->index] = last;
-        loans->values[last].index = v->index;
-    }
-    v->origins = origins;
+    return values;
 }
 
-static unsigned derefs(const Projection *field) {
-    unsigned depth = 0;
-    for (; field; field = field->parent) {
-        if (field->kind == DEREF_PATH) {
-            depth++;
-        }
+void add_constraint(Loans *loans, Lifetime *longer, Lifetime *shorter, const Instruction *at) {
+    if (longer == shorter || longer == &loans->constant || !longer || !shorter) {
+        return;
     }
-    return depth;
-}
-static unsigned levels(Type type) {
-    unsigned depth = 0;
-    while (reference(type)) {
-        ++depth;
-        type = *type.element;
+    Constraint *edge = NEW(loans->arena, Constraint, 1);
+    *edge = (Constraint){.shorter = shorter, .at = at};
+    if (!at) {
+        edge->next = longer->guarantees;
+        longer->guarantees = edge;
+        return;
     }
-    return depth + (holds_reference(type) ? 1U : 0U);
-}
-static const Origin *of_value(Loans *loans, const Origin *set, Operand op, unsigned skip,
-                              unsigned add) {
-    if (op.slot == SIZE_MAX || !holds_reference(op.type)) {
-        return set;
+    if (longer->last) {
+        longer->last->next = edge;
+    } else {
+        longer->first = edge;
     }
-    const unsigned start = derefs(op.field) + skip;
-    const unsigned limit = derefs(op.field) + levels(op.type);
-    for (const Origin *p = loans->values[op.slot].origins; p; p = p->next) {
-        if (p->depth >= start && p->depth < limit) {
-            Origin value = *p;
-            value.depth = add + p->depth - start;
-            set = insert(loans->arena, set, value);
-        }
-    }
-    return set;
+    longer->last = edge;
 }
 
-static const Origin *borrowed(Loans *loans, const Instruction *i) {
-    const Operand of = i->left;
-    if (of.slot == SIZE_MAX) {
+void relate(Loans *loans, Lifetime *from, Lifetime *into, bool invariant, const Instruction *at) {
+    add_constraint(loans, from, into, at);
+    if (invariant) {
+        add_constraint(loans, into, from, at);
+    }
+}
+
+Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, size_t position) {
+    if (slot == SIZE_MAX) {
         return NULL;
     }
-    const Origin *set = insert(loans->arena, NULL, (Origin){.loan = i});
-    const unsigned depth = derefs(of.field);
-    if (depth) {
-        for (const Origin *p = loans->values[of.slot].origins; p; p = p->next) {
-            if (p->depth + 1 == depth) {
-                Origin value = *p;
-                value.depth = 0;
-                set = insert(loans->arena, set, value);
-            }
-        }
-    }
-    return of_value(loans, set, of, 0, 1);
-}
-static size_t param_depth(Type type, const Parameter *p) {
-    size_t depth = 0;
-    while (type.element) {
-        if (reference(type)) {
-            ++depth;
-        }
-        type = *type.element;
-    }
-    if (type.kind == TYPE_PARAM && type.parameter == p) {
-        return depth;
-    }
-    if (type.record) {
-        const Record *r = type.record;
-        const size_t count = type.kind == TUPLE_TYPE ? r->count : r->generics.count;
-        for (size_t i = 0; i < count; i++) {
-            const Type item =
-                type.kind == TUPLE_TYPE ? r->members[i].type : r->generics.args[i].type;
-            if (param_depth(item, p) != SIZE_MAX) {
-                return depth;
-            }
-        }
-    }
-    return SIZE_MAX;
-}
-// The same type parameter can pass references between arguments through a mutable borrow.
-static const Origin *relate_arguments(Loans *loans, const Instruction *i) {
-    const Function *f = i->callee;
-    const Function *decl = f->origin;
-    const Origin *result = NULL;
-    for (size_t k = 0; k < f->generics.count; k++) {
-        if (!holds_reference(f->generics.args[k].type)) {
-            continue;
-        }
-        const Parameter *p = f->generics.params[k];
-        const Origin *passed = NULL;
-        for (size_t n = 0; n < f->arity; n++) {
-            const size_t depth = param_depth(decl->params[n].type, p);
-            if (depth != SIZE_MAX) {
-                passed = of_value(loans, passed, i->args[n], (unsigned)depth, 0);
-            }
-        }
-        if (!passed) {
-            continue;
-        }
-        const size_t dest = param_depth(decl->result, p);
-        if (dest != SIZE_MAX) {
-            for (const Origin *o = passed; o; o = o->next) {
-                Origin value = *o;
-                value.depth += (unsigned)dest;
-                result = insert(loans->arena, result, value);
-            }
-        }
-        for (size_t n = 0; n < f->arity; n++) {
-            Operand arg = i->args[n];
-            if (arg.type.kind != MUT_REF || arg.slot == SIZE_MAX ||
-                param_depth(decl->params[n].type, p) == SIZE_MAX) {
-                continue;
-            }
-            for (const Origin *where = loans->values[arg.slot].origins; where;
-                 where = where->next) {
-                if (!where->depth && where->loan) {
-                    const size_t owner = where->loan->left.slot;
-                    if (holds_reference(loans->locals[owner]->type)) {
-                        set_value(loans, owner,
-                                  merge(loans->arena, loans->values[owner].origins, passed));
-                    }
+    while (field && position != SIZE_MAX) {
+        if (field->kind == FIELD_PATH) {
+            const SourceRegion of =
+                field_regions(loans->arena, field->container, field->member, position);
+            position = of.position;
+            if (of.next) {
+                Lifetime *first = place_lifetime(loans, slot, field->parent, position);
+                for (const SourceRegion *p = of.next; p; p = p->next) {
+                    Lifetime *other = place_lifetime(loans, slot, field->parent, p->position);
+                    relate(loans, first, other, true, loans->at);
                 }
+                return first;
+            }
+        } else if (field->kind == DEREF_PATH && !pointer(field->container)) {
+            ++position;
+        }
+        field = field->parent;
+    }
+    if (position == SIZE_MAX) {
+        return &loans->constant;
+    }
+    const LocalInfo *owner = &loans->locals[slot];
+    assert(position < owner->count);
+    return &owner->regions[position];
+}
+
+Lifetime *argument_lifetime(Loans *loans, Operand arg, size_t position) {
+    return place_lifetime(loans, arg.slot, arg.field, position);
+}
+
+static Lifetime *dest(Loans *loans, const Instruction *i, size_t position) {
+    return place_lifetime(loans, i->dest, i->field, position);
+}
+
+// A shortest path gives the last assignment responsible for each extended borrow.
+// The links and visit stamps are reused by the next search, including on cycles.
+void reach(Lifetime *start, const bool *through) {
+    Lifetime *tail = start;
+    start->via = NULL;
+    start->blame = NULL;
+    start->visited = start;
+    start->next = NULL;
+    for (Lifetime *p = start; p; p = p->next) {
+        if (through && p->slot != SIZE_MAX && !through[p->slot]) {
+            continue;
+        }
+        for (const Constraint *link = p->first; link; link = link->next) {
+            Lifetime *to = link->shorter;
+            if (to->visited != start) {
+                to->visited = start;
+                to->blame = link->at;
+                to->via = p;
+                to->next = NULL;
+                tail->next = to;
+                tail = to;
             }
         }
     }
-    return result;
 }
-static const Origin *origins_of(Loans *loans, const Instruction *i) {
-    if (i->kind == ADDRESS) {
-        return borrowed(loans, i);
+
+static void borrow_place(Loans *loans, Point *point) {
+    const Instruction *i = point->instruction;
+    const Operand arg = i->args[0];
+    if (arg.slot == SIZE_MAX) {
+        return;
     }
-    const Origin *set = NULL;
-    if (i->kind == COPY || i->kind == TO_SLICE || i->kind == CAST) {
-        return of_value(loans, NULL, i->left, 0, 0);
+    for (const Projection *p = arg.field; p; p = p->parent) {
+        if (p->kind == DEREF_PATH && pointer(p->container)) {
+            return;
+        }
+    }
+    Loan *loan = NEW(loans->arena, Loan, 1);
+    *loan = (Loan){.lifetime = {.slot = SIZE_MAX}, .made = point};
+    *loans->tail = loan;
+    loans->tail = &loan->next;
+    if (i->kind == ADDRESS && i->at->value.reserved) {
+        loans->locals[i->dest].reserved = i;
+    }
+    add_constraint(loans, &loan->lifetime, dest(loans, i, 0), i);
+    const size_t count = region_count(arg.type);
+    for (size_t j = 0; j < count; ++j) {
+        add_constraint(loans, argument_lifetime(loans, arg, j), &loan->lifetime, i);
+    }
+    for (const Projection *p = arg.field; p; p = p->parent) {
+        if (p->kind == DEREF_PATH) {
+            Lifetime *through = place_lifetime(loans, arg.slot, p->parent, 0);
+            add_constraint(loans, through, &loan->lifetime, i);
+            if (p->container.kind == SHARED_REF) {
+                break;
+            }
+        }
+    }
+}
+
+const Function *function_inside(Type type) {
+    if (reference(type) || pointer(type)) {
+        type = *element_of(type);
+    } else if (record_if_any(type) && record_of(type)->generics.count) {
+        type = record_of(type)->generics.args[0].type;
+    }
+    return type.kind == FUNCTION_TYPE ? signature_of(type) : NULL;
+}
+
+static void flow_value(Loans *loans, const Instruction *i, Operand arg) {
+    const size_t count = region_count(arg.type);
+    const bool borrowed = i->kind == ADDRESS || i->kind == MAKE_SLICE;
+    const bool mutable_borrow = borrowed && i->at->type.kind == MUT_REF;
+    const size_t offset = borrowed ? 1U : 0U;
+    for (size_t j = 0; j < count; ++j) {
+        const bool invariant = mutable_borrow || region_info(arg.type, j).invariant;
+        relate(loans, argument_lifetime(loans, arg, j), dest(loans, i, offset + j), invariant, i);
+    }
+}
+
+static void narrowed(Loans *loans, const Instruction *i, Type type) {
+    const Function *from = function_inside(i->args[0].type);
+    const Function *to = function_inside(type);
+    assert(from);
+    assert(to);
+    size_t offset = (reference(type) ? 1U : 0U) + 1;
+    const size_t count = region_count(type);
+    size_t next = 0;
+    for (size_t j = 0; j < count; ++j) {
+        Lifetime *into = dest(loans, i, j);
+        if (j >= offset && j - offset < to->given_count &&
+            !given_region(from, to->given[j - offset])) {
+            if (offset > 1) {
+                add_constraint(loans, into, dest(loans, i, 0), i);
+            }
+            continue;
+        }
+        const bool invariant = region_info(i->args[0].type, next).invariant;
+        relate(loans, argument_lifetime(loans, i->args[0], next), into, invariant, i);
+        ++next;
+    }
+    assert(next == region_count(i->args[0].type));
+}
+
+static void field_values(Loans *loans, const Instruction *i) {
+    const Type type = i->at->type;
+    const size_t inputs = input_count(i);
+    for (size_t n = 0; n < inputs; ++n) {
+        const Operand arg = i->args[n];
+        if (arg.slot == SIZE_MAX) {
+            continue;
+        }
+        const size_t regions = region_count(arg.type);
+        for (size_t j = 0; j < regions; ++j) {
+            const Projection part = {
+                .kind = FIELD_PATH,
+                .parent = i->field,
+                .container = type,
+                .member =
+                    record_if_any(type) ? &record_of(type)->members[field_start(i->at) + n] : NULL};
+            Lifetime *into =
+                record_if_any(type) ? place_lifetime(loans, i->dest, &part, j) : dest(loans, i, j);
+            relate(loans, argument_lifetime(loans, arg, j), into,
+                   region_info(arg.type, j).invariant, i);
+        }
+    }
+}
+
+static void erase(Loans *loans, Point *point) {
+    const Instruction *i = point->instruction;
+    const Operand arg = i->args[0];
+    const bool own = i->at->kind == OWN;
+    if (own && !promotable(i->at->first)) {
+        borrow_place(loans, point);
+    }
+    const Type type = i->at->type;
+    const size_t count = region_count(type);
+    const size_t start = reference(type) ? 1U : 0U;
+    const Function *fn = function_inside(type);
+    size_t asked = start + 1;
+    if (fn) {
+        const size_t results = region_count(fn->result);
+        while (asked - start - 1 < fn->given_count && fn->given[asked - start - 1] < results) {
+            ++asked;
+        }
+    }
+    for (size_t k = 0; k < loans->param_count; ++k) {
+        const ParamRegions p = loans->params[k];
+        if (p.lent && holds_parameter(arg.type, p.parameter)) {
+            for (size_t j = 0; j < asked; ++j) {
+                add_constraint(loans, p.lent, dest(loans, i, j), i);
+            }
+        }
+    }
+    const size_t regions = region_count(arg.type);
+    for (size_t k = 0; k < regions; ++k) {
+        Lifetime *from = argument_lifetime(loans, arg, k);
+        const size_t end = reference(arg.type) && !k && asked > 2 ? 2 : asked;
+        for (size_t j = own ? 1U : 0U; j < end; ++j) {
+            add_constraint(loans, from, dest(loans, i, j), i);
+        }
+    }
+    join_erasure(loans, i);
+    if (reference(arg.type)) {
+        for (size_t j = 2; j < count; ++j) {
+            add_constraint(loans, dest(loans, i, j), dest(loans, i, 0), i);
+        }
+    }
+}
+
+static void constrain(Loans *loans, Point *point) {
+    const Instruction *i = point->instruction;
+    if (i->kind == INVOKE) {
+        constrain_call(loans, i);
+        return;
+    }
+    if (i->kind < COPY || i->kind > INVOKE || i->dest == SIZE_MAX ||
+        (!loans->locals[i->dest].count && !i->field && i->kind != ASSEMBLE)) {
+        return;
     }
     if (i->kind == ASSEMBLE) {
-        for (size_t n = 0; n < input_count(i); ++n) {
-            set = of_value(loans, set, i->args[n], 0, 0);
-        }
+        field_values(loans, i);
+        return;
     }
-    if (i->kind == INVOKE) {
-        for (size_t n = 0; n < i->callee->arity; ++n) {
-            const Binding *b = &i->callee->params[n];
-            if (b->source != NO_BORROW) {
-                const unsigned depth = b->source == BORROW_INNER ? 1U : 0U;
-                set = of_value(loans, set, i->args[n], depth, 0);
+    if (i->args[0].slot == SIZE_MAX) {
+        return;
+    }
+    if (i->kind == ADDRESS) {
+        borrow_place(loans, point);
+        flow_value(loans, i, i->args[0]);
+    } else if (i->kind == ERASE_TYPE) {
+        erase(loans, point);
+    } else if (i->kind == COPY && i->at && i->at->kind == UNMARK &&
+               region_count(i->args[0].type) != region_count(i->at->type) &&
+               function_inside(i->at->type)) {
+        narrowed(loans, i, i->at->type);
+    } else if (i->kind == CAST) {
+        const Type to = i->at->type;
+        if (pointer(to) && reference(i->args[0].type)) {
+            const size_t count = region_count(to);
+            for (size_t j = 0; j < count; ++j) {
+                relate(loans, argument_lifetime(loans, i->args[0], j + 1), dest(loans, i, j),
+                       region_info(to, j).invariant, i);
             }
+        } else if (region_count(to) == region_count(i->args[0].type)) {
+            flow_value(loans, i, i->args[0]);
+        } else if (reference(to) && reference(i->args[0].type)) {
+            add_constraint(loans, argument_lifetime(loans, i->args[0], 0), dest(loans, i, 0), i);
         }
-    }
-    return set;
-}
-static void step(Loans *loans, const Point *point, bool report) {
-    const Instruction *i = point->instruction;
-    if (report) {
-        check_access(loans, i);
-    }
-    const bool storing =
-        i->kind <= INVOKE && i->dest != SIZE_MAX && holds_reference(loans->locals[i->dest]->type);
-    const Origin *set = i->kind == INVOKE && i->callee->origin ? relate_arguments(loans, i) : NULL;
-    if (storing) {
-        set = merge(loans->arena, set, origins_of(loans, i));
-        if (report && set) {
-            check_store(loans, i, set);
-        }
-        if (i->field && !derefs(i->field)) {
-            set = merge(loans->arena, loans->values[i->dest].origins, set);
-        }
-    }
-    for (const LastUse *end = point->ends; end; end = end->next) {
-        set_value(loans, end->slot, NULL);
-    }
-    if (storing && !derefs(i->field)) {
-        set_value(loans, i->dest, point->kept ? set : NULL);
+    } else if (i->kind == COPY || i->kind == TO_SLICE || i->kind == MAKE_SLICE ||
+               i->kind == UPCAST_TYPE || i->kind == REPEAT_VALUE || i->kind == OFFSET) {
+        flow_value(loans, i, i->args[0]);
     }
 }
-static void pass(Loans *loans, Region *region, bool report) {
-    while (loans->count) {
-        set_value(loans, loans->active[loans->count - 1], NULL);
-    }
-    for (const Live *item = region->locals; item; item = item->next) {
-        if (item->origins) {
-            set_value(loans, item->slot, item->origins);
-        }
-    }
-    for (size_t j = 0; j < region->count; j++) {
-        step(loans, &region->points[j], report);
-    }
-}
-static bool propagate(Loans *loans, const BasicBlock *target) {
-    if (!target) {
-        return false;
-    }
-    Region *region = &loans->regions[target->id];
-    for (Live *item = region->locals; item; item = item->next) {
-        if (item->incoming) {
-            const Origin *before = item->origins;
-            item->origins = merge(loans->arena, before, loans->values[item->slot].origins);
-            if (before != item->origins) {
-                region->pending = true;
-            }
-        }
-    }
-    region->pending = region->pending || !region->visited;
-    return region->pending;
-}
-static void flow(Loans *loans) {
-    const Function *f = loans->function;
-    const Mir *mir = f->mir;
-    Region *entry = loans->regions;
-    entry->pending = true;
-    for (Live *item = entry->locals; item; item = item->next) {
-        if (item->incoming && item->slot && item->slot <= f->arity) {
-            const Binding *b = &f->params[item->slot - 1];
-            const unsigned count = levels(b->type);
-            for (unsigned depth = 0; depth < count; depth++) {
-                item->origins =
-                    insert(loans->arena, item->origins,
-                           (Origin){.parameter = b, .inner = depth != 0, .depth = depth});
-            }
-        }
-    }
-    // Each scheduled revisit adds a distinct parameter or loan at a live reference level.
-    bool pending = true;
-    while (pending) {
-        pending = false;
-        for (const BasicBlock *b = mir->blocks; b; b = b->next) {
-            Region *region = &loans->regions[b->id];
-            if (!region->pending) {
-                continue;
-            }
-            region->pending = false;
-            region->visited = true;
-            pass(loans, region, false);
-            pending |= propagate(loans, b->last->target);
-            pending |= propagate(loans, b->last->other);
-        }
-    }
-    for (size_t j = 0; j < mir->block_count; j++) {
-        if (loans->regions[j].visited) {
-            pass(loans, &loans->regions[j], true);
-        }
-    }
-}
+
 static bool uses_references(const Mir *mir) {
     for (const Local *l = mir->locals; l; l = l->next) {
         if (holds_reference(l->type)) {
@@ -285,28 +299,81 @@ static bool uses_references(const Mir *mir) {
     }
     return false;
 }
-void check_loans(Function *f, Arena *arena) {
-    if (f->origin || !uses_references(f->mir)) {
+static void prepare(Loans *loans) {
+    const Function *f = loans->function;
+    const Mir *mir = f->mir;
+    loans->locals = NEW(loans->arena, LocalInfo, mir->count);
+    for (const Local *l = mir->locals; l; l = l->next) {
+        const size_t count = region_count(l->type);
+        LocalInfo *info = &loans->locals[l->slot];
+        *info = (LocalInfo){.local = l, .count = count};
+        if (count) {
+            info->regions = new_lifetimes(loans, count);
+            for (size_t j = 0; j < count; ++j) {
+                info->regions[j].slot = l->slot;
+            }
+        }
+    }
+    const Function *root = f->enclosing ? f->enclosing : f;
+    loans->params = NEW(loans->arena, ParamRegions, root->generics.count);
+    for (size_t k = 0; k < root->generics.count; ++k) {
+        const Parameter *p = root->generics.params[k];
+        if (!p->node || p->node->kind != N_TYPE_PARAM ||
+            root->generics.args[k].type.kind != TYPE_PARAM) {
+            continue;
+        }
+        ParamRegions *regions = &loans->params[loans->param_count++];
+        *regions = (ParamRegions){.parameter = p, .taken = new_lifetimes(loans, 1)};
+        if (!handed_parameter(root, p)) {
+            regions->lent = new_lifetimes(loans, 1);
+        }
+    }
+}
+
+void check_loans(const Flow *paths) {
+    Function *f = paths->function;
+    Arena *arena = paths->arena;
+    if (!f->body || (f->origin && !f->origin->reflecting) || !uses_references(f->mir)) {
         return;
     }
-    const ArenaMark mark = arena_mark(arena);
-    const size_t count = f->mir->count;
     Loans loans = {.arena = arena,
                    .function = f,
                    .syntax = &f->module->syntax,
-                   .locals = (const Local **)NEW(arena, const Local *, count),
-                   .values = NEW(arena, Value, count),
-                   .active = NEW(arena, size_t, count)};
-    memset(loans.values, 0, count * sizeof(Value));
-    for (const Local *l = f->mir->locals; l; l = l->next) {
-        loans.locals[l->slot] = l;
+                   .constant = {.slot = SIZE_MAX}};
+    loans.tail = &loans.first;
+    const size_t before = loans.syntax->error_count;
+    const size_t problems = loans.syntax->problem_count;
+    plan_regions(&loans);
+    const ArenaMark mark = arena_mark(arena);
+    prepare(&loans);
+    liveness(&loans, paths->drops);
+    for (size_t j = 0; j < f->mir->block_count; ++j) {
+        const Region *block = &loans.regions[j];
+        for (size_t n = 0; n < block->count; ++n) {
+            loans.at = block->points[n].instruction;
+            constrain(&loans, &block->points[n]);
+        }
     }
-    const size_t before = loans.syntax->problem_count;
-    liveness(&loans);
-    flow(&loans);
-    if (loans.syntax->problem_count != before) {
+    check_signature(&loans);
+    const size_t prior = loans.syntax->error_count;
+    check_effects(&loans);
+    const ClosureUse *uses =
+        prior == loans.syntax->error_count ? check_withs(&loans, paths->scratch) : NULL;
+    assert(!loans.joins);
+    check_access(&loans);
+    if (loans.syntax->error_count != before) {
         f->invalid = true;
+        if (f->origin) {
+            note_instance(f, problems);
+        }
     } else {
         arena_rewind(arena, mark);
+        f->asks = NULL;
+        for (const ClosureUse *use = uses; use; use = use->next) {
+            ClosureUse *kept = NEW(arena, ClosureUse, 1);
+            *kept = *use;
+            kept->next = f->asks;
+            f->asks = kept;
+        }
     }
 }

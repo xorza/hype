@@ -98,3 +98,10 @@ fn main() {
     low.drop()
     sizes.drop()
 }
+
+// A closure that changes what a pointer leads to reads the pointer.
+fn run(job: &fn()) { job() }
+
+fn set(at: *mut i32) {
+    run(|| unsafe { *at = 1 })
+}

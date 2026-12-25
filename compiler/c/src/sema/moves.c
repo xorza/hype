@@ -3,23 +3,30 @@
 #include <string.h>
 
 // Only reads before the first write or move depend on how a block was reached.
-typedef struct Read Read;
-struct Read {
+typedef struct {
     const Expr *use;
     Holding *drop;
-    Read *next;
-};
+    size_t order;
+} Read;
 struct Effect {
     const BasicBlock *block;
-    Read *reads;
+    Read first;
     Holding final;
     const Expr *moved;
     Effect *previous;
+};
+typedef struct MovedUse MovedUse;
+struct MovedUse {
+    const Expr *use, *moved;
+    size_t order;
+    MovedUse *next;
 };
 typedef struct {
     Flow *flow;
     Syntax *syntax;
     const BasicBlock *block;
+    size_t order, first_block;
+    MovedUse *missing;
 } Scan;
 typedef struct {
     const BasicBlock *block;
@@ -68,7 +75,7 @@ static void report_move(Syntax *syntax, const Expr *use, const Expr *moved) {
 }
 static Effect *effect(Scan *scan, Path *path) {
     Effect *old = path->effects;
-    if (old && old->block == scan->block) {
+    if (old && old->block->id >= scan->first_block) {
         return old;
     }
     Effect *current = NEW(scan->flow->arena, Effect, 1);
@@ -76,21 +83,37 @@ static Effect *effect(Scan *scan, Path *path) {
     path->effects = current;
     return current;
 }
-static void apply(Syntax *syntax, const Read *read, Holding state, const Expr *moved) {
+static void apply(Scan *scan, const Read *read, Holding state, const Expr *moved) {
     if (read->drop) {
         *read->drop = (Holding)(*read->drop | state);
-    } else if (moved) {
-        report_move(syntax, read->use, moved);
+    }
+    if (moved && read->use) {
+        // Propagation visits paths out of order. Keep the first use in MIR order per move.
+        for (MovedUse *use = scan->missing; use; use = use->next) {
+            if (place(use->moved)->node == place(moved)->node) {
+                if (use->order > read->order) {
+                    use->order = read->order;
+                    use->use = read->use;
+                }
+                return;
+            }
+        }
+        MovedUse *use = NEW(scan->flow->scratch, MovedUse, 1);
+        *use = (MovedUse){
+            .use = read->use, .moved = moved, .order = read->order, .next = scan->missing};
+        scan->missing = use;
     }
 }
 static void observe(Scan *scan, Effect *state, Read read) {
+    read.order = scan->order++;
     if (state->final) {
-        apply(scan->syntax, &read, state->final, state->moved);
-    } else {
-        Read *r = NEW(scan->flow->arena, Read, 1);
-        *r = read;
-        r->next = state->reads;
-        state->reads = r;
+        apply(scan, &read, state->final, state->moved);
+    } else if (read.drop) {
+        assert(!state->first.drop);
+        state->first.drop = read.drop;
+    } else if (!state->first.use) {
+        state->first.use = read.use;
+        state->first.order = read.order;
     }
 }
 static void use_operand(Scan *scan, Operand arg) {
@@ -108,6 +131,7 @@ static void use_operand(Scan *scan, Operand arg) {
         }
         if (arg.moving) {
             assert(found.exact);
+            state->block = scan->block;
             state->final = EMPTY;
             state->moved = arg.use;
         }
@@ -128,7 +152,7 @@ static void write_place(Scan *scan, const Instruction *i) {
     Holding *states = NULL;
     if (i->kind == DESTROY) {
         const size_t count = p->end - p->index;
-        states = NEW(flow->arena, Holding, count);
+        states = NEW(flow->scratch, Holding, count);
         memset(states, 0, count * sizeof(Holding));
         flow->drops[scan->block->id] = (Drop){p, states};
     }
@@ -140,14 +164,40 @@ static void write_place(Scan *scan, const Instruction *i) {
         if (states) {
             observe(scan, state, (Read){.drop = &states[j - p->index]});
         }
+        state->block = scan->block;
         state->final = states || i->kind < COPY ? EMPTY : FULL;
         state->moved = i->kind == DEINIT || i->kind == DESTROY ? i->at : NULL;
     }
 }
+// A call or a drop ends a MIR block. Along a chain with one way in and out,
+// only the first read and the last change of each path reach another block.
+static const bool *chain_starts(Arena *arena, const Mir *mir) {
+    bool *starts = NEW(arena, bool, mir->block_count);
+    memset(starts, 0, mir->block_count * sizeof(bool));
+    for (const BasicBlock *b = mir->blocks; b; b = b->next) {
+        const Instruction *end = b->last;
+        if (end->target == b->next && end->kind != SWITCH) {
+            continue;
+        }
+        if (b->next) {
+            starts[b->next->id] = true;
+        }
+        if (end->target) {
+            starts[end->target->id] = true;
+        }
+        if (other_target(end)) {
+            starts[other_target(end)->id] = true;
+        }
+        for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
+            starts[arm->target->id] = true;
+        }
+    }
+    return starts;
+}
 static void scan_block(Scan *scan) {
     for (const Instruction *i = scan->block->first; i; i = i->next) {
         for (size_t j = 0; j < input_count(i); j++) {
-            use_operand(scan, input_at(i, j));
+            use_operand(scan, i->args[j]);
         }
         if (i->kind <= DESTROY && i->dest != SIZE_MAX) {
             write_place(scan, i);
@@ -171,8 +221,11 @@ static void successors(Work *work, Edge edge) {
     if (end->target) {
         enqueue(work, (Edge){end->target, edge.moved});
     }
-    if (end->other) {
-        enqueue(work, (Edge){end->other, edge.moved});
+    if (other_target(end)) {
+        enqueue(work, (Edge){other_target(end), edge.moved});
+    }
+    for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
+        enqueue(work, (Edge){arm->target, edge.moved});
     }
 }
 // The two possible states of a path each reach a block at most once.
@@ -184,14 +237,18 @@ static void propagate(Scan *scan) {
     memset(work.entries, 0, mir->block_count * sizeof(BlockState));
     const size_t param_end = flow->locals[flow->function->arity].end;
     for (size_t index = flow->locals[0].end; index < flow->count; index++) {
-        const Effect *effects = flow->paths[index]->effects;
+        // Equal-length paths to the same use prefer the earlier predecessor.
+        Effect *effects = NULL;
         bool needs_input = false;
-        for (const Effect *s = effects; s; s = s->previous) {
-            if (s->reads) {
-                needs_input = true;
-                break;
-            }
+        Effect *last = flow->paths[index]->effects;
+        while (last) {
+            Effect *previous = last->previous;
+            last->previous = effects;
+            effects = last;
+            needs_input = needs_input || last->first.use || last->first.drop;
+            last = previous;
         }
+        flow->paths[index]->effects = effects;
         if (!needs_input) {
             continue;
         }
@@ -216,9 +273,7 @@ static void propagate(Scan *scan) {
                 const Edge edge = work.queue[j];
                 const Effect *s = work.entries[edge.block->id].effect;
                 if (s) {
-                    for (const Read *r = s->reads; r; r = r->next) {
-                        apply(scan->syntax, r, state, edge.moved);
-                    }
+                    apply(scan, &s->first, state, edge.moved);
                     if (s->final) {
                         continue;
                     }
@@ -231,14 +286,61 @@ static void propagate(Scan *scan) {
         }
     }
 }
+// A marked value stays open as a whole. An unmarked struct is closed when
+// each must-close field has been handed on, even if other fields are live.
+static bool is_open(const Drop *drop, const Path *path, Type type) {
+    if (!must_close(type)) {
+        return false;
+    }
+    const size_t first = path->index - drop->path->index;
+    if ((type.kind == STRUCT_TYPE || type.kind == TUPLE_TYPE) && !record_of(type)->must_close) {
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            const Member *member = &record_of(type)->members[i];
+            if (!must_close(member->type)) {
+                continue;
+            }
+            const Path *child = inner_path(path, member);
+            if (child ? is_open(drop, child, member->type) : may_hold(drop->states[first])) {
+                return true;
+            }
+        }
+        return false;
+    }
+    for (size_t i = 0; i < path->end - path->index; i++) {
+        if (may_hold(drop->states[first + i])) {
+            return true;
+        }
+    }
+    return false;
+}
+static void check_closing(Scan *scan) {
+    const Flow *flow = scan->flow;
+    for (const BasicBlock *block = flow->function->mir->blocks; block; block = block->next) {
+        const Drop *drop = &flow->drops[block->id];
+        const Instruction *i = block->last;
+        if (!drop->path || !i->args[0].use || !is_open(drop, drop->path, i->args[0].type)) {
+            continue;
+        }
+        const Expr *end = i->args[0].use;
+        const char *name = flow->locals[i->dest].local->name;
+        const Span span = end->kind == BLOCK ? end->node->last->span : span_of(end->node);
+        const char *what = name ? combine(flow->arena, "`", name, "`") : "this value";
+        diagnose(scan->syntax,
+                 (Problem){.span = span,
+                           .text = combine(
+                               flow->arena, what,
+                               " is must-close, and is neither closed nor passed on here", "")});
+    }
+}
 static void prepare_frame(Function *f, Arena *arena) {
     Mir *mir = f->mir;
     mir->frame_size = 0;
     mir->offsets = NEW(arena, size_t, mir->count + 1);
+    mir->layouts = NEW(arena, Layout, mir->count);
     for (const Local *l = mir->locals; l; l = l->next) {
         const Layout layout = layout_of(l->type);
         if (layout.size > INT64_MAX) {
-            bool reported = l->type.record != NULL;
+            bool reported = record_if_any(l->type) != NULL;
             for (const Local *p = mir->locals; p != l; p = p->next) {
                 if (same_type(p->type, l->type)) {
                     reported = true;
@@ -258,6 +360,7 @@ static void prepare_frame(Function *f, Arena *arena) {
             mir->frame_size = align_up(mir->frame_size, layout.alignment);
         }
         mir->offsets[l->slot] = mir->frame_size;
+        mir->layouts[l->slot] = layout;
         if (mir->frame_size > INT64_MAX || layout.size > INT64_MAX - mir->frame_size) {
             mir->frame_size = SIZE_MAX;
         } else {
@@ -269,28 +372,82 @@ static void prepare_frame(Function *f, Arena *arena) {
     }
     mir->offsets[mir->count] = mir->frame_size;
 }
-void check_flow(Function *f, Arena *arena) {
+typedef enum { CHECK_BODY, CHECK_ALTERNATIVES, DROP_CHOSEN } FlowStage;
+static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     Mir *mir = f->mir;
-    if (!mir || f->invalid || mir->offsets) {
-        return;
-    }
+    Arena scratch = {.exhausted = arena->exhausted};
+    Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
     if (mir->has_moves) {
-        Flow flow = {.arena = arena, .function = f};
-        const size_t before = f->module->syntax.problem_count;
+        const size_t before = f->module->syntax.error_count;
         collect_paths(&flow);
+        const ArenaMark mark = arena_mark(arena);
+        const bool *starts = chain_starts(arena, mir);
         Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
         for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
+            if (starts[scan.block->id]) {
+                scan.first_block = scan.block->id;
+            }
             scan_block(&scan);
         }
         propagate(&scan);
-        if (scan.syntax->problem_count != before) {
+        arena_rewind(arena, mark);
+        if (stage != DROP_CHOSEN) {
+            for (const MovedUse *use = scan.missing; use; use = use->next) {
+                report_move(scan.syntax, use->use, use->moved);
+            }
+            if (!f->origin || f->origin->reflecting) {
+                check_closing(&scan);
+            }
+        }
+        if (scan.syntax->error_count != before) {
             f->invalid = true;
-        } else {
-            elaborate_drops(&flow);
         }
     }
-    check_loans(f, arena);
-    if (!f->invalid) {
-        prepare_frame(f, arena);
+    if (stage != DROP_CHOSEN) {
+        check_loans(&flow);
     }
+    if (stage != CHECK_ALTERNATIVES && mir->has_moves && !f->invalid) {
+        elaborate_drops(&flow);
+    }
+    arena_clear(&scratch);
+}
+void finalize_mir(Checked *checked, Function *f) {
+    if (!f->mir || f->invalid || f->mir->offsets) {
+        return;
+    }
+    Arena *arena = checked->program->arena;
+    // Generic bodies are outside the specialization queue. Their closures must
+    // say which effects they ask of the enclosing function before it is checked.
+    if (f->generics.count && !f->origin) {
+        for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
+            finalize_mir(checked, inner);
+        }
+    }
+    // Discarded alternatives are checked with all the closures they contain.
+    // Only their chosen replacement needs drops.
+    Mir *chosen = f->mir;
+    if (chosen->all_branches) {
+        f->mir = chosen->all_branches;
+        check_flow(f, arena, CHECK_ALTERNATIVES);
+        f->mir = chosen;
+        if (!f->invalid && chosen->has_moves) {
+            check_flow(f, arena, DROP_CHOSEN);
+        }
+    } else {
+        check_flow(f, arena, CHECK_BODY);
+    }
+    if (f->invalid) {
+        return;
+    }
+    if (!f->generics.count || f->origin) {
+        for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
+            Instruction *call = b->last;
+            if (call->kind == INVOKE && call->data.call->callee->trait &&
+                !call->data.call->method_slot) {
+                (void)lower_operator(checked, f->mir, call);
+            }
+        }
+        expand_destructors(checked, f);
+    }
+    prepare_frame(f, arena);
 }

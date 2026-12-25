@@ -55,3 +55,12 @@ src/main.hype:65:9: error: `held` is lent, and the loan is still used: this assi
 src/main.hype:64:8: note: lent here
     if &held is Option.Some(p) {
        ^^^^^
+src/main.hype:73:8: error: expected `bool`, found `Pack`
+    if pack { }
+       ^^^^
+src/main.hype:74:19: error: expected `bool`, found `Pack`
+    while held && pack { }
+                  ^^^^
+src/main.hype:75:23: error: expected `bool`, found `Pack`
+    match held { _ if pack => (), _ => () }
+                      ^^^^

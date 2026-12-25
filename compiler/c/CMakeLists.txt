@@ -60,6 +60,9 @@ if(WIN32)
 else()
     target_sources(host_io PRIVATE src/driver/unix.c)
     target_compile_definitions(host_io PRIVATE _XOPEN_SOURCE=700)
+    if(APPLE)
+        target_compile_definitions(host_io PRIVATE _DARWIN_C_SOURCE)
+    endif()
 endif()
 
 add_library(compiler OBJECT
@@ -67,40 +70,61 @@ add_library(compiler OBJECT
     src/base/bytes.c
     src/base/sha256.c
     src/codegen/macho.c
+    src/codegen/data.c
+    src/codegen/elf.c
     src/codegen/image.c
     src/codegen/pe.c
     src/codegen/arm.c
     src/codegen/arm_ops.c
     src/codegen/x86.c
     src/sema/lang.c
+    src/sema/lang_shape.c
+    src/sema/warnings.c
     src/sema/scope.c
     src/sema/sources.c
     src/sema/packages.c
+    src/sema/options.c
     src/sema/access.c
     src/sema/array.c
     src/sema/bounds.c
     src/sema/constants.c
     src/sema/comptime.c
+    src/sema/choose.c
+    src/sema/condition.c
+    src/sema/when.c
+    src/sema/reflection.c
+    src/sema/marker.c
     src/sema/type_name.c
     src/sema/generics.c
     src/sema/instance.c
+    src/sema/inference.c
     src/sema/fallible.c
     src/sema/iteration.c
     src/sema/overload.c
     src/sema/intrinsic.c
     src/sema/primitives.c
+    src/sema/layout_order.c
     src/sema/record.c
     src/sema/variant.c
     src/sema/specialize.c
     src/sema/check.c
+    src/sema/names.c
+    src/sema/callable.c
+    src/sema/closure.c
     src/sema/type.c
     src/sema/hir.c
     src/sema/float.c
+    src/sema/decimal.c
+    src/sema/format.c
     src/sema/methods.c
     src/sema/traits.c
+    src/sema/effects.c
+    src/sema/effect_holds.c
+    src/sema/entry.c
     src/sema/conformance.c
     src/sema/associated.c
     src/sema/dispatch.c
+    src/sema/dynamic.c
     src/sema/solve.c
     src/sema/mir.c
     src/sema/moves.c
@@ -111,13 +135,30 @@ add_library(compiler OBJECT
     src/sema/coverage.c
     src/sema/arms.c
     src/sema/drops.c
+    src/sema/destructor.c
     src/sema/layout.c
     src/sema/liveness.c
     src/sema/loans.c
+    src/sema/loan_call.c
+    src/sema/loan_effects.c
+    src/sema/loan_withs.c
+    src/sema/loan_signature.c
+    src/sema/regions.c
+    src/sema/associated_regions.c
+    src/sema/same_regions.c
+    src/sema/variance.c
     src/sema/lower.c
+    src/sema/storage.c
+    src/sema/operands.c
     src/sema/interpret.c
+    src/driver/system.c
+    src/driver/start.c
+    src/driver/linux_calls.c
+    src/driver/mac_calls.c
+    src/driver/windows_calls.c
     src/driver/command.c
     src/driver/prepare.c
+    src/driver/known.c
     src/driver/program.c
     src/target/host.c
     src/target/platform.c)
@@ -164,48 +205,44 @@ if(BUILD_TESTING)
     if(host MATCHES "^(x86_64-(linux|windows)|aarch64-(linux|macos))$")
         set(native ON)
     endif()
-    option(HYPE_FULL_CORPUS "Include shared cases the C compiler is still working towards" OFF)
-    function(program_tests suite)
-        set(names ${ARGN})
-        if(suite STREQUAL "programs")
-            set(script tests/programs.cmake)
-        else()
-            set(script tests/shared.cmake)
-            if(HYPE_FULL_CORPUS)
-                file(GLOB sources CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
-                set(names)
-                foreach(source IN LISTS sources)
-                    cmake_path(GET source STEM name)
-                    list(APPEND names "${name}")
-                endforeach()
-            endif()
-        endif()
-        foreach(name IN LISTS names)
-            add_test(NAME "${suite}.${name}"
-                COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>" "-Dnative=${native}"
-                        "-Dfixture=$<TARGET_FILE:fixture>" "-Dhost=${host}" "-Dsuite=${suite}" "-Dname=${name}"
-                        -P "${CMAKE_CURRENT_SOURCE_DIR}/${script}"
-                BUILD_DEPENDS bootstrap-c fixture "${script}")
-            set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
+    function(program_test suite name script)
+        add_test(NAME "${suite}.${name}"
+            COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>" "-Dnative=${native}"
+                    "-Dfixture=$<TARGET_FILE:fixture>" "-Dhost=${host}" "-Dsuite=${suite}" "-Dname=${name}"
+                    ${ARGN} -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.cmake"
+            BUILD_DEPENDS bootstrap-c fixture "tests/${script}.cmake")
+        set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    endfunction()
+    foreach(suite IN ITEMS check mir run build interpret target)
+        file(GLOB sources CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
+        foreach(source IN LISTS sources)
+            cmake_path(GET source STEM name)
+            program_test("${suite}" "${name}" shared)
+        endforeach()
+    endforeach()
+    foreach(name IN ITEMS packages images arrays tuples structs references moves lowering)
+        program_test(programs "${name}" programs)
+    endforeach()
+
+    function(panic_tests group reason)
+        set(index 0)
+        foreach(expression IN LISTS ARGN)
+            math(EXPR index "${index} + 1")
+            program_test(programs "${group}.${index}" programs "-Dexpression=${expression}" "-Dreason=${reason}")
         endforeach()
     endfunction()
-    program_tests(check empty comptime_types err_lent_constants err_trait_named err_comptime_chain err_comptime_lifetimes iteration err_iteration traits err_traits err_method_names err_number_traits
-        overload err_operators err_overload err_missing_assoc
-        err_text_patterns err_filled err_threads_safe err_tests_no_library err_never err_no_library lang functions err_chars err_extern err_layout err_modules err_calls pointers numbers err_core err_builtin_blocks err_lang_package patterns err_patterns err_wrong_forms chars enums err_enums generics
-        err_too_many_cases arrays literals err_arrays err_generics err_too_large control statements
-        defer operators tuples err_tuples err_loops err_defer
-        err_literals err_numbers err_generic_main err_main err_unsafe_manifest err_core_dependency
-        err_executable_name err_package_names err_unsafe_unlisted err_unsafe_packages err_dependencies
-        err_module_names err_cycles err_names err_structs modules dependencies err_executable_of_nothing
-        err_unsafe err_unsafe_calls err_types err_unused references methods moves err_methods err_references)
-    program_tests(mir comptime text_patterns filled pointers branches patterns matches arrays calls loops defer straight structs moves drops)
-    program_tests(run empty computed_values trait_dispatch count_bounds repeat_value fallible_paths pointer_offsets guarded_patterns integer_edges float_edges conversion_edges
-        borrowed_slices field_evaluation_order reassigned_fields borrowed_fields promoted_value reassigned_local)
-    program_tests(build errors frame_too_large no_main main_is_a_struct)
-    program_tests(interpret)
-    program_tests(target)
-    program_tests(programs packages images arrays tuples structs references moves conversion_errors
-        integer_errors lowering)
+    panic_tests(character_errors "number is not a character"
+        "char.from(-1_i8)" "char.from(55296_u32)" "char.from(57343_u32)" "char.from(1114112_u64)")
+    panic_tests(conversion_errors "integer overflow"
+        "f32.from(340282356779733661637539395458142568448.0_f64)"
+        "f32.from(-340282356779733661637539395458142568448.0_f64)"
+        "u8.from(-1_i32)" "i64.from(18446744073709551615_u64)" "u7.from(128_u8)"
+        "u64.from(18446744073709551616_f64)" "i32.from(0.0_f32 / 0.0)" "i8.from(-129.0_f32)")
+    panic_tests(integer_errors "integer overflow"
+        "127_u7 + 1" "0_u64 - 1" "9223372036854775807_i64 + 1"
+        "-9223372036854775808_i64 / -1" "18446744073709551615_u64 * 2"
+        "2147483648_i33 * 2" "1_u8 << 8" "1_i64 >> -1")
+    panic_tests(division_errors "division by zero" "1_i8 / 0" "1_u64 % 0")
 
     if(CMAKE_GENERATOR MATCHES "^Ninja")
         add_test(NAME headers COMMAND "${CMAKE_MAKE_PROGRAM}" -t deps

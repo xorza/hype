@@ -1,11 +1,11 @@
-#include "hir.h"
+#include "scope.h"
 #include <assert.h>
 #include <string.h>
 
-static void check_name(const Program *program, Package *p) {
+static void check_package_name(const Program *program, Package *p) {
     Manifest *m = &p->manifest;
     for (const Package *first = program->packages; first != p; first = first->next) {
-        if (!strcmp(m->name, first->manifest.name)) {
+        if (first->manifest.name && !strcmp(m->name, first->manifest.name)) {
             diagnose(&m->syntax,
                      (Problem){.span = m->name_span,
                                .text = combine(program->arena,
@@ -17,6 +17,9 @@ static void check_name(const Program *program, Package *p) {
             break;
         }
     }
+}
+static void check_module_names(const Program *program, Package *p) {
+    Manifest *m = &p->manifest;
     for (const Dependency *d = m->dependencies; d; d = d->next) {
         const size_t length = strlen(d->name);
         for (const Module *module = p->modules; module; module = module->next) {
@@ -94,9 +97,35 @@ static void check_grants(const Program *program) {
         }
     }
 }
-void check_packages(Program *program) {
+static bool parsed(const Program *program) {
+    for (const Workspace *w = program->workspaces; w; w = w->next) {
+        if (w->manifest.parse_failed) {
+            return false;
+        }
+    }
+    for (const Package *p = program->packages; p; p = p->next) {
+        if (p->manifest.parse_failed) {
+            return false;
+        }
+        for (const Module *m = p->modules; m; m = m->next) {
+            if (m->syntax.error_count) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+bool check_packages(Program *program) {
+    const bool complete = parsed(program);
+    declare_options(program);
     for (Package *p = program->packages; p; p = p->next) {
-        check_name(program, p);
+        if (p->manifest.name) {
+            check_package_name(program, p);
+            if (complete) {
+                check_module_names(program, p);
+            }
+        }
     }
     check_grants(program);
+    return complete;
 }

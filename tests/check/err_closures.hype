@@ -253,3 +253,24 @@ fn calls() {
     unsafe { run(|| tell(1)) }
     run(|| tell(2))
 }
+
+// A closure that is given back is given away: its type is told first, and a capture by reference is none to give.
+fn given_as_another() -> bool {
+    let f = |x: i32| x
+    if f { return f }
+    f
+}
+
+fn given_as_reference() -> &fn(i32) -> i32 {
+    let f = |x: i32| x
+    f
+}
+
+fn given_of_captures(two: Held[Player]) {
+    let f = |x: i32| x
+    let g = || f
+    let h = || {
+        if false { return two.value }
+        two.value
+    }
+}

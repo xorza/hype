@@ -18,13 +18,15 @@ static C_BOOTSTRAP: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
 });
 
 pub(crate) fn checkers() -> impl Iterator<Item = &'static Path> {
-    [crate::BOOTSTRAP.as_path(), COMPILER.as_path()]
-        .into_iter()
-        .chain(
-            C_BOOTSTRAP
-                .as_deref()
-                .filter(|path| *path != crate::BOOTSTRAP.as_path()),
-        )
+    std::iter::once(crate::BOOTSTRAP.as_path()).chain(compared_with_bootstrap())
+}
+
+pub(crate) fn compared_with_bootstrap() -> impl Iterator<Item = &'static Path> {
+    std::iter::once(COMPILER.as_path()).chain(
+        C_BOOTSTRAP
+            .as_deref()
+            .filter(|path| *path != crate::BOOTSTRAP.as_path()),
+    )
 }
 
 /// The compiler in Hype, built once a process: by itself, as the one a user runs is, so what these

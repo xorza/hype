@@ -11,13 +11,12 @@ enum {
     HEADER_SPACE = 4096,
     HASH_PAGE = 4096,
     HASH_SIZE = 32,
-    IMPORT_COUNT = 2,
-    SEGMENT_COUNT = 4,
+    SEGMENT_COUNT = 5,
     SIGNATURE_HEADER = 20,
     DIRECTORY_SIZE = 88
 };
 static const uint64_t base = UINT64_C(1) << 32U;
-static const char *const imports[IMPORT_COUNT] = {"_exit", "_write"};
+static const char *const builtins[] = {"exit", "write"};
 static const char identity[] = "a.out";
 
 typedef struct {
@@ -29,7 +28,8 @@ typedef struct {
 } Header;
 typedef struct {
     size_t text_end, slots, data_end, linkedit, symbols, indirect;
-    size_t local_count;
+    size_t local_count, state;
+    Imports api;
     Range names, signature;
 } Mach;
 
@@ -103,18 +103,20 @@ static void write_header(Buffer *out, Mach m) {
     segment(&header, "__PAGEZERO", (Range){0}, 0, 0, 0);
     segment(&header, "__TEXT", (Range){0, m.slots}, 5, 1, 0);
     section(h, "__TEXT", "__text", (Range){HEADER_SPACE, m.text_end}, 2, 0x80000400);
-    const size_t data = m.slots + IMPORT_COUNT * sizeof(uint64_t);
-    segment(&header, "__DATA_CONST", (Range){m.slots, m.linkedit}, 3, data == m.data_end ? 1 : 2,
+    const size_t data = m.slots + m.api.count * sizeof(uint64_t);
+    segment(&header, "__DATA_CONST", (Range){m.slots, m.state}, 3, data == m.data_end ? 1 : 2,
             0x10);
     section(h, "__DATA_CONST", "__got", (Range){m.slots, data}, 3, 6);
     if (data < m.data_end) {
         section(h, "__DATA_CONST", "__const", (Range){data, m.data_end}, 3, 0);
     }
+    segment(&header, "__DATA", (Range){m.state, m.linkedit}, 3, 1, 0);
+    section(h, "__DATA", "__data", (Range){m.state, m.state + STATE_SIZE}, 3, 0);
     segment(&header, "__LINKEDIT", (Range){m.linkedit, m.signature.end}, 1, 0, 0);
     linkedit(&header, 0x80000034, (Range){m.linkedit, m.symbols});
     command(&header, 2, 24);
     little(h, m.symbols, 4);
-    little(h, m.local_count + IMPORT_COUNT, 4);
+    little(h, m.local_count + m.api.count, 4);
     little(h, m.names.start, 4);
     little(h, m.names.end - m.names.start, 4);
     command(&header, 0xb, 80);
@@ -123,10 +125,10 @@ static void write_header(Buffer *out, Mach m) {
     little(h, m.local_count, 4);
     little(h, 0, 4);
     little(h, m.local_count, 4);
-    little(h, IMPORT_COUNT, 4);
+    little(h, m.api.count, 4);
     repeat(h, 0, 24);
     little(h, m.indirect, 4);
-    little(h, IMPORT_COUNT, 4);
+    little(h, m.api.count, 4);
     repeat(h, 0, 16);
     command(&header, 0xe, align_up(12 + sizeof "/usr/lib/dyld", 8));
     little(h, 12, 4);
@@ -156,15 +158,15 @@ static void write_header(Buffer *out, Mach m) {
     memcpy(out->data + uuid, digest, 16);
 }
 
-static void chained_fixups(Buffer *out, Mach m, const Checked *checked) {
-    const size_t pages = (m.linkedit - m.slots) / PAGE_SIZE;
+static void chained_fixups(Buffer *out, Mach m, const ImageData *values) {
+    const size_t pages = (m.state - m.slots) / PAGE_SIZE;
     const Offsets relocs =
-        relocation_offsets(out, checked->relocations, m.slots + IMPORT_COUNT * sizeof(uint64_t));
+        relocation_offsets(out, data_relocations(values), m.slots + m.api.count * sizeof(uint64_t));
     const size_t begin = out->length;
     little(out, 0, 4);
     little(out, 32, 4);
     repeat(out, 0, 8);
-    little(out, IMPORT_COUNT, 4);
+    little(out, m.api.count, 4);
     little(out, 1, 4);
     repeat(out, 0, 8);
     const size_t starts = out->length;
@@ -181,8 +183,8 @@ static void chained_fixups(Buffer *out, Mach m, const Checked *checked) {
     const size_t page_start = out->length;
     repeat(out, 0xff, 2 * pages);
     size_t previous = 0;
-    for (size_t i = 0; i < IMPORT_COUNT + relocs.count; i++) {
-        const size_t at = i < IMPORT_COUNT ? m.slots + i * 8 : relocs.items[i - IMPORT_COUNT];
+    for (size_t i = 0; i < m.api.count + relocs.count; i++) {
+        const size_t at = i < m.api.count ? m.slots + i * 8 : relocs.items[i - m.api.count];
         const size_t page = (at - m.slots) / PAGE_SIZE;
         if (!previous || previous / PAGE_SIZE != at / PAGE_SIZE) {
             patch(out, page_start + 2 * page, at % PAGE_SIZE, 2);
@@ -196,14 +198,14 @@ static void chained_fixups(Buffer *out, Mach m, const Checked *checked) {
     pad(out, 4);
     patch(out, begin + 8, out->length - begin, 4);
     size_t offset = 1;
-    for (size_t i = 0; i < IMPORT_COUNT; i++) {
+    for (size_t i = 0; i < m.api.count; i++) {
         little(out, (offset << 9U) | 1U, 4);
-        offset += strlen(imports[i]) + 1;
+        offset += strlen(m.api.names[i]) + 1;
     }
     patch(out, begin + 12, out->length - begin, 4);
     repeat(out, 0, 1);
-    for (size_t i = 0; i < IMPORT_COUNT; ++i) {
-        named(out, imports[i]);
+    for (size_t i = 0; i < m.api.count; ++i) {
+        named(out, m.api.names[i]);
     }
     pad(out, 8);
 }
@@ -222,14 +224,14 @@ static void symbols(Arm *a, Mach *m, const Checked *checked, const bool *reachab
             ++m->local_count;
         }
     }
-    for (size_t i = 0; i < IMPORT_COUNT; ++i) {
+    for (size_t i = 0; i < m->api.count; ++i) {
         little(out, names.length, 4);
         little(out, 0x01000001, 4);
         little(out, 0, 8);
-        named(&names, imports[i]);
+        named(&names, m->api.names[i]);
     }
     m->indirect = out->length;
-    for (size_t i = 0; i < IMPORT_COUNT; ++i) {
+    for (size_t i = 0; i < m->api.count; ++i) {
         little(out, m->local_count + i, 4);
     }
     m->names.start = out->length;
@@ -275,26 +277,39 @@ static void sign_image(Buffer *out, Mach m, size_t count) {
     assert(out->length == m.signature.end);
 }
 
-bool macho_executable(const Checked *checked, const bool *reachable, Buffer *image) {
-    Arm arm = {.code = image, .os = OS_MACOS};
+bool macho_executable(const Checked *checked, const bool *reachable, const ImageData *values,
+                      Buffer *image) {
+    const Imports api =
+        system_imports(checked, reachable, builtins, sizeof(builtins) / sizeof(*builtins));
+    size_t bytes = 1;
+    for (size_t i = 0; i < api.count; i++) {
+        if (bytes >= 1U << 23U) {
+            return false;
+        }
+        api.names[i] = combine(image->arena, "_", "", api.names[i]);
+        bytes += strlen(api.names[i]) + 1;
+    }
+    Arm arm = {.code = image, .values = values, .os = OS_MACOS, .external = api.by_index};
     repeat(image, 0, HEADER_SPACE);
     if (!arm_code(&arm, checked, reachable)) {
         return false;
     }
-    Mach m = {.text_end = image->length};
+    Mach m = {.text_end = image->length, .api = api};
     pad(image, PAGE_SIZE);
     m.slots = arm.imports = image->length;
-    for (size_t i = 0; i < IMPORT_COUNT; i++) {
+    for (size_t i = 0; i < m.api.count; i++) {
         little(image, (UINT64_C(1) << 63U) | i, 8);
     }
-    arm.data = emit_data(checked, image, 0);
+    arm.data = emit_data(values, image, 0);
     m.data_end = image->length;
     pad(image, PAGE_SIZE);
+    m.state = arm.state = image->length;
+    repeat(image, 0, PAGE_SIZE);
     m.linkedit = image->length;
-    if ((m.linkedit - m.slots) / PAGE_SIZE > UINT16_MAX || !arm_finish(&arm)) {
+    if ((m.state - m.slots) / PAGE_SIZE > UINT16_MAX || !arm_finish(&arm)) {
         return false;
     }
-    chained_fixups(image, m, checked);
+    chained_fixups(image, m, values);
     symbols(&arm, &m, checked, reachable);
     if (image->length > INT32_MAX) {
         return false;

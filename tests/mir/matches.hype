@@ -32,3 +32,27 @@ fn next(n: &mut i32) -> i32 { *n }
 fn after(n: i32, m: &mut i32) -> i32 {
     match n, next(m) { 0, b => b, a, _ => a }
 }
+
+@must_close
+struct File { number: i32 }
+
+fn close(file: File) {
+    let File(number: _) = file
+}
+
+struct Name { first: i32 }
+
+enum Source { Open(file: File), Text(text: &Str), Named(name: Name), Closed }
+
+// What an `is` of a must-close value leaves out ends by its variant, as one with nothing to close may.
+fn close_open(source: Source) {
+    if source.move() is .Open(file) {
+        close(file.move())
+    }
+}
+
+fn close_each(source: &mut fn() -> Option[File]) {
+    while source() is Some(file) {
+        close(file.move())
+    }
+}

@@ -1,23 +1,36 @@
-#include "check.h"
+#include "effects.h"
+#include "regions.h"
 #include <string.h>
 
-static void ambiguous(Checker *c, const Function *f, size_t candidates) {
+bool several_sources(Checker *c, const Function *f) {
+    if (child(f->node, R_FROM)) {
+        return false;
+    }
+    size_t candidates = 0;
+    for (size_t i = 0; i < f->arity; ++i) {
+        candidates += f->params[i].source != NO_BORROW;
+    }
+    if (candidates <= 1) {
+        return false;
+    }
     Buffer message = {.arena = c->arena};
     write_string(&message, "the result may borrow from ");
     Note *notes = NEW(c->arena, Note, candidates);
     size_t count = 0;
-    for (size_t i = 0; i < f->arity; ++i) {
+    const Node *param = child(f->node, R_PARAMS);
+    for (size_t i = 0; param; ++i, param = param->next) {
         const Binding *b = &f->params[i];
-        if (!holds_reference(b->type)) {
+        if (b->source == NO_BORROW) {
             continue;
         }
         if (count) {
             write_string(&message, count + 1 == candidates ? " or " : ", ");
         }
         repeat(&message, '`', 1);
-        write_string(&message, b->name);
+        const Span span = f->node->kind == N_FN_TYPE ? span_of(param) : b->at->span;
+        write_string(&message, copy_text(c->arena, span_text(c->syntax, span)));
         repeat(&message, '`', 1);
-        notes[count++] = (Note){&c->syntax->file, b->at->span, "one that it may borrow from"};
+        notes[count++] = (Note){&c->syntax->file, span, "one that it may borrow from"};
     }
     write_string(&message, ": `from` after its type says which");
     repeat(&message, 0, 1);
@@ -28,16 +41,33 @@ static void ambiguous(Checker *c, const Function *f, size_t candidates) {
                                   .more_notes = notes + 1,
                                   .note_count = count - 1,
                                   .note = notes[0].text});
+    return true;
 }
 static bool set_source(Checker *c, const Function *f, const Node *source) {
     const bool inner = source->kind == N_INNER;
     const Token *name = inner ? required(source, R_PARAM)->first : source->first;
     const Text id = spelling(c->syntax, name);
-    for (size_t i = 0; i < f->arity; ++i) {
-        Binding *b = &f->params[i];
-        if (!equals(id, b->name)) {
-            continue;
+    const Node *param = child(f->node, R_PARAMS);
+    Binding *b = NULL;
+    for (size_t i = 0; i < f->arity; i++) {
+        Binding *candidate = &f->params[i];
+        if ((candidate->effect || f->node->kind != N_FN_TYPE ||
+             (param && param->kind == N_PARAM)) &&
+            equals(id, candidate->name)) {
+            if (b) {
+                b = NULL;
+                break;
+            }
+            b = candidate;
+            if (!b->effect) {
+                break;
+            }
         }
+        if (param) {
+            param = param->next;
+        }
+    }
+    if (b) {
         if (b->from) {
             const char *label = inner ? combine(c->arena, "inner(", b->name, ")") : b->name;
             diagnose(c->syntax,
@@ -48,15 +78,35 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
                                .note = "the first is here"});
             return false;
         }
-        if (inner && !reference(b->type)) {
+        const bool self = b == f->params && has_receiver(f);
+        if (b->effect && inner) {
+            check_error(c, source,
+                        combine(c->arena, "`inner` names what a parameter refers to, and `",
+                                b->name, "` is an effect"));
+            return false;
+        }
+        if (b->effect && b->effect->exclusive) {
+            check_error(c, source,
+                        combine(c->arena, "nothing refers to the implementation of `", b->name,
+                                "`, which its next operation may change"));
+            return false;
+        }
+        if (self && operation(f)) {
+            check_error(c, source,
+                        "an operation's result borrows nothing from the implementation, which the "
+                        "next operation may change");
+            return false;
+        }
+        if (inner && b->type.kind != UNKNOWN && !reference(b->type)) {
             check_error(
                 c, source,
                 combine(c->arena, "`", b->name,
                         "` is given by value, and lends what it refers to with no `inner`"));
             return false;
         }
-        const Type ty = inner ? *b->type.element : b->type;
-        if (!holds_reference(ty)) {
+        const Type ty = inner ? without_reference(b->type) : b->type;
+        if (ty.kind != UNKNOWN && !region_count(ty) && !depends_on_arguments(ty) &&
+            !((f->trait || f->implementation) && self)) {
             check_error(c, source,
                         combine(c->arena, "`", ty.name,
                                 "` holds no reference for the result to borrow from"));
@@ -70,52 +120,73 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
                 combine(c->arena, "the function has no parameter `", copy_text(c->arena, id), "`"));
     return false;
 }
-void result_sources(Checker *c, Function *f) {
+static void from_error(Checker *c, const Node *from, const char *text) {
+    Span span = span_of(from);
+    while (from->next) {
+        from = from->next;
+    }
+    span.end = span_of(from).end;
+    diagnose(c->syntax, (Problem){.span = span, .text = text});
+}
+
+bool result_sources(Checker *c, Function *f) {
     const Node *from = child(f->node, R_FROM);
-    if (!holds_reference(f->result)) {
-        if (from && f->result.kind != UNKNOWN) {
-            check_error(c, from,
-                        "the type of the result writes no reference, so it borrows from nothing");
-        }
-        return;
+    const bool result = region_count(f->result) != 0;
+    if (from && !result && f->result.kind != UNKNOWN) {
+        from_error(c, from,
+                   "the type of the result writes no reference, so it borrows from nothing");
+        return false;
     }
-    size_t candidates = 0;
-    Binding *only = NULL;
-    if (has_receiver(f)) {
-        candidates = 1;
-        only = &f->params[0];
-    } else {
-        for (size_t i = 0; i < f->arity; i++) {
-            if (holds_reference(f->params[i].type)) {
-                ++candidates;
-                only = &f->params[i];
-            }
-        }
-    }
-    if (!from) {
-        if (candidates > 1) {
-            ambiguous(c, f, candidates);
-        } else if (only) {
-            only->source = BORROW_PARAM;
-        }
-        return;
-    }
-    bool valid = true;
     for (const Node *source = from; source; source = source->next) {
         if (source->kind == N_STATIC) {
             if (from->next) {
                 check_error(c, source,
                             "`static` stands alone: a result that borrows from a parameter may "
                             "refer to the program's constant data as well");
-                return;
+                return false;
             }
         } else if (!set_source(c, f, source)) {
-            valid = false;
+            return false;
         }
     }
-    if (valid && !from->next &&
-        ((!candidates && from->kind == N_STATIC) ||
-         (candidates == 1 && only->source == BORROW_PARAM))) {
-        check_error(c, from, "a result with no `from` borrows from the same, so none is written");
+    if (f->node->kind == N_FN_TYPE) {
+        size_t i = 0;
+        for (const Node *p = child(f->node, R_PARAMS); p; p = p->next, ++i) {
+            if (p->kind == N_PARAM && !f->params[i].from) {
+                diagnose(
+                    c->syntax,
+                    (Problem){
+                        .span = token_of(p, R_NAME)->span,
+                        .text =
+                            "a parameter of a `fn` type has a name only for `from` to name it"});
+                return false;
+            }
+        }
     }
+    if (!result && !from) {
+        return true;
+    }
+    size_t candidates = 0;
+    const bool receiver = has_receiver(f);
+    const bool method = receiver && !operation(f);
+    bool known = true;
+    for (size_t i = 0; i < f->arity; ++i) {
+        Binding *b = &f->params[i];
+        const bool meant =
+            result && (method ? i == 0 : !b->effect && (i || !receiver) && region_count(b->type));
+        candidates += meant;
+        if (!from) {
+            b->source = meant ? BORROW_PARAM : NO_BORROW;
+        } else if (b->source != (meant ? BORROW_PARAM : NO_BORROW)) {
+            known = false;
+        }
+    }
+    if (from && candidates <= 1 && known) {
+        from_error(c, from, "a result with no `from` borrows from the same, so none is written");
+        return false;
+    }
+    if (!f->implementation && candidates > 1) {
+        (void)several_sources(c, f);
+    }
+    return true;
 }

@@ -1,3 +1,19 @@
+main.DEPTH() -> usize
+  Literal 7: usize
+main.WIDTH() -> usize
+  Literal 3: usize
+main.SAMPLES() -> usize
+  Literal 10: usize
+main.Pixel.CHANNELS() -> usize
+  Literal 8: usize
+main.STRIDE() -> usize
+  Literal 6: usize
+main.ROWS() -> usize
+  Literal 5: usize
+main.HEAD() -> usize
+  Literal 9: usize
+main.SLOTS() -> usize
+  Literal 2: usize
 main.sum(xs: &[i32]) -> i32
   Block: i32
     value: Add: i32
@@ -89,3 +105,12 @@ main.main() -> ()
             Literal 1: u8
             Literal 2: u8
             Literal 3: u8
+main.COUNT() -> usize
+  Literal 4: usize
+main.Pixel.channels() -> Array[u8, 4]
+  Block: Array[u8, 4]
+    value: Array: Array[u8, 4]
+      Literal 1: u8
+      Literal 2: u8
+      Literal 3: u8
+      Literal 4: u8

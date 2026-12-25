@@ -1,10 +1,14 @@
 #include "float.h"
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 uint64_t mask_of(Type type) {
     return type.bits == 64 ? UINT64_MAX : ((UINT64_C(1) << type.bits) - 1);
+}
+uint64_t stored_bits(Type type, uint64_t value) {
+    return negative(type, value) ? value | ~mask_of(type) : value;
 }
 bool negative(Type type, uint64_t value) {
     return type.kind == SIGNED && value > (mask_of(type) >> 1U);
@@ -147,7 +151,8 @@ size_t method_arity(Builtin op) {
     return op >= WRAP_ADD && op <= WRAP_MUL ? 1 : 0;
 }
 static void binding_name(Buffer *out, const Binding *b) {
-    if (b->mutable) {
+    if (b->mutable &&
+        !(b->function && b->function->enclosing && b->slot && b->slot <= b->function->arity)) {
         write_string(out, "mut ");
     }
     show_binding(out, b);
@@ -166,10 +171,16 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
                                         [SEQUENCE_LENGTH] = "Len",
                                         [SLICE] = "Slice",
                                         [UNSIZE] = "Unsize",
+                                        [ERASE] = "Unsize",
+                                        [OWN] = "Own",
+                                        [CLOSURE] = "Closure",
+                                        [UNMARK] = "Unmark",
+                                        [IMPLEMENTATION] = "Implementation",
                                         [TO_POINTER] = "Pointer",
                                         [BOUND] = "Binding ",
                                         [ALTERNATIVE] = "Or",
                                         [MATCH] = "Match",
+                                        [CHOSEN] = "Chosen ",
                                         [ARM] = "Arm",
                                         [IS] = "Is",
                                         [WILD] = "Wild",
@@ -180,6 +191,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
                                         [DEREF] = "Deref",
                                         [BLOCK] = "Block",
                                         [CALL] = "Call ",
+                                        [CALL_FN] = "CallFn",
                                         [TAKE] = "Move",
                                         [DROP] = "Drop",
                                         [IF] = "If",
@@ -195,7 +207,9 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         write_string(out, expr->label->name);
         write_string(out, ": ");
     }
-    if (expr->kind == BORROW) {
+    if (expr->kind == STRUCT && expr->type.kind == UNIT) {
+        write_string(out, "Unit");
+    } else if (expr->kind == BORROW) {
         write_string(out, expr->type.kind == MUT_REF ? "Ref mut" : "Ref");
     } else if (expr->kind == BUILTIN) {
         const Builtin op = expr->value.operation.op;
@@ -221,6 +235,9 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     case VARIANT:
         write_string(out, expr->value.variant->name);
         break;
+    case CHOSEN:
+        decimal(out, expr->value.chosen);
+        break;
     case GLOBAL:
         write_string(out, expr->named->function->qualified);
         break;
@@ -228,7 +245,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         write_string(out, expr->value.parameter->name);
         break;
     case LITERAL:
-        if (reference(expr->type)) {
+        if (reference(expr->type) || expr->type.kind == STR_TYPE) {
             show_text(out, expr->value.text);
         } else {
             show_literal(out, expr->type, expr->value.bits);
@@ -266,8 +283,12 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     }
     write_string(out, "\n");
     for (const Expr *item = expr->first; item; item = item->next) {
+        if (expr->kind == CALL_FN && item == expr->first) {
+            continue;
+        }
         const char *prefix = "";
-        if (expr->kind == BLOCK && expr->node->kind != N_FOR && !item->next && item->kind != LET &&
+        if (expr->kind == BLOCK && expr->node->kind != N_FOR && expr->node->kind != N_COMPTIME &&
+            !item->next && item->node->kind != N_COMPTIME_LET && item->kind != LET &&
             item->kind != UNPACK && item->kind != DEFER) {
             prefix = "value: ";
         }
@@ -293,16 +314,22 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         }
         show(out, item, indent + 2, prefix);
     }
+    if (expr->kind == CALL_FN) {
+        assert(expr->first);
+        show(out, expr->first, indent + 2, "");
+    }
 }
 void dump_hir(const Checked *checked, Buffer *out) {
     for (const Function *f = checked->bodies; f; f = f->next_body) {
-        if (!f->body || f->origin || (!f->package->built && f->package == checked->program->core)) {
+        if (!f->body || (f->origin && !f->reflecting) ||
+            (!f->package->built && f->package == checked->program->core)) {
             continue;
         }
         write_string(out, f->qualified);
         write_string(out, "(");
-        for (size_t i = 0; i < f->arity; i++) {
-            if (i) {
+        const size_t start = f->enclosing ? 1U : 0U;
+        for (size_t i = start; i < f->arity; i++) {
+            if (i != start) {
                 write_string(out, ", ");
             }
             binding_name(out, &f->params[i]);
@@ -310,6 +337,24 @@ void dump_hir(const Checked *checked, Buffer *out) {
         write_string(out, ") -> ");
         write_string(out, f->result.name);
         write_string(out, "\n");
+        if (f->enclosing) {
+            const Type env = f->params[0].type;
+            const Record *r = record_of(without_reference(env));
+            if (r->count) {
+                write_string(out, "  captures ");
+                for (size_t i = 0; i < r->count; i++) {
+                    const Member *m = &r->members[i];
+                    if (i) {
+                        write_string(out, ", ");
+                    }
+                    if (!m->captured_by_value) {
+                        write_string(out, m->type.kind == MUT_REF ? "&mut " : "&");
+                    }
+                    show_binding(out, m->capture);
+                }
+                write_string(out, "\n");
+            }
+        }
         show(out, f->body, 2, "");
     }
 }

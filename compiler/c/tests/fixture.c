@@ -1,5 +1,6 @@
 #include "driver/host.h"
 #include "driver/input.h"
+#include "driver/known.h"
 #include "driver/prepare.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,7 +64,7 @@ static int section(Fixture *fixture, char *path, Text text) {
     if (manifest) {
         part->package.manifest.syntax = syntax;
     } else {
-        part->tail = module_add(part->tail, syntax, path);
+        part->tail = module_add(part->tail, syntax, path, text);
     }
     return 0;
 }
@@ -83,6 +84,12 @@ static int split(Fixture *fixture, const char *source) {
             end++;
         }
         const size_t next = end + (end < input.length ? 1U : 0U);
+        // Match the corpus split in compiler/rust/crates/corpus/src/corpus.rs.
+        static const char effects[] = "allow_effects =";
+        if (end - line >= sizeof effects - 1 &&
+            !memcmp(input.data + line, effects, sizeof effects - 1)) {
+            return HYPE_ONLY;
+        }
         if (end - line >= 4 && !memcmp(input.data + line, "//- ", 4)) {
             if (start || !blank) {
                 int result = section(fixture, name, (Text){input.data + start, line - start});
@@ -159,33 +166,10 @@ static bool connect_packages(Program *program) {
             }
         }
     }
-    bool *done = NEW(arena, bool, program->package_count);
-    memset(done, 0, program->package_count * sizeof(*done));
-    size_t remaining = program->package_count;
-    while (remaining) {
-        const size_t before = remaining;
-        for (Package *p = program->packages; p; p = p->next) {
-            if (done[p->index]) {
-                continue;
-            }
-            const Import *edge = p->imports;
-            while (edge && done[edge->package->index]) {
-                edge = edge->next;
-            }
-            if (!edge) {
-                finish_package(program, p);
-                done[p->index] = true;
-                remaining--;
-            }
-        }
-        if (remaining == before) {
-            return false;
-        }
-    }
     if (!program->core) {
         embed_core(program);
     }
-    return true;
+    return order_packages(program);
 }
 
 static int checked_case(Fixture *fixture, Dump form) {

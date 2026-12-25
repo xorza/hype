@@ -1,10 +1,9 @@
 # The C bootstrap
 
-Develop and test the C bootstrap only on the `bootstrap-c` branch. Leave this directory
-untouched on `master` and other branches, even if the C bootstrap fails to build or pass tests.
-
-`bootstrap-c` explores building the compiler in Hype from a small C toolchain.
-The [language design](../../docs/DESIGN.md#implementation) still names Rust as the reference.
+`bootstrap-c` builds the compiler in Hype independently of Rust. It implements the same
+[bootstrap language and commands](../../docs/DESIGN.md#implementation) as
+[`bootstrap`](../rust/AGENTS.md). Keep the two in agreement on every branch. A change to either
+belongs in both when it affects the language, diagnostics, dumps or program behavior.
 
 - **Use the C99 subset shared by TinyCC, GCC, Clang and MSVC.** [TinyCC](https://bellard.org/tcc/tcc-doc.html)
   has its own assembler and linker and a [bootstrap from source](https://github.com/fosslinux/live-bootstrap/blob/master/parts.rst).
@@ -12,12 +11,16 @@ The [language design](../../docs/DESIGN.md#implementation) still names Rust as t
   when a later argument is a conditional expression. Compute the conditional before the call.
 - **Only the host C library and system APIs.** Keep the compiler buildable directly from the checked-in C sources.
   Fetch nothing, generate no required source at configure time and use CTest for the driver.
-- **Add a stage with its first implementation.** As in the [reference](../rust/AGENTS.md#crates),
-  the driver owns I/O and a stage operates on data in memory.
+- **The driver owns I/O.** As in the [reference](../rust/AGENTS.md#crates), each stage operates
+  on data in memory.
 - **Keep diagnostics on the `checks` target and promote warnings in the presets.**
   [CMake 4.5](https://cmake.org/cmake/help/v4.5/release/4.5.html) also diagnoses directory-wide
   directives. A plain build can use another compiler version without a new warning breaking it,
   as [OpenSSF recommends](https://best.openssf.org/Compiler-Hardening-Guides/Compiler-Options-Hardening-Guide-for-C-and-C++.html).
+
+- **Round once at the requested width.** Use whole numbers for [decimal input](../../library/core/src/decimal.hype)
+  and the [rounding interval](../../library/core/src/float.hype) for output as in core.
+  A conversion through a host double can round an f32 twice.
 
 - **Embed only the source bytes of `core` at build time.** As in the [Rust driver](../rust/crates/driver/build.rs),
   use the library in the checkout so changes reach the executable without keeping another copy.
@@ -50,10 +53,21 @@ run-clang-tidy -p build/debug &&
 cmake --workflow release
 ```
 
-For the full shared corpus, configure with `cmake --preset debug -B build/parity -DHYPE_FULL_CORPUS=ON`,
-then run `cmake --build build/parity` and `ctest --test-dir build/parity`. This includes cases the C
-compiler still fails. As in the [Rust gate](../rust/AGENTS.md#verification), the compiler in Hype
-alone runs cases with a file the bootstrap leaves out.
+Each workflow runs the [shared corpus](../../tests/AGENTS.md). Hype alone runs cases with
+`allow_effects` or files outside the bootstrap language.
+
+Run the driver tests and [self-hosting suite](../rust/AGENTS.md#verification) from `compiler/rust`.
+Use the absolute path of the C executable. For the Clang debug preset the commands are
+
+```sh
+c="$PWD/../c/build/debug/bootstrap-c"
+HYPE_TEST_BOOTSTRAP="$c" cargo test --locked --all-features --package driver --test hype &&
+HYPE_BOOTSTRAP_C="$c" cargo --locked gate-self
+```
+
+The second command starts with C even when a previous build of `hype` is available. It compares
+the resulting compiler byte for byte with the one started by Rust and runs the self-hosting
+tests with it. A failed C build fails the suite.
 
 Run `cmake --workflow asan` for Clang's address and undefined behavior checks and
 `cmake --workflow tsan` for data races. The two runtimes need separate executables.

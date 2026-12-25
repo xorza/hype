@@ -71,3 +71,10 @@ fn lent(pack: Option[Pack]) -> u32 {
     }
     0
 }
+
+// A condition gives nothing away, so its type alone is told.
+fn of_another_type(pack: Pack, held: bool) {
+    if pack { }
+    while held && pack { }
+    match held { _ if pack => (), _ => () }
+}

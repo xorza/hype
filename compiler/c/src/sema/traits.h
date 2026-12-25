@@ -1,6 +1,8 @@
 #pragma once
 #include "check.h"
 
+enum { SOLVE_DEPTH_MAX = 128 };
+
 struct Bound {
     Trait *trait;
     Generics args;
@@ -15,6 +17,7 @@ struct Association {
     const Node *node;
     Type type;
     bool resolving;
+    const Bound *declared_bounds;
     Association *next;
 };
 struct Implementation {
@@ -24,9 +27,10 @@ struct Implementation {
     Bound header;
     Association *associated;
     Function *methods;
-    Implementation *next;
+    Implementation *next, *next_block;
 };
 typedef struct Solution Solution;
+typedef struct ObjectType ObjectType;
 struct Trait {
     const Item *item;
     Checked *checked;
@@ -34,35 +38,75 @@ struct Trait {
     Lang lang;
     Generics generics;
     Bound *supers;
-    Function *methods;
-    Implementation *impls;
+    Function *methods, *functions;
+    Implementation *impls, **impl_tail, *initial;
+    ObjectType *objects;
+    size_t order;
+    bool exclusive;
     Solution **solutions;
 };
 typedef struct {
     const Implementation *impl;
     const Bound *cause;
+    const Trait *exclusive;
+    bool provisional;
+    const Note *trace;
+    size_t steps;
+    enum { NO_PROOF, OPEN_FIELDS, TOO_DEEP, GOAL_TOO_LARGE, CLOSE_ARGUMENT } reason;
     Generics args;
     enum { MISSING, BUILT_IN, ASSUMED, IMPLEMENTED } kind;
 } Selection;
 Trait *declare_trait(Arena *arena, const Item *item, Lang kind);
 void define_trait(Checker *c, Item *item);
+typedef enum { TRAIT_ONLY, EFFECT_ONLY, TRAIT_OR_EFFECT } TraitUse;
+Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use);
 void read_bounds(Checker *c, Generics args, size_t first);
 void supertraits(Checker *c, Trait *trait);
+void nested_test(Checker *c, const Node *n);
+const Node *trait_item(const Trait *trait, const char *name);
+bool repeated_member(Checker *c, const Node *parent, const Node *node);
 void trait_items(Checker *c, Trait *trait);
-void implement(Checker *c, const Node *block);
+bool implement(Checker *c, const Node *block);
 void derive(Checker *c, const Item *item);
 bool derive_marker(const Syntax *s, const Node *attr);
+void resolve_impls(Checker *c);
 void verify_traits(Checker *c);
+void require_bounds(Checker *c, const Node *at, Generics args);
+void check_type_uses(Checker *c);
+const Bound *bounds_of(Checker *c, Type type);
 void associated_bounds(Checker *c, Parameter *p, const Node *node);
+void check_association(Checker *c, const Implementation *impl, Association *assoc,
+                       const Node *decl);
 Type impl_type(const Implementation *impl, Association *assoc);
+Type thread_type(Arena *arena, Type type, ThreadMarks marks);
+bool thread_marks(Checker *c, const Node *n, ThreadMarks *out);
+bool check_threads(Checker *c, const Node *n, Type type, ThreadMarks marks);
+bool check_lang_shapes(Checked *checked);
+const char *projection_name(const Parameter *p);
+Type projection_owner(const Parameter *p);
+Bound goal_for(Arena *arena, Trait *trait, Type owner);
+typedef struct {
+    const Implementation *impl;
+    Generics args;
+    bool explicit_impl;
+} ImplMatch;
+bool builtin_trait(const Bound *goal);
+ImplMatch matching_impl(Arena *arena, const Bound *goal);
 Selection select_impl(Arena *arena, const Bound *goal);
+const Selection *known_solution(const Bound *goal);
+const Bound *projection_goal(const Parameter *p);
+const Association *projection_binding(const Parameter *p, const Implementation *impl);
 bool builtin_overlap(const Implementation *impl);
+Generics trait_arguments(const Bound *bound);
 const char *bound_name(Arena *arena, const Bound *bound);
 bool check_requirement(Checker *c, const Node *n, const Bound *bound);
-bool check_bounds(Checker *c, const Node *n, Generics args);
+bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args);
 Type associated_type(Checker *c, Type base, const Node *path);
 Type specialize_assoc(Arena *arena, const Parameter *param, Generics args);
 Function *receiver_method(Checker *c, Type owner, const Token *at);
-Function *trait_method(Checker *c, Type owner, const Token *at);
+bool possible_method(Checker *c, Type owner, const Token *at);
+Function *bound_method(Checker *c, Type owner, const Token *at);
+Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const Token *at);
+Function *named_method(Function *list, const char *name);
 Function *method_of(const Trait *trait, const char *name);
 Function *resolve_method(Arena *arena, Function *instance);

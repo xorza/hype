@@ -1,0 +1,362 @@
+#include "base/bytes.h"
+#include "calls.h"
+#include <errno.h>
+
+enum { FIRST_FILE = 3, FILES_MAX = 1024, READ_MAX = 1024 * 1024 };
+struct FileSlot {
+    enum { SLOT_EMPTY, SLOT_FILE, SLOT_PATH, SLOT_FOLDER } kind;
+    Arena data;
+    union {
+        HostFile file;
+        const char *path;
+        Folder folder;
+    } as;
+};
+
+static CallError failure(int code) {
+    switch (code) {
+    case ENOENT:
+        return IO_NOT_FOUND;
+    case EACCES:
+    case EPERM:
+        return IO_NO_ACCESS;
+    case EROFS:
+        return IO_NOT_PERMITTED;
+    case EEXIST:
+        return IO_EXISTS;
+    case ENOTDIR:
+        return IO_NOT_FOLDER;
+    case EISDIR:
+        return IO_IS_FOLDER;
+    case EINVAL:
+        return IO_INVALID;
+    case ENOSPC:
+        return IO_NO_SPACE;
+    case EPIPE:
+        return IO_PIPE;
+    default:
+        return IO_FAILED;
+    }
+}
+static uint64_t path_error(System *io, const char *path) {
+    CallError why = failure(errno);
+    if ((why == IO_NO_ACCESS || why == IO_NOT_PERMITTED) &&
+        path_kind(&io->scratch, path) == PATH_DIRECTORY) {
+        why = IO_IS_FOLDER;
+    }
+    if (why == IO_NOT_FOUND) {
+        char *parent = copy_text(&io->scratch, (Text){path, strlen(path)});
+        for (size_t i = strlen(parent); i > 1; i--) {
+            if (parent[i - 1] != '/' && parent[i - 1] != '\\') {
+                continue;
+            }
+            parent[i - 1] = 0;
+            const PathKind kind = path_kind(&io->scratch, parent);
+            if (kind == PATH_FILE) {
+                why = IO_NOT_FOLDER;
+                break;
+            }
+            if (kind == PATH_DIRECTORY) {
+                break;
+            }
+        }
+    }
+    return fail_call(io, why);
+}
+static Cells output_cells(System *io, Word dest, size_t width) {
+    if (!dest.address) {
+        fail_call(io, IO_BAD_ADDRESS);
+    }
+    if (refused(io)) {
+        return (Cells){0};
+    }
+    return access_memory(io->storage, dest, (Layout){width, 1}, MODIFY);
+}
+void fill_bytes(System *io, Word dest, Text bytes) {
+    const Cells at = output_cells(io, dest, bytes.length);
+    if (at.bytes) {
+        put_bytes(at, bytes);
+    }
+}
+void fill_number(System *io, Word dest, size_t size, uint64_t bits) {
+    const Cells at = output_cells(io, dest, size);
+    if (at.bytes) {
+        put_number(at, size, bits);
+    }
+}
+void fill_time(System *io, Word dest, UnixTime time) {
+    unsigned char bytes[16];
+    write_bits(bytes, 8, (uint64_t)time.seconds);
+    write_bits(bytes + 8, 8, time.ns);
+    fill_bytes(io, dest, (Text){(const char *)bytes, sizeof(bytes)});
+}
+const char *posix_path(System *io, Word arg) {
+    if (!arg.address) {
+        fail_call(io, IO_BAD_ADDRESS);
+    }
+    if (refused(io)) {
+        return NULL;
+    }
+    const Text bytes = terminated_text(io->storage, arg, 1);
+    if (!utf8_valid(bytes)) {
+        fail_call(io, IO_INVALID);
+    }
+    if (!bytes.length) {
+        fail_call(io, IO_NOT_FOUND);
+    }
+    return refused(io) ? NULL : from_posix(bytes.data);
+}
+const char *real_path(System *io, const char *path) {
+    if (refused(io)) {
+        return NULL;
+    }
+    const char *real = canonical(&io->scratch, path);
+    if (!real) {
+        path_error(io, path);
+    } else if (!utf8_valid((Text){real, strlen(real)})) {
+        fail_call(io, IO_INVALID);
+    }
+    return refused(io) ? NULL : real;
+}
+bool change_path(System *io, const char *path, PathOperation op) {
+    if (refused(io)) {
+        return false;
+    }
+    const bool ok =
+        op == MAKE_DIRECTORY ? host_mkdir(&io->scratch, path) : host_remove(&io->scratch, path);
+    if (!ok) {
+        path_error(io, path);
+    }
+    return ok;
+}
+bool path_info(System *io, const char *path, HostInfo *info) {
+    if (refused(io)) {
+        return false;
+    }
+    if (host_info(&io->scratch, path, info)) {
+        return true;
+    }
+    path_error(io, path);
+    return false;
+}
+
+static FileSlot *vacant(System *io) {
+    if (!io->files) {
+        io->files = NEW(io->storage->arena, FileSlot, FILES_MAX);
+        memset(io->files, 0, FILES_MAX * sizeof(*io->files));
+    }
+    for (size_t i = 0; i < FILES_MAX; i++) {
+        FileSlot *slot = &io->files[i];
+        if (slot->kind == SLOT_EMPTY) {
+            slot->data.exhausted = io->storage->arena->exhausted;
+            return slot;
+        }
+    }
+    fail_call(io, IO_TOO_MANY);
+    return NULL;
+}
+static uint64_t descriptor(const System *io, const FileSlot *slot) {
+    return FIRST_FILE + (size_t)(slot - io->files);
+}
+static FileSlot *opened(System *io, uint64_t file) {
+    const uint64_t slot = file - FIRST_FILE;
+    if (!io->files || slot >= FILES_MAX || io->files[slot].kind == SLOT_EMPTY) {
+        fail_call(io, IO_BAD_FILE);
+    }
+    return refused(io) ? NULL : &io->files[slot];
+}
+uint64_t inspect_path(System *io, const char *path) {
+    HostInfo info;
+    if (!path_info(io, path, &info)) {
+        return 0;
+    }
+    FileSlot *slot = vacant(io);
+    if (!slot) {
+        return 0;
+    }
+    slot->kind = SLOT_PATH;
+    slot->as.path = copy_text(&slot->data, (Text){path, strlen(path)});
+    return descriptor(io, slot);
+}
+const char *inspected_path(System *io, uint64_t file) {
+    const FileSlot *slot = opened(io, file);
+    if (!slot || slot->kind != SLOT_PATH) {
+        fail_call(io, IO_BAD_FILE);
+        return NULL;
+    }
+    return slot->as.path;
+}
+uint64_t read_folder(System *io, const char *path) {
+    if (refused(io)) {
+        return 0;
+    }
+    FileSlot *slot = vacant(io);
+    if (!slot) {
+        return 0;
+    }
+    slot->as.folder = (Folder){0};
+    if (!directory_entries(&slot->data, path, &slot->as.folder.entries)) {
+        path_error(io, path);
+        arena_clear(&slot->data);
+        return 0;
+    }
+    slot->kind = SLOT_FOLDER;
+    return descriptor(io, slot);
+}
+Folder *opened_folder(System *io, uint64_t file) {
+    FileSlot *slot = opened(io, file);
+    if (!slot || slot->kind != SLOT_FOLDER) {
+        fail_call(io, IO_NOT_FOLDER);
+        return NULL;
+    }
+    return &slot->as.folder;
+}
+uint64_t open_file(System *io, const char *path, OpenMode mode) {
+    if (refused(io)) {
+        return 0;
+    }
+    FileSlot *slot = vacant(io);
+    if (!slot) {
+        return 0;
+    }
+    if (!host_open(&io->scratch, path, mode, &slot->as.file)) {
+        return path_error(io, path);
+    }
+    slot->kind = SLOT_FILE;
+    return descriptor(io, slot);
+}
+uint64_t posix_open(System *io, const char *path, uint64_t flags, uint64_t mode) {
+    if (refused(io)) {
+        return 0;
+    }
+    const bool mac = io->program->target.os == OS_MACOS;
+    const uint64_t create = mac ? 0x200U : 0x40U, truncate = mac ? 0x400U : 0x200U,
+                   append_flag = mac ? 8U : 0x400U;
+    const uint64_t close_on_exec = mac ? 0x1000000U : 0x80000U;
+    const uint64_t wanted = flags & ~close_on_exec;
+    if (!wanted && (!mac || flags == close_on_exec) &&
+        path_kind(&io->scratch, path) == PATH_DIRECTORY) {
+        return read_folder(io, path);
+    }
+    if (wanted & ~(create | truncate | append_flag | 1U)) {
+        return fail_call(io, IO_INVALID);
+    }
+    const OpenMode options = {.write = (flags & 1U) != 0,
+                              .create = (flags & create) != 0,
+                              .append = (flags & append_flag) != 0 && (flags & 1U) != 0,
+                              .truncate = (flags & truncate) != 0,
+                              .executable = (mode & 0111U) != 0};
+    if ((!options.write && (options.create || options.truncate)) ||
+        (options.truncate && options.append)) {
+        return fail_call(io, IO_INVALID);
+    }
+    return open_file(io, path, options);
+}
+bool file_info(System *io, uint64_t file, HostInfo *info) {
+    const FileSlot *slot = opened(io, file);
+    if (!slot) {
+        return false;
+    }
+    if (slot->kind != SLOT_FILE) {
+        *info = (HostInfo){.mode = MODE_DIRECTORY};
+        return true;
+    }
+    if (host_file_info(slot->as.file, info)) {
+        return true;
+    }
+    fail_call(io, failure(errno));
+    return false;
+}
+static void discard(FileSlot *slot) {
+    if (slot->kind == SLOT_FILE) {
+        host_close(slot->as.file);
+    }
+    arena_clear(&slot->data);
+    slot->kind = SLOT_EMPTY;
+}
+bool close_file(System *io, uint64_t file) {
+    FileSlot *slot = opened(io, file);
+    if (!slot) {
+        return false;
+    }
+    discard(slot);
+    return true;
+}
+void end_system(System *io) {
+    if (io->files) {
+        for (size_t i = 0; i < FILES_MAX; i++) {
+            discard(&io->files[i]);
+        }
+    }
+    arena_clear(&io->scratch);
+    end_runtime(&io->host);
+}
+static HostFile handle(System *io, uint64_t file) {
+    const FileSlot *slot = opened(io, file);
+    if (!slot || slot->kind != SLOT_FILE) {
+        fail_call(io, slot && slot->kind == SLOT_FOLDER ? IO_IS_FOLDER : IO_BAD_FILE);
+        return (HostFile){0};
+    }
+    return slot->as.file;
+}
+uint64_t read_file(System *io, const Word *args) {
+    const uint64_t file = number(io, args[0]);
+    const uint64_t length = number(io, args[2]);
+    const HostFile stream = file ? handle(io, file) : host_stream(0);
+    if (refused(io)) {
+        return 0;
+    }
+    const size_t capacity = length < READ_MAX ? (size_t)length : READ_MAX;
+    if (!io->room) {
+        io->room = NEW(io->storage->arena, char, READ_MAX);
+    }
+    size_t count = 0;
+    if (!host_read(stream, io->room, capacity, &count)) {
+        return fail_call(io, failure(errno));
+    }
+    if (count) {
+        fill_bytes(io, args[1], (Text){io->room, count});
+    }
+    return count;
+}
+uint64_t write_bytes(System *io, const Word *args) {
+    const uint64_t file = number(io, args[0]);
+    const size_t length = (size_t)number(io, args[2]);
+    if (length && !args[1].address) {
+        return fail_call(io, IO_BAD_ADDRESS);
+    }
+    Text bytes = {0};
+    if (length) {
+        const Cells text = access_memory(io->storage, args[1], (Layout){length, 1}, OBSERVE);
+        if (!check_bytes(io->storage, text, length)) {
+            return 0;
+        }
+        bytes = (Text){(const char *)text.bytes, length};
+    }
+    const HostFile stream = file == 1 || file == 2 ? host_stream((unsigned)file) : handle(io, file);
+    if (refused(io)) {
+        return 0;
+    }
+    if (!host_write(stream, bytes)) {
+        return fail_call(io, failure(errno));
+    }
+    return length;
+}
+bool answer_call(System *io, const Function *f, const Word *args, size_t arity, Word *result) {
+    io->error = IO_OK;
+    if (!io->scratch.head) {
+        (void)NEW(&io->scratch, char, 1);
+    }
+    const ArenaMark mark = arena_mark(&io->scratch);
+    const External call = {f, args, arity};
+    bool answered = false;
+    if (f->intrinsic == SYSCALL) {
+        answered = io->program->target.os == OS_LINUX && linux_call(io, args, result);
+    } else if (io->program->target.os == OS_MACOS) {
+        answered = mac_call(io, call, result);
+    } else if (io->program->target.os == OS_WINDOWS) {
+        answered = windows_call(io, call, result);
+    }
+    arena_rewind(&io->scratch, mark);
+    return answered && io->error != IO_UNKNOWN;
+}

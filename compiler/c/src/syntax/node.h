@@ -9,6 +9,7 @@ typedef enum {
     N_ATTRIBUTE,
     N_WHEN,
     N_FN,
+    N_EXTERN_LET,
     N_TEST,
     N_INNER,
     N_STATIC,
@@ -78,6 +79,7 @@ typedef enum {
     N_BRACKET,
     N_FIELD,
     N_FN_TYPE,
+    N_EXTERN_FN_TYPE,
     N_COMPTIME_FN,
     N_MUT_BIND,
     N_WILDCARD,
@@ -93,6 +95,7 @@ typedef enum {
     R_CONDITION,
     R_ATTRIBUTES,
     R_VISIBILITY,
+    R_KIND,
     R_ASYNCNESS,
     R_SAFETY,
     R_LINKAGE,
@@ -151,6 +154,8 @@ typedef enum {
     V_PARENT,
     V_PACKAGE,
     V_EXPORTED,
+    V_TEST,
+    V_BENCH,
     V_PLAIN,
     V_ASYNC,
     V_SAFE,
@@ -214,10 +219,9 @@ typedef struct {
 
 struct Node {
     NodeKind kind;
-    unsigned height;
+    uint16_t height, count;
     const Token *first, *last;
     Node *next;
-    size_t count;
     Field fields[];
 };
 

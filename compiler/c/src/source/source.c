@@ -1,17 +1,19 @@
 #include "source.h"
+#include <assert.h>
 
 Source source_make(Arena *arena, const char *path, Text text) {
+    assert(text.length <= UINT32_MAX);
     size_t count = 1;
     for (size_t i = 0; i < text.length; i++) {
         if (text.data[i] == '\n') {
             count++;
         }
     }
-    Source file = {path, text, NEW(arena, size_t, count), 1};
+    Source file = {path, text, NEW(arena, uint32_t, count), 1};
     file.lines[0] = 0;
     for (size_t i = 0; i < text.length; i++) {
         if (text.data[i] == '\n') {
-            file.lines[file.count++] = i + 1;
+            file.lines[file.count++] = (uint32_t)(i + 1);
         }
     }
     return file;
@@ -132,7 +134,7 @@ void render(const Source *source, Span span, const char *label, Text message, Bu
     }
     const char *const data = source->text.data;
     Span line = {source->lines[lo],
-                 hi == source->count ? source->text.length : source->lines[hi] - 1};
+                 hi == source->count ? (uint32_t)source->text.length : source->lines[hi] - 1};
     if (line.end > line.start && data[line.end - 1] == '\r' && hi != source->count) {
         --line.end;
     }

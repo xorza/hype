@@ -1,3 +1,4 @@
+#include "inference.h"
 #include "instance.h"
 #include "lower.h"
 #include "traits.h"
@@ -11,23 +12,35 @@ typedef struct {
     const char *name;
 } Operator;
 
-static const Operator operators[V_SHR_ASSIGN + 1] = {[V_ADD] = {LI_ADD, "add"},
-                                                     [V_SUB] = {LI_SUB, "sub"},
-                                                     [V_MUL] = {LI_MUL, "mul"},
-                                                     [V_DIV] = {LI_DIV, "div"},
-                                                     [V_REM] = {LI_REM, "rem"},
-                                                     [V_NEG] = {LI_NEG, "neg"},
-                                                     [V_ADD_ASSIGN] = {LI_ADD_ASSIGN, "add_assign"},
-                                                     [V_SUB_ASSIGN] = {LI_SUB_ASSIGN, "sub_assign"},
-                                                     [V_MUL_ASSIGN] = {LI_MUL_ASSIGN, "mul_assign"},
-                                                     [V_DIV_ASSIGN] = {LI_DIV_ASSIGN, "div_assign"},
-                                                     [V_REM_ASSIGN] = {LI_REM_ASSIGN, "rem_assign"},
-                                                     [V_EQ] = {LI_EQ, "eq"},
-                                                     [V_NE] = {LI_EQ, "ne"},
-                                                     [V_LT] = {LI_ORD, "lt"},
-                                                     [V_GT] = {LI_ORD, "gt"},
-                                                     [V_LE] = {LI_ORD, "le"},
-                                                     [V_GE] = {LI_ORD, "ge"}};
+static const Operator operators[V_SHR_ASSIGN + 1] = {
+    [V_ADD] = {LI_ADD, "add"},
+    [V_SUB] = {LI_SUB, "sub"},
+    [V_MUL] = {LI_MUL, "mul"},
+    [V_DIV] = {LI_DIV, "div"},
+    [V_REM] = {LI_REM, "rem"},
+    [V_NEG] = {LI_NEG, "neg"},
+    [V_BIT_AND] = {LI_BIT_AND, "bit_and"},
+    [V_BIT_OR] = {LI_BIT_OR, "bit_or"},
+    [V_BIT_XOR] = {LI_BIT_XOR, "bit_xor"},
+    [V_SHL] = {LI_SHL, "shl"},
+    [V_SHR] = {LI_SHR, "shr"},
+    [V_NOT] = {LI_NOT, "not"},
+    [V_BIT_AND_ASSIGN] = {LI_BIT_AND_ASSIGN, "bit_and_assign"},
+    [V_BIT_OR_ASSIGN] = {LI_BIT_OR_ASSIGN, "bit_or_assign"},
+    [V_BIT_XOR_ASSIGN] = {LI_BIT_XOR_ASSIGN, "bit_xor_assign"},
+    [V_SHL_ASSIGN] = {LI_SHL_ASSIGN, "shl_assign"},
+    [V_SHR_ASSIGN] = {LI_SHR_ASSIGN, "shr_assign"},
+    [V_ADD_ASSIGN] = {LI_ADD_ASSIGN, "add_assign"},
+    [V_SUB_ASSIGN] = {LI_SUB_ASSIGN, "sub_assign"},
+    [V_MUL_ASSIGN] = {LI_MUL_ASSIGN, "mul_assign"},
+    [V_DIV_ASSIGN] = {LI_DIV_ASSIGN, "div_assign"},
+    [V_REM_ASSIGN] = {LI_REM_ASSIGN, "rem_assign"},
+    [V_EQ] = {LI_EQ, "eq"},
+    [V_NE] = {LI_EQ, "ne"},
+    [V_LT] = {LI_ORD, "lt"},
+    [V_GT] = {LI_ORD, "gt"},
+    [V_LE] = {LI_ORD, "le"},
+    [V_GE] = {LI_ORD, "ge"}};
 
 bool builtin_operand(Type type) {
     switch (type.kind) {
@@ -46,43 +59,46 @@ bool builtin_operand(Type type) {
     }
 }
 
-static Trait *required_trait(Checker *c, const Node *n, Lang lang) {
+static Function *operator_decl(Checker *c, const Node *n, Operator op) {
     const Item *item =
-        require_lang(c->syntax, &c->checked->lang, lang, span_of(n), "this operator calls");
-    return item ? item->value.trait : NULL;
+        require_lang(c->syntax, &c->checked->lang, op.lang, span_of(n), "this operator calls");
+    return item ? method_of(item->value.trait, op.name) : NULL;
 }
 
-static Function *operator_method(Checker *c, const Node *n, Operator op, Type self, Type other) {
-    Trait *trait = required_trait(c, n, op.lang);
-    if (!trait || self.kind == UNKNOWN) {
-        return NULL;
-    }
-    Function *f = method_of(trait, op.name);
-    if (!f) {
+static Function *operator_method(Checker *c, const Node *n, Function *f, Type self, Type other) {
+    if (!f || self.kind == UNKNOWN) {
         return NULL;
     }
     signature(c->checked, f);
-    size_t args = other.kind == UNKNOWN ? 1 : 2;
-    if (f->generics.count != args || f->invalid || !f->result.name) {
+    const size_t count = other.kind == UNKNOWN ? 1 : 2;
+    if (f->generics.count != count || f->invalid || !f->result.name) {
         return NULL;
     }
-    Bound goal = {.trait = trait, .args = fresh_arguments(c->arena, f->generics)};
-    goal.args.args[0].type = self;
-    if (args == 2) {
-        goal.args.args[1].type = other;
+    Generics args = fresh_arguments(c->arena, f->generics);
+    args.args[0].type = self;
+    if (count == 2) {
+        args.args[1].type = other;
     }
-    if (!check_requirement(c, n, &goal)) {
-        return NULL;
+    if (!check_bounds(c, n, f, args)) {
+        abandon_inference(other);
+        if (f->result.kind != TYPE_PARAM || !type_parameter(f->result)->projection) {
+            return NULL;
+        }
+        return function_instance(c->arena, f, args);
     }
-    Function *call = function_instance(c->arena, f, goal.args);
+    Function *call = function_instance(c->arena, f, args);
     (void)resolve_method(c->arena, call);
     return call;
 }
 
 void text_equality(Checker *c, const Node *n) {
-    if (!c->checked->text_eq &&
-        require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n), "a text is matched by")) {
-        c->checked->text_eq = operator_method(c, n, operators[V_EQ], primitive("Str"), unknown);
+    if (!c->checked->text_eq) {
+        const Item *item =
+            require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n), "a text is matched by");
+        if (item) {
+            Function *eq = method_of(item->value.trait, operators[V_EQ].name);
+            c->checked->text_eq = operator_method(c, n, eq, primitive("Str"), unknown);
+        }
     }
     if (!c->checked->text_eq) {
         c->function->invalid = true;
@@ -100,12 +116,25 @@ static bool range(Type type) {
            is_lang(type, LI_RANGE_FROM);
 }
 
-static Type rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
+typedef struct {
+    Type type;
+    bool candidate;
+} OperandHint;
+
+static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
     const Item *item = c->checked->lang.items[lang];
-    if (!item || owner.kind == TYPE_PARAM || item->value.trait->generics.count != 2) {
-        return unknown;
+    OperandHint hint = {.type = unknown};
+    if (!item || item->value.trait->generics.count != 2) {
+        return hint;
     }
-    Type found = unknown;
+    if (owner.kind == TYPE_PARAM) {
+        for (const Bound *b = type_parameter(owner)->bounds; b; b = b->next) {
+            if (b->trait == item->value.trait) {
+                hint.candidate = true;
+            }
+        }
+        return hint;
+    }
     for (const Implementation *impl = item->value.trait->impls; impl; impl = impl->next) {
         const Generics header = impl->header.args;
         Generics args = fresh_arguments(c->arena, impl->generics);
@@ -113,38 +142,54 @@ static Type rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
         if (!inferred(args) || !same_type(substitute(c->arena, args, header.args[0].type), owner)) {
             continue;
         }
+        hint.candidate = true;
         const Type ty = substitute(c->arena, args, header.args[1].type);
-        if (lang == LI_INDEX && range(ty) != (at->kind == N_RANGE)) {
+        if (lang == LI_INDEX &&
+            (at->kind == N_RANGE ? !is_lang(ty, range_kind(at)) : at->kind == N_INT && range(ty))) {
             continue;
         }
-        if (found.kind != UNKNOWN) {
-            return unknown;
+        if (hint.type.kind != UNKNOWN) {
+            hint.type = unknown;
+            return hint;
         }
-        found = ty;
+        hint.type = ty;
     }
-    return found;
+    return hint;
 }
 
-static Expr *operator_argument(Checker *c, const Node *n, Type want) {
-    if (want.kind == UNKNOWN && (n->kind == N_INT || n->kind == N_FLOAT)) {
-        want = n->kind == N_INT ? (Type){.kind = UNBOUND_INT, .name = "{integer}"}
-                                : (Type){.kind = UNBOUND_FLOAT, .name = "{float}"};
+// Only an impossible receiver rules out the operator before a number has a type.
+static Type operand_type(const Expr *value, OperandHint hint) {
+    Type type = value->type;
+    if (hint.candidate &&
+        (unbound_number(type) ||
+         (range(type) && unbound_number(record_of(type)->generics.args[0].type)))) {
+        return unknown;
     }
-    Expr *value = check_as(c, n, want, PLACE);
-    if (value->type.kind == UNBOUND_INT || value->type.kind == UNBOUND_FLOAT) {
-        value->type = want;
-    }
-    return value;
+    return type;
 }
 
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     const Type owner = base->type;
+    if (!known_for(c, owner, LI_INDEX, base->node)) {
+        return make_expr(c, n, INDEX, unknown, base);
+    }
+    Function *decl = operator_decl(c, n, (Operator){LI_INDEX, "index"});
+    if (!decl) {
+        // An open range only has a meaning once the index operation is known.
+        if (index->kind != N_RANGE) {
+            (void)check_as(c, index, unknown, PLACE);
+        }
+        return call_expr(c, n, NULL, NULL);
+    }
     Expr *place = borrow(c, base->node, base, SHARED_REF);
-    Type want = rhs_hint(c, LI_INDEX, owner, index);
-    Expr *value = operator_argument(c, index, want);
-    const Type other = value->type;
+    const OperandHint hint = rhs_hint(c, LI_INDEX, owner, index);
+    const bool outer = c->invalid_hint;
+    c->invalid_hint = false;
+    Expr *value = check_as(c, index, hint.type, PLACE);
+    c->invalid_hint = outer;
+    const Type other = operand_type(value, hint);
     place->next = given(c, value, other, GIVEN);
-    Function *method = operator_method(c, n, (Operator){LI_INDEX, "index"}, owner, other);
+    Function *method = operator_method(c, n, decl, owner, other);
     Expr *call = call_expr(c, n, method, place);
     return deref(c, n, call);
 }
@@ -157,8 +202,11 @@ Expr *mutable_index(Checker *c, Expr *call) {
     Expr *lent = call->first;
     assert(lent->kind == BORROW);
     Expr *base = lent->first;
-    Function *method = operator_method(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"},
-                                       base->type, lent->next->type);
+    Function *decl = operator_decl(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"});
+    Function *method = operator_method(c, call->node, decl, base->type, lent->next->type);
+    if (!method) {
+        c->function->invalid = true;
+    }
     lent->type = reference_to(c->arena, MUT_REF, base->type);
     lent->value.reserved = true;
     call->value.callee = method;
@@ -166,10 +214,14 @@ Expr *mutable_index(Checker *c, Expr *call) {
     return base;
 }
 
-Expr *negate_trait(Checker *c, const Node *n, Expr *arg) {
+Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     const Type type = arg->type;
+    const Operator op = operators[tag_of(n, R_OP)];
+    if (!known_for(c, type, op.lang, arg->node)) {
+        return make_expr(c, n, CALL, unknown, arg);
+    }
     Expr *value = given(c, arg, type, GIVEN);
-    Function *method = operator_method(c, n, operators[V_NEG], type, unknown);
+    Function *method = operator_method(c, n, operator_decl(c, n, op), type, unknown);
     return call_expr(c, n, method, value);
 }
 
@@ -178,6 +230,9 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     const Operator op = operators[tag];
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
+    if (!known_for(c, type, op.lang, left->node)) {
+        return make_expr(c, n, CALL, unknown, left);
+    }
     if (!op.name) {
         check_error(c, left->node,
                     combine(c->arena, "this operator does not take `", type.name, "`"));
@@ -185,9 +240,15 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
         return make_expr(c, n, CALL, unknown, NULL);
     }
     const bool compare = op.lang == LI_EQ || op.lang == LI_ORD;
-    Type want = compare ? type : rhs_hint(c, op.lang, type, rhs);
-    Expr *right = operator_argument(c, rhs, want);
-    const Type other = compare ? unknown : right->type;
+    const OperandHint hint =
+        compare ? (OperandHint){.type = type} : rhs_hint(c, op.lang, type, rhs);
+    Expr *right = check_as(c, rhs, hint.type, PLACE);
+    const Type other = compare ? unknown : operand_type(right, hint);
+    Function *decl = operator_decl(c, n, op);
+    if (!decl) {
+        left->next = right;
+        return call_expr(c, n, NULL, left);
+    }
     if (compare) {
         left = borrow(c, left->node, left, SHARED_REF);
         right = borrow(c, right->node, right, SHARED_REF);
@@ -201,7 +262,7 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
         right = given(c, right, other, GIVEN);
     }
     left->next = right;
-    Function *method = operator_method(c, n, op, type, other);
+    Function *method = operator_method(c, n, decl, type, other);
     return call_expr(c, n, method, left);
 }
 
@@ -230,16 +291,16 @@ static BasicBlock *assign_operator(Builder *b, Instruction value, BasicBlock *ne
 }
 
 static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, Operand right) {
-    const Type result = call->callee->result;
+    const Type result = call->data.call->callee->result;
     assert(result.kind == ENUM_TYPE);
-    assert(result.record->variant_count == 3);
+    assert(record_of(result)->variant_count == 3);
     BasicBlock *outcomes[3];
     for (size_t i = 0; i < 3; ++i) {
         Expr *variant = NEW(b->arena, Expr, 1);
         *variant = (Expr){.kind = VARIANT,
                           .type = result,
                           .node = call->at->node,
-                          .value.variant = &result.record->variants[i]};
+                          .value.variant = &record_of(result)->variants[i]};
         outcomes[i] = assign_operator(
             b, (Instruction){.kind = ASSEMBLE, .at = variant, .dest = call->dest}, call->target);
     }
@@ -252,26 +313,24 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
         emit(b, (Instruction){.kind = CALCULATE,
                               .op = i == 1 ? V_LT : V_EQ,
                               .at = call->at,
-                              .left = left,
-                              .right = right,
+                              .args = (Operand[2]){left, right},
                               .dest = slot});
         emit(b, (Instruction){.kind = SWITCH,
-                              .left = {.slot = slot, .type = boolean},
-                              .case_value = 1,
+                              .args = (Operand[1]){{.slot = slot, .type = boolean}},
                               .target = outcomes[i - 1],
-                              .other = otherwise});
+                              .data.branch = &(Branch){.value = 1, .other = otherwise}});
         otherwise = test;
     }
     return otherwise;
 }
 
 bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
-    const Function *f = call->callee;
+    const Function *f = call->data.call->callee;
     if (!f->origin || !f->impl_count) {
         return false;
     }
     const Lang lang = f->trait->lang;
-    if (lang < LI_ADD || lang > LI_ORD) {
+    if (lang != LI_INTO_ITERATOR && lang != LI_SHOW && (lang < LI_ADD || lang > LI_ORD)) {
         return false;
     }
     Bound goal = {.trait = f->trait, .args = f->generics};
@@ -280,7 +339,21 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
     if (select_impl(arena, &goal).kind != BUILT_IN) {
         return false;
     }
+    if (lang == LI_SHOW) {
+        return lower_show(checked, mir, call);
+    }
     const Text name = spelling(&f->module->syntax, token_of(f->node, R_NAME));
+    Builder builder = {.arena = arena, .mir = mir, .checked = checked};
+    if (lang == LI_INTO_ITERATOR) {
+        if (call->data.call->arity != 1 || !equals(name, "into_iter")) {
+            return false;
+        }
+        const Instruction value = {
+            .kind = COPY, .at = call->at, .dest = call->dest, .args = (Operand[1]){call->args[0]}};
+        BasicBlock *first = assign_operator(&builder, value, call->target);
+        *call = (Instruction){.kind = GOTO, .target = first};
+        return true;
+    }
     const bool cmp = lang == LI_ORD && equals(name, "cmp");
     Tag tag = V_PRIVATE;
     for (Tag op = V_NEG; op <= V_SHR_ASSIGN; op++) {
@@ -289,26 +362,66 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
             break;
         }
     }
-    if ((!cmp && tag == V_PRIVATE) || call->arity != (tag == V_NEG ? 1U : 2U)) {
+    const bool unary = tag == V_NEG || tag == V_NOT;
+    if ((!cmp && tag == V_PRIVATE) || call->data.call->arity != (unary ? 1U : 2U)) {
         return false;
     }
-    Builder builder = {.arena = arena, .mir = mir, .checked = checked};
+    Operand operands[2] = {call->args[0]};
     Instruction value = {
-        .kind = CALCULATE, .at = call->at, .op = tag, .dest = call->dest, .left = call->args[0]};
-    if (tag != V_NEG) {
-        value.right = call->args[1];
+        .kind = CALCULATE, .at = call->at, .op = tag, .dest = call->dest, .args = operands};
+    if (!unary) {
+        operands[1] = call->args[1];
     }
     if (lang == LI_EQ || lang == LI_ORD) {
-        value.left = pointed_to(arena, value.left);
-        value.right = pointed_to(arena, value.right);
+        operands[0] = pointed_to(arena, operands[0]);
+        operands[1] = pointed_to(arena, operands[1]);
     } else if (tag > V_ASSIGN) {
-        value.left = pointed_to(arena, value.left);
-        value.dest = value.left.slot;
-        value.field = value.left.field;
+        operands[0] = pointed_to(arena, operands[0]);
+        value.dest = operands[0].slot;
+        value.field = operands[0].field;
         value.op = assignment_op(tag);
     }
-    BasicBlock *first = cmp ? ordering(&builder, call, value.left, value.right)
+    BasicBlock *first = cmp ? ordering(&builder, call, operands[0], operands[1])
                             : assign_operator(&builder, value, call->target);
     *call = (Instruction){.kind = GOTO, .target = first};
     return true;
+}
+// A built-in reached through a trait object needs an entry in its table.
+void operator_method_body(Checked *checked, Function *f) {
+    Bound goal = {.trait = f->trait, .args = f->generics};
+    goal.args.count = f->impl_count;
+    Arena *arena = checked->program->arena;
+    if (!f->impl_count || select_impl(arena, &goal).kind != BUILT_IN) {
+        return;
+    }
+    Mir *mir = NEW(arena, Mir, 1);
+    *mir = (Mir){0};
+    Builder b = {.arena = arena, .mir = mir, .checked = checked, .function = f};
+    add_local(arena, mir, f->result, NULL);
+    Operand *args = NEW(arena, Operand, f->arity);
+    for (size_t j = 0; j < f->arity; j++) {
+        Type type = f->params[j].type;
+        args[j] = (Operand){
+            .type = type, .slot = add_local(arena, mir, type, NULL), .moving = !copyable(type)};
+    }
+    Expr *op = NEW(arena, Expr, 1);
+    *op = (Expr){.kind = CALL, .node = f->node, .type = f->result, .value.callee = f};
+    BasicBlock *start = fresh(&b), *done = fresh(&b);
+    place(&b, start);
+    Instruction *call =
+        emit(&b, (Instruction){.kind = INVOKE,
+                               .at = op,
+                               .dest = 0,
+                               .args = args,
+                               .target = done,
+                               .data.call = &(Invocation){.callee = f, .arity = f->arity}});
+    place(&b, done);
+    emit(&b, (Instruction){.kind = RET});
+    if (lower_operator(checked, mir, call)) {
+        // A built-in has MIR in place of the trait's default body, even when that body reflects.
+        f->reflecting = false;
+        f->body = op;
+        f->mir = mir;
+        finish_body(checked, f);
+    }
 }

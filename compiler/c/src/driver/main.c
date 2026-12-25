@@ -99,30 +99,18 @@ static int compile(Program *program, const Command *command, const Request *requ
         return EXIT_FAILURE;
     }
     if (command->kind == COMMAND_INTERPRET) {
-        return interpret(&checked, &program->diagnostics);
+        return interpret(&checked, command->options.arguments);
+    }
+    const char *path = command->options.output;
+    if (!path) {
+        path = destination(program, checked.entry->package);
+        if (!path) {
+            return EXIT_FAILURE;
+        }
     }
     Buffer image = {.arena = program->arena};
     if (!executable(&checked, &image)) {
         return EXIT_FAILURE;
-    }
-    const Package *package = checked.entry->package;
-    const char *path = command->options.output;
-    if (!path) {
-        const char *folder = package->workspace ? package->workspace->folder : package->folder;
-        const char *name = package->manifest.executable;
-        if (!name) {
-            name = strchr(package->manifest.name, '.') + 1;
-        }
-        if (program->target.os == OS_WINDOWS) {
-            name = combine(program->arena, name, ".exe", "");
-        }
-        Buffer target = {.arena = program->arena};
-        write_string(&target, target_arch_name(program->target.arch));
-        write_string(&target, "-");
-        write_string(&target, target_os_name(program->target.os));
-        repeat(&target, 0, 1);
-        const char *base = join(program->arena, folder, "build");
-        path = join(program->arena, join(program->arena, base, target.data), name);
     }
     if (!write_file(program->arena, path, (Text){image.data, image.length}, EXECUTABLE_FILE)) {
         const int saved = errno;
@@ -146,7 +134,10 @@ static int run(Arena *arena, const Command *command) {
                 Program current = {
                     .arena = arena, .target = command->target, .diagnostics = {.arena = arena}};
                 status = compile(&current, command, &one);
-                program.diagnostics = current.diagnostics;
+                if (current.diagnostics.length) {
+                    append(&program.diagnostics,
+                           (Text){current.diagnostics.data, current.diagnostics.length});
+                }
                 if (status != EXIT_SUCCESS) {
                     break;
                 }

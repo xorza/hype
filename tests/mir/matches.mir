@@ -296,3 +296,96 @@ bb6:
     StorageDead(_5)
     StorageDead(_4)
     return
+main.close
+    _0: ()
+    _1: File file
+bb0:
+    Deinit(_1)
+    goto bb1
+bb1:
+    return
+main.close_open
+    _0: ()
+    _1: Source source
+    _2: File file
+    _3: u8
+    _4: u8
+    _5: u8
+    _6: ()
+bb0:
+    _3 = discriminant(_1)
+    switch _3 [0: bb1, else: bb2]
+bb1:
+    StorageLive(_2)
+    _2 = move (_1 as Open).file
+    Deinit(_1)
+    goto bb9
+bb2:
+    _4 = discriminant(_1)
+    switch _4 [1: bb3, else: bb4]
+bb3:
+    Deinit(_1)
+    goto bb8
+bb4:
+    _5 = discriminant(_1)
+    switch _5 [2: bb5, else: bb7]
+bb5:
+    drop (_1 as Named).name -> bb6
+bb6:
+    Deinit(_1)
+    goto bb8
+bb7:
+    Deinit(_1)
+    goto bb8
+bb8:
+    goto bb11
+bb9:
+    StorageLive(_6)
+    _6 = call main.close(move _2) -> bb10
+bb10:
+    StorageDead(_6)
+    StorageDead(_2)
+    goto bb11
+bb11:
+    return
+main.close_each
+    _0: ()
+    _1: &mut fn() -> Option[File] source
+    _2: Option[File]
+    _3: &mut fn() -> Option[File]
+    _4: File file
+    _5: u8
+    _6: ()
+bb0:
+    goto bb1
+bb1:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = &mut *_1
+    _2 = call slot 1 of move _3() -> bb2
+bb2:
+    _5 = discriminant(_2)
+    switch _5 [0: bb3, else: bb4]
+bb3:
+    StorageLive(_4)
+    _4 = move (_2 as Some).value
+    Deinit(_2)
+    goto bb6
+bb4:
+    Deinit(_2)
+    goto bb5
+bb5:
+    StorageDead(_3)
+    StorageDead(_2)
+    goto bb8
+bb6:
+    StorageLive(_6)
+    _6 = call main.close(move _4) -> bb7
+bb7:
+    StorageDead(_6)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    goto bb1
+bb8:
+    return

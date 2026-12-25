@@ -31,8 +31,12 @@ static Type owner_of(Checker *c, const Node *base) {
     return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item, base)
                                                             : unknown;
 }
-Constructor constructor(Checker *c, const Node *n, Type want) {
+Constructor constructor(Checker *c, const Node *n, Type want, Construction use) {
     const Node *id = n->kind == N_CALL ? required(n, R_CALLEE) : n;
+    if (use == VALUE_CONSTRUCTOR && id->kind == N_FIELD &&
+        equals(spelling(c->syntax, token_of(id, R_NAME)), "move")) {
+        return (Constructor){0};
+    }
     const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;
     Type type = want;
     if (id->kind == N_NAME) {
@@ -56,17 +60,22 @@ Constructor constructor(Checker *c, const Node *n, Type want) {
     if (type.kind != ENUM_TYPE) {
         return (Constructor){0};
     }
-    const Record *record = type.record;
-    const Variant *variant = variant_named(record, name);
+    const Record *record = record_of(type);
+    const Variant *variant = record->invalid_fields ? NULL : variant_named(record, name);
     if (!variant) {
-        if (method_named(c->checked, type, name)) {
+        if (use == VALUE_CONSTRUCTOR && id->kind == N_FIELD &&
+            (n->kind == N_CALL || associated_item(c->checked, type, name))) {
             return (Constructor){0};
+        }
+        if (record->invalid_fields) {
+            return (Constructor){.type = unknown, .base = base};
         }
         const char *start = combine(c->arena, "`", record->item->name, "` has no variant `");
         diagnose(c->syntax,
                  (Problem){.span = token->span, .text = combine(c->arena, start, name, "`")});
         return (Constructor){.type = unknown, .base = base};
     }
+    note_use(c->module, token, record->item->module, variant->at);
     if ((variant->count != 0) != (n->kind == N_CALL)) {
         const char *full = combine(c->arena, record->item->name, ".", variant->name);
         check_error(c, n,
@@ -75,39 +84,61 @@ Constructor constructor(Checker *c, const Node *n, Type want) {
                                            : "` has no fields, and is written with no `()`"));
         return (Constructor){.type = unknown, .base = base};
     }
-    if (variant->count == 1 && !arguments(c, n, 1)) {
+    if (use == PATTERN_CONSTRUCTOR && variant->count == 1 && !arguments(c, n, 1)) {
         return (Constructor){.type = unknown, .base = base};
     }
     return (Constructor){.type = type, .variant = variant, .base = base};
 }
-const Member *named_field(Checker *c, Type type, const Variant *variant, const Node *arg) {
+void rest_outside_pattern(Checker *c, const Node *n) {
+    check_error(c, n, "`..` stands for the fields a pattern leaves out, and this is none");
+}
+const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
+    const Type type = ctor.type;
+    const Variant *variant = ctor.variant;
     if (arg->kind == N_REST) {
-        check_error(c, arg, "`..` stands for the fields a pattern leaves out, and this is none");
+        rest_outside_pattern(c, arg);
         return NULL;
     }
-    if (variant && variant->count == 1) {
+    if (ctor.fields == DECLARED_FIELDS && variant && variant->count == 1) {
         if (arg->kind == N_LABELED) {
             diagnose(
                 c->syntax,
-                (Problem){.span = arg->first->span,
+                (Problem){.span = token_of(arg, R_NAME)->span,
                           .text =
                               "a variant of one field is written without its name, as `Some(x)`"});
             return NULL;
         }
-        return &type.record->members[variant->start];
+        return &record_of(type)->members[variant->start];
     }
     const char *name = field_name(c, arg);
     if (!name) {
         return NULL;
     }
     if (!variant) {
-        return find_member(c, type, arg->first);
+        if (arg->kind == N_FIELD_VALUE) {
+            const Member *m = member_of(type, name);
+            if (m) {
+                if (m->declaration) {
+                    check_field_visibility(c, type, m, span_of(required(arg, R_NAME)),
+                                           IMPLICIT_FIELD);
+                }
+                return m;
+            }
+            const char *start = combine(c->arena, "`", declared_name(type), "` has no field `");
+            check_error(c, required(arg, R_NAME), combine(c->arena, start, name, "`"));
+            return NULL;
+        }
+        return find_member(c, type, token_of(arg, R_NAME));
     }
-    const Member *member = variant_field(type.record, variant, name);
-    if (!member) {
-        const char *prefix = combine(c->arena, "`", variant->name, "` has no field `");
+    const Token *label = arg->kind == N_LABELED ? token_of(arg, R_NAME) : arg->first;
+    const Member *member = variant_field(record_if_any(type), variant, name);
+    if (member) {
+        note_use(c->module, label, record_of(type)->item->module, member->at);
+    } else {
+        const char *owner = combine(c->arena, declared_name(type), ".", variant->name);
+        const char *prefix = combine(c->arena, "`", owner, "` has no field `");
         diagnose(c->syntax,
-                 (Problem){.span = arg->first->span, .text = combine(c->arena, prefix, name, "`")});
+                 (Problem){.span = label->span, .text = combine(c->arena, prefix, name, "`")});
     }
     return member;
 }
