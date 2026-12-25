@@ -112,6 +112,11 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   [Go](https://pkg.go.dev/path/filepath#IsAbs) and Python
   [since 3.13](https://docs.python.org/3/library/os.path.html#os.path.isabs). Refused: one answer to `/a` on every system, which says
   that a path is fixed where it is not. Cost: it differs between the systems, as they do.
+- **A path of any length goes to Windows, which a program sees nothing of**: one that is long, or relative and so perhaps long, is made whole
+  by `GetFullPathNameW`, and is marked by a `\\?\` from 248 units on, [as Rust does](https://github.com/rust-lang/rust/blob/1.84.0/library/std/src/sys/path/windows.rs),
+  in the one place that makes a path UTF-16. One that is marked already is left as it is, a `/` or a `..` in it too. Refused: the bit in the
+  process's own block that Go sets, which nobody documents; the manifest's `longPathAware`, which works only where the machine's owner has set the
+  registry too; the mark on every path, after which `/` and `..` mean something else. Cost: a call for each relative path, which asks no disk.
 - **What is only to be read is moved over and taken away on Windows too**, as on the other systems the rights of its folder
   alone say so: the mark is taken off first, and put back where the system refuses for another reason.
 - **A file may be run as a program where the system says so, `Fs.is_program`**, by which `find_program` passes over the others as a
@@ -432,6 +437,8 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   Windows adds no `.exe`. Refused: a bare name looked for in `PATH` by the same field, which Windows looks for in the
   current folder first. `find_program(heap, name)` looks through `PATH` and adds the `.exe`, and passes over a folder
   that is not named from the root, as Go's [`LookPath`](https://pkg.go.dev/os/exec#LookPath) refuses one.
+- The `folder` a child gets on Windows is made whole and never marked, which [it does not take there](https://bugs.python.org/issue36213), and
+  one of more than 258 units is an `InvalidPath`. Cost: `hype test` runs no test of a package in such a folder.
 - A child has this program's environment, and `vars` adds to it or takes the place of a variable there. Refused: an
   environment written whole, by which who sets one variable forgets another, as Windows starts little without
   `SystemRoot`; one taken away, until a program needs that.

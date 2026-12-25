@@ -329,6 +329,67 @@ test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(),
     assert(Fs.remove_all(heap, "build/fs-test") == none)
 }
 
+// Windows has other calls of a path from 248 units on, and of one of 260.
+test "a long path is as any other" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    Fs.remove_all(heap, "build/fs-far").drop()
+    Fs.make_folders("build/fs-far")?
+    let real = Fs.real_path(heap, "build/fs-far")?
+    for start in &["build/fs-far", real.as_str()] {
+        mut folder = String.from(heap, *start)
+        for _ in 0..6_u8 {
+            folder.append("/${FIFTY}")
+        }
+        let folder = folder.as_str()
+        Fs.make_folders(folder)?
+        assert(Fs.make_folder(folder) == Err(IoError.AlreadyExists))
+        let file = String.from(heap, "${folder}/a")
+        write_text(file.as_str(), "1")?
+        assert(Fs.info(file.as_str())?.size == 1)
+        assert(Fs.remove_folder(file.as_str()) == Err(IoError.NotAFolder))
+        let below = String.from(heap, "${file}/b")
+        assert(write_text(below.as_str(), "") == Err(IoError.NotAFolder))
+        let inner = String.from(heap, "${folder}/${FIFTY}")
+        Fs.make_folder(inner.as_str())?
+        let other = String.from(heap, "${folder}/${FIFTY}/../b")
+        Fs.rename(file.as_str(), other.as_str())?
+        assert(read_whole(heap, other.as_str())?.as_str() == "1")
+        let ends = [String.new(heap), String.from(heap, "/"), String.from(heap, "/${FIFTY}/..")]
+        for end in &ends {
+            let names = Fs.list(heap, String.from(heap, "${folder}${end}").as_str())?
+            assert(names.len() == 2)
+            assert(names[0].as_str() == FIFTY)
+            assert(names[1].as_str() == "b")
+        }
+        assert(Fs.remove_folder(folder) == Err(IoError.NotEmpty))
+        Fs.remove_all(heap, "build/fs-far")?
+        Fs.make_folder("build/fs-far")?
+    }
+    // Each length around the two, of a folder and of a file.
+    for len in 240..263_usize {
+        // Where the repository lies too deep for it, there is a shorter name.
+        if len < real.len() + 2 {
+            continue
+        }
+        mut path = String.from(heap, "${real}/")
+        while path.len() < len {
+            path.append("a")
+        }
+        let path = path.as_str()
+        Fs.make_folder(path)?
+        assert(Fs.info(path)?.kind == FileKind.Folder)
+        Fs.remove_folder(path)?
+        write_text(path, "1")?
+        assert(Fs.info(path)?.size == 1)
+        Fs.remove(path)?
+        assert(Fs.info(path) == Err(IoError.NotFound))
+    }
+    Fs.remove_all(heap, "build/fs-far")
+}
+
+@when(test)
+comptime FIFTY = "01234567890123456789012345678901234567890123456789"
+
 test "a path no system has is told so by each" fn(heap: Heap) -> Result[(), IoError]
         uses Fs {
     mut long = String.from(heap, "build/")

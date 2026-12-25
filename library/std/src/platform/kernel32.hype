@@ -100,6 +100,12 @@ pub(parent) unsafe extern fn GetFinalPathNameByHandleW(
     len: u32,
     flags: u32,
 ) -> u32
+pub(parent) unsafe extern fn GetFullPathNameW(
+    path: *u16,
+    size: u32,
+    into: *mut u16,
+    name: usize,
+) -> u32
 pub unsafe extern fn GetLastError() -> u32
 pub(parent) unsafe extern fn GetOverlappedResult(
     file: isize,

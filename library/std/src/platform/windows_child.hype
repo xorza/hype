@@ -77,8 +77,8 @@ fn start_with(
     streams: Option[Array[i32, 3]],
     inherited: &mut Array[isize, 3],
 ) -> Result[Started, IoError] {
-    mut program = new_wide_path(command.program)
-    mut folder = new_wide_path(command.folder else "")
+    mut program = new_wide_path(command.program)?
+    mut folder = WidePath.of_child_folder(command.folder else "")?
     let vars = WideText.vars(command, variable_order)
     let folder: *u16 = folder.start()
     let folder = if command.folder is Some(_) { Some(folder) } else { None }
@@ -169,7 +169,7 @@ fn inheritable(from: isize) -> Result[isize, IoError] {
 }
 
 pub(parent) unsafe fn empty_input() -> Result[i32, IoError] {
-    open(new_wide_path("NUL").start(), GENERIC_READ)
+    open(WidePath.as_written("NUL").start(), GENERIC_READ)
 }
 
 fn open(path: *u16, access: u32) -> Result[i32, IoError] {
@@ -184,7 +184,7 @@ pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
     let now = unsafe { windows.now_ns() }
     mut nth = 0_i64
     loop {
-        mut name = new_wide_path("\\\\.\\pipe\\hype.")
+        mut name = WidePath.as_written("\\\\.\\pipe\\hype.")
         for number in &[process, unsafe { windows.thread_id() }, u64.from(now + nth)] {
             push_number(&mut name, *number)
         }

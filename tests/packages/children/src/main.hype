@@ -13,7 +13,7 @@ use core.vec.Vec
 use kid.kid
 use std.clock.{Clock, Duration, Instant}
 use std.env.Env
-use std.fs.Fs
+use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.out.Out
 use std.process.{Child, ChildRead, Command, Ended, Processes, Streams, Variable, find_program}
@@ -45,6 +45,7 @@ fn main(heap: Heap) -> Result[u8, IoError]
     left_behind(heap, this)?
     many(heap, this)?
     not_started(this)?
+    far(heap, this)?
 
     let given = run(heap, this, &["files"], None)?
     assert(given.output.as_str() == "input 0, file 7 none\n")
@@ -323,6 +324,33 @@ fn not_started(this: &Str) -> Result[(), IoError]
         assert(why == (if is_windows { IoError.InvalidPath } else { IoError.NotFound }))
     }
     Out.print("each that does not start")
+}
+
+/// Starts this program at a path of more units than a call of Windows takes, and in such a folder.
+fn far(heap: Heap, this: &Str) -> Result[(), IoError]
+        uses Fs, Out, Processes {
+    let name = "0123456789012345678901234567890123456789"
+    let folder = String.from(heap, "far/${name}/${name}/${name}/${name}/${name}/${name}/${name}")
+    let folder = folder.as_str()
+    Fs.make_folders(folder)?
+    let program = String.from(heap, "${folder}/this.exe")
+    {
+        let from = File.open(this, OpenMode.Read)?
+        defer from.close()
+        let to = File.open(program.as_str(), OpenMode.WriteProgram)?
+        defer to.close()
+        to.write(from.read_all(heap)?.as_slice())?
+    }
+    let given = run(heap, program.as_str(), &["say"], None)?
+    assert(given.output.as_str() == "one\nthree\n")
+    if target.os == Os.Windows {
+        assert(why_not(this, &[], Some(folder), Streams.Read) == IoError.InvalidPath)
+    } else {
+        let given = run(heap, program.as_str(), &["folder"], Some(folder))?
+        assert(given.output.as_str().trim() == Fs.real_path(heap, folder)?.as_str())
+    }
+    Fs.remove_all(heap, "far")?
+    Out.print("a path of any length")
 }
 
 fn why_not(program: &Str, args: &[&Str], folder: Option[&Str], streams: Streams) -> IoError

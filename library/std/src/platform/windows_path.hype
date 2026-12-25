@@ -1,9 +1,81 @@
 //! A path of Windows, in units of UTF-16. It asks nothing of the system, so its tests run on any.
 
+use core.alloc.Heap
+use core.iter.Iterator
 use core.panic.assert
+use core.vec.Vec
+use platform.utf16.Units
+
+comptime COLON = 0x3a_u16
+comptime BACKSLASH = 0x5c_u16
+
+/// `\\?\`, after which the system takes a path of any length, and each unit as it is written.
+comptime MARK = [0x5c_u16, 0x5c, 0x3f, 0x5c]
+/// `\??\`, which is one inside of the system.
+comptime INNER_MARK = [0x5c_u16, 0x3f, 0x3f, 0x5c]
+/// `\\?\UNC\`, which takes the place of the first two units of a share's path.
+comptime SHARE_MARK = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x55, 0x4e, 0x43, 0x5c]
+
+/// The fewest units, with the zero at its end, of a path that is marked: a folder of as many is
+/// [not made](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation) by one that is not.
+comptime LONG = 248_usize
 
 pub(parent) fn is_separator(unit: u16) -> bool {
     unit == 0x2f || unit == 0x5c
+}
+
+fn has_mark(path: &[u16]) -> bool {
+    path.len() >= 4 && (&path[..4] == &MARK || &path[..4] == &INNER_MARK)
+}
+
+/// Whether the system is given a path as it is: one that is empty or marked, and a short one that says where it is.
+pub(parent) fn is_given_as_it_is(path: &[u16]) -> bool {
+    if path.is_empty() || has_mark(path) {
+        return true
+    }
+    let is_share = path.len() > 1 && is_separator(path[0]) && is_separator(path[1])
+    let is_on_drive = path.len() > 2 && path[1] == COLON && is_separator(path[2])
+    path.len() + 1 < LONG && (is_share || is_on_drive)
+}
+
+/// How a whole path is marked: `mark` in the place of the first `replaced` units.
+pub(parent) struct Marked { pub mark: &[u16], pub replaced: usize }
+
+/// The mark of a path that the system made whole, which is none of a short one.
+pub(parent) fn mark_of(whole: &[u16]) -> Marked {
+    let none = Marked(mark: &[], replaced: 0)
+    if whole.len() + 1 < LONG || has_mark(whole) {
+        return none
+    }
+    if whole[1] == COLON && whole[2] == BACKSLASH {
+        return Marked(mark: &MARK, replaced: 0)
+    }
+    if whole[0] != BACKSLASH || whole[1] != BACKSLASH {
+        return none
+    }
+    // `\\.\` is of a device.
+    if whole[2] == 0x2e && whole[3] == BACKSLASH {
+        return Marked(mark: &MARK, replaced: 4)
+    }
+    Marked(mark: &SHARE_MARK, replaced: 2)
+}
+
+/// Where the names of a path start: in a marked one after its root, no part of which the system tells of as of a file.
+pub(parent) fn start_of_names(path: &[u16]) -> usize {
+    if !has_mark(path) {
+        return 0
+    }
+    let is_share = path.len() >= 8 && &path[4..8] == &SHARE_MARK[4..]
+    // The drive, or the server and the share.
+    mut at = if is_share { SHARE_MARK.len() } else { MARK.len() }
+    mut left = if is_share { 2_u8 } else { 1 }
+    while at < path.len() && left > 0 {
+        if is_separator(path[at]) {
+            left -= 1
+        }
+        at += 1
+    }
+    at
 }
 
 /// `C:\a` of `\\?\C:\a`, and `\\server\share\a` of `\\?\UNC\server\share\a`: after the mark a `/` parts no names.
@@ -27,4 +99,70 @@ test "a path loses the mark that keeps a `/` from parting names" {
     assert(without_mark(&mut share) == &[0x5c_u16, 0x5c, 0x73, 0x5c, 0x74])
     mut other = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x56, 0x5c, 0x61]
     assert(without_mark(&mut other).len() == 7)
+}
+
+@when(test)
+fn wide(heap: Heap, text: &Str) -> Vec[u16] {
+    Units.new(text.as_bytes()).collect(heap)
+}
+
+test "a path that says where it is goes to the system as it is, but for a long one" fn(heap: Heap) {
+    let as_it_is = [
+        "",
+        "C:\\",
+        "c:/a",
+        "\\\\s\\t",
+        "//s/t",
+        "\\\\.\\pipe\\a",
+        "\\\\?\\C:\\a/..",
+        "\\??\\C:\\a",
+    ]
+    for path in &as_it_is {
+        assert(is_given_as_it_is(wide(heap, *path).as_slice()))
+    }
+    for path in &["a", ".", "C:", "C:a", "\\a", "/a", "\\?\\a", "NUL"] {
+        assert(!is_given_as_it_is(wide(heap, *path).as_slice()))
+    }
+    for start in &["C:\\", "\\\\s\\t\\"] {
+        mut path = wide(heap, *start)
+        while path.len() < 246 {
+            path.push(0x61)
+        }
+        assert(is_given_as_it_is(path.as_slice()))
+        path.push(0x61)
+        assert(!is_given_as_it_is(path.as_slice()))
+    }
+}
+
+/// Checks how a path of 246 units and one of 247 are marked that start with `start`.
+@when(test)
+fn check_mark(heap: Heap, start: &Str, mark: &Str, replaced: usize) {
+    mut path = wide(heap, start)
+    while path.len() < 246 {
+        path.push(0x61)
+    }
+    assert(mark_of(path.as_slice()).mark.is_empty())
+    path.push(0x61)
+    let marked = mark_of(path.as_slice())
+    assert(marked.mark == wide(heap, mark).as_slice())
+    assert(marked.replaced == replaced)
+}
+
+test "a long path is marked by what it starts with" fn(heap: Heap) {
+    check_mark(heap, "C:\\", "\\\\?\\", 0)
+    check_mark(heap, "\\\\s\\t\\", "\\\\?\\UNC\\", 2)
+    check_mark(heap, "\\\\.\\a\\", "\\\\?\\", 4)
+    check_mark(heap, "\\\\?\\C:\\", "", 0)
+    check_mark(heap, "\\??\\C:\\", "", 0)
+    check_mark(heap, "/a/", "", 0)
+}
+
+test "the names of a marked path start after its root" fn(heap: Heap) {
+    let start = |path: &Str| start_of_names(wide(heap, path).as_slice())
+    assert(start("C:\\a") == 0)
+    assert(start("\\\\s\\t\\a") == 0)
+    assert(start("\\\\?\\C:\\a\\b") == 7)
+    assert(start("\\??\\C:\\a") == 7)
+    assert(start("\\\\?\\UNC\\server\\share\\a") == 21)
+    assert(start("\\\\?\\C:") == 6)
 }

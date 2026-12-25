@@ -5,7 +5,7 @@
 @when(target.os == Os.Windows) module
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ordering}
+use core.cmp.{Eq, Ordering, max}
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
@@ -22,7 +22,9 @@ use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{kernel32, system, windows_start}
 use platform.system.{FAULT_STACK, Moved}
 use platform.utf16.{Units, Utf8Writer}
-use platform.windows_path.{is_separator, without_mark}
+use platform.windows_path.{
+    Marked, is_given_as_it_is, is_separator, mark_of, start_of_names, without_mark,
+}
 use time.Time
 
 pub(parent) comptime GENERIC_READ = 0x80000000_u32
@@ -65,6 +67,8 @@ comptime CONSOLE_PIECE = 2047_usize
 
 /// The most units of a name.
 comptime NAME_MAX = 255_usize
+/// The most units of the folder a child runs in: 260 with a separator and the zero at its end.
+comptime CHILD_FOLDER_MAX = 258_usize
 
 /// `size` bytes of new pages, readable and writable, or `None` where the system has none.
 pub(parent) unsafe fn map(size: usize) -> Option[*mut u8] {
@@ -153,19 +157,86 @@ impl Wide {
 @derive(Copy, Eq)
 enum Wanted { File, Folder }
 
-/// A path as UTF-16, of less units than `SIZE`, with room for two more and a zero after them.
-pub(parent) struct WidePath { units: Array[u16, 4098], len: usize }
+/// The most units of a path: one of less than `SIZE` after the longest folder a program runs in, with a mark.
+comptime PATH_MAX = 4400_usize
 
-/// `path` has less bytes than a buffer.
-pub(parent) fn new_wide_path(path: &Str) -> WidePath {
-    mut wide = WidePath(units: Array.filled(0), len: 0)
-    for unit in Units.new(path.as_bytes()) {
-        wide.push(unit)
-    }
-    wide.move()
+/// A path as UTF-16, with a zero after it.
+pub(parent) struct WidePath { units: Array[u16, PATH_MAX], len: usize }
+
+/// As the system takes it, whatever its length. `path` has less bytes than a buffer.
+pub(parent) fn new_wide_path(path: &Str) -> Result[WidePath, IoError] {
+    mut wide = WidePath.as_written(path)
+    wide.lengthen()?
+    Ok(wide.move())
 }
 
 impl WidePath {
+    /// `path` has less bytes than a buffer.
+    pub(parent) fn as_written(path: &Str) -> WidePath {
+        mut wide = WidePath(units: Array.filled(0), len: 0)
+        for unit in Units.new(path.as_bytes()) {
+            wide.push(unit)
+        }
+        wide.move()
+    }
+
+    /// The folder a child is to run in. The system takes none that is marked, and
+    /// [a shorter one](https://bugs.python.org/issue36213) than of a file.
+    pub(parent) fn of_child_folder(path: &Str) -> Result[WidePath, IoError] {
+        mut wide = WidePath.as_written(path)
+        if !is_given_as_it_is(wide.as_units()) {
+            wide.make_whole()?
+        }
+        if wide.len > CHILD_FOLDER_MAX { fail IoError.InvalidPath } else { Ok(wide.move()) }
+    }
+
+    /// Makes a path whole where it is long, or may be so from the folder the program is in, and marks one that is
+    /// long, [as Rust does](https://github.com/rust-lang/rust/blob/1.84.0/library/std/src/sys/path/windows.rs).
+    fn lengthen(self: &mut Self) -> Result[(), IoError] {
+        if !is_given_as_it_is(self.as_units()) {
+            self.make_whole()?
+            self.mark()?
+        }
+    }
+
+    fn make_whole(self: &mut Self) -> Result[(), IoError] {
+        mut whole = WidePath(units: Array.filled(0), len: 0)
+        let len = unsafe {
+            kernel32.GetFullPathNameW(self.start(), u32.from(PATH_MAX), whole.start(), 0)
+        }
+        if len == 0 {
+            fail error(unsafe { last_error() })
+        }
+        // What does not fit is not given, and how long it is, is.
+        if usize.from(len) >= PATH_MAX {
+            fail IoError.InvalidPath
+        }
+        whole.len = usize.from(len)
+        *self = whole.move()
+    }
+
+    fn mark(self: &mut Self) -> Result[(), IoError] {
+        let Marked(mark:, replaced:) = mark_of(self.as_units())
+        if mark.is_empty() {
+            return Ok(())
+        }
+        if mark.len() + self.len - replaced >= PATH_MAX {
+            fail IoError.InvalidPath
+        }
+        mut marked = WidePath(units: Array.filled(0), len: 0)
+        for unit in mark {
+            marked.push(*unit)
+        }
+        for unit in &self.as_units()[replaced..] {
+            marked.push(*unit)
+        }
+        *self = marked.move()
+    }
+
+    fn as_units(self: &Self) -> &[u16] {
+        &self.units[..self.len]
+    }
+
     pub(parent) fn start(self: &mut Self) -> *mut u16 {
         self.units.as_mut_slice().as_mut_ptr()
     }
@@ -190,7 +261,7 @@ impl WidePath {
             if self.has_long_name() {
                 return IoError.InvalidPath
             }
-            if unsafe { is_below_file(self.start()) } {
+            if unsafe { self.is_below_file() } {
                 return IoError.NotAFolder
             }
         }
@@ -205,6 +276,22 @@ impl WidePath {
             len = if is_separator(unit) { 0 } else { len + 1 }
             if len > NAME_MAX {
                 return true
+            }
+        }
+        false
+    }
+
+    /// Whether a name before the last is a file's.
+    unsafe fn is_below_file(self: &mut Self) -> bool {
+        for at in max(start_of_names(self.as_units()), 1)..self.len {
+            let unit = self.units[at]
+            if is_separator(unit) {
+                self.units[at] = 0
+                let attributes = unsafe { kernel32.GetFileAttributesW(self.start()) }
+                self.units[at] = unit
+                if attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
+                    return true
+                }
             }
         }
         false
@@ -226,7 +313,7 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
 }
 
 fn open_by(path: &Str, access: u32, disposition: u32, flags: u32) -> Result[i32, IoError] {
-    mut path = new_wide_path(path)
+    mut path = new_wide_path(path)?
     let file = unsafe {
         kernel32.CreateFileW(path.start(), access, SHARE_ALL, 0, disposition, flags, 0)
     }
@@ -270,7 +357,7 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
     if path.is_empty() {
         fail IoError.NotFound
     }
-    mut pattern = new_wide_path(path)
+    mut pattern = WidePath.as_written(path)
     let last = pattern.units[pattern.len - 1]
     // `C:` is the folder the program is in on that drive, and `C:\` its root.
     let is_drive = pattern.len == 2 && last == 0x3a
@@ -279,6 +366,8 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
         pattern.push(0x5c)
     }
     pattern.push(0x2a)
+    // With the `*`, so that a separator at the path's end is no second one.
+    pattern.lengthen()?
     // A `WIN32_FIND_DATAW`, 592 bytes, the name from the 44th on, with a zero after it.
     mut buffer = new_buffer()
     let found = buffer.as_mut_slice().as_mut_ptr()
@@ -332,24 +421,24 @@ fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
 }
 
 pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
-    mut path = new_wide_path(path)
+    mut path = new_wide_path(path)?
     let made = unsafe { kernel32.CreateDirectoryW(path.start(), 0) }
     if made == 0 { fail path.error(Wanted.Folder) } else { Ok(()) }
 }
 
 pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
-    mut path = new_wide_path(path)
+    mut path = new_wide_path(path)?
     unsafe { change(&mut path, Wanted.File, |path| unsafe { kernel32.DeleteFileW(path) }) }
 }
 
 pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
-    mut path = new_wide_path(path)
+    mut path = new_wide_path(path)?
     unsafe { change(&mut path, Wanted.Folder, |path| unsafe { kernel32.RemoveDirectoryW(path) }) }
 }
 
 pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
-    mut from = new_wide_path(from)
-    mut to = new_wide_path(to)
+    mut from = new_wide_path(from)?
+    mut to = new_wide_path(to)?
     let from = from.start()
     let (wanted:, flags:) = match what {
         .File => (wanted: Wanted.File, flags: MOVEFILE_REPLACE_EXISTING),
@@ -409,27 +498,6 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
 unsafe fn is_a_folder(path: *u16) -> bool {
     let attributes = unsafe { kernel32.GetFileAttributesW(path) }
     attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY != 0
-}
-
-/// Whether a name before the last of `path` is a file's.
-unsafe fn is_below_file(path: *mut u16) -> bool {
-    unsafe {
-        mut at = 0_usize
-        while path.add(at).read() != 0 {
-            let unit = path.add(at).read()
-            // The path up to a `/` or a `\`.
-            if at > 0 && is_separator(unit) {
-                path.add(at).write(0)
-                let attributes = kernel32.GetFileAttributesW(path)
-                path.add(at).write(unit)
-                if attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
-                    return true
-                }
-            }
-            at += 1
-        }
-    }
-    false
 }
 
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
@@ -707,7 +775,7 @@ test "a folder is listed by each path it has" fn(heap: Heap) -> Result[(), IoErr
 
 @when(test)
 fn make_read_only(path: &Str) {
-    mut path = new_wide_path(path)
+    mut path = WidePath.as_written(path)
     assert(unsafe { kernel32.SetFileAttributesW(path.start(), FILE_ATTRIBUTE_READONLY) } != 0)
 }
 
