@@ -15,6 +15,7 @@ use corpus::{
 };
 use syntax::Tokens;
 
+mod compiler;
 mod debug_info;
 mod debugger;
 mod formatter;

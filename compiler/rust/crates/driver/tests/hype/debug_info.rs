@@ -8,9 +8,9 @@ use std::path::Path;
 use corpus::{DebugCall, DebugInfo, DebugRow, Executable, Pdb, PdbCall, side_by_side};
 
 use crate::SCRATCH;
+use crate::compiler::{COMPILER, PACKAGE, hype};
 use crate::host::{TARGETS, WINDOWS, executable};
 use crate::run::printed;
-use crate::self_hosted::{COMPILER, PACKAGE, hype};
 
 /// The line a PDB has for code that no source line wrote.
 const HIDDEN_LINE: u32 = 0xfe_efee;

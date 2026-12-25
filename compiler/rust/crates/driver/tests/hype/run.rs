@@ -13,6 +13,9 @@ pub(crate) struct Run {
     pub(crate) stderr: String,
 }
 
+/// The transcript of a run that says nothing and ends well.
+pub(crate) const WELL: &str = "--- status 0\n";
+
 /// What a command run from `folder` gave, with an empty input.
 pub(crate) fn ended(command: &mut Command, folder: &Path) -> Run {
     run_of(command.current_dir(folder).output().unwrap())

@@ -3,16 +3,18 @@
 //! [Csmith](https://github.com/csmith-project/csmith) finds it.
 
 use std::fmt::Write as _;
+use std::ops::Range;
 
 /// The functions of a program are in layers, and each calls those of the layer below alone, so a run
 /// ends soon.
 const LAYERS: usize = 3;
 const FUNCTIONS_PER_LAYER: usize = 6;
+const CALLS_PER_FUNCTION: usize = 4;
 const STATEMENTS_MAX: u64 = 7;
 /// How deep blocks and expressions go into each other.
 const DEPTH_MAX: u32 = 3;
 
-/// What each program declares beside its functions, some of it put in the place of its calls and some
+/// What each module declares beside its functions, some of it put in the place of its calls and some
 /// not.
 const PRELUDE: &str = "\
 use core.marker.Copy
@@ -69,14 +71,24 @@ const ASYNC: &str = "<async>";
 const AWAIT: &str = "<await>";
 const USES: &str = "<uses>";
 
-/// A program that prints a number for each function of its last layer.
+/// A program of a module a seed, each of which prints a number for each call of a function of its last
+/// layer.
 #[derive(Debug)]
-pub(crate) struct RandomProgram {
-    marked: String,
+pub(crate) struct RandomPrograms {
+    modules: Vec<(String, String)>,
 }
 
-impl RandomProgram {
-    pub(crate) fn of(seed: u64) -> Self {
+impl RandomPrograms {
+    pub(crate) const LINES_PER_SEED: usize = FUNCTIONS_PER_LAYER * CALLS_PER_FUNCTION;
+
+    pub(crate) fn of(seeds: Range<u64>) -> Self {
+        let modules = seeds.map(|seed| (format!("seed{seed}"), Self::module(seed)));
+        Self {
+            modules: modules.collect(),
+        }
+    }
+
+    fn module(seed: u64) -> String {
         let mut maker = Maker {
             state: seed,
             text: String::from(PRELUDE),
@@ -90,33 +102,72 @@ impl RandomProgram {
                 maker.function(layer, nth);
             }
         }
-        maker.main();
-        Self { marked: maker.text }
+        maker.run();
+        maker.text
     }
 
     /// As a program that never waits.
     pub(crate) fn plain(&self) -> String {
-        self.written("", "", "") + "\nfn turn(n: i64) -> i64 { n }\n"
+        self.written(&Form::PLAIN)
     }
 
     /// As one whose every function waits, and gives the same.
     pub(crate) fn waiting(&self) -> String {
-        const TURN: &str = "
+        self.written(&Form::WAITING)
+    }
+
+    /// The program's modules, from its `main` on.
+    fn written(&self, form: &Form) -> String {
+        let mut main = format!("{}use std.out.Out\n", form.names_of_main);
+        let mut calls = String::new();
+        let mut modules = String::new();
+        for (name, text) in &self.modules {
+            writeln!(main, "use {name}").unwrap();
+            writeln!(calls, "    {name}.run(){AWAIT}").unwrap();
+            write!(modules, "//- {name}\n{}{text}{}", form.names, form.turn).unwrap();
+        }
+        let text =
+            format!("{main}\n{ASYNC}fn main()\n        uses Out{USES} {{\n{calls}}}\n{modules}");
+        let text = text.replace(ASYNC, form.before).replace(AWAIT, form.after);
+        text.replace(USES, form.used)
+    }
+}
+
+/// What each mark of a program stands for, and what its modules have beside.
+#[derive(Debug)]
+struct Form {
+    before: &'static str,
+    after: &'static str,
+    used: &'static str,
+    names_of_main: &'static str,
+    names: &'static str,
+    turn: &'static str,
+}
+
+impl Form {
+    const PLAIN: Self = Self {
+        before: "",
+        after: "",
+        used: "",
+        names_of_main: "",
+        names: "",
+        turn: "\nfn turn(n: i64) -> i64 { n }\n",
+    };
+
+    const WAITING: Self = Self {
+        before: "async ",
+        after: ".await()",
+        used: ", Tasks",
+        names_of_main: "use std.tasks.Tasks\n",
+        names: "use std.clock.Duration\nuse std.tasks.Tasks\n",
+        turn: "
 async fn turn(n: i64) -> i64
         uses Tasks {
     if n & 3 == 0 { Tasks.sleep(Duration(ns: 0)).await().drop() }
     n
 }
-";
-        let uses = "use std.clock.Duration\nuse std.tasks.Tasks\n";
-        let text = self.written("async ", ".await()", ", Tasks");
-        format!("{uses}{text}{TURN}")
-    }
-
-    fn written(&self, before: &str, after: &str, used: &str) -> String {
-        let text = self.marked.replace(ASYNC, before);
-        text.replace(AWAIT, after).replace(USES, used)
-    }
+",
+    };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,9 +348,13 @@ impl Maker {
         writeln!(self.text, "    {result}\n}}").unwrap();
     }
 
-    fn main(&mut self) {
+    fn run(&mut self) {
         let last = LAYERS - 1;
-        writeln!(self.text, "\n{ASYNC}fn main()\n        uses Out{USES} {{").unwrap();
+        writeln!(
+            self.text,
+            "\npub {ASYNC}fn run()\n        uses Out{USES} {{"
+        )
+        .unwrap();
         self.vars.clear();
         self.layer = LAYERS;
         for _ in 0..3 {
@@ -308,7 +363,7 @@ impl Maker {
             writeln!(self.text, "    let {name} = {pair}").unwrap();
         }
         for nth in 0..FUNCTIONS_PER_LAYER {
-            for _ in 0..4 {
+            for _ in 0..CALLS_PER_FUNCTION {
                 let args = self.args(DEPTH_MAX);
                 writeln!(self.text, "    Out.print(f{last}_{nth}({args}){AWAIT})").unwrap();
             }

@@ -10,9 +10,9 @@ use std::time::Duration;
 use std::{fs, slice};
 
 use crate::SCRATCH;
+use crate::compiler::hype;
 use crate::host::{HOST, executable_name};
 use crate::run::{Run, gave, printed, run_of};
-use crate::self_hosted::hype;
 
 /// An instruction that asks, by its bytes, with the bytes that give an answer in its place.
 struct Question {

@@ -12,9 +12,9 @@ use std::process::Command;
 
 use collections::sha256;
 
+use crate::compiler::COMPILER;
 use crate::lsp::real;
 use crate::run::{Run, ended, gave, printed};
-use crate::self_hosted::COMPILER;
 use crate::{SCRATCH, copy_tree, library_beside, repository};
 
 /// What stands for a server: `https://example.org/<name>` is the repository `remotes/<name>`.

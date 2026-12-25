@@ -13,8 +13,9 @@ use std::time::Duration;
 
 use corpus::{Mutator, Suite, side_by_side};
 
+use crate::compiler::COMPILER;
 use crate::run::fed;
-use crate::self_hosted::{COMPILER, cases};
+use crate::self_hosted::cases;
 use crate::{SCRATCH, repository};
 
 fn frame(message: &str) -> String {

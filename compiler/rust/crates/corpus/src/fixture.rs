@@ -88,6 +88,15 @@ impl<'t> Fixture<'t> {
         changed
     }
 
+    /// The files as another case, named `case`.
+    #[must_use]
+    pub fn renamed(&self, case: &'t str) -> Self {
+        Self {
+            case,
+            ..self.clone()
+        }
+    }
+
     /// The packages the files are of: the one being built, then each dependency in the order
     /// its folder is first named. The file `package` is a manifest, and any other the module
     /// of that path; one named `folder/…` is of the package in that folder. A package without

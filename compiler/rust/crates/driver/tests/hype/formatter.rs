@@ -12,8 +12,9 @@ use corpus::{
 };
 use syntax::{Ast, TokenKind};
 
+use crate::compiler::{COMPILER, hype};
 use crate::run::{Run, fed, gave, printed};
-use crate::self_hosted::{COMPILER, first_difference, hype};
+use crate::self_hosted::first_difference;
 use crate::{SCRATCH, workspace};
 
 /// A file to format.

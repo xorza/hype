@@ -6,11 +6,11 @@ use std::process::Command;
 
 use corpus::Dynamic;
 
+use crate::compiler::hype;
 use crate::host::{HOST, WINDOWS};
 use crate::library_beside;
 use crate::program::Program;
 use crate::run::{ended, gave, transcript};
-use crate::self_hosted::hype;
 
 const MANIFEST: &str = "\
 name = \"corpus.app\"

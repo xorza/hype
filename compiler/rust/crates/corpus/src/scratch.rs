@@ -24,6 +24,11 @@ impl Scratch {
         }
     }
 
+    /// Where a file lies that a later run finds again.
+    pub fn kept(&self, name: &str) -> PathBuf {
+        self.root.join("kept").join(name)
+    }
+
     /// A fresh folder with the files given, each by its path in it.
     pub fn folder(&self, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
         let folder = self.root.join(name);
