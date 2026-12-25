@@ -1,0 +1,47 @@
+//! An `if` that is all another holds, as one with it.
+
+use form.{Form, Side, Written}
+use rewrite.Rewrite
+use sema.code.tested.guards_alike
+use sema.program.Program
+use source.source_file.FileId
+use source.span.Span
+use syntax.node.{Node, NodeId}
+
+pub fn join_if(
+    program: &Program,
+    file: FileId,
+    selection: Span,
+    rewrite: &mut Rewrite,
+) -> Option[()] {
+    let form = Form.new(program, file, selection, |node| node is .If(otherwise: None, ..))?
+    let (condition: first, then: block) = alone(&form, form.node)?
+    let ast = form.ast()
+    let inner = match ast.node(block) {
+        .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
+        _ => return None,
+    }
+    let (condition: second, then:) = alone(&form, inner)?
+    if !guards_alike(&form.code, first, true) ||
+            !guards_alike(&form.code, second, true) ||
+            form.loses_comment(form.node, &[first, second, then]) {
+        return None
+    }
+    mut written = Written.new(&form)
+    written.text("if ")
+    written.value(first, Side.Joined)
+    written.text(" && ")
+    written.value(second, Side.Joined)
+    written.text(" ")
+    written.kept(then)
+    written.put(ast.node(form.node), rewrite)
+    Some(())
+}
+
+/// The parts of an `if` with no `else`.
+fn alone(form: &Form, node: NodeId) -> Option[(condition: NodeId, then: NodeId)] {
+    match form.ast().node(node) {
+        .If(condition:, then:, otherwise: None) => Some((condition:, then:)),
+        _ => None,
+    }
+}

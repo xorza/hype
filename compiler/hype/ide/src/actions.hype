@@ -7,10 +7,12 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use fixes.{impl_at, mut_of, value_at, write_arms, write_effect, write_fields, write_functions}
+use join_if.join_if
 use put_body.put_body
 use put_value.put_value
 use rename.{errors_of, names_known}
 use rewrite.Rewrite
+use sema.code.tested.Fallible
 use sema.program.Program
 use sema.program.audience.sees
 use sema.program.def.DefId
@@ -24,7 +26,11 @@ use syntax.token.{TokenId, TokenKind}
 use take_function.take_out_function
 use take_out.take_out_value
 use trial.{Trial, Tried}
+use turn_if.turn_if
 use used_lines.{packages_named, path_before}
+use write_fallback.write_fallback
+use write_if.write_if
+use write_match.write_match
 
 /// What a file may be given, and not how, which is known once it is picked.
 export struct Action {
@@ -45,12 +51,15 @@ export enum ActionKind {
     TakeOut,
     /// It writes a part of the code where its name was.
     PutInPlace,
+    /// It writes a part of the code in another form.
+    Rewrite,
 }
 
-export comptime ACTION_KINDS: Array[ActionKind, 3] = [
+export comptime ACTION_KINDS: Array[ActionKind, 4] = [
     ActionKind.Fix,
     ActionKind.TakeOut,
     ActionKind.PutInPlace,
+    ActionKind.Rewrite,
 ]
 
 enum Work {
@@ -82,13 +91,31 @@ enum Refactoring {
     Let,
     /// The body of the function whose name is selected at a call of it.
     Call,
+    /// The selected `match` as an `if` by an `is`.
+    If,
+    /// The selected `if`, `else` or `catch` as a `match`.
+    Match,
+    /// The selected `match` as an `else`.
+    Else,
+    /// The selected `match` as a `catch`.
+    Catch,
+    /// The branches of the selected `if`, each in the other's place.
+    Turn,
+    /// The selected `if` and the one in it as one.
+    Join,
 }
 
-comptime REFACTORINGS: Array[Refactoring, 4] = [
+comptime REFACTORINGS: Array[Refactoring, 10] = [
     Refactoring.Value,
     Refactoring.Function,
     Refactoring.Let,
     Refactoring.Call,
+    Refactoring.If,
+    Refactoring.Match,
+    Refactoring.Else,
+    Refactoring.Catch,
+    Refactoring.Turn,
+    Refactoring.Join,
 ]
 
 impl Refactoring {
@@ -98,6 +125,12 @@ impl Refactoring {
             .Function => "Take out into a function",
             .Let => "Put the value where it is read",
             .Call => "Put the body where the function is called",
+            .If => "Write the `match` as an `if`",
+            .Match => "Write it as a `match`",
+            .Else => "Write the `match` as an `else`",
+            .Catch => "Write the `match` as a `catch`",
+            .Turn => "Turn the `if` round",
+            .Join => "Join the two `if`s by `&&`",
         }
     }
 
@@ -105,6 +138,7 @@ impl Refactoring {
         match self {
             .Value | .Function => ActionKind.TakeOut,
             .Let | .Call => ActionKind.PutInPlace,
+            .If | .Match | .Else | .Catch | .Turn | .Join => ActionKind.Rewrite,
         }
     }
 
@@ -121,6 +155,12 @@ impl Refactoring {
             .Function => take_out_function(program, file, selection, rewrite),
             .Let => put_value(program, file, selection, rewrite),
             .Call => put_body(program, file, selection, rewrite),
+            .If => write_if(program, file, selection, rewrite),
+            .Match => write_match(program, file, selection, rewrite),
+            .Else => write_fallback(program, file, selection, Fallible.OptionTy, rewrite),
+            .Catch => write_fallback(program, file, selection, Fallible.ResultTy, rewrite),
+            .Turn => turn_if(program, file, selection, rewrite),
+            .Join => join_if(program, file, selection, rewrite),
         }
     }
 }

@@ -8,10 +8,9 @@ this file when it lands.
 ## In order
 
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
-what an editor and a debugger lack.
+what a debugger lacks.
 
-1. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**.
-2. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
+1. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
     release](release-roadmap.md#before-it).
 
 ## Decisions

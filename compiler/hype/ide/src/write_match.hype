@@ -1,0 +1,135 @@
+//! An `if` by an `is`, an `else` or a `catch` as a `match`.
+
+use core.cmp.Eq
+use core.string.String
+use form.{Form, Side, Written}
+use rewrite.Rewrite
+use selected.free_name
+use sema.code.tested.{Tested, gives_away, tested}
+use sema.program.Program
+use source.source_file.FileId
+use source.span.Span
+use syntax.node.{NO_NODES, Node, NodeId}
+use syntax.token.TokenId
+
+pub fn write_match(
+    program: &Program,
+    file: FileId,
+    selection: Span,
+    rewrite: &mut Rewrite,
+) -> Option[()] {
+    let form = Form.new(program, file, selection, |node| node is .If(..) | .Else(..) | .Catch(..))?
+    // It takes several lines.
+    if form.parents.is_in_text(form.ast(), form.node) {
+        return None
+    }
+    match form.ast().node(form.node) {
+        .If(condition:, then:, otherwise:) => of_if(&form, condition, then, otherwise, rewrite),
+        .Else(value:, otherwise:) => of_fallible(&form, value, None, otherwise, rewrite),
+        .Catch(value:, name:, handler:) => {
+            of_fallible(&form, value, Some(Error(name:)), handler, rewrite)
+        },
+        _ => None,
+    }
+}
+
+fn of_if(
+    form: &Form,
+    condition: NodeId,
+    then: NodeId,
+    otherwise: Option[NodeId],
+    rewrite: &mut Rewrite,
+) -> Option[()] {
+    let ast = form.ast()
+    let test = form.inner(condition)
+    let (value:, pattern:) = match ast.node(test) {
+        .Is(value:, pattern:) => (value:, pattern:),
+        _ => return None,
+    }
+    let tested = tested(&form.code, test)?
+    let last = otherwise else then
+    if form.is_chained() || form.loses_comment(form.node, &[value, pattern, then, last]) {
+        return None
+    }
+    mut written = Written.new(form)
+    written.text("match ")
+    written.value(value, Side.Head)
+    written.text(" {\n")
+    written.kept(pattern)
+    written.text(" => ")
+    written.kept(form.alone(then) else then)
+    written.text(",\n")
+    write_others(form, pattern, &tested, &mut written)
+    written.text(" => ")
+    match otherwise {
+        Some(otherwise) => written.kept(form.alone(otherwise) else otherwise),
+        None => written.text("{ }"),
+    }
+    written.text(",\n}")
+    written.put(Node.Match(scrutinees: NO_NODES, arms: NO_NODES), rewrite)
+    Some(())
+}
+
+/// Writes the pattern of all that `pattern` does not match. A variant is named, as one may be must-close.
+fn write_others(form: &Form, pattern: NodeId, tested: &Tested, written: &mut Written) {
+    let ast = form.ast()
+    let other = tested.other else { return written.text("_") }
+    let named = match ast.node(pattern) {
+        .Call(callee:, ..) => callee,
+        _ => pattern,
+    }
+    match ast.node(named) {
+        .Field(base:, ..) => {
+            written.kept(base)
+            written.text(".")
+        },
+        .VariantName(_) => written.text("."),
+        _ => { },
+    }
+    written.text(form.program.symbols.text(other.name))
+    if other.fields.start() < other.fields.end() {
+        written.text(if tested.fallible is Some(_) { "(_)" } else { "(..)" })
+    }
+}
+
+/// What the error of a `Result` is named, or `_`.
+struct Error { name: Option[TokenId] }
+
+/// `value`, a `Result` where `error` is, with `last` for where there is none of what it holds.
+fn of_fallible(
+    form: &Form,
+    value: NodeId,
+    error: Option[Error],
+    last: NodeId,
+    rewrite: &mut Rewrite,
+) -> Option[()] {
+    let program = form.program
+    let is_given = gives_away(&form.code, form.node)?
+    if form.loses_comment(form.node, &[value, last]) {
+        return None
+    }
+    let around = rewrite.item_around(form.ast().span(form.text(), form.node))
+    let name = free_name(program, form.file, around, "value")
+    mut written = Written.new(form)
+    written.text("match ")
+    written.value(value, Side.Head)
+    written.text(" {\n")
+    let present = if error is Some(_) { "Ok" } else { "Some" }
+    let end = if is_given { ".move()" } else { "" }
+    let arm = String.from(program.heap, "${present}(${name}) => ${name}${end},\n")
+    written.text(arm.as_str())
+    match error {
+        Some(Error(name: Some(name))) => {
+            written.text("Err(")
+            written.token(name)
+            written.text(")")
+        },
+        Some(Error(name: None)) => written.text("Err(_)"),
+        None => written.text("None"),
+    }
+    written.text(" => ")
+    written.kept(form.inner(last))
+    written.text(",\n}")
+    written.put(Node.Match(scrutinees: NO_NODES, arms: NO_NODES), rewrite)
+    Some(())
+}

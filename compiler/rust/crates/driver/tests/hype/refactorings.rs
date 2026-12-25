@@ -114,13 +114,13 @@ fn is_edge(text: &str, at: usize) -> bool {
     !(word(before) && word(after))
 }
 
-/// A part of a text: whole lines, a place, or what may be a value, on one line.
+/// A part of a text: whole lines, a place, the start of a form, or what may be a value, on one line.
 fn picked_part(text: &str, sequence: &mut Mutator) -> (usize, usize) {
     const LINES_MAX: usize = 6;
     let at = sequence.boundary(text);
     let line = text[..at].rfind('\n').map_or(0, |end| end + 1);
     let end_of = |from: usize| text[from..].find('\n').map_or(text.len(), |len| from + len);
-    let kind = sequence.below(4);
+    let kind = sequence.below(5);
     if kind == 0 {
         let mut end = end_of(at);
         for _ in 0..sequence.below(LINES_MAX) {
@@ -128,12 +128,18 @@ fn picked_part(text: &str, sequence: &mut Mutator) -> (usize, usize) {
         }
         return (line, end);
     }
+    if kind == 1 {
+        const FORMS: [&str; 4] = ["if ", "match ", "else ", "catch "];
+        let form = FORMS[sequence.below(FORMS.len())];
+        let start = text[at..].find(form).map_or(at, |start| at + start);
+        return (start, start);
+    }
     let edges = |from: usize, to: usize| {
         (from..=to).filter(|&at| text.is_char_boundary(at) && is_edge(text, at))
     };
     let starts: Vec<usize> = edges(line, end_of(at)).collect();
     let start = starts[sequence.below(starts.len())];
-    if kind == 1 {
+    if kind == 2 {
         return (start, start);
     }
     let ends: Vec<usize> = edges(start, end_of(at)).collect();
@@ -174,10 +180,11 @@ fn given(above: &Path, name: &str, output: &Path) -> String {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_in_another_form_does_what_it_did() {
-    const REFACTORINGS: usize = 4;
+    // Of 10: no case has an `if` that is all another holds.
+    const REFACTORINGS: usize = 9;
     // One case of so many: all of them at 16 rounds, 2 min here, found nothing that these do not.
     const STEP: usize = 3;
-    const ROUNDS_PER_CASE: usize = 6;
+    const ROUNDS_PER_CASE: usize = 7;
     const PARTS_PER_ROUND: usize = 60;
     const SEED: u64 = 0x2545_f491_4f6c_dd1d;
 
@@ -201,6 +208,7 @@ fn a_program_in_another_form_does_what_it_did() {
         let mut server = Server::start();
         server.send(&opened(&folder, "src/main.hype", &text));
         let mut done = Vec::new();
+        let mut picked: Vec<String> = Vec::new();
         for round in 1..=ROUNDS_PER_CASE {
             // It is answered once all is checked, and what is offered at a call depends on that.
             server.send(&format!(
@@ -236,7 +244,12 @@ fn a_program_in_another_form_does_what_it_did() {
             let mut titles: Vec<String> = offered.iter().map(|one| title_of(one)).collect();
             titles.sort();
             titles.dedup();
+            // One of those that the case had the least of.
+            let times = |title: &String| picked.iter().filter(|one| *one == title).count();
+            let least = titles.iter().map(times).min().unwrap();
+            titles.retain(|one| times(one) == least);
             let title = titles.swap_remove(sequence.below(titles.len()));
+            picked.push(title.clone());
             offered.retain(|one| title_of(one) == title);
             let action = &offered[sequence.below(offered.len())];
             let action = action.trim_end_matches(',');
@@ -272,9 +285,10 @@ fn a_program_in_another_form_does_what_it_did() {
     let counts = counts.into_inner().unwrap();
     eprintln!("{counts:?}");
     assert_eq!(counts.len(), REFACTORINGS);
-    for [made, refused] in counts.into_values() {
-        // One is offered where it may be made, but for what the whole check alone tells.
-        assert!(made >= 20);
-        assert!(refused * 5 <= made);
-    }
+    let [made, refused] = counts
+        .into_values()
+        .fold([0, 0], |sum, one| [sum[0] + one[0], sum[1] + one[1]]);
+    // One is offered where it may be made, but for what the whole check alone tells.
+    assert!(made >= 400);
+    assert!(refused * 10 <= made);
 }

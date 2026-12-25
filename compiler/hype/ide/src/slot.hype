@@ -79,6 +79,8 @@ pub fn is_open(ast: &Ast, parents: &Parents, place: NodeId, value: Node) -> bool
         .Return(_) => false,
         .Call(callee: base, ..) | .Bracket(base:, ..) => base == place,
         .Arm(value: of, ..) if of == place => false,
+        // It is what comes after an `else`.
+        .If(otherwise: Some(of), ..) if of == place => !(value is .If(..) | .Block(_)),
         // The block after it would be read as a part of the others.
         .If(..) | .While(..) | .Match(..) | .For(..) => {
             !(value is .Binary(..) | .Unary(..) | .Is(..) | .Range(..))

@@ -147,6 +147,12 @@ impl Code {
         }
     }
 
+    /// Whether `def` is of the package that the body is of.
+    pub fn is_of_package(self: &Self, def: DefId) -> bool {
+        let of = |def: DefId| self.program.modules[self.program.defs[def].module].package
+        of(def) == of(self.def)
+    }
+
     pub fn ast(self: &Self) -> &Ast from inner(self) {
         &self.program.asts[self.file]
     }
@@ -295,7 +301,7 @@ impl Code {
         Some(Written(outer:, value:))
     }
 
-    fn is_in(self: &Self, node: NodeId, outer: NodeId) -> bool {
+    pub fn is_in(self: &Self, node: NodeId, outer: NodeId) -> bool {
         let ast = self.ast()
         ast.first_token(outer).index() <= ast.first_token(node).index() &&
             ast.last_token(node).index() <= ast.last_token(outer).index()

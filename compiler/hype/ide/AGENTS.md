@@ -71,6 +71,15 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   One in another file is offered once that is checked.
 - **Where a closure holds the value of a `let` that was put in it, its size may change**, as it captures one binding
   less. Nothing else that a program finds does.
+- **A test has another form where its keyword is selected**: a `match` of two arms is an `if` by an `is`, an `else` of an `Option` or a `catch` of a
+  `Result`, and each of these is a `match`. The branches of an `if` change places by `!( )`, and an `if` that is all another holds is joined to it
+  by `&&`. `a == b` is turned to `a != b`, as whoever writes an `ne` of its own means that. Refused: an `if` of more conditions to a `match`, whose
+  other arm would be written twice.
+- **None is offered where what is tested acts as it ends**, or lends what does, as an `is` ends it before the `else` and a `match` after it. So is
+  none of a `match` with a guard, or where a name would be bound that nothing can read.
+- **Of an enum with two variants the other arm names the one that is left**, and `_` stands for more: a `_` would lose a value that is must-close.
+- **An item is not moved to another module**, until it is decided where it may go. The protocol has no way to ask, so each place would be a line in
+  the menu: a new file alone, as gopls has it, or the modules that the file uses too.
 - **Comments in what moves go with it**, and where one would be lost the action is refused. gopls may lose it.
 - **`hype check` writes none of these.** Refused: a `--fix`, until someone asks for it.
 - **A name is found in what the workspace declares.** Refused: its dependencies, whose names bury one's own, and which going

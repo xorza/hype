@@ -1,0 +1,86 @@
+//! A `match` of an `Option` as an `else`, and of a `Result` as a `catch`.
+
+use core.cmp.Eq
+use form.{Form, Side, Written}
+use rewrite.Rewrite
+use sema.code.tested.{Fallible, Matched, two_arms}
+use sema.program.Program
+use source.source_file.FileId
+use source.span.Span
+use syntax.node.{Node, NodeId}
+
+pub fn write_fallback(
+    program: &Program,
+    file: FileId,
+    selection: Span,
+    of: Fallible,
+    rewrite: &mut Rewrite,
+) -> Option[()] {
+    let form = Form.new(program, file, selection, |node| node is .Match(..))?
+    let arms = two_arms(&form.code, form.node)?
+    if arms.fallible != Some(of) {
+        return None
+    }
+    let ast = form.ast()
+    let (value:, first:, second:) = match ast.node(form.node) {
+        .Match(scrutinees:, arms:) => (
+            value: ast.list(scrutinees)[0],
+            first: ast.list(arms)[0],
+            second: ast.list(arms)[1],
+        ),
+        _ => return None,
+    }
+    let is_present = |nth: usize, matched: Matched| {
+        matched == Matched.Variant(nth:, is_whole: true)
+    }
+    let (absent:, arm:, is_rest:) = if arms.first.gives_bound &&
+            is_present(0, arms.first.test.matched) {
+        (absent: second, arm: arms.second, is_rest: arms.second.test.matched == Matched.Any)
+    } else if arms.second.gives_bound && is_present(0, arms.second.test.matched) {
+        (absent: first, arm: arms.first, is_rest: false)
+    } else {
+        return None
+    }
+    if !is_rest && !is_present(1, arm.test.matched) {
+        return None
+    }
+    let (pattern:, last:) = match ast.node(absent) {
+        .Arm(patterns:, value:, ..) => (pattern: ast.list(patterns)[0], last: value),
+        _ => return None,
+    }
+    if form.loses_comment(form.node, &[value, last]) {
+        return None
+    }
+    mut written = Written.new(&form)
+    written.value(value, Side.Taken)
+    if of == Fallible.OptionTy {
+        written.text(" else ")
+        written.value(last, Side.Fallback)
+        written.put(Node.Else(value:, otherwise: last), rewrite)
+        return Some(())
+    }
+    if !(arm.may_end_block || ast.node(last) is .Block(_)) {
+        return None
+    }
+    written.text(" catch ")
+    if arm.test.binds {
+        written.kept(error_of(&form, pattern)?)
+    } else {
+        written.text("_")
+    }
+    written.text(" ")
+    written.block(last)
+    written.put(Node.Catch(value:, name: None, handler: last), rewrite)
+    Some(())
+}
+
+/// The name of the error in `Err(name)`. `None` where it is taken apart there.
+fn error_of(form: &Form, pattern: NodeId) -> Option[NodeId] {
+    let ast = form.ast()
+    match ast.node(pattern) {
+        .Call(args:, ..) if args.len() == 1 && ast.node(ast.list(args)[0]) == Node.Name => {
+            Some(ast.list(args)[0])
+        },
+        _ => None,
+    }
+}

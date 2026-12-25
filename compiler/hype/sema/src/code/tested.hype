@@ -1,0 +1,233 @@
+//! What a test of a value by patterns finds and binds, for one that is written in another form.
+
+use code.{Code, is_place}
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use hir.{Expr, ExprId, Pat, PatId}
+use program.adt.variants_of
+use program.lang.LangItem
+use program.ownership.acts_at_end
+use program.variant.Variant
+use syntax.node.NodeId
+
+/// What is tested, where `else` or `catch` tests it too.
+@derive(Copy, Eq)
+export enum Fallible { OptionTy, ResultTy }
+
+/// The values that a pattern matches.
+@derive(Copy, Eq)
+export enum Matched {
+    Any,
+    /// Those of the variant at the position `nth`, or some of them.
+    Variant(nth: usize, is_whole: bool),
+    /// Others, or of more variants.
+    Others,
+}
+
+/// A pattern.
+@derive(Copy)
+export struct Test {
+    export matched: Matched,
+    /// Whether it binds a name.
+    export binds: bool,
+}
+
+/// An arm of a `match`.
+@derive(Copy)
+export struct TestedArm {
+    export test: Test,
+    /// Whether its value is that alone which its pattern binds.
+    export gives_bound: bool,
+    /// Whether nothing is lost where its value ends a block.
+    export may_end_block: bool,
+}
+
+/// A `match` of one value with two arms.
+@derive(Copy)
+export struct TwoArms {
+    export fallible: Option[Fallible],
+    export first: TestedArm,
+    export second: TestedArm,
+}
+
+/// An `is`.
+@derive(Copy)
+export struct Tested {
+    export fallible: Option[Fallible],
+    /// The one variant that is left where it does not hold.
+    export other: Option[Variant],
+}
+
+/// The `match` at `node`. `None` where it is another, has a guard, or tests what ends at another time where an `if` does.
+export fn two_arms(code: &Code, node: NodeId) -> Option[TwoArms] {
+    let hir = &code.body.hir
+    let (scrutinees:, arms:) = match hir.exprs[one_at(code, node)?] {
+        .Match(scrutinees:, arms:) => (
+            scrutinees: hir.lists.get(scrutinees),
+            arms: hir.lists.get(arms),
+        ),
+        _ => return None,
+    }
+    if scrutinees.len() != 1 || arms.len() != 2 || !ends_alike(code, scrutinees[0]) {
+        return None
+    }
+    let first = tested_arm(code, arms[0])?
+    let second = tested_arm(code, arms[1])?
+    Some(TwoArms(fallible: fallible(code, scrutinees[0]), first:, second:))
+}
+
+/// The `is` at `node`. `None` where what it tests ends at another time where a `match` does.
+export fn tested(code: &Code, node: NodeId) -> Option[Tested] {
+    match code.body.hir.exprs[one_at(code, node)?] {
+        .Is(scrutinee:, pat:, ..) if ends_alike(code, scrutinee) => {
+            let other = other_variant(code, scrutinee, test(code, pat).matched)
+            Some(Tested(fallible: fallible(code, scrutinee), other:))
+        },
+        _ => None,
+    }
+}
+
+/// Whether the value that the `else` or the `catch` at `node` has where there is one is given away by its name.
+export fn gives_away(code: &Code, node: NodeId) -> Option[bool] {
+    let hir = &code.body.hir
+    for expr in hir.exprs.ids() {
+        if hir.nodes[expr] == node &&
+                hir.exprs[expr] is .Arm(value:, ..) &&
+                hir.nodes[value] == node {
+            return Some(hir.exprs[value] is .Move(_))
+        }
+    }
+    None
+}
+
+/// Whether what the condition at `node` guards runs as it did where it guards that by another form: it binds nothing where
+/// `may_bind` is false, and nothing it tests acts as it ends.
+export fn guards_alike(code: &Code, node: NodeId, may_bind: bool) -> bool {
+    let hir = &code.body.hir
+    hir.exprs.ids().all(|expr| match hir.exprs[expr] {
+        .Is(scrutinee:, pat:, ..) if code.is_in(hir.nodes[expr], node) => {
+            !ends_there(code, scrutinee) && (may_bind || !test(code, pat).binds)
+        },
+        _ => true,
+    })
+}
+
+/// The one expression that is made of what is written at `node`, and of no part of it.
+fn one_at(code: &Code, node: NodeId) -> Option[ExprId] {
+    let hir = &code.body.hir
+    mut found: Option[ExprId] = None
+    for expr in hir.exprs.ids() {
+        if hir.nodes[expr] == node && hir.exprs[expr] is .Match(..) | .Is(..) {
+            if found is Some(_) {
+                return None
+            }
+            found = Some(expr)
+        }
+    }
+    found
+}
+
+/// Whether something acts as it ends once what `scrutinee` is has been tested, which an `is` and a `match` have at two times.
+fn ends_there(code: &Code, scrutinee: ExprId) -> bool {
+    let hir = &code.body.hir
+    !is_place(hir, scrutinee) && acts_at_end(code.program, hir.tys[scrutinee]) ||
+        code.lends_ended(scrutinee)
+}
+
+/// Whether it makes no difference which of the two forms tests it.
+fn ends_alike(code: &Code, scrutinee: ExprId) -> bool {
+    !ends_there(code, scrutinee) && !code.refers_to_made(scrutinee)
+}
+
+/// The variant that a value of an enum with two is of where `matched` does not match it.
+fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option[Variant] {
+    let nth = match matched {
+        .Variant(nth:, is_whole: true) => nth,
+        _ => return None,
+    }
+    let program = code.program
+    mut ty = code.body.hir.tys[scrutinee]
+    while program.types[ty] is .Ref(pointee:, ..) {
+        ty = pointee
+    }
+    let def = match program.types[ty] {
+        .Adt(def:, ..) => def,
+        _ => return None,
+    }
+    let is_open = program.non_exhaustive.contains(def) && !code.is_of_package(def)
+    let variants = variants_of(program, ty)
+    (variants.len() == 2 && !is_open).then(|| variants[1 - nth])
+}
+
+fn fallible(code: &Code, scrutinee: ExprId) -> Option[Fallible] {
+    let program = code.program
+    match program.types[code.body.hir.tys[scrutinee]] {
+        .Adt(def:, ..) => match program.lang.item_of(def) {
+            Some(.OptionTy) => Some(Fallible.OptionTy),
+            Some(.ResultTy) => Some(Fallible.ResultTy),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn tested_arm(code: &Code, arm: ExprId) -> Option[TestedArm] {
+    let hir = &code.body.hir
+    let (pat:, value:) = match hir.exprs[arm] {
+        .Arm(pats:, guard: None, value:) => (pat: hir.pat_lists.get(pats)[0], value:),
+        _ => return None,
+    }
+    let given = if hir.exprs[value] is .Move(place) { place } else { value }
+    let gives_bound = match hir.exprs[given], hir.pats[pat] {
+        .Binding(binding), .Variant(fields:, ..) => {
+            let fields = hir.pat_lists.get(fields)
+            fields.len() == 1 && hir.pats[fields[0]] == Pat.Binding(binding)
+        },
+        _, _ => false,
+    }
+    Some(
+        TestedArm(
+            test: test(code, pat),
+            gives_bound:,
+            may_end_block: !code.lends_ended(value) && !code.refers_to_made(value),
+        ),
+    )
+}
+
+fn test(code: &Code, pat: PatId) -> Test {
+    let hir = &code.body.hir
+    let of = if hir.pats[pat] is .Deref(inner) { inner } else { pat }
+    let matched = match hir.pats[of] {
+        .Variant(variant:, fields:) => Matched.Variant(
+            nth: variant,
+            is_whole: hir.pat_lists.get(fields).iter().all(|one| is_any(code, *one)),
+        ),
+        _ => if is_any(code, of) { Matched.Any } else { Matched.Others },
+    }
+    Test(matched:, binds: binds(code, pat))
+}
+
+/// Whether a pattern is one that every value matches.
+fn is_any(code: &Code, pat: PatId) -> bool {
+    let hir = &code.body.hir
+    match hir.pats[pat] {
+        .Wild | .Binding(_) | .Lent(..) => true,
+        .Deref(inner) => is_any(code, inner),
+        .Fields(parts) => hir.pat_lists.get(parts).iter().all(|one| is_any(code, *one)),
+        .Literal(_) | .Text(..) | .Variant(..) | .Or(_) => false,
+    }
+}
+
+fn binds(code: &Code, pat: PatId) -> bool {
+    let hir = &code.body.hir
+    match hir.pats[pat] {
+        .Binding(_) | .Lent(..) => true,
+        .Deref(inner) => binds(code, inner),
+        .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => {
+            hir.pat_lists.get(parts).iter().any(|one| binds(code, *one))
+        },
+        .Wild | .Literal(_) | .Text(..) => false,
+    }
+}

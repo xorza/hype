@@ -100,6 +100,7 @@ pub fn action_kind(kind: ActionKind) -> &Str {
         .Fix => "quickfix",
         .TakeOut => "refactor.extract",
         .PutInPlace => "refactor.inline",
+        .Rewrite => "refactor.rewrite",
     }
 }
 

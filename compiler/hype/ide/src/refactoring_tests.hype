@@ -739,3 +739,402 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
     ]
     assert(wrongly_offered(heap, &others, CALL).as_str() == "")
 }
+
+comptime IF: &Str = "Write the `match` as an `if`"
+comptime MATCH: &Str = "Write it as a `match`"
+comptime ELSE: &Str = "Write the `match` as an `else`"
+comptime CATCH: &Str = "Write the `match` as a `catch`"
+comptime TURN: &Str = "Turn the `if` round"
+comptime JOIN: &Str = "Join the two `if`s by `&&`"
+
+test "an `if` and a `match` get another form" fn(heap: Heap) {
+    let cases = [
+        // The arm that is tested is the one that binds a name.
+        (
+            title: IF,
+            text: "fn f(a: Option[u8]) -> u8 { ‹›match a { Some(n) => n + 1, None => 0 } }\n",
+            written: "fn f(a: Option[u8]) -> u8 {\n    if a is Some(n) { n + 1 } else { 0 }\n}\n",
+        ),
+        (
+            title: IF,
+            text: "fn f(a: Option[u8]) -> u8 { ‹match› a { None => 0, Some(n) => n + 1 } }\n",
+            written: "fn f(a: Option[u8]) -> u8 {\n    if a is Some(n) { n + 1 } else { 0 }\n}\n",
+        ),
+        (
+            title: IF,
+            text: "fn f(a: Option[u8]) -> u8 { ‹match a { None => 0, Some(_) => 1 }› }\n",
+            written: "fn f(a: Option[u8]) -> u8 {\n    if a is None { 0 } else { 1 }\n}\n",
+        ),
+        // An arm that does nothing goes.
+        (
+            title: IF,
+            text: "fn f(a: u8) { ‹match› a { 0 | 1 => { seen(a).drop() }, _ => { } } }\n",
+            written: "fn f(a: u8) {\n    if a is 0 | 1 {\n        seen(a).drop()\n    }\n}\n",
+        ),
+        // The second is a test of its own.
+        (
+            title: IF,
+            text:
+                "fn f(a: u8, b: Option[u8]) -> u8 { ‹match› b { None => a, _ => if a == 1 { 2 } else { 3 } } }\n",
+            written:
+                "fn f(a: u8, b: Option[u8]) -> u8 {\n    if b is None { a } else if a == 1 { 2 } else { 3 }\n}\n",
+        ),
+        // A `bool` is its own test.
+        (
+            title: IF,
+            text: "fn f(a: u8, b: u8) -> u8 { ‹match› a == b { true => 1, false => 2 } }\n",
+            written: "fn f(a: u8, b: u8) -> u8 {\n    if a == b { 1 } else { 2 }\n}\n",
+        ),
+        (
+            title: IF,
+            text: "fn f(a: bool) -> u8 { ‹match› a { false => 1, _ => 2 } }\n",
+            written: "fn f(a: bool) -> u8 {\n    if a { 2 } else { 1 }\n}\n",
+        ),
+        (
+            title: IF,
+            text:
+                "fn f(a: bool) -> u8 { ‹match› (match a { true => Some(1_u8), false => None }) { Some(n) => n, None => 2 } }\n",
+            written:
+                "fn f(a: bool) -> u8 {\n    if (match a {\n        true => Some(1_u8),\n        false => None,\n    }) is\n            Some(n) {\n        n\n    } else {\n        2\n    }\n}\n",
+        ),
+        (
+            title: IF,
+            text:
+                "fn f(a: Option[u8]) -> bool { let b = (‹match› a { Some(n) => n, None => 2 }) == 2\n    b }\n",
+            written:
+                "fn f(a: Option[u8]) -> bool {\n    let b = (if a is Some(n) { n } else { 2 }) == 2\n    b\n}\n",
+        ),
+        // What is left is named where there is one name for it.
+        (
+            title: MATCH,
+            text: "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(n) { n + 1 } else { 0 } }\n",
+            written:
+                "fn f(a: Option[u8]) -> u8 {\n    match a {\n        Some(n) => n + 1,\n        None => 0,\n    }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text: "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(1) { 1 } else { 0 } }\n",
+            written:
+                "fn f(a: Option[u8]) -> u8 {\n    match a {\n        Some(1) => 1,\n        _ => 0,\n    }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text: "fn f(a: Option[u8]) -> u8 { ‹if› a is None { 1 } else { 0 } }\n",
+            written:
+                "fn f(a: Option[u8]) -> u8 {\n    match a {\n        None => 1,\n        Some(_) => 0,\n    }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text:
+                "fn f(a: Result[u8, bool]) -> u8 { ‹if› a is Ok(n) { n } else if a is Err(true) { 1 } else { 0 } }\n",
+            written:
+                "fn f(a: Result[u8, bool]) -> u8 {\n    match a {\n        Ok(n) => n,\n        Err(_) => if a is Err(true) { 1 } else { 0 },\n    }\n}\n",
+        ),
+        // A comment keeps its block.
+        (
+            title: MATCH,
+            text:
+                "fn f(a: Result[u8, bool]) { ‹if› a is Err(b) {\n    // Why.\n    seen(1).drop() } }\n",
+            written:
+                "fn f(a: Result[u8, bool]) {\n    match a {\n        Err(b) => {\n            // Why.\n            seen(1).drop()\n        },\n        Ok(_) => { },\n    }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text: "fn f(a: u8) { ‹if› a is 1 | 2 { let b = seen(a)\n    seen(b).drop() } }\n",
+            written:
+                "fn f(a: u8) {\n    match a {\n        1 | 2 => {\n            let b = seen(a)\n            seen(b).drop()\n        },\n        _ => { },\n    }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text:
+                "enum Way { Left(n: u8), Right }\nfn f(w: &Way) -> u8 { ‹if› w is Way.Left(n) { *n } else { 0 } }\n",
+            written:
+                "enum Way { Left(n: u8), Right }\nfn f(w: &Way) -> u8 {\n    match w {\n        Way.Left(n) => *n,\n        Way.Right => 0,\n    }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text:
+                "enum Way { Left(n: u8), Right }\nfn f(w: &Way) -> u8 { ‹if› w is .Right { 1 } else { 0 } }\n",
+            written:
+                "enum Way { Left(n: u8), Right }\nfn f(w: &Way) -> u8 {\n    match w {\n        .Right => 1,\n        .Left(..) => 0,\n    }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text:
+                "enum Way { Left(n: u8), Right, On }\nfn f(w: &Way) -> u8 { ‹if› w is .Right { 1 } else { 0 } }\n",
+            written:
+                "enum Way { Left(n: u8), Right, On }\nfn f(w: &Way) -> u8 {\n    match w {\n        .Right => 1,\n        _ => 0,\n    }\n}\n",
+        ),
+        // An `else` and a `catch` are each a `match` of their own.
+        (
+            title: MATCH,
+            text: "fn f(a: Option[u8]) -> u8 { a ‹else› 1 }\n",
+            written:
+                "fn f(a: Option[u8]) -> u8 {\n    match a {\n        Some(value) => value,\n        None => 1,\n    }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text:
+                "fn f(a: Option[u8], value: u8) -> u8 { let n = a ‹else› { return value }\n    n }\n",
+            written:
+                "fn f(a: Option[u8], value: u8) -> u8 {\n    let n = match a {\n        Some(value_2) => value_2,\n        None => { return value },\n    }\n    n\n}\n",
+        ),
+        (
+            title: MATCH,
+            text: "fn f(a: Option[Held]) -> Held { (a.move() ‹else› Held.new()) }\n",
+            written:
+                "fn f(a: Option[Held]) -> Held {\n    (match a.move() {\n        Some(value) => value.move(),\n        None => Held.new(),\n    })\n}\n",
+        ),
+        (
+            title: MATCH,
+            text: "fn f(a: Option[Held]) -> u8 { (a.move() ‹else› Held.new()).n() }\n",
+            written:
+                "fn f(a: Option[Held]) -> u8 {\n    (match a.move() {\n        Some(value) => value.move(),\n        None => Held.new(),\n    }).n()\n}\n",
+        ),
+        (
+            title: MATCH,
+            text: "fn f(a: Result[u8, u8]) -> u8 { a ‹catch› e { e + 1 } }\n",
+            written:
+                "fn f(a: Result[u8, u8]) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(e) => { e + 1 },\n    }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text: "fn f(a: Result[u8, u8]) -> u8 { a ‹catch› _ { 1 } }\n",
+            written:
+                "fn f(a: Result[u8, u8]) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(_) => { 1 },\n    }\n}\n",
+        ),
+        (
+            title: ELSE,
+            text: "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) => n, None => 1 } }\n",
+            written: "fn f(a: Option[u8]) -> u8 {\n    a else 1\n}\n",
+        ),
+        (
+            title: ELSE,
+            text:
+                "fn f(a: Option[Held]) -> u8 { (‹match› a.move() { None => Held.new(), Some(held) => held.move() }).n() }\n",
+            written: "fn f(a: Option[Held]) -> u8 {\n    (a.move() else Held.new()).n()\n}\n",
+        ),
+        // A long fallback is in parentheses.
+        (
+            title: ELSE,
+            text: "fn f(a: Option[u8], b: u8) -> u8 { ‹match› a { Some(n) => n, _ => b + 1 } }\n",
+            written: "fn f(a: Option[u8], b: u8) -> u8 {\n    a else (b + 1)\n}\n",
+        ),
+        (
+            title: ELSE,
+            text:
+                "fn f(a: Option[u8]) -> u8 { seen(‹match› a { Some(n) => n, None => { return 1 } }) }\n",
+            written: "fn f(a: Option[u8]) -> u8 {\n    seen(a else { return 1 })\n}\n",
+        ),
+        (
+            title: ELSE,
+            text:
+                "fn f(a: Option[Option[u8]]) -> u8 { ‹match› (a else None) { Some(n) => n, None => 1 } }\n",
+            written: "fn f(a: Option[Option[u8]]) -> u8 {\n    (a else None) else 1\n}\n",
+        ),
+        (
+            title: CATCH,
+            text: "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, Err(e) => e + 1 } }\n",
+            written: "fn f(a: Result[u8, u8]) -> u8 {\n    a catch e { e + 1 }\n}\n",
+        ),
+        (
+            title: CATCH,
+            text: "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Err(_) => { 2 }, Ok(n) => n } }\n",
+            written: "fn f(a: Result[u8, u8]) -> u8 {\n    a catch _ { 2 }\n}\n",
+        ),
+        (
+            title: CATCH,
+            text: "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, _ => 2 } }\n",
+            written: "fn f(a: Result[u8, u8]) -> u8 {\n    a catch _ { 2 }\n}\n",
+        ),
+        // A comment goes with its branch.
+        (
+            title: TURN,
+            text:
+                "fn f(a: bool, b: bool) -> u8 { ‹if› a && b { 1 } else {\n    // Why.\n    2 } }\n",
+            written:
+                "fn f(a: bool, b: bool) -> u8 {\n    if !(a && b) {\n        // Why.\n        2\n    } else {\n        1\n    }\n}\n",
+        ),
+        (
+            title: TURN,
+            text: "fn f(a: bool) -> u8 { ‹if› !a { 1 } else { 2 } }\n",
+            written: "fn f(a: bool) -> u8 {\n    if a { 2 } else { 1 }\n}\n",
+        ),
+        (
+            title: TURN,
+            text: "fn f(a: bool, b: bool) -> u8 { ‹if› !(a || b) { 1 } else { 2 } }\n",
+            written: "fn f(a: bool, b: bool) -> u8 {\n    if a || b { 2 } else { 1 }\n}\n",
+        ),
+        (
+            title: TURN,
+            text: "fn f(a: u8) -> u8 { ‹if› a == 1 { 1 } else { 2 } }\n",
+            written: "fn f(a: u8) -> u8 {\n    if a != 1 { 2 } else { 1 }\n}\n",
+        ),
+        (
+            title: TURN,
+            text: "fn f(a: u8) -> u8 { ‹if› a != 1 { 1 } else { 2 } }\n",
+            written: "fn f(a: u8) -> u8 {\n    if a == 1 { 2 } else { 1 }\n}\n",
+        ),
+        (
+            title: TURN,
+            text: "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(_) { 1 } else { 2 } }\n",
+            written: "fn f(a: Option[u8]) -> u8 {\n    if !(a is Some(_)) { 2 } else { 1 }\n}\n",
+        ),
+        (
+            title: TURN,
+            text: "fn f(a: u8) -> u8 { if a == 0 { 0 } else ‹if› a < 5 { 1 } else { 2 } }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    if a == 0 { 0 } else if !(a < 5) { 2 } else { 1 }\n}\n",
+        ),
+        (
+            title: JOIN,
+            text: "fn f(a: Option[u8]) { ‹if› a is Some(n) { if n > 1 { seen(n).drop() } } }\n",
+            written:
+                "fn f(a: Option[u8]) {\n    if a is Some(n) && n > 1 {\n        seen(n).drop()\n    }\n}\n",
+        ),
+        (
+            title: JOIN,
+            text: "fn f(a: bool, b: bool) { ‹if› a || b { if a && b { seen(1).drop() } } }\n",
+            written:
+                "fn f(a: bool, b: bool) {\n    if (a || b) && a && b {\n        seen(1).drop()\n    }\n}\n",
+        ),
+    ]
+    for case in &cases {
+        assert(made(heap, case.text, case.title).as_str() == case.written)
+    }
+    // It has a guard, or more than two arms, or tests two values.
+    assert(
+        wrongly_offered(
+            heap,
+            &[
+                "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) if n > 1 => n, _ => 0 } }\n",
+                "fn f(a: u8) -> u8 { ‹match› a { 0 => 1, 1 => 2, _ => 0 } }\n",
+                "fn f(a: u8, b: u8) -> u8 { ‹match› a, b { 0, 0 => 1, _, _ => 0 } }\n",
+            ],
+            IF,
+        ).as_str() ==
+            "",
+    )
+    // Both arms bind a name.
+    assert(
+        wrongly_offered(
+            heap,
+            &[
+                "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, Err(n) => n + 1 } }\n",
+                "fn f(a: u8) -> u8 { ‹match› a { 0 => 1, n => n } }\n",
+            ],
+            IF,
+        ).as_str() ==
+            "",
+    )
+    // What is tested ends before an `else`, and after a `match`.
+    assert(
+        wrongly_offered(
+            heap,
+            &[
+                "fn f() { ‹match› Some(ends()) { Some(_) => { }, None => { } } }\n",
+                "fn g(e: &Ends) -> Option[u8] { Some(e.n) }\nfn f() -> u8 { ‹match› g(&ends()) { Some(n) => n, None => 1 } }\n",
+            ],
+            IF,
+        ).as_str() ==
+            "",
+    )
+    // A comment would be lost.
+    assert(
+        wrongly_offered(
+            heap,
+            &[
+                "fn f(a: Option[u8]) -> u8 { ‹match› a {\n    // Why.\n    Some(n) => n,\n    None => 1 } }\n",
+                "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) => n, // Why.\n    None => 1 } }\n",
+            ],
+            IF,
+        ).as_str() ==
+            "",
+    )
+    // Another arm is of another system.
+    assert(
+        wrongly_offered(
+            heap,
+            &["fn f() -> u8 { comptime ‹match› 1_u8 { 1 => 1, _ => 2 } }\n"],
+            IF,
+        ).as_str() ==
+            "",
+    )
+    // It would take several lines in a text.
+    assert(
+        wrongly_offered(
+            heap,
+            &["fn f(a: Option[u8]) { \"\${a ‹else› 1}\".len().drop() }\n"],
+            MATCH,
+        ).as_str() ==
+            "",
+    )
+    // It tests more, or nothing by an `is`, or stands after an `else`.
+    assert(
+        wrongly_offered(
+            heap,
+            &[
+                "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(n) && n > 1 { n } else { 0 } }\n",
+                "fn f(a: bool) -> u8 { ‹if› a { 1 } else { 0 } }\n",
+                "fn f(a: Option[u8]) -> u8 { if a is Some(1) { 1 } else ‹if› a is Some(2) { 2 } else { 0 } }\n",
+                "fn f() { ‹if› Some(ends()) is Some(_) { } }\n",
+            ],
+            MATCH,
+        ).as_str() ==
+            "",
+    )
+    // It gives another value than the one it holds, or is of another type.
+    assert(
+        wrongly_offered(
+            heap,
+            &[
+                "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) => n + 1, None => 1 } }\n",
+                "fn f(a: Option[u8]) -> u8 { ‹match› a { Some(1) => 1, _ => 2 } }\n",
+                "fn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, _ => 1 } }\n",
+            ],
+            ELSE,
+        ).as_str() ==
+            "",
+    )
+    // The error is taken apart.
+    assert(
+        wrongly_offered(
+            heap,
+            &[
+                "fn f(a: Result[u8, Option[u8]]) -> u8 { ‹match› a { Ok(n) => n, Err(Some(n)) => n, Err(None) => 1 } }\n",
+                "fn f(a: Result[u8, Part]) -> u8 { ‹match› a { Ok(n) => n, Err(Part(n:, ..)) => n } }\n",
+            ],
+            CATCH,
+        ).as_str() ==
+            "",
+    )
+    // A name is bound, or there is another `if`, or none.
+    assert(
+        wrongly_offered(
+            heap,
+            &[
+                "fn f(a: Option[u8]) -> u8 { ‹if› a is Some(n) { n } else { 2 } }\n",
+                "fn f(a: u8) -> u8 { ‹if› a == 1 { 1 } else if a == 2 { 2 } else { 3 } }\n",
+                "fn f(a: bool) { ‹if› a { } }\n",
+                "fn f() -> u8 { ‹if› Some(ends()) is Some(_) { 1 } else { 2 } }\n",
+                "fn f(a: bool) -> u8 { ‹if› a { 1 } // Why.\n    else { 2 } }\n",
+            ],
+            TURN,
+        ).as_str() ==
+            "",
+    )
+    // There is more in it, or an `else`.
+    assert(
+        wrongly_offered(
+            heap,
+            &[
+                "fn f(a: bool, b: bool) { ‹if› a { if b { }\n    seen(1).drop() } }\n",
+                "fn f(a: bool, b: bool) { ‹if› a { if b { } else { seen(1).drop() } } }\n",
+                "fn f(a: bool, b: bool) { ‹if› a { if b { } } else { } }\n",
+                "fn f(a: bool, b: bool) { ‹if› a {\n    // Why.\n    if b { } } }\n",
+            ],
+            JOIN,
+        ).as_str() ==
+            "",
+    )
+}

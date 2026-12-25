@@ -70,13 +70,12 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
             found = Some(expr)
         }
     }
-    // Another's names what is its own, and may be another with its next release.
-    let package_of = |def: DefId| program.modules[program.defs[def].module].package
     let (def:, given:) = match hir.exprs[found?] {
         .Call(callee:, args:, ..) => (def: callee, given: hir.lists.get(args)),
         _ => return None,
     }
-    if package_of(def) != package_of(code.def) {
+    // Another's names what is its own, and may be another with its next release.
+    if !code.is_of_package(def) {
         return None
     }
     match program.defs[def].parent {
