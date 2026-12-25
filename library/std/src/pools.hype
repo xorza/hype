@@ -5,7 +5,8 @@ use core.marker.Copy
 use core.mem.size_of
 use core.panic.{assert, panic}
 use platform.system
-use pool.{PAGE, Pages, Pool, RUN, SystemPages, is_large}
+use pool
+use pool.{PAGE, Pages, Pool, SystemPages, is_large, mark_of}
 
 /// How many pools there are, a power of two.
 pub comptime COUNT = 64_usize
@@ -72,12 +73,6 @@ unsafe fn start[P: Pages](slot: *mut Slot[P], nth: usize, pages: P) {
     }
 }
 
-/// The mark of the run a block is in, which starts at a multiple of `RUN`.
-unsafe fn mark_of(block: *mut u8) -> usize {
-    let head: *mut usize = unsafe { block.sub(block.address() & (RUN - 1)) }.cast()
-    unsafe { head.read() }
-}
-
 /// What `alloc` gives, where there is memory.
 @when(test)
 unsafe fn given(pools: *mut Pools[SystemPages], nth: usize, size: usize, align: usize) -> *mut u8 {
@@ -93,14 +88,32 @@ test "a block goes back to the pool it came from" {
         let other = given(pools, 63, 24, 8)
         assert(mark_of(first) == 3)
         assert(mark_of(other) == 63)
-        // Given back by another than the one that asked, it is the next of its own pool.
+        let address = first.address()
         free(pools, 63, SystemPages(), first, 24, 8)
-        assert(given(pools, 63, 24, 8).address() == other.address() + 32)
-        assert(given(pools, 3, 24, 8).address() == first.address())
-        // Pages of its own go through a pool that has given nothing.
-        let large = given(pools, 3, 1, 4096)
-        free(pools, 7, SystemPages(), large, 1, 4096)
+        let next = given(pools, 63, 24, 8)
+        assert(next.address() == other.address() + 32)
+        let again = given(pools, 3, 24, 8)
+        assert(again.address() == address)
+        let aligned = given(pools, 3, 1, PAGE)
+        assert(mark_of(aligned) == 3)
+        let start = aligned.address()
+        assert(start % PAGE == 0)
+        free(pools, 7, SystemPages(), aligned, 1, PAGE)
+        let reused = given(pools, 3, PAGE, 8)
+        assert(reused.address() == start)
+        let large = given(pools, 3, PAGE + 1, 8)
+        let own = large.address()
+        free(pools, 7, SystemPages(), large, PAGE + 1, 8)
+        let cached = given(pools, 7, 8192, 8)
+        assert(cached.address() == own)
+        system.unmap(cached, 8192)
         assert(alloc(pools, 7, SystemPages(), 1, 3) is None)
+        free(pools, 7, SystemPages(), reused, PAGE, 8)
+        free(pools, 7, SystemPages(), again, 24, 8)
+        free(pools, 7, SystemPages(), other, 24, 8)
+        free(pools, 7, SystemPages(), next, 24, 8)
+        pool.unmap_spare_runs(&mut (*pools).slots[3].pool)
+        pool.unmap_spare_runs(&mut (*pools).slots[63].pool)
         system.unmap(pages, 65536)
     }
 }

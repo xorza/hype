@@ -1,10 +1,12 @@
-//! An allocator over the pages a system maps: a block of 16 bytes to 1 MiB, a power of two, cut
-//! from a run of 64 KiB up to 2048 bytes and else pages of its own, which are kept for the next one.
-//! Anything larger is mapped and unmapped each time.
+//! A pool cuts blocks up to 4 KiB from 64 KiB runs. Empty runs and larger blocks up to 1 MiB
+//! share one limit on the bytes kept for reuse.
 
+use core.alloc.Heap
 use core.cmp.max
 use core.marker.Copy
+use core.mem.size_of
 use core.panic.{assert, panic}
+use core.vec.Vec
 use platform.system
 
 /// What maps pages and unmaps them: a system, or a test.
@@ -31,74 +33,117 @@ impl Pages for SystemPages {
     }
 }
 
-/// The size of a page, and what the pool aligns to at most.
+/// The largest block alignment and the unit of mapping requests. A system page can be larger.
 pub comptime PAGE = 4096_usize
 
-/// The bytes of a run, which the blocks of one size are cut from, and what it is aligned to. Its
-/// first block is none: the pool's mark stands there, so whose a block is can be told by its
-/// address.
-pub comptime RUN = 65536_usize
+/// A run is aligned to its size so a block's address gives the address of its header.
+comptime RUN = 65536_usize
 
 /// The smallest block, which holds the link to the next free one.
 comptime BLOCK_MIN = 16_usize
 
 /// The largest block that is cut from a run: a larger one is its own pages.
-comptime CUT_MAX = 2048_usize
+comptime CUT_MAX = PAGE
 
 /// The largest block that is kept once it is free.
 comptime BLOCK_MAX = 0x10_0000_usize
 
-/// The most bytes a pool keeps in free blocks of their own pages: past them, one goes back to the
-/// system.
+/// The limit per pool on idle bytes, counted at the sizes asked of `Pages`.
 comptime KEPT_MAX = 0x40_0000_usize
 
-/// The blocks of each size, `BLOCK_MIN` doubled `class` times, that are free: each holds the
-/// next, the last `None`.
+/// Only a run with live blocks and room for more is linked into its size class.
+struct Run {
+    owner: usize,
+    live: usize,
+    fresh: usize,
+    free: Option[*mut u8],
+    previous: Option[*mut Run],
+    next: Option[*mut Run],
+}
+
+unsafe fn run_of(pointer: *mut u8) -> *mut Run {
+    unsafe { pointer.sub(pointer.address() & (RUN - 1)).cast() }
+}
+
+/// The owner never changes while any block is live, so it can be read before taking the lock.
+pub unsafe fn mark_of(pointer: *mut u8) -> usize {
+    unsafe { (*run_of(pointer)).owner }
+}
+
+/// Empty runs can serve any size class. Pages of their own can only serve their original size.
 pub struct Pool[P] {
     pages: P,
     mark: usize,
-    free: Array[Option[*mut u8], 17],
-    /// The bytes of those that are their own pages.
+    ready: Array[Option[*mut Run], 9],
+    spare: Option[*mut Run],
+    large: Array[Option[*mut u8], 8],
     kept: usize,
 }
 
 impl[P: Pages] Pool[P] {
-    /// A pool that holds no page yet, and writes `mark` at the start of each run.
     pub fn new(pages: P, mark: usize) -> Pool[P] {
         Pool(
             pages: pages.move(),
             mark:,
-            free: [
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-            ],
+            ready: [None, None, None, None, None, None, None, None, None],
+            spare: None,
+            large: [None, None, None, None, None, None, None, None],
             kept: 0,
         )
     }
 
-    /// `size` bytes at a multiple of `align`, or `None` where the pages have no more or
-    /// `align` is no power of two of `PAGE` at most.
+    unsafe fn attach(self: &mut Self, class: usize, run: *mut Run) {
+        unsafe {
+            (*run).previous = None
+            (*run).next = self.ready[class]
+            if self.ready[class] is Some(first) {
+                (*first).previous = Some(run)
+            }
+            self.ready[class] = Some(run)
+        }
+    }
+
+    unsafe fn detach(self: &mut Self, class: usize, run: *mut Run) {
+        unsafe {
+            if (*run).previous is Some(previous) {
+                (*previous).next = (*run).next
+            } else {
+                self.ready[class] = (*run).next
+            }
+            if (*run).next is Some(next) {
+                (*next).previous = (*run).previous
+            }
+        }
+    }
+
+    unsafe fn start_run(self: &mut Self, class: usize) -> Option[*mut Run] {
+        unsafe {
+            let run: *mut Run = match self.spare {
+                Some(first) => {
+                    self.spare = (*first).next
+                    self.kept -= RUN
+                    first
+                },
+                None => {
+                    let pages = self.pages.map(RUN, RUN) else { return None }
+                    pages.cast()
+                },
+            }
+            let size = block_of(class)
+            let fresh = (size_of[Run]() + size - 1) & !(size - 1)
+            run.write(
+                Run(owner: self.mark, live: 0, fresh:, free: None, previous: None, next: None),
+            )
+            Some(run)
+        }
+    }
+
+    /// Gives a block or `None` if `align` is not a power of two up to `PAGE` or no memory is left.
     pub unsafe fn alloc(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
         if align == 0 || align & (align - 1) != 0 || align > PAGE {
             return None
         }
-        let wanted = if size > align { size } else { align }
-        // No whole pages hold more.
+        let wanted = max(size, align)
         if wanted > !0_usize / PAGE * PAGE {
             return None
         }
@@ -106,67 +151,89 @@ impl[P: Pages] Pool[P] {
             return unsafe { self.pages.map(pages_of(wanted), PAGE) }
         }
         let class = class_of(wanted)
-        let is_cut = wanted <= CUT_MAX
-        if self.free[class] is None {
-            if !is_cut {
-                return unsafe { self.pages.map(block_of(class), PAGE) }
-            }
-            // A run of blocks pushed last to first, so the first of them is given first.
-            let block = block_of(class)
-            let run = match unsafe { self.pages.map(RUN, RUN) } {
-                Some(run) => run,
-                None => return None,
-            }
-            let head: *mut usize = run.cast()
-            unsafe { head.write(self.mark) }
-            mut at = RUN - block
-            while at > 0 {
-                unsafe { self.push(class, run.add(at)) }
-                at -= block
-            }
-        }
-        match self.free[class] {
-            Some(block) => {
-                let link: *mut Option[*mut u8] = block.cast()
-                self.free[class] = unsafe { *link }
-                if !is_cut {
+        unsafe {
+            if wanted > CUT_MAX {
+                let at = class - self.ready.len()
+                if self.large[at] is Some(block) {
+                    let link: *mut Option[*mut u8] = block.cast()
+                    self.large[at] = *link
                     self.kept -= block_of(class)
+                    return Some(block)
                 }
-                Some(block)
-            },
-            None => None,
+                return self.pages.map(block_of(class), PAGE)
+            }
+            let run = match self.ready[class] {
+                Some(first) => first,
+                None => {
+                    let first = self.start_run(class) else { return None }
+                    self.attach(class, first)
+                    first
+                },
+            }
+            let block = match (*run).free {
+                Some(block) => {
+                    let link: *mut Option[*mut u8] = block.cast()
+                    (*run).free = *link
+                    block
+                },
+                None => {
+                    let base: *mut u8 = run.cast()
+                    let block = base.add((*run).fresh)
+                    (*run).fresh += block_of(class)
+                    block
+                },
+            }
+            (*run).live += 1
+            if (*run).fresh == RUN && (*run).free is None {
+                self.detach(class, run)
+            }
+            Some(block)
         }
     }
 
-    /// What it maps its pages with.
-    pub fn pages(self: &Self) -> &P {
-        &self.pages
+    unsafe fn keep(self: &mut Self, pages: *mut u8, bytes: usize) -> bool {
+        if self.kept + bytes > KEPT_MAX {
+            unsafe { self.pages.unmap(pages, bytes) }
+            return false
+        }
+        self.kept += bytes
+        true
     }
 
-    /// Gives back what `alloc` gave, of the size and the alignment it was asked.
+    /// Gives back a live block with the size and alignment passed to `alloc`.
     pub unsafe fn free(self: &mut Self, pointer: *mut u8, size: usize, align: usize) {
-        let wanted = if size > align { size } else { align }
+        let wanted = max(size, align)
         if wanted > BLOCK_MAX {
             unsafe { self.pages.unmap(pointer, pages_of(wanted)) }
             return
         }
         let class = class_of(wanted)
-        if wanted > CUT_MAX {
-            let size = block_of(class)
-            if self.kept + size > KEPT_MAX {
-                unsafe { self.pages.unmap(pointer, size) }
+        unsafe {
+            let link: *mut Option[*mut u8] = pointer.cast()
+            if wanted > CUT_MAX {
+                if self.keep(pointer, block_of(class)) {
+                    let at = class - self.ready.len()
+                    *link = self.large[at]
+                    self.large[at] = Some(pointer)
+                }
                 return
             }
-            self.kept += size
+            let run = run_of(pointer)
+            (*run).live -= 1
+            if (*run).live == 0 {
+                self.detach(class, run)
+                if self.keep(run.cast(), RUN) {
+                    (*run).next = self.spare
+                    self.spare = Some(run)
+                }
+                return
+            }
+            if (*run).fresh == RUN && (*run).free is None {
+                self.attach(class, run)
+            }
+            *link = (*run).free
+            (*run).free = Some(pointer)
         }
-        unsafe { self.push(class, pointer) }
-    }
-
-    /// Makes `block`, of the class `class`, the first free one of its class.
-    unsafe fn push(self: &mut Self, class: usize, block: *mut u8) {
-        let link: *mut Option[*mut u8] = block.cast()
-        unsafe { *link = self.free[class] }
-        self.free[class] = Some(block)
     }
 }
 
@@ -200,12 +267,14 @@ test "a size takes the smallest block that holds it" {
     assert(class_of(17) == 1)
     assert(class_of(32) == 1)
     assert(class_of(1025) == 7)
-    assert(class_of(CUT_MAX) == 7)
-    assert(class_of(CUT_MAX + 1) == 8)
+    assert(class_of(2048) == 7)
+    assert(class_of(CUT_MAX) == 8)
+    assert(class_of(CUT_MAX + 1) == 9)
     assert(class_of(BLOCK_MAX) == 16)
     assert(block_of(0) == 16)
-    assert(block_of(7) == CUT_MAX)
-    assert(block_of(8) == PAGE)
+    assert(block_of(7) == 2048)
+    assert(block_of(8) == CUT_MAX)
+    assert(block_of(9) == 8192)
     assert(block_of(16) == BLOCK_MAX)
 }
 
@@ -217,12 +286,16 @@ test "pages are whole" {
 
 /// The system's pages, and how many bytes of them are mapped.
 @when(test)
-struct Counted { mapped: usize }
+struct Counted { mapped: usize, limit: usize }
 
 impl Pages for Counted {
     unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
+        if size > self.limit - self.mapped {
+            return None
+        }
+        let pointer = unsafe { system.map(size, align) } else { return None }
         self.mapped += size
-        unsafe { system.map(size, align) }
+        Some(pointer)
     }
 
     unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize) {
@@ -232,43 +305,100 @@ impl Pages for Counted {
 }
 
 test "a block of its own pages is kept up to a bound" {
-    mut pool = Pool.new(Counted(mapped: 0), 0)
+    mut pool = Pool.new(Counted(mapped: 0, limit: !0_usize), 0)
     unsafe {
         let first = pool.alloc(CUT_MAX + 1, 8) else panic("no memory")
-        assert(pool.pages().mapped == PAGE)
+        assert(pool.pages.mapped == 8192)
+        let address = first.address()
         pool.free(first, CUT_MAX + 1, 8)
-        assert(pool.kept == PAGE)
-        // Another size of the class, and one that is large by its alignment alone.
-        let again = pool.alloc(PAGE, 16) else panic("no memory")
-        assert(again.address() == first.address())
+        assert(pool.kept == 8192)
+        let again = pool.alloc(8192, PAGE) else panic("no memory")
+        assert(again.address() == address)
         assert(pool.kept == 0)
-        pool.free(again, PAGE, 16)
-        let aligned = pool.alloc(1, PAGE) else panic("no memory")
-        assert(aligned.address() == first.address())
-        assert(pool.pages().mapped == PAGE)
+        assert(pool.pages.mapped == 8192)
 
         // Five of the largest, of which four are kept.
-        mut blocks: Array[*mut u8, 5] = [aligned, aligned, aligned, aligned, aligned]
+        mut blocks: Array[*mut u8, 5] = [again, again, again, again, again]
         for nth in 0..blocks.len() {
             blocks[nth] = pool.alloc(BLOCK_MAX - 1, 8) else panic("no memory")
         }
-        assert(pool.pages().mapped == PAGE + 5 * BLOCK_MAX)
+        assert(pool.pages.mapped == 8192 + 5 * BLOCK_MAX)
         for block in &blocks {
             pool.free(*block, BLOCK_MAX - 1, 8)
         }
         assert(pool.kept == KEPT_MAX)
-        assert(pool.pages().mapped == PAGE + KEPT_MAX)
-        pool.free(aligned, 1, PAGE)
-        assert(pool.pages().mapped == KEPT_MAX)
+        assert(pool.pages.mapped == 8192 + KEPT_MAX)
+        pool.free(again, 8192, PAGE)
+        assert(pool.pages.mapped == KEPT_MAX)
 
         // One past the largest is mapped as it is, and goes back.
         let large = pool.alloc(BLOCK_MAX + 1, 8) else panic("no memory")
-        assert(pool.pages().mapped == KEPT_MAX + BLOCK_MAX + PAGE)
+        assert(pool.pages.mapped == KEPT_MAX + BLOCK_MAX + PAGE)
         pool.free(large, BLOCK_MAX + 1, 8)
-        assert(pool.pages().mapped == KEPT_MAX)
+        assert(pool.pages.mapped == KEPT_MAX)
         for _ in 0..4_u32 {
             let block = pool.alloc(BLOCK_MAX, 8) else panic("no memory")
-            system.unmap(block, BLOCK_MAX)
+            pool.pages.unmap(block, BLOCK_MAX)
+        }
+        assert(pool.kept == 0)
+        assert(pool.pages.mapped == 0)
+    }
+}
+
+test "empty runs change class and share the limit with larger blocks" fn(heap: Heap) {
+    let limit = KEPT_MAX + RUN
+    mut pool = Pool.new(Counted(mapped: 0, limit:), 7)
+    // Of sixteen 4 KiB slots the header takes one. Fill one run past the cache limit.
+    let count = limit / RUN * 15
+    mut held: Vec[*mut u8] = Vec.new(heap)
+    held.reserve(count)
+    unsafe {
+        for i in 0..count {
+            let block = pool.alloc(4096, PAGE) else panic("no memory")
+            assert(block.address() % PAGE == 0)
+            assert(mark_of(block) == 7)
+            *block = u8.wrapping_from(i)
+            held.push(block)
+        }
+        assert(pool.pages.mapped == limit)
+        assert(pool.alloc(4096, PAGE) is None)
+        let hole = held[7].address()
+        pool.free(held[7], 4096, PAGE)
+        held[7] = pool.alloc(4096, PAGE) else panic("no memory")
+        assert(held[7].address() == hole)
+        *held[7] = 7
+        // The stride is coprime to the odd block count, opening several runs before any empties.
+        for i in 0..count {
+            let at = i * 16 % count
+            let block = held[at]
+            assert(*block == u8.wrapping_from(at))
+            pool.free(block, 4096, PAGE)
+        }
+        assert(pool.kept == KEPT_MAX)
+        assert(pool.pages.mapped == KEPT_MAX)
+        let small = pool.alloc(2048, 8) else panic("no memory")
+        assert(pool.pages.mapped == KEPT_MAX)
+        assert(pool.kept == KEPT_MAX - RUN)
+        assert(mark_of(small) == 7)
+        let large = pool.alloc(8192, 8) else panic("no memory")
+        pool.free(large, 8192, 8)
+        pool.free(small, 2048, 8)
+        assert(pool.kept == KEPT_MAX - RUN + 8192)
+        assert(pool.pages.mapped == pool.kept)
+        let reused = pool.alloc(8192, 8) else panic("no memory")
+        pool.pages.unmap(reused, 8192)
+        unmap_spare_runs(&mut pool)
+        assert(pool.pages.mapped == 0)
+    }
+}
+
+@when(test)
+pub unsafe fn unmap_spare_runs[P: Pages](pool: &mut Pool[P]) {
+    unsafe {
+        while pool.spare is Some(run) {
+            pool.spare = (*run).next
+            pool.kept -= RUN
+            pool.pages.unmap(run.cast(), RUN)
         }
         assert(pool.kept == 0)
     }
@@ -280,31 +410,41 @@ fn apart(pool: &mut Pool[Counted], size: usize, align: usize) -> isize {
     unsafe {
         let first = pool.alloc(size, align) else panic("no memory")
         let second = pool.alloc(size, align) else panic("no memory")
-        second.offset_from(first)
+        let distance = second.offset_from(first)
+        pool.free(second, size, align)
+        pool.free(first, size, align)
+        distance
     }
 }
 
 test "blocks lie one after the other by size and alignment" {
-    mut pool = Pool.new(Counted(mapped: 0), 0)
+    mut pool = Pool.new(Counted(mapped: 0, limit: !0_usize), 0)
     assert(apart(&mut pool, 0, 1) == 16)
     assert(apart(&mut pool, 16, 1) == 16)
     assert(apart(&mut pool, 17, 1) == 32)
     assert(apart(&mut pool, 2048, 1) == 2048)
-    // A run for each of the three sizes.
-    assert(pool.pages().mapped == 3 * RUN)
+    assert(apart(&mut pool, 4096, 1) == 4096)
+    assert(pool.pages.mapped == RUN)
     mut align = 1_usize
-    while align < PAGE {
+    while align <= PAGE {
         assert(apart(&mut pool, 1, align) == isize.from(max(align, 16)))
         align *= 2
     }
     unsafe {
-        // A block freed is the next given of its size.
+        assert(pool.pages.mapped == RUN)
         let block = pool.alloc(24, 8) else panic("no memory")
+        let address = block.address()
+        let next = pool.alloc(24, 8) else panic("no memory")
         pool.free(block, 24, 8)
         let again = pool.alloc(32, 1) else panic("no memory")
-        assert(again.address() == block.address())
-        // No alignment above a page's, and none of no power of two.
+        assert(again.address() == address)
+        pool.free(again, 32, 1)
+        pool.free(next, 24, 8)
+        unmap_spare_runs(&mut pool)
+        assert(pool.pages.mapped == 0)
         assert(pool.alloc(1, 2 * PAGE) is None)
         assert(pool.alloc(1, 24) is None)
+        assert(pool.alloc(1, 0) is None)
+        assert(pool.alloc(!0_usize, 1) is None)
     }
 }

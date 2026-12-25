@@ -32,13 +32,15 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 - **A file that asks one system for something is under that system's condition**, and `platform/system.hype` alone tells
   them apart. What asks nothing of it is a file of its own with none, as `windows_command.hype`, so its tests run on any.
   `linked.hype` has none either, as the compiler names what is in it.
-- **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, as
-  [mimalloc](https://github.com/microsoft/mimalloc) keeps small sizes. Its pages come from a trait, so a
-  test counts them. Refused: one that joins freed neighbours, until a program measures a need.
-- **A block from 4 KiB to 1 MiB is pages of its own, and a pool keeps up to 4 MiB of them once they are free**, so a list
-  that grows and goes asks the system for nothing. Refused: pages mapped and unmapped each time, as threads then wait for
-  the system's one lock over the program's memory: a build of the compiler takes a fifth less so
-  ([measured](../docs/research/2026-12-23-optimizing-backend.md)). Cost: up to 4 MiB a pool that nothing uses.
+- **A pool cuts blocks up to 4 KiB from aligned 64 KiB runs**, as
+  [mimalloc](https://www.microsoft.com/en-us/research/blog/mimalloc-a-high-performance-scalable-memory-allocator-for-the-modern-era/)
+  groups blocks of one size. On the last free the pool detaches the run without scanning the others.
+  Mapping each 4 KiB block separately [costs four times as much space](../docs/research/2026-12-25-heap-runs.md)
+  on a system with 16 KiB pages.
+- **Empty runs and free blocks over 4 KiB through 1 MiB share a limit of 4 MiB per pool**, counted in bytes asked
+  of the system before page rounding. Any small size can reuse an empty run. Keeping every run retained a burst
+  indefinitely, while [keeping one per size](../docs/research/2026-12-25-heap-runs.md) brought back the cost of
+  [repeated mapping](../docs/research/2026-12-23-optimizing-backend.md).
 - **`list.insert(at, value)` and `list.remove(at)` keep the order and panic past the end**, as `list[at]` does. Refused, until
   needed: one that puts the last value in the gap.
 - **A sorted slice is searched by `count_before`**, which gives the place, and one comparison says whether the value stands
@@ -51,7 +53,7 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   seldom meet. A block goes back to the pool it came from, which the start of its run names, so a thread that frees what
   another asked for leaves nothing behind. Refused: one lock over one pool, where every thread waits; a pool a
   thread, with no lock, which needs what is a thread's own and grows for ever between one that asks and one that
-  frees. Cost: two atomic operations a call, in a program of one thread too, and a block's room in each run.
+  frees. Cost: two atomic operations a call, in a program of one thread too, and a header in each run.
 - **An `Arena` keeps where it is behind a pointer**, as it allocates through `&`.
 - **A lock is the system's: a futex, `os_unfair_lock`, an `SRWLOCK`**, each in 8 bytes that are zero where nobody
   holds it. Refused: `WaitOnAddress` on Windows, of another library than `kernel32.dll`; one lock of our own over
