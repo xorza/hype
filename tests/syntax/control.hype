@@ -22,6 +22,7 @@ fn f() {
     comptime for f in T.fields {
         print(f.name)
     }
+    comptime if MAX > 32 { wide } else { narrow } = 1
     if s.is_empty() { fail Error.Empty }
     if done { return }
     return x + 1
