@@ -41,7 +41,7 @@ impl Folder {
     pub fn asked(heap: Heap, folder: &Str, reader: Reader) -> Result[Folder, LoadError]
             uses Fs {
         let real = of_path(heap, folder, Fs.real_path(heap, folder))?
-        if reader is .Editor(_) {
+        if reader is .Editor(..) {
             return Ok(Folder.of_real(heap, real.move()))
         }
         Ok(Folder.local(heap, folder_of(folder), real.move()))
@@ -52,7 +52,7 @@ impl Folder {
     pub fn at(heap: Heap, at: &Str, reader: Reader) -> Result[Folder, LoadError]
             uses Fs {
         let real = of_path(heap, at, real_path(heap, at))?
-        if reader is .Editor(_) {
+        if reader is .Editor(..) {
             return Ok(Folder.of_real(heap, real.move()))
         }
         let short = folded(heap, at)

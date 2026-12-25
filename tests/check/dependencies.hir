@@ -15,3 +15,18 @@ main.main() -> ()
     Let same: Value
       Move: Value
         Binding value: Value
+main.sized(Sizes: &impl Sizes) -> i32
+  Block: i32
+    value: Call call: i32
+      Unsize: &fn() -> i32
+        Ref: &main.sized.{closure#0}[impl Sizes]
+          Closure: main.sized.{closure#0}[impl Sizes]
+            corpus.text/sizes.Sizes: Binding Sizes: &impl Sizes
+main.sized.{closure#0}() -> i32
+  captures Sizes
+  Call Sizes.size[impl Sizes]: i32
+    Binding Sizes: &impl Sizes
+main.call(f: &fn() -> i32) -> i32
+  Block: i32
+    value: CallFn: i32
+      Binding f: &fn() -> i32

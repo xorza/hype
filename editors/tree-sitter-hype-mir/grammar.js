@@ -12,7 +12,7 @@ module.exports = grammar({
   // Every blank and line end is part of the format.
   extras: (_) => [],
 
-  conflicts: ($) => [[$._fn_effects], [$._type_part, $._item], [$._type_part, $.pointer_owner]],
+  conflicts: ($) => [[$._fn_effects], [$._item], [$._type_part, $._item], [$._type_part, $.pointer_owner]],
 
   rules: {
     file: ($) => repeat($.function),
@@ -198,7 +198,14 @@ module.exports = grammar({
 
     array: ($) => seq("[", optional(commas($._operand)), "]"),
 
-    field_value: ($) => seq(field("field", $.field), ": ", field("value", $._operand)),
+    field_value: ($) =>
+      seq(
+        optional($.package),
+        field("field", $.field),
+        repeat(seq(".", field("field", $.field))),
+        ": ",
+        field("value", $._operand),
+      ),
 
     variant: ($) => $._name,
 
@@ -209,12 +216,13 @@ module.exports = grammar({
     // A local, then the fields and the values of an array it is read through. A `*` reads
     // through the reference the place after it holds, and stands in parentheses with it where a
     // part of that is read: `(*_1).hp`, and `*_1.hp` through the reference the field holds. So
-    // does a variant: `(_1 as Circle).r`.
+    // does a variant: `(_1 as Circle).r`. What a closure holds for an effect is a field named by the
+    // path of its definition: `(*_1).corpus.lib/files.Fs`.
     place: ($) =>
       seq(
         optional("*"),
         $._place_base,
-        repeat(choice(seq(".", field("field", $.field)), $.index)),
+        repeat(choice(seq(".", optional($.package), field("field", $.field)), $.index)),
       ),
 
     _place_base: ($) =>

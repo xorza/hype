@@ -417,6 +417,10 @@
           "named": true
         },
         {
+          "type": "package",
+          "named": true
+        },
+        {
           "type": "pointer_owner",
           "named": true
         }
@@ -904,7 +908,7 @@
         ]
       },
       "name": {
-        "multiple": false,
+        "multiple": true,
         "required": true,
         "types": [
           {
@@ -918,6 +922,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "args",
+          "named": true
+        },
         {
           "type": "impl",
           "named": true

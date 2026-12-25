@@ -340,6 +340,43 @@
           "name": "keyword.operator.hype-mir"
         },
         {
+          "comment": "`(corpus.lib/files.Fs: _1)`: a closure's field for an effect, named by its path.",
+          "match": "\\b((?:[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)?/|[A-Za-z_][A-Za-z0-9_]*\\.)(?:[A-Za-z_][A-Za-z0-9_]*\\.)*[A-Za-z_][A-Za-z0-9_]*)(?=: )",
+          "captures": {
+            "1": {
+              "patterns": [
+                {
+                  "match": "[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)?/",
+                  "name": "entity.name.namespace.hype-mir"
+                },
+                {
+                  "match": "\\.",
+                  "name": "punctuation.accessor.hype-mir"
+                },
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "variable.other.property.hype-mir"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "comment": "The package of such a field, where it is read.",
+          "match": "(\\.)([A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)?/)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.hype-mir"
+            },
+            "2": {
+              "name": "entity.name.namespace.hype-mir"
+            },
+            "3": {
+              "name": "variable.other.property.hype-mir"
+            }
+          }
+        },
+        {
           "match": "(\\.)([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {

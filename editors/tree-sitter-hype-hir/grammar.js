@@ -36,6 +36,7 @@ module.exports = grammar({
   // `Block: ()` is a kind and its type, `value: Block: ()` a label first: the line end tells.
   conflicts: ($) => [
     [$._fn_effects],
+    [$._item],
     [$.label, $.kind],
     [$.label, $.expr],
   ],
@@ -74,7 +75,7 @@ module.exports = grammar({
     expr: ($) =>
       seq(
         / +/,
-        optional(seq(field("label", $.label), ": ")),
+        optional(seq(optional($.package), field("label", $.label), ": ")),
         choice(
           seq(field("kind", alias("Literal", $.kind)), " ", field("value", $._value)),
           // `Comptime main.Grid.WIDE[T]`: one of an `impl` block with parameters.
@@ -127,7 +128,8 @@ module.exports = grammar({
         "\n",
       ),
 
-    label: ($) => word($),
+    // `files.Fs`, of an effect that a closure holds: the path of its definition.
+    label: ($) => seq(word($), repeat(seq(".", word($)))),
 
     kind: ($) => $._name,
 

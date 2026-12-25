@@ -609,7 +609,7 @@ impl PackageGraph {
                 at: String.from(heap, real.as_str()),
                 real: real.move(),
             ),
-            .Editor(_) => Folder.of_real(heap, real.move()),
+            .Editor(..) => Folder.of_real(heap, real.move()),
         }
         let (shown:, ..) = folder.file(heap, MANIFEST_FILE)
         let fetched = Fetched(
