@@ -75,3 +75,23 @@ main.tuples() -> i32
           Binding min: i32
         Binding hi: i32
       Binding top: i32
+main.unit_pattern(result: Result[(), u8], unit: &()) -> u8
+  Block: u8
+    Let: ()
+      Unit: ()
+      Literal (): ()
+    value: Match: u8
+      Arm: u8
+        Variant Ok: Result[(), u8]
+          value: Unit: ()
+        Match: u8
+          Arm: u8
+            Deref: &()
+              Unit: ()
+            Literal 1: u8
+          Binding unit: &()
+      Arm: u8
+        Variant Err: Result[(), u8]
+          error: Binding n: u8
+        Binding n: u8
+      Binding result: Result[(), u8]

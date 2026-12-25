@@ -633,14 +633,17 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let packages = root.join("tests/packages");
     copy_tree(&crate::packages(), &packages, 0);
     leave_out(&root);
-    // The blocks alone: they are made of the typed bodies, which `Suite::Check` compares.
-    checks.push(Check {
-        folder: root.clone(),
-        package: String::from("."),
-        dump: "mir",
-        target: TARGETS[0].0,
-        expects: Expects::Dump,
-    });
+    // Building core on its own exposes its typed bodies. Methods generated directly as MIR,
+    // such as the built-in Show for an integer, have no source body to print there.
+    for (package, dump) in [(".", "mir"), ("library/core", "hir")] {
+        checks.push(Check {
+            folder: root.clone(),
+            package: String::from(package),
+            dump,
+            target: TARGETS[0].0,
+            expects: Expects::Dump,
+        });
+    }
     for (target, _) in TARGETS {
         for package in ["library/core", "library/std"] {
             checks.push(Check {

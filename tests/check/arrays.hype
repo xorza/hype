@@ -17,3 +17,14 @@ fn main() {
     let two = last(&[1, 2])
     let three = last(&[1, 2, 3])
 }
+
+comptime SLOTS = 2_usize
+comptime WIDTH = 3_usize
+comptime COUNT = 4_usize
+
+struct Row[T] { cells: Array[T, SLOTS] }
+struct Pixel { bytes: Array[u8, WIDTH] }
+
+impl Pixel {
+    fn channels() -> Array[u8, COUNT] { [1, 2, 3, 4] }
+}
