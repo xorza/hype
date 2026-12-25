@@ -3,7 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/tls13.rs
 
 use check.inappropriate_message
-use client.common.{ClientAuthDetails, ClientHelloDetails, ServerCertDetails}
+use client.common.{AwaitedVerdict, ClientAuthDetails, ClientHelloDetails, ServerCertDetails}
 use client.config.ClientConfig
 use client.hs.{ClientHelloInput, ClientState, misbehaved, process_alpn_protocol}
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
@@ -22,7 +22,7 @@ use msgs.handshake.{
     ServerExtensions, ServerHelloPayload, clone_chain,
 }
 use msgs.message.{Message, MessagePayload, PlainMessage}
-use msgs.persist.Tls13ClientSessionValue
+use msgs.persist.{ClientSessionCommon, Tls13ClientSessionValue}
 use pki_types.server_name.OwnedServerName
 use provider.kx.{ActiveKeyExchange, KxGroup}
 use provider.secret.SecretBlock
@@ -96,7 +96,11 @@ pub fn handle_server_hello(
     }
     let ClientHelloInput(config:, sent_tls13_fake_ccs:, hello:, server_name:, resuming:, ..) =
         input.move()
-    mut resuming = resuming.move()
+    // A session of 1.2 is not gone on with by 1.3.
+    mut resuming: Option[Tls13ClientSessionValue] = match resuming.move() {
+        Some(.Tls13(session)) => Some(session.move()),
+        _ => None,
+    }
     let pre_handshake = if server_hello.extensions.preshared_key is Some(selected_psk) {
         let session = resuming.as_ref() else {
             fail Error.PeerMisbehaved(PeerMisbehaved.SelectedUnofferedPsk)
@@ -116,7 +120,7 @@ pub fn handle_server_hello(
                 PeerMisbehaved.SelectedInvalidPsk,
             )
         }
-        let early = KeyScheduleEarly.new(session.suite, session.secret.as_slice())
+        let early = KeyScheduleEarly.new(session.suite, session.common.secret.as_slice())
         KeySchedulePreHandshake.from_early(early.move(), suite)
     } else {
         // Discard the session, as we won't be resuming.
@@ -167,7 +171,7 @@ pub fn prepare_resumption(
     now_s: i64,
 ) -> PresharedKeyOffer {
     let identity = PresharedKeyIdentity(
-        identity: PayloadU16.new(Vec.from_slice(heap, session.ticket.as_slice())),
+        identity: PayloadU16.new(Vec.from_slice(heap, session.common.ticket.as_slice())),
         obfuscated_ticket_age: session.obfuscated_ticket_age(now_s),
     )
     let binder = PayloadU8.new(Vec.filled(heap, session.suite.hash().output_len(), 0_u8))
@@ -183,7 +187,7 @@ pub fn fill_in_psk_binder(
 ) {
     let binder_plaintext = hello.encoding_for_binder_signing(heap)
     let handshake_hash = transcript.hash_given(session.suite.hash(), binder_plaintext.as_slice())
-    let key_schedule = KeyScheduleEarly.new(session.suite, session.secret.as_slice())
+    let key_schedule = KeyScheduleEarly.new(session.suite, session.common.secret.as_slice())
     let real_binder = key_schedule.resumption_psk_binder_key_and_sign_verify_data(&handshake_hash)
     if hello is .ClientHello(ch) && ch.extensions.preshared_key_offer.as_mut() is Some(offer) {
         offer.binders[0] = PayloadU8.new(Vec.from_slice(heap, real_binder.as_slice()))
@@ -301,8 +305,8 @@ impl ExpectEncryptedExtensions {
             // We *don't* reverify the certificate chain here: resumption is a continuation of the previous session in terms of
             // security policy.
             common.handshake_kind = Some(HandshakeKind.Resumed)
-            hs.verified_s = session.verified_s
-            common.peer_certificates = Some(session.move().server_cert_chain.move())
+            hs.verified_s = session.common.verified_s
+            common.peer_certificates = Some(session.move().common.server_cert_chain.move())
             return ClientState.ExpectFinished(ExpectFinished(hs: hs.move(), client_auth: None))
         }
         if common.handshake_kind is None {
@@ -454,20 +458,11 @@ pub struct AwaitVerdict {
 }
 
 impl AwaitVerdict {
-    /// Asks the authorities that are trusted, as `Trust.verify_server` does.
-    pub fn verify_certificate(self: &Self, heap: Heap, now: Time) -> Result[(), CertificateError] {
-        let chain = &self.server_cert.cert_chain
-        mut intermediates = Vec.new(heap)
-        for certificate in &chain[1..] {
-            intermediates.push(certificate.bytes.as_slice())
-        }
-        self.hs.config.trust.verify_server(
-            heap,
-            chain[0].bytes.as_slice(),
-            intermediates.as_slice(),
-            self.hs.server_name.as_ref(),
-            self.server_cert.ocsp_response.as_slice(),
-            now,
+    pub fn awaited(self: &Self) -> AwaitedVerdict {
+        AwaitedVerdict(
+            config: self.hs.config,
+            server_name: self.hs.server_name.as_ref(),
+            server_cert: &self.server_cert,
         )
     }
 
@@ -600,13 +595,15 @@ impl ExpectTraffic {
         let heap = self.config.heap
         let session = Tls13ClientSessionValue(
             suite: self.suite,
-            ticket: Vec.from_slice(heap, nst.ticket.bytes.as_slice()),
-            secret: self.resumption.derive_ticket_psk(nst.nonce.bytes.as_slice()),
             age_add: nst.age_add,
-            epoch_s: Clock.time().unix_s(),
-            lifetime_secs: nst.lifetime,
-            verified_s: self.verified_s,
-            server_cert_chain: clone_chain(heap, chain),
+            common: ClientSessionCommon(
+                ticket: Vec.from_slice(heap, nst.ticket.bytes.as_slice()),
+                secret: self.resumption.derive_ticket_psk(nst.nonce.bytes.as_slice()),
+                epoch_s: Clock.time().unix_s(),
+                lifetime_secs: nst.lifetime,
+                verified_s: self.verified_s,
+                server_cert_chain: clone_chain(heap, chain),
+            ),
         )
         self.config.sessions.insert_tls13_ticket(self.server_name.as_ref(), session.move())
     }

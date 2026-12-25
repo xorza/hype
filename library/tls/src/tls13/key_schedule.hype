@@ -15,6 +15,7 @@ use provider.cipher.{AeadKey, Iv, LessSafeKey}
 use provider.hash.Output
 use provider.secret.SecretBlock
 use provider.tls13.{HkdfExpander, hmac_sign, hmac_verify}
+use record_layer.{MessageDecrypter, MessageEncrypter}
 use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
 
 // We express the state of a contained KeySchedule using these typestates.  This means we can write code that cannot
@@ -406,20 +407,24 @@ impl KeyScheduleSuite {
     fn set_encrypter(self: Self, secret: &SecretBlock, common: &mut CommonState) {
         let expander = HkdfExpander.for_okm(self.suite.hash(), secret)
         common.record_layer.set_message_encrypter(
-            Tls13MessageEncrypter(
-                enc_key: derive_traffic_key(&expander, self.suite),
-                iv: derive_traffic_iv(&expander),
+            MessageEncrypter.Tls13(
+                Tls13MessageEncrypter(
+                    enc_key: derive_traffic_key(&expander, self.suite),
+                    iv: derive_traffic_iv(&expander),
+                ),
             ),
-            self.suite.confidentiality_limit(),
+            self.suite.aead().confidentiality_limit(),
         )
     }
 
     fn set_decrypter(self: Self, secret: &SecretBlock, common: &mut CommonState) {
         let expander = HkdfExpander.for_okm(self.suite.hash(), secret)
         common.record_layer.set_message_decrypter(
-            Tls13MessageDecrypter(
-                dec_key: derive_traffic_key(&expander, self.suite),
-                iv: derive_traffic_iv(&expander),
+            MessageDecrypter.Tls13(
+                Tls13MessageDecrypter(
+                    dec_key: derive_traffic_key(&expander, self.suite),
+                    iv: derive_traffic_iv(&expander),
+                ),
             ),
         )
     }

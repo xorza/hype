@@ -92,7 +92,7 @@ Two packages beside `std` in [`library/`](../library/AGENTS.md): `library/crypto
 
 ## Batches
 
-7. TLS 1.2, both sides.
+Each is done.
 
 A version says nothing of an audit, as it is that of `std` and the compiler too: the README of each package says that there was none until there is one.
 
@@ -152,8 +152,8 @@ A version says nothing of an audit, as it is that of `std` and the compiler too:
   6 to 12, and it keeps nothing of a client. Two go out with each handshake, as from [OpenSSL](https://docs.openssl.org/master/man3/SSL_CTX_set_num_tickets/), and one
   that would be longer than 16 KiB, by a client's certificates, does not. Go has [such keys](https://pkg.go.dev/crypto/tls#Config) by itself too.
   Refused: rustls' default, [256 sessions kept in memory](https://docs.rs/rustls/latest/rustls/server/struct.ServerConfig.html#structfield.session_storage), which a busy
-  server forgets at once. Cost: a key that is stolen opens the tickets of its hours, but no connection, as each has a fresh exchange of keys; and servers
-  that share a name do not know each other's.
+  server forgets at once. Cost: a key that is stolen opens the tickets of its hours, which by 1.3 opens no connection, as each has a fresh exchange of keys,
+  and by 1.2 opens those that a ticket came of or went on with; and servers that share a name do not know each other's.
 - **A server has a certificate from the start, and `add_certificate` gives it others**, of which the client's name and signatures choose, else the first,
   as in [Go](https://pkg.go.dev/crypto/tls#Config.Certificates). Refused: a function that chooses, as rustls' `ResolvesServerCert`, until a program asks for it.
 - **A server's protocols go by its order, and a client that offers none of them is refused**, as [RFC 7301](https://www.rfc-editor.org/rfc/rfc7301#section-3.2) has it.
@@ -167,3 +167,16 @@ A version says nothing of an audit, as it is that of `std` and the compiler too:
 - **The time comes from the effect `Clock`**, so a test has its own, and `connect`, `accept` and `read` say so. Refused: a time that the caller hands in, which
   each call would need for the ticket that may come.
 - **What a connection owes for new keys goes out with what is written next**, as in rustls, so who asks for keys and reads nothing fills no memory.
+- **A session of 1.2 goes on by its first ticket until that is over**, and no new one is given, so a master secret is of use for 12 hours at most. Refused: a
+  new ticket each time, as [rustls](https://github.com/rustls/rustls/blob/v/0.23.49/rustls/src/server/tls12.rs) gives, by which one secret lives for as
+  long as its client comes. Cost: a full handshake twice a day.
+- **A server says in each handshake by 1.2 that it speaks 1.3**, by the last bytes of its random number, and a client that sees them gives up, as [RFC
+  8446](https://www.rfc-editor.org/rfc/rfc8446#section-4.1.3) has it. So nobody on the way takes two ends of `hype.tls`, or of another that speaks 1.3, down to
+  1.2.
+- **A handshake by 1.2 without the [extended master secret](https://www.rfc-editor.org/rfc/rfc7627#section-5.3) is taken, gives no key material and
+  leaves no session**, as two connections could have the same secret, and what that is a hole of is those two and a second handshake in a connection. Refused:
+  such a session gone on with, as rustls and Go do; whoever has no such secret left out, some older than 2016. Cost: a full handshake each time with those.
+- **`export_keying_material` takes an `Option` of a context**, as 1.2 gives [other bytes for none than for an empty
+  one](https://www.rfc-editor.org/rfc/rfc5705#section-4). By 1.3 they are the same.
+- **`constant_time_compare` of `hype.crypto` is for every program**, as Go's [`crypto/subtle`](https://pkg.go.dev/crypto/subtle#ConstantTimeCompare) is: `hype.tls` holds
+  the end of a handshake to what it is to be by it, and who checks a token needs it as much.

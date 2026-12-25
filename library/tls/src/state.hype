@@ -2,8 +2,8 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/common_state.rs
 
+use client.common.AwaitedVerdict
 use client.hs.ClientState
-use client.tls13.AwaitVerdict
 use common_state.CommonState
 use core.panic.unreachable
 use error.Error
@@ -11,8 +11,12 @@ use msgs.message.Message
 use server.hs.ServerState
 use std.clock.Clock
 use std.random.Random
-use tls13.traffic.Traffic
+use tls12.ConnectionSecrets
+use tls13.traffic
 use verification.error.CertificateError
+
+/// What there is once both sides agreed on keys.
+pub enum Traffic { Tls12(secrets: &ConnectionSecrets), Tls13(traffic: &mut traffic.Traffic) }
 
 pub enum State { Client(state: ClientState), Server(state: ServerState) }
 
@@ -28,7 +32,7 @@ impl State {
 
     /// The certificate that waits for a verdict, before which no message is handled. A server asks no system about one, which might
     /// wait for the network, so it looks at it as it comes.
-    pub fn awaited_verdict(self: &Self) -> Option[&AwaitVerdict] {
+    pub fn awaited_verdict(self: &Self) -> Option[AwaitedVerdict] {
         match self {
             .Client(state) => state.awaited_verdict(),
             .Server(_) => None,
@@ -40,7 +44,7 @@ impl State {
         common: &mut CommonState,
         verdict: Result[(), CertificateError],
     ) -> Result[(), Error]
-            uses Clock {
+            uses Clock, Random {
         match self {
             .Client(state) => state.handle_verdict(common, verdict),
             .Server(_) => unreachable(),
@@ -48,10 +52,18 @@ impl State {
     }
 
     /// What there is once both sides agreed on keys.
-    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
+    pub fn traffic(self: &mut Self) -> Option[Traffic] {
         match self {
             .Client(state) => state.traffic(),
             .Server(state) => state.traffic(),
+        }
+    }
+
+    /// A record of the other side could not be opened.
+    pub fn handle_decrypt_error(self: &Self) {
+        match self {
+            .Client(state) => state.handle_decrypt_error(),
+            .Server(_) => { },
         }
     }
 }

@@ -7,10 +7,13 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
+use core.mem.wipe
 use core.panic.assert
 use core.vec.Vec
 use enums.SignatureScheme
+use msgs.codec.Codec
 use msgs.handshake.{ProtocolName, protocol_name}
+use msgs.persist.ServerSessionValue
 use pki_types.server_name.{DnsName, ServerName}
 use provider.sign.CertifiedKey
 use std.clock.Clock
@@ -72,6 +75,39 @@ impl ServerConfig {
     export fn ask_certificate(self: &mut Self, trust: Trust, need: ClientCertificate) {
         assert(!trust.is_system())
         self.client_auth = Some(ClientAuth(trust: trust.move(), need:))
+    }
+
+    /// The ticket that a client keeps `session` as, or `None` where it is too long for one.
+    pub fn seal_session(self: &Self, heap: Heap, session: &ServerSessionValue) -> Option[Vec[u8]]
+            uses Clock, Random {
+        mut plain = session.get_encoding(heap)
+        let ticket = self.ticketer.encrypt(heap, plain.as_slice())
+        wipe(plain.as_mut_slice())
+        ticket
+    }
+
+    /// The session of a ticket, where this server made it and would still let the client in.
+    pub fn open_session(self: &Self, heap: Heap, ticket: &[u8]) -> Option[ServerSessionValue]
+            uses Clock, Random {
+        mut plain = self.ticketer.decrypt(heap, ticket)?
+        let session = ServerSessionValue.read_bytes(heap, plain.as_slice())
+        wipe(plain.as_mut_slice())
+        let session = session.move() catch _ { return None }
+        // "it is RECOMMENDED that implementations place limits on the total lifetime of such keying material; these limits should take
+        // into account the lifetime of the peer's certificate" - RFC8446 4.6.1
+        if self.client_auth.as_ref() is Some(client_auth) {
+            match session.client_cert_chain.as_ref() {
+                Some(chain) => {
+                    client_auth.trust.verify_client(heap, chain, Clock.time()) catch _ {
+                        return None
+                    }
+                },
+                // It is of before certificates were asked for.
+                None if client_auth.need == ClientCertificate.Required => { return None },
+                None => { },
+            }
+        }
+        Some(session.move())
     }
 
     /// The certificate for a client that asks for this name and takes these signatures.

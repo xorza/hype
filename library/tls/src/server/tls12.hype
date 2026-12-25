@@ -1,0 +1,518 @@
+//! The handshake of a server of TLS 1.2 after the hello of the client, and what follows it.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/tls12.rs
+
+use check.inappropriate_message
+use common_state.{CommonState, HandshakeFlight, HandshakeKind}
+use core.alloc.Heap
+use core.mem.replace
+use core.panic.unreachable
+use core.string.String
+use core.vec.Vec
+use enums.{AlertDescription, CipherSuite, ProtocolVersion, SignatureScheme}
+use error.{Error, InvalidMessage, PeerIncompatible, PeerMisbehaved}
+use hash_hs.HandshakeHash
+use msgs.base.{NonEmpty, Payload, PayloadU16, PayloadU8}
+use msgs.codec.Codec
+use msgs.enums.{ClientCertificateType, Compression}
+use msgs.handshake.{
+    CertificateChain, CertificateRequestPayload, ClientHelloPayload, DigitallySignedStruct,
+    HandshakePayload, HelloRandom, NewSessionTicketPayload, ServerEcdhParams, ServerHelloPayload,
+    ServerKeyExchange, SessionId, clone_chain,
+}
+use msgs.message.Message
+use msgs.persist.ServerSessionValue
+use provider.kx.{ActiveKeyExchange, KxGroup}
+use provider.sign.CertifiedKey
+use server.config.{ClientAuth, ClientCertificate, ServerConfig}
+use server.hs.{Chosen, is_same_host, misbehaved, process_extensions}
+use std.clock.Clock
+use std.random.Random
+use ticketer.TICKET_LIFETIME_S
+use tls12.{ConnectionRandoms, ConnectionSecrets, DOWNGRADE_SENTINEL, Tls12CipherSuite}
+use tls12.handshake.{
+    emit, emit_ccs_and_finished, receive_ccs, receive_finished, receive_traffic, signed_server_kx,
+}
+use verification.webpki.{SUPPORTED_VERIFY_SCHEMES, verify_tls12_signature}
+
+/// What a server waits for once it chose TLS 1.2.
+pub enum Tls12State {
+    ExpectCertificate(state: ExpectCertificate),
+    ExpectClientKx(state: ExpectClientKx),
+    ExpectCertificateVerify(state: ExpectCertificateVerify),
+    ExpectCcs(state: Ending),
+    ExpectFinished(state: Ending),
+    ExpectTraffic(secrets: ConnectionSecrets),
+    /// Nothing, as a message was an error.
+    Failed,
+}
+
+impl Tls12State {
+    /// Takes the next message, and becomes what waits for the one after it.
+    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+            uses Clock, Random {
+        if self is .ExpectTraffic(_) {
+            return receive_traffic(common, &m)
+        }
+        *self = match replace(self, Tls12State.Failed) {
+            .ExpectCertificate(state) => state.move().handle(common, m.move())?,
+            .ExpectClientKx(state) => state.move().handle(common, &m)?,
+            .ExpectCertificateVerify(state) => state.move().handle(common, &m)?,
+            .ExpectCcs(state) => {
+                receive_ccs(common, &state.secrets, &m)?
+                Tls12State.ExpectFinished(state.move())
+            },
+            .ExpectFinished(state) => state.move().handle_finished(common, &m)?,
+            .ExpectTraffic(_) | .Failed => unreachable(),
+        }
+        return ()
+    }
+
+    pub fn secrets(self: &Self) -> Option[&ConnectionSecrets] {
+        match self {
+            .ExpectTraffic(secrets) => Some(secrets),
+            _ => None,
+        }
+    }
+}
+
+/// The states of a full handshake have this until there are keys.
+struct Handshake {
+    config: &ServerConfig,
+    transcript: HandshakeHash,
+    randoms: ConnectionRandoms,
+    suite: Tls12CipherSuite,
+    using_ems: bool,
+    server_kx: ActiveKeyExchange,
+    sni: Option[String],
+    send_ticket: bool,
+}
+
+/// `transcript` has the hello.
+pub fn handle_client_hello(
+    common: &mut CommonState,
+    client_hello: &ClientHelloPayload,
+    config: &ServerConfig,
+    transcript: HandshakeHash,
+    suite: Tls12CipherSuite,
+    chosen: Chosen,
+) -> Result[Tls12State, Error] from config
+        uses Clock, Random {
+    let heap = common.heap
+    let exts = &client_hello.extensions
+    let illegal = AlertDescription.IllegalParameter
+    let using_ems = exts.extended_master_secret_request is Some(_)
+
+    // "If the extension is not empty, the server MUST abort the handshake" - RFC5746 3.6
+    if exts.renegotiation_info.as_ref() is Some(info) && !info.bytes.is_empty() {
+        fail misbehaved(
+            common,
+            AlertDescription.HandshakeFailure,
+            PeerMisbehaved.RenegotiationInfoInFirstHandshake,
+        )
+    }
+
+    // RFC 7919 and RFC 8422 say that a list without the uncompressed form is refused, and that none stands for it.
+    if exts.ec_point_formats is Some(formats) && !formats.uncompressed {
+        fail common.send_fatal_alert(
+            illegal,
+            Error.PeerIncompatible(PeerIncompatible.UncompressedEcPointsRequired),
+        )
+    }
+
+    // This server speaks TLS 1.3, so a client that does too was kept from it by somebody.
+    mut server_random = HelloRandom.new()
+    (&mut server_random.bytes[24..]).copy_from(&DOWNGRADE_SENTINEL)
+    let randoms = ConnectionRandoms(client: client_hello.random, server: server_random)
+
+    // -- If TLS1.2 session resumption is offered by a ticket, see if there is a session of it. None is known by an ID alone, as none
+    //    is kept here.
+    if exts.session_ticket.as_ref() is Some(.Offer(ticket)) &&
+            config.open_session(heap, ticket.bytes.as_slice()) is Some(session) &&
+            can_resume(suite, &chosen.sni, &session) {
+        return start_resumption(
+            common,
+            client_hello,
+            config,
+            transcript.move(),
+            randoms,
+            suite,
+            session.move(),
+        )
+    }
+
+    // Now we have chosen a ciphersuite, we can make kx decisions.
+    let Chosen(group:, certified:, sni:, signature_schemes:) = chosen.move()
+    let scheme = certified.key.choose_scheme(signature_schemes.as_slice()) else {
+        fail common.send_fatal_alert(
+            AlertDescription.HandshakeFailure,
+            Error.PeerIncompatible(PeerIncompatible.NoSignatureSchemesInCommon),
+        )
+    }
+    common.handshake_kind = Some(HandshakeKind.Full)
+
+    // A session whose secret is not of its whole handshake is not to be gone on with, by RFC 7627 5.3, so there is none.
+    let send_ticket = using_ems && exts.session_ticket is Some(_)
+    mut transcript = transcript.move()
+    mut flight = HandshakeFlight.new(heap, ProtocolVersion.Tls12)
+    let hello = server_hello(
+        common,
+        client_hello,
+        config,
+        suite,
+        randoms.server,
+        SessionId.empty(),
+        false,
+        send_ticket,
+    )?
+    flight.add(&mut transcript, &hello)
+    let certs = clone_chain(heap, &certified.cert)
+    flight.add(&mut transcript, &HandshakePayload.Certificate(certs.move()))
+    let server_kx = emit_server_kx(
+        &mut flight,
+        &mut transcript,
+        common,
+        group,
+        certified,
+        scheme,
+        &randoms,
+    )?
+    if config.client_auth.as_ref() is Some(client_auth) {
+        emit_certificate_req(&mut flight, &mut transcript, common, client_auth)
+    }
+    flight.add(&mut transcript, &HandshakePayload.ServerHelloDone)
+    flight.move().finish(common)
+
+    let hs = Handshake(
+        config:,
+        transcript: transcript.move(),
+        randoms:,
+        suite:,
+        using_ems:,
+        server_kx: server_kx.move(),
+        sni: sni.move(),
+        send_ticket:,
+    )
+    if config.client_auth.as_ref() is Some(client_auth) {
+        Tls12State.ExpectCertificate(ExpectCertificate(hs: hs.move(), client_auth:))
+    } else {
+        Tls12State.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None))
+    }
+}
+
+/// Whether `session` is one that this connection may go on with.
+fn can_resume(suite: Tls12CipherSuite, sni: &Option[String], session: &ServerSessionValue) -> bool {
+    // The RFCs underspecify what happens if we try to resume to an unoffered/varying suite.  We merely don't resume in weird cases.
+    //
+    // RFC 6066 says "A server that implements this extension MUST NOT accept the request to resume the session if the server_name
+    // extension contains a different name. Instead, it proceeds with a full handshake to establish a new session."
+    //
+    // RFC 8446: "The server MUST ensure that it selects only a compatible PSK [...]"
+    session.cipher_suite == suite.suite() && is_same_host(&session.sni, sni)
+}
+
+fn start_resumption(
+    common: &mut CommonState,
+    client_hello: &ClientHelloPayload,
+    config: &ServerConfig,
+    transcript: HandshakeHash,
+    randoms: ConnectionRandoms,
+    suite: Tls12CipherSuite,
+    session: ServerSessionValue,
+) -> Result[Tls12State, Error] from config {
+    let using_ems = client_hello.extensions.extended_master_secret_request is Some(_)
+    if !using_ems {
+        fail misbehaved(
+            common,
+            AlertDescription.IllegalParameter,
+            PeerMisbehaved.ResumptionAttemptedWithVariedEms,
+        )
+    }
+    mut transcript = transcript.move()
+    // There is no other ticket: this one counts for as long as it was to, so that no secret is of use for longer.
+    let hello = server_hello(
+        common,
+        client_hello,
+        config,
+        suite,
+        randoms.server,
+        client_hello.session_id,
+        true,
+        false,
+    )?
+    emit(common, &mut transcript, &hello)
+
+    let ServerSessionValue(master_secret:, client_cert_chain:, ..) = session.move()
+    let secrets = ConnectionSecrets(
+        randoms:,
+        suite:,
+        master_secret: master_secret.move(),
+        extended_ms: true,
+    )
+    common.peer_certificates = client_cert_chain.move()
+    common.handshake_kind = Some(HandshakeKind.Resumed)
+    emit_ccs_and_finished(common, &mut transcript, &secrets)
+    Tls12State.ExpectCcs(
+        Ending(
+            config:,
+            transcript: transcript.move(),
+            secrets: secrets.move(),
+            sni: None,
+            resuming: true,
+            send_ticket: false,
+        ),
+    )
+}
+
+fn server_hello(
+    common: &mut CommonState,
+    client_hello: &ClientHelloPayload,
+    config: &ServerConfig,
+    suite: Tls12CipherSuite,
+    random: HelloRandom,
+    session_id: SessionId,
+    is_resumed: bool,
+    send_ticket: bool,
+) -> Result[HandshakePayload, Error] {
+    mut extensions = process_extensions(config, common, client_hello, is_resumed)?
+    // Renegotiation. (We don't do reneg at all, but would support the secure version if we did.)
+    let secure_reneg_offered = client_hello.extensions.renegotiation_info is Some(_) ||
+        client_hello.cipher_suites.as_slice().contains(&CipherSuite.TlsEmptyRenegotiationInfoScsv)
+    if secure_reneg_offered {
+        extensions.renegotiation_info = Some(PayloadU8.new(Vec.new(common.heap)))
+    }
+    // If we get a SessionTicket extension and have ticket support enabled, we send an ack.
+    if send_ticket {
+        extensions.session_ticket_ack = Some(())
+    }
+    // Confirm use of EMS if offered.
+    if client_hello.extensions.extended_master_secret_request is Some(_) {
+        extensions.extended_master_secret_ack = Some(())
+    }
+    HandshakePayload.ServerHello(
+        ServerHelloPayload(
+            legacy_version: ProtocolVersion.Tls12,
+            random:,
+            session_id:,
+            cipher_suite: suite.suite(),
+            compression_method: Compression.Null,
+            extensions: extensions.move(),
+        ),
+    )
+}
+
+fn emit_server_kx(
+    flight: &mut HandshakeFlight,
+    transcript: &mut HandshakeHash,
+    common: &mut CommonState,
+    group: KxGroup,
+    certified: &CertifiedKey,
+    scheme: SignatureScheme,
+    randoms: &ConnectionRandoms,
+) -> Result[ActiveKeyExchange, Error]
+        uses Random {
+    let kx = group.start(common.heap)
+    let params = ServerEcdhParams(
+        named_group: group.name(),
+        public: PayloadU8.new(kx.pub_key(common.heap)),
+    )
+    let message = signed_server_kx(common.heap, randoms, &params)
+    let sig = certified.key.sign(common.heap, scheme, message.as_slice()) else {
+        fail common.send_fatal_alert(AlertDescription.InternalError, Error.SigningFailed)
+    }
+    let skx = ServerKeyExchange(
+        params: params.move(),
+        dss: DigitallySignedStruct.new(scheme, sig.move()),
+    )
+    let skx = Payload(bytes: skx.get_encoding(common.heap))
+    flight.add(transcript, &HandshakePayload.ServerKeyExchange(skx.move()))
+    kx
+}
+
+fn emit_certificate_req(
+    flight: &mut HandshakeFlight,
+    transcript: &mut HandshakeHash,
+    common: &CommonState,
+    client_auth: &ClientAuth,
+) {
+    let request = CertificateRequestPayload(
+        certtypes: Vec.from(
+            common.heap,
+            [ClientCertificateType.RsaSign, ClientCertificateType.EcdsaSign],
+        ),
+        sigschemes: Vec.from_slice(common.heap, &SUPPORTED_VERIFY_SCHEMES),
+        canames: client_auth.trust.root_hint_subjects(common.heap),
+    )
+    flight.add(transcript, &HandshakePayload.CertificateRequest(request.move()))
+}
+
+// --- Process client's Certificate for client auth ---
+pub struct ExpectCertificate { hs: Handshake, client_auth: &ClientAuth }
+
+impl ExpectCertificate {
+    fn handle(self: Self, common: &mut CommonState, m: Message) -> Result[Tls12State, Error]
+            uses Clock {
+        let ExpectCertificate(hs:, client_auth:) = self.move()
+        mut hs = hs.move()
+        let unexpected = inappropriate_message(&m)
+        let (cert_chain:, encoded:) = match m.payload.move() {
+            .Handshake(parsed: .Certificate(cert_chain), encoded:) => {
+                (cert_chain: cert_chain.move(), encoded:)
+            },
+            _ => { fail unexpected },
+        }
+        hs.transcript.add(encoded)
+
+        // If we can't determine if the auth is mandatory, abort
+        if cert_chain.is_empty() {
+            if client_auth.need == ClientCertificate.Required {
+                fail common.send_fatal_alert(
+                    AlertDescription.CertificateRequired,
+                    Error.NoCertificatesPresented,
+                )
+            }
+            hs.transcript.take_messages().drop()
+            return Tls12State.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None))
+        }
+        client_auth.trust.verify_client(common.heap, &cert_chain, Clock.time()) catch error {
+            fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
+        }
+        Tls12State.ExpectClientKx(
+            ExpectClientKx(hs: hs.move(), client_cert: Some(cert_chain.move())),
+        )
+    }
+}
+
+// --- Process client's KeyExchange ---
+pub struct ExpectClientKx { hs: Handshake, client_cert: Option[CertificateChain] }
+
+impl ExpectClientKx {
+    fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[Tls12State, Error] {
+        let ExpectClientKx(hs:, client_cert:) = self.move()
+        let Handshake(
+            config:,
+            transcript:,
+            randoms:,
+            suite:,
+            using_ems:,
+            server_kx:,
+            sni:,
+            send_ticket:,
+        ) = hs.move()
+        mut transcript = transcript.move()
+        let (client_kx:, encoded:) = match &m.payload {
+            .Handshake(parsed: .ClientKeyExchange(client_kx), encoded:) => {
+                (client_kx:, encoded: *encoded)
+            },
+            _ => { fail inappropriate_message(m) },
+        }
+        transcript.add(encoded)
+        let ems_seed = if using_ems { Some(transcript.current_hash()) } else { None }
+
+        // Complete key agreement, and set up encryption with the resulting premaster secret.
+        let peer = PayloadU8[NonEmpty].read_bytes(common.heap, client_kx.bytes.as_slice())
+        let peer = peer.move() catch _ {
+            fail common.send_fatal_alert(
+                AlertDescription.DecodeError,
+                Error.InvalidMessage(InvalidMessage.MissingKeyExchange),
+            )
+        }
+        let shared = server_kx.complete(peer.bytes.as_slice()) catch error {
+            fail common.send_fatal_alert(AlertDescription.IllegalParameter, error)
+        }
+        let secrets = ConnectionSecrets.from_key_exchange(&shared, ems_seed, randoms, suite)
+        let ending = Ending(
+            config:,
+            transcript: transcript.move(),
+            secrets: secrets.move(),
+            sni: sni.move(),
+            resuming: false,
+            send_ticket:,
+        )
+        match client_cert.move() {
+            Some(client_cert) => {
+                Tls12State.ExpectCertificateVerify(
+                    ExpectCertificateVerify(ending: ending.move(), client_cert: client_cert.move()),
+                )
+            },
+            None => Tls12State.ExpectCcs(ending.move()),
+        }
+    }
+}
+
+// --- Process client's certificate proof ---
+pub struct ExpectCertificateVerify { ending: Ending, client_cert: CertificateChain }
+
+impl ExpectCertificateVerify {
+    fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[Tls12State, Error] {
+        let ExpectCertificateVerify(ending:, client_cert:) = self.move()
+        mut ending = ending.move()
+        let (sig:, encoded:) = match &m.payload {
+            .Handshake(parsed: .CertificateVerify(sig), encoded:) => (sig:, encoded: *encoded),
+            _ => { fail inappropriate_message(m) },
+        }
+        // They are kept where a certificate is asked for.
+        let messages = ending.transcript.take_messages() else { unreachable() }
+        verify_tls12_signature(
+            messages.as_slice(),
+            client_cert[0].bytes.as_slice(),
+            sig,
+        ) catch error { fail common.send_cert_verify_error_alert(error) }
+        common.peer_certificates = Some(client_cert.move())
+        ending.transcript.add(encoded)
+        Tls12State.ExpectCcs(ending.move())
+    }
+}
+
+/// The states at the end of a handshake, once there are keys, have this.
+pub struct Ending {
+    config: &ServerConfig,
+    transcript: HandshakeHash,
+    secrets: ConnectionSecrets,
+    sni: Option[String],
+    resuming: bool,
+    send_ticket: bool,
+}
+
+impl Ending {
+    fn handle_finished(
+        self: Self,
+        common: &mut CommonState,
+        m: &Message,
+    ) -> Result[Tls12State, Error]
+            uses Clock, Random {
+        mut ending = self.move()
+        receive_finished(common, &mut ending.transcript, &ending.secrets, m)?
+        // Send our CCS and Finished.
+        if !ending.resuming {
+            if ending.send_ticket {
+                ending.emit_ticket(common)
+            }
+            emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)
+        }
+        common.start_traffic()
+        Tls12State.ExpectTraffic(ending.secrets.move())
+    }
+
+    fn emit_ticket(self: &mut Self, common: &mut CommonState)
+            uses Clock, Random {
+        let heap = common.heap
+        mut client_cert_chain: Option[CertificateChain] = None
+        if common.peer_certificates.as_ref() is Some(chain) {
+            client_cert_chain = Some(clone_chain(heap, chain))
+        }
+        let session = ServerSessionValue(
+            sni: replace(&mut self.sni, None),
+            cipher_suite: self.secrets.suite.suite(),
+            master_secret: self.secrets.master_secret.clone(),
+            client_cert_chain: client_cert_chain.move(),
+        )
+        // If we can't produce a ticket for some reason, we can't report an error. Send an empty one.
+        let ticket = self.config.seal_session(heap, &session) else { Vec.new(heap) }
+        let payload = NewSessionTicketPayload(
+            lifetime_hint: TICKET_LIFETIME_S,
+            ticket: PayloadU16.new(ticket.move()),
+        )
+        emit(common, &mut self.transcript, &HandshakePayload.NewSessionTicket(payload.move()))
+    }
+}

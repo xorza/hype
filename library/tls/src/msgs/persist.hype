@@ -11,19 +11,18 @@ use enums.CipherSuite
 use error.InvalidMessage
 use msgs.base.{MaybeEmpty, PayloadU8}
 use msgs.codec.{Codec, Reader}
-use msgs.handshake.{CertificateChain, CertificateDer}
+use msgs.handshake.{CertificateChain, CertificateDer, SessionId, clone_chain}
 use provider.secret.{SECRET_BLOCK_MAX, SecretBlock}
+use tls12.{TLS12_CIPHER_SUITES, Tls12CipherSuite}
 use tls13.Tls13CipherSuite
 
 // --- Client types ---
 
-/// What a client has of a session of TLS 1.3.
-pub struct Tls13ClientSessionValue {
-    pub suite: Tls13CipherSuite,
+/// What a client has of a session, whatever the version.
+pub struct ClientSessionCommon {
     pub ticket: Vec[u8],
     pub secret: SecretBlock,
-    pub age_add: u32,
-    /// When the ticket came, in seconds since 1970, and for how many the server says that it counts.
+    /// When it was kept, in seconds since 1970, and for how many the server says that its ticket counts: 0 where it says nothing.
     pub epoch_s: i64,
     pub lifetime_secs: u32,
     /// When the server showed the certificates, in seconds since 1970.
@@ -31,10 +30,25 @@ pub struct Tls13ClientSessionValue {
     pub server_cert_chain: CertificateChain,
 }
 
+/// What a client has of a session of TLS 1.3.
+pub struct Tls13ClientSessionValue {
+    pub suite: Tls13CipherSuite,
+    pub age_add: u32,
+    pub common: ClientSessionCommon,
+}
+
+/// What a client has of a session of TLS 1.2, which many connections go on with.
+pub struct Tls12ClientSessionValue {
+    pub suite: Tls12CipherSuite,
+    /// The name by which the server knows it, where there is no ticket.
+    pub session_id: SessionId,
+    pub common: ClientSessionCommon,
+}
+
 /// "Clients MUST NOT cache tickets for longer than 7 days, regardless of the ticket_lifetime" - RFC8446 4.6.1
 comptime MAX_TICKET_LIFETIME = 7 * 24 * 60 * 60_u32
 
-impl Tls13ClientSessionValue {
+impl ClientSessionCommon {
     /// The bytes that it takes.
     pub fn size(self: &Self) -> usize {
         mut size = self.ticket.len()
@@ -44,19 +58,48 @@ impl Tls13ClientSessionValue {
         size
     }
 
-    /// How old the ticket is, in milliseconds, with a number of the server's added, by which nobody between tells it from others.
-    pub fn obfuscated_ticket_age(self: &Self, now_s: i64) -> u32 {
-        // A clock that went back gives no age.
-        let age_secs = if now_s > self.epoch_s { now_s - self.epoch_s } else { 0 }
-        let age_secs = u32.from(min(age_secs, i64.from(MAX_TICKET_LIFETIME)))
-        (age_secs * 1000).wrapping_add(self.age_add)
-    }
-
     pub fn has_expired(self: &Self, now_s: i64) -> bool {
-        let ends_s = self.epoch_s + i64.from(min(self.lifetime_secs, MAX_TICKET_LIFETIME))
+        let lifetime_secs = if self.lifetime_secs == 0 {
+            MAX_TICKET_LIFETIME
+        } else {
+            min(self.lifetime_secs, MAX_TICKET_LIFETIME)
+        }
+        let ends_s = self.epoch_s + i64.from(lifetime_secs)
         // Sessions that follow from one another end as well, so that a certificate counts for no longer than a ticket may.
         let verified_ends_s = self.verified_s + i64.from(MAX_TICKET_LIFETIME)
         ends_s < now_s || verified_ends_s < now_s
+    }
+
+    fn clone(self: &Self, heap: Heap) -> ClientSessionCommon {
+        ClientSessionCommon(
+            ticket: Vec.from_slice(heap, self.ticket.as_slice()),
+            secret: self.secret.clone(),
+            epoch_s: self.epoch_s,
+            lifetime_secs: self.lifetime_secs,
+            verified_s: self.verified_s,
+            server_cert_chain: clone_chain(heap, &self.server_cert_chain),
+        )
+    }
+}
+
+impl Tls13ClientSessionValue {
+    /// How old the ticket is, in milliseconds, with a number of the server's added, by which nobody between tells it from others.
+    pub fn obfuscated_ticket_age(self: &Self, now_s: i64) -> u32 {
+        // A clock that went back gives no age.
+        let epoch_s = self.common.epoch_s
+        let age_secs = if now_s > epoch_s { now_s - epoch_s } else { 0 }
+        let age_secs = u32.from(min(age_secs, i64.from(MAX_TICKET_LIFETIME)))
+        (age_secs * 1000).wrapping_add(self.age_add)
+    }
+}
+
+impl Tls12ClientSessionValue {
+    pub fn clone(self: &Self, heap: Heap) -> Tls12ClientSessionValue {
+        Tls12ClientSessionValue(
+            suite: self.suite,
+            session_id: self.session_id,
+            common: self.common.clone(heap),
+        )
     }
 }
 
@@ -65,6 +108,7 @@ impl Tls13ClientSessionValue {
 /// What a server knows of a session, which the client keeps for it as a ticket that only the server opens.
 pub struct ServerSessionValue {
     pub sni: Option[String],
+    /// Of which the version is one too.
     pub cipher_suite: CipherSuite,
     pub master_secret: SecretBlock,
     pub client_cert_chain: Option[CertificateChain],
@@ -125,9 +169,25 @@ impl Codec for ServerSessionValue {
 pub fn session(heap: Heap, ticket: &[u8]) -> Tls13ClientSessionValue {
     Tls13ClientSessionValue(
         suite: Tls13CipherSuite.Aes128GcmSha256,
+        age_add: 0xffff_ff00,
+        common: common_of(heap, ticket),
+    )
+}
+
+@when(test)
+pub fn session_of_tls12(heap: Heap, ticket: &[u8]) -> Tls12ClientSessionValue {
+    Tls12ClientSessionValue(
+        suite: TLS12_CIPHER_SUITES[0],
+        session_id: SessionId.empty(),
+        common: common_of(heap, ticket),
+    )
+}
+
+@when(test)
+fn common_of(heap: Heap, ticket: &[u8]) -> ClientSessionCommon {
+    ClientSessionCommon(
         ticket: Vec.from_slice(heap, ticket),
         secret: SecretBlock.zeros(32),
-        age_add: 0xffff_ff00,
         epoch_s: 1000,
         lifetime_secs: 60,
         verified_s: 1000,
@@ -139,10 +199,14 @@ test "a session ends with its ticket, after seven days, and seven days after its
     heap: Heap,
 ) {
     let week_s = 7 * 24 * 60 * 60_i64
-    mut session = session(heap, &[1])
+    mut session = common_of(heap, &[1])
     assert(!session.has_expired(1060))
     assert(session.has_expired(1061))
     session.lifetime_secs = 0xffff_ffff
+    assert(!session.has_expired(1000 + week_s))
+    assert(session.has_expired(1001 + week_s))
+    // The server said nothing.
+    session.lifetime_secs = 0
     assert(!session.has_expired(1000 + week_s))
     assert(session.has_expired(1001 + week_s))
     session.verified_s = 900

@@ -11,7 +11,7 @@ use core.panic.assert
 use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
-use msgs.persist.{Tls13ClientSessionValue, session}
+use msgs.persist.{Tls12ClientSessionValue, Tls13ClientSessionValue, session, session_of_tls12}
 use pki_types.server_name.{OwnedServerName, ServerName}
 use provider.kx.KxGroup
 use webpki.test_pki.some
@@ -28,6 +28,8 @@ struct ServerData {
     name: OwnedServerName,
     /// The group that the server chose the last time.
     kx_hint: Option[KxGroup],
+    /// The latest of the server's, if there is one.
+    tls12: Option[Tls12ClientSessionValue],
     tls13: Deque[Tls13ClientSessionValue],
 }
 
@@ -64,6 +66,7 @@ impl Servers {
                 ServerData(
                     name: OwnedServerName.from(self.heap, name),
                     kx_hint: None,
+                    tls12: None,
                     tls13: Deque.new(self.heap),
                 ),
             )
@@ -86,12 +89,42 @@ impl ClientSessionMemoryCache {
         self.servers.lock(|servers| servers.find(server_name)?.kx_hint)
     }
 
+    pub fn set_tls12_session(self: &Self, server_name: ServerName, value: Tls12ClientSessionValue) {
+        if value.common.size() > SESSION_SIZE_MAX {
+            return
+        }
+        mut value = Some(value.move())
+        self.servers.lock(|servers| {
+            servers.get_or_insert(server_name).tls12 = replace(&mut value, None)
+        })
+    }
+
+    /// A copy of the session, with which other connections go on too.
+    pub fn tls12_session(
+        self: &Self,
+        heap: Heap,
+        server_name: ServerName,
+    ) -> Option[Tls12ClientSessionValue] {
+        self.servers.lock(|servers| {
+            let session = servers.find(server_name)?.tls12.as_ref()?
+            Some(session.clone(heap))
+        })
+    }
+
+    pub fn remove_tls12_session(self: &Self, server_name: ServerName) {
+        self.servers.lock(|servers| {
+            if servers.find(server_name) is Some(data) {
+                data.tls12 = None
+            }
+        })
+    }
+
     pub fn insert_tls13_ticket(
         self: &Self,
         server_name: ServerName,
         value: Tls13ClientSessionValue,
     ) {
-        if value.size() > SESSION_SIZE_MAX {
+        if value.common.size() > SESSION_SIZE_MAX {
             return
         }
         mut value = Some(value.move())
@@ -126,7 +159,7 @@ test "a server's tickets are taken once each, the newest first, and there are ei
     assert(cache.take_tls13_ticket(some(ServerName.parse("example.org"))) is None)
     for i in 1..9_u8 {
         let taken = some(cache.take_tls13_ticket(name))
-        assert(taken.ticket.as_slice() == &[9 - i])
+        assert(taken.common.ticket.as_slice() == &[9 - i])
     }
     assert(cache.take_tls13_ticket(name) is None)
 
@@ -140,6 +173,24 @@ test "a server's tickets are taken once each, the newest first, and there are ei
         session(heap, Vec.filled(heap, SESSION_SIZE_MAX, 0_u8).as_slice()),
     )
     assert(cache.take_tls13_ticket(name) is Some(_))
+}
+
+test "a session of 1.2 is there for each connection until it is removed or another comes" fn(
+    heap: Heap,
+) {
+    let cache = ClientSessionMemoryCache.new(heap)
+    let name = some(ServerName.parse("example.com"))
+    let ticket = || Some(some(cache.tls12_session(heap, name)).common.ticket.move())
+    assert(cache.tls12_session(heap, name) is None)
+    cache.set_tls12_session(name, session_of_tls12(heap, &[1]))
+    assert(some(ticket()).as_slice() == &[1])
+    assert(some(ticket()).as_slice() == &[1])
+    cache.set_tls12_session(name, session_of_tls12(heap, &[2]))
+    assert(some(ticket()).as_slice() == &[2])
+    cache.remove_tls12_session(some(ServerName.parse("example.org")))
+    assert(some(ticket()).as_slice() == &[2])
+    cache.remove_tls12_session(name)
+    assert(cache.tls12_session(heap, name) is None)
 }
 
 test "the server that came first makes room for one more" fn(heap: Heap) {

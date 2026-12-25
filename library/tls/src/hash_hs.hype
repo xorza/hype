@@ -3,6 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/hash_hs.rs
 
 use core.alloc.Heap
+use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
 use crypto.hash.Hash
@@ -39,18 +40,38 @@ impl HandshakeHashBuffer {
     pub fn start_hash(self: Self, algorithm: HashAlgorithm) -> HandshakeHash {
         mut context = algorithm.start()
         context.write(self.buffer.as_slice())
-        HandshakeHash(algorithm:, context: context.move())
+        HandshakeHash(algorithm:, context: context.move(), messages: None)
+    }
+
+    /// As `start_hash`, where a client may show a certificate by TLS 1.2: it signs the messages themselves then, by a hash of its own.
+    pub fn start_hash_and_keep(self: Self, algorithm: HashAlgorithm) -> HandshakeHash {
+        mut context = algorithm.start()
+        context.write(self.buffer.as_slice())
+        HandshakeHash(algorithm:, context: context.move(), messages: Some(self.buffer.move()))
     }
 }
 
 /// This deals with keeping a running hash of the handshake payloads.  This is computed by buffering initially.  Once we know
 /// what hash function we need to use we switch to incremental hashing.
-pub struct HandshakeHash { algorithm: HashAlgorithm, context: HashContext }
+pub struct HandshakeHash {
+    algorithm: HashAlgorithm,
+    context: HashContext,
+    /// The messages, where they are kept.
+    messages: Option[Vec[u8]],
+}
 
 impl HandshakeHash {
     /// Hash a handshake message, by its encoding.
     pub fn add(self: &mut Self, encoded: &[u8]) {
         self.context.write(encoded)
+        if self.messages.as_mut() is Some(messages) {
+            messages.push_all(encoded)
+        }
+    }
+
+    /// The messages until now, which are kept no longer.
+    pub fn take_messages(self: &mut Self) -> Option[Vec[u8]] {
+        replace(&mut self.messages, None)
     }
 
     /// What stands for the messages before a HelloRetryRequest, which is their hash.
@@ -90,6 +111,22 @@ test "messages are hashed the same before and after their hash is known" fn(heap
     let of_both = hash.current_hash()
     assert(&of_both.as_slice()[..4] == &[0x93, 0x6a, 0x18, 0x5c])
     assert(of_both.as_slice() == HashAlgorithm.Sha256.hash("helloworld".as_bytes()).as_slice())
+}
+
+test "the messages are kept until they are taken, where they are asked for" fn(heap: Heap) {
+    let start = || {
+        mut buffer = HandshakeHashBuffer.new(heap)
+        buffer.add(&[1, 2])
+        buffer
+    }
+    mut hash = start().start_hash_and_keep(HashAlgorithm.Sha256)
+    hash.add(&[3])
+    let kept = hash.take_messages() else { panic("they are kept") }
+    assert(kept.as_slice() == &[1, 2, 3])
+    hash.add(&[4])
+    assert(hash.take_messages() is None)
+    assert(hash.current_hash().as_slice() == HashAlgorithm.Sha256.hash(&[1, 2, 3, 4]).as_slice())
+    assert(start().start_hash(HashAlgorithm.Sha256).take_messages() is None)
 }
 
 test "the messages before a retry are one of their hash" fn(heap: Heap) {

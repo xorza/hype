@@ -16,7 +16,7 @@ use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use enums.AlertDescription
+use enums.{AlertDescription, ProtocolVersion, SignatureScheme}
 use error.{Error, InvalidMessage, PeerMisbehaved}
 use msgs.codec.CodePoint
 use msgs.enums.NamedGroup
@@ -34,6 +34,7 @@ use std.out.Out
 use std.random.Random
 use std.time.Time
 use trust.Trust
+use verification.webpki.SUPPORTED_VERIFY_SCHEMES
 
 /// The status that says that an option is of something that is not there.
 comptime NACK = 89_u8
@@ -67,9 +68,11 @@ struct Options {
     export_keying_material: usize,
     export_label: &Str,
     export_context: &Str,
+    has_export_context: bool,
     expect_handshake_kind: Option[HandshakeKind],
     /// Whether the connections that follow are to go on with the session.
     expect_resumed: bool,
+    expect_version: Option[ProtocolVersion],
     expect_curve_id: Option[NamedGroup],
     on_initial_expect_curve_id: Option[NamedGroup],
     on_resume_expect_curve_id: Option[NamedGroup],
@@ -103,8 +106,10 @@ impl Options {
             export_keying_material: 0,
             export_label: "",
             export_context: "",
+            has_export_context: false,
             expect_handshake_kind: None,
             expect_resumed: true,
+            expect_version: None,
             expect_curve_id: None,
             on_initial_expect_curve_id: None,
             on_resume_expect_curve_id: None,
@@ -228,6 +233,10 @@ impl Options {
                     opts.export_context = value
                     true
                 },
+                "-use-export-context" => {
+                    opts.has_export_context = true
+                    false
+                },
                 "-expect-hrr" => {
                     opts.expect_handshake_kind = Some(HandshakeKind.FullWithHelloRetryRequest)
                     false
@@ -259,18 +268,20 @@ impl Options {
                     }
                     true
                 },
-                "-expect-version" => {
-                    let version: u16 = number(value)
-                    if version != TLS13 {
-                        fail Quit(status: NACK, why: "a version there is not")
+                "-verify-prefs" => {
+                    let scheme = SignatureScheme.of(number(value))
+                    if !SUPPORTED_VERIFY_SCHEMES.as_slice().contains(&scheme) {
+                        fail Quit(status: NACK, why: "a way to sign there is not")
                     }
+                    true
+                },
+                "-expect-version" => {
+                    opts.expect_version = Some(ProtocolVersion.of(number(value)))
                     true
                 },
                 // What is not looked at, and has a value.
                 "-max-cert-list" |
-                // The other end takes no other.
                 "-signing-prefs" |
-                "-verify-prefs" |
                 "-on-initial-expect-alpn" |
                 "-on-resume-expect-alpn" |
                 "-on-initial-expect-cipher" |
@@ -295,7 +306,6 @@ impl Options {
                 "-reverify-on-resume" |
                 "-on-resume-expect-no-offer-early-data" |
                 "-no-tls12" |
-                "-use-export-context" |
                 "-expect-secure-renegotiation" |
                 "-expect-no-session-id" |
                 "-enable-ed25519" |
@@ -376,7 +386,11 @@ async fn ask(heap: Heap, opts: &Options) -> Result[(), Quit] from static
         }
         // The tests are of a client that does not remember which group the server chose.
         let session = config.sessions.take_tls13_ticket(server_name)
+        let session_of_tls12 = config.sessions.tls12_session(heap, server_name)
         config.sessions = ClientSessionMemoryCache.new(heap)
+        if session_of_tls12.move() is Some(session) {
+            config.sessions.set_tls12_session(server_name, session.move())
+        }
         if session.move() is Some(session) {
             config.sessions.insert_tls13_ticket(server_name, session.move())
         }
@@ -514,7 +528,11 @@ impl Exchange {
             if is_done && opts.export_keying_material > 0 && !sent_exporter {
                 mut exported = Vec.filled(self.pending_heap(), opts.export_keying_material, 0_u8)
                 let label = opts.export_label.as_bytes()
-                let context = opts.export_context.as_bytes()
+                let context = if opts.has_export_context {
+                    Some(opts.export_context.as_bytes())
+                } else {
+                    None
+                }
                 self.session.export_keying_material(
                     exported.as_mut_slice(),
                     label,
@@ -595,13 +613,18 @@ impl Exchange {
         } else if opts.expect_handshake_kind is Some(_) {
             assert(common.handshake_kind == opts.expect_handshake_kind)
         }
+        if opts.expect_version is Some(_) {
+            assert(common.negotiated_version == opts.expect_version)
+        }
         let expected = [
             opts.expect_curve_id,
             if count == 0 { opts.on_initial_expect_curve_id } else { None },
             if count > 0 { opts.on_resume_expect_curve_id } else { None },
         ]
+        // A session of 1.2 goes on without another exchange of keys.
+        let has_exchange = common.is_tls13() || common.handshake_kind != Some(HandshakeKind.Resumed)
         for expected in &expected {
-            if *expected is Some(curve_id) {
+            if has_exchange && *expected is Some(curve_id) {
                 let group = common.kx_group else { panic("no exchange of keys") }
                 assert(group.name() == curve_id)
             }
@@ -682,16 +705,6 @@ impl Exchange {
 }
 
 fn quit_of(error: Error) -> Quit {
-    if error is
-            .PeerIncompatible(
-                .ServerTlsVersionIsDisabledByOurConfig |
-                    .Tls12NotOfferedOrEnabled |
-                    .SupportedVersionsExtensionRequired,
-            ) |
-                .AlertReceived(.ProtocolVersion) {
-        // Of 1.2, which is not there.
-        return Quit(status: NACK, why: ":UNSUPPORTED_PROTOCOL:")
-    }
     if error is .AlertReceived(.DecompressionFailure) {
         return Quit(status: 1, why: ":SSLV3_ALERT_DECOMPRESSION_FAILURE:")
     }
@@ -699,6 +712,7 @@ fn quit_of(error: Error) -> Quit {
         .InappropriateHandshakeMessage(_) | .InappropriateMessage(_) => ":UNEXPECTED_MESSAGE:",
         .AlertReceived(.RecordOverflow) => ":TLSV1_ALERT_RECORD_OVERFLOW:",
         .AlertReceived(.HandshakeFailure) => ":HANDSHAKE_FAILURE:",
+        .AlertReceived(.ProtocolVersion) => ":WRONG_VERSION:",
         .AlertReceived(.InternalError) => ":PEER_ALERT_INTERNAL_ERROR:",
         .AlertReceived(.UnexpectedMessage) => ":BAD_ALERT:",
         .InvalidMessage(error) => match error {

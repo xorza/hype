@@ -5,15 +5,46 @@
 use client.config.ClientConfig
 use core.alloc.Heap
 use core.iter.Iterator
+use core.marker.Copy
 use core.vec.Vec
 use enums.SignatureScheme
 use msgs.codec.CodePoint
 use msgs.enums.ExtensionType
 use msgs.handshake.{CertificateChain, ExtensionStruct, ServerExtensions}
+use pki_types.server_name.ServerName
 use provider.sign.CertifiedKey
+use std.time.Time
+use verification.error.CertificateError
 
 /// What the server showed of itself: its certificate first, and the answer of OCSP for that, which is empty where none came.
 pub struct ServerCertDetails { pub cert_chain: CertificateChain, pub ocsp_response: Vec[u8] }
+
+/// A certificate that waits for the program to say whether it is the server's by one that it trusts.
+@derive(Copy)
+pub struct AwaitedVerdict {
+    pub config: &ClientConfig,
+    pub server_name: ServerName,
+    pub server_cert: &ServerCertDetails,
+}
+
+impl AwaitedVerdict {
+    /// Asks the authorities that are trusted, as `Trust.verify_server` does.
+    pub fn verify_certificate(self: &Self, heap: Heap, now: Time) -> Result[(), CertificateError] {
+        let chain = &self.server_cert.cert_chain
+        mut intermediates = Vec.new(heap)
+        for certificate in &chain[1..] {
+            intermediates.push(certificate.bytes.as_slice())
+        }
+        self.config.trust.verify_server(
+            heap,
+            chain[0].bytes.as_slice(),
+            intermediates.as_slice(),
+            self.server_name,
+            self.server_cert.ocsp_response.as_slice(),
+            now,
+        )
+    }
+}
 
 /// What the hello of this side offered.
 pub struct ClientHelloDetails { pub sent_extensions: Vec[ExtensionType] }

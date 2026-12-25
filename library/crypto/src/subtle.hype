@@ -20,7 +20,7 @@ pub fn byte_eq(x: u8, y: u8) -> u64 {
 }
 
 /// 1 where the bytes are equal, and 0 where they are not or are not as many. The time tells of the lengths.
-pub fn constant_time_compare(x: &[u8], y: &[u8]) -> u64 {
+export fn constant_time_compare(x: &[u8], y: &[u8]) -> u64 {
     if x.len() != y.len() {
         return 0
     }

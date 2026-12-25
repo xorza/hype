@@ -30,10 +30,15 @@ func main() {
 	group := flag.String("group", "", "the one group that it takes")
 	protocol := flag.String("protocol", "", "the protocol that it speaks")
 	asks := flag.Bool("asks", false, "asks the client for a certificate, which need not come")
+	old := flag.Bool("tls1_2", false, "speaks TLS 1.2 alone, and else 1.3 alone")
 	cuts := flag.Bool("cuts", false, "ends the connection with no word of it")
 	flag.Parse()
 
 	config := &tls.Config{MinVersion: tls.VersionTLS13, ServerName: *name}
+	if *old {
+		config.MinVersion = tls.VersionTLS12
+		config.MaxVersion = tls.VersionTLS12
+	}
 	if *certificate != "" {
 		pair, err := tls.LoadX509KeyPair(*certificate, *key)
 		check(err)

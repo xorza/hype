@@ -34,6 +34,10 @@ export enum Error {
     /// What was asked for is there once the handshake is complete.
     HandshakeNotComplete,
 
+    /// Keys for another use are asked of a connection of TLS 1.2 whose secret is not of its whole handshake, as the other side does
+    /// not know [the extended master secret](https://www.rfc-editor.org/rfc/rfc7627). Who is between both could have the same.
+    ExporterUnavailable,
+
     /// The peer doesn't support a protocol version/feature we require.
     PeerIncompatible(error: PeerIncompatible),
 
@@ -111,6 +115,9 @@ export enum InvalidMessage {
     /// A peer sent a non-null compression method.
     UnsupportedCompression,
 
+    /// The key of a server is none of an elliptic curve that has a name.
+    MissingKeyExchange,
+
     /// A peer sent an unknown elliptic curve type.
     UnsupportedCurveType,
 
@@ -167,6 +174,7 @@ export enum PeerMisbehaved {
     PskExtensionMustBeLast,
     PskExtensionWithMismatchedIdsAndBinders,
     RefusedToFollowHelloRetryRequest,
+    RenegotiationInfoInFirstHandshake,
     RejectedEarlyDataInterleavedWithHandshakeMessage,
     ResumptionAttemptedWithVariedEms,
     ResumptionOfferedWithVariedCipherSuite,
@@ -285,6 +293,7 @@ impl Show for Error {
             .DecryptError => out.put("cannot decrypt peer's message"),
             .EncryptError => out.put("cannot encrypt message"),
             .HandshakeNotComplete => out.put("handshake not complete"),
+            .ExporterUnavailable => out.put("no keying material without an extended master secret"),
             .PeerIncompatible(error) => out.write("peer is incompatible: ${error}"),
             .PeerMisbehaved(error) => out.write("peer misbehaved: ${error}"),
             .AlertReceived(alert) => out.write("received fatal alert: ${alert}"),

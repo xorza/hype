@@ -25,20 +25,28 @@ RUSTLS = "b2228364e2f5165f81be82d9d1e8f871a22cf190"
 RUNNER = "9389a4af2c6c47a59ec39bfb51e4da2fe971d1bc"
 
 # A run that passes fewer than this skipped what it should not have.
-PASSED_MIN = 530
+PASSED_MIN = 1050
 
 # Of the tests that rustls passes, those of what `hype.tls` leaves out or tells otherwise.
 DISABLED = {
     "DisabledCurve-HelloRetryRequest-TLS13": "which groups there are is no choice of a program",
     "JustConfiguringMLKEMWorks-*": "which groups there are is no choice of a program",
     "MLKEMKeyShareIncluded*": "which groups there are is no choice of a program",
-    "Downgrade-TLS12-Client-TLS": "1.2 is to come",
-    "MinimumVersion-Client*-TLS12-TLS12-TLS": "1.2 is to come",
-    "*-Sign-Negotiate-RSA_PSS_SHA256-TLS13": "how a key signs is no choice of a program",
-    "*-Sign-Negotiate-RSA_PSS_SHA384-TLS13": "how a key signs is no choice of a program",
+    "UnsupportedCurve": "which groups there are is no choice of a program",
+    "MinimumVersion-*-TLS13-TLS12-TLS": "which versions there are is no choice of a program",
+    "*-Sign-Negotiate-RSA_PSS_SHA256-*": "how a key signs is no choice of a program",
+    "*-Sign-Negotiate-RSA_PSS_SHA384-*": "how a key signs is no choice of a program",
+    "*-Sign-Negotiate-RSA_PKCS1_SHA*-TLS12": "how a key signs is no choice of a program",
+    "Agree-Digest-SHA1": "nothing is signed by SHA-1",
+    "NoCommonAlgorithms": "a client whose certificate the server does not take shows none, and the server is to judge",
     "NoCommonAlgorithms-TLS13": "a client whose certificate the server does not take shows none, and the server is to judge",
+    "Client-TLS12-NoSign-RSA_PKCS1_MD5_SHA1": "a client whose certificate the server does not take shows none, and the server is to judge",
     "DuplicateCertCompressionExt-TLS13": "nothing of compressed certificates is read",
-    "RenegotiationInfo-Forbidden-TLS13": "1.2 is to come, and nothing of renegotiation is said without it",
+    "ExtendedMasterSecret-NoToNo-*": "a session goes on only with a secret of its whole handshake",
+    "ExtendedMasterSecret-NoToYes-Client": "a session goes on only with a secret of its whole handshake",
+    "*-Server-NoTickets-*": "a server keeps no sessions",
+    "ALPNServer-Async-TLS-TLS12": "a server keeps no sessions",
+    "SupportTicketsWithSessionID": "a server keeps no sessions",
 }
 
 # Tests that rustls leaves out and `hype.tls` has.

@@ -3,34 +3,38 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/hs.rs
 
 use check.inappropriate_message
-use client.common.ClientHelloDetails
+use client.common.{AwaitedVerdict, ClientHelloDetails}
 use client.config.ClientConfig
-use client.tls13
+use client.{tls12, tls13}
+use client.tls12.Tls12State
 use common_state.{CommonState, HandshakeKind}
 use core.alloc.Heap
 use core.iter.Iterator
 use core.mem.replace
 use core.panic.unreachable
 use core.vec.Vec
-use enums.{AlertDescription, ContentType, ProtocolVersion}
+use enums.{AlertDescription, CipherSuite, ContentType, ProtocolVersion}
 use error.{Error, PeerIncompatible, PeerMisbehaved}
 use hash_hs.HandshakeHashBuffer
+use msgs.base.Payload
 use msgs.codec.Codec
 use msgs.enums.{Compression, ExtensionType}
 use msgs.handshake.{
-    CertificateStatusRequest, ClientExtensions, ClientHelloPayload, ExtensionStruct,
-    HandshakePayload, HelloRandom, HelloRetryRequest, ProtocolName, PskKeyExchangeModes,
-    ServerHelloPayload, ServerNamePayload, SessionId, SupportedEcPointFormats,
+    CertificateStatusRequest, ClientExtensions, ClientHelloPayload, ClientSessionTicket,
+    ExtensionStruct, HandshakePayload, HelloRandom, HelloRetryRequest, ProtocolName,
+    PskKeyExchangeModes, ServerHelloPayload, ServerNamePayload, SessionId, SupportedEcPointFormats,
     SupportedProtocolVersions,
 }
 use msgs.message.{Message, PlainMessage}
-use msgs.persist.Tls13ClientSessionValue
+use msgs.persist.{Tls12ClientSessionValue, Tls13ClientSessionValue}
 use pki_types.server_name.{OwnedServerName, ServerName}
 use provider.kx.{KX_GROUPS, KxGroup}
+use state.Traffic
 use std.clock.Clock
 use std.random.Random
+use suites.SupportedCipherSuite
+use tls12.TLS12_CIPHER_SUITES
 use tls13.{TLS13_CIPHER_SUITES, Tls13CipherSuite}
-use tls13.traffic.Traffic
 use verification.error.CertificateError
 use verification.webpki.SUPPORTED_VERIFY_SCHEMES
 
@@ -45,6 +49,8 @@ pub enum ClientState {
     AwaitVerdict(state: tls13.AwaitVerdict),
     ExpectFinished(state: tls13.ExpectFinished),
     ExpectTraffic(state: tls13.ExpectTraffic),
+    /// What follows where the server chose 1.2.
+    Tls12(state: Tls12State),
     /// Nothing, as a message was an error.
     Failed,
 }
@@ -56,6 +62,9 @@ impl ClientState {
         if self is .ExpectTraffic(state) {
             return state.handle(common, &m)
         }
+        if self is .Tls12(state) {
+            return state.handle(common, m.move())
+        }
         *self = match replace(self, ClientState.Failed) {
             .ExpectServerHello(state) => state.move().handle(common, &m)?,
             .ExpectServerHelloOrHelloRetryRequest(state) => {
@@ -66,15 +75,16 @@ impl ClientState {
             .ExpectCertificate(state) => state.move().handle(common, m.move())?,
             .ExpectCertificateVerify(state) => state.move().handle(m.move())?,
             .ExpectFinished(state) => state.move().handle(common, &m)?,
-            .AwaitVerdict(_) | .ExpectTraffic(_) | .Failed => unreachable(),
+            .AwaitVerdict(_) | .ExpectTraffic(_) | .Tls12(_) | .Failed => unreachable(),
         }
         return ()
     }
 
     /// The certificate that waits for a verdict, before which no message is handled.
-    pub fn awaited_verdict(self: &Self) -> Option[&tls13.AwaitVerdict] {
+    pub fn awaited_verdict(self: &Self) -> Option[AwaitedVerdict] {
         match self {
-            .AwaitVerdict(state) => Some(state),
+            .AwaitVerdict(state) => Some(state.awaited()),
+            .Tls12(state) => state.awaited_verdict(),
             _ => None,
         }
     }
@@ -84,7 +94,10 @@ impl ClientState {
         common: &mut CommonState,
         verdict: Result[(), CertificateError],
     ) -> Result[(), Error]
-            uses Clock {
+            uses Clock, Random {
+        if self is .Tls12(state) {
+            return state.handle_verdict(common, verdict)
+        }
         *self = match replace(self, ClientState.Failed) {
             .AwaitVerdict(state) => state.move().handle_verdict(common, verdict)?,
             _ => unreachable(),
@@ -93,11 +106,48 @@ impl ClientState {
     }
 
     /// What there is once both sides agreed on keys.
-    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
+    pub fn traffic(self: &mut Self) -> Option[Traffic] {
         match self {
-            .ExpectTraffic(state) => Some(&mut state.traffic),
+            .ExpectTraffic(state) => Some(Traffic.Tls13(&mut state.traffic)),
+            .Tls12(state) => Some(Traffic.Tls12(state.secrets()?)),
             _ => None,
         }
+    }
+
+    /// A record of the server could not be opened.
+    pub fn handle_decrypt_error(self: &Self) {
+        if self is .Tls12(state) {
+            state.handle_decrypt_error()
+        }
+    }
+}
+
+/// The session that a client offers to go on with.
+pub enum ClientSessionValue {
+    Tls13(session: Tls13ClientSessionValue),
+    Tls12(session: Tls12ClientSessionValue),
+}
+
+impl ClientSessionValue {
+    /// The latest of `server_name`'s that has not expired.
+    fn retrieve(
+        heap: Heap,
+        server_name: ServerName,
+        config: &ClientConfig,
+    ) -> Option[ClientSessionValue]
+            uses Clock {
+        let now_s = Clock.time().unix_s()
+        if config.sessions.take_tls13_ticket(server_name) is Some(session) {
+            if session.common.has_expired(now_s) {
+                return None
+            }
+            return ClientSessionValue.Tls13(session.move())
+        }
+        let session = config.sessions.tls12_session(heap, server_name)?
+        if session.common.has_expired(now_s) {
+            return None
+        }
+        ClientSessionValue.Tls12(session.move())
     }
 }
 
@@ -107,7 +157,7 @@ pub struct ExpectServerHello {
     transcript_buffer: HandshakeHashBuffer,
     key_shares: tls13.KeyShares,
     /// The suite that the server chose as it asked for another hello.
-    suite: Option[Tls13CipherSuite],
+    suite: Option[SupportedCipherSuite],
 }
 
 pub struct ClientHelloInput {
@@ -119,7 +169,7 @@ pub struct ClientHelloInput {
     pub server_name: OwnedServerName,
     pub extension_order_seed: u16,
     /// The session that this side offers to go on with.
-    pub resuming: Option[Tls13ClientSessionValue],
+    pub resuming: Option[ClientSessionValue],
 }
 
 impl ClientHelloInput {
@@ -129,11 +179,17 @@ impl ClientHelloInput {
         config: &ClientConfig,
     ) -> ClientHelloInput from config
             uses Clock, Random {
-        mut resuming = config.sessions.take_tls13_ticket(server_name)
-        if resuming.as_ref() is Some(session) && session.has_expired(Clock.time().unix_s()) {
-            resuming = None
+        mut resuming = ClientSessionValue.retrieve(heap, server_name, config)
+        mut session_id = SessionId.random()
+        if resuming.as_mut() is Some(.Tls12(session)) {
+            if session.common.ticket.is_empty() {
+                session_id = session.session_id
+            } else {
+                // If we have a ticket, we use the sessionid as a signal that we're doing an abbreviated handshake. See section 3.4 in
+                // RFC5077.
+                session.session_id = session_id
+            }
         }
-        let session_id = SessionId.random()
         mut seed = Array[u8, 2].filled(0)
         Random.fill(&mut seed)
         ClientHelloInput(
@@ -170,7 +226,7 @@ fn emit_client_hello_for_retry(
     transcript_buffer: HandshakeHashBuffer,
     retryreq: Option[&HelloRetryRequest],
     key_shares: tls13.KeyShares,
-    suite: Option[Tls13CipherSuite],
+    suite: Option[SupportedCipherSuite],
     input: ClientHelloInput,
     common: &mut CommonState,
 ) -> ClientState from input
@@ -187,7 +243,7 @@ fn emit_client_hello_for_retry(
         named_groups.push(group.name())
     }
     exts.named_groups = Some(named_groups.move())
-    exts.supported_versions = Some(SupportedProtocolVersions(tls13: true, tls12: false))
+    exts.supported_versions = Some(SupportedProtocolVersions(tls13: true, tls12: true))
     exts.signature_schemes = Some(Vec.from_slice(heap, &SUPPORTED_VERIFY_SCHEMES))
     exts.extended_master_secret_request = Some(())
     exts.certificate_status_request = Some(CertificateStatusRequest.build_ocsp(heap))
@@ -212,21 +268,38 @@ fn emit_client_hello_for_retry(
     exts.preshared_key_modes = Some(PskKeyExchangeModes(psk_dhe: true, psk: false))
     exts.order_seed = input.extension_order_seed
     // A server that asked for another hello chose the suite, and a session is by one hash.
-    if input.resuming.as_ref() is Some(session) &&
-            suite is Some(suite) &&
+    mut asks_for_ticket = true
+    if input.resuming.as_ref() is Some(.Tls13(session)) &&
+            suite is Some(.Tls13(suite)) &&
             session.suite.hash() != suite.hash() {
         input.resuming = None
+        // The first hello did not, and this one says nothing new.
+        asks_for_ticket = false
     }
-    if input.resuming.as_ref() is Some(session) {
-        exts.preshared_key_offer = Some(
-            tls13.prepare_resumption(heap, session, Clock.time().unix_s()),
-        )
+    match input.resuming.as_ref() {
+        Some(.Tls13(session)) => {
+            exts.preshared_key_offer = Some(
+                tls13.prepare_resumption(heap, session, Clock.time().unix_s()),
+            )
+        },
+        Some(.Tls12(session)) if !session.common.ticket.is_empty() => {
+            let ticket = Vec.from_slice(heap, session.common.ticket.as_slice())
+            exts.session_ticket = Some(ClientSessionTicket.Offer(Payload(bytes: ticket.move())))
+        },
+        // If we have no ticket, include a request for one.
+        _ if asks_for_ticket => exts.session_ticket = Some(ClientSessionTicket.Request),
+        _ => { },
     }
 
     mut cipher_suites = Vec.new(heap)
     for one in &TLS13_CIPHER_SUITES {
         cipher_suites.push(one.suite())
     }
+    for one in &TLS12_CIPHER_SUITES {
+        cipher_suites.push(one.suite())
+    }
+    // We don't do renegotiation at all, in fact.
+    cipher_suites.push(CipherSuite.TlsEmptyRenegotiationInfoScsv)
 
     // Note what extensions we sent.
     input.hello.sent_extensions = exts.collect_used(heap)
@@ -240,7 +313,7 @@ fn emit_client_hello_for_retry(
             extensions: exts.move(),
         ),
     )
-    if input.resuming.as_ref() is Some(session) {
+    if input.resuming.as_ref() is Some(.Tls13(session)) {
         tls13.fill_in_psk_binder(heap, session, &transcript_buffer, &mut chp)
     }
     let is_retry = retryreq is Some(_)
@@ -308,15 +381,22 @@ impl ExpectServerHello {
         } else {
             server_hello.legacy_version
         }
-        if server_version != ProtocolVersion.Tls13 {
-            let reason = match server_version {
-                .Tls12 => PeerIncompatible.ServerTlsVersionIsDisabledByOurConfig,
-                _ => PeerIncompatible.ServerDoesNotSupportTls12Or13,
-            }
-            fail common.send_fatal_alert(
-                AlertDescription.ProtocolVersion,
-                Error.PeerIncompatible(reason),
-            )
+        match server_version {
+            .Tls13 => { },
+            .Tls12 if exts.selected_version is None => { },
+            .Tls12 => {
+                fail misbehaved(
+                    common,
+                    AlertDescription.IllegalParameter,
+                    PeerMisbehaved.SelectedTls12UsingTls13VersionExtension,
+                )
+            },
+            _ => {
+                fail common.send_fatal_alert(
+                    AlertDescription.ProtocolVersion,
+                    Error.PeerIncompatible(PeerIncompatible.ServerDoesNotSupportTls12Or13),
+                )
+            },
         }
 
         if server_hello.compression_method != Compression.Null {
@@ -341,6 +421,15 @@ impl ExpectServerHello {
 
         common.negotiated_version = Some(server_version)
 
+        // Extract ALPN protocol
+        if !common.is_tls13() {
+            let selected = match exts.selected_protocol.as_ref() {
+                Some(protocol) => Some(&protocol.name),
+                None => None,
+            }
+            process_alpn_protocol(common, self.input.config.alpn_protocols.as_slice(), selected)?
+        }
+
         // If ECPointFormats extension is supplied by the server, it must contain Uncompressed.  But it's allowed to be
         // omitted.
         if exts.ec_point_formats is Some(formats) && !formats.uncompressed {
@@ -351,11 +440,18 @@ impl ExpectServerHello {
             )
         }
 
-        let suite = Tls13CipherSuite.of(server_hello.cipher_suite) else {
+        let suite = SupportedCipherSuite.of(server_hello.cipher_suite) else {
             fail misbehaved(
                 common,
                 AlertDescription.HandshakeFailure,
                 PeerMisbehaved.SelectedUnofferedCipherSuite,
+            )
+        }
+        if server_version != suite.version() {
+            fail misbehaved(
+                common,
+                AlertDescription.IllegalParameter,
+                PeerMisbehaved.SelectedUnusableCipherSuiteForVersion,
             )
         }
 
@@ -370,17 +466,36 @@ impl ExpectServerHello {
 
         // Start our handshake hash, and input the server-hello.
         let ExpectServerHello(input:, transcript_buffer:, key_shares:, ..) = self.move()
-        mut transcript = transcript_buffer.move().start_hash(suite.hash())
-        transcript.add(encoded)
-
-        tls13.handle_server_hello(
-            common,
-            server_hello,
-            suite,
-            transcript.move(),
-            key_shares.move(),
-            input.move(),
-        )
+        match suite {
+            .Tls13(suite) => {
+                mut transcript = transcript_buffer.move().start_hash(suite.hash())
+                transcript.add(encoded)
+                tls13.handle_server_hello(
+                    common,
+                    server_hello,
+                    suite,
+                    transcript.move(),
+                    key_shares.move(),
+                    input.move(),
+                )
+            },
+            .Tls12(suite) => {
+                mut transcript = if input.config.certified is Some(_) {
+                    transcript_buffer.move().start_hash_and_keep(suite.hash())
+                } else {
+                    transcript_buffer.move().start_hash(suite.hash())
+                }
+                transcript.add(encoded)
+                let state = tls12.handle_server_hello(
+                    common,
+                    server_hello,
+                    suite,
+                    transcript.move(),
+                    input.move(),
+                )?
+                ClientState.Tls12(state.move())
+            },
+        }
     }
 
     /// As `handle`, where the server may ask for another hello too.
@@ -464,7 +579,8 @@ impl ExpectServerHello {
         }
 
         // HRR selects the ciphersuite.
-        common.suite = Some(suite)
+        let next_suite = Some(SupportedCipherSuite.Tls13(suite))
+        common.suite = next_suite
         common.handshake_kind = Some(HandshakeKind.FullWithHelloRetryRequest)
 
         let ExpectServerHello(input:, transcript_buffer:, key_shares:, ..) = self.move()
@@ -494,7 +610,7 @@ impl ExpectServerHello {
             transcript_buffer.move(),
             Some(hrr),
             key_shares.move(),
-            Some(suite),
+            next_suite,
             input.move(),
             common,
         )

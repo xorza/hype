@@ -1,0 +1,332 @@
+//! What is the same for a client and a server of TLS 1.2.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/tls12/mod.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/tls12.rs
+
+use common_state.Side
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.wipe
+use core.ops.Destroy
+use core.panic.assert
+use core.vec.Vec
+use enums.{CipherSuite, ContentType, ProtocolVersion, SignatureScheme}
+use msgs.codec.put_u16
+use msgs.handshake.HelloRandom
+use msgs.message.HEADER_SIZE
+use provider.cipher.{AeadAlgorithm, AeadKey, Iv, LessSafeKey}
+use provider.hash.{HashAlgorithm, Output}
+use provider.secret.SecretBlock
+use provider.tls12.prf
+use tls12.cipher.{KeyBlockShape, Tls12MessageDecrypter, Tls12MessageEncrypter}
+
+/// A TLS 1.2 cipher suite. Each has a fresh exchange of keys, ECDHE, for each connection.
+@derive(Copy, Eq)
+pub struct Tls12CipherSuite { pub auth: SuiteAuth, pub aead: AeadAlgorithm }
+
+/// What the key of a server signs by that a suite is for.
+@derive(Copy, Eq)
+pub enum SuiteAuth { Ecdsa, Rsa }
+
+/// Those that there are, in the order they are offered.
+pub comptime TLS12_CIPHER_SUITES: Array[Tls12CipherSuite, 6] = [
+    Tls12CipherSuite(auth: SuiteAuth.Ecdsa, aead: AeadAlgorithm.Aes256Gcm),
+    Tls12CipherSuite(auth: SuiteAuth.Ecdsa, aead: AeadAlgorithm.Aes128Gcm),
+    Tls12CipherSuite(auth: SuiteAuth.Ecdsa, aead: AeadAlgorithm.ChaCha20Poly1305),
+    Tls12CipherSuite(auth: SuiteAuth.Rsa, aead: AeadAlgorithm.Aes256Gcm),
+    Tls12CipherSuite(auth: SuiteAuth.Rsa, aead: AeadAlgorithm.Aes128Gcm),
+    Tls12CipherSuite(auth: SuiteAuth.Rsa, aead: AeadAlgorithm.ChaCha20Poly1305),
+]
+
+comptime TLS12_ECDSA_SCHEMES: Array[SignatureScheme, 3] = [
+    SignatureScheme.Ed25519,
+    SignatureScheme.EcdsaNistp384Sha384,
+    SignatureScheme.EcdsaNistp256Sha256,
+]
+
+comptime TLS12_RSA_SCHEMES: Array[SignatureScheme, 6] = [
+    SignatureScheme.RsaPssSha512,
+    SignatureScheme.RsaPssSha384,
+    SignatureScheme.RsaPssSha256,
+    SignatureScheme.RsaPkcs1Sha512,
+    SignatureScheme.RsaPkcs1Sha384,
+    SignatureScheme.RsaPkcs1Sha256,
+]
+
+impl Tls12CipherSuite {
+    pub fn suite(self: Self) -> CipherSuite {
+        match self.auth {
+            .Ecdsa => {
+                match self.aead {
+                    .Aes256Gcm => CipherSuite.TlsEcdheEcdsaWithAes256GcmSha384,
+                    .Aes128Gcm => CipherSuite.TlsEcdheEcdsaWithAes128GcmSha256,
+                    .ChaCha20Poly1305 => CipherSuite.TlsEcdheEcdsaWithChacha20Poly1305Sha256,
+                }
+            },
+            .Rsa => {
+                match self.aead {
+                    .Aes256Gcm => CipherSuite.TlsEcdheRsaWithAes256GcmSha384,
+                    .Aes128Gcm => CipherSuite.TlsEcdheRsaWithAes128GcmSha256,
+                    .ChaCha20Poly1305 => CipherSuite.TlsEcdheRsaWithChacha20Poly1305Sha256,
+                }
+            },
+        }
+    }
+
+    /// The one that `suite` names, where there is one.
+    pub fn of(suite: CipherSuite) -> Option[Tls12CipherSuite] {
+        for known in &TLS12_CIPHER_SUITES {
+            if known.suite() == suite {
+                return Some(*known)
+            }
+        }
+        None
+    }
+
+    pub fn hash(self: Self) -> HashAlgorithm {
+        match self.aead {
+            .Aes256Gcm => HashAlgorithm.Sha384,
+            .Aes128Gcm | .ChaCha20Poly1305 => HashAlgorithm.Sha256,
+        }
+    }
+
+    /// How to sign messages for authentication.
+    pub fn sign(self: Self) -> &[SignatureScheme] from static {
+        match self.auth {
+            .Ecdsa => &TLS12_ECDSA_SCHEMES,
+            .Rsa => &TLS12_RSA_SCHEMES,
+        }
+    }
+}
+
+/// What each side made up for a connection.
+@derive(Copy)
+pub struct ConnectionRandoms { pub client: HelloRandom, pub server: HelloRandom }
+
+/// TLS1.2 per-connection keying material
+pub struct ConnectionSecrets {
+    pub randoms: ConnectionRandoms,
+    pub suite: Tls12CipherSuite,
+    pub master_secret: SecretBlock,
+    /// Whether the secret is of the whole handshake, by [RFC 7627](https://www.rfc-editor.org/rfc/rfc7627).
+    pub extended_ms: bool,
+}
+
+comptime MASTER_SECRET_LEN = 48_usize
+
+/// "verify_data_length [...] is 12 for all cipher suites" but those that say otherwise. - RFC5246 7.4.9
+comptime VERIFY_DATA_LEN = 12_usize
+
+impl ConnectionSecrets {
+    /// By the secret that the exchange of keys gave. `ems_seed` is the hash of the messages up to the key of the client, where both
+    /// sides know the extended master secret.
+    pub fn from_key_exchange(
+        shared: &SecretBlock,
+        ems_seed: Option[Output],
+        randoms: ConnectionRandoms,
+        suite: Tls12CipherSuite,
+    ) -> ConnectionSecrets {
+        mut master_secret = SecretBlock.zeros(MASTER_SECRET_LEN)
+        let out = master_secret.as_mut_slice()
+        match ems_seed {
+            Some(seed) => prf(
+                suite.hash(),
+                shared.as_slice(),
+                "extended master secret".as_bytes(),
+                &[seed.as_slice()],
+                out,
+            ),
+            None => prf(
+                suite.hash(),
+                shared.as_slice(),
+                "master secret".as_bytes(),
+                &[&randoms.client.bytes, &randoms.server.bytes],
+                out,
+            ),
+        }
+        ConnectionSecrets(
+            randoms:,
+            suite:,
+            master_secret: master_secret.move(),
+            extended_ms: ems_seed is Some(_),
+        )
+    }
+
+    /// The key that `sender` seals its records by, the nonce of its first, and how much of a nonce it sends.
+    ///
+    /// The key block is that of RFC5246 6.3 without keys for a MAC, and with what `explicit_nonce_len` tells.
+    fn sender_key(
+        self: &Self,
+        sender: Side,
+    ) -> (key: LessSafeKey, iv: Iv, explicit_nonce_len: usize) {
+        let (enc_key_len:, fixed_iv_len:, explicit_nonce_len:) = {
+            let shape = KeyBlockShape.of(self.suite.aead)
+            (
+                enc_key_len: shape.enc_key_len,
+                fixed_iv_len: shape.fixed_iv_len,
+                explicit_nonce_len: shape.explicit_nonce_len,
+            )
+        }
+        let keys_len = (enc_key_len + fixed_iv_len) * 2
+        mut block = KeyBlock(bytes: Array.filled(0))
+        // NOTE: opposite order to above for no good reason.
+        // Don't design security protocols on drugs, kids.
+        self.expand(
+            "key expansion".as_bytes(),
+            &[&self.randoms.server.bytes, &self.randoms.client.bytes],
+            &mut block.bytes[..keys_len + explicit_nonce_len],
+        )
+
+        let index = match sender {
+            .Client => 0_usize,
+            .Server => 1,
+        }
+        let key_at = index * enc_key_len
+        mut key = AeadKey.zeros(enc_key_len)
+        key.as_mut_slice().copy_from(&block.bytes[key_at..key_at + enc_key_len])
+        let iv_at = 2 * enc_key_len + index * fixed_iv_len
+        mut iv = Iv(bytes: Array.filled(0))
+        (&mut iv.bytes[..fixed_iv_len]).copy_from(&block.bytes[iv_at..iv_at + fixed_iv_len])
+        (&mut iv.bytes[fixed_iv_len..]).copy_from(
+            &block.bytes[keys_len..keys_len + explicit_nonce_len],
+        )
+        (key: LessSafeKey.new(self.suite.aead, &key), iv:, explicit_nonce_len:)
+    }
+
+    /// Seals what `side` sends.
+    pub fn encrypter(self: &Self, side: Side) -> Tls12MessageEncrypter {
+        let (key:, iv:, explicit_nonce_len:) = self.sender_key(side)
+        Tls12MessageEncrypter(enc_key: key.move(), iv:, explicit_nonce_len:)
+    }
+
+    /// Opens what `side` receives.
+    pub fn decrypter(self: &Self, side: Side) -> Tls12MessageDecrypter {
+        let (key:, iv:, explicit_nonce_len:) = self.sender_key(side.peer())
+        Tls12MessageDecrypter(dec_key: key.move(), iv:, explicit_nonce_len:)
+    }
+
+    /// What `side` ends its handshake with, by the hash of the messages before.
+    pub fn verify_data(
+        self: &Self,
+        handshake_hash: &Output,
+        side: Side,
+    ) -> Array[u8, VERIFY_DATA_LEN] {
+        let label = match side {
+            .Client => "client finished".as_bytes(),
+            .Server => "server finished".as_bytes(),
+        }
+        mut out = Array[u8, VERIFY_DATA_LEN].filled(0)
+        self.expand(label, &[handshake_hash.as_slice()], &mut out)
+        out
+    }
+
+    /// By [RFC 5705](https://www.rfc-editor.org/rfc/rfc5705#section-4), for which no context is another than an empty one.
+    pub fn export_keying_material(
+        self: &Self,
+        output: &mut [u8],
+        label: &[u8],
+        context: Option[&[u8]],
+    ) {
+        let client = self.randoms.client.bytes.as_slice()
+        let server = self.randoms.server.bytes.as_slice()
+        if context is Some(context) {
+            mut len = Array[u8, 2].filled(0)
+            put_u16(u16.from(context.len()), &mut len)
+            self.expand(label, &[client, server, &len, context], output)
+        } else {
+            self.expand(label, &[client, server], output)
+        }
+    }
+
+    fn expand(self: &Self, label: &[u8], seed: &[&[u8]], out: &mut [u8]) {
+        prf(self.suite.hash(), self.master_secret.as_slice(), label, seed, out)
+    }
+}
+
+/// Two keys of 32 bytes, two nonces of 12, and no more with those.
+comptime KEY_BLOCK_LEN_MAX = 88_usize
+
+struct KeyBlock { bytes: Array[u8, KEY_BLOCK_LEN_MAX] }
+
+impl Destroy for KeyBlock {
+    fn destroy(self: &mut Self) {
+        wipe(&mut self.bytes)
+    }
+}
+
+/// "TLS 1.3 servers which negotiate TLS 1.2 [...] MUST set the last 8 bytes of their Random value to" these, for a client of 1.3 to
+/// see that nobody between made them. - RFC8446 4.1.3
+pub comptime DOWNGRADE_SENTINEL: Array[u8, 8] = [0x44, 0x4f, 0x57, 0x4e, 0x47, 0x52, 0x44, 0x01]
+
+test "the secrets of a connection are of all that each is made of" {
+    let randoms = ConnectionRandoms(
+        client: HelloRandom(bytes: Array.filled(1)),
+        server: HelloRandom(bytes: Array.filled(2)),
+    )
+    let shared = SecretBlock.from_slice(&Array[u8, 32].filled(3))
+    let suite = Tls12CipherSuite(auth: SuiteAuth.Rsa, aead: AeadAlgorithm.Aes128Gcm)
+    let secrets = ConnectionSecrets.from_key_exchange(&shared, None, randoms, suite)
+    assert(
+        secrets.master_secret.as_slice() ==
+            &[
+                0x17, 0x0f, 0x06, 0x75, 0x9a, 0xd4, 0x85, 0x1c, 0x0d, 0x31, 0xe7, 0xbf, 0xdf, 0xa4,
+                0xec, 0xd2, 0x74, 0xa0, 0xce, 0x62, 0x14, 0x13, 0x73, 0x3e, 0x36, 0x3b, 0xc6, 0x93,
+                0xf1, 0x6a, 0xc4, 0xfd, 0x1f, 0x3f, 0x73, 0x5c, 0x19, 0xf3, 0x6d, 0xd3, 0xb3, 0xad,
+                0x47, 0xfe, 0xb2, 0x69, 0xfb, 0x81,
+            ],
+    )
+    let hash = HashAlgorithm.Sha256.hash("messages".as_bytes())
+    let extended = ConnectionSecrets.from_key_exchange(&shared, Some(hash), randoms, suite)
+    assert(
+        extended.master_secret.as_slice() ==
+            &[
+                0x82, 0xaf, 0xe1, 0x55, 0xbc, 0x7b, 0x04, 0x7f, 0xd4, 0x4f, 0xe0, 0xfa, 0x00, 0xa4,
+                0xe5, 0xb0, 0xb7, 0x98, 0x1e, 0xcb, 0x33, 0xdc, 0x8e, 0x83, 0x33, 0xde, 0xb8, 0xf7,
+                0x4d, 0x11, 0x17, 0xb8, 0x36, 0xca, 0x3b, 0xd9, 0xab, 0x60, 0xb3, 0xc6, 0x78, 0x29,
+                0x6e, 0x4a, 0x85, 0x5c, 0x75, 0x72,
+            ],
+    )
+    assert(
+        secrets.verify_data(&hash, Side.Client) ==
+            [0x6a, 0x63, 0xf4, 0x99, 0x6f, 0xf1, 0x10, 0x97, 0x8e, 0x58, 0xd6, 0x8c],
+    )
+    assert(
+        secrets.verify_data(&hash, Side.Server) ==
+            [0xf5, 0x74, 0x96, 0x92, 0xbf, 0xaf, 0x71, 0x34, 0xfa, 0xb9, 0x93, 0xfd],
+    )
+
+    let exported = |context: Option[&[u8]]| {
+        mut out = Array[u8, 8].filled(0)
+        secrets.export_keying_material(&mut out, "label".as_bytes(), context)
+        out
+    }
+    assert(exported(None) == [0xb2, 0x21, 0xba, 0x7c, 0x27, 0x60, 0x4f, 0x69])
+    assert(exported(Some("".as_bytes())) == [0xe5, 0xff, 0xde, 0x79, 0x78, 0x68, 0x93, 0xb6])
+    assert(exported(Some("\x07".as_bytes())) == [0x16, 0x4e, 0x2b, 0xd1, 0x86, 0xe2, 0x87, 0x85])
+}
+
+test "what one side seals the other opens, and not that side itself" fn(heap: Heap) {
+    let randoms = ConnectionRandoms(
+        client: HelloRandom(bytes: Array.filled(1)),
+        server: HelloRandom(bytes: Array.filled(2)),
+    )
+    let data = ContentType.ApplicationData
+    let version = ProtocolVersion.Tls12
+    for suite in &TLS12_CIPHER_SUITES {
+        assert(Tls12CipherSuite.of(suite.suite()) == Some(*suite))
+        let shared = SecretBlock.from_slice(&Array[u8, 32].filled(3))
+        let secrets = ConnectionSecrets.from_key_exchange(&shared, None, randoms, *suite)
+        for side in &[Side.Client, Side.Server] {
+            mut record = Vec.new(heap)
+            secrets.encrypter(*side).encrypt(data, version, &[1, 2], 0, &mut record)
+            let opens = |opener: Side| {
+                mut copy = Vec.from_slice(heap, &record[HEADER_SIZE..])
+                secrets.decrypter(opener).decrypt(data, version, copy.as_mut_slice(), 0) is Ok(_)
+            }
+            assert(opens(side.peer()))
+            assert(!opens(*side))
+        }
+    }
+}

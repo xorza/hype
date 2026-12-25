@@ -1,0 +1,102 @@
+//! What both sides of TLS 1.2 do the same: how they end their handshake, and what comes then.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/tls12.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/tls12.rs
+
+use check.inappropriate_message
+use common_state.CommonState
+use core.alloc.Heap
+use core.vec.Vec
+use crypto.subtle.constant_time_compare
+use enums.{AlertDescription, ProtocolVersion}
+use error.Error
+use hash_hs.HandshakeHash
+use msgs.base.Payload
+use msgs.codec.Codec
+use msgs.handshake.{HandshakePayload, ServerEcdhParams}
+use msgs.message.{Message, PlainMessage}
+use record_layer.{MessageDecrypter, MessageEncrypter}
+use tls12.{ConnectionRandoms, ConnectionSecrets}
+
+/// What a server signs its key with: that, and what both sides made up.
+pub fn signed_server_kx(
+    heap: Heap,
+    randoms: &ConnectionRandoms,
+    params: &ServerEcdhParams,
+) -> Vec[u8] {
+    mut message = Vec.new(heap)
+    message.push_all(&randoms.client.bytes)
+    message.push_all(&randoms.server.bytes)
+    params.encode(&mut message)
+    message
+}
+
+/// Sends one message of the handshake, and notes it.
+pub fn emit(common: &mut CommonState, transcript: &mut HandshakeHash, message: &HandshakePayload) {
+    let m = PlainMessage.build_handshake(common.heap, ProtocolVersion.Tls12, message)
+    transcript.add(m.payload.as_slice())
+    common.send_msg(&m)
+}
+
+/// Says that what follows is sealed, and ends the handshake of this side with it.
+pub fn emit_ccs_and_finished(
+    common: &mut CommonState,
+    transcript: &mut HandshakeHash,
+    secrets: &ConnectionSecrets,
+) {
+    common.send_msg(&PlainMessage.build_change_cipher_spec(common.heap))
+    common.record_layer.set_message_encrypter(
+        MessageEncrypter.Tls12(secrets.encrypter(common.side)),
+        secrets.suite.aead.confidentiality_limit(),
+    )
+    let verify_data = secrets.verify_data(&transcript.current_hash(), common.side)
+    let finished = Payload(bytes: Vec.from_slice(common.heap, &verify_data))
+    emit(common, transcript, &HandshakePayload.Finished(finished.move()))
+}
+
+/// Takes the message after which what the other side sends is sealed.
+pub fn receive_ccs(
+    common: &mut CommonState,
+    secrets: &ConnectionSecrets,
+    m: &Message,
+) -> Result[(), Error] {
+    if !(m.payload is .ChangeCipherSpec) {
+        fail inappropriate_message(m)
+    }
+    // CCS should not be received interleaved with fragmented handshake-level message.
+    common.check_aligned_handshake()?
+    // Note: msgs layer validates trivial contents of CCS.
+    let decrypter = secrets.decrypter(common.side)
+    common.record_layer.set_message_decrypter(MessageDecrypter.Tls12(decrypter.move()))
+    return ()
+}
+
+/// Takes the message that ends the handshake of the other side.
+pub fn receive_finished(
+    common: &mut CommonState,
+    transcript: &mut HandshakeHash,
+    secrets: &ConnectionSecrets,
+    m: &Message,
+) -> Result[(), Error] {
+    let (finished:, encoded:) = match &m.payload {
+        .Handshake(parsed: .Finished(finished), encoded:) => (finished:, encoded: *encoded),
+        _ => { fail inappropriate_message(m) },
+    }
+    common.check_aligned_handshake()?
+    let expected = secrets.verify_data(&transcript.current_hash(), common.side.peer())
+    // Constant-time verification of this is relatively unimportant: they only get one chance.  But it can't hurt.
+    if constant_time_compare(&expected, finished.bytes.as_slice()) != 1 {
+        fail common.send_fatal_alert(AlertDescription.DecryptError, Error.DecryptError)
+    }
+    transcript.add(encoded)
+    return ()
+}
+
+/// Everything has been set up: what comes are the bytes of a program.
+pub fn receive_traffic(common: &mut CommonState, m: &Message) -> Result[(), Error] {
+    match &m.payload {
+        .ApplicationData(payload) => common.take_received_plaintext(*payload),
+        _ => { fail inappropriate_message(m) },
+    }
+    return ()
+}

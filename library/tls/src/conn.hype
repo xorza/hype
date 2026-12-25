@@ -9,19 +9,24 @@ use core.alloc.Heap
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use enums.{AlertDescription, ContentType}
+use enums.{AlertDescription, ContentType, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_message}
 use msgs.deframer.buffers.{BufferProgress, DeframerVecBuffer}
 use msgs.deframer.handshake.HandshakeDeframer
 use msgs.deframer.next_record
 use msgs.message.{InboundPlainMessage, Message, MessageSpan}
 use pki_types.server_name.ServerName
+use provider.cipher.{AeadKey, Iv, LessSafeKey}
+use record_layer.{MessageDecrypter, MessageEncrypter, RecordLayer}
 use server.config.ServerConfig
 use server.hs.{ExpectClientHello, ServerState}
 use state.State
 use std.clock.Clock
 use std.random.Random
+use test_clock.At
+use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
 use tls13.key_schedule.LABEL_LEN_MAX
+use trust.Trust
 use verification.error.CertificateError
 
 /// A connection without the bytes that it received.
@@ -152,11 +157,20 @@ impl ConnectionCore {
         buffer: &mut [u8],
         buffer_progress: &mut BufferProgress,
     ) -> Result[Option[MessageSpan], Error] {
+        // Where the next record starts. Those passed over before it are discarded with it, as a part of a message of a handshake is
+        // known by its place.
+        mut at = buffer_progress.processed
         loop {
-            let found = next_record(buffer, buffer_progress.processed) catch e {
+            let found = next_record(buffer, at) catch e {
                 fail self.handle_deframe_error(Error.InvalidMessage(e))
             }
-            let record = found else { return None }
+            let record = found else {
+                let passed_over = at - buffer_progress.processed
+                buffer_progress.add_processed(passed_over)
+                buffer_progress.add_discard(passed_over)
+                return None
+            }
+            at = record.end
             let message = if self.is_allowed_in_the_clear(&record) {
                 record
             } else {
@@ -167,9 +181,6 @@ impl ConnectionCore {
                             PeerMisbehaved.RejectedEarlyDataInterleavedWithHandshakeMessage,
                         )
                     }
-                    let processed = record.end - buffer_progress.processed
-                    buffer_progress.add_processed(processed)
-                    buffer_progress.add_discard(processed)
                     continue
                 }
                 opened
@@ -269,7 +280,10 @@ impl ConnectionCore {
         let alert = match error {
             .InvalidMessage(_) => AlertDescription.DecodeError,
             .PeerSentOversizedRecord => AlertDescription.RecordOverflow,
-            .DecryptError => AlertDescription.BadRecordMac,
+            .DecryptError => {
+                self.state.handle_decrypt_error()
+                AlertDescription.BadRecordMac
+            },
             .PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec) =>
                 AlertDescription.UnexpectedMessage,
             _ => { return error },
@@ -303,6 +317,11 @@ impl ConnectionCore {
         // For alerts, we have separate logic.
         if msg.payload is .Alert(alert) {
             return common.process_alert(alert)
+        }
+
+        // For TLS1.2, outside of the handshake, send rejection alerts for renegotiation requests.  These can occur any time.
+        if common.refuses_renegotiation(&msg)? {
+            return ()
         }
 
         let handled = self.state.handle(common, msg.move())
@@ -339,7 +358,7 @@ impl ConnectionCore {
 
     /// Asks who is trusted about the certificate that waits for it, and goes on with the answer.
     fn verify_certificate(self: &mut Self) -> Result[(), Error]
-            uses Clock {
+            uses Clock, Random {
         self.check_error()?
         let awaiting = self.state.awaited_verdict() else { panic("no certificate is awaited") }
         self.handle_verdict(awaiting.verify_certificate(self.common_state.heap, Clock.time()))
@@ -349,7 +368,7 @@ impl ConnectionCore {
         self: &mut Self,
         verdict: Result[(), CertificateError],
     ) -> Result[(), Error]
-            uses Clock {
+            uses Clock, Random {
         self.state.handle_verdict(&mut self.common_state, verdict) catch error {
             fail self.failed(error)
         }
@@ -361,12 +380,21 @@ impl ConnectionCore {
         self: &mut Self,
         output: &mut [u8],
         label: &[u8],
-        context: &[u8],
+        context: Option[&[u8]],
     ) -> Result[(), Error] {
         assert(label.len() <= LABEL_LEN_MAX)
         self.check_error()?
         let traffic = self.state.traffic() else { fail Error.HandshakeNotComplete }
-        traffic.export_keying_material(output, label, context)
+        match traffic.move() {
+            .Tls13(traffic) => {
+                // It has no difference between none and an empty one.
+                traffic.export_keying_material(output, label, context else &[])
+            },
+            .Tls12(secrets) if secrets.extended_ms => {
+                secrets.export_keying_material(output, label, context)
+            },
+            .Tls12(_) => { fail Error.ExporterUnavailable },
+        }
         return ()
     }
 
@@ -392,8 +420,10 @@ impl ConnectionCore {
     pub fn refresh_traffic_keys(self: &mut Self) -> Result[(), Error] {
         self.check_error()?
         self.common_state.refresh_traffic_keys_pending = false
-        let traffic = self.state.traffic() else { fail Error.HandshakeNotComplete }
-        traffic.send_key_update_request(&mut self.common_state)
+        if self.state.traffic() is Some(.Tls13(traffic)) {
+            return traffic.send_key_update_request(&mut self.common_state)
+        }
+        fail Error.HandshakeNotComplete
     }
 }
 
@@ -461,7 +491,7 @@ impl Connection {
 
     /// Looks at the certificate of the other side, for which `is_certificate_awaited`. `process` goes on after it.
     export fn verify_certificate(self: &mut Self) -> Result[(), Error]
-            uses Clock {
+            uses Clock, Random {
         self.core.verify_certificate()
     }
 
@@ -519,13 +549,61 @@ impl Connection {
     }
 
     /// Fills `out` with bytes that both sides have and nobody else, for the use that `label` names, and `context`, by
-    /// [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-7.5). They are 8160 at most, and `label` has 249 bytes at most.
+    /// [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-7.5), or [RFC 5705](https://www.rfc-editor.org/rfc/rfc5705) where
+    /// both speak TLS 1.2, which gives other bytes for no context than for an empty one. They are 8160 at most, `label` has 249
+    /// bytes at most, and `context` 65535.
     export fn export_keying_material(
         self: &mut Self,
         out: &mut [u8],
         label: &[u8],
-        context: &[u8],
+        context: Option[&[u8]],
     ) -> Result[(), Error] {
         self.core.export_keying_material(out, label, context)
     }
+}
+
+test "a message in parts is whole after a record that is passed over" fn(heap: Heap)
+        uses Random {
+    let suite = Tls13CipherSuite.Aes128GcmSha256
+    let key = || LessSafeKey.new(suite.aead(), &AeadKey.zeros(suite.aead().key_len()))
+    let iv = Iv(bytes: Array.filled(0))
+    let typ = ContentType.Handshake
+    let version = ProtocolVersion.Tls12
+    let trust = Trust.new(heap)
+    let config = ClientConfig.new(heap, &trust)
+    let name = ServerName.parse("example.com") else { panic("no name") }
+    mut connection = with Clock = At(unix_s: 0) { Connection.client(heap, &config, name) }
+    let records = &mut connection.core.common_state.record_layer
+    records.set_message_decrypter(
+        MessageDecrypter.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)),
+    )
+    records.start_trial_decryption(1000)
+
+    mut sender = RecordLayer.new()
+    mut bytes = Vec.filled(heap, 5 + 20, 0_u8)
+    (&mut bytes[..5]).copy_from(&[23, 3, 3, 0, 20])
+    sender.set_message_encrypter(
+        MessageEncrypter.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)),
+        10,
+    )
+    // The update of a key, of which one byte is alone.
+    sender.encrypt_outgoing(typ, version, &[24], &mut bytes)
+    let first_end = bytes.len()
+    sender.encrypt_outgoing(typ, version, &[0, 0, 1, 0], &mut bytes)
+
+    let core = &mut connection.core
+    mut progress = core.hs_deframer.progress()
+    assert(core.deframe(&mut bytes[..25], &mut progress) is Ok(None))
+    // It holds no part of a message, so it goes.
+    assert(progress.take_discard() == 25)
+
+    mut progress = core.hs_deframer.progress()
+    assert(core.deframe(&mut bytes[..first_end], &mut progress) is Ok(None))
+    assert(progress.take_discard() == 0)
+    mut progress = core.hs_deframer.progress()
+    let len = bytes.len()
+    let found = core.deframe(bytes.as_mut_slice(), &mut progress) catch _ { panic("sealed") }
+    let span = found else { panic("whole") }
+    assert(&bytes[span.start..span.end] == &[24, 0, 0, 1, 0])
+    assert(progress.take_discard() == len)
 }

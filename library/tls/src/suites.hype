@@ -1,0 +1,30 @@
+//! The cipher suites of both versions.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/suites.rs
+
+use core.cmp.Eq
+use core.marker.Copy
+use enums.{CipherSuite, ProtocolVersion}
+use provider.hash.HashAlgorithm
+use tls12.Tls12CipherSuite
+use tls13.Tls13CipherSuite
+
+@derive(Copy, Eq)
+pub enum SupportedCipherSuite { Tls12(suite: Tls12CipherSuite), Tls13(suite: Tls13CipherSuite) }
+
+impl SupportedCipherSuite {
+    /// The one that `suite` names, where there is one.
+    pub fn of(suite: CipherSuite) -> Option[SupportedCipherSuite] {
+        if Tls13CipherSuite.of(suite) is Some(known) {
+            return SupportedCipherSuite.Tls13(known)
+        }
+        SupportedCipherSuite.Tls12(Tls12CipherSuite.of(suite)?)
+    }
+
+    pub fn version(self: Self) -> ProtocolVersion {
+        match self {
+            .Tls12(_) => ProtocolVersion.Tls12,
+            .Tls13(_) => ProtocolVersion.Tls13,
+        }
+    }
+}

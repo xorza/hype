@@ -23,6 +23,20 @@ impl AeadAlgorithm {
             .Aes256Gcm | .ChaCha20Poly1305 => 32,
         }
     }
+
+    /// How many records may be safely encrypted with a single key.
+    ///
+    /// Once more than `confidentiality_limit` are, an attacker gains an advantage in distinguishing the cipher from an ideal
+    /// pseudorandom permutation (PRP).
+    ///
+    /// For AES-GCM it is 2^24, by [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-5.5)'s limit for full-sized
+    /// records of 2^24.5. For ChaCha20-Poly1305 it is that of the number of a record, which comes first.
+    pub fn confidentiality_limit(self: Self) -> u64 {
+        match self {
+            .Aes128Gcm | .Aes256Gcm => 1 << 24,
+            .ChaCha20Poly1305 => 0xffff_ffff_ffff_ffff,
+        }
+    }
 }
 
 comptime KEY_LEN_MAX = 32_usize

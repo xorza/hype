@@ -53,6 +53,12 @@ impl KxGroup {
         None
     }
 
+    /// As `of`, for TLS 1.2, which has no group with a post-quantum half.
+    pub fn of_tls12(name: NamedGroup) -> Option[KxGroup] {
+        let group = KxGroup.of(name)?
+        if group == KxGroup.X25519MlKem768 { None } else { Some(group) }
+    }
+
     /// The groups that are preferred have a lower one. A hybrid group comes before any other, and P-384 before those that are
     /// half as strong.
     pub fn rank(self: Self) -> u8 {

@@ -5,6 +5,13 @@
    fun:*.open
 }
 {
+   whether a ticket names the key that a server seals with, which is random and is sent
+   Memcheck:Cond
+   fun:*cmp.Eq*.eq*
+   ...
+   fun:ticketer.AeadTicketer.decrypt
+}
+{
    whether a client finished a handshake as it has to
    Memcheck:Cond
    fun:*KeyScheduleTrafficWithClientFinishedPending.verify_client_finish*

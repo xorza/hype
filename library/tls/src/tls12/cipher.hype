@@ -1,0 +1,195 @@
+//! How the records of TLS 1.2 are sealed and opened.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/tls12.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/cipher.rs
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use crypto.aead.{Aead, NONCE_SIZE, TAG_SIZE}
+use enums.{ContentType, ProtocolVersion}
+use error.Error
+use msgs.codec.{CodePoint, put_u16, put_u64}
+use msgs.message.{HEADER_SIZE, MAX_FRAGMENT_LEN, MessageSpan, encode_header}
+use provider.cipher.{AeadAlgorithm, AeadKey, Iv, LessSafeKey}
+
+/// What a cipher takes of the block of keys.
+@derive(Copy)
+pub struct KeyBlockShape {
+    /// How long keys are
+    pub enc_key_len: usize,
+
+    /// How long the fixed part of the 'IV' is.
+    ///
+    /// This isn't usually an IV, but we continue the terminology misuse to match the standard.
+    pub fixed_iv_len: usize,
+
+    /// This is a non-standard extension which extends the key block to provide an initial explicit nonce offset, in a deterministic
+    /// and safe way. GCM needs this, chacha20poly1305 works this way by design.
+    pub explicit_nonce_len: usize,
+}
+
+impl KeyBlockShape {
+    pub fn of(algorithm: AeadAlgorithm) -> KeyBlockShape {
+        match algorithm {
+            .Aes128Gcm | .Aes256Gcm => {
+                KeyBlockShape(
+                    enc_key_len: algorithm.key_len(),
+                    fixed_iv_len: 4,
+                    explicit_nonce_len: 8,
+                )
+            },
+            .ChaCha20Poly1305 => {
+                KeyBlockShape(
+                    enc_key_len: algorithm.key_len(),
+                    fixed_iv_len: NONCE_SIZE,
+                    explicit_nonce_len: 0,
+                )
+            },
+        }
+    }
+}
+
+/// Seals the records of one side by one key.
+pub struct Tls12MessageEncrypter {
+    pub enc_key: LessSafeKey,
+    pub iv: Iv,
+    /// How many bytes of a nonce, its last ones, are sent with the record.
+    pub explicit_nonce_len: usize,
+}
+
+impl Tls12MessageEncrypter {
+    /// Writes the record that `payload` is sent in to the end of `out`.
+    pub fn encrypt(
+        self: &Self,
+        typ: ContentType,
+        version: ProtocolVersion,
+        payload: &[u8],
+        seq: u64,
+        out: &mut Vec[u8],
+    ) {
+        let total_len = self.explicit_nonce_len + payload.len() + TAG_SIZE
+        let nonce = self.iv.nonce(seq)
+        out.reserve(HEADER_SIZE + total_len)
+        out.push_all(&encode_header(typ, version, total_len))
+        out.push_all(&nonce[NONCE_SIZE - self.explicit_nonce_len..])
+        let start = out.len()
+        out.push_all(payload)
+        let aad = make_tls12_aad(seq, typ, version, payload.len())
+        let tag = self.enc_key.seal(&nonce, &mut out[start..], &aad)
+        out.push_all(&tag)
+    }
+}
+
+/// Opens the records of one side by one key.
+pub struct Tls12MessageDecrypter {
+    pub dec_key: LessSafeKey,
+    pub iv: Iv,
+    /// How many bytes of a nonce, its last ones, come with the record.
+    pub explicit_nonce_len: usize,
+}
+
+impl Tls12MessageDecrypter {
+    /// Decrypt the given TLS message `payload` in its place, where it is the one of the number `seq`.
+    pub fn decrypt(
+        self: &Self,
+        typ: ContentType,
+        version: ProtocolVersion,
+        payload: &mut [u8],
+        seq: u64,
+    ) -> Result[MessageSpan, Error] {
+        let start = self.explicit_nonce_len
+        if payload.len() < start + TAG_SIZE {
+            fail Error.DecryptError
+        }
+        let end = payload.len() - TAG_SIZE
+        mut nonce = self.iv.nonce(seq)
+        (&mut nonce[NONCE_SIZE - start..]).copy_from(&payload[..start])
+        let aad = make_tls12_aad(seq, typ, version, end - start)
+        mut tag = Array[u8, TAG_SIZE].filled(0)
+        tag.as_mut_slice().copy_from(&payload[end..])
+        self.dec_key.open(&nonce, &mut payload[start..end], &tag, &aad) catch _ {
+            fail Error.DecryptError
+        }
+        if end - start > MAX_FRAGMENT_LEN {
+            fail Error.PeerSentOversizedRecord
+        }
+        MessageSpan(typ:, version:, start:, end:)
+    }
+}
+
+comptime TLS12_AAD_SIZE = 13_usize
+
+/// Returns a TLS1.2 `additional_data` encoding.
+///
+/// See RFC5246 s6.2.3.3 for the `additional_data` specification.
+fn make_tls12_aad(
+    seq: u64,
+    typ: ContentType,
+    version: ProtocolVersion,
+    len: usize,
+) -> Array[u8, TLS12_AAD_SIZE] {
+    mut out = Array[u8, TLS12_AAD_SIZE].filled(0)
+    put_u64(seq, &mut out[0..])
+    out[8] = typ.number()
+    put_u16(version.number(), &mut out[9..])
+    put_u16(u16.from(len), &mut out[11..])
+    out
+}
+
+test "a record opens to its text, by its number, its type and its version alone" fn(heap: Heap) {
+    let data = ContentType.ApplicationData
+    let tls12 = ProtocolVersion.Tls12
+    for algorithm in &[
+        AeadAlgorithm.Aes128Gcm,
+        AeadAlgorithm.Aes256Gcm,
+        AeadAlgorithm.ChaCha20Poly1305,
+    ] {
+        let shape = KeyBlockShape.of(*algorithm)
+        let explicit_nonce_len = shape.explicit_nonce_len
+        let key = || LessSafeKey.new(*algorithm, &AeadKey.zeros(shape.enc_key_len))
+        let iv = Iv(bytes: Array.filled(3))
+        let sealer = Tls12MessageEncrypter(enc_key: key(), iv:, explicit_nonce_len:)
+        let opener = Tls12MessageDecrypter(dec_key: key(), iv:, explicit_nonce_len:)
+        mut record = Vec.new(heap)
+        sealer.encrypt(data, tls12, &[1, 2, 3, 0], 5, &mut record)
+        // The nonce, the text and the tag.
+        assert(&record[..HEADER_SIZE] == &[23, 3, 3, 0, u8.from(explicit_nonce_len) + 4 + 16])
+        assert(record.len() == HEADER_SIZE + explicit_nonce_len + 20)
+        if explicit_nonce_len == 8 {
+            assert(&record[HEADER_SIZE..HEADER_SIZE + 8] == &[3, 3, 3, 3, 3, 3, 3, 3 ^ 5])
+        }
+
+        let refuses = |typ: ContentType, version: ProtocolVersion, seq: u64| {
+            mut copy = Vec.from_slice(heap, &record[HEADER_SIZE..])
+            opener.decrypt(typ, version, copy.as_mut_slice(), seq) is Err(.DecryptError)
+        }
+        assert(refuses(data, tls12, 6))
+        assert(refuses(ContentType.Handshake, tls12, 5))
+        assert(refuses(data, ProtocolVersion.Tls10, 5))
+        let payload = &mut record[HEADER_SIZE..]
+        let span = opener.decrypt(data, tls12, payload, 5) catch _ { panic("it does not open") }
+        assert(span.typ == data)
+        assert(span.version == tls12)
+        assert(span.start == explicit_nonce_len)
+        assert(&payload[span.start..span.end] == &[1, 2, 3, 0])
+
+        let short = Vec.filled(heap, explicit_nonce_len + 15, 0_u8)
+        mut short = short.move()
+        let opened = opener.decrypt(data, tls12, short.as_mut_slice(), 0)
+        assert(opened is Err(.DecryptError))
+
+        // As much as a record holds, and a byte more.
+        for len in &[MAX_FRAGMENT_LEN, MAX_FRAGMENT_LEN + 1] {
+            mut full = Vec.new(heap)
+            sealer.encrypt(data, tls12, Vec.filled(heap, *len, 0_u8).as_slice(), 0, &mut full)
+            let opened = opener.decrypt(data, tls12, &mut full[HEADER_SIZE..], 0)
+            if *len == MAX_FRAGMENT_LEN {
+                assert(opened is Ok(_))
+            } else {
+                assert(opened is Err(.PeerSentOversizedRecord))
+            }
+        }
+    }
+}

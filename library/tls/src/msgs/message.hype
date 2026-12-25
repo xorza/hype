@@ -64,10 +64,9 @@ impl Message {
                 )
             },
             .ChangeCipherSpec => {
-                if u8.read(&mut r)? != 1 {
+                if plain.payload != &[1] {
                     fail InvalidMessage.InvalidCcs
                 }
-                r.expect_empty()?
                 MessagePayload.ChangeCipherSpec
             },
             _ => { fail InvalidMessage.InvalidContentType },

@@ -5,7 +5,6 @@
 use check.inappropriate_message
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
 use core.iter.Iterator
-use core.mem.wipe
 use core.string.String
 use core.vec.Vec
 use enums.{AlertDescription, ContentType, ProtocolVersion, SignatureScheme}
@@ -24,9 +23,11 @@ use msgs.handshake.{
 use msgs.message.{Message, PlainMessage}
 use msgs.persist.ServerSessionValue
 use provider.secret.SecretBlock
+use provider.sign.CertifiedKey
 use server.config.{ClientAuth, ClientCertificate, ServerConfig}
 use server.hs.{
     Chosen, ExpectClientHello, PreviousClientHello, ServerState, is_same_host, misbehaved,
+    process_extensions,
 }
 use std.clock.Clock
 use std.random.Random
@@ -51,6 +52,7 @@ pub struct CompleteClientHelloHandling {
     pub config: &ServerConfig,
     pub transcript: HandshakeHash,
     pub is_retry: bool,
+    pub suite: Tls13CipherSuite,
     pub chosen: Chosen,
 }
 
@@ -124,8 +126,9 @@ impl CompleteClientHelloHandling {
             resuming = None
         }
 
-        let CompleteClientHelloHandling(config:, transcript:, is_retry:, chosen:) = self.move()
-        let Chosen(suite:, group:, sni:, signature_schemes:) = chosen.move()
+        let CompleteClientHelloHandling(config:, transcript:, is_retry:, suite:, chosen:) =
+            self.move()
+        let Chosen(group:, sni:, certified:, signature_schemes:) = chosen.move()
         mut transcript = transcript.move()
         transcript.add(encoded)
 
@@ -174,8 +177,7 @@ impl CompleteClientHelloHandling {
                 &mut flight,
                 &mut transcript,
                 common,
-                config,
-                &sni,
+                certified,
                 signature_schemes.as_slice(),
             )?
         }
@@ -219,8 +221,8 @@ impl CompleteClientHelloHandling {
         encoded: &[u8],
         early_data_requested: bool,
     ) -> ServerState {
-        let CompleteClientHelloHandling(config:, transcript:, chosen:, ..) = self.move()
-        let Chosen(suite:, group:, sni:, ..) = chosen.move()
+        let CompleteClientHelloHandling(config:, transcript:, suite:, chosen:, ..) = self.move()
+        let Chosen(group:, sni:, ..) = chosen.move()
         mut transcript = transcript.move()
         transcript.add(encoded)
         mut transcript = transcript.move().into_hrr_buffer(common.heap)
@@ -296,10 +298,10 @@ impl CompleteClientHelloHandling {
             )
         }
 
-        let suite = self.chosen.suite
+        let suite = self.suite
         for i in 0..psk_offer.identities.len() {
             let ticket = psk_offer.identities[i].identity.bytes.as_slice()
-            let session = self.open_ticket(common, ticket) else { continue }
+            let session = self.config.open_session(common.heap, ticket) else { continue }
             if session.cipher_suite != suite.suite() ||
                     !is_same_host(&session.sni, &self.chosen.sni) {
                 continue
@@ -321,30 +323,6 @@ impl CompleteClientHelloHandling {
             return Some(Resuming(index: u16.from(i), session: session.move()))
         }
         None
-    }
-
-    /// The session of a ticket, where this server made it and would still let the client in.
-    fn open_ticket(self: &Self, common: &CommonState, ticket: &[u8]) -> Option[ServerSessionValue]
-            uses Clock, Random {
-        mut plain = self.config.ticketer.decrypt(common.heap, ticket)?
-        let session = ServerSessionValue.read_bytes(common.heap, plain.as_slice())
-        wipe(plain.as_mut_slice())
-        let session = session.move() catch _ { return None }
-        // "it is RECOMMENDED that implementations place limits on the total lifetime of such keying material; these limits should take
-        // into account the lifetime of the peer's certificate" - RFC8446 4.6.1
-        if self.config.client_auth.as_ref() is Some(client_auth) {
-            match session.client_cert_chain.as_ref() {
-                Some(chain) => {
-                    client_auth.trust.verify_client(common.heap, chain, Clock.time()) catch _ {
-                        return None
-                    }
-                },
-                // It is of before certificates were asked for.
-                None if client_auth.need == ClientCertificate.Required => { return None },
-                None => { },
-            }
-        }
-        Some(session.move())
     }
 }
 
@@ -405,42 +383,9 @@ fn emit_encrypted_extensions(
     hello: &ClientHelloPayload,
     is_resumed: bool,
 ) -> Result[(), Error] {
-    mut extensions = ServerExtensions.empty(common.heap)
-    if hello.extensions.protocols.as_ref() is Some(their_protocols) &&
-            !config.alpn_protocols.is_empty() {
-        let selected = select_protocol(
-            config.alpn_protocols.as_slice(),
-            their_protocols.as_slice(),
-        ) else {
-            fail common.send_fatal_alert(
-                AlertDescription.NoApplicationProtocol,
-                Error.NoApplicationProtocol,
-            )
-        }
-        common.alpn_protocol = Some(selected.clone(common.heap))
-        extensions.selected_protocol = Some(SingleProtocolName(name: selected.clone(common.heap)))
-    }
-    // SNI
-    if !is_resumed && hello.extensions.server_name is Some(.SingleDnsName(_)) {
-        extensions.server_name_ack = Some(())
-    }
+    let extensions = process_extensions(config, common, hello, is_resumed)?
     flight.add(transcript, &HandshakePayload.EncryptedExtensions(extensions.move()))
     return ()
-}
-
-/// The first of ours that is one of theirs.
-fn select_protocol(
-    ours: &[ProtocolName],
-    theirs: &[ProtocolName],
-) -> Option[&ProtocolName] from ours {
-    for protocol in ours {
-        for offered in theirs {
-            if protocol.bytes == offered.bytes {
-                return Some(protocol)
-            }
-        }
-    }
-    None
 }
 
 fn emit_certificate_req(
@@ -465,16 +410,10 @@ fn emit_certificate_and_verify(
     flight: &mut HandshakeFlight,
     transcript: &mut HandshakeHash,
     common: &mut CommonState,
-    config: &ServerConfig,
-    sni: &Option[String],
+    certified: &CertifiedKey,
     schemes: &[SignatureScheme],
 ) -> Result[(), Error]
         uses Random {
-    let name = match sni {
-        Some(name) => Some(name.as_str()),
-        None => None,
-    }
-    let certified = config.certified_for(name, schemes)
     let scheme = certified.key.choose_scheme(schemes) else {
         fail common.send_fatal_alert(
             AlertDescription.HandshakeFailure,
@@ -665,10 +604,7 @@ fn emit_tickets(
         // Another for each ticket of a connection, which is all that it has to be.
         let nonce = Vec.from(heap, [u8.from(i)])
         session.master_secret = resumption.derive_ticket_psk(nonce.as_slice())
-        mut plain = session.get_encoding(heap)
-        let ticket = config.ticketer.encrypt(heap, plain.as_slice())
-        wipe(plain.as_mut_slice())
-        let ticket = ticket.move() else { break }
+        let ticket = config.seal_session(heap, &session) else { break }
 
         let payload = NewSessionTicketPayloadTls13(
             lifetime: TICKET_LIFETIME_S,

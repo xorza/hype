@@ -17,6 +17,7 @@ use verification.error.CertificateError
 use verification.roots.RootCertStore
 use webpki.algs.Algorithm
 use webpki.end_entity.EndEntityCert
+use webpki.error
 use webpki.verify_cert.KeyUsage
 
 /// Will verify the certificate is valid in the following ways:
@@ -80,17 +81,35 @@ pub fn verify_tls13_signature(
     cert: &[u8],
     dss: &DigitallySignedStruct,
 ) -> Result[(), Error] {
-    let unadvertised = Error.PeerMisbehaved(PeerMisbehaved.SignedHandshakeWithUnadvertisedSigScheme)
-    if !dss.scheme.supported_in_tls13() {
-        fail unadvertised
+    let alg = if dss.scheme.supported_in_tls13() { algorithm_of(dss.scheme) } else { None }
+    let alg = alg else { fail UNADVERTISED }
+    let cert = EndEntityCert.from_der(cert) catch error { fail refused(error) }
+    cert.verify_signature(alg, msg, dss.signature()) catch error { fail refused(error) }
+}
+
+/// As `verify_tls13_signature`, by the schemes of TLS 1.2, where ECDSA is by any curve with the hash that is named.
+pub fn verify_tls12_signature(
+    msg: &[u8],
+    cert: &[u8],
+    dss: &DigitallySignedStruct,
+) -> Result[(), Error] {
+    let alg = algorithm_of(dss.scheme) else { fail UNADVERTISED }
+    let cert = EndEntityCert.from_der(cert) catch error { fail refused(error) }
+    let result = cert.verify_signature(alg, msg, dss.signature())
+    if result is Err(.UnsupportedSignatureAlgorithmForPublicKey) &&
+            of_other_curve(alg) is Some(other) {
+        cert.verify_signature(other, msg, dss.signature()) catch error { fail refused(error) }
+        return ()
     }
-    let alg = algorithm_of(dss.scheme) else { fail unadvertised }
-    let cert = EndEntityCert.from_der(cert) catch error {
-        fail Error.InvalidCertificate(CertificateError.of(error))
-    }
-    cert.verify_signature(alg, msg, dss.signature()) catch error {
-        fail Error.InvalidCertificate(CertificateError.of(error))
-    }
+    result catch error { fail refused(error) }
+}
+
+comptime UNADVERTISED: Error = Error.PeerMisbehaved(
+    PeerMisbehaved.SignedHandshakeWithUnadvertisedSigScheme,
+)
+
+fn refused(error: error.Error) -> Error {
+    Error.InvalidCertificate(CertificateError.of(error))
 }
 
 /// The signatures of a handshake that are taken, as they are offered.
@@ -119,6 +138,15 @@ fn algorithm_of(scheme: SignatureScheme) -> Option[Algorithm] {
         .RsaPkcs1Sha384 => Algorithm.RsaPkcs1Sha384,
         .RsaPkcs1Sha256 => Algorithm.RsaPkcs1Sha256,
         .Unknown(_) => return None,
+    }
+}
+
+/// ECDSA with the same hash and another curve.
+fn of_other_curve(algorithm: Algorithm) -> Option[Algorithm] {
+    match algorithm {
+        .EcdsaP384Sha384 => Algorithm.EcdsaP256Sha384,
+        .EcdsaP256Sha256 => Algorithm.EcdsaP384Sha256,
+        _ => return None,
     }
 }
 

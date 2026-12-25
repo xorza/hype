@@ -60,20 +60,6 @@ impl Tls13CipherSuite {
             .ChaCha20Poly1305Sha256 => AeadAlgorithm.ChaCha20Poly1305,
         }
     }
-
-    /// Number of TCP-TLS messages that can be safely encrypted with a single key of this type
-    ///
-    /// Once a `MessageEncrypter` produced for this suite has encrypted more than `confidentiality_limit` messages, an
-    /// attacker gains an advantage in distinguishing it from an ideal pseudorandom permutation (PRP).
-    ///
-    /// For AES-GCM it is 2^24, by [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-5.5)'s limit for full-sized
-    /// records of 2^24.5. For ChaCha20-Poly1305 it is that of the number of a record, which comes first.
-    pub fn confidentiality_limit(self: Self) -> u64 {
-        match self {
-            .Aes256GcmSha384 | .Aes128GcmSha256 => 1 << 24,
-            .ChaCha20Poly1305Sha256 => 0xffff_ffff_ffff_ffff,
-        }
-    }
 }
 
 /// Seals the records of one side by one key.

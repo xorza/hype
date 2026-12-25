@@ -7,15 +7,19 @@ use core.panic.{assert, panic}
 use core.sync.Atomic
 use core.vec.Vec
 use crypto.mlkem
+use crypto.subtle.constant_time_compare
 use enums.{ContentType, ProtocolVersion}
 use marks.{is_under_valgrind, public, secret, told}
+use msgs.handshake.HelloRandom
 use provider.hash.Output
 use provider.kx.{KX_GROUPS, KxGroup}
 use provider.secret.SecretBlock
+use record_layer.{MessageDecrypter, MessageEncrypter, RecordLayer}
 use std.clock.Clock
 use std.out.Out
 use std.random.Random
 use ticketer.TicketRotator
+use tls12.{ConnectionRandoms, ConnectionSecrets, TLS12_CIPHER_SUITES, Tls12CipherSuite}
 use tls13.{TLS13_CIPHER_SUITES, Tls13CipherSuite}
 use tls13.key_schedule.{KeyScheduleEarly, KeySchedulePreHandshake}
 
@@ -44,6 +48,9 @@ fn main(heap: Heap)
     for suite in &TLS13_CIPHER_SUITES {
         by_suite(heap, *suite)
         by_suite_of_server(heap, *suite)
+    }
+    for suite in &TLS12_CIPHER_SUITES {
+        by_suite_of_tls12(heap, *suite)
     }
     Out.print("every function ran")
 }
@@ -114,6 +121,32 @@ fn by_suite_of_server(heap: Heap, suite: Tls13CipherSuite) {
     let pending = schedule.move().into_traffic_with_client_finished_pending(&hash, &mut common)
     let verified = pending.move().verify_client_finish(&hash, finished.as_slice(), &mut common)
     assert(verified is Some(_))
+}
+
+fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
+    let shared = SecretBlock.from_slice(&secret(Array[u8, 32].filled(1)))
+    let hash = Output.zeros(suite.hash().output_len())
+    let random = HelloRandom(bytes: Array.filled(0))
+    let secrets = ConnectionSecrets.from_key_exchange(
+        &shared,
+        Some(hash),
+        ConnectionRandoms(client: random, server: random),
+        suite,
+    )
+    let verify_data = secrets.verify_data(&hash, Side.Server)
+    assert(!told(constant_time_compare(&verify_data, &Array[u8, 12].filled(0)) == 1))
+    mut exported = Array[u8, 100].filled(0)
+    secrets.export_keying_material(&mut exported, &[1], None)
+
+    mut records = RecordLayer.new()
+    records.set_message_encrypter(MessageEncrypter.Tls12(secrets.encrypter(Side.Client)), 10)
+    records.set_message_decrypter(MessageDecrypter.Tls12(secrets.decrypter(Side.Client)))
+    let typ = ContentType.ApplicationData
+    let version = ProtocolVersion.Tls12
+    mut out = Vec.new(heap)
+    records.encrypt_outgoing(typ, version, &secret(Array[u8, 100].filled(3)), &mut out)
+    let opened = records.decrypt_incoming(typ, version, &mut out[5..])
+    assert(opened is Err(.DecryptError))
 }
 
 /// Seals what a server knows of a session, and opens it.

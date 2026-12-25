@@ -11,14 +11,25 @@ use enums.{ContentType, ProtocolVersion}
 use error.Error
 use msgs.message.{MessageSpan, encode_header}
 use provider.cipher.{AeadKey, Iv, LessSafeKey}
+use tls12.cipher.{Tls12MessageDecrypter, Tls12MessageEncrypter}
 use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
+
+pub enum MessageEncrypter {
+    Tls12(cipher: Tls12MessageEncrypter),
+    Tls13(cipher: Tls13MessageEncrypter),
+}
+
+pub enum MessageDecrypter {
+    Tls12(cipher: Tls12MessageDecrypter),
+    Tls13(cipher: Tls13MessageDecrypter),
+}
 
 /// Record layer that tracks decryption and encryption keys.
 pub struct RecordLayer {
     /// `None` while what is sent is in the clear.
-    message_encrypter: Option[Tls13MessageEncrypter],
+    message_encrypter: Option[MessageEncrypter],
     /// `None` while what is received is in the clear.
-    message_decrypter: Option[Tls13MessageDecrypter],
+    message_decrypter: Option[MessageDecrypter],
     write_seq_max: u64,
     write_seq: u64,
     read_seq: u64,
@@ -88,7 +99,11 @@ impl RecordLayer {
         // Note that there's no reason to refuse to decrypt: the security failure has already happened.
         let want_close_before_decrypt = self.read_seq == SEQ_SOFT_LIMIT
         let encrypted_len = payload.len()
-        let plaintext = decrypter.decrypt(payload, self.read_seq) catch error {
+        let opened = match decrypter {
+            .Tls12(cipher) => cipher.decrypt(typ, version, payload, self.read_seq),
+            .Tls13(cipher) => cipher.decrypt(payload, self.read_seq),
+        }
+        let plaintext = opened catch error {
             if error is .DecryptError && self.doing_trial_decryption(encrypted_len) {
                 return None
             }
@@ -120,15 +135,14 @@ impl RecordLayer {
         assert(self.pre_encrypt_action() != PreEncryptAction.Refuse)
         let seq = self.write_seq
         self.write_seq += 1
-        encrypter.encrypt(typ, payload, seq, out)
+        match encrypter {
+            .Tls12(cipher) => cipher.encrypt(typ, version, payload, seq, out),
+            .Tls13(cipher) => cipher.encrypt(typ, payload, seq, out),
+        }
     }
 
-    /// Set and start using the given `Tls13MessageEncrypter` for future outgoing message encryption.
-    pub fn set_message_encrypter(
-        self: &mut Self,
-        cipher: Tls13MessageEncrypter,
-        max_messages: u64,
-    ) {
+    /// Set and start using the given `MessageEncrypter` for future outgoing message encryption.
+    pub fn set_message_encrypter(self: &mut Self, cipher: MessageEncrypter, max_messages: u64) {
         self.message_encrypter = Some(cipher.move())
         self.write_seq = 0
         self.write_seq_max = min(SEQ_SOFT_LIMIT, max_messages)
@@ -152,8 +166,8 @@ impl RecordLayer {
         true
     }
 
-    /// Set and start using the given `Tls13MessageDecrypter` for future incoming message decryption.
-    pub fn set_message_decrypter(self: &mut Self, cipher: Tls13MessageDecrypter) {
+    /// Set and start using the given `MessageDecrypter` for future incoming message decryption.
+    pub fn set_message_decrypter(self: &mut Self, cipher: MessageDecrypter) {
         self.message_decrypter = Some(cipher.move())
         self.read_seq = 0
         self.trial_decryption_len = None
@@ -211,8 +225,13 @@ test "each record has a number of its own by its key, and what comes before the 
     assert(opened.plaintext.end == 1)
     assert(!receiver.has_decrypted())
 
-    sender.set_message_encrypter(Tls13MessageEncrypter(enc_key: key(), iv:), 2)
-    receiver.set_message_decrypter(Tls13MessageDecrypter(dec_key: key(), iv:))
+    sender.set_message_encrypter(
+        MessageEncrypter.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)),
+        2,
+    )
+    receiver.set_message_decrypter(
+        MessageDecrypter.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)),
+    )
     mut records = Vec.new(heap)
     for _ in 0..2_i32 {
         mut out = Vec.new(heap)
@@ -237,8 +256,13 @@ test "each record has a number of its own by its key, and what comes before the 
         assert(!opened.want_close_before_decrypt)
     }
     // Another key starts its numbers again, and that something was opened is not forgotten.
-    sender.set_message_encrypter(Tls13MessageEncrypter(enc_key: key(), iv:), 2)
-    receiver.set_message_decrypter(Tls13MessageDecrypter(dec_key: key(), iv:))
+    sender.set_message_encrypter(
+        MessageEncrypter.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)),
+        2,
+    )
+    receiver.set_message_decrypter(
+        MessageDecrypter.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)),
+    )
     assert(receiver.has_decrypted())
     out.clear()
     sender.encrypt_outgoing(typ, version, &[7], &mut out)

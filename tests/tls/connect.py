@@ -22,6 +22,12 @@ LINE = "abcdefghij\n"
 LONG = "".join(f"{number:07}\n" for number in range(400_000))
 
 GROUPS = ["X25519MLKEM768", "X25519", "P-256", "P-384"]
+# Those of 1.2, by the kind of key that signs in each.
+SUITES_1_2 = {
+    f"ECDHE-{signer}-{sealer}": certificate
+    for signer, certificate in [("ECDSA", "p256"), ("RSA", "rsa")]
+    for sealer in ["AES128-GCM-SHA256", "AES256-GCM-SHA384", "CHACHA20-POLY1305"]
+}
 SUITES = ["TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"]
 KEYS = {
     "p256": ["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"],
@@ -68,6 +74,8 @@ class Case:
     # Whom `hype.tls` speaks with, and whether that is the server.
     peer: str
     is_peer_server: bool = True
+    # The one version that the other end speaks, by its option.
+    version: str = "-tls1_3"
     # What the other end is told beside what is below.
     options: list[str] = dataclasses.field(default_factory=list)
     certificate: str = "p256"
@@ -90,6 +98,36 @@ RETRIED = "FullWithHelloRetryRequest"
 def cases():
     yield from cases_of_a_client()
     yield from cases_of_a_server()
+    for case in cases_of_1_2():
+        yield dataclasses.replace(case, title=f"by 1.2, {case.title}", version="-tls1_2")
+
+
+def cases_of_1_2():
+    twice = ["Full", "Resumed"]
+    for is_peer_server in [True, False]:
+        for peer, group_option in [("openssl", "-groups"), ("go", "-group")]:
+            for certificate in KEYS:
+                yield Case(f"a certificate of {certificate}", peer, is_peer_server, certificate=certificate, kinds=twice)
+                yield Case(
+                    f"a certificate of the client of {certificate}", peer, is_peer_server, shown=certificate, asked="authority", kinds=twice
+                )
+            for group in ["X25519", "P-256", "P-384"]:
+                # Before 1.3 a client says by its groups which curves a certificate may be of too.
+                options = [group_option, group]
+                yield Case(f"keys by {group}", peer, is_peer_server, options=options, certificate="rsa", kinds=twice)
+            yield Case("a protocol that both speak", peer, is_peer_server, protocol="h2", kinds=twice)
+        for suite, certificate in SUITES_1_2.items():
+            yield Case(suite, "openssl", is_peer_server, options=["-cipher", suite], certificate=certificate, kinds=twice)
+        yield Case("more than fits on the way", "go", is_peer_server, text=LONG)
+    yield Case("a secret of no whole handshake", "openssl", options=["-no_ems"], kinds=["Full", "Full"])
+    yield Case("a secret of no whole handshake", "openssl", False, options=["-no_ems"])
+    yield Case("a session that the server keeps", "openssl", options=["-no_ticket"], kinds=twice)
+    yield Case("a certificate of the client is asked for, and there is none", "openssl", options=["-verify", "1"], kinds=twice)
+    yield Case("another authority", "go", trusted="stranger", error="of no authority that is trusted")
+    yield Case("an end with no word of it", "go", options=["-cuts"], error="the connection was cut off")
+    yield Case("a client that takes no ticket", "openssl", False, options=["-no_ticket"])
+    yield Case("a client with no certificate", "go", False, asked="authority", error="peer sent no certificates")
+    yield Case("a client that trusts nobody of it", "go", False, trusted="stranger", error="received fatal alert")
 
 
 def cases_of_a_client():
@@ -139,6 +177,11 @@ def pair_of(folder, name):
     return [str(folder / name), str(folder / f"{name}-key")] if name else ["", ""]
 
 
+def version_of(case):
+    """The option of the program in Go, which speaks 1.3 without it."""
+    return ["-tls1_2"] if case.version == "-tls1_2" else []
+
+
 def port_of(server, command):
     """The port that a server says it listens on."""
     for line in server.stdout:
@@ -152,11 +195,11 @@ def peer_server(case, folder):
     certificate, key = pair_of(folder, case.certificate)
     count = str(len(case.kinds))
     if case.peer == "openssl":
-        command = ["openssl", "s_server", "-accept", "127.0.0.1:0", "-naccept", count, "-rev", "-tls1_3"]
+        command = ["openssl", "s_server", "-accept", "127.0.0.1:0", "-naccept", count, "-rev", case.version]
         if case.asked:
             command += ["-Verify", "1", "-verify_return_error", "-CAfile", folder / case.asked]
     else:
-        command = [folder / "peer", "-count", count]
+        command = [folder / "peer", "-count", count, *version_of(case)]
         if case.asked:
             command += ["-trusted", folder / case.asked]
     if case.protocol:
@@ -171,11 +214,11 @@ def peer_clients(case, folder, port):
     if case.peer == "go":
         protocol = ["-protocol", case.protocol] if case.protocol else []
         trusted = ["-name", case.name, "-trusted", folder / case.trusted, "-count", str(count)]
-        yield [folder / "peer", "-connect", port, *trusted, *protocol, *shown, *case.options]
+        yield [folder / "peer", *version_of(case), "-connect", port, *trusted, *protocol, *shown, *case.options]
         return
     session = folder / f"session-{port}"
     for number in range(count):
-        command = ["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-servername", case.name, "-tls1_3", "-quiet"]
+        command = ["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-servername", case.name, case.version, "-quiet"]
         command += ["-CAfile", folder / case.trusted, "-verify_return_error"]
         command += ["-sess_out" if number == 0 else "-sess_in", session]
         command += ["-alpn", case.protocol] if case.protocol else []

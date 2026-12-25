@@ -19,7 +19,7 @@ use msgs.handshake.{CertificateChain, HandshakePayload, ProtocolName}
 use msgs.message.{AlertMessagePayload, MAX_FRAGMENT_LEN, Message, PlainMessage}
 use provider.kx.KxGroup
 use record_layer.{PreEncryptAction, RecordLayer}
-use tls13.Tls13CipherSuite
+use suites.SupportedCipherSuite
 use vecbuf.ByteQueue
 use verification.error.CertificateError
 
@@ -30,7 +30,7 @@ pub struct CommonState {
     pub handshake_kind: Option[HandshakeKind],
     pub side: Side,
     pub record_layer: RecordLayer,
-    pub suite: Option[Tls13CipherSuite],
+    pub suite: Option[SupportedCipherSuite],
     /// The group that keys were exchanged by.
     pub kx_group: Option[KxGroup],
     pub alpn_protocol: Option[ProtocolName],
@@ -319,6 +319,23 @@ impl CommonState {
         self.queued_key_update_message = Some(record.move())
     }
 
+    /// Whether `m` asks for another handshake by TLS 1.2, for which this side has told that there is none.
+    pub fn refuses_renegotiation(self: &mut Self, m: &Message) -> Result[bool, Error] {
+        if !self.may_receive_application_data || self.is_tls13() {
+            return false
+        }
+        let reject_ty = match self.side {
+            .Client => HandshakeType.HelloRequest,
+            .Server => HandshakeType.ClientHello,
+        }
+        if m.handshake_type() != Some(reject_ty) {
+            return false
+        }
+        self.temper_counters.received_renegotiation_request()?
+        self.send_warning_alert(AlertDescription.NoRenegotiation)
+        true
+    }
+
     pub fn received_tls13_change_cipher_spec(self: &mut Self) -> Result[(), Error] {
         self.temper_counters.received_tls13_change_cipher_spec()
     }
@@ -327,6 +344,7 @@ impl CommonState {
 /// Tracking technically-allowed protocol actions that we limit to avoid denial-of-service vectors.
 struct TemperCounters {
     allowed_warning_alerts: u8,
+    allowed_renegotiation_requests: u8,
     allowed_key_update_requests: u8,
     allowed_middlebox_ccs: u8,
 }
@@ -341,6 +359,8 @@ impl TemperCounters {
             // cf. BoringSSL `kMaxWarningAlerts`
             // <https://github.com/google/boringssl/blob/dec5989b793c56ad4dd32173bd2d8595ca78b398/ssl/tls_record.cc#L137-L139>
             allowed_warning_alerts: 4,
+            // The peer may ask once for a renegotiation, and is told that there is none.
+            allowed_renegotiation_requests: 1,
             allowed_key_update_requests: INITIAL_KEY_UPDATE_REQUESTS,
             // At most two CCS are allowed: one after each ClientHello (recall a second ClientHello happens after a
             // HelloRetryRequest).
@@ -352,6 +372,13 @@ impl TemperCounters {
 
     fn received_warning_alert(self: &mut Self) -> Result[(), Error] {
         take_one(&mut self.allowed_warning_alerts, PeerMisbehaved.TooManyWarningAlertsReceived)
+    }
+
+    fn received_renegotiation_request(self: &mut Self) -> Result[(), Error] {
+        take_one(
+            &mut self.allowed_renegotiation_requests,
+            PeerMisbehaved.TooManyRenegotiationRequests,
+        )
     }
 
     fn received_key_update_request(self: &mut Self) -> Result[(), Error] {
