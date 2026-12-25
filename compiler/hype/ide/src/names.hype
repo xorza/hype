@@ -37,6 +37,12 @@ pub fn named(program: &Program, file: FileId, offset: usize) -> Option[Named] {
     if meanings.is_empty() { None } else { Some(Named(at:, meanings: meanings.move())) }
 }
 
+/// The name that `selection` is in, or all of.
+pub fn named_whole(program: &Program, file: FileId, selection: Span) -> Option[Named] {
+    let named = named(program, file, selection.start())?
+    if selection.end() <= named.at.end() { Some(named.move()) } else { None }
+}
+
 pub fn names_of(program: &Program, file: FileId) -> Option[&Set[NameUse]] {
     program.record.as_ref()?.names_of(file)
 }

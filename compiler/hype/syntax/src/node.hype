@@ -310,7 +310,7 @@ export enum BinaryOp {
 }
 
 impl BinaryOp {
-    pub fn is_comparison(self: Self) -> bool {
+    export fn is_comparison(self: Self) -> bool {
         self is .Eq | .Ne | .Lt | .Le | .Gt | .Ge
     }
 }

@@ -134,6 +134,15 @@ impl Selected {
     }
 }
 
+/// Whether a comment stands between two tokens, or two that are between them.
+pub fn has_comment(ast: &Ast, text: &Str, first: TokenId, last: TokenId) -> bool {
+    let tokens = ast.tokens()
+    (first.index()..last.index()).any(|nth| {
+        let start = tokens.span(text, TokenId.new(nth)).end()
+        text[start..tokens.get(TokenId.new(nth + 1)).start].contains("//")
+    })
+}
+
 /// Whether a comment has text on both sides of `at`.
 fn is_in_comment(tokens: &Tokens, text: &Str, at: usize) -> bool {
     let line = match text[..at].rfind('\n') {

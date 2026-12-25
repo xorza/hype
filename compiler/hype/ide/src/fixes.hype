@@ -352,7 +352,7 @@ impl Signature {
 }
 
 /// The token past the modules that the path at `nth` starts with, one or more.
-fn past_modules(program: &Program, file: FileId, nth: usize) -> usize {
+pub fn past_modules(program: &Program, file: FileId, nth: usize) -> usize {
     let ast = program.ast(file)
     mut nth = nth
     // Each is two tokens on.

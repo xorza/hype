@@ -1,0 +1,84 @@
+//! Where a body reads a binding, and what may stand there for it.
+
+use code.{Code, Motion, Use}
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use hir.{BindingId, Expr, ExprId, Hir}
+use program.ownership.acts_at_end
+use program.ty.TyKind
+use syntax.node.NodeId
+
+/// A place that names a binding.
+@derive(Copy, Eq)
+export struct Read {
+    export node: NodeId,
+    /// Whether all of the binding is given away there.
+    export is_given: bool,
+}
+
+/// Where a body reads a binding.
+pub(parent) struct Uses { code: &Code, binding: BindingId, pub(parent) exprs: Vec[ExprId] }
+
+impl Uses {
+    pub(parent) fn new(code: &Code, binding: BindingId) -> Uses {
+        let hir = &code.body.hir
+        mut exprs: Vec[ExprId] = Vec.new(code.program.heap)
+        for expr in hir.exprs.ids() {
+            // A closure names what it captures in its body too.
+            if hir.exprs[expr] == Expr.Binding(binding) && !is_capture(code, expr) {
+                exprs.push(expr)
+            }
+        }
+        Uses(code:, binding:, exprs: exprs.move())
+    }
+
+    pub(parent) fn reads(self: &Self) -> Vec[Read] {
+        mut reads: Vec[Read] = Vec.new(self.code.program.heap)
+        for expr in &self.exprs {
+            let read = Read(
+                node: self.code.body.hir.nodes[*expr],
+                is_given: self.code.use_of(*expr) == Use.Gives,
+            )
+            // One node is here for each turn of a `comptime for`.
+            if !reads.contains(&read) {
+                reads.push(read)
+            }
+        }
+        reads
+    }
+
+    /// Whether a value may stand for the binding as often as it is read, wherever that is.
+    pub(parent) fn may_be(self: &Self, moved: Motion) -> bool {
+        let code = self.code
+        let ty = code.body.hir.bindings[self.binding].ty
+        let is_part = self.exprs.iter().any(|one| code.use_of(*one) == Use.GivesPart)
+        if is_part || code.program.types[ty] == TyKind.Unit {
+            return false
+        }
+        if self.exprs.len() == 1 {
+            // Its end is where it was, as it is whoever takes it that ends it.
+            return !acts_at_end(code.program, ty) || code.use_of(self.exprs[0]) == Use.Gives
+        }
+        let is_again = code.body.copied.contains(&ty) || code.is_mut_reference(ty)
+        moved.is_free() && is_again && !acts_at_end(code.program, ty)
+    }
+}
+
+/// Whether a value is taken for one of another type, which the place it is written in alone states.
+pub(parent) fn is_taken_for_another(hir: &Hir, value: ExprId) -> bool {
+    hir.exprs[value] is .Unsize(_) | .Own(_) | .Unmark(_) | .Pointer(_) | .Implementation(_)
+}
+
+fn is_capture(code: &Code, expr: ExprId) -> bool {
+    let hir = &code.body.hir
+    mut child = expr
+    while code.parents[child] is Some(parent) {
+        if hir.exprs[parent] is .Struct(_) && code.program.types[hir.tys[parent]] is .Closure(_) {
+            return true
+        }
+        child = parent
+    }
+    false
+}

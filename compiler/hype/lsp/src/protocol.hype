@@ -99,6 +99,7 @@ pub fn action_kind(kind: ActionKind) -> &Str {
     match kind {
         .Fix => "quickfix",
         .TakeOut => "refactor.extract",
+        .PutInPlace => "refactor.inline",
     }
 }
 

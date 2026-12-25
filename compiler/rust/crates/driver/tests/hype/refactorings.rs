@@ -114,13 +114,14 @@ fn is_edge(text: &str, at: usize) -> bool {
     !(word(before) && word(after))
 }
 
-/// A part of a text that may be a value, on one line, or whole lines.
+/// A part of a text: whole lines, a place, or what may be a value, on one line.
 fn picked_part(text: &str, sequence: &mut Mutator) -> (usize, usize) {
     const LINES_MAX: usize = 6;
     let at = sequence.boundary(text);
     let line = text[..at].rfind('\n').map_or(0, |end| end + 1);
     let end_of = |from: usize| text[from..].find('\n').map_or(text.len(), |len| from + len);
-    if sequence.below(4) == 0 {
+    let kind = sequence.below(4);
+    if kind == 0 {
         let mut end = end_of(at);
         for _ in 0..sequence.below(LINES_MAX) {
             end = end_of((end + 1).min(text.len()));
@@ -132,11 +133,24 @@ fn picked_part(text: &str, sequence: &mut Mutator) -> (usize, usize) {
     };
     let starts: Vec<usize> = edges(line, end_of(at)).collect();
     let start = starts[sequence.below(starts.len())];
+    if kind == 1 {
+        return (start, start);
+    }
     let ends: Vec<usize> = edges(start, end_of(at)).collect();
     (start, ends[sequence.below(ends.len())])
 }
 
-/// What a program gives, with no line and column of its text.
+/// The next message that starts with `head`.
+fn answered(server: &mut Server, head: &str) -> String {
+    loop {
+        let said = server.next();
+        if said.starts_with(head) {
+            return said;
+        }
+    }
+}
+
+/// What a program gives, with no place in its text.
 fn given(above: &Path, name: &str, output: &Path) -> String {
     // It starts with no file that another run left.
     let place = output.with_extension("run");
@@ -151,7 +165,7 @@ fn given(above: &Path, name: &str, output: &Path) -> String {
     let mut parts = said.split(".hype:");
     let mut given = String::from(parts.next().unwrap());
     for part in parts {
-        given.push_str(".hype:");
+        given.truncate(given.rfind(char::is_whitespace).map_or(0, |end| end + 1));
         given.push_str(part.trim_start_matches(|c: char| c.is_ascii_digit() || c == ':'));
     }
     given
@@ -160,10 +174,10 @@ fn given(above: &Path, name: &str, output: &Path) -> String {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_in_another_form_does_what_it_did() {
-    const REFACTORINGS: usize = 2;
+    const REFACTORINGS: usize = 4;
     // One case of so many: all of them at 16 rounds, 2 min here, found nothing that these do not.
     const STEP: usize = 3;
-    const ROUNDS_PER_CASE: usize = 4;
+    const ROUNDS_PER_CASE: usize = 6;
     const PARTS_PER_ROUND: usize = 60;
     const SEED: u64 = 0x2545_f491_4f6c_dd1d;
 
@@ -188,6 +202,12 @@ fn a_program_in_another_form_does_what_it_did() {
         server.send(&opened(&folder, "src/main.hype", &text));
         let mut done = Vec::new();
         for round in 1..=ROUNDS_PER_CASE {
+            // It is answered once all is checked, and what is offered at a call depends on that.
+            server.send(&format!(
+                r#"{{"id":"all","method":"textDocument/references","params":{{"textDocument":{{"uri":"{}"}},"position":{{"line":0,"character":0}},"context":{{"includeDeclaration":true}}}}}}"#,
+                uri(&main)
+            ));
+            answered(&mut server, r#"{"jsonrpc":"2.0","id":"all","#);
             for _ in 0..PARTS_PER_ROUND {
                 let (start, end) = picked_part(&text, &mut sequence);
                 let [start, end] = [start, end].map(|at| {
@@ -223,12 +243,7 @@ fn a_program_in_another_form_does_what_it_did() {
             server.send(&format!(
                 r#"{{"id":"picked","method":"codeAction/resolve","params":{action}}}"#
             ));
-            let answer = loop {
-                let said = server.next();
-                if said.starts_with(r#"{"jsonrpc":"2.0","id":"picked","#) {
-                    break said;
-                }
-            };
+            let answer = answered(&mut server, r#"{"jsonrpc":"2.0","id":"picked","#);
             let is_refused = answer.contains(r#""error":"#);
             counts.lock().unwrap().entry(title.clone()).or_default()[usize::from(is_refused)] += 1;
             if is_refused {

@@ -60,6 +60,17 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **None is offered where one of them would leave the function or end sooner**: a `return`, `?`, `break` or `defer` of what is around them, and a
   value whose end does something. A destructor of `core` gives memory back alone, so its end may move. So may none in an `unsafe` block, as the
   check of the program finds.
+- **The value of a `let` goes to each place that reads it**, and the `let` goes. Where it is read more than once, or after something else is
+  done, it has to be the same each time. `*x` of a `&y` becomes `y`.
+- **A call becomes the body of its function**, a block unless that is one expression. An argument that is the same each time stands
+  where its parameter is read, and any other is a `let` before the body, in their order, so all happens as often and as it did. `self` is
+  then `this`. The names that the body has from another module are brought in, by their items.
+- **A function of the same package alone is put in place, and one that is written**: another's body names what is
+  its own, and may be another with its next release. Refused too: a body that is left before its end, one that a trait gives, one that names a
+  type parameter or calls a trait's function on one, as the type may have its own by that name, and one with a private name of another module.
+  One in another file is offered once that is checked.
+- **Where a closure holds the value of a `let` that was put in it, its size may change**, as it captures one binding
+  less. Nothing else that a program finds does.
 - **Comments in what moves go with it**, and where one would be lost the action is refused. gopls may lose it.
 - **`hype check` writes none of these.** Refused: a `--fix`, until someone asks for it.
 - **A name is found in what the workspace declares.** Refused: its dependencies, whose names bury one's own, and which going

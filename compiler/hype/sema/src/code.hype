@@ -11,6 +11,7 @@ use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.ownership.{acts_at_end, is_unsized}
 use program.record.CheckedBody
+use program.regions.region_count
 use program.ty.{TyId, TyKind}
 use source.source_file.FileId
 use source.span.Span
@@ -40,6 +41,21 @@ export enum NamedRead {
     Move,
 }
 
+/// What an expression does with the binding it names.
+@derive(Copy, Eq)
+pub enum Use {
+    Reads,
+    /// It lends it, or a part of it.
+    Lends,
+    /// It changes what the binding, a reference, refers to.
+    ChangesBehind,
+    Changes,
+    /// All of it is moved.
+    Gives,
+    /// A part of it is, which leaves the rest where it is.
+    GivesPart,
+}
+
 /// An expression of the source: `value`, and `outer`, which is that with what the language adds to it.
 @derive(Copy)
 pub struct Written { pub outer: ExprId, pub value: ExprId }
@@ -67,6 +83,16 @@ enum Weight {
     Acts,
 }
 
+@derive(Copy)
+pub struct Motion { weight: Weight, reads_changing: bool }
+
+impl Motion {
+    /// Whether it is the same wherever it is evaluated, and however often.
+    pub fn is_free(self: &Self) -> bool {
+        self.weight == Weight.Quiet && !self.reads_changing
+    }
+}
+
 impl Weight {
     fn or(self: Self, other: Weight) -> Weight {
         if self == Weight.Acts || other == Weight.Quiet { self } else { other }
@@ -87,16 +113,26 @@ impl Code {
             }
             let around = program.asts[file].span(text, node)
             if around.start() <= at.start() && at.end() <= around.end() {
-                mut parents = SideTable.new(program.heap)
-                for _ in body.hir.exprs.ids() {
-                    parents.push(None).drop()
-                }
-                mut code = Code(program:, file:, def: *def, body:, parents: parents.move())
-                code.find_parents()
-                return Some(code.move())
+                return Some(Code.new(program, *def, body))
             }
         }
         None
+    }
+
+    /// The body of `def`. `None` where it has none, or as [`around`](Code.around) has it.
+    pub fn of(program: &Program, def: DefId) -> Option[Code] {
+        Some(Code.new(program, def, program.record.as_ref()?.bodies.get(&def)?))
+    }
+
+    fn new(program: &Program, def: DefId, body: &CheckedBody) -> Code from (program, body) {
+        mut parents = SideTable.new(program.heap)
+        for _ in body.hir.exprs.ids() {
+            parents.push(None).drop()
+        }
+        let file = program.def_file(def)
+        mut code = Code(program:, file:, def:, body:, parents: parents.move())
+        code.find_parents()
+        code.move()
     }
 
     fn find_parents(self: &mut Self) {
@@ -145,7 +181,7 @@ impl Code {
         } else {
             NamedRead.Move
         }
-        let weight = self.weight(outer)
+        let moved = self.motion(outer)
         mut parts = Vec.new(self.program.heap)
         mut child = outer
         loop {
@@ -162,8 +198,7 @@ impl Code {
                     }
                     break
                 }
-                if self.weight(*part) != Weight.Quiet ||
-                        weight == Weight.Acts && self.reads_changing(*part) {
+                if !self.passes(moved, *part) {
                     return None
                 }
             }
@@ -266,6 +301,20 @@ impl Code {
             ast.last_token(node).index() <= ast.last_token(outer).index()
     }
 
+    /// What matters of an expression that is evaluated sooner or later than it was.
+    pub fn motion(self: &Self, expr: ExprId) -> Motion {
+        Motion(weight: self.weight(expr), reads_changing: self.reads_changing(expr))
+    }
+
+    /// Whether it makes no difference which of the two is evaluated first.
+    pub fn passes(self: &Self, moved: Motion, part: ExprId) -> bool {
+        match moved.weight {
+            .Quiet => !moved.reads_changing || self.weight(part) != Weight.Acts,
+            .Panics => self.weight(part) == Weight.Quiet,
+            .Acts => self.weight(part) == Weight.Quiet && !self.reads_changing(part),
+        }
+    }
+
     fn weight(self: &Self, expr: ExprId) -> Weight {
         let hir = &self.body.hir
         mut weight = self.own_weight(expr)
@@ -293,6 +342,10 @@ impl Code {
             .Continue |
             .Return(..) |
             .Error => Weight.Acts,
+            // It may end where it is.
+            .Struct(_) | .Variant(..) | .Move(_) if acts_at_end(self.program, hir.tys[expr]) => {
+                Weight.Acts
+            },
             // What is behind a pointer may be changed by anyone.
             .Deref(value) => {
                 if self.program.types[hir.tys[value]] is .Ref(..) {
@@ -320,13 +373,62 @@ impl Code {
         match hir.exprs[expr] {
             .Binding(binding) => return hir.bindings[binding].mutability == Mutability.Mutable,
             .Deref(_) => return true,
-            // The place alone matters, and not what it holds. What is moved out of one is there no more.
-            .Ref(place:, ..) | .Move(place) if hir.exprs[place] is .Binding(_) => return false,
+            // The place alone matters, and not what it holds.
+            .Ref(place:, ..) => return self.is_moving(place),
+            // What is moved out of one is there no more.
+            .Move(place) if hir.exprs[place] is .Binding(_) => return false,
             _ => { },
         }
         mut parts = Vec.new(self.program.heap)
         parts_of(hir, expr, &mut parts)
         parts.iter().any(|one| self.reads_changing(one.part))
+    }
+
+    /// Whether a place may be another one later.
+    fn is_moving(self: &Self, place: ExprId) -> bool {
+        match self.body.hir.exprs[place] {
+            .Binding(_) => false,
+            .Field(base:, ..) => self.is_moving(base),
+            .Deref(value) => self.reads_changing(value),
+            .Index(base:, index:) => self.is_moving(base) || self.reads_changing(index),
+            _ => self.reads_changing(place),
+        }
+    }
+
+    /// What the expression `expr`, which names a binding, does with it.
+    pub fn use_of(self: &Self, expr: ExprId) -> Use {
+        let hir = &self.body.hir
+        mut child = expr
+        mut is_behind = false
+        loop {
+            let parent = self.parents[child] else { return Use.Reads }
+            let is_whole = child == expr
+            match hir.exprs[parent] {
+                .Field(..) => { },
+                .Index(base:, ..) | .Slice(base:, ..) if base == child => { },
+                .Deref(_) if self.is_mut_reference(hir.tys[child]) => { is_behind = true },
+                .Ref(borrow:, ..) => return match borrow.mutability() {
+                    .Shared => Use.Lends,
+                    .Mutable => if is_behind { Use.ChangesBehind } else { Use.Changes },
+                },
+                .Move(_) => return if is_whole { Use.Gives } else { Use.GivesPart },
+                .Drop(_) => return if is_whole { Use.Gives } else { Use.GivesPart },
+                .Assign(place:, ..) if place == child => {
+                    return if is_behind { Use.ChangesBehind } else { Use.Changes }
+                },
+                // Whoever takes such a reference may change what is behind it.
+                _ => return if self.is_mut_reference(hir.tys[child]) {
+                    Use.ChangesBehind
+                } else {
+                    Use.Reads
+                },
+            }
+            child = parent
+        }
+    }
+
+    pub fn is_mut_reference(self: &Self, ty: TyId) -> bool {
+        self.program.types[ty] is .Ref(mutability: .Mutable, ..)
     }
 
     /// Whether a value that something in `expr` makes, and only lends, ends by a destructor as its statement does.
@@ -339,6 +441,45 @@ impl Code {
                 is_named_by(hir, expr, one.part) &&
                 acts_at_end(self.program, hir.tys[one.part]) ||
                 self.lends_ended(one.part)
+        })
+    }
+
+    /// Whether `expr` may refer to a value that something in it makes, which ends as its statement does.
+    pub fn refers_to_made(self: &Self, expr: ExprId) -> bool {
+        let hir = &self.body.hir
+        match hir.exprs[expr] {
+            // A closure is bound before a `fn` holds it.
+            .Own(closure) => !(hir.exprs[closure] is .Move(_)) && !self.is_constant(closure),
+            _ => region_count(self.program, hir.tys[expr]) > 0 && self.lends_made(expr),
+        }
+    }
+
+    /// Whether a value that is made is lent for good, as it is the same each time and is copied. Of a struct and an enum only
+    /// the checker finds whether they are: here none is.
+    fn is_constant(self: &Self, expr: ExprId) -> bool {
+        let hir = &self.body.hir
+        let all = |values: IdList[Expr]| hir.lists
+            .get(values)
+            .iter()
+            .all(|one| self.is_constant(*one))
+        match hir.exprs[expr] {
+            .Literal(_) => true,
+            .Init(value:, ..) | .Unary(op: .Neg, operand: value) => self.is_constant(value),
+            .Struct(inits) => !(self.program.types[hir.tys[expr]] is .Adt(..)) && all(inits),
+            .ArrayOf(items) => all(items),
+            _ => false,
+        }
+    }
+
+    fn lends_made(self: &Self, expr: ExprId) -> bool {
+        let hir = &self.body.hir
+        mut parts = Vec.new(self.program.heap)
+        parts_of(hir, expr, &mut parts)
+        parts.iter().any(|one| {
+            !is_place(hir, one.part) &&
+                !self.is_constant(one.part) &&
+                is_named_by(hir, expr, one.part) ||
+                self.lends_made(one.part)
         })
     }
 }

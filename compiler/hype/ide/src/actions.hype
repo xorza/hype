@@ -7,6 +7,8 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use fixes.{impl_at, mut_of, value_at, write_arms, write_effect, write_fields, write_functions}
+use put_body.put_body
+use put_value.put_value
 use rename.{errors_of, names_known}
 use rewrite.Rewrite
 use sema.program.Program
@@ -41,9 +43,15 @@ export enum ActionKind {
     Fix,
     /// It writes a part of the code apart, by a name.
     TakeOut,
+    /// It writes a part of the code where its name was.
+    PutInPlace,
 }
 
-export comptime ACTION_KINDS: Array[ActionKind, 2] = [ActionKind.Fix, ActionKind.TakeOut]
+export comptime ACTION_KINDS: Array[ActionKind, 3] = [
+    ActionKind.Fix,
+    ActionKind.TakeOut,
+    ActionKind.PutInPlace,
+]
 
 enum Work {
     /// Brings in the name at the end of `path`, which nothing declares, as `message` says.
@@ -70,21 +78,33 @@ enum Refactoring {
     Value,
     /// The selected value or statements as a function.
     Function,
+    /// The value of a `let` where its name, which is selected, is read.
+    Let,
+    /// The body of the function whose name is selected at a call of it.
+    Call,
 }
 
-comptime REFACTORINGS: Array[Refactoring, 2] = [Refactoring.Value, Refactoring.Function]
+comptime REFACTORINGS: Array[Refactoring, 4] = [
+    Refactoring.Value,
+    Refactoring.Function,
+    Refactoring.Let,
+    Refactoring.Call,
+]
 
 impl Refactoring {
     fn title(self: Self) -> &Str {
         match self {
             .Value => "Take out into a `let`",
             .Function => "Take out into a function",
+            .Let => "Put the value where it is read",
+            .Call => "Put the body where the function is called",
         }
     }
 
     fn kind(self: Self) -> ActionKind {
         match self {
             .Value | .Function => ActionKind.TakeOut,
+            .Let | .Call => ActionKind.PutInPlace,
         }
     }
 
@@ -99,6 +119,8 @@ impl Refactoring {
         match self {
             .Value => take_out_value(program, file, selection, rewrite),
             .Function => take_out_function(program, file, selection, rewrite),
+            .Let => put_value(program, file, selection, rewrite),
+            .Call => put_body(program, file, selection, rewrite),
         }
     }
 }

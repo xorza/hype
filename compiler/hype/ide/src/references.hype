@@ -55,7 +55,7 @@ fn trait_item(program: &Program, node: NodeKey) -> Option[DefId] {
 }
 
 /// The trait whose item is declared in `parent`.
-fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
+pub fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
     match parent {
         .Trait(def) => Some(def),
         .Impl(block) => match program.impls[block].of {

@@ -61,7 +61,7 @@ pub comptime NAMED: &Str = "name = \"a.b\""
 comptime OTHER: &Str = "name = \"a.other\"\noptions = (deep: 1_u8)"
 comptime MANIFEST: FileId = FileId.new(0)
 pub comptime MAIN: FileId = FileId.new(1)
-comptime SHAPES: FileId = FileId.new(2)
+pub comptime SHAPES: FileId = FileId.new(2)
 
 /// Both texts with the name at the mark changed to `name`, or why it is not.
 fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> String {

@@ -12,6 +12,7 @@ use sema.code.apart.{Apart, Input, Passing, statements_apart, value_apart}
 use sema.program.Program
 use sema.program.regions.region_count
 use sema.program.ty.TyId
+use slot.Parents
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
@@ -213,6 +214,13 @@ impl Taken {
             types.push(self.input_type(input, rewrite)?)
         }
         let ret = self.result_type(rewrite)?
+        // The effects after a `fn` type are its own, and nothing parts those of the function from them.
+        let last = ret.as_str().strip_prefix('&') else ret.as_str()
+        let last = last.strip_prefix("mut ") else last
+        if !self.apart.used_effects.is_empty() &&
+                (last.starts_with("fn(") || last.starts_with("async fn(")) {
+            return None
+        }
         for used in &self.apart.used_effects {
             rewrite.name(*used) catch _ { return None }
         }
@@ -489,14 +497,7 @@ impl Taken {
         }
         out.push(self.word(")"))
         if ret != "" {
-            // The effects of a `fn` type and those of the function are written alike.
-            let is_open = ret.contains("fn(") && !self.apart.used_effects.is_empty()
-            let (before:, after:) = if is_open {
-                (before: "(", after: ")")
-            } else {
-                (before: "", after: "")
-            }
-            out.push(Piece.Text(String.from(heap, " -> ${before}${ret}${after}")))
+            out.push(Piece.Text(String.from(heap, " -> ${ret}")))
         }
         self.sources(out)
         for nth in 0..self.apart.used_effects.len() {
@@ -547,18 +548,7 @@ impl Taken {
     fn body(self: &Self, out: &mut Vec[Piece]) {
         let ast = self.ast()
         let text = self.text()
-        mut parents: Vec[Option[NodeId]] = Vec.new(self.program.heap)
-        mut children: Vec[NodeId] = Vec.new(self.program.heap)
-        for _ in 0..ast.node_count() {
-            parents.push(None)
-        }
-        for nth in 0..ast.node_count() {
-            children.clear()
-            ast.children(NodeId.new(nth), &mut children)
-            for child in &children {
-                parents[child.index()] = Some(NodeId.new(nth))
-            }
-        }
+        let parents = Parents.new(self.program.heap, ast)
         mut changes: Vec[Change] = Vec.new(self.program.heap)
         for input in &self.apart.inputs {
             let lent = match input.passing {
@@ -566,7 +556,7 @@ impl Taken {
                 .Value | .Given | .Read => continue,
             }
             for name in &input.names {
-                if changed(ast, text, parents.as_slice(), *name, lent) is Some(change) {
+                if self.changed(&parents, *name, lent) is Some(change) {
                     changes.push(change.move())
                 }
             }
@@ -620,50 +610,47 @@ impl Taken {
             out.push(self.word(")"))
         }
     }
-}
 
-/// How `name`, a value's, is written where it is a reference to that. `None` where it is as it was.
-fn changed(
-    ast: &Ast,
-    text: &Str,
-    parents: &[Option[NodeId]],
-    name: NodeId,
-    lent: Mutability,
-) -> Option[Change] {
-    let at = ast.span(text, name)
-    let above = parents[name.index()] else { return Some(Change(at:, name: at, form: Form.Behind)) }
-    let whole = ast.span(text, above)
-    match ast.node(above) {
-        // One written short is the field's name too.
-        .Labeled(name: label, ..) if label == ast.first_token(name) => {
-            Some(Change(at: whole, name: at, form: Form.Labeled))
-        },
-        // What is reached through a reference is written so too.
-        .Field(..) => None,
-        .Bracket(base:, ..) if base == name => None,
-        .Unary(op: .Ref, ..) if lent == Mutability.Shared => {
-            if parents[above.index()] is Some(around) &&
-                    ast.node(around) is .Labeled(name: label, ..) {
-                let label = ast.tokens().span(text, label)
-                if text[label.start()..label.end()] == text[at.start()..at.end()] {
-                    let at_whole = ast.span(text, around)
-                    return Some(Change(at: at_whole, name: at, form: Form.Short(label)))
+    /// How `name`, a value's, is written where it is a reference to that. `None` where it is as it was.
+    fn changed(self: &Self, parents: &Parents, name: NodeId, lent: Mutability) -> Option[Change] {
+        let ast = self.ast()
+        let text = self.text()
+        let at = ast.span(text, name)
+        let above = parents.of(name) else { return Some(Change(at:, name: at, form: Form.Behind)) }
+        let whole = ast.span(text, above)
+        match ast.node(above) {
+            // One written short is the field's name too.
+            .Labeled(name: label, ..) if label == ast.first_token(name) => {
+                Some(Change(at: whole, name: at, form: Form.Labeled))
+            },
+            // What is reached through a reference is written so too.
+            .Field(..) => None,
+            .Bracket(base:, ..) if base == name => None,
+            .Unary(op: .Ref, ..) if lent == Mutability.Shared => {
+                if parents.of(above) is Some(around) &&
+                        ast.node(around) is .Labeled(name: label, ..) {
+                    let label = ast.tokens().span(text, label)
+                    let is_in = self.at.start() <= label.start()
+                    if is_in && text[label.start()..label.end()] == text[at.start()..at.end()] {
+                        let at_whole = ast.span(text, around)
+                        return Some(Change(at: at_whole, name: at, form: Form.Short(label)))
+                    }
                 }
-            }
-            Some(Change(at: whole, name: at, form: Form.Name))
-        },
-        .Unary(op: .RefMut, ..) if is_argument(ast, parents, above) => {
-            Some(Change(at: whole, name: at, form: Form.Name))
-        },
-        .Call(callee:, ..) if callee == name => Some(Change(at:, name: at, form: Form.Grouped)),
-        .Try(_) | .Await(_) => Some(Change(at:, name: at, form: Form.Grouped)),
-        _ => Some(Change(at:, name: at, form: Form.Behind)),
+                Some(Change(at: whole, name: at, form: Form.Name))
+            },
+            .Unary(op: .RefMut, ..) if is_argument(ast, parents, above) => {
+                Some(Change(at: whole, name: at, form: Form.Name))
+            },
+            .Call(callee:, ..) if callee == name => Some(Change(at:, name: at, form: Form.Grouped)),
+            .Try(_) | .Await(_) => Some(Change(at:, name: at, form: Form.Grouped)),
+            _ => Some(Change(at:, name: at, form: Form.Behind)),
+        }
     }
 }
 
 /// Whether a value is given to a call, which a reference is lent to again.
-fn is_argument(ast: &Ast, parents: &[Option[NodeId]], node: NodeId) -> bool {
-    let above = parents[node.index()] else { return false }
+fn is_argument(ast: &Ast, parents: &Parents, node: NodeId) -> bool {
+    let above = parents.of(node) else { return false }
     match ast.node(above) {
         .Call(callee:, ..) => callee != node,
         _ => false,

@@ -4,6 +4,7 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
+use open_number.has_open_number
 use rewrite.{Piece, Rewrite}
 use selected.{Selected, free_name}
 use sema.code.{Code, Named, NamedRead}
@@ -11,8 +12,7 @@ use sema.program.Program
 use sema.program.names.ty_source
 use source.source_file.FileId
 use source.span.Span
-use syntax.node.{BinaryOp, Node, NodeId, NodeList}
-use syntax.number_literal.NumberLiteral
+use syntax.node.{Node, NodeId}
 use type_text.type_text
 
 /// The value that a selection is, which may be a `let` before `statement`.
@@ -75,41 +75,4 @@ pub fn take_out_value(
     }
     rewrite.put(at, read.move())
     Some(())
-}
-
-/// Whether a value holds a number that says no type, which nothing else in the value states. `is_generic` is of its type.
-fn has_open_number(program: &Program, file: FileId, node: NodeId, is_generic: bool) -> bool {
-    let ast = program.ast(file)
-    let is_open = |node: NodeId| has_open_number(program, file, node, is_generic)
-    let any = |nodes: NodeList| ast.list(nodes).iter().any(|one| is_open(*one))
-    match ast.node(node) {
-        .Int | .Float => {
-            let text = program.files()[file].slice(ast.span(program.files()[file].text(), node))
-            match NumberLiteral.read(text) {
-                Some(number) => number.suffix is None,
-                None => false,
-            }
-        },
-        .Paren(value) | .Unary(operand: value, ..) | .Labeled(value:, ..) => is_open(value),
-        .Binary(op: .Shl | .Shr, lhs:, ..) => is_open(lhs),
-        // Either of the two states it, and a comparison is a `bool`.
-        .Binary(op: .Mul | .Div | .Rem | .Add | .Sub | .BitAnd | .BitXor | .BitOr, lhs:, rhs:) =>
-            is_open(lhs) && is_open(rhs),
-        .ArrayLiteral(values) | .Tuple(values) => any(values),
-        // A parameter that is no `T` states it, and one that is may be what the result is of.
-        .Call(args:, ..) => is_generic && any(args),
-        .If(then:, otherwise: Some(otherwise), ..) => is_open(then) && is_open(otherwise),
-        .Block(statements) => match ast.list(statements).last() {
-            Some(last) => is_open(*last),
-            None => false,
-        },
-        .Range(start:, end:, ..) => {
-            let is_open = |end: Option[NodeId]| match end {
-                Some(end) => is_open(end),
-                None => true,
-            }
-            is_open(start) && is_open(end)
-        },
-        _ => false,
-    }
 }

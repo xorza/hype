@@ -801,7 +801,7 @@ test "an action is written once it is picked" fn(heap: Heap) {
         said
             .as_str()
             .contains(
-                "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\",\"refactor.extract\"],\"resolveProvider\":true}",
+                "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\",\"refactor.extract\",\"refactor.inline\"],\"resolveProvider\":true}",
             ),
     )
     told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a(s: Spot) { }").drop()

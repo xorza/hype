@@ -7,7 +7,7 @@ use node.BinaryOp
 /// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
 /// assignment and the ranges.
 @derive(Copy, Eq)
-pub struct Power { level: u8 }
+export struct Power { level: u8 }
 
 pub comptime ASSIGNMENT = Power(level: 0)
 pub comptime ELSE = Power(level: 1)
@@ -32,7 +32,7 @@ impl Ord for Power {
 
 impl Power {
     /// That of an operator between two operands.
-    pub fn of(op: BinaryOp) -> Power {
+    export fn of(op: BinaryOp) -> Power {
         match op {
             .Mul | .Div | .Rem => PRODUCT,
             .Add | .Sub => SUM,

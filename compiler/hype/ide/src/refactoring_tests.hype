@@ -9,7 +9,16 @@ use core.panic.{assert, panic}
 use core.string.String
 
 comptime SHAPES: &Str = "
+    use core.cmp
     use core.ops.Destroy
+    comptime LIMIT: u8 = 9
+    pub effect Said { pub fn say(self: &Self, n: u8) }
+    pub fn told(n: u8) uses Said { Said.say(n) }
+    pub fn limited(n: u8) -> u8 { n % LIMIT }
+    pub fn capped(n: u8) -> u8 { cmp.min(n, seen(2)) }
+    pub trait Twice { fn twice(self: &Self) -> u8 }
+    impl Twice for u8 { fn twice(self: &Self) -> u8 { *self * 2 } }
+    pub fn four(n: u8) -> u8 { n.twice() * 2 }
     pub fn seen(n: u8) -> u8 { n }
     pub fn change(n: &mut u8) -> u8 { *n = 2
         *n }
@@ -232,6 +241,12 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
             written:
                 "struct Eye { p: &Part, n: u8 }\nfn f(p: Part) -> u8 {\n    let n = taken_out(&p)\n    n + p.n\n}\n\nfn taken_out(p: &Part) -> u8 {\n    let e = Eye(p:, n: 1)\n    let n = e.n\n    n\n}\n",
         ),
+        (
+            text:
+                "struct Eye { p: &Part, n: u8 }\nfn f(p: Part) -> u8 { let e = Eye(p: ‹&p›, n: 1)\n    e.n + p.n }\n",
+            written:
+                "struct Eye { p: &Part, n: u8 }\nfn f(p: Part) -> u8 {\n    let e = Eye(p: taken_out(&p), n: 1)\n    e.n + p.n\n}\n\nfn taken_out(p: &Part) -> &Part {\n    p\n}\n",
+        ),
         // A loop with its own end.
         (
             text:
@@ -379,4 +394,348 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         "fn f[T]() -> u8 { comptime if T.is_number { ‹seen(1) + 1› } else { 1 } }\n",
     ]
     assert(wrongly_offered(heap, &others, FUNCTION).as_str() == "")
+}
+
+comptime LET: &Str = "Put the value where it is read"
+
+test "the value of a `let` is put where it is read" fn(heap: Heap) {
+    let cases = [
+        // By its name where it is declared, and where it is read.
+        (
+            text: "fn f(a: u8) -> u8 { let ‹b› = seen(a)\n    b }\n",
+            written: "fn f(a: u8) -> u8 {\n    seen(a)\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 { let b = seen(a)\n    1 + b‹› }\n",
+            written: "fn f(a: u8) -> u8 {\n    1 + seen(a)\n}\n",
+        ),
+        // As often as it is read, where it is the same each time.
+        (
+            text: "fn f(a: u8) -> bool { let ‹b› = &a\n    *b == 1 || *b == 2 }\n",
+            written: "fn f(a: u8) -> bool {\n    a == 1 || a == 2\n}\n",
+        ),
+        (
+            text: "fn f(p: Part) -> u8 { let ‹r› = &p\n    r.n + r.words[0] }\n",
+            written: "fn f(p: Part) -> u8 {\n    p.n + p.words[0]\n}\n",
+        ),
+        (
+            text:
+                "fn f(a: Held) -> u8 { mut h = a.move()\n    let ‹r› = &mut h\n    r.put(2)\n    r.n() }\n",
+            written: "fn f(a: Held) -> u8 {\n    mut h = a.move()\n    h.put(2)\n    h.n()\n}\n",
+        ),
+        // In parentheses where an operator would take a part of it.
+        (
+            text:
+                "fn f(a: bool, c: bool) -> bool { let ‹b› = a || c\n    !b && b && (b || b) == b }\n",
+            written:
+                "fn f(a: bool, c: bool) -> bool {\n    !(a || c) && (a || c) && (a || c || (a || c)) == (a || c)\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 { let ‹b› = a - 1\n    b * 2 }\n",
+            written: "fn f(a: u8) -> u8 {\n    (a - 1) * 2\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 { let ‹b› = a - 1\n    2 - b }\n",
+            written: "fn f(a: u8) -> u8 {\n    2 - (a - 1)\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 { let ‹b› = a - 1\n    b - 2 }\n",
+            written: "fn f(a: u8) -> u8 {\n    a - 1 - 2\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 { let ‹b› = a * 2\n    2 - b }\n",
+            written: "fn f(a: u8) -> u8 {\n    2 - a * 2\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 { let ‹b› = (a - 1)\n    seen(b) }\n",
+            written: "fn f(a: u8) -> u8 {\n    seen(a - 1)\n}\n",
+        ),
+        (
+            text:
+                "fn f(a: &Held) -> u8 { let ‹b› = if a.n() == 1 { 1_u8 } else { 2 }\n    b + 1 }\n",
+            written: "fn f(a: &Held) -> u8 {\n    (if a.n() == 1 { 1_u8 } else { 2 }) + 1\n}\n",
+        ),
+        // A type that its annotation alone states.
+        (
+            text: "fn f(a: u8) -> u8 { let ‹b›: u8 = 1\n    a + b }\n",
+            written: "fn f(a: u8) -> u8 {\n    a + 1_u8\n}\n",
+        ),
+        (
+            text: "fn f(a: i8) -> i8 { let ‹b›: i8 = -1\n    a + b }\n",
+            written: "fn f(a: i8) -> i8 {\n    a + -1_i8\n}\n",
+        ),
+        // A field written short.
+        (
+            text:
+                "fn f() -> u8 { let ‹n› = seen(1)\n    let p = Part(n:, words: [1, 2])\n    p.n }\n",
+            written: "fn f() -> u8 {\n    let p = Part(n: seen(1), words: [1, 2])\n    p.n\n}\n",
+        ),
+        // What is given away.
+        (
+            text:
+                "fn f() -> Held { let ‹part› = Part(n: 1, words: [1, 2])\n    Held(part: part.move()) }\n",
+            written: "fn f() -> Held {\n    Held(part: Part(n: 1, words: [1, 2]))\n}\n",
+        ),
+        (
+            text: "fn f(p: Part) -> Held { let ‹part› = p.move()\n    Held(part: part.move()) }\n",
+            written: "fn f(p: Part) -> Held {\n    Held(part: p.move())\n}\n",
+        ),
+        (
+            text: "fn f() -> Ends { let ‹e› = ends()\n    e }\n",
+            written: "fn f() -> Ends {\n    ends()\n}\n",
+        ),
+        // After what does nothing.
+        (
+            text: "fn f(a: u8, c: u8) -> u8 { let ‹b› = seen(a)\n    let d = c\n    d + b }\n",
+            written: "fn f(a: u8, c: u8) -> u8 {\n    let d = c\n    d + seen(a)\n}\n",
+        ),
+        (
+            text: "fn f(a: u8, c: bool) -> u8 { let ‹b› = a & 1\n    if c { b } else { 0 } }\n",
+            written: "fn f(a: u8, c: bool) -> u8 {\n    if c { a & 1 } else { 0 }\n}\n",
+        ),
+        // Comments stay.
+        (
+            text:
+                "fn f(a: u8) -> u8 {\n    // One.\n    let ‹b› = seen(a) // Two.\n    // Three.\n    b\n}\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    // One.\n    // Two.\n    // Three.\n    seen(a)\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 {\n    let ‹b› = seen( // One.\n        a)\n    b\n}\n",
+            written: "fn f(a: u8) -> u8 {\n    seen( // One.\n        a,\n    )\n}\n",
+        ),
+    ]
+    for case in &cases {
+        assert(made(heap, case.text, LET).as_str() == case.written)
+    }
+    let others = [
+        // It is read by nothing, or it is no name of a `let`.
+        "fn f(a: u8) { let ‹b› = a }\n",
+        "fn f(‹a›: u8) -> u8 { a }\n",
+        "fn f(p: Part) -> u8 { let (n:, ..) = p\n    ‹n› }\n",
+        "fn f(a: u8) -> u8 { let ‹b = a›\n    b }\n",
+        // It may be changed.
+        "fn f(a: u8) -> u8 { mut ‹b› = a\n    b = 2\n    b }\n",
+        // It would be another value then.
+        "fn f(a: u8) -> u8 { mut c = a\n    let ‹b› = c\n    c = 2\n    b + c }\n",
+        // It would happen after another thing.
+        "fn f(a: u8) -> u8 { let ‹b› = seen(a)\n    seen(1) + b }\n",
+        "fn f(a: u8, w: &[u8]) -> u8 { let ‹b› = a - 1\n    seen(w[0]) + b }\n",
+        // More than once, not at all, or later.
+        "fn f(a: u8) -> u8 { let ‹b› = seen(a)\n    b + b }\n",
+        "fn f(a: u8) -> u8 { let ‹b› = seen(a)\n    if a == 1 { b } else { 2 } }\n",
+        "fn f(a: u8) -> u8 { let ‹b› = seen(a)\n    mut c = 0_u8\n    while c < 3 { c += b }\n    c }\n",
+        "fn f(a: u8) -> u8 { let ‹b› = seen(a)\n    let c = || b\n    c() }\n",
+        // It ends as the function does.
+        "fn f() -> u8 { let ‹e› = ends()\n    seen(1) + e.n }\n",
+        // A part of it is given away.
+        "fn f(h: Held) -> Part { let ‹g› = h.move()\n    g.part.move() }\n",
+        // A comment would be lost, or be there twice.
+        "fn f(a: u8) -> u8 {\n    let ‹b› = // One.\n        a\n    b\n}\n",
+        "fn f(a: u8) -> bool {\n    let ‹b› = a & // One.\n        a\n    b == b\n}\n",
+    ]
+    assert(wrongly_offered(heap, &others, LET).as_str() == "")
+}
+
+comptime CALL: &Str = "Put the body where the function is called"
+
+test "the body of a function is put where it is called" fn(heap: Heap) {
+    let cases = [
+        // What is the same each time stands where it is read.
+        (
+            text: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
+            written: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 {\n    a * 2\n}\n",
+        ),
+        (
+            text: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 { g‹›(a + 1) }\n",
+            written:
+                "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 {\n    {\n        let n = a + 1\n        n * 2\n    }\n}\n",
+        ),
+        (
+            text: "fn g(n: u8) -> u8 { n - 2 }\nfn f(a: u8) -> u8 { a - ‹g›(1) }\n",
+            written: "fn g(n: u8) -> u8 { n - 2 }\nfn f(a: u8) -> u8 {\n    a - (1_u8 - 2)\n}\n",
+        ),
+        (
+            text: "fn g(n: u8) -> u8 { n }\nfn f(a: u8) -> u8 { ‹g›(a & 1) * 2 }\n",
+            written: "fn g(n: u8) -> u8 { n }\nfn f(a: u8) -> u8 {\n    (a & 1) * 2\n}\n",
+        ),
+        (
+            text: "fn g(n: &u8) -> u8 { *n }\nfn f(a: u8) -> u8 { ‹g›(&(a & 1)) * 2 }\n",
+            written: "fn g(n: &u8) -> u8 { *n }\nfn f(a: u8) -> u8 {\n    (a & 1) * 2\n}\n",
+        ),
+        // Any other is a `let`, in the order of the arguments.
+        (
+            text: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 { ‹g›(seen(a)) }\n",
+            written:
+                "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 {\n    {\n        let n = seen(a)\n        n * 2\n    }\n}\n",
+        ),
+        (
+            text:
+                "fn g(n: u8, m: u8) -> u8 { m - n }\nfn f(a: u8) -> u8 { 1 + ‹g›(seen(a), seen(2)) }\n",
+            written:
+                "fn g(n: u8, m: u8) -> u8 { m - n }\nfn f(a: u8) -> u8 {\n    1 +\n        ({\n            let n = seen(a)\n            let m = seen(2)\n            m - n\n        })\n}\n",
+        ),
+        (
+            text:
+                "fn g(n: u8) -> u8 { seen(1) + n }\nfn f(a: u8) -> u8 { mut b = a\n    b += 1\n    ‹g›(b) }\n",
+            written:
+                "fn g(n: u8) -> u8 { seen(1) + n }\nfn f(a: u8) -> u8 {\n    mut b = a\n    b += 1\n    {\n        let n = b\n        seen(1) + n\n    }\n}\n",
+        ),
+        (
+            text:
+                "fn g(n: u8) -> u8 { mut m = n\n    m += 1\n    m }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
+            written:
+                "fn g(n: u8) -> u8 { mut m = n\n    m += 1\n    m }\nfn f(a: u8) -> u8 {\n    {\n        mut m = a\n        m += 1\n        m\n    }\n}\n",
+        ),
+        // The body has the name for another thing.
+        (
+            text: "fn g(n: u8) -> u8 { let a = 1_u8\n    n + a }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
+            written:
+                "fn g(n: u8) -> u8 { let a = 1_u8\n    n + a }\nfn f(a: u8) -> u8 {\n    {\n        let n = a\n        let a = 1_u8\n        n + a\n    }\n}\n",
+        ),
+        // What changes what it is lent.
+        (
+            text:
+                "fn g(n: &mut u8) { *n = 2 }\nfn f() -> u8 { mut a = 1_u8\n    ‹g›(&mut a)\n    a }\n",
+            written:
+                "fn g(n: &mut u8) { *n = 2 }\nfn f() -> u8 {\n    mut a = 1_u8\n    a = 2\n    a\n}\n",
+        ),
+        // A type that the parameter alone states.
+        (
+            text: "fn g(n: u8) -> u8 { n / n }\nfn f(a: u8) -> u8 { ‹g›(2) + a }\n",
+            written: "fn g(n: u8) -> u8 { n / n }\nfn f(a: u8) -> u8 {\n    2_u8 / 2_u8 + a\n}\n",
+        ),
+        (
+            text: "fn g(n: &[u8]) -> usize { n.len() }\nfn f() -> usize { ‹g›(&[1, 2]) }\n",
+            written:
+                "fn g(n: &[u8]) -> usize { n.len() }\nfn f() -> usize {\n    {\n        let n: &[u8] = &[1, 2]\n        n.len()\n    }\n}\n",
+        ),
+        // Functions of a type, in its module and in another.
+        (
+            text:
+                "pub struct Own { n: u8 }\nimpl Own {\n    fn n(self: &Self) -> u8 { self.n }\n    fn twice(self: &Self) -> u8 { self.‹n›() * 2 }\n}\n",
+            written:
+                "pub struct Own { n: u8 }\nimpl Own {\n    fn n(self: &Self) -> u8 {\n        self.n\n    }\n    fn twice(self: &Self) -> u8 {\n        self.n * 2\n    }\n}\n",
+        ),
+        (
+            text:
+                "pub struct Own { n: u8 }\nimpl Own {\n    fn put(self: &mut Self, n: u8) { self.n = n }\n}\nfn f() -> u8 { mut own = Own(n: 1)\n    own.‹put›(2)\n    own.n }\n",
+            written:
+                "pub struct Own { n: u8 }\nimpl Own {\n    fn put(self: &mut Self, n: u8) { self.n = n }\n}\nfn f() -> u8 {\n    mut own = Own(n: 1)\n    own.n = 2_u8\n    own.n\n}\n",
+        ),
+        (
+            text:
+                "pub struct Own { n: u8 }\nfn own() -> Own { Own(n: 1) }\nimpl Own {\n    fn n(self: Self) -> u8 { self.n * 2 }\n}\nfn f() -> u8 { own().‹n›() }\n",
+            written:
+                "pub struct Own { n: u8 }\nfn own() -> Own { Own(n: 1) }\nimpl Own {\n    fn n(self: Self) -> u8 { self.n * 2 }\n}\nfn f() -> u8 {\n    {\n        let this = own()\n        this.n * 2\n    }\n}\n",
+        ),
+        (
+            text:
+                "fn f(p: Part) -> Held { let h = Held(part: p.move())\n    seen(h.‹n›()).drop()\n    h }\n",
+            written:
+                "fn f(p: Part) -> Held {\n    let h = Held(part: p.move())\n    seen(h.part.n).drop()\n    h\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 { Held.‹new›().part.n }\n",
+            written: "fn f(a: u8) -> u8 {\n    Held(part: Part(n: 1, words: [1, 2])).part.n\n}\n",
+        ),
+        (
+            text: "use shapes.capped\nfn f(a: u8) -> u8 { ‹capped›(a) }\n",
+            written:
+                "use core.cmp.min\nuse shapes.{Ends, Held, Part, capped, change, ends, seen}\nfn f(a: u8) -> u8 {\n    min(a, seen(2))\n}\n",
+        ),
+        (
+            text: "use shapes.four\nfn f(a: u8) -> u8 { ‹four›(a) }\n",
+            written:
+                "use shapes.{Ends, Held, Part, Twice, change, ends, four, seen}\nfn f(a: u8) -> u8 {\n    a.twice() * 2\n}\n",
+        ),
+        (
+            text:
+                "pub struct Own { n: u8, m: u8 }\nimpl Own {\n    fn sum(self: Self) -> u8 { self.n + self.m }\n}\nfn f(own: Own) -> u8 { own.‹sum›() }\n",
+            written:
+                "pub struct Own { n: u8, m: u8 }\nimpl Own {\n    fn sum(self: Self) -> u8 { self.n + self.m }\n}\nfn f(own: Own) -> u8 {\n    {\n        let this = own.move()\n        this.n + this.m\n    }\n}\n",
+        ),
+        // What a function gives away by ending with it.
+        (
+            text:
+                "fn g(n: u8) -> Part { let p = Part(n:, words: [n, 1])\n    p }\nfn f() -> Part { let p = ‹g›(1)\n    p }\n",
+            written:
+                "fn g(n: u8) -> Part { let p = Part(n:, words: [n, 1])\n    p }\nfn f() -> Part {\n    let p = {\n        let p = Part(n: 1_u8, words: [1_u8, 1])\n        p.move()\n    }\n    p\n}\n",
+        ),
+        (
+            text:
+                "fn g(p: Part) -> Part { p }\nfn f(p: Part) -> Part { let q = ‹g›(p.move())\n    q }\n",
+            written:
+                "fn g(p: Part) -> Part { p }\nfn f(p: Part) -> Part {\n    let q = p.move()\n    q\n}\n",
+        ),
+        (
+            text:
+                "fn g(p: Part) -> Part { p }\nfn f() -> Part { let q = ‹g›(Part(n: seen(1), words: [1, 2]))\n    q }\n",
+            written:
+                "fn g(p: Part) -> Part { p }\nfn f() -> Part {\n    let q = {\n        let p = Part(n: seen(1), words: [1, 2])\n        p.move()\n    }\n    q\n}\n",
+        ),
+        // A number of the result's type.
+        (
+            text: "fn g() -> u8 { 1 }\nfn f() -> bool { ‹g›() == 1 }\n",
+            written: "fn g() -> u8 { 1 }\nfn f() -> bool {\n    1_u8 == 1\n}\n",
+        ),
+        // An effect is no argument.
+        (
+            text:
+                "use shapes\nuse shapes.{Said, told}\nfn f(a: u8) uses Said { shapes.‹told›(a) }\n",
+            written:
+                "use shapes\nuse shapes.{Said, told}\nfn f(a: u8)\n        uses Said {\n    Said.say(a)\n}\n",
+        ),
+        // What ends the body is given away once.
+        (
+            text:
+                "use shapes.Held\nfn g() -> Held { let h = Held.new()\n    h.move() }\nfn f() { let h = ‹g›()\n    h.drop() }\n",
+            written:
+                "use shapes.Held\nfn g() -> Held { let h = Held.new()\n    h.move() }\nfn f() {\n    let h = {\n        let h = Held.new()\n        h.move()\n    }\n    h.drop()\n}\n",
+        ),
+        // Comments of the body stay.
+        (
+            text:
+                "fn g(n: u8) -> u8 {\n    // One.\n    n * 2 // Two.\n}\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
+            written:
+                "fn g(n: u8) -> u8 {\n    // One.\n    n * 2 // Two.\n}\nfn f(a: u8) -> u8 {\n    {\n        // One.\n        a * 2 // Two.\n    }\n}\n",
+        ),
+        // A `return` of a closure leaves that alone.
+        (
+            text:
+                "fn g(n: u8) -> u8 { let c = || { return 1_u8 }\n    n + c() }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
+            written:
+                "fn g(n: u8) -> u8 { let c = || { return 1_u8 }\n    n + c() }\nfn f(a: u8) -> u8 {\n    {\n        let c = || { return 1_u8 }\n        a + c()\n    }\n}\n",
+        ),
+    ]
+    for case in &cases {
+        assert(made(heap, case.text, CALL).as_str() == case.written)
+    }
+    let others = [
+        // It is not at a call.
+        "fn ‹g›(n: u8) -> u8 { n }\nfn f(a: u8) -> u8 { g(a) }\n",
+        "fn g(n: u8) -> u8 { n }\nfn f(a: u8) -> u8 { ‹g(a)› }\n",
+        "fn f(a: &fn(u8) -> u8) -> u8 { ‹a›(1) }\n",
+        // It leaves the function before its end.
+        "fn g(n: u8) -> u8 { if n == 1 { return 2 }\n    n }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
+        "use core.option.Option\nfn g(n: Option[u8]) -> Option[u8] { let m = n?\n    Some(m) }\nfn f(a: Option[u8]) -> Option[u8] { ‹g›(a) }\n",
+        // Its result is made of what it ends with.
+        "use core.option.Option\nfn g(n: u8) -> Option[u8] { n }\nfn f(a: u8) -> Option[u8] { ‹g›(a) }\n",
+        // A name of it is stated by the call alone.
+        "fn g[T](n: T) -> T { let m: T = n.move()\n    m }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
+        // It names what is private to its module.
+        "use shapes.limited\nfn f(a: u8) -> u8 { ‹limited›(a) }\n",
+        "use core.option.Option\nfn f(a: Option[u8]) -> bool { a.‹is_some›() }\n",
+        // It would be no call, which `defer` takes, or refer to what ended.
+        "fn g(n: u8) { seen(n).drop() }\nfn f(a: u8) { defer ‹g›(a)\n    seen(a).drop() }\n",
+        "fn g(p: &Part) -> u8 { p.n + p.n }\nfn f(a: u8) -> u8 { ‹g›(&Held.new().part) }\n",
+        "use shapes.Held\nfn g(f: fn()) { f() }\nfn f(h: Held) { ‹g›(move || h.move().drop()) }\n",
+        // The type of the call may have a function of its own by the name.
+        "use shapes.Twice\nfn g[A: Twice](n: &A) -> u8 { n.twice() }\nfn f(a: u8) -> u8 { ‹g›(&a) }\n",
+        // An argument has the name of one before it.
+        "fn g(n: u8, m: u8) -> u8 { n - m }\nfn f(n: u8, m: u8) -> u8 { ‹g›(seen(m), seen(n)) }\n",
+        // A comment would be lost.
+        "fn g(n: u8) -> u8 { n }\nfn f(a: u8) -> u8 {\n    ‹g›( // One.\n        a)\n}\n",
+    ]
+    assert(wrongly_offered(heap, &others, CALL).as_str() == "")
 }

@@ -1,6 +1,6 @@
 //! What a part of a body takes, gives and uses, where it is to be a function of its own.
 
-use code.{Code, Part, Turn, Written, parts_of}
+use code.{Code, Part, Turn, Use, Written, parts_of}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -57,21 +57,6 @@ export struct Output {
     /// Whether it is changed after the part.
     export mutability: Mutability,
     export is_copied: bool,
-}
-
-/// What an expression does with the binding it names.
-@derive(Copy, Eq)
-enum Use {
-    Reads,
-    /// It lends it, or a part of it.
-    Lends,
-    /// It changes what the binding, a reference, refers to.
-    ChangesBehind,
-    Changes,
-    /// All of it is moved.
-    Gives,
-    /// A part of it is, which leaves the rest where it is.
-    GivesPart,
 }
 
 /// The part, as it is looked at.
@@ -229,7 +214,7 @@ impl Cut {
         let hir = self.hir()
         hir.exprs.ids().any(|expr| {
             hir.exprs[expr] == Expr.Binding(binding) &&
-                self.use_of(expr) == Use.Gives &&
+                self.code.use_of(expr) == Use.Gives &&
                 self.is_certain(expr)
         })
     }
@@ -247,42 +232,6 @@ impl Cut {
             child = parent
         }
         true
-    }
-
-    /// What the expression `expr`, which names a binding, does with it.
-    fn use_of(self: &Self, expr: ExprId) -> Use {
-        let hir = self.hir()
-        mut child = expr
-        mut is_behind = false
-        loop {
-            let parent = self.code.parents[child] else { return Use.Reads }
-            let is_whole = child == expr
-            match hir.exprs[parent] {
-                .Field(..) => { },
-                .Index(base:, ..) | .Slice(base:, ..) if base == child => { },
-                .Deref(_) if self.is_mut_reference(hir.tys[child]) => { is_behind = true },
-                .Ref(borrow:, ..) => return match borrow.mutability() {
-                    .Shared => Use.Lends,
-                    .Mutable => if is_behind { Use.ChangesBehind } else { Use.Changes },
-                },
-                .Move(_) => return if is_whole { Use.Gives } else { Use.GivesPart },
-                .Drop(_) => return if is_whole { Use.Gives } else { Use.GivesPart },
-                .Assign(place:, ..) if place == child => {
-                    return if is_behind { Use.ChangesBehind } else { Use.Changes }
-                },
-                // Whoever takes such a reference may change what is behind it.
-                _ => return if self.is_mut_reference(hir.tys[child]) {
-                    Use.ChangesBehind
-                } else {
-                    Use.Reads
-                },
-            }
-            child = parent
-        }
-    }
-
-    fn is_mut_reference(self: &Self, ty: TyId) -> bool {
-        self.code.program.types[ty] is .Ref(mutability: .Mutable, ..)
     }
 
     fn apart(self: &Self, value: Option[TyId]) -> Option[Apart] {
@@ -342,7 +291,7 @@ impl Cut {
                 },
                 .Pattern => { },
                 .Named if is_own => if !outside.is_empty() {
-                    let is_changed = outside.iter().any(|one| self.use_of(*one) == Use.Changes)
+                    let is_changed = outside.iter().any(|one| self.code.use_of(*one) == Use.Changes)
                     apart.outputs.push(
                         Output(
                             token:,
@@ -384,14 +333,14 @@ impl Cut {
         mut is_changed = false
         mut is_given = false
         mut is_changed_behind = false
-        let is_mut_reference = self.is_mut_reference(ty)
+        let is_mut_reference = self.code.is_mut_reference(ty)
         mut is_lent = false
         for one in inside {
             let node = hir.nodes[*one]
             if !self.captures.contains(one) && !names.contains(&node) {
                 names.push(node)
             }
-            match self.use_of(*one) {
+            match self.code.use_of(*one) {
                 .Reads => { },
                 .Lends => { is_lent = true },
                 .Changes => { is_changed = true },
