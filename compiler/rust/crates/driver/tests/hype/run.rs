@@ -56,7 +56,19 @@ fn diagnostic_paths(text: String, separator: &str) -> String {
         {
             out.push_str(&location.replace(separator, "/"));
             out.push_str(": ");
-            out.push_str(message);
+            // A location can point at another file in the message. The compiler
+            // quotes filenames and prints dependency cycles as a chain of paths.
+            for (i, part) in message.split_inclusive('`').enumerate() {
+                let quoted_path = i % 2 == 1
+                    && part
+                        .split_once(separator)
+                        .is_some_and(|(first, _)| !first.is_empty() && !first.contains('/'));
+                if quoted_path || part.contains(" -> ") {
+                    out.push_str(&part.replace(separator, "/"));
+                } else {
+                    out.push_str(part);
+                }
+            }
         } else {
             out.push_str(line);
         }
@@ -65,13 +77,26 @@ fn diagnostic_paths(text: String, separator: &str) -> String {
 }
 
 #[test]
-fn only_the_path_of_a_diagnostic_takes_the_common_separator() {
+fn only_paths_in_diagnostics_take_the_common_separator() {
     let text = "src\\main.hype:2:5: error: invalid escape `\\z`\n    panic(\"\\n\")\n";
     assert_eq!(
         diagnostic_paths(text.to_owned(), "\\"),
         "src/main.hype:2:5: error: invalid escape `\\z`\n    panic(\"\\n\")\n"
     );
     assert_eq!(diagnostic_paths(text.to_owned(), "/"), text);
+    let messages = concat!(
+        "src\\world.hype:1:4: error: `map` is also the module in `src\\world\\map.hype`\n",
+        "package.hype: error: the package depends on itself: . -> ..\\b -> .\n",
+        "C:\\a\\f: error: see `C:\\a\\some folder/files` and `src/\\u{0007}.hype`\n",
+    );
+    assert_eq!(
+        diagnostic_paths(messages.to_owned(), "\\"),
+        concat!(
+            "src/world.hype:1:4: error: `map` is also the module in `src/world/map.hype`\n",
+            "package.hype: error: the package depends on itself: . -> ../b -> .\n",
+            "C:/a/f: error: see `C:/a/some folder/files` and `src/\\u{0007}.hype`\n",
+        )
+    );
 }
 
 /// What a run that ended by itself gives.

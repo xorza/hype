@@ -477,7 +477,6 @@ fn a_release_that_cannot_be_used_says_why() {
         let run = remotes.hype(&["check", "app"]);
         let error = run.stderr.strip_prefix(&format!("fetching `{at}` {tag}\n"));
         let expected = format!("app/package.hype: error: `{at}` at {tag} {why}\n");
-        let expected = expected.replace(MAIN_SEPARATOR_STR, "/");
         assert_eq!(error.unwrap_or(&run.stderr), expected);
         assert_eq!((run.status, &*run.stdout), (Some(1), ""));
     }
