@@ -1,6 +1,6 @@
 # `hype.http`
 
-A client and a server of HTTP/1.1 and HTTP/2, in [`library/http`](../library/AGENTS.md), over `Net` and [`hype.tls`](proposal-crypto-and-tls.md). Facts
+A client and a server of HTTP/1.1 and HTTP/2, in [`library/http`](../library/AGENTS.md), over `Net` and [`hype.tls`](../library/tls/README.md). Facts
 and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
 
 ## Decided one by one
@@ -17,7 +17,7 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
 - **It speaks 1.1 and 2 from the first version**, as half of the requests on the web are of 2 and gRPC needs it. Refused: 1.1 first. Cost: several
   times the code, and a class of attacks. HTTP/3 waits, as it takes QUIC.
 - **The version is no part of the API**: TLS settles it with the other end, and a program sends a request and reads an answer.
-- **It is a package in `library/`, beside `std` and `hype.tls`**, for the [reasons that `hype.tls` is](proposal-crypto-and-tls.md), and no part of
+- **It is a package in `library/`, beside `std` and `hype.tls`**, for the [reasons that `hype.tls` is](../library/AGENTS.md#what-is-translated), and no part of
   either, so a program that does not name it checks none of its lines. Refused: a repository of its own, by which a feature here waits for no fix of
   TLS and none waits for it, but a change of `std` or of `hype.tls` that it needs is two commits. Cost: it has their version, so what is new in it
   comes with a release of the compiler.
@@ -40,7 +40,7 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
   counted whoever sent them, as MadeYouReset made servers send them. Cost: one byte each 59 s holds a place.
 - **It is held to [h2spec](https://github.com/summerwind/h2spec), to curl, nginx and Go both ways, and each attack named here and in the note is a
   test**, in [a world with its own clock and network](../library/AGENTS.md#tasks), so a slow client takes no time. `h2spec` holds the server alone.
-  What needs one of those programs runs in the [job of CI apart](proposal-crypto-and-tls.md) that `hype.tls` has.
+  What needs one of those programs runs in the [job of CI apart](../tests/AGENTS.md) that `hype.tls` has.
   Parsers are held by [rules over made bytes](DESIGN.md#attributes), and may fail but not panic.
 
 ## Mine, to be refused
@@ -56,7 +56,7 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
   [Go](https://pkg.go.dev/net/http#Transport) and [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-8.7) have it. Refused: one for the whole
   program, global state.
 - **It has no effect of its own: what it asks is `Net`, `Tasks`, `Clock` and `Random`**, and a client of https is lent the
-  [`Trust`](proposal-crypto-and-tls.md) its program made. A test starts a server on this machine, or gives another `Net`. Refused: an effect `Http`, a
+  [`Trust`](../library/tls/AGENTS.md) its program made. A test starts a server on this machine, or gives another `Net`. Refused: an effect `Http`, a
   second way to put something in the place of the same call.
 - **A server is one call, `serve(listener, limits, until, handler)`, whose handler is an `&async fn(Request) + Sync`**, over `Tasks.each`, so
   connections have a bound. A connection of 2 has one task that always reads, beside the `Tasks.each` of its handlers, which reads nothing while its
@@ -68,7 +68,7 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
   [`with_graceful_shutdown`](https://docs.rs/axum/latest/axum/serve/struct.Serve.html#method.with_graceful_shutdown). A stop from outside cuts all, as
   everywhere. Refused: a `Server` with a `stop()`, for which a second task has to hold it; a stop that cuts all, by which each new version fails
   requests. Cost: one more argument for a server that never stops.
-- **A request that is stopped as it writes harms no other of its connection**, as frames go out by [`write_some`](proposal-crypto-and-tls.md) and what
+- **A request that is stopped as it writes harms no other of its connection**, as frames go out by [`write_some`](../library/tls/AGENTS.md) and what
   is left stays in the buffer for whoever writes next. Refused: the connection ended for all, as httpcore does; a task for each connection in a
   closure that the program works in.
 - **A plain connection and one of TLS are the two variants of one enum**, as the set is closed. Refused: a trait of streams, whose `async` methods [no

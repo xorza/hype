@@ -313,6 +313,23 @@ elsewhere names by this repository and their folder: `std`, in `library/std`, as
   its own and kept for each thread. What a fault is told on is 64 KiB of pages for each thread, of which none is touched before. Cost: two system calls more as
   a thread starts, and two as it ends.
 
+## What is translated
+
+- **`crypto` and `tls` are packages in this folder**, so what they need of `std`, of `core`, of the compiler or of each other is one commit with them, and a change
+  of the compiler by which a secret decides a branch fails the CI of that change. Go has [`crypto/tls`](https://pkg.go.dev/crypto/tls) beside its compiler, and Zig
+  its [`std.crypto.tls`](https://ziglang.org/documentation/master/std/). Refused: a repository of their own, by which a change of `std` that they need is two
+  commits, and what the compiler makes of them is seen after its release. Cost: [one tag is the version of all](../docs/DESIGN.md#packages), so a mended hole is a
+  release of `std` and of the compiler, as Go's [minor ones](https://go.dev/doc/devel/release) are.
+- **Neither is a part of `std`**, so a program that names neither checks none of their lines.
+- **A translation has no audit, and says so.** The README in its folder names the source, its commit and its audits, and that nobody has audited the
+  translation.
+- **It keeps to its source**: the same files, functions, names and order, so a reader compares the two side by side, and a change there is carried over. What
+  differs, as a slice for a pointer or a named result for two, is listed in the README with its reason. Refused: code as Hype would have it, which nobody
+  can compare.
+- **It is held to more than its source's tests**: those run with the workspace's, and vectors, made inputs, other programs at the other end and Valgrind in a
+  [job of CI apart](../tests/AGENTS.md).
+- **The license is that of the source**, whose text each folder has, and the README of the repository names them.
+
 ## Tasks
 
 `std.tasks` is what an `async` `main` runs on. A `Scheduler` has a `Worker` for each processor, each with a `Queue` of the
