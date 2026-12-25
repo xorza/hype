@@ -1,0 +1,167 @@
+//! Certificates made for the tests, signed by ECDSA with P-256, as [rcgen](https://github.com/rustls/rcgen) makes them for webpki's.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.cmp.min
+use core.fmt.Show
+use core.iter.Iterator
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use crypto.ecdsa.{Curve, PrivateKey}
+use crypto.sha256
+use pki_types.alg_id.{ECDSA_P256, ECDSA_SHA256}
+use std.time.Time
+use webpki.der
+
+/// The moment that the tests ask for, in 1986.
+pub comptime NOW: Time = Time.from_unix(0x1fed_f00d, 0)
+
+/// Somebody with a name and a key.
+pub struct Party { pub name: String, seed: u8, key: PrivateKey }
+
+impl Party {
+    /// `seed` tells its key from others.
+    pub fn new[N: Show](heap: Heap, name: N, seed: u8) -> Party {
+        let key = PrivateKey.from_bytes(Curve.P256, &Array[u8, 32].filled(seed))
+        Party(name: String.from(heap, name.move()), seed:, key: some(key.move()))
+    }
+
+    /// The contents of its `SubjectPublicKeyInfo`.
+    pub fn spki(self: &Self, heap: Heap) -> Vec[u8] {
+        mut spki = tagged(heap, der.SEQUENCE, &[&ECDSA_P256])
+        spki.push_all(
+            tagged(heap, der.BIT_STRING, &[&[0], self.key.public_key().as_bytes()]).as_slice(),
+        )
+        spki
+    }
+
+    fn subject(self: &Self, heap: Heap) -> Vec[u8] {
+        let name = tagged(heap, 0x0c, &[self.name.as_str().as_bytes()])
+        // id-at-commonName
+        let attribute = tagged(heap, der.SEQUENCE, &[&[der.OID, 3, 0x55, 4, 3], name.as_slice()])
+        tagged(heap, der.SEQUENCE, &[tagged(heap, 0x31, &[attribute.as_slice()]).as_slice()])
+    }
+}
+
+/// What else a certificate says.
+pub struct Params { pub extensions: &[&[u8]], pub not_before: &Str, pub not_after: &Str }
+
+impl Params {
+    /// Of the years 1975 to 2095.
+    pub fn new(extensions: &[&[u8]]) -> Params {
+        Params(extensions:, not_before: "19750101000000Z", not_after: "20950101000000Z")
+    }
+}
+
+/// The certificate of `subject` by `issuer`.
+pub fn certificate(heap: Heap, subject: &Party, issuer: &Party, params: Params) -> Vec[u8] {
+    let validity = tagged(
+        heap,
+        der.SEQUENCE,
+        &[
+            tagged(heap, der.GENERALIZED_TIME, &[params.not_before.as_bytes()]).as_slice(),
+            tagged(heap, der.GENERALIZED_TIME, &[params.not_after.as_bytes()]).as_slice(),
+        ],
+    )
+    let algorithm = tagged(heap, der.SEQUENCE, &[&ECDSA_SHA256])
+    let extensions = tagged(heap, der.SEQUENCE, params.extensions)
+    let tbs = tagged(
+        heap,
+        der.SEQUENCE,
+        &[
+            &[der.CONTEXT_SPECIFIC_CONSTRUCTED_0, 3, der.INTEGER, 1, 2],
+            &[der.INTEGER, 1, subject.seed],
+            algorithm.as_slice(),
+            issuer.subject(heap).as_slice(),
+            validity.as_slice(),
+            subject.subject(heap).as_slice(),
+            tagged(heap, der.SEQUENCE, &[subject.spki(heap).as_slice()]).as_slice(),
+            tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_3, &[extensions.as_slice()]).as_slice(),
+        ],
+    )
+    let digest = sha256.sum256(tbs.as_slice())
+    let signature = issuer.key.sign_deterministic(sha256.Digest.new(), &digest)
+    tagged(
+        heap,
+        der.SEQUENCE,
+        &[
+            tbs.as_slice(),
+            algorithm.as_slice(),
+            tagged(heap, der.BIT_STRING, &[&[0], signature.as_slice()]).as_slice(),
+        ],
+    )
+}
+
+/// The certificate of an authority.
+pub fn authority(heap: Heap, subject: &Party, issuer: &Party) -> Vec[u8] {
+    certificate(heap, subject, issuer, Params.new(&[IS_CA.as_slice()]))
+}
+
+pub comptime IS_CA: Array[u8, 14] = [0x30, 12, 6, 3, 0x55, 0x1d, 19, 4, 5, 0x30, 3, 1, 1, 0xff]
+
+/// The extension `2.5.29.<number>`, whose value is a sequence of `parts`.
+pub fn extension(heap: Heap, number: u8, parts: &[&[u8]]) -> Vec[u8] {
+    let value = tagged(heap, der.SEQUENCE, parts)
+    let octets = tagged(heap, der.OCTET_STRING, &[value.as_slice()])
+    tagged(heap, der.SEQUENCE, &[&[der.OID, 3, 0x55, 0x1d, number], octets.as_slice()])
+}
+
+/// What a server's key is for.
+pub comptime IS_SERVER: Array[u8, 21] = [
+    0x30, 19, 6, 3, 0x55, 0x1d, 37, 4, 12, 0x30, 10, 6, 8, 0x2b, 6, 1, 5, 5, 7, 3, 1,
+]
+
+/// A subjectAltName of one host.
+pub fn dns_name(heap: Heap, name: &Str) -> Vec[u8] {
+    extension(heap, 17, &[tagged(heap, 0x82, &[name.as_bytes()]).as_slice()])
+}
+
+/// A value of DER, whose contents are `parts` one after the other.
+pub fn tagged(heap: Heap, tag: u8, parts: &[&[u8]]) -> Vec[u8] {
+    mut len = 0_usize
+    for part in parts {
+        len += part.len()
+    }
+    mut all = Vec.new(heap)
+    all.push(tag)
+    if len >= 0x100 {
+        all.push_all(&[0x82, u8.from(len >> 8), u8.wrapping_from(len)])
+    } else if len >= 0x80 {
+        all.push_all(&[0x81, u8.from(len)])
+    } else {
+        all.push(u8.from(len))
+    }
+    for part in parts {
+        all.push_all(*part)
+    }
+    all
+}
+
+/// A certificate as a file has it, in PEM.
+pub fn pem(heap: Heap, der: &[u8]) -> String {
+    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".as_bytes()
+    mut text = String.from(heap, "-----BEGIN CERTIFICATE-----\n")
+    for i in 0..(der.len() + 2) / 3 {
+        let chunk = &der[3 * i..min(3 * i + 3, der.len())]
+        mut word = 0_u32
+        for k in 0..3_usize {
+            word = (word << 8) | if k < chunk.len() { u32.from(chunk[k]) } else { 0 }
+        }
+        for k in 0..4_usize {
+            let digit = alphabet[usize.from((word >> (18 - 6 * u32.from(k))) & 63)]
+            text.append(if k <= chunk.len() { char.from(digit) } else { '=' })
+        }
+        if i % 16 == 15 {
+            text.append('\n')
+        }
+    }
+    text.append("\n-----END CERTIFICATE-----\n")
+    text
+}
+
+/// The value there is.
+pub fn some[T](value: Option[T]) -> T {
+    value.move() else { panic("there is no value") }
+}

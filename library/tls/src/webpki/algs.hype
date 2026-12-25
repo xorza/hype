@@ -1,0 +1,164 @@
+//! The signatures that a certificate may have.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/ring_algs.rs
+
+use core.marker.Copy
+use crypto.{ecdsa, ed25519, rsa, sha256, sha512}
+use crypto.hash.Hash
+use crypto.rsa.pkcs1v15.HashName
+use pki_types.alg_id
+
+/// A signature by a kind of key and over a hash.
+@derive(Copy)
+pub enum Algorithm {
+    /// ECDSA signatures using the P-256 curve and SHA-256.
+    EcdsaP256Sha256,
+    /// ECDSA signatures using the P-256 curve and SHA-384. Deprecated.
+    EcdsaP256Sha384,
+    /// ECDSA signatures using the P-384 curve and SHA-256. Deprecated.
+    EcdsaP384Sha256,
+    /// ECDSA signatures using the P-384 curve and SHA-384.
+    EcdsaP384Sha384,
+    /// ED25519 signatures according to RFC 8410
+    Ed25519,
+    /// RSA PSS signatures using SHA-256 for keys of 2048-8192 bits and of type rsaEncryption; see [RFC 4055 Section 1.2].
+    ///
+    /// [RFC 4055 Section 1.2]: https://tools.ietf.org/html/rfc4055#section-1.2
+    RsaPssSha256,
+    RsaPssSha384,
+    RsaPssSha512,
+    /// RSA PKCS#1 1.5 signatures using SHA-256 for keys of 2048-8192 bits.
+    RsaPkcs1Sha256,
+    RsaPkcs1Sha384,
+    RsaPkcs1Sha512,
+    /// RSA PKCS#1 1.5 signatures using SHA-256 for keys of 2048-8192 bits, with illegally absent AlgorithmIdentifier
+    /// parameters.
+    ///
+    /// RFC4055 says on sha256WithRSAEncryption and company:
+    ///
+    /// >   When any of these four object identifiers appears within an
+    /// >   AlgorithmIdentifier, the parameters MUST be NULL.  Implementations
+    /// >   MUST accept the parameters being absent as well as present.
+    RsaPkcs1Sha256AbsentParams,
+    RsaPkcs1Sha384AbsentParams,
+    RsaPkcs1Sha512AbsentParams,
+}
+
+impl Algorithm {
+    /// Return the `AlgorithmIdentifier` that must equal a public key's `subjectPublicKeyInfo` value for this
+    /// `SignatureVerificationAlgorithm` to be used for signature verification.
+    pub fn public_key_alg_id(self: Self) -> &[u8] {
+        match self {
+            .EcdsaP256Sha256 | .EcdsaP256Sha384 => &alg_id.ECDSA_P256,
+            .EcdsaP384Sha256 | .EcdsaP384Sha384 => &alg_id.ECDSA_P384,
+            .Ed25519 => &alg_id.ED25519,
+            _ => &alg_id.RSA_ENCRYPTION,
+        }
+    }
+
+    /// Return the `AlgorithmIdentifier` that must equal the `signatureAlgorithm` value on the data to be verified for this
+    /// `SignatureVerificationAlgorithm` to be used for signature verification.
+    pub fn signature_alg_id(self: Self) -> &[u8] {
+        match self {
+            .EcdsaP256Sha256 | .EcdsaP384Sha256 => &alg_id.ECDSA_SHA256,
+            .EcdsaP256Sha384 | .EcdsaP384Sha384 => &alg_id.ECDSA_SHA384,
+            .Ed25519 => &alg_id.ED25519,
+            .RsaPssSha256 => &alg_id.RSA_PSS_SHA256,
+            .RsaPssSha384 => &alg_id.RSA_PSS_SHA384,
+            .RsaPssSha512 => &alg_id.RSA_PSS_SHA512,
+            .RsaPkcs1Sha256 => &alg_id.RSA_PKCS1_SHA256,
+            .RsaPkcs1Sha384 => &alg_id.RSA_PKCS1_SHA384,
+            .RsaPkcs1Sha512 => &alg_id.RSA_PKCS1_SHA512,
+            .RsaPkcs1Sha256AbsentParams => &RSA_PKCS1_SHA256_ABSENT_PARAMS,
+            .RsaPkcs1Sha384AbsentParams => &RSA_PKCS1_SHA384_ABSENT_PARAMS,
+            .RsaPkcs1Sha512AbsentParams => &RSA_PKCS1_SHA512_ABSENT_PARAMS,
+        }
+    }
+
+    /// Whether `signature` is that of `message` by the holder of `public_key`.
+    pub fn verify_signature(
+        self: Self,
+        public_key: &[u8],
+        message: &[u8],
+        signature: &[u8],
+    ) -> bool {
+        match self {
+            .EcdsaP256Sha256 => is_ecdsa(
+                ecdsa.Curve.P256,
+                public_key,
+                &sha256.sum256(message),
+                signature,
+            ),
+            .EcdsaP256Sha384 => is_ecdsa(
+                ecdsa.Curve.P256,
+                public_key,
+                &sha512.sum384(message),
+                signature,
+            ),
+            .EcdsaP384Sha256 => is_ecdsa(
+                ecdsa.Curve.P384,
+                public_key,
+                &sha256.sum256(message),
+                signature,
+            ),
+            .EcdsaP384Sha384 => is_ecdsa(
+                ecdsa.Curve.P384,
+                public_key,
+                &sha512.sum384(message),
+                signature,
+            ),
+            .Ed25519 => ed25519.PublicKey.from_bytes(public_key) is Some(key) &&
+                key.verify(message, signature),
+            .RsaPssSha256 => is_pss(
+                public_key,
+                sha256.Digest.new(),
+                &sha256.sum256(message),
+                signature,
+            ),
+            .RsaPssSha384 => is_pss(
+                public_key,
+                sha512.Digest.new384(),
+                &sha512.sum384(message),
+                signature,
+            ),
+            .RsaPssSha512 => is_pss(
+                public_key,
+                sha512.Digest.new(),
+                &sha512.sum512(message),
+                signature,
+            ),
+            .RsaPkcs1Sha256 | .RsaPkcs1Sha256AbsentParams => {
+                is_pkcs1(public_key, HashName.Sha256, &sha256.sum256(message), signature)
+            },
+            .RsaPkcs1Sha384 | .RsaPkcs1Sha384AbsentParams => {
+                is_pkcs1(public_key, HashName.Sha384, &sha512.sum384(message), signature)
+            },
+            .RsaPkcs1Sha512 | .RsaPkcs1Sha512AbsentParams => {
+                is_pkcs1(public_key, HashName.Sha512, &sha512.sum512(message), signature)
+            },
+        }
+    }
+}
+
+fn is_ecdsa(curve: ecdsa.Curve, public_key: &[u8], digest: &[u8], signature: &[u8]) -> bool {
+    ecdsa.PublicKey.from_bytes(curve, public_key) is Some(key) && key.verify(digest, signature)
+}
+
+fn is_pss[H: Hash](public_key: &[u8], hash: H, digest: &[u8], signature: &[u8]) -> bool {
+    rsa.PublicKey.from_der(public_key) is Some(key) &&
+        key.verify_pss(hash.move(), digest, signature)
+}
+
+fn is_pkcs1(public_key: &[u8], hash: HashName, digest: &[u8], signature: &[u8]) -> bool {
+    rsa.PublicKey.from_der(public_key) is Some(key) && key.verify_pkcs1v15(hash, digest, signature)
+}
+
+comptime RSA_PKCS1_SHA256_ABSENT_PARAMS: Array[u8, 11] = [
+    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b,
+]
+comptime RSA_PKCS1_SHA384_ABSENT_PARAMS: Array[u8, 11] = [
+    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c,
+]
+comptime RSA_PKCS1_SHA512_ABSENT_PARAMS: Array[u8, 11] = [
+    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0d,
+]

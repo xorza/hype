@@ -77,7 +77,7 @@ Licensed under either of
 - [MIT license](LICENSE-MIT)
 
 at your option. What is translated of other projects has their licenses, beside it: [`library/crypto`](library/crypto) is
-[Go's](library/crypto/LICENSE).
+[Go's](library/crypto/LICENSE), and [`library/tls`](library/tls) is [rustls' and webpki's](library/tls/LICENSE).
 
 The widths of characters in `compiler/rust/crates/source/src/width/table.rs` are derived from the Unicode
 Character Database, under the [Unicode License v3](LICENSE-UNICODE).

@@ -2,8 +2,8 @@
 
 Packages kept beside the compiler, as the items the compiler finds in `core` and `std` change with it, as Rust and Zig keep
 theirs. `core` asks the system for nothing, and its text is in the compiler. The others are ordinary packages, which a program
-elsewhere names by this repository and their folder: `std`, in `library/std`, asks the system, and
-[`crypto`](crypto/README.md) is cryptography translated from Go's. What of `core` and `std` a program sees is in
+elsewhere names by this repository and their folder: `std`, in `library/std`, asks the system, 
+[`crypto`](crypto/README.md) is cryptography translated from Go's, and [`tls`](tls/README.md) is rustls and webpki, translated. What of `core` and `std` a program sees is in
 [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 
 - **An intrinsic that a program names stands in the module it is named by**, as `size_of` in `mem` and `panic` in `panic`,

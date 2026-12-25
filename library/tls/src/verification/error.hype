@@ -1,0 +1,105 @@
+//! What is wrong with a certificate.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/error.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/mod.rs
+
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use std.time.Time
+use webpki.error.Error
+
+/// The ways in which certificate validators can express errors.
+@non_exhaustive
+@derive(Copy, Eq)
+export enum CertificateError {
+    /// The certificate is not correctly encoded.
+    BadEncoding,
+
+    /// The current time is after the `notAfter` time in the certificate, or, with no time here, the certificate of an authority between
+    /// is out of its time, as macOS and Windows do not tell more.
+    Expired(not_after: Option[Time]),
+
+    /// The current time is before the `notBefore` time in the certificate.
+    NotValidYet(not_before: Time),
+
+    /// The certificate has been revoked. macOS and Windows alone say so.
+    Revoked,
+
+    /// The certificate chain is not issued by a known root certificate.
+    UnknownIssuer,
+
+    /// A certificate is not correctly signed by the key of its alleged issuer.
+    BadSignature,
+
+    /// The certificate's signature algorithm is one that is not taken.
+    UnsupportedSignatureAlgorithm,
+
+    /// The certificate is signed by an algorithm that its issuer's key is not for.
+    UnsupportedSignatureAlgorithmForPublicKey,
+
+    /// The subject names in an end-entity certificate do not include the expected name.
+    NotValidForName,
+
+    /// The certificate is being used for a different purpose than allowed.
+    InvalidPurpose,
+
+    /// Another thing that webpki found.
+    Other(error: Error),
+
+    /// Another thing that macOS or Windows found, by its number for it: an `OSStatus` or an `HRESULT`.
+    System(code: i32),
+}
+
+impl CertificateError {
+    pub fn of(error: Error) -> CertificateError {
+        match error {
+            .BadDer | .BadDerTime | .TrailingData => CertificateError.BadEncoding,
+            .CertNotValidYet(not_before:, ..) => CertificateError.NotValidYet(not_before),
+            .CertExpired(not_after:, ..) => CertificateError.Expired(Some(not_after)),
+            .InvalidCertValidity => CertificateError.Expired(None),
+            .UnknownIssuer => CertificateError.UnknownIssuer,
+            .CertNotValidForName => CertificateError.NotValidForName,
+
+            .InvalidSignatureForPublicKey => CertificateError.BadSignature,
+            .UnsupportedSignatureAlgorithm => CertificateError.UnsupportedSignatureAlgorithm,
+            .UnsupportedSignatureAlgorithmForPublicKey => {
+                CertificateError.UnsupportedSignatureAlgorithmForPublicKey
+            },
+
+            .RequiredEkuNotFound => CertificateError.InvalidPurpose,
+
+            _ => CertificateError.Other(error),
+        }
+    }
+}
+
+impl Show for CertificateError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .BadEncoding => out.put("the certificate is not correctly encoded"),
+            .Expired(None) => out.put("the certificate has expired"),
+            .Expired(Some(not_after)) => out.write("the certificate expired at ${not_after}"),
+            .NotValidYet(not_before) => {
+                out.write("the certificate is not valid before ${not_before}")
+            },
+            .Revoked => out.put("the certificate is revoked"),
+            .UnknownIssuer => out.put("the certificate is of no authority that is trusted"),
+            .BadSignature => out.put("the certificate is not signed by its issuer"),
+            .UnsupportedSignatureAlgorithm => {
+                out.put("the certificate is signed by an algorithm that is not taken")
+            },
+            .UnsupportedSignatureAlgorithmForPublicKey => {
+                out.put(
+                    "the certificate is signed by an algorithm that its issuer's key is not for",
+                )
+            },
+            .NotValidForName => out.put("the certificate is not for this name"),
+            .InvalidPurpose => out.put("the certificate is for another purpose"),
+            .Other(error) => out.write("the certificate is refused: ${error}"),
+            .System(code) => out.write(
+                "the system refuses the certificate, with the error ${code}",
+            ),
+        }
+    }
+}

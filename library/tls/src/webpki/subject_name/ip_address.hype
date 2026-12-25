@@ -1,0 +1,331 @@
+//! Whether a certificate is of a host, by its address.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/subject_name/ip_address.rs
+
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use std.net.address.Ip
+use webpki.error.Error
+use webpki.subject_name.NameIterator
+
+pub fn verify_ip_address_names(
+    reference: Ip,
+    subject_alt_name: Option[&[u8]],
+) -> Result[(), Error] {
+    for name in NameIterator.new(subject_alt_name) {
+        if name? is .IpAddress(presented) &&
+                presented_id_matches_reference_id(presented, reference) {
+            return ()
+        }
+    }
+    fail Error.CertNotValidForName
+}
+
+// https://tools.ietf.org/html/rfc5280#section-4.2.1.6 says:
+//   When the subjectAltName extension contains an iPAddress, the address MUST be stored in the octet string in "network byte
+//   order", as specified in [RFC791].  The least significant bit (LSB) of each octet is the LSB of the corresponding byte in the
+//   network address.  For IP version 4, as specified in [RFC791], the octet string MUST contain exactly four octets.  For IP
+//   version 6, as specified in [RFC2460], the octet string MUST contain exactly sixteen octets.
+fn presented_id_matches_reference_id(presented_id: &[u8], reference_id: Ip) -> bool {
+    match reference_id {
+        .V4(bytes) => presented_id == &bytes,
+        .V6(bytes) => presented_id == &bytes,
+    }
+}
+
+// https://tools.ietf.org/html/rfc5280#section-4.2.1.10 says:
+//
+//     For IPv4 addresses, the iPAddress field of GeneralName MUST contain eight (8) octets, encoded in the style of RFC 4632
+//     (CIDR) to represent an address range [RFC4632].  For IPv6 addresses, the iPAddress field MUST contain 32 octets similarly
+//     encoded.  For example, a name constraint for "class C" subnet 192.0.2.0 is represented as the octets
+//     C0 00 02 00 FF FF FF 00, representing the CIDR notation 192.0.2.0/24 (mask 255.255.255.0).
+pub(parent) fn presented_id_matches_constraint(
+    name: &[u8],
+    constraint: &[u8],
+) -> Result[bool, Error] {
+    if name.len() != 4 && name.len() != 16 {
+        // invalid name length
+        fail Error.BadDer
+    }
+    if constraint.len() != 8 && constraint.len() != 32 {
+        // invalid constraint length
+        fail Error.InvalidNetworkMaskConstraint
+    }
+    // an IPv4 address never matches an IPv6 constraint, and vice versa.
+    if constraint.len() != 2 * name.len() {
+        return false
+    }
+
+    let constraint_address = &constraint[..name.len()]
+    let constraint_mask = &constraint[name.len()..]
+
+    mut seen_zero_bit = false
+
+    // Iterate through the name, constraint address, and constraint mask a byte at a time.
+    for i in 0..name.len() {
+        let name_byte = name[i]
+        let constraint_address_byte = constraint_address[i]
+        let constraint_mask_byte = constraint_mask[i]
+
+        // A valid mask consists of a sequence of 1 bits, followed by a sequence of 0 bits.  Either sequence could be empty.
+        //
+        // At the resolution of a single octet, a valid mask is one where the ones before and the zeros after sum to 8. This
+        // includes all-ones and all-zeroes.
+        let zeros = !constraint_mask_byte
+        if zeros & zeros.wrapping_add(1) != 0 {
+            fail Error.InvalidNetworkMaskConstraint
+        }
+
+        // There should be no bits set after the first octet with a zero bit is seen.
+        if seen_zero_bit && constraint_mask_byte != 0x00 {
+            fail Error.InvalidNetworkMaskConstraint
+        }
+
+        // Note when a zero bit is seen for later octets.
+        if constraint_mask_byte != 0xff {
+            seen_zero_bit = true
+        }
+
+        if (name_byte ^ constraint_address_byte) & constraint_mask_byte != 0 {
+            return false
+        }
+    }
+    true
+}
+
+@when(test)
+@derive(Copy)
+struct Case {
+    presented: &Str,
+    address: &Str,
+    mask: &Str,
+    /// `None` for a mask that is none.
+    expected: Option[bool],
+}
+
+/// The bytes of an address, and how many they are.
+@when(test)
+fn bytes_of(text: &Str) -> (bytes: Array[u8, 16], len: usize) {
+    mut bytes = Array[u8, 16].filled(0)
+    match Ip.parse(text) {
+        Some(.V4(v4)) => {
+            bytes.as_mut_slice()[..4].copy_from(&v4)
+            (bytes:, len: 4)
+        },
+        Some(.V6(v6)) => (bytes: v6, len: 16),
+        None => panic("`${text}` is no address"),
+    }
+}
+
+test "an address is held to a constraint" {
+    let cases = &[
+        // Cannot mix IpV4 with IpV6 and viceversa
+        Case(
+            presented: "2001:db8::",
+            address: "8.8.8.8",
+            mask: "255.255.255.255",
+            expected: Some(false),
+        ),
+        Case(presented: "8.8.8.8", address: "2001:db8::", mask: "ffff::", expected: Some(false)),
+        // IpV4 non-contiguous masks
+        Case(presented: "8.8.8.8", address: "8.8.8.8", mask: "255.255.255.1", expected: None),
+        Case(presented: "8.8.8.8", address: "8.8.8.8", mask: "255.255.0.255", expected: None),
+        Case(presented: "8.8.8.8", address: "8.8.8.8", mask: "255.0.255.255", expected: None),
+        Case(presented: "8.8.8.8", address: "8.8.8.8", mask: "0.255.255.255", expected: None),
+        Case(presented: "8.8.8.8", address: "8.8.8.8", mask: "1.255.255.255", expected: None),
+        Case(presented: "8.8.8.8", address: "8.8.8.8", mask: "128.128.128.128", expected: None),
+        // IpV4
+        Case(
+            presented: "8.8.8.8",
+            address: "8.8.8.8",
+            mask: "255.255.255.255",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "8.8.8.9",
+            address: "8.8.8.8",
+            mask: "255.255.255.255",
+            expected: Some(false),
+        ),
+        Case(
+            presented: "8.8.8.9",
+            address: "8.8.8.8",
+            mask: "255.255.255.254",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "8.8.8.10",
+            address: "8.8.8.8",
+            mask: "255.255.255.254",
+            expected: Some(false),
+        ),
+        Case(
+            presented: "8.8.8.10",
+            address: "8.8.8.8",
+            mask: "255.255.255.0",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "8.8.15.10",
+            address: "8.8.8.8",
+            mask: "255.255.248.0",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "8.8.16.10",
+            address: "8.8.8.8",
+            mask: "255.255.248.0",
+            expected: Some(false),
+        ),
+        Case(presented: "8.8.16.10", address: "8.8.8.8", mask: "255.255.0.0", expected: Some(true)),
+        Case(
+            presented: "8.31.16.10",
+            address: "8.8.8.8",
+            mask: "255.224.0.0",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "8.32.16.10",
+            address: "8.8.8.8",
+            mask: "255.224.0.0",
+            expected: Some(false),
+        ),
+        Case(presented: "8.32.16.10", address: "8.8.8.8", mask: "255.0.0.0", expected: Some(true)),
+        Case(presented: "63.32.16.10", address: "8.8.8.8", mask: "192.0.0.0", expected: Some(true)),
+        Case(
+            presented: "64.32.16.10",
+            address: "8.8.8.8",
+            mask: "192.0.0.0",
+            expected: Some(false),
+        ),
+        Case(presented: "64.32.16.10", address: "8.8.8.8", mask: "0.0.0.0", expected: Some(true)),
+        // IpV6 non-contiguous masks
+        Case(presented: "2001:db8::", address: "2001:db8::", mask: "fffe:ffff::", expected: None),
+        Case(presented: "2001:db8::", address: "2001:db8::", mask: "ffff:fdff::", expected: None),
+        Case(presented: "2001:db8::", address: "2001:db8::", mask: "ffff:feff::", expected: None),
+        Case(presented: "2001:db8::", address: "2001:db8::", mask: "ffff:fcff::", expected: None),
+        Case(presented: "2001:db8::", address: "2001:db8::", mask: "7fff:ffff::", expected: None),
+        // IpV6
+        Case(
+            presented: "2001:db8::",
+            address: "2001:db8::",
+            mask: "ffff:ffff::",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "2001:db9::",
+            address: "2001:db8::",
+            mask: "ffff:ffff::",
+            expected: Some(false),
+        ),
+        Case(
+            presented: "2001:db9::",
+            address: "2001:db8::",
+            mask: "ffff:fffe::",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "2001:dba::",
+            address: "2001:db8::",
+            mask: "ffff:fffe::",
+            expected: Some(false),
+        ),
+        Case(
+            presented: "2001:dba::",
+            address: "2001:db8::",
+            mask: "ffff:ff00::",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "2001:dca::",
+            address: "2001:db8::",
+            mask: "ffff:fe00::",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "2001:fca::",
+            address: "2001:db8::",
+            mask: "ffff:fe00::",
+            expected: Some(false),
+        ),
+        Case(
+            presented: "2001:fca::",
+            address: "2001:db8::",
+            mask: "ffff:0000::",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "2000:fca::",
+            address: "2001:db8::",
+            mask: "fffe:0000::",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "2003:fca::",
+            address: "2001:db8::",
+            mask: "fffe:0000::",
+            expected: Some(false),
+        ),
+        Case(
+            presented: "2003:fca::",
+            address: "2001:db8::",
+            mask: "ff00:0000::",
+            expected: Some(true),
+        ),
+        Case(
+            presented: "1003:fca::",
+            address: "2001:db8::",
+            mask: "e000:0000::",
+            expected: Some(false),
+        ),
+        Case(
+            presented: "1003:fca::",
+            address: "2001:db8::",
+            mask: "0000:0000::",
+            expected: Some(true),
+        ),
+    ]
+    for case in cases {
+        let presented = bytes_of(case.presented)
+        let address = bytes_of(case.address)
+        let mask = bytes_of(case.mask)
+        mut constraint = Array[u8, 32].filled(0)
+        constraint.as_mut_slice()[..address.len].copy_from(&address.bytes[..address.len])
+        constraint.as_mut_slice()[address.len..2 * address.len].copy_from(&mask.bytes[..mask.len])
+        let found = presented_id_matches_constraint(
+            &presented.bytes[..presented.len],
+            &constraint[..2 * address.len],
+        )
+        let is_expected = match found {
+            Ok(matches) => case.expected is Some(expected) && matches == expected,
+            Err(error) => case.expected is None && error == Error.InvalidNetworkMaskConstraint,
+        }
+        if !is_expected {
+            panic("`${case.presented}` in `${case.address}` by `${case.mask}`")
+        }
+    }
+}
+
+test "an address and a constraint have the lengths of their kind" {
+    let zeros = Array[u8, 32].filled(0)
+    let error = |name: usize, constraint: usize| {
+        presented_id_matches_constraint(&zeros[..name], &zeros[..constraint])
+    }
+    assert(error(5, 8) is Err(.BadDer))
+    assert(error(0, 0) is Err(.BadDer))
+    assert(error(4, 7) is Err(.InvalidNetworkMaskConstraint))
+    assert(error(16, 31) is Err(.InvalidNetworkMaskConstraint))
+    assert(error(4, 32) is Ok(false))
+    assert(error(16, 8) is Ok(false))
+}
+
+test "an address of a certificate is that of a host by all of its bytes" {
+    let names = Some([0x87_u8, 4, 192, 0, 2, 1, 0x87, 4, 192, 0, 2, 9].as_slice())
+    assert(verify_ip_address_names(Ip.V4([192, 0, 2, 9]), names) is Ok(_))
+    assert(verify_ip_address_names(Ip.V4([192, 0, 2, 2]), names) is Err(.CertNotValidForName))
+    // An address of one kind is none of the other, though it stands for the same machine.
+    let wide = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 192, 0, 2, 1])
+    assert(verify_ip_address_names(wide, names) is Err(.CertNotValidForName))
+    assert(verify_ip_address_names(wide, None) is Err(.CertNotValidForName))
+}

@@ -1,0 +1,819 @@
+//! Whether a certificate is of a host, by its name.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/subject_name/dns_name.rs
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use pki_types.server_name.DnsName
+use webpki.error.Error
+use webpki.reader.Reader
+use webpki.subject_name.{NameIterator, Subtrees}
+
+pub fn verify_dns_names(reference: DnsName, subject_alt_name: Option[&[u8]]) -> Result[(), Error] {
+    let dns_name = reference.as_str().as_bytes()
+    for name in NameIterator.new(subject_alt_name) {
+        let presented_id = if name? is .DnsName(presented) { presented } else { continue }
+
+        let matches = presented_id_matches_reference_id(
+            presented_id,
+            IdRole.Reference,
+            dns_name,
+        ) catch error {
+            if error is .MalformedDnsIdentifier {
+                continue
+            }
+            fail error
+        }
+        if matches {
+            return ()
+        }
+    }
+    fail Error.CertNotValidForName
+}
+
+// We assume that both presented_dns_id and reference_dns_id are encoded in
+// such a way that US-ASCII (7-bit) characters are encoded in one byte and no
+// encoding of a non-US-ASCII character contains a code point in the range
+// 0-127. For example, UTF-8 is OK but UTF-16 is not.
+//
+// RFC6125 says that a wildcard label may be of the form <x>*<y>.<DNSID>, where
+// <x> and/or <y> may be empty. However, NSS requires <y> to be empty, and we
+// follow NSS's stricter policy by accepting wildcards only of the form
+// <x>*.<DNSID>, where <x> may be empty.
+//
+// An relative presented DNS ID matches both an absolute reference ID and a
+// relative reference ID. Absolute presented DNS IDs are not supported:
+//
+//      Presented ID   Reference ID  Result
+//      -------------------------------------
+//      example.com    example.com   Match
+//      example.com.   example.com   Mismatch
+//      example.com    example.com.  Match
+//      example.com.   example.com.  Mismatch
+//
+// There are more subtleties documented inline in the code.
+//
+// Name constraints ///////////////////////////////////////////////////////////
+//
+// This is all RFC 5280 has to say about dNSName constraints:
+//
+//     DNS name restrictions are expressed as host.example.com.  Any DNS
+//     name that can be constructed by simply adding zero or more labels to
+//     the left-hand side of the name satisfies the name constraint.  For
+//     example, www.host.example.com would satisfy the constraint but
+//     host1.example.com would not.
+//
+// This lack of specificity has lead to a lot of uncertainty regarding
+// subdomain matching. In particular, the following questions have been
+// raised and answered:
+//
+//     Q: Does a presented identifier equal (case insensitive) to the name
+//        constraint match the constraint? For example, does the presented
+//        ID "host.example.com" match a "host.example.com" constraint?
+//     A: Yes. RFC5280 says "by simply adding zero or more labels" and this
+//        is the case of adding zero labels.
+//
+//     Q: When the name constraint does not start with ".", do subdomain
+//        presented identifiers match it? For example, does the presented
+//        ID "www.host.example.com" match a "host.example.com" constraint?
+//     A: Yes. RFC5280 says "by simply adding zero or more labels" and this
+//        is the case of adding more than zero labels. The example is the
+//        one from RFC 5280.
+//
+//     Q: When the name constraint does not start with ".", does a
+//        non-subdomain prefix match it? For example, does "bigfoo.bar.com"
+//        match "foo.bar.com"? [4]
+//     A: No. We interpret RFC 5280's language of "adding zero or more labels"
+//        to mean that whole labels must be prefixed.
+//
+//     (Note that the above three scenarios are the same as the RFC 6265
+//     domain matching rules [0].)
+//
+//     Q: Is a name constraint that starts with "." valid, and if so, what
+//        semantics does it have? For example, does a presented ID of
+//        "www.example.com" match a constraint of ".example.com"? Does a
+//        presented ID of "example.com" match a constraint of ".example.com"?
+//     A: This implementation, NSS[1], and SChannel[2] all support a
+//        leading ".", but OpenSSL[3] does not yet. Amongst the
+//        implementations that support it, a leading "." is legal and means
+//        the same thing as when the "." is omitted, EXCEPT that a
+//        presented identifier equal (case insensitive) to the name
+//        constraint is not matched; i.e. presented dNSName identifiers
+//        must be subdomains. Some CAs in Mozilla's CA program (e.g. HARICA)
+//        have name constraints with the leading "." in their root
+//        certificates. The name constraints imposed on DCISS by Mozilla also
+//        have the it, so supporting this is a requirement for backward
+//        compatibility, even if it is not yet standardized. So, for example, a
+//        presented ID of "www.example.com" matches a constraint of
+//        ".example.com" but a presented ID of "example.com" does not.
+//
+//     Q: Is there a way to prevent subdomain matches?
+//     A: Yes.
+//
+//        Some people have proposed that dNSName constraints that do not
+//        start with a "." should be restricted to exact (case insensitive)
+//        matches. However, such a change of semantics from what RFC5280
+//        specifies would be a non-backward-compatible change in the case of
+//        permittedSubtrees constraints, and it would be a security issue for
+//        excludedSubtrees constraints.
+//
+//        However, it can be done with a combination of permittedSubtrees and
+//        excludedSubtrees, e.g. "example.com" in permittedSubtrees and
+//        ".example.com" in excludedSubtrees.
+//
+//     Q: Are name constraints allowed to be specified as absolute names?
+//        For example, does a presented ID of "example.com" match a name
+//        constraint of "example.com." and vice versa.
+//     A: Absolute names are not supported as presented IDs or name
+//        constraints. Only reference IDs may be absolute.
+//
+//     Q: Is "" a valid dNSName constraint? If so, what does it mean?
+//     A: Yes. Any valid presented dNSName can be formed "by simply adding zero
+//        or more labels to the left-hand side" of "". In particular, an
+//        excludedSubtrees dNSName constraint of "" forbids all dNSNames.
+//
+//     Q: Is "." a valid dNSName constraint? If so, what does it mean?
+//     A: No, because absolute names are not allowed (see above).
+//
+// [0] RFC 6265 (Cookies) Domain Matching rules:
+//     http://tools.ietf.org/html/rfc6265#section-5.1.3
+// [1] NSS source code:
+//     https://mxr.mozilla.org/nss/source/lib/certdb/genname.c?rev=2a7348f013cb#1209
+// [2] Description of SChannel's behavior from Microsoft:
+//     http://www.imc.org/ietf-pkix/mail-archive/msg04668.html
+// [3] Proposal to add such support to OpenSSL:
+//     http://www.mail-archive.com/openssl-dev%40openssl.org/msg36204.html
+//     https://rt.openssl.org/Ticket/Display.html?id=3562
+// [4] Feedback on the lack of clarify in the definition that never got
+//     incorporated into the spec:
+//     https://www.ietf.org/mail-archive/web/pkix/current/msg21192.html
+pub(parent) fn presented_id_matches_reference_id(
+    presented_dns_id: &[u8],
+    reference_dns_id_role: IdRole,
+    reference_dns_id: &[u8],
+) -> Result[bool, Error] {
+    if !is_valid_dns_id(presented_dns_id, IdRole.Presented, Wildcards.Allow) {
+        fail Error.MalformedDnsIdentifier
+    }
+
+    if !is_valid_dns_id(reference_dns_id, reference_dns_id_role, Wildcards.Deny) {
+        fail if reference_dns_id_role is .NameConstraint(_) {
+            Error.MalformedNameConstraint
+        } else {
+            Error.MalformedDnsIdentifier
+        }
+    }
+
+    mut presented = Reader.new(presented_dns_id)
+    mut reference = Reader.new(reference_dns_id)
+
+    if reference_dns_id_role is .NameConstraint(_) &&
+            presented_dns_id.len() > reference_dns_id.len() {
+        if reference_dns_id.is_empty() {
+            // An empty constraint matches everything.
+            return true
+        }
+
+        // If the reference ID starts with a dot then skip the prefix of the presented ID and start the comparison at the
+        // position of that dot. Examples:
+        //
+        //                                       Matches     Doesn't Match
+        //     -----------------------------------------------------------
+        //       original presented ID:  www.example.com    badexample.com
+        //                     skipped:  www                ba
+        //     presented ID w/o prefix:     .example.com      dexample.com
+        //                reference ID:     .example.com      .example.com
+        //
+        // If the reference ID does not start with a dot then we skip the prefix of the presented ID but also verify that the
+        // prefix ends with a dot. Examples:
+        //
+        //                                       Matches     Doesn't Match
+        //     -----------------------------------------------------------
+        //       original presented ID:  www.example.com    badexample.com
+        //                     skipped:  www                ba
+        //                 must be '.':     .                 d
+        //     presented ID w/o prefix:      example.com       example.com
+        //                reference ID:      example.com       example.com
+        //
+        let longer = presented_dns_id.len() - reference_dns_id.len()
+        if !reference.peek(DOT) && presented_dns_id[longer - 1] != DOT {
+            return false
+        }
+        presented = Reader.new(&presented_dns_id[longer..])
+    }
+
+    // Only allow wildcard labels that consist only of '*'.
+    //
+    // For permitted subtrees: ignore the wildcard label entirely; a wildcard SAN like `*.example.com` can expand to names (like
+    // `evil.example.com`) that fall outside the permitted subtree, so we must not treat it as contained.
+    //
+    // For excluded subtrees: we still expand the wildcard so that a SAN whose expansions could reach into an excluded subtree is
+    // rejected (see CVE-2025-61727).
+    if presented.peek(STAR) && reference_dns_id_role != IdRole.NameConstraint(Subtrees.Permitted) {
+        presented = Reader.new(&presented.rest()[1..])
+        loop {
+            if reference.read_byte() is None {
+                return false
+            }
+            if reference.peek(DOT) {
+                break
+            }
+        }
+    }
+
+    loop {
+        let presented_byte = presented.read_byte() else { return false }
+        let reference_byte = reference.read_byte() else { return false }
+        if ascii_lower(presented_byte) != ascii_lower(reference_byte) {
+            return false
+        }
+
+        if presented.at_end() {
+            // Don't allow presented IDs to be absolute.
+            if presented_byte == DOT {
+                fail Error.MalformedDnsIdentifier
+            }
+            break
+        }
+    }
+
+    // Allow a relative presented DNS ID to match an absolute reference DNS ID, unless we're matching a name constraint.
+    if !reference.at_end() {
+        if !(reference_dns_id_role is .NameConstraint(_)) {
+            let last = reference.read_byte() else { return false }
+            if last != DOT {
+                return false
+            }
+        }
+        if !reference.at_end() {
+            return false
+        }
+    }
+    true
+}
+
+comptime DOT = 0x2e_u8
+comptime STAR = 0x2a_u8
+comptime HYPHEN = 0x2d_u8
+
+fn ascii_lower(b: u8) -> u8 {
+    if 0x41 <= b && b <= 0x5a { b + 0x20 } else { b }
+}
+
+@derive(Copy, Eq)
+enum Wildcards { Deny, Allow }
+
+@derive(Copy, Eq)
+pub(parent) enum IdRole { Reference, Presented, NameConstraint(subtrees: Subtrees) }
+
+// https://tools.ietf.org/html/rfc5280#section-4.2.1.6:
+//
+//   When the subjectAltName extension contains a domain name system label, the domain name MUST be stored in the dNSName (an
+//   IA5String). The name MUST be in the "preferred name syntax", as specified by Section 3.5 of [RFC1034] and as modified by
+//   Section 2.1 of [RFC1123].
+//
+// https://bugzilla.mozilla.org/show_bug.cgi?id=1136616: As an exception to the requirement above, underscores are also allowed in
+// names for compatibility.
+fn is_valid_dns_id(hostname: &[u8], id_role: IdRole, allow_wildcards: Wildcards) -> bool {
+    // https://blogs.msdn.microsoft.com/oldnewthing/20120412-00/?p=7873/
+    if hostname.len() > 253 {
+        return false
+    }
+
+    mut input = Reader.new(hostname)
+    let is_name_constraint = id_role is .NameConstraint(_)
+
+    if is_name_constraint && input.at_end() {
+        return true
+    }
+
+    mut dot_count = 0_usize
+    mut label_length = 0_usize
+    mut label_is_all_numeric = false
+    mut label_ends_with_hyphen = false
+
+    // Only presented IDs are allowed to have wildcard labels. And, like Chromium, be stricter than RFC 6125 requires by insisting
+    // that a wildcard label consist only of '*'.
+    let is_wildcard = allow_wildcards == Wildcards.Allow && input.peek(STAR)
+    mut is_first_byte = !is_wildcard
+    if is_wildcard {
+        if hostname.len() < 2 || hostname[1] != DOT {
+            return false
+        }
+        input = Reader.new(&hostname[2..])
+        dot_count += 1
+    }
+
+    loop {
+        let b = input.read_byte() else { return false }
+        if b == DOT {
+            dot_count += 1
+            if label_length == 0 && (!is_name_constraint || !is_first_byte) {
+                return false
+            }
+            if label_ends_with_hyphen {
+                return false // Labels must not end with a hyphen.
+            }
+            label_length = 0
+        } else {
+            if b == HYPHEN {
+                if label_length == 0 {
+                    return false // Labels must not start with a hyphen.
+                }
+                label_is_all_numeric = false
+                label_ends_with_hyphen = true
+            } else if 0x30 <= b && b <= 0x39 {
+                if label_length == 0 {
+                    label_is_all_numeric = true
+                }
+                label_ends_with_hyphen = false
+            } else if 0x61 <= ascii_lower(b) && ascii_lower(b) <= 0x7a || b == UNDERSCORE {
+                label_is_all_numeric = false
+                label_ends_with_hyphen = false
+            } else {
+                return false
+            }
+            label_length += 1
+            if label_length > LABEL_LENGTH_MAX {
+                return false
+            }
+        }
+        is_first_byte = false
+
+        if input.at_end() {
+            break
+        }
+    }
+
+    // Only reference IDs, not presented IDs or name constraints, may be absolute.
+    if label_length == 0 && id_role != IdRole.Reference {
+        return false
+    }
+
+    if label_ends_with_hyphen {
+        return false // Labels must not end with a hyphen.
+    }
+
+    if label_is_all_numeric {
+        return false // Last label must not be all numeric.
+    }
+
+    if is_wildcard {
+        // If the DNS ID ends with a dot, the last dot signifies an absolute ID.
+        let label_count = if label_length == 0 { dot_count } else { dot_count + 1 }
+
+        // Like NSS, require at least two labels to follow the wildcard label.
+        if label_count < 3 {
+            return false
+        }
+    }
+    true
+}
+
+comptime UNDERSCORE = 0x5f_u8
+comptime LABEL_LENGTH_MAX = 63_usize
+
+@when(test)
+@derive(Copy, Eq)
+enum Outcome { Same, Other, NoName, NoConstraint }
+
+@when(test)
+struct Case { presented: &Str, reference: &Str, expected: Outcome }
+
+@when(test)
+fn hold(cases: &[Case], role: IdRole) {
+    for case in cases {
+        let found = presented_id_matches_reference_id(
+            case.presented.as_bytes(),
+            role,
+            case.reference.as_bytes(),
+        )
+        let outcome = match found {
+            Ok(true) => Outcome.Same,
+            Ok(false) => Outcome.Other,
+            Err(.MalformedDnsIdentifier) => Outcome.NoName,
+            Err(.MalformedNameConstraint) => Outcome.NoConstraint,
+            Err(error) => panic("`${case.presented}`: ${error}"),
+        }
+        if outcome != case.expected {
+            panic("`${case.presented}` for `${case.reference}`")
+        }
+    }
+}
+
+test "a name of a certificate is that of a host" {
+    hold(
+        &[
+            Case(presented: "", reference: "a", expected: Outcome.NoName),
+            Case(presented: "a", reference: "a", expected: Outcome.Same),
+            Case(presented: "b", reference: "a", expected: Outcome.Other),
+            Case(presented: "*.b.a", reference: "c.b.a", expected: Outcome.Same),
+            Case(presented: "*.b.a", reference: "b.a", expected: Outcome.Other),
+            Case(presented: "*.b.a", reference: "b.a.", expected: Outcome.Other),
+            // Wildcard not in leftmost label
+            Case(presented: "d.c.b.a", reference: "d.c.b.a", expected: Outcome.Same),
+            Case(presented: "d.*.b.a", reference: "d.c.b.a", expected: Outcome.NoName),
+            Case(presented: "d.c*.b.a", reference: "d.c.b.a", expected: Outcome.NoName),
+            Case(presented: "d.c*.b.a", reference: "d.cc.b.a", expected: Outcome.NoName),
+            // case sensitivity
+            Case(
+                presented: "abcdefghijklmnopqrstuvwxyz",
+                reference: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                expected: Outcome.Same,
+            ),
+            Case(
+                presented: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                reference: "abcdefghijklmnopqrstuvwxyz",
+                expected: Outcome.Same,
+            ),
+            Case(presented: "aBc", reference: "Abc", expected: Outcome.Same),
+            // digits
+            Case(presented: "a1", reference: "a1", expected: Outcome.Same),
+            // A trailing dot indicates an absolute name, and absolute names can match
+            // relative names, and vice-versa.
+            Case(presented: "example", reference: "example", expected: Outcome.Same),
+            Case(presented: "example.", reference: "example.", expected: Outcome.NoName),
+            Case(presented: "example", reference: "example.", expected: Outcome.Same),
+            Case(presented: "example.", reference: "example", expected: Outcome.NoName),
+            Case(presented: "example.com", reference: "example.com", expected: Outcome.Same),
+            Case(presented: "example.com.", reference: "example.com.", expected: Outcome.NoName),
+            Case(presented: "example.com", reference: "example.com.", expected: Outcome.Same),
+            Case(presented: "example.com.", reference: "example.com", expected: Outcome.NoName),
+            Case(presented: "example.com..", reference: "example.com.", expected: Outcome.NoName),
+            Case(presented: "example.com..", reference: "example.com", expected: Outcome.NoName),
+            Case(presented: "example.com...", reference: "example.com.", expected: Outcome.NoName),
+            // xn-- IDN prefix
+            Case(presented: "x*.b.a", reference: "xa.b.a", expected: Outcome.NoName),
+            Case(presented: "x*.b.a", reference: "xna.b.a", expected: Outcome.NoName),
+            Case(presented: "x*.b.a", reference: "xn-a.b.a", expected: Outcome.NoName),
+            Case(presented: "x*.b.a", reference: "xn--a.b.a", expected: Outcome.NoName),
+            Case(presented: "xn*.b.a", reference: "xn--a.b.a", expected: Outcome.NoName),
+            Case(presented: "xn-*.b.a", reference: "xn--a.b.a", expected: Outcome.NoName),
+            Case(presented: "xn--*.b.a", reference: "xn--a.b.a", expected: Outcome.NoName),
+            Case(presented: "xn*.b.a", reference: "xn--a.b.a", expected: Outcome.NoName),
+            Case(presented: "xn-*.b.a", reference: "xn--a.b.a", expected: Outcome.NoName),
+            Case(presented: "xn--*.b.a", reference: "xn--a.b.a", expected: Outcome.NoName),
+            Case(presented: "xn---*.b.a", reference: "xn--a.b.a", expected: Outcome.NoName),
+            // "*" cannot expand to nothing.
+            Case(presented: "c*.b.a", reference: "c.b.a", expected: Outcome.NoName),
+            // --------------------------------------------------------------------------
+            // The rest of these are test cases adapted from Chromium's
+            // x509_certificate_unittest.cc. The parameter order is the opposite in
+            // Chromium's tests. Also, they Ok tests were modified to fit into this
+            // framework or due to intentional differences between mozilla::pkix and
+            // Chromium.
+            Case(presented: "foo.com", reference: "foo.com", expected: Outcome.Same),
+            Case(presented: "f", reference: "f", expected: Outcome.Same),
+            Case(presented: "i", reference: "h", expected: Outcome.Other),
+            Case(presented: "*.foo.com", reference: "bar.foo.com", expected: Outcome.Same),
+            Case(presented: "*.test.fr", reference: "www.test.fr", expected: Outcome.Same),
+            Case(presented: "*.test.FR", reference: "wwW.tESt.fr", expected: Outcome.Same),
+            Case(presented: ".uk", reference: "f.uk", expected: Outcome.NoName),
+            Case(presented: "?.bar.foo.com", reference: "w.bar.foo.com", expected: Outcome.NoName),
+            Case(
+                presented: "(www|ftp).foo.com",
+                reference: "www.foo.com",
+                expected: Outcome.NoName,
+            ),
+            // regex!
+            Case(presented: "www.foo.com\u{0}", reference: "www.foo.com", expected: Outcome.NoName),
+            Case(
+                presented: "www.foo.com\u{0}*.foo.com",
+                reference: "www.foo.com",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "ww.house.example",
+                reference: "www.house.example",
+                expected: Outcome.Other,
+            ),
+            Case(presented: "www.test.org", reference: "test.org", expected: Outcome.Other),
+            Case(presented: "*.test.org", reference: "test.org", expected: Outcome.Other),
+            Case(presented: "*.org", reference: "test.org", expected: Outcome.NoName),
+            // '*' must be the only character in the wildcard label
+            Case(presented: "w*.bar.foo.com", reference: "w.bar.foo.com", expected: Outcome.NoName),
+            Case(
+                presented: "ww*ww.bar.foo.com",
+                reference: "www.bar.foo.com",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "ww*ww.bar.foo.com",
+                reference: "wwww.bar.foo.com",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "w*w.bar.foo.com",
+                reference: "wwww.bar.foo.com",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "w*w.bar.foo.c0m",
+                reference: "wwww.bar.foo.com",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "wa*.bar.foo.com",
+                reference: "WALLY.bar.foo.com",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "*Ly.bar.foo.com",
+                reference: "wally.bar.foo.com",
+                expected: Outcome.NoName,
+            ),
+            // Chromium does URL decoding of the reference ID, but we don't, and we also
+            // require that the reference ID is valid, so we can't test these two.
+            // (b"www.foo.com", b"ww%57.foo.com", Ok(true)),
+            // (b"www&.foo.com", b"www%26.foo.com", Ok(true)),
+            Case(presented: "*.test.de", reference: "www.test.co.jp", expected: Outcome.Other),
+            Case(presented: "*.jp", reference: "www.test.co.jp", expected: Outcome.NoName),
+            Case(presented: "www.test.co.uk", reference: "www.test.co.jp", expected: Outcome.Other),
+            Case(presented: "www.*.co.jp", reference: "www.test.co.jp", expected: Outcome.NoName),
+            Case(
+                presented: "www.bar.foo.com",
+                reference: "www.bar.foo.com",
+                expected: Outcome.Same,
+            ),
+            Case(presented: "*.foo.com", reference: "www.bar.foo.com", expected: Outcome.Other),
+            Case(presented: "*.*.foo.com", reference: "www.bar.foo.com", expected: Outcome.NoName),
+            // Our matcher requires the reference ID to be a valid DNS name, so we cannot
+            // test this case.
+            // (b"*.*.bar.foo.com", b"*..bar.foo.com", Ok(false)),
+            Case(presented: "www.bath.org", reference: "www.bath.org", expected: Outcome.Same),
+            // Our matcher requires the reference ID to be a valid DNS name, so we cannot
+            // test these cases.
+            // DNS_ID_MISMATCH("www.bath.org", ""),
+            // (b"www.bath.org", b"20.30.40.50", Ok(false)),
+            // (b"www.bath.org", b"66.77.88.99", Ok(false)),
+            // IDN tests
+            Case(
+                presented: "xn--poema-9qae5a.com.br",
+                reference: "xn--poema-9qae5a.com.br",
+                expected: Outcome.Same,
+            ),
+            Case(
+                presented: "*.xn--poema-9qae5a.com.br",
+                reference: "www.xn--poema-9qae5a.com.br",
+                expected: Outcome.Same,
+            ),
+            Case(
+                presented: "*.xn--poema-9qae5a.com.br",
+                reference: "xn--poema-9qae5a.com.br",
+                expected: Outcome.Other,
+            ),
+            Case(
+                presented: "xn--poema-*.com.br",
+                reference: "xn--poema-9qae5a.com.br",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "xn--*-9qae5a.com.br",
+                reference: "xn--poema-9qae5a.com.br",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "*--poema-9qae5a.com.br",
+                reference: "xn--poema-9qae5a.com.br",
+                expected: Outcome.NoName,
+            ),
+            // The following are adapted from the examples quoted from
+            // http://tools.ietf.org/html/rfc6125#section-6.4.3
+            // (e.g., *.example.com would match foo.example.com but
+            // not bar.foo.example.com or example.com).
+            Case(presented: "*.example.com", reference: "foo.example.com", expected: Outcome.Same),
+            Case(
+                presented: "*.example.com",
+                reference: "bar.foo.example.com",
+                expected: Outcome.Other,
+            ),
+            Case(presented: "*.example.com", reference: "example.com", expected: Outcome.Other),
+            Case(
+                presented: "baz*.example.net",
+                reference: "baz1.example.net",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "*baz.example.net",
+                reference: "foobaz.example.net",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "b*z.example.net",
+                reference: "buzz.example.net",
+                expected: Outcome.NoName,
+            ),
+            // Wildcards should not be valid for public registry controlled domains,
+            // and unknown/unrecognized domains, at least three domain components must
+            // be present. For mozilla::pkix and NSS, there must always be at least two
+            // labels after the wildcard label.
+            Case(
+                presented: "*.test.example",
+                reference: "www.test.example",
+                expected: Outcome.Same,
+            ),
+            Case(
+                presented: "*.example.co.uk",
+                reference: "test.example.co.uk",
+                expected: Outcome.Same,
+            ),
+            Case(presented: "*.example", reference: "test.example", expected: Outcome.NoName),
+            // The result is different than Chromium, because Chromium takes into account
+            // the additional knowledge it has that "co.uk" is a TLD. mozilla::pkix does
+            // not know that.
+            Case(presented: "*.co.uk", reference: "example.co.uk", expected: Outcome.Same),
+            Case(presented: "*.com", reference: "foo.com", expected: Outcome.NoName),
+            Case(presented: "*.us", reference: "foo.us", expected: Outcome.NoName),
+            Case(presented: "*", reference: "foo", expected: Outcome.NoName),
+            // IDN variants of wildcards and registry controlled domains.
+            Case(
+                presented: "*.xn--poema-9qae5a.com.br",
+                reference: "www.xn--poema-9qae5a.com.br",
+                expected: Outcome.Same,
+            ),
+            Case(
+                presented: "*.example.xn--mgbaam7a8h",
+                reference: "test.example.xn--mgbaam7a8h",
+                expected: Outcome.Same,
+            ),
+            // RFC6126 allows this, and NSS accepts it, but Chromium disallows it.
+            // TODO: File bug against Chromium.
+            Case(
+                presented: "*.com.br",
+                reference: "xn--poema-9qae5a.com.br",
+                expected: Outcome.Same,
+            ),
+            Case(
+                presented: "*.xn--mgbaam7a8h",
+                reference: "example.xn--mgbaam7a8h",
+                expected: Outcome.NoName,
+            ),
+            // Wildcards should be permissible for 'private' registry-controlled
+            // domains. (In mozilla::pkix, we do not know if it is a private registry-
+            // controlled domain or not.)
+            Case(presented: "*.appspot.com", reference: "www.appspot.com", expected: Outcome.Same),
+            Case(
+                presented: "*.s3.amazonaws.com",
+                reference: "foo.s3.amazonaws.com",
+                expected: Outcome.Same,
+            ),
+            // Multiple wildcards are not valid.
+            Case(presented: "*.*.com", reference: "foo.example.com", expected: Outcome.NoName),
+            Case(
+                presented: "*.bar.*.com",
+                reference: "foo.bar.example.com",
+                expected: Outcome.NoName,
+            ),
+            // Absolute vs relative DNS name tests. Although not explicitly specified
+            // in RFC 6125, absolute reference names (those ending in a .) should
+            // match either absolute or relative presented names.
+            // TODO: File errata against RFC 6125 about this.
+            Case(presented: "foo.com.", reference: "foo.com", expected: Outcome.NoName),
+            Case(presented: "foo.com", reference: "foo.com.", expected: Outcome.Same),
+            Case(presented: "foo.com.", reference: "foo.com.", expected: Outcome.NoName),
+            Case(presented: "f.", reference: "f", expected: Outcome.NoName),
+            Case(presented: "f", reference: "f.", expected: Outcome.Same),
+            Case(presented: "f.", reference: "f.", expected: Outcome.NoName),
+            Case(
+                presented: "*.bar.foo.com.",
+                reference: "www-3.bar.foo.com",
+                expected: Outcome.NoName,
+            ),
+            Case(
+                presented: "*.bar.foo.com",
+                reference: "www-3.bar.foo.com.",
+                expected: Outcome.Same,
+            ),
+            Case(
+                presented: "*.bar.foo.com.",
+                reference: "www-3.bar.foo.com.",
+                expected: Outcome.NoName,
+            ),
+            // We require the reference ID to be a valid DNS name, so we cannot test this
+            // case.
+            // (b".", b".", Ok(false)),
+            Case(presented: "*.com.", reference: "example.com", expected: Outcome.NoName),
+            Case(presented: "*.com", reference: "example.com.", expected: Outcome.NoName),
+            Case(presented: "*.com.", reference: "example.com.", expected: Outcome.NoName),
+            Case(presented: "*.", reference: "foo.", expected: Outcome.NoName),
+            Case(presented: "*.", reference: "foo", expected: Outcome.NoName),
+            // The result is different than Chromium because we don't know that co.uk is
+            // a TLD.
+            Case(presented: "*.co.uk.", reference: "foo.co.uk", expected: Outcome.NoName),
+            Case(presented: "*.co.uk.", reference: "foo.co.uk.", expected: Outcome.NoName),
+        ],
+        IdRole.Reference,
+    )
+}
+
+test "a name is held to a constraint" {
+    hold(
+        &[
+            // No absolute presented IDs allowed
+            Case(presented: ".", reference: "", expected: Outcome.NoName),
+            Case(presented: "www.example.com.", reference: "", expected: Outcome.NoName),
+            Case(
+                presented: "www.example.com.",
+                reference: "www.example.com.",
+                expected: Outcome.NoName,
+            ),
+            // No absolute constraints allowed
+            Case(presented: "www.example.com", reference: ".", expected: Outcome.NoConstraint),
+            Case(
+                presented: "www.example.com",
+                reference: "www.example.com.",
+                expected: Outcome.NoConstraint,
+            ),
+            // No wildcard in constraints allowed
+            Case(
+                presented: "www.example.com",
+                reference: "*.example.com",
+                expected: Outcome.NoConstraint,
+            ),
+            // No empty presented IDs allowed
+            Case(presented: "", reference: "", expected: Outcome.NoName),
+            // Empty constraints match everything allowed
+            Case(presented: "example.com", reference: "", expected: Outcome.Same),
+            Case(presented: "*.example.com", reference: "", expected: Outcome.Same),
+            // Constraints that start with a dot
+            Case(presented: "www.example.com", reference: ".example.com", expected: Outcome.Same),
+            Case(presented: "www.example.com", reference: ".EXAMPLE.COM", expected: Outcome.Same),
+            Case(presented: "www.example.com", reference: ".axample.com", expected: Outcome.Other),
+            Case(presented: "www.example.com", reference: ".xample.com", expected: Outcome.Other),
+            Case(presented: "www.example.com", reference: ".exampl.com", expected: Outcome.Other),
+            Case(presented: "badexample.com", reference: ".example.com", expected: Outcome.Other),
+            // Constraints that do not start with a dot
+            Case(presented: "www.example.com", reference: "example.com", expected: Outcome.Same),
+            Case(presented: "www.example.com", reference: "EXAMPLE.COM", expected: Outcome.Same),
+            Case(presented: "www.example.com", reference: "axample.com", expected: Outcome.Other),
+            Case(presented: "www.example.com", reference: "xample.com", expected: Outcome.Other),
+            Case(presented: "www.example.com", reference: "exampl.com", expected: Outcome.Other),
+            Case(presented: "badexample.com", reference: "example.com", expected: Outcome.Other),
+            // Presented IDs with wildcard
+            Case(presented: "*.example.com", reference: ".example.com", expected: Outcome.Same),
+            Case(presented: "*.example.com", reference: "example.com", expected: Outcome.Same),
+            // `*.example.com` expands to names like `evil.example.com` that are
+            // outside the subtree `www.example.com`, so it is not contained.
+            Case(presented: "*.example.com", reference: "www.example.com", expected: Outcome.Other),
+            Case(presented: "*.example.com", reference: "www.EXAMPLE.COM", expected: Outcome.Other),
+            Case(presented: "*.example.com", reference: "www.axample.com", expected: Outcome.Other),
+            Case(presented: "*.example.com", reference: ".xample.com", expected: Outcome.Other),
+            Case(presented: "*.example.com", reference: "xample.com", expected: Outcome.Other),
+            Case(presented: "*.example.com", reference: ".exampl.com", expected: Outcome.Other),
+            Case(presented: "*.example.com", reference: "exampl.com", expected: Outcome.Other),
+            // Matching IDs
+            Case(
+                presented: "www.example.com",
+                reference: "www.example.com",
+                expected: Outcome.Same,
+            ),
+        ],
+        IdRole.NameConstraint(Subtrees.Permitted),
+    )
+}
+
+test "a name with a star is in a permitted subtree where all it may stand for is" {
+    hold(
+        &[
+            // Bug: `*.example.com` is broader than the permitted subtree
+            // `www.example.com` and must not satisfy the constraint.
+            Case(presented: "*.example.com", reference: "www.example.com", expected: Outcome.Other),
+            // Control: `*.www.example.com` stays within the subtree.
+            Case(
+                presented: "*.www.example.com",
+                reference: "www.example.com",
+                expected: Outcome.Same,
+            ),
+            // Further out-of-subtree wildcard SANs that must be rejected.
+            Case(presented: "*.example.com", reference: "a.b.example.com", expected: Outcome.Other),
+            Case(
+                presented: "*.b.example.com",
+                reference: "a.b.example.com",
+                expected: Outcome.Other,
+            ),
+        ],
+        IdRole.NameConstraint(Subtrees.Permitted),
+    )
+}
+
+test "a name with a star is in an excluded subtree where something it may stand for is" {
+    hold(
+        &[
+            // All expansions of `*.example.com` fall under the excluded subtree.
+            Case(presented: "*.example.com", reference: "example.com", expected: Outcome.Same),
+            Case(presented: "*.example.com", reference: ".example.com", expected: Outcome.Same),
+            // `*.example.com` can expand to `www.example.com`, which is inside
+            // the excluded subtree rooted at `www.example.com`.
+            Case(presented: "*.example.com", reference: "www.example.com", expected: Outcome.Same),
+            Case(presented: "*.example.com", reference: "www.EXAMPLE.COM", expected: Outcome.Same),
+            // The wildcard cannot reach two labels deep, so it does not
+            // intersect a more specific excluded subtree.
+            Case(presented: "*.example.com", reference: "a.b.example.com", expected: Outcome.Other),
+            // Disjoint parent labels never intersect.
+            Case(presented: "*.example.com", reference: "www.other.com", expected: Outcome.Other),
+        ],
+        IdRole.NameConstraint(Subtrees.Excluded),
+    )
+}

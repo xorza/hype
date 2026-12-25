@@ -1,0 +1,278 @@
+//! Bytes of a text in base64.
+//!
+//! pki_types 26de75cf1eab9143c5a97faa1effca237b401b86: src/base64.rs
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+
+/// Decode base64 `input`, writing the result into `output`, and give how many bytes they are.
+///
+/// `input` is treated as secret, so efforts are made to avoid branching or indexing on its bytes. What characters there are and
+/// where the spaces stand is told.
+///
+/// Returns an error if `output` is too short.
+pub fn decode_secret(input: &[u8], output: &mut [u8]) -> Result[usize, Error] {
+    decode(input, output, &decode_secret_byte)
+}
+
+/// Decode base64 `input`, writing the result into `output`, and give how many bytes they are.
+///
+/// `input` is treated as public, so its bytes are looked up in a table.
+pub fn decode_public(input: &[u8], output: &mut [u8]) -> Result[usize, Error] {
+    decode(input, output, &decode_public_byte)
+}
+
+/// Provide an upper limit on how much space could be required to decode a base64 encoding of len `base64_len`.
+pub fn decoded_length(base64_len: usize) -> usize {
+    (base64_len + 3) / 4 * 3
+}
+
+comptime SHIFT_INITIAL = 42_u64
+
+fn decode(input: &[u8], output: &mut [u8], decode_byte: &fn(u8) -> u8) -> Result[usize, Error] {
+    mut buffer = 0_u64
+    mut used = 0_u8
+    mut shift = SHIFT_INITIAL
+    mut pad_mask = 0_u8
+
+    mut output_offset = 0_usize
+
+    for byte in input {
+        let code_point = decode_byte(*byte)
+        if code_point == WHITESPACE {
+            continue
+        }
+        if code_point == INVALID {
+            fail Error.InvalidCharacter
+        }
+        let (item:, pad:) = if code_point == PAD {
+            (item: 0_u8, pad: 1_u8)
+        } else {
+            (item: code_point, pad: 0)
+        }
+
+        // we detect base64 padding as it comes, but only act on it at the end of a block
+        if used == 8 {
+            if pad_mask != 0 {
+                fail Error.PrematurePadding
+            }
+            write(buffer, output, output_offset, 6)?
+            output_offset += 6
+            buffer = 0
+            used = 0
+            pad_mask = 0
+            shift = SHIFT_INITIAL
+        }
+
+        buffer |= u64.from(item) << shift
+        shift = shift.wrapping_sub(6)
+        pad_mask |= pad << used
+        used += 1
+    }
+
+    // reduce to final block
+    if used > 4 {
+        if pad_mask & 0b0000_1111 != 0 {
+            fail Error.PrematurePadding
+        }
+        write(buffer, output, output_offset, 3)?
+        buffer <<= 24
+        pad_mask >>= 4
+        used -= 4
+        output_offset += 3
+    }
+
+    let last = match (used:, pad_mask:) {
+        // no trailing bytes
+        (used: 0, pad_mask: 0b0000) => 0_usize,
+        // 4 trailing bytes, no padding
+        (used: 4, pad_mask: 0b0000) => 3,
+        // 4 trailing bytes with one padding char, or 3 trailing bytes
+        (used: 4, pad_mask: 0b1000) | (used: 3, pad_mask: 0b0000) => 2,
+        // 4 trailing bytes with two padding char, or 2 trailing bytes
+        (used: 4, pad_mask: 0b1100) | (used: 2, pad_mask: 0b0000) => 1,
+        // everything else is illegal
+        _ => fail Error.InvalidTrailingPadding,
+    }
+    write(buffer, output, output_offset, last)?
+    output_offset + last
+}
+
+/// The first `count` bytes of the 48 bits of `buffer`.
+fn write(buffer: u64, output: &mut [u8], at: usize, count: usize) -> Result[(), Error] {
+    if output.len() - at < count {
+        fail Error.InsufficientOutputSpace
+    }
+    for i in 0..count {
+        output[at + i] = u8.wrapping_from(buffer >> (40 - 8 * u64.from(i)))
+    }
+}
+
+@derive(Copy, Eq)
+pub enum Error {
+    /// A character that is none of base64.
+    InvalidCharacter,
+
+    /// Padding characters appeared before the final block.
+    PrematurePadding,
+
+    /// Padding was in the wrong place, or of a wrong length.
+    InvalidTrailingPadding,
+
+    /// Not enough space in the output buffer.
+    InsufficientOutputSpace,
+}
+
+// What a character stands for that is no number under 64.
+comptime WHITESPACE = 0xf0_u8
+comptime PAD = 0xf1_u8
+comptime INVALID = 0xf2_u8
+
+/// What a character stands for, with no branch and no address that depends on it.
+fn decode_secret_byte(b: u8) -> u8 {
+    let is_upper = u8_in_range(b, 0x41, 0x5a)
+    let is_lower = u8_in_range(b, 0x61, 0x7a)
+    let is_digit = u8_in_range(b, 0x30, 0x39)
+    let is_plus = u8_equals(b, 0x2b)
+    let is_slash = u8_equals(b, 0x2f)
+    let is_pad = u8_equals(b, 0x3d)
+    let is_space = u8_in_range(b, 0x09, 0x0d) | u8_equals(b, 0x20)
+
+    let is_invalid = !(is_lower | is_upper | is_digit | is_plus | is_slash | is_pad | is_space)
+
+    (is_upper & b.wrapping_sub(0x41)) |
+        (is_lower & b.wrapping_sub(0x61).wrapping_add(26)) |
+        (is_digit & b.wrapping_sub(0x30).wrapping_add(52)) |
+        (is_plus & 62) |
+        (is_slash & 63) |
+        (is_space & WHITESPACE) |
+        (is_pad & PAD) |
+        (is_invalid & INVALID)
+}
+
+fn decode_public_byte(b: u8) -> u8 {
+    TABLE[usize.from(b)]
+}
+
+comptime TABLE: Array[u8, 256] = make_table()
+
+fn make_table() -> Array[u8, 256] {
+    mut table = Array[u8, 256].filled(0)
+    for b in 0..=255_u8 {
+        table[usize.from(b)] = decode_secret_byte(b)
+    }
+    table
+}
+
+/// Returns 0xff if `a` in `lo..=hi`, 0 otherwise.
+///
+/// lo..=hi must not be 0..=255.
+fn u8_in_range(a: u8, lo: u8, hi: u8) -> u8 {
+    assert(lo <= hi)
+    assert(hi - lo != 255)
+    u8_less_than(a.wrapping_sub(lo), hi - lo + 1)
+}
+
+/// Returns 0xff if a < b, 0 otherwise.
+fn u8_less_than(a: u8, b: u8) -> u8 {
+    u8_broadcast16(u16.from(a).wrapping_sub(u16.from(b)))
+}
+
+/// Returns 0xff if a == b, 0 otherwise.
+fn u8_equals(a: u8, b: u8) -> u8 {
+    u8_is_zero(a ^ b)
+}
+
+/// Returns 0xff if x == 0, 0 otherwise.
+fn u8_is_zero(x: u8) -> u8 {
+    u8_broadcast8(!x & x.wrapping_sub(1))
+}
+
+/// Broadcasts the top bit of `x`: returns 0xff if it is set, else 0x00.
+fn u8_broadcast8(x: u8) -> u8 {
+    0_u8.wrapping_sub(x >> 7)
+}
+
+/// Broadcasts the top bit of `x`: returns 0xff if it is set, else 0x00.
+fn u8_broadcast16(x: u16) -> u8 {
+    0_u8.wrapping_sub(u8.from(x >> 15))
+}
+
+/// The text of `input`, which both ways of reading it give, into the first `room` bytes.
+@when(test)
+fn decode_both(input: &Str, output: &mut Array[u8, 64], room: usize) -> Result[usize, Error] {
+    mut other = Array[u8, 64].filled(0)
+    let secret = decode_secret(input.as_bytes(), &mut output.as_mut_slice()[..room])
+    let public = decode_public(input.as_bytes(), &mut other.as_mut_slice()[..room])
+    assert(secret == public)
+    if secret is Ok(len) {
+        assert(output[..len] == other[..len])
+    }
+    secret
+}
+
+test "a text stands for the same bytes, whether it is a secret or not" {
+    mut output = Array[u8, 64].filled(0)
+    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    assert(decode_both(alphabet, &mut output, 64) is Ok(48))
+    // Each 6 bits count one more than those before them.
+    for i in 0..64_usize {
+        let word = (u32.from(output[i / 4 * 3]) << 16) |
+            (u32.from(output[i / 4 * 3 + 1]) << 8) |
+            u32.from(output[i / 4 * 3 + 2])
+        assert((word >> (18 - 6 * u32.from(i % 4))) & 63 == u32.from(i))
+    }
+
+    // Padding is not asked for where the length says what it would be.
+    let texts: Array[(text: &Str, bytes: &Str), 9] = [
+        (text: "aGVsbG8=", bytes: "hello"),
+        (text: "aGVsbG8gd29ybGQ=", bytes: "hello world"),
+        (text: "aGVsbG8gd29ybGQh", bytes: "hello world!"),
+        (text: " aGV\tsbG8\r\ngd29\u{b}yb\u{c}GQh\n", bytes: "hello world!"),
+        (text: "am9=", bytes: "jo"),
+        (text: "am9", bytes: "jo"),
+        (text: "am==", bytes: "j"),
+        (text: "am", bytes: "j"),
+        (text: "", bytes: ""),
+    ]
+    for case in &texts {
+        // As much room as it takes, and one byte less.
+        let len = case.bytes.len()
+        assert(decode_both(case.text, &mut output, len) is Ok(found) && found == len)
+        assert(output[..len] == *case.bytes.as_bytes())
+        if len > 0 {
+            assert(decode_both(case.text, &mut output, len - 1) is Err(.InsufficientOutputSpace))
+        }
+    }
+}
+
+test "what is no text in base64 is refused" {
+    mut output = Array[u8, 64].filled(0)
+    for text in &["A===", "====", "A==", "AA=", "A", "AAAAA"] {
+        assert(decode_both(*text, &mut output, 6) is Err(.InvalidTrailingPadding))
+    }
+    for text in &["=AAAAA==", "A=AAAA==", "AA=AAA==", "AAA=AA==", "AAAAAAA=AAAA"] {
+        assert(decode_both(*text, &mut output, 6) is Err(.PrematurePadding))
+    }
+    for text in &["%AAA", "A%AA", "AA%A", "AAA%", "AA-A", "AA_A", "AA\u{0}A", "AA\u{e9}"] {
+        assert(decode_both(*text, &mut output, 6) is Err(.InvalidCharacter))
+    }
+}
+
+test "no branch tells what the masks are made of" {
+    for x in 0..=255_u8 {
+        assert(u8_broadcast8(x) == if x >= 0x80 { 0xff } else { 0 })
+        assert(u8_is_zero(x) == if x == 0 { 0xff } else { 0 })
+        for y in 0..=255_u8 {
+            assert(u8_equals(x, y) == if x == y { 0xff } else { 0 })
+            assert(u8_less_than(x, y) == if x < y { 0xff } else { 0 })
+            if x <= y && y - x != 255 {
+                for a in &[0, x.wrapping_sub(1), x, y, y.wrapping_add(1), 255] {
+                    assert(u8_in_range(*a, x, y) == if x <= *a && *a <= y { 0xff } else { 0 })
+                }
+            }
+        }
+    }
+}

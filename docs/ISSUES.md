@@ -9,3 +9,6 @@
   `x = *r`, `x = *r + 1`, `x = f(r)` and `x += *r` is an error that `x` is lent and the loan still used, though the loan's last use is the
   read, which is done before the write. So are `x = f(&x)` for an `x` that is a number, a tuple or an array of those, and `a[0] = r[1]` with
   `let r = &a`. The same with an `x` of a struct or an enum is taken, as that value is made in a local of its own first.
+- **An error about a value that ends too early quotes the whole of its text**, however many lines it has. Of a `let cases = &[ … ]` of forty
+  lines the compiler in Hype prints one line of some seven thousand characters, each line end in it as `\u{000A}`, and prints the error twice
+  where a second error follows it.

@@ -1,0 +1,243 @@
+//! The names of whom a certificate is of, and those its issuers are held to.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/subject_name/mod.rs
+
+use core.cmp.Eq
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.marker.Copy
+use core.panic.assert
+use webpki.der
+use webpki.error.Error
+use webpki.reader.Reader
+use webpki.subject_name.{dns_name, ip_address}
+use webpki.subject_name.dns_name.IdRole
+use webpki.verify_cert.{Budget, PartialPath}
+
+/// Whether the certificates of `path` up to `index`, the one with the constraints among them, have only names that these
+/// allow.
+// https://tools.ietf.org/html/rfc5280#section-4.2.1.10
+pub fn check_name_constraints(
+    constraints: &[u8],
+    path: &PartialPath,
+    index: usize,
+    budget: &mut Budget,
+) -> Result[(), Error] {
+    mut constraints = Reader.new(constraints)
+    let permitted_subtrees = parse_subtrees(&mut constraints, der.CONTEXT_SPECIFIC_CONSTRUCTED_0)?
+    let excluded_subtrees = parse_subtrees(&mut constraints, der.CONTEXT_SPECIFIC_CONSTRUCTED_1)?
+    let subtrees = Constraints(permitted: permitted_subtrees, excluded: excluded_subtrees)
+
+    for at in (0..=index).rev() {
+        for name in NameIterator.new(path.get(at).subject_alt_name) {
+            check_presented_id_conforms_to_constraints(name?, subtrees, budget)?
+        }
+
+        check_presented_id_conforms_to_constraints(GeneralName.DirectoryName, subtrees, budget)?
+    }
+    constraints.end(Error.BadDer)?
+}
+
+fn parse_subtrees(
+    inner: &mut Reader,
+    subtrees_tag: u8,
+) -> Result[Option[&[u8]], Error] from inner(inner) {
+    if !inner.peek(subtrees_tag) {
+        return None
+    }
+    Some(der.expect_tag(inner, subtrees_tag)?)
+}
+
+@derive(Copy)
+struct Constraints { permitted: Option[&[u8]], excluded: Option[&[u8]] }
+
+fn check_presented_id_conforms_to_constraints(
+    name: GeneralName,
+    constraints: Constraints,
+    budget: &mut Budget,
+) -> Result[(), Error] {
+    for subtrees in &[Subtrees.Permitted, Subtrees.Excluded] {
+        let constraints = match *subtrees {
+            .Permitted => constraints.permitted,
+            .Excluded => constraints.excluded,
+        }
+        mut constraints = Reader.new(constraints else { continue })
+
+        mut has_permitted_subtrees_match = false
+        mut has_permitted_subtrees_mismatch = false
+        while !constraints.at_end() {
+            budget.consume_name_constraint_comparison()?
+
+            // http://tools.ietf.org/html/rfc5280#section-4.2.1.10: "Within this profile, the minimum and maximum fields are
+            // not used with any name forms, thus, the minimum MUST be zero, and maximum MUST be absent."
+            //
+            // Since the default value isn't allowed to be encoded according to the DER encoding rules for DEFAULT, this is
+            // equivalent to saying that neither minimum or maximum must be encoded.
+            mut subtree = Reader.new(der.expect_tag(&mut constraints, der.SEQUENCE)?)
+            let base = GeneralName.from_der(&mut subtree)?
+            subtree.end(Error.TrailingData)?
+
+            // Avoid having a catch-all branch here which might fail open on new variants
+            let matches = match name, base {
+                .DnsName(name), .DnsName(base) => {
+                    dns_name.presented_id_matches_reference_id(
+                        name,
+                        IdRole.NameConstraint(*subtrees),
+                        base,
+                    )?
+                },
+                .DnsName(_), _ => continue,
+
+                // Reject any uses of directory name constraints; we don't implement this.
+                //
+                // Rejecting everything technically confirms to RFC5280:
+                //
+                //   "If a name constraints extension that is marked as critical imposes constraints on a particular name
+                //    form, and an instance of that name form appears in the subject field or subjectAltName extension of a
+                //    subsequent certificate, then the application MUST either process the constraint or _reject the
+                //    certificate_."
+                //
+                // TODO: rustls/webpki#19
+                //
+                // Rejection is achieved by not matching any PermittedSubtrees, and matching all ExcludedSubtrees.
+                .DirectoryName, .DirectoryName => *subtrees == Subtrees.Excluded,
+                .DirectoryName, _ => continue,
+
+                .IpAddress(name), .IpAddress(base) => {
+                    ip_address.presented_id_matches_constraint(name, base)?
+                },
+                .IpAddress(_), _ => continue,
+
+                // We currently don't support URI constraints -- fail closed for now.
+                //
+                // Rejection is achieved by not matching any PermittedSubtrees, and matching all ExcludedSubtrees.
+                .UniformResourceIdentifier, .UniformResourceIdentifier => *subtrees ==
+                    Subtrees.Excluded,
+                .UniformResourceIdentifier, _ => continue,
+
+                // RFC 4280 says "If a name constraints extension that is marked as critical imposes constraints on a
+                // particular name form, and an instance of that name form appears in the subject field or subjectAltName
+                // extension of a subsequent certificate, then the application MUST either process the constraint or reject
+                // the certificate." Later, the CABForum agreed to support non-critical constraints, so it is important to
+                // reject the cert without considering whether the name constraint it critical.
+                .Unsupported(name_tag), .Unsupported(base_tag) if name_tag == base_tag => {
+                    fail Error.NameConstraintViolation
+                },
+                .Unsupported(_), _ => continue,
+            }
+
+            match *subtrees {
+                .Permitted => {
+                    if matches {
+                        has_permitted_subtrees_match = true
+                    } else {
+                        has_permitted_subtrees_mismatch = true
+                    }
+                },
+                .Excluded => {
+                    if matches {
+                        fail Error.NameConstraintViolation
+                    }
+                },
+            }
+        }
+
+        if has_permitted_subtrees_mismatch && !has_permitted_subtrees_match {
+            // If there was any entry of the given type in permittedSubtrees, then it required that at least one of them must
+            // match. Since none of them did, we have a failure.
+            fail Error.NameConstraintViolation
+        }
+    }
+}
+
+@derive(Copy, Eq)
+pub enum Subtrees { Permitted, Excluded }
+
+/// The names of a subjectAltName, until one that is none.
+pub struct NameIterator { subject_alt_name: Option[&[u8]] }
+
+impl NameIterator {
+    pub fn new(subject_alt_name: Option[&[u8]]) -> NameIterator {
+        NameIterator(subject_alt_name:)
+    }
+}
+
+impl Iterator for NameIterator {
+    type Item = Result[GeneralName, Error]
+
+    fn next(self: &mut Self) -> Option[Result[GeneralName, Error]] {
+        let bytes = self.subject_alt_name?
+        // Make sure we don't yield any items after an error.
+        self.subject_alt_name = None
+
+        // https://bugzilla.mozilla.org/show_bug.cgi?id=1143085: An empty subjectAltName is not legal, but some certificates
+        // have an empty subjectAltName. Since we don't support CN-IDs, the certificate will be rejected either way, but
+        // checking `at_end` before attempting to parse the first entry allows us to return a better error code.
+        if bytes.is_empty() {
+            return None
+        }
+        mut names = Reader.new(bytes)
+        let name = GeneralName.from_der(&mut names)
+        if name is Ok(_) {
+            self.subject_alt_name = Some(names.rest())
+        }
+        Some(name)
+    }
+}
+
+// It is *not* valid to derive `Eq` for this type. In particular, for the types of `GeneralName`s that we don't understand, we
+// don't even store the value. Also, the meaning of a `GeneralName` in a name constraint is different than the meaning of the
+// identically-represented `GeneralName` in other contexts.
+@derive(Copy)
+pub enum GeneralName {
+    DnsName(name: &[u8]),
+    DirectoryName,
+    IpAddress(address: &[u8]),
+    UniformResourceIdentifier,
+
+    // The value is the `tag & ~(der::CONTEXT_SPECIFIC | der::CONSTRUCTED)` so that the name constraint checking matches tags
+    // regardless of whether those bits are set.
+    Unsupported(tag: u8),
+}
+
+comptime OTHER_NAME_TAG = der.CONTEXT_SPECIFIC | der.CONSTRUCTED | 0
+comptime RFC822_NAME_TAG = der.CONTEXT_SPECIFIC | 1
+comptime DNS_NAME_TAG = der.CONTEXT_SPECIFIC | 2
+comptime X400_ADDRESS_TAG = der.CONTEXT_SPECIFIC | der.CONSTRUCTED | 3
+comptime DIRECTORY_NAME_TAG = der.CONTEXT_SPECIFIC | der.CONSTRUCTED | 4
+comptime EDI_PARTY_NAME_TAG = der.CONTEXT_SPECIFIC | der.CONSTRUCTED | 5
+comptime UNIFORM_RESOURCE_IDENTIFIER_TAG = der.CONTEXT_SPECIFIC | 6
+comptime IP_ADDRESS_TAG = der.CONTEXT_SPECIFIC | 7
+comptime REGISTERED_ID_TAG = der.CONTEXT_SPECIFIC | 8
+
+impl GeneralName {
+    fn from_der(reader: &mut Reader) -> Result[GeneralName, Error] from inner(reader) {
+        let der.Tagged(tag:, value:) = der.read_tag_and_get_value(reader)?
+        if tag == DNS_NAME_TAG {
+            GeneralName.DnsName(value)
+        } else if tag == DIRECTORY_NAME_TAG {
+            GeneralName.DirectoryName
+        } else if tag == IP_ADDRESS_TAG {
+            GeneralName.IpAddress(value)
+        } else if tag == UNIFORM_RESOURCE_IDENTIFIER_TAG {
+            GeneralName.UniformResourceIdentifier
+        } else if [
+            OTHER_NAME_TAG,
+            RFC822_NAME_TAG,
+            X400_ADDRESS_TAG,
+            EDI_PARTY_NAME_TAG,
+            REGISTERED_ID_TAG,
+        ]
+            .as_slice()
+            .contains(&tag) {
+            GeneralName.Unsupported(tag & !(der.CONTEXT_SPECIFIC | der.CONSTRUCTED))
+        } else {
+            fail Error.BadDer
+        }
+    }
+}
+
+test "names end after an error" {
+    mut names = NameIterator.new(Some([0x30].as_slice()))
+    assert(names.next() is Some(Err(error)) && error == Error.BadDer)
+    assert(names.next() is None)
+}

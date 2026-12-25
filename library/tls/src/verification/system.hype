@@ -1,0 +1,64 @@
+//! Whether the system finds that a certificate is a server's: the one place that tells macOS, Windows and Linux apart.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.unreachable
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use pki_types.server_name.ServerName
+use std.time.Time
+use verification.{apple, windows}
+use verification.error.CertificateError
+use webpki.end_entity.EndEntityCert
+
+/// Whether the system has a judgement of its own. A Linux has only a list of authorities.
+pub comptime IS_ASKED: bool = target.os != Os.Linux
+
+/// Whether `end_entity` is the certificate of `server_name` by who the system trusts, or by the authority of one of `extra_roots`.
+/// Where nobody is asked, it is not to be called.
+pub fn verify_server_cert(
+    heap: Heap,
+    extra_roots: &[Vec[u8]],
+    end_entity: &[u8],
+    intermediates: &[&[u8]],
+    server_name: ServerName,
+    ocsp_response: &[u8],
+    now: Time,
+) -> Result[(), CertificateError] {
+    mut roots = Vec.new(heap)
+    for root in extra_roots {
+        roots.push(root.as_slice())
+    }
+    let host = String.from(heap, server_name)
+    let host = host.as_str()
+    let result = comptime match target.os {
+        .Linux => unreachable(),
+        .Macos => apple.verify_certificate(
+            heap,
+            end_entity,
+            intermediates,
+            roots.as_slice(),
+            host,
+            ocsp_response,
+            now,
+        ),
+        .Windows => windows.verify_certificate(
+            heap,
+            end_entity,
+            intermediates,
+            roots.as_slice(),
+            host,
+            ocsp_response,
+            now,
+        ),
+    }
+    result catch error {
+        // Both systems call a certificate expired whose time is still to come.
+        if error is .Expired(None) && EndEntityCert.from_der(end_entity) is Ok(cert) {
+            let _ = cert.check_validity(now) catch exact { fail CertificateError.of(exact) }
+        }
+        fail error
+    }
+}

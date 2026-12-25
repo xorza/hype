@@ -1,0 +1,71 @@
+//! Bytes that are read from the front, as [untrusted](https://github.com/briansmith/untrusted) has them for webpki.
+
+use core.iter.Iterator
+use core.panic.assert
+use webpki.error.Error
+
+pub struct Reader { bytes: &[u8] }
+
+impl Reader {
+    pub fn new(bytes: &[u8]) -> Reader {
+        Reader(bytes:)
+    }
+
+    pub fn at_end(self: &Self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    /// Whether the next byte is this one.
+    pub fn peek(self: &Self, byte: u8) -> bool {
+        self.bytes.first() is Some(first) && *first == byte
+    }
+
+    pub fn read_byte(self: &mut Self) -> Option[u8] {
+        let byte = *self.bytes.first()?
+        self.bytes = &self.bytes[1..]
+        Some(byte)
+    }
+
+    pub fn read_bytes(self: &mut Self, count: usize) -> Option[&[u8]] from inner(self) {
+        if count > self.bytes.len() {
+            return None
+        }
+        let read = &self.bytes[..count]
+        self.bytes = &self.bytes[count..]
+        Some(read)
+    }
+
+    /// What is not read yet, which stays so.
+    pub fn rest(self: &Self) -> &[u8] from inner(self) {
+        self.bytes
+    }
+
+    pub fn read_bytes_to_end(self: &mut Self) -> &[u8] from inner(self) {
+        let read = self.bytes
+        self.bytes = &read[read.len()..]
+        read
+    }
+
+    /// Fails where something is left: what read a value whole says so by this.
+    pub fn end(self: &Self, error: Error) -> Result[(), Error] {
+        if !self.at_end() {
+            fail error
+        }
+    }
+}
+
+test "bytes are read from the front" {
+    mut reader = Reader.new(&[1, 2, 3, 4])
+    assert(reader.peek(1))
+    assert(!reader.peek(2))
+    assert(reader.read_byte() is Some(first) && first == 1)
+    assert(reader.read_bytes(4) is None)
+    assert(reader.read_bytes(2) is Some(read) && read == &[2, 3])
+    assert(reader.rest() == &[4])
+    assert(reader.end(Error.BadDer) is Err(error) && error == Error.BadDer)
+    assert(reader.read_bytes_to_end() == &[4])
+    assert(reader.end(Error.BadDer) is Ok(_))
+    assert(reader.read_byte() is None)
+    assert(!reader.peek(4))
+    assert(reader.read_bytes(0) is Some(read) && read.is_empty())
+}

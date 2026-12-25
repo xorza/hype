@@ -143,6 +143,8 @@ jobs:
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
       - run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
       - if: ${{ !cancelled() }}
+        run: tests/tls/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls" --rounds 60000
+      - if: ${{ !cancelled() }}
         run: tests/crypto/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
 
   workflows:

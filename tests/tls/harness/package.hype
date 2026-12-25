@@ -1,0 +1,3 @@
+// Does with `hype.tls` what each line of its input asks, for `tests/tls/compare.py`.
+name = "tests.tls"
+dependencies = (std: workspace, tls: workspace)

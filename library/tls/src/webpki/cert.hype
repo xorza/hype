@@ -1,0 +1,207 @@
+//! What a certificate says.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/cert.rs
+
+use core.marker.Copy
+use webpki.der
+use webpki.error.Error
+use webpki.reader.Reader
+use webpki.signed_data.SignedData
+use webpki.x509.{Extension, SCT_LIST_OID, UnknownExtensionPolicy}
+
+/// A parsed X509 certificate: parts of the bytes it was read from.
+@derive(Copy)
+pub struct Cert {
+    pub signed_data: SignedData,
+    pub issuer: &[u8],
+    pub validity: &[u8],
+    pub subject: &[u8],
+    pub spki: &[u8],
+
+    pub basic_constraints: Option[&[u8]],
+    // key usage (KU) extension (if any). When validating certificate revocation lists (CRLs) this field will be consulted to
+    // determine if the cert is allowed to sign CRLs. For cert validation this field is ignored (for more detail see in
+    // `verify_cert.hype` and `check_issuer_independent_properties`).
+    key_usage: Option[&[u8]],
+    pub eku: Option[&[u8]],
+    pub name_constraints: Option[&[u8]],
+    pub subject_alt_name: Option[&[u8]],
+    crl_distribution_points: Option[&[u8]],
+    scts: Option[&[u8]],
+}
+
+impl Cert {
+    pub fn for_trust_anchor(cert_der: &[u8]) -> Result[Cert, Error] {
+        Cert.from_input(cert_der, UnknownExtensionPolicy.IgnoreCritical)
+    }
+
+    pub fn from_der(cert_der: &[u8]) -> Result[Cert, Error] {
+        Cert.from_input(cert_der, UnknownExtensionPolicy.Strict)
+    }
+
+    fn from_input(cert_der: &[u8], ext_policy: UnknownExtensionPolicy) -> Result[Cert, Error] {
+        mut outer = Reader.new(cert_der)
+        // limited to SEQUENCEs of size 2^16 or less.
+        mut signed = der.nested(&mut outer, der.SEQUENCE, Error.TrailingData)?
+        let signed_data = SignedData.from_der(&mut signed)?
+        signed.end(Error.TrailingData)?
+        outer.end(Error.TrailingData)?
+
+        mut tbs = Reader.new(signed_data.value)
+        version3(&mut tbs)?
+
+        lenient_certificate_serial_number(&mut tbs)?
+
+        let signature = der.expect_tag(&mut tbs, der.SEQUENCE)?
+        if signature != signed_data.algorithm {
+            fail Error.SignatureAlgorithmMismatch
+        }
+
+        let issuer = der.expect_tag(&mut tbs, der.SEQUENCE)?
+        let validity = der.expect_tag(&mut tbs, der.SEQUENCE)?
+        let subject = der.expect_tag(&mut tbs, der.SEQUENCE)?
+        let spki = der.expect_tag(&mut tbs, der.SEQUENCE)?
+
+        // In theory there could be fields [1] issuerUniqueID and [2] subjectUniqueID, but in practice there never are, and to
+        // keep the code small and simple we don't accept any certificates that do contain them.
+
+        mut cert = Cert(
+            signed_data:,
+            issuer:,
+            validity:,
+            subject:,
+            spki:,
+            basic_constraints: None,
+            key_usage: None,
+            eku: None,
+            name_constraints: None,
+            subject_alt_name: None,
+            crl_distribution_points: None,
+            scts: None,
+        )
+
+        // When used to read X509v3 Certificate.tbsCertificate.extensions, we allow the extensions to be empty. This is in
+        // spite of RFC5280:
+        //
+        //   "If present, this field is a SEQUENCE of one or more certificate extensions."
+        //
+        // Unfortunately other implementations don't get this right, eg:
+        // - https://github.com/golang/go/issues/52319
+        // - https://github.com/openssl/openssl/issues/20877
+        if !tbs.at_end() {
+            mut tagged = der.nested(
+                &mut tbs,
+                der.CONTEXT_SPECIFIC_CONSTRUCTED_3,
+                Error.TrailingData,
+            )?
+            mut extensions = der.nested(&mut tagged, der.SEQUENCE, Error.TrailingData)?
+            while !extensions.at_end() {
+                mut extension = der.nested(&mut extensions, der.SEQUENCE, Error.TrailingData)?
+                cert = remember_cert_extension(
+                    cert,
+                    &Extension.from_der(&mut extension)?,
+                    ext_policy,
+                )?
+                extension.end(Error.TrailingData)?
+            }
+            tagged.end(Error.TrailingData)?
+        }
+        tbs.end(Error.TrailingData)?
+        cert
+    }
+}
+
+// mozilla::pkix supports v1, v2, v3, and v4, including both the implicit (correct) and explicit (incorrect) encoding of v1.
+// We allow only v3.
+fn version3(input: &mut Reader) -> Result[(), Error] {
+    mut tagged = der.nested(
+        input,
+        der.CONTEXT_SPECIFIC_CONSTRUCTED_0,
+        Error.UnsupportedCertVersion,
+    )?
+    let version = der.read_u8(&mut tagged)?
+    if version != 2 {
+        // v3
+        fail Error.UnsupportedCertVersion
+    }
+    tagged.end(Error.UnsupportedCertVersion)?
+}
+
+pub fn lenient_certificate_serial_number(input: &mut Reader) -> Result[(), Error] {
+    // https://tools.ietf.org/html/rfc5280#section-4.1.2.2:
+    // * Conforming CAs MUST NOT use serialNumber values longer than 20 octets."
+    // * "The serial number MUST be a positive integer [...]"
+    //
+    // However, we don't enforce these constraints, as there are widely-deployed trust anchors and many X.509
+    // implementations in common use that violate these constraints. This is called out by the same section of RFC 5280 as
+    // cited above:
+    //   Note: Non-conforming CAs may issue certificates with serial numbers that are negative or zero.  Certificate users
+    //   SHOULD be prepared to gracefully handle such certificates.
+    let _ = der.expect_tag(input, der.INTEGER)?
+}
+
+/// `cert` with the extension, where that is one that is known.
+fn remember_cert_extension(
+    cert: Cert,
+    extension: &Extension,
+    ext_policy: UnknownExtensionPolicy,
+) -> Result[Cert, Error] from (cert, inner(extension)) {
+    // We don't do anything with certificate policies so we can safely ignore all policy-related stuff. We assume that the
+    // policy-related extensions are not marked critical.
+    mut cert = cert
+    mut value = Reader.new(extension.value)
+
+    if extension.id == &SCT_LIST_OID {
+        if cert.scts is Some(_) {
+            fail Error.ExtensionValueInvalid
+        }
+        let list = der.expect_tag(&mut value, der.OCTET_STRING)?
+        value.end(Error.BadDer)?
+        cert.scts = Some(list)
+        return cert
+    }
+
+    let id = extension.standard_id() else 0
+    let destination = match id {
+        // id-ce-keyUsage 2.5.29.15
+        15 => cert.key_usage,
+        // id-ce-subjectAltName 2.5.29.17
+        17 => cert.subject_alt_name,
+        // id-ce-basicConstraints 2.5.29.19
+        19 => cert.basic_constraints,
+        // id-ce-nameConstraints 2.5.29.30
+        30 => cert.name_constraints,
+        // id-ce-cRLDistributionPoints 2.5.29.31
+        31 => cert.crl_distribution_points,
+        // id-ce-extKeyUsage 2.5.29.37
+        37 => cert.eku,
+        // Unsupported extension
+        _ => {
+            extension.unsupported(ext_policy)?
+            return cert
+        },
+    }
+    // The extension value has already been set, indicating that we encountered it more than once in our serialized data.
+    // That's invalid!
+    if destination is Some(_) {
+        fail Error.ExtensionValueInvalid
+    }
+    let contents = if id == 15 {
+        // Unlike the other extensions we remember KU is a BitString and not a Sequence. We read the raw bytes here and
+        // parse at the time of use.
+        value.read_bytes_to_end()
+    } else {
+        // All other remembered certificate extensions are wrapped in a Sequence.
+        der.expect_tag(&mut value, der.SEQUENCE)?
+    }
+    value.end(Error.BadDer)?
+    match id {
+        15 => { cert.key_usage = Some(contents) },
+        17 => { cert.subject_alt_name = Some(contents) },
+        19 => { cert.basic_constraints = Some(contents) },
+        30 => { cert.name_constraints = Some(contents) },
+        31 => { cert.crl_distribution_points = Some(contents) },
+        _ => { cert.eku = Some(contents) },
+    }
+    cert
+}

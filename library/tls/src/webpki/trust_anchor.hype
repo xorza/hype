@@ -1,0 +1,70 @@
+//! What is trusted of an authority.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/trust_anchor.rs
+
+use core.marker.Copy
+use webpki.cert.{Cert, lenient_certificate_serial_number}
+use webpki.der
+use webpki.error.Error
+use webpki.reader.Reader
+
+/// A trust anchor (a.k.a. root CA): parts of the bytes it was read from.
+@derive(Copy)
+pub struct TrustAnchor {
+    /// Value of the `subject` field of the trust anchor
+    pub subject: &[u8],
+    /// Value of the `subjectPublicKeyInfo` field of the trust anchor
+    pub subject_public_key_info: &[u8],
+    /// Value of DER-encoded `NameConstraints`, containing name constraints to the trust anchor, if any
+    pub name_constraints: Option[&[u8]],
+}
+
+/// Interprets the given DER-encoded certificate as a `TrustAnchor`.
+///
+/// Limitations on Path Building and the TLS WebPKI: the certificate is not validated, as whoever trusts it says that it is right.
+/// In particular, there is no check that the certificate is self-signed or even that the certificate has the cA basic constraint.
+pub fn anchor_from_trusted_cert(cert: &[u8]) -> Result[TrustAnchor, Error] {
+    // XXX: `EndEntityCert.from_der` doesn't accept version 1 certificates, but some trust anchors are X.509 version 1. Try to parse
+    // a version 1 certificate if parsing a v3 one fails for its version.
+    let cert = Cert.for_trust_anchor(cert) catch error {
+        if error is .UnsupportedCertVersion {
+            return extract_trust_anchor_from_v1_cert_der(cert) catch _ { fail Error.BadDer }
+        }
+        fail error
+    }
+    TrustAnchor(
+        subject: cert.subject,
+        subject_public_key_info: cert.spki,
+        name_constraints: cert.name_constraints,
+    )
+}
+
+/// Parses a v1 certificate directly into a TrustAnchor.
+fn extract_trust_anchor_from_v1_cert_der(cert_der: &[u8]) -> Result[TrustAnchor, Error] {
+    // X.509 Certificate: https://tools.ietf.org/html/rfc5280#section-4.1.
+    mut outer = Reader.new(cert_der)
+    mut signed = der.nested(&mut outer, der.SEQUENCE, Error.TrailingData)?
+    // X.509 TBSCertificate: https://tools.ietf.org/html/rfc5280#section-4.1.
+    mut tbs = der.nested(&mut signed, der.SEQUENCE, Error.TrailingData)?
+
+    // The version number field does not appear in v1 certificates.
+    lenient_certificate_serial_number(&mut tbs)?
+
+    skip(&mut tbs, der.SEQUENCE)? // signature.
+    skip(&mut tbs, der.SEQUENCE)? // issuer.
+    skip(&mut tbs, der.SEQUENCE)? // validity.
+    let subject = der.expect_tag(&mut tbs, der.SEQUENCE)?
+    let spki = der.expect_tag(&mut tbs, der.SEQUENCE)?
+    tbs.end(Error.TrailingData)?
+
+    // read and discard signatureAlgorithm + signature
+    skip(&mut signed, der.SEQUENCE)?
+    skip(&mut signed, der.BIT_STRING)?
+    signed.end(Error.TrailingData)?
+    outer.end(Error.TrailingData)?
+    TrustAnchor(subject:, subject_public_key_info: spki, name_constraints: None)
+}
+
+fn skip(input: &mut Reader, tag: u8) -> Result[(), Error] {
+    let _ = der.expect_tag(input, tag)?
+}

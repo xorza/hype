@@ -478,6 +478,7 @@ fn the_packages_of_the_repository_pass_their_tests() {
         "hype.core/",
         "hype.std/",
         "hype.crypto/",
+        "hype.tls/",
         "hype.compiler/",
         "hype.sema/",
         "hype.ir/",
@@ -609,10 +610,11 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 fn leave_out_members(root: &Path) {
     let path = root.join("workspace.hype");
     let text = fs::read_to_string(&path).unwrap();
-    let of_both = |line: &&str| !line.contains("library/crypto") && !line.contains("tests/crypto");
+    let apart = ["library/crypto", "tests/crypto", "library/tls", "tests/tls"];
+    let of_both = |line: &&str| !apart.iter().any(|folder| line.contains(folder));
     let kept: Vec<&str> = text.lines().filter(of_both).collect();
-    // Two members of `tests/crypto`, the package, and its entry among the dependencies.
-    assert_eq!(text.lines().count() - kept.len(), 4);
+    // Each package and its entry among the dependencies, two members of `tests/crypto` and one of `tests/tls`.
+    assert_eq!(text.lines().count() - kept.len(), 7);
     fs::write(path, kept.join("\n")).unwrap();
 }
 

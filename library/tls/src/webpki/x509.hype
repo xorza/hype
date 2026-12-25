@@ -1,0 +1,48 @@
+//! The extensions of a certificate.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/x509.rs
+
+use core.marker.Copy
+use webpki.der
+use webpki.error.Error
+use webpki.reader.Reader
+
+pub struct Extension { pub critical: bool, pub id: &[u8], pub value: &[u8] }
+
+impl Extension {
+    pub fn from_der(reader: &mut Reader) -> Result[Extension, Error] from inner(reader) {
+        let id = der.expect_tag(reader, der.OID)?
+        let critical = der.read_bool(reader)?
+        let value = der.expect_tag(reader, der.OCTET_STRING)?
+        Extension(id:, critical:, value:)
+    }
+
+    pub fn unsupported(self: &Self, policy: UnknownExtensionPolicy) -> Result[(), Error] {
+        if self.critical && policy is .Strict {
+            fail Error.UnsupportedCriticalExtension
+        }
+    }
+
+    /// The last number of its name where that is one of X.509's own, as `2.5.29.17`.
+    pub fn standard_id(self: &Self) -> Option[u8] {
+        // ISO arc for standard certificate and CRL extensions.
+        // https://www.rfc-editor.org/rfc/rfc5280#appendix-A.2
+        if self.id.len() != 3 || !self.id.starts_with(&ID_CE) {
+            return None
+        }
+        Some(self.id[2])
+    }
+}
+
+comptime ID_CE: Array[u8, 2] = [2 * 40 + 5, 29]
+
+/// What to do with an extension that is not known and asks to be heeded.
+@derive(Copy)
+pub enum UnknownExtensionPolicy {
+    /// The certificate is refused.
+    Strict,
+    /// It is passed over.
+    IgnoreCritical,
+}
+
+pub comptime SCT_LIST_OID: Array[u8, 10] = [40 + 3, 6, 1, 4, 1, 214, 121, 2, 4, 2]

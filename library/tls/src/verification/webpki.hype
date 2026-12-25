@@ -1,0 +1,61 @@
+//! Whether webpki finds that a certificate is a server's.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/server_verifier.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/verify.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/mod.rs
+
+use core.alloc.Heap
+use pki_types.server_name.ServerName
+use std.time.Time
+use verification.error.CertificateError
+use verification.roots.RootCertStore
+use webpki.algs.Algorithm
+use webpki.end_entity.EndEntityCert
+use webpki.verify_cert.KeyUsage
+
+/// Will verify the certificate is valid in the following ways:
+/// - Signed by a trusted `RootCertStore` CA
+/// - Not Expired
+/// - Valid for DNS entry
+///
+/// Depending on the verifier's configuration revocation status is not checked.
+pub fn verify_server_cert(
+    heap: Heap,
+    roots: &RootCertStore,
+    end_entity: &[u8],
+    intermediates: &[&[u8]],
+    server_name: ServerName,
+    now: Time,
+) -> Result[(), CertificateError] {
+    let cert = EndEntityCert.from_der(end_entity) catch error { fail CertificateError.of(error) }
+    let anchors = roots.anchors(heap)
+    let _ = cert.verify_for_usage(
+        heap,
+        &SUPPORTED_SIG_ALGS,
+        anchors.as_slice(),
+        intermediates,
+        now,
+        KeyUsage.ServerAuth,
+    ) catch error { fail CertificateError.of(error) }
+    cert.verify_is_valid_for_subject_name(server_name) catch error {
+        fail CertificateError.of(error)
+    }
+}
+
+/// The signatures that a certificate may have.
+pub comptime SUPPORTED_SIG_ALGS: Array[Algorithm, 14] = [
+    Algorithm.EcdsaP256Sha256,
+    Algorithm.EcdsaP256Sha384,
+    Algorithm.EcdsaP384Sha256,
+    Algorithm.EcdsaP384Sha384,
+    Algorithm.Ed25519,
+    Algorithm.RsaPssSha256,
+    Algorithm.RsaPssSha384,
+    Algorithm.RsaPssSha512,
+    Algorithm.RsaPkcs1Sha256,
+    Algorithm.RsaPkcs1Sha384,
+    Algorithm.RsaPkcs1Sha512,
+    Algorithm.RsaPkcs1Sha256AbsentParams,
+    Algorithm.RsaPkcs1Sha384AbsentParams,
+    Algorithm.RsaPkcs1Sha512AbsentParams,
+]

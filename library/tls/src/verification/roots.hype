@@ -1,0 +1,77 @@
+//! The authorities that webpki goes by.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/anchors.rs
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use verification.error.CertificateError
+use webpki.trust_anchor.{TrustAnchor, anchor_from_trusted_cert}
+
+/// A container for root certificates able to provide a root-of-trust for connection authentication.
+pub struct RootCertStore {
+    /// The parts of each root that count, one after the other.
+    bytes: Vec[u8],
+    roots: Vec[Root],
+}
+
+/// Where the parts of a root stand in the bytes: each from the end of the one before it.
+@derive(Copy)
+struct Root {
+    start: usize,
+    subject_end: usize,
+    spki_end: usize,
+    name_constraints_end: Option[usize],
+}
+
+impl RootCertStore {
+    /// Create a new, empty `RootCertStore`.
+    pub fn empty(heap: Heap) -> RootCertStore {
+        RootCertStore(bytes: Vec.new(heap), roots: Vec.new(heap))
+    }
+
+    /// Add a single DER-encoded certificate to the store.
+    ///
+    /// This is suitable for a small set of root certificates that are expected to parse successfully.
+    pub fn add(self: &mut Self, der: &[u8]) -> Result[(), CertificateError] {
+        let anchor = anchor_from_trusted_cert(der) catch error { fail CertificateError.of(error) }
+        let start = self.bytes.len()
+        self.bytes.push_all(anchor.subject)
+        let subject_end = self.bytes.len()
+        self.bytes.push_all(anchor.subject_public_key_info)
+        let spki_end = self.bytes.len()
+        mut name_constraints_end: Option[usize] = None
+        if anchor.name_constraints is Some(name_constraints) {
+            self.bytes.push_all(name_constraints)
+            name_constraints_end = Some(self.bytes.len())
+        }
+        self.roots.push(Root(start:, subject_end:, spki_end:, name_constraints_end:))
+    }
+
+    /// The number of certificates in the store.
+    pub fn len(self: &Self) -> usize {
+        self.roots.len()
+    }
+
+    /// The roots, as webpki takes them.
+    pub fn anchors(self: &Self, heap: Heap) -> Vec[TrustAnchor] {
+        let bytes = self.bytes.as_slice()
+        mut anchors = Vec.new(heap)
+        anchors.reserve(self.roots.len())
+        for root in self.roots.iter() {
+            mut name_constraints: Option[&[u8]] = None
+            if root.name_constraints_end is Some(end) {
+                name_constraints = Some(&bytes[root.spki_end..end])
+            }
+            anchors.push(
+                TrustAnchor(
+                    subject: &bytes[root.start..root.subject_end],
+                    subject_public_key_info: &bytes[root.subject_end..root.spki_end],
+                    name_constraints:,
+                ),
+            )
+        }
+        anchors
+    }
+}

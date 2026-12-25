@@ -1,0 +1,13 @@
+[package]
+name = "peer"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# What `library/tls` is translated of, at the version it names. *ring* computes, as it needs no C compiler but `cc`.
+[dependencies]
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = "=1.16.0"
+rustls-webpki = { version = "=0.103.17", default-features = false, features = ["ring", "std"] }
+
+[workspace]

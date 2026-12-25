@@ -1,0 +1,442 @@
+//! Whether Windows finds that a certificate is a server's.
+//!
+//! platform_verifier 252e25161a91af476cbea620e29d277592d27ec7: rustls-platform-verifier/src/verification/windows.rs
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.mem.size_of
+use core.ops.Destroy
+use core.target
+use core.target.Os
+use core.vec.Vec
+use std.time.Time
+use verification.error.CertificateError
+
+unsafe extern "crypt32.dll" fn CertAddEncodedCertificateToStore(
+    store: *mut u8,
+    encoding: u32,
+    bytes: *u8,
+    len: u32,
+    disposition: u32,
+    certificate: *mut Option[*mut u8],
+) -> i32
+unsafe extern "crypt32.dll" fn CertCloseStore(store: *mut u8, flags: u32) -> i32
+unsafe extern "crypt32.dll" fn CertCreateCertificateChainEngine(
+    config: *ChainEngineConfig,
+    engine: *mut Option[*mut u8],
+) -> i32
+unsafe extern "crypt32.dll" fn CertFreeCertificateChain(chain: *mut ChainContext)
+unsafe extern "crypt32.dll" fn CertFreeCertificateChainEngine(engine: *mut u8)
+unsafe extern "crypt32.dll" fn CertFreeCertificateContext(certificate: *mut u8) -> i32
+unsafe extern "crypt32.dll" fn CertGetCertificateChain(
+    engine: Option[*mut u8],
+    certificate: *mut u8,
+    time: *FileTime,
+    store: *mut u8,
+    parameters: *ChainPara,
+    flags: u32,
+    reserved: usize,
+    chain: *mut Option[*mut ChainContext],
+) -> i32
+unsafe extern "crypt32.dll" fn CertOpenStore(
+    provider: usize,
+    encoding: u32,
+    crypt_provider: usize,
+    flags: u32,
+    parameter: usize,
+) -> Option[*mut u8]
+unsafe extern "crypt32.dll" fn CertSetCertificateContextProperty(
+    certificate: *mut u8,
+    property: u32,
+    flags: u32,
+    data: *Blob,
+) -> i32
+unsafe extern "crypt32.dll" fn CertVerifyCertificateChainPolicy(
+    policy: usize,
+    chain: *mut ChainContext,
+    parameters: *ChainPolicyPara,
+    status: *mut ChainPolicyStatus,
+) -> i32
+unsafe extern fn GetLastError() -> i32
+
+/// `CERT_CHAIN_PARA`.
+@layout(c)
+struct ChainPara {
+    size: u32,
+    requested_usage: UsageMatch,
+    requested_issuance_policy: UsageMatch,
+    url_retrieval_timeout_ms: u32,
+    check_revocation_freshness_time: i32,
+    revocation_freshness_time: u32,
+    cache_resync: usize,
+    strong_sign_para: usize,
+    strong_sign_flags: u32,
+}
+
+/// `CERT_USAGE_MATCH`.
+@layout(c)
+struct UsageMatch { kind: u32, usage: Usage }
+
+/// `CTL_USAGE`.
+@layout(c)
+struct Usage { count: u32, identifiers: Option[**u8] }
+
+/// `CERT_CHAIN_ENGINE_CONFIG`.
+@layout(c)
+struct ChainEngineConfig {
+    size: u32,
+    restricted_root: usize,
+    restricted_trust: usize,
+    restricted_other: usize,
+    additional_store_count: u32,
+    additional_stores: usize,
+    flags: u32,
+    url_retrieval_timeout_ms: u32,
+    maximum_cached_certificates: u32,
+    cycle_detection_modulus: u32,
+    exclusive_root: *mut u8,
+    exclusive_trusted_people: usize,
+    exclusive_flags: u32,
+}
+
+/// The start of a `CERT_CHAIN_CONTEXT`.
+@layout(c)
+struct ChainContext { size: u32, error_status: u32, info_status: u32 }
+
+/// `HTTPSPolicyCallbackData`.
+@layout(c)
+struct HttpsPolicyData { size: u32, auth_type: u32, checks: u32, server_name: *u16 }
+
+/// `CERT_CHAIN_POLICY_PARA`.
+@layout(c)
+struct ChainPolicyPara { size: u32, flags: u32, extra: *HttpsPolicyData }
+
+/// `CERT_CHAIN_POLICY_STATUS`.
+@layout(c)
+struct ChainPolicyStatus {
+    size: u32,
+    error: i32,
+    chain_index: i32,
+    element_index: i32,
+    extra: usize,
+}
+
+/// `CRYPT_INTEGER_BLOB`.
+@layout(c)
+struct Blob { len: u32, bytes: *u8 }
+
+/// `FILETIME`.
+@layout(c)
+struct FileTime { low: u32, high: u32 }
+
+comptime AUTHTYPE_SERVER = 2_u32
+comptime CERT_CHAIN_CACHE_END_CERT = 0x1_u32
+comptime CERT_CHAIN_POLICY_IGNORE_ALL_REV_UNKNOWN_FLAGS = 0xf00_u32
+comptime CERT_CHAIN_POLICY_SSL = 4_usize
+comptime CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT = 0x800_0000_u32
+comptime CERT_CHAIN_REVOCATION_CHECK_END_CERT = 0x1000_0000_u32
+comptime CERT_OCSP_RESPONSE_PROP_ID = 70_u32
+comptime CERT_SET_PROPERTY_IGNORE_PERSIST_ERROR_FLAG = 0x8000_0000_u32
+comptime CERT_STORE_ADD_ALWAYS = 4_u32
+comptime CERT_STORE_DEFER_CLOSE_UNTIL_LAST_FREE_FLAG = 4_u32
+comptime CERT_STORE_PROV_MEMORY = 2_usize
+comptime CERT_TRUST_IS_PARTIAL_CHAIN = 0x1_0000_u32
+comptime CERT_TRUST_IS_UNTRUSTED_ROOT = 0x20_u32
+comptime USAGE_MATCH_TYPE_AND = 0_u32
+comptime X509_ASN_ENCODING = 1_u32
+
+comptime CERT_E_CN_NO_MATCH = i32.wrapping_from(0x800b_010f_u32)
+comptime CERT_E_EXPIRED = i32.wrapping_from(0x800b_0101_u32)
+comptime CERT_E_INVALID_NAME = i32.wrapping_from(0x800b_0114_u32)
+comptime CERT_E_UNTRUSTEDROOT = i32.wrapping_from(0x800b_0109_u32)
+comptime CERT_E_WRONG_USAGE = i32.wrapping_from(0x800b_0110_u32)
+comptime CRYPT_E_REVOKED = i32.wrapping_from(0x8009_2010_u32)
+
+/// id-kp-serverAuth, the one purpose that is asked for. Windows requires that it ends in a zero.
+comptime SERVER_AUTH = "1.3.6.1.5.5.7.3.1\u{0}"
+
+/// `host` is the server's name or its address, with no `.` at its end. The certificates of `extra_roots` are trusted beside those the
+/// system trusts.
+pub fn verify_certificate(
+    heap: Heap,
+    end_entity: &[u8],
+    intermediates: &[&[u8]],
+    extra_roots: &[&[u8]],
+    host: &Str,
+    ocsp_response: &[u8],
+    now: Time,
+) -> Result[(), CertificateError] {
+    let store = CertificateStore.new()?
+    let primary_cert = store.add_cert(end_entity)?
+    for cert in intermediates {
+        store.add_cert(*cert)?.drop()
+    }
+
+    if ocsp_response.len() > 0 {
+        primary_cert.set_ocsp_response(ocsp_response)?
+    }
+
+    // Encode UTF-16, null-terminated: each byte is of ASCII, so it is a unit.
+    mut server = Vec.new(heap)
+    for byte in host.as_bytes() {
+        server.push(u16.from(*byte))
+    }
+    server.push(0)
+
+    mut cert_chain = store.new_chain_in(&primary_cert, now, None)?
+
+    // We only use the status here because it hasn't had verification performed on it.
+    let extra_roots_may_needed = cert_chain.error_status() &
+        (CERT_TRUST_IS_PARTIAL_CHAIN | CERT_TRUST_IS_UNTRUSTED_ROOT)
+    // If we have extra roots and building the chain gave us an error, we try to build a
+    // new one with the extra roots.
+    if extra_roots_may_needed != 0 && extra_roots.len() > 0 {
+        let engine = CertEngine.new_with_extra_roots(extra_roots)?
+        cert_chain = store.new_chain_in(&primary_cert, now, Some(engine.at))?
+    }
+
+    let error = cert_chain.verify_chain_policy(server.as_slice())?
+    if error == 0 {
+        return ()
+    }
+    fail if error == CERT_E_CN_NO_MATCH || error == CERT_E_INVALID_NAME {
+        CertificateError.NotValidForName
+    } else if error == CRYPT_E_REVOKED {
+        CertificateError.Revoked
+    } else if error == CERT_E_EXPIRED {
+        CertificateError.Expired(None)
+    } else if error == CERT_E_UNTRUSTEDROOT {
+        CertificateError.UnknownIssuer
+    } else if error == CERT_E_WRONG_USAGE {
+        CertificateError.InvalidPurpose
+    } else {
+        CertificateError.System(error)
+    }
+}
+
+struct CertChain { at: *mut ChainContext }
+
+impl CertChain {
+    fn error_status(self: &Self) -> u32 {
+        unsafe { (*self.at).error_status }
+    }
+
+    /// The error found, or 0. `server` ends in a zero.
+    fn verify_chain_policy(self: &Self, server: &[u16]) -> Result[i32, CertificateError] {
+        let extra = HttpsPolicyData(
+            size: u32.from(size_of[HttpsPolicyData]()),
+            auth_type: AUTHTYPE_SERVER,
+            checks: 0,
+            server_name: server.as_ptr(),
+        )
+        // Ignore any errors when trying to obtain OCSP revocation information.
+        // This is also done in OpenSSL, Secure Transport from Apple, etc.
+        let parameters = ChainPolicyPara(
+            size: u32.from(size_of[ChainPolicyPara]()),
+            flags: CERT_CHAIN_POLICY_IGNORE_ALL_REV_UNKNOWN_FLAGS,
+            extra: &extra,
+        )
+        mut status = ChainPolicyStatus(
+            size: u32.from(size_of[ChainPolicyStatus]()),
+            error: 0,
+            chain_index: 0,
+            element_index: 0,
+            extra: 0,
+        )
+        // This should rarely, if ever, be false since it would imply no TLS verification
+        // is currently possible on the system.
+        done(unsafe {
+            CertVerifyCertificateChainPolicy(
+                CERT_CHAIN_POLICY_SSL,
+                self.at,
+                &parameters,
+                &mut status,
+            )
+        })?
+        Ok(status.error)
+    }
+}
+
+impl Destroy for CertChain {
+    fn destroy(self: &mut Self) {
+        unsafe { CertFreeCertificateChain(self.at) }
+    }
+}
+
+/// A representation of a certificate. It may outlive the store it was made in, as that is opened so that it stays until the last
+/// certificate goes.
+struct Certificate { at: *mut u8 }
+
+impl Certificate {
+    fn set_ocsp_response(self: &Self, response: &[u8]) -> Result[(), CertificateError] {
+        let data = Blob(len: u32.from(response.len()), bytes: response.as_ptr())
+        done(unsafe {
+            CertSetCertificateContextProperty(
+                self.at,
+                CERT_OCSP_RESPONSE_PROP_ID,
+                CERT_SET_PROPERTY_IGNORE_PERSIST_ERROR_FLAG,
+                &data,
+            )
+        })
+    }
+}
+
+impl Destroy for Certificate {
+    fn destroy(self: &mut Self) {
+        let _ = unsafe { CertFreeCertificateContext(self.at) }
+    }
+}
+
+struct CertEngine { at: *mut u8 }
+
+impl CertEngine {
+    fn new_with_extra_roots(roots: &[&[u8]]) -> Result[CertEngine, CertificateError] {
+        let exclusive_store = CertificateStore.new()?
+        for root in roots {
+            exclusive_store.add_cert(*root)?.drop()
+        }
+        let config = ChainEngineConfig(
+            size: u32.from(size_of[ChainEngineConfig]()),
+            restricted_root: 0,
+            restricted_trust: 0,
+            restricted_other: 0,
+            additional_store_count: 0,
+            additional_stores: 0,
+            flags: 0,
+            url_retrieval_timeout_ms: 0,
+            maximum_cached_certificates: 0,
+            cycle_detection_modulus: 0,
+            exclusive_root: exclusive_store.at,
+            exclusive_trusted_people: 0,
+            exclusive_flags: 0,
+        )
+        mut engine: Option[*mut u8] = None
+        done(unsafe { CertCreateCertificateChainEngine(&config, &mut engine) })?
+        CertEngine(at: engine else { fail last_error() })
+    }
+}
+
+impl Destroy for CertEngine {
+    fn destroy(self: &mut Self) {
+        unsafe { CertFreeCertificateChainEngine(self.at) }
+    }
+}
+
+/// An in-memory Windows certificate store.
+struct CertificateStore { at: *mut u8 }
+
+impl CertificateStore {
+    /// Creates a new, in-memory certificate store.
+    fn new() -> Result[CertificateStore, CertificateError] {
+        let at = unsafe {
+            CertOpenStore(
+                CERT_STORE_PROV_MEMORY,
+                0,
+                0,
+                CERT_STORE_DEFER_CLOSE_UNTIL_LAST_FREE_FLAG,
+                0,
+            )
+        }
+        CertificateStore(at: at else { fail last_error() })
+    }
+
+    /// Adds the provided certificate to the store.
+    ///
+    /// The certificate must be encoded as ASN.1 DER.
+    ///
+    /// Errors if the certificate was malformed and couldn't be added.
+    fn add_cert(self: &Self, cert: &[u8]) -> Result[Certificate, CertificateError] {
+        mut at: Option[*mut u8] = None
+        let is_added = unsafe {
+            CertAddEncodedCertificateToStore(
+                self.at,
+                X509_ASN_ENCODING,
+                cert.as_ptr(),
+                u32.from(cert.len()),
+                CERT_STORE_ADD_ALWAYS,
+                &mut at,
+            )
+        }
+        if is_added == 0 {
+            fail CertificateError.BadEncoding
+        }
+        Certificate(at: at else { fail CertificateError.BadEncoding })
+    }
+
+    fn new_chain_in(
+        self: &Self,
+        certificate: &Certificate,
+        now: Time,
+        engine: Option[*mut u8],
+    ) -> Result[CertChain, CertificateError] {
+        let server_auth = SERVER_AUTH.as_bytes().as_ptr()
+        let identifiers: **u8 = &server_auth
+        let parameters = ChainPara(
+            size: u32.from(size_of[ChainPara]()),
+            requested_usage: UsageMatch(
+                kind: USAGE_MATCH_TYPE_AND,
+                usage: Usage(count: 1, identifiers: Some(identifiers)),
+            ),
+            requested_issuance_policy: UsageMatch(
+                kind: USAGE_MATCH_TYPE_AND,
+                usage: Usage(count: 0, identifiers: None),
+            ),
+            // Lowering URL retrieval timeout from default 15s to 10s to account for higher internet speeds
+            url_retrieval_timeout_ms: 10_000,
+            check_revocation_freshness_time: 0,
+            revocation_freshness_time: 0,
+            cache_resync: 0,
+            strong_sign_para: 0,
+            strong_sign_flags: 0,
+        )
+
+        // Seconds between Jan 1st, 1601 and Jan 1, 1970.
+        let since_windows_epoch_s = now.unix_s() + 11_644_473_600
+        let intervals = u64.from(since_windows_epoch_s) * 10_000_000
+        let time = FileTime(low: u32.wrapping_from(intervals), high: u32.from(intervals >> 32))
+
+        // `CERT_CHAIN_REVOCATION_CHECK_END_CERT` only checks revocation for end cert.
+        // `CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT` accumulates network retrievals timeouts
+        // to limit network time and improve performance.
+        // `CERT_CHAIN_CACHE_END_CERT` speeds up the common case of multiple connections to same server.
+        let flags = CERT_CHAIN_REVOCATION_CHECK_END_CERT |
+            CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT |
+            CERT_CHAIN_CACHE_END_CERT
+
+        mut chain: Option[*mut ChainContext] = None
+        done(unsafe {
+            CertGetCertificateChain(
+                engine,
+                certificate.at,
+                &time,
+                self.at,
+                &parameters,
+                flags,
+                0,
+                &mut chain,
+            )
+        })?
+        // Windows will internally map the chain's status to an error when
+        // a chain policy is verified, so we only check for errors there.
+        CertChain(at: chain else { fail last_error() })
+    }
+}
+
+impl Destroy for CertificateStore {
+    fn destroy(self: &mut Self) {
+        let _ = unsafe { CertCloseStore(self.at, 0) }
+    }
+}
+
+/// `is_done` is the system's word for yes, which is not 0.
+fn done(is_done: i32) -> Result[(), CertificateError] {
+    if is_done == 0 {
+        fail last_error()
+    }
+}
+
+fn last_error() -> CertificateError {
+    CertificateError.System(unsafe { GetLastError() })
+}

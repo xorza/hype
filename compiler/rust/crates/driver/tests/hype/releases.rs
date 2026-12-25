@@ -1362,6 +1362,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     };
     let version = version_of("std");
     assert_eq!(version_of("crypto"), version);
+    assert_eq!(version_of("tls"), version);
     remotes.git(&folder, &["init", "--quiet", "--initial-branch=main"]);
     remotes.git(&folder, &["add", "--all"]);
     remotes.git(&folder, &["commit", "--quiet", "-m", "x"]);
@@ -1415,4 +1416,33 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     remotes.write(&[("app/package.hype", &format!("{added}{grant}\n"))]);
     // The first byte of FIPS 180-4's example, `ba7816bf…`.
     assert_eq!(remotes.hype_in("app", &["run"]), gave(0, "186\n", ""));
+
+    let run = remotes.hype_in("app", &["add", "https://example.org/hype", "library/tls"]);
+    assert_eq!(
+        run,
+        gave(
+            0,
+            &format!("added tls: hype.tls v{version} of `https://example.org/hype`\n"),
+            &format!("fetching `https://example.org/hype` v{version}\n")
+        )
+    );
+    remotes.write(&[(
+        "app/src/main.hype",
+        "use std.out.Out\nuse tls.pki_types.server_name.ServerName\n\nfn main()\n        uses Out {\n    let name = ServerName.parse(\"example.com.\") else { return }\n    Out.print(name)\n}\n",
+    )]);
+    // It asks two of the systems, and reads the list of the third.
+    let refused = remotes.hype_in("app", &["run"]);
+    assert_eq!(refused.status, Some(1));
+    for grant in ["allow_unsafe = [\"hype.tls\"]", "Fs: [\"hype.tls\"]"] {
+        assert!(refused.stderr.contains(grant), "{}", refused.stderr);
+    }
+    let grants = remotes
+        .read("app/package.hype")
+        .replace("[\"hype.std\"]", "[\"hype.std\", \"hype.tls\"]")
+        .replace("[\"hype.crypto\"]", "[\"hype.crypto\"], Fs: [\"hype.tls\"]");
+    remotes.write(&[("app/package.hype", &grants)]);
+    assert_eq!(
+        remotes.hype_in("app", &["run"]),
+        gave(0, "example.com\n", "")
+    );
 }

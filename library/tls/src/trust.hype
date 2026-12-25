@@ -1,0 +1,243 @@
+//! Whom a program trusts to say who a server is.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.io_error.IoError
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use native_certs.{CERTIFICATE_DIRS, CERTIFICATE_FILE_NAMES, load_native_certs}
+use pki_types.pem.{Error, SectionKind, SliceIter}
+use pki_types.server_name.ServerName
+use std.fs.Fs
+use std.time.Time
+use verification.error.CertificateError
+use verification.roots.RootCertStore
+use verification.{system, webpki}
+use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name, pem, some}
+
+/// The authorities whose word on a certificate counts. It is made once, and lent to each connection.
+export struct Trust { judge: Judge }
+
+/// Who says whether a certificate is to be trusted.
+enum Judge {
+    /// webpki, by these authorities.
+    WebPki(roots: RootCertStore),
+    /// The system, which trusts these certificates beside its own.
+    System(extra_roots: Vec[Vec[u8]]),
+}
+
+/// Why no authority of the system's is known.
+@non_exhaustive
+@derive(Copy, Eq)
+export enum TrustError {
+    /// The system has no list of authorities where one is looked for: on Debian its package is `ca-certificates`.
+    NoAuthorities,
+    /// There is a list, and it cannot be read.
+    Unreadable(error: IoError),
+}
+
+/// Why a certificate is not added to those trusted.
+@non_exhaustive
+@derive(Copy, Eq)
+export enum AddError {
+    /// The text of PEM has something wrong.
+    Pem(error: Error),
+    /// The text has no certificate.
+    NoCertificate,
+    /// A certificate is none that can be read.
+    Certificate(error: CertificateError),
+}
+
+impl Trust {
+    /// Trusts nobody but who is added, on every system.
+    export fn new(heap: Heap) -> Trust {
+        Trust(judge: Judge.WebPki(RootCertStore.empty(heap)))
+    }
+
+    /// Trusts whom the system trusts, and who is added. On macOS and Windows the system is asked about each certificate, and on Linux
+    /// its list is read here.
+    export fn system(heap: Heap) -> Result[Trust, TrustError]
+            uses Fs {
+        if system.IS_ASKED {
+            return Trust(judge: Judge.System(Vec.new(heap)))
+        }
+        let found = load_native_certs(heap, &CERTIFICATE_FILE_NAMES, &CERTIFICATE_DIRS)
+        mut roots = RootCertStore.empty(heap)
+        for cert in found.certs.iter() {
+            // "Parse the given DER-encoded certificates and add all that can be parsed in a best-effort fashion", as rustls does:
+            // the lists of the systems often include very old or otherwise nonstandard certificates.
+            let _ = roots.add(cert.as_slice())
+        }
+        if roots.len() == 0 {
+            fail if found.error is Some(error) {
+                TrustError.Unreadable(error)
+            } else {
+                TrustError.NoAuthorities
+            }
+        }
+        Trust(judge: Judge.WebPki(roots.move()))
+    }
+
+    /// Trusts the authority of a certificate too, given as DER.
+    export fn add(self: &mut Self, heap: Heap, certificate: &[u8]) -> Result[(), CertificateError] {
+        match &mut self.judge {
+            .WebPki(roots) => roots.add(certificate),
+            .System(extra_roots) => {
+                // The system would tell of one that it cannot read only as it is asked about another.
+                RootCertStore.empty(heap).add(certificate)?
+                extra_roots.push(Vec.from_slice(heap, certificate))
+            },
+        }
+    }
+
+    /// Trusts the authority of each certificate too that is in a text of PEM, as a file with one has it. Where one is an error, those
+    /// before it are added.
+    export fn add_pem(self: &mut Self, heap: Heap, text: &[u8]) -> Result[(), AddError] {
+        mut count = 0_usize
+        for section in SliceIter.new(heap, text) {
+            let section = section.move() catch error { fail AddError.Pem(error) }
+            if section.kind == SectionKind.Certificate {
+                let _ = self.add(heap, section.der.as_slice()) catch error {
+                    fail AddError.Certificate(error)
+                }
+                count += 1
+            }
+        }
+        if count == 0 {
+            fail AddError.NoCertificate
+        }
+    }
+
+    /// Whether the certificate `end_entity` is that of the server `server_name`, by an authority trusted here, at the time `now`.
+    /// `intermediates` are what the server sent with it, and `ocsp_response` what it sent of its being revoked, or nothing.
+    ///
+    /// On macOS and Windows a call may wait for the network, where this is `Trust.system`.
+    export fn verify_server(
+        self: &Self,
+        heap: Heap,
+        end_entity: &[u8],
+        intermediates: &[&[u8]],
+        server_name: ServerName,
+        ocsp_response: &[u8],
+        now: Time,
+    ) -> Result[(), CertificateError] {
+        match &self.judge {
+            .WebPki(roots) => {
+                webpki.verify_server_cert(heap, roots, end_entity, intermediates, server_name, now)
+            },
+            .System(extra_roots) => {
+                system.verify_server_cert(
+                    heap,
+                    extra_roots.as_slice(),
+                    end_entity,
+                    intermediates,
+                    server_name,
+                    ocsp_response,
+                    now,
+                )
+            },
+        }
+    }
+}
+
+impl Show for TrustError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .NoAuthorities => out.put("the system has no list of authorities to trust"),
+            .Unreadable(error) => {
+                out.write("the system's list of authorities to trust cannot be read: ${error}")
+            },
+        }
+    }
+}
+
+impl Show for AddError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Pem(error) => out.write("${error}"),
+            .NoCertificate => out.put("there is no certificate in the text"),
+            .Certificate(error) => out.write("${error}"),
+        }
+    }
+}
+
+/// Holds a trust that trusts nobody of the test to who is added to it.
+@when(test)
+fn hold(heap: Heap, mut trust: Trust) {
+    let root = Party.new(heap, "Test Root", 1)
+    let middle = Party.new(heap, "Test Intermediate", 2)
+    let server = Party.new(heap, "server", 3)
+    let trusted = authority(heap, &root, &root)
+    let of_middle = authority(heap, &middle, &root)
+    let san = dns_name(heap, "example.com")
+    let extensions = [san.as_slice(), &IS_SERVER]
+    let params = Params(
+        extensions: &extensions,
+        not_before: "20250101000000Z",
+        not_after: "20260101000000Z",
+    )
+    let of_server = certificate(heap, &server, &middle, params.move())
+    // What the server says of its being revoked is nothing that can be read, and counts for nothing.
+    let verify = |trust: &Trust, end_entity: &[u8], name: &Str, unix_s: i64| {
+        let name = some(ServerName.parse(name))
+        let time = Time.from_unix(unix_s, 0)
+        trust.verify_server(heap, end_entity, &[of_middle.as_slice()], name, &[1, 2, 3], time)
+    }
+    // 15 June 2025.
+    let now = 1_750_000_000_i64
+    let of_server = of_server.as_slice()
+
+    assert(verify(&trust, of_server, "example.com", now) is Err(.UnknownIssuer))
+    assert(trust.add(heap, &[0x30, 1, 0]) is Err(.BadEncoding))
+    assert(trust.add(heap, trusted.as_slice()) is Ok(_))
+
+    assert(verify(&trust, of_server, "example.com", now) == Ok(()))
+    assert(verify(&trust, of_server, "EXAMPLE.com.", now) == Ok(()))
+    assert(verify(&trust, of_server, "example.org", now) is Err(.NotValidForName))
+    assert(verify(&trust, of_server, "192.0.2.1", now) is Err(.NotValidForName))
+    // A second after its end, and one before its start.
+    assert(verify(&trust, of_server, "example.com", 1_767_225_601) is Err(.Expired(Some(_))))
+    assert(verify(&trust, of_server, "example.com", 1_735_689_599) is Err(.NotValidYet(_)))
+    assert(verify(&trust, &of_server[..100], "example.com", now) is Err(.BadEncoding))
+}
+
+test "a server is trusted by the word of who is added" fn(heap: Heap) {
+    hold(heap, Trust.new(heap))
+}
+
+test "a server is trusted by the word of who is added beside the system's" fn(heap: Heap)
+        uses Fs {
+    match Trust.system(heap) {
+        Ok(trust) => hold(heap, trust.move()),
+        // A Linux with no list, as one in a container.
+        Err(error) => assert(error == TrustError.NoAuthorities),
+    }
+}
+
+test "a file of certificates is trusted" fn(heap: Heap) {
+    let one = Party.new(heap, "one", 1)
+    let two = Party.new(heap, "two", 2)
+    let text = pem(heap, authority(heap, &one, &one).as_slice())
+    let other = pem(heap, authority(heap, &two, &two).as_slice())
+    let both = String.from(heap, "${text}between\n${other}")
+
+    mut trust = Trust.new(heap)
+    assert(trust.add_pem(heap, both.as_str().as_bytes()) is Ok(_))
+    let count = |trust: &Trust| match &trust.judge {
+        .WebPki(roots) => roots.len(),
+        .System(extra_roots) => extra_roots.len(),
+    }
+    assert(count(&trust) == 2)
+
+    assert(trust.add_pem(heap, "no certificate".as_bytes()) == Err(AddError.NoCertificate))
+    let bad = "-----BEGIN CERTIFICATE-----\nMAEA\n-----END CERTIFICATE-----\n"
+    let expected = AddError.Certificate(CertificateError.BadEncoding)
+    assert(trust.add_pem(heap, bad.as_bytes()) == Err(expected))
+    let cut = &text.as_str().as_bytes()[..text.len() - 10]
+    assert(trust.add_pem(heap, cut) == Err(AddError.Pem(Error.MissingSectionEnd)))
+    assert(count(&trust) == 2)
+}

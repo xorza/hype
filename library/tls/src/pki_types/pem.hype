@@ -1,0 +1,284 @@
+//! What stands in a text of PEM ([RFC 7468](https://www.rfc-editor.org/rfc/rfc7468)), as a file of certificates or of a key is.
+//!
+//! pki_types 26de75cf1eab9143c5a97faa1effca237b401b86: src/pem.rs
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.marker.Copy
+use core.mem.wipe
+use core.panic.{assert, panic}
+use core.vec.Vec
+use pki_types.base64
+
+/// The sections of a text, in turn. Those of a kind that is not known are passed over.
+pub struct SliceIter { current: &[u8], heap: Heap, b64_buf: Vec[u8] }
+
+/// What a section holds, by its kind.
+pub struct Section { pub kind: SectionKind, pub der: Vec[u8] }
+
+impl SliceIter {
+    /// The items in `text`, a file's bytes, which may have other text between them.
+    pub fn new(heap: Heap, text: &[u8]) -> SliceIter {
+        SliceIter(current: text, heap:, b64_buf: Vec.new(heap))
+    }
+}
+
+impl Iterator for SliceIter {
+    type Item = Result[Section, Error]
+
+    /// What is after a section with an error can be asked for all the same.
+    fn next(self: &mut Self) -> Option[Result[Section, Error]] {
+        self.b64_buf.clear()
+        mut section: Option[&[u8]] = None
+
+        while self.current.len() > 0 {
+            let index = self.current.iter().position(|byte| *byte == LF || *byte == CR)
+            let line = match index {
+                Some(index) => {
+                    let line = &self.current[..index]
+                    self.current = &self.current[index + 1..]
+                    line
+                },
+                None => {
+                    let line = self.current
+                    self.current = &[]
+                    line
+                },
+            }
+
+            if line.starts_with(BEGIN.as_bytes()) {
+                section = Some(label_of(line) else { return Some(Err(Error.IllegalSectionStart)) })
+                continue
+            }
+
+            let label = section else { continue }
+            if is_end(label, line) {
+                let kind = SectionKind.of(label) else {
+                    section = None
+                    self.b64_buf.clear()
+                    continue
+                }
+                return Some(self.decode(kind))
+            }
+
+            self.b64_buf.push_all(line)
+            if self.b64_buf.len() > MAX_PEM_SECTION_SIZE {
+                return Some(Err(Error.SectionTooLarge))
+            }
+        }
+        if section is Some(_) {
+            return Some(Err(Error.MissingSectionEnd))
+        }
+        None
+    }
+}
+
+impl SliceIter {
+    fn decode(self: &mut Self, kind: SectionKind) -> Result[Section, Error] {
+        mut der = Vec.filled(self.heap, base64.decoded_length(self.b64_buf.len()), 0_u8)
+        let der_len = if kind.is_secret() {
+            let decoded = base64.decode_secret(self.b64_buf.as_slice(), der.as_mut_slice())
+            wipe(self.b64_buf.as_mut_slice())
+            decoded
+        } else {
+            base64.decode_public(self.b64_buf.as_slice(), der.as_mut_slice())
+        }
+        let der_len = der_len catch _ { fail Error.Base64Decode }
+        der.truncate(der_len)
+        Section(kind:, der: der.move())
+    }
+}
+
+comptime LF = 0x0a_u8
+comptime CR = 0x0d_u8
+comptime SPACE = 0x20_u8
+comptime DASH = 0x2d_u8
+comptime BEGIN = "-----BEGIN "
+comptime END = "-----END "
+
+/// What stands between `-----BEGIN ` and the dashes, or `None` where those are not five.
+fn label_of(line: &[u8]) -> Option[&[u8]] {
+    mut trailer = 0_usize
+    mut pos = line.len()
+    for i in (0..line.len()).rev() {
+        let b = line[i]
+        if b == DASH {
+            trailer += 1
+            pos = i
+        } else if b != LF && b != CR && b != SPACE {
+            break
+        }
+    }
+
+    // A line of dashes alone, whose first are those before `BEGIN`, has more than five.
+    if trailer != 5 {
+        return None
+    }
+    &line[BEGIN.len()..pos]
+}
+
+fn is_end(label: &[u8], line: &[u8]) -> bool {
+    if !line.starts_with(END.as_bytes()) {
+        return false
+    }
+    let rest = &line[END.len()..]
+    rest.starts_with(label) && rest[label.len()..].starts_with("-----".as_bytes())
+}
+
+/// A single recognised section in a PEM file. Those that nothing here reads are left out: a public key, a list of what is revoked,
+/// a request for a certificate, and the configuration of ECH.
+@derive(Copy, Eq)
+pub enum SectionKind {
+    /// A DER-encoded x509 certificate.
+    ///
+    /// Appears as "CERTIFICATE" in PEM files.
+    Certificate,
+
+    /// A DER-encoded plaintext RSA private key; as specified in PKCS #1/RFC 3447
+    ///
+    /// Appears as "RSA PRIVATE KEY" in PEM files.
+    RsaPrivateKey,
+
+    /// A DER-encoded plaintext private key; as specified in PKCS #8/RFC 5958
+    ///
+    /// Appears as "PRIVATE KEY" in PEM files.
+    PrivateKey,
+
+    /// A Sec1-encoded plaintext private key; as specified in RFC 5915
+    ///
+    /// Appears as "EC PRIVATE KEY" in PEM files.
+    EcPrivateKey,
+}
+
+impl SectionKind {
+    fn is_secret(self: Self) -> bool {
+        match self {
+            .RsaPrivateKey | .PrivateKey | .EcPrivateKey => true,
+            .Certificate => false,
+        }
+    }
+
+    fn of(label: &[u8]) -> Option[SectionKind] {
+        if label == "CERTIFICATE".as_bytes() {
+            Some(SectionKind.Certificate)
+        } else if label == "RSA PRIVATE KEY".as_bytes() {
+            Some(SectionKind.RsaPrivateKey)
+        } else if label == "PRIVATE KEY".as_bytes() {
+            Some(SectionKind.PrivateKey)
+        } else if label == "EC PRIVATE KEY".as_bytes() {
+            Some(SectionKind.EcPrivateKey)
+        } else {
+            None
+        }
+    }
+}
+
+/// Some handling of a PEM file failed.
+@non_exhaustive
+@derive(Copy, Eq)
+export enum Error {
+    /// a section is missing its "END marker" line
+    MissingSectionEnd,
+
+    /// syntax error found in the line that starts a new section
+    IllegalSectionStart,
+
+    /// base64 decode error
+    Base64Decode,
+
+    /// PEM section exceeds the maximum allowed size
+    SectionTooLarge,
+}
+
+impl Show for Error {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match *self {
+            .MissingSectionEnd => "a section of the PEM has no end",
+            .IllegalSectionStart => "a section of the PEM starts with a line that is no start",
+            .Base64Decode => "a section of the PEM is no base64",
+            .SectionTooLarge => "a section of the PEM is larger than 256 MiB",
+        })
+    }
+}
+
+comptime MAX_PEM_SECTION_SIZE = 0x1000_0000_usize
+
+@when(test)
+@derive(Copy)
+enum Expected { Holds(kind: SectionKind, text: &Str), Fails(error: Error) }
+
+@when(test)
+fn hold(heap: Heap, text: &Str, expected: &[Expected]) {
+    mut sections = SliceIter.new(heap, text.as_bytes())
+    for one in expected {
+        let section = sections.next() else { panic("too few in `${text}`") }
+        let is_expected = match *one {
+            .Holds(kind:, text:) => {
+                &section is Ok(section) &&
+                    section.kind == kind &&
+                    section.der.as_slice() == text.as_bytes()
+            },
+            .Fails(wanted) => section is Err(error) && error == wanted,
+        }
+        if !is_expected {
+            panic("another in `${text}`")
+        }
+    }
+    assert(sections.next() is None)
+}
+
+test "sections are read from among other text" fn(heap: Heap) {
+    let certificate = SectionKind.Certificate
+    hold(
+        heap,
+        "hello\n-----BEGIN CERTIFICATE-----\naGk=\n-----END CERTIFICATE-----\ngoodbye\n",
+        &[Expected.Holds(kind: certificate, text: "hi")],
+    )
+    // Each end of a line, spaces before and after, a section with none, and one of an unknown kind.
+    hold(
+        heap,
+        "-----BEGIN CERTIFICATE-----  \r\n  a\r Gk= \n-----END CERTIFICATE-----\r-----BEGIN PRIVATE KEY-----\n\n-----END PRIVATE KEY-----",
+        &[
+            Expected.Holds(kind: certificate, text: "hi"),
+            Expected.Holds(kind: SectionKind.PrivateKey, text: ""),
+        ],
+    )
+    hold(
+        heap,
+        "-----BEGIN RSA PRIVATE KEY-----\nam9l\n-----END RSA PRIVATE KEY-----\n-----BEGIN DH PARAMETERS-----\naGk=\n-----END DH PARAMETERS-----\n-----BEGIN EC PRIVATE KEY-----\naGk=\n-----END EC PRIVATE KEY-----",
+        &[
+            Expected.Holds(kind: SectionKind.RsaPrivateKey, text: "joe"),
+            Expected.Holds(kind: SectionKind.EcPrivateKey, text: "hi"),
+        ],
+    )
+    hold(heap, "", &[])
+    hold(heap, "aGk=\n", &[])
+}
+
+test "a section with an error is told, and the ones after it are read" fn(heap: Heap) {
+    let good = Expected.Holds(kind: SectionKind.Certificate, text: "hi")
+    hold(heap, "-----BEGIN CERTIFICATE-----\naGk=\n", &[Expected.Fails(Error.MissingSectionEnd)])
+    hold(
+        heap,
+        "-----BEGIN CERTIFICATE-----\naGk=\n-----END PRIVATE KEY-----\n",
+        &[Expected.Fails(Error.MissingSectionEnd)],
+    )
+    hold(
+        heap,
+        "-----BEGIN CERTIFICATE----\n-----BEGIN CERTIFICATE-----\naGk=\n-----END CERTIFICATE-----\n",
+        &[Expected.Fails(Error.IllegalSectionStart), good],
+    )
+    hold(
+        heap,
+        "-----BEGIN CERTIFICATE------\n-----BEGIN CERTIFICATE-----\naGk=\n-----END CERTIFICATE-----\n",
+        &[Expected.Fails(Error.IllegalSectionStart), good],
+    )
+    hold(
+        heap,
+        "-----BEGIN PRIVATE KEY-----\na%k=\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\naGk=\n-----END CERTIFICATE-----\n",
+        &[Expected.Fails(Error.Base64Decode), good],
+    )
+    hold(heap, "-----BEGIN -----", &[Expected.Fails(Error.MissingSectionEnd)])
+}

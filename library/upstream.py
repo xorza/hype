@@ -14,7 +14,15 @@ import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 SOURCE = re.compile(r"^//! (\w+) ([0-9a-f]{40}): (\S+)$", re.MULTILINE)
-REPOSITORIES = {"Go": "golang/go"}
+REPOSITORIES = {
+    "Go": "golang/go",
+    "rustls": "rustls/rustls",
+    "webpki": "rustls/webpki",
+    "pki_types": "rustls/pki-types",
+    "platform_verifier": "rustls/rustls-platform-verifier",
+    "native_certs": "rustls/rustls-native-certs",
+    "openssl_probe": "rustls/openssl-probe",
+}
 
 
 def asked(address):

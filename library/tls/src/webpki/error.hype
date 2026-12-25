@@ -1,0 +1,180 @@
+//! Why a certificate is not taken.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/error.rs
+
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use std.time.Time
+
+@derive(Copy, Eq)
+@non_exhaustive
+export enum Error {
+    /// The encoding of some ASN.1 DER-encoded item is invalid.
+    BadDer,
+    /// The encoding of an ASN.1 DER-encoded time is invalid.
+    BadDerTime,
+    /// A CA certificate is being used as an end-entity certificate.
+    CaUsedAsEndEntity,
+    /// The certificate, or its issuer, is on the list of those that everybody distrusts.
+    CertDistrusted,
+    /// The certificate is expired; i.e. the time it is being validated for is later than its notAfter time.
+    CertExpired(time: Time, not_after: Time),
+    /// The certificate is not valid for the name it is being validated for.
+    CertNotValidForName,
+    /// The certificate is not valid yet; i.e. the time it is being validated for is earlier than its notBefore time.
+    CertNotValidYet(time: Time, not_before: Time),
+    /// The certificate contains an Extended Key Usage extension that is empty.
+    EmptyEkuExtension,
+    /// An end-entity certificate is being used as a CA certificate.
+    EndEntityUsedAsCa,
+    /// An X.509 extension is invalid.
+    ExtensionValueInvalid,
+    /// The certificate validity period (notBefore, notAfter) is invalid; e.g. the notAfter time is earlier than the
+    /// notBefore time.
+    InvalidCertValidity,
+    /// The certificate contains an invalid IP address constraint, with a network mask that is not contiguous.
+    InvalidNetworkMaskConstraint,
+    /// The signature is invalid for the given public key.
+    InvalidSignatureForPublicKey,
+    /// A presented or reference DNS identifier was malformed, potentially containing invalid characters or invalid labels.
+    MalformedDnsIdentifier,
+    /// A name constraint was malformed, potentially containing invalid characters or invalid labels.
+    MalformedNameConstraint,
+    /// The maximum number of name constraint comparisons has been reached.
+    MaximumNameConstraintComparisonsExceeded,
+    /// The maximum number of internal path building calls has been reached. Path complexity is too great.
+    MaximumPathBuildCallsExceeded,
+    /// The path search was terminated because it became too deep.
+    MaximumPathDepthExceeded,
+    /// The maximum number of signature checks has been reached. Path complexity is too great.
+    MaximumSignatureChecksExceeded,
+    /// The certificate violates one or more name constraints.
+    NameConstraintViolation,
+    /// The certificate violates one or more path length constraints.
+    PathLenConstraintViolated,
+    /// The certificate is not valid for the Extended Key Usage for which it is being validated.
+    RequiredEkuNotFound,
+    /// The algorithm in the TBSCertificate "signature" field of a certificate does not match the algorithm in the
+    /// signature of the certificate.
+    SignatureAlgorithmMismatch,
+    /// Trailing data was found while parsing DER-encoded input.
+    TrailingData,
+    /// A valid issuer for the certificate could not be found.
+    UnknownIssuer,
+    /// The certificate is not a v3 X.509 certificate.
+    UnsupportedCertVersion,
+    /// The certificate contains an unsupported critical extension.
+    UnsupportedCriticalExtension,
+    /// The signature algorithm for a signature is not in the set of supported signature algorithms given.
+    UnsupportedSignatureAlgorithm,
+    /// The signature's algorithm does not match the algorithm of the public key it is being validated for.
+    UnsupportedSignatureAlgorithmForPublicKey,
+}
+
+impl Error {
+    /// The error that says more of why no path was found.
+    pub fn most_specific(self: Self, new: Error) -> Error {
+        if self.rank() >= new.rank() { self } else { new }
+    }
+
+    /// Return a numeric indication of how specific an error is, where an error with a higher rank is considered more useful
+    /// to an end user than an error with a lower rank.
+    pub fn rank(self: Self) -> u32 {
+        match self {
+            // Errors related to certificate validity
+            .CertNotValidYet(..) | .CertExpired(..) => 290,
+            .CertNotValidForName => 280,
+            .CertDistrusted => 270,
+            .InvalidSignatureForPublicKey => 260,
+            .SignatureAlgorithmMismatch => 250,
+            .EmptyEkuExtension => 245,
+            .RequiredEkuNotFound => 240,
+            .NameConstraintViolation => 230,
+            .PathLenConstraintViolated => 220,
+            .CaUsedAsEndEntity | .EndEntityUsedAsCa => 210,
+
+            // Errors related to supported features used in an invalid way.
+            .InvalidCertValidity => 190,
+            .InvalidNetworkMaskConstraint => 180,
+            .UnsupportedSignatureAlgorithmForPublicKey => 150,
+            .UnsupportedSignatureAlgorithm => 140,
+            .UnsupportedCriticalExtension => 130,
+            .UnsupportedCertVersion => 130,
+
+            // Errors related to malformed data.
+            .MaximumPathDepthExceeded => 61,
+            .MalformedDnsIdentifier => 60,
+            .MalformedNameConstraint => 50,
+            .TrailingData => 40,
+            .ExtensionValueInvalid => 30,
+
+            // Generic DER errors.
+            .BadDerTime => 20,
+            .BadDer => 10,
+
+            // Special case errors - not subject to ranking.
+            .MaximumSignatureChecksExceeded => 0,
+            .MaximumPathBuildCallsExceeded => 0,
+            .MaximumNameConstraintComparisonsExceeded => 0,
+
+            // Default catch all error - should be renamed in the future.
+            .UnknownIssuer => 0,
+        }
+    }
+
+    /// Returns true for errors that should be considered fatal during path building. Errors of this class should halt any
+    /// further path building and be returned immediately.
+    pub fn is_fatal(self: Self) -> bool {
+        self is
+            .MaximumSignatureChecksExceeded |
+                .MaximumPathBuildCallsExceeded |
+                .MaximumNameConstraintComparisonsExceeded
+    }
+}
+
+impl Show for Error {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .BadDer => out.write("it is no DER"),
+            .BadDerTime => out.write("a time in it is none"),
+            .CaUsedAsEndEntity => out.write("it is an authority's, and no server's or client's"),
+            .CertDistrusted => out.write("its key is on the list of those distrusted"),
+            .CertExpired(time:, not_after:) => out.write(
+                "it ended at ${not_after}, and it is ${time}",
+            ),
+            .CertNotValidForName => out.write("it is not of the name asked for"),
+            .CertNotValidYet(time:, not_before:) => out.write(
+                "it starts at ${not_before}, and it is ${time}",
+            ),
+            .EmptyEkuExtension => out.write("the list of what its key is for is empty"),
+            .EndEntityUsedAsCa => out.write("its issuer is no authority"),
+            .ExtensionValueInvalid => out.write("an extension of it is wrong"),
+            .InvalidCertValidity => out.write("it ends before it starts"),
+            .InvalidNetworkMaskConstraint => out.write("a mask of its issuer's addresses is none"),
+            .InvalidSignatureForPublicKey => out.write("its signature is wrong"),
+            .MalformedDnsIdentifier => out.write("a name in it is none"),
+            .MalformedNameConstraint => out.write("a name its issuer is held to is none"),
+            .MaximumNameConstraintComparisonsExceeded => out.write(
+                "it takes too many comparisons of names",
+            ),
+            .MaximumPathBuildCallsExceeded => out.write("there are too many ways to an authority"),
+            .MaximumPathDepthExceeded => out.write("the way to an authority is too long"),
+            .MaximumSignatureChecksExceeded => out.write("it takes too many signatures"),
+            .NameConstraintViolation => out.write("its issuer may not sign for the name"),
+            .PathLenConstraintViolated => out.write("its issuer may not sign for one so far down"),
+            .RequiredEkuNotFound => out.write("its key is not for this"),
+            .SignatureAlgorithmMismatch => out.write("it names two algorithms for one signature"),
+            .TrailingData => out.write("something follows where it ends"),
+            .UnknownIssuer => out.write("no authority that is trusted signed it"),
+            .UnsupportedCertVersion => out.write("it is not of version 3"),
+            .UnsupportedCriticalExtension => out.write(
+                "an extension it asks to be heeded is unknown",
+            ),
+            .UnsupportedSignatureAlgorithm => out.write("its signature is of an unknown algorithm"),
+            .UnsupportedSignatureAlgorithmForPublicKey => {
+                out.write("its signature is of another algorithm than its issuer's key")
+            },
+        }
+    }
+}

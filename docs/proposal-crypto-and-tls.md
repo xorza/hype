@@ -92,7 +92,6 @@ Two packages beside `std` in [`library/`](../library/AGENTS.md): `library/crypto
 
 ## Batches
 
-4. `library/tls`, with webpki and the three systems' trust.
 5. rustls' records and its client of 1.3, with `bogo` from the first handshake on, then `TlsStream`.
 6. The server of 1.3, resumption and certificates of a client.
 7. TLS 1.2, both sides.
@@ -127,3 +126,17 @@ A version says nothing of an audit, as it is that of `std` and the compiler too:
   part. Cost: that half of the speed.
 - **Of AES there are keys of 128 and 256 bits, as two constructors of one type**, as TLS has no other. Refused: a key as a slice, whose length can be
   wrong, as Go's.
+- **`Trust.new` trusts nobody but who is added, and webpki judges it on every system**, as an empty
+  [`RootCertStore`](https://docs.rs/rustls/latest/rustls/struct.RootCertStore.html), for a program whose one authority is its own and for a server
+  that asks a client's certificate. `Trust.system` is the other way to make one. Refused: a `Trust` of the system's alone, by which such a program takes
+  each public authority too.
+- **`SSL_CERT_FILE` is not read**, as `Trust.system` says `uses Fs` and no `Env`. A program that wants it gives the file to `add_pem`. Refused: `Env` in the
+  signature of every program that connects, for the few that are told another list so. Cost: Go, OpenSSL and
+  [rustls-native-certs](https://docs.rs/rustls-native-certs/latest/rustls_native_certs/) read it, so a system that sets it for all is not followed.
+- **A Linux with no list of authorities is an error as it is read**, with what to install, and one certificate in it that cannot be read is passed over.
+  Refused: a list of nobody, by which each connection fails later with a word on the server's certificate.
+- **`hype.tls` is held to rustls by the chains of [x509-limbo](https://github.com/C2SP/x509-limbo)**, some 9,800 with BetterTLS's, and by the same with bytes
+  changed, and each has to give the same error. The peer is a cargo project of `tests/tls` at the versions translated. Refused: x509-limbo's own verdicts,
+  from which [rustls differs](https://x509-limbo.com/) in some, on purpose.
+- **What macOS or Windows finds and has no name here is an error with their number.** Refused: their text for it, in the system's language and one more
+  call.

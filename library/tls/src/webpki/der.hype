@@ -1,0 +1,261 @@
+//! Reading DER, the one way to write what a certificate says.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/der.rs
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.assert
+use core.vec.Vec
+use webpki.error.Error
+use webpki.reader.Reader
+
+pub comptime BOOLEAN = 0x01_u8
+pub comptime INTEGER = 0x02_u8
+pub comptime BIT_STRING = 0x03_u8
+pub comptime OCTET_STRING = 0x04_u8
+pub comptime OID = 0x06_u8
+pub comptime SEQUENCE = CONSTRUCTED | 0x10
+pub comptime UTC_TIME = 0x17_u8
+pub comptime GENERALIZED_TIME = 0x18_u8
+pub comptime CONTEXT_SPECIFIC_CONSTRUCTED_0 = CONTEXT_SPECIFIC | CONSTRUCTED | 0
+pub comptime CONTEXT_SPECIFIC_CONSTRUCTED_1 = CONTEXT_SPECIFIC | CONSTRUCTED | 1
+pub comptime CONTEXT_SPECIFIC_CONSTRUCTED_3 = CONTEXT_SPECIFIC | CONSTRUCTED | 3
+
+pub comptime CONSTRUCTED = 0x20_u8
+pub comptime CONTEXT_SPECIFIC = 0x80_u8
+
+/// A value and its tag, whatever that is.
+pub struct Tagged { pub tag: u8, pub value: &[u8] }
+
+/// Return the value of the given tag, and apply a decoder on it: what follows reads it, and ends with `Reader.end`.
+pub fn nested(
+    input: &mut Reader,
+    tag: u8,
+    error: Error,
+) -> Result[Reader, Error] from inner(input) {
+    let value = expect_tag(input, tag) catch _ { fail error }
+    Reader.new(value)
+}
+
+pub fn expect_tag(input: &mut Reader, tag: u8) -> Result[&[u8], Error] from inner(input) {
+    let Tagged(tag: actual_tag, value:) = read_tag_and_get_value(input)?
+    if tag != actual_tag {
+        fail Error.BadDer
+    }
+    value
+}
+
+/// What is asked for of a value whose length is at most two bytes, which every one here is.
+pub fn read_tag_and_get_value(input: &mut Reader) -> Result[Tagged, Error] from inner(input) {
+    let tag = byte(input)?
+    if tag & HIGH_TAG_RANGE_START == HIGH_TAG_RANGE_START {
+        fail Error.BadDer // High tag number form is not allowed.
+    }
+
+    // If the high order bit of the first byte is set to zero then the length is encoded in the seven remaining bits of that
+    // byte. Otherwise, those seven bits represent the number of bytes used to encode the length.
+    let first = byte(input)?
+    let length = if first & SHORT_FORM_LEN_MAX == 0 {
+        usize.from(first)
+    } else if first == LONG_FORM_LEN_ONE_BYTE {
+        let length_byte = byte(input)?
+        if length_byte < SHORT_FORM_LEN_MAX {
+            fail Error.BadDer // Not the canonical encoding.
+        }
+        usize.from(length_byte)
+    } else if first == LONG_FORM_LEN_TWO_BYTES {
+        let length_byte_one = usize.from(byte(input)?)
+        let length_byte_two = usize.from(byte(input)?)
+        let combined = length_byte_one << 8 | length_byte_two
+        if combined <= LONG_FORM_LEN_ONE_BYTE_MAX {
+            fail Error.BadDer // Not the canonical encoding.
+        }
+        combined
+    } else {
+        fail Error.BadDer // We don't support longer lengths.
+    }
+
+    if length >= TWO_BYTE_DER_SIZE {
+        fail Error.BadDer // The length is larger than the caller accepts.
+    }
+
+    let value = input.read_bytes(length) else { fail Error.BadDer }
+    Tagged(tag:, value:)
+}
+
+pub fn byte(input: &mut Reader) -> Result[u8, Error] {
+    input.read_byte() else { fail Error.BadDer }
+}
+
+/// No value here is as long: not a certificate, nor a part of one.
+comptime TWO_BYTE_DER_SIZE = 0xff_ff_usize
+
+/// DER Tag identifiers have two forms:
+/// * Low tag number form (for tags values in the range [0..30]
+/// * High tag number form (for tag values in the range [31..]
+/// We only support low tag number form.
+comptime HIGH_TAG_RANGE_START = 31_u8
+
+/// DER length octets have two forms:
+/// * Short form: 1 octet supporting lengths between 0 and 127.
+/// * Long definite form: 2 to 127 octets, number of octets encoded into first octet.
+comptime SHORT_FORM_LEN_MAX = 128_u8
+
+/// Leading octet for long definite form DER length expressed in second byte.
+comptime LONG_FORM_LEN_ONE_BYTE = 0x81_u8
+
+/// Maximum size that can be expressed in a one byte long form len.
+comptime LONG_FORM_LEN_ONE_BYTE_MAX = 0xff_usize
+
+/// Leading octet for long definite form DER length expressed in subsequent two bytes.
+comptime LONG_FORM_LEN_TWO_BYTES = 0x82_u8
+
+pub fn bit_string_with_no_unused_bits(
+    input: &mut Reader,
+) -> Result[&[u8], Error] from inner(input) {
+    mut value = nested(input, BIT_STRING, Error.TrailingData)?
+    let unused_bits_at_end = byte(&mut value)?
+    if unused_bits_at_end != 0 {
+        fail Error.BadDer
+    }
+    value.read_bytes_to_end()
+}
+
+/// A number of one byte.
+pub fn read_u8(input: &mut Reader) -> Result[u8, Error] {
+    let value = nonnegative_integer(input)?
+    if value.len() != 1 {
+        fail Error.BadDer
+    }
+    value[0]
+}
+
+/// Like mozilla::pkix, we accept the nonconformant explicit encoding of the default value (false) for compatibility with
+/// real-world certificates.
+pub fn read_bool(input: &mut Reader) -> Result[bool, Error] {
+    if !input.peek(BOOLEAN) {
+        return false
+    }
+    mut value = nested(input, BOOLEAN, Error.TrailingData)?
+    let is_set = match value.read_byte() {
+        Some(0xff) => true,
+        Some(0x00) => false,
+        _ => fail Error.BadDer,
+    }
+    value.end(Error.TrailingData)?
+    is_set
+}
+
+fn nonnegative_integer(input: &mut Reader) -> Result[&[u8], Error] from inner(input) {
+    let value = expect_tag(input, INTEGER)?
+    if value.is_empty() {
+        fail Error.BadDer
+    }
+    let rest = &value[1..]
+    if value[0] == 0 {
+        // The number is zero.
+        if rest.is_empty() {
+            return value
+        }
+        // Negative value encoded with a leading zero.
+        if rest[0] & 0x80 == 0x80 {
+            return rest
+        }
+        fail Error.BadDer
+    }
+    if value[0] & 0x80 != 0 {
+        fail Error.BadDer
+    }
+    value
+}
+
+test "a tag and a length are written in one way alone" {
+    let refused: Array[&[u8], 9] = [
+        // A tag of the high form.
+        &[0xff],
+        // Lengths of three bytes and of four, longer than anything here is.
+        &[SEQUENCE, 0x83, 0xff, 0xff, 0xff],
+        &[SEQUENCE, 0x84, 0xff, 0xff, 0xff, 0xff],
+        // Lengths that fewer bytes have room for.
+        &[SEQUENCE, 0x81, 0x01],
+        &[SEQUENCE, 0x82, 0x00, 0x01],
+        // One that BER alone has, for what ends by a mark.
+        &[SEQUENCE, 0x80, 0, 0],
+        // What ends too early.
+        &[],
+        &[SEQUENCE],
+        &[SEQUENCE, 3, 1, 2],
+    ]
+    for bytes in &refused {
+        assert(read_tag_and_get_value(&mut Reader.new(*bytes)) is Err(.BadDer))
+    }
+
+    mut long = Array[u8, 0x103].filled(7)
+    long[0] = SEQUENCE
+    long[1] = 0x81
+    long[2] = 0x80
+    mut reader = Reader.new(&long)
+    assert(expect_tag(&mut reader, SEQUENCE) is Ok(value) && value.len() == 0x80)
+    assert(reader.rest().len() == 0x80)
+    long[1] = 0x82
+    long[2] = 0x01
+    long[3] = 0x00
+    assert(expect_tag(&mut Reader.new(&long), SEQUENCE) is Err(.BadDer))
+    long[2] = 0x00
+    long[3] = 0xff
+    assert(expect_tag(&mut Reader.new(&long), SEQUENCE) is Err(.BadDer))
+    assert(expect_tag(&mut Reader.new(&[INTEGER, 0]), SEQUENCE) is Err(.BadDer))
+}
+
+test "a value is as long as its two bytes say" fn(heap: Heap) {
+    mut bytes = Vec.filled(heap, 0xffff + 4, 7_u8)
+    bytes[0] = SEQUENCE
+    bytes[1] = 0x82
+    bytes[2] = 0xff
+    bytes[3] = 0xfe
+    assert(
+        expect_tag(&mut Reader.new(bytes.as_slice()), SEQUENCE) is Ok(value) &&
+            value.len() == 0xfffe,
+    )
+    // The longest that two bytes write is refused, as webpki does.
+    bytes[3] = 0xff
+    assert(expect_tag(&mut Reader.new(bytes.as_slice()), SEQUENCE) is Err(.BadDer))
+}
+
+test "a bool is one of two values, and false where there is none" {
+    let read = |bytes: &[u8]| read_bool(&mut Reader.new(bytes))
+    assert(read(&[]) is Ok(false))
+    assert(read(&[0x05, 0x00]) is Ok(false))
+    assert(read(&[BOOLEAN, 1, 0xff]) is Ok(true))
+    assert(read(&[BOOLEAN, 1, 0x00]) is Ok(false))
+    assert(read(&[BOOLEAN, 1, 0x42]) is Err(.BadDer))
+    assert(read(&[BOOLEAN, 2, 0xff, 0xff]) is Err(.TrailingData))
+}
+
+test "a string of bits is one of whole bytes" {
+    let error = |bytes: &[u8]| bit_string_with_no_unused_bits(&mut Reader.new(bytes)) is
+        Err(.TrailingData)
+    assert(error(&[BOOLEAN, 1, 0xff]))
+    assert(error(&[0x42, 0xff, 0xff]))
+    assert(error(&[]))
+    let unused = [BIT_STRING, 3, 4, 0x12, 0x34]
+    assert(bit_string_with_no_unused_bits(&mut Reader.new(&unused)) is Err(.BadDer))
+    let whole = [BIT_STRING, 3, 0, 0x12, 0x34]
+    assert(
+        bit_string_with_no_unused_bits(&mut Reader.new(&whole)) is Ok(bits) &&
+            bits == &[0x12, 0x34],
+    )
+}
+
+test "a small number is one byte, with a zero before it where it would be negative" {
+    let read = |bytes: &[u8]| read_u8(&mut Reader.new(bytes))
+    assert(read(&[INTEGER, 1, 0]) is Ok(0))
+    assert(read(&[INTEGER, 1, 0x7f]) is Ok(0x7f))
+    assert(read(&[INTEGER, 2, 0, 0x80]) is Ok(0x80))
+    assert(read(&[INTEGER, 2, 0, 0xff]) is Ok(0xff))
+    assert(read(&[INTEGER, 1, 0x80]) is Err(.BadDer))
+    assert(read(&[INTEGER, 2, 0, 0x7f]) is Err(.BadDer))
+    assert(read(&[INTEGER, 2, 1, 0]) is Err(.BadDer))
+    assert(read(&[INTEGER, 0]) is Err(.BadDer))
+    assert(read(&[BOOLEAN, 1, 1]) is Err(.BadDer))
+}

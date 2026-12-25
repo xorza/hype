@@ -1,0 +1,657 @@
+//! The way from a certificate to an authority that is trusted.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/verify_cert.rs
+
+use core.alloc.Heap
+use core.cmp.Ord
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.marker.Copy
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
+use std.time.Time
+use webpki.algs.Algorithm
+use webpki.cert.Cert
+use webpki.der
+use webpki.error.Error
+use webpki.reader.Reader
+use webpki.signed_data.verify_signed_data
+use webpki.subject_name.check_name_constraints
+use webpki.test_pki.{IS_CA, NOW, Params, Party, authority, certificate, dns_name, extension, tagged}
+use webpki.time.time_from_der
+use webpki.trust_anchor.{TrustAnchor, anchor_from_trusted_cert}
+
+pub struct ChainOptions {
+    pub eku: KeyUsage,
+    pub supported_sig_algs: &[Algorithm],
+    pub trust_anchors: &[TrustAnchor],
+    /// The keys, as the contents of a `SubjectPublicKeyInfo`, that no path may have.
+    pub distrusted_spkis: &[&[u8]],
+}
+
+impl ChainOptions {
+    /// Whether there is a way from `end_entity` to an authority through certificates of `intermediates`, each read, or the
+    /// error for what is none.
+    pub fn build_chain(
+        self: &Self,
+        end_entity: &Cert,
+        intermediates: &[Result[Cert, Error]],
+        time: Time,
+    ) -> Result[(), Error] {
+        mut path = PartialPath.new(end_entity, intermediates)
+        self.build_chain_inner(&mut path, time, 0, &mut Budget.new())
+    }
+
+    fn build_chain_inner(
+        self: &Self,
+        path: &mut PartialPath,
+        time: Time,
+        sub_ca_count: usize,
+        budget: &mut Budget,
+    ) -> Result[(), Error] {
+        if self.is_distrusted(path.head().spki) {
+            fail Error.CertDistrusted
+        }
+
+        let role = path.role()
+
+        check_issuer_independent_properties(path.head(), time, role, sub_ca_count, self.eku)?
+
+        // Fatal errors should halt further path building. Non-fatal errors should be carried forward as the default error for
+        // subsequent processing and only returned once all other path-building options have been exhausted.
+        mut error = Error.UnknownIssuer
+        for trust_anchor in self.trust_anchors {
+            if path.head().issuer != trust_anchor.subject {
+                continue
+            }
+            if self.is_distrusted(trust_anchor.subject_public_key_info) {
+                error = error.most_specific(Error.CertDistrusted)
+                continue
+            }
+            self.check_anchored(path, trust_anchor, budget) catch new {
+                if new.is_fatal() {
+                    fail new
+                }
+                error = error.most_specific(new)
+                continue
+            }
+            return ()
+        }
+
+        for at in 0..path.intermediates.len() {
+            self.build_through(path, at, time, sub_ca_count, budget) catch new {
+                if new.is_fatal() {
+                    fail new
+                }
+                error = error.most_specific(new)
+                continue
+            }
+            return ()
+        }
+        fail error
+    }
+
+    /// Goes on with the intermediate certificate at `at` as the issuer of the head of `path`.
+    fn build_through(
+        self: &Self,
+        path: &mut PartialPath,
+        at: usize,
+        time: Time,
+        sub_ca_count: usize,
+        budget: &mut Budget,
+    ) -> Result[(), Error] {
+        let potential_issuer = match &path.intermediates[at] {
+            Ok(cert) => cert,
+            Err(error) => fail *error,
+        }
+        if potential_issuer.subject != path.head().issuer {
+            fail Error.UnknownIssuer
+        }
+
+        // Prevent loops; see RFC 4158 section 5.2.
+        for index in 0..=path.used {
+            let prev = path.get(index)
+            if potential_issuer.spki == prev.spki && potential_issuer.subject == prev.subject {
+                fail Error.UnknownIssuer
+            }
+        }
+
+        let next_sub_ca_count = match path.role() {
+            .EndEntity => sub_ca_count,
+            .Issuer => sub_ca_count + 1,
+        }
+
+        budget.consume_build_chain_call()?
+        path.push(at)?
+        self.build_chain_inner(path, time, next_sub_ca_count, budget) catch error {
+            path.pop()
+            fail error
+        }
+    }
+
+    fn is_distrusted(self: &Self, spki: &[u8]) -> bool {
+        self.distrusted_spkis.iter().any(|distrusted| *distrusted == spki)
+    }
+
+    fn check_anchored(
+        self: &Self,
+        path: &PartialPath,
+        trust_anchor: &TrustAnchor,
+        budget: &mut Budget,
+    ) -> Result[(), Error] {
+        self.check_signed_chain(path, trust_anchor, budget)?
+        check_signed_chain_name_constraints(path, trust_anchor, budget)?
+    }
+
+    fn check_signed_chain(
+        self: &Self,
+        path: &PartialPath,
+        trust_anchor: &TrustAnchor,
+        budget: &mut Budget,
+    ) -> Result[(), Error] {
+        mut spki_value = trust_anchor.subject_public_key_info
+        for index in (0..=path.used).rev() {
+            let cert = path.get(index)
+            verify_signed_data(self.supported_sig_algs, spki_value, &cert.signed_data, budget)?
+            spki_value = cert.spki
+        }
+    }
+}
+
+fn check_signed_chain_name_constraints(
+    path: &PartialPath,
+    trust_anchor: &TrustAnchor,
+    budget: &mut Budget,
+) -> Result[(), Error] {
+    mut name_constraints = trust_anchor.name_constraints
+    for index in (0..=path.used).rev() {
+        if name_constraints is Some(constraints) {
+            check_name_constraints(constraints, path, index, budget)?
+        }
+        name_constraints = path.get(index).name_constraints
+    }
+}
+
+/// How much work a certificate may ask for.
+pub struct Budget {
+    signatures: usize,
+    build_chain_calls: usize,
+    name_constraint_comparisons: usize,
+}
+
+impl Budget {
+    fn new() -> Budget {
+        Budget(
+            // This limit is taken from the remediation for golang CVE-2018-16875. However, note that golang subsequently
+            // implemented AKID matching due to this limit being hit in real applications (see
+            // <https://github.com/spiffe/spire/issues/1004>). So this may actually be too aggressive.
+            signatures: 100,
+            // This limit is taken from mozilla::pkix, see: <https://github.com/nss-dev/nss/blob/bb4a1d38dd9e92923525ac6b5ed0288479f3f3fc/lib/mozpkix/lib/pkixbuild.cpp#L381-L393>
+            build_chain_calls: 200_000,
+            // This limit is taken from golang crypto/x509's default, see: <https://github.com/golang/go/blob/ac17bb6f13979f2ab9fcd45f0758b43ed72d0973/src/crypto/x509/verify.go#L588-L592>
+            name_constraint_comparisons: 250_000,
+        )
+    }
+
+    pub fn consume_signature(self: &mut Self) -> Result[(), Error] {
+        if self.signatures == 0 {
+            fail Error.MaximumSignatureChecksExceeded
+        }
+        self.signatures -= 1
+    }
+
+    fn consume_build_chain_call(self: &mut Self) -> Result[(), Error] {
+        if self.build_chain_calls == 0 {
+            fail Error.MaximumPathBuildCallsExceeded
+        }
+        self.build_chain_calls -= 1
+    }
+
+    pub fn consume_name_constraint_comparison(self: &mut Self) -> Result[(), Error] {
+        if self.name_constraint_comparisons == 0 {
+            fail Error.MaximumNameConstraintComparisonsExceeded
+        }
+        self.name_constraint_comparisons -= 1
+    }
+}
+
+fn check_issuer_independent_properties(
+    cert: &Cert,
+    time: Time,
+    role: Role,
+    sub_ca_count: usize,
+    eku: KeyUsage,
+) -> Result[(), Error] {
+    // For cert validation, we ignore the KeyUsage extension. For CA certificates, BasicConstraints.cA makes KeyUsage redundant.
+    // Firefox and other common browsers do not check KeyUsage for end-entities, though it would be kind of nice to ensure that a
+    // KeyUsage without the keyEncipherment bit could not be used for RSA key exchange.
+
+    check_validity(cert.validity, time)?
+    check_basic_constraints(cert.basic_constraints, role, sub_ca_count)?
+    check_eku(cert.eku, eku)?
+}
+
+// https://tools.ietf.org/html/rfc5280#section-4.1.2.5
+pub fn check_validity(input: &[u8], time: Time) -> Result[(), Error] {
+    mut input = Reader.new(input)
+    let not_before = time_from_der(&mut input)?
+    let not_after = time_from_der(&mut input)?
+
+    if not_before > not_after {
+        fail Error.InvalidCertValidity
+    }
+    if time < not_before {
+        fail Error.CertNotValidYet(time:, not_before:)
+    }
+    if time > not_after {
+        fail Error.CertExpired(time:, not_after:)
+    }
+
+    input.end(Error.BadDer)?
+}
+
+// https://tools.ietf.org/html/rfc5280#section-4.2.1.9
+fn check_basic_constraints(
+    input: Option[&[u8]],
+    role: Role,
+    sub_ca_count: usize,
+) -> Result[(), Error] {
+    // One that is not there says what an empty one does.
+    mut input = Reader.new(input else &[])
+    let is_ca = der.read_bool(&mut input)?
+
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=985025: RFC 5280 says that a certificate must not have pathLenConstraint unless
+    // it is a CA certificate, but some real-world end-entity certificates have pathLenConstraint.
+    let path_len_constraint = if input.at_end() {
+        None
+    } else {
+        Some(usize.from(der.read_u8(&mut input)?))
+    }
+
+    match role {
+        .EndEntity if is_ca => fail Error.CaUsedAsEndEntity,
+        .Issuer if !is_ca => fail Error.EndEntityUsedAsCa,
+        .Issuer if path_len_constraint is Some(len) && sub_ca_count > len => {
+            fail Error.PathLenConstraintViolated
+        },
+        _ => { },
+    }
+    input.end(Error.BadDer)?
+}
+
+/// The expected key usage of a certificate.
+///
+/// This type represents the expected key usage of an end entity certificate. Although for most kinds of certificates the extended
+/// key usage extension is optional (and so certificates not carrying a particular value in the EKU extension are acceptable). If
+/// the extension is present, the certificate MUST only be used for one of the purposes indicated.
+///
+/// <https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.12>
+@derive(Copy)
+pub enum KeyUsage { ServerAuth, ClientAuth }
+
+impl KeyUsage {
+    fn id(self: Self) -> &[u8] {
+        match self {
+            .ServerAuth => &EKU_SERVER_AUTH,
+            .ClientAuth => &EKU_CLIENT_AUTH,
+        }
+    }
+}
+
+// id-pkix            OBJECT IDENTIFIER ::= { 1 3 6 1 5 5 7 }
+// id-kp              OBJECT IDENTIFIER ::= { id-pkix 3 }
+// id-kp-serverAuth   OBJECT IDENTIFIER ::= { id-kp 1 }
+comptime EKU_SERVER_AUTH: Array[u8, 8] = [40 + 3, 6, 1, 5, 5, 7, 3, 1]
+// id-kp-clientAuth   OBJECT IDENTIFIER ::= { id-kp 2 }
+comptime EKU_CLIENT_AUTH: Array[u8, 8] = [40 + 3, 6, 1, 5, 5, 7, 3, 2]
+
+fn check_eku(input: Option[&[u8]], eku: KeyUsage) -> Result[(), Error] {
+    let bytes = input else { return () }
+    if bytes.is_empty() {
+        fail Error.EmptyEkuExtension
+    }
+    mut input = Reader.new(bytes)
+    while !input.at_end() {
+        if der.expect_tag(&mut input, der.OID)? == eku.id() {
+            return ()
+        }
+    }
+    fail Error.RequiredEkuNotFound
+}
+
+/// A path for consideration in path building.
+///
+/// This represents a partial path because it does not yet contain the trust anchor. It stores the end-entity certificate, and
+/// which of the intermediate certificates.
+pub struct PartialPath {
+    end_entity: &Cert,
+    intermediates: &[Result[Cert, Error]],
+    /// Where in `intermediates` those of the path are, in order from end-entity to trust anchor.
+    places: Array[usize, SUB_CA_COUNT_MAX],
+    /// How many of `places` are of the path. If this value is 0, the path contains only the end-entity certificate.
+    used: usize,
+}
+
+impl PartialPath {
+    fn new(
+        end_entity: &Cert,
+        intermediates: &[Result[Cert, Error]],
+    ) -> PartialPath from (end_entity, intermediates) {
+        PartialPath(end_entity:, intermediates:, places: Array.filled(0), used: 0)
+    }
+
+    fn push(self: &mut Self, at: usize) -> Result[(), Error] {
+        if self.used >= SUB_CA_COUNT_MAX {
+            fail Error.MaximumPathDepthExceeded
+        }
+        self.places[self.used] = at
+        self.used += 1
+    }
+
+    fn pop(self: &mut Self) {
+        self.used -= 1
+    }
+
+    /// Current head of the path.
+    fn head(self: &Self) -> &Cert from inner(self) {
+        self.get(self.used)
+    }
+
+    /// Get the certificate at index `index` in the path.
+    ///
+    /// `index` must be in the range `0..=self.used`; `index` 0 thus yields the `end_entity`, while subsequent indexes yield the
+    /// intermediate at `self.intermediates[self.places[index - 1]]`.
+    pub fn get(self: &Self, index: usize) -> &Cert from inner(self) {
+        assert(index <= self.used)
+        if index == 0 {
+            return self.end_entity
+        }
+        match &self.intermediates[self.places[index - 1]] {
+            Ok(cert) => cert,
+            Err(_) => unreachable(),
+        }
+    }
+
+    /// Of the head.
+    fn role(self: &Self) -> Role {
+        if self.used == 0 { Role.EndEntity } else { Role.Issuer }
+    }
+}
+
+comptime SUB_CA_COUNT_MAX = 6_usize
+
+@derive(Copy)
+enum Role { Issuer, EndEntity }
+
+/// SPKI SEQUENCE contents (without tag/length) that should invalidate any path containing them.
+pub comptime DISTRUSTED_SPKIS: Array[&[u8], 8] = [
+    // EMDVTLSCAG3B
+    &[
+        0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81,
+        0x04, 0x00, 0x22, 0x03, 0x62, 0x00, 0x04, 0xe7, 0x9e, 0xd9, 0xc0, 0x4a, 0x97, 0x73, 0xc4,
+        0x73, 0x5e, 0x51, 0x11, 0x1d, 0xa8, 0x5a, 0xc2, 0xbd, 0x5e, 0x64, 0xab, 0x37, 0x4b, 0x80,
+        0xe1, 0x2c, 0xbc, 0x20, 0x38, 0xec, 0x1e, 0x4f, 0x0e, 0x3b, 0x81, 0x2f, 0xc9, 0x85, 0x9e,
+        0x1e, 0x67, 0xaf, 0xb0, 0x4e, 0x2f, 0x8b, 0xc9, 0x7f, 0x74, 0x85, 0xba, 0x65, 0xaa, 0x91,
+        0x1e, 0xe8, 0xa4, 0xe4, 0x5b, 0x62, 0xd5, 0xcc, 0x03, 0xd5, 0x6b, 0xe6, 0x78, 0xb3, 0xc3,
+        0x8c, 0xb4, 0xdc, 0x93, 0x7c, 0xa2, 0x46, 0x0e, 0x23, 0x84, 0x53, 0xc8, 0x92, 0x93, 0x5d,
+        0x29, 0xd4, 0x4f, 0x91, 0xe1, 0x56, 0x06, 0xb6, 0x3c, 0xce, 0xda, 0xb4, 0x68,
+    ],
+    // EMDVTLSCAG3C
+    &[
+        0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81,
+        0x04, 0x00, 0x22, 0x03, 0x62, 0x00, 0x04, 0x3a, 0x7a, 0x78, 0x62, 0xc8, 0xc4, 0x4d, 0x32,
+        0x4d, 0xdd, 0x69, 0x03, 0x3a, 0x67, 0x82, 0xc0, 0xef, 0xee, 0xfe, 0x40, 0x55, 0xe6, 0x8a,
+        0x12, 0x3f, 0xa0, 0x37, 0x1b, 0xa3, 0xbd, 0x91, 0x94, 0x51, 0x4e, 0xe1, 0x72, 0xa4, 0x33,
+        0xe3, 0x63, 0x0f, 0x02, 0xbd, 0x18, 0x80, 0x37, 0xd9, 0xe5, 0x14, 0x9f, 0x9b, 0x77, 0xdb,
+        0x94, 0xa2, 0x81, 0xdf, 0x98, 0x7b, 0x2f, 0xea, 0x88, 0x8b, 0x74, 0xbd, 0xfe, 0x8f, 0xda,
+        0x4c, 0x10, 0x99, 0xee, 0x6c, 0xa1, 0x95, 0x66, 0xfe, 0x3e, 0xf0, 0xe5, 0xf6, 0xb0, 0x9a,
+        0x55, 0x6c, 0xcc, 0x8b, 0xa5, 0x05, 0x61, 0xdf, 0x1b, 0x2a, 0x44, 0x1d, 0x01,
+    ],
+    // EMEVTLSCAG3B
+    &[
+        0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81,
+        0x04, 0x00, 0x22, 0x03, 0x62, 0x00, 0x04, 0x25, 0xdb, 0xa8, 0x5a, 0x64, 0xd3, 0x97, 0xda,
+        0x0b, 0x10, 0x52, 0xe9, 0xea, 0x54, 0x6e, 0x48, 0x7b, 0xef, 0xea, 0x9c, 0x9d, 0x9d, 0x68,
+        0xa0, 0xc5, 0xea, 0xdc, 0xfe, 0xef, 0x75, 0xa6, 0x9b, 0xb5, 0xd6, 0xfc, 0x01, 0xf4, 0x2b,
+        0xfb, 0xca, 0x6e, 0xb4, 0x0b, 0xcd, 0x64, 0xc0, 0x76, 0x7e, 0x36, 0xff, 0xd0, 0x5d, 0x97,
+        0xa8, 0x13, 0xc5, 0xaa, 0x0c, 0x6c, 0x95, 0x30, 0xe7, 0x9c, 0xf5, 0xf0, 0x86, 0x64, 0x68,
+        0xf1, 0x38, 0x06, 0x42, 0x0a, 0xa5, 0xc8, 0x51, 0x84, 0x0b, 0x1e, 0x25, 0x25, 0x40, 0xe7,
+        0x90, 0xe4, 0xb6, 0x54, 0xc3, 0x85, 0x2e, 0xd6, 0x4a, 0xf1, 0xe8, 0x65, 0x7d,
+    ],
+    // EMEVTLSCAG3C
+    &[
+        0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81,
+        0x04, 0x00, 0x22, 0x03, 0x62, 0x00, 0x04, 0x2d, 0x56, 0xe8, 0x29, 0xa6, 0xfb, 0x82, 0xc6,
+        0x4a, 0x46, 0x97, 0xd9, 0x60, 0xaf, 0x95, 0x1e, 0x90, 0x67, 0xae, 0x91, 0xf9, 0x26, 0xd3,
+        0x43, 0x06, 0xda, 0x48, 0xa8, 0xaa, 0xeb, 0x78, 0x69, 0xb6, 0xa6, 0x7e, 0x6d, 0x27, 0x42,
+        0x6e, 0x04, 0x42, 0xaa, 0x03, 0xb3, 0x6e, 0x19, 0x88, 0xdf, 0xf6, 0x36, 0x51, 0x4e, 0xe1,
+        0xcf, 0x07, 0xf5, 0xba, 0x4b, 0x3f, 0xf2, 0xa0, 0x66, 0x45, 0xae, 0x7d, 0x31, 0xd5, 0x86,
+        0x6a, 0xd3, 0x1a, 0xa3, 0xd2, 0x46, 0xeb, 0x0b, 0x31, 0x77, 0xee, 0x99, 0xcb, 0x75, 0x66,
+        0xc5, 0x16, 0xce, 0x74, 0x80, 0x8a, 0x66, 0x8f, 0x91, 0xf0, 0xc4, 0x7f, 0xca,
+    ],
+    // EMOVTLSCAG3B
+    &[
+        0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81,
+        0x04, 0x00, 0x22, 0x03, 0x62, 0x00, 0x04, 0x73, 0x89, 0x7a, 0xa0, 0xeb, 0x3c, 0xfd, 0xca,
+        0x8b, 0x12, 0x40, 0x2f, 0xfa, 0xf0, 0xab, 0xc4, 0xe1, 0x21, 0x2b, 0xaf, 0x8d, 0xee, 0x77,
+        0x8a, 0xc9, 0xee, 0x2d, 0x6d, 0xb8, 0x3f, 0xac, 0x28, 0x0c, 0x5e, 0x05, 0x63, 0x8a, 0xe7,
+        0xa2, 0xac, 0xd7, 0x1c, 0x32, 0x2a, 0x8e, 0x36, 0x1c, 0xde, 0xb9, 0xf6, 0x9c, 0x43, 0x02,
+        0xb9, 0xdd, 0x8d, 0x73, 0xd1, 0xcc, 0x6c, 0xaa, 0xb2, 0xcc, 0x0a, 0xee, 0x4e, 0x21, 0x6c,
+        0xe9, 0x79, 0xdd, 0x51, 0x8a, 0x4a, 0xf4, 0xb6, 0x26, 0xe5, 0x68, 0x4c, 0xdd, 0x65, 0x80,
+        0x37, 0xed, 0x0c, 0x85, 0x4e, 0x4c, 0xc1, 0x2f, 0x4c, 0xf8, 0x64, 0x6d, 0x0d,
+    ],
+    // EMOVTLSCAG3C
+    &[
+        0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81,
+        0x04, 0x00, 0x22, 0x03, 0x62, 0x00, 0x04, 0x13, 0x82, 0x51, 0xcd, 0x52, 0xac, 0x92, 0x98,
+        0xc1, 0xc8, 0xaa, 0xd9, 0x77, 0x32, 0x1d, 0xeb, 0x97, 0xe7, 0x09, 0xbd, 0x0b, 0x4c, 0xa0,
+        0xac, 0xa5, 0x5d, 0xc8, 0xad, 0x51, 0xdc, 0xfc, 0x9d, 0x15, 0x89, 0xa1, 0x59, 0x7e, 0x3a,
+        0x51, 0x20, 0xe1, 0xef, 0xd6, 0x31, 0xc6, 0x3e, 0x18, 0x35, 0xca, 0xca, 0xe2, 0x98, 0x69,
+        0xa6, 0x2e, 0x16, 0x31, 0xe8, 0xa2, 0x81, 0x81, 0xab, 0x56, 0x61, 0x6d, 0xc4, 0x5d, 0x91,
+        0x8a, 0xbc, 0x09, 0xf3, 0xab, 0x0e, 0x63, 0xcf, 0x79, 0x2a, 0xa4, 0xdc, 0xed, 0x73, 0x87,
+        0xbe, 0x37, 0xbb, 0xa5, 0x69, 0x54, 0x9f, 0x1c, 0x02, 0xb2, 0x70, 0xed, 0x67,
+    ],
+    // EMOVCSCAG3B
+    &[
+        0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81,
+        0x04, 0x00, 0x22, 0x03, 0x62, 0x00, 0x04, 0xaa, 0xbb, 0x0f, 0xb0, 0x66, 0x6a, 0xcf, 0xcf,
+        0x01, 0xfa, 0xd5, 0x2b, 0xfc, 0xfd, 0x4c, 0x2b, 0xf2, 0xcb, 0x3c, 0x34, 0x97, 0xde, 0x73,
+        0x95, 0x0e, 0x58, 0x19, 0xb6, 0x1f, 0xe6, 0x95, 0x09, 0x87, 0x41, 0xc8, 0xc4, 0x91, 0x43,
+        0x9b, 0x34, 0xa0, 0x43, 0x1c, 0xaf, 0xfe, 0x5b, 0xf9, 0xb4, 0xc1, 0xc8, 0xe8, 0xae, 0x00,
+        0x01, 0xf9, 0xf4, 0xdc, 0x8a, 0xd8, 0x2c, 0x59, 0xf3, 0x63, 0x9e, 0x96, 0xcd, 0x6c, 0x3d,
+        0x4d, 0xb0, 0xce, 0xfe, 0xc2, 0x6c, 0x3d, 0x62, 0x51, 0x7b, 0x37, 0x76, 0x13, 0x72, 0x74,
+        0x3f, 0x8e, 0x8a, 0xdd, 0x77, 0xb1, 0x00, 0x64, 0xf2, 0xab, 0xe5, 0xe0, 0x50,
+    ],
+    // EMOVCSCAG3C
+    &[
+        0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b, 0x81,
+        0x04, 0x00, 0x22, 0x03, 0x62, 0x00, 0x04, 0xb9, 0xf0, 0xe0, 0x63, 0x47, 0x02, 0xa6, 0x9c,
+        0xa6, 0xaa, 0xdd, 0x44, 0x3c, 0xfd, 0x62, 0xc4, 0x1b, 0x9b, 0xa4, 0xb2, 0x09, 0x24, 0x69,
+        0x7d, 0x79, 0x74, 0xe7, 0x69, 0x1a, 0x12, 0x6f, 0xb9, 0x6a, 0xfb, 0x3e, 0x34, 0xc2, 0xfd,
+        0x3b, 0xc5, 0xf4, 0x83, 0x06, 0x1f, 0x26, 0x5d, 0xc2, 0xa5, 0x84, 0x36, 0x34, 0x73, 0x23,
+        0x51, 0x04, 0x36, 0xb2, 0x8f, 0x04, 0xf3, 0x86, 0x23, 0x63, 0x06, 0x79, 0x80, 0xe2, 0x50,
+        0x3e, 0x02, 0x53, 0x2d, 0x65, 0x46, 0x23, 0x5a, 0x71, 0x65, 0xa2, 0x59, 0xa1, 0xef, 0x49,
+        0x6f, 0x74, 0x1b, 0x5f, 0xde, 0xe7, 0x78, 0x72, 0x08, 0xe4, 0xb8, 0xfa, 0xef,
+    ],
+]
+
+/// The path found to an authority, by the places of its certificates in `intermediates`.
+@when(test)
+fn found(
+    heap: Heap,
+    end_entity: &Vec[u8],
+    intermediates: &[Vec[u8]],
+    trust_anchor: &Vec[u8],
+    distrusted_spkis: &[&[u8]],
+    mut budget: Budget,
+) -> Result[Vec[usize], Error] {
+    let anchor = anchor_from_trusted_cert(trust_anchor.as_slice())?
+    let trust_anchors = [anchor]
+    let options = ChainOptions(
+        eku: KeyUsage.ServerAuth,
+        supported_sig_algs: &[Algorithm.EcdsaP256Sha256],
+        trust_anchors: &trust_anchors,
+        distrusted_spkis:,
+    )
+    mut read = Vec.new(heap)
+    for cert in intermediates {
+        read.push(Cert.from_der(cert.as_slice()))
+    }
+    let end_entity = Cert.from_der(end_entity.as_slice())?
+    mut path = PartialPath.new(&end_entity, read.as_slice())
+    options.build_chain_inner(&mut path, NOW, 0, &mut budget)?
+    Vec.from_slice(heap, &path.places[..path.used])
+}
+
+/// The error of what `found` gives.
+@when(test)
+fn error_of[T](result: Result[T, Error]) -> Error {
+    match result.move() {
+        Ok(_) => panic("it is taken"),
+        Err(error) => error,
+    }
+}
+
+/// As many authorities as `count`, each the issuer of the next, of which `root` is the first's, and the certificate of a server
+/// by the last. All of them have one name where `is_same`.
+@when(test)
+fn chain(
+    heap: Heap,
+    root: &Party,
+    count: u8,
+    is_same: bool,
+) -> (authorities: Vec[Vec[u8]], server: Vec[u8]) {
+    mut authorities = Vec.new(heap)
+    mut issuer = Party.new(heap, root.name.as_str(), 1)
+    for i in 0..count {
+        let subject = if is_same {
+            Party.new(heap, root.name.as_str(), i + 10)
+        } else {
+            Party.new(heap, i, i + 10)
+        }
+        authorities.push(authority(heap, &subject, &issuer))
+        issuer = subject.move()
+    }
+    let server = Party.new(heap, "server", 2)
+    let san = dns_name(heap, "example.com")
+    let server = certificate(heap, &server, &issuer, Params.new(&[san.as_slice()]))
+    (authorities: authorities.move(), server: server.move())
+}
+
+test "work without end is refused" fn(heap: Heap) {
+    let root = Party.new(heap, "Bogus Subject", 1)
+    let trusted = authority(heap, &root, &root)
+
+    // Five of one name are tried in each order, each time with all signatures.
+    let (authorities:, server:) = chain(heap, &root, 5, true)
+    let other = Party.new(heap, "Bogus Subject", 9)
+    let untrusted = authority(heap, &other, &other)
+    let error = error_of(
+        found(heap, &server, authorities.as_slice(), &untrusted, &[], Budget.new()),
+    )
+    assert(error == Error.MaximumSignatureChecksExceeded)
+
+    // Where no authority has the name, no signature is asked for, and the calls are what ends it.
+    (mut authorities:, let server:) = chain(heap, &root, 10, true)
+    authorities.push(trusted.move())
+    let other = Party.new(heap, "Bogus Trust Anchor", 9)
+    let untrusted = authority(heap, &other, &other)
+    let budget = Budget(signatures: 100, build_chain_calls: 2000, name_constraint_comparisons: 0)
+    let error = error_of(
+        found(heap, &server, authorities.as_slice(), &untrusted, &[], budget.move()),
+    )
+    assert(error == Error.MaximumPathBuildCallsExceeded)
+}
+
+test "a path has six authorities at most between the one trusted and a server" fn(heap: Heap) {
+    let root = Party.new(heap, "Root", 1)
+    let trusted = authority(heap, &root, &root)
+    for count in 0..=6_u8 {
+        let (authorities:, server:) = chain(heap, &root, count, false)
+        let path = found(
+            heap,
+            &server,
+            authorities.as_slice(),
+            &trusted,
+            &[],
+            Budget.new(),
+        ) catch _ { panic("a path of ${count} is refused") }
+        assert(path.len() == usize.from(count))
+        for i in 0..path.len() {
+            assert(path[i] == path.len() - 1 - i)
+        }
+    }
+    let (authorities:, server:) = chain(heap, &root, 7, false)
+    let error = error_of(found(heap, &server, authorities.as_slice(), &trusted, &[], Budget.new()))
+    assert(error == Error.MaximumPathDepthExceeded)
+}
+
+test "a comparison of names counts for the certificates of the path alone" fn(heap: Heap) {
+    let root = Party.new(heap, "Constrained Root", 1)
+    let com = tagged(heap, der.SEQUENCE, &[tagged(heap, 0x82, &[".com".as_bytes()]).as_slice()])
+    let permitted = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[com.as_slice()])
+    let constraints = extension(heap, 30, &[permitted.as_slice()])
+    let trusted = certificate(heap, &root, &root, Params.new(&[&IS_CA, constraints.as_slice()]))
+    mut authorities = Vec.new(heap)
+    for i in 0..5_u8 {
+        authorities.push(authority(heap, &Party.new(heap, "Intermediate ${i}", 10 + i), &root))
+    }
+    let issuer = Party.new(heap, "Intermediate 4", 14)
+    let san = dns_name(heap, "example.com")
+    let server = Party.new(heap, "server", 2)
+    let server = certificate(heap, &server, &issuer, Params.new(&[san.as_slice()]))
+
+    // The names of the authority and of the server, and the server's subjectAltName.
+    let budget = |count: usize| Budget(
+        signatures: 100,
+        build_chain_calls: 200_000,
+        name_constraint_comparisons: count,
+    )
+    let path = found(heap, &server, authorities.as_slice(), &trusted, &[], budget(3)) catch _ {
+        panic("three are enough")
+    }
+    assert(path.as_slice() == &[4])
+    let error = error_of(found(heap, &server, authorities.as_slice(), &trusted, &[], budget(2)))
+    assert(error == Error.MaximumNameConstraintComparisonsExceeded)
+}
+
+test "a key that is distrusted ends each path through it" fn(heap: Heap) {
+    let root = Party.new(heap, "Root", 1)
+    let issuing = Party.new(heap, "Issuing Intermediate", 2)
+    let intermediate = Party.new(heap, "Intermediate", 3)
+    let unrelated = Party.new(heap, "Intermediate", 4)
+    let server = Party.new(heap, "server", 5)
+    let trusted = authority(heap, &root, &root)
+    let san = dns_name(heap, "example.com")
+    let leaf = certificate(heap, &server, &intermediate, Params.new(&[san.as_slice()]))
+    let authorities = Vec.from(
+        heap,
+        [
+            authority(heap, &unrelated, &root),
+            authority(heap, &intermediate, &issuing),
+            authority(heap, &issuing, &root),
+        ],
+    )
+    let path_without = |key: &Party, authorities: &[Vec[u8]]| {
+        found(heap, &leaf, authorities, &trusted, &[key.spki(heap).as_slice()], Budget.new())
+    }
+
+    // One that is in no path, though it has the name of one that is.
+    assert(
+        path_without(&unrelated, authorities.as_slice()) is Ok(path) && path.as_slice() == &[1, 2],
+    )
+    for key in &[&root, &issuing, &intermediate, &server] {
+        assert(error_of(path_without(*key, authorities.as_slice())) == Error.CertDistrusted)
+    }
+
+    // Another certificate of the same key leads around its issuer, and not around the key.
+    let crossed = Vec.from(
+        heap,
+        [
+            authority(heap, &intermediate, &issuing),
+            authority(heap, &issuing, &root),
+            authority(heap, &intermediate, &root),
+        ],
+    )
+    assert(path_without(&issuing, crossed.as_slice()) is Ok(path) && path.as_slice() == &[2])
+    assert(error_of(path_without(&intermediate, crossed.as_slice())) == Error.CertDistrusted)
+}

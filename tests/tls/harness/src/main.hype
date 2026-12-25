@@ -1,0 +1,83 @@
+//! Answers each line of the input with one of the output, as `tests/tls/peer` does with rustls. A line is what stands parted by
+//! spaces: the authorities that are trusted, the server's certificate, those it sends with it, the server's name, and the time in
+//! seconds from 1970. A certificate is in base 16, several are parted by commas, and `-` is none. The answer is `Ok`, or the name of
+//! the error.
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.iter.Iterator
+use core.number.Parse
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use std.input.In
+use std.out.Out
+use std.time.Time
+use tls.pki_types.server_name.ServerName
+use tls.trust.Trust
+use tls.verification.error.CertificateError
+
+fn main(heap: Heap) -> Result[(), IoError]
+        uses In, Out {
+    let input = In.read_text(heap)?
+    mut output = String.new(heap)
+    for line in input.as_str().lines() {
+        output.append(answer(heap, line))
+        output.append("\n")
+    }
+    Out.write(output.as_str())
+}
+
+fn answer(heap: Heap, line: &Str) -> &Str from static {
+    mut words = line.split(" ")
+    mut word = || words.next() else panic("a line is too short")
+    let authorities = certificates(heap, word())
+    let end_entity = certificates(heap, word())
+    let intermediates = certificates(heap, word())
+    let name = ServerName.parse(word()) else { return "NoName" }
+    let now = i64.parse(word()) catch _ { panic("a time is no number") }
+
+    mut trust = Trust.new(heap)
+    for authority in authorities.iter() {
+        // One that cannot be read is left out, as `RootCertStore.add_parsable_certificates` does.
+        let _ = trust.add(heap, authority.as_slice())
+    }
+    mut views = Vec.new(heap)
+    for intermediate in intermediates.iter() {
+        views.push(intermediate.as_slice())
+    }
+    let now = Time.from_unix(now, 0)
+    match trust.verify_server(heap, end_entity[0].as_slice(), views.as_slice(), name, &[], now) {
+        Ok(_) => "Ok",
+        Err(.Other(error)) => name_of(&error),
+        Err(error) => name_of(&error),
+    }
+}
+
+fn name_of[E](error: &E) -> &Str from static {
+    match error {
+        comptime for v in E.variants {
+            v(_) => v.name,
+        }
+    }
+}
+
+fn certificates(heap: Heap, word: &Str) -> Vec[Vec[u8]] {
+    mut all = Vec.new(heap)
+    if word == "-" {
+        return all.move()
+    }
+    for one in word.split(",") {
+        let text = one.as_bytes()
+        mut bytes = Vec.new(heap)
+        for i in 0..text.len() / 2 {
+            bytes.push((digit(text[2 * i]) << 4) | digit(text[2 * i + 1]))
+        }
+        all.push(bytes.move())
+    }
+    all
+}
+
+fn digit(byte: u8) -> u8 {
+    if byte <= 0x39 { byte - 0x30 } else { byte - 0x61 + 10 }
+}

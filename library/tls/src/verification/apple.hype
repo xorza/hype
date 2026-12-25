@@ -1,0 +1,233 @@
+//! Whether macOS finds that a certificate is a server's.
+//!
+//! platform_verifier 252e25161a91af476cbea620e29d277592d27ec7: rustls-platform-verifier/src/verification/apple.rs
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.ops.Destroy
+use core.panic.panic
+use core.target
+use core.target.Os
+use core.vec.Vec
+use std.time.Time
+use verification.error.CertificateError
+
+unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8
+
+unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFArrayCreate(
+    allocator: Option[*u8],
+    values: *usize,
+    count: isize,
+    callbacks: *u8,
+) -> Option[*mut u8]
+unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFDataCreate(
+    allocator: Option[*u8],
+    bytes: *u8,
+    len: isize,
+) -> Option[*mut u8]
+unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFDateCreate(
+    allocator: Option[*u8],
+    at: f64,
+) -> Option[*mut u8]
+unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFErrorGetCode(
+    error: *mut u8,
+) -> isize
+unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRelease(
+    object: *mut u8,
+)
+unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFStringCreateWithBytes(
+    allocator: Option[*u8],
+    bytes: *u8,
+    len: isize,
+    encoding: u32,
+    has_mark: u8,
+) -> Option[*mut u8]
+
+unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecCertificateCreateWithData(
+    allocator: Option[*u8],
+    data: *mut u8,
+) -> Option[*mut u8]
+unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecPolicyCreateSSL(
+    is_server: u8,
+    host: *mut u8,
+) -> Option[*mut u8]
+unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecTrustCreateWithCertificates(
+    certificates: *mut u8,
+    policies: *mut u8,
+    trust: *mut Option[*mut u8],
+) -> i32
+unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecTrustEvaluateWithError(
+    trust: *mut u8,
+    error: *mut Option[*mut u8],
+) -> bool
+unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecTrustSetAnchorCertificates(
+    trust: *mut u8,
+    certificates: *mut u8,
+) -> i32
+unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecTrustSetAnchorCertificatesOnly(
+    trust: *mut u8,
+    is_only: u8,
+) -> i32
+unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecTrustSetOCSPResponse(
+    trust: *mut u8,
+    response: *mut u8,
+) -> i32
+unsafe extern "/System/Library/Frameworks/Security.framework/Security" fn SecTrustSetVerifyDate(
+    trust: *mut u8,
+    date: *mut u8,
+) -> i32
+
+comptime errSecCreateChainFailed = -25318_i32
+comptime errSecHostNameMismatch = -67602_i32
+comptime errSecInvalidExtendedKeyUsage = -67609_i32
+comptime errSecNotTrusted = -67843_i32
+comptime errSecCertificateExpired = -67818_i32
+comptime errSecCertificateRevoked = -67820_i32
+
+comptime kCFStringEncodingUTF8 = 0x0800_0100_u32
+
+/// The seconds from 1970 to 2001, which the system's times count from.
+comptime kCFAbsoluteTimeIntervalSince1970 = 978_307_200_i64
+
+/// `host` is the server's name or its address, with no `.` at its end. The certificates of `extra_roots` are trusted beside those the
+/// system trusts.
+pub fn verify_certificate(
+    heap: Heap,
+    end_entity: &[u8],
+    intermediates: &[&[u8]],
+    extra_roots: &[&[u8]],
+    host: &Str,
+    ocsp_response: &[u8],
+    now: Time,
+) -> Result[(), CertificateError] {
+    mut certificates = Vec.new(heap)
+    certificates.push(Object.certificate(end_entity)?)
+    for cert in intermediates {
+        certificates.push(Object.certificate(*cert)?)
+    }
+
+    // Create our verification policy suitable for verifying TLS chains.
+    // This uses the "default" verification engine and parameters, the same as Windows.
+    //
+    // The protocol side should be set to `server` for a client to verify server TLS
+    // certificates.
+    //
+    // The server name will be required to match what the end-entity certificate reports
+    //
+    // Ref: https://developer.apple.com/documentation/security/1392592-secpolicycreatessl
+    let host = host.as_bytes()
+    let host = Object.made(unsafe {
+        CFStringCreateWithBytes(
+            None,
+            host.as_ptr(),
+            isize.from(host.len()),
+            kCFStringEncodingUTF8,
+            0,
+        )
+    })
+    let policy = Object.made(unsafe { SecPolicyCreateSSL(1, host.at) })
+
+    // Create our trust evaluation context/chain.
+    //
+    // Apple requires that the certificate to be verified is always first in the array, and we
+    // always place the end-entity certificate at the start.
+    //
+    // Ref: https://developer.apple.com/documentation/security/1401555-sectrustcreatewithcertificates
+    let certificates = Object.array(heap, certificates.as_slice())
+    mut trust: Option[*mut u8] = None
+    done(unsafe { SecTrustCreateWithCertificates(certificates.at, policy.at, &mut trust) })?
+    let trust = Object.made(trust)
+
+    let date = f64.from(now.unix_s() - kCFAbsoluteTimeIntervalSince1970)
+    let date = Object.made(unsafe { CFDateCreate(None, date) })
+    done(unsafe { SecTrustSetVerifyDate(trust.at, date.at) })?
+
+    // If we have OCSP response data, make sure the system makes use of it.
+    if ocsp_response.len() > 0 {
+        let data = Object.data(ocsp_response)
+        done(unsafe { SecTrustSetOCSPResponse(trust.at, data.at) })?
+    }
+
+    // If any extra roots were provided by the user, provide them to the trust
+    // evaluation regardless of their system trust settings or status.
+    if extra_roots.len() > 0 {
+        mut anchors = Vec.new(heap)
+        for root in extra_roots {
+            anchors.push(Object.certificate(*root)?)
+        }
+        let anchors = Object.array(heap, anchors.as_slice())
+        done(unsafe { SecTrustSetAnchorCertificates(trust.at, anchors.at) })?
+        // We want to trust both the system-installed and the extra roots. This must be set
+        // since calling `SecTrustSetAnchorCertificates` "disables the trusting of any
+        // anchors other than the ones specified by this function call" by default.
+        done(unsafe { SecTrustSetAnchorCertificatesOnly(trust.at, 0) })?
+    }
+
+    mut error: Option[*mut u8] = None
+    if unsafe { SecTrustEvaluateWithError(trust.at, &mut error) } {
+        return ()
+    }
+    let error = Object.made(error)
+    let code = i32.wrapping_from(unsafe { CFErrorGetCode(error.at) })
+    fail if code == errSecHostNameMismatch {
+        CertificateError.NotValidForName
+    } else if code == errSecCreateChainFailed || code == errSecNotTrusted {
+        CertificateError.UnknownIssuer
+    } else if code == errSecInvalidExtendedKeyUsage {
+        CertificateError.InvalidPurpose
+    } else if code == errSecCertificateRevoked {
+        CertificateError.Revoked
+    } else if code == errSecCertificateExpired {
+        CertificateError.Expired(None)
+    } else {
+        CertificateError.System(code)
+    }
+}
+
+fn done(status: i32) -> Result[(), CertificateError] {
+    if status != 0 {
+        fail CertificateError.System(status)
+    }
+}
+
+/// An object of the system that is ours to release.
+struct Object { at: *mut u8 }
+
+impl Object {
+    /// One that a call made, which gives none only where no memory is left.
+    fn made(at: Option[*mut u8]) -> Object {
+        Object(at: at else { panic("the system has no memory left to verify a certificate") })
+    }
+
+    fn data(bytes: &[u8]) -> Object {
+        Object.made(unsafe { CFDataCreate(None, bytes.as_ptr(), isize.from(bytes.len())) })
+    }
+
+    fn certificate(der: &[u8]) -> Result[Object, CertificateError] {
+        let data = Object.data(der)
+        let at = unsafe { SecCertificateCreateWithData(None, data.at) } else {
+            fail CertificateError.BadEncoding
+        }
+        Object(at:)
+    }
+
+    /// The array keeps what is in it.
+    fn array(heap: Heap, objects: &[Object]) -> Object {
+        mut values = Vec.new(heap)
+        for object in objects {
+            values.push(object.at.address())
+        }
+        let count = isize.from(values.len())
+        Object.made(unsafe {
+            CFArrayCreate(None, values.as_slice().as_ptr(), count, &kCFTypeArrayCallBacks)
+        })
+    }
+}
+
+impl Destroy for Object {
+    fn destroy(self: &mut Self) {
+        unsafe { CFRelease(self.at) }
+    }
+}

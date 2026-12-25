@@ -1,0 +1,187 @@
+//! The certificates of the authorities that a Linux trusts, from the files its distribution has them in.
+//!
+//! native_certs 4bcc4bb91d0b0bdffa49a9b3c85bb0fc03d49899: src/lib.rs
+//! native_certs 4bcc4bb91d0b0bdffa49a9b3c85bb0fc03d49899: src/unix.rs
+//! openssl_probe f5964f9e8994251dea150d3e82fcabca8433731c: src/lib.rs
+
+use core.alloc.Heap
+use core.cmp.Ord
+use core.io_error.IoError
+use core.iter.Iterator
+use core.panic.assert
+use core.path.join
+use core.vec.Vec
+use pki_types.pem.{SectionKind, SliceIter}
+use std.fs.{File, FileKind, Fs, OpenMode}
+use webpki.test_pki.{Party, authority, pem}
+
+/// Results from trying to load certificates from the platform's native store.
+pub struct CertificateResult {
+    /// Any certificates that were successfully loaded, each once.
+    pub certs: Vec[Vec[u8]],
+    /// The first error of the files and folders, where one was.
+    pub error: Option[IoError],
+}
+
+/// The certificates of the first of `files` that is there, and those of each of `dirs`. A section that is no certificate, or that
+/// cannot be read, is passed over.
+pub fn load_native_certs(heap: Heap, files: &[&Str], dirs: &[&Str]) -> CertificateResult
+        uses Fs {
+    mut out = CertificateResult(certs: Vec.new(heap), error: None)
+    for file in files {
+        if exists(*file) {
+            load_pem_certs(heap, *file, &mut out)
+            break
+        }
+    }
+
+    for dir in dirs {
+        if exists(*dir) {
+            load_pem_certs_from_dir(heap, *dir, &mut out)
+        }
+    }
+
+    out.certs.as_mut_slice().sort_by(|a, b| a.as_slice().cmp(b.as_slice()))
+    mut certs: Vec[Vec[u8]] = Vec.new(heap)
+    for cert in out.certs.move() {
+        if !(certs.last() is Some(last) && last.as_slice() == cert.as_slice()) {
+            certs.push(cert.move())
+        }
+    }
+    CertificateResult(certs: certs.move(), error: out.error)
+}
+
+fn exists(path: &Str) -> bool
+        uses Fs {
+    Fs.info(path) is Ok(_)
+}
+
+/// Load certificate from certificate directory (what OpenSSL calls CAdir)
+fn load_pem_certs_from_dir(heap: Heap, dir: &Str, out: &mut CertificateResult)
+        uses Fs {
+    let names = Fs.list(heap, dir) catch error {
+        out.failed(error)
+        return
+    }
+    for name in names.iter() {
+        let path = join(heap, dir, name.as_str())
+        // `openssl rehash` used to create this directory uses symlinks, and what is at the path is what they lead to.
+        let info = Fs.info(path.as_str()) catch error {
+            // A dangling symlink is no error.
+            if error != IoError.NotFound {
+                out.failed(error)
+            }
+            continue
+        }
+        if info.kind == FileKind.File {
+            load_pem_certs(heap, path.as_str(), out)
+        }
+    }
+}
+
+fn load_pem_certs(heap: Heap, path: &Str, out: &mut CertificateResult)
+        uses Fs {
+    let text = read(heap, path) catch error {
+        out.failed(error)
+        return
+    }
+    for section in SliceIter.new(heap, text.as_slice()) {
+        if section.move() is Ok(section) && section.kind == SectionKind.Certificate {
+            out.certs.push(section.der.move())
+        }
+    }
+}
+
+fn read(heap: Heap, path: &Str) -> Result[Vec[u8], IoError]
+        uses Fs {
+    let file = File.open(path, OpenMode.Read)?
+    defer file.close()
+    file.read_all(heap)
+}
+
+impl CertificateResult {
+    fn failed(self: &mut Self, error: IoError) {
+        if self.error is None {
+            self.error = Some(error)
+        }
+    }
+}
+
+/// The directories in which certificates are found on Linux.
+pub comptime CERTIFICATE_DIRS: Array[&Str, 3] = [
+    "/etc/ssl/certs", // SLES 10, SLES 11
+    "/etc/pki/tls/certs", // Fedora, RHEL
+    "/etc/security/certificates", // OpenHarmony
+]
+
+/// The files in which certificates are found on Linux, from the one asked for first.
+pub comptime CERTIFICATE_FILE_NAMES: Array[&Str, 8] = [
+    "/etc/ssl/certs/ca-certificates.crt", // Debian, Ubuntu, Gentoo
+    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", // CentOS, RHEL 7 (should come before RHEL 6)
+    "/etc/pki/tls/certs/ca-bundle.crt", // Fedora, RHEL 6
+    "/etc/ssl/ca-bundle.pem", // OpenSUSE
+    "/etc/pki/tls/cacert.pem", // OpenELEC (a media center Linux distro)
+    "/etc/ssl/cert.pem", // Alpine Linux
+    "/opt/etc/ssl/certs/ca-certificates.crt", // Entware
+    "/etc/ssl/certs/cacert.pem", // OpenHarmony
+]
+
+test "each certificate of a file and of folders is found once" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    let one = Party.new(heap, "one", 1)
+    let two = Party.new(heap, "two", 2)
+    let one = authority(heap, &one, &one)
+    let two = authority(heap, &two, &two)
+
+    let _ = Fs.remove_all(heap, "build/tls-native-certs")
+    Fs.make_folders("build/tls-native-certs/dir/inner")?
+    let bundle = "build/tls-native-certs/bundle.crt"
+    write(
+        bundle,
+        &[pem(heap, one.as_slice()).as_str(), "text", pem(heap, two.as_slice()).as_str()],
+    )?
+    write("build/tls-native-certs/dir/71f3bb26.0", &[pem(heap, two.as_slice()).as_str()])?
+    write(
+        "build/tls-native-certs/dir/broken.pem",
+        &["-----BEGIN CERTIFICATE-----\n!!!\n-----END CERTIFICATE-----\n"],
+    )?
+    let none = "build/tls-native-certs/none"
+    let dir = "build/tls-native-certs/dir"
+
+    let both = load_native_certs(
+        heap,
+        &[none, bundle, "build/tls-native-certs/dir/71f3bb26.0"],
+        &[none, dir],
+    )
+    assert(both.error is None)
+    assert(both.certs.len() == 2)
+    assert(both.certs.contains(&one))
+    assert(both.certs.contains(&two))
+
+    // The first file that is there is the one that counts.
+    let first = load_native_certs(heap, &["build/tls-native-certs/dir/71f3bb26.0", bundle], &[])
+    assert(first.certs.len() == 1)
+    assert(first.certs[0] == two)
+    let folder = load_native_certs(heap, &[none], &[dir])
+    assert(folder.certs.len() == 1)
+    assert(folder.certs[0] == two)
+
+    let nothing = load_native_certs(heap, &[none], &[none])
+    assert(nothing.certs.is_empty())
+    assert(nothing.error is None)
+    // A folder is there, and no file to read.
+    let unread = load_native_certs(heap, &[dir], &[])
+    assert(unread.certs.is_empty())
+    assert(unread.error == Some(IoError.IsAFolder))
+    Fs.remove_all(heap, "build/tls-native-certs")
+}
+
+@when(test)
+fn write(path: &Str, texts: &[&Str]) -> Result[(), IoError]
+        uses Fs {
+    let file = File.open(path, OpenMode.Write)?
+    defer file.close()
+    for text in texts {
+        file.write(text.as_bytes())?
+    }
+}

@@ -1,0 +1,110 @@
+//! The certificate of a server or of a client.
+//!
+//! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/end_entity.rs
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
+use pki_types.server_name.ServerName
+use std.time.Time
+use webpki.algs.Algorithm
+use webpki.cert.Cert
+use webpki.error.Error
+use webpki.signed_data.verify_signature
+use webpki.subject_name.dns_name.verify_dns_names
+use webpki.subject_name.ip_address.verify_ip_address_names
+use webpki.trust_anchor.TrustAnchor
+use webpki.verify_cert.{ChainOptions, DISTRUSTED_SPKIS, KeyUsage, check_validity}
+
+/// An end-entity certificate.
+///
+/// Server certificate processing in a TLS connection consists of several steps. All of these steps are necessary:
+///
+/// * `verify_for_usage()`: Verify that the peer's certificate is valid for the current usage scenario. For server authentication,
+///   use `KeyUsage.ServerAuth`.
+/// * `verify_is_valid_for_subject_name()`: Verify that the server's certificate is valid for the host or IP address that is being
+///   connected to.
+/// * `verify_signature()`: Verify that the signature of server's `ServerKeyExchange` message is valid for the server's certificate.
+///
+/// Client certificate processing in a TLS connection consists of analogous steps. All of these steps are necessary:
+///
+/// * `verify_for_usage()`: Verify that the peer's certificate is valid for the current usage scenario. For client authentication,
+///   use `KeyUsage.ClientAuth`.
+/// * `verify_signature()`: Verify that the client's signature in its `CertificateVerify` message is valid using the public key
+///   from the client's certificate.
+///
+/// Although it would be less error-prone to combine all these steps into a single function call, some significant optimizations are
+/// possible if the three steps are processed separately (in parallel). It does not matter much which order the steps are done in,
+/// but **all of these steps must completed before application data is sent and before received application data is processed**.
+pub struct EndEntityCert { inner: Cert }
+
+impl EndEntityCert {
+    /// Parse the ASN.1 DER-encoded X.509 encoding of the certificate `cert`.
+    pub fn from_der(cert: &[u8]) -> Result[EndEntityCert, Error] {
+        EndEntityCert(inner: Cert.from_der(cert)?)
+    }
+
+    /// Verifies that the end-entity certificate is valid for use against the specified Extended Key Usage (EKU).
+    ///
+    /// * `supported_sig_algs` is the list of signature algorithms that are trusted for use in certificate signatures; the
+    ///   end-entity certificate's public key is not validated against this list.
+    /// * `trust_anchors` is the list of root CAs to trust in the built path.
+    /// * `intermediate_certs` is the sequence of intermediate certificates that a peer sent for the purpose of path building.
+    /// * `time` is the time for which the validation is effective (usually the current time).
+    pub fn verify_for_usage(
+        self: &Self,
+        heap: Heap,
+        supported_sig_algs: &[Algorithm],
+        trust_anchors: &[TrustAnchor],
+        intermediate_certs: &[&[u8]],
+        time: Time,
+        usage: KeyUsage,
+    ) -> Result[(), Error] {
+        mut intermediates = Vec.new(heap)
+        for cert in intermediate_certs {
+            intermediates.push(Cert.from_der(*cert))
+        }
+        ChainOptions(
+            eku: usage,
+            supported_sig_algs:,
+            trust_anchors:,
+            distrusted_spkis: &DISTRUSTED_SPKIS,
+        ).build_chain(&self.inner, intermediates.as_slice(), time)
+    }
+
+    /// Verifies that the certificate is valid for the given Subject Name.
+    pub fn verify_is_valid_for_subject_name(
+        self: &Self,
+        server_name: ServerName,
+    ) -> Result[(), Error] {
+        match server_name {
+            .DnsName(name) => verify_dns_names(name, self.inner.subject_alt_name),
+            // IP addresses are not compared against the subject field; only against Subject Alternative Names.
+            .IpAddress(address) => verify_ip_address_names(address, self.inner.subject_alt_name),
+        }
+    }
+
+    /// Verifies that the certificate itself is of the time `now`, which `verify_for_usage()` does too.
+    pub fn check_validity(self: &Self, now: Time) -> Result[(), Error] {
+        check_validity(self.inner.validity, now)
+    }
+
+    /// Verifies the signature `signature` of message `msg` using the certificate's public key.
+    ///
+    /// `signature_alg` is the algorithm to use to verify the signature; the certificate's public key is verified to be compatible
+    /// with this algorithm.
+    ///
+    /// For TLS 1.2, `signature` corresponds to TLS's DigitallySigned.signature and `signature_alg` corresponds to TLS's
+    /// DigitallySigned.algorithm of TLS type SignatureAndHashAlgorithm. In TLS 1.2 a single SignatureAndHashAlgorithm may map to
+    /// multiple `SignatureVerificationAlgorithm`s. For example, a TLS 1.2 SignatureAndHashAlgorithm of (ECDSA, SHA-256) may map to
+    /// any or all of `EcdsaP256Sha256`, `EcdsaP384Sha256`, and perhaps others, depending on how the TLS implementation is
+    /// configured.
+    pub fn verify_signature(
+        self: &Self,
+        signature_alg: Algorithm,
+        msg: &[u8],
+        signature: &[u8],
+    ) -> Result[(), Error] {
+        verify_signature(signature_alg, self.inner.spki, msg, signature)
+    }
+}

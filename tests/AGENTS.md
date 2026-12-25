@@ -26,6 +26,9 @@ promised.
 CI of its own. `compare.py` gives made inputs to Go and to `harness`, a program over the package, and Wycheproof's vectors to the second, and `timing/` is what
 Valgrind runs, with each secret marked as undefined.
 
+`tls/` is none either: its `compare.py` holds [`hype.tls`](../library/tls/README.md) to rustls in that job. `harness` and `peer` are one program, over
+the package and over rustls, which answer the same lines: chains of certificates that are right, wrong, and with bytes changed.
+
 A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that
 path, `//- package` the manifest, and what stands before the first is `main`, as rust-analyzer's
 fixtures are split at
@@ -40,7 +43,7 @@ language itself, as those of their shapes and their errors do.
 
 Decisions:
 
-- **What `crypto/` compares with is fetched by its job, at a commit it names**, and not kept here. Who names `std` fetches every file
+- **What `crypto/` and `tls/` compare with is fetched by its job, at a commit it names**, and not kept here. Who names `std` fetches every file
   of a commit, and Wycheproof's are 34 MB. So the gate on a developer's machine needs neither Go nor the network. Cost: a mistake that only the
   comparison finds is told by CI alone.
 - **What a function gives away on purpose is a line of `public.supp` by its name**, as whether a tag is the right one, or a call of `told` where the
