@@ -107,7 +107,10 @@ const char *host_path(Arena *arena, const char *path) {
     return name;
 }
 
-static wchar_t *wide_path(Arena *arena, const char *path) {
+// A UNC volume replaces its two leading slashes with \\?\UNC\.
+enum { UNC_EXTRA = 6 };
+
+static wchar_t *full_name(Arena *arena, const char *path) {
     if (!*path) {
         path = ".";
     }
@@ -126,17 +129,37 @@ static wchar_t *wide_path(Arena *arena, const char *path) {
         failed(GetLastError());
         return NULL;
     }
-    wchar_t *full = NEW(arena, wchar_t, (size_t)size + 8);
-    wchar_t *resolved = full + 6;
+    wchar_t *full = NEW(arena, wchar_t, (size_t)size + UNC_EXTRA);
+    wchar_t *resolved = full + UNC_EXTRA;
     const DWORD used = GetFullPathNameW(name, size, resolved, NULL);
     if (!used || used >= size) {
         failed(GetLastError());
+        return NULL;
+    }
+    return resolved;
+}
+
+const char *absolute_path(Arena *arena, const char *path) {
+    if (!*path) {
+        return NULL;
+    }
+    if (!strncmp(path, "\\\\?\\", 4)) {
+        return path;
+    }
+    const wchar_t *name = full_name(arena, path);
+    return name ? utf8(arena, name) : NULL;
+}
+
+static wchar_t *wide_path(Arena *arena, const char *path) {
+    wchar_t *resolved = full_name(arena, path);
+    if (!resolved) {
         return NULL;
     }
     if (resolved[0] == L'\\' && resolved[1] == L'\\') {
         if (resolved[2] == L'?' || resolved[2] == L'.') {
             return resolved;
         }
+        wchar_t *full = resolved - UNC_EXTRA;
         memcpy(full, L"\\\\?\\UNC\\", 8 * sizeof(wchar_t));
         return full;
     }

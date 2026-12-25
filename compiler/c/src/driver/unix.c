@@ -44,6 +44,41 @@ const char *canonical(Arena *arena, const char *path) {
     free(real);
     return copy;
 }
+const char *absolute_path(Arena *arena, const char *path) {
+    if (!*path) {
+        return NULL;
+    }
+    Buffer out = {.arena = arena};
+    if (*path == '/') {
+        repeat(&out, '/', path[1] == '/' && path[2] != '/' ? 2 : 1);
+    } else {
+        const char *cwd = canonical(arena, ".");
+        if (!cwd || !utf8_valid((Text){cwd, strlen(cwd)})) {
+            return NULL;
+        }
+        write_string(&out, cwd);
+    }
+    // Resolving .. requires knowing which components are symlinks.
+    const char *part = path;
+    while (*part) {
+        const size_t length = strcspn(part, "/");
+        if (length && !(length == 1 && *part == '.')) {
+            if (out.data[out.length - 1] != '/') {
+                repeat(&out, '/', 1);
+            }
+            append(&out, (Text){part, length});
+        }
+        part += length;
+        if (*part) {
+            ++part;
+        }
+    }
+    if (part[-1] == '/' && out.data[out.length - 1] != '/') {
+        repeat(&out, '/', 1);
+    }
+    repeat(&out, 0, 1);
+    return out.data;
+}
 bool directory_entries(Arena *arena, const char *path, Directory *dir) {
     DIR *stream = opendir(path);
     if (!stream) {

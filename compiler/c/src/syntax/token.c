@@ -207,6 +207,8 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
                               "package, and `export` in every one"),
         [ERR_TEST_NAME] = ("a test is named by a text of one line, which is not empty and has no "
                            "`${}` and no `\\`"),
+        [ERR_BENCH_NAME] = ("a bench is named by a text of one line, which is not empty and has no "
+                            "`${}` and no `\\`"),
         [ERR_LIBRARY_NAME] =
             ("a library is named by a text of one line, which is not empty and has "
              "no `${}` and no `\\`"),

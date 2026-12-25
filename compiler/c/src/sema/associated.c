@@ -38,7 +38,7 @@ static Type project_type(const Bound *goal, const char *name, const Node *node) 
         if (a->value.node == node && same_arguments(a->goal.args, goal->args)) {
             return (Type){.name = a->value.name,
                           .kind = TYPE_PARAM,
-                          .parameter = &a->value,
+                          .data.parameter = &a->value,
                           .variable = open_argument(a->goal.args)};
         }
     }
@@ -58,7 +58,7 @@ static Type project_type(const Bound *goal, const char *name, const Node *node) 
     associated_bounds(&c, &a->value, node);
     return (Type){.name = a->value.name,
                   .kind = TYPE_PARAM,
-                  .parameter = &a->value,
+                  .data.parameter = &a->value,
                   .variable = open_argument(a->goal.args)};
 }
 static Association *binding(const Implementation *impl, const char *name) {
@@ -104,7 +104,7 @@ Type impl_type(const Implementation *impl, Association *assoc) {
     assoc->type = type_expression(&c, value);
     assoc->resolving = false;
     // Substituting a field can ask for this very type. Publish its name before its fields.
-    const Record *r = assoc->type.record;
+    const Record *r = record_if_any(assoc->type);
     if (r && r->item && r->state == UNREAD) {
         (void)record_instance(c.arena, r->item->value.record, r->generics);
     }
@@ -118,7 +118,7 @@ void check_association(Checker *c, const Implementation *impl, Association *asso
     }
     const Type stated = project_type(&impl->header, assoc->name, decl);
     const Token *at = token_of(assoc->node, R_NAME);
-    if (unsized(type) && type.kind != FUNCTION_TYPE && !stated.parameter->unsized) {
+    if (unsized(type) && type.kind != FUNCTION_TYPE && !type_parameter(stated)->unsized) {
         const Item *item = impl->header.trait->item;
         const char *start = combine(c->arena, "`", type.name, "` has no size of its own, and `");
         diagnose(c->syntax,
@@ -130,13 +130,13 @@ void check_association(Checker *c, const Implementation *impl, Association *asso
                                c->arena, start, assoc->name,
                                "` is no such type: one that may be is declared `@unsized type`")});
     }
-    if (stated.parameter->bounds) {
+    if (type_parameter(stated)->bounds) {
         const Bound *general = impl->header.trait->generics.params[0]->bounds;
         const Type projected = project_type(general, assoc->name, decl);
-        assoc->declared_bounds = projected.parameter->bounds;
+        assoc->declared_bounds = type_parameter(projected)->bounds;
     }
     bool valid = true;
-    for (const Bound *b = stated.parameter->bounds; b; b = b->next) {
+    for (const Bound *b = type_parameter(stated)->bounds; b; b = b->next) {
         if (!b->inherited) {
             Bound need = *b;
             need.args = fresh_arguments(c->arena, b->args);
@@ -172,7 +172,7 @@ Type associated_type(Checker *c, Type base, const Node *path) {
                         "that give one are read after it");
             return unknown;
         }
-        if (base.parameter->invalid_bound) {
+        if (type_parameter(base)->invalid_bound) {
             return unknown;
         }
         const Bound *found = NULL;

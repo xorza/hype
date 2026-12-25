@@ -54,10 +54,10 @@ bool pointer(Type type) {
 }
 bool holds_reference(Type type) {
     while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE || pointer(type)) {
-        type = *type.element;
+        type = *element_of(type);
     }
     return reference(type) || type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE ||
-           (type.record && type.record->holds_ref);
+           (record_if_any(type) && record_of(type)->holds_ref);
 }
 static const Type *inner_type(Arena *arena, Type type) {
     Type *p = NEW(arena, Type, 1);
@@ -69,9 +69,9 @@ Type slice_of(Arena *arena, Type element) {
         return unknown;
     }
     return (Type){.kind = SLICE_TYPE,
-                  .element = inner_type(arena, element),
+                  .data.element = inner_type(arena, element),
                   .variable = element.variable,
-                  .nested = element.nested + 1,
+                  .nested = count_nested(0, element),
                   .name = combine(arena, "[", element.name, "]")};
 }
 Type array_of(Arena *arena, Type element, Argument length) {
@@ -91,13 +91,14 @@ Type array_of(Arena *arena, Type element, Argument length) {
     }
     write_string(&name, "]");
     repeat(&name, 0, 1);
+    ArrayType *array = NEW(arena, ArrayType, 1);
+    *array =
+        (ArrayType){.element = element, .count = (size_t)length.bits, .parameter = length.symbol};
     return (Type){.kind = ARRAY_TYPE,
-                  .element = inner_type(arena, element),
+                  .data.array = array,
                   .variable = (length.symbol && length.symbol->inferred) ? length.symbol->inferred
                                                                          : element.variable,
-                  .nested = element.nested + 1,
-                  .count = (size_t)length.bits,
-                  .parameter = length.symbol,
+                  .nested = count_nested(0, element),
                   .name = name.data};
 }
 Type reference_to(Arena *arena, TypeKind kind, Type target) {
@@ -111,24 +112,24 @@ Type reference_to(Arena *arena, TypeKind kind, Type target) {
     }
     return (Type){.kind = kind,
                   .bits = 64,
-                  .element = inner_type(arena, target),
+                  .data.element = inner_type(arena, target),
                   .variable = target.variable,
-                  .nested = target.nested + 1,
+                  .nested = count_nested(0, target),
                   .name = combine(arena, prefix, target.name, "")};
 }
 bool copyable(Type type) {
     while (type.kind == ARRAY_TYPE) {
-        type = *type.element;
+        type = *element_of(type);
     }
     if (type.kind == TYPE_PARAM) {
-        return type.parameter->copyable;
+        return type_parameter(type)->copyable;
     }
     if (type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE) {
         return record_copy(type);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < type.record->count; ++i) {
-            if (!copyable(type.record->members[i].type)) {
+        for (size_t i = 0; i < record_of(type)->count; ++i) {
+            if (!copyable(record_of(type)->members[i].type)) {
                 return false;
             }
         }
@@ -136,24 +137,25 @@ bool copyable(Type type) {
     return !unsized(type) && type.kind != MUT_REF;
 }
 bool has_destructor(Type type) {
-    return type.record && type.record->item && type.record->item->value.record->has_destructor;
+    return record_if_any(type) && record_of(type)->item &&
+           record_of(type)->item->value.record->has_destructor;
 }
 bool must_close(Type type) {
     while (type.kind == ARRAY_TYPE) {
-        type = *type.element;
+        type = *element_of(type);
     }
     if (type.kind == TYPE_PARAM) {
-        return type.parameter->must_close;
+        return type_parameter(type)->must_close;
     }
-    return type.record && (type.record->must_close || type.record->holds_open);
+    return record_if_any(type) && (record_of(type)->must_close || record_of(type)->holds_open);
 }
 bool needs_drop(Type type) {
     while (type.kind == ARRAY_TYPE) {
-        type = *type.element;
+        type = *element_of(type);
     }
-    if (type.kind == TUPLE_TYPE || (type.record && type.record->closure)) {
-        assert(type.record);
-        return type.record->needs_drop;
+    if (type.kind == TUPLE_TYPE || is_closure(type)) {
+        assert(record_if_any(type));
+        return record_of(type)->needs_drop;
     }
     return type.kind == FUNCTION_TYPE || type.kind == TYPE_PARAM || type.kind == STRUCT_TYPE ||
            type.kind == ENUM_TYPE;
@@ -162,12 +164,13 @@ bool unbound_number(Type type) {
     return type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
 }
 bool same_type(Type a, Type b) {
-    while (a.kind == b.kind && a.element && b.element) {
-        if (a.kind == ARRAY_TYPE && (a.count != b.count || a.parameter != b.parameter)) {
+    while (a.kind == b.kind && element_if_any(a) && element_if_any(b)) {
+        if (a.kind == ARRAY_TYPE &&
+            (array_length(a) != array_length(b) || parameter_if_any(a) != parameter_if_any(b))) {
             return false;
         }
-        a = *a.element;
-        b = *b.element;
+        a = *element_of(a);
+        b = *element_of(b);
     }
     if (a.kind != b.kind || a.nested != b.nested || a.threads != b.threads) {
         return false;
@@ -179,26 +182,26 @@ bool same_type(Type a, Type b) {
         return a.variable == b.variable;
     }
     if (a.kind == FUNCTION_TYPE) {
-        return same_signature(a.signature, b.signature);
+        return same_signature(signature_of(a), signature_of(b));
     }
     if (a.kind == DYN_TYPE) {
-        return a.dynamic == b.dynamic;
+        return bound_if_any(a) == bound_if_any(b);
     }
     if (a.kind == TYPE_PARAM) {
-        return a.parameter == b.parameter;
+        return parameter_if_any(a) == parameter_if_any(b);
     }
     if (a.kind == STRUCT_TYPE || a.kind == ENUM_TYPE) {
-        return a.record == b.record;
+        return record_if_any(a) == record_if_any(b);
     }
     if (a.kind == TUPLE_TYPE) {
-        if (a.record == b.record) {
+        if (record_if_any(a) == record_if_any(b)) {
             return true;
         }
-        if (a.record->count != b.record->count) {
+        if (record_of(a)->count != record_of(b)->count) {
             return false;
         }
-        for (size_t i = 0; i < a.record->count; i++) {
-            const Member *x = &a.record->members[i], *y = &b.record->members[i];
+        for (size_t i = 0; i < record_of(a)->count; i++) {
+            const Member *x = &record_of(a)->members[i], *y = &record_of(b)->members[i];
             if (strcmp(x->name, y->name) != 0 || !same_type(x->type, y->type)) {
                 return false;
             }
@@ -235,12 +238,12 @@ const Member *variant_field(const Record *record, const Variant *variant, const 
     return NULL;
 }
 const Member *member_of(Type type, const char *name) {
-    if (!type.record || type.kind == ENUM_TYPE) {
+    if (!record_if_any(type) || type.kind == ENUM_TYPE) {
         return NULL;
     }
     if (type.kind == STRUCT_TYPE) {
-        for (size_t i = 0; i < type.record->count; i++) {
-            const Member *m = &type.record->members[i];
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            const Member *m = &record_of(type)->members[i];
             if (!strcmp(m->name, name)) {
                 return m;
             }
@@ -248,23 +251,24 @@ const Member *member_of(Type type, const char *name) {
         return NULL;
     }
     const Member key = {.name = name};
-    return bsearch(&key, type.record->members, type.record->count, sizeof(Member), by_name);
+    return bsearch(&key, record_of(type)->members, record_of(type)->count, sizeof(Member), by_name);
 }
 
 Type tuple_type(Arena *arena, Member *members, size_t count) {
     Record *record = NEW(arena, Record, 1);
     *record = (Record){.count = count, .members = members, .depth = 1, .state = COMPLETE};
-    size_t nested = 0;
+    uint32_t nested = 0;
     Variable *variable = NULL;
     for (size_t i = 0; i < count && nested < TYPE_LIMIT; i++) {
         if (members[i].type.variable) {
             variable = members[i].type.variable;
         }
-        nested += members[i].type.nested + 1;
+        nested = count_nested(nested, members[i].type);
     }
     if (nested >= TYPE_LIMIT) {
         record->layout = (Layout){SIZE_MAX, 1};
-        return (Type){.kind = TUPLE_TYPE, .record = record, .name = "(…)", .nested = TYPE_LIMIT};
+        return (Type){
+            .kind = TUPLE_TYPE, .data.record = record, .name = "(…)", .nested = TYPE_LIMIT};
     }
     Buffer name = {.arena = arena};
     repeat(&name, '(', 1);
@@ -279,8 +283,8 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
         record->needs_drop = record->needs_drop || needs_drop(field->type);
         record->holds_ref = record->holds_ref || holds_reference(field->type);
         record->holds_open = record->holds_open || must_close(field->type);
-        if (field->type.record && field->type.record->depth >= record->depth) {
-            record->depth = field->type.record->depth + 1;
+        if (record_if_any(field->type) && record_of(field->type)->depth >= record->depth) {
+            record->depth = record_of(field->type)->depth + 1;
         }
         field->index = i;
     }
@@ -291,19 +295,20 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
     }
     return (Type){.kind = TUPLE_TYPE,
                   .name = name.data,
-                  .record = record,
+                  .data.record = record,
                   .variable = variable,
                   .nested = nested};
 }
 bool depends_on_arguments(Type type) {
-    if (type.variable || type.kind == UNKNOWN || type.parameter || type.nested > TYPE_LIMIT) {
+    if (type.variable || type.kind == UNKNOWN || parameter_if_any(type) ||
+        type.nested > TYPE_LIMIT) {
         return true;
     }
-    if (type.element) {
-        return depends_on_arguments(*type.element);
+    if (element_if_any(type)) {
+        return depends_on_arguments(*element_of(type));
     }
     if (type.kind == FUNCTION_TYPE) {
-        const Function *f = type.signature;
+        const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; i++) {
             if (depends_on_arguments(f->params[i].type)) {
                 return true;
@@ -311,7 +316,7 @@ bool depends_on_arguments(Type type) {
         }
         return depends_on_arguments(f->result);
     }
-    const Record *r = type.record;
+    const Record *r = record_if_any(type);
     if (!r) {
         return false;
     }

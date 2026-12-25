@@ -81,7 +81,7 @@ static char *extend(Buffer *out, size_t n) {
     }
     const size_t end = out->length + n;
     if (end > out->capacity) {
-        size_t cap = out->capacity ? out->capacity : 256;
+        size_t cap = out->capacity ? out->capacity : 32;
         while (cap < end && cap <= SIZE_MAX / 2) {
             cap *= 2;
         }
@@ -144,10 +144,14 @@ void hex_code(Buffer *out, uint32_t code) {
 }
 
 const char *combine(Arena *arena, const char *a, const char *b, const char *c) {
-    Buffer out = {.arena = arena};
-    write_string(&out, a);
-    write_string(&out, b);
-    write_string(&out, c);
-    repeat(&out, 0, 1);
-    return out.data;
+    const size_t first = strlen(a), second = strlen(b), last = strlen(c) + 1;
+    if (second > SIZE_MAX - first || last > SIZE_MAX - first - second) {
+        longjmp(*arena->exhausted, 1);
+    }
+    const size_t size = first + second + last;
+    Buffer joined = {.arena = arena, .data = NEW(arena, char, size), .capacity = size};
+    append(&joined, (Text){a, first});
+    append(&joined, (Text){b, second});
+    append(&joined, (Text){c, last});
+    return joined.data;
 }

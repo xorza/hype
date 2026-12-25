@@ -6,6 +6,7 @@ typedef struct Module Module;
 typedef struct Scope Scope;
 struct Module {
     Syntax syntax;
+    Text source;
     const char *name;
     const Node *root;
     Scope *scope;
@@ -26,11 +27,18 @@ struct Workspace {
     Import *shared;
     Workspace *next;
 };
+typedef struct Omitted Omitted;
+struct Omitted {
+    const char *name;
+    Text source;
+    Omitted *next;
+};
 struct Package {
     const char *folder, *real;
     Manifest manifest;
     Workspace *workspace;
     Module *modules;
+    Omitted *omitted;
     struct Function *entry;
     Import *imports;
     bool built, embedded;
@@ -53,8 +61,7 @@ struct Request {
 const char *join(Arena *arena, const char *base, const char *part);
 bool packages_for(Program *program, const Command *command, Request **out);
 const char *destination(Program *program, const Package *package);
-bool omitted(const Syntax *s);
-Module **module_add(Module **tail, Syntax syntax, const char *name);
+Module **module_add(Module **tail, Syntax syntax, const char *name, Text source);
 void append_package(Program *program, Package *p);
 bool order_packages(Program *program);
 void embed_core(Program *program);

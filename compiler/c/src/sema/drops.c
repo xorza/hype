@@ -37,7 +37,7 @@ static void decide(Arena *arena, Run *run, Path *p, const Holding *states, Opera
             push(arena, run, place.field, p);
             return;
         }
-        const Record *record = place.type.record;
+        const Record *record = record_of(place.type);
         for (size_t index = 0; index < record->count; index++) {
             const Member *member = &record->members[index];
             if (!needs_drop(member->type)) {
@@ -55,7 +55,7 @@ static void decide(Arena *arena, Run *run, Path *p, const Holding *states, Opera
 }
 static Run *plan(const Flow *flow) {
     const Mir *mir = flow->function->mir;
-    Run *runs = NEW(flow->arena, Run, mir->block_count);
+    Run *runs = NEW(flow->scratch, Run, mir->block_count);
     memset(runs, 0, mir->block_count * sizeof(Run));
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         const Instruction *i = b->last;
@@ -74,26 +74,22 @@ static Run *plan(const Flow *flow) {
     }
     return runs;
 }
-static Instruction *emit(Arena *arena, BasicBlock *block, Instruction value) {
-    Instruction *i = NEW(arena, Instruction, 1);
-    *i = value;
-    append_instruction(block, i);
-    return i;
-}
 static void set_flags(const Flow *flow, BasicBlock *block, const Path *p, bool value) {
     for (size_t j = p->index; j < p->end; j++) {
         const Path *part = flow->paths[j];
         if (part->flagged) {
-            emit(flow->arena, block,
-                 (Instruction){.kind = COPY,
-                               .dest = part->flag,
-                               .left = {.type = boolean, .slot = SIZE_MAX, .value = value}});
+            make_instruction(
+                flow->arena, block,
+                (Instruction){
+                    .kind = COPY,
+                    .dest = part->flag,
+                    .args = (Operand[1]){{.type = boolean, .slot = SIZE_MAX, .value = value}}});
         }
     }
 }
 static void moved_flags(const Flow *flow, BasicBlock *block, const Instruction *i) {
     for (size_t index = 0; index < input_count(i); index++) {
-        const Operand arg = input_at(i, index);
+        const Operand arg = i->args[index];
         if (arg.moving) {
             set_flags(flow, block, find_path(&flow->locals[arg.slot], arg.field).path, false);
         }
@@ -122,26 +118,25 @@ static void end_drop(const Flow *flow, BasicBlock *out, Mir *extra, const Instru
     if (has_flag(flow, path)) {
         after = additional(arena, extra);
         set_flags(flow, after, path, false);
-        emit(arena, after, (Instruction){.kind = GOTO, .target = i->target});
+        make_instruction(arena, after, (Instruction){.kind = GOTO, .target = i->target});
     }
     for (const Step *step = last; step; step = step->previous) {
         const Type type = step->field && step->field->kind == FIELD_PATH ? step->field->member->type
-                                                                         : i->left.type;
-        Instruction end = {.kind = DESTROY,
-                           .left = {.type = type},
-                           .dest = i->dest,
-                           .field = step->field,
-                           .target = after};
+                                                                         : i->args[0].type;
+        Operand arg = {.type = type};
+        Instruction end = {
+            .kind = DESTROY, .args = &arg, .dest = i->dest, .field = step->field, .target = after};
+        Branch branch;
         if (step->guard) {
             BasicBlock *drop = additional(arena, extra);
-            emit(arena, drop, end);
-            end = (Instruction){.kind = SWITCH,
-                                .left = {.type = boolean, .slot = step->guard->flag},
-                                .target = after,
-                                .other = drop};
+            make_instruction(arena, drop, end);
+            arg = (Operand){.type = boolean, .slot = step->guard->flag};
+            branch = (Branch){.other = drop};
+            end = (Instruction){
+                .kind = SWITCH, .args = &arg, .target = after, .data.branch = &branch};
         }
         after = step->previous ? additional(arena, extra) : out;
-        emit(arena, after, end);
+        make_instruction(arena, after, end);
     }
 }
 void elaborate_drops(const Flow *flow) {

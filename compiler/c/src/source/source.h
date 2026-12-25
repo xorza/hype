@@ -2,12 +2,12 @@
 #include "text.h"
 
 typedef struct {
-    size_t start, end;
+    uint32_t start, end;
 } Span;
 typedef struct {
     const char *path;
     Text text;
-    size_t *lines;
+    uint32_t *lines;
     size_t count;
 } Source;
 size_t cells(uint32_t code);

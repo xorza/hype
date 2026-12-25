@@ -25,7 +25,7 @@ typedef struct {
     Flow *flow;
     Syntax *syntax;
     const BasicBlock *block;
-    size_t order;
+    size_t order, first_block;
     MovedUse *missing;
 } Scan;
 typedef struct {
@@ -75,7 +75,7 @@ static void report_move(Syntax *syntax, const Expr *use, const Expr *moved) {
 }
 static Effect *effect(Scan *scan, Path *path) {
     Effect *old = path->effects;
-    if (old && old->block == scan->block) {
+    if (old && old->block->id >= scan->first_block) {
         return old;
     }
     Effect *current = NEW(scan->flow->arena, Effect, 1);
@@ -98,7 +98,7 @@ static void apply(Scan *scan, const Read *read, Holding state, const Expr *moved
                 return;
             }
         }
-        MovedUse *use = NEW(scan->flow->arena, MovedUse, 1);
+        MovedUse *use = NEW(scan->flow->scratch, MovedUse, 1);
         *use = (MovedUse){
             .use = read->use, .moved = moved, .order = read->order, .next = scan->missing};
         scan->missing = use;
@@ -131,6 +131,7 @@ static void use_operand(Scan *scan, Operand arg) {
         }
         if (arg.moving) {
             assert(found.exact);
+            state->block = scan->block;
             state->final = EMPTY;
             state->moved = arg.use;
         }
@@ -151,7 +152,7 @@ static void write_place(Scan *scan, const Instruction *i) {
     Holding *states = NULL;
     if (i->kind == DESTROY) {
         const size_t count = p->end - p->index;
-        states = NEW(flow->arena, Holding, count);
+        states = NEW(flow->scratch, Holding, count);
         memset(states, 0, count * sizeof(Holding));
         flow->drops[scan->block->id] = (Drop){p, states};
     }
@@ -163,14 +164,40 @@ static void write_place(Scan *scan, const Instruction *i) {
         if (states) {
             observe(scan, state, (Read){.drop = &states[j - p->index]});
         }
+        state->block = scan->block;
         state->final = states || i->kind < COPY ? EMPTY : FULL;
         state->moved = i->kind == DEINIT || i->kind == DESTROY ? i->at : NULL;
     }
 }
+// A call or a drop ends a MIR block. Along a chain with one way in and out,
+// only the first read and the last change of each path reach another block.
+static const bool *chain_starts(Arena *arena, const Mir *mir) {
+    bool *starts = NEW(arena, bool, mir->block_count);
+    memset(starts, 0, mir->block_count * sizeof(bool));
+    for (const BasicBlock *b = mir->blocks; b; b = b->next) {
+        const Instruction *end = b->last;
+        if (end->target == b->next && end->kind != SWITCH) {
+            continue;
+        }
+        if (b->next) {
+            starts[b->next->id] = true;
+        }
+        if (end->target) {
+            starts[end->target->id] = true;
+        }
+        if (other_target(end)) {
+            starts[other_target(end)->id] = true;
+        }
+        for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
+            starts[arm->target->id] = true;
+        }
+    }
+    return starts;
+}
 static void scan_block(Scan *scan) {
     for (const Instruction *i = scan->block->first; i; i = i->next) {
         for (size_t j = 0; j < input_count(i); j++) {
-            use_operand(scan, input_at(i, j));
+            use_operand(scan, i->args[j]);
         }
         if (i->kind <= DESTROY && i->dest != SIZE_MAX) {
             write_place(scan, i);
@@ -194,10 +221,10 @@ static void successors(Work *work, Edge edge) {
     if (end->target) {
         enqueue(work, (Edge){end->target, edge.moved});
     }
-    if (end->other) {
-        enqueue(work, (Edge){end->other, edge.moved});
+    if (other_target(end)) {
+        enqueue(work, (Edge){other_target(end), edge.moved});
     }
-    for (const SwitchCase *arm = end->more_cases; arm; arm = arm->next) {
+    for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
         enqueue(work, (Edge){arm->target, edge.moved});
     }
 }
@@ -266,9 +293,9 @@ static bool is_open(const Drop *drop, const Path *path, Type type) {
         return false;
     }
     const size_t first = path->index - drop->path->index;
-    if ((type.kind == STRUCT_TYPE || type.kind == TUPLE_TYPE) && !type.record->must_close) {
-        for (size_t i = 0; i < type.record->count; i++) {
-            const Member *member = &type.record->members[i];
+    if ((type.kind == STRUCT_TYPE || type.kind == TUPLE_TYPE) && !record_of(type)->must_close) {
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            const Member *member = &record_of(type)->members[i];
             if (!must_close(member->type)) {
                 continue;
             }
@@ -291,10 +318,10 @@ static void check_closing(Scan *scan) {
     for (const BasicBlock *block = flow->function->mir->blocks; block; block = block->next) {
         const Drop *drop = &flow->drops[block->id];
         const Instruction *i = block->last;
-        if (!drop->path || !i->left.use || !is_open(drop, drop->path, i->left.type)) {
+        if (!drop->path || !i->args[0].use || !is_open(drop, drop->path, i->args[0].type)) {
             continue;
         }
-        const Expr *end = i->left.use;
+        const Expr *end = i->args[0].use;
         const char *name = flow->locals[i->dest].local->name;
         const Span span = end->kind == BLOCK ? end->node->last->span : span_of(end->node);
         const char *what = name ? combine(flow->arena, "`", name, "`") : "this value";
@@ -313,7 +340,7 @@ static void prepare_frame(Function *f, Arena *arena) {
     for (const Local *l = mir->locals; l; l = l->next) {
         const Layout layout = layout_of(l->type);
         if (layout.size > INT64_MAX) {
-            bool reported = l->type.record != NULL;
+            bool reported = record_if_any(l->type) != NULL;
             for (const Local *p = mir->locals; p != l; p = p->next) {
                 if (same_type(p->type, l->type)) {
                     reported = true;
@@ -350,15 +377,22 @@ void check_flow(Function *f, Arena *arena) {
     if (!mir || f->invalid || mir->offsets) {
         return;
     }
-    Flow flow = {.arena = arena, .function = f};
+    Arena scratch = {.exhausted = arena->exhausted};
+    Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
     if (mir->has_moves) {
         const size_t before = f->module->syntax.error_count;
         collect_paths(&flow);
+        const ArenaMark mark = arena_mark(arena);
+        const bool *starts = chain_starts(arena, mir);
         Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
         for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
+            if (starts[scan.block->id]) {
+                scan.first_block = scan.block->id;
+            }
             scan_block(&scan);
         }
         propagate(&scan);
+        arena_rewind(arena, mark);
         for (const MovedUse *use = scan.missing; use; use = use->next) {
             report_move(scan.syntax, use->use, use->moved);
         }
@@ -373,6 +407,7 @@ void check_flow(Function *f, Arena *arena) {
     if (mir->has_moves && !f->invalid) {
         elaborate_drops(&flow);
     }
+    arena_clear(&scratch);
 }
 void finalize_mir(Checked *checked, Function *f) {
     if (!f->mir || f->invalid || f->mir->offsets) {
@@ -386,7 +421,8 @@ void finalize_mir(Checked *checked, Function *f) {
     if (!f->generics.count || f->origin) {
         for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
             Instruction *call = b->last;
-            if (call->kind == INVOKE && call->callee->trait && !call->method_slot) {
+            if (call->kind == INVOKE && call->data.call->callee->trait &&
+                !call->data.call->method_slot) {
                 (void)lower_operator(checked, f->mir, call);
             }
         }

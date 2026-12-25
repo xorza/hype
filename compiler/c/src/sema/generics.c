@@ -13,6 +13,18 @@ const Parameter *parameter_named(Generics g, const char *name) {
     }
     return NULL;
 }
+void check_impl_parameters(Checker *c, Generics used) {
+    for (size_t i = 0; i < used.count; ++i) {
+        if (used.args[i].type.kind != UNKNOWN) {
+            continue;
+        }
+        const Node *param = used.params[i]->node;
+        const char *declaration = copy_text(c->arena, span_text(c->syntax, span_of(param)));
+        check_error(c, param,
+                    combine(c->arena, "`", declaration,
+                            "` is a parameter of the impl that its header does not name"));
+    }
+}
 static size_t count(const Node *list) {
     size_t total = 0;
     for (const Node *p = list; p; p = p->next) {
@@ -37,11 +49,12 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
     for (const Node *n = list; n; n = n->next) {
         const Token *at = token_of(n, R_NAME);
         const char *name = copy_text(c->arena, spelling(c->syntax, at));
-        const Parameter *old = parameter_named(g, name);
-        if (old) {
-            redeclared(c->syntax, at, name, token_of(old->node, R_NAME));
+        if (check_name(c->syntax, at, name)) {
+            const Parameter *old = parameter_named(g, name);
+            if (old) {
+                redeclared(c->syntax, at, name, token_of(old->node, R_NAME));
+            }
         }
-        check_name(c->syntax, at, name);
         Parameter *p = NEW(c->arena, Parameter, 1);
         *p = (Parameter){.name = name, .node = n, .index = g.count};
         const Node *def = child(n, R_DEFAULT);
@@ -59,7 +72,7 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
                                .note_span = span_of(first_default),
                                .note = "a default is given here"});
         }
-        Argument arg = {.type = {.kind = TYPE_PARAM, .name = name, .parameter = p}};
+        Argument arg = {.type = {.kind = TYPE_PARAM, .name = name, .data.parameter = p}};
         if (n->kind == N_VALUE_PARAM) {
             const Node *ty = required(n, R_TY);
             Type type = ty->kind == N_NAME
@@ -118,6 +131,10 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
             if (same_type(param->value_type, type)) {
                 *out = c->generics.args[param->index];
                 return true;
+            }
+        } else if (!strcmp(name, "Self")) {
+            if (type_expression(c, n).kind == UNKNOWN) {
+                return false;
             }
         } else if (!reserved_name(name)) {
             value = lookup_item(c->module, n);
@@ -274,23 +291,23 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
     return p->fallback;
 }
 static bool gives_parameter(Type type) {
-    if (type.element) {
-        return gives_parameter(*type.element);
+    if (element_if_any(type)) {
+        return gives_parameter(*element_of(type));
     }
-    if (type.signature) {
+    if (type.kind == FUNCTION_TYPE) {
         return depends_on_arguments(type);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < type.record->count; ++i) {
-            if (gives_parameter(type.record->members[i].type)) {
+        for (size_t i = 0; i < record_of(type)->count; ++i) {
+            if (gives_parameter(record_of(type)->members[i].type)) {
                 return true;
             }
         }
         return false;
     }
-    const Generics g = type.dynamic  ? trait_arguments(type.dynamic)
-                       : type.record ? type.record->generics
-                                     : (Generics){0};
+    const Generics g = bound_if_any(type)    ? trait_arguments(object_bound(type))
+                       : record_if_any(type) ? record_of(type)->generics
+                                             : (Generics){0};
     for (size_t i = 0; i < g.count; ++i) {
         if (gives_parameter(g.args[i].type)) {
             return true;
@@ -355,14 +372,14 @@ void infer_from_expr(Checker *c, Generics g, Type pattern, const Node *n) {
     }
     if (n->kind == N_UNARY && (tag_of(n, R_OP) == V_REF || tag_of(n, R_OP) == V_REF_MUT)) {
         if (reference(pattern) || pointer(pattern)) {
-            infer_from_expr(c, g, *pattern.element, required(n, R_OPERAND));
+            infer_from_expr(c, g, *element_of(pattern), required(n, R_OPERAND));
         }
         return;
     }
     if (n->kind == N_ARRAY && (pattern.kind == ARRAY_TYPE || pattern.kind == SLICE_TYPE)) {
         const Node *items = child(n, R_ITEMS);
         for (const Node *p = items; p; p = p->next) {
-            infer_from_expr(c, g, *pattern.element, p);
+            infer_from_expr(c, g, *element_of(pattern), p);
         }
         return;
     }

@@ -23,7 +23,7 @@ static uint64_t windows_time(UnixTime time) {
 static uint16_t unit_at(const unsigned char *at) {
     return (uint16_t)read_bits(at, 2);
 }
-static char *wide_path(System *io, Word address) {
+static char *wide_text(System *io, Word address) {
     if (!address.address) {
         fail_call(io, IO_BAD_ADDRESS);
     }
@@ -50,11 +50,16 @@ static char *wide_path(System *io, Word address) {
         }
         write_scalar(&path, code);
     }
-    if (!path.length) {
-        fail_call(io, IO_NOT_FOUND);
-    }
     repeat(&path, 0, 1);
     return refused(io) ? NULL : path.data;
+}
+static char *wide_path(System *io, Word address) {
+    char *path = wide_text(io, address);
+    if (path && !*path) {
+        fail_call(io, IO_NOT_FOUND);
+        return NULL;
+    }
+    return path;
 }
 static const unsigned char *units_at(System *io, Word address, uint64_t count) {
     if (!address.address) {
@@ -130,10 +135,9 @@ static void file_information(System *io, uint64_t file, Word dest) {
     write_bits(bytes + 36, 4, info.size);
     fill_bytes(io, dest, (Text){(const char *)bytes, sizeof(bytes)});
 }
-static uint64_t final_name(System *io, const Word *args) {
-    const uint64_t file = number(io, args[0]), capacity = number(io, args[2]);
-    const char *path = real_path(io, inspected_path(io, file));
-    if (!path) {
+static uint64_t give_path(System *io, const char *path, Word dest, Word length) {
+    const uint64_t capacity = number(io, length);
+    if (refused(io)) {
         return 0;
     }
     Buffer out = {.arena = &io->scratch};
@@ -142,7 +146,7 @@ static uint64_t final_name(System *io, const Word *args) {
     if (out.length / 2 > capacity) {
         return out.length / 2;
     }
-    fill_bytes(io, args[1], (Text){out.data, out.length});
+    fill_bytes(io, dest, (Text){out.data, out.length});
     return out.length / 2 - 1;
 }
 static void find_data(System *io, const char *name, Word dest) {
@@ -259,7 +263,15 @@ bool windows_call(System *io, External call, Word *result) {
                 result->bits = attributes(info);
             }
         } else if (named(call, "GetFinalPathNameByHandleW", 4)) {
-            result->bits = final_name(io, a);
+            const uint64_t file = number(io, a[0]);
+            const char *path = real_path(io, inspected_path(io, file));
+            result->bits = give_path(io, path, a[1], a[2]);
+        } else if (named(call, "GetFullPathNameW", 4)) {
+            const char *path = wide_text(io, a[0]);
+            if (path) {
+                const char *whole = absolute_path(&io->scratch, path);
+                result->bits = whole ? give_path(io, whole, a[2], a[1]) : fail_call(io, IO_INVALID);
+            }
         } else {
             return false;
         }

@@ -1,6 +1,7 @@
 #include "comptime.h"
 #include "inference.h"
 #include "instance.h"
+#include "names.h"
 #include "reflection.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -38,10 +39,8 @@ static void constant_pattern(Checker *c, Span span, const Module *module, Span d
 static bool shadows_constant(Checker *c, const Binding *b) {
     const char *name = b->name;
     const Span span = b->at->span;
-    for (const Binding *binding = b->outer; binding; binding = binding->outer) {
-        if (binding->at == b->at || binding->effect || strcmp(binding->name, name) != 0) {
-            continue;
-        }
+    const Binding *binding = shadowed_binding(c, b);
+    if (binding) {
         if (!binding->constant) {
             return false;
         }
@@ -219,7 +218,7 @@ static void patterns_alone(Pattern p, const Node *n) {
 }
 static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *variant) {
     Checker *c = p.c;
-    const Record *record = type.record;
+    const Record *record = record_of(type);
     if (!variant && record->invalid_fields) {
         c->function->invalid = true;
         patterns_alone(p, n);
@@ -267,7 +266,7 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
         check_error(
             c, n,
             combine(
-                c->arena, "`", type.record->item->name,
+                c->arena, "`", record_of(type)->item->name,
                 "` is of another package, which may give it a field: its pattern ends in `..`"));
     }
     const bool complete = rest || !labeled || foreign;
@@ -316,7 +315,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         }
         if (implicit || n->kind == N_CALL || n->kind == N_FIELD) {
             const Constructor named = constructor(c, n, type, PATTERN_CONSTRUCTOR);
-            if (named.variant && !named.type.record->generics.count) {
+            if (named.variant && !record_of(named.type)->generics.count) {
                 return aggregate(p, n, named.type, named.variant);
             }
             if (!named.base && (n->kind == N_CALL || n->kind == N_FIELD)) {
@@ -352,7 +351,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         if (p.via != SHARED_REF) {
             p.via = type.kind;
         }
-        return make_expr(c, n, DEREF, type, read_pattern(p, n, *type.element));
+        return make_expr(c, n, DEREF, type, read_pattern(p, n, *element_of(type)));
     }
     const Turn *turn = n->kind == N_CALL ? turn_named(c, required(n, R_CALLEE)) : NULL;
     if (turn && turn->value.kind == REFLECT_VARIANT) {
@@ -388,7 +387,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             name->payload = e;
         }
         for (size_t i = 0; i < v->count; ++i) {
-            const Member *field = &type.record->members[v->start + i];
+            const Member *field = &record_of(type)->members[v->start + i];
             Pattern part = p;
             if (i) {
                 part.outer = c->bindings;
@@ -429,11 +428,11 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             if (type.kind == NEVER) {
                 return aggregate(p, n, ctor.type, ctor.variant);
             }
-            if (type.kind == ENUM_TYPE && ctor.type.record->item == type.record->item) {
+            if (type.kind == ENUM_TYPE && record_of(ctor.type)->item == record_of(type)->item) {
                 return aggregate(p, n, type, ctor.variant);
             }
             const char *head = combine(c->arena, "expected `", type.name, "`, found `");
-            const Record *record = ctor.type.record;
+            const Record *record = record_of(ctor.type);
             const char *name = ctor.type.name;
             if (record == record->item->value.record && record->generics.count) {
                 Generics args = fresh_arguments(c->arena, record->generics);
@@ -475,7 +474,8 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                         if (type.kind == NEVER || same_type(type, found)) {
                             return aggregate(p, n, found, NULL);
                         }
-                    } else if (type.kind == STRUCT_TYPE && type.record->item->node == item->node) {
+                    } else if (type.kind == STRUCT_TYPE &&
+                               record_of(type)->item->node == item->node) {
                         return aggregate(p, n, type, NULL);
                     }
                     const char *head = combine(c->arena, "expected `", type.name, "`, found `");
@@ -595,7 +595,7 @@ bool expand_patterns(Checker *c, Expr *arm, size_t arity) {
             return false;
         }
     }
-    arm->value.arm.count = count;
+    arm->value.arm.count = (uint32_t)count;
     Shape **rows = (Shape **)NEW(c->arena, Shape *, count);
     arm->value.arm.rows = rows;
     for (size_t i = 0; i < count; i++) {

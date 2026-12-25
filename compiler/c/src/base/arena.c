@@ -4,7 +4,6 @@
 
 typedef union {
     void *pointer;
-    long double real;
     uint64_t integer;
 } Unit;
 

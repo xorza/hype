@@ -116,7 +116,7 @@ static void normalize(Buffer *out, Type type) {
 }
 
 static bool indirect(Type type) {
-    return type.record || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
+    return record_if_any(type) || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
 }
 static void adjusted(const Emitter *e, size_t slot, const Projection *field, size_t offset) {
     address(e, slot, field);
@@ -161,7 +161,7 @@ static void load(const Emitter *e, Operand value) {
     }
 }
 static void discriminant(const Emitter *e, Operand value) {
-    const Record *r = value.type.record;
+    const Record *r = record_of(value.type);
     const EnumTag tag = r->tag;
     adjusted(e, value.slot, value.field, tag.offset);
     load_memory(e, tag.width);
@@ -222,7 +222,7 @@ static void divide(Emitter *e, const Instruction *i) {
     const bool rem = i->op == V_REM;
     BYTES(out, "\x48\x85\xc9");
     trap_if(e, i, 0x84, ZERO_DIVISION);
-    if (i->left.type.kind == SIGNED) {
+    if (i->args[0].type.kind == SIGNED) {
         BYTES(out, "\x48\x83\xf9\xff\x0f\x85");
         const size_t normal = displacement(out);
         if (rem) {
@@ -295,13 +295,13 @@ static void checked_width(Emitter *e, const Instruction *i, Type to) {
 
 static void calculate(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const Type type = i->left.type;
+    const Type type = i->args[0].type;
     const bool sign = type.kind == SIGNED;
     if (i->op != V_NEG && i->op != V_NOT) {
-        load(e, i->right);
+        load(e, i->args[1]);
         BYTES(out, "\x48\x89\xc1");
     }
-    load(e, i->left);
+    load(e, i->args[0]);
     if (type.kind == FLOAT) {
         floating(out, i->op, type.bits);
         return;
@@ -396,7 +396,7 @@ static void compare_double(Buffer *out, uint64_t limit) {
 }
 static void float_to_int(Emitter *e, const Instruction *i, Type to) {
     Buffer *out = e->code;
-    if (i->left.type.bits == 32) {
+    if (i->args[0].type.bits == 32) {
         BYTES(out, "\xf3\x0f\x5a\xc0");
     }
     // The lower comparison also rejects unordered inputs. A negative
@@ -430,7 +430,7 @@ static void float_to_int(Emitter *e, const Instruction *i, Type to) {
 }
 static void convert(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const Type from = i->left.type, to = converted_type(i->at);
+    const Type from = i->args[0].type, to = converted_type(i->at);
     if (i->at->value.operation.op == WRAPPING) {
         normalize(out, to);
     } else if (to.kind == CHARACTER) {
@@ -474,17 +474,17 @@ static void convert(Emitter *e, const Instruction *i) {
 static void intrinsic(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
     const Builtin op = i->at->value.operation.op;
-    const Type type = i->left.type;
+    const Type type = i->args[0].type;
     if (op == MUL_ADD) {
-        load(e, i->third);
+        load(e, i->args[2]);
         BYTES(out, "\x66\x48\x0f\x6e\xd0");
-        load(e, i->right);
+        load(e, i->args[1]);
         BYTES(out, "\x66\x48\x0f\x6e\xc8");
     } else if (method_arity(op)) {
-        load(e, i->right);
+        load(e, i->args[1]);
         BYTES(out, "\x48\x89\xc1");
     }
-    load(e, i->left);
+    load(e, i->args[0]);
     switch (op) {
     case FITS:
         BYTES(out, "\x41\xb8\x01\0\0\0");
@@ -615,7 +615,7 @@ static void sequence_length(const Emitter *e, Operand of) {
     Buffer *out = e->code;
     if (of.type.kind == ARRAY_TYPE) {
         BYTES(out, "\x48\xb8");
-        little(out, of.type.count, 8);
+        little(out, array_length(of.type), 8);
     } else if (of.field->kind == RANGE_PATH) {
         BYTES(out, "\x48\x8b\x85");
         frame_offset(e, e->function->mir->offsets[of.field->end]);
@@ -643,15 +643,15 @@ static void external_call(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
     // The first four slots are the Windows caller's home space, including on a call with no
     // arguments.
-    const size_t count = i->arity < 4 ? 4 : i->arity;
+    const size_t count = i->data.call->arity < 4 ? 4 : i->data.call->arity;
     const size_t bytes = align_up(count * 8, 16);
     reserve_stack(e, bytes);
-    for (size_t j = 0; j < i->arity; j++) {
+    for (size_t j = 0; j < i->data.call->arity; j++) {
         load(e, i->args[j]);
         BYTES(out, "\x48\x89\x84\x24");
         little(out, j * 8, 4);
     }
-    for (size_t j = 0; j < i->arity && j < 4; j++) {
+    for (size_t j = 0; j < i->data.call->arity && j < 4; j++) {
         // A variadic call carries floats in both register classes.
         if (i->args[j].type.kind == FLOAT) {
             BYTES(out, "\xf3\x0f\x7e");
@@ -667,10 +667,10 @@ static void external_call(Emitter *e, const Instruction *i) {
         little(out, j * 8, 1);
     }
     BYTES(out, "\xe8");
-    relative(e, &e->entries[i->callee->index]);
+    relative(e, &e->entries[i->data.call->callee->index]);
     BYTES(out, "\x48\x81\xc4");
     little(out, bytes, 4);
-    if (i->callee->result.kind == FLOAT) {
+    if (i->data.call->callee->result.kind == FLOAT) {
         BYTES(out, "\x66\x48\x0f\x7e\xc0");
     }
     store_result(e, i);
@@ -700,24 +700,24 @@ static void emit(Emitter *e, const Instruction *i) {
     case DEINIT:
         break;
     case DISCRIMINANT: {
-        discriminant(e, i->left);
+        discriminant(e, i->args[0]);
         store_result(e, i);
         break;
     }
     case MAKE_SLICE:
-        copy_value(e, i, 0, i->left);
-        copy_value(e, i, 8, i->right);
+        copy_value(e, i, 0, i->args[0]);
+        copy_value(e, i, 8, i->args[1]);
         break;
     case CAST:
     case COPY:
         if (dest != SIZE_MAX) {
-            copy_value(e, i, 0, i->left);
+            copy_value(e, i, 0, i->args[0]);
         }
         break;
     case REPEAT_VALUE: {
-        const size_t size = layout_of(i->left.type).size, total = layout_of(i->at->type).size;
+        const size_t size = layout_of(i->args[0].type).size, total = layout_of(i->at->type).size;
         if (dest != SIZE_MAX && total) {
-            copy_value(e, i, 0, i->left);
+            copy_value(e, i, 0, i->args[0]);
             if (total > size) {
                 address(e, i->dest, i->field);
                 BYTES(out, "\x4c\x89\xde\x49\x8d\xbb");
@@ -734,11 +734,11 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x48\xb8");
             little(out, query.bytes, 8);
         } else {
-            operand_address(e, i->left);
+            operand_address(e, i->args[0]);
             BYTES(out, "\x49\x8b\x43\x08");
             if (query.kind == TABLE_LAYOUT) {
                 BYTES(out, "\x48\x8b\x40");
-                little(out, i->constant * 8, 1);
+                little(out, i->data.constant * 8, 1);
             } else if (query.bytes != 1) {
                 BYTES(out, "\x48\xb9");
                 little(out, query.bytes, 8);
@@ -754,11 +754,11 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     case OFFSET: {
         const Intrinsic op = i->at->value.callee->intrinsic;
-        load(e, i->right);
+        load(e, i->args[1]);
         BYTES(out, "\x48\x89\xc1");
-        load(e, i->left);
+        load(e, i->args[0]);
         BYTES(out, "\x48\xba");
-        little(out, layout_of(*i->left.type.element).size, 8);
+        little(out, layout_of(*element_of(i->args[0].type)).size, 8);
         if (op == PTR_DISTANCE) {
             BYTES(out, "\x48\x29\xc8\x48\x89\xd1\x48\x99\x48\xf7\xf9");
         } else {
@@ -773,53 +773,53 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     }
     case LENGTH:
-        sequence_length(e, i->left);
+        sequence_length(e, i->args[0]);
         store_result(e, i);
         break;
     case UPCAST_TYPE:
-        operand_address(e, i->left);
+        operand_address(e, i->args[0]);
         BYTES(out, "\x49\x8b\x03");
         store(e, i->dest, i->field, 0, 8);
-        operand_address(e, i->left);
+        operand_address(e, i->args[0]);
         BYTES(out, "\x49\x8b\x43\x08\x48\x03\x80");
-        little(out, i->constant, 4);
+        little(out, i->data.constant, 4);
         store(e, i->dest, i->field, 8, 8);
         break;
     case ERASE_TYPE:
         if (i->at->kind == OWN) {
-            operand_address(e, i->left);
+            operand_address(e, i->args[0]);
             BYTES(out, "\x4c\x89\xd8");
         } else {
-            load(e, i->left);
+            load(e, i->args[0]);
         }
         store(e, i->dest, i->field, 0, 8);
-        data_address(e, i->table->offset);
+        data_address(e, i->data.table->offset);
         BYTES(out, "\x4c\x89\xd8");
         store(e, i->dest, i->field, 8, 8);
         break;
     case TO_SLICE:
-        load(e, i->left);
+        load(e, i->args[0]);
         store(e, i->dest, i->field, 0, 8);
         BYTES(out, "\x48\xb8");
-        little(out, i->left.type.element->count, 8);
+        little(out, array_length(*element_of(i->args[0].type)), 8);
         store(e, i->dest, i->field, 8, 8);
         break;
     case ADDRESS:
-        if (unsized(i->left.type)) {
-            sequence_length(e, i->left);
+        if (unsized(i->args[0].type)) {
+            sequence_length(e, i->args[0]);
             store(e, i->dest, i->field, 8, 8);
         }
-        if (i->left.slot == SIZE_MAX) {
-            data_address(e, i->constant);
+        if (i->args[0].slot == SIZE_MAX) {
+            data_address(e, i->data.constant);
         } else {
-            address(e, i->left.slot, i->left.field);
+            address(e, i->args[0].slot, i->args[0].field);
         }
         BYTES(out, "\x4c\x89\xd8");
         store(e, i->dest, i->field, 0, 8);
         break;
     case ASSEMBLE: {
         if (i->at->kind == VARIANT) {
-            const Record *r = i->at->type.record;
+            const Record *r = record_of(i->at->type);
             uint64_t tag = 0;
             if (tag_bits(r, i->at->value.variant->index, &tag)) {
                 load(e, (Operand){.type = primitive("u64"), .slot = SIZE_MAX, .value = tag});
@@ -832,10 +832,10 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     }
     case CALCULATE:
-        if (reference(i->left.type) && i->left.type.element->kind == STR_TYPE) {
-            operand_address(e, i->left);
+        if (reference(i->args[0].type) && element_of(i->args[0].type)->kind == STR_TYPE) {
+            operand_address(e, i->args[0]);
             BYTES(out, "\x49\x8b\x33\x49\x8b\x4b\x08");
-            operand_address(e, i->right);
+            operand_address(e, i->args[1]);
             BYTES(out, "\x49\x8b\x3b\x49\x3b\x4b\x08\x75\x02\xf3\xa6\x0f");
             little(out, i->op == V_EQ ? 0x94U : 0x95U, 1);
             BYTES(out, "\xc0\x0f\xb6\xc0");
@@ -849,18 +849,18 @@ static void emit(Emitter *e, const Instruction *i) {
         store_result(e, i);
         break;
     case INVOKE: {
-        if (!i->method_slot && external_function(i->callee)) {
+        if (!i->data.call->method_slot && external_function(i->data.call->callee)) {
             external_call(e, i);
             break;
         }
-        const bool by_address = indirect(i->callee->result);
-        size_t pushed = (i->arity + (by_address ? 1U : 0U)) % 2;
+        const bool by_address = indirect(i->data.call->callee->result);
+        size_t pushed = (i->data.call->arity + (by_address ? 1U : 0U)) % 2;
         if (pushed) {
             BYTES(out, "\x50");
         }
-        for (size_t a = i->arity; a; a--) {
+        for (size_t a = i->data.call->arity; a; a--) {
             Operand arg = i->args[a - 1];
-            if (a == 1 && i->method_slot) {
+            if (a == 1 && i->data.call->method_slot) {
                 arg.type = primitive("usize");
             }
             if (indirect(arg.type)) {
@@ -878,14 +878,14 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x50");
             ++pushed;
         }
-        if (i->method_slot) {
+        if (i->data.call->method_slot) {
             operand_address(e, i->args[0]);
             BYTES(out, "\x49\x8b\x43\x08\x48\x03\x80");
-            little(out, i->method_slot * 8, 4);
+            little(out, i->data.call->method_slot * 8, 4);
             BYTES(out, "\xff\xd0");
         } else {
             BYTES(out, "\xe8");
-            relative(e, &e->entries[i->callee->index]);
+            relative(e, &e->entries[i->data.call->callee->index]);
         }
         if (pushed) {
             BYTES(out, "\x48\x81\xc4");
@@ -902,20 +902,21 @@ static void emit(Emitter *e, const Instruction *i) {
         jump(e, i->target);
         break;
     case ASSERT_VALUE:
-        load(e, i->left);
+        load(e, i->args[0]);
         BYTES(out, "\x48\x85\xc0");
-        trap_if(e, i, 0x84, i->trap);
+        trap_if(e, i, 0x84, i->data.trap);
         jump(e, i->target);
         break;
     case SWITCH: {
-        load(e, i->left);
+        load(e, i->args[0]);
         const SwitchCase first_arm = first_case(i);
         for (const SwitchCase *arm = &first_arm; arm; arm = arm->next) {
             if (arm->value) {
                 BYTES(out, "\x48\xb9");
                 little(out,
-                       negative(i->left.type, arm->value) ? arm->value | ~mask_of(i->left.type)
-                                                          : arm->value,
+                       negative(i->args[0].type, arm->value)
+                           ? arm->value | ~mask_of(i->args[0].type)
+                           : arm->value,
                        8);
                 BYTES(out, "\x48\x39\xc8");
             } else {
@@ -924,7 +925,7 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x0f\x84");
             relative(e, &e->blocks[arm->target->id]);
         }
-        jump(e, i->other);
+        jump(e, i->data.branch->other);
         break;
     }
     case RET:
@@ -1030,6 +1031,7 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
         little(out, RANDOM_BITS, 8);
         BYTES(out, "\xc3");
         break;
+    case SIGNAL_RETURN:
     case FAULT_ENTRY:
         BYTES(out, "\x31\xc0\xc3");
         break;

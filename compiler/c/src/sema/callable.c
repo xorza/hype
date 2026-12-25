@@ -44,7 +44,7 @@ static void sources(Buffer *out, const Function *f, size_t count) {
 Type signature_type(Arena *arena, Function *f) {
     Buffer name = {.arena = arena};
     Variable *variable = f->result.variable;
-    size_t nested = f->result.nested + 1;
+    uint32_t nested = count_nested(0, f->result);
     size_t count = 0;
     bool same = true;
     size_t meant = 0;
@@ -72,7 +72,7 @@ Type signature_type(Arena *arena, Function *f) {
         if (p->type.variable) {
             variable = p->type.variable;
         }
-        nested += p->type.nested + 1;
+        nested = count_nested(nested, p->type);
     }
     repeat(&name, ')', 1);
     if (f->result.kind != UNIT) {
@@ -89,7 +89,7 @@ Type signature_type(Arena *arena, Function *f) {
     repeat(&name, 0, 1);
     return (Type){.kind = FUNCTION_TYPE,
                   .name = name.data,
-                  .signature = f,
+                  .data.signature = f,
                   .nested = nested,
                   .variable = variable};
 }
@@ -152,7 +152,7 @@ bool same_signature(const Function *a, const Function *b) {
     return true;
 }
 Type substitute_function(Arena *arena, Generics args, Type pattern) {
-    const Function *old = pattern.signature;
+    const Function *old = signature_of(pattern);
     Function *f = NEW(arena, Function, 1);
     *f = *old;
     f->result = substitute(arena, args, f->result);

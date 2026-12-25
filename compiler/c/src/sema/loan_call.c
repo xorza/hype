@@ -10,26 +10,27 @@ static ParamUse strongest(ParamUse a, ParamUse b) {
 }
 static ParamUse holding(Type type, const Parameter *p) {
     bool lent = false;
-    while (type.element) {
+    while (element_if_any(type)) {
         lent = lent || type.kind == SHARED_REF;
-        type = *type.element;
+        type = *element_of(type);
     }
     ParamUse held = NOT_HELD;
     if (type.kind == TYPE_PARAM) {
-        if (type.parameter == p) {
+        if (parameter_if_any(type) == p) {
             held = HANDED;
-        } else if (type.parameter->projection) {
-            held = holding(projection_owner(type.parameter), p);
+        } else if (type_parameter(type)->projection) {
+            held = holding(projection_owner(parameter_if_any(type)), p);
         }
     } else if (type.kind == FUNCTION_TYPE) {
-        held = holding(type.signature->result, p);
-    } else if (type.kind == TUPLE_TYPE || (type.record && type.record->closure)) {
-        for (size_t i = 0; i < type.record->count && held != HANDED; ++i) {
-            held = strongest(held, holding(type.record->members[i].type, p));
+        held = holding(signature_of(type)->result, p);
+    } else if (type.kind == TUPLE_TYPE || is_closure(type)) {
+        for (size_t i = 0; i < record_of(type)->count && held != HANDED; ++i) {
+            held = strongest(held, holding(record_of(type)->members[i].type, p));
         }
-    } else if (type.record || type.kind == DYN_TYPE) {
-        const Generics args = type.record ? type.record->generics : type.dynamic->args;
-        for (size_t i = type.record ? 0U : 1U; i < args.count && held != HANDED; ++i) {
+    } else if (record_if_any(type) || type.kind == DYN_TYPE) {
+        const Generics args =
+            record_if_any(type) ? record_of(type)->generics : object_bound(type)->args;
+        for (size_t i = record_if_any(type) ? 0U : 1U; i < args.count && held != HANDED; ++i) {
             held = strongest(held, holding(args.args[i].type, p));
         }
     }
@@ -198,7 +199,8 @@ static void relate_sources(Loans *loans, const Instruction *call, const Function
 }
 
 void constrain_call(Loans *loans, const Instruction *call) {
-    const Function *f = call->contract ? call->contract : call->callee;
+    const Function *f =
+        call->data.call->contract ? call->data.call->contract : call->data.call->callee;
     const bool by_value = call->at->kind == CALL_FN;
     if (by_value) {
         indirect(loans, call, f);

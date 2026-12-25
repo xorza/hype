@@ -6,13 +6,14 @@
 
 SwitchCase first_case(const Instruction *i) {
     assert(i->kind == SWITCH);
-    return (SwitchCase){.value = i->case_value, .target = i->target, .next = i->more_cases};
+    return (SwitchCase){
+        .value = i->data.branch->value, .target = i->target, .next = i->data.branch->more};
 }
 Operand pointed_to(Arena *arena, Operand base) {
-    assert(base.type.element);
+    assert(element_if_any(base.type));
     Projection *path = NEW(arena, Projection, 1);
     *path = (Projection){.kind = DEREF_PATH, .parent = base.field, .container = base.type};
-    base.type = *base.type.element;
+    base.type = *element_of(base.type);
     base.field = path;
     base.moving = false;
     return base;
@@ -62,7 +63,7 @@ void append_instruction(BasicBlock *block, Instruction *i) {
 }
 size_t stride_of(const Projection *field) {
     const Type sequence = field->container;
-    return sequence.kind == STR_TYPE ? 1 : layout_of(*sequence.element).size;
+    return sequence.kind == STR_TYPE ? 1 : layout_of(*element_of(sequence)).size;
 }
 size_t field_start(const Expr *e) {
     return e->kind == VARIANT ? e->value.variant->start : 0;
@@ -73,7 +74,7 @@ size_t field_count(const Expr *e) {
     }
     const Type type = e->type;
     if (type.kind == ARRAY_TYPE) {
-        return type.count;
+        return array_length(type);
     }
     if (type.kind == NEVER) {
         size_t count = 0;
@@ -82,19 +83,19 @@ size_t field_count(const Expr *e) {
         }
         return count;
     }
-    assert(type.record);
-    return type.record->count;
+    assert(record_if_any(type));
+    return record_of(type)->count;
 }
 size_t field_offset(Type type, size_t index) {
-    return type.kind == ARRAY_TYPE ? index * layout_of(*type.element).size
-                                   : type.record->members[index].offset;
+    return type.kind == ARRAY_TYPE ? index * layout_of(*element_of(type)).size
+                                   : record_of(type)->members[index].offset;
 }
 size_t input_count(const Instruction *i) {
     switch (i->kind) {
     case ASSEMBLE:
         return field_count(i->at);
     case INVOKE:
-        return i->arity;
+        return i->data.call->arity;
     case INTRINSIC:
         return 1 + method_arity(i->at->value.operation.op);
     case OFFSET:
@@ -127,32 +128,52 @@ size_t input_count(const Instruction *i) {
     }
     return 0;
 }
-Operand input_at(const Instruction *i, size_t index) {
-    assert(index < input_count(i));
-    if (i->kind == ASSEMBLE || i->kind == INVOKE) {
-        return i->args[index];
+size_t operand_count(const Instruction *i) {
+    // The drop and layout queries carry a type without reading a value.
+    return i->kind == DESTROY || i->kind == QUERY_LAYOUT ? 1 : input_count(i);
+}
+Instruction *copy_instruction(Arena *arena, const Instruction *source) {
+    Instruction *i = NEW(arena, Instruction, 1);
+    *i = *source;
+    if (i->kind == INVOKE) {
+        i->data.call = NEW(arena, Invocation, 1);
+        *i->data.call = *source->data.call;
+    } else if (i->kind == SWITCH) {
+        i->data.branch = NEW(arena, Branch, 1);
+        *i->data.branch = *source->data.branch;
     }
-    return index == 0 ? i->left : index == 1 ? i->right : i->third;
+    return i;
+}
+Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value) {
+    Instruction *i = copy_instruction(arena, &value);
+    // Constructors and calls assemble their variable-length argument lists in the arena.
+    if (value.args && value.kind != ASSEMBLE && value.kind != INVOKE) {
+        const size_t count = operand_count(i);
+        i->args = NEW(arena, Operand, count);
+        memcpy(i->args, value.args, count * sizeof(Operand));
+    }
+    append_instruction(block, i);
+    return i;
 }
 
 Type written_type(const Instruction *i) {
     if (i->kind == INVOKE) {
-        return i->callee->result;
+        return i->data.call->callee->result;
     }
     if (i->kind == DISCRIMINANT) {
-        return tag_type(i->left.type.record);
+        return tag_type(record_if_any(i->args[0].type));
     }
     if (i->kind == LENGTH || i->kind == DYNAMIC_LAYOUT) {
         return primitive("usize");
     }
     if (i->kind == COPY) {
-        return i->left.type;
+        return i->args[0].type;
     }
     if (i->kind == CALCULATE) {
         if (i->op >= V_EQ && i->op <= V_GE) {
             return primitive("bool");
         }
-        return i->left.type;
+        return i->args[0].type;
     }
     return i->at->type;
 }
@@ -316,35 +337,36 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         write_string(out, ")");
         break;
     case COPY:
-        value(out, i->left);
+        value(out, i->args[0]);
         break;
     case ADDRESS:
-        write_string(out, i->left.slot != SIZE_MAX && i->at->type.kind == MUT_REF ? "&mut " : "&");
-        if (i->left.slot == SIZE_MAX) {
+        write_string(out,
+                     i->args[0].slot != SIZE_MAX && i->at->type.kind == MUT_REF ? "&mut " : "&");
+        if (i->args[0].slot == SIZE_MAX) {
             const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
-            show_constant(out, checked, (DataSource){GLOBAL_BYTES, value}, i->constant,
-                          layout_of(i->left.type));
+            show_constant(out, checked, (DataSource){GLOBAL_BYTES, value}, i->data.constant,
+                          layout_of(i->args[0].type));
         } else {
-            slot(out, i->left.slot, i->left.field);
+            slot(out, i->args[0].slot, i->args[0].field);
         }
         break;
     case UPCAST_TYPE:
     case ERASE_TYPE:
         if (i->at->kind == OWN) {
             write_string(out, "Own(");
-            slot(out, i->left.slot, i->left.field);
+            slot(out, i->args[0].slot, i->args[0].field);
         } else {
             write_string(out, "Erase(");
-            value(out, i->left);
+            value(out, i->args[0]);
         }
         write_string(out, " as ");
         if (i->at->kind == OWN) {
             write_string(out, i->at->type.name);
         } else {
-            const Type to = *i->at->type.element;
-            if (to.dynamic) {
+            const Type to = *element_of(i->at->type);
+            if (bound_if_any(to)) {
                 write_string(out, "dyn ");
-                write_string(out, bound_name(out->arena, to.dynamic));
+                write_string(out, bound_name(out->arena, object_bound(to)));
             } else {
                 write_string(out, to.name);
             }
@@ -353,9 +375,9 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         break;
     case MAKE_SLICE:
         write_string(out, "Parts(");
-        value(out, i->left);
+        value(out, i->args[0]);
         write_string(out, ", ");
-        value(out, i->right);
+        value(out, i->args[1]);
         repeat(out, ')', 1);
         break;
     case TO_SLICE:
@@ -374,11 +396,11 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
                               : i->kind == LENGTH     ? "Len("
                                                       : "Unsize(");
         }
-        value(out, i->left);
+        value(out, i->args[0]);
         repeat(out, ')', 1);
         break;
     case ASSEMBLE: {
-        const Record *tuple = i->at->type.record;
+        const Record *tuple = record_if_any(i->at->type);
         if ((i->at->type.kind == STRUCT_TYPE && i->at->kind != CLOSURE) || i->at->kind == VARIANT) {
             write_string(out, i->at->type.name);
         }
@@ -405,37 +427,37 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
     }
     case REPEAT_VALUE:
         write_string(out, "Repeat(");
-        value(out, i->left);
+        value(out, i->args[0]);
         write_string(out, " as ");
         write_string(out, i->at->type.name);
         repeat(out, ')', 1);
         break;
     case DYNAMIC_LAYOUT:
-        write_string(out, i->constant == TABLE_SIZE ? "SizeOfValue(" : "AlignOfValue(");
-        value(out, i->left);
+        write_string(out, i->data.constant == TABLE_SIZE ? "SizeOfValue(" : "AlignOfValue(");
+        value(out, i->args[0]);
         repeat(out, ')', 1);
         break;
     case QUERY_LAYOUT:
-        write_string(out, i->constant == TABLE_SIZE ? "SizeOf(" : "AlignOf(");
-        write_string(out, i->left.type.name);
+        write_string(out, i->data.constant == TABLE_SIZE ? "SizeOf(" : "AlignOf(");
+        write_string(out, i->args[0].type.name);
         repeat(out, ')', 1);
         break;
     case OFFSET: {
         const Intrinsic op = i->at->value.callee->intrinsic;
         write_string(out, op == PTR_DISTANCE ? "Distance(" : "Offset(");
-        value(out, i->left);
+        value(out, i->args[0]);
         write_string(out, op == PTR_ADD ? " + " : " - ");
-        value(out, i->right);
+        value(out, i->args[1]);
         repeat(out, ')', 1);
         break;
     }
     case CALCULATE:
         write_string(out, op_name(i->op));
         write_string(out, "(");
-        value(out, i->left);
+        value(out, i->args[0]);
         if (i->op != V_NEG && i->op != V_NOT) {
             write_string(out, ", ");
-            value(out, i->right);
+            value(out, i->args[1]);
         }
         write_string(out, ")");
         break;
@@ -443,16 +465,16 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         const Builtin op = i->at->value.operation.op;
         write_string(out, builtin_name(op));
         repeat(out, '(', 1);
-        value(out, i->left);
+        value(out, i->args[0]);
         if (op == EXACT || op == WRAPPING || op == FITS) {
             write_string(out, " to ");
             write_string(out, converted_type(i->at).name);
         } else if (method_arity(op)) {
             write_string(out, ", ");
-            value(out, i->right);
+            value(out, i->args[1]);
             if (method_arity(op) == 2) {
                 write_string(out, ", ");
-                value(out, i->third);
+                value(out, i->args[2]);
             }
         }
         repeat(out, ')', 1);
@@ -460,19 +482,19 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
     }
     case INVOKE:
         write_string(out, "call ");
-        if (i->method_slot) {
+        if (i->data.call->method_slot) {
             if (!caller->generics.count || caller->origin) {
                 write_string(out, "slot ");
-                decimal(out, i->method_slot - first_method(checked));
+                decimal(out, i->data.call->method_slot - first_method(checked));
                 write_string(out, " of ");
             }
             value(out, i->args[0]);
         } else {
-            write_string(out, symbol_name(out->arena, i->callee, checked));
+            write_string(out, symbol_name(out->arena, i->data.call->callee, checked));
         }
         write_string(out, "(");
-        const size_t first = i->method_slot ? 1 : 0;
-        for (size_t a = first; a < i->arity; a++) {
+        const size_t first = i->data.call->method_slot ? 1 : 0;
+        for (size_t a = first; a < i->data.call->arity; a++) {
             if (a != first) {
                 write_string(out, ", ");
             }
@@ -493,20 +515,20 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         break;
     case ASSERT_VALUE:
         write_string(out, "assert(");
-        value(out, i->left);
+        value(out, i->args[0]);
         write_string(out, ", \"");
-        write_string(out, trap_message(i->trap));
+        write_string(out, trap_message(i->data.trap));
         write_string(out, "\") -> ");
         label(out, i->target);
         break;
     case SWITCH: {
         write_string(out, "switch ");
-        value(out, i->left);
+        value(out, i->args[0]);
         write_string(out, " [");
         const SwitchCase first_arm = first_case(i);
         for (const SwitchCase *arm = &first_arm; arm; arm = arm->next) {
-            if (i->left.type.kind == SIGNED) {
-                show_literal(out, i->left.type, arm->value);
+            if (i->args[0].type.kind == SIGNED) {
+                show_literal(out, i->args[0].type, arm->value);
             } else {
                 decimal(out, arm->value);
             }
@@ -515,7 +537,7 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
             write_string(out, ", ");
         }
         write_string(out, "else: ");
-        label(out, i->other);
+        label(out, i->data.branch->other);
         write_string(out, "]");
         break;
     }

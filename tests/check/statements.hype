@@ -34,6 +34,15 @@ fn main() {
     }
     let inner = { b }
     (inner + 1).drop()
+    let b = b + 1
+    {
+        let b = b * 2
+        let inner = b + inner
+        inner.drop()
+    }
+    let (b:, inner:) = (inner: b, b: inner)
+    let inner = clamp(inner + b)
+    inner.drop()
     ().drop()
     5_u8.drop()
     true.drop()

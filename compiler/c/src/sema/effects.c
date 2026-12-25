@@ -27,8 +27,8 @@ void check_default(Checker *c, Implementation *impl) {
     }
     Trait *trait = impl->header.trait;
     const Type owner = impl->header.args.args[0].type;
-    if (!is_effect(trait) || owner.kind != STRUCT_TYPE || owner.record->generics.count ||
-        child(owner.record->item->node, R_MEMBERS)) {
+    if (!is_effect(trait) || owner.kind != STRUCT_TYPE || record_of(owner)->generics.count ||
+        child(record_of(owner)->item->node, R_MEMBERS)) {
         check_error(c, attr,
                     "`@default` marks an impl of an effect for a struct with no fields and no "
                     "generic parameters, which a program starts with");
@@ -42,7 +42,7 @@ void check_default(Checker *c, Implementation *impl) {
                                       .note = "the first is here"});
         return;
     }
-    const Item *effect = trait->item, *item = owner.record->item;
+    const Item *effect = trait->item, *item = record_of(owner)->item;
     const BuildCondition *known = known_at(effect->module, effect->at);
     if (!implies(known, known_at(item->module, item->at)) ||
         !implies(known, known_at(c->module, impl->header.at->first))) {
@@ -181,7 +181,7 @@ static Type direct_type(Checker *c, Generics *g, const UsedEffect *use) {
                      .index = g->count,
                      .unsized = true,
                      .bounds = NEW(c->arena, Bound, 1)};
-    const Type type = {.kind = TYPE_PARAM, .name = name, .parameter = p};
+    const Type type = {.kind = TYPE_PARAM, .name = name, .data.parameter = p};
     *p->bounds = goal_for(c->arena, use->trait, type);
     g->params[g->count] = p;
     g->args[g->count++] = (Argument){.type = type};
@@ -276,7 +276,7 @@ static Expr *implementation(Checker *c, const Node *n, Trait *effect, const Func
 }
 
 static Expr *as_table(Checker *c, const Node *n, Trait *trait, Expr *ref) {
-    if (ref->type.element->kind == DYN_TYPE) {
+    if (element_of(ref->type)->kind == DYN_TYPE) {
         return ref;
     }
     Type table = reference_to(c->arena, SHARED_REF, erased(c->arena, trait));
@@ -301,7 +301,7 @@ Expr *effect_receiver(Checker *c, const Node *n, Function *f) {
         return NULL;
     }
     if (f->params[0].type.kind == MUT_REF) {
-        Type type = reference_to(c->arena, MUT_REF, *ref->type.element);
+        Type type = reference_to(c->arena, MUT_REF, *element_of(ref->type));
         return make_expr(c, n, IMPLEMENTATION, type, ref);
     }
     return ref;
@@ -321,7 +321,7 @@ bool pass_effects(Checker *c, const Node *n, const Function *f, Generics g, Expr
         case EXTERNAL_EFFECT:
             continue;
         case DIRECT_EFFECT:
-            g.args[next++].type = *value->type.element;
+            g.args[next++].type = *element_of(value->type);
             break;
         case TABLE_EFFECT:
             value = as_table(c, n, use->trait, value);

@@ -127,6 +127,7 @@ static const Signature signatures[INTRINSIC_COUNT] = {
     [CLONE] = {"clone", FREE_FUNCTION, 0, V_UNSAFE, SIGNED_WORD, SYSTEM_WORDS},
     [CLONE_CHILD] = {"clone_child", FREE_FUNCTION, 0, V_UNSAFE, SIGNED_WORD, SYSTEM_WORDS},
     [THREAD_ENTRY] = {"thread_entry", FREE_FUNCTION, 0, V_SAFE, WORD, {{0}}},
+    [SIGNAL_RETURN] = {"signal_return", FREE_FUNCTION, 0, V_SAFE, WORD, {{0}}},
     [FAULT_ENTRY] = {"fault_entry", FREE_FUNCTION, 0, V_SAFE, WORD, {{0}}},
     [HEAP_ALLOC] =
         {"heap_alloc", FREE_FUNCTION, 0, V_UNSAFE, OPTION_PTR, {{"size", WORD}, {"align", WORD}}},
@@ -216,22 +217,23 @@ static bool matches(const Function *f, Form form, Type actual) {
     case SELF_REF:
     case SELF_MUT:
         return actual.kind == (form == SELF_REF ? SHARED_REF : MUT_REF) &&
-               same_type(f->owner, *actual.element);
+               same_type(f->owner, *element_of(actual));
     case T_PTR:
     case T_MUT_PTR:
         return actual.kind == (form == T_PTR ? RAW_PTR : MUT_PTR) &&
-               matches(f, T_ARG, *actual.element);
+               matches(f, T_ARG, *element_of(actual));
     case T_ARG:
         return actual.kind == TYPE_PARAM && f->generics.count &&
-               actual.parameter == f->generics.params[0];
+               parameter_if_any(actual) == f->generics.params[0];
     case CAST_RESULT:
         return f->generics.count == 2 && actual.kind == f->owner.kind &&
-               actual.element->kind == TYPE_PARAM &&
-               actual.element->parameter == f->generics.params[1];
+               element_of(actual)->kind == TYPE_PARAM &&
+               parameter_if_any(*element_of(actual)) == f->generics.params[1];
     case T_SLICE:
     case T_SLICE_MUT:
         return actual.kind == (form == T_SLICE ? SHARED_REF : MUT_REF) &&
-               actual.element->kind == SLICE_TYPE && matches(f, T_ARG, *actual.element->element);
+               element_of(actual)->kind == SLICE_TYPE &&
+               matches(f, T_ARG, *element_of(*element_of(actual)));
     case ARCH_ARG:
         return is_lang(actual, LI_ARCH);
     case OS_ARG:
@@ -240,9 +242,9 @@ static bool matches(const Function *f, Form form, Type actual) {
         return is_lang(actual, LI_FMT);
     case OPTION_PTR:
     case OPTION_T_PTR:
-        return is_lang(actual, LI_OPTION) && actual.record->generics.count == 1 &&
+        return is_lang(actual, LI_OPTION) && record_of(actual)->generics.count == 1 &&
                matches(f, form == OPTION_PTR ? BYTE_MUT_PTR : T_MUT_PTR,
-                       actual.record->generics.args[0].type);
+                       record_of(actual)->generics.args[0].type);
     case WORD:
     case SIGNED_WORD:
     case U64_ARG:
@@ -254,18 +256,18 @@ static bool matches(const Function *f, Form form, Type actual) {
     case BYTE_PTR:
     case U64_PTR:
         return actual.kind == (form == BYTE_PTR ? RAW_PTR : MUT_PTR) &&
-               same_type(*actual.element, primitive(form == WORD_PTR  ? "usize"
-                                                    : form == U64_PTR ? "u64"
-                                                                      : "u8"));
+               same_type(*element_of(actual), primitive(form == WORD_PTR  ? "usize"
+                                                        : form == U64_PTR ? "u64"
+                                                                          : "u8"));
     case VOID_RESULT:
         return actual.kind == UNIT;
     case TEXT:
-        return actual.kind == SHARED_REF && actual.element->kind == STR_TYPE;
+        return actual.kind == SHARED_REF && element_of(actual)->kind == STR_TYPE;
     case BYTES:
     case TEXTS:
-        return actual.kind == SHARED_REF && actual.element->kind == SLICE_TYPE &&
-               (form == BYTES ? same_type(*actual.element->element, primitive("u8"))
-                              : matches(f, TEXT, *actual.element->element));
+        return actual.kind == SHARED_REF && element_of(actual)->kind == SLICE_TYPE &&
+               (form == BYTES ? same_type(*element_of(*element_of(actual)), primitive("u8"))
+                              : matches(f, TEXT, *element_of(*element_of(actual))));
     }
     return false;
 }
@@ -286,7 +288,7 @@ static bool accepts(const Function *f, const Signature *spec) {
     if (spec->generics && f->generics.params[f->impl_count]->node->kind != N_TYPE_PARAM) {
         return false;
     }
-    if (spec->owner == ARRAY_METHOD && !f->owner.element->parameter->copyable) {
+    if (spec->owner == ARRAY_METHOD && !type_parameter(*element_of(f->owner))->copyable) {
         return false;
     }
     for (size_t i = 0; i < f->arity; i++) {
@@ -321,22 +323,32 @@ static const char *expected(Arena *arena, const Signature *spec) {
     repeat(&b, 0, 1);
     return b.data;
 }
-void check_intrinsic(Function *f) {
+static Intrinsic supplied(Type owner, const char *name) {
+    for (Intrinsic i = TARGET_OS; i < INTRINSIC_COUNT; ++i) {
+        const Signature *spec = &signatures[i];
+        if (owner_matches(spec->owner, owner) && !strcmp(spec->name, name)) {
+            return i;
+        }
+    }
+    return NO_INTRINSIC;
+}
+void check_intrinsic(Function *f, const Package *core) {
     Syntax *s = &f->module->syntax;
     const Token *at = token_of(f->node, R_NAME);
     const char *name = copy_text(s->arena, spelling(s, at));
     const Node *body = child(f->node, R_BODY);
+    const Intrinsic i = supplied(f->owner, name);
+    if (body && i == NO_INTRINSIC && !f->owner.name && f->package == core) {
+        return;
+    }
     if (body) {
         diagnose(
             s, (Problem){
                    .span = span_of(body),
                    .text = "a function marked `@intrinsic` has no body: the compiler supplies it"});
     }
-    for (Intrinsic i = TARGET_OS; i < INTRINSIC_COUNT; ++i) {
+    if (i != NO_INTRINSIC) {
         const Signature *spec = &signatures[i];
-        if (!owner_matches(spec->owner, f->owner) || strcmp(spec->name, name) != 0) {
-            continue;
-        }
         if (!accepts(f, spec)) {
             const char *prefix = combine(s->arena, "the compiler supplies `", name, "` as `");
             diagnose(s,

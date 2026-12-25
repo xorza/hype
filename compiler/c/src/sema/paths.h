@@ -26,7 +26,7 @@ typedef struct {
     Holding *states;
 } Drop;
 typedef struct {
-    Arena *arena;
+    Arena *arena, *scratch;
     Function *function;
     Path *locals, **paths;
     size_t count;

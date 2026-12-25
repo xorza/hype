@@ -1,6 +1,7 @@
 #pragma once
 #include "scope.h"
 
+typedef struct BlockNames BlockNames;
 typedef struct Loop Loop;
 struct Loop {
     bool breaks;
@@ -12,6 +13,7 @@ typedef struct {
     Generics generics;
     Syntax *syntax;
     Binding *bindings, *history;
+    const BlockNames *names;
     Loop *loop;
     Module *module;
     const Turn *turn;
@@ -91,6 +93,7 @@ void derived_fields(Record *record);
 Type declared_type(Checker *c, const Item *item, const Node *at);
 const Parameter *parameter_named(Generics g, const char *name);
 Generics parameters(Checker *c, Generics outer, const Node *owner);
+void check_impl_parameters(Checker *c, Generics used);
 void value_in_header(Checker *c, Span at);
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out);
 void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
@@ -116,7 +119,7 @@ bool builtin_operand(Type type);
 void text_equality(Checker *c, const Node *n);
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index);
 Expr *mutable_index(Checker *c, Expr *call);
-Expr *negate_trait(Checker *c, const Node *n, Expr *arg);
+Expr *unary_trait(Checker *c, const Node *n, Expr *arg);
 Expr *binary_trait(Checker *c, const Node *n, Expr *left);
 bool mixed_operator(Checker *c, Tag tag, Type left, Type right);
 bool can_unsize(Type want, Type found);

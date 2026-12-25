@@ -21,7 +21,7 @@ static void trait_error(Checker *c, const Trait *trait, Span at, const char *mes
 static void check_copy(Checker *c, const Implementation *impl) {
     const Node *at = impl->header.at;
     const Type type = impl->header.args.args[0].type;
-    const Record *record = type.record;
+    const Record *record = record_if_any(type);
     if (!record || !record->item) {
         check_error(
             c, at,
@@ -69,13 +69,14 @@ static bool permitted(const Implementation *impl) {
     for (size_t i = 0; i < header->args.count; ++i) {
         Type type = header->args.args[i].type;
         while (reference(type)) {
-            assert(type.element);
-            type = *type.element;
+            assert(element_if_any(type));
+            type = *element_of(type);
         }
         if (type.kind == TYPE_PARAM) {
             return false;
         }
-        if (type.record && type.record->item && type.record->item->module == impl->module) {
+        if (record_if_any(type) && record_of(type)->item &&
+            record_of(type)->item->module == impl->module) {
             return true;
         }
     }
@@ -172,7 +173,8 @@ static void check_header(Checker *c, const Implementation *impl) {
     } else {
         for (const Implementation *other = impl->next; other; other = other->next) {
             const Type peer = other->header.args.args[0].type;
-            if (owner.record && peer.record && owner.record->item != peer.record->item) {
+            if (record_if_any(owner) && record_if_any(peer) &&
+                record_of(owner)->item != record_of(peer)->item) {
                 continue;
             }
             if (matches_header(c->arena, other, header->args) ||
@@ -193,16 +195,7 @@ static void check_header(Checker *c, const Implementation *impl) {
         const Type ty = header->args.args[i].type;
         infer(used, ty, ty);
     }
-    for (size_t i = 0; i < used.count; ++i) {
-        if (used.args[i].type.kind == UNKNOWN) {
-            const Parameter *p = used.params[i];
-            diagnose(c->syntax,
-                     (Problem){.span = token_of(p->node, R_NAME)->span,
-                               .text = combine(
-                                   c->arena, "`", p->name,
-                                   "` is a parameter of the impl that its header does not name")});
-        }
-    }
+    check_impl_parameters(c, used);
     for (const Bound *s = trait->supers; s; s = s->next) {
         if (s->inherited) {
             continue;

@@ -30,7 +30,7 @@ bool promotable(const Expr *e) {
         if (e->first || !is_closure(e->type)) {
             return false;
         }
-        const Function *root = e->type.record->closure->enclosing;
+        const Function *root = record_of(e->type)->closure->enclosing;
         return root->origin || root->generics.count == root->effects.direct;
     }
     if (e->kind == GLOBAL) {
@@ -77,11 +77,11 @@ static void store(Checked *checked, const Expr *e, size_t offset) {
         relocate(checked, offset, target, (DataSource){GLOBAL_BYTES, value},
                  layout_of(value->type));
         if (e->kind == UNSIZE) {
-            write_bits((unsigned char *)pool->data + offset + 8, 8, value->type.count);
+            write_bits((unsigned char *)pool->data + offset + 8, 8, array_length(value->type));
         }
     } else if (e->kind != LITERAL) {
         if (e->kind == VARIANT) {
-            const Record *r = e->type.record;
+            const Record *r = record_of(e->type);
             uint64_t tag = 0;
             if (tag_bits(r, e->value.variant->index, &tag)) {
                 write_bits((unsigned char *)pool->data + offset + r->tag.offset, r->tag.width, tag);
@@ -146,7 +146,7 @@ typedef struct {
 
 static void reach(Retention *keep, KeptBlock *block, size_t offset, Type element, size_t count) {
     if (count && (reference(element) || pointer(element) || element.kind == ARRAY_TYPE ||
-                  element.record || element.kind == FUNCTION_TYPE)) {
+                  record_if_any(element) || element.kind == FUNCTION_TYPE)) {
         Reached *item = NEW(keep->storage->arena, Reached, 1);
         *item = (Reached){block, element, offset, count, keep->open};
         keep->open = item;
@@ -154,7 +154,7 @@ static void reach(Retention *keep, KeptBlock *block, size_t offset, Type element
 }
 static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, Type type) {
     Storage *s = keep->storage;
-    const Type of = *type.element;
+    const Type of = *element_of(type);
     if (of.kind == DYN_TYPE || of.kind == FUNCTION_TYPE) {
         keep->reason =
             "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
@@ -186,7 +186,7 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
         return;
     }
     const Type elem = of.kind == STR_TYPE     ? primitive("u8")
-                      : of.kind == SLICE_TYPE ? *of.element
+                      : of.kind == SLICE_TYPE ? *element_of(of)
                                               : of;
     if (!copyable(elem)) {
         keep->reason = combine(
@@ -229,13 +229,13 @@ static void retain_item(Retention *keep, KeptBlock *block, size_t offset, Type t
             }
         }
         retain_reference(keep, block, offset, type);
-    } else if (type.kind == FUNCTION_TYPE || (type.record && type.record->closure)) {
+    } else if (type.kind == FUNCTION_TYPE || is_closure(type)) {
         keep->reason =
             "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
     } else if (type.kind == ARRAY_TYPE) {
-        reach(keep, block, offset, *type.element, type.count);
-    } else if (type.record) {
-        const Record *r = type.record;
+        reach(keep, block, offset, *element_of(type), array_length(type));
+    } else if (record_if_any(type)) {
+        const Record *r = record_of(type);
         size_t first = 0, count = r->count;
         if (type.kind == ENUM_TYPE) {
             const size_t tag = variant_index(r, block->cells.bytes + offset);
@@ -314,12 +314,12 @@ static Expr *keep_value(Checker *c, Storage *s) {
     Expr *value = make_expr(c, c->function->node, LITERAL, type, NULL);
     const Layout layout = layout_of(type);
     if ((!reference(type) && !pointer(type) && type.bits) || type.kind == UNIT) {
-        value->value.bits = get_number(s, s->stack, layout.size) & mask_of(type);
+        value->value.bits = get_number(s, s->root, layout.size) & mask_of(type);
         return value;
     }
-    if (type.kind == SHARED_REF && type.element->kind == STR_TYPE) {
-        const size_t length = (size_t)get_number(s, cells_at(s->stack, 8), 8);
-        const Word ptr = get_word(s, s->stack);
+    if (type.kind == SHARED_REF && element_of(type)->kind == STR_TYPE) {
+        const size_t length = (size_t)get_number(s, cells_at(s->root, 8), 8);
+        const Word ptr = get_word(s, s->root);
         const StoredBlock text = stored_block(s, ptr);
         if (s->fault) {
             return NULL;
@@ -329,7 +329,7 @@ static Expr *keep_value(Checker *c, Storage *s) {
             return value;
         }
     }
-    KeptBlock root = {.cells = s->stack, .layout = layout};
+    KeptBlock root = {.cells = s->root, .layout = layout};
     Retention keep = {.storage = s, .blocks = &root};
     reach(&keep, &root, 0, type, 1);
     if (!retain_blocks(c->checked, &root, &keep)) {

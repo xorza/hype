@@ -140,7 +140,7 @@ Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields) 
         count = 0;
     }
     Node *node = arena_take(p->s->arena, 1, sizeof(Node) + count * sizeof(Field));
-    *node = (Node){kind, height, start, last, NULL, count};
+    *node = (Node){kind, (uint16_t)height, (uint16_t)count, start, last, NULL};
     if (count) {
         memcpy(node->fields, fields, count * sizeof(Field));
     }

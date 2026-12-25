@@ -31,7 +31,8 @@ static bool candidate(Checker *c, Trait *trait, Type owner) {
                 return true;
             }
             if (pattern.kind == owner.kind &&
-                (!owner.record || (pattern.record && owner.record->item == pattern.record->item))) {
+                (!record_if_any(owner) ||
+                 (record_if_any(pattern) && record_of(owner)->item == record_of(pattern)->item))) {
                 return true;
             }
         }
@@ -40,7 +41,7 @@ static bool candidate(Checker *c, Trait *trait, Type owner) {
 }
 static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bound *b) {
     if (owner.kind == UNKNOWN || owner.kind == NEVER ||
-        (owner.kind == ARRAY_TYPE && !owner.element)) {
+        (owner.kind == ARRAY_TYPE && !element_if_any(owner))) {
         return NULL;
     }
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
@@ -174,7 +175,7 @@ Function *resolve_method(Arena *arena, Function *instance) {
 Function *receiver_method(Checker *c, Type owner, const Token *at) {
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
     if (owner.kind == DYN_TYPE) {
-        for (const Bound *b = owner.dynamic; b; b = b->next) {
+        for (const Bound *b = bound_if_any(owner); b; b = b->next) {
             Function *method = method_of(b->trait, name);
             if (method) {
                 return method;
@@ -195,7 +196,7 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
         return method;
     }
     const Item *trait = method->trait->item;
-    const char *id = owner.record ? owner.record->item->name : owner.name;
+    const char *id = record_if_any(owner) ? record_of(owner)->item->name : owner.name;
     Buffer msg = {.arena = c->arena};
     const char *parts[] = {"`",
                            id,

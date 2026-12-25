@@ -9,25 +9,25 @@ static const Type unknown = {.name = "?"};
 
 static bool c_field(Type type) {
     while (type.kind == ARRAY_TYPE) {
-        type = *type.element;
+        type = *element_of(type);
     }
-    return c_scalar(type) || (type.kind == STRUCT_TYPE && type.record->c_layout);
+    return c_scalar(type) || (type.kind == STRUCT_TYPE && record_of(type)->c_layout);
 }
 static bool names_format(Type type) {
     if (is_lang(type, LI_FMT)) {
         return true;
     }
-    if (type.element) {
-        return names_format(*type.element);
+    if (element_if_any(type)) {
+        return names_format(*element_of(type));
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < type.record->count; i++) {
-            if (names_format(type.record->members[i].type)) {
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            if (names_format(record_of(type)->members[i].type)) {
                 return true;
             }
         }
-    } else if (type.record) {
-        const Generics g = type.record->generics;
+    } else if (record_if_any(type)) {
+        const Generics g = record_of(type)->generics;
         for (size_t i = 0; i < g.count; i++) {
             if (names_format(g.args[i].type)) {
                 return true;
@@ -154,20 +154,20 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
             field_type = unknown;
         }
         if (record->c_layout && field_type.kind != UNKNOWN && !c_field(field_type)) {
-            check_error(
-                c, c->field,
-                "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a "
-                "type with a size, an `Option` of one, an array of them or a `@layout(c)` struct");
+            check_error(c, c->field,
+                        "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a "
+                        "type with a size, an `extern fn`, an `Option` of one, an array of them or "
+                        "a `@layout(c)` struct");
         }
         if (!expansion.selected) {
             continue;
         }
-        if (field_type.record && field_type.record->depth >= record->depth) {
-            if (field_type.record->depth >= 256) {
+        if (record_if_any(field_type) && record_of(field_type)->depth >= record->depth) {
+            if (record_of(field_type)->depth >= 256) {
                 check_error(c, d, "the C bootstrap cannot lay out more than 256 nested aggregates");
                 field_type = unknown;
             } else {
-                record->depth = field_type.record->depth + 1;
+                record->depth = record_of(field_type)->depth + 1;
             }
         }
         const size_t i = record->count++;
@@ -203,18 +203,18 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
 }
 static void uses_layout(Generics g, Type type) {
     while (type.kind == ARRAY_TYPE) {
-        type = *type.element;
+        type = *element_of(type);
     }
     if (type.kind == TYPE_PARAM) {
-        if (argument_for(g, type.parameter)) {
-            g.params[type.parameter->index]->indirect = false;
+        if (argument_for(g, parameter_if_any(type))) {
+            g.params[type_parameter(type)->index]->indirect = false;
         }
     } else if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < type.record->count; i++) {
-            uses_layout(g, type.record->members[i].type);
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            uses_layout(g, record_of(type)->members[i].type);
         }
-    } else if (type.record) {
-        const Generics nested = type.record->generics;
+    } else if (record_if_any(type)) {
+        const Generics nested = record_of(type)->generics;
         for (size_t i = 0; i < nested.count; i++) {
             if (!nested.params[i]->indirect) {
                 uses_layout(g, nested.args[i].type);
@@ -226,7 +226,7 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
     Record *record = item->value.record;
     const Type type = {.kind = item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
                        .name = record->name,
-                       .record = record,
+                       .data.record = record,
                        .nested = argument_types(record->generics)};
     if (c->indirect || record->state == COMPLETE) {
         return type;
@@ -357,7 +357,7 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
         bool nested = false;
         for (size_t i = 0; i < record->count; i++) {
             const Type part = record->members[i].type;
-            if (part.record && part.record->layout.size > INT64_MAX) {
+            if (record_if_any(part) && record_of(part)->layout.size > INT64_MAX) {
                 nested = true;
                 break;
             }
@@ -380,7 +380,7 @@ void derived_fields(Record *record) {
     Module *m = item->module;
     Type type = {.name = record->name,
                  .kind = STRUCT_TYPE,
-                 .record = record,
+                 .data.record = record,
                  .nested = argument_types(record->generics)};
     if (depends_on_arguments(type)) {
         return;

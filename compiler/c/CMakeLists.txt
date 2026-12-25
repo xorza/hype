@@ -107,6 +107,7 @@ add_library(compiler OBJECT
     src/sema/variant.c
     src/sema/specialize.c
     src/sema/check.c
+    src/sema/names.c
     src/sema/callable.c
     src/sema/closure.c
     src/sema/type.c
@@ -154,6 +155,7 @@ add_library(compiler OBJECT
     src/driver/windows_calls.c
     src/driver/command.c
     src/driver/prepare.c
+    src/driver/known.c
     src/driver/program.c
     src/target/host.c
     src/target/platform.c)

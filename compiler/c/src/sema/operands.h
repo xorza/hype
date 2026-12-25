@@ -4,7 +4,8 @@
 typedef struct {
     const Function *function;
     const Instruction *call;
-    size_t base;
+    Cells cells;
+    size_t used, remaining, segment;
     Allocation *locals;
 } Frame;
 

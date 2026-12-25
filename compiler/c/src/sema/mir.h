@@ -80,25 +80,39 @@ struct SwitchCase {
     BasicBlock *target;
     SwitchCase *next;
 };
+typedef struct {
+    Function *callee;
+    const Function *contract;
+    size_t arity, method_slot;
+} Invocation;
+typedef struct {
+    uint64_t value;
+    SwitchCase *more;
+    BasicBlock *other;
+} Branch;
 struct Instruction {
     InstructionKind kind;
+    Tag op;
     const Expr *at;
     size_t dest;
     const Projection *field;
-    Operand left, right, third;
-    Tag op;
-    Function *callee;
-    const Function *contract;
     Operand *args;
-    size_t arity;
-    size_t constant, method_slot;
-    const VTable *table;
-    Trap trap;
-    uint64_t case_value;
-    SwitchCase *more_cases;
-    BasicBlock *target, *other;
     Instruction *next;
+    BasicBlock *target;
+    union {
+        Invocation *call;
+        Branch *branch;
+        size_t constant;
+        const VTable *table;
+        Trap trap;
+    } data;
 };
+static inline BasicBlock *other_target(const Instruction *i) {
+    return i->kind == SWITCH ? i->data.branch->other : NULL;
+}
+static inline const SwitchCase *more_cases(const Instruction *i) {
+    return i->kind == SWITCH ? i->data.branch->more : NULL;
+}
 SwitchCase first_case(const Instruction *i);
 struct BasicBlock {
     size_t id;
@@ -125,7 +139,9 @@ size_t field_count(const Expr *e);
 size_t field_start(const Expr *e);
 size_t field_offset(Type type, size_t index);
 size_t input_count(const Instruction *i);
-Operand input_at(const Instruction *i, size_t index);
+size_t operand_count(const Instruction *i);
+Instruction *copy_instruction(Arena *arena, const Instruction *source);
+Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value);
 size_t layout_value(const Instruction *i);
 typedef struct {
     enum { FIXED_LAYOUT, SLICE_SIZE, TABLE_LAYOUT } kind;

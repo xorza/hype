@@ -9,7 +9,7 @@ bool can_unsize(Type want, Type found) {
         return true;
     }
     return want.kind == SLICE_TYPE && found.kind == ARRAY_TYPE &&
-           equate(*want.element, *found.element);
+           equate(*element_of(want), *element_of(found));
 }
 static bool allowed(Checker *c, const Node *at, Type item) {
     if (must_close(item)) {
@@ -55,7 +55,7 @@ Type read_array(Checker *c, const Node *n) {
 }
 Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     const Node *values = child(n, R_ITEMS);
-    Type item = want.kind == ARRAY_TYPE || want.kind == SLICE_TYPE ? *want.element : unknown;
+    Type item = want.kind == ARRAY_TYPE || want.kind == SLICE_TYPE ? *element_of(want) : unknown;
     if (!values && item.kind == UNKNOWN && expect != INVALID_HINT) {
         check_error(c, n,
                     "nothing states the type of this array's values: state it, as `let a: "
@@ -119,7 +119,7 @@ Expr *index_expr(Checker *c, const Node *n, Type want) {
     const Type position = primitive("usize");
     if (!range) {
         base->next = check_as(c, arg, position, GIVEN);
-        return make_expr(c, n, INDEX, *type.element, base);
+        return make_expr(c, n, INDEX, *element_of(type), base);
     }
     const Node *start = child(arg, R_START), *end = child(arg, R_END);
     Expr **tail = &base->next;
@@ -130,7 +130,7 @@ Expr *index_expr(Checker *c, const Node *n, Type want) {
     if (end) {
         *tail = check_as(c, end, position, GIVEN);
     }
-    Type slice = type.kind == ARRAY_TYPE ? slice_of(c->arena, *type.element) : type;
+    Type slice = type.kind == ARRAY_TYPE ? slice_of(c->arena, *element_of(type)) : type;
     Expr *result = make_expr(c, n, SLICE, slice, base);
     result->value.op = tag_of(arg, R_LIMITS);
     return result;

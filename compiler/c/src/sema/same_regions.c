@@ -319,7 +319,7 @@ static void match_header(Classes *c, const Goal *goal, Selection found) {
 }
 static void dynamic_goal(Classes *c, const Goal *goal, Type type) {
     if (goal->use != ERASED) {
-        const Bound *object = type.dynamic;
+        const Bound *object = object_bound(type);
         Generics args = fresh_arguments(c->arena, object->args);
         args.args[0].type = type;
         for (size_t j = 1; j < args.count; ++j) {
@@ -501,21 +501,22 @@ static void plan_call(Plan *plan, Generics arguments, const Instruction *i) {
 
 static void plan_erasure(Plan *plan, const Instruction *i) {
     const Type type = i->at->type;
-    const Type object = type.element ? *type.element : type;
-    if (object.kind != DYN_TYPE || !i->left.type.element) {
+    const Type object = element_if_any(type) ? *element_of(type) : type;
+    if (object.kind != DYN_TYPE || !element_if_any(i->args[0].type)) {
         return;
     }
-    const Type owner = *i->left.type.element;
-    if (!region_count(owner) && object.dynamic->args.count == 1 && !object.dynamic->trait->supers) {
+    const Type owner = *element_of(i->args[0].type);
+    if (!region_count(owner) && object_bound(object)->args.count == 1 &&
+        !object_bound(object)->trait->supers) {
         return;
     }
     Classes c = {.arena = plan->loans->arena, .remaining = GOALS_MAX};
     c.tail = &c.first;
-    Bound need = *object.dynamic;
-    need.args = fresh_arguments(c.arena, object.dynamic->args);
+    Bound need = *object_bound(object);
+    need.args = fresh_arguments(c.arena, object_bound(object)->args);
     need.args.args[0].type = owner;
     for (size_t j = 1; j < need.args.count; ++j) {
-        need.args.args[j] = object.dynamic->args.args[j];
+        need.args.args[j] = object_bound(object)->args.args[j];
     }
     const Environment env = roots(&c, need.args);
     Goal goal = {.bound = need, .env = env, .use = REQUIRED};
@@ -530,11 +531,12 @@ void plan_regions(Loans *loans) {
     for (const BasicBlock *b = loans->function->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
             if (i->kind == INVOKE && i->at->kind != CALL_FN) {
-                const Function *f = i->contract ? i->contract : i->callee;
+                const Function *f =
+                    i->data.call->contract ? i->data.call->contract : i->data.call->callee;
                 if (f->origin) {
                     plan_call(&plan, f->generics, i);
                 }
-            } else if (i->kind == ERASE_TYPE && i->left.slot != SIZE_MAX) {
+            } else if (i->kind == ERASE_TYPE && i->args[0].slot != SIZE_MAX) {
                 plan_erasure(&plan, i);
             }
         }
@@ -557,14 +559,14 @@ void join_call(Loans *loans, const Instruction *call, Lifetime **groups) {
 
 static Lifetime *erased_region(Loans *loans, const Instruction *i, Position p) {
     if (!p.argument) {
-        const size_t pos = p.position + (reference(i->left.type) ? 1U : 0U);
-        return argument_lifetime(loans, i->left, pos);
+        const size_t pos = p.position + (reference(i->args[0].type) ? 1U : 0U);
+        return argument_lifetime(loans, i->args[0], pos);
     }
     const Type type = i->at->type;
-    const Type object = type.element ? *type.element : type;
+    const Type object = element_if_any(type) ? *element_of(type) : type;
     size_t pos = p.position + (reference(type) ? 2U : 1U);
     for (size_t j = 1; j < p.argument; ++j) {
-        pos += region_count(object.dynamic->args.args[j].type);
+        pos += region_count(object_bound(object)->args.args[j].type);
     }
     return place_lifetime(loans, i->dest, i->field, pos);
 }

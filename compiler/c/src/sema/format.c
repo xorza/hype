@@ -14,6 +14,7 @@ typedef enum {
     P_SIGNED,
     P_UNSIGNED,
     P_HEX,
+    P_F16,
     P_F32,
     P_F64,
     P_FIXED,
@@ -66,7 +67,7 @@ static bool read_format(Text spec, Format *f) {
 
 static PieceKind piece_kind(Type type) {
     while (reference(type)) {
-        type = *type.element;
+        type = *element_of(type);
     }
     switch (type.kind) {
     case STR_TYPE:
@@ -86,9 +87,9 @@ static PieceKind piece_kind(Type type) {
     }
 }
 bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
-    Function *f = call->callee;
+    Function *f = call->data.call->callee;
     const Item *show = checked->lang.items[LI_SHOW_PIECE];
-    if (!show || call->arity != 2 || f->arity != 2 || !reference(f->params[0].type)) {
+    if (!show || call->data.call->arity != 2 || f->arity != 2 || !reference(f->params[0].type)) {
         return false;
     }
     Function *render = show->value.function;
@@ -96,14 +97,14 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
         return false;
     }
     const Type ref = render->params[0].type;
-    const Type part = *ref.element;
-    const Type shown = *f->params[0].type.element;
+    const Type part = *element_of(ref);
+    const Type shown = *element_of(f->params[0].type);
     const PieceKind kind = piece_kind(shown);
-    if (kind == P_VALUE || kind == P_TEXT || !part.record ||
-        part.record->variant_count != P_COUNT) {
+    if (kind == P_VALUE || kind == P_TEXT || !record_if_any(part) ||
+        record_of(part)->variant_count != P_COUNT) {
         return false;
     }
-    const Variant *v = &part.record->variants[kind];
+    const Variant *v = &record_of(part)->variants[kind];
     if (v->count != 2) {
         return false;
     }
@@ -117,11 +118,12 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
                  .module = f->module,
                  .syntax = &f->module->syntax};
     Operand value = pointed_to(arena, call->args[0]);
-    const Type target = part.record->members[v->start].type;
+    const Type target = record_of(part)->members[v->start].type;
     if (!same_type(shown, target)) {
         Expr *convert = builtin_expr(&c, call->at->node, EXACT, target, NULL);
         const size_t wide = add_local(arena, mir, target, NULL);
-        emit(&b, (Instruction){.kind = INTRINSIC, .at = convert, .dest = wide, .left = value});
+        emit(&b, (Instruction){
+                     .kind = INTRINSIC, .at = convert, .dest = wide, .args = (Operand[1]){value}});
         value = (Operand){.type = target, .slot = wide};
     }
     const size_t slot = add_local(arena, mir, part, NULL);
@@ -135,18 +137,17 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
     Expr *borrowed = make_expr(&c, call->at->node, BORROW, ref, part_expr);
     emit(&b, (Instruction){.kind = ADDRESS,
                            .at = borrowed,
-                           .left = {.type = part, .slot = slot},
+                           .args = (Operand[1]){{.type = part, .slot = slot}},
                            .dest = address});
     Operand *args = NEW(arena, Operand, 2);
     args[0] = (Operand){.type = ref, .slot = address};
     args[1] = call->args[1];
     emit(&b, (Instruction){.kind = INVOKE,
                            .at = call->at,
-                           .callee = render,
                            .args = args,
-                           .arity = 2,
                            .dest = call->dest,
-                           .target = call->target});
+                           .target = call->target,
+                           .data.call = &(Invocation){.callee = render, .arity = 2}});
     *call = (Instruction){.kind = GOTO, .target = block};
     return true;
 }
@@ -156,21 +157,21 @@ static Expr *count(Checker *c, const Node *n, unsigned number) {
     return e;
 }
 static Expr *piece(Checker *c, const Node *n, Type type, PieceKind kind, Expr *value, Format fmt) {
-    assert(type.record);
-    const Variant *v = &type.record->variants[kind];
+    assert(record_if_any(type));
+    const Variant *v = &record_of(type)->variants[kind];
     if (kind != P_VALUE) {
         Expr *width = count(c, n, fmt.width);
         value->next = width;
-        width->label = &type.record->members[v->start + 1];
+        width->label = &record_of(type)->members[v->start + 1];
         if (kind == P_FIXED) {
             width->next = count(c, n, fmt.precision);
-            width->next->label = &type.record->members[v->start + 2];
+            width->next->label = &record_of(type)->members[v->start + 2];
         }
     }
     return make_variant(c, n, type, kind, value);
 }
 static Expr *substitution(Checker *c, const Node *p, Type type) {
-    assert(type.record);
+    assert(record_if_any(type));
     const Node *n = required(p, R_VALUE);
     Expr *value = check_as(c, n, unknown, PLACE);
     const Type original = value->type;
@@ -205,7 +206,7 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
         }
     }
     if (kind == P_VALUE) {
-        const Type target = type.record->members[type.record->variants[kind].start].type;
+        const Type target = record_of(type)->members[record_of(type)->variants[kind].start].type;
         value = borrow(c, n, value, SHARED_REF);
         if (!same_type(value->type, target)) {
             if (unsized(original)) {
@@ -218,7 +219,7 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
         }
     } else {
         while (reference(value->type) &&
-               !(value->type.kind == SHARED_REF && value->type.element->kind == STR_TYPE)) {
+               !(value->type.kind == SHARED_REF && element_of(value->type)->kind == STR_TYPE)) {
             value = deref(c, n, value);
         }
         if (value->type.kind == STR_TYPE) {
@@ -233,7 +234,7 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
             }
             kind = P_HEX;
         }
-        const Type target = type.record->members[type.record->variants[kind].start].type;
+        const Type target = record_of(type)->members[record_of(type)->variants[kind].start].type;
         if (!same_type(value->type, target)) {
             value = builtin_expr(c, n, EXACT, target, value);
         }
@@ -247,18 +248,18 @@ static Expr *text(Checker *c, const Node *n, Buffer decoded) {
 }
 
 static bool valid_shape(Type fmt, Type part) {
-    if (!fmt.record || fmt.record->count != 1 || !part.record ||
-        part.record->variant_count != P_COUNT) {
+    if (!record_if_any(fmt) || record_of(fmt)->count != 1 || !record_if_any(part) ||
+        record_of(part)->variant_count != P_COUNT) {
         return false;
     }
     for (size_t k = 0; k < P_COUNT; k++) {
-        const Variant *v = &part.record->variants[k];
+        const Variant *v = &record_of(part)->variants[k];
         if (v->count != (k == P_VALUE ? 1U : k == P_FIXED ? 3U : 2U)) {
             return false;
         }
     }
-    const Type last = part.record->members[part.record->variants[P_VALUE].start].type;
-    return last.kind == SHARED_REF && last.element->kind == DYN_TYPE;
+    const Type last = record_of(part)->members[record_of(part)->variants[P_VALUE].start].type;
+    return last.kind == SHARED_REF && element_of(last)->kind == DYN_TYPE;
 }
 
 Expr *check_string(Checker *c, const Node *n, Type want) {
@@ -323,7 +324,7 @@ Expr *check_string(Checker *c, const Node *n, Type want) {
     }
     Type array = array_of(c->arena, part, (Argument){.type = primitive("usize"), .bits = length});
     Expr *ref = borrow(c, n, make_expr(c, n, ARRAY, array, first), SHARED_REF);
-    const Member *field = &fmt.record->members[0];
+    const Member *field = &record_of(fmt)->members[0];
     Expr *slice = make_expr(c, n, UNSIZE, field->type, ref);
     slice->label = field;
     return make_expr(c, n, STRUCT, fmt, slice);

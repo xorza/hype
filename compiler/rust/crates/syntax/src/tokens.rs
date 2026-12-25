@@ -17,13 +17,6 @@ pub struct Tokens {
     starts: Vec<u32>,
 }
 
-/// Whether a name is `f16`, or a number has the suffix, which in hex is digits. `text` is up to the next token.
-fn names_f16(text: &str) -> bool {
-    let token = text.split_whitespace().next().unwrap_or_default();
-    let is_number = token.starts_with(|c: char| c.is_ascii_digit());
-    token == "f16" || is_number && token.ends_with("_f16") && !token.starts_with("0x")
-}
-
 impl Tokens {
     /// Lexes `text`, which is under 4 GiB, as a `SourceFile`'s is. Total: what is wrong goes to
     /// `errors` and the tokens around it still come out.
@@ -36,7 +29,9 @@ impl Tokens {
     /// calls or its type, the marker `@cases` of a test, or an `f16`. This one leaves it out of its package.
     pub fn leaves_out(text: &str) -> bool {
         use TokenKind as K;
-        let Self { kinds, starts } = Self::lex(text, &mut Vec::new());
+        let tokens = Self::lex(text, &mut Vec::new());
+        let kinds = &tokens.kinds;
+        let word = |at| tokens.text(text, Id::new(index::from_usize(at)));
         kinds
             .iter()
             .enumerate()
@@ -51,23 +46,18 @@ impl Tokens {
                     .iter()
                     .take_while(|&&kind| kind != K::Newline)
                     .any(|&kind| kind == K::LBrace),
-                (K::At, [K::Ident, _, ..]) => {
-                    let name = index::to_usize(starts[at + 1])..index::to_usize(starts[at + 2]);
-                    text[name].trim_end() == "cases"
+                (K::At, [K::Ident, ..]) => word(at + 1) == "cases",
+                // The digits at the end of a hex literal are no suffix.
+                (K::Int | K::Float, _) => {
+                    let token = word(at);
+                    token.ends_with("_f16") && !token.starts_with("0x")
                 }
-                (K::Ident | K::Int | K::Float, _)
-                    if names_f16(
-                        &text[index::to_usize(starts[at])..index::to_usize(starts[at + 1])],
-                    ) =>
-                {
-                    true
-                }
+                (K::Ident, _) if word(at) == "f16" => true,
                 // A `bench`, with or without an attribute or a comment above it.
                 (K::Ident, [K::StrStart | K::BlockStart, ..])
                     if at == 0 || kinds[at - 1] == K::Newline =>
                 {
-                    let name = index::to_usize(starts[at])..index::to_usize(starts[at + 1]);
-                    TestKind::of_word(text[name].trim_end()) == Some(TestKind::Bench)
+                    TestKind::of_word(word(at)) == Some(TestKind::Bench)
                 }
                 _ => false,
             })
@@ -89,7 +79,7 @@ impl Tokens {
                 K::KwImpl if depth == 0 => head = Some((at, false)),
                 K::KwFor if depth == 0 && kinds[at + 1] == K::Ident => {
                     if let Some((_, is_half)) = &mut head {
-                        *is_half = names_f16(&text[start(at + 1)..start(at + 2)]);
+                        *is_half = tokens.text(text, Id::new(index::from_usize(at + 1))) == "f16";
                     }
                 }
                 K::LBrace => depth += 1,

@@ -1,6 +1,5 @@
 #include "storage.h"
 #include "base/bytes.h"
-#include "interpret.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,8 +51,8 @@ const char *undefined_message(Undefined why) {
     }
     return messages[why];
 }
-static Cells new_cells(Arena *arena, size_t count) {
-    unsigned char *data = NEW(arena, unsigned char, 2 * count);
+Cells new_cells(Arena *arena, size_t count) {
+    unsigned char *data = arena_take(arena, count, 2);
     return (Cells){data, data + count};
 }
 Cells cells_at(Cells cells, size_t offset) {
@@ -280,7 +279,7 @@ Cells access_memory(Storage *s, Word address, Layout layout, AccessMode mode) {
         return (Cells){0};
     }
     if (!address.address && !layout.size) {
-        return s->stack;
+        return s->constants;
     }
     const Allocation *a = block_at(s, address);
     if (!a) {
@@ -377,7 +376,6 @@ void reset_storage(Storage *s, const Checked *checked) {
     s->fault = NO_FAULT;
     if (!s->arena) {
         s->arena = checked->program->arena;
-        s->stack = new_cells(s->arena, STACK_BYTES);
         s->buckets = (Allocation **)NEW(s->arena, Allocation *, BUCKETS);
         s->literals = (Allocation **)NEW(s->arena, Allocation *, BUCKETS);
         memset((void *)s->buckets, 0, BUCKETS * sizeof(*s->buckets));

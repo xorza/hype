@@ -220,7 +220,7 @@ Type reflected_type(Checker *c, const Node *n) {
     return value.kind == REFLECT_TYPE ? value.owner : unknown;
 }
 static size_t list_count(Reflected list) {
-    const Record *record = list.owner.record;
+    const Record *record = record_if_any(list.owner);
     if (!record) {
         return 0;
     }
@@ -256,11 +256,11 @@ Turns turns(Checker *c, const Node *loop) {
             *field = (Member){.name = list.owner.name, .type = list.owner};
             // The declaration sees the parameter. Its regions follow the field of each turn.
             ReflectedParameter *source = NEW(c->arena, ReflectedParameter, 1);
-            *source = (ReflectedParameter){.owner = list.owner.parameter, .loop = loop};
+            *source = (ReflectedParameter){.owner = parameter_if_any(list.owner), .loop = loop};
             Parameter *p = NEW(c->arena, Parameter, 1);
-            *p = *list.owner.parameter;
+            *p = *type_parameter(list.owner);
             p->reflected = source;
-            field->type.parameter = p;
+            field->type.data.parameter = p;
             turn->value.kind = REFLECT_FIELD;
             turn->value.part.field = field;
         } else {
@@ -286,10 +286,10 @@ Turns turns(Checker *c, const Node *loop) {
         if (list.kind == REFLECT_FIELDS) {
             const size_t offset = list.part.variant ? list.part.variant->start : 0;
             turn->value.kind = REFLECT_FIELD;
-            turn->value.part.field = &list.owner.record->members[offset + i];
+            turn->value.part.field = &record_of(list.owner)->members[offset + i];
         } else {
             turn->value.kind = REFLECT_VARIANT;
-            turn->value.part.variant = &list.owner.record->variants[i];
+            turn->value.part.variant = &record_of(list.owner)->variants[i];
         }
     }
     return (Turns){first, count};

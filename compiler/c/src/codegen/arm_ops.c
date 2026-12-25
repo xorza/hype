@@ -6,10 +6,10 @@ static void result(Arm *a, Condition condition) {
     inst(a, 0x9a9f07e0U | ((condition ^ 1U) << 12U));
 }
 static void text_equal(Arm *a, const Instruction *i) {
-    arm_operand_address(a, i->left);
+    arm_operand_address(a, i->args[0]);
     inst(a, 0xf9400120);
     inst(a, 0xf9400521);
-    arm_operand_address(a, i->right);
+    arm_operand_address(a, i->args[1]);
     inst(a, 0xf9400122);
     inst(a, 0xf9400523);
     inst(a, 0xeb03003f);
@@ -42,7 +42,7 @@ static void float_result(Arm *a, unsigned bits) {
 }
 static void floating(Arm *a, const Instruction *i) {
     const Tag op = i->op;
-    const unsigned bits = i->left.type.bits;
+    const unsigned bits = i->args[0].type.bits;
     const uint32_t width = bits == 32 ? 0 : 1U << 22U;
     float_args(a, bits, input_count(i));
     if (op >= V_EQ && op <= V_GE) {
@@ -87,14 +87,14 @@ static void divide(Arm *a, const Instruction *i, Type type) {
 }
 
 void arm_calculate(Arm *a, const Instruction *i) {
-    const Type type = i->left.type;
-    if (reference(type) && type.element->kind == STR_TYPE) {
+    const Type type = i->args[0].type;
+    if (reference(type) && element_of(type)->kind == STR_TYPE) {
         text_equal(a, i);
         return;
     }
-    arm_load(a, 0, i->left);
+    arm_load(a, 0, i->args[0]);
     if (input_count(i) == 2) {
-        arm_load(a, 1, i->right);
+        arm_load(a, 1, i->args[1]);
     }
     if (type.kind == FLOAT) {
         floating(a, i);
@@ -163,7 +163,7 @@ static void compare_double(Arm *a, uint64_t bits) {
     inst(a, 0x1e612000);
 }
 static void convert(Arm *a, const Instruction *i) {
-    const Type from = i->left.type, to = converted_type(i->at);
+    const Type from = i->args[0].type, to = converted_type(i->at);
     if (i->at->value.operation.op == WRAPPING) {
         arm_narrow(a, 0, to);
     } else if (to.kind == CHARACTER) {
@@ -219,10 +219,10 @@ static void convert(Arm *a, const Instruction *i) {
 }
 void arm_intrinsic(Arm *a, const Instruction *i) {
     const Builtin op = i->at->value.operation.op;
-    const Type type = i->left.type;
+    const Type type = i->args[0].type;
     const size_t count = input_count(i);
     for (unsigned reg = 0; reg < count; ++reg) {
-        arm_load(a, reg, input_at(i, reg));
+        arm_load(a, reg, i->args[reg]);
     }
     switch (op) {
     case FITS:

@@ -28,7 +28,7 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     if (!start) {
         bound = primitive("usize");
     } else if (is_lang(want, lang)) {
-        bound = want.record->generics.args[0].type;
+        bound = record_of(want)->generics.args[0].type;
     } else if (end && hint(c, start).kind == UNKNOWN) {
         bound = hint(c, end);
     }
@@ -52,9 +52,9 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     Generics args = fresh_arguments(c->arena, record->generics);
     args.args[0].type = first->type;
     const Type type = record_instance(c->arena, record, args);
-    first->label = &type.record->members[0];
+    first->label = &record_of(type)->members[0];
     if (end) {
-        first->next->label = &type.record->members[1];
+        first->next->label = &record_of(type)->members[1];
     }
     return make_expr(c, n, STRUCT, type, first);
 }
@@ -65,7 +65,7 @@ static Expr *name(Checker *c, const Node *n, Binding *binding) {
     return e;
 }
 static Expr *field(Checker *c, const Node *n, Binding *range, size_t index) {
-    const Member *m = &range->type.record->members[index];
+    const Member *m = &record_of(range->type)->members[index];
     Expr *e = make_expr(c, n, PROJECT, m->type, name(c, n, range));
     e->value.member = m;
     return e;
@@ -134,7 +134,7 @@ static Expr *positions(Checker *c, const Node *n, Binding *array) {
     Expr *cond = operation(c, n, V_LT, name(c, n, index), length);
     Expr *seq = deref(c, n, name(c, n, array));
     seq->next = name(c, n, index);
-    Expr *element = make_expr(c, n, INDEX, *seq->type.element, seq);
+    Expr *element = make_expr(c, n, INDEX, *element_of(seq->type), seq);
     Expr *item = borrow(c, n, element, array->type.kind);
     Expr *step = increment(c, n, name(c, n, index));
     init->next = body(c, n, item, step, cond);
@@ -165,15 +165,15 @@ static Function *iterator_call(Checker *c, Type type, Lang lang, const char *met
 }
 static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) {
     const Type option = method->result;
-    if (!is_lang(option, LI_OPTION) || option.record->count != 1 ||
-        option.record->variant_count != 2) {
+    if (!is_lang(option, LI_OPTION) || record_of(option)->count != 1 ||
+        record_of(option)->variant_count != 2) {
         return NULL;
     }
     var->mutable = true;
     Expr *receiver = borrow(c, n, name(c, n, var), MUT_REF);
     Expr *next = make_expr(c, n, CALL, option, receiver);
     next->value.callee = method;
-    const Type item = option.record->members[0].type;
+    const Type item = record_of(option)->members[0].type;
     Expr subject = {.kind = CALL, .node = n, .type = item};
     const Node *pattern = required(n, R_PATTERN);
     const size_t before = c->syntax->error_count;
@@ -198,7 +198,7 @@ Expr *for_loop(Checker *c, const Node *n) {
     Type type = value->type;
     if (!known_for(c, type, LI_INTO_ITERATOR, source) ||
         ((is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) &&
-         unbound_number(type.record->generics.args[0].type))) {
+         unbound_number(record_of(type)->generics.args[0].type))) {
         return make_expr(c, n, LOOP, unknown, NULL);
     }
     Binding *outer = c->bindings;
@@ -207,9 +207,9 @@ Expr *for_loop(Checker *c, const Node *n) {
     c->loop = &loop;
     Binding *var = bind_name(c, n->first, type);
     Expr *each = NULL;
-    const bool range =
-        (is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) && type.record->count == 2;
-    const TypeKind scalar = range ? type.record->members[0].type.kind : type.kind;
+    const bool range = (is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) &&
+                       record_of(type)->count == 2;
+    const TypeKind scalar = range ? record_of(type)->members[0].type.kind : type.kind;
     if (scalar == NEVER) {
         Expr *cond = make_expr(c, n, LITERAL, primitive("bool"), NULL);
         cond->value.bits = 1;
@@ -217,7 +217,7 @@ Expr *for_loop(Checker *c, const Node *n) {
     } else if (range && (scalar == SIGNED || scalar == UNSIGNED)) {
         each = count_range(c, n, var);
     } else if (reference(type) &&
-               (type.element->kind == ARRAY_TYPE || type.element->kind == SLICE_TYPE)) {
+               (element_of(type)->kind == ARRAY_TYPE || element_of(type)->kind == SLICE_TYPE)) {
         each = positions(c, n, var);
     } else if (type.kind != UNKNOWN) {
         Function *next = iterator_call(c, type, LI_ITERATOR, "next");

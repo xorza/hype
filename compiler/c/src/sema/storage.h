@@ -38,7 +38,7 @@ typedef struct {
 typedef struct {
     Arena *arena;
     Undefined fault;
-    Cells stack, constants;
+    Cells root, constants;
     size_t constant_capacity, constant_length, heap_bytes;
     Allocation **buckets, *available, *heap_free[31], **literals;
     uint32_t identity;
@@ -53,6 +53,7 @@ static inline void storage_error(Storage *s, Undefined why) {
 }
 const char *undefined_message(Undefined why);
 void reset_storage(Storage *s, const Checked *checked);
+Cells new_cells(Arena *arena, size_t count);
 Cells cells_at(Cells cells, size_t offset);
 void unset_cells(Cells dest, size_t width);
 void transfer(Cells dest, Cells from, size_t width);

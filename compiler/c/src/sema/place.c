@@ -175,9 +175,9 @@ Expr *deref(Checker *c, const Node *n, Expr *value) {
                           .text =
                               "what a pointer points to is read and written in an `unsafe` block"});
         }
-        type = *type.element;
+        type = *element_of(type);
     } else if (reference(type)) {
-        type = *type.element;
+        type = *element_of(type);
     } else if (type.kind != UNKNOWN) {
         const bool unbound = type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
         const char *message =

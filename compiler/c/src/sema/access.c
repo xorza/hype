@@ -77,9 +77,10 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
         }
     }
     Arena *arena = loans->arena;
-    const char *name = loan->at->first->kind == BOUND && loans->locals[loan->left.slot].local->name
-                           ? loans->locals[loan->left.slot].local->name
-                           : extract(loans, loan->at->first->node);
+    const char *name =
+        loan->at->first->kind == BOUND && loans->locals[loan->args[0].slot].local->name
+            ? loans->locals[loan->args[0].slot].local->name
+            : extract(loans, loan->at->first->node);
     const char *lent = loan->at->type.kind == MUT_REF ? "` is lent as `&mut`" : "` is lent";
     const char *start = combine(arena, "`", name, lent);
     diagnose(
@@ -91,7 +92,7 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
                   .note = "lent here"});
 }
 static void ended(const Loans *loans, const Instruction *loan, Escape escape, const Node *at) {
-    const Local *local = loans->locals[loan->left.slot].local;
+    const Local *local = loans->locals[loan->args[0].slot].local;
     const bool result = escape == OUTLIVES_RESULT;
     const Expr *of = loan->at->first;
     const char *name = local->name && of->kind == BOUND ? local->name : extract(loans, of->node);
@@ -188,20 +189,20 @@ typedef struct {
 static void access_place(Visit visit, size_t slot, const Projection *field, const Node *at,
                          Access how) {
     const Instruction *loan = visit.made;
-    if (slot != loan->left.slot || !at || !overlaps(loan->left.field, field, how)) {
+    if (slot != loan->args[0].slot || !at || !overlaps(loan->args[0].field, field, how)) {
         return;
     }
     if ((how == READ || how == LEND || how == RESERVE) && loan->kind == ADDRESS &&
         (loan->at->type.kind == SHARED_REF || (loan->at->value.reserved && !visit.activated))) {
         return;
     }
-    if (how == DESTROY_VALUE && !through_destructor(loan->left.field, field)) {
+    if (how == DESTROY_VALUE && !through_destructor(loan->args[0].field, field)) {
         return;
     }
     Conflict **tail = &visit.point->conflicts;
     while (*tail) {
         if ((*tail)->at == at && (*tail)->how == how &&
-            (*tail)->loan->made->instruction->left.slot == slot) {
+            (*tail)->loan->made->instruction->args[0].slot == slot) {
             return;
         }
         tail = &(*tail)->next;
@@ -216,7 +217,7 @@ static const Node *use_site(const Expr *e) {
 static bool check_point(Visit *v) {
     const Instruction *i = v->point->instruction;
     const Function *f = v->loans->function;
-    const size_t lent = v->made->left.slot;
+    const size_t lent = v->made->args[0].slot;
     if (i->kind == DEINIT && i->at) {
         access_place(*v, i->dest, i->field, use_site(i->at), MOVE_VALUE);
     } else if (i->kind == DEAD) {
@@ -227,12 +228,12 @@ static bool check_point(Visit *v) {
         }
     } else if (v->point->destroying) {
         if (i->dest == lent) {
-            const Expr *end = i->left.use ? i->left.use : i->at;
+            const Expr *end = i->args[0].use ? i->args[0].use : i->at;
             access_place(*v, lent, i->field, end ? end->node : f->body->node, DESTROY_VALUE);
         }
     } else {
         for (size_t j = 0; j < input_count(i); ++j) {
-            const Operand arg = input_at(i, j);
+            const Operand arg = i->args[j];
             if (arg.slot != lent) {
                 continue;
             }
@@ -249,7 +250,7 @@ static bool check_point(Visit *v) {
             }
         }
         if (i->kind == INVOKE) {
-            for (size_t j = 0; j < i->arity; ++j) {
+            for (size_t j = 0; j < i->data.call->arity; ++j) {
                 const size_t slot = i->args[j].slot;
                 if (slot == SIZE_MAX) {
                     continue;
@@ -258,7 +259,7 @@ static bool check_point(Visit *v) {
                 if (reserved == v->made) {
                     v->activated = true;
                 } else if (reserved) {
-                    access_place(*v, reserved->left.slot, reserved->left.field,
+                    access_place(*v, reserved->args[0].slot, reserved->args[0].field,
                                  reserved->at->first->node, LEND_MUT);
                 }
             }
@@ -268,7 +269,7 @@ static bool check_point(Visit *v) {
         }
     }
     return (i->kind < DEAD || i->kind > INVOKE || i->dest != lent ||
-            !overwritten(v->made->left.field, i->field)) &&
+            !overwritten(v->made->args[0].field, i->field)) &&
            i != v->made;
 }
 
@@ -300,48 +301,59 @@ static void lifetime(Loans *loans, Loan *loan) {
     }
 }
 
-static void queue_point(Visit v, Point *point, Point **queue, size_t *end) {
+static bool arrive(Visit v, Point *point) {
     if ((!v.loan->universal && point->live != v.loan) ||
         (point->reached == v.loan && (point->activated || !v.activated))) {
-        return;
+        return false;
     }
     point->reached = v.loan;
     point->activated = v.activated;
-    assert(*end < 2 * v.loans->point_count);
-    queue[(*end)++] = point;
+    return true;
+}
+
+static void queue_block(Visit v, const BasicBlock *block, Point **queue, size_t *end) {
+    if (block) {
+        Point *point = v.loans->regions[block->id].points;
+        if (arrive(v, point)) {
+            assert(*end < 1 + 2 * v.loans->function->mir->block_count);
+            queue[(*end)++] = point;
+        }
+    }
 }
 
 void check_access(Loans *loans) {
     if (!loans->first) {
         return;
     }
-    // A loan can arrive at a point first reserved, then activated, at most once each.
-    Point **queue = (Point **)NEW(loans->arena, Point *, 2 * loans->point_count);
+    // Only the initial visit starts inside a block. Each entry can be reached
+    // first with a reservation and once more with the loan activated.
+    Point **queue = (Point **)NEW(loans->arena, Point *, 1 + 2 * loans->function->mir->block_count);
     for (Loan *loan = loans->first; loan; loan = loan->next) {
         lifetime(loans, loan);
         Visit v = {.loans = loans, .loan = loan, .made = loan->made->instruction};
-        size_t end = 0;
         assert(v.made->next);
-        queue_point(v, loan->made + 1, queue, &end);
+        if (!arrive(v, loan->made + 1)) {
+            continue;
+        }
+        queue[0] = loan->made + 1;
+        size_t end = 1;
         for (size_t next = 0; next < end; ++next) {
             v.point = queue[next];
             v.activated = v.point->activated;
-            if (!check_point(&v)) {
-                continue;
-            }
-            const Instruction *i = v.point->instruction;
-            if (i->next) {
-                queue_point(v, v.point + 1, queue, &end);
-            } else {
-                if (i->target) {
-                    queue_point(v, loans->regions[i->target->id].points, queue, &end);
+            while (check_point(&v)) {
+                const Instruction *i = v.point->instruction;
+                if (!i->next) {
+                    queue_block(v, i->target, queue, &end);
+                    queue_block(v, other_target(i), queue, &end);
+                    for (const SwitchCase *arm = more_cases(i); arm; arm = arm->next) {
+                        queue_block(v, arm->target, queue, &end);
+                    }
+                    break;
                 }
-                if (i->other) {
-                    queue_point(v, loans->regions[i->other->id].points, queue, &end);
+                if (!arrive(v, v.point + 1)) {
+                    break;
                 }
-                for (const SwitchCase *arm = i->more_cases; arm; arm = arm->next) {
-                    queue_point(v, loans->regions[arm->target->id].points, queue, &end);
-                }
+                ++v.point;
             }
         }
     }

@@ -45,11 +45,11 @@ bool same_arguments(Generics a, Generics b) {
     }
     return true;
 }
-size_t argument_types(Generics g) {
-    size_t count = 0;
+uint32_t argument_types(Generics g) {
+    uint32_t count = 0;
     for (size_t i = 0; i < g.count && count <= TYPE_LIMIT; i++) {
         if (g.params[i]->node->kind != N_VALUE_PARAM) {
-            count += g.args[i].type.nested + 1;
+            count = count_nested(count, g.args[i].type);
         }
     }
     return count;
@@ -67,8 +67,7 @@ static const char *symbol_path(Arena *arena, const Function *f, const Checked *p
     if (f->enclosing) {
         const Function *parent = f->enclosing;
         const char *suffix = f->qualified + strlen(parent->qualified);
-        return combine(arena, symbol_path(arena, parent->origin ? parent->origin : parent, program),
-                       suffix, "");
+        return combine(arena, symbol_name(arena, parent, program), suffix, "");
     }
     const char *full = f->qualified;
     if (f->implementation) {
@@ -94,22 +93,23 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
     if (type.nested >= TYPE_LIMIT) {
         return type.name;
     }
-    if (type.element) {
-        Type element = *type.element;
+    if (element_if_any(type)) {
+        Type element = *element_of(type);
         element.name = qualified_type(arena, checked, element, naming);
         if (type.kind == ARRAY_TYPE) {
-            return array_of(arena, element,
-                            (Argument){.bits = type.count, .symbol = type.parameter})
+            return array_of(
+                       arena, element,
+                       (Argument){.bits = array_length(type), .symbol = parameter_if_any(type)})
                 .name;
         }
         return type.kind == SLICE_TYPE ? slice_of(arena, element).name
                                        : reference_to(arena, type.kind, element).name;
     }
     if (type.kind == FUNCTION_TYPE) {
-        Function f = *type.signature;
+        Function f = *signature_of(type);
         f.params = NEW(arena, Binding, f.arity);
         for (size_t i = 0; i < f.arity; ++i) {
-            f.params[i] = type.signature->params[i];
+            f.params[i] = signature_of(type)->params[i];
             f.params[i].type.name = qualified_type(arena, checked, f.params[i].type, naming);
         }
         f.result.name = qualified_type(arena, checked, f.result, naming);
@@ -136,7 +136,7 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
         return name.data;
     }
     if (type.kind == TUPLE_TYPE) {
-        const Record *tuple = type.record;
+        const Record *tuple = record_of(type);
         Member *fields = NEW(arena, Member, tuple->count);
         for (size_t i = 0; i < tuple->count; ++i) {
             fields[i] = tuple->members[i];
@@ -146,20 +146,19 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
     }
     const Item *item = NULL;
     Generics original = {0};
-    if (type.dynamic) {
-        item = type.dynamic->trait->item;
-        original = trait_arguments(type.dynamic);
-    } else if (type.record && type.record->item) {
-        item = type.record->item;
-        original = type.record->generics;
+    if (bound_if_any(type)) {
+        item = object_bound(type)->trait->item;
+        original = trait_arguments(object_bound(type));
+    } else if (record_if_any(type) && record_of(type)->item) {
+        item = record_of(type)->item;
+        original = record_of(type)->generics;
     } else {
         return type.name;
     }
-    const char *head = type.record && type.record->closure
-                           ? symbol_path(arena, type.record->closure, checked)
-                           : qualified_name(arena, checked, item->module, item->name);
+    const char *head = is_closure(type) ? symbol_path(arena, record_of(type)->closure, checked)
+                                        : qualified_name(arena, checked, item->module, item->name);
     const char *name = qualified_instance(arena, checked, head, original, naming);
-    if (!type.dynamic) {
+    if (!bound_if_any(type)) {
         return name;
     }
     type.name = combine(arena, "dyn ", name, "");
@@ -207,7 +206,7 @@ void infer(Generics g, Type pattern, Type actual) {
         return;
     }
     if (pattern.kind == TYPE_PARAM) {
-        infer_arg(g, pattern.parameter, (Argument){.type = actual});
+        infer_arg(g, parameter_if_any(pattern), (Argument){.type = actual});
         return;
     }
     if (pattern.kind != actual.kind && !(reference(pattern) && reference(actual)) &&
@@ -215,27 +214,27 @@ void infer(Generics g, Type pattern, Type actual) {
         !(pattern.kind == SLICE_TYPE && actual.kind == ARRAY_TYPE)) {
         return;
     }
-    if (pattern.element) {
-        if (pattern.kind == ARRAY_TYPE && pattern.parameter) {
-            infer_arg(g, pattern.parameter,
+    if (element_if_any(pattern)) {
+        if (pattern.kind == ARRAY_TYPE && parameter_if_any(pattern)) {
+            infer_arg(g, parameter_if_any(pattern),
                       (Argument){.type = primitive("usize"),
-                                 .bits = actual.count,
-                                 .symbol = actual.parameter});
+                                 .bits = array_length(actual),
+                                 .symbol = parameter_if_any(actual)});
         }
-        infer(g, *pattern.element, *actual.element);
+        infer(g, *element_of(pattern), *element_of(actual));
         return;
     }
     if (pattern.kind == DYN_TYPE) {
-        const Bound *bound = dynamic_bound(actual, pattern.dynamic->trait);
+        const Bound *bound = dynamic_bound(actual, object_bound(pattern)->trait);
         if (bound) {
             for (size_t i = 1; i < bound->args.count; i++) {
-                infer(g, pattern.dynamic->args.args[i].type, bound->args.args[i].type);
+                infer(g, object_bound(pattern)->args.args[i].type, bound->args.args[i].type);
             }
         }
         return;
     }
     if (pattern.kind == FUNCTION_TYPE) {
-        const Function *a = pattern.signature, *b = actual.signature;
+        const Function *a = signature_of(pattern), *b = signature_of(actual);
         if (a->arity == b->arity) {
             for (size_t i = 0; i < a->arity; i++) {
                 infer(g, a->params[i].type, b->params[i].type);
@@ -244,12 +243,13 @@ void infer(Generics g, Type pattern, Type actual) {
         }
         return;
     }
-    if (!pattern.record || !actual.record || pattern.record->item != actual.record->item) {
+    if (!record_if_any(pattern) || !record_if_any(actual) ||
+        record_of(pattern)->item != record_of(actual)->item) {
         return;
     }
     if (pattern.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < pattern.record->count; i++) {
-            const Member *field = &pattern.record->members[i];
+        for (size_t i = 0; i < record_of(pattern)->count; i++) {
+            const Member *field = &record_of(pattern)->members[i];
             const Member *other = member_of(actual, field->name);
             if (other) {
                 infer(g, field->type, other->type);
@@ -257,7 +257,7 @@ void infer(Generics g, Type pattern, Type actual) {
         }
         return;
     }
-    const Generics from = pattern.record->generics, to = actual.record->generics;
+    const Generics from = record_of(pattern)->generics, to = record_of(actual)->generics;
     for (size_t i = 0; i < from.count; i++) {
         if (from.args[i].symbol) {
             infer_arg(g, from.args[i].symbol, to.args[i]);
@@ -293,8 +293,8 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
     if (pattern.kind == FUNCTION_TYPE) {
         return substitute_function(arena, g, pattern);
     }
-    if (pattern.kind == DYN_TYPE && pattern.dynamic->args.count > 1) {
-        Bound bound = *pattern.dynamic;
+    if (pattern.kind == DYN_TYPE && object_bound(pattern)->args.count > 1) {
+        Bound bound = *object_bound(pattern);
         bound.args = substitute_arguments(arena, g, bound.args);
         for (size_t i = 1; i < bound.args.count; i++) {
             if (bound.args.args[i].type.kind == UNKNOWN) {
@@ -304,25 +304,25 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         return thread_type(arena, object_type(arena, bound), pattern.threads);
     }
     if (pattern.kind == TYPE_PARAM) {
-        if (pattern.parameter->projection) {
-            return specialize_assoc(arena, pattern.parameter, g);
+        if (type_parameter(pattern)->projection) {
+            return specialize_assoc(arena, parameter_if_any(pattern), g);
         }
-        const Argument *arg = argument_for(g, pattern.parameter);
+        const Argument *arg = argument_for(g, parameter_if_any(pattern));
         if (!arg) {
             return pattern;
         }
         return arg->type.kind == UNKNOWN ? unknown : materialize_argument(arena, arg->type);
     }
-    if (pattern.element) {
-        Type item = substitute(arena, g, *pattern.element);
+    if (element_if_any(pattern)) {
+        Type item = substitute(arena, g, *element_of(pattern));
         if (item.kind == UNKNOWN) {
             return unknown;
         }
         if (pattern.kind == ARRAY_TYPE) {
             const Argument length = replace_argument(arena, g,
                                                      (Argument){.type = primitive("usize"),
-                                                                .symbol = pattern.parameter,
-                                                                .bits = pattern.count});
+                                                                .symbol = parameter_if_any(pattern),
+                                                                .bits = array_length(pattern)});
             return length.type.kind == UNKNOWN ? unknown : array_of(arena, item, length);
         }
         if (pattern.kind == SLICE_TYPE) {
@@ -331,10 +331,10 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         return reference_to(arena, pattern.kind, item);
     }
     if (pattern.kind == TUPLE_TYPE) {
-        const size_t count = pattern.record->count;
+        const size_t count = record_of(pattern)->count;
         Member *fields = NEW(arena, Member, count);
         for (size_t i = 0; i < count; i++) {
-            fields[i] = pattern.record->members[i];
+            fields[i] = record_of(pattern)->members[i];
             fields[i].type = substitute(arena, g, fields[i].type);
             if (fields[i].type.kind == UNKNOWN) {
                 return unknown;
@@ -342,13 +342,13 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         }
         return tuple_type(arena, fields, count);
     }
-    if (pattern.record && pattern.record->generics.count) {
-        Generics args = substitute_arguments(arena, g, pattern.record->generics);
+    if (record_if_any(pattern) && record_of(pattern)->generics.count) {
+        Generics args = substitute_arguments(arena, g, record_of(pattern)->generics);
         if (!inferred(args)) {
             return unknown;
         }
-        Record *master = pattern.record->item->value.record;
-        if (master->derived && pattern.record->state == UNREAD) {
+        Record *master = record_of(pattern)->item->value.record;
+        if (master->derived && record_of(pattern)->state == UNREAD) {
             return reserve_instance(arena, master, args);
         }
         return record_instance(arena, master, args);
@@ -358,12 +358,12 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
 typedef enum { FINITE_LAYOUT, PROJECTED_LAYOUT, RECURSIVE_LAYOUT } FieldLayout;
 static FieldLayout field_layout(Type type, size_t depth) {
     while (type.kind == ARRAY_TYPE) {
-        type = *type.element;
+        type = *element_of(type);
     }
-    if (type.kind == TYPE_PARAM && type.parameter->projection) {
+    if (type.kind == TYPE_PARAM && type_parameter(type)->projection) {
         return PROJECTED_LAYOUT;
     }
-    const Record *r = type.record;
+    const Record *r = record_if_any(type);
     if (!r) {
         return FINITE_LAYOUT;
     }
@@ -455,8 +455,8 @@ static void fill(Arena *arena, Record *master, Record *record) {
         record->holds_ref = record->holds_ref || holds_reference(m->type);
         record->holds_open = record->holds_open || must_close(m->type);
         record->needs_drop = record->needs_drop || needs_drop(m->type);
-        if (m->type.record && m->type.record->depth >= record->depth) {
-            record->depth = m->type.record->depth + 1;
+        if (record_if_any(m->type) && record_of(m->type)->depth >= record->depth) {
+            record->depth = record_of(m->type)->depth + 1;
         }
     }
     if (!layout_fields(record)) {
@@ -488,14 +488,14 @@ static Record *intern_record(Arena *arena, Record *master, Generics args) {
 }
 static Type instance_type(const Record *r) {
     return (Type){.kind = r->item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
-                  .record = r,
+                  .data.record = r,
                   .name = r->name,
                   .nested = argument_types(r->generics),
                   .variable = open_argument(r->generics)};
 }
 // A call that only names a type need not run the loops that build its fields.
 Type materialize_argument(Arena *arena, Type type) {
-    const Record *r = type.record;
+    const Record *r = record_if_any(type);
     if (r && r->state == UNREAD && r->item && r->item->value.record->derived) {
         return record_instance(arena, r->item->value.record, r->generics);
     }

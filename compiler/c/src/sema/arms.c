@@ -47,7 +47,7 @@ static Operand part(Builder *b, Operand value, const Expr *p, size_t index) {
         jump(b, b->block);
         return value;
     }
-    const Member *member = &value.type.record->members[field_start(p) + index];
+    const Member *member = &record_of(value.type)->members[field_start(p) + index];
     Operand field = project(b->arena, value, member);
     field.moving = value.moving;
     return field;
@@ -58,7 +58,7 @@ static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type
     *place_expr = *site;
     *loan = (Expr){.kind = BORROW, .first = place_expr, .node = site->node, .type = type};
     source.moving = false;
-    emit(b, (Instruction){.kind = ADDRESS, .at = loan, .dest = dest, .left = source});
+    emit(b, (Instruction){.kind = ADDRESS, .at = loan, .dest = dest, .args = (Operand[1]){source}});
 }
 static Operand matches_text(Builder *b, Operand value, const Expr *p) {
     Operand *args = NEW(b->arena, Operand, 2);
@@ -74,11 +74,10 @@ static Operand matches_text(Builder *b, Operand value, const Expr *p) {
     BasicBlock *next = fresh(b);
     emit(b, (Instruction){.kind = INVOKE,
                           .dest = result.slot,
-                          .callee = b->checked->text_eq,
-                          .arity = 2,
                           .args = args,
                           .target = next,
-                          .at = p});
+                          .at = p,
+                          .data.call = &(Invocation){.callee = b->checked->text_eq, .arity = 2}});
     place(b, next);
     return result;
 }
@@ -93,9 +92,11 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
         Operand key = value;
         uint64_t bits = 0;
         if (p->kind == VARIANT) {
-            const Type tag = tag_type(value.type.record);
+            const Type tag = tag_type(record_if_any(value.type));
             key = (Operand){.slot = add_local(b->arena, b->mir, tag, NULL), .type = tag};
-            emit(b, (Instruction){.kind = DISCRIMINANT, .left = value, .dest = key.slot, .at = p});
+            emit(b,
+                 (Instruction){
+                     .kind = DISCRIMINANT, .args = (Operand[1]){value}, .dest = key.slot, .at = p});
             bits = p->value.variant->index;
         } else if (p->type.kind == STR_TYPE) {
             key = matches_text(b, value, p);
@@ -105,8 +106,7 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
             key = (Operand){.slot = add_local(b->arena, b->mir, boolean, NULL), .type = boolean};
             emit(b, (Instruction){.kind = CALCULATE,
                                   .op = V_EQ,
-                                  .left = value,
-                                  .right = operand(b, p),
+                                  .args = (Operand[2]){value, operand(b, p)},
                                   .dest = key.slot,
                                   .at = p});
             bits = 1;
@@ -114,9 +114,10 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
             bits = p->value.bits;
         }
         BasicBlock *next = fresh(b);
-        emit(b,
-             (Instruction){
-                 .kind = SWITCH, .left = key, .case_value = bits, .target = next, .other = fail});
+        emit(b, (Instruction){.kind = SWITCH,
+                              .args = (Operand[1]){key},
+                              .target = next,
+                              .data.branch = &(Branch){.value = bits, .other = fail}});
         place(b, next);
     }
     if (shape->fields) {
@@ -135,7 +136,7 @@ static void release(Builder *b, Subjects subjects) {
         Operand loan = subjects.items[j].loan;
         if (loan.type.kind != UNKNOWN) {
             const size_t slot = add_local(b->arena, b->mir, loan.type, NULL);
-            emit(b, (Instruction){.kind = COPY, .left = loan, .dest = slot});
+            emit(b, (Instruction){.kind = COPY, .args = (Operand[1]){loan}, .dest = slot});
         }
     }
 }
@@ -168,12 +169,14 @@ static void bind_fields(Builder *b, Operand value, const Shape *shape, Phase pha
         } else if (by_ref) {
             lend(b, value, name->slot, p, name->type);
         } else {
-            emit(b, (Instruction){.kind = COPY, .left = value, .dest = name->slot, .at = p});
+            emit(b, (Instruction){
+                        .kind = COPY, .args = (Operand[1]){value}, .dest = name->slot, .at = p});
         }
     } else if (p->kind == DEREF) {
         if (value.moving && phase == FINAL) {
             const size_t held = add_local(b->arena, b->mir, value.type, NULL);
-            emit(b, (Instruction){.kind = COPY, .left = value, .dest = held, .at = p});
+            emit(b,
+                 (Instruction){.kind = COPY, .args = (Operand[1]){value}, .dest = held, .at = p});
             value = (Operand){.slot = held, .type = value.type};
         }
         bind_fields(b, pointed_to(b->arena, value), shape->fields, phase);
@@ -269,7 +272,7 @@ static bool leaves_open_variant(const Expr *test) {
     if (p->type.kind != ENUM_TYPE) {
         return true;
     }
-    const Record *r = p->type.record;
+    const Record *r = record_of(p->type);
     const Expr *sides = p->kind == ALTERNATIVE ? p->first : p;
     for (size_t i = 0; i < r->variant_count; i++) {
         bool taken = false;

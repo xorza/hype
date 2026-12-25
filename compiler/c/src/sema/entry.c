@@ -35,12 +35,13 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     if ((f->arity && !heap) || (!status && value.kind != UNIT)) {
         diagnose(c->syntax,
                  (Problem){.span = at->span,
-                           .text = test ? "a test takes the heap, `heap: Heap`, or nothing, and "
+                           .text = test ? "a test takes the heap, `heap: Heap`, and values made by "
+                                          "chance where `@cases(100)` stands above it, and "
                                           "returns nothing or a `Result` of nothing"
                                         : "`main` takes the heap, `heap: Heap`, or nothing, and "
                                           "returns nothing, a `u8` or a `Result` of either"});
     } else if (result) {
-        entry_error(c, f, at->span, f->result.record->members[1].type);
+        entry_error(c, f, at->span, record_of(f->result)->members[1].type);
     }
     if (!test) {
         f->package->entry = f;
@@ -77,39 +78,42 @@ static void invoke(Builder *b, Function *f, Operand *args, size_t dest, BasicBlo
     at->value.callee = f;
     emit(b, (Instruction){.kind = INVOKE,
                           .dest = dest,
-                          .callee = f,
                           .args = args,
-                          .arity = f->arity,
                           .at = at,
-                          .target = next});
+                          .target = next,
+                          .data.call = &(Invocation){.callee = f, .arity = f->arity}});
 }
 static void status(Builder *b, uint64_t value) {
     emit(b, (Instruction){.kind = COPY,
                           .dest = 0,
-                          .left = {.type = b->function->result, .slot = SIZE_MAX, .value = value}});
+                          .args = (Operand[1]){
+                              {.type = b->function->result, .slot = SIZE_MAX, .value = value}}});
 }
 static void success(Builder *b, Operand value) {
     if (value.type.kind == UNIT) {
         status(b, 0);
     } else {
         value.moving = true;
-        emit(b, (Instruction){.kind = COPY, .dest = 0, .left = value});
+        emit(b, (Instruction){.kind = COPY, .dest = 0, .args = (Operand[1]){value}});
     }
     emit(b, (Instruction){.kind = RET});
 }
 static void lend(Builder *b, Operand value, Operand dest) {
     emit(b, (Instruction){.kind = ADDRESS,
                           .dest = dest.slot,
-                          .left = value,
+                          .args = (Operand[1]){value},
                           .at = source(b, BORROW, dest.type)});
 }
 static void fallible(Builder *b, Operand result, Function *failed) {
-    const Record *r = result.type.record;
+    const Record *r = record_of(result.type);
     Operand tag = storage(b, tag_type(r));
-    emit(b, (Instruction){.kind = DISCRIMINANT, .left = result, .dest = tag.slot});
+    emit(b, (Instruction){.kind = DISCRIMINANT, .args = (Operand[1]){result}, .dest = tag.slot});
     BasicBlock *ok = fresh(b);
     BasicBlock *err = fresh(b);
-    emit(b, (Instruction){.kind = SWITCH, .left = tag, .target = ok, .other = err});
+    emit(b, (Instruction){.kind = SWITCH,
+                          .args = (Operand[1]){tag},
+                          .target = ok,
+                          .data.branch = &(Branch){.other = err}});
     place(b, ok);
     success(b, project(b->arena, result, &r->members[0]));
     place(b, err);
@@ -120,7 +124,7 @@ static void fallible(Builder *b, Operand result, Function *failed) {
     Operand *shown = NEW(b->arena, Operand, 1);
     *shown = storage(b, failed->params[0].type);
     emit(b, (Instruction){.kind = ERASE_TYPE,
-                          .left = ref,
+                          .args = (Operand[1]){ref},
                           .dest = shown->slot,
                           .at = source(b, ERASE, shown->type)});
     Operand unit = storage(b, failed->result);
@@ -129,7 +133,7 @@ static void fallible(Builder *b, Operand result, Function *failed) {
     place(b, drop);
     BasicBlock *done = fresh(b);
     emit(b, (Instruction){.kind = DESTROY,
-                          .left = {.type = error.type},
+                          .args = (Operand[1]){{.type = error.type}},
                           .dest = error.slot,
                           .field = error.field,
                           .target = done});
@@ -155,7 +159,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
         }
         failed = item->value.function;
         if (failed->arity != 1 || !reference(failed->params[0].type) ||
-            failed->params[0].type.element->kind != DYN_TYPE) {
+            element_of(failed->params[0].type)->kind != DYN_TYPE) {
             return NULL;
         }
     }
@@ -187,7 +191,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
         const Type type = called->params[j].type;
         args[j] = storage(&b, type);
         if (reference(type)) {
-            lend(&b, storage(&b, *type.element), args[j]);
+            lend(&b, storage(&b, *element_of(type)), args[j]);
         }
         args[j].moving = true;
     }
@@ -253,18 +257,15 @@ static void start_tests(Checked *checked, const Run *runs) {
         Operand *arg = test_name(&b, test, select->params[0].type);
         invoke(&b, select, arg, yes.slot, choose);
         place(&b, choose);
-        emit(&b, (Instruction){
-                     .kind = SWITCH, .left = yes, .target = run, .other = next, .case_value = 1});
+        emit(&b, (Instruction){.kind = SWITCH,
+                               .args = (Operand[1]){yes},
+                               .target = run,
+                               .data.branch = &(Branch){.other = next, .value = 1}});
         place(&b, run);
         invoke(&b, test, NULL, 0, done);
         place(&b, next);
     }
-    BasicBlock *fail = fresh(&b);
-    Operand unit = storage(&b, missing->result);
-    invoke(&b, missing, NULL, unit.slot, fail);
-    place(&b, fail);
-    status(&b, 1);
-    jump(&b, done);
+    invoke(&b, missing, NULL, 0, done);
     place(&b, done);
     emit(&b, (Instruction){.kind = RET});
     finish_body(checked, start);

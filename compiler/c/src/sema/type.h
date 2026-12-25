@@ -1,5 +1,6 @@
 #pragma once
 #include "syntax/node.h"
+#include <stdlib.h>
 
 typedef enum {
     UNKNOWN,
@@ -44,19 +45,106 @@ typedef struct {
     size_t size, alignment;
 } Layout;
 typedef enum { LOCAL_ONLY = 0, CAN_SEND = 1, CAN_SHARE = 2, BOTH_MARKS = 3 } ThreadMarks;
+typedef struct ArrayType ArrayType;
 struct Type {
     TypeKind kind;
     unsigned bits;
     const char *name;
-    const Record *record;
-    const Type *element;
-    size_t count, nested;
-    const Parameter *parameter;
-    const Bound *dynamic;
-    Function *signature;
     Variable *variable;
+    uint32_t nested;
     ThreadMarks threads;
+    union {
+        const Record *record;
+        const Type *element;
+        const ArrayType *array;
+        const Parameter *parameter;
+        const Bound *dynamic;
+        Function *signature;
+    } data;
 };
+
+// A type at the limit can be a full argument list, but cannot have a parent.
+static inline uint32_t count_nested(uint32_t total, Type child) {
+    return total >= TYPE_LIMIT || child.nested >= TYPE_LIMIT - total ? TYPE_LIMIT + 1U
+                                                                     : total + child.nested + 1U;
+}
+
+struct ArrayType {
+    Type element;
+    size_t count;
+    const Parameter *parameter;
+};
+
+static inline const Record *record_if_any(Type type) {
+    switch (type.kind) {
+    case STRUCT_TYPE:
+    case ENUM_TYPE:
+    case TUPLE_TYPE:
+        return type.data.record;
+    default:
+        return NULL;
+    }
+}
+static inline const Record *record_of(Type type) {
+    const Record *record = record_if_any(type);
+    if (!record) {
+        abort();
+    }
+    return record;
+}
+static inline const Type *element_if_any(Type type) {
+    switch (type.kind) {
+    case ARRAY_TYPE:
+        return type.data.array ? &type.data.array->element : NULL;
+    case SLICE_TYPE:
+    case SHARED_REF:
+    case MUT_REF:
+    case RAW_PTR:
+    case MUT_PTR:
+        return type.data.element;
+    default:
+        return NULL;
+    }
+}
+static inline const Type *element_of(Type type) {
+    const Type *element = element_if_any(type);
+    if (!element) {
+        abort();
+    }
+    return element;
+}
+static inline size_t array_length(Type type) {
+    return type.kind == ARRAY_TYPE && type.data.array ? type.data.array->count : 0;
+}
+static inline const Parameter *parameter_if_any(Type type) {
+    if (type.kind == ARRAY_TYPE && type.data.array) {
+        return type.data.array->parameter;
+    }
+    return type.kind == TYPE_PARAM ? type.data.parameter : NULL;
+}
+static inline const Parameter *type_parameter(Type type) {
+    const Parameter *parameter = parameter_if_any(type);
+    if (!parameter) {
+        abort();
+    }
+    return parameter;
+}
+static inline const Bound *bound_if_any(Type type) {
+    return type.kind == DYN_TYPE ? type.data.dynamic : NULL;
+}
+static inline const Bound *object_bound(Type type) {
+    const Bound *bound = bound_if_any(type);
+    if (!bound) {
+        abort();
+    }
+    return bound;
+}
+static inline Function *signature_of(Type type) {
+    if (type.kind != FUNCTION_TYPE || !type.data.signature) {
+        abort();
+    }
+    return type.data.signature;
+}
 
 typedef struct {
     const Parameter *owner;
@@ -145,13 +233,17 @@ Type primitive(const char *name);
 bool depends_on_arguments(Type type);
 bool abstract_arguments(Generics args);
 bool reference(Type type);
+static inline Type without_reference(Type type) {
+    return reference(type) ? *element_of(type) : type;
+}
 bool pointer(Type type);
 bool holds_reference(Type type);
 Type slice_of(Arena *arena, Type element);
 Type array_of(Arena *arena, Type element, Argument length);
 Type reference_to(Arena *arena, TypeKind kind, Type target);
 static inline bool is_closure(Type type) {
-    return type.record && type.record->closure;
+    const Record *record = record_if_any(type);
+    return record && record->closure;
 }
 bool copyable(Type type);
 bool record_copy(Type type);

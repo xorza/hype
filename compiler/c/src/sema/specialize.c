@@ -23,7 +23,7 @@ static const Projection *projected(const Instance *in, const Projection *field) 
     path->parent = projected(in, field->parent);
     path->container = substitute(in->arena, in->function->generics, field->container);
     if (field->kind == FIELD_PATH) {
-        path->member = &path->container.record->members[field->member->index];
+        path->member = &record_of(path->container)->members[field->member->index];
         path->offset = path->member->offset + (path->parent ? path->parent->offset : 0);
     }
     return path;
@@ -63,11 +63,10 @@ static void put_constant(const Instance *in, Instruction *i, Expr *at) {
         return;
     }
     *at = (Expr){.node = at->node, .kind = BORROW, .first = value, .type = at->type};
-    i->constant = promote(c.checked, value);
+    i->data.constant = promote(c.checked, value);
 }
 static Instruction *instruction(const Instance *in, const Instruction *source) {
-    Instruction *i = NEW(in->arena, Instruction, 1);
-    *i = *source;
+    Instruction *i = copy_instruction(in->arena, source);
     if (i->at) {
         Expr *at = NEW(in->arena, Expr, 1);
         *at = *source->at;
@@ -78,35 +77,34 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
         }
     }
     i->field = projected(in, source->field);
-    i->callee = called(in, source->callee);
+    if (i->kind == INVOKE) {
+        i->data.call->callee = called(in, source->data.call->callee);
+    }
     if (source->args) {
-        const size_t count = input_count(source);
+        const size_t count = operand_count(source);
         i->args = NEW(in->arena, Operand, count);
         for (size_t j = 0; j < count; ++j) {
             i->args[j] = argument(in, source->args[j]);
         }
-    } else {
-        i->left = argument(in, source->left);
-        i->right = argument(in, source->right);
-        i->third = argument(in, source->third);
     }
     if (i->kind == DYNAMIC_LAYOUT) {
         measure_pointee(i);
     }
-    if (i->kind == INVOKE && i->method_slot) {
+    if (i->kind == INVOKE && i->data.call->method_slot) {
         assert(i->at);
         assert(i->at->kind == CALL_FN);
         assert(i->args);
         const Type receiver = i->args[0].type;
-        i->callee = reference(receiver) ? receiver.element->signature : receiver.signature;
+        i->data.call->callee =
+            reference(receiver) ? signature_of(*element_of(receiver)) : signature_of(receiver);
     }
     if (i->target) {
         i->target = &in->blocks[i->target->id];
     }
-    if (i->other) {
-        i->other = &in->blocks[i->other->id];
+    if (i->kind == SWITCH) {
+        i->data.branch->other = &in->blocks[i->data.branch->other->id];
+        assert(!i->data.branch->more);
     }
-    assert(!i->more_cases);
     return i;
 }
 
@@ -291,20 +289,20 @@ static void reach_body(Work *work, Function *caller) {
     finalize_mir(checked, caller);
     pending_bodies(checked, *created);
     for (const BasicBlock *b = caller->mir->blocks; b; b = b->next) {
-        if (b->last->method_slot) {
+        if (b->last->kind != INVOKE || b->last->data.call->method_slot) {
             continue;
         }
-        Function *callee = b->last->callee;
+        Function *callee = b->last->data.call->callee;
         if (callee && callee->trait) {
-            b->last->method_slot = method_slot(callee);
-            if (b->last->method_slot) {
+            b->last->data.call->method_slot = method_slot(callee);
+            if (b->last->data.call->method_slot) {
                 continue;
             }
             Function **pending = checked->tail;
-            b->last->contract = callee;
+            b->last->data.call->contract = callee;
             callee = resolve_method(arena, callee);
             pending_bodies(checked, *pending);
-            b->last->callee = callee;
+            b->last->data.call->callee = callee;
         }
         request(work, caller, callee, b->last);
     }

@@ -154,12 +154,13 @@ static const bool *reachable_functions(const Checked *checked) {
         }
         for (const BasicBlock *b = mir ? mir->blocks : NULL; b; b = b->next) {
             for (const Instruction *op = b->first; op; op = op->next) {
-                if (!op->table && (!op->callee || op->method_slot)) {
+                const VTable *table = op->kind == ERASE_TYPE ? op->data.table : NULL;
+                if (!table && (op->kind != INVOKE || op->data.call->method_slot)) {
                     continue;
                 }
-                size_t end = op->table ? op->table->count : 1;
-                for (size_t k = op->table ? first_method(checked) : 0; k < end; k++) {
-                    const Function *called = op->table ? op->table->methods[k] : op->callee;
+                const size_t end = table ? table->count : 1;
+                for (size_t k = table ? first_method(checked) : 0; k < end; k++) {
+                    const Function *called = table ? table->methods[k] : op->data.call->callee;
                     if (!called || called->index >= checked->count ||
                         (called->body && !called->mir)) {
                         Buffer *error = &checked->program->diagnostics;

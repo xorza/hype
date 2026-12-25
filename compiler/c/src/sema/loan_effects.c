@@ -12,11 +12,11 @@ struct Reading {
 // Only an argument can contribute a parameter of the caller. A parameter
 // written in a field declaration belongs to the record being visited.
 static bool contains(Type type, Query query, bool argument, const Reading *seen) {
-    while (type.element) {
-        type = *type.element;
+    while (element_if_any(type)) {
+        type = *element_of(type);
     }
     if (type.kind == TYPE_PARAM) {
-        const Parameter *p = type.parameter;
+        const Parameter *p = parameter_if_any(type);
         return argument && (query != HAS_PARAMETER || p->projection ||
                             (p->node && p->node->kind == N_TYPE_PARAM));
     }
@@ -24,9 +24,9 @@ static bool contains(Type type, Query query, bool argument, const Reading *seen)
         return query != HAS_PARAMETER;
     }
     if (type.kind == DYN_TYPE) {
-        return query == MAY_HOLD || (query == MAY_CALL && !is_effect(type.dynamic->trait));
+        return query == MAY_HOLD || (query == MAY_CALL && !is_effect(object_bound(type)->trait));
     }
-    const Record *r = type.record;
+    const Record *r = record_if_any(type);
     if (!r) {
         return false;
     }
@@ -117,10 +117,11 @@ static Restriction *restrictions(Loans *loans) {
         for (const Instruction *i = b->first; i; i = i->next) {
             loans->at = i;
             if (i->kind == INVOKE && i->at->kind == CALL) {
-                const Function *f = i->contract ? i->contract : i->callee;
+                const Function *f =
+                    i->data.call->contract ? i->data.call->contract : i->data.call->callee;
                 const Trait *trait = f->trait;
                 if (is_effect(trait) && trait->exclusive) {
-                    for (size_t j = 1; j < i->arity; ++j) {
+                    for (size_t j = 1; j < i->data.call->arity; ++j) {
                         restrict_value(loans, &list, i->args[j], trait, i->at->node,
                                        OPERATION_ARGUMENT);
                     }
@@ -128,7 +129,8 @@ static Restriction *restrictions(Loans *loans) {
             } else {
                 const Trait *trait = installed(i);
                 if (trait) {
-                    restrict_value(loans, &list, i->left, trait, i->at->node, IMPLEMENTATION_VALUE);
+                    restrict_value(loans, &list, i->args[0], trait, i->at->node,
+                                   IMPLEMENTATION_VALUE);
                 }
             }
         }
@@ -181,7 +183,7 @@ static void trace_inputs(Loans *loans, Restriction *list) {
             continue;
         }
         if (!j && f->enclosing) {
-            const Record *env = reference(b->type) ? b->type.element->record : b->type.record;
+            const Record *env = record_of(without_reference(b->type));
             size_t position = reference(b->type) ? 1U : 0U;
             for (size_t k = 0; k < env->count; ++k) {
                 const Member *m = &env->members[k];
@@ -201,8 +203,8 @@ static void trace_inputs(Loans *loans, Restriction *list) {
                 for (size_t j = 0; j < local->count; ++j) {
                     trace(list, &local->regions[j], effect, NULL);
                 }
-            } else if (i->kind == ERASE_TYPE && i->left.slot != SIZE_MAX &&
-                       contains(i->left.type, HAS_PARAMETER, true, NULL)) {
+            } else if (i->kind == ERASE_TYPE && i->args[0].slot != SIZE_MAX &&
+                       contains(i->args[0].type, HAS_PARAMETER, true, NULL)) {
                 loans->at = i;
                 const size_t count = region_count(i->at->type);
                 for (size_t j = 0; j < count; ++j) {

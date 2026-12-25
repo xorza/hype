@@ -611,6 +611,7 @@ static bool starts(Kind k) {
     case T_OR:
     case T_MOVE:
     case T_ASYNC:
+    case T_EXTERN:
     case T_FN:
     case T_RETURN:
     case T_FAIL:
@@ -647,6 +648,16 @@ static Node *primary(Parser *p) {
         return comptime(p, STATEMENTS);
     case T_MATCH:
         return match_expression(p, arm);
+    case T_EXTERN: {
+        bump(p);
+        if (!expect(p, T_FN)) {
+            return leaf(p, start, N_ERROR);
+        }
+        Node *params = expect(p, T_LP) ? commas(p, T_RP, ty) : NULL;
+        Node *ret = eat(p, T_ARROW) ? binary(p, PREFIX) : NULL;
+        refuse_unit(p, ret);
+        return MAKE(p, start, EXTERN_FN_TYPE, LIST_OF(PARAMS, params), CHILD_OF(RET, ret));
+    }
     case T_FN:
     case T_ASYNC:
     case T_PIPE:

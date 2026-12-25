@@ -8,14 +8,14 @@ static bool holds(Type type, Lang lang) {
     if (!is_lang(type, lang)) {
         return false;
     }
-    const Record *r = type.record;
+    const Record *r = record_of(type);
     return r->variant_count == 2 && r->variants[0].count == 1 &&
            r->variants[1].count == (lang == LI_RESULT ? 1U : 0U);
 }
 Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value) {
-    const Variant *v = &type.record->variants[which];
+    const Variant *v = &record_of(type)->variants[which];
     if (value) {
-        value->label = &type.record->members[v->start];
+        value->label = &record_of(type)->members[v->start];
     }
     Expr *e = make_expr(c, n, VARIANT, type, value);
     e->value.variant = v;
@@ -46,7 +46,7 @@ Expr *fail_expr(Checker *c, const Node *n) {
         diagnose(c->syntax,
                  (Problem){.span = n->first->span, .text = "`fail` cannot leave a deferred call"});
     } else if (!standalone_constant(c->function) && holds(result, LI_RESULT)) {
-        const Type error = result.record->members[1].type;
+        const Type error = record_of(result)->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
         value = make_variant(c, n, result, 1, given_error);
     } else if (!missing_result(c, n->first)) {
@@ -64,7 +64,7 @@ Expr *fail_expr(Checker *c, const Node *n) {
 }
 Type success_type(Type result) {
     if (holds(result, LI_RESULT) || holds(result, LI_OPTION)) {
-        return result.record->members[0].type;
+        return record_of(result)->members[0].type;
     }
     return result;
 }
@@ -106,7 +106,7 @@ Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
     arg->value.binding = b;
     Expr *fits = make_expr(c, n, BUILTIN, primitive("bool"), arg);
     fits->value.operation.op = FITS;
-    fits->value.operation.target = &option.record->members[0].type;
+    fits->value.operation.target = &record_of(option)->members[0].type;
     Expr *exact = make_expr(c, n, BUILTIN, to, arg);
     exact->value.operation.op = EXACT;
     fits->next = make_variant(c, n, option, 0, exact);
@@ -202,7 +202,7 @@ Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
 static Expr *early_return(Checker *c, const Node *n, Type result, Expr *error) {
     Expr *held = error ? field_value(c, n, error) : NULL;
     if (held) {
-        held = convert_error(c, n, result.record->members[1].type, held);
+        held = convert_error(c, n, record_of(result)->members[1].type, held);
     }
     return make_expr(c, n, RETURN, primitive("Never"), make_variant(c, n, result, 1, held));
 }
@@ -244,13 +244,14 @@ Expr *split_fallible(Checker *c, const Node *n) {
         }
     }
     Binding *outer = c->bindings;
-    const Type success = type.record->members[0].type;
+    const Type success = record_of(type)->members[0].type;
     Expr *field = field_pattern(c, n, source, op, success);
     Expr *present = make_variant(c, n, type, 0, field);
     Expr *first = match_arm(c, n, present, field_value(c, n, field));
     c->bindings = outer;
     const Token *name = n->kind == N_CATCH ? token_of(n, R_NAME) : op;
-    Expr *error = result ? field_pattern(c, n, source, name, type.record->members[1].type) : NULL;
+    Expr *error =
+        result ? field_pattern(c, n, source, name, record_of(type)->members[1].type) : NULL;
     Expr *absent = make_variant(c, n, type, 1, error);
     Expr *other = NULL;
     if (n->kind == N_TRY) {

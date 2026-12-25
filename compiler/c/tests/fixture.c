@@ -1,5 +1,6 @@
 #include "driver/host.h"
 #include "driver/input.h"
+#include "driver/known.h"
 #include "driver/prepare.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,7 +64,7 @@ static int section(Fixture *fixture, char *path, Text text) {
     if (manifest) {
         part->package.manifest.syntax = syntax;
     } else {
-        part->tail = module_add(part->tail, syntax, path);
+        part->tail = module_add(part->tail, syntax, path, text);
     }
     return 0;
 }

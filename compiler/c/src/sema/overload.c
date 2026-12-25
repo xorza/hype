@@ -12,23 +12,35 @@ typedef struct {
     const char *name;
 } Operator;
 
-static const Operator operators[V_SHR_ASSIGN + 1] = {[V_ADD] = {LI_ADD, "add"},
-                                                     [V_SUB] = {LI_SUB, "sub"},
-                                                     [V_MUL] = {LI_MUL, "mul"},
-                                                     [V_DIV] = {LI_DIV, "div"},
-                                                     [V_REM] = {LI_REM, "rem"},
-                                                     [V_NEG] = {LI_NEG, "neg"},
-                                                     [V_ADD_ASSIGN] = {LI_ADD_ASSIGN, "add_assign"},
-                                                     [V_SUB_ASSIGN] = {LI_SUB_ASSIGN, "sub_assign"},
-                                                     [V_MUL_ASSIGN] = {LI_MUL_ASSIGN, "mul_assign"},
-                                                     [V_DIV_ASSIGN] = {LI_DIV_ASSIGN, "div_assign"},
-                                                     [V_REM_ASSIGN] = {LI_REM_ASSIGN, "rem_assign"},
-                                                     [V_EQ] = {LI_EQ, "eq"},
-                                                     [V_NE] = {LI_EQ, "ne"},
-                                                     [V_LT] = {LI_ORD, "lt"},
-                                                     [V_GT] = {LI_ORD, "gt"},
-                                                     [V_LE] = {LI_ORD, "le"},
-                                                     [V_GE] = {LI_ORD, "ge"}};
+static const Operator operators[V_SHR_ASSIGN + 1] = {
+    [V_ADD] = {LI_ADD, "add"},
+    [V_SUB] = {LI_SUB, "sub"},
+    [V_MUL] = {LI_MUL, "mul"},
+    [V_DIV] = {LI_DIV, "div"},
+    [V_REM] = {LI_REM, "rem"},
+    [V_NEG] = {LI_NEG, "neg"},
+    [V_BIT_AND] = {LI_BIT_AND, "bit_and"},
+    [V_BIT_OR] = {LI_BIT_OR, "bit_or"},
+    [V_BIT_XOR] = {LI_BIT_XOR, "bit_xor"},
+    [V_SHL] = {LI_SHL, "shl"},
+    [V_SHR] = {LI_SHR, "shr"},
+    [V_NOT] = {LI_NOT, "not"},
+    [V_BIT_AND_ASSIGN] = {LI_BIT_AND_ASSIGN, "bit_and_assign"},
+    [V_BIT_OR_ASSIGN] = {LI_BIT_OR_ASSIGN, "bit_or_assign"},
+    [V_BIT_XOR_ASSIGN] = {LI_BIT_XOR_ASSIGN, "bit_xor_assign"},
+    [V_SHL_ASSIGN] = {LI_SHL_ASSIGN, "shl_assign"},
+    [V_SHR_ASSIGN] = {LI_SHR_ASSIGN, "shr_assign"},
+    [V_ADD_ASSIGN] = {LI_ADD_ASSIGN, "add_assign"},
+    [V_SUB_ASSIGN] = {LI_SUB_ASSIGN, "sub_assign"},
+    [V_MUL_ASSIGN] = {LI_MUL_ASSIGN, "mul_assign"},
+    [V_DIV_ASSIGN] = {LI_DIV_ASSIGN, "div_assign"},
+    [V_REM_ASSIGN] = {LI_REM_ASSIGN, "rem_assign"},
+    [V_EQ] = {LI_EQ, "eq"},
+    [V_NE] = {LI_EQ, "ne"},
+    [V_LT] = {LI_ORD, "lt"},
+    [V_GT] = {LI_ORD, "gt"},
+    [V_LE] = {LI_ORD, "le"},
+    [V_GE] = {LI_ORD, "ge"}};
 
 bool builtin_operand(Type type) {
     switch (type.kind) {
@@ -114,7 +126,7 @@ static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
         return hint;
     }
     if (owner.kind == TYPE_PARAM) {
-        for (const Bound *b = owner.parameter->bounds; b; b = b->next) {
+        for (const Bound *b = type_parameter(owner)->bounds; b; b = b->next) {
             if (b->trait == item->value.trait) {
                 hint.candidate = true;
             }
@@ -146,8 +158,9 @@ static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
 // Only an impossible receiver rules out the operator before a number has a type.
 static Type operand_type(const Expr *value, OperandHint hint) {
     Type type = value->type;
-    if (hint.candidate && (unbound_number(type) ||
-                           (range(type) && unbound_number(type.record->generics.args[0].type)))) {
+    if (hint.candidate &&
+        (unbound_number(type) ||
+         (range(type) && unbound_number(record_of(type)->generics.args[0].type)))) {
         return unknown;
     }
     return type;
@@ -191,13 +204,14 @@ Expr *mutable_index(Checker *c, Expr *call) {
     return base;
 }
 
-Expr *negate_trait(Checker *c, const Node *n, Expr *arg) {
+Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     const Type type = arg->type;
-    if (!known_for(c, type, LI_NEG, arg->node)) {
+    const Operator op = operators[tag_of(n, R_OP)];
+    if (!known_for(c, type, op.lang, arg->node)) {
         return make_expr(c, n, CALL, unknown, arg);
     }
     Expr *value = given(c, arg, type, GIVEN);
-    Function *method = operator_method(c, n, operators[V_NEG], type, unknown);
+    Function *method = operator_method(c, n, op, type, unknown);
     return call_expr(c, n, method, value);
 }
 
@@ -267,16 +281,16 @@ static BasicBlock *assign_operator(Builder *b, Instruction value, BasicBlock *ne
 }
 
 static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, Operand right) {
-    const Type result = call->callee->result;
+    const Type result = call->data.call->callee->result;
     assert(result.kind == ENUM_TYPE);
-    assert(result.record->variant_count == 3);
+    assert(record_of(result)->variant_count == 3);
     BasicBlock *outcomes[3];
     for (size_t i = 0; i < 3; ++i) {
         Expr *variant = NEW(b->arena, Expr, 1);
         *variant = (Expr){.kind = VARIANT,
                           .type = result,
                           .node = call->at->node,
-                          .value.variant = &result.record->variants[i]};
+                          .value.variant = &record_of(result)->variants[i]};
         outcomes[i] = assign_operator(
             b, (Instruction){.kind = ASSEMBLE, .at = variant, .dest = call->dest}, call->target);
     }
@@ -289,21 +303,19 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
         emit(b, (Instruction){.kind = CALCULATE,
                               .op = i == 1 ? V_LT : V_EQ,
                               .at = call->at,
-                              .left = left,
-                              .right = right,
+                              .args = (Operand[2]){left, right},
                               .dest = slot});
         emit(b, (Instruction){.kind = SWITCH,
-                              .left = {.slot = slot, .type = boolean},
-                              .case_value = 1,
+                              .args = (Operand[1]){{.slot = slot, .type = boolean}},
                               .target = outcomes[i - 1],
-                              .other = otherwise});
+                              .data.branch = &(Branch){.value = 1, .other = otherwise}});
         otherwise = test;
     }
     return otherwise;
 }
 
 bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
-    const Function *f = call->callee;
+    const Function *f = call->data.call->callee;
     if (!f->origin || !f->impl_count) {
         return false;
     }
@@ -323,11 +335,11 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
     const Text name = spelling(&f->module->syntax, token_of(f->node, R_NAME));
     Builder builder = {.arena = arena, .mir = mir, .checked = checked};
     if (lang == LI_INTO_ITERATOR) {
-        if (call->arity != 1 || !equals(name, "into_iter")) {
+        if (call->data.call->arity != 1 || !equals(name, "into_iter")) {
             return false;
         }
         const Instruction value = {
-            .kind = COPY, .at = call->at, .dest = call->dest, .left = call->args[0]};
+            .kind = COPY, .at = call->at, .dest = call->dest, .args = (Operand[1]){call->args[0]}};
         BasicBlock *first = assign_operator(&builder, value, call->target);
         *call = (Instruction){.kind = GOTO, .target = first};
         return true;
@@ -340,24 +352,26 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
             break;
         }
     }
-    if ((!cmp && tag == V_PRIVATE) || call->arity != (tag == V_NEG ? 1U : 2U)) {
+    const bool unary = tag == V_NEG || tag == V_NOT;
+    if ((!cmp && tag == V_PRIVATE) || call->data.call->arity != (unary ? 1U : 2U)) {
         return false;
     }
+    Operand operands[2] = {call->args[0]};
     Instruction value = {
-        .kind = CALCULATE, .at = call->at, .op = tag, .dest = call->dest, .left = call->args[0]};
-    if (tag != V_NEG) {
-        value.right = call->args[1];
+        .kind = CALCULATE, .at = call->at, .op = tag, .dest = call->dest, .args = operands};
+    if (!unary) {
+        operands[1] = call->args[1];
     }
     if (lang == LI_EQ || lang == LI_ORD) {
-        value.left = pointed_to(arena, value.left);
-        value.right = pointed_to(arena, value.right);
+        operands[0] = pointed_to(arena, operands[0]);
+        operands[1] = pointed_to(arena, operands[1]);
     } else if (tag > V_ASSIGN) {
-        value.left = pointed_to(arena, value.left);
-        value.dest = value.left.slot;
-        value.field = value.left.field;
+        operands[0] = pointed_to(arena, operands[0]);
+        value.dest = operands[0].slot;
+        value.field = operands[0].field;
         value.op = assignment_op(tag);
     }
-    BasicBlock *first = cmp ? ordering(&builder, call, value.left, value.right)
+    BasicBlock *first = cmp ? ordering(&builder, call, operands[0], operands[1])
                             : assign_operator(&builder, value, call->target);
     *call = (Instruction){.kind = GOTO, .target = first};
     return true;
@@ -384,13 +398,13 @@ void operator_method_body(Checked *checked, Function *f) {
     *op = (Expr){.kind = CALL, .node = f->node, .type = f->result, .value.callee = f};
     BasicBlock *start = fresh(&b), *done = fresh(&b);
     place(&b, start);
-    Instruction *call = emit(&b, (Instruction){.kind = INVOKE,
-                                               .at = op,
-                                               .dest = 0,
-                                               .callee = f,
-                                               .args = args,
-                                               .arity = f->arity,
-                                               .target = done});
+    Instruction *call =
+        emit(&b, (Instruction){.kind = INVOKE,
+                               .at = op,
+                               .dest = 0,
+                               .args = args,
+                               .target = done,
+                               .data.call = &(Invocation){.callee = f, .arity = f->arity}});
     place(&b, done);
     emit(&b, (Instruction){.kind = RET});
     if (lower_operator(checked, mir, call)) {

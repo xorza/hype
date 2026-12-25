@@ -337,7 +337,7 @@ void dump_hir(const Checked *checked, Buffer *out) {
         write_string(out, "\n");
         if (f->enclosing) {
             const Type env = f->params[0].type;
-            const Record *r = reference(env) ? env.element->record : env.record;
+            const Record *r = record_of(without_reference(env));
             if (r->count) {
                 write_string(out, "  captures ");
                 for (size_t i = 0; i < r->count; i++) {

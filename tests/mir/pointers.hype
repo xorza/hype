@@ -78,7 +78,15 @@ fn found(at: Found) -> *u8 {
 
 fn measure[T]() -> usize { size_of[T]() + align_of[T]() }
 
+fn apply[T](f: fn() -> T) -> T { f() }
+
+// The closure and its drop_in_place both name the instance that creates the captures.
+fn take[T](x: T) -> T {
+    comptime if T.is_number { apply(move || x.move()) } else { x.move() }
+}
+
 fn main() {
+    let value = take(7_i64)
     let values = [1_i64, 2, 3]
     let p: *i64 = &values[1]
     let x = unsafe { *p.add(1) + *p.sub(1) }

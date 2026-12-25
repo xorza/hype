@@ -50,7 +50,7 @@ void collect_defaults(Checked *checked, const Record *record) {
             collect_constant(checked, field->fallback->item);
             Function *f = field->fallback->function;
             f->generics = record->generics;
-            f->owner = (Type){.kind = STRUCT_TYPE, .record = record, .name = record->name};
+            f->owner = (Type){.kind = STRUCT_TYPE, .data.record = record, .name = record->name};
             f->result = field->type;
         }
     }
@@ -139,22 +139,22 @@ static bool prepare_reachable(Checker *c, Pending *first) {
         }
         for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
             Instruction *call = block->last;
-            if (call->kind != INVOKE || call->method_slot) {
+            if (call->kind != INVOKE || call->data.call->method_slot) {
                 continue;
             }
-            call->method_slot = method_slot(call->callee);
-            if (call->method_slot) {
+            call->data.call->method_slot = method_slot(call->data.call->callee);
+            if (call->data.call->method_slot) {
                 continue;
             }
-            Function *f = resolve_method(c->arena, call->callee);
-            call->callee = f;
+            Function *f = resolve_method(c->arena, call->data.call->callee);
+            call->data.call->callee = f;
             if (!prepare_function(c, caller, f, call, &tail)) {
                 return false;
             }
         }
         for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
             for (Instruction *i = block->first; i; i = i->next) {
-                if (i->kind == QUERY_LAYOUT && incomplete_layout(i->left.type)) {
+                if (i->kind == QUERY_LAYOUT && incomplete_layout(i->args[0].type)) {
                     return false;
                 }
                 if (i->kind != ERASE_TYPE) {
@@ -220,11 +220,11 @@ static void failed(Checker *c, Execution result) {
         assert(false);
         return;
     case NO_EXTERNAL:
-        if (i->callee->intrinsic == SYSCALL) {
+        if (i->data.call->callee->intrinsic == SYSCALL) {
             problem.text =
                 combine(c->arena, name, "asks the system, which runs only in the program", "");
         } else {
-            const Function *function = i->callee;
+            const Function *function = i->data.call->callee;
             problem.note_file = &function->module->syntax.file;
             problem.note_span = token_of(function->node, R_NAME)->span;
             problem.note = "declared here";
@@ -532,7 +532,8 @@ void declare_defaults(Checker *c, Record *record) {
 static Constant *local_value(Checker *c, const Node *n, const Token *id) {
     const char *name = copy_text(c->arena, spelling(c->syntax, id));
     const char *parent = c->function->name;
-    const char *dot = c->function->owner.name || c->function->trait || c->function->implementation
+    const char *dot = c->function->owner.name || c->function->effect_owner || c->function->trait ||
+                              c->function->implementation
                           ? strrchr(parent, '.')
                           : NULL;
     if (dot) {
@@ -580,9 +581,9 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
     check_visibility(c->module, id, f->module, f->node, at);
     check_available(c->module, id, f->module, f->node);
     const Node *base = required(n, R_BASE);
-    const Item *type = owner.record ? owner.record->item : NULL;
+    const Item *type = record_if_any(owner) ? record_of(owner)->item : NULL;
     if (base->kind == N_BRACKET && type) {
-        Generics g = fresh_arguments(c->arena, owner.record->generics);
+        Generics g = fresh_arguments(c->arena, record_of(owner)->generics);
         if (!read_arguments(c, base, type->name, g, 0, g.count) ||
             !complete_arguments(c, base, g)) {
             return make_expr(c, n, LITERAL, unknown, NULL);
@@ -590,8 +591,8 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
         owner = record_instance(c->arena, type->value.record, g);
     }
     Generics g = fresh_arguments(c->arena, f->generics);
-    const bool implicit = type && owner.record == type->value.record &&
-                          owner.record->generics.count && base->kind == N_NAME &&
+    const bool implicit = type && record_if_any(owner) == type->value.record &&
+                          record_of(owner)->generics.count && base->kind == N_NAME &&
                           !equals(spelling(c->syntax, base->first), "Self");
     if (!implicit) {
         infer(g, f->owner, owner);
@@ -695,7 +696,8 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
             c->indirect = indirect;
         }
     }
-    if ((!owner.record || !owner.record->item) && owner.kind != SIGNED && owner.kind != UNSIGNED) {
+    if ((!record_if_any(owner) || !record_of(owner)->item) && owner.kind != SIGNED &&
+        owner.kind != UNSIGNED) {
         return (MemberConstant){0};
     }
     const Token *id = token_of(n, R_NAME);
@@ -726,7 +728,8 @@ Expr *associated_value(Checker *c, const Node *n) {
     }
     const Token *id = token_of(n, R_NAME);
     const char *member = copy_text(c->arena, spelling(c->syntax, id));
-    const char *start = combine(c->arena, "`", owner.name, "` has no `comptime` value `");
+    const char *start =
+        combine(c->arena, "`", record_of(owner)->item->name, "` has no `comptime` value `");
     diagnose(c->syntax, (Problem){.span = id->span, .text = combine(c->arena, start, member, "`")});
     return make_expr(c, n, LITERAL, unknown, NULL);
 }

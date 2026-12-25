@@ -1,6 +1,7 @@
 #include "program.h"
 #include "host.h"
 #include "input.h"
+#include "known.h"
 #include <errno.h>
 #include <string.h>
 
@@ -276,20 +277,9 @@ bool packages_for(Program *program, const Command *command, Request **out) {
     return true;
 }
 
-bool omitted(const Syntax *s) {
-    for (size_t i = 0; i + 1 < s->count; i++) {
-        const Kind k = s->tokens[i].kind;
-        if (k == T_ASYNC || k == T_AWAIT ||
-            (k == T_EXTERN && s->tokens[i + 1].kind == T_STR_START)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-Module **module_add(Module **tail, Syntax syntax, const char *name) {
+Module **module_add(Module **tail, Syntax syntax, const char *name, Text source) {
     Module *module = NEW(syntax.arena, Module, 1);
-    *module = (Module){.syntax = syntax, .name = name};
+    *module = (Module){.syntax = syntax, .name = name, .source = source};
     module->root = parse(&module->syntax, MODULE);
     *tail = module;
     return &module->next;
@@ -304,7 +294,7 @@ struct Folder {
 static bool modules(Program *program, Package *package) {
     Arena *arena = program->arena;
     Folder root = {.path = join(arena, package->folder, "src"), .name = ""};
-    Module **tail = &package->modules;
+    ModuleList list = module_list(package);
     for (const Folder *folder = &root; folder;) {
         Directory dir = {0};
         if (!directory_read(arena, folder->path, &dir)) {
@@ -312,7 +302,6 @@ static bool modules(Program *program, Package *package) {
         }
         Folder *children = NULL;
         Folder **end = &children;
-        Entry *skip = NULL;
         for (size_t i = 0; i < dir.count; i++) {
             const char *name = dir.names[i].text;
             const char *path = join(arena, folder->path, name);
@@ -343,25 +332,9 @@ static bool modules(Program *program, Package *package) {
             if (!read_file(program, path, &syntax)) {
                 return false;
             }
-            lex(&syntax);
-            const char *module = join(arena, folder->name, stem);
-            if (omitted(&syntax)) {
-                Entry *entry = NEW(arena, Entry, 1);
-                *entry = (Entry){module, NULL, skip};
-                skip = entry;
-            } else {
-                tail = module_add(tail, syntax, module);
-            }
+            known_module(&list, syntax, join(arena, folder->name, stem));
         }
-        Folder **next = &children;
-        while (*next) {
-            if (entry_find(skip, (*next)->name)) {
-                *next = (*next)->next;
-            } else {
-                next = &(*next)->next;
-            }
-        }
-        *next = folder->next;
+        *end = folder->next;
         folder = children;
     }
     return true;
@@ -609,7 +582,7 @@ void embed_core(Program *program) {
     Arena *arena = program->arena;
     Package *p = NEW(arena, Package, 1);
     *p = (Package){.folder = "hype.core", .real = "hype.core", .embedded = true};
-    Module **tail = &p->modules;
+    ModuleList list = module_list(p);
     for (size_t i = 0; i < sizeof files / sizeof *files; i++) {
         const char *path = files[i].path;
         Syntax syntax = {.arena = arena,
@@ -619,7 +592,7 @@ void embed_core(Program *program) {
             read_manifest(&p->manifest, PACKAGE, NULL);
         } else {
             const char *name = copy_text(arena, (Text){path + 4, strlen(path) - 9});
-            tail = module_add(tail, syntax, name);
+            known_module(&list, syntax, name);
         }
     }
     append_package(program, p);

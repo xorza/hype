@@ -10,7 +10,7 @@ typedef struct {
 
 Cells local_cells(const Stack *stack, const Mir *mir, size_t slot) {
     assert(slot < mir->count);
-    return cells_at(stack->storage->stack, stack->frame->base + mir->offsets[slot]);
+    return cells_at(stack->frame->cells, mir->offsets[slot]);
 }
 static size_t read_index(const Stack *stack, const Mir *mir, size_t slot) {
     return (size_t)get_number(stack->storage, local_cells(stack, mir, slot), 8);
@@ -26,7 +26,7 @@ static Cells local_part(const Stack *stack, const Mir *mir, size_t slot, size_t 
         storage_error(stack->storage, PAST_END);
         return (Cells){0};
     }
-    return cells_at(stack->storage->stack, stack->frame->base + mir->offsets[slot] + offset);
+    return cells_at(stack->frame->cells, mir->offsets[slot] + offset);
 }
 static Cells access_location(const Stack *stack, const Mir *mir, size_t slot, Location location,
                              Layout layout, AccessMode mode) {
@@ -84,7 +84,7 @@ Word address_of(const Stack *stack, const Mir *mir, const Operand *of) {
 }
 size_t sequence_length(const Stack *stack, const Mir *mir, const Operand *of) {
     if (of->type.kind == ARRAY_TYPE) {
-        return of->type.count;
+        return array_length(of->type);
     }
     const Projection *field = of->field;
     assert(field);

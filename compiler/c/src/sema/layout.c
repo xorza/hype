@@ -4,7 +4,7 @@
 
 bool unsized(Type type) {
     return type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE || type.kind == STR_TYPE ||
-           type.kind == SLICE_TYPE || (type.kind == TYPE_PARAM && type.parameter->unsized);
+           type.kind == SLICE_TYPE || (type.kind == TYPE_PARAM && type_parameter(type)->unsized);
 }
 size_t align_up(size_t size, size_t alignment) {
     assert(alignment);
@@ -12,17 +12,18 @@ size_t align_up(size_t size, size_t alignment) {
     return (size + alignment - 1) & ~(alignment - 1);
 }
 Layout layout_of(Type type) {
-    if (type.record) {
-        return type.record->layout;
+    if (record_if_any(type)) {
+        return record_of(type)->layout;
     }
     if (type.kind == FUNCTION_TYPE ||
-        ((reference(type) || pointer(type)) && unsized(*type.element))) {
+        ((reference(type) || pointer(type)) && unsized(*element_of(type)))) {
         return (Layout){16, 8};
     }
     if (type.kind == ARRAY_TYPE) {
-        const Layout item = layout_of(*type.element);
-        const size_t bytes =
-            item.size && type.count > INT64_MAX / item.size ? SIZE_MAX : item.size * type.count;
+        const Layout item = layout_of(*element_of(type));
+        const size_t bytes = item.size && array_length(type) > INT64_MAX / item.size
+                                 ? SIZE_MAX
+                                 : item.size * array_length(type);
         return (Layout){bytes, item.alignment};
     }
     if (!type.bits) {
@@ -32,11 +33,11 @@ Layout layout_of(Type type) {
     return (Layout){bytes, bytes};
 }
 static Spare spare(Type type) {
-    while (type.kind == ARRAY_TYPE && type.count) {
-        type = *type.element;
+    while (type.kind == ARRAY_TYPE && array_length(type)) {
+        type = *element_of(type);
     }
-    if (type.record) {
-        return type.record->spare;
+    if (record_if_any(type)) {
+        return record_of(type)->spare;
     }
     if (type.kind == FUNCTION_TYPE || reference(type) || pointer(type)) {
         return (Spare){.width = 8, .count = 1};
@@ -165,9 +166,9 @@ static bool enum_layout(Record *r, Layout *layout) {
 }
 bool incomplete_layout(Type type) {
     while (type.kind == ARRAY_TYPE) {
-        type = *type.element;
+        type = *element_of(type);
     }
-    return type.kind == UNKNOWN || (type.record && type.record->incomplete);
+    return type.kind == UNKNOWN || (record_if_any(type) && record_of(type)->incomplete);
 }
 bool layout_fields(Record *record) {
     Layout layout = {0, 1};
@@ -195,7 +196,7 @@ bool layout_fields(Record *record) {
         }
         layout = shape.layout;
         // Another thread can change the bytes inside Shared during a tag read.
-        if (!is_lang((Type){.record = record}, LI_SHARED)) {
+        if (!is_lang((Type){.kind = STRUCT_TYPE, .data.record = record}, LI_SHARED)) {
             record->spare = shape.spare;
         }
     }

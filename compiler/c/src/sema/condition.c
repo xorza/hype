@@ -13,9 +13,10 @@ const char *arch_variant(Arch arch) {
 }
 
 // One bit per combination of OS, architecture and test mode. An absent condition holds in all.
-enum { BUILD_COUNT = (OS_WINDOWS + 1) * (ARCH_X86_64 + 1) * 2, ASKED_MAX = 16 };
+typedef enum { SHIPPED, TESTED, BENCHED, MODE_COUNT } BuildMode;
+enum { BUILD_COUNT = (OS_WINDOWS + 1) * (ARCH_X86_64 + 1) * MODE_COUNT, ASKED_MAX = 16 };
 static const unsigned all_builds = (1U << (unsigned)BUILD_COUNT) - 1U;
-typedef enum { BUILT_FOR_TEST, ON_OS, ON_ARCH } Selection;
+typedef enum { BUILT_FOR, ON_OS, ON_ARCH } Selection;
 typedef enum { PLATFORM, ASKED, AND, OR } Form;
 struct BuildCondition {
     Form form;
@@ -171,8 +172,11 @@ static void show(Buffer *out, const BuildCondition *term, Form parent) {
         const bool no = term->value.platform.negated;
         const unsigned index = term->value.platform.index;
         const Selection kind = term->value.platform.selection;
-        if (kind == BUILT_FOR_TEST) {
-            write_string(out, no ? "!test" : "test");
+        if (kind == BUILT_FOR) {
+            if (no) {
+                write_string(out, "!");
+            }
+            write_string(out, index == TESTED ? "test" : "bench");
         } else {
             write_string(out, kind == ON_OS ? "target.os" : "target.arch");
             write_string(out, no ? " != " : " == ");
@@ -214,9 +218,9 @@ const char *condition_text(Arena *arena, const BuildCondition *term) {
 static const BuildCondition *platform(Module *m, Selection selection, unsigned index) {
     unsigned mask = 0;
     for (unsigned i = 0; i < BUILD_COUNT; ++i) {
-        const unsigned value = selection == BUILT_FOR_TEST ? i % 2
-                               : selection == ON_ARCH      ? (i / 2) % (ARCH_X86_64 + 1)
-                                                           : i / (2 * (ARCH_X86_64 + 1));
+        const unsigned value = selection == BUILT_FOR ? i % MODE_COUNT
+                               : selection == ON_ARCH ? (i / MODE_COUNT) % (ARCH_X86_64 + 1)
+                                                      : i / (MODE_COUNT * (ARCH_X86_64 + 1));
         if (value == index) {
             mask |= 1U << i;
         }
@@ -227,7 +231,7 @@ static const BuildCondition *platform(Module *m, Selection selection, unsigned i
 }
 
 const BuildCondition *test_condition(Module *m) {
-    return platform(m, BUILT_FOR_TEST, 1);
+    return platform(m, BUILT_FOR, TESTED);
 }
 static const Item *named_token(const Module *from, const Module *m, const Token *at) {
     return item_named(m, copy_text(from->syntax.arena, spelling(&from->syntax, at)));
@@ -341,8 +345,14 @@ static const BuildCondition *read_expression(Module *m, const Node *n, size_t de
     if (n->kind == N_PAREN) {
         return read_expression(m, required(n, R_INNER), depth + 1);
     }
-    if (n->kind == N_NAME && equals(spelling(&m->syntax, n->first), "test")) {
-        return test_condition(m);
+    if (n->kind == N_NAME) {
+        const Text name = spelling(&m->syntax, n->first);
+        if (equals(name, "test")) {
+            return test_condition(m);
+        }
+        if (equals(name, "bench")) {
+            return platform(m, BUILT_FOR, BENCHED);
+        }
     }
     if (n->kind == N_UNARY && tag_of(n, R_OP) == V_NOT) {
         return opposite(m, read_expression(m, required(n, R_OPERAND), depth + 1));
@@ -394,7 +404,8 @@ static const BuildCondition *pattern(Module *m, const Node *value, const Node *p
     }
     if (pat->kind == N_TRUE || pat->kind == N_FALSE) {
         for (const Token *t = value->first; t <= value->last; ++t) {
-            if (t->kind == T_IDENT && equals(spelling(&m->syntax, t), "test")) {
+            if (t->kind == T_IDENT && (equals(spelling(&m->syntax, t), "test") ||
+                                       equals(spelling(&m->syntax, t), "bench"))) {
                 return NULL;
             }
         }

@@ -104,7 +104,7 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
                         "` is given by value, and lends what it refers to with no `inner`"));
             return false;
         }
-        const Type ty = inner && reference(b->type) ? *b->type.element : b->type;
+        const Type ty = inner ? without_reference(b->type) : b->type;
         if (ty.kind != UNKNOWN && !region_count(ty) && !depends_on_arguments(ty) &&
             !((f->trait || f->implementation) && self)) {
             check_error(c, source,

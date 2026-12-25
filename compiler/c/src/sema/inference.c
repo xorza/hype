@@ -110,9 +110,9 @@ Type resolve_type(Arena *arena, Type type) {
 }
 static Generics variable_arguments(Type type) {
     if (type.kind == TYPE_PARAM) {
-        return projection_goal(type.parameter)->args;
+        return projection_goal(parameter_if_any(type))->args;
     }
-    return type.dynamic ? type.dynamic->args : type.record->generics;
+    return bound_if_any(type) ? object_bound(type)->args : record_of(type)->generics;
 }
 static bool contains(Type type, const Variable *needle, size_t depth) {
     type = root(type);
@@ -125,11 +125,11 @@ static bool contains(Type type, const Variable *needle, size_t depth) {
     if (depth >= INFERENCE_LIMIT) {
         return true;
     }
-    if (type.element) {
-        return contains(*type.element, needle, depth + 1);
+    if (element_if_any(type)) {
+        return contains(*element_of(type), needle, depth + 1);
     }
     if (type.kind == FUNCTION_TYPE) {
-        const Function *f = type.signature;
+        const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; i++) {
             if (contains(f->params[i].type, needle, depth + 1)) {
                 return true;
@@ -138,8 +138,8 @@ static bool contains(Type type, const Variable *needle, size_t depth) {
         return contains(f->result, needle, depth + 1);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < type.record->count; i++) {
-            if (contains(type.record->members[i].type, needle, depth + 1)) {
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            if (contains(record_of(type)->members[i].type, needle, depth + 1)) {
                 return true;
             }
         }
@@ -191,18 +191,20 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         (mode != MATCH_WRITTEN && !a.variable && !b.variable)) {
         return false;
     }
-    if (a.element) {
-        if (!unify(*a.element, *b.element, depth + 1, mode)) {
+    if (element_if_any(a)) {
+        if (!unify(*element_of(a), *element_of(b), depth + 1, mode)) {
             return false;
         }
-        return a.kind != ARRAY_TYPE ||
-               same_value(
-                   (Argument){.type = primitive("usize"), .bits = a.count, .symbol = a.parameter},
-                   (Argument){.type = primitive("usize"), .bits = b.count, .symbol = b.parameter},
-                   mode);
+        return a.kind != ARRAY_TYPE || same_value((Argument){.type = primitive("usize"),
+                                                             .bits = array_length(a),
+                                                             .symbol = parameter_if_any(a)},
+                                                  (Argument){.type = primitive("usize"),
+                                                             .bits = array_length(b),
+                                                             .symbol = parameter_if_any(b)},
+                                                  mode);
     }
     if (a.kind == FUNCTION_TYPE) {
-        const Function *x = a.signature, *y = b.signature;
+        const Function *x = signature_of(a), *y = signature_of(b);
         if (x->arity != y->arity || x->effects.passed != y->effects.passed) {
             return false;
         }
@@ -216,23 +218,24 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         return unify(x->result, y->result, depth + 1, mode);
     }
     if (a.kind == TUPLE_TYPE) {
-        if (a.record->count != b.record->count) {
+        if (record_of(a)->count != record_of(b)->count) {
             return false;
         }
-        for (size_t i = 0; i < a.record->count; i++) {
-            const Member *x = &a.record->members[i], *y = &b.record->members[i];
+        for (size_t i = 0; i < record_of(a)->count; i++) {
+            const Member *x = &record_of(a)->members[i], *y = &record_of(b)->members[i];
             if (strcmp(x->name, y->name) != 0 || !unify(x->type, y->type, depth + 1, mode)) {
                 return false;
             }
         }
         return true;
     }
-    if (a.dynamic ? !b.dynamic || a.dynamic->trait != b.dynamic->trait
-                  : !a.record || !b.record || a.record->item != b.record->item) {
+    if (bound_if_any(a)
+            ? !bound_if_any(b) || object_bound(a)->trait != object_bound(b)->trait
+            : !record_if_any(a) || !record_if_any(b) || record_of(a)->item != record_of(b)->item) {
         return false;
     }
-    const Generics x = a.dynamic ? a.dynamic->args : a.record->generics;
-    const Generics y = b.dynamic ? b.dynamic->args : b.record->generics;
+    const Generics x = bound_if_any(a) ? object_bound(a)->args : record_of(a)->generics;
+    const Generics y = bound_if_any(b) ? object_bound(b)->args : record_of(b)->generics;
     for (size_t i = 0; i < x.count; i++) {
         if (!same_value(x.args[i], y.args[i], mode) ||
             !unify(x.args[i].type, y.args[i].type, depth + 1, mode)) {
@@ -277,13 +280,13 @@ bool known_for(Checker *c, Type type, Lang trait, const Node *at) {
 
 bool contains_projection(Type type) {
     if (type.kind == TYPE_PARAM) {
-        return type.parameter->projection != NULL;
+        return type_parameter(type)->projection != NULL;
     }
-    if (type.element) {
-        return contains_projection(*type.element);
+    if (element_if_any(type)) {
+        return contains_projection(*element_of(type));
     }
     if (type.kind == FUNCTION_TYPE) {
-        const Function *f = type.signature;
+        const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; ++i) {
             if (contains_projection(f->params[i].type)) {
                 return true;
@@ -292,16 +295,16 @@ bool contains_projection(Type type) {
         return contains_projection(f->result);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < type.record->count; ++i) {
-            if (contains_projection(type.record->members[i].type)) {
+        for (size_t i = 0; i < record_of(type)->count; ++i) {
+            if (contains_projection(record_of(type)->members[i].type)) {
                 return true;
             }
         }
         return false;
     }
-    if (type.record || type.dynamic) {
-        Generics args = type.record ? type.record->generics : type.dynamic->args;
-        for (size_t i = type.dynamic ? 1U : 0U; i < args.count; ++i) {
+    if (record_if_any(type) || bound_if_any(type)) {
+        Generics args = record_if_any(type) ? record_of(type)->generics : object_bound(type)->args;
+        for (size_t i = bound_if_any(type) ? 1U : 0U; i < args.count; ++i) {
             if (contains_projection(args.args[i].type)) {
                 return true;
             }
@@ -406,8 +409,8 @@ static void settle_expr(Checker *c, Expr *expr) {
     if (number && type.kind != UNKNOWN) {
         finish_number(c, expr);
     }
-    if (inferred_fields && type.record && type.record->item) {
-        require_bounds(c, expr->node, type.record->generics);
+    if (inferred_fields && record_if_any(type) && record_of(type)->item) {
+        require_bounds(c, expr->node, record_of(type)->generics);
     }
     if (expr->kind == CALL && expr->value.callee) {
         Function *callee = expr->value.callee;
@@ -435,31 +438,32 @@ static void settle_expr(Checker *c, Expr *expr) {
         if (b) {
             b->type = resolve_type(c->arena, b->type);
         }
-    } else if (expr->kind == VARIANT && type.record && expr->value.variant) {
-        expr->value.variant = &type.record->variants[expr->value.variant->index];
+    } else if (expr->kind == VARIANT && record_if_any(type) && expr->value.variant) {
+        expr->value.variant = &record_of(type)->variants[expr->value.variant->index];
     }
     for (Expr *item = expr->first; item; item = item->next) {
         settle_expr(c, item);
-        if (item->label && type.record && item->label->index < type.record->count) {
-            item->label = &type.record->members[item->label->index];
+        if (item->label && record_if_any(type) && item->label->index < record_of(type)->count) {
+            item->label = &record_of(type)->members[item->label->index];
         }
     }
-    if (pending && reference(type) && type.element->kind == DYN_TYPE &&
+    if (pending && reference(type) && element_of(type)->kind == DYN_TYPE &&
         reference(expr->first->type)) {
-        if (!check_erasure(c, expr->node, *type.element, *expr->first->type.element)) {
+        if (!check_erasure(c, expr->node, *element_of(type), *element_of(expr->first->type))) {
             c->function->invalid = true;
         }
     }
-    if (expr->kind == PROJECT && expr->first && expr->first->type.record && expr->value.member) {
-        expr->value.member = &expr->first->type.record->members[expr->value.member->index];
+    if (expr->kind == PROJECT && expr->first && record_if_any(expr->first->type) &&
+        expr->value.member) {
+        expr->value.member = &record_of(expr->first->type)->members[expr->value.member->index];
     }
     if (expr->kind == CALL_FN && expr->first) {
         Type base = expr->first->type;
         if (reference(base)) {
-            base = *base.element;
+            base = *element_of(base);
         }
         if (base.kind == FUNCTION_TYPE) {
-            expr->value.callee = base.signature;
+            expr->value.callee = signature_of(base);
         }
     }
 }
@@ -483,20 +487,20 @@ static void abandon(Type type, size_t depth) {
     if (depth >= INFERENCE_LIMIT) {
         return;
     }
-    if (type.element) {
+    if (element_if_any(type)) {
         if (type.kind == ARRAY_TYPE) {
-            abandon_value(type.parameter);
+            abandon_value(parameter_if_any(type));
         }
-        abandon(*type.element, depth + 1);
+        abandon(*element_of(type), depth + 1);
     } else if (type.kind == FUNCTION_TYPE) {
-        const Function *f = type.signature;
+        const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; ++i) {
             abandon(f->params[i].type, depth + 1);
         }
         abandon(f->result, depth + 1);
     } else if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < type.record->count; ++i) {
-            abandon(type.record->members[i].type, depth + 1);
+        for (size_t i = 0; i < record_of(type)->count; ++i) {
+            abandon(record_of(type)->members[i].type, depth + 1);
         }
     } else {
         const Generics g = variable_arguments(type);
@@ -555,7 +559,7 @@ void settle_body(Checker *c) {
             f->params[i].type = resolve_type(c->arena, f->params[i].type);
         }
         const Type env = f->params[0].type;
-        Record *r = (reference(env) ? env.element->record : env.record)->item->value.record;
+        Record *r = record_of(without_reference(env))->item->value.record;
         for (size_t i = 0; i < r->count; i++) {
             r->members[i].type = resolve_type(c->arena, r->members[i].type);
         }

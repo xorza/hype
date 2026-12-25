@@ -78,7 +78,6 @@ typedef struct {
     Function *function;
     LocalInfo *locals;
     Region *regions;
-    size_t point_count;
     Syntax *syntax;
     Lifetime constant;
     const Instruction *at;

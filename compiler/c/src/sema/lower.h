@@ -14,6 +14,7 @@ struct LoopTargets {
 };
 typedef struct {
     Arena *arena;
+    Arena scratch;
     Mir *mir;
     const Function *function;
     BasicBlock *block;

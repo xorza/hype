@@ -78,9 +78,6 @@ static const char *closure_name(Arena *arena, Function *parent) {
     repeat(&name, 0, 1);
     return name.data;
 }
-static Type function_of(Type want) {
-    return reference(want) ? *want.element : want;
-}
 static bool by_value(const Function *f) {
     return f->node->kind == N_CLOSURE && tag_of(f->node, R_CAPTURE) == V_BY_VALUE;
 }
@@ -136,12 +133,14 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
                   .count = captures.count,
                   .state = COMPLETE,
                   .depth = 1};
-    Type type = {
-        .kind = STRUCT_TYPE, .record = r, .name = r->name, .nested = argument_types(r->generics)};
+    Type type = {.kind = STRUCT_TYPE,
+                 .data.record = r,
+                 .name = r->name,
+                 .nested = argument_types(r->generics)};
     Expr *closure = make_expr(c, n, CLOSURE, type, NULL);
     Expr **tail = &closure->first;
     const bool move_all = owned || by_value(f);
-    TypeKind passing = function_of(want).kind == FUNCTION_TYPE ? want.kind : SHARED_REF;
+    TypeKind passing = without_reference(want).kind == FUNCTION_TYPE ? want.kind : SHARED_REF;
     size_t i = 0;
     for (Capture *it = captures.first; it; it = it->next, i++) {
         Binding *b = it->use->value.binding;
@@ -166,7 +165,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         if (it->access == MOVE_CAPTURE) {
             if (!moves) {
                 moved_capture(c, at, b);
-            } else if (reference(want) && function_of(want).kind == FUNCTION_TYPE) {
+            } else if (reference(want) && without_reference(want).kind == FUNCTION_TYPE) {
                 check_error(c, at,
                             combine(arena, "the closure moves `", b->name,
                                     "` out, so it is called once: it is taken as `fn`, not `&fn` "
@@ -174,7 +173,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
             }
             passing = FUNCTION_TYPE;
         } else if (it->access == CHANGE_CAPTURE && passing == SHARED_REF) {
-            if (want.kind == SHARED_REF && want.element->kind == FUNCTION_TYPE) {
+            if (want.kind == SHARED_REF && element_of(want)->kind == FUNCTION_TYPE) {
                 check_error(
                     c, at,
                     combine(arena, "the closure changes `", b->name,
@@ -230,7 +229,7 @@ static void other_function(Checker *c, const Node *at, Function *named, const Fu
     if (named->generics.count) {
         Generics g = fresh_arguments(c->arena, named->generics);
         for (size_t i = 0; i < g.count; ++i) {
-            g.args[i].type = (Type){.kind = TYPE_PARAM, .name = "_", .parameter = g.params[i]};
+            g.args[i].type = (Type){.kind = TYPE_PARAM, .name = "_", .data.parameter = g.params[i]};
         }
         actual = substitute_function(c->arena, g, actual);
     }
@@ -459,12 +458,12 @@ static Expr *called_once(Checker *c, const Node *n, Expr *value, const Function 
         tail = &(*tail)->next;
     }
     wrapper->body = make_expr(c, n, CALL_FN, wrapper->result, callee);
-    wrapper->body->value.callee = original->callable.signature;
+    wrapper->body->value.callee = signature_of(original->callable);
     return environment(c, wrapper, want, value);
 }
 
 Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind passing) {
-    const Function *f = closure.record->closure;
+    const Function *f = record_of(closure)->closure;
     const Type receiver = f->params[0].type;
     if (!reference(receiver) && passing != FUNCTION_TYPE) {
         check_error(c, n,
@@ -480,22 +479,22 @@ Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind p
         (void)check_threads(c, n, closure, target.threads);
         actual = thread_type(c->arena, actual, target.threads);
     }
-    if (target.signature->result.kind == UNKNOWN &&
-        target.signature->arity == actual.signature->arity) {
+    if (signature_of(target)->result.kind == UNKNOWN &&
+        signature_of(target)->arity == signature_of(actual)->arity) {
         return actual;
     }
     require_type(c, n, target, actual);
     return target;
 }
 Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want) {
-    const Type closure = function_of(value->type);
-    const Type target = function_of(want);
-    if (!closure.record || !closure.record->closure || target.kind != FUNCTION_TYPE) {
+    const Type closure = without_reference(value->type);
+    const Type target = without_reference(want);
+    if (!record_if_any(closure) || !record_of(closure)->closure || target.kind != FUNCTION_TYPE) {
         return value;
     }
-    const Function *f = closure.record->closure;
+    const Function *f = record_of(closure)->closure;
     const Type fitted = closure_as(c, n, closure, target, want.kind);
-    if (fitted.signature != target.signature) {
+    if (signature_of(fitted) != signature_of(target)) {
         want = reference(want) ? reference_to(c->arena, want.kind, fitted) : fitted;
     }
     if (reference(want)) {
@@ -510,11 +509,11 @@ Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want) {
     return make_expr(c, n, OWN, want, value);
 }
 Expr *closure_receiver(Checker *c, const Node *n, Expr *value) {
-    const Type type = function_of(value->type);
-    if (!type.record || !type.record->closure) {
+    const Type type = without_reference(value->type);
+    if (!record_if_any(type) || !record_of(type)->closure) {
         return value;
     }
-    const Function *f = type.record->closure;
+    const Function *f = record_of(type)->closure;
     Type want = f->callable;
     Type env = f->params[0].type;
     if (reference(env)) {
@@ -533,8 +532,8 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (boxed) {
         want = reference_to(c->arena, SHARED_REF, c->boxed_fn);
     }
-    const Type expected = function_of(want);
-    const Function *target = expected.kind == FUNCTION_TYPE ? expected.signature : NULL;
+    const Type expected = without_reference(want);
+    const Function *target = expected.kind == FUNCTION_TYPE ? signature_of(expected) : NULL;
     if (named) {
         signature(c->checked, named);
         if (tag_of(named->node, R_SAFETY) == V_UNSAFE) {

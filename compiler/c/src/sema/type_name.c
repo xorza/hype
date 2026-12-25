@@ -160,10 +160,10 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
     Type type = name->type;
     Type element = type;
     while (element.kind == ARRAY_TYPE) {
-        element = *element.element;
+        element = *element_of(element);
     }
-    if (element.record && element.record->item && !c->indirect &&
-        declared_type(c, element.record->item, at).kind == UNKNOWN) {
+    if (record_if_any(element) && record_of(element)->item && !c->indirect &&
+        declared_type(c, record_of(element)->item, at).kind == UNKNOWN) {
         return (Type){.name = "?"};
     }
     return type;

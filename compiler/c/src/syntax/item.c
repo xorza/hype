@@ -119,7 +119,8 @@ static bool unsafe_type(const Parser *p) {
     return peek(p) == T_UNSAFE && (nth(p, 1) == T_IMPL || nth(p, 1) == T_TRAIT);
 }
 static bool at_test(const Parser *p) {
-    return at_word(p, "test") && (nth(p, 1) == T_STR_START || nth(p, 1) == T_BLOCK_START);
+    return (nth(p, 1) == T_STR_START || nth(p, 1) == T_BLOCK_START) &&
+           (at_word(p, "test") || at_word(p, "bench"));
 }
 static bool at_alias(const Parser *p) {
     return at_word(p, "type") && nth(p, 1) == T_IDENT;
@@ -377,10 +378,23 @@ static Node *function(Parser *p, const Token *start, Marks m, Words w) {
                 CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(USES, effects),
                 CHILD_OF(BODY, body));
 }
+static Node *extern_let(Parser *p, const Token *start, Marks m, Words w) {
+    const Tag mutability = bump(p)->kind == T_MUT ? V_MUTABLE : V_SHARED;
+    const Token *id = name(p);
+    if (!id) {
+        return error_line(p, start);
+    }
+    expect(p, T_COLON);
+    Node *type = ty(p);
+    return MAKE(p, start, EXTERN_LET, MARKS(m), TAG_OF(VISIBILITY, w.visibility),
+                TAG_OF(SAFETY, w.safety), TOKEN_OF(LIBRARY, w.library),
+                TAG_OF(MUTABILITY, mutability), TOKEN_OF(NAME, id), CHILD_OF(TY, type));
+}
 static Node *test_item(Parser *p, const Token *start, Marks m) {
+    const Tag kind = at_word(p, "bench") ? V_BENCH : V_TEST;
     bump(p);
     const Token *before = p->at;
-    const Token *id = plain_text(p, ERR_TEST_NAME);
+    const Token *id = plain_text(p, kind == V_TEST ? ERR_TEST_NAME : ERR_BENCH_NAME);
     Tag asyncness = V_PLAIN;
     Node *params = NULL, *ret = NULL, *effects = NULL;
     if (peek(p) == T_FN || peek(p) == T_ASYNC) {
@@ -401,7 +415,7 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
         return error_line(p, start);
     }
     Node *body = block(p);
-    return MAKE(p, start, TEST, MARKS(m), TAG_OF(ASYNCNESS, asyncness),
+    return MAKE(p, start, TEST, MARKS(m), TAG_OF(KIND, kind), TAG_OF(ASYNCNESS, asyncness),
                 TOKEN_OF(NAME, id ? id : before), LIST_OF(PARAMS, params), CHILD_OF(RET, ret),
                 LIST_OF(USES, effects), CHILD_OF(BODY, body));
 }
@@ -521,7 +535,10 @@ static Node *item_after(Parser *p, Node *doc) {
         safety = V_UNSAFE;
     }
     const Kind k = peek(p);
-    const bool unmarked = k == T_USE || k == T_LET || k == T_MUT;
+    if ((k == T_LET || k == T_MUT) && w.linkage == V_EXTERN && w.asyncness == V_PLAIN) {
+        return extern_let(p, start, m, w);
+    }
+    const bool unmarked = !has_words && (k == T_USE || k == T_LET || k == T_MUT);
     if (((k == T_IMPL || at_alias(p) || at_test(p)) && visible != V_PRIVATE) ||
         (unmarked && p->at != start)) {
         problem(p, p->at, ERR_UNMARKABLE);

@@ -101,7 +101,7 @@ void reach(Lifetime *start) {
 
 static void borrow_place(Loans *loans, Point *point) {
     const Instruction *i = point->instruction;
-    const Operand arg = i->left;
+    const Operand arg = i->args[0];
     if (arg.slot == SIZE_MAX) {
         return;
     }
@@ -135,11 +135,11 @@ static void borrow_place(Loans *loans, Point *point) {
 
 static const Function *function_inside(Type type) {
     if (reference(type) || pointer(type)) {
-        type = *type.element;
-    } else if (type.record && type.record->generics.count) {
-        type = type.record->generics.args[0].type;
+        type = *element_of(type);
+    } else if (record_if_any(type) && record_of(type)->generics.count) {
+        type = record_of(type)->generics.args[0].type;
     }
-    return type.kind == FUNCTION_TYPE ? type.signature : NULL;
+    return type.kind == FUNCTION_TYPE ? signature_of(type) : NULL;
 }
 
 static void flow_value(Loans *loans, const Instruction *i, Operand arg) {
@@ -154,7 +154,7 @@ static void flow_value(Loans *loans, const Instruction *i, Operand arg) {
 }
 
 static void narrowed(Loans *loans, const Instruction *i, Type type) {
-    const Function *from = function_inside(i->left.type);
+    const Function *from = function_inside(i->args[0].type);
     const Function *to = function_inside(type);
     assert(from);
     assert(to);
@@ -170,11 +170,11 @@ static void narrowed(Loans *loans, const Instruction *i, Type type) {
             }
             continue;
         }
-        const bool invariant = region_info(i->left.type, next).invariant;
-        relate(loans, argument_lifetime(loans, i->left, next), into, invariant, i);
+        const bool invariant = region_info(i->args[0].type, next).invariant;
+        relate(loans, argument_lifetime(loans, i->args[0], next), into, invariant, i);
         ++next;
     }
-    assert(next == region_count(i->left.type));
+    assert(next == region_count(i->args[0].type));
 }
 
 static void field_values(Loans *loans, const Instruction *i) {
@@ -191,9 +191,10 @@ static void field_values(Loans *loans, const Instruction *i) {
                 .kind = FIELD_PATH,
                 .parent = i->field,
                 .container = type,
-                .member = type.record ? &type.record->members[field_start(i->at) + n] : NULL};
+                .member =
+                    record_if_any(type) ? &record_of(type)->members[field_start(i->at) + n] : NULL};
             Lifetime *into =
-                type.record ? place_lifetime(loans, i->dest, &part, j) : dest(loans, i, j);
+                record_if_any(type) ? place_lifetime(loans, i->dest, &part, j) : dest(loans, i, j);
             relate(loans, argument_lifetime(loans, arg, j), into,
                    region_info(arg.type, j).invariant, i);
         }
@@ -202,7 +203,7 @@ static void field_values(Loans *loans, const Instruction *i) {
 
 static void erase(Loans *loans, Point *point) {
     const Instruction *i = point->instruction;
-    const Operand arg = i->left;
+    const Operand arg = i->args[0];
     const bool own = i->at->kind == OWN;
     if (own && !promotable(i->at->first)) {
         borrow_place(loans, point);
@@ -256,34 +257,34 @@ static void constrain(Loans *loans, Point *point) {
         field_values(loans, i);
         return;
     }
-    if (i->left.slot == SIZE_MAX) {
+    if (i->args[0].slot == SIZE_MAX) {
         return;
     }
     if (i->kind == ADDRESS) {
         borrow_place(loans, point);
-        flow_value(loans, i, i->left);
+        flow_value(loans, i, i->args[0]);
     } else if (i->kind == ERASE_TYPE) {
         erase(loans, point);
     } else if (i->kind == COPY && i->at && i->at->kind == UNMARK &&
-               region_count(i->left.type) != region_count(i->at->type) &&
+               region_count(i->args[0].type) != region_count(i->at->type) &&
                function_inside(i->at->type)) {
         narrowed(loans, i, i->at->type);
     } else if (i->kind == CAST) {
         const Type to = i->at->type;
-        if (pointer(to) && reference(i->left.type)) {
+        if (pointer(to) && reference(i->args[0].type)) {
             const size_t count = region_count(to);
             for (size_t j = 0; j < count; ++j) {
-                relate(loans, argument_lifetime(loans, i->left, j + 1), dest(loans, i, j),
+                relate(loans, argument_lifetime(loans, i->args[0], j + 1), dest(loans, i, j),
                        region_info(to, j).invariant, i);
             }
-        } else if (region_count(to) == region_count(i->left.type)) {
-            flow_value(loans, i, i->left);
-        } else if (reference(to) && reference(i->left.type)) {
-            add_constraint(loans, argument_lifetime(loans, i->left, 0), dest(loans, i, 0), i);
+        } else if (region_count(to) == region_count(i->args[0].type)) {
+            flow_value(loans, i, i->args[0]);
+        } else if (reference(to) && reference(i->args[0].type)) {
+            add_constraint(loans, argument_lifetime(loans, i->args[0], 0), dest(loans, i, 0), i);
         }
     } else if (i->kind == COPY || i->kind == TO_SLICE || i->kind == MAKE_SLICE ||
                i->kind == UPCAST_TYPE || i->kind == REPEAT_VALUE || i->kind == OFFSET) {
-        flow_value(loans, i, i->left);
+        flow_value(loans, i, i->args[0]);
     }
 }
 

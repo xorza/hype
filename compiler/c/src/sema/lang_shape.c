@@ -9,6 +9,8 @@ typedef enum {
     CHAR_FORM,
     I64_FORM,
     U64_FORM,
+    U8_FORM,
+    PARTS_FORM,
     F32_FORM,
     F64_FORM,
     SIZE_FORM,
@@ -55,7 +57,7 @@ typedef struct {
 } Part;
 typedef struct {
     const char *parameters[2];
-    Part parts[10];
+    Part parts[11];
 } LangShape;
 
 #define BINARY(label)                                                                              \
@@ -112,6 +114,17 @@ static const LangShape shapes[LI_COUNT] = {
     [LI_DIV] = BINARY("div"),
     [LI_REM] = BINARY("rem"),
     [LI_NEG] = {.parts = {{.name = "Output"}, {"neg", OUTPUT, {{"self", SELF_FORM}}}}},
+    [LI_BIT_AND] = BINARY("bit_and"),
+    [LI_BIT_OR] = BINARY("bit_or"),
+    [LI_BIT_XOR] = BINARY("bit_xor"),
+    [LI_SHL] = BINARY("shl"),
+    [LI_SHR] = BINARY("shr"),
+    [LI_NOT] = {.parts = {{.name = "Output"}, {"not", OUTPUT, {{"self", SELF_FORM}}}}},
+    [LI_BIT_AND_ASSIGN] = ASSIGNING("bit_and_assign"),
+    [LI_BIT_OR_ASSIGN] = ASSIGNING("bit_or_assign"),
+    [LI_BIT_XOR_ASSIGN] = ASSIGNING("bit_xor_assign"),
+    [LI_SHL_ASSIGN] = ASSIGNING("shl_assign"),
+    [LI_SHR_ASSIGN] = ASSIGNING("shr_assign"),
     [LI_ADD_ASSIGN] = ASSIGNING("add_assign"),
     [LI_SUB_ASSIGN] = ASSIGNING("sub_assign"),
     [LI_MUL_ASSIGN] = ASSIGNING("mul_assign"),
@@ -159,12 +172,14 @@ static const LangShape shapes[LI_COUNT] = {
     [LI_BOX_GET] = {{"T", "A"}, {{"", VALUE_REF, {{"of", BOX_REF}}}}},
     [LI_BOX_GET_MUT] = {{"T", "A"}, {{"", VALUE_MUT, {{"of", BOX_MUT}}}}},
     [LI_SHOW] = {.parts = {{"show", VOID_FORM, {{"self", SELF_REF}, {"out", WRITER_MUT}}}}},
-    [LI_WRITER] = {.parts = {{.name = "sink", .result = SINK}}},
+    [LI_WRITER] = {.parts = {{.name = "sink", .result = SINK},
+                             {.name = "is_inside", .result = BOOL_FORM}}},
     [LI_FMT] = {.parts = {{.name = "pieces", .result = PIECES}}},
     [LI_PIECE] = {.parts = {FORMATTED("Text", TEXT),
                             FORMATTED("Signed", I64_FORM),
                             FORMATTED("Unsigned", U64_FORM),
                             FORMATTED("Hex", U64_FORM),
+                            FORMATTED("F16", F32_FORM),
                             FORMATTED("F32", F32_FORM),
                             FORMATTED("F64", F64_FORM),
                             {.name = "Fixed",
@@ -180,12 +195,13 @@ static const LangShape shapes[LI_COUNT] = {
     [LI_ASSERT_FAILED_AT] = FUNCTION(NEVER_FORM, {"place", TEXT}, {"comparison", TEXT},
                                      {"left", SHOWN}, {"right", SHOWN}),
     [LI_IS_TEST] = FUNCTION(BOOL_FORM, {"name", TEXT}),
-    [LI_NO_TEST] = {.parts = {{.name = "", .result = VOID_FORM}}},
+    [LI_NO_TEST] = {.parts = {{.name = "", .result = U8_FORM}}},
     [LI_PARSE] = {.parts = {{.name = "Error"}, {"parse", PARSED, {{"text", TEXT}}}}},
     [LI_PARSE_ERROR] = {.parts = {{.name = "Empty"},
                                   {.name = "NotANumber", .params = {{"at", SIZE_FORM}}},
                                   {.name = "OutOfRange"}}},
-    [LI_PARSE_NUMBER] = {{"T"}, {{"", NUMBER_RESULT, {{"text", TEXT}}}}}};
+    [LI_PARSE_NUMBER] = {{"T"}, {{"", NUMBER_RESULT, {{"text", TEXT}}}}},
+    [LI_SIMD] = {{"T", "N"}, {{.name = "parts", .result = PARTS_FORM}}}};
 static size_t parts(const LangShape *shape) {
     size_t count = 0;
     while (count < sizeof(shape->parts) / sizeof(*shape->parts) && shape->parts[count].name) {
@@ -213,6 +229,8 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [CHAR_FORM] = "char",
                                          [I64_FORM] = "i64",
                                          [U64_FORM] = "u64",
+                                         [U8_FORM] = "u8",
+                                         [PARTS_FORM] = "Array[T, N]",
                                          [F32_FORM] = "f32",
                                          [F64_FORM] = "f64",
                                          [SIZE_FORM] = "usize",
@@ -357,15 +375,15 @@ static void describe(Buffer *out, Lang which, const Item *item) {
     }
 }
 static bool parameter(Type type, size_t index) {
-    return type.kind == TYPE_PARAM && type.parameter->index == index;
+    return type.kind == TYPE_PARAM && type_parameter(type)->index == index;
 }
 static bool projection(Type type, const char *name) {
-    return type.kind == TYPE_PARAM && type.parameter->projection &&
-           parameter(projection_owner(type.parameter), 0) &&
-           !strcmp(projection_name(type.parameter), name);
+    return type.kind == TYPE_PARAM && type_parameter(type)->projection &&
+           parameter(projection_owner(parameter_if_any(type)), 0) &&
+           !strcmp(projection_name(parameter_if_any(type)), name);
 }
 static bool item_type(Type type, Lang item, size_t arguments) {
-    return is_lang(type, item) && type.record->generics.count == arguments;
+    return is_lang(type, item) && record_of(type)->generics.count == arguments;
 }
 static bool matches(Form form, Type type, size_t first) {
     if (type.kind == UNKNOWN) {
@@ -381,70 +399,72 @@ static bool matches(Form form, Type type, size_t first) {
     case SELF_REF:
     case SELF_MUT:
         return type.kind == (form == SELF_REF ? SHARED_REF : MUT_REF) &&
-               parameter(*type.element, 0);
+               parameter(*element_of(type), 0);
     case OUTPUT:
         return projection(type, "Output");
     case OUTPUT_REF:
     case OUTPUT_MUT:
         return type.kind == (form == OUTPUT_REF ? SHARED_REF : MUT_REF) &&
-               projection(*type.element, "Output");
+               projection(*element_of(type), "Output");
     case NEXT_ITEM:
         return item_type(type, LI_OPTION, 1) &&
-               projection(type.record->generics.args[0].type, "Item");
+               projection(record_of(type)->generics.args[0].type, "Item");
     case INTO_ITER:
         return projection(type, "IntoIter");
     case ORDERING:
         return item_type(type, LI_ORDERING, 0);
     case TEXT:
-        return type.kind == SHARED_REF && type.element->kind == STR_TYPE;
+        return type.kind == SHARED_REF && element_of(type)->kind == STR_TYPE;
     case STATE_PTR:
-        return type.kind == MUT_PTR && type.element->kind == STRUCT_TYPE &&
-               type.element->record->item && !type.element->record->generics.count;
+        return type.kind == MUT_PTR && element_of(type)->kind == STRUCT_TYPE &&
+               record_of(*element_of(type))->item && !record_of(*element_of(type))->generics.count;
     case BYTES_PTR:
     case BYTES_MUT:
         return type.kind == (form == BYTES_PTR ? RAW_PTR : MUT_PTR) &&
-               same_type(*type.element, primitive("u8"));
+               same_type(*element_of(type), primitive("u8"));
     case WORD_MUT:
-        return type.kind == MUT_PTR && same_type(*type.element, primitive("u64"));
+        return type.kind == MUT_PTR && same_type(*element_of(type), primitive("u64"));
     case ALLOCATION:
         return item_type(type, LI_OPTION, 1) &&
-               matches(BYTES_MUT, type.record->generics.args[0].type, first);
+               matches(BYTES_MUT, record_of(type)->generics.args[0].type, first);
     case VALUE_PTR:
-        return type.kind == MUT_PTR && parameter(*type.element, 0);
+        return type.kind == MUT_PTR && parameter(*element_of(type), 0);
     case BOX_REF:
     case BOX_MUT:
         return type.kind == (form == BOX_REF ? SHARED_REF : MUT_REF) &&
-               item_type(*type.element, LI_BOX, 2) &&
-               parameter(type.element->record->generics.args[0].type, 0) &&
-               parameter(type.element->record->generics.args[1].type, 1);
+               item_type(*element_of(type), LI_BOX, 2) &&
+               parameter(record_of(*element_of(type))->generics.args[0].type, 0) &&
+               parameter(record_of(*element_of(type))->generics.args[1].type, 1);
     case VALUE_REF:
     case VALUE_MUT:
         return type.kind == (form == VALUE_REF ? SHARED_REF : MUT_REF) &&
-               parameter(*type.element, 0) && unsized(*type.element);
+               parameter(*element_of(type), 0) && unsized(*element_of(type));
     case WRITER_MUT:
-        return type.kind == MUT_REF && item_type(*type.element, LI_WRITER, 0);
+        return type.kind == MUT_REF && item_type(*element_of(type), LI_WRITER, 0);
     case SINK:
-        return type.kind == MUT_REF && type.element->kind == FUNCTION_TYPE &&
-               type.element->signature->arity == 1 &&
-               type.element->signature->result.kind == UNIT &&
-               matches(TEXT, type.element->signature->params[0].type, first);
+        return type.kind == MUT_REF && element_of(type)->kind == FUNCTION_TYPE &&
+               signature_of(*element_of(type))->arity == 1 &&
+               signature_of(*element_of(type))->result.kind == UNIT &&
+               matches(TEXT, signature_of(*element_of(type))->params[0].type, first);
     case PIECES:
-        return type.kind == SHARED_REF && type.element->kind == SLICE_TYPE &&
-               item_type(*type.element->element, LI_PIECE, 0);
+        return type.kind == SHARED_REF && element_of(type)->kind == SLICE_TYPE &&
+               item_type(*element_of(*element_of(type)), LI_PIECE, 0);
     case PIECE_REF:
-        return type.kind == SHARED_REF && item_type(*type.element, LI_PIECE, 0);
+        return type.kind == SHARED_REF && item_type(*element_of(type), LI_PIECE, 0);
     case FORMAT:
         return item_type(type, LI_FMT, 0);
     case SHOWN:
-        return type.kind == SHARED_REF && type.element->kind == DYN_TYPE &&
-               type.element->dynamic->trait->lang == LI_SHOW &&
-               !trait_arguments(type.element->dynamic).count;
+        return type.kind == SHARED_REF && element_of(type)->kind == DYN_TYPE &&
+               object_bound(*element_of(type))->trait->lang == LI_SHOW &&
+               !trait_arguments(object_bound(*element_of(type))).count;
     case PARSED:
-        return item_type(type, LI_RESULT, 2) && parameter(type.record->generics.args[0].type, 0) &&
-               projection(type.record->generics.args[1].type, "Error");
+        return item_type(type, LI_RESULT, 2) &&
+               parameter(record_of(type)->generics.args[0].type, 0) &&
+               projection(record_of(type)->generics.args[1].type, "Error");
     case NUMBER_RESULT:
-        return item_type(type, LI_RESULT, 2) && parameter(type.record->generics.args[0].type, 0) &&
-               item_type(type.record->generics.args[1].type, LI_PARSE_ERROR, 0);
+        return item_type(type, LI_RESULT, 2) &&
+               parameter(record_of(type)->generics.args[0].type, 0) &&
+               item_type(record_of(type)->generics.args[1].type, LI_PARSE_ERROR, 0);
     case VOID_FORM:
         return type.kind == UNIT;
     case NEVER_FORM:
@@ -453,6 +473,10 @@ static bool matches(Form form, Type type, size_t first) {
         return type.kind == BOOLEAN;
     case CHAR_FORM:
         return type.kind == CHARACTER;
+    case PARTS_FORM:
+        return type.kind == ARRAY_TYPE && parameter_if_any(type) &&
+               type_parameter(type)->index == 1 && parameter(*element_of(type), 0);
+    case U8_FORM:
     case I64_FORM:
     case U64_FORM:
     case F32_FORM:
@@ -471,7 +495,8 @@ static bool aggregate_shape(const Record *record, const LangShape *shape) {
         return false;
     }
     for (size_t i = 0; i < g.count; ++i) {
-        if (g.params[i]->node->kind != N_TYPE_PARAM) {
+        const bool value = shape == &shapes[LI_SIMD] && i == 1;
+        if ((g.params[i]->node->kind == N_VALUE_PARAM) != value) {
             return false;
         }
     }

@@ -125,8 +125,8 @@ struct Expr {
         struct {
             Expr *guard;
             Shape **rows;
+            uint32_t count;
             bool looped;
-            size_t count;
         } arm;
         size_t arity;
         size_t chosen;

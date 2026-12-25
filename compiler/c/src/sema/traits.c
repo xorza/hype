@@ -52,7 +52,8 @@ void define_trait(Checker *c, Item *item) {
                       .args = NEW(c->arena, Argument, 1),
                       .count = 1};
     outer.params[0] = self;
-    outer.args[0] = (Argument){.type = {.kind = TYPE_PARAM, .name = "Self", .parameter = self}};
+    outer.args[0] =
+        (Argument){.type = {.kind = TYPE_PARAM, .name = "Self", .data.parameter = self}};
     trait->generics = parameters(c, outer, n);
     self->bounds = NEW(c->arena, Bound, 1);
     *self->bounds = (Bound){.trait = trait, .args = trait->generics, .at = n, .module = c->module};
@@ -140,7 +141,7 @@ static void append_bound(Arena *arena, Parameter *p, Bound value) {
 const Bound *bounds_of(Checker *c, Type type) {
     Bound *found = NULL;
     if (type.kind == TYPE_PARAM) {
-        found = type.parameter->bounds;
+        found = type_parameter(type)->bounds;
     } else if (c->function && c->function->origin) {
         Parameter held = {0};
         for (size_t i = 0; i < c->generics.count; ++i) {
@@ -210,7 +211,7 @@ static void inherit(Arena *arena, Parameter *p) {
     }
 }
 void associated_bounds(Checker *c, Parameter *p, const Node *node) {
-    Type self = {.kind = TYPE_PARAM, .name = p->name, .parameter = p};
+    Type self = {.kind = TYPE_PARAM, .name = p->name, .data.parameter = p};
     for (const Node *attr = child(node, R_ATTRIBUTES); attr; attr = attr->next) {
         if (mark_named(c->syntax, attr, "unsized")) {
             p->unsized = true;
@@ -346,8 +347,8 @@ static Implementation *register_impl(Checker *c, const Node *n, Bound header) {
     *c->checked->block_tail = impl;
     c->checked->block_tail = &impl->next_block;
     const Type type = header.args.args[0].type;
-    if (trait->lang == LI_DESTROY && type.record && type.record->item) {
-        type.record->item->value.record->has_destructor = true;
+    if (trait->lang == LI_DESTROY && record_if_any(type) && record_of(type)->item) {
+        record_of(type)->item->value.record->has_destructor = true;
     }
     return impl;
 }
@@ -371,8 +372,8 @@ void implement(Checker *c, const Node *block) {
     }
     Type bare = owner;
     while (reference(bare)) {
-        assert(bare.element);
-        bare = *bare.element;
+        assert(element_if_any(bare));
+        bare = *element_of(bare);
     }
     if (bare.kind == TUPLE_TYPE) {
         check_error(c, at,

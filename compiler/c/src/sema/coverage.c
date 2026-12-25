@@ -74,15 +74,15 @@ static bool same_head(Head a, Head b) {
 }
 static size_t field_total(const Type *type, Head head) {
     if (type->kind == ENUM_TYPE) {
-        return type->record->variants[head.bits].count;
+        return record_of(*type)->variants[head.bits].count;
     }
     if (type->kind == TUPLE_TYPE || type->kind == STRUCT_TYPE) {
-        return type->record->count;
+        return record_of(*type)->count;
     }
     return reference(*type) ? 1 : 0;
 }
 static const Member *members(const Type *type, uint64_t index) {
-    const Record *r = type->record;
+    const Record *r = record_of(*type);
     return type->kind == ENUM_TYPE ? r->members + r->variants[index].start : r->members;
 }
 static bool seen(Matrix m, Head h) {
@@ -112,7 +112,7 @@ static size_t choices(const Type *type, size_t rows) {
     case MUT_REF:
         return 1;
     case ENUM_TYPE:
-        return type->record->variant_count;
+        return record_of(*type)->variant_count;
     case BOOLEAN:
         return 2;
     case SIGNED:
@@ -134,7 +134,7 @@ static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
     Matrix inner = {.rows = NEW(a, Row, m.height), .width = count + rest};
     inner.columns = NEW(a, Column, inner.width);
     for (size_t i = 0; i < count; ++i) {
-        const Type *field = reference(*ty) ? ty->element : &members(ty, head->bits)[i].type;
+        const Type *field = reference(*ty) ? element_of(*ty) : &members(ty, head->bits)[i].type;
         inner.columns[i] = (Column){field, wild(first.pattern) ? NULL : &first.pattern->fields[i]};
     }
     memcpy(inner.columns + count, m.columns + 1, rest * sizeof(Column));
@@ -202,8 +202,8 @@ static Outcome useful(Query *q, Matrix m, Witness *out) {
             break;
         }
     }
-    const bool grows = ty->kind == ENUM_TYPE && ty->record->non_exhaustive &&
-                       ty->record->item->module->scope->package != q->c->function->package;
+    const bool grows = ty->kind == ENUM_TYPE && record_of(*ty)->non_exhaustive &&
+                       record_of(*ty)->item->module->scope->package != q->c->function->package;
     size_t seen_count = 0;
     while (seen_count < total && seen(m, (Head){.bits = candidate(ty, seen_count)})) {
         ++seen_count;
@@ -214,7 +214,7 @@ static Outcome useful(Query *q, Matrix m, Witness *out) {
             if (any && seen_count < total) {
                 *out = (Witness){.type = ty, .bits = candidate(ty, seen_count)};
             } else if (grows && seen_count == total) {
-                out->growing = ty->record->item;
+                out->growing = record_of(*ty)->item;
             }
         }
         return select_head(q, m, NULL, out);
@@ -242,11 +242,11 @@ static void describe(Buffer *out, const Witness *w, const Item **growth) {
         describe(out, w->fields, growth);
         return;
     }
-    if (!type->record) {
+    if (!record_if_any(*type)) {
         show_literal(out, *type, w->bits);
         return;
     }
-    const Record *r = type->record;
+    const Record *r = record_of(*type);
     const size_t count = field_total(type, (Head){.bits = w->bits});
     if (r->item) {
         write_string(out, r->item->name);
@@ -380,7 +380,7 @@ static void check_cases(Checker *c, Expr *expr) {
         assert(v);
         Type type = v->type;
         while (reference(type)) {
-            type = *type.element;
+            type = *element_of(type);
         }
         if (type.kind == NEVER || type.kind == UNKNOWN) {
             return;

@@ -12,11 +12,12 @@ static bool builtin_owner(Type a, Type b) {
     if (a.kind != b.kind) {
         return false;
     }
-    return b.element || same_type(a, b);
+    return element_if_any(b) || same_type(a, b);
 }
 Function *associated_item(const Checked *checked, Type type, const char *name) {
-    const bool nominal = type.record && type.record->item;
-    Function *head = nominal ? type.record->item->value.record->methods : checked->builtin_methods;
+    const bool nominal = record_if_any(type) && record_of(type)->item;
+    Function *head =
+        nominal ? record_of(type)->item->value.record->methods : checked->builtin_methods;
     for (Function *f = head; f; f = f->next_method) {
         if (!nominal && !builtin_owner(type, f->owner)) {
             continue;
@@ -57,7 +58,7 @@ void check_receiver(Checker *c, Function *f, const Node *param, size_t index) {
     if (!f->owner.name || strcmp(b->name, "self") != 0) {
         return;
     }
-    const Type ty = reference(b->type) ? *b->type.element : b->type;
+    const Type ty = without_reference(b->type);
     if (index ||
         (ty.kind != UNKNOWN && !same_type(ty, f->owner) && !same_type(b->type, f->owner))) {
         f->unread_signature = true;
@@ -74,7 +75,7 @@ void enqueue(Checked *checked, Function *f) {
 }
 static bool builtin_header(Type type, Generics g, ImplMark mark) {
     if (mark == INTEGER_IMPL) {
-        return type.kind == TYPE_PARAM && g.count == 1 && type.parameter == g.params[0];
+        return type.kind == TYPE_PARAM && g.count == 1 && parameter_if_any(type) == g.params[0];
     }
     switch (type.kind) {
     case BOOLEAN:
@@ -85,11 +86,12 @@ static bool builtin_header(Type type, Generics g, ImplMark mark) {
     case SLICE_TYPE:
     case RAW_PTR:
     case MUT_PTR:
-        return g.count == 1 && type.element->kind == TYPE_PARAM &&
-               type.element->parameter == g.params[0];
+        return g.count == 1 && element_of(type)->kind == TYPE_PARAM &&
+               parameter_if_any(*element_of(type)) == g.params[0];
     case ARRAY_TYPE:
-        return g.count == 2 && type.element->kind == TYPE_PARAM &&
-               type.element->parameter == g.params[0] && type.parameter == g.params[1];
+        return g.count == 2 && element_of(type)->kind == TYPE_PARAM &&
+               parameter_if_any(*element_of(type)) == g.params[0] &&
+               parameter_if_any(type) == g.params[1];
     default:
         return false;
     }
@@ -138,14 +140,14 @@ static void methods(Checker *c, const Node *block) {
                     "a tuple with fields has no traits and no methods of its own: a struct does");
         return;
     }
-    if (!effect && !owner.record && !builtin) {
+    if (!effect && !record_if_any(owner) && !builtin) {
         check_error(c, ty,
                     combine(c->arena, "`", owner.name,
                             "` takes a method through a trait alone: an `impl` block with no trait "
                             "is for a struct or an enum of its own module"));
         return;
     }
-    const Item *item = effect ? effect->item : owner.record ? owner.record->item : NULL;
+    const Item *item = effect ? effect->item : record_if_any(owner) ? record_of(owner)->item : NULL;
     if (item && mark == BUILTIN_IMPL) {
         check_error(c, ty,
                     "`@lang` marks a block of a built-in type: the functions of a struct, an enum "
@@ -175,17 +177,7 @@ static void methods(Checker *c, const Node *block) {
     }
     Generics used = fresh_arguments(c->arena, c->generics);
     infer(used, owner, owner);
-    for (size_t i = 0; i < used.count; ++i) {
-        if (used.args[i].type.kind != UNKNOWN) {
-            continue;
-        }
-        const Token *at = token_of(used.params[i]->node, R_NAME);
-        diagnose(c->syntax,
-                 (Problem){.span = at->span,
-                           .text = combine(
-                               c->arena, "`", copy_text(c->arena, spelling(c->syntax, at)),
-                               "` is a parameter of the impl that its header does not name")});
-    }
+    check_impl_parameters(c, used);
     Record *record = !effect && item ? item->value.record : NULL;
     Function **head = effect   ? &effect->functions
                       : record ? &record->methods
@@ -204,11 +196,9 @@ static void methods(Checker *c, const Node *block) {
         const Token *at = token_of(n, R_NAME);
         const char *name = copy_text(c->arena, spelling(c->syntax, at));
         if (n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN) {
-            diagnose(
-                c->syntax,
-                (Problem){.span = at->span,
-                          .text = "an `impl` block holds no external function: the function's name "
-                                  "is its C symbol, which its type's would not be part of"});
+            diagnose(c->syntax, (Problem){.span = at->span,
+                                          .text = "an `impl` block holds no `extern` function: it "
+                                                  "is written beside the block"});
             continue;
         }
         if (!check_member_name(c->syntax, n, name)) {

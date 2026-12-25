@@ -54,12 +54,15 @@ bool check_member_name(Syntax *s, const Node *n, const char *name) {
     }
     return true;
 }
-static Item *slot(const Scope *scope, const char *name) {
+size_t name_hash(const char *name) {
     size_t hash = 0;
     for (const char *s = name; *s; s++) {
         hash = hash * 31U + (unsigned char)*s;
     }
-    size_t i = hash % scope->capacity;
+    return hash;
+}
+static Item *slot(const Scope *scope, const char *name) {
+    size_t i = name_hash(name) % scope->capacity;
     const size_t start = i;
     while (scope->slots[i].name && strcmp(scope->slots[i].name, name) != 0) {
         i = i + 1 == scope->capacity ? 0 : i + 1;
@@ -130,26 +133,26 @@ static Tag with_item(const Item *item, Tag outer) {
     return visible < outer ? visible : outer;
 }
 static Tag exposure_of_type(Type type, Tag outer) {
-    if (type.element) {
-        return exposure_of_type(*type.element, outer);
+    if (element_if_any(type)) {
+        return exposure_of_type(*element_of(type), outer);
     }
-    if (type.dynamic) {
-        return exposure_of_args(trait_arguments(type.dynamic),
-                                with_item(type.dynamic->trait->item, outer));
+    if (bound_if_any(type)) {
+        return exposure_of_args(trait_arguments(object_bound(type)),
+                                with_item(object_bound(type)->trait->item, outer));
     }
-    if (type.signature) {
-        const Function *f = type.signature;
+    if (type.kind == FUNCTION_TYPE) {
+        const Function *f = signature_of(type);
         outer = exposure_of_type(f->result, outer);
         for (size_t i = 0; i < f->arity; i++) {
             outer = exposure_of_type(f->params[i].type, outer);
         }
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < type.record->count; i++) {
-            outer = exposure_of_type(type.record->members[i].type, outer);
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            outer = exposure_of_type(record_of(type)->members[i].type, outer);
         }
-    } else if (type.record && type.record->item) {
-        return exposure_of_args(type.record->generics, with_item(type.record->item, outer));
+    } else if (record_if_any(type) && record_of(type)->item) {
+        return exposure_of_args(record_of(type)->generics, with_item(record_of(type)->item, outer));
     }
     return outer;
 }
@@ -218,7 +221,7 @@ bool visible_from(const Module *from, const Module *owner, const Node *item) {
 }
 bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
                             FieldAccess access) {
-    const Module *owner = type.record->item->module;
+    const Module *owner = record_of(type)->item->module;
     const Module *from = c->module;
     const Function *body = c->function;
     if (body && body->default_of && same_type(type, body->owner)) {
@@ -273,7 +276,7 @@ const Item *lookup_item(Module *here, const Node *path) {
         return require_lang(s, here->scope->lang, implicit_type(name), path->first->span,
                             "this names");
     }
-    if (!item && (path->kind != N_FIELD || implicit_variant(spelling(s, path->first)) == LI_NONE)) {
+    if (!item && (path->kind != N_FIELD || !reserved_name(name))) {
         named(s, path->first, name, "` is not declared");
         return NULL;
     }
@@ -506,10 +509,10 @@ void resolve(Checked *checked) {
 }
 
 bool is_lang(Type type, Lang kind) {
-    if (!type.record || !type.record->item) {
+    if (!record_if_any(type) || !record_of(type)->item) {
         return false;
     }
-    const Item *item = type.record->item;
+    const Item *item = record_of(type)->item;
     const Scope *scope = item->module->scope;
     return scope->lang->items[kind] == item;
 }

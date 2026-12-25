@@ -19,7 +19,7 @@ static Module *options_module(Package *p) {
                           .last = field->last,
                           .kind = N_COMPTIME_LET,
                           .height = field->height,
-                          .count = count};
+                          .count = (uint16_t)count};
         binding->fields[0] = (Field){.kind = TAG, .role = R_VISIBILITY, .value.tag = V_EXPORTED};
         memcpy(binding->fields + 1, field->fields, field->count * sizeof(Field));
         *tail = binding;

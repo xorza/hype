@@ -40,7 +40,7 @@ static bool match_projection(Arena *arena, const Parameter *param, Generics args
     goal.args = fresh_arguments(arena, pattern);
     for (size_t i = 0; i < pattern.count; ++i) {
         const Argument arg = pattern.args[i];
-        const Parameter *p = arg.symbol ? arg.symbol : arg.type.parameter;
+        const Parameter *p = arg.symbol ? arg.symbol : parameter_if_any(arg.type);
         if (!p || (!arg.symbol && arg.type.kind != TYPE_PARAM)) {
             return false;
         }
@@ -86,7 +86,7 @@ static SourceRegion map_at(Arena *arena, SourceRegion source, Generics args, siz
     const Generics goal = projection_goal(param)->args;
     Sources set = {.arena = arena, .first = {.position = SIZE_MAX}};
     for (size_t i = 0; i < header.count; ++i) {
-        const Parameter *p = goal.args[i].type.parameter;
+        const Parameter *p = parameter_if_any(goal.args[i].type);
         if (!p) {
             continue;
         }

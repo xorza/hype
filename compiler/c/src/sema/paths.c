@@ -41,7 +41,7 @@ static Path *record_path(Flow *flow, Path *local, const Projection *field) {
         slot = &(*slot)->sibling;
     }
     if (!*slot || (*slot)->member->index != member->index) {
-        Path *p = NEW(flow->arena, Path, 1);
+        Path *p = NEW(flow->scratch, Path, 1);
         *p = (Path){.member = member, .sibling = *slot};
         *slot = p;
         flow->count++;
@@ -59,7 +59,7 @@ static size_t number(Path **paths, Path *p, size_t index) {
 }
 void collect_paths(Flow *flow) {
     const Mir *mir = flow->function->mir;
-    flow->locals = NEW(flow->arena, Path, mir->count);
+    flow->locals = NEW(flow->scratch, Path, mir->count);
     memset(flow->locals, 0, mir->count * sizeof(Path));
     flow->count = mir->count;
     for (const Local *l = mir->locals; l; l = l->next) {
@@ -68,24 +68,24 @@ void collect_paths(Flow *flow) {
     for (const BasicBlock *block = mir->blocks; block; block = block->next) {
         for (const Instruction *i = block->first; i; i = i->next) {
             if ((i->kind == DEINIT ||
-                 (i->kind == DESTROY && (i->at || must_close(i->left.type)))) &&
+                 (i->kind == DESTROY && (i->at || must_close(i->args[0].type)))) &&
                 i->field) {
                 (void)record_path(flow, &flow->locals[i->dest], i->field);
             }
             for (size_t n = 0; n < input_count(i); n++) {
-                const Operand arg = input_at(i, n);
+                const Operand arg = i->args[n];
                 if (arg.moving && arg.field) {
                     (void)record_path(flow, &flow->locals[arg.slot], arg.field);
                 }
             }
         }
     }
-    flow->paths = (Path **)NEW(flow->arena, Path *, flow->count);
+    flow->paths = (Path **)NEW(flow->scratch, Path *, flow->count);
     size_t index = 0;
     for (size_t i = 0; i < mir->count; i++) {
         index = number(flow->paths, &flow->locals[i], index);
     }
     assert(index == flow->count);
-    flow->drops = NEW(flow->arena, Drop, mir->block_count);
+    flow->drops = NEW(flow->scratch, Drop, mir->block_count);
     memset(flow->drops, 0, mir->block_count * sizeof(Drop));
 }

@@ -15,14 +15,14 @@ static bool add_fact(bool *fact, bool value) {
 }
 
 static size_t held_parameters(Generics owner, Type type, Held path) {
-    while (type.element) {
+    while (element_if_any(type)) {
         path.lent = path.lent || reference(type);
         path.by_value = path.by_value && !reference(type) && !pointer(type);
         path.invariant = path.invariant || type.kind == MUT_REF || type.kind == MUT_PTR;
-        type = *type.element;
+        type = *element_of(type);
     }
     if (type.kind == TYPE_PARAM) {
-        const Parameter *p = type.parameter;
+        const Parameter *p = parameter_if_any(type);
         if (p->reflected) {
             p = p->reflected->owner;
         }
@@ -39,7 +39,7 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
     size_t added = 0;
     if (type.kind == FUNCTION_TYPE) {
         path.by_value = false;
-        const Function *f = type.signature;
+        const Function *f = signature_of(type);
         added += held_parameters(owner, f->result, path);
         path.invariant = true;
         for (size_t j = 0; j < f->arity; ++j) {
@@ -48,16 +48,16 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
     } else if (type.kind == DYN_TYPE) {
         path.by_value = false;
         path.invariant = true;
-        const Generics args = trait_arguments(type.dynamic);
+        const Generics args = trait_arguments(object_bound(type));
         for (size_t j = 0; j < args.count; ++j) {
             added += held_parameters(owner, args.args[j].type, path);
         }
     } else if (type.kind == TUPLE_TYPE) {
-        for (size_t j = 0; j < type.record->count; ++j) {
-            added += held_parameters(owner, type.record->members[j].type, path);
+        for (size_t j = 0; j < record_of(type)->count; ++j) {
+            added += held_parameters(owner, record_of(type)->members[j].type, path);
         }
-    } else if (type.record) {
-        const Generics args = type.record->generics;
+    } else if (record_if_any(type)) {
+        const Generics args = record_of(type)->generics;
         for (size_t j = 0; j < args.count; ++j) {
             const Parameter *p = args.params[j];
             const Held through = {.used = path.used && p->used,
@@ -73,15 +73,15 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
 typedef enum { IGNORE_PARAMETERS, WITH_ARGUMENTS } Parameters;
 static bool destroys_with(Type type, Parameters params) {
     while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
-        type = *type.element;
+        type = *element_of(type);
     }
     if (type.kind == TYPE_PARAM) {
-        return type.parameter->projection || params == WITH_ARGUMENTS;
+        return type_parameter(type)->projection || params == WITH_ARGUMENTS;
     }
     if (type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE) {
         return true;
     }
-    const Record *r = type.record;
+    const Record *r = record_if_any(type);
     if (!r || r->layout.size == SIZE_MAX) {
         return false;
     }

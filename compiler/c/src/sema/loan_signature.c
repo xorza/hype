@@ -20,7 +20,8 @@ static ResultOrigin result_origin(Signature s, size_t position) {
             return source.parameter->projection ? BY_ASSOCIATION : BY_PARAMETER;
         }
     }
-    if (f->enclosing && f->callable.signature && given_region(f->callable.signature, position)) {
+    if (f->enclosing && f->callable.kind == FUNCTION_TYPE &&
+        given_region(signature_of(f->callable), position)) {
         return BY_CAPTURE;
     }
     return WRITTEN;
@@ -139,7 +140,7 @@ static const char *result_rule(Signature s, size_t position, const Parameter *hi
 
 static const Binding *capture(Loans *loans, const Lifetime *region, const Lifetime *shorter) {
     const Type env = loans->locals[1].local->type;
-    const Record *r = reference(env) ? env.element->record : env.record;
+    const Record *r = record_of(without_reference(env));
     size_t pos = reference(env) ? 1U : 0U;
     for (size_t j = 0; j < r->count; ++j) {
         const Member *field = &r->members[j];
@@ -151,10 +152,10 @@ static const Binding *capture(Loans *loans, const Lifetime *region, const Lifeti
     }
     for (const Lifetime *p = shorter; p && p != region; p = p->via) {
         const Instruction *i = p->blame;
-        if (!i || i->kind != ADDRESS || i->left.slot != 1) {
+        if (!i || i->kind != ADDRESS || i->args[0].slot != 1) {
             continue;
         }
-        for (const Projection *q = i->left.field; q; q = q->parent) {
+        for (const Projection *q = i->args[0].field; q; q = q->parent) {
             if (q->kind == FIELD_PATH && q->member->capture) {
                 return q->member->capture;
             }

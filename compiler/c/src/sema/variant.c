@@ -60,7 +60,7 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
     if (type.kind != ENUM_TYPE) {
         return (Constructor){0};
     }
-    const Record *record = type.record;
+    const Record *record = record_of(type);
     const Variant *variant = record->invalid_fields ? NULL : variant_named(record, name);
     if (!variant) {
         if (use == VALUE_CONSTRUCTOR && id->kind == N_FIELD &&
@@ -105,7 +105,7 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
                               "a variant of one field is written without its name, as `Some(x)`"});
             return NULL;
         }
-        return &type.record->members[variant->start];
+        return &record_of(type)->members[variant->start];
     }
     const char *name = field_name(c, arg);
     if (!name) {
@@ -127,9 +127,9 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
         }
         return find_member(c, type, arg->first);
     }
-    const Member *member = variant_field(type.record, variant, name);
+    const Member *member = variant_field(record_if_any(type), variant, name);
     if (member) {
-        note_use(c->module, arg->first, type.record->item->module, member->at);
+        note_use(c->module, arg->first, record_of(type)->item->module, member->at);
     } else {
         const char *owner = combine(c->arena, declared_name(type), ".", variant->name);
         const char *prefix = combine(c->arena, "`", owner, "` has no field `");

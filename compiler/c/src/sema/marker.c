@@ -87,10 +87,10 @@ void validate_markers(Checker *c) {
 }
 
 static Constant *attached(Checker *c, Reflected target, Type wanted, const Node *at) {
-    if (!target.owner.record || !target.owner.record->item) {
+    if (!record_if_any(target.owner) || !record_of(target.owner)->item) {
         return NULL;
     }
-    const Item *item = target.owner.record->item;
+    const Item *item = record_of(target.owner)->item;
     const Token *name = target.kind == REFLECT_FIELD     ? target.part.field->at
                         : target.kind == REFLECT_VARIANT ? target.part.variant->at
                                                          : item->at;
