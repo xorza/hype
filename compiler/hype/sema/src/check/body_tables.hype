@@ -106,6 +106,7 @@ impl BodyTables {
             nodes: replace(&mut self.nodes, SideTable.new(heap)),
             lists: replace(&mut self.lists, ListPool.new(heap)),
             bindings: replace(&mut self.bindings, Table.new(heap)),
+            binding_tokens: replace(&mut self.binding_tokens, Vec.new(heap)),
             pats: replace(&mut self.pats, Table.new(heap)),
             pat_tys: replace(&mut self.pat_tys, SideTable.new(heap)),
             pat_nodes: replace(&mut self.pat_nodes, SideTable.new(heap)),

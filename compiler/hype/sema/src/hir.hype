@@ -19,6 +19,7 @@ use program.result_source.ResultSource
 use program.subst.is_broken
 use program.ty.{ArgsId, FnHead, FnTy, PositionsId, TyId, TyKind}
 use syntax.node.{Asyncness, Mutability, NodeId, RangeLimits}
+use syntax.token.TokenId
 use value.{Value, ValueId}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
@@ -38,6 +39,8 @@ pub struct Hir {
     pub lists: ListPool[Expr],
     /// The parameters first, in their order.
     pub bindings: Table[Binding],
+    /// Where each is declared, by its index: at a name, or at what the compiler made it for.
+    pub binding_tokens: Vec[TokenId],
     pub pats: Table[Pat],
     /// The type of the value each pattern matches.
     pub pat_tys: SideTable[Pat, TyId],

@@ -1,0 +1,60 @@
+//- package
+name = "corpus.variables"
+//- main
+// What a debugger shows of the locals: each has marks among the instructions, which say what it is from
+// there on.
+use core.iter.Iterator
+
+struct Point { x: i64, y: i64 }
+
+@cold fn show(at: &i64) { }
+
+@cold fn read() -> i64 { 7 }
+
+// A parameter in a register, one behind an address, and one that a write to a part of it changes.
+@cold fn sum(p: Point, by: i64, text: &Str) -> i64 {
+    mut at = p.move()
+    at.x += by
+    let n = at.x + at.y
+    // Nothing reads it, and it is what it was all the same.
+    let double = n * 2
+    n + i64.wrapping_from(text.len())
+}
+
+// Two ways that say two things, and two that agree.
+@cold fn ways(a: i64) -> i64 {
+    mut n = a
+    let m = a + 1
+    if a > 3 { n = read() } else { read().drop() }
+    show(&m)
+    n
+}
+
+// One name twice, in a loop.
+@cold fn shadow(of: &[i64]) -> i64 {
+    mut sum = 0_i64
+    for x in of {
+        let x = *x + 1
+        sum += x
+    }
+    sum
+}
+
+fn double(n: i64) -> i64 {
+    let twice = n * 2
+    twice
+}
+
+// Those of a call that was put in place, and what a closure captured.
+@cold fn put(a: i64) -> i64 {
+    let by = read()
+    let add = |x: i64| x + by
+    double(a) + call(&add)
+}
+
+@cold fn call(f: &fn(i64) -> i64) -> i64 { f(3) }
+
+fn main() -> u8 {
+    let n = sum(Point(x: 1, y: 2), 3, "abc") + ways(4) + shadow(&[1, 2]) + put(5)
+    u8.wrapping_from(n)
+}

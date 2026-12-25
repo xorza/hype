@@ -13,6 +13,7 @@ use inst.{Callee, Class, Inst, Op, ValueId}
 use sema.program.Program
 use sema.program.hint.{Hint, hint_of}
 use sema.program.instance.InstanceId
+use variable.{Base, Home, Shown, Variable}
 
 /// The largest function that goes into each of its callers, by its [`size`](Facts.size).
 comptime SIZE_MAX: usize = 30
@@ -155,6 +156,9 @@ impl Inliner {
         for origin in &function.origins {
             out.origins.push(*origin).drop()
         }
+        for variable in &function.variables {
+            out.variables.push(*variable).drop()
+        }
         self.now.clear()
         self.now.resize(function.insts.len(), ValueId.new(0))
         mut next = 0_usize
@@ -170,7 +174,10 @@ impl Inliner {
             )
             assert(started == self.blocks[id.index()])
             mut nth = block.insts.start()
+            mut mark = block.marks.start()
             while nth < block.insts.end() {
+                let marks = Run.new(mark, block.marks.end())
+                mark = copy_marks(&self.now, function, marks, nth, NO_SHIFT, &mut out)
                 let value = ValueId.new(nth)
                 nth += 1
                 if next < self.picked.len() && self.picked[next].call == value {
@@ -191,8 +198,13 @@ impl Inliner {
                 let copy = copied(&mut self.values, &self.now, function, inst, NO_SHIFT, &mut out)
                 self.now[value.index()] = out.insts.push(copy)
             }
+            let marks = Run.new(mark, block.marks.end())
+            copy_marks(&self.now, function, marks, nth, NO_SHIFT, &mut out).drop()
             let end = ended(&mut self.values, &self.now, function, block.end, &mut out)
             out.end_block(end.to(|to| self.blocks[to.index()]), block.origin)
+        }
+        for id in function.variables.ids() {
+            out.variables[id] = placed(&self.now, function.variables[id], NO_SHIFT)
         }
         Some(out.move())
     }
@@ -261,7 +273,13 @@ impl Inliner {
         }
         let here = out.blocks.len() - 1
         let after = BlockId.new(here + callee.blocks.len())
-        let shift = Shift(slots: out.slots.len(), origins: out.origins.len())
+        // A call of its own, whatever else is written there.
+        let call_origin = out.origins.push(function.origins[call_origin])
+        let shift = Shift(
+            slots: out.slots.len(),
+            origins: out.origins.len(),
+            variables: out.variables.len(),
+        )
         for slot in &callee.slots {
             out.slots.push(*slot).drop()
         }
@@ -285,11 +303,16 @@ impl Inliner {
             } else {
                 start(&mut self.classes, &mut self.inner, callee, block, shift, out).drop()
             }
+            mut mark = block.marks.start()
             for nth in block.insts {
+                let marks = Run.new(mark, block.marks.end())
+                mark = copy_marks(&self.inner, callee, marks, nth, shift, out)
                 let inst = callee.insts[ValueId.new(nth)]
                 let copy = copied(&mut self.values, &self.inner, callee, inst, shift, out)
                 self.inner[nth] = out.insts.push(copy)
             }
+            let marks = Run.new(mark, block.marks.end())
+            copy_marks(&self.inner, callee, marks, block.insts.end(), shift, out).drop()
             let end = match ended(&mut self.values, &self.inner, callee, block.end, out) {
                 .Return(values) => {
                     assert(values.len() == given.len())
@@ -298,6 +321,14 @@ impl Inliner {
                 end => end.to(|to| BlockId.new(here + to.index())),
             }
             out.end_block(end, shift.origin(block.origin))
+        }
+        for id in callee.variables.ids() {
+            mut variable = placed(&self.inner, callee.variables[id], shift)
+            variable.call = Some(match variable.call {
+                Some(at) => shift.origin(at),
+                None => call_origin,
+            })
+            out.variables.push(variable).drop()
         }
         self.classes.clear()
         for nth in given {
@@ -312,16 +343,61 @@ impl Inliner {
     }
 }
 
-/// How many slots and origins stand before those of the function that is copied.
+/// How many slots, origins and variables stand before those of the function that is copied.
 @derive(Copy)
-struct Shift { slots: usize, origins: usize }
+struct Shift { slots: usize, origins: usize, variables: usize }
 
-comptime NO_SHIFT: Shift = Shift(slots: 0, origins: 0)
+comptime NO_SHIFT: Shift = Shift(slots: 0, origins: 0, variables: 0)
 
 impl Shift {
     fn origin(self: Self, origin: Id[Origin]) -> Id[Origin] {
         Id.new(self.origins + origin.index())
     }
+
+    fn slot(self: Self, slot: Id[Slot]) -> Id[Slot] {
+        Id.new(self.slots + slot.index())
+    }
+}
+
+/// Copies those of the marks of `from` in `run` that stand before the instruction `before` or an earlier
+/// one, and gives where the others start.
+fn copy_marks(
+    now: &Vec[ValueId],
+    from: &Function,
+    run: Run,
+    before: usize,
+    shift: Shift,
+    out: &mut Function,
+) -> usize {
+    for nth in run {
+        mut mark = from.marks[nth]
+        if mark.before > before {
+            return nth
+        }
+        mark.before = out.insts.len()
+        mark.variable = Id.new(shift.variables + mark.variable.index())
+        mark.shown = match mark.shown {
+            .Value(value) => Shown.Value(now[value.index()]),
+            .Address(slot:, offset:) => Shown.Address(slot: shift.slot(slot), offset:),
+            shown => shown,
+        }
+        out.marks.push(mark)
+    }
+    run.end()
+}
+
+/// A variable whose home is by the values and the slots as they are in the function it goes to.
+fn placed(now: &Vec[ValueId], variable: Variable, shift: Shift) -> Variable {
+    mut variable = variable
+    if variable.home is Some(Home(base:, offset:)) {
+        let base = match base {
+            .Slot(slot) => Base.Slot(shift.slot(slot)),
+            .Value(value) => Base.Value(now[value.index()]),
+            .Name(_) => base,
+        }
+        variable.home = Some(Home(base:, offset:))
+    }
+    variable
 }
 
 /// Begins a block of `from`, whose parameters `now` tells from then on.
@@ -355,7 +431,7 @@ fn copied(
     out: &mut Function,
 ) -> Inst {
     let op = match inst.op {
-        .Slot(slot) => Op.Slot(Id.new(shift.slots + slot.index())),
+        .Slot(slot) => Op.Slot(shift.slot(slot)),
         .Call(callee:, args:) => Op.Call(callee:, args: listed(values, now, from, args, out)),
         .Syscall(args:, run:) => Op.Syscall(args: listed(values, now, from, args, out), run:),
         op => op,

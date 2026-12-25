@@ -80,6 +80,20 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/ir/` keeps what small
   functions become, each `@cold`, so that it is seen by itself.
 
+## What a debugger shows
+
+- **A mark beside the instructions says what some bytes of a local are from there on**: a value, a constant, an address, what is in the
+  local's memory, or nothing any more. No instruction reads it and no step asks it, so the code is the same with it as without.
+  Refused: an instruction for it, as LLVM had, which each step has to look past, and which
+  [LLVM left](https://llvm.org/docs/RemoveDIsDebugInfo.html). Cost: 8% of the time of a build.
+- **Each step that writes a function again carries them.** A local starts as a slot and is shown from there. Once the slot is values, each write
+  to a piece of it is a mark, also one that nobody reads and that goes. A value that is replaced takes its marks along.
+- **Where ways come together, a local is what all of them say**, and else gone, so a step that joins blocks or leads a way past one says of what
+  that block told that it is gone. `--verify` holds each mark to a value given before it on every way.
+- **A local of a call that was put in place is that call's**, so each such call has an origin of its own, also where two are written at one node.
+- **Of a waiting function's locals, one is shown from the memory of its run** where it lies there, and is gone from the start of a run
+  up to where it is read back.
+
 ## A function that waits
 
 - **It is one function, `run(frame, task)`, which gives whether it has ended**, and goes on from the state its frame names. A

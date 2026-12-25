@@ -658,6 +658,7 @@ fn empty(heap: Heap, param_count: usize) -> Mir {
         operands: SliceInterner.new(heap),
         cases: SliceInterner.new(heap),
         param_count:,
+        captured: Vec.new(heap),
     )
 }
 

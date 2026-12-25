@@ -112,6 +112,9 @@ impl Searcher {
             function.blocks[id].end = end
             for part in &self.later {
                 self.are_parts[part.index()] = true
+                for to in &self.parts {
+                    function.forget(to.to, *part)
+                }
             }
             is_any = true
         }
@@ -162,7 +165,11 @@ impl Searcher {
             match found {
                 Some(kind) => {
                     self.kinds[kind].count += 1
-                    self.cases[nth].to = self.kinds[kind].case.to
+                    let to = self.kinds[kind].case.to
+                    if to != case.to {
+                        function.forget_both(to, case.to)
+                    }
+                    self.cases[nth].to = to
                 },
                 None if self.kinds.len() < KINDS_MAX => self.kinds.push(Kind(case:, count: 1)),
                 None => { },
@@ -244,7 +251,9 @@ impl Searcher {
     ) -> BlockId {
         match self.test(function, value, origin, start, end) {
             .Jump(to:, ..) => to,
-            end => function.blocks.push(Block(params: NO_RUN, insts: NO_RUN, end:, origin:)),
+            end => function.blocks.push(
+                Block(params: NO_RUN, insts: NO_RUN, marks: NO_RUN, end:, origin:),
+            ),
         }
     }
 

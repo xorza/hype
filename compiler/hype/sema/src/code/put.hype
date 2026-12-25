@@ -58,7 +58,7 @@ fn bound_at(code: &Code, token: TokenId) -> Option[BindingId] {
     let hir = &code.body.hir
     mut found: Option[BindingId] = None
     for binding in hir.bindings.ids() {
-        if code.body.binding_tokens[binding.index()] != token ||
+        if hir.binding_tokens[binding.index()] != token ||
                 hir.bindings[binding].role != Role.Named {
             continue
         }
