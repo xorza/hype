@@ -17,7 +17,7 @@ use corpus::{
 use source::SourceFile;
 use syntax::{Ast, Tokens};
 
-use crate::compiler::{COMPILER, PACKAGE, checkers, hype};
+use crate::compiler::{COMPILER, PACKAGE, checkers, compared_with_bootstrap, hype};
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable_name, mark_of_hype};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
@@ -81,7 +81,7 @@ fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
     }
 }
 
-/// A run of `check` both compilers are asked for.
+/// A run of `check` shared by the compilers.
 #[derive(Debug)]
 struct Check {
     folder: PathBuf,
@@ -104,7 +104,7 @@ enum Expects {
 }
 
 impl Check {
-    /// What is different in the two runs, or nothing.
+    /// The first difference from the reference, or nothing.
     fn difference(&self) -> String {
         self.compared().difference
     }
@@ -118,39 +118,52 @@ impl Check {
             expects,
         } = self;
         let args = ["check", "--dump", dump, "--target", target, package];
-        let mut expected = bootstrap(folder, &args);
-        let mut run = hype(folder, &args);
+        let expected = bootstrap(folder, &args);
         let place = folder.join(package);
         let is_expected = match expects {
             Expects::Dump => expected.status == Some(0),
             Expects::Read => !is_unread(&expected),
             Expects::Anything => true,
         };
+        if !is_expected {
+            let errors = expected.stderr;
+            return Compared {
+                difference: format!("{}: {errors}", place.display()),
+                errors,
+            };
+        }
         let errors = expected.stderr.clone();
-        let difference = if is_expected {
-            drop_system_words(&mut run, &mut expected);
-            if run == expected {
-                String::new()
-            } else {
+        let expected = without_system_words(expected);
+        for compiler in compared_with_bootstrap() {
+            let run = without_system_words(ended(Command::new(compiler).args(args), folder));
+            if run != expected {
                 let first = first_difference(run, expected);
-                format!("{} for {target}, {dump}:\n{first}", place.display())
+                return Compared {
+                    difference: format!(
+                        "{} for {target}, {dump} by {}:\n{first}",
+                        place.display(),
+                        compiler.display()
+                    ),
+                    errors,
+                };
             }
-        } else {
-            format!("{}: {errors}", place.display())
-        };
-        Compared { difference, errors }
+        }
+        Compared {
+            difference: String::new(),
+            errors,
+        }
     }
 }
 
 #[derive(Debug)]
 struct Compared {
-    /// What is different in the two runs, or nothing.
+    /// The first difference from the reference, or nothing.
     difference: String,
     /// What the compiler in Rust says is wrong.
     errors: String,
 }
 
-/// Changed cases, each a package in the folder of its name, which both compilers check as one
+/// Changed cases, each a package in the folder of its name, which the compilers check as one
 /// workspace: `core` is read once for all of them, which is most of what one alone costs.
 #[derive(Debug)]
 struct Batch {
@@ -162,7 +175,7 @@ struct Batch {
 impl Batch {
     const MEMBERS_MAX: usize = 64;
 
-    /// What is different in the two compilers, or nothing. An error in one member leaves out the dump of
+    /// What differs from the reference. An error in one member leaves out the dump of
     /// all, so those with none are checked again without the others. One that has an error then had it hidden,
     /// as what is told once a program is, and each is checked alone.
     fn difference(&self) -> String {
@@ -217,23 +230,28 @@ impl Batch {
     }
 }
 
-/// Whether a run ended by a file it was not given, in the words of either compiler.
+/// A missing path or a file where a directory was needed. The bootstraps include the system's
+/// error number. Hype reports `NotFound` or `NotAFolder` from `core.io_error`.
 fn is_unread(run: &Run) -> bool {
-    let words = [" (os error ", ": error: no such file or folder\n"];
+    let words = [
+        " (os error ",
+        ": error: no such file or folder\n",
+        ": error: not a folder\n",
+    ];
     words.iter().any(|words| run.stderr.contains(words))
 }
 
 /// Leaves the path alone of what the system refused: each language's library tells it in its own
 /// words.
-fn drop_system_words(run: &mut Run, expected: &mut Run) {
-    if is_unread(expected) {
-        for told in [&mut run.stderr, &mut expected.stderr] {
-            let path = told
-                .split_once(": error: ")
-                .map_or(0, |(path, _)| path.len());
-            told.truncate(path);
-        }
+fn without_system_words(mut run: Run) -> Run {
+    if is_unread(&run) {
+        let path = run
+            .stderr
+            .split_once(": error: ")
+            .map_or(0, |(path, _)| path.len());
+        run.stderr.truncate(path);
     }
+    run
 }
 
 /// A build of a package by the compiler in Hype, and what that and the program give.
@@ -745,8 +763,7 @@ fn a_program_gives_what_its_case_says() {
     assert!(second == third, "the second and the third compiler differ");
 }
 
-/// Programs made at random do the same whichever of the two builds them, and whether their functions
-/// wait or not, which the one in Hype alone builds.
+/// The same seeds give the same results with every compiler. Hype also builds the async form.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn programs_made_at_random_do_the_same() {
@@ -757,36 +774,51 @@ fn programs_made_at_random_do_the_same() {
     let firsts: Vec<u64> = (0..PROGRAMS).map(|nth| nth * SEEDS_PER_PROGRAM).collect();
     let wrong = side_by_side(&firsts, |_, &first| {
         let programs = RandomPrograms::of(first..first + SEEDS_PER_PROGRAM);
-        let run = |kind: &str, text: String, args: &[&str], build: fn(&Path, &[&str]) -> Run| {
-            let program = Program::new("self/random", &format!("{kind}{first}"), &text);
-            let Program { above, name } = &program;
+        let package =
+            |kind: &str, text: &str| Program::new("self/random", &format!("{kind}{first}"), text);
+        let plain = package("plain", &programs.plain());
+        let waiting = package("waiting", &programs.waiting());
+        let run = |compiler: &Path, program: &Program| {
+            let Program { above, name } = program;
             let output = program.folder().join("built.exe");
-            let output = output.to_str().unwrap();
-            let args = [&["build", "--output", output], args, &[name]].concat();
-            let built = build(above, &args);
+            let verify = (compiler == COMPILER.as_path()).then_some("--verify");
+            let mut build = Command::new(compiler);
+            build
+                .args(["build", "--output"])
+                .arg(&output)
+                .args(verify)
+                .arg(name);
+            let built = ended(&mut build, above);
             if built.status != Some(0) {
                 return transcript(built);
             }
-            transcript(ended(&mut Command::new(output), above))
+            let result = ended(&mut Command::new(&output), above);
+            fs::remove_file(output).unwrap();
+            transcript(result)
         };
-        let expected = run("reference", programs.plain(), &[], bootstrap);
+        let expected = run(&crate::BOOTSTRAP, &plain);
         assert!(expected.ends_with(WELL), "{first}: {expected}");
         let count = usize::try_from(SEEDS_PER_PROGRAM).unwrap() * RandomPrograms::LINES_PER_SEED;
         assert_eq!(expected.lines().count(), count + 1, "{first}: {expected}");
-        let given = [
-            run("plain", programs.plain(), &["--verify"], hype),
-            run("waiting", programs.waiting(), &["--verify"], hype),
-        ];
-        let wrong = given.iter().filter(|given| **given != expected);
-        let told: Vec<_> = wrong
-            .map(|given| {
+        let plain_runs = compared_with_bootstrap().map(|compiler| (compiler, &plain));
+        let waiting_run = (COMPILER.as_path(), &waiting);
+        let mut wrong = String::new();
+        for (compiler, program) in plain_runs.chain([waiting_run]) {
+            let given = run(compiler, program);
+            if given != expected {
                 let same = given.lines().zip(expected.lines());
                 let same = same.take_while(|(a, b)| a == b).count();
                 let seed = first + u64::try_from(same / RandomPrograms::LINES_PER_SEED).unwrap();
-                format!("from seed {seed} on:\n{given}expected:\n{expected}")
-            })
-            .collect();
-        told.concat()
+                write!(
+                    wrong,
+                    "{} built {} from seed {seed} on:\n{given}expected:\n{expected}",
+                    compiler.display(),
+                    program.name
+                )
+                .unwrap();
+            }
+        }
+        wrong
     });
     let wrong = wrong.concat();
     assert!(wrong.is_empty(), "{wrong}");
@@ -1119,13 +1151,18 @@ fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
     ];
     let folder = SCRATCH.folder("self/usage", &[]);
     for args in lines {
-        let [given, expected] = [hype(&folder, args), bootstrap(&folder, args)].map(|run| {
+        let refused = |mut run: Run| {
             let (error, usage) = run.stderr.split_once("\n\n").unwrap();
             assert!(usage.starts_with("Usage: "), "{usage}");
-            (String::from(error), run.stdout, run.status)
-        });
-        assert_eq!(given, expected, "{args:?}");
-        assert_eq!(expected.2, Some(2), "{args:?}");
+            run.stderr.truncate(error.len());
+            run
+        };
+        let expected = refused(bootstrap(&folder, args));
+        assert_eq!(expected.status, Some(2), "{args:?}");
+        for compiler in compared_with_bootstrap() {
+            let run = ended(Command::new(compiler).args(args), &folder);
+            assert_eq!(refused(run), expected, "{compiler:?} {args:?}");
+        }
     }
 }
 
@@ -1346,11 +1383,14 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
         ],
     );
     for package in [".", "b"] {
-        let dump = bootstrap(&root, &["check", "--dump", "hir", package]).stdout;
-        assert!(
-            dump.contains("options.size() -> u8\n  Literal 9: u8\n"),
-            "{dump}"
-        );
+        for compiler in checkers() {
+            let mut check = Command::new(compiler);
+            let dump = ended(check.args(["check", "--dump", "hir", package]), &root).stdout;
+            assert!(
+                dump.contains("options.size() -> u8\n  Literal 9: u8\n"),
+                "{compiler:?} {dump}"
+            );
+        }
     }
 }
 
@@ -1367,10 +1407,12 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
         })
     };
     let same = |folder: &Path, args: &[&str]| {
-        let mut expected = (bootstrap(folder, args), programs());
-        let mut given = (hype(folder, args), programs());
-        drop_system_words(&mut given.0, &mut expected.0);
-        assert_eq!(given, expected, "{args:?}");
+        let expected = (without_system_words(bootstrap(folder, args)), programs());
+        for compiler in compared_with_bootstrap() {
+            let run = ended(Command::new(compiler).args(args), folder);
+            let given = (without_system_words(run), programs());
+            assert_eq!(given, expected, "{compiler:?} {args:?}");
+        }
         expected
             .1
             .into_iter()
@@ -1527,6 +1569,41 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
     let debug = fs::metadata(program.executable(*HOST).with_extension("debug")).unwrap();
     assert!(debug.len() < 2_000 * 150, "{}", debug.len());
     assert_eq!(ended(&mut program.native(), &program.folder()), printed(""));
+}
+
+/// The nesting bound is on syntax. The next type in the chain can be declared before or after
+/// this one. Each wrapper holds one value, so a chain has the size of its one leaf.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
+    const LAST: usize = 256;
+
+    let mut text = String::from("use core.mem.size_of\nstruct After0 { value: u64 }\n");
+    for index in 0..LAST {
+        let next = index + 1;
+        writeln!(
+            text,
+            "struct Before{index} {{ next: Held[Array[(item: Before{next}), 1]] }}"
+        )
+        .unwrap();
+        writeln!(text, "struct After{next} {{ next: After{index} }}").unwrap();
+    }
+    writeln!(text, "struct Before{LAST} {{ value: u8 }}").unwrap();
+    writeln!(text, "comptime WIDE = size_of[After{LAST}]()").unwrap();
+    text.push_str(
+        "struct Held[T] { contents: T }\n\
+         comptime NARROW = size_of[Before0]()\n\
+         fn wide(a: Array[u8, WIDE]) -> Array[u8, 8] { a }\n\
+         fn narrow(a: Array[u8, NARROW]) -> Array[u8, 1] { a }\n",
+    );
+    let program = Program::of_case("self/records", "chain", &text);
+    for compiler in checkers() {
+        let mut check = Command::new(compiler);
+        assert_eq!(
+            ended(check.args(["check", "."]), &program.folder()),
+            printed("")
+        );
+    }
 }
 
 /// A `match` may have any number of arms: 22,500 are taken, and of 2,050 the 50 that no value reaches
