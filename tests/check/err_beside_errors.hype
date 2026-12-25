@@ -1,0 +1,26 @@
+// What a program that is wrong once has beside it is checked, and no compiler ends at it.
+use core.iter.Iterator
+use map
+
+// A type with a wrong field, which holds itself by what an `impl` gives.
+struct Peek[I: Iterator] { iter: Missing, held: Option[I.Item] }
+struct Chain { }
+impl Iterator for Chain {
+    type Item = Peek[Chain]
+
+    fn next(self: &mut Self) -> Option[Peek[Chain]] { None }
+}
+fn ended(chain: Chain) { }
+
+// A module where a trait stands.
+impl map for Chain { }
+
+// A trait that is its own bound, alone and beside another.
+trait Same: Same { }
+trait Beside: Beside + Other { }
+trait Other { }
+impl Same for Chain { }
+fn need[T: Same](x: T) { }
+fn needed(chain: Chain) { need(chain.move()) }
+//- map
+pub fn size() -> u32 { 0 }

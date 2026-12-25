@@ -1,0 +1,2 @@
+// The parentheses are one error, and that nothing closes them another, though two lists end there.
+fn types(b: (i32 }

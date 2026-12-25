@@ -1,0 +1,89 @@
+main.Player.heal
+    _0: ()
+    _1: &mut Player self
+    _2: i32 by
+bb0:
+    (*_1).hp = Add((*_1).hp, _2)
+    return
+main.Player.hp
+    _0: i32
+    _1: &Player self
+bb0:
+    _0 = (*_1).hp
+    return
+main.Player.retire
+    _0: Pack
+    _1: Player self
+bb0:
+    _0 = move _1.pack
+    return
+main.through_its_type
+    _0: Pack
+    _1: Player p
+    _2: &mut Player w
+    _3: &mut Player
+    _4: ()
+    _5: &mut Player
+    _6: i32
+    _7: &Player
+    _8: ()
+bb0:
+    StorageLive(_3)
+    _3 = &mut _1
+    StorageLive(_4)
+    _4 = call main.Player.heal(move _3, 5_i32) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageLive(_5)
+    _5 = &mut *_2
+    StorageLive(_6)
+    StorageLive(_7)
+    _7 = &*_2
+    _6 = call main.Player.hp(_7) -> bb2
+bb2:
+    StorageLive(_8)
+    _8 = call main.Player.heal(move _5, _6) -> bb3
+bb3:
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    _0 = call main.Player.retire(move _1) -> bb4
+bb4:
+    return
+main.through_a_value
+    _0: Pack
+    _1: Player p
+    _2: &mut Player w
+    _3: &mut Player
+    _4: ()
+    _5: &mut Player
+    _6: i32
+    _7: &Player
+    _8: ()
+bb0:
+    StorageLive(_3)
+    _3 = &mut _1
+    StorageLive(_4)
+    _4 = call main.Player.heal(move _3, 5_i32) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageLive(_5)
+    _5 = &mut *_2
+    StorageLive(_6)
+    StorageLive(_7)
+    _7 = &*_2
+    _6 = call main.Player.hp(_7) -> bb2
+bb2:
+    StorageLive(_8)
+    _8 = call main.Player.heal(move _5, _6) -> bb3
+bb3:
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    _0 = call main.Player.retire(move _1) -> bb4
+bb4:
+    return

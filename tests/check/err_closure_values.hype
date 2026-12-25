@@ -184,3 +184,19 @@ fn forward_error() {
     let wrong = move |n: bool| absent
     once(wrong.move()).drop()
 }
+
+// `.move()` gives a copyable capture away as it does any other.
+fn of_copyables(n: i32, pair: (a: i32, b: i32)) {
+    apply(|x| x + n.move()).drop()
+    change(|x| x + n.move()).drop()
+    once(|x| x + n.move()).drop()
+    apply(move |x| x + n.move()).drop()
+    change(move |x| x + n.move()).drop()
+    once(move |x| x + n.move()).drop()
+    let gives = move |x: i32| x + n.move()
+    gives(1).drop()
+    let lends = |x: i32| once(|y| x.move() + y)
+    lends(1).drop()
+    let part = |x: i32| x + pair.a.move()
+    part(1).drop()
+}

@@ -28,3 +28,18 @@ fn others(x: f64, n: u8) {
     let g = 5.trailing_zeros()
     let h: u8 = n.count_ones()
 }
+
+// What a conversion gives says nothing of the type of what it takes.
+fn of_conversions() {
+    let a: u32 = u32.from(301)
+    let b: i64 = i64.from(-1)
+    let c: f64 = f64.from(1.5)
+    let d: char = char.from(65)
+    let e = u8.checked_from(300)
+    let f: u8 = u8.wrapping_from(300)
+}
+
+fn of_floats() {
+    let a = u8.wrapping_from(1.5)
+    let b = char.from(1.5)
+}

@@ -61,8 +61,8 @@ Use the absolute path of the C executable. For the Clang debug preset the comman
 
 ```sh
 c="$PWD/../c/build/debug/bootstrap-c"
-HYPE_TEST_BOOTSTRAP="$c" cargo test --locked --all-features --package driver --test hype &&
-HYPE_BOOTSTRAP_C="$c" cargo --locked gate-self
+HYPE_BOOTSTRAP="$c" cargo --locked gate-test &&
+HYPE_BOOTSTRAP="$c" cargo --locked gate-self
 ```
 
 The second command starts with C even when a previous build of `hype` is available. It compares

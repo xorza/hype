@@ -59,7 +59,6 @@ name = "sema"
 version = "0.1.0"
 dependencies = [
  "collections",
- "corpus",
  "manifest",
  "source",
  "syntax",

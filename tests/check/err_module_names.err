@@ -1,9 +1,9 @@
-src/my-file.hype: error: `my-file` names no module: a file or a folder under `src` is named as a name is written, and no keyword
+src/_.hype: error: `_` names no module: a file or a folder under `src` is named as a name is written, and no keyword
 src/fn.hype: error: `fn` names no module: a file or a folder under `src` is named as a name is written, and no keyword
-src/my-dir/inner.hype: error: `my-dir` names no module: a file or a folder under `src` is named as a name is written, and no keyword
+src/my-file.hype: error: `my-file` names no module: a file or a folder under `src` is named as a name is written, and no keyword
 src/my-dir/2d.hype: error: `my-dir` names no module: a file or a folder under `src` is named as a name is written, and no keyword
 src/my-dir/2d.hype: error: `2d` names no module: a file or a folder under `src` is named as a name is written, and no keyword
-src/_.hype: error: `_` names no module: a file or a folder under `src` is named as a name is written, and no keyword
+src/my-dir/inner.hype: error: `my-dir` names no module: a file or a folder under `src` is named as a name is written, and no keyword
 src/world/map v2.hype: error: `map v2` names no module: a file or a folder under `src` is named as a name is written, and no keyword
 src/world2/Map.hype:1:10: error: `missing` is not declared
 fn h() { missing }

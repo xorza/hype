@@ -109,3 +109,6 @@ src/main.hype:206:22: error: `Point` does not implement `Neg`
 src/main.hype:207:23: error: `Point` does not implement `Index[{integer}]`
     let four: &i32 = &at[0]
                       ^^^^^
+src/main.hype:211:60: error: expected `&Money`, found `&Never`
+fn with_none(money: Money, none: Never) -> bool { money == none }
+                                                           ^^^^

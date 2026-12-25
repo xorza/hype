@@ -146,6 +146,12 @@ main.when() -> bool
       Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
+fmt.is_test(name: &Str) -> bool
+  Block: bool
+    value: Literal true: bool
+fmt.no_test() -> u8
+  Block: u8
+    value: Literal 1: u8
 main.SYSTEM() -> Os
   Comptime target.os: Os
 main.HAS_ROWS() -> bool
@@ -367,9 +373,3 @@ windows.open() -> ()
     value: Call close: ()
 windows.close() -> ()
   Block: ()
-fmt.is_test(name: &Str) -> bool
-  Block: bool
-    value: Literal true: bool
-fmt.no_test() -> u8
-  Block: u8
-    value: Literal 1: u8

@@ -49,7 +49,7 @@ const USES: [Uses; 10] = [
     Uses {
         name: "sema",
         crates: &["collections", "manifest", "source", "syntax", "target"],
-        tests: &["corpus"],
+        tests: &[],
     },
     Uses {
         name: "link",

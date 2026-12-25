@@ -1,13 +1,14 @@
 //! A package of a test that is a program, and each way there is to run it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use corpus::Fixture;
+use corpus::{Fixture, Outcome};
 
+use crate::SCRATCH;
+use crate::bootstrap::{BOOTSTRAP, bootstrap};
 use crate::host::{HOST, TARGETS, executable_name};
-use crate::run::printed;
-use crate::{BOOTSTRAP, SCRATCH, bootstrap};
+use crate::run::{ended, printed};
 
 /// A package in a folder of its name. A run from the one above names an error's file
 /// `<name>/src/main.hype`, and a panic's `src/main.hype`, as from any folder.
@@ -57,6 +58,28 @@ impl Program {
 
     pub(crate) fn folder(&self) -> PathBuf {
         self.above.join(&self.name)
+    }
+
+    /// What a check by `compiler` gives, the bodies in `form`: they are there where no error is.
+    pub(crate) fn checked(&self, compiler: &Path, form: &'static str) -> Vec<Outcome> {
+        let mut check = Command::new(compiler);
+        check.args(["check", "--dump", form, "--target", TARGETS[0].0, "."]);
+        let run = ended(&mut check, &self.folder());
+        assert!(!run.is_unread(), "{}", run.stderr);
+        let mut outcomes = Vec::new();
+        if run.status == Some(0) {
+            outcomes.push(Outcome {
+                extension: form,
+                text: run.stdout,
+            });
+        }
+        if !run.stderr.is_empty() {
+            outcomes.push(Outcome {
+                extension: "err",
+                text: run.stderr,
+            });
+        }
+        outcomes
     }
 
     /// Where `build` writes its executable for `target`.

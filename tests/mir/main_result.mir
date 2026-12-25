@@ -1,3 +1,14 @@
+fmt.show_piece
+    _0: ()
+    _1: &Piece piece
+    _2: &mut Writer out
+bb0:
+    return
+fmt.main_failed
+    _0: ()
+    _1: &dyn Show error
+bb0:
+    return
 main.<SystemClock as Clock>.now
     _0: i64
     _1: &mut SystemClock self
@@ -28,17 +39,6 @@ bb1:
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
-    return
-fmt.show_piece
-    _0: ()
-    _1: &Piece piece
-    _2: &mut Writer out
-bb0:
-    return
-fmt.main_failed
-    _0: ()
-    _1: &dyn Show error
-bb0:
     return
 main.start
     _0: u8

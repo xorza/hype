@@ -209,3 +209,6 @@ fn absent[T](a: T, b: T, c: T, d: Point, at: &Point) {
     let three: i32 = -d.move()
     let four: &i32 = &at[0]
 }
+
+// Nothing comes to a comparison with a `Never`, and a `&Never` is no `&Money` still.
+fn with_none(money: Money, none: Never) -> bool { money == none }

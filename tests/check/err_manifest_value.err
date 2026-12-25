@@ -1,0 +1,6 @@
+package.hype:2:10: error: expected `true` or `false`
+unsafe = 1
+         ^
+src/main.hype:3:17: error: expected `i32`, found `bool`
+fn h() -> i32 { true }
+                ^^^^

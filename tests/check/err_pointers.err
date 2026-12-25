@@ -151,3 +151,6 @@ src/main.hype:162:26: error: this is behind a pointer, and what is not copyable 
 src/main.hype:163:13: error: `*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` reads what `x` refers to
     let y = *mut x
             ^^^^^^
+src/main.hype:164:5: error: `*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` reads what `x` refers to
+    *mut x = 5
+    ^^^^^^

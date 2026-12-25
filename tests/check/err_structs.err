@@ -70,3 +70,9 @@ src/main.hype:27:5: error: expected a function
 src/main.hype:27:14: error: `Point` is not copyable: `.move()` gives it away
     true() = p
              ^
+src/main.hype:31:32: error: `Missing` is not declared
+struct Untyped { x: i32, lost: Missing }
+                               ^^^^^^^
+src/main.hype:32:32: error: the field `lost` is missing
+fn made_untyped() -> Untyped { Untyped(x: 1) }
+                               ^^^^^^^^^^^^^

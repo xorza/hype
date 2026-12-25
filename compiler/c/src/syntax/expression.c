@@ -57,6 +57,7 @@ static const Operator operators[T_CARET + 1] = {[T_STAR] = {PRODUCT, V_MUL},
 
 static Node *primary(Parser *p);
 static Node *binary(Parser *p, Power min);
+static Node *pattern(Parser *p);
 
 static bool is_block(const Node *n) {
     switch (n->kind) {
@@ -209,7 +210,7 @@ static Node *binary(Parser *p, Power min) {
                        CHILD_OF(HANDLER, handler));
         } else {
             const Power tighter = op.power == FALLBACK ? op.power : (Power)(op.power + 1);
-            Node *rhs = binary(p, tighter);
+            Node *rhs = k == T_IS ? pattern(p) : binary(p, tighter);
             if (k == T_ELSE) {
                 if (rhs->kind == N_BINARY || rhs->kind == N_RANGE || rhs->kind == N_IS) {
                     problem(p, rhs->first, ERR_LONG_FALLBACK);

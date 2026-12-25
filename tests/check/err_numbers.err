@@ -55,3 +55,33 @@ src/main.hype:28:13: error: a number needs a type here: a suffix, as `5_i32`, or
 src/main.hype:29:17: error: expected `u8`, found `u32`
     let h: u8 = n.count_ones()
                 ^^^^^^^^^^^^^^
+src/main.hype:34:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let a: u32 = u32.from(301)
+                          ^^^
+src/main.hype:35:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let b: i64 = i64.from(-1)
+                          ^^
+src/main.hype:36:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let c: f64 = f64.from(1.5)
+                          ^^^
+src/main.hype:37:29: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let d: char = char.from(65)
+                            ^^
+src/main.hype:38:29: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let e = u8.checked_from(300)
+                            ^^^
+src/main.hype:39:34: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let f: u8 = u8.wrapping_from(300)
+                                 ^^^
+src/main.hype:43:30: error: `wrapping_from` keeps the low bits of an integer, and a float is a float
+    let a = u8.wrapping_from(1.5)
+                             ^^^
+src/main.hype:43:30: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let a = u8.wrapping_from(1.5)
+                             ^^^
+src/main.hype:44:23: error: a `char` is made of its number, an integer, and this is a float
+    let b = char.from(1.5)
+                      ^^^
+src/main.hype:44:23: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let b = char.from(1.5)
+                      ^^^

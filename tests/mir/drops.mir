@@ -658,3 +658,11 @@ bb2:
     (*_1).pack = move _2
     StorageDead(_2)
     return
+main.assigned_from_none
+    _0: ()
+    _1: Pack pack
+    _2: Never none
+bb0:
+    drop _1 -> bb1
+bb1:
+    goto bb1

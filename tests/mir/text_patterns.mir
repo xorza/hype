@@ -94,3 +94,13 @@ bb12:
     goto bb13
 bb13:
     return
+main.of_none
+    _0: i32
+    _1: &Never word
+bb0:
+    goto bb1
+bb1:
+    _0 = 1_i32
+    goto bb2
+bb2:
+    return

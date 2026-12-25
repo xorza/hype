@@ -15,6 +15,7 @@ mod pdb;
 mod pdb_types;
 mod repository;
 mod scratch;
+pub mod sha256;
 mod side_by_side;
 mod suite;
 

@@ -7,7 +7,7 @@ use std::{env, fs};
 
 pub(crate) const WINDOWS: &str = "x86_64-windows";
 
-/// The targets an executable is written for, each with what its file starts with, as the compiler in Rust writes
+/// The targets an executable is written for, each with what its file starts with, as a bootstrap writes
 /// it: the mark of the format its system runs, up to the machine it is for.
 pub(crate) const TARGETS: [(&str, &[u8]); 4] = [
     (

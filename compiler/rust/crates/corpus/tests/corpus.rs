@@ -349,8 +349,8 @@ fn every_folder_of_the_tests_is_a_suite() {
 /// beside a case of the other half is not judged.
 #[test]
 fn a_half_has_its_cases_alone() {
-    fn is_left_out(file: &str) -> bool {
-        file.contains("late")
+    fn left_out(files: &[&str]) -> Vec<bool> {
+        files.iter().map(|file| file.contains("late")).collect()
     }
     let folder = folder(
         "halves",
@@ -374,11 +374,11 @@ fn a_half_has_its_cases_alone() {
         names(Half::Whole),
         ["a.hype", "b.hype", "c.hype", "d.hype", "e.hype"]
     );
-    assert_eq!(names(Half::OfBoth(is_left_out)), ["a.hype", "e.hype"]);
+    assert_eq!(names(Half::OfBoth(left_out)), ["a.hype", "e.hype"]);
     assert_eq!(
-        names(Half::OfHype(is_left_out)),
+        names(Half::OfHype(left_out)),
         ["b.hype", "c.hype", "d.hype"]
     );
-    let both = corpus(&folder).of(Half::OfBoth(is_left_out));
+    let both = corpus(&folder).of(Half::OfBoth(left_out));
     assert_eq!(both.run(Mode::Compare, shout), []);
 }

@@ -3,19 +3,18 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
-use std::fs;
 use std::process::Command;
 use std::slice;
-
-use corpus::{
-    Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
-};
-use syntax::{Ast, TokenKind};
+use std::{fs, iter};
 
 use crate::compiler::{COMPILER, hype};
 use crate::run::{Run, fed, gave, printed};
 use crate::self_hosted::first_difference;
+use crate::texts::{Facts, Text, facts};
 use crate::{SCRATCH, workspace};
+use corpus::{
+    Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
+};
 
 /// A file to format.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -25,24 +24,13 @@ struct Source {
 }
 
 impl Source {
-    fn ast(&self) -> Ast {
-        if self.is_manifest {
-            Ast::parse_manifest(&self.text)
-        } else {
-            Ast::parse(&self.text)
-        }
-    }
-
-    fn parses(&self) -> bool {
-        self.ast().errors().is_empty()
-    }
-
-    /// Whether a text of several lines is in it.
-    fn has_block(&self) -> bool {
-        let ast = self.ast();
-        let tokens = ast.tokens();
-        let mut kinds = tokens.ids().map(|id| tokens.get(id).kind);
-        kinds.any(|kind| kind == TokenKind::BlockStart)
+    fn facts(sources: &[Self]) -> Vec<Facts> {
+        let texts = sources.iter().map(|source| Text {
+            path: "",
+            text: &source.text,
+            is_manifest: source.is_manifest,
+        });
+        facts(&texts.collect::<Vec<_>>())
     }
 }
 
@@ -52,9 +40,12 @@ fn formatted(group: &str, sources: Vec<Source>) -> HashMap<Source, String> {
     const FILES_PER_RUN: usize = 64;
 
     let mut seen = HashSet::new();
+    let facts = Source::facts(&sources);
     let sources: Vec<Source> = sources
         .into_iter()
-        .filter(|source| source.parses() && seen.insert(source.clone()))
+        .zip(facts)
+        .filter(|(source, facts)| facts.parses && seen.insert(source.clone()))
+        .map(|(source, _)| source)
         .collect();
     let parts: Vec<&[Source]> = sources.chunks(FILES_PER_RUN).collect();
     let texts = side_by_side(&parts, |nth, part| {
@@ -181,38 +172,40 @@ fn a_file_is_formatted_to_one_text_whatever_its_layout() {
                 .replace('{', "{\n")
         },
     ];
+    let mut paths = Vec::new();
     let mut sources = Vec::new();
-    let mut laid_out = Vec::new();
     for (path, text) in every_file() {
-        for source in sources_of(&path, &text) {
-            // A line of a string of several is no code.
-            let is_code = source.parses() && !source.has_block();
-            for layout in layouts.iter().filter(|_| is_code) {
-                let lines = source.text.split_inclusive('\n').map(|line| {
-                    // A line end in one of these is another text.
-                    if line.contains("//") || line.contains(['"', '\'']) {
-                        String::from(line)
-                    } else {
-                        layout(line)
-                    }
-                });
-                let changed = Source {
-                    is_manifest: source.is_manifest,
-                    text: lines.collect(),
-                };
-                if changed.parses() {
-                    sources.push(changed.clone());
-                    laid_out.push((path.clone(), source.clone(), changed));
+        let of_file = sources_of(&path, &text);
+        paths.extend(iter::repeat_n(path, of_file.len()));
+        sources.extend(of_file);
+    }
+    let mut laid_out = Vec::new();
+    for ((path, source), facts) in paths.iter().zip(&sources).zip(Source::facts(&sources)) {
+        // A line of a string of several is no code.
+        let is_code = facts.parses && !facts.has_block;
+        for layout in layouts.iter().filter(|_| is_code) {
+            let lines = source.text.split_inclusive('\n').map(|line| {
+                // A line end in one of these is another text.
+                if line.contains("//") || line.contains(['"', '\'']) {
+                    String::from(line)
+                } else {
+                    layout(line)
                 }
-            }
-            sources.push(source);
+            });
+            let changed = Source {
+                is_manifest: source.is_manifest,
+                text: lines.collect(),
+            };
+            laid_out.push((path, source, changed));
         }
     }
-    let formatted = formatted("layouts", sources);
+    let changed = laid_out.iter().map(|(_, _, changed)| changed.clone());
+    let formatted = formatted("layouts", sources.iter().cloned().chain(changed).collect());
+    laid_out.retain(|(_, _, changed)| formatted.contains_key(changed));
     // Most of them parse: a sweep that formats none proves nothing.
     assert!(laid_out.len() > 600, "{}", laid_out.len());
     for (path, source, changed) in &laid_out {
-        let texts = [changed, source].map(|source| printed(&formatted[source]));
+        let texts = [changed, *source].map(|source| printed(&formatted[source]));
         let [given, expected] = texts;
         assert!(
             given == expected,
@@ -235,9 +228,7 @@ fn a_changed_file_that_parses_keeps_what_it_says() {
             for _ in 0..CHANGES {
                 let mut source = source.clone();
                 mutator.mutate(&mut source.text);
-                if source.parses() {
-                    changed.push(source);
-                }
+                changed.push(source);
             }
         }
         changed
@@ -271,8 +262,8 @@ fn a_tree_as_deep_as_one_gets_fits_the_stack() {
                 close.repeat(count)
             ),
         };
-        let counts: Vec<usize> = (1..=256).collect();
-        let count = counts.partition_point(|&count| nested(count).parses());
+        let facts = Source::facts(&(1..=256).map(nested).collect::<Vec<_>>());
+        let count = facts.partition_point(|facts| facts.parses);
         assert!(count >= 60, "{open}{middle}{close}: {count}");
         nested(count)
     });

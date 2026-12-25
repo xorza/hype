@@ -157,7 +157,9 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
                                   .callee = method, .method_slot = TABLE_DROP, .arity = 1}});
         return first;
     }
-    if (!record_if_any(type)) {
+    const Record *record = record_if_any(type);
+    // One whose fields are wrong may hold itself, and one that does has no end.
+    if (!record || record->incomplete || record->recursive) {
         return next;
     }
     next = type.kind == ENUM_TYPE ? end_variant(b, value, next)

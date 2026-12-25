@@ -13,6 +13,19 @@ pub(crate) struct Run {
     pub(crate) stderr: String,
 }
 
+impl Run {
+    /// Whether a path was missing, or a file where a folder was needed. The bootstrap tells the system's
+    /// error number, and Hype `NotFound` or `NotAFolder` of `core.io_error`.
+    pub(crate) fn is_unread(&self) -> bool {
+        let words = [
+            " (os error ",
+            ": error: no such file or folder\n",
+            ": error: not a folder\n",
+        ];
+        words.iter().any(|words| self.stderr.contains(words))
+    }
+}
+
 /// The transcript of a run that says nothing and ends well.
 pub(crate) const WELL: &str = "--- status 0\n";
 

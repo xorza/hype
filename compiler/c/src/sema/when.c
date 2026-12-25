@@ -104,7 +104,8 @@ static const BuildCondition *header(Module *m, const Node *n) {
     }
     const Item *item = path_item(m, n);
     if (item) {
-        const Token *at = token_of(item->node, R_NAME);
+        // A module is no trait and no type, which the check of the block tells.
+        const Token *at = item->node->kind == N_FILE ? NULL : token_of(item->node, R_NAME);
         return at ? known_at(item->module, at) : NULL;
     }
     const BuildCondition *needs = NULL;

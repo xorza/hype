@@ -1,0 +1,4 @@
+// What does not parse is told alone: the other module's wrong type waits.
+fn f( { }
+//- other
+fn g() -> i32 { true }

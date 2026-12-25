@@ -1,12 +1,11 @@
 #include "driver/host.h"
 #include "driver/input.h"
 #include "driver/known.h"
-#include "driver/prepare.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-// tests/AGENTS.md. Keep the source order of the fixture for checker diagnostics.
+// Writes a case as the packages that `tests/AGENTS.md` says it is.
 typedef struct Part Part;
 struct Part {
     Package package;
@@ -149,55 +148,8 @@ static bool materialize(const Fixture *fixture, const char *folder) {
     return true;
 }
 
-static bool connect_packages(Program *program) {
-    Arena *arena = program->arena;
-    for (Package *p = program->packages; p; p = p->next) {
-        Import **tail = &p->imports;
-        for (const Dependency *d = p->manifest.dependencies; d; d = d->next) {
-            const char *slash = strrchr(d->path, '/');
-            const char *name = slash ? slash + 1 : d->path;
-            for (Package *to = program->packages; to; to = to->next) {
-                if (to != p && !strcmp(to->folder, name)) {
-                    *tail = NEW(arena, Import, 1);
-                    **tail = (Import){d, to, NULL};
-                    tail = &(*tail)->next;
-                    break;
-                }
-            }
-        }
-    }
-    if (!program->core) {
-        embed_core(program);
-    }
-    return order_packages(program);
-}
-
-static int checked_case(Fixture *fixture, Dump form) {
-    Program program = {.arena = fixture->arena,
-                       .target = {ARCH_AARCH64, OS_LINUX},
-                       .diagnostics = {.arena = fixture->arena}};
-    for (Part *part = fixture->root; part; part = part->next) {
-        append_package(&program, &part->package);
-    }
-    if (!connect_packages(&program)) {
-        return BROKEN;
-    }
-    Checked checked = {.program = &program};
-    Buffer dump = {.arena = fixture->arena};
-    const bool valid = prepare(&checked);
-    if (valid) {
-        dump_checked(&checked, form, &dump);
-    }
-    const Buffer *out = &program.diagnostics;
-    if ((out->length && fwrite(out->data, 1, out->length, stderr) != out->length) ||
-        (dump.length && fwrite(dump.data, 1, dump.length, stdout) != dump.length)) {
-        return BROKEN;
-    }
-    return valid ? EXIT_SUCCESS : EXIT_FAILURE;
-}
-
 int main(int argc, char **argv) {
-    if (argc != 5) {
+    if (argc != 4) {
         return BROKEN;
     }
     jmp_buf exhausted;
@@ -205,13 +157,11 @@ int main(int argc, char **argv) {
     if (setjmp(exhausted)) {
         return BROKEN;
     }
-    Fixture fixture = {.arena = &arena, .name = argv[2]};
-    int status = split(&fixture, argv[3]);
+    Fixture fixture = {.arena = &arena, .name = argv[1]};
+    int status = split(&fixture, argv[2]);
     if (!status) {
         manifests(&fixture);
-        if (!strcmp(argv[1], "check") || !strcmp(argv[1], "mir")) {
-            status = checked_case(&fixture, !strcmp(argv[1], "check") ? DUMP_HIR : DUMP_MIR);
-        } else if (strcmp(argv[1], "files") != 0 || !materialize(&fixture, argv[4])) {
+        if (!materialize(&fixture, argv[3])) {
             status = BROKEN;
         }
     }

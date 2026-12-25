@@ -193,3 +193,24 @@ src/main.hype:180:18: error: `Missing` is not declared
 src/main.hype:183:32: error: `absent` is not declared
     let wrong = move |n: bool| absent
                                ^^^^^^
+src/main.hype:189:19: error: the closure captures `n` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+    apply(|x| x + n.move()).drop()
+                  ^
+src/main.hype:190:20: error: the closure captures `n` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+    change(|x| x + n.move()).drop()
+                   ^
+src/main.hype:191:18: error: the closure captures `n` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+    once(|x| x + n.move()).drop()
+                 ^
+src/main.hype:192:24: error: the closure moves `n` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+    apply(move |x| x + n.move()).drop()
+                       ^
+src/main.hype:193:25: error: the closure moves `n` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+    change(move |x| x + n.move()).drop()
+                        ^
+src/main.hype:197:35: error: the closure captures `x` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+    let lends = |x: i32| once(|y| x.move() + y)
+                                  ^
+src/main.hype:199:29: error: the closure captures `pair` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+    let part = |x: i32| x + pair.a.move()
+                            ^^^^^^

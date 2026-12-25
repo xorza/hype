@@ -231,8 +231,13 @@ void supertraits(Checker *c, Trait *trait) {
     const Generics g = trait->generics;
     c->generics = g;
     c->exposure = tag_of(trait->item->node, R_VISIBILITY);
+    // Beside its own bound, a trait that is bounded by itself would be told as one that is not.
+    Bound *own = g.params[0]->bounds;
+    g.params[0]->bounds = NULL;
     collect_bound(c, g.params[0], g.args[0].type, child(trait->item->node, R_BOUNDS));
-    trait->supers = g.params[0]->bounds->next;
+    trait->supers = g.params[0]->bounds;
+    own->next = g.params[0]->bounds;
+    g.params[0]->bounds = own;
     c->generics = (Generics){0};
     c->exposure = V_PRIVATE;
 }

@@ -603,10 +603,14 @@ Node *item(Parser *p) {
     const Token *limit = p->limit, *sure = p->sure_end;
     const Cut *const cut = p->cuts ? &p->cuts[p->at - p->s->tokens] : NULL;
     if (cut && cut->lost) {
-        p->sure_end = cut->lost->brace + 1;
+        const Token *first = cut->lost->brace;
         for (const Lost *lost = cut->lost; lost; lost = lost->next) {
+            if (lost->brace < first) {
+                first = lost->brace;
+            }
             diagnose(p->s, (Problem){.span = lost->brace->span, .error = ERR_UNCLOSED});
         }
+        p->sure_end = first + 1;
         if (cut->end < limit) {
             p->limit = cut->end;
         }

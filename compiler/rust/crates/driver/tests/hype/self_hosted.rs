@@ -1,4 +1,4 @@
-//! The compiler in Hype against this one, which builds it: on every suite, on the packages of
+//! The compiler in Hype against the one in C, which builds it: on every suite, on the packages of
 //! the repository and on changed copies of the cases. `cargo gate-self` runs these, a lane of its
 //! own. Checking the library is most of what a run costs, so no case has it checked that need not.
 
@@ -9,22 +9,21 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::slice;
 
-use collections::Table;
 use corpus::{
     Corpus, Executable, Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path,
     repository, side_by_side,
 };
-use source::SourceFile;
-use syntax::{Ast, Tokens};
 
-use crate::compiler::{COMPILER, PACKAGE, checkers, compared_with_bootstrap, hype};
+use crate::bootstrap::{BOOTSTRAP, bootstrap};
+use crate::compiler::{COMPILER, PACKAGE, checkers, hype};
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable_name, mark_of_hype};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{Run, WELL, ended, gave, printed, transcript};
+use crate::texts::{OF_BOTH, OF_HYPE, Text, facts, trees};
 use crate::{
-    OF_BOTH, OF_HYPE, SCRATCH, bootstrap, children_beside, copy_tree, leave_out, library_beside,
-    lists_addresses, repository_beside, starts_others, with_dot_names, workspace,
+    SCRATCH, children_beside, copy_tree, leave_out, library_beside, lists_addresses,
+    repository_beside, starts_others, with_dot_names, workspace,
 };
 
 #[test]
@@ -101,66 +100,75 @@ enum Expects {
     Read,
     /// A path of it may lead nowhere, and a manifest may be none.
     Anything,
+    /// Both compilers refuse it, or neither does and the dumps are the same. What each says of a
+    /// program that parses and is wrong is held by the cases: past them, the bootstrap tells some
+    /// errors in other words, and goes on from an error to others.
+    Verdict,
+}
+
+/// What a check gives by the compiler in Hype, and by the bootstrap.
+#[derive(Debug)]
+struct Runs {
+    given: Run,
+    expected: Run,
+}
+
+impl Runs {
+    fn agree(&self, expects: Expects) -> bool {
+        let refuses = |run: &Run| run.status == Some(1) && run.stderr.contains(": error: ");
+        self.given == self.expected
+            || expects == Expects::Verdict && refuses(&self.given) && refuses(&self.expected)
+    }
 }
 
 impl Check {
-    /// The first difference from the reference, or nothing.
+    /// The first difference from the bootstrap, or nothing.
     fn difference(&self) -> String {
-        self.compared().difference
+        let runs = self.runs();
+        let is_expected = match self.expects {
+            Expects::Dump => runs.expected.status == Some(0),
+            Expects::Read => !runs.expected.is_unread(),
+            Expects::Anything | Expects::Verdict => true,
+        };
+        if !is_expected {
+            let place = self.folder.join(&self.package);
+            return format!("{}: {}", place.display(), runs.expected.stderr);
+        }
+        self.difference_of(runs)
     }
 
-    fn compared(&self) -> Compared {
+    fn runs(&self) -> Runs {
         let Self {
             folder,
             package,
             dump,
             target,
-            expects,
+            expects: _,
         } = self;
         let args = ["check", "--dump", dump, "--target", target, package];
-        let expected = bootstrap(folder, &args);
-        let place = folder.join(package);
-        let is_expected = match expects {
-            Expects::Dump => expected.status == Some(0),
-            Expects::Read => !is_unread(&expected),
-            Expects::Anything => true,
-        };
-        if !is_expected {
-            let errors = expected.stderr;
-            return Compared {
-                difference: format!("{}: {errors}", place.display()),
-                errors,
-            };
-        }
-        let errors = expected.stderr.clone();
-        let expected = without_system_words(expected);
-        for compiler in compared_with_bootstrap() {
-            let run = without_system_words(ended(Command::new(compiler).args(args), folder));
-            if run != expected {
-                let first = first_difference(run, expected);
-                return Compared {
-                    difference: format!(
-                        "{} for {target}, {dump} by {}:\n{first}",
-                        place.display(),
-                        compiler.display()
-                    ),
-                    errors,
-                };
-            }
-        }
-        Compared {
-            difference: String::new(),
-            errors,
+        Runs {
+            given: hype(folder, &args),
+            expected: bootstrap(folder, &args),
         }
     }
-}
 
-#[derive(Debug)]
-struct Compared {
-    /// The first difference from the reference, or nothing.
-    difference: String,
-    /// What the compiler in Rust says is wrong.
-    errors: String,
+    fn difference_of(&self, runs: Runs) -> String {
+        let runs = Runs {
+            given: without_system_words(runs.given),
+            expected: without_system_words(runs.expected),
+        };
+        if runs.agree(self.expects) {
+            return String::new();
+        }
+        let first = first_difference(runs.given, runs.expected);
+        let place = self.folder.join(&self.package);
+        format!(
+            "{} for {}, {}:\n{first}",
+            place.display(),
+            self.target,
+            self.dump
+        )
+    }
 }
 
 /// Changed cases, each a package in the folder of its name, which the compilers check as one
@@ -170,43 +178,56 @@ struct Batch {
     folder: PathBuf,
     members: Vec<String>,
     dump: &'static str,
+    expects: Expects,
 }
 
 impl Batch {
     const MEMBERS_MAX: usize = 64;
 
-    /// What differs from the reference. An error in one member leaves out the dump of
+    /// What differs from the bootstrap. An error in one member leaves out the dump of
     /// all, so those with none are checked again without the others. One that has an error then had it hidden,
     /// as what is told once a program is, and each is checked alone.
     fn difference(&self) -> String {
-        let all = self.together(&self.members);
+        let (all, runs) = self.together(&self.members);
         // The manifests are the test's own.
         for file in ["/package.hype:", "workspace.hype:"] {
-            assert!(!all.errors.contains(file), "{}", all.errors);
+            let errors = &runs.expected.stderr;
+            assert!(!errors.contains(file), "{errors}");
         }
-        if !all.difference.is_empty() {
-            return self.apart(&self.members, all.difference);
+        let refused = self.refused(&runs.expected);
+        if !runs.agree(self.expects) || self.refused(&runs.given) != refused {
+            return self.apart(&self.members, all.difference_of(runs));
         }
         let mut right = self.members.clone();
-        right.retain(|member| {
-            let place = format!("{member}/");
-            let mut lines = all.errors.lines();
-            !lines.any(|line| line.starts_with(&place) && line.contains(": error: "))
-        });
+        right.retain(|member| !refused.contains(&member.as_str()));
         if right.is_empty() {
             return String::new();
         }
-        let again = self.together(&right);
-        if again.difference.is_empty() && !again.errors.contains("error: ") {
+        let (again, runs) = self.together(&right);
+        if runs.given == runs.expected && !runs.expected.stderr.contains("error: ") {
             return String::new();
         }
-        self.apart(&right, again.difference)
+        self.apart(&right, again.difference_of(runs))
     }
 
-    fn together(&self, members: &[String]) -> Compared {
+    /// The members in which a run of them all tells of an error.
+    fn refused(&self, run: &Run) -> Vec<&str> {
+        let places = run
+            .stderr
+            .lines()
+            .filter_map(|line| line.split_once(": error: "));
+        let folders = places.filter_map(|(place, _)| place.split_once('/'));
+        let wrong: HashSet<&str> = folders.map(|(folder, _)| folder).collect();
+        let members = self.members.iter().map(String::as_str);
+        members.filter(|member| wrong.contains(member)).collect()
+    }
+
+    fn together(&self, members: &[String]) -> (Check, Runs) {
         let text = format!("members = [\"{}\"]\n", members.join("\", \""));
         fs::write(self.folder.join("workspace.hype"), text).unwrap();
-        self.check(self.folder.clone()).compared()
+        let check = self.check(self.folder.clone());
+        let runs = check.runs();
+        (check, runs)
     }
 
     /// What is different in each of `members` alone, or where nothing is, `together`.
@@ -225,26 +246,15 @@ impl Batch {
             package: String::from("."),
             dump: self.dump,
             target: TARGETS[0].0,
-            expects: Expects::Anything,
+            expects: self.expects,
         }
     }
-}
-
-/// A missing path or a file where a directory was needed. The bootstraps include the system's
-/// error number. Hype reports `NotFound` or `NotAFolder` from `core.io_error`.
-fn is_unread(run: &Run) -> bool {
-    let words = [
-        " (os error ",
-        ": error: no such file or folder\n",
-        ": error: not a folder\n",
-    ];
-    words.iter().any(|words| run.stderr.contains(words))
 }
 
 /// Leaves the path alone of what the system refused: each language's library tells it in its own
 /// words.
 fn without_system_words(mut run: Run) -> Run {
-    if is_unread(&run) {
+    if run.is_unread() {
         let path = run
             .stderr
             .split_once(": error: ")
@@ -435,7 +445,7 @@ fn ir() {
     });
 }
 
-/// The cases with a file that the compiler in Rust leaves out: the errors and the bodies of each.
+/// The cases with a file that the bootstrap leaves out: the errors and the bodies of each.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_case_of_this_compiler_alone_is_checked() {
@@ -443,7 +453,7 @@ fn a_case_of_this_compiler_alone_is_checked() {
     for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
         let corpus = suite.corpus().of(OF_HYPE);
         corpus.check(Mode::from_env(), |name, text| {
-            checked_alone(name, text, form)
+            Program::of_case("alone", name, text).checked(&COMPILER, form)
         });
     }
     // Only so is what one gives written down: `a_program_gives_what_its_case_says` holds each to it.
@@ -460,28 +470,6 @@ fn a_case_of_this_compiler_alone_is_checked() {
             text: transcript(given),
         }]
     });
-}
-
-/// What a check gives of a case, its bodies in `form`.
-fn checked_alone(name: &str, text: &str, form: &'static str) -> Vec<Outcome> {
-    let package = Program::of_case("alone", name, text);
-    let args = ["check", "--dump", form, "--target", TARGETS[0].0, "."];
-    let run = hype(&package.folder(), &args);
-    assert!(!is_unread(&run), "{}", run.stderr);
-    let mut outcomes = Vec::new();
-    if run.status == Some(0) {
-        outcomes.push(Outcome {
-            extension: form,
-            text: run.stdout,
-        });
-    }
-    if !run.stderr.is_empty() {
-        outcomes.push(Outcome {
-            extension: "err",
-            text: run.stderr,
-        });
-    }
-    outcomes
 }
 
 /// Those of the library, of the compiler in Hype and of the examples.
@@ -509,12 +497,12 @@ fn the_packages_of_the_repository_pass_their_tests() {
     }
 }
 
-/// The parser in Rust is held to `tests/syntax` and `tests/manifest` by its own tests, and the one
-/// in Hype to what it prints: of those, of every other Hype file of the repository, and of
+/// The parser in C is held to `tests/syntax` and `tests/manifest` alone, and the one in Hype to what it
+/// prints: of those, of every other Hype file of the repository, and of
 /// changes of the suite's cases, most of which do not parse.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_file_is_parsed_as_the_one_in_rust_parses_it() {
+fn a_file_is_parsed_as_the_bootstrap_parses_it() {
     /// How many files one run is given: a process each would cost more than the parsing, and a
     /// command line has a length.
     const FILES_PER_RUN: usize = 32;
@@ -524,7 +512,7 @@ fn a_file_is_parsed_as_the_one_in_rust_parses_it() {
     let root = repository();
     let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
-        // The parser in Rust knows no such suffix.
+        // The parser in C knows no such suffix.
         .filter(|path| {
             !fs::read_to_string(root.join(path))
                 .unwrap()
@@ -569,13 +557,14 @@ fn a_file_is_parsed_as_the_one_in_rust_parses_it() {
         ended(command.arg("syntax").args(flag).args(paths), folder)
     };
     let wrong = side_by_side(&runs, |_, &(folder, is_manifest, paths)| {
-        let expected: Vec<String> = paths
-            .iter()
-            .map(|path| {
-                let text = fs::read_to_string(folder.join(path)).unwrap();
-                described(path, &text, is_manifest)
-            })
-            .collect();
+        let read = |path: &String| fs::read_to_string(folder.join(path)).unwrap();
+        let texts: Vec<String> = paths.iter().map(read).collect();
+        let texts = paths.iter().zip(&texts).map(|(path, text)| Text {
+            path,
+            text,
+            is_manifest,
+        });
+        let expected = trees(&texts.collect::<Vec<_>>());
         if given(folder, is_manifest, paths) == printed(&expected.concat()) {
             return String::new();
         }
@@ -602,29 +591,7 @@ fn a_file_is_parsed_as_the_one_in_rust_parses_it() {
     assert!(wrong.is_empty(), "{wrong}");
 }
 
-/// What the compiler in Hype prints of a file, `text` at `path`, as the one in Rust has it.
-fn described(path: &str, text: &str, is_manifest: bool) -> String {
-    let ast = if is_manifest {
-        Ast::parse_manifest(text)
-    } else {
-        Ast::parse(text)
-    };
-    let mut files = Table::new();
-    let file = files.push(SourceFile::new(path.to_owned(), text.to_owned()).unwrap());
-    let mut errors = ast.errors().to_vec();
-    errors.sort_by_key(|error| (error.at.start(), error.at.end()));
-    let mut out = String::new();
-    for error in &errors {
-        error.diagnostic(file).render(&files, &mut out);
-    }
-    if !errors.is_empty() {
-        out.push('\n');
-    }
-    ast.dump(text, ast.root(), &mut out);
-    out
-}
-
-/// Takes out of the workspace the packages that the compiler in Rust is not held to, as the one in Hype does not use them.
+/// Takes out of the workspace the packages that the bootstrap is not held to, as the compiler does not use them.
 fn leave_out_members(root: &Path) {
     let path = root.join("workspace.hype");
     let text = fs::read_to_string(&path).unwrap();
@@ -647,7 +614,7 @@ fn leave_out_members(root: &Path) {
 /// library for each target, and the workspace of the repository.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_package_is_checked_as_the_one_in_rust_checks_it() {
+fn a_package_is_checked_as_the_bootstrap_checks_it() {
     let mut checks = Vec::new();
     let root = repository_beside("self/of-both");
     // Where the repository has them, as one names the library by its path.
@@ -821,23 +788,20 @@ fn programs_made_at_random_do_the_same() {
             fs::remove_file(output).unwrap();
             transcript(result)
         };
-        let expected = run(&crate::BOOTSTRAP, &plain);
+        let expected = run(&BOOTSTRAP, &plain);
         assert!(expected.ends_with(WELL), "{first}: {expected}");
         let count = usize::try_from(SEEDS_PER_PROGRAM).unwrap() * RandomPrograms::LINES_PER_SEED;
         assert_eq!(expected.lines().count(), count + 1, "{first}: {expected}");
-        let plain_runs = compared_with_bootstrap().map(|compiler| (compiler, &plain));
-        let waiting_run = (COMPILER.as_path(), &waiting);
         let mut wrong = String::new();
-        for (compiler, program) in plain_runs.chain([waiting_run]) {
-            let given = run(compiler, program);
+        for program in [&plain, &waiting] {
+            let given = run(&COMPILER, program);
             if given != expected {
                 let same = given.lines().zip(expected.lines());
                 let same = same.take_while(|(a, b)| a == b).count();
                 let seed = first + u64::try_from(same / RandomPrograms::LINES_PER_SEED).unwrap();
                 write!(
                     wrong,
-                    "{} built {} from seed {seed} on:\n{given}expected:\n{expected}",
-                    compiler.display(),
+                    "{} from seed {seed} on:\n{given}expected:\n{expected}",
                     program.name
                 )
                 .unwrap();
@@ -1157,7 +1121,7 @@ fn a_program_is_there_while_it_is_built_again() {
 
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
+fn a_command_line_is_refused_as_the_bootstrap_refuses_it() {
     let lines: [&[&str]; 14] = [
         &[],
         &["nope"],
@@ -1184,17 +1148,14 @@ fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
         };
         let expected = refused(bootstrap(&folder, args));
         assert_eq!(expected.status, Some(2), "{args:?}");
-        for compiler in compared_with_bootstrap() {
-            let run = ended(Command::new(compiler).args(args), &folder);
-            assert_eq!(refused(run), expected, "{compiler:?} {args:?}");
-        }
+        assert_eq!(refused(hype(&folder, args)), expected, "{args:?}");
     }
 }
 
 /// What a manifest gets wrong, which no case of a suite holds.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_manifest_is_read_as_the_one_in_rust_reads_it() {
+fn a_manifest_is_read_as_the_bootstrap_reads_it() {
     let manifests = [
         "",
         "// Nothing set.\n",
@@ -1320,7 +1281,7 @@ fn only_the_compiler_that_checks_the_effect_lists_accepts_them() {
 /// What a workspace's file gets wrong, and what a member of it does.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
+fn a_workspace_is_read_as_the_bootstrap_reads_it() {
     const SHARED: &str = "members = [\"a\"]\ndependencies = (b: (path: \"b\"))\n";
     let files = [
         "",
@@ -1421,7 +1382,7 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
 
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
+fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     let root = workspace("self/commands");
     leave_out(&root.with_file_name("library"));
     let programs = || {
@@ -1433,11 +1394,8 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     };
     let same = |folder: &Path, args: &[&str]| {
         let expected = (without_system_words(bootstrap(folder, args)), programs());
-        for compiler in compared_with_bootstrap() {
-            let run = ended(Command::new(compiler).args(args), folder);
-            let given = (without_system_words(run), programs());
-            assert_eq!(given, expected, "{compiler:?} {args:?}");
-        }
+        let given = (without_system_words(hype(folder, args)), programs());
+        assert_eq!(given, expected, "{args:?}");
         expected
             .1
             .into_iter()
@@ -1699,7 +1657,7 @@ fn names_extern_value(text: &str) -> bool {
 /// cases are.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
+fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
     const MUTANTS_PER_CASE: usize = 24;
     const SEED: u64 = 0x5bd1_e995_9d2c_5681;
 
@@ -1711,10 +1669,52 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
         let group = format!("self/mutants/{}", suite.name());
         // Of those that do not parse, and of those that do.
         let mut counts = [0; 2];
-        for path in suite.corpus().of(OF_BOTH).cases() {
-            let text = fs::read_to_string(&path).unwrap();
-            let name = path.file_stem().unwrap().to_str().unwrap();
-            let case = Fixture::parse(name, &text);
+        let paths = suite.corpus().of(OF_BOTH).cases();
+        let written: Vec<(&str, String)> = paths
+            .iter()
+            .map(|path| {
+                let name = path.file_stem().unwrap().to_str().unwrap();
+                (name, fs::read_to_string(path).unwrap())
+            })
+            .collect();
+        let mut mutants = Vec::new();
+        let mut files = Vec::new();
+        for (name, text) in &written {
+            let case = Fixture::parse(name, text);
+            files.extend(
+                case.files()
+                    .iter()
+                    .map(|&(name, text)| Text::of_case(name, text)),
+            );
+            for nth in 0..MUTANTS_PER_CASE {
+                let (file, text) = case.files()[nth % case.files().len()];
+                let mut text = String::from(text);
+                match nth % 4 {
+                    // Most of these do not parse.
+                    0 => mutator.mutate(&mut text),
+                    1 => mutator.edit_line(&mut text),
+                    // Most of these parse, and few are right.
+                    _ => mutator.replace_word(&mut text),
+                }
+                mutants.push((String::from(file), text));
+            }
+        }
+        let texts = mutants.iter().map(|(file, text)| Text::of_case(file, text));
+        let texts: Vec<Text<'_>> = texts.collect();
+        let facts_of_mutants = facts(&texts);
+        let facts_of_files = facts(&files);
+        let all = texts.iter().zip(&facts_of_mutants);
+        let all = all.chain(files.iter().zip(&facts_of_files));
+        let unparsed: HashSet<&str> = all
+            .filter(|(_, facts)| !facts.parses)
+            .map(|(text, _)| text.text)
+            .collect();
+        let mutants = mutants.chunks(MUTANTS_PER_CASE);
+        let facts_of_mutants = facts_of_mutants.chunks(MUTANTS_PER_CASE);
+        for (((name, text), mutants), facts_of_mutants) in
+            written.iter().zip(mutants).zip(facts_of_mutants)
+        {
+            let case = Fixture::parse(name, text);
             let own_name = format!("name = \"corpus.{name}\"\n");
             let is_batched = case.files().iter().all(|(name, text)| {
                 let rest = text.strip_prefix(&*own_name);
@@ -1727,27 +1727,27 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                 .position(|(name, _)| Fixture::is_manifest(name));
             for nth in 0..MUTANTS_PER_CASE {
                 let changed = nth % case.files().len();
-                let mut text = String::from(case.files()[changed].1);
-                match nth % 4 {
-                    // Most of these do not parse.
-                    0 => mutator.mutate(&mut text),
-                    1 => mutator.edit_line(&mut text),
-                    // Most of these parse, and few are right.
-                    _ => mutator.replace_word(&mut text),
-                }
+                let ((_, text), facts) = (&mutants[nth], facts_of_mutants[nth]);
                 // What a version is, the compiler in Hype alone asks, as it alone fetches.
                 let versions = |text: &str| {
                     let lines = text.lines().filter(|line| line.contains("version"));
                     lines.map(String::from).collect::<Vec<_>>()
                 };
-                if versions(&text) != versions(case.files()[changed].1)
-                    || Tokens::leaves_out(&text)
-                    || names_extern_value(&text)
+                if versions(text) != versions(case.files()[changed].1)
+                    || facts.is_left_out
+                    || names_extern_value(text)
                 {
                     continue;
                 }
                 let mutant = format!("{name}_{nth}");
-                let case = case.with_text(changed, &text).renamed(&mutant);
+                let case = case.with_text(changed, text).renamed(&mutant);
+                let mut files = case.files().iter();
+                let parses = files.all(|(_, text)| !unparsed.contains(text));
+                let expects = if parses {
+                    Expects::Verdict
+                } else {
+                    Expects::Anything
+                };
                 if !is_batched || manifest == Some(changed) {
                     let folder = Program::of_fixture(&group, &mutant, &case).folder();
                     assert!(
@@ -1759,7 +1759,7 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                         package: String::from("."),
                         dump,
                         target: TARGETS[0].0,
-                        expects: Expects::Anything,
+                        expects,
                     });
                     continue;
                 }
@@ -1774,10 +1774,6 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     _ => case,
                 };
                 // One that does not parse keeps every other package from being checked.
-                let mut files = case.files().iter();
-                let parses = files.all(|(name, text)| {
-                    Fixture::is_manifest(name) || Ast::parse(text).errors().is_empty()
-                });
                 let count = &mut counts[usize::from(parses)];
                 let kind = if parses { "parsed" } else { "unparsed" };
                 let group = format!("{group}/{kind}_{}", *count / Batch::MEMBERS_MAX);
@@ -1791,6 +1787,7 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     folder: above,
                     members: Vec::new(),
                     dump,
+                    expects,
                 });
                 batch.members.push(name);
             }

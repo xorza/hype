@@ -14,6 +14,8 @@ typedef enum { READ_CAPTURE, CHANGE_CAPTURE, MOVE_CAPTURE } AccessMode;
 typedef struct Capture Capture;
 struct Capture {
     const Expr *use;
+    // What is read, changed or moved, which starts at `use`.
+    const Expr *place;
     const char *name;
     AccessMode access;
     Capture *next;
@@ -25,13 +27,14 @@ typedef struct {
     size_t count;
 } Captures;
 
-static void collect(Captures *captures, const Expr *e, AccessMode access) {
+static void collect(Captures *captures, const Expr *e, AccessMode access, const Expr *place) {
     if (e->kind == BINDING && e->value.binding->function != captures->function) {
         for (Capture *it = captures->first; it; it = it->next) {
             if (it->use->value.binding == e->value.binding) {
                 if (access > it->access) {
                     it->access = access;
                     it->use = e;
+                    it->place = place;
                 }
                 return;
             }
@@ -46,7 +49,7 @@ static void collect(Captures *captures, const Expr *e, AccessMode access) {
             slot = &(*slot)->next;
         }
         Capture *added = NEW(captures->arena, Capture, 1);
-        *added = (Capture){.use = e, .name = name, .access = access, .next = *slot};
+        *added = (Capture){.use = e, .place = place, .name = name, .access = access, .next = *slot};
         *slot = added;
         ++captures->count;
         return;
@@ -60,11 +63,12 @@ static void collect(Captures *captures, const Expr *e, AccessMode access) {
     } else if ((e->kind == BORROW && e->type.kind == MUT_REF) ||
                (e->kind == BINARY && e->value.op >= V_ASSIGN)) {
         first = CHANGE_CAPTURE;
-    } else if (e->kind == TAKE && !copyable(e->type)) {
+    } else if (e->kind == TAKE) {
         first = MOVE_CAPTURE;
     }
+    const bool is_part = e->kind == PROJECT || e->kind == INDEX || e->kind == SLICE;
     for (const Expr *item = e->first; item; item = item->next) {
-        collect(captures, item, first);
+        collect(captures, item, first, is_part && item == e->first ? place : item);
         first = READ_CAPTURE;
     }
 }
@@ -120,7 +124,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
     Arena *arena = c->arena;
     const Node *n = f->node;
     Captures captures = {.arena = arena, .function = f};
-    collect(&captures, f->body, READ_CAPTURE);
+    collect(&captures, f->body, READ_CAPTURE, f->body);
     f->qualified = closure_name(arena, parent);
     if (parent->origin) {
         f->generics = (Generics){0};
@@ -167,9 +171,9 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         }
         if (it->access == MOVE_CAPTURE) {
             if (!moves) {
-                moved_capture(c, at, b);
+                moved_capture(c, it->place->node, b);
             } else if (reference(want) && without_reference(want).kind == FUNCTION_TYPE) {
-                check_error(c, at,
+                check_error(c, it->place->node,
                             combine(arena, "the closure moves `", b->name,
                                     "` out, so it is called once: it is taken as `fn`, not `&fn` "
                                     "or `&mut fn`"));

@@ -146,6 +146,22 @@ bb6:
     StorageDead(_2)
     StorageDead(_1)
     return
+main.moved
+    _0: ()
+    _1: &mut fn(i32) f
+    _2: &mut fn(i32)
+    _3: ()
+bb0:
+    StorageLive(_2)
+    _2 = &mut *_1
+    StorageLive(_3)
+    _3 = call slot 0 of move _2(1_i32) -> bb1
+bb1:
+    StorageDead(_3)
+    StorageDead(_2)
+    _0 = call slot 0 of move _1(2_i32) -> bb2
+bb2:
+    return
 main.main.{closure#0}
     _0: i32
     _1: &main.main.{closure#0} captures

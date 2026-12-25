@@ -50,3 +50,30 @@ bb0:
     StorageDead(_2)
     StorageDead(_1)
     return
+main.of_no_element
+    _0: Never
+    _1: &[Never] xs
+    _2: usize i
+    _3: usize
+    _4: usize
+    _5: bool
+bb0:
+    StorageLive(_3)
+    _3 = _2
+    StorageLive(_4)
+    _4 = Len(*_1)
+    StorageLive(_5)
+    _5 = Lt(_3, _4)
+    assert(_5, "index out of bounds") -> bb1
+bb1:
+    goto bb1
+main.behind_none
+    _0: Never
+    _1: &Never a
+bb0:
+    goto bb0
+main.of_no_field
+    _0: Never
+    _1: &(gone: Never, kept: i32) pair
+bb0:
+    goto bb0

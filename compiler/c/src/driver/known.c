@@ -65,7 +65,7 @@ bool omitted(const Syntax *s) {
 
 // An impl for f16 lives beside the trait the bootstrap needs. Blanking its
 // bytes leaves the positions of the other items unchanged.
-static void blank_halves(Syntax *s) {
+void blank_halves(Syntax *s) {
     size_t depth = 0, start = SIZE_MAX;
     bool half = false;
     char *known = NULL;

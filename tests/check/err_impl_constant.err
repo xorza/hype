@@ -1,9 +1,3 @@
-src/shapes.hype:10:33: error: `Secret` is private to its module, and what is `pub` names it
-    pub comptime SECRET: Option[Secret] = None
-                                ^^^^^^
-src/shapes.hype:5:8: note: declared here
-struct Secret { x: i32 }
-       ^^^^^^
 src/main.hype:15:8: error: `SAME` is already declared
     fn SAME() { }
        ^^^^
@@ -177,3 +171,9 @@ impl[T] Unknown[T] {
 src/main.hype:131:6: error: `Unknown` is not declared
 impl Unknown { comptime LOST = Self.OTHER }
      ^^^^^^^
+src/shapes.hype:10:33: error: `Secret` is private to its module, and what is `pub` names it
+    pub comptime SECRET: Option[Secret] = None
+                                ^^^^^^
+src/shapes.hype:5:8: note: declared here
+struct Secret { x: i32 }
+       ^^^^^^

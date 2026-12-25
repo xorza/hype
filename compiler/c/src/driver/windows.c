@@ -71,7 +71,8 @@ static char *utf8(Arena *arena, const wchar_t *str) {
 
 HostArguments host_arguments(Arena *arena, int argc, char **argv) {
     (void)argv;
-    if (_setmode(_fileno(stdout), _O_BINARY) < 0 || _setmode(_fileno(stderr), _O_BINARY) < 0) {
+    if (_setmode(_fileno(stdin), _O_BINARY) < 0 || _setmode(_fileno(stdout), _O_BINARY) < 0 ||
+        _setmode(_fileno(stderr), _O_BINARY) < 0) {
         return (HostArguments){0};
     }
     LPWSTR *wide = CommandLineToArgvW(GetCommandLineW(), &argc);

@@ -1,0 +1,8 @@
+// Whether unsafe code is allowed is not known, so none is refused.
+//- package
+name = "corpus.err_manifest_value"
+unsafe = 1
+//- main
+unsafe extern fn f()
+fn g() { unsafe { f() } }
+fn h() -> i32 { true }

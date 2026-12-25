@@ -6,3 +6,5 @@ fn f() {
     let b = x == y is true
     let c = x is
 }
+
+fn parens(x: i32) -> bool { x is (2) }

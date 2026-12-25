@@ -27,7 +27,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
-      C_DRIVER: ${{ github.workspace }}/compiler/c/build/${{ matrix.preset }}/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
+      # What the tests start from, built below.
+      HYPE_BOOTSTRAP: ${{ github.workspace }}/compiler/c/build/${{ matrix.preset }}/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
     # The cargo workspace, whose aliases cargo finds from its folder. An action's own steps run at
     # the root whatever this says.
     defaults:
@@ -62,6 +63,14 @@ jobs:
         run: cargo --locked gate-ship
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-doc
+      - name: Build and test the C bootstrap
+        if: ${{ !cancelled() }}
+        working-directory: compiler/c
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 3
+          CTEST_PARALLEL_LEVEL: 3
+          C_PRESET: ${{ matrix.preset }}
+        run: cmake --workflow "$C_PRESET"
       # The build apart from the run, so each shows its own time.
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-test --no-run
@@ -72,24 +81,12 @@ jobs:
           command: cd compiler/rust && cargo --locked gate-test
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-doctest
-      - name: Build and test the C bootstrap
-        if: ${{ !cancelled() }}
-        working-directory: compiler/c
-        env:
-          CMAKE_BUILD_PARALLEL_LEVEL: 3
-          CTEST_PARALLEL_LEVEL: 3
-          C_PRESET: ${{ matrix.preset }}
-        run: cmake --workflow "$C_PRESET"
-      - name: Run the driver tests with C
-        if: ${{ !cancelled() }}
-        timeout-minutes: 15
-        run: HYPE_TEST_BOOTSTRAP="$C_DRIVER" cargo test --locked --all-features --package driver --test hype
       # What loads a library runs by musl's loader too.
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: sudo apt-get update && sudo apt-get install --yes musl-tools
       - if: ${{ !cancelled() }}
         timeout-minutes: 30
-        run: HYPE_BOOTSTRAP_C="$C_DRIVER" cargo --locked gate-self
+        run: cargo --locked gate-self
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: sudo apt-get update && sudo apt-get install --yes gdb lldb
       - if: ${{ !cancelled() }}

@@ -24,3 +24,11 @@ fn kind(word: &Str) -> i32 {
         _ => 0,
     }
 }
+
+fn of_none(word: &Never) -> i32 {
+    match word {
+        "if" => 1,
+        "in" | "" => 2,
+        _ => 0,
+    }
+}

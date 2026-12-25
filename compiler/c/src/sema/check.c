@@ -656,11 +656,11 @@ static Expr *conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
     const Node *arg = required(n, R_ARGS);
     Expr *value = argument(c, arg, unknown, GIVEN);
     const Type from = value->type;
-    if (from.kind == UNKNOWN || from.kind == NEVER || unbound_number(from)) {
+    if (from.kind == UNKNOWN || from.kind == NEVER) {
         return value;
     }
     if (to.kind == CHARACTER) {
-        if (!integer(from)) {
+        if (!integer(from) && from.kind != UNBOUND_INT) {
             check_error(c, arg,
                         combine(c->arena,
                                 "a `char` is made of its number, an integer, and this is ",
@@ -670,12 +670,13 @@ static Expr *conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
         if (op != EXACT || strcmp(to.name, "u32") != 0) {
             check_error(c, arg, "a `char` becomes a number by `u32.from` alone");
         }
-    } else if (op == WRAPPING && (from.kind == FLOAT || to.kind == FLOAT)) {
+    } else if (op == WRAPPING &&
+               (from.kind == FLOAT || from.kind == UNBOUND_FLOAT || to.kind == FLOAT)) {
         const bool target = to.kind == FLOAT;
         check_error(c, target ? base : arg,
-                    combine(c->arena, "`wrapping_from` keeps the low bits of an integer, and `",
-                            target ? to.name : from.name, "` is a float"));
-    } else if (!numeric(from)) {
+                    combine(c->arena, "`wrapping_from` keeps the low bits of an integer, and ",
+                            type_phrase(c->arena, target ? to : from), " is a float"));
+    } else if (!numeric(from) && !unbound_number(from)) {
         check_error(c, arg,
                     combine(c->arena, "`from` converts a number, and this is ",
                             type_phrase(c->arena, from), ""));
@@ -1544,7 +1545,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     if (named) {
         for (size_t i = 0; i < length; i++) {
             const Member *field = &record->members[start + i];
-            if (!seen[i] && !field->fallback && field->type.kind != UNKNOWN) {
+            if (!seen[i] && !field->fallback) {
                 check_error(c, n, combine(c->arena, "the field `", field->name, "` is missing"));
             }
         }
@@ -1612,7 +1613,7 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
     if (!arguments(c, n, f->arity - f->effects.passed)) {
         return failed_call(c, n);
     }
-    if (type.kind == MUT_REF && fn->kind != ERASE) {
+    if (type.kind == MUT_REF && fn->kind != ERASE && fn->kind != TAKE) {
         fn = borrow(c, callee, deref(c, callee, fn), MUT_REF);
         fn->value.reserved = true;
     } else if (type.kind == FUNCTION_TYPE && is_place(fn)) {
@@ -2371,7 +2372,8 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
             check_error(c, n,
                         "`*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` "
                         "reads what `x` refers to");
-            return make_expr(c, n, DEREF, unknown, NULL);
+            Expr *none = make_expr(c, operand, LITERAL, unknown, NULL);
+            return make_expr(c, n, DEREF, unknown, none);
         }
         if (op == V_DEREF) {
             Expr *arg = check_as(c, operand, unknown, PLACE);

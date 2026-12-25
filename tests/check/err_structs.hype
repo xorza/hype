@@ -26,3 +26,7 @@ fn main() {
     number(..)
     true() = p
 }
+
+// A field with no type is missing as any other is.
+struct Untyped { x: i32, lost: Missing }
+fn made_untyped() -> Untyped { Untyped(x: 1) }

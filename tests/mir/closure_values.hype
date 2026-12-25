@@ -25,3 +25,9 @@ fn main() {
     drop(owned.move())
     once(consume).drop()
 }
+
+// A `&mut fn` that is moved is called as it is, and one that is not is lent.
+fn moved(f: &mut fn(i32)) {
+    f(1)
+    f.move()(2)
+}

@@ -429,6 +429,8 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         Subject *item = &sources.items[i];
         assert(source);
         *item = (Subject){.source = source};
+        // Any pattern is taken as one that matches, so nothing reaches a later arm.
+        b->may_skip = b->may_skip || without_reference(source->type).kind == NEVER;
         if (source->kind == TAKE && (has_guard || count > 1)) {
             item->value = in_temp(b, source);
             item->value.moving = true;

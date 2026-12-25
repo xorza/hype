@@ -21,31 +21,43 @@ pub struct Corpus {
     pub half: Half,
 }
 
-/// The cases of a folder that a corpus has. A file is told by its text: whether the compiler in Rust
-/// leaves it out, or is a manifest with a key that it does not read.
+/// The cases of a folder that a corpus has. A file is told by its text: whether the bootstrap leaves it
+/// out, which the function says of many at once, or is a manifest with a key that it does not read.
 #[derive(Debug, Clone, Copy)]
 pub enum Half {
     /// Every one.
     Whole,
     /// Those with no such file, which each compiler is held to.
-    OfBoth(fn(&str) -> bool),
+    OfBoth(fn(&[&str]) -> Vec<bool>),
     /// Those with one, which the compiler in Hype alone is held to.
-    OfHype(fn(&str) -> bool),
+    OfHype(fn(&[&str]) -> Vec<bool>),
 }
 
 impl Half {
-    /// Whether the case of the text `text` is in it.
-    fn has(self, text: &str) -> bool {
-        let any = |is_left_out: fn(&str) -> bool| {
-            let fixture = Fixture::parse("case", text);
-            let mut files = fixture.files().iter();
-            files.any(|(_, file)| is_left_out(file) || lists_effects(file))
+    /// Whether each case is in it, by the texts of them.
+    fn has(self, cases: &[String]) -> Vec<bool> {
+        let (left_out, is_of_hype) = match self {
+            Self::Whole => return vec![true; cases.len()],
+            Self::OfBoth(left_out) => (left_out, false),
+            Self::OfHype(left_out) => (left_out, true),
         };
-        match self {
-            Self::Whole => true,
-            Self::OfBoth(is_left_out) => !any(is_left_out),
-            Self::OfHype(is_left_out) => any(is_left_out),
-        }
+        let cases: Vec<_> = cases
+            .iter()
+            .map(|text| Fixture::parse("case", text))
+            .collect();
+        let files = cases.iter().flat_map(Fixture::files);
+        let files: Vec<&str> = files.map(|&(_, text)| text).collect();
+        let left_out = left_out(&files);
+        assert_eq!(left_out.len(), files.len());
+        let mut later = files
+            .iter()
+            .zip(left_out)
+            .map(|(file, it)| it || lists_effects(file));
+        let of_hype = cases.iter().map(|case| {
+            let files = later.by_ref().take(case.files().len());
+            files.fold(false, |any, it| any | it)
+        });
+        of_hype.map(|it| it == is_of_hype).collect()
     }
 }
 
@@ -112,7 +124,8 @@ impl Corpus {
         mode: Mode,
         run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync,
     ) -> Vec<Mismatch> {
-        let outcomes = side_by_side(&self.cases(), |_, case| {
+        let cases = self.cases();
+        let outcomes = side_by_side(&cases, |_, case| {
             let name = case.file_name().unwrap().to_str().unwrap();
             let outcomes = run_case(name, &read(case));
             assert!(!outcomes.is_empty(), "{name}: gives nothing");
@@ -129,7 +142,7 @@ impl Corpus {
         // What stands beside a case of the other half is not this one's to judge.
         stale.retain(|path| {
             let case = path.with_extension(self.case_extension);
-            !case.exists() || self.half.has(&read(&case))
+            !case.exists() || cases.binary_search(&case).is_ok()
         });
 
         let mut mismatches = Vec::new();
@@ -165,10 +178,11 @@ impl Corpus {
     /// The path of every case, in the order of the file names. A corpus with no case is a wrong path, or
     /// a half that holds nothing to anything, and panics.
     pub fn cases(&self) -> Vec<PathBuf> {
-        let cases = self.files(|extension| extension == self.case_extension);
+        let paths = self.files(|extension| extension == self.case_extension);
+        let texts: Vec<String> = paths.iter().map(|path| read(path)).collect();
+        let cases = paths.into_iter().zip(self.half.has(&texts));
         let cases: Vec<PathBuf> = cases
-            .into_iter()
-            .filter(|case| self.half.has(&read(case)))
+            .filter_map(|(path, is_in)| is_in.then_some(path))
             .collect();
         assert!(
             !cases.is_empty(),

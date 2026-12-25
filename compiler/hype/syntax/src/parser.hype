@@ -32,7 +32,7 @@ pub struct Parser {
     heights: Vec[u16],
     /// The children of the lists being built, the innermost list last.
     scratch: Vec[NodeId],
-    /// The token of the last error: a second one at the same token says nothing new.
+    /// The furthest token with an error: a second one at the same token says nothing new.
     last_error: Option[TokenId],
     /// Set once the nesting bound is passed: the rest of the text is not read, so what is
     /// missing from it is not reported either.
@@ -349,7 +349,7 @@ impl Parser {
             return
         }
         let at = tokens.span(self.text, token)
-        self.last_error = Some(token)
+        self.last_error = Some(max(self.last_error else token, token))
         self.ast.push_error(SyntaxError(kind:, at:))
     }
 

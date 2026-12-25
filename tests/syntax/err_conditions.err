@@ -13,6 +13,9 @@ err_conditions.hype:6:20: error: comparisons do not chain: put one of them in pa
 err_conditions.hype:8:1: error: expected an expression, found `}`
 }
 ^
+err_conditions.hype:10:34: error: these parentheses hold nothing apart: leave them out
+fn parens(x: i32) -> bool { x is (2) }
+                                 ^
 
 File
   items:
@@ -49,3 +52,14 @@ File
             value: Is
               value: Name x
               pattern: Error }
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=parens
+      params:
+        Param mutability=Shared name=x
+          ty: Name i32
+      ret: Name bool
+      body: Block
+        statements:
+          Is
+            value: Name x
+            pattern: Paren
+              inner: Int 2

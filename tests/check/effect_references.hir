@@ -1,3 +1,39 @@
+files.<Disk as Fs>.close(self: &Disk, number: i64) -> i64
+  Block: i64
+    value: Add: i64
+      Field base: i64
+        Deref: Disk
+          Binding self: &Disk
+      Binding number: i64
+files.<Disk as Fs>.size(self: &Disk) -> i64
+  Block: i64
+    value: Field base: i64
+      Deref: Disk
+        Binding self: &Disk
+files.File.open(number: i64, Fs: &impl Fs) -> File
+  Block: File
+    value: Struct: File
+      number: Binding number: i64
+      fs: Unmark: &dyn Fs
+        Unsize: &dyn Fs
+          Binding Fs: &impl Fs
+files.File.close(self: File, Fs: &impl Fs) -> i64
+  Block: i64
+    value: Call Fs.close[dyn Fs]: i64
+      Field fs: &dyn Fs
+        Binding self: File
+      Field number: i64
+        Binding self: File
+files.File.shut(self: &File, Fs: &impl Fs) -> ()
+  Block: ()
+    Let n: i64
+      Call Fs.close[dyn Fs]: i64
+        Field fs: &dyn Fs
+          Deref: File
+            Binding self: &File
+        Field number: i64
+          Deref: File
+            Binding self: &File
 main.direct(Fs: &impl Fs) -> i64
   Block: i64
     Let fs: &dyn Fs
@@ -164,39 +200,3 @@ main.captured.{closure#0}() -> i64
   captures &fs
   Call Fs.size[dyn Fs]: i64
     Binding fs: &dyn Fs
-files.<Disk as Fs>.close(self: &Disk, number: i64) -> i64
-  Block: i64
-    value: Add: i64
-      Field base: i64
-        Deref: Disk
-          Binding self: &Disk
-      Binding number: i64
-files.<Disk as Fs>.size(self: &Disk) -> i64
-  Block: i64
-    value: Field base: i64
-      Deref: Disk
-        Binding self: &Disk
-files.File.open(number: i64, Fs: &impl Fs) -> File
-  Block: File
-    value: Struct: File
-      number: Binding number: i64
-      fs: Unmark: &dyn Fs
-        Unsize: &dyn Fs
-          Binding Fs: &impl Fs
-files.File.close(self: File, Fs: &impl Fs) -> i64
-  Block: i64
-    value: Call Fs.close[dyn Fs]: i64
-      Field fs: &dyn Fs
-        Binding self: File
-      Field number: i64
-        Binding self: File
-files.File.shut(self: &File, Fs: &impl Fs) -> ()
-  Block: ()
-    Let n: i64
-      Call Fs.close[dyn Fs]: i64
-        Field fs: &dyn Fs
-          Deref: File
-            Binding self: &File
-        Field number: i64
-          Deref: File
-            Binding self: &File

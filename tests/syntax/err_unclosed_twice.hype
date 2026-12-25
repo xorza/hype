@@ -1,0 +1,9 @@
+// Past the first `{` that nothing closes no other error is told, also where a later one is lost.
+fn f() {
+    match s {
+        .A => { 1
+        .B => 2,
+    }
+    let a => 1
+    if b {
+}

@@ -135,7 +135,7 @@ void render(const Source *source, Span span, const char *label, Text message, Bu
     const char *const data = source->text.data;
     Span line = {source->lines[lo],
                  hi == source->count ? (uint32_t)source->text.length : source->lines[hi] - 1};
-    if (line.end > line.start && data[line.end - 1] == '\r' && hi != source->count) {
+    if (line.end > line.start && data[line.end - 1] == '\r') {
         --line.end;
     }
     size_t col = 1;

@@ -114,7 +114,7 @@ impl Executable {
     }
 
     /// The places of an image that how far it was moved is added to, by their addresses, each with the
-    /// address it holds. `None` for an ELF file of the compiler in Rust, which is not moved.
+    /// address it holds. `None` for an ELF file of a bootstrap, which is not moved.
     pub fn addresses(file: &[u8]) -> Option<Vec<(u64, u64)>> {
         match file {
             [0x7f, b'E', b'L', b'F', ..] => {

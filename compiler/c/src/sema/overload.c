@@ -252,6 +252,10 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     if (compare) {
         left = borrow(c, left->node, left, SHARED_REF);
         right = borrow(c, right->node, right, SHARED_REF);
+        // A `Never` stands for any value, and a reference to one for no other reference.
+        if (right->type.kind == SHARED_REF && element_of(right->type)->kind == NEVER) {
+            (void)require_type(c, rhs, left->type, right->type);
+        }
     } else {
         if (tag > V_ASSIGN) {
             left = borrow(c, left->node, left, MUT_REF);

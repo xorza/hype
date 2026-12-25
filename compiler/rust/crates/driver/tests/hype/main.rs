@@ -1,8 +1,7 @@
-//! `bootstrap` as it is run: the executable, a package on disk, what it prints and the status
-//! it ends with.
+//! The compilers as they are run: the executable, a package on disk, what it prints and the status
+//! it ends with. What is here is of the bootstrap.
 
 use std::collections::HashMap;
-use std::env;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
@@ -11,11 +10,10 @@ use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 
 use corpus::{
-    Executable, Half, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side,
-    tests_folder,
+    Executable, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side, tests_folder,
 };
-use syntax::Tokens;
 
+mod bootstrap;
 mod compiler;
 mod debug_info;
 mod debugger;
@@ -35,31 +33,17 @@ mod run;
 mod run_and_test;
 mod secrets;
 mod self_hosted;
+mod texts;
 
+use bootstrap::{BOOTSTRAP, bootstrap};
 use host::{HOST, TARGETS, executable, executable_name, mark};
 use program::Program;
 use run::{Run, ended, fed, gave, printed, transcript};
+use texts::{OF_BOTH, Text, facts, trees, without_halves};
 
 /// A test function is handed nothing, so what they share is a static.
 static SCRATCH: LazyLock<Scratch> =
     LazyLock::new(|| Scratch::lock(Path::new(env!("CARGO_TARGET_TMPDIR"))));
-
-/// The cases the compiler in Rust leaves no file of out.
-const OF_BOTH: Half = Half::OfBoth(Tokens::leaves_out);
-/// The others, which the compiler in Hype alone is held to.
-const OF_HYPE: Half = Half::OfHype(Tokens::leaves_out);
-
-/// The driver under test. The independent self-hosting build in `compiler` still starts from Rust.
-static BOOTSTRAP: LazyLock<PathBuf> = LazyLock::new(|| {
-    env::var_os("HYPE_TEST_BOOTSTRAP").map_or_else(
-        || PathBuf::from(env!("CARGO_BIN_EXE_bootstrap")),
-        |path| PathBuf::from(path).canonicalize().unwrap(),
-    )
-});
-
-fn bootstrap(folder: &Path, args: &[&str]) -> Run {
-    ended(Command::new(&*BOOTSTRAP).args(args), folder)
-}
 
 fn packages() -> PathBuf {
     tests_folder().join("packages")
@@ -262,35 +246,40 @@ fn library_beside(group: &str) {
     copy_tree(&repository().join("library"), &library, 0);
 }
 
-/// Removes from the folder `package`, and what is in it, the files that the compiler in Rust leaves out
-/// of a package, each with the modules in its folder, and what it reads as blank: what is left is the same to both
-/// compilers.
+/// Removes from the folder `package`, and what is in it, the files that the bootstrap leaves out of a
+/// package, each with the modules in its folder, and what it reads as blank: what is left is the same to
+/// both compilers.
 fn leave_out(package: &Path) {
+    let mut paths = Vec::new();
     let mut folders = vec![package.to_path_buf()];
     while let Some(folder) = folders.pop() {
         for entry in fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
-            // The folder of a file that is left out went with it.
             if path.is_dir() {
                 folders.push(path);
-                continue;
+            } else if path.extension().is_some_and(|it| it == "hype") {
+                paths.push(path);
             }
-            if path.extension().is_none_or(|it| it != "hype") {
-                continue;
+        }
+    }
+    let read = |path: &PathBuf| fs::read_to_string(path).unwrap();
+    let written: Vec<String> = paths.iter().map(read).collect();
+    let texts: Vec<Text<'_>> = written.iter().map(|text| Text::module(text)).collect();
+    let known = without_halves(&texts);
+    for ((path, written), known) in paths.iter().zip(&written).zip(&known) {
+        if known != written {
+            fs::write(path, known).unwrap();
+        }
+    }
+    let texts: Vec<Text<'_>> = known.iter().map(|text| Text::module(text)).collect();
+    for (path, facts) in paths.iter().zip(facts(&texts)) {
+        // The folder of a file that is left out goes with it, and what was in it is gone.
+        if facts.is_left_out && path.exists() {
+            let below = path.with_extension("");
+            if below.exists() {
+                fs::remove_dir_all(below).unwrap();
             }
-            let mut text = fs::read_to_string(&path).unwrap();
-            if let Some(known) = Tokens::without_halves(&text) {
-                text = known;
-                fs::write(&path, &text).unwrap();
-            }
-            if Tokens::leaves_out(&text) {
-                let below = path.with_extension("");
-                if below.exists() {
-                    fs::remove_dir_all(&below).unwrap();
-                    folders.retain(|folder| *folder != below);
-                }
-                fs::remove_file(path).unwrap();
-            }
+            fs::remove_file(path).unwrap();
         }
     }
 }
@@ -342,6 +331,37 @@ fn copy_tree(from: &Path, to: &Path, depth: u32) {
         } else {
             fs::copy(entry.path(), to).unwrap();
         }
+    }
+}
+
+/// The source files and the manifests alone. `HYPE_BLESS=1` writes from here what each compiler is held to.
+#[test]
+fn syntax() {
+    for suite in [Suite::Syntax, Suite::Manifest] {
+        suite.corpus().check(Mode::from_env(), |case, text| {
+            let text = Text {
+                path: case,
+                text,
+                is_manifest: suite == Suite::Manifest,
+            };
+            let parses = facts(&[text])[0].parses;
+            vec![Outcome {
+                extension: if parses { "ast" } else { "err" },
+                text: trees(&[text]).remove(0),
+            }]
+        });
+    }
+}
+
+/// The errors and the bodies of the packages that both compilers check.
+#[test]
+fn check() {
+    for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
+        let group = format!("{}_{form}", suite.name());
+        let corpus = suite.corpus().of(OF_BOTH);
+        corpus.check(Mode::from_env(), |case, text| {
+            Program::of_case(&group, case, text).checked(&BOOTSTRAP, form)
+        });
     }
 }
 

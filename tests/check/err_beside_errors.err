@@ -1,0 +1,15 @@
+src/main.hype:6:34: error: `Missing` is not declared
+struct Peek[I: Iterator] { iter: Missing, held: Option[I.Item] }
+                                 ^^^^^^^
+src/main.hype:6:43: error: this field makes `Peek[Chain]` hold itself, by what an `impl` gives for its associated type
+struct Peek[I: Iterator] { iter: Missing, held: Option[I.Item] }
+                                          ^^^^
+src/main.hype:16:6: error: expected a trait or an effect
+impl map for Chain { }
+     ^^^
+src/main.hype:19:7: error: `Same` is bounded by itself, through its own bounds
+trait Same: Same { }
+      ^^^^
+src/main.hype:20:7: error: `Beside` is bounded by itself, through its own bounds
+trait Beside: Beside + Other { }
+      ^^^^^^

@@ -1,10 +1,12 @@
 //! What an error says is read by somebody in some test: a wording that none prints is one nobody has
-//! seen. The compiler in Hype has every error the one in Rust has.
+//! seen. The compiler in Hype has every error the bootstrap has.
 
 use std::fs;
+use std::path::Path;
 
-use corpus::{hype_files, repository, tests_folder};
-use syntax::{TokenKind, Tokens};
+use corpus::{Suite, hype_files, repository};
+
+use crate::texts::{Text, strings};
 
 /// What a file of the compiler starts its tests with, which come after its code.
 const TESTS: &str = "\ntest \"";
@@ -34,60 +36,32 @@ const UNSHOWN: [(&str, &str); 5] = [
     ),
 ];
 
-/// The runs of text in the strings of `code`, but for those of a `panic`, which tell of a mistake of the
-/// compiler's own.
-fn texts(code: &str) -> Vec<String> {
-    let tokens = Tokens::lex(code, &mut Vec::new());
-    let ids: Vec<_> = tokens.ids().collect();
-    let mut texts = Vec::new();
-    let mut is_panic = false;
-    for (nth, &id) in ids.iter().enumerate() {
-        match tokens.get(id).kind {
-            TokenKind::StrStart => {
-                is_panic = nth >= 2 && tokens.text(code, ids[nth - 2]) == "panic";
-            }
-            TokenKind::StrText if !is_panic => {
-                let mut text = String::new();
-                tokens.push_text(code, id, &mut text);
-                texts.push(text);
-            }
-            TokenKind::BlockText => texts.push(String::from(tokens.text(code, id))),
-            _ => {}
-        }
-    }
-    texts
-}
-
 /// Every text a test expects: of the suites, of the tests in Hype, and of these.
 fn expected() -> String {
     let mut all = String::new();
-    let mut folders = vec![tests_folder()];
-    while let Some(folder) = folders.pop() {
-        for entry in fs::read_dir(folder).unwrap() {
+    for suite in Suite::ALL {
+        for entry in fs::read_dir(suite.corpus().folder).unwrap() {
             let path = entry.unwrap().path();
-            if path.is_dir() {
-                folders.push(path);
-            } else if path
-                .extension()
-                .is_some_and(|it| it == "err" || it == "out")
-            {
+            let extension = path.extension();
+            if extension.is_some_and(|it| it == "err" || it == "out") {
                 all += &fs::read_to_string(path).unwrap();
             }
         }
     }
-    for path in hype_files() {
+    let tests = hype_files().into_iter().map(|path| {
         let code = fs::read_to_string(repository().join(&path)).unwrap();
-        let tests = if path.ends_with("/tests.hype") {
-            &*code
-        } else {
-            code.find(TESTS).map_or("", |at| &code[at..])
-        };
-        for text in texts(tests) {
-            all += &text;
-            all.push('\n');
+        if path.ends_with("/tests.hype") {
+            return code;
         }
+        String::from(code.find(TESTS).map_or("", |at| &code[at..]))
+    });
+    let tests: Vec<String> = tests.collect();
+    let tests: Vec<Text<'_>> = tests.iter().map(|code| Text::module(code)).collect();
+    for text in strings(&tests).concat() {
+        all += &text;
+        all.push('\n');
     }
-    let here = repository().join("compiler/rust/crates/driver/tests/hype");
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/hype");
     for entry in fs::read_dir(here).unwrap() {
         let path = entry.unwrap().path();
         let is_rust = path.extension().is_some_and(|it| it == "rs");
@@ -110,22 +84,23 @@ fn each_text_of_an_error_is_shown_by_a_test() {
 
     let expected = expected();
     let mut unshown = Vec::new();
-    let mut count = 0;
-    for path in hype_files() {
-        if !(path.starts_with("compiler/") && path.ends_with("error.hype")) {
-            continue;
-        }
-        let code = fs::read_to_string(repository().join(&path)).unwrap();
-        let code = code.find(TESTS).map_or(&*code, |at| &code[..at]);
-        for text in texts(code) {
-            count += 1;
-            if text.len() >= LEN_MIN && !expected.contains(&text) {
-                unshown.push(text);
-            }
+    let mut files = hype_files();
+    files.retain(|path| path.starts_with("compiler/") && path.ends_with("error.hype"));
+    let codes = files.iter().map(|path| {
+        let mut code = fs::read_to_string(repository().join(path)).unwrap();
+        code.truncate(code.find(TESTS).unwrap_or(code.len()));
+        code
+    });
+    let codes: Vec<String> = codes.collect();
+    let codes: Vec<Text<'_>> = codes.iter().map(|code| Text::module(code)).collect();
+    let texts = strings(&codes).concat();
+    // It is the errors that were read.
+    assert!(texts.len() > 500, "{}", texts.len());
+    for text in texts {
+        if text.len() >= LEN_MIN && !expected.contains(&text) {
+            unshown.push(text);
         }
     }
-    // It is the errors that were read.
-    assert!(count > 500, "{count}");
     let mut known = UNSHOWN.map(|(text, _)| text);
     known.sort_unstable();
     unshown.sort_unstable();

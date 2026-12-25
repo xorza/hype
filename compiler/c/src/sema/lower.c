@@ -119,7 +119,7 @@ static Operand named_data(Builder *b, const Expr *e) {
     Operand stored = pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
     return stored;
 }
-Operand operand(Builder *b, const Expr *e) {
+static Operand named_operand(Builder *b, const Expr *e) {
     if (e->kind == GLOBAL) {
         return copyable(e->type) ? named_data(b, e) : in_temp(b, e);
     }
@@ -167,9 +167,6 @@ Operand operand(Builder *b, const Expr *e) {
         return member;
     }
     if (e->kind == BINDING) {
-        if (e->type.kind == NEVER) {
-            stop_after_never(b);
-        }
         if (b->function->enclosing && e->value.binding->function != b->function) {
             const Type env = b->function->params[0].type;
             Operand base = {.slot = 1, .use = e, .type = env};
@@ -202,6 +199,15 @@ Operand operand(Builder *b, const Expr *e) {
                          .use = e};
     }
     return in_temp(b, e);
+}
+Operand operand(Builder *b, const Expr *e) {
+    const Operand named = named_operand(b, e);
+    const bool is_place =
+        e->kind == BINDING || e->kind == PROJECT || e->kind == DEREF || e->kind == INDEX;
+    if (is_place && e->type.kind == NEVER) {
+        stop_after_never(b);
+    }
+    return named;
 }
 bool inert(const Expr *e) {
     if (e->kind == TAKE) {
@@ -420,13 +426,18 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
             }
             const Binding *source = place_binding(rhs);
             const bool drop = needs_drop(lhs->type);
-            const Operand value =
-                drop && (!source || source->slot == dest) ? in_temp(b, rhs) : operand(b, rhs);
-            if (!inert(rhs) || (drop && (!source || source->slot == dest))) {
+            const bool aside = drop && (!source || source->slot == dest);
+            const bool first = aside || !inert(rhs);
+            Operand value;
+            if (first) {
+                value = aside ? in_temp(b, rhs) : operand(b, rhs);
                 recheck(b, target, expr);
             }
             if (drop) {
                 destroy(b, (Operand){.slot = dest, .field = field, .type = lhs->type}, expr);
+            }
+            if (!first) {
+                value = operand(b, rhs);
             }
             emit(b, (Instruction){.kind = COPY,
                                   .args = (Operand[1]){value},

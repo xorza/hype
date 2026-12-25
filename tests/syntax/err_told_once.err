@@ -1,0 +1,14 @@
+err_told_once.hype:2:13: error: these parentheses hold nothing apart: leave them out
+fn types(b: (i32 }
+            ^
+err_told_once.hype:2:18: error: expected `,` or `)`, found `}`
+fn types(b: (i32 }
+                 ^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=types
+      params:
+        Param mutability=Shared name=b
+          ty: Paren
+            inner: Name i32

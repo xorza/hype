@@ -1,0 +1,21 @@
+// A method called through its type is the call the dot is short for: the two bodies are one.
+struct Pack { weight: u32 }
+struct Player { hp: i32, pack: Pack }
+
+impl Player {
+    fn heal(self: &mut Self, by: i32) { self.hp += by }
+    fn hp(self: &Self) -> i32 { self.hp }
+    fn retire(self: Self) -> Pack { self.pack }
+}
+
+fn through_its_type(mut p: Player, w: &mut Player) -> Pack {
+    Player.heal(&mut p, 5)
+    Player.heal(w, Player.hp(w))
+    Player.retire(p.move())
+}
+
+fn through_a_value(mut p: Player, w: &mut Player) -> Pack {
+    p.heal(5)
+    w.heal(w.hp())
+    p.retire()
+}

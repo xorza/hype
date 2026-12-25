@@ -1,3 +1,13 @@
+fmt.show_piece(piece: &Piece, out: &mut Writer) -> ()
+  Block: ()
+fmt.<&T as Show>.show(self: &&T, out: &mut Writer) -> ()
+  Block: ()
+    value: Call Show.show[T]: ()
+      Deref: &T
+        Binding self: &&T
+      Ref mut: &mut Writer
+        Deref: Writer
+          Binding out: &mut Writer
 main.<Vec2 as Show>.show(self: &Vec2, out: &mut Writer) -> ()
   Block: ()
     value: Call take: ()
@@ -88,13 +98,3 @@ main.generic(value: T) -> ()
                 value: Unsize: &dyn Show
                   Ref: &T
                     Binding value: T
-fmt.show_piece(piece: &Piece, out: &mut Writer) -> ()
-  Block: ()
-fmt.<&T as Show>.show(self: &&T, out: &mut Writer) -> ()
-  Block: ()
-    value: Call Show.show[T]: ()
-      Deref: &T
-        Binding self: &&T
-      Ref mut: &mut Writer
-        Deref: Writer
-          Binding out: &mut Writer

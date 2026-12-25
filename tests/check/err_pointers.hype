@@ -165,4 +165,5 @@ fn main() {
     let q: *Name = &name
     let taken = unsafe { *q }
     let y = *mut x
+    *mut x = 5
 }

@@ -1,6 +1,12 @@
 corpus.lib/work.later() -> i32
   Block: Never
     value: Call not_implemented: Never
+fmt.is_test(name: &Str) -> bool
+  Block: bool
+    value: Literal true: bool
+fmt.no_test() -> u8
+  Block: u8
+    value: Literal 1: u8
 main.load(path: &Str) -> i32
   Block: Never
     value: Call not_implemented: Never
@@ -45,9 +51,3 @@ main.read() -> i32
 main."loads"() -> ()
   Block: Never
     value: Call not_implemented: Never
-fmt.is_test(name: &Str) -> bool
-  Block: bool
-    value: Literal true: bool
-fmt.no_test() -> u8
-  Block: u8
-    value: Literal 1: u8

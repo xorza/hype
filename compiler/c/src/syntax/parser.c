@@ -27,7 +27,9 @@ static void syntax_problem(Parser *p, const Token *at, Problem issue) {
     if (p->abandoned || p->last_error == at || at >= p->sure_end || at->kind == T_INVALID) {
         return;
     }
-    p->last_error = at;
+    if (!p->last_error || p->last_error < at) {
+        p->last_error = at;
+    }
     issue.span = at->span;
     diagnose(p->s, issue);
 }

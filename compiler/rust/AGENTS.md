@@ -149,9 +149,8 @@ it fast.
   read of the compiler itself and of the tour, not of each case; and a case is built for this machine, where it runs, and
   for one other target in turn, the compiler itself for all. Refused: every case for every target, which takes the suite
   past the 30 seconds one may take. Cost: a build that fails for one other target alone may go unseen on this machine.
-- **CI builds `hype` independently through C and Rust.** The [two runs](../c/AGENTS.md#verification)
-  use `HYPE_TEST_BOOTSTRAP` to run the driver tests with C and `HYPE_BOOTSTRAP_C` to start
-  `gate-self` at C. The latter checks the resulting executable against the Rust build and compares
+- **CI builds `hype` independently through C and Rust.** The tests [start from C](../c/AGENTS.md#verification),
+  the one `HYPE_BOOTSTRAP` names or one they build. `gate-self` checks the resulting executable against the Rust build and compares
   both bootstraps and Hype on shared cases, including changed and randomly generated programs.
 - **By default `gate-self` starts at the compiler its last run kept**, in cargo's own folder for what tests
   write, as what the compiler in Rust builds is not optimized and is slow to build the next. The build that starts at

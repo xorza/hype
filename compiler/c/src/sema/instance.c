@@ -416,6 +416,14 @@ static void invalid_layout(Arena *arena, Record *master, Record *record) {
         }
     }
 }
+static bool holds_itself(const Record *record) {
+    for (size_t i = 0; i < record->count; i++) {
+        if (field_layout(record->members[i].type, 0) == RECURSIVE_LAYOUT) {
+            return true;
+        }
+    }
+    return false;
+}
 static void fill(Arena *arena, Record *master, Record *record) {
     if (record->state != UNREAD || master->state != COMPLETE) {
         return;
@@ -463,7 +471,7 @@ static void fill(Arena *arena, Record *master, Record *record) {
         record->holds_open = record->holds_open || must_close(m->type);
         record->needs_drop = record->needs_drop || needs_drop(m->type);
     }
-    if (!layout_fields(record)) {
+    if (!layout_fields(record) || (record->incomplete && holds_itself(record))) {
         invalid_layout(arena, master, record);
     }
     record->state = COMPLETE;

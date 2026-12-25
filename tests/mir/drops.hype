@@ -152,3 +152,7 @@ fn assigned_from_itself(flag: bool, mut player: Player) {
 fn assigned_through(player: &mut Player) {
     player.pack = make(3)
 }
+
+fn assigned_from_none(mut pack: Pack, none: Never) {
+    pack = none.move()
+}

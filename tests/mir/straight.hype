@@ -20,3 +20,9 @@ fn constants() -> f32 {
     let is_letter = quote >= 'a'
     -1.5
 }
+
+fn of_no_element(xs: &[Never], i: usize) -> Never { xs[i] }
+
+fn behind_none(a: &Never) -> Never { *a }
+
+fn of_no_field(pair: &(gone: Never, kept: i32)) -> Never { pair.gone }

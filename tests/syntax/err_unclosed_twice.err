@@ -1,0 +1,33 @@
+err_unclosed_twice.hype:4:15: error: nothing closes this `{`
+        .A => { 1
+              ^
+err_unclosed_twice.hype:8:10: error: nothing closes this `{`
+    if b {
+         ^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name s
+            arms:
+              Arm
+                patterns:
+                  VariantName name=A
+                value: Block
+                  statements:
+                    Field name=B
+                      base: Int 1
+              Arm
+                patterns:
+                  Error let
+                value: Error let
+              Arm
+                patterns:
+                  If
+                    condition: Name b
+                    then: Block
+                value: Error

@@ -1,3 +1,11 @@
+counter.Count.next_from(from: From, Count: &impl Count) -> i32
+  Block: i32
+    value: Add: i32
+      Call Count.next[impl Count]: i32
+        Implementation: &mut impl Count
+          Binding Count: &impl Count
+      Field at: i32
+        Binding from: From
 main.Log.both(value: T, first: &Str, second: &Str, Log: &impl Log) -> T
   Block: T
     Call Log.write[impl Log]: ()
@@ -66,11 +74,3 @@ main.counted(Count: &impl Count) -> i32
       Struct: From
         at: Literal 3: i32
       Binding Count: &impl Count
-counter.Count.next_from(from: From, Count: &impl Count) -> i32
-  Block: i32
-    value: Add: i32
-      Call Count.next[impl Count]: i32
-        Implementation: &mut impl Count
-          Binding Count: &impl Count
-      Field at: i32
-        Binding from: From

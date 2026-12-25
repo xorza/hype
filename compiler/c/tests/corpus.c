@@ -12,13 +12,8 @@ static int check(Arena *arena, const char *path, Grammar grammar, const char *ex
     Syntax s = {.arena = arena,
                 .file = source_make(arena, base ? base + 1 : path,
                                     (Text){input.data ? input.data : "", input.length})};
-    const Node *root = parse(&s, grammar);
     Buffer out = {.arena = arena};
-    report(&s, &out);
-    if (out.length) {
-        write_string(&out, "\n");
-    }
-    dump(&s, root, &out);
+    describe(&s, grammar, &out);
     if (!expected) {
         return fwrite(out.data, 1, out.length, stdout) == out.length ? 0 : 1;
     }

@@ -256,6 +256,11 @@ static void show(const Syntax *s, const Node *node, Buffer *out, size_t depth) {
     }
 }
 
-void dump(const Syntax *s, const Node *root, Buffer *out) {
+void describe(Syntax *s, Grammar grammar, Buffer *out) {
+    const Node *root = parse(s, grammar);
+    report(s, out);
+    if (out->length) {
+        write_string(out, "\n");
+    }
     show(s, root, out, 0);
 }
