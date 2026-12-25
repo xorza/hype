@@ -19,6 +19,10 @@ The [language design](../../docs/DESIGN.md#implementation) still names Rust as t
   directives. A plain build can use another compiler version without a new warning breaking it,
   as [OpenSSF recommends](https://best.openssf.org/Compiler-Hardening-Guides/Compiler-Options-Hardening-Guide-for-C-and-C++.html).
 
+- **Round once at the requested width.** Use whole numbers for [decimal input](../../library/core/src/decimal.hype)
+  and the [rounding interval](../../library/core/src/float.hype) for output as in core.
+  A conversion through a host double can round an f32 twice.
+
 - **Embed only the source bytes of `core` at build time.** As in the [Rust driver](../rust/crates/driver/build.rs),
   use the library in the checkout so changes reach the executable without keeping another copy.
   The small host tool builds with the same C compiler as the driver.
@@ -54,6 +58,9 @@ For the full shared corpus, configure with `cmake --preset debug -B build/parity
 then run `cmake --build build/parity` and `ctest --test-dir build/parity`. This includes cases the C
 compiler still fails. As in the [Rust gate](../rust/AGENTS.md#verification), the compiler in Hype
 alone runs cases with a file the bootstrap leaves out.
+
+The driver tests also run directly against C. In `compiler/rust`, run
+`HYPE_TEST_BOOTSTRAP="$PWD/../c/build/debug/bootstrap-c" cargo test --package driver --test hype --all-features`.
 
 To start the [self-hosting suite](../rust/AGENTS.md#verification) at the C compiler on a supported
 host, run `HYPE_BOOTSTRAP_C="$PWD/../c/build/debug/bootstrap-c" cargo gate-self` from `compiler/rust`. This

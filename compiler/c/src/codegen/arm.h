@@ -4,9 +4,12 @@
 typedef struct ArmFix ArmFix;
 typedef struct {
     Buffer *code;
+    const ImageData *values;
     const Function *function;
     size_t *entries, *blocks;
-    size_t data, imports;
+    size_t data, imports, state;
+    const size_t *external;
+    const Function *panic_lock;
     Os os;
     ArmFix *fixes;
 } Arm;
@@ -36,4 +39,4 @@ void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap);
 void arm_calculate(Arm *a, const Instruction *i);
 void arm_intrinsic(Arm *a, const Instruction *i);
 bool arm_code(Arm *a, const Checked *checked, const bool *reachable);
-bool arm_finish(const Arm *a, const Checked *checked, const bool *reachable);
+bool arm_finish(const Arm *a);

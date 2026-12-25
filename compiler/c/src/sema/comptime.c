@@ -172,12 +172,6 @@ static bool prepare_calls(Checker *c) {
     }
     return ready;
 }
-// Unicode White_Space, as in core.character.
-static bool white_space(uint32_t ch) {
-    return (ch >= '\t' && ch <= '\r') || ch == ' ' || ch == 0x85 || ch == 0xa0 || ch == 0x1680 ||
-           (ch >= 0x2000 && ch <= 0x200a) || ch == 0x2028 || ch == 0x2029 || ch == 0x202f ||
-           ch == 0x205f || ch == 0x3000;
-}
 static const char *one_line(Arena *arena, Text text) {
     Buffer out = {.arena = arena};
     for (size_t pos = 0; pos < text.length;) {

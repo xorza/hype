@@ -31,13 +31,14 @@ void assume(Module *m, const Node *body, const BuildCondition *known) {
 }
 
 void check_available(Module *from, const Token *at, const Module *owner, const Node *item) {
-    if (!item || item->kind == N_FILE || !owner->scope->guards) {
+    if (!item || item->kind == N_FILE) {
         return;
     }
     const Token *name = token_of(item, R_NAME);
     if (!name) {
         return;
     }
+    note_use(from, at, owner, name);
     const BuildCondition *needed = known_at(owner, name);
     if (!needed || implies(known_at(from, at), needed)) {
         return;

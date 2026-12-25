@@ -343,8 +343,13 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         break;
     case UPCAST_TYPE:
     case ERASE_TYPE:
-        write_string(out, i->at->kind == OWN ? "Own(" : "Erase(");
-        value(out, i->left);
+        if (i->at->kind == OWN) {
+            write_string(out, "Own(");
+            slot(out, i->left.slot, i->left.field);
+        } else {
+            write_string(out, "Erase(");
+            value(out, i->left);
+        }
         write_string(out, " as ");
         write_string(out, i->at->kind == OWN ? i->at->type.name : i->at->type.element->name);
         repeat(out, ')', 1);

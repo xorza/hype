@@ -135,6 +135,9 @@ bool holds_reference(Type type);
 Type slice_of(Arena *arena, Type element);
 Type array_of(Arena *arena, Type element, Argument length);
 Type reference_to(Arena *arena, TypeKind kind, Type target);
+static inline bool is_closure(Type type) {
+    return type.record && type.record->closure;
+}
 bool copyable(Type type);
 bool record_copy(Type type);
 bool needs_drop(Type type);

@@ -56,6 +56,14 @@ fn bounds() {
     let n = -128_i8
     let o = -1.5e3_f64
     let p: f32 = 3.4028235e38
+    // 2^52 + 1.5 is halfway. At 1 + 2^-24 the last decimal place can decide the f32.
+    let even = 4503599627370497.5_f64
+    let half = 1.000000059604644775390625_f32
+    let past = 1.000000059604644775390626_f32
+    // Half the smallest f64 lies between 2e-324 and 3e-324.
+    let zero = 2e-324_f64
+    let least = 3e-324_f64
+    let tie = 1791770295115023.25_f64
 }
 
 fn named(s: &Str) -> &Str { s }

@@ -175,6 +175,10 @@ static bool workspace_of(Program *program, const char *folder, const char *real,
     }
 }
 static bool member_at(Program *program, const Workspace *ws, const char *member, const char **out) {
+    if (!strcmp(member, ".")) {
+        *out = ws->folder;
+        return true;
+    }
     const char *path = join(program->arena, ws->folder, member);
     const char *real = canonical(program->arena, path);
     if (!real) {
@@ -399,6 +403,71 @@ static Package *loaded(const Program *program, const char *real) {
         }
     }
     return NULL;
+}
+static const char *executable_name(const Manifest *manifest) {
+    return manifest->executable ? manifest->executable : strchr(manifest->name, '.') + 1;
+}
+static bool unique_executable(Program *program, const Package *package, const char *name) {
+    const Workspace *ws = package->workspace;
+    Arena *arena = program->arena;
+    for (const Entry *member = ws->manifest.members; member; member = member->next) {
+        const char *real = join(arena, ws->real, member->name);
+        if (!strcmp(real, package->real)) {
+            continue;
+        }
+        const char *folder = join(arena, ws->folder, member->name);
+        const char *main_path = join(arena, folder, "src/main.hype");
+        const PathKind kind = path_kind(arena, main_path);
+        if (kind == PATH_ERROR) {
+            return fail(program, main_path, NULL);
+        }
+        if (kind == PATH_MISSING) {
+            continue;
+        }
+        const Package *found = loaded(program, real);
+        Manifest other = {0};
+        if (!found) {
+            const char *path = join(arena, folder, "package.hype");
+            if (path_kind(arena, path) == PATH_MISSING) {
+                continue;
+            }
+            if (!read_file(program, path, &other.syntax)) {
+                return false;
+            }
+            if (!read_manifest(&other, MEMBER, &ws->manifest)) {
+                continue;
+            }
+        }
+        const Manifest *peer = found ? &found->manifest : &other;
+        if (strcmp(package->manifest.name, peer->name) != 0 &&
+            !strcmp(name, executable_name(peer))) {
+            Buffer *out = &program->diagnostics;
+            prefix(out, ws->manifest.syntax.file.path);
+            write_string(out, "the executables of `");
+            write_string(out, package->manifest.name);
+            write_string(out, "` and `");
+            write_string(out, peer->name);
+            write_string(out, "` are both `");
+            write_string(out, name);
+            write_string(out, "`: an `executable` in the manifest of one names it another way\n");
+            return false;
+        }
+    }
+    return true;
+}
+const char *destination(Program *program, const Package *package) {
+    Arena *arena = program->arena;
+    const char *folder = package->workspace ? package->workspace->folder : package->folder;
+    const char *name = executable_name(&package->manifest);
+    if (package->workspace && !unique_executable(program, package, name)) {
+        return NULL;
+    }
+    if (program->target.os == OS_WINDOWS) {
+        name = combine(arena, name, ".exe", "");
+    }
+    const char *target = combine(arena, target_arch_name(program->target.arch), "-",
+                                 target_os_name(program->target.os));
+    return join(arena, join(arena, join(arena, folder, "build"), target), name);
 }
 void append_package(Program *program, Package *p) {
     Package **tail = &program->packages;

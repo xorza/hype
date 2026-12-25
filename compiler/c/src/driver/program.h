@@ -50,6 +50,7 @@ struct Request {
 };
 const char *join(Arena *arena, const char *base, const char *part);
 bool packages_for(Program *program, const Command *command, Request **out);
+const char *destination(Program *program, const Package *package);
 bool omitted(const Syntax *s);
 Module **module_add(Module **tail, Syntax syntax, const char *name);
 void append_package(Program *program, Package *p);

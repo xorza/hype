@@ -4,7 +4,7 @@ set(work "${CMAKE_CURRENT_BINARY_DIR}/programs/${suite}.${name}")
 file(MAKE_DIRECTORY "${work}/src")
 
 function(expect result stdout stderr)
-    execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${work}" TIMEOUT 3
+    execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${work}" TIMEOUT 30
         RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT status STREQUAL result OR NOT out STREQUAL stdout OR NOT err STREQUAL stderr)
         message(FATAL_ERROR

@@ -322,8 +322,8 @@ void check_flow(Function *f, Arena *arena) {
     if (!mir || f->invalid || mir->offsets) {
         return;
     }
+    Flow flow = {.arena = arena, .function = f};
     if (mir->has_moves) {
-        Flow flow = {.arena = arena, .function = f};
         const size_t before = f->module->syntax.error_count;
         collect_paths(&flow);
         Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
@@ -336,11 +336,12 @@ void check_flow(Function *f, Arena *arena) {
         }
         if (scan.syntax->error_count != before) {
             f->invalid = true;
-        } else {
-            elaborate_drops(&flow);
         }
     }
-    check_loans(f, arena);
+    check_loans(&flow);
+    if (mir->has_moves && !f->invalid) {
+        elaborate_drops(&flow);
+    }
 }
 BasicBlock *finalize_mir(Checked *checked, Function *f) {
     if (!f->mir || f->invalid || f->mir->offsets) {

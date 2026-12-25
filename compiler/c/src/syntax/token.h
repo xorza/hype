@@ -198,7 +198,8 @@ typedef struct {
     const char *note;
     const Note *more_notes;
     size_t note_count, order;
-    bool after_inference, warning;
+    Text warning;
+    bool after_inference;
     enum { AT_SPAN, AT_FILE } place;
 } Problem;
 typedef struct {

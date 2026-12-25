@@ -74,7 +74,7 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
             continue;
         }
         for (const Node *a = child(d, R_ATTRIBUTES); a; a = a->next) {
-            if (!speed_hint(c->syntax, a)) {
+            if (!speed_hint(c->syntax, a) && !deprecated_marker(c->syntax, a)) {
                 unknown_marker(c->syntax, a);
             }
         }
@@ -201,7 +201,7 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                      .type_depth = c->type_depth + 1};
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         if (lang_marker(inner.syntax, a) || derive_marker(inner.syntax, a) ||
-            speed_hint(inner.syntax, a)) {
+            speed_hint(inner.syntax, a) || deprecated_marker(inner.syntax, a)) {
             continue;
         }
         const Node *mark = required(a, R_VALUE);

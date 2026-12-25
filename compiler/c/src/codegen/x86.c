@@ -18,22 +18,8 @@ static void relative(Emitter *e, const size_t *to) {
     e->fixups = fix;
 }
 
-static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap trap) {
+static void panic_exit(Emitter *e, Text message) {
     Buffer *out = e->code;
-    if (i->kind == INTRINSIC && i->at->value.operation.op == FITS) {
-        // R8B accumulates the conjunction of the conversion's checks.
-        BYTES(out, "\x0f");
-        little(out, (condition ^ 1U) + 0x10U, 1);
-        BYTES(out, "\xc2\x41\x20\xd0");
-        return;
-    }
-    BYTES(out, "\x0f");
-    little(out, condition ^ 1U, 1);
-    const size_t skip = displacement(out);
-    if (e->panic_lock) {
-        BYTES(out, "\xe8");
-        relative(e, &e->entries[e->panic_lock->index]);
-    }
     if (e->windows) {
         BYTES(out, "\x48\x83\xec\x30\xb9\xf4\xff\xff\xff\xff\x15");
         relative(e, &e->windows->std_handle);
@@ -57,9 +43,29 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
         BYTES(out, "\x0f\x05\xbf\x65\0\0\0\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
     }
     const size_t start = out->length;
-    trap_text(out, e->function, i->at, trap);
+    append(out, message);
     resolve(out, address, start);
     patch(out, length, out->length - start, 4);
+}
+static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap trap) {
+    Buffer *out = e->code;
+    if (i->kind == INTRINSIC && i->at->value.operation.op == FITS) {
+        // R8B accumulates the conjunction of the conversion's checks.
+        BYTES(out, "\x0f");
+        little(out, (condition ^ 1U) + 0x10U, 1);
+        BYTES(out, "\xc2\x41\x20\xd0");
+        return;
+    }
+    BYTES(out, "\x0f");
+    little(out, condition ^ 1U, 1);
+    const size_t skip = displacement(out);
+    if (e->panic_lock) {
+        BYTES(out, "\xe8");
+        relative(e, &e->entries[e->panic_lock->index]);
+    }
+    e->message.length = 0;
+    trap_text(&e->message, e->function, i->at, trap);
+    panic_exit(e, (Text){e->message.data, e->message.length});
     resolve(out, skip, out->length);
 }
 
@@ -578,7 +584,8 @@ static void copy_bytes(Buffer *out, size_t bytes) {
 }
 static void data_address(const Emitter *e, size_t offset) {
     BYTES(e->code, "\x4c\x8d\x1d");
-    resolve(e->code, displacement(e->code), e->data + offset);
+    resolve(e->code, displacement(e->code),
+            e->data + data_offset(e->values, offset) - code_delta(e->values));
 }
 static void operand_address(const Emitter *e, Operand arg) {
     if (arg.literal) {
@@ -618,6 +625,71 @@ static void sequence_length(const Emitter *e, Operand of) {
         address(e, of.slot, of.field->parent);
         BYTES(out, "\x49\x8b\x43\x08");
     }
+}
+
+static void reserve_stack(Emitter *e, size_t reserve) {
+    if (e->windows && reserve >= 4096) {
+        // Windows grows a stack only when the next guard page is touched.
+        BYTES(e->code, "\xb9");
+        little(e->code, reserve / 4096, 4);
+        BYTES(e->code, "\x48\x81\xec\0\x10\0\0\x85\x04\x24\xff\xc9\x75\xf2");
+        reserve %= 4096;
+    }
+    BYTES(e->code, "\x48\x81\xec");
+    little(e->code, reserve, 4);
+}
+
+static void external_call(Emitter *e, const Instruction *i) {
+    Buffer *out = e->code;
+    // The first four slots are the Windows caller's home space, including on a call with no
+    // arguments.
+    const size_t count = i->arity < 4 ? 4 : i->arity;
+    const size_t bytes = align_up(count * 8, 16);
+    reserve_stack(e, bytes);
+    for (size_t j = 0; j < i->arity; j++) {
+        load(e, i->args[j]);
+        BYTES(out, "\x48\x89\x84\x24");
+        little(out, j * 8, 4);
+    }
+    for (size_t j = 0; j < i->arity && j < 4; j++) {
+        // A variadic call carries floats in both register classes.
+        if (i->args[j].type.kind == FLOAT) {
+            BYTES(out, "\xf3\x0f\x7e");
+            little(out, 0x44 + j * 8, 1);
+            little(out, 0x24, 1);
+            little(out, j * 8, 1);
+        }
+        static const unsigned modrm[] = {0x4c, 0x54, 0x44, 0x4c};
+        little(out, j < 2 ? 0x48 : 0x4c, 1);
+        little(out, 0x8b, 1);
+        little(out, modrm[j], 1);
+        little(out, 0x24, 1);
+        little(out, j * 8, 1);
+    }
+    BYTES(out, "\xe8");
+    relative(e, &e->entries[i->callee->index]);
+    BYTES(out, "\x48\x81\xc4");
+    little(out, bytes, 4);
+    if (i->callee->result.kind == FLOAT) {
+        BYTES(out, "\x66\x48\x0f\x7e\xc0");
+    }
+    store_result(e, i);
+    jump(e, i->target);
+}
+static void prologue(Buffer *out) {
+    BYTES(out, "\x55\x48\x89\xe5");
+}
+static void epilogue(Emitter *e) {
+    if (e->windows) {
+        // Windows recognizes only a restricted instruction sequence while unwinding.
+        BYTES(e->code, "\x48\x8d\x65\0\x5d\xc3");
+    } else {
+        BYTES(e->code, "\xc9\xc3");
+    }
+}
+static void frame(Emitter *e, size_t start, size_t info) {
+    WindowsImage *api = e->windows;
+    api->frames[api->frame_count++] = (WindowsFrame){start, e->code->length, info};
 }
 static void emit(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
@@ -759,6 +831,10 @@ static void emit(Emitter *e, const Instruction *i) {
         store_result(e, i);
         break;
     case INVOKE: {
+        if (!i->method_slot && external_function(i->callee)) {
+            external_call(e, i);
+            break;
+        }
         const bool by_address = indirect(i->callee->result);
         size_t pushed = (i->arity + (by_address ? 1U : 0U)) % 2;
         if (pushed) {
@@ -839,7 +915,7 @@ static void emit(Emitter *e, const Instruction *i) {
         } else {
             load(e, (Operand){.type = e->function->result, .slot = 0});
         }
-        BYTES(out, "\xc9\xc3");
+        epilogue(e);
         break;
     }
 }
@@ -852,8 +928,9 @@ static void heap_call(Emitter *e, const Function *f, const Function *runtime) {
     Buffer *out = e->code;
     const size_t hidden = indirect(f->result) ? 1U : 0U;
     const size_t passed = hidden + f->arity;
-    BYTES(out, "\x49\x89\xe3");
-    if (passed % 2) {
+    prologue(out);
+    BYTES(out, "\x4c\x8d\x5d\x08");
+    if (passed % 2 == 0) {
         BYTES(out, "\x50");
     }
     for (size_t i = passed; i > hidden; --i) {
@@ -869,14 +946,35 @@ static void heap_call(Emitter *e, const Function *f, const Function *runtime) {
     }
     BYTES(out, "\xe8");
     relative(e, &e->entries[runtime->index]);
-    BYTES(out, "\x48\x83\xc4");
-    little(out, (passed + 1 + passed % 2) * 8, 1);
-    BYTES(out, "\xc3");
+    epilogue(e);
+    if (e->windows) {
+        frame(e, e->entries[f->index], e->windows->frame_info);
+    }
 }
 static bool primitive_body(Emitter *e, const Checked *checked, const Function *f) {
     Buffer *out = e->code;
     const Function *runtime = runtime_function(checked, f->intrinsic);
     switch (f->intrinsic) {
+    case NO_INTRINSIC:
+        if (!e->windows) {
+            abort();
+        }
+        BYTES(out, "\xff\x25");
+        relative(e, &e->windows->external[f->index]);
+        break;
+    case THREAD_ENTRY: {
+        if (!e->windows) {
+            abort();
+        }
+        // The Windows start routine receives its argument in RCX and preserves RDI and RSI.
+        BYTES(out, "\x48\x8d\x05\x01\0\0\0\xc3");
+        const size_t callback = out->length;
+        BYTES(out, "\x56\x57\x51\xe8");
+        relative(e, &e->entries[runtime->index]);
+        BYTES(out, "\x31\xc0\x48\x83\xc4\x08\x5f\x5e\xc3");
+        frame(e, callback, e->windows->thread_info);
+        break;
+    }
     case FROM_PARTS:
     case FROM_PARTS_MUT:
         BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x54\x24\x10\x48\x89\x10"
@@ -927,8 +1025,11 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
         heap_call(e, f, runtime);
         break;
     case PANIC_END:
-        BYTES(out, "\x6a\x0a\x48\x89\xe6\xbf\x02\0\0\0\xba\x01\0\0\0\xb8\x01\0\0\0\x0f\x05"
-                   "\xbf\x65\0\0\0\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
+        prologue(out);
+        panic_exit(e, (Text){"\n", 1});
+        if (e->windows) {
+            frame(e, e->entries[f->index], e->windows->frame_info);
+        }
         break;
     case COPY_BYTES:
     case LOCK:
@@ -948,6 +1049,8 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
 }
 bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     Buffer *image = e->code;
+    const size_t start_code = image->length;
+    e->message.arena = image->arena;
     e->entries = NEW(image->arena, size_t, checked->count);
     e->panic_lock = language_function(checked, LI_RUNTIME_PANIC_LOCK);
     if (e->windows) {
@@ -967,6 +1070,7 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     if (e->windows) {
         BYTES(image, "\x89\xc1\xff\x15");
         relative(e, &e->windows->exit_process);
+        frame(e, start_code, e->windows->entry_info);
     } else {
         BYTES(image, "\x89\xc7\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
     }
@@ -987,17 +1091,8 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
         e->function = f;
         e->entries[f->index] = image->length;
         e->blocks = NEW(image->arena, size_t, f->mir->block_count);
-        BYTES(image, "\x55\x48\x89\xe5");
-        size_t reserve = f->mir->frame_size;
-        if (e->windows && reserve >= 4096) {
-            // Windows grows a stack only when the next guard page is touched.
-            BYTES(image, "\xb9");
-            little(image, reserve / 4096, 4);
-            BYTES(image, "\x48\x81\xec\0\x10\0\0\x85\x04\x24\xff\xc9\x75\xf2");
-            reserve %= 4096;
-        }
-        BYTES(image, "\x48\x81\xec");
-        little(image, reserve, 4);
+        prologue(image);
+        reserve_stack(e, f->mir->frame_size);
         const size_t start = indirect(f->result) ? 24 : 16;
         for (size_t j = 0; j < f->arity; j++) {
             const Type type = f->params[j].type;
@@ -1023,11 +1118,14 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
                 return false;
             }
         }
+        if (e->windows) {
+            frame(e, e->entries[f->index], e->windows->frame_info);
+        }
     }
     if (!e->windows) {
         e->state = align_up(image->length, SEGMENT_ALIGN);
     }
-    patch_tables(image, checked, e->data, e->entries, reachable);
+    patch_tables(image, e->values, e->data, e->entries);
     for (const Fixup *fix = e->fixups; fix; fix = fix->next) {
         resolve(image, fix->at, *fix->destination);
     }

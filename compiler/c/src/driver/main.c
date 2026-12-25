@@ -99,36 +99,18 @@ static int compile(Program *program, const Command *command, const Request *requ
         return EXIT_FAILURE;
     }
     if (command->kind == COMMAND_INTERPRET) {
-        Buffer output = {.arena = program->arena};
-        const int status = interpret(&checked, &output);
-        if (output.length &&
-            (fwrite(output.data, 1, output.length, stdout) != output.length || fflush(stdout))) {
+        return interpret(&checked, command->options.arguments);
+    }
+    const char *path = command->options.output;
+    if (!path) {
+        path = destination(program, checked.entry->package);
+        if (!path) {
             return EXIT_FAILURE;
         }
-        return status;
     }
     Buffer image = {.arena = program->arena};
     if (!executable(&checked, &image)) {
         return EXIT_FAILURE;
-    }
-    const Package *package = checked.entry->package;
-    const char *path = command->options.output;
-    if (!path) {
-        const char *folder = package->workspace ? package->workspace->folder : package->folder;
-        const char *name = package->manifest.executable;
-        if (!name) {
-            name = strchr(package->manifest.name, '.') + 1;
-        }
-        if (program->target.os == OS_WINDOWS) {
-            name = combine(program->arena, name, ".exe", "");
-        }
-        Buffer target = {.arena = program->arena};
-        write_string(&target, target_arch_name(program->target.arch));
-        write_string(&target, "-");
-        write_string(&target, target_os_name(program->target.os));
-        repeat(&target, 0, 1);
-        const char *base = join(program->arena, folder, "build");
-        path = join(program->arena, join(program->arena, base, target.data), name);
     }
     if (!write_file(program->arena, path, (Text){image.data, image.length}, EXECUTABLE_FILE)) {
         const int saved = errno;

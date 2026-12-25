@@ -1,4 +1,5 @@
 #pragma once
+#include "driver/command.h"
 #include "hir.h"
 
 typedef struct Projection Projection;
@@ -126,12 +127,12 @@ void instantiate_body(Checked *checked, Function *f);
 void check_flow(Function *f, Arena *arena);
 BasicBlock *finalize_mir(Checked *checked, Function *f);
 size_t first_method(const Checked *checked);
+Layout table_layout(Type object);
 Function *drop_method(Checked *checked, const Function *caller, const Expr *at, Type owner);
 BasicBlock *expand_destructors(Checked *checked, Function *f);
 const char *trap_message(Trap trap);
 void specialize(Checked *checked);
-void check_loans(Function *f, Arena *arena);
 void dump_mir(const Checked *checked, Buffer *out);
 void write_location(Buffer *out, const Function *f, const Expr *at);
 void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap);
-int interpret(const Checked *checked, Buffer *output);
+int interpret(const Checked *checked, ProgramArguments arguments);

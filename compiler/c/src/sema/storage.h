@@ -57,6 +57,8 @@ void unset_cells(Cells dest, size_t width);
 void transfer(Cells dest, Cells from, size_t width);
 void put_number(Cells dest, size_t width, uint64_t bits);
 void put_word(Cells dest, Word word);
+void put_bytes(Cells dest, Text bytes);
+Text terminated_text(Storage *s, Word at, size_t unit);
 uint64_t get_number(Storage *s, Cells from, size_t width);
 Word get_word(Storage *s, Cells from);
 bool check_bytes(Storage *s, Cells from, size_t width);

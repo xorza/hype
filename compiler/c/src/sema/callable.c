@@ -9,11 +9,7 @@ static void label(Buffer *out, size_t i) {
     repeat(out, 'p', 1);
     decimal(out, i);
 }
-static void sources(Buffer *out, const Function *f) {
-    size_t count = 0;
-    for (size_t i = 0; i < f->arity; i++) {
-        count += f->params[i].from != NULL;
-    }
+static void sources(Buffer *out, const Function *f, size_t count) {
     if (!count) {
         if (f->node->kind == N_FN_TYPE && child(f->node, R_FROM) &&
             child(f->node, R_FROM)->kind == N_STATIC) {
@@ -25,7 +21,7 @@ static void sources(Buffer *out, const Function *f) {
     size_t shown = 0;
     for (size_t i = 0; i < f->arity; i++) {
         const Binding *p = &f->params[i];
-        if (!p->from) {
+        if (p->source == NO_BORROW) {
             continue;
         }
         if (shown++) {
@@ -51,13 +47,22 @@ Type signature_type(Arena *arena, Function *f) {
     Buffer name = {.arena = arena};
     Variable *variable = f->result.variable;
     size_t nested = f->result.nested + 1;
+    size_t count = 0;
+    bool explicit_source = false;
+    for (size_t i = 0; i < f->arity; ++i) {
+        count += f->params[i].source != NO_BORROW;
+        explicit_source = explicit_source || f->params[i].from;
+    }
+    if (count == 1 && !explicit_source) {
+        count = 0;
+    }
     write_string(&name, "fn(");
     for (size_t i = 0; i < f->arity - f->effects.passed; i++) {
         const Binding *p = &f->params[i];
         if (i) {
             write_string(&name, ", ");
         }
-        if (p->from) {
+        if (count && p->source != NO_BORROW) {
             label(&name, i);
             write_string(&name, ": ");
         }
@@ -72,7 +77,7 @@ Type signature_type(Arena *arena, Function *f) {
         write_string(&name, " -> ");
         write_string(&name, f->result.name);
     }
-    sources(&name, f);
+    sources(&name, f, count);
     for (size_t i = 0; i < f->effects.count; i++) {
         write_string(&name, i ? ", dyn " : " uses dyn ");
         write_string(&name, f->effects.items[i].trait->item->name);

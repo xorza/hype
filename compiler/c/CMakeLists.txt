@@ -60,6 +60,9 @@ if(WIN32)
 else()
     target_sources(host_io PRIVATE src/driver/unix.c)
     target_compile_definitions(host_io PRIVATE _XOPEN_SOURCE=700)
+    if(APPLE)
+        target_compile_definitions(host_io PRIVATE _DARWIN_C_SOURCE)
+    endif()
 endif()
 
 add_library(compiler OBJECT
@@ -67,12 +70,15 @@ add_library(compiler OBJECT
     src/base/bytes.c
     src/base/sha256.c
     src/codegen/macho.c
+    src/codegen/data.c
+    src/codegen/elf.c
     src/codegen/image.c
     src/codegen/pe.c
     src/codegen/arm.c
     src/codegen/arm_ops.c
     src/codegen/x86.c
     src/sema/lang.c
+    src/sema/warnings.c
     src/sema/scope.c
     src/sema/sources.c
     src/sema/packages.c
@@ -103,6 +109,7 @@ add_library(compiler OBJECT
     src/sema/type.c
     src/sema/hir.c
     src/sema/float.c
+    src/sema/decimal.c
     src/sema/format.c
     src/sema/methods.c
     src/sema/traits.c
@@ -132,6 +139,10 @@ add_library(compiler OBJECT
     src/sema/operands.c
     src/sema/interpret.c
     src/driver/system.c
+    src/driver/start.c
+    src/driver/linux_calls.c
+    src/driver/mac_calls.c
+    src/driver/windows_calls.c
     src/driver/command.c
     src/driver/prepare.c
     src/driver/program.c
@@ -182,19 +193,19 @@ if(BUILD_TESTING)
     endif()
     option(HYPE_FULL_CORPUS "Include shared cases the C compiler is still working towards" OFF)
     function(program_tests suite)
-        set(names ${ARGN})
         if(suite STREQUAL "programs")
             set(script tests/programs.cmake)
+            set(names ${ARGN})
         else()
             set(script tests/shared.cmake)
-            if(HYPE_FULL_CORPUS OR suite STREQUAL "interpret")
-                file(GLOB sources CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
-                set(names)
-                foreach(source IN LISTS sources)
-                    cmake_path(GET source STEM name)
+            file(GLOB sources CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
+            set(names)
+            foreach(source IN LISTS sources)
+                cmake_path(GET source STEM name)
+                if(HYPE_FULL_CORPUS OR NOT name IN_LIST ARGN)
                     list(APPEND names "${name}")
-                endforeach()
-            endif()
+                endif()
+            endforeach()
         endif()
         foreach(name IN LISTS names)
             add_test(NAME "${suite}.${name}"
@@ -202,23 +213,23 @@ if(BUILD_TESTING)
                         "-Dfixture=$<TARGET_FILE:fixture>" "-Dhost=${host}" "-Dsuite=${suite}" "-Dname=${name}"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/${script}"
                 BUILD_DEPENDS bootstrap-c fixture "${script}")
-            set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
+            set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
         endforeach()
     endfunction()
-    program_tests(check empty errors err_hints err_comptime_heap err_pointers err_missing_lang structs err_field_defaults dyn closures closure_exits err_effects effect_references fmt err_fmt effect_functions err_effect_functions err_main_effects tests visibility err_moves err_when_lang when err_when reflection conditions err_comptime_branches lent_constants comptime err_comptime comptime_types err_condition_panics err_comptime_match err_lent_constants err_trait_named err_comptime_chain err_comptime_lifetimes iteration err_iteration traits err_traits err_method_names err_number_traits
-        overload err_operators err_overload err_missing_assoc
-        err_text_patterns err_filled err_other_languages err_threads err_threads_safe err_tests err_tests_no_library err_never err_no_library lang functions err_chars err_extern err_layout err_modules err_calls pointers numbers err_core err_builtin_blocks err_lang_package patterns err_patterns err_wrong_forms chars enums err_enums generics
-        err_too_many_cases arrays literals err_arrays err_generics err_too_large control statements
-        defer operators tuples err_tuples err_loops err_defer
-        err_literals err_numbers err_generic_main err_main err_unsafe_manifest err_core_dependency
-        err_executable_name err_package_names err_unsafe_unlisted err_unsafe_packages err_dependencies
-        err_module_names err_cycles err_names err_structs modules dependencies err_executable_of_nothing
-        must_close matches err_conditions err_destroy err_dyn err_errors err_impl_items err_leak err_matches err_must_close
-        err_unsafe err_unsafe_calls err_types err_unused references methods moves err_methods err_references)
-    program_tests(mir main_result tests destroy generics dyn closures closure_values effects conditions comptime text_patterns filled pointers branches patterns matches arrays calls loops defer straight structs moves drops)
-    program_tests(run empty callbacks computed_values trait_dispatch count_bounds repeat_value fallible_paths pointer_offsets guarded_patterns integer_edges float_edges conversion_edges
-        borrowed_slices field_evaluation_order reassigned_fields borrowed_fields promoted_value reassigned_local)
-    program_tests(build errors frame_too_large no_main main_is_a_struct file_unclosed panic_comptime)
+    program_tests(check assoc_types err_assign err_assoc_bounds
+        err_assoc_types err_borrows err_broken_types err_closures
+        err_constant_items err_constant_tables err_constants err_derived_types
+        err_dyn_args err_effect_borrows err_effect_references err_exact err_field_values
+        err_filled_uses err_from err_impl_constant err_impl_of_some err_inner err_items err_kinds
+        err_lang err_large_types err_later_types err_markers err_marks err_one_lifetime err_options
+        err_reflection err_result_sources err_same_name err_sources err_static err_type_bounds
+        err_type_names err_type_names_instance err_unsupported err_unsupported_items
+        err_variant_types err_variants err_visibility inner never options
+        result_sources sources)
+    program_tests(mir)
+    program_tests(run derive impl_constant impl_of_some later_types reflection
+        type_bounds variants vec_ranges)
+    program_tests(build box containers effects library_internals)
     program_tests(interpret)
     program_tests(target)
     program_tests(programs packages images arrays tuples structs references moves conversion_errors

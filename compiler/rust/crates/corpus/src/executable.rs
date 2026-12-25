@@ -24,7 +24,7 @@ impl Executable {
         let sections = match file {
             [0x7f, b'E', b'L', b'F', ..] => Self::elf(file),
             [0xcf, 0xfa, 0xed, 0xfe, ..] => Self::macho(file),
-            [b'M', b'Z', ..] => Self::pe(file),
+            [b'M', b'Z', ..] => return Self::pe(file),
             _ => panic!("no format an executable has"),
         };
         Self { sections }
@@ -335,7 +335,7 @@ impl Executable {
         sections
     }
 
-    fn pe(file: &[u8]) -> Vec<Section> {
+    fn pe(file: &[u8]) -> Self {
         const SYMBOL_LEN: u64 = 18;
         let headers = u64::from(ByteReader::at(file, 60).u32());
         let mut reader = ByteReader::at(file, headers + 6);
@@ -347,7 +347,7 @@ impl Executable {
         let optional = headers + 24;
         let base = ByteReader::at(file, optional + 24).u64();
         let mut reader = ByteReader::at(file, optional + optional_len);
-        (0..count)
+        let sections = (0..count)
             .map(|_| {
                 let name = padded(reader.bytes(8));
                 let name = name.strip_prefix('/').map_or(name, |at| {
@@ -361,7 +361,46 @@ impl Executable {
                     bytes: Vec::from(ByteReader::at(file, offset).bytes(size)),
                 }
             })
-            .collect()
+            .collect();
+        let image = Self { sections };
+        image.check_frames(file, optional, base);
+        image
+    }
+
+    /// An x64 runtime function describes exactly the pushes and frame setup at its start.
+    /// Leaf functions that never change the stack may have no entry.
+    fn check_frames(&self, file: &[u8], optional: u64, base: u64) {
+        let mut exceptions = ByteReader::at(file, optional + 112 + 3 * 8);
+        let start = base + u64::from(exceptions.u32());
+        let size = u64::from(exceptions.u32());
+        let pdata = self.section("pdata").unwrap();
+        assert_eq!(start, pdata.addr);
+        assert_eq!(size, pdata.bytes.len() as u64);
+        let (rows, trailing) = pdata.bytes.as_chunks::<12>();
+        assert!(trailing.is_empty());
+        let code = self.section("text").unwrap();
+        let entry = base + u64::from(ByteReader::at(file, optional + 16).u32());
+        let mut covered = false;
+        let mut previous = code.addr;
+        for row in rows {
+            let mut row = ByteReader::at(row, 0);
+            let [first, end, info] = [(); 3].map(|()| base + u64::from(row.u32()));
+            assert!(previous <= first);
+            assert!(first < end);
+            assert!(end <= code.addr + code.bytes.len() as u64);
+            assert_eq!(info % 4, 0);
+            let expected: &[u8] = match self.at(first) {
+                [0x55, 0x48, 0x89, 0xe5, ..] => &[1, 4, 2, 5, 4, 3, 1, 0x50],
+                [0x48, 0x83, 0xec, 40, ..] => &[1, 4, 1, 0, 4, 0x42],
+                [0x56, 0x57, 0x51, ..] => &[1, 3, 3, 0, 3, 2, 2, 0x70, 1, 0x60],
+                _ => panic!("no frame at {first:#x}"),
+            };
+            assert!(end - first >= u64::from(expected[1]));
+            assert_eq!(&self.at(info)[..expected.len()], expected, "{first:#x}");
+            previous = end;
+            covered |= entry == first;
+        }
+        assert!(covered);
     }
 }
 

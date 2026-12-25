@@ -28,8 +28,13 @@ static bool missing_result(Checker *c, const Token *site) {
     }
     abandon_inference(type);
     diagnose(c->syntax,
-             (Problem){.span = site->span,
-                       .text = "this leaves the closure with an error or a `None`, and nothing "
+             (Problem){
+                 .span = site->span,
+                 .text = type.kind == UNKNOWN
+                             ? "this leaves the closure with an error or a `None`, and nothing "
+                               "states what the closure returns: a function does, or a `fn` type "
+                               "where it is written, as `let f: &fn() -> Option[i32] = ...`"
+                             : "this leaves the closure with an error or a `None`, and nothing "
                                "states yet what the closure returns: the place that takes what its "
                                "call gives does, as `let x: Result[i32, Error] = ...`"});
     return true;

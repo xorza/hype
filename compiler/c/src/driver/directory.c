@@ -22,6 +22,13 @@ bool directory_read(Arena *arena, const char *path, Directory *dir) {
     if (!directory_entries(arena, path, dir)) {
         return false;
     }
+    size_t count = 0;
+    for (size_t i = 0; i < dir->count; i++) {
+        if (dir->names[i].text[0] != '.') {
+            dir->names[count++] = dir->names[i];
+        }
+    }
+    dir->count = count;
     if (dir->count) {
         qsort(dir->names, dir->count, sizeof(*dir->names), by_name);
     }

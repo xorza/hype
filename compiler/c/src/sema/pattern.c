@@ -2,6 +2,7 @@
 #include "instance.h"
 #include "reflection.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -398,7 +399,9 @@ static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t total, si
                 }
                 pick -= width;
             }
-            assert(side);
+            if (!side) {
+                abort();
+            }
             item = side;
         }
         fields[i] = (Shape){.pattern = item, .side = side};

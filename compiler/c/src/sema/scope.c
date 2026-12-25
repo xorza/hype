@@ -335,7 +335,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
     Item **next = &scope->first;
     for (const Node *n = nodes; n; n = n->next) {
         if (!package->embedded) {
-            check_hints(s, n);
+            check_markers(m, m->root, n);
         }
         if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
             continue;
@@ -394,6 +394,9 @@ void resolve(Checked *checked) {
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             imports(program, m);
+            if (p->built) {
+                deprecated_blocks(m);
+            }
         }
         Module *main_module = module_at(p, "main");
         const Item *entry = main_module ? item_named(main_module, "main") : NULL;

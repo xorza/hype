@@ -138,14 +138,6 @@ void check_hints(Syntax *s, const Node *n) {
             *first = a;
         }
     }
-    for (size_t i = 0; i < n->count; ++i) {
-        const Field field = n->fields[i];
-        if (field.kind == LIST && field.role != R_ATTRIBUTES) {
-            for (const Node *part = field.value.node; part; part = part->next) {
-                check_hints(s, part);
-            }
-        }
-    }
 }
 bool lang_marker(const Syntax *s, const Node *attr) {
     const Node *v = required(attr, R_VALUE);

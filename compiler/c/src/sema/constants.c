@@ -27,7 +27,11 @@ bool promotable(const Expr *e) {
         return false;
     }
     if (e->kind == CLOSURE) {
-        return !e->first;
+        if (e->first || !is_closure(e->type)) {
+            return false;
+        }
+        const Function *root = e->type.record->closure->enclosing;
+        return root->generics.count == root->effects.direct;
     }
     if (e->kind == GLOBAL) {
         return e->named->value != NULL;
@@ -244,12 +248,12 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
         const Reached *item = keep->open;
         keep->open = item->next;
         const size_t stride = layout_of(item->element).size;
-        if (stride) {
-            for (size_t i = 0; i < item->count; i++) {
-                retain_item(keep, item->block, item->offset + i * stride, item->element);
-                if (keep->reason || keep->storage->fault) {
-                    return false;
-                }
+        // A zero-sized closure still has a type a constant may not retain.
+        const size_t count = stride ? item->count : 1;
+        for (size_t i = 0; i < count; i++) {
+            retain_item(keep, item->block, item->offset + i * stride, item->element);
+            if (keep->reason || keep->storage->fault) {
+                return false;
             }
         }
     }

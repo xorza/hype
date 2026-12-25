@@ -652,7 +652,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
             break;
         }
         Operand source = {0};
-        if (expr->kind == OWN && arg->kind == CLOSURE && !arg->first) {
+        if (expr->kind == OWN && arg->kind == CLOSURE && promotable(arg)) {
             const Type ref = reference_to(b->arena, MUT_REF, arg->type);
             const size_t ptr = local(b, ref, NULL);
             Expr *at = NEW(b->arena, Expr, 1);
@@ -696,8 +696,8 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         break;
     }
     case BORROW: {
-        if (expr->type.kind == SHARED_REF && arg->kind != GLOBAL && copyable(arg->type) &&
-            promotable(arg)) {
+        if (expr->type.kind == SHARED_REF && arg->kind != GLOBAL &&
+            (arg->kind == CLOSURE || copyable(arg->type)) && promotable(arg)) {
             emit(b, (Instruction){.kind = ADDRESS,
                                   .at = expr,
                                   .dest = dest,

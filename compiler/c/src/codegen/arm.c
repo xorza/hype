@@ -35,12 +35,13 @@ static void fix(Arm *a, ArmFix item) {
         inst(a, 0);
     }
 }
-bool arm_finish(const Arm *a, const Checked *checked, const bool *reachable) {
+bool arm_finish(const Arm *a) {
     Buffer *out = a->code;
     for (const ArmFix *f = a->fixes; f; f = f->next) {
         const size_t to = (f->base ? *f->base : 0) + f->offset;
         if (f->kind == ADDRESS_FIX) {
-            const size_t delta = to / 4096 - f->at / 4096;
+            const size_t from = f->at + (f->base == &a->data ? code_delta(a->values) : 0);
+            const size_t delta = to / 4096 - from / 4096;
             if (delta + 0x100000 > 0x1fffff) {
                 return false;
             }
@@ -57,7 +58,7 @@ bool arm_finish(const Arm *a, const Checked *checked, const bool *reachable) {
             patch(out, f->at, op | ((delta >> 2U) & 0x3ffffffU), 4);
         }
     }
-    patch_tables(out, checked, a->data, a->entries, reachable);
+    patch_tables(out, a->values, a->data, a->entries);
     return true;
 }
 
@@ -70,7 +71,7 @@ static void call(Arm *a, size_t index) {
 
 static void service(Arm *a, size_t index) {
     if (a->os == OS_LINUX) {
-        immediate(a, 8, index == 0 ? 93 : 64);
+        immediate(a, 8, index == 0 ? 94 : 64);
         inst(a, 0xd4000001);
     } else {
         fix(a, (ArmFix){.base = &a->imports, .offset = index * 8, .kind = ADDRESS_FIX, .reg = 16});
@@ -88,6 +89,9 @@ void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap) {
     Buffer *out = a->code;
     const size_t at = out->length;
     inst(a, 0);
+    if (a->panic_lock) {
+        call(a, a->panic_lock->index);
+    }
     immediate(a, 0, 2);
     size_t *message = NEW(out->arena, size_t, 1);
     fix(a, (ArmFix){.base = message, .kind = ADDRESS_FIX, .reg = 1});
@@ -139,7 +143,10 @@ static void address(Arm *a, size_t slot, const Projection *field) {
 }
 
 static void data_address(Arm *a, size_t offset) {
-    fix(a, (ArmFix){.base = &a->data, .offset = offset, .kind = ADDRESS_FIX, .reg = 9});
+    fix(a, (ArmFix){.base = &a->data,
+                    .offset = data_offset(a->values, offset),
+                    .kind = ADDRESS_FIX,
+                    .reg = 9});
 }
 void arm_operand_address(Arm *a, Operand value) {
     if (value.literal) {
@@ -285,7 +292,78 @@ static void argument_slot(Arm *a, size_t index, unsigned reg) {
         inst(a, 0xf82c6be0U | reg);
     }
 }
+
+typedef struct {
+    unsigned integers, floats;
+    size_t stack;
+} MacArgs;
+typedef struct {
+    enum { INTEGER_ARG, FLOAT_ARG, STACK_ARG } kind;
+    unsigned reg;
+    size_t offset, size;
+} MacLocation;
+static MacLocation mac_location(MacArgs *args, const Instruction *i, size_t index) {
+    const Type type = i->args[index].type;
+    const bool variadic = index >= i->callee->arity;
+    if (!variadic) {
+        if (type.kind == FLOAT && args->floats < 8) {
+            return (MacLocation){.kind = FLOAT_ARG, .reg = args->floats++};
+        }
+        if (type.kind != FLOAT && args->integers < 8) {
+            return (MacLocation){.kind = INTEGER_ARG, .reg = args->integers++};
+        }
+    }
+    // Darwin packs fixed stack arguments at their own width. Each variadic argument gets a word.
+    const size_t size = variadic ? 8 : layout_of(type).size;
+    const size_t offset = align_up(args->stack, size);
+    args->stack = offset + size;
+    return (MacLocation){.kind = STACK_ARG, .offset = offset, .size = size};
+}
+static void external_call(Arm *a, const Instruction *i) {
+    MacArgs args = {0};
+    for (size_t k = 0; k < i->arity; k++) {
+        (void)mac_location(&args, i, k);
+    }
+    const size_t size = align_up(args.stack, 16);
+    if (size) {
+        immediate(a, 12, size);
+        inst(a, 0xcb2c63ff);
+    }
+    args = (MacArgs){0};
+    for (size_t k = 0; k < i->arity; k++) {
+        const Operand arg = i->args[k];
+        const MacLocation at = mac_location(&args, i, k);
+        switch (at.kind) {
+        case INTEGER_ARG:
+            arm_load(a, at.reg, arg);
+            break;
+        case FLOAT_ARG:
+            arm_load(a, 10, arg);
+            inst(a, (arg.type.bits == 32 ? 0x1e270140U : 0x9e670140U) | at.reg);
+            break;
+        case STACK_ARG:
+            arm_load(a, 10, arg);
+            immediate(a, 12, at.offset);
+            inst(a, 0x382c6beaU | size_code(at.size));
+            break;
+        }
+    }
+    call(a, i->callee->index);
+    if (size) {
+        immediate(a, 12, size);
+        inst(a, 0x8b2c63ff);
+    }
+    if (i->callee->result.kind == FLOAT) {
+        inst(a, i->callee->result.bits == 32 ? 0x1e260000U : 0x9e660000U);
+    }
+    store_result(a, i);
+    jump(a, i->target);
+}
 static void invoke(Arm *a, const Instruction *i) {
+    if (!i->method_slot && external_function(i->callee)) {
+        external_call(a, i);
+        return;
+    }
     const bool via = indirect(i->callee->result);
     const size_t count = i->arity + (via ? 1U : 0U);
     const size_t size = align_up(count * 8, 16);
@@ -520,18 +598,196 @@ static void prologue(Arm *a, const Function *f) {
     }
 }
 
+static void state_address(Arm *a, unsigned reg, size_t offset) {
+    fix(a, (ArmFix){.base = &a->state, .offset = offset, .kind = ADDRESS_FIX, .reg = reg});
+}
+static void heap_call(Arm *a, const Function *f, const Function *runtime) {
+    const size_t hidden = indirect(f->result) ? 1U : 0U;
+    const size_t count = f->arity + hidden;
+    const size_t size = align_up((count + 1) * 8, 16);
+    inst(a, 0xa9bf7bfd);
+    inst(a, 0x910003fd);
+    immediate(a, 12, size);
+    inst(a, 0xcb2c63ff);
+    if (hidden) {
+        inst(a, 0xf9400baa);
+        argument_slot(a, 0, 10);
+    }
+    state_address(a, 9, HEAP_OFFSET);
+    argument_slot(a, hidden, 9);
+    for (size_t i = hidden; i < count; i++) {
+        inst(a, 0xf94003aaU | ((uint32_t)(i + 2) << 10U));
+        argument_slot(a, i + 1, 10);
+    }
+    call(a, runtime->index);
+    inst(a, 0x910003bf);
+    inst(a, 0xa8c17bfd);
+    inst(a, 0xd65f03c0);
+}
+static void linux_syscall(Arm *a, const Function *runtime) {
+    inst(a, 0xf94003e8);
+    inst(a, 0xa94087e0);
+    inst(a, 0xa9418fe2);
+    inst(a, 0xa94297e4);
+    inst(a, 0xd4000001);
+    if (runtime) {
+        inst(a, 0xb4000040);
+    }
+    inst(a, 0xd65f03c0);
+    if (runtime) {
+        // The child already has its argument at the top of its own stack.
+        inst(a, 0xaa1f03fd);
+        call(a, runtime->index);
+        immediate(a, 0, 0);
+        immediate(a, 8, 93);
+        inst(a, 0xd4000001);
+        inst(a, 0xd4200000);
+    }
+}
+static void arm_atomic(Arm *a, Intrinsic op) {
+    if (op == ATOMIC_LOAD) {
+        inst(a, 0xf94003e9);
+        inst(a, 0xc8dffd20);
+        return;
+    }
+    inst(a, 0xa94007e9);
+    if (op == ATOMIC_STORE) {
+        inst(a, 0xc89ffd21);
+        return;
+    }
+    if (op == ATOMIC_SWAP) {
+        inst(a, 0xc85ffd20);
+        inst(a, 0xc803fd21);
+        inst(a, 0x35ffffc3);
+        return;
+    }
+    // On a mismatch clear the reservation. A lost reservation retries the load.
+    inst(a, 0xf9400be2);
+    inst(a, 0xc85ffd20);
+    inst(a, 0xeb01001f);
+    inst(a, 0x54000081);
+    inst(a, 0xc803fd22);
+    inst(a, 0x35ffff83);
+    inst(a, 0xd65f03c0);
+    inst(a, 0xd5033f5f);
+}
+static bool primitive_body(Arm *a, const Checked *checked, const Function *f) {
+    const Function *runtime = runtime_function(checked, f->intrinsic);
+    switch (f->intrinsic) {
+    case NO_INTRINSIC:
+        if (!a->external) {
+            abort();
+        }
+        fix(a, (ArmFix){.base = &a->imports,
+                        .offset = a->external[f->index] * 8,
+                        .kind = ADDRESS_FIX,
+                        .reg = 16});
+        inst(a, 0xf9400210);
+        inst(a, 0xd61f0200);
+        return true;
+    case THREAD_ENTRY:
+        inst(a, 0x10000040);
+        inst(a, 0xd65f03c0);
+        inst(a, 0xa9bf7bfd);
+        inst(a, 0x910003fd);
+        inst(a, 0xf81f0fe0);
+        call(a, runtime->index);
+        immediate(a, 0, 0);
+        inst(a, 0x910003bf);
+        inst(a, 0xa8c17bfd);
+        break;
+    case FROM_PARTS:
+    case FROM_PARTS_MUT:
+        inst(a, 0xa94007e0);
+        inst(a, 0xf9400be2);
+        inst(a, 0xa9000801);
+        break;
+    case CLONE:
+    case CLONE_CHILD:
+    case SYSCALL:
+        linux_syscall(a, runtime);
+        return true;
+    case ATOMIC_LOAD:
+    case ATOMIC_STORE:
+    case ATOMIC_SWAP:
+    case ATOMIC_COMPARE_SWAP:
+        arm_atomic(a, f->intrinsic);
+        break;
+    case RANDOM_WORD:
+        immediate(a, 0, RANDOM_BITS);
+        break;
+    case FAULT_ENTRY:
+        immediate(a, 0, 0);
+        break;
+    case START_DATA:
+        state_address(a, 0, 0);
+        break;
+    case HEAP_ALLOC:
+    case HEAP_FREE:
+        heap_call(a, f, runtime);
+        return true;
+    case PANIC_END:
+        immediate(a, 0, 10);
+        inst(a, 0xf81f0fe0);
+        inst(a, 0x910003e1);
+        immediate(a, 0, 2);
+        immediate(a, 2, 1);
+        service(a, 1);
+        immediate(a, 0, 101);
+        service(a, 0);
+        inst(a, 0xd4200000);
+        return true;
+    case COPY_BYTES:
+    case LOCK:
+    case UNLOCK:
+    case PANIC_TEXT:
+    case START_THREAD:
+        fix(a, (ArmFix){.base = &a->entries[runtime->index], .kind = JUMP_FIX});
+        return true;
+    default:
+        write_string(&checked->program->diagnostics, "error: no native implementation for `");
+        write_string(&checked->program->diagnostics, f->name);
+        write_string(&checked->program->diagnostics, "`\n");
+        return false;
+    }
+    inst(a, 0xd65f03c0);
+    return true;
+}
+static void startup(Arm *a, const Checked *checked) {
+    if (a->os == OS_LINUX) {
+        inst(a, 0xf94003e0);
+        inst(a, 0x910023e1);
+        inst(a, 0x8b000c22);
+        inst(a, 0x91002042);
+    }
+    state_address(a, 9, 0);
+    inst(a, 0xb9000120);
+    inst(a, 0xa9008921);
+    const Function *start = language_function(checked, LI_RUNTIME_START);
+    if (start) {
+        call(a, start->index);
+    }
+    call(a, checked->entry->index);
+    service(a, 0);
+}
 bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
     Buffer *image = a->code;
     assert(image->length % 4 == 0);
     a->entries = NEW(image->arena, size_t, checked->count);
-    call(a, checked->entry->index);
-    service(a, 0);
+    a->panic_lock = language_function(checked, LI_RUNTIME_PANIC_LOCK);
+    startup(a, checked);
     for (const Function *f = checked->functions; f; f = f->next) {
         if (!reachable[f->index]) {
             continue;
         }
         a->function = f;
         a->entries[f->index] = image->length;
+        if (!f->mir) {
+            if (!primitive_body(a, checked, f)) {
+                return false;
+            }
+            continue;
+        }
         a->blocks = NEW(image->arena, size_t, f->mir->block_count);
         prologue(a, f);
         for (const BasicBlock *block = f->mir->blocks; block; block = block->next) {
@@ -543,6 +799,9 @@ bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
                 return false;
             }
         }
+    }
+    if (a->os == OS_LINUX) {
+        a->state = align_up(image->length, SEGMENT_ALIGN);
     }
     return true;
 }

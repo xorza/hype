@@ -81,7 +81,10 @@ jobs:
     if: github.ref == 'refs/heads/bootstrap-c' || github.head_ref == 'bootstrap-c'
     name: bootstrap-c (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 3
+      CTEST_PARALLEL_LEVEL: 3
     strategy:
       fail-fast: false
       matrix:

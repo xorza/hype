@@ -1,4 +1,5 @@
 #include "loans.h"
+#include "lower.h"
 #include "regions.h"
 #include <assert.h>
 #include <string.h>
@@ -175,6 +176,9 @@ static const Origin *origins_of(Loans *loans, const Instruction *i) {
         }
     }
     if (i->kind == ERASE_TYPE) {
+        if (i->at->kind == OWN && !promotable(i->at->first) && i->left.slot != SIZE_MAX) {
+            set = insert(loans->arena, set, (Origin){.loan = i});
+        }
         const size_t held = region_count(i->left.type);
         const size_t regions = region_count(written_type(i));
         const size_t first = reference(i->left.type) ? 1U : 0U;
@@ -337,7 +341,9 @@ static bool uses_references(const Mir *mir) {
     }
     return false;
 }
-void check_loans(Function *f, Arena *arena) {
+void check_loans(const Flow *paths) {
+    Function *f = paths->function;
+    Arena *arena = paths->arena;
     if (!f->body || f->origin || !uses_references(f->mir)) {
         return;
     }
@@ -354,7 +360,7 @@ void check_loans(Function *f, Arena *arena) {
         loans.locals[l->slot] = l;
     }
     const size_t before = loans.syntax->error_count;
-    liveness(&loans);
+    liveness(&loans, paths->drops);
     flow(&loans);
     if (loans.syntax->error_count != before) {
         f->invalid = true;

@@ -1,5 +1,5 @@
 #pragma once
-#include "mir.h"
+#include "paths.h"
 
 typedef struct Origin Origin;
 struct Origin {
@@ -31,7 +31,7 @@ typedef struct {
     Live *locals;
     Point *points;
     size_t count;
-    bool pending, visited;
+    bool pending, visited, destroying;
 } Region;
 typedef struct {
     const Origin *origins;
@@ -47,6 +47,6 @@ typedef struct {
     Syntax *syntax;
 } Loans;
 
-void liveness(Loans *loans);
+void liveness(Loans *loans, const Drop *drops);
 void check_access(Loans *loans, const Instruction *i);
 void check_store(Loans *loans, const Instruction *i, const Origin *origins);

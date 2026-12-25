@@ -69,6 +69,7 @@ Constructor constructor(Checker *c, const Node *n, Type want) {
                  (Problem){.span = token->span, .text = combine(c->arena, start, name, "`")});
         return (Constructor){.type = unknown, .base = base};
     }
+    note_use(c->module, token, record->item->module, variant->at);
     if ((variant->count != 0) != (n->kind == N_CALL)) {
         const char *full = combine(c->arena, record->item->name, ".", variant->name);
         check_error(c, n,
@@ -115,7 +116,9 @@ const Member *named_field(Checker *c, Type type, const Variant *variant, const N
         return find_member(c, type, arg->first);
     }
     const Member *member = variant_field(type.record, variant, name);
-    if (!member) {
+    if (member) {
+        note_use(c->module, arg->first, type.record->item->module, member->at);
+    } else {
         const char *prefix = combine(c->arena, "`", variant->name, "` has no field `");
         diagnose(c->syntax,
                  (Problem){.span = arg->first->span, .text = combine(c->arena, prefix, name, "`")});

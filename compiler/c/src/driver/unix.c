@@ -1,12 +1,19 @@
-#include "host.h"
+#include "runtime.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <locale.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
+#include <wctype.h>
+#ifdef __APPLE__
+#include <xlocale.h>
+#endif
 
 HostArguments host_arguments(Arena *arena, int argc, char **argv) {
     (void)arena;
@@ -49,7 +56,7 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir) {
         if (!entry) {
             break;
         }
-        if (entry->d_name[0] == '.') {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) {
             continue;
         }
         directory_add(arena, dir, copy_text(arena, (Text){entry->d_name, strlen(entry->d_name)}));
@@ -94,19 +101,8 @@ bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
     if (fd < 0) {
         return false;
     }
-    size_t offset = 0;
-    while (offset < bytes.length) {
-        const ssize_t count = write(fd, bytes.data + offset, bytes.length - offset);
-        if (count < 0 && errno == EINTR) {
-            continue;
-        }
-        if (count <= 0) {
-            break;
-        }
-        offset += (size_t)count;
-    }
     const bool finished =
-        offset == bytes.length && fchmod(fd, mode == EXECUTABLE_FILE ? 0755 : 0644) == 0;
+        host_write((HostFile){fd}, bytes) && fchmod(fd, mode == EXECUTABLE_FILE ? 0755 : 0644) == 0;
     int saved = errno;
     const int result = close(fd);
     if (finished) {
@@ -118,4 +114,128 @@ bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
     (void)unlink(temp);
     errno = saved;
     return false;
+}
+bool start_runtime(HostRuntime *runtime, Arena *arena) {
+    // POSIX publishes the environment through this variable. The interpreter only reads it.
+    extern char **environ; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+    (void)arena;
+    // A closed pipe must reach the program as a failed write.
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        return false;
+    }
+    runtime->environment = environ;
+    runtime->started_ns = monotonic_ns();
+    runtime->case_mapping = newlocale(LC_CTYPE_MASK, "C.UTF-8", NULL);
+    if (!runtime->case_mapping) {
+        runtime->case_mapping = newlocale(LC_CTYPE_MASK, "en_US.UTF-8", NULL);
+    }
+    return true;
+}
+void end_runtime(HostRuntime *runtime) {
+    if (runtime->case_mapping) {
+        freelocale(runtime->case_mapping);
+    }
+}
+uint16_t uppercase_unit(const HostRuntime *runtime, uint16_t unit) {
+    const wint_t capital =
+        runtime->case_mapping ? towupper_l(unit, runtime->case_mapping) : towupper(unit);
+    return (uint32_t)capital <= UINT16_MAX ? (uint16_t)capital : unit;
+}
+const char *from_posix(const char *path) {
+    return path;
+}
+const char *to_posix(Arena *arena, const char *path) {
+    (void)arena;
+    return path;
+}
+HostFile host_stream(unsigned file) {
+    return (HostFile){(intptr_t)file};
+}
+bool host_open(Arena *arena, const char *path, OpenMode mode, HostFile *out) {
+    (void)arena;
+    const unsigned flags = (mode.write ? (unsigned)O_WRONLY : (unsigned)O_RDONLY) |
+                           (unsigned)O_CLOEXEC | (mode.append ? (unsigned)O_APPEND : 0U) |
+                           (mode.create ? (unsigned)O_CREAT : 0U) |
+                           (mode.truncate ? (unsigned)O_TRUNC : 0U);
+    out->value = open(path, (int)flags, mode.executable ? 0777 : 0666);
+    return out->value >= 0;
+}
+void host_close(HostFile file) {
+    (void)close((int)file.value);
+}
+bool host_read(HostFile file, char *room, size_t capacity, size_t *read_count) {
+    ssize_t count = 0;
+    do {
+        count = read((int)file.value, room, capacity);
+    } while (count < 0 && errno == EINTR);
+    if (count < 0) {
+        return false;
+    }
+    *read_count = (size_t)count;
+    return true;
+}
+bool host_write(HostFile file, Text bytes) {
+    size_t done = 0;
+    while (done < bytes.length) {
+        const ssize_t count = write((int)file.value, bytes.data + done, bytes.length - done);
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        if (count <= 0) {
+            return false;
+        }
+        done += (size_t)count;
+    }
+    return true;
+}
+bool host_mkdir(Arena *arena, const char *path) {
+    (void)arena;
+    return mkdir(path, 0777) == 0;
+}
+bool host_remove(Arena *arena, const char *path) {
+    (void)arena;
+    return unlink(path) == 0;
+}
+static HostInfo of_stat(const struct stat *info) {
+#ifdef __APPLE__
+    const struct timespec modified = info->st_mtimespec;
+#else
+    const struct timespec modified = info->st_mtim;
+#endif
+    return (HostInfo){.mode = S_ISDIR(info->st_mode)   ? MODE_DIRECTORY
+                              : S_ISREG(info->st_mode) ? MODE_REGULAR
+                                                       : MODE_OTHER,
+                      .size = (uint64_t)info->st_size,
+                      .modified = {modified.tv_sec, (uint32_t)modified.tv_nsec}};
+}
+bool host_info(Arena *arena, const char *path, HostInfo *info) {
+    (void)arena;
+    struct stat details;
+    if (stat(path, &details)) {
+        return false;
+    }
+    *info = of_stat(&details);
+    return true;
+}
+bool host_file_info(HostFile file, HostInfo *info) {
+    struct stat details;
+    if (fstat((int)file.value, &details)) {
+        return false;
+    }
+    *info = of_stat(&details);
+    return true;
+}
+uint64_t monotonic_ns(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t)) {
+        abort();
+    }
+    return (uint64_t)t.tv_sec * 1000000000U + (uint64_t)t.tv_nsec;
+}
+UnixTime wall_clock(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_REALTIME, &t)) {
+        abort();
+    }
+    return (UnixTime){t.tv_sec, (uint32_t)t.tv_nsec};
 }

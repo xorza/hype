@@ -28,3 +28,5 @@ fn param[@deprecated("a") T](x: &T) { }
 @Range(1) comptime H = 1_i32
 
 fn main() { }
+
+@deprecated("\u{2003}\t") fn only_space() { }

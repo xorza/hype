@@ -343,13 +343,8 @@ Selection select_impl(Arena *arena, const Bound *goal) {
 }
 
 bool record_copy(Type type) {
-    if (type.record->closure) {
-        for (size_t i = 0; i < type.record->count; i++) {
-            if (!copyable(type.record->members[i].type)) {
-                return false;
-            }
-        }
-        return true;
+    if (is_closure(type)) {
+        return false;
     }
     const Module *module = type.record->item->module;
     const Item *copy = module->scope->lang->items[LI_COPY];
@@ -398,7 +393,9 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     const Bound *cause = result.cause;
     const Bound *failed = cause ? cause : bound;
     const Type type = failed->args.args[0].type;
-    const char *prefix = combine(c->arena, "`", type.name, "` does not implement `");
+    const char *prefix = is_closure(type)
+                             ? "a closure does not implement `"
+                             : combine(c->arena, "`", type.name, "` does not implement `");
     Problem problem = {.span = span_of(n),
                        .after_inference = true,
                        .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`")};

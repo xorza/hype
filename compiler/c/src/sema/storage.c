@@ -75,6 +75,12 @@ void put_number(Cells dest, size_t width, uint64_t bits) {
     write_bits(dest.bytes, width, bits);
     memset(dest.marks, NUMBER_MARK, width);
 }
+void put_bytes(Cells dest, Text bytes) {
+    if (bytes.length) {
+        memcpy(dest.bytes, bytes.data, bytes.length);
+        memset(dest.marks, NUMBER_MARK, bytes.length);
+    }
+}
 void put_word(Cells dest, Word word) {
     write_bits(dest.bytes, 8, word.bits);
     if (word.address) {
@@ -293,6 +299,24 @@ Cells access_memory(Storage *s, Word address, Layout layout, AccessMode mode) {
         return (Cells){0};
     }
     return cells_at(a->cells, offset);
+}
+Text terminated_text(Storage *s, Word at, size_t unit) {
+    assert(unit == 1 || unit == 2);
+    const Allocation *a = block_at(s, at);
+    if (!a) {
+        return (Text){0};
+    }
+    const size_t start = (uint32_t)at.bits;
+    for (size_t offset = start; offset + unit <= a->layout.size; offset += unit) {
+        if (!get_number(s, cells_at(a->cells, offset), unit)) {
+            if (s->fault) {
+                return (Text){0};
+            }
+            return (Text){(const char *)a->cells.bytes + start, offset - start};
+        }
+    }
+    storage_error(s, PAST_END);
+    return (Text){0};
 }
 StoredBlock stored_block(Storage *s, Word at) {
     Allocation *a = block_at(s, at);

@@ -204,7 +204,7 @@ static bool external_call(System *io, const Stack *stack, const Instruction *cal
     Word args[16] = {0};
     Word returned = {0};
     result->status = NO_EXTERNAL;
-    if (!io->output || call->arity > sizeof(args) / sizeof(*args)) {
+    if (!io->storage || call->arity > sizeof(args) / sizeof(*args)) {
         return false;
     }
     for (size_t j = 0; j < call->arity; j++) {
@@ -216,7 +216,7 @@ static bool external_call(System *io, const Stack *stack, const Instruction *cal
     if (f->intrinsic == SYSCALL) {
         result->syscall = args[0].bits;
     }
-    if (!answer_call(io, f, args, &returned)) {
+    if (!answer_call(io, f, args, call->arity, &returned)) {
         return false;
     }
     const size_t width = layout_of(f->result).size;
@@ -305,7 +305,7 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
         break;
     }
     case START_DATA:
-        if (!io->output) {
+        if (!io->storage) {
             storage_error(s, NO_POINTER);
         }
         if (dest.bytes) {
@@ -472,6 +472,10 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         }
         for (size_t j = 0; j < START_WORDS; j++) {
             put_number(cells_at(state, j * 8), 8, 0);
+        }
+        start_system(&machine->io, state);
+        if (s->fault) {
+            return;
         }
     }
     const size_t calls = entry->constant ? CONSTANT_CALLS : STACK_BYTES / 16;
@@ -769,13 +773,18 @@ Execution evaluate_constant(Checked *checked, const Function *entry) {
     run(checked, entry, checked->machine, &out);
     return out;
 }
-int interpret(const Checked *checked, Buffer *output) {
+int interpret(const Checked *checked, ProgramArguments arguments) {
     Execution out = {0};
     Machine machine = {0};
     machine.io =
-        (System){.storage = &machine.storage, .program = checked->program, .output = output};
+        (System){.storage = &machine.storage, .program = checked->program, .arguments = arguments};
     Buffer *diagnostics = &checked->program->diagnostics;
+    if (!start_runtime(&machine.io.host, checked->program->arena)) {
+        write_string(diagnostics, "error: the program's environment cannot be read\n");
+        return EXIT_FAILURE;
+    }
     run(checked, checked->entry, &machine, &out);
+    end_system(&machine.io);
     switch (out.status) {
     case FINISHED:
         return layout_of(checked->entry->result).size ? (int)*out.bytes : 0;

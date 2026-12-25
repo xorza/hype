@@ -34,6 +34,7 @@ void check_error(Checker *c, const Node *n, const char *message);
 Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first);
 size_t node_count(const Node *nodes);
 Binding *bind_name(Checker *c, const Token *at, Type type);
+void warn_unread_results(Checker *c);
 Binding *bind_local(Checker *c, const Node *pat, Type type);
 bool destructures(Checker *c, const Node *pattern);
 Expr *pattern_subject(Checker *c, Expr *value);

@@ -222,6 +222,9 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
             pointer(base->first->type)
                 ? "this is behind a pointer, and what is not copyable is not moved out of one"
                 : "this is behind a reference, and what is not copyable is not moved out of one");
+    } else if (is_closure(type)) {
+        check_error(c, value->node,
+                    "a closure is not copyable: `&` lends it, and `.move()` gives it away");
     } else if (cannot_take(c, value)) {
         value->type = (Type){.kind = UNKNOWN, .name = "?"};
         return value;

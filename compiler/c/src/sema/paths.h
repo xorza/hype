@@ -36,4 +36,5 @@ typedef struct {
 Path *inner_path(const Path *path, const Member *member);
 Found find_path(Path *local, const Projection *field);
 void collect_paths(Flow *flow);
+void check_loans(const Flow *paths);
 void elaborate_drops(const Flow *flow);

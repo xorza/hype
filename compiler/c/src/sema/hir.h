@@ -32,6 +32,7 @@ struct Binding {
     Type type;
     const Token *at;
     bool mutable, guarded;
+    enum { IMPLICIT_NAME, UNREAD_NAME, READ_NAME } usage;
     enum { NO_BORROW, BORROW_PARAM, BORROW_INNER } source;
     const Node *from;
     size_t slot, guard_slot;

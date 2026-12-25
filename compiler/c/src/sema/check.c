@@ -40,8 +40,15 @@ static bool numeric(Type type) {
 
 const Member *find_member(Checker *c, Type type, const Token *at) {
     const char *name = text(c, at);
+    if (is_closure(type)) {
+        diagnose(c->syntax,
+                 (Problem){.span = at->span,
+                           .text = combine(c->arena, "a closure has no field `", name, "`")});
+        return NULL;
+    }
     const Member *field = member_of(type, name);
     if (field && field->declaration) {
+        note_use(c->module, at, type.record->item->module, field->at);
         check_visibility(c->module, at, type.record->item->module, field->declaration, field->at);
     } else if (!field && type.kind != UNKNOWN) {
         const char *prefix = unbound_number(type)
@@ -293,6 +300,16 @@ void require_type(Checker *c, const Node *n, Type want, Type actual) {
         actual.kind == UNKNOWN || actual.kind == NEVER || same_type(want, actual)) {
         return;
     }
+    if (is_closure(actual)) {
+        if (is_closure(want)) {
+            check_error(c, n,
+                        "this closure is not the one the other values are, and each is of a type "
+                        "of its own: a place of the type `&fn` holds any");
+        } else {
+            mismatch(c, n, want, "a closure");
+        }
+        return;
+    }
     mismatch(c, n, want,
              combine(c->arena, "`", actual.name,
                      is_lang(actual, LI_FMT) ? "`, whose text `String.from` makes" : "`"));
@@ -445,15 +462,7 @@ void finish_number(Checker *c, Expr *e) {
     e->value.bits = 0;
     bool fits = false;
     if (floating) {
-        char *digits = copy_text(c->arena, parsed.digits);
-        size_t len = 0;
-        for (size_t i = 0; i < parsed.digits.length; ++i) {
-            if (digits[i] != '_') {
-                digits[len++] = digits[i];
-            }
-        }
-        digits[len] = 0;
-        fits = parse_float(type.bits, digits, &e->value.bits);
+        fits = parse_float(type.bits, parsed.digits, &e->value.bits);
         if (sign == NEGATIVE) {
             e->value.bits ^= UINT64_C(1) << (type.bits - 1);
         }
@@ -517,6 +526,15 @@ Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *val
 }
 static Builtin method(Text name);
 static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
+    const Member *field = member_of(type, text(c, at));
+    if (field && (field->type.kind == FUNCTION_TYPE ||
+                  (reference(field->type) && field->type.element->kind == FUNCTION_TYPE))) {
+        const char *head =
+            combine(c->arena, "`", field->name, "` is a field, which is called as `(value.");
+        diagnose(c->syntax,
+                 (Problem){.span = at->span, .text = combine(c->arena, head, field->name, ")()`")});
+        return make_expr(c, n, CALL, unknown, NULL);
+    }
     if (type.kind != UNKNOWN &&
         (!unbound_number(type) || method(spelling(c->syntax, at)) == BUILTIN_COUNT)) {
         const char *start = unbound_number(type)
@@ -641,11 +659,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
                     "a destructor is not called by its name: it runs where the value ends, as at "
                     "`.drop()`");
     }
-    if (f->intrinsic == NOT_IMPLEMENTED && c->module->scope->package->built) {
-        diagnose(c->syntax,
-                 (Problem){.span = span_of(n),
-                           .warning = true,
-                           .text = "`not_implemented` is called: a run that comes here ends"});
+    if (f->intrinsic == NOT_IMPLEMENTED) {
+        warn_unimplemented(c->module, n);
     }
     Expr *receiver = site.receiver;
     const Type want = site.want;
@@ -814,6 +829,8 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
     if (!f->trait || is_effect(f->trait)) {
         check_visibility(c->module, at, f->module, f->node, token_of(f->node, R_NAME));
         check_available(c->module, at, f->module, f->node);
+    } else {
+        note_use(c->module, at, f->module, token_of(f->node, R_NAME));
     }
     if (!f->result.name) {
         return make_expr(c, n, CALL, unknown, NULL);
@@ -913,6 +930,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             return no_method(c, n, (Type){.name = effect->name, .kind = UNIT}, at);
         }
         signature(c->checked, operation_fn);
+        note_use(c->module, at, operation_fn->module, token_of(operation_fn->node, R_NAME));
         check_visibility(c->module, at, operation_fn->module, operation_fn->node,
                          token_of(operation_fn->node, R_NAME));
         Expr *object = effect_receiver(c, n, operation_fn);
@@ -1221,7 +1239,7 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
     if (!arguments(c, n, f->arity - f->effects.passed)) {
         return make_expr(c, n, CALL_FN, unknown, NULL);
     }
-    if (type.kind == MUT_REF) {
+    if (type.kind == MUT_REF && fn->kind != ERASE) {
         fn = borrow(c, callee, deref(c, callee, fn), MUT_REF);
     } else if (type.kind == FUNCTION_TYPE && is_place(fn)) {
         fn = make_expr(c, callee, TAKE, type, fn);
@@ -1552,6 +1570,7 @@ Binding *bind_local(Checker *c, const Node *pat, Type type) {
     const Token *at = pat->kind == N_MUT_BIND ? token_of(pat, R_NAME) : pat->first;
     Binding *b = bind_name(c, at, type);
     b->mutable = pat->kind == N_MUT_BIND;
+    b->usage = UNREAD_NAME;
     return b;
 }
 Binding *bind_name(Checker *c, const Token *at, Type type) {
@@ -2150,7 +2169,8 @@ static void declare(Checker *c, Function *f) {
         }
         if (mark->kind == N_NAME && equals(spelling(c->syntax, mark->first), "intrinsic")) {
             intrinsic = true;
-        } else if (!lang_marker(c->syntax, a) && !speed_hint(c->syntax, a)) {
+        } else if (!lang_marker(c->syntax, a) && !speed_hint(c->syntax, a) &&
+                   !deprecated_marker(c->syntax, a)) {
             unknown_marker(c->syntax, a);
         }
     }
@@ -2415,6 +2435,8 @@ void check_body(Checked *checked, Function *f) {
     }
     if (before != c->syntax->error_count) {
         f->invalid = true;
+    } else if (!f->reflecting && !f->invalid && f->package->built) {
+        warn_unread_results(c);
     }
     f->checking = false;
     finish_body(checked, f);

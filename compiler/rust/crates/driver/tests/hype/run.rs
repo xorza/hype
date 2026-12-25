@@ -35,10 +35,43 @@ pub(crate) fn run_of(output: Output) -> Run {
     Run {
         status: output.status.code(),
         stdout: String::from_utf8(output.stdout).unwrap(),
-        stderr: String::from_utf8(output.stderr)
-            .unwrap()
-            .replace(MAIN_SEPARATOR_STR, "/"),
+        stderr: diagnostic_paths(
+            String::from_utf8(output.stderr).unwrap(),
+            MAIN_SEPARATOR_STR,
+        ),
     }
+}
+
+// Source excerpts and messages can contain backslashes, including escape sequences.
+fn diagnostic_paths(text: String, separator: &str) -> String {
+    if separator == "/" || !text.contains(separator) {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        if let Some((location, message)) = line.split_once(": ")
+            && ["error: ", "warning: ", "note: ", "panic: "]
+                .iter()
+                .any(|kind| message.starts_with(kind))
+        {
+            out.push_str(&location.replace(separator, "/"));
+            out.push_str(": ");
+            out.push_str(message);
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+#[test]
+fn only_the_path_of_a_diagnostic_takes_the_common_separator() {
+    let text = "src\\main.hype:2:5: error: invalid escape `\\z`\n    panic(\"\\n\")\n";
+    assert_eq!(
+        diagnostic_paths(text.to_owned(), "\\"),
+        "src/main.hype:2:5: error: invalid escape `\\z`\n    panic(\"\\n\")\n"
+    );
+    assert_eq!(diagnostic_paths(text.to_owned(), "/"), text);
 }
 
 /// What a run that ended by itself gives.

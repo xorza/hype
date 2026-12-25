@@ -14,12 +14,28 @@ static Live *local(Loans *loans, Region *region, size_t slot) {
     return item;
 }
 
-static size_t inputs(const Instruction *i) {
+// The last use of a loan may be an implicit destructor. A drop after a move
+// only reads the place on paths where some part of it still has a value.
+static bool destroying(const Drop *drop) {
+    if (!drop->path) {
+        return true;
+    }
+    const Path *p = drop->path;
+    for (size_t i = 0; i < p->end - p->index; i++) {
+        if (may_hold(drop->states[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+static size_t inputs(const Region *region, const Instruction *i) {
     if (i->kind == RET) {
         return 1;
     }
-    const bool destructor = i->kind == DESTROY && may_destroy(i->left.type);
-    return input_count(i) + (i->field || destructor ? 1U : 0U);
+    if (i->kind == DESTROY) {
+        return region->destroying ? 1U : 0U;
+    }
+    return input_count(i) + (i->field ? 1U : 0U);
 }
 static size_t read_slot(const Instruction *i, size_t index) {
     if (i->kind == RET) {
@@ -39,7 +55,7 @@ static bool writes(const Loans *loans, const Instruction *i) {
 static void uses(Loans *loans, Region *region, const BasicBlock *b) {
     for (const Instruction *i = b->first; i; i = i->next) {
         region->count++;
-        for (size_t j = 0; j < inputs(i); j++) {
+        for (size_t j = 0; j < inputs(region, i); j++) {
             const size_t slot = read_slot(i, j);
             if (tracked(loans, slot)) {
                 Live *item = local(loans, region, slot);
@@ -88,7 +104,7 @@ static void last_uses(Loans *loans, Region *region, bool *live) {
                 live[i->dest] = false;
             }
         }
-        for (size_t n = 0; n < inputs(i); n++) {
+        for (size_t n = 0; n < inputs(region, i); n++) {
             const size_t slot = read_slot(i, n);
             if (tracked(loans, slot) && !live[slot]) {
                 LastUse *last = NEW(loans->arena, LastUse, 1);
@@ -99,7 +115,7 @@ static void last_uses(Loans *loans, Region *region, bool *live) {
         }
     }
 }
-void liveness(Loans *loans) {
+void liveness(Loans *loans, const Drop *drops) {
     const Mir *mir = loans->function->mir;
     loans->regions = NEW(loans->arena, Region, mir->block_count);
     memset(loans->regions, 0, mir->block_count * sizeof(Region));
@@ -107,7 +123,10 @@ void liveness(Loans *loans) {
         (const BasicBlock **)NEW(loans->arena, const BasicBlock *, mir->block_count);
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         blocks[b->id] = b;
-        uses(loans, &loans->regions[b->id], b);
+        Region *region = &loans->regions[b->id];
+        region->destroying = b->last->kind == DESTROY && may_destroy(b->last->left.type) &&
+                             destroying(&drops[b->id]);
+        uses(loans, region, b);
     }
     // A simple path to a read crosses at most block_count - 1 edges.
     for (size_t round = 0; round <= mir->block_count; round++) {

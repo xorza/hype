@@ -124,6 +124,9 @@ void instance_notes(Syntax *s, size_t first, const char *name, const Source *fil
     const char *message = combine(s->arena, "found in the instance `", name, "`");
     for (size_t i = first; i < s->problem_count; i++) {
         Problem *issue = &s->problems[i];
+        if (issue->warning.length) {
+            continue;
+        }
         Note *notes = NEW(s->arena, Note, issue->note_count + 1);
         if (issue->note_count) {
             memcpy(notes, issue->more_notes, issue->note_count * sizeof(*notes));
@@ -141,7 +144,7 @@ void diagnose(Syntax *s, Problem problem) {
         }
         s->problems = next;
     }
-    if (!problem.warning) {
+    if (!problem.warning.length) {
         s->error_count++;
     }
     problem.order = s->problem_count;
@@ -339,7 +342,9 @@ void report(Syntax *s, Buffer *out) {
     Buffer text = {.arena = s->arena};
     for (size_t i = 0; i < s->problem_count; i++) {
         text.length = 0;
-        if (s->problems[i].text) {
+        if (s->problems[i].warning.length) {
+            append(&text, s->problems[i].warning);
+        } else if (s->problems[i].text) {
             write_string(&text, s->problems[i].text);
         } else {
             message(s, s->problems[i], &text);
@@ -347,11 +352,11 @@ void report(Syntax *s, Buffer *out) {
         const Problem *issue = &s->problems[i];
         if (issue->place == AT_FILE) {
             write_string(out, s->file.path);
-            write_string(out, issue->warning ? ": warning: " : ": error: ");
+            write_string(out, issue->warning.length ? ": warning: " : ": error: ");
             append(out, (Text){text.data, text.length});
             repeat(out, '\n', 1);
         } else {
-            render(&s->file, issue->span, issue->warning ? "warning" : "error",
+            render(&s->file, issue->span, issue->warning.length ? "warning" : "error",
                    (Text){text.data, text.length}, out);
         }
         if (issue->note) {

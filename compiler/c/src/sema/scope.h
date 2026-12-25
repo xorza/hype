@@ -15,10 +15,18 @@ struct Item {
     Item *next;
 };
 
+typedef struct Deprecation Deprecation;
+void check_markers(Module *m, const Node *parent, const Node *n);
+bool deprecated_marker(const Syntax *s, const Node *attr);
+void deprecated_blocks(Module *m);
+void note_use(Module *from, const Token *at, const Module *owner, const Token *name);
+void warn_unimplemented(Module *m, const Node *call);
+
 typedef struct Guard Guard;
 struct Scope {
     Checked *checked;
     Guard *guards;
+    Deprecation *deprecated;
     Package *package;
     const LangItems *lang;
     Item *first;

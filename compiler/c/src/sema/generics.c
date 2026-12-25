@@ -78,7 +78,7 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
                     p->exact = true;
                 } else if (equals(ident, "must_close")) {
                     p->must_close = true;
-                } else if (!speed_hint(c->syntax, attr)) {
+                } else if (!speed_hint(c->syntax, attr) && !deprecated_marker(c->syntax, attr)) {
                     unknown_marker(c->syntax, attr);
                 }
             }

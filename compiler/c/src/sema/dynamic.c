@@ -1,10 +1,12 @@
 #include "dynamic.h"
 #include "base/bytes.h"
+#include "callable.h"
 #include "condition.h"
 #include "effects.h"
 #include "inference.h"
 #include "instance.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const Type unknown = {.name = "?"};
@@ -214,6 +216,13 @@ static size_t table_count(Type object) {
     }
     return count;
 }
+Layout table_layout(Type object) {
+    size_t words = table_count(object);
+    for (const Bound *b = object.dynamic; b && b->next; b = b->next) {
+        words++;
+    }
+    return (Layout){words * 8, 8};
+}
 static VTable *find_table(const Checked *checked, Type object, Type owner) {
     for (VTable *t = checked->tables; t; t = t->next) {
         if (same_type(t->object, object) && same_type(t->owner, owner)) {
@@ -229,13 +238,10 @@ static VTable *table_for(Checked *checked, const Function *caller, const Expr *a
         return known;
     }
     const size_t count = table_count(object);
-    size_t words = count;
-    for (const Bound *b = object.dynamic; b && b->next; b = b->next) {
-        ++words;
-    }
+    const Layout table = table_layout(object);
     Arena *arena = checked->program->arena;
-    const size_t offset = align_up(checked->constants.length, 8);
-    repeat(&checked->constants, 0, offset - checked->constants.length + words * 8);
+    const size_t offset = align_up(checked->constants.length, table.alignment);
+    repeat(&checked->constants, 0, offset - checked->constants.length + table.size);
     VTable *t = NEW(arena, VTable, 1);
     *t = (VTable){.object = object,
                   .owner = owner,
@@ -315,7 +321,9 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
         size_t slot = t->count;
         for (const Bound *b = t->object.dynamic->next; b; b = b->next, slot++) {
             const VTable *sup = find_table(checked, object_type(arena, *b), owner);
-            assert(sup);
+            if (!sup) {
+                abort();
+            }
             unsigned char *data = (unsigned char *)checked->constants.data + t->offset;
             write_bits(data + slot * 8, 8, sup->offset - t->offset);
         }
@@ -392,10 +400,7 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
         return make_expr(c, n, ERASE, want, value);
     }
     if (target.kind == FUNCTION_TYPE && given.record && given.record->closure) {
-        require_type(c, n, target.signature->result, given.record->closure->result);
-        if (!check_threads(c, n, given, target.threads)) {
-            c->function->invalid = true;
-        }
+        (void)closure_as(c, n, given, target, SHARED_REF);
         return make_expr(c, n, ERASE, want, value);
     }
     return value;

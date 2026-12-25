@@ -1,6 +1,6 @@
 #include "loans.h"
 #include "lower.h"
-#include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef enum { READ, LEND, RESERVE, LEND_MUT, MOVE_VALUE, ASSIGN, END } Access;
@@ -15,18 +15,24 @@ static size_t length(const Projection *p) {
 static bool overlaps(const Projection *lent, const Projection *used, Access how) {
     const size_t a = length(lent), b = length(used);
     for (size_t n = a; n > b; --n) {
-        assert(lent);
+        if (!lent) {
+            abort();
+        }
         if ((how == END || how == ASSIGN) && lent->kind == DEREF_PATH) {
             return false;
         }
         lent = lent->parent;
     }
     for (size_t n = b; n > a; --n) {
-        assert(used);
+        if (!used) {
+            abort();
+        }
         used = used->parent;
     }
     while (lent) {
-        assert(used);
+        if (!used) {
+            abort();
+        }
         if ((lent->kind != used->kind && (lent->kind < INDEX_PATH || used->kind < INDEX_PATH)) ||
             (lent->kind == FIELD_PATH && lent->member->index != used->member->index)) {
             return false;
@@ -78,7 +84,8 @@ static void ended(const Loans *loans, const Instruction *loan, size_t holder, co
     const bool result = !holder;
     const char *name = local->name ? local->name : extract(loans, loan->at->first->node);
     const char *text =
-        result
+        !result && loan->at->kind == OWN ? "this value ends while a reference to it is still used"
+        : result
             ? combine(loans->arena, "the result refers to `", name, "`, which ends with the call")
             : combine(loans->arena, "`", name, "` ends while a reference to it is still used");
     const Expr *of = loan->at->first;
@@ -87,8 +94,14 @@ static void ended(const Loans *loans, const Instruction *loan, size_t holder, co
         base = base->first;
     }
     Note *why = NULL;
-    if (!local->name && loan->at->type.kind == SHARED_REF && !copyable(local->type) &&
-        (base->kind == GLOBAL || promotable(of))) {
+    if (!local->name && base->kind == CLOSURE) {
+        why = NEW(loans->arena, Note, 1);
+        *why =
+            (Note){.text = "a closure lives as long as the program where it captures nothing and "
+                           "its function has no type parameter: another is bound first, as `let f "
+                           "= |x: i32| x + n`, and is lent as `&f` or given as `f.move()`"};
+    } else if (!local->name && loan->at->type.kind == SHARED_REF && !copyable(local->type) &&
+               (base->kind == GLOBAL || promotable(of))) {
         why = NEW(loans->arena, Note, 1);
         *why = (Note){.text = combine(
                           loans->arena,
