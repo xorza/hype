@@ -8,8 +8,9 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use net.address.{Address, Ip}
+use net.{calls, completion, names, readiness, socket}
 use net.calls.Kind
-use net.{completion, names, readiness, socket}
+use net.keep_alive.KeepAlive
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use net.socket.{Accepted, Bound, Received, source_of}
@@ -43,6 +44,8 @@ export effect Net {
     async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result[(), NetError]
 
     fn finish(self: &Self, stream: usize) -> Result[(), NetError]
+
+    fn keep_alive(self: &Self, stream: usize, keep: Option[KeepAlive]) -> Result[(), NetError]
 
     /// The next message, written to `into` from its start. One that is longer is `TooLong`, and lost.
     async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError]
@@ -254,6 +257,14 @@ impl TcpStream {
         self.net.finish(self.number)
     }
 
+    /// Has it ask by itself whether the other end is there, so that what waits for one that is gone ends, with
+    /// `TimedOut`: by `None` it never does. From the start it asks after 15 s with nothing from there, 9 times. Where
+    /// what was written has not come, a system gives up after a time of its own, and `Tasks.timeout` ends a wait sooner.
+    export fn keep_alive(self: &Self, keep: Option[KeepAlive]) -> Result[(), NetError]
+            uses Net {
+        self.net.keep_alive(self.number, keep)
+    }
+
     /// Ends it. It neither waits nor tells whether what was written has come.
     export fn close(self: Self)
             uses Net {
@@ -456,6 +467,11 @@ impl Net for SystemNet {
 
     fn finish(self: &Self, stream: usize) -> Result[(), NetError] {
         unsafe { socket.finish(source_of(stream)) }
+    }
+
+    fn keep_alive(self: &Self, stream: usize, keep: Option[KeepAlive]) -> Result[(), NetError] {
+        unsafe { calls.keep_alive((*source_of(stream)).number, keep)? }
+        Ok(())
     }
 
     fn close(self: &Self, number: usize) {

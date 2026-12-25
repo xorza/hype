@@ -390,8 +390,22 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   and shows one that came over IPv4 by its plain address. Where the machine has no IPv6 it takes the other alone.
 - **A connection to no machine's address is one to this machine**, as [Go's](https://pkg.go.dev/net#Dial): Linux and macOS take it so and
   Windows refuses it.
-- **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write. Refused, until a program needs
-  one: options of a socket.
+- **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write.
+- **A `TcpStream` asks after 15 s of silence whether the other end is there, again each 15 s, and gives up after 9**, as
+  [Go](https://pkg.go.dev/net#KeepAliveConfig) has it unasked, so a `read` from a machine that lost its power ends, with `TimedOut` on every
+  system. `stream.keep_alive` changes it or turns it off. Refused: the systems' own two hours; `TCP_USER_TIMEOUT` and its like, which on Linux
+  also cut one that lives and reads nothing for that long. Cost: four system calls for each connection, and where what was written has not
+  come the system's own bound counts, [13 to 30 minutes](https://man7.org/linux/man-pages/man7/tcp.7.html) on Linux, and `Tasks.timeout` is
+  the way to a shorter one. Windows 10, version 1709, is [the oldest that has
+  it](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-tcp-socket-options).
+- **A time of a `KeepAlive` is rounded up to a second, and one out of bounds is a panic**, by the bounds of Linux, the narrowest, on every
+  system.
+- **Each `UdpSocket` may send to a whole network**, which systems refuse until a socket asks, as
+  [Go's](https://github.com/golang/go/blob/go1.24.0/src/net/sockopt_linux.go). Refused: a switch for what the address says. Cost: one sent
+  there by mistake is no error.
+- **Refused, each until a program needs it**: the sizes of a socket's buffers, which systems choose better by themselves; `SO_REUSEPORT`, whose
+  meaning differs from system to system; joining a group of receivers; `SO_LINGER`, which
+  [Tokio](https://docs.rs/tokio/latest/tokio/net/struct.TcpSocket.html) calls "always incorrect" for its sockets.
 - **A listener takes a port whose last connections are not forgotten yet, `SO_REUSEADDR`**, on Linux and macOS as Go's, so a server starts
   again at once. Windows does so unasked, and the option there gives one port to two programs. A `UdpSocket` does not, as
   Linux gives one port to two that both ask for it.

@@ -11,6 +11,7 @@ use core.vec.Vec
 use std.clock.Duration
 use std.net.{Net, TcpListener, TcpStream}
 use std.net.address.{Address, Ip}
+use std.net.keep_alive.KeepAlive
 use std.net.net_error.NetError
 use std.out.Out
 use std.tasks.Tasks
@@ -367,6 +368,23 @@ async fn served(heap: Heap, listener: &TcpListener) -> Result[(), NetError]
     Ok(())
 }
 
+// Whether each system takes the most and the least there is, on both kinds of end.
+async fn kept_alive(listener: &TcpListener) -> Result[(), NetError]
+        uses Net, Tasks, Out {
+    let (near:, far:) = pair(listener).await()?
+    defer near.close()
+    defer far.close()
+    let second = Duration(ns: 1_000_000_000)
+    let long = Duration(ns: 32_767_000_000_000)
+    near.keep_alive(Some(KeepAlive(idle: second, interval: second, count: 1)))?
+    near.keep_alive(Some(KeepAlive(idle: long, interval: long, count: 127)))?
+    far.keep_alive(None)?
+    far.write("on".as_bytes()).await()?
+    mut into = [0_u8, 0]
+    tell("kept alive: ${near.read(&mut into).await()?}")
+    Ok(())
+}
+
 async fn all(heap: Heap) -> Result[(), NetError]
         uses Net, Tasks, Out {
     let listener = Net.listen(Address.local(0))?
@@ -379,6 +397,7 @@ async fn all(heap: Heap) -> Result[(), NetError]
     busy(&listener).await()?
     turns(heap, &listener).await()?
     served(heap, &listener).await()?
+    kept_alive(&listener).await()?
     Ok(())
 }
 

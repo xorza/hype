@@ -9,6 +9,7 @@ use core.sync.Atomic
 use core.vec.Vec
 use net.{Net, in_turns}
 use net.address.{Address, Ip}
+use net.keep_alive.KeepAlive
 use net.net_error.NetError
 use net.socket.{Accepted, Bound, Received}
 use tasks.{SystemTasks, Tasks}
@@ -80,6 +81,10 @@ impl Net for Pretended {
     }
 
     fn finish(self: &Self, _stream: usize) -> Result[(), NetError] {
+        Ok(())
+    }
+
+    fn keep_alive(self: &Self, _stream: usize, _keep: Option[KeepAlive]) -> Result[(), NetError] {
         Ok(())
     }
 

@@ -8,7 +8,7 @@ use core.ptr.from_address
 use core.target
 use core.target.Os
 use net.address.{Address, Ip}
-use net.calls
+use net.{calls, keep_alive}
 use net.calls.Kind
 use net.failure.Failure
 use net.net_error.NetError
@@ -74,8 +74,9 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result[Address, Failur
         if family == Family.V6 {
             calls.take_both_kinds(socket)?
         }
-        if kind == Kind.Stream {
-            calls.reuse_port(socket)?
+        match kind {
+            .Stream => calls.reuse_port(socket)?,
+            .Datagram => calls.reach_all(socket)?,
         }
         calls.bind_socket(socket, &mut RawAddress.of(at, family))?
         if kind == Kind.Stream {
@@ -178,6 +179,8 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut 
         if family != Family.Unix {
             // Where it fails, small writes are slower.
             calls.write_at_once(socket).drop()
+            // Where it fails, what waits for one that is gone goes on waiting.
+            calls.keep_alive(socket, Some(keep_alive.USUAL)).drop()
         }
         open(socket, family)?
     }

@@ -263,12 +263,13 @@ pub fn failure(code: i32) -> Failure {
         995 => NetError.Stopped,
         5 | 10013 => NetError.NoPermission,
         10024 => NetError.TooManyOpen,
-        64 | 1236 | 10052 | 10053 | 10054 | 10057 | 10058 => NetError.Reset,
+        64 | 1236 | 10053 | 10054 | 10057 | 10058 => NetError.Reset,
         234 | 10040 => NetError.TooLong,
         10048 => NetError.AddressInUse,
         10049 => NetError.NotLocal,
         1231 | 1232 | 10050 | 10051 | 10064 | 10065 => NetError.Unreachable,
-        121 | 10060 => NetError.TimedOut,
+        // 10052 is of a connection whose other end did not say that it is there.
+        121 | 10052 | 10060 => NetError.TimedOut,
         1225 | 10061 => NetError.Refused,
         _ => NetError.Other(code),
     }

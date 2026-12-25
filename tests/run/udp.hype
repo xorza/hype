@@ -9,7 +9,7 @@ use core.fmt.Show
 use core.vec.Vec
 use std.clock.Duration
 use std.net.{Net, UdpSocket}
-use std.net.address.Address
+use std.net.address.{Address, Ip}
 use std.net.net_error.NetError
 use std.out.Out
 use std.tasks.Tasks
@@ -75,6 +75,11 @@ async fn all(heap: Heap) -> Result[(), NetError]
     next("any", &any, one.address()).await()
     any.send("back".as_bytes(), one.address()).await()?
     next("back", &one, Address.local(any.address().port)).await()
+
+    // To all of a network: a machine may have no way there, but never forbids it.
+    let everyone = Address(ip: Ip.V4([255, 255, 255, 255]), port: 9)
+    let sent = one.send("all".as_bytes(), everyone).await()
+    tell("to all: ${!(sent is Err(.NoPermission))}")
 
     let again = Net.bind(one.address())
     match again.move() {

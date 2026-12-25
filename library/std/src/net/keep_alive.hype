@@ -1,0 +1,67 @@
+//! How a connection finds that the other end is gone without a word, as a machine that lost its power.
+
+use clock.Duration
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.{assert, panic}
+
+/// After `idle` with nothing from the other end it is asked whether it is there, and again after each
+/// `interval`. The connection is over where `count` of these have no answer. A time is rounded up to a second, from
+/// 1 to 32767 of them, and a count is from 1 to 127.
+@derive(Copy, Eq)
+export struct KeepAlive { export idle: Duration, export interval: Duration, export count: u32 }
+
+/// What each connection has from the start, as [Go's](https://pkg.go.dev/net#KeepAliveConfig).
+pub comptime USUAL: KeepAlive = KeepAlive(
+    idle: Duration(ns: 15_000_000_000),
+    interval: Duration(ns: 15_000_000_000),
+    count: 9,
+)
+
+/// As every system takes it: the times in seconds.
+@derive(Copy, Eq)
+pub struct Times { pub idle_s: i32, pub interval_s: i32, pub count: i32 }
+
+/// The most seconds and the most questions that Linux takes.
+comptime SECONDS_MAX: i64 = 32767
+comptime COUNT_MAX: u32 = 127
+
+impl Times {
+    /// A panic where one is out of its bounds.
+    pub fn of(keep: KeepAlive) -> Times {
+        if keep.count == 0 || keep.count > COUNT_MAX {
+            panic("a `KeepAlive` asks from 1 to 127 times")
+        }
+        Times(
+            idle_s: seconds(keep.idle),
+            interval_s: seconds(keep.interval),
+            count: i32.from(keep.count),
+        )
+    }
+}
+
+fn seconds(time: Duration) -> i32 {
+    let whole = time.ns / 1_000_000_000
+    let seconds = if time.ns % 1_000_000_000 > 0 { whole + 1 } else { whole }
+    if seconds < 1 || seconds > SECONDS_MAX {
+        panic("a time of a `KeepAlive` is from 1 to 32767 seconds")
+    }
+    i32.from(seconds)
+}
+
+test "a time is rounded up to a second" {
+    let cases = [
+        (ns: 1_i64, seconds: 1_i32),
+        (ns: 1_000_000_000, seconds: 1),
+        (ns: 1_000_000_001, seconds: 2),
+        (ns: 32_767_000_000_000, seconds: 32767),
+    ]
+    for case in &cases {
+        let time = Duration(ns: case.ns)
+        let times = Times.of(
+            KeepAlive(idle: time, interval: Duration(ns: 5_000_000_000), count: 127),
+        )
+        assert(times == Times(idle_s: case.seconds, interval_s: 5, count: 127))
+    }
+    assert(Times.of(USUAL) == Times(idle_s: 15, interval_s: 15, count: 9))
+}

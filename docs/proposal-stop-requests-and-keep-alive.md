@@ -1,6 +1,6 @@
-# Waiting to be asked to stop, and a connection whose other end is gone
+# Waiting to be asked to stop
 
-Two things a server needs of `std`. Facts and sources are [here](research/2026-12-24-c-musl-paths-case-bench.md#a-request-to-end).
+What a server needs of `std`. Facts and sources are [here](research/2026-12-24-c-musl-paths-case-bench.md#a-request-to-end).
 
 ## Ctrl-C and its like
 
@@ -56,33 +56,7 @@ Mine, to be refused:
 - **A child starts with the system's own way for all three, but for one that was ignored as this program started.** Ctrl-C at a terminal goes to the
   children too, which end by it unless they listen.
 
-## Options of a socket
-
-Mine, to be refused:
-
-- **A `TcpStream` asks after 15 s of silence whether the other end is there, again each 15 s, and gives up after 9**, as
-  [Go](https://pkg.go.dev/net#KeepAliveConfig) has it unasked. So a `read` from a machine that lost its power ends in two and a half minutes, where
-  today it waits for ever. This holds where all that was written had come. Else the system's own bound counts, [13 to 30
-  minutes](https://man7.org/linux/man-pages/man7/tcp.7.html) on Linux, and `Tasks.timeout` is the way to a shorter one. Refused: `TCP_USER_TIMEOUT`
-  and its like, which on Linux also cut one that lives and reads nothing for that long. `stream.keep_alive(Some(KeepAlive(idle:, interval:, count:)))`
-  changes it, and `None` turns it off. It gives a `Result[(), NetError]`. Times are rounded up to a second. One outside 1 to 32767 s, or a count
-  outside 1 to 127, is a panic, as Linux takes no more. The read ends with `TimedOut` on every system, so Windows' 10052 becomes that, or with
-  `Unreachable` where a router said so. Where the system refuses the default, the connection goes on without it. Windows 10, version 1709, is [the
-  oldest that has it](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-tcp-socket-options).
-- **Each `UdpSocket` may send to a whole network**, which the system refuses until a socket asks, so `std` asks as it opens one. As
-  [Go](https://github.com/golang/go/blob/go1.24.0/src/net/sockopt_linux.go). Refused: `broadcast(true)`, a switch for what the address says. Cost: one
-  sent there by mistake is no error.
-- **Refused, each until a program needs it**: the sizes of a socket's buffers, which systems choose better by themselves; Nagle's wait, as `write` is
-  given all there is; `SO_REUSEPORT`, whose meaning differs from system to system; joining a group of receivers; `SO_LINGER`, which
-  [Tokio](https://docs.rs/tokio/latest/tokio/net/struct.TcpSocket.html) calls "always incorrect" for its sockets.
-
-## Batches
-
-1. `keep_alive`, and broadcast for each `UdpSocket`, on the four targets.
-2. `Signals` on the four targets, after a function that C calls.
-
 Tests: a kid of `tests/packages/children` listens, sends itself each signal, cleans up and ends with its own status; a second one after `close` ends
 it. On Windows the kid first takes a console of its own, as Ctrl-C reaches all who share one. Others: under `nohup`; a request during `Child.read`; a
 wait beside no other task. A fake `Signals` over a `Channel` works in a [simulated world](proposal-simulated-tasks.md), where the system's own panics,
-as a socket does. What only a real Windows tells: whether `close` returns as the window closes, and which code a read gives once the other end is
-gone.
+as a socket does. What only a real Windows tells: whether `close` returns as the window closes.

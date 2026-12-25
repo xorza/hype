@@ -10,8 +10,7 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[A request to stop, as Ctrl-C, and a connection whose other end is gone](proposal-stop-requests-and-keep-alive.md)**, in `std`. On Windows it is
-   a function that C calls back.
+1. **[A request to stop, as Ctrl-C](proposal-stop-requests-and-keep-alive.md)**, in `std`. On Windows it is a function that C calls back.
 2. **[Tests by properties](proposal-property-tests.md)**: a rule held to many made values, and a failing one made smaller. `Simd`, `f16` and each
    reader of a message from the network are held by such rules.
 3. **[Tasks in an order made by chance](proposal-simulated-tasks.md)**, which a test repeats exactly, with a clock and a network that are not real.

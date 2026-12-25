@@ -13,4 +13,5 @@ two writers: 2 runs
 two readers: 131
 served: 200 of 200, 201 opened, 201 closed
 silent: 0
+kept alive: 2
 --- status 0
