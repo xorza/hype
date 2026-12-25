@@ -18,7 +18,8 @@ use check.reflection.{
     field_by_name, get, holds_fields, payload_field, reflected_len, variant_of_name,
 }
 use check.traits.{
-    has_bound_method, may_have_method, oblige, trait_call, trait_candidates, trait_method,
+    has_bound_method, may_have_method, no_method, oblige, trait_call, trait_candidates,
+    trait_method,
 }
 use check.walk.Called
 use collections.id.Run
@@ -506,9 +507,7 @@ fn call_on_type(
                 if traits.has_unread_bound(&mut checker.names, ty) {
                     Err(Reported())
                 } else {
-                    let of = FieldsOwner.Ty(ty)
-                    let at = checker.names.at_token(name)
-                    Err(checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))))
+                    Err(no_method(checker, ty, FieldsOwner.Ty(ty), name))
                 }
             }
             if found is Ok((def:, args: instance)) {
@@ -612,10 +611,7 @@ fn function_of_type(
     let found = if has_own_method(checker, owner, ty, symbol) {
         own_method(checker, owner, of, owner_args, name, node)
     } else {
-        trait_method(checker, ty, name, node) else {
-            let at = checker.names.at_token(name)
-            Err(checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))))
-        }
+        trait_method(checker, ty, name, node) else Err(no_method(checker, ty, of, name))
     }
     if found is Err(_) {
         forget_args(checker, owner_args)
@@ -945,8 +941,7 @@ fn method_call(
             .Adt(def:, ..) => FieldsOwner.Def(def),
             _ => FieldsOwner.Ty(ty),
         }
-        let at = checker.names.at_token(name)
-        checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))).drop()
+        no_method(checker, ty, of, name).drop()
         break
     }
     let (def:, args: instance) = found catch _ {

@@ -27,8 +27,9 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   the protocol has no place for.
 - **Of a field written short, the binding is renamed**: `Point(x:)` becomes `Point(x: y)`. The field is renamed where it is
   declared, or read by `p.x`.
-- **What is missing may be written**: the `use` of a name that nothing declares, one for each module that has it, and the arms
-  that a `match` leaves out. `sema` says what is missing, made of its error, so this package names none of them.
+- **What is missing may be written**: the `use` of a name that nothing declares, one for each module that has it, and of a trait
+  whose function is called, the arms that a `match` leaves out, the functions of an `impl`, the fields of a value, an effect in
+  `uses`, `.await()` and `mut`. `sema` says what is missing, made of its error, so this package names none of them.
 - **An action is tried once it is picked**, as a new name is: the program is read again with it, and it is given where its error is gone
   from the file, whose bodies alone are checked. Others may come, as an error hides what is checked after it. It takes 90 ms at
   70,000 lines.
@@ -37,6 +38,13 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **The arms are those the check finds left out**, each asked for as if those before it were written, 100 at most:
   `.Rect(..) => not_implemented()`. None is offered where a number or a text is left out. `_ =>` is written for a `@non_exhaustive`
   enum of another package alone, after its variants, as elsewhere it hides the next one.
+- **A field gets the binding of its name and type**, with `.move()` where it is not copied, else `not_implemented()`. A pattern gets
+  none, as what it leaves out may be meant, and a value none where the module may not name one.
+- **An `impl` gets its functions, not its types**, which nothing states. Each is what the trait writes, and names the same things: the
+  header's arguments stand for the trait's parameters.
+- **An effect is added to the function at the cursor alone**, and its callers are told next, by the same offer. None is offered in an
+  `impl` of a trait that does not declare it. Refused: an offer for every caller up to one that has it, as IntelliJ's for exceptions, which edits
+  many files and widens signatures that nobody has read. Cost: a pick for each level.
 - **None is offered for what is wrong in one instance alone**, as others may lack nothing there.
 - **A name is found in what the workspace declares.** Refused: its dependencies, whose names bury one's own, and which going
   to a definition reaches. An `impl` block is none, as its type is found.

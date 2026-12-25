@@ -7,8 +7,9 @@ use core.map.Map
 use core.marker.Copy
 use core.set.Set
 use core.vec.Vec
+use program.def.DefId
 use program.member_key.NodeKey
-use program.missing.MissingArms
+use program.missing.{MissingArms, MissingField}
 use program.module.ModuleId
 use program.ty.TyId
 use source.source_file.FileId
@@ -52,9 +53,29 @@ export struct Record {
     holds: Map[TokenKey, Option[Holds]],
     /// Of a field.
     field_tys: Map[NodeKey, TyId],
-    /// The arms that the `match` lacks whose error is told at a place. `None` where they are not written, or are others
-    /// each time.
-    missing_arms: Map[Location, Option[MissingArms]],
+    /// The arms that the `match` lacks whose error is told at a place.
+    export missing_arms: Lacked[MissingArms],
+    /// The fields that the value there lacks.
+    pub missing_fields: Lacked[Vec[MissingField]],
+    /// The traits not brought in that have the function named there.
+    pub missing_traits: Lacked[Vec[DefId]],
+}
+
+/// What is missing at each place where the check tells so. `None` where it is not written, or is another each time.
+export struct Lacked[T] { by_place: Map[Location, Option[T]] }
+
+impl[T: Eq] Lacked[T] {
+    pub fn add(self: &mut Self, at: Location, lacked: Option[T]) {
+        let is_other = match self.by_place.get(&at) {
+            Some(before) => *before != lacked,
+            None => false,
+        }
+        self.by_place.insert(at, if is_other { None } else { lacked.move() }).drop()
+    }
+
+    export fn get(self: &Self, at: Location) -> Option[&T] {
+        self.by_place.get(&at)?.as_ref()
+    }
 }
 
 impl Record {
@@ -64,7 +85,9 @@ impl Record {
             names: Vec.new(heap),
             holds: Map.new(heap),
             field_tys: Map.new(heap),
-            missing_arms: Map.new(heap),
+            missing_arms: Lacked(by_place: Map.new(heap)),
+            missing_fields: Lacked(by_place: Map.new(heap)),
+            missing_traits: Lacked(by_place: Map.new(heap)),
         )
     }
 
@@ -86,18 +109,6 @@ impl Record {
         if !self.field_tys.contains(&field) {
             self.field_tys.insert(field, ty).drop()
         }
-    }
-
-    pub fn miss(self: &mut Self, at: Location, arms: Option[MissingArms]) {
-        let is_other = match self.missing_arms.get(&at) {
-            Some(before) => *before != arms,
-            None => false,
-        }
-        self.missing_arms.insert(at, if is_other { None } else { arms.move() }).drop()
-    }
-
-    export fn missing_arms(self: &Self, at: Location) -> Option[&MissingArms] {
-        self.missing_arms.get(&at)?.as_ref()
     }
 
     /// The names of a file, in no order of their places.

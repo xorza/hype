@@ -193,3 +193,158 @@ test "the arms that are left out are written" fn(heap: Heap) {
             .contains("Some(_) => not_implemented(),"),
     )
 }
+
+test "what else is missing is written" fn(heap: Heap) {
+    let shapes = "
+        use other.far
+        use other.far.Wide
+        pub trait Area { fn area(self: &Self) -> u32 }
+        impl Area for u8 { fn area(self: &Self) -> u32 { 1 } }
+        pub struct Dot { pub x: u8, pub name: Name, pub y: u8 = 0 }
+        pub struct Name { pub a: bool }
+        pub struct Shut { pub x: u8, hidden: u8 }
+        pub enum Shape { Rect(w: u8, h: u8) }
+        pub trait Fill[T, U] {
+            type Ink
+            /// It fills.
+            fn fill(self: &mut Self, with_it: &T, wide: far.Wide) -> Option[Self.Ink]
+            fn plain(self: &Self) { }
+            fn made(of: U, // Of it.
+                n: Wide) -> Self
+        }
+        pub effect Out { fn put(self: &mut Self, n: u8) }
+        pub fn put(n: u8) uses Out { Out.put(n) }
+        pub trait Drawn { fn drawn(self: &Self) uses Out }
+        pub async fn waited() -> u8 { 1 }
+    "
+    let cases = [
+        // A trait that is not brought in: of a value, through a reference, and of a type.
+        (
+            text: "fn f(n: &u8) -> u32 { n.‹area() }\n",
+            title: "Add `use shapes.Area`",
+            written: "use shapes.Area\n\nfn f(n: &u8) -> u32 { n.area() }\n",
+        ),
+        (
+            text: "fn f() -> u32 { u8.‹area(&1) }\n",
+            title: "Add `use shapes.Area`",
+            written: "use shapes.Area\n\nfn f() -> u32 { u8.area(&1) }\n",
+        ),
+        // Its functions, by the names that stand here.
+        (
+            text:
+                "use shapes.{Fill, Name}\nstruct S { }\nimpl ‹Fill[u8, Array[Name, 2]] for S {\n    type Ink = u8\n    // More.\n}\n",
+            title: "Write the functions that are left out",
+            written:
+                "use core.panic.not_implemented\nuse other.far.Wide\nuse shapes.{Fill, Name}\nstruct S { }\nimpl Fill[u8, Array[Name, 2]] for S {\n    type Ink = u8\n    // More.\n\n    fn fill(self: &mut Self, with_it: &u8, wide: Wide) -> Option[Self.Ink] {\n        not_implemented()\n    }\n\n    fn made(of: Array[Name, 2], n: Wide) -> Self {\n        not_implemented()\n    }\n}\n",
+        ),
+        (
+            text: "use shapes.Out\nstruct S { }\nimpl ‹Out for S { }\n",
+            title: "Write the functions that are left out",
+            written:
+                "use core.panic.not_implemented\nuse shapes.Out\nstruct S { }\nimpl Out for S {\n    fn put(self: &mut Self, n: u8) {\n        not_implemented()\n    }\n}\n",
+        ),
+        // A field is given what has its name and its type.
+        (
+            text: "use shapes.{Dot, Name}\nfn f(x: u8, name: Name) -> Dot { ‹Dot() }\n",
+            title: "Write the fields that are left out",
+            written:
+                "use shapes.{Dot, Name}\nfn f(x: u8, name: Name) -> Dot {\n    Dot(x:, name: name.move())\n}\n",
+        ),
+        (
+            text: "use shapes.{Dot, Name}\nfn f(x: bool) -> Dot { Dot‹(name: Name(a: true)) }\n",
+            title: "Write the fields that are left out",
+            written:
+                "use core.panic.not_implemented\nuse shapes.{Dot, Name}\nfn f(x: bool) -> Dot {\n    Dot(name: Name(a: true), x: not_implemented())\n}\n",
+        ),
+        (
+            text: "use shapes.Shape\nfn f(h: u8) -> Shape { let w = 1\n    Shape.Rect‹(h:) }\n",
+            title: "Write the fields that are left out",
+            written:
+                "use shapes.Shape\nfn f(h: u8) -> Shape {\n    let w = 1\n    Shape.Rect(h:, w:)\n}\n",
+        ),
+        // An effect, in a closure, after another, and in a test.
+        (
+            text: "use shapes.put\nfn g() -> u8 { let c = || ‹put(1)\n    c()\n    1 }\n",
+            title: "Add `uses Out` to `g`",
+            written:
+                "use shapes.{Out, put}\nfn g() -> u8\n        uses Out {\n    let c = || put(1)\n    c()\n    1\n}\n",
+        ),
+        (
+            text: "use shapes.put\neffect In { }\nfn g() uses In { ‹put(1) }\n",
+            title: "Add `uses Out` to `g`",
+            written:
+                "use shapes.{Out, put}\neffect In { }\nfn g()\n        uses In, Out {\n    put(1)\n}\n",
+        ),
+        (
+            text: "use shapes.put\ntest \"a\" { ‹put(1) }\n",
+            title: "Add `uses Out` to the test",
+            written: "use shapes.{Out, put}\ntest \"a\" fn()\n        uses Out {\n    put(1)\n}\n",
+        ),
+        (
+            text:
+                "use shapes.{Drawn, Out, put}\nstruct S { }\nimpl Drawn for S { fn drawn(self: &Self) { ‹put(1) } }\n",
+            title: "Add `uses Out` to `drawn`",
+            written:
+                "use shapes.{Drawn, Out, put}\nstruct S { }\nimpl Drawn for S {\n    fn drawn(self: &Self)\n            uses Out {\n        put(1)\n    }\n}\n",
+        ),
+        (
+            text: "use shapes.waited\nasync fn f() -> u8 { ‹waited() + 1 }\n",
+            title: "Write `.await()`",
+            written: "use shapes.waited\nasync fn f() -> u8 {\n    waited().await() + 1\n}\n",
+        ),
+        (
+            text: "fn f() { let n: u8 = 1\n    ‹n = 2 }\n",
+            title: "Declare `n` by `mut`",
+            written: "fn f() {\n    mut n: u8 = 1\n    n = 2\n}\n",
+        ),
+        (
+            text: "fn f(n: u8) { ‹n = 2 }\n",
+            title: "Declare `n` by `mut`",
+            written: "fn f(mut n: u8) {\n    n = 2\n}\n",
+        ),
+        (
+            text: "fn f(o: Option[u8]) { if o is Some(n) { ‹n = 2 } }\n",
+            title: "Declare `n` by `mut`",
+            written: "fn f(o: Option[u8]) {\n    if o is Some(mut n) {\n        n = 2\n    }\n}\n",
+        ),
+        (
+            text: "use shapes.Name\nfn f(o: Name) { let Name(a:) = o\n    ‹a = true }\n",
+            title: "Declare `a` by `mut`",
+            written:
+                "use shapes.Name\nfn f(o: Name) {\n    let Name(a: mut a) = o\n    a = true\n}\n",
+        ),
+    ]
+    for case in &cases {
+        assert(written(heap, case.text, shapes, case.title).as_str() == case.written)
+    }
+    for text in &[
+        // Nothing has it.
+        "fn f(n: u8) { n.‹volume() }\n",
+        // A field that is another module's own.
+        "use shapes.Shut\nfn f() -> Shut { ‹Shut(x: 1) }\n",
+        // What a pattern leaves out may be meant.
+        "use shapes.Name\nfn f(o: Name) { let ‹Name() = o }\n",
+        // An effect that the trait does not declare, and of a value.
+        "use shapes.{Area, put}\nstruct S { }\nimpl Area for S { fn area(self: &Self) -> u32 { ‹put(1)\n    1 } }\n",
+        "use shapes.put\ncomptime C = ‹put(1)\n",
+        "use shapes.put\nstruct S { }\nimpl S { comptime C = ‹put(1) }\n",
+        // An `impl` that no text has.
+        "use shapes.Area\n@derive(‹Area) struct S { }\n",
+        // A name for a part of what is lent, and that of an error.
+        "fn f(o: &Option[u8]) { if o is Some(n) { ‹n = &2 } }\n",
+        "fn f(o: Result[u8, u8]) -> u8 { o catch e { ‹e = 2\n    e } }\n",
+        // A type alone.
+        "struct S { }\ntrait T { type Of }\nimpl ‹T for S { }\n",
+    ] {
+        assert(offered(heap, *text, shapes).is_empty())
+    }
+    assert(
+        written(
+            heap,
+            "struct Area { }\nfn f(n: &u8) -> u32 { n.‹area() }\n",
+            shapes,
+            "Add `use shapes.Area`",
+        ).as_str() ==
+            "`Area` stands for another thing in this module",
+    )
+}

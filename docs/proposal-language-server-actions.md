@@ -1,15 +1,12 @@
 # What the language server offers to write
 
-An editor shows what can be written at the cursor, beside an error or over a selection: what is missing, and the same code in another form. What others offer is [here](research/2026-12-25-addresses-tests-editor-debug.md#what-a-language-server-offers).
+An editor shows what can be written at the cursor or over a selection. What is missing is offered; the same code in another form is not yet. What others offer is [here](research/2026-12-25-addresses-tests-editor-debug.md#what-a-language-server-offers).
 
 ## Decided one by one
 
-- **What is missing, and refactorings of three kinds**: code taken out, a thing put in the place of its uses, and a change of form.
+- **Refactorings of three kinds**: code taken out, a thing put in the place of its uses, and a change of form.
 - **An item moved to another module waits**, as where it may go is not decided. The protocol has no way to ask, so each place is a line in the menu: a
   new file alone, as gopls has it, or the modules that the file uses too.
-- **An effect that is missing is added to the function at the cursor alone**, and its callers are told next, by the same offer. Refused: an offer for
-  every caller up to one that has it, as IntelliJ's for exceptions, which edits many files and widens signatures that nobody has read. Cost: a pick
-  for each level.
 
 ## Mine, to be refused
 
@@ -23,21 +20,6 @@ An editor shows what can be written at the cursor, beside an error or over a sel
   lose it.
 - **No refactoring is offered in a body that reflects, or in a program with a syntax error**, as for a rename.
 - **`hype check` applies none.** Refused: a `--fix`, until someone asks for it.
-
-### What is missing
-
-| at | it writes | how many |
-| --- | --- | --- |
-| a method whose trait is not in scope | the trait's `use` | one for each trait |
-| an `impl` that lacks functions | each with its signature, `not_implemented()` in it | one |
-| a value that lacks fields | each field, with a binding of its name where there is one | one |
-| an effect that is not declared | the effect in `uses` | one |
-| a call of an `async fn` | `.await()` | one |
-| a binding that is changed | `mut` | one |
-
-- **A field gets the binding of its name and type**, with `.move()` where it is not copied, else `not_implemented()`. A pattern gets none.
-- **An `impl` gets its functions, not its types**, which nothing states.
-- **An effect is added to a function**, not to a `comptime` value, or to an `impl` of a trait that does not declare it.
 
 ### Refactorings
 
@@ -58,10 +40,9 @@ An editor shows what can be written at the cursor, beside an error or over a sel
 
 ## Batches
 
-1. The rest of what is missing.
-2. Take out.
-3. Put in place.
-4. Change of form.
+1. Take out.
+2. Put in place.
+3. Change of form.
 
 Each is held by cases of a text, a selection and what it becomes, by one that is refused, and by the check that the program has the errors it had.
 Each refactoring is also made in the cases of `tests/run/`, at places picked by a fixed sequence, and each program prints what it did. `ide/AGENTS.md`

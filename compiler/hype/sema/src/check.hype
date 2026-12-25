@@ -848,7 +848,7 @@ impl Checker {
                 let error = match finding.move() {
                     .Missing(value:, grows:, arms:) => {
                         if &mut self.names.program.record is Some(record) {
-                            record.miss(at, arms.move())
+                            record.missing_arms.add(at, arms.move())
                         }
                         let missing = self.names.program.symbols.intern(value.as_str())
                         let grows = match grows {

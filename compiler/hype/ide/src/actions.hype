@@ -6,11 +6,12 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use fixes.{end_list, impl_at, mut_of, value_at, write_effect, write_fields, write_functions}
 use rewrite.Rewrite
 use sema.program.Program
 use sema.program.audience.sees
 use sema.program.def.DefId
-use sema.program.missing.missing
+use sema.program.missing.{Missing, MissingField, missing}
 use sema.program.module.ModuleId
 use sema.program.package.PackageId
 use source.source_file.FileId
@@ -44,6 +45,16 @@ enum Work {
     BringIn(path: String, message: String),
     /// Writes arms for the `match` of what is at `at`.
     Arms(at: Span, message: String),
+    /// Brings in `def`, a trait.
+    Trait(def: DefId, message: String),
+    /// Writes `functions` in the `impl` whose header is at `at`.
+    Functions(at: Span, functions: Vec[DefId], message: String),
+    /// Writes `fields` in the value that is at `at`.
+    Fields(at: Span, fields: Vec[MissingField], message: String),
+    /// Adds `used` to the effects of `user`.
+    Effect(used: DefId, user: DefId, message: String),
+    /// Puts `text` at `at`.
+    Put(at: Span, text: String, message: String),
 }
 
 /// What may be written in `file` where `selection` is, whose bodies are checked.
@@ -52,14 +63,7 @@ export fn actions(program: &Program, file: FileId, selection: Span) -> Vec[Actio
     let module = program.file_modules[file] else { return offers.actions }
     for missing in missing(program, file, selection) {
         let start = offers.actions.len()
-        match missing.what {
-            .Name => offers.bring_in(module, missing.at, missing.message.as_str()),
-            .Arms => {
-                let title = String.from(program.heap, "Write the arms that are left out")
-                let work = Work.Arms(at: missing.at, message: missing.message.move())
-                offers.fix(module, title.move(), work.move())
-            },
-        }
+        offers.missing(module, missing.move())
         if offers.actions.len() == start + 1 {
             offers.actions[start].is_preferred = true
         }
@@ -70,6 +74,87 @@ export fn actions(program: &Program, file: FileId, selection: Span) -> Vec[Actio
 struct Offers { program: &Program, file: FileId, actions: Vec[Action] }
 
 impl Offers {
+    fn missing(self: &mut Self, module: ModuleId, missing: Missing) {
+        let program = self.program
+        let heap = program.heap
+        let ast = program.ast(self.file)
+        let text = program.files()[self.file].text()
+        let Missing(at:, message:, what:, ..) = missing.move()
+        // What a program says of itself may be made at a place where nothing of the kind is written.
+        let is_written = match &what {
+            .Functions(_) => impl_at(program, self.file, at) is Some(_),
+            .Fields(_) => value_at(program, self.file, at) is Some(_),
+            _ => true,
+        }
+        if !is_written {
+            return
+        }
+        let (title:, work:) = match what.move() {
+            .Name => return self.bring_in(module, at, message.as_str()),
+            .Trait(traits) => {
+                for def in traits {
+                    let of = program.defs[*def]
+                    let before = path_before(program, module, of.module) else { continue }
+                    if !sees(program, module, of.module, of.visibility) {
+                        continue
+                    }
+                    let work = Work.Trait(def: *def, message: String.from(heap, message.as_str()))
+                    let title = String.from(heap, "Add `use ${before}${program.name(*def)}`")
+                    self.fix(module, title.move(), work.move())
+                }
+                return
+            },
+            .Arms(_) => (
+                title: String.from(heap, "Write the arms that are left out"),
+                work: Work.Arms(at:, message: message.move()),
+            ),
+            .Functions(functions) => (
+                title: String.from(heap, "Write the functions that are left out"),
+                work: Work.Functions(at:, functions: functions.move(), message: message.move()),
+            ),
+            .Fields(fields) => (
+                title: String.from(heap, "Write the fields that are left out"),
+                work: Work.Fields(
+                    at:,
+                    fields: Vec.from_slice(heap, fields),
+                    message: message.move(),
+                ),
+            ),
+            .Effect(used:, user:) => {
+                let of = match ast.node(program.defs[user].node) {
+                    .Test(..) => String.from(heap, "the test"),
+                    _ => String.from(heap, "`${program.name(user)}`"),
+                }
+                (
+                    title: String.from(heap, "Add `uses ${program.name(used)}` to ${of}"),
+                    work: Work.Effect(used:, user:, message: message.move()),
+                )
+            },
+            .Await => {
+                let at = Span.new(at.end(), at.end())
+                (
+                    title: String.from(heap, "Write `.await()`"),
+                    work: Work.Put(
+                        at:,
+                        text: String.from(heap, ".await()"),
+                        message: message.move(),
+                    ),
+                )
+            },
+            .Mut(name) => {
+                let (at:, text: put) = mut_of(program, self.file, name) else { return }
+                (
+                    title: String.from(
+                        heap,
+                        "Declare `${&text[name.start()..name.end()]}` by `mut`",
+                    ),
+                    work: Work.Put(at:, text: put.move(), message: message.move()),
+                )
+            },
+        }
+        self.fix(module, title.move(), work.move())
+    }
+
     fn fix(self: &mut Self, module: ModuleId, title: String, work: Work) {
         // One place may be wrong in the same way twice.
         if self.actions.iter().any(|one| one.title == title) {
@@ -156,6 +241,26 @@ impl Action {
                 write_arms(program, self.file, *at, &mut rewrite)?
                 message
             },
+            .Trait(def:, message:) => {
+                rewrite.name(*def)?
+                message
+            },
+            .Functions(at:, functions:, message:) => {
+                write_functions(program, self.file, *at, functions.as_slice(), &mut rewrite)?
+                message
+            },
+            .Fields(at:, fields:, message:) => {
+                write_fields(program, self.file, *at, fields.as_slice(), &mut rewrite)?
+                message
+            },
+            .Effect(used:, user:, message:) => {
+                write_effect(program, *used, *user, &mut rewrite)?
+                message
+            },
+            .Put(at:, text:, message:) => {
+                rewrite.put(*at, String.from(program.heap, text.as_str()))
+                message
+            },
         }
         let name = program.files()[self.file].name()
         let trial = Trial.written(program, name, message.as_str())
@@ -174,7 +279,9 @@ fn write_arms(
     let ast = program.ast(file)
     let text = program.files()[file].text()
     let record = program.record.as_ref() else { panic("an editor's program has one") }
-    let arms = record.missing_arms(Location(file:, span: at)) else { panic("they were offered") }
+    let arms = record.missing_arms.get(Location(file:, span: at)) else {
+        panic("they were offered")
+    }
     for nth in 0..ast.node_count() {
         let id = NodeId.new(nth)
         let (scrutinees:, arms: written) = match ast.node(id) {
@@ -184,13 +291,7 @@ fn write_arms(
         if ast.span(text, scrutinees[0]).start() != at.start() {
             continue
         }
-        if ast.list(written).last() is Some(last) {
-            let last = ast.last_token(*last)
-            if ast.tokens().kind_at(last.index() + 1) != TokenKind.Comma {
-                let end = ast.tokens().span(text, last).end()
-                rewrite.put(Span.new(end, end), String.from(heap, ","))
-            }
-        }
+        end_list(program, file, ast.list(written), rewrite)
         mut lines = String.new(heap)
         for pattern in &arms.patterns {
             lines.append("${pattern} => not_implemented(),\n")
@@ -206,7 +307,7 @@ fn write_arms(
 }
 
 /// The function of `core` that stands where something is still to be written, or that this one has none.
-fn not_implemented(program: &Program) -> Result[DefId, String] {
+pub fn not_implemented(program: &Program) -> Result[DefId, String] {
     if program.core is Some(core) {
         for (key: path, value: module) in &program.package(core).modules {
             let names = program.paths.get(*path)
