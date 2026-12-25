@@ -4,6 +4,7 @@ use core.alloc.Heap
 use core.panic.panic
 use core.vec.Vec
 use crypto.aead.Aead
+use crypto.aes.gcm.AesGcm
 use crypto.chacha20poly1305.ChaCha20Poly1305
 use crypto.{ecdh, ecdsa, ed25519, hkdf, mlkem, rsa, sha256, sha3, sha512}
 use crypto.hash.Hash
@@ -25,22 +26,11 @@ pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
         "rsa_verify" |
         "rsa_pss_verify" => hashed(heap, asked),
         "shake" => Some(shaken(heap, asked)),
-        "seal" => {
-            let cipher = ChaCha20Poly1305.new(&asked.array(1)?)
-            mut text = asked.bytes(3)
-            let tag = cipher.seal(&asked.array(2)?, text.as_mut_slice(), asked.bytes(4).as_slice())
-            text.push_all(&tag)
-            Some(text.move())
-        },
-        "open" => {
-            let cipher = ChaCha20Poly1305.new(&asked.array(1)?)
-            mut text = asked.bytes(3)
-            let nonce = asked.array(2)?
-            let beside = asked.bytes(4)
-            cipher.open(&nonce, text.as_mut_slice(), &asked.array(5)?, beside.as_slice()) catch _ {
-                return None
-            }
-            Some(text.move())
+        "seal" | "open" => match asked.name(0) {
+            "chacha20poly1305" => encrypted(asked, &ChaCha20Poly1305.new(&asked.array(1)?)),
+            "aes_128_gcm" => encrypted(asked, &AesGcm.from_128(&asked.array(1)?)),
+            "aes_256_gcm" => encrypted(asked, &AesGcm.from_256(&asked.array(1)?)),
+            _ => panic("no cipher has this name"),
         },
         "ecdh" => {
             let curve = ecdh_curve(asked)
@@ -86,6 +76,21 @@ pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
         },
         _ => panic("no operation has this name"),
     }
+}
+
+fn encrypted(asked: &Request, cipher: &dyn Aead) -> Option[Vec[u8]] {
+    let nonce = asked.array(2)?
+    mut text = asked.bytes(3)
+    let beside = asked.bytes(4)
+    if asked.operation == "seal" {
+        let tag = cipher.seal(&nonce, text.as_mut_slice(), beside.as_slice())
+        text.push_all(&tag)
+    } else {
+        cipher.open(&nonce, text.as_mut_slice(), &asked.array(5)?, beside.as_slice()) catch _ {
+            return None
+        }
+    }
+    Some(text.move())
 }
 
 fn hashed(heap: Heap, asked: &Request) -> Option[Vec[u8]] {

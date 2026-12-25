@@ -20,9 +20,12 @@ def is_another(than):
     return lambda answer: not answer.startswith(than)
 
 
-def aead(name):
+def aead(**names):
+    """`names` has the cipher for each size of a key that is there."""
+
     def requests(group, test):
-        if group["ivSize"] != 96 or group["tagSize"] != 128:
+        name = names.get(f"of_{group['keySize']}")
+        if name is None or group["ivSize"] != 96 or group["tagSize"] != 128:
             return
         words = [test["key"], test["iv"]]
         opened = is_bytes(test["msg"] if test["result"] == "valid" else "error")
@@ -145,7 +148,8 @@ RSA_PSS = ["2048_sha256_mgf1_32", "2048_sha384_mgf1_48", "2048_sha512_224_mgf1_2
 RSA_PSS += ["3072_sha256_mgf1_32", "4096_sha256_mgf1_32", "4096_sha384_mgf1_48", "4096_sha512_mgf1_64"]
 
 FILES = {
-    "chacha20_poly1305": aead("chacha20poly1305"),
+    "chacha20_poly1305": aead(of_256="chacha20poly1305"),
+    "aes_gcm": aead(of_128="aes_128_gcm", of_256="aes_256_gcm"),
     **{f"hmac_{name}": hmac(name) for name in HASHES},
     **{f"hkdf_{name}": hkdf(name) for name in ["sha1", "sha256", "sha384", "sha512"]},
     "x25519": ecdh("x25519"),

@@ -4,6 +4,7 @@ use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.vec.Vec
 use crypto.aead.Aead
+use crypto.aes.gcm.AesGcm
 use crypto.chacha20poly1305.ChaCha20Poly1305
 use crypto.{ecdh, ecdsa, ed25519, hkdf, mlkem, rsa, sha256, sha3, sha512}
 use crypto.hash.Hash
@@ -20,6 +21,8 @@ fn main(heap: Heap)
     by_hash(sha512.Digest.new384())
     by_hash(sha3.Digest.new256())
     by_cipher(heap, &ChaCha20Poly1305.new(&secret(Array.filled(1))))
+    by_cipher(heap, &AesGcm.from_128(&secret(Array.filled(1))))
+    by_cipher(heap, &AesGcm.from_256(&secret(Array.filled(1))))
     for curve in &[ecdh.Curve.X25519, ecdh.Curve.P256, ecdh.Curve.P384] {
         by_agreement(*curve)
     }
@@ -52,10 +55,9 @@ fn by_hash[H: Hash](new: H) {
     hkdf.expand(new.move(), out, &[1, 2, 3], &mut made)
 }
 
-/// By a `dyn`, so `open` is a function by its name, which `public.supp` lets tell whether a tag is the right one.
-fn by_cipher(heap: Heap, cipher: &dyn Aead) {
+fn by_cipher[C: Aead](heap: Heap, cipher: &C) {
     let nonce = Array[u8, 12].filled(2)
-    for len in &[0_usize, 1, 15, 16, 63, 64, 65, 1000] {
+    for len in &[0_usize, 1, 15, 16, 63, 64, 65, 128, 1000] {
         mut text = Vec.new(heap)
         for _ in 0..*len {
             text.push_all(&secret([3]))

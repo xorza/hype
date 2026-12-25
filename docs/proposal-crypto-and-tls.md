@@ -92,7 +92,6 @@ Two packages beside `std` in [`library/`](../library/AGENTS.md): `library/crypto
 
 ## Batches
 
-3. AES-GCM, on [`Simd`](DESIGN.md#several-numbers-at-once).
 4. `library/tls`, with webpki and the three systems' trust.
 5. rustls' records and its client of 1.3, with `bogo` from the first handshake on, then `TlsStream`.
 6. The server of 1.3, resumption and certificates of a client.
@@ -123,3 +122,8 @@ A version says nothing of an audit, as it is that of `std` and the compiler too:
   the primes as the key is read, as slow as many signatures.
 - **An answer of Wycheproof's that may be either is held to what this package does**: a public key of small order is taken by Ed25519, as by Go, and a
   compressed point is refused by ECDH.
+- **AES-GCM works on eight blocks at a time, by calls of `Simd` after Go's assembly**, 4.6 GB/s on a high-end laptop CPU, where Go's own does 10.6.
+  Refused: the rounds and the products woven into each other by hand, as there, a thousand lines for the processor to do what it finds by itself in
+  part. Cost: that half of the speed.
+- **Of AES there are keys of 128 and 256 bits, as two constructors of one type**, as TLS has no other. Refused: a key as a slice, whose length can be
+  wrong, as Go's.

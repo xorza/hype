@@ -1,0 +1,423 @@
+//! AES-GCM, by [NIST SP 800-38D](https://doi.org/10.6028/NIST.SP.800-38D).
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/aes/gcm/gcm.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/aes/gcm/gcm_asm.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/aes/gcm/gcm_amd64.s
+
+use aead.{Aead, NONCE_SIZE, OpenError, TAG_SIZE}
+use aes.{BLOCK_SIZE, Block}
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.marker.Copy
+use core.mem.wipe
+use core.panic.assert
+use core.simd.{Simd, rotated}
+use core.vec.Vec
+use std.bench.Bench
+use subtle.constant_time_compare
+use test_data.{array, hex, unhex}
+
+/// The most bytes that a counter of 32 bits numbers the blocks of, but for the first two.
+comptime TEXT_MAX = ((1_usize << 32) - 2) * BLOCK_SIZE
+
+/// What is encrypted and authenticated at once.
+comptime STRIDE = 8 * BLOCK_SIZE
+
+/// The places of the bytes of a block in the other order, a block being a number with the highest byte first.
+comptime BSWAP_MASK: Simd[u8, 16] = Simd.of([15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
+
+/// The places of the bytes of a counter: the nonce as it is, and the number after it with the highest byte first.
+comptime COUNTER_MASK: Simd[u8, 16] = Simd.of(
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 14, 13, 12],
+)
+
+/// What is added to a counter for the next block.
+comptime NEXT_BLOCK: Simd[u32, 4] = Simd.of([0, 0, 0, 1])
+
+comptime HIGH_HALF: Simd[u64, 2] = Simd.of([0, !0])
+
+comptime LOW_HALF: Simd[u64, 2] = Simd.of([!0, 0])
+
+comptime GCM_POLY: Simd[u64, 2] = Simd.of([0xc200_0000_0000_0000, 0])
+
+export struct AesGcm {
+    cipher: Block,
+    /// H⁸, H⁷ and so on to H, times x.
+    product_table: Array[Power, 8],
+}
+
+@derive(Copy, Eq)
+enum Way { Seal, Open }
+
+/// A power of H, and what a product by it takes.
+@derive(Copy)
+struct Power {
+    h: Simd[u64, 2],
+    /// Its halves in the other order.
+    swapped: Simd[u64, 2],
+    /// Karatsuba pre-computation: the sum of the halves.
+    middle: Simd[u64, 2],
+}
+
+/// The sum of products that `reduced` takes to one block.
+@derive(Copy)
+struct Product { low: Simd[u64, 2], high: Simd[u64, 2], middle: Simd[u64, 2] }
+
+impl AesGcm {
+    export fn from_128(key: &Array[u8, 16]) -> AesGcm {
+        AesGcm.new(Block.from_128(key))
+    }
+
+    export fn from_256(key: &Array[u8, 32]) -> AesGcm {
+        AesGcm.new(Block.from_256(key))
+    }
+
+    fn new(cipher: Block) -> AesGcm {
+        // Encrypt block 0, with the AES key to generate the hash key H
+        let h = number(cipher.encrypt(Simd.filled(0)))
+
+        // H * 2
+        let words = Simd[u32, 4].from_bits(h)
+        let carries = rotated[1](words >> 31)
+        let poly = Simd[u32, 4].of([1, 0, 0, 0xc200_0000])
+        let last = Simd[u32, 4].filled(0).wrapping_sub(Simd.filled(carries.to_array()[0]))
+        let into_next = carries & Simd.of([0, !0, !0, !0])
+        let h = Simd[u64, 2].from_bits((words << 1) ^ into_next ^ (last & poly))
+
+        // Now prepare powers of H and pre-computations for them
+        let first = Power.new(h)
+        mut product_table = Array[Power, 8].filled(first)
+        for i in (0..7_usize).rev() {
+            product_table[i] = Power.new(
+                Product.zero().plus(first, product_table[i + 1].h).reduced(),
+            )
+        }
+        AesGcm(cipher: cipher.move(), product_table:)
+    }
+
+    /// The tag of a ciphertext, whose sum with the data before it is `sum`.
+    fn finished(
+        self: &Self,
+        sum: Simd[u64, 2],
+        nonce: &Array[u8, NONCE_SIZE],
+        text_len: usize,
+        additional_data_len: usize,
+    ) -> Array[u8, TAG_SIZE] {
+        let lengths = Simd.of([u64.from(text_len) * 8, u64.from(additional_data_len) * 8])
+        let tag = number_bytes(self.times_h(sum ^ lengths))
+        (tag ^ self.cipher.encrypt(counter_block(counter_of(nonce)))).to_array()
+    }
+
+    fn times_h(self: &Self, x: Simd[u64, 2]) -> Simd[u64, 2] {
+        Product.zero().plus(self.product_table[7], x).reduced()
+    }
+
+    /// The sum after the first eight blocks of `data`.
+    fn after_8(self: &Self, sum: Simd[u64, 2], data: &[u8]) -> Simd[u64, 2] {
+        mut product = Product.zero().plus(self.product_table[0], sum ^ number(Simd.load(data)))
+        for i in 1..8_usize {
+            let block = number(Simd.load(&data[i * BLOCK_SIZE..]))
+            product = product.plus(self.product_table[i], block)
+        }
+        product.reduced()
+    }
+
+    /// The sum after `data`, whose last block has zeros after it.
+    fn authenticated(self: &Self, sum: Simd[u64, 2], data: &[u8]) -> Simd[u64, 2] {
+        mut sum = sum
+        mut at = 0_usize
+        while data.len() - at >= STRIDE {
+            sum = self.after_8(sum, &data[at..])
+            at += STRIDE
+        }
+        while at < data.len() {
+            let end = min(data.len(), at + BLOCK_SIZE)
+            sum = self.times_h(sum ^ number(loaded(&data[at..end])))
+            at = end
+        }
+        sum
+    }
+
+    /// Encrypts or decrypts `text` and gives the sum of `sum` and the ciphertext.
+    fn crypt(
+        self: &Self,
+        way: Way,
+        sum: Simd[u64, 2],
+        nonce: &Array[u8, NONCE_SIZE],
+        text: &mut [u8],
+    ) -> Simd[u64, 2] {
+        mut sum = sum
+        mut counter = counter_of(nonce)
+        mut at = 0_usize
+        while text.len() - at >= STRIDE {
+            mut masks = Array[Simd[u8, 16], 8].filled(Simd.filled(0))
+            for mask in &mut masks {
+                counter = counter.wrapping_add(NEXT_BLOCK)
+                *mask = counter_block(counter)
+            }
+            self.cipher.encrypt_8(&mut masks)
+            let stride = &mut text[at..]
+            if way == Way.Open {
+                sum = self.after_8(sum, stride)
+            }
+            for i in 0..8_usize {
+                let block = &mut stride[i * BLOCK_SIZE..]
+                (Simd[u8, 16].load(block) ^ masks[i]).store(block)
+            }
+            if way == Way.Seal {
+                sum = self.after_8(sum, stride)
+            }
+            at += STRIDE
+        }
+        while at < text.len() {
+            let end = min(text.len(), at + BLOCK_SIZE)
+            counter = counter.wrapping_add(NEXT_BLOCK)
+            let mask = self.cipher.encrypt(counter_block(counter)).to_array()
+            if way == Way.Open {
+                sum = self.times_h(sum ^ number(loaded(&text[at..end])))
+            }
+            for i in at..end {
+                text[i] ^= mask[i - at]
+            }
+            if way == Way.Seal {
+                sum = self.times_h(sum ^ number(loaded(&text[at..end])))
+            }
+            at = end
+        }
+        sum
+    }
+}
+
+impl Aead for AesGcm {
+    fn seal(
+        self: &Self,
+        nonce: &Array[u8, NONCE_SIZE],
+        text: &mut [u8],
+        additional_data: &[u8],
+    ) -> Array[u8, TAG_SIZE] {
+        assert(text.len() <= TEXT_MAX)
+        let sum = self.authenticated(Simd.filled(0), additional_data)
+        let sum = self.crypt(Way.Seal, sum, nonce, text)
+        self.finished(sum, nonce, text.len(), additional_data.len())
+    }
+
+    fn open(
+        self: &Self,
+        nonce: &Array[u8, NONCE_SIZE],
+        text: &mut [u8],
+        tag: &Array[u8, TAG_SIZE],
+        additional_data: &[u8],
+    ) -> Result[(), OpenError] {
+        assert(text.len() <= TEXT_MAX)
+        let sum = self.authenticated(Simd.filled(0), additional_data)
+        let sum = self.crypt(Way.Open, sum, nonce, text)
+        let expected_tag = self.finished(sum, nonce, text.len(), additional_data.len())
+        // We decrypt and authenticate concurrently, so we overwrite the text in the event of a tag mismatch.
+        if constant_time_compare(tag, &expected_tag) != 1 {
+            wipe(text)
+            fail OpenError()
+        }
+    }
+}
+
+impl Power {
+    fn new(h: Simd[u64, 2]) -> Power {
+        let swapped = rotated[1](h)
+        Power(h:, swapped:, middle: h ^ swapped)
+    }
+}
+
+impl Product {
+    fn zero() -> Product {
+        let zero = Simd[u64, 2].filled(0)
+        Product(low: zero, high: zero, middle: zero)
+    }
+
+    /// This and `power * x`, by Karatsuba's three products.
+    fn plus(self: Self, power: Power, x: Simd[u64, 2]) -> Product {
+        let swapped = rotated[1](x)
+        Product(
+            low: self.low ^ power.h.mul_carryless(x),
+            high: self.high ^ power.swapped.mul_carryless(swapped),
+            middle: self.middle ^ power.middle.mul_carryless(x ^ swapped),
+        )
+    }
+
+    fn reduced(self: Self) -> Simd[u64, 2] {
+        let middle = rotated[1](self.middle ^ self.low ^ self.high)
+        let high = self.high ^ (middle & LOW_HALF)
+        let low = self.low ^ (middle & HIGH_HALF)
+        let low = rotated[1](low) ^ GCM_POLY.mul_carryless(low)
+        let low = rotated[1](low) ^ GCM_POLY.mul_carryless(low)
+        low ^ high
+    }
+}
+
+/// The counter of a nonce before the first block, which encrypts the tag. Its last part is the number.
+fn counter_of(nonce: &Array[u8, NONCE_SIZE]) -> Simd[u32, 4] {
+    mut counter = Array[u8, BLOCK_SIZE].filled(0)
+    for i in 0..NONCE_SIZE {
+        counter[i] = nonce[i]
+    }
+    counter[NONCE_SIZE] = 1
+    Simd.from_bits(Simd.of(counter))
+}
+
+fn counter_block(counter: Simd[u32, 4]) -> Simd[u8, 16] {
+    Simd[u8, 16].from_bits(counter).lookup(COUNTER_MASK)
+}
+
+fn number(block: Simd[u8, 16]) -> Simd[u64, 2] {
+    Simd.from_bits(block.lookup(BSWAP_MASK))
+}
+
+fn number_bytes(number: Simd[u64, 2]) -> Simd[u8, 16] {
+    Simd[u8, 16].from_bits(number).lookup(BSWAP_MASK)
+}
+
+/// A block of at most 16 bytes, with zeros after them.
+fn loaded(data: &[u8]) -> Simd[u8, 16] {
+    if data.len() == BLOCK_SIZE {
+        return Simd.load(data)
+    }
+    mut block = Array[u8, BLOCK_SIZE].filled(0)
+    for i in 0..data.len() {
+        block[i] = data[i]
+    }
+    Simd.of(block)
+}
+
+/// Of Go's own tests: src/crypto/cipher/gcm_test.go
+@when(test)
+comptime VECTORS: &[(key: &Str, nonce: &Str, clear: &Str, beside: &Str, sealed: &Str)] = &[
+    (
+        key: "11754cd72aec309bf52f7687212e8957",
+        nonce: "3c819d9a9bed087615030b65",
+        clear: "",
+        beside: "",
+        sealed: "250327c674aaf477aef2675748cf6971",
+    ),
+    (
+        key: "5394e890d37ba55ec9d5f327f15680f6a63ef5279c79331643ad0af6d2623525",
+        nonce: "3c819d9a9bed087615030b65",
+        clear: "",
+        beside: "",
+        sealed: "d9b260d4bc4630733ffb642f5ce45726",
+    ),
+    (
+        key: "8a7f9d80d08ad0bd5a20fb689c88f9fc",
+        nonce: "88b7b27d800937fda4f47301",
+        clear: "",
+        beside: "50edd0503e0d7b8c91608eb5a1",
+        sealed: "ed6f65322a4740011f91d2aae22dd44e",
+    ),
+    (
+        key: "7fddb57453c241d03efbed3ac44e371c",
+        nonce: "ee283a3fc75575e33efd4887",
+        clear: "d5de42b461646c255c87bd2962d3b9a2",
+        beside: "",
+        sealed: "2ccda4a5415cb91e135c2a0f78c9b2fdb36d1df9b9d5e596f83e8b7f52971cb3",
+    ),
+    (
+        key: "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308",
+        nonce: "54cc7dc2c37ec006bcc6d1da",
+        clear: "007c5e5b3e59df24a7c355584fc1518d",
+        beside: "",
+        sealed: "d50b9e252b70945d4240d351677eb10f937cdaef6f2822b6a3191654ba41b197",
+    ),
+    (
+        key: "2c1f21cf0f6fb3661943155c3e3d8492",
+        nonce: "23cb5ff362e22426984d1907",
+        clear:
+            "42f758836986954db44bf37c6ef5e4ac0adaf38f27252a1b82d02ea949c8a1a2dbc0d68b5615ba7c1220ff6510e259f06655d8",
+        beside:
+            "5d3624879d35e46849953e45a32a624d6a6c536ed9857c613b572b0333e701557a713e3f010ecdf9a6bd6c9e3e44b065208645aff4aabee611b391528514170084ccf587177f4488f33cfb5e979e42b6e1cfc0a60238982a7aec",
+        sealed:
+            "81824f0e0d523db30d3da369fdc0d60894c7a0a20646dd015073ad2732bd989b14a222b6ad57af43e1895df9dca2a5344a62cc57a3ee28136e94c74838997ae9823f3a",
+    ),
+    (
+        key: "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308",
+        nonce: "e1934f5db57cc983e6b180e7",
+        clear:
+            "67c6697351ff4aec29cdbaabf2fbe3467cc254f81be8e78d765a2e63339fc99a66320db73158a35a255d051758e95ed4abb2cdc69bb454110e827441213ddc8770e93ea141e1fc673e017e97eadc6b968f385c2aecb03bfb32af3c54ec18db5c021afe43fbfaaa3afb29d1e6053c7c9475d8be6189f95cbba8990f95b1ebf1b3aabbccddee",
+        beside:
+            "0a8a18a7150e940c3d87b38e73baee9a5c049ee21795663e264b694a949822b639092d0e67015e86363583fcf0ca645af9f43375f05fdb4ce84f411dcbca73c2220dea03a20115d2e51398344b16bee1ed7c499b353d6c597af8",
+        sealed:
+            "e8318fe5aada811280804f35fb2a89e54bf32b4e55ba7b953547dadb39421d1dc39c7c127c6008b208010177f02fc093c8bbb8b3834d0e060d96dda96ba386c7c01224a4cac1edebffda4f9a64692bfbffb9f7c2999069fab84205224978a10d815d5ab8fa31e4e11630ba01c3b6cb99bef5772357ce86b83b4fb45ea7146402d560b6ad07de635b9366865e788a6bcdb132dcd079",
+    ),
+    (
+        key: "0795d80bc7f40f4d41c280271a2e4f7f",
+        nonce: "ff824c906594aff365d3cb1f",
+        clear:
+            "1ad4e74d127f935beee57cff920665babe7ce56227377afe570ba786193ded3412d4812453157f42fafc418c02a746c1232c234a639d49baa8f041c12e2ef540027764568ce49886e0d913e28059a3a485c6eee96337a30b28e4cd5612c2961539fa6bc5de034cbedc5fa15db844013e0bef276e27ca7a4faf47a5c1093bd643354108144454d221b3737e6cb87faac36ed131959babe44af2890cfcc4e23ffa24470e689ce0894f5407bb0c8665cff536008ad2ac6f1c9ef8289abd0bd9b72f21c597bda5210cf928c805af2dd4a464d52e36819d521f967bba5386930ab5b4cf4c71746d7e6e964673457348e9d71d170d9eb560bd4bdb779e610ba816bf776231ebd0af5966f5cdab6815944032ab4dd060ad8dab880549e910f1ffcf6862005432afad",
+        beside: "98a47a430d8fd74dc1829a91e3481f8ed024d8ba34c9b903321b04864db333e558ae28653dffb2",
+        sealed:
+            "3b8f91443480e647473a0a0b03d571c622b7e70e4309a02c9bb7980053010d865e6aec161354dc9f481b2cd5213e09432b57ec4e58fbd0a8549dd15c8c4e74a6529f75fad0ce5a9e20e2beeb2f91eb638bf88999968de438d2f1cedbfb0a1c81f9e8e7362c738e0fddd963692a4f4df9276b7f040979ce874cf6fa3de26da0713784bdb25e4efcb840554ef5b38b5fe8380549a496bd8e423a7456df6f4ae78a07ebe2276a8e22fc2243ec4f78abe0c99c733fd67c8c492699fa5ee2289cdd0a8d469bf883520ee74efb854bfadc7366a49ee65ca4e894e3335e2b672618d362eee12a577dd8dc2ba55c49c1fc3ad68180e9b112d0234d4aa28f5661f1e036450ca6f18be0166676bd80f8a4890c6ddea306fabb7ff3cb2860aa32a827e3a312912a2dfa70f6bc1c07de238448f2d751bd0cf15bf7",
+    ),
+    (
+        key: "5394e890d37ba55ec9d5f327f15680f6a63ef5279c79331643ad0af6d2623525",
+        nonce: "815e840b7aca7af3b324583f",
+        clear:
+            "8e63067cd15359f796b43c68f093f55fdf3589fc5f2fdfad5f9d156668a617f7091d73da71cdd207810e6f71a165d0809a597df9885ca6e8f9bb4e616166586b83cc45f49917fc1a256b8bc7d05c476ab5c4633e20092619c4747b26dad3915e9fd65238ee4e5213badeda8a3a22f5efe6582d0762532026c89b4ca26fdd000eb45347a2a199b55b7790e6b1b2dba19833ce9f9522c0bcea5b088ccae68dd99ae0203c81b9f1dd3181c3e2339e83ccd1526b67742b235e872bea5111772aab574ae7d904d9b6355a79178e179b5ae8edc54f61f172bf789ea9c9af21f45b783e4251421b077776808f04972a5e801723cf781442378ce0e0568f014aea7a882dcbcb48d342be53d1c2ebfb206b12443a8a587cc1e55ca23beca385d61d0d03e9d84cbc1b0a",
+        beside: "0feccdfae8ed65fa31a0858a1c466f79e8aa658c2f3ba93c3f92158b4e30955e1c62580450beff",
+        sealed:
+            "b69a7e17bb5af688883274550a4ded0d1aff49a0b18343f4b382f745c163f7f714c9206a32a1ff012427e19431951edd0a755e5f491b0eedfd7df68bbc6085dd2888607a2f998c3e881eb1694109250db28291e71f4ad344a125624fb92e16ea9815047cd1111cabfdc9cb8c3b4b0f40aa91d31774009781231400789ed545404af6c3f76d07ddc984a7bd8f52728159782832e298cc4d529be96d17be898efd83e44dc7b0e2efc645849fd2bba61fef0ae7be0dcab233cc4e2b7ba4e887de9c64b97f2a1818aa54371a8d629dae37975f7784e5e3cc77055ed6e975b1e5f55e6bbacdc9f295ce4ada2c16113cd5b323cf78b7dde39f4a87aa8c141a31174e3584ccbd380cf5ec6d1dba539928b084fa9683e9c0953acf47cc3ac384a2c38914f1da01fb2cfd78905c2b58d36b2574b9df15535d82",
+    ),
+]
+
+test "a text is sealed as Go seals it and opened by its own tag alone" fn(heap: Heap) {
+    for (key:, nonce:, clear:, beside:, sealed:) in VECTORS {
+        let key = unhex(heap, *key)
+        let cipher = if key.len() == 16 {
+            AesGcm.from_128(&array(key.as_slice()))
+        } else {
+            AesGcm.from_256(&array(key.as_slice()))
+        }
+        let nonce = array(unhex(heap, *nonce).as_slice())
+        let beside = unhex(heap, *beside)
+        mut text = unhex(heap, *clear)
+        let tag = cipher.seal(&nonce, text.as_mut_slice(), beside.as_slice())
+        mut whole = Vec.from_slice(heap, text.as_slice())
+        whole.push_all(&tag)
+        assert(hex(heap, whole.as_slice()).as_str() == *sealed)
+
+        for at in 0..16_usize {
+            mut wrong = tag
+            wrong[at] ^= 0x80
+            mut text = Vec.from_slice(heap, text.as_slice())
+            assert(cipher.open(&nonce, text.as_mut_slice(), &wrong, beside.as_slice()) is Err(_))
+            assert(text == Vec.filled(heap, text.len(), 0_u8))
+        }
+        assert(cipher.open(&nonce, text.as_mut_slice(), &tag, beside.as_slice()) is Ok(_))
+        assert(hex(heap, text.as_slice()).as_str() == *clear)
+    }
+}
+
+test "eight blocks at once are what eight are one after another" {
+    let cipher = AesGcm.from_128(&Array[u8, 16].filled(7))
+    mut data = Array[u8, 256].filled(0)
+    for i in 0..256_usize {
+        data[i] = u8.wrapping_from(i).wrapping_mul(29)
+    }
+    let start = Simd[u64, 2].of([3, 5])
+    mut one_by_one = start
+    for i in 0..16_usize {
+        one_by_one = cipher.times_h(one_by_one ^ number(Simd.load(&data[16 * i..])))
+    }
+    assert(cipher.authenticated(start, &data) == one_by_one)
+}
+
+bench "AES-128-GCM seals 16 KiB" fn(heap: Heap, bench: Bench) {
+    mut text = Vec.filled(heap, 16_384, 1_u8)
+    let cipher = AesGcm.from_128(&Array[u8, 16].filled(1))
+    bench.run(|| cipher.seal(&Array[u8, 12].filled(2), text.as_mut_slice(), &[]))
+}
+
+bench "AES-256-GCM seals 64 bytes" fn(heap: Heap, bench: Bench) {
+    mut text = Vec.filled(heap, 64, 1_u8)
+    let cipher = AesGcm.from_256(&Array[u8, 32].filled(1))
+    bench.run(
+        || cipher.seal(&Array[u8, 12].filled(2), text.as_mut_slice(), &Array[u8, 13].filled(1)),
+    )
+}

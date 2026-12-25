@@ -28,7 +28,7 @@ Its keys come from `Random`, so a program that names it says `allow_effects = (R
 | --- | --- |
 | `sha256`, `sha512`, `sha3`, `sha3.shake` | SHA-2, SHA-3 and SHAKE |
 | `hmac`, `hkdf` | over each of these hashes |
-| `chacha20poly1305` | a cipher that authenticates, an `aead.Aead` |
+| `aes.gcm`, `chacha20poly1305` | ciphers that authenticate, each an `aead.Aead` |
 | `ecdh`, `mlkem` | two sides agree on a key: X25519, P-256 and P-384, and ML-KEM-768 |
 | `ecdsa`, `ed25519`, `rsa` | signatures: over P-256 and P-384, Ed25519, and PKCS #1 v1.5 and PSS |
 | `legacy.md5`, `legacy.sha1` | broken, for protocols that name them |
@@ -53,10 +53,12 @@ The files, the functions, their names and their order are Go's, but for:
 - **A salt of PSS is as long as the hash**, both signed and verified, as TLS has it. Go finds the length out of a signature.
 - **P-384 has no table of the generator**, so a key is made as slow as an agreement: 0.6 ms for the 0.1 ms that 200 KB in every program would buy.
 - **The tables of edwards25519 are written out**, where Go computes them when they are first needed, as nothing here is global and changes.
+- **AES and GHASH are written on the processor's instructions**, by `Simd`, after Go's assembly for x86-64, and are the same on aarch64. Go's own for a
+  processor without them looks bytes up in tables by the key, which the cache tells.
 - **One implementation of each**, where Go has another in assembly for some processors.
 - **Left out**: what serves FIPS 140 alone, SHA-1 in constant time, which only the ciphers of old versions of TLS need, and XChaCha20 and cSHAKE,
-  which nothing here uses. Of the keys: P-224, P-521, ML-KEM-1024, the variants Ed25519ph and Ed25519ctx, and RSA's encryption and the making of its
-  keys.
+  which nothing here uses. Of AES: keys of 192 bits, nonces and tags of another length, and its other modes. Of the keys: P-224, P-521, ML-KEM-1024,
+  the variants Ed25519ph and Ed25519ctx, and RSA's encryption and the making of its keys.
 
 ## License
 

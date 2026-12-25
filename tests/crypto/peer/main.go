@@ -4,6 +4,8 @@ package main
 import (
 	"bufio"
 	"crypto"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -135,13 +137,21 @@ func (p *peer) hashes() {
 }
 
 func (p *peer) ciphers() {
-	key, nonce, text, beside := p.exactly(32), p.exactly(12), p.bytes(4096), p.bytes(256)
-	sealed := must(chacha20poly1305.New(key)).Seal([]byte{}, nonce, text, beside)
-	p.ask(sealed, "seal", "chacha20poly1305", key, nonce, text, beside)
+	key := p.exactly(32)
+	p.cipher("chacha20poly1305", must(chacha20poly1305.New(key)), key)
+	p.cipher("aes_256_gcm", must(cipher.NewGCM(must(aes.NewCipher(key)))), key)
+	key = key[:16]
+	p.cipher("aes_128_gcm", must(cipher.NewGCM(must(aes.NewCipher(key)))), key)
+}
+
+func (p *peer) cipher(name string, c cipher.AEAD, key []byte) {
+	nonce, text, beside := p.exactly(12), p.bytes(4096), p.bytes(256)
+	sealed := c.Seal([]byte{}, nonce, text, beside)
+	p.ask(sealed, "seal", name, key, nonce, text, beside)
 	at := len(text)
-	p.ask(text, "open", "chacha20poly1305", key, nonce, sealed[:at], beside, sealed[at:])
+	p.ask(text, "open", name, key, nonce, sealed[:at], beside, sealed[at:])
 	sealed[p.IntN(len(sealed))] ^= 1 << p.IntN(8)
-	p.ask(nil, "open", "chacha20poly1305", key, nonce, sealed[:at], beside, sealed[at:])
+	p.ask(nil, "open", name, key, nonce, sealed[:at], beside, sealed[at:])
 }
 
 // changed gives the bytes with one bit of them another.
