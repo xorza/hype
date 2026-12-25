@@ -31,7 +31,7 @@ export struct Accepted { export socket: usize, export from: Address }
 export struct Received { export count: usize, export from: Address }
 
 /// How many connections wait to be accepted: a system takes its own bound where that is less.
-comptime WAITING_MAX = 4096_i32
+pub(parent) comptime WAITING_MAX = 4096_i32
 
 /// The record a number stands for, which `Bound`, `Accepted` or a connection has.
 pub(parent) unsafe fn source_of(socket: usize) -> *mut Source {

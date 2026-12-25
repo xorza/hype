@@ -17,11 +17,11 @@ use std.process.{Child, Command, Ended, Processes, Streams}
 use std.random.Random
 use std.signals.Signals
 use std.tasks.Tasks
-use std.tasks.world.World
+use std.tasks.world.{Weather, World}
 
 fn kid(heap: Heap, name: &Str)
         uses Net, Random, Signals, Tasks {
-    let world = World.new()
+    let world = World.new(heap, Weather.USUAL)
     match name {
         "nobody sends" => {
             let never: Channel[u8] = Channel.new(heap, 1)
@@ -40,6 +40,19 @@ fn kid(heap: Heap, name: &Str)
                 Err(_) => { },
             }
         }),
+        "the network of another world" => {
+            let other = World.new(heap, Weather.USUAL)
+            with Net = other.net() {
+                let listener = Net.listen(Address.any(0)) catch _ { panic("a port is free") }
+                world.run(async || {
+                    match listener.accept().await() {
+                        Ok(stream) => stream.close(),
+                        Err(_) => { },
+                    }
+                })
+                listener.close()
+            }
+        },
         "the system's signals" => {
             let stop = Signals.listen()
             world.run(async || stop.wait().await().drop())
@@ -82,6 +95,7 @@ fn main(heap: Heap) -> Result[(), IoError]
         "nobody sends",
         "a run in a run",
         "the system's network",
+        "the network of another world",
         "the system's signals",
     ] {
         ended(heap, args[0], *name)?

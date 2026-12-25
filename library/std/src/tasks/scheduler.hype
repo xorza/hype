@@ -495,6 +495,7 @@ unsafe fn call_all(timers: &mut Timers, now: i64, worker: *mut Worker) {
             timers.remove(timer)
             match (*timer).calls {
                 .Task(task) => Task.call_by(task, worker),
+                .Source(source) => Source.tell(source, true, true, worker),
                 .Deadline(deadline) => if !(*deadline).scope.is_stopped.load() {
                     (*deadline).is_late = true
                     Scope.stop(&mut (*deadline).scope)

@@ -10,17 +10,15 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[Tasks in an order made by chance](proposal-simulated-tasks.md)**, which a test repeats exactly, with a clock and a network that are not real.
-   Before TLS and HTTP/2, whose tasks share a connection.
-2. **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build. The next ones are measured by it.
-3. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
-4. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
-5. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
+1. **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build. The next ones are measured by it.
+2. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
+3. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
+4. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
     AES takes `Simd`.
-6. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
-7. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
+5. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
+6. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
     workspace.
-8. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
+7. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
     release](release-roadmap.md#before-it).
 
 ## Decisions
@@ -48,6 +46,10 @@ Taken as the items were built, where their proposals left them open.
 
 ## Changed
 
+- **What is sent in a `World` takes 10 µs at the least**, where the proposal had nothing late for a zero: a task that asks and is answered over and
+  over would hold the clock still, and a `timeout` around it never end.
+- **A turn in a `World` is halved by chance wherever there is a second task**, where the proposal drew nothing with one alone ready: what that one
+  does makes others ready, and is to be parted there too.
 - **What a test asks `Random` for itself has no bound**, where the proposal had zeros after 4,096 numbers: a test that shuffles a long list would
   shuffle a part of it. A failure that needs a later one is printed as it was found, and says so.
 - **Failures are made smaller after all the tests ran**, one after another, where the proposal had it beside them: so each has every processor, and

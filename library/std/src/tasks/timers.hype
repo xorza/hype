@@ -9,6 +9,7 @@ use core.panic.assert
 use core.ptr.dangling
 use core.vec.Vec
 use tasks.scope.Scope
+use tasks.source.Source
 use tasks.task.{Task, is_at}
 use tasks.worker.Worker
 
@@ -27,7 +28,12 @@ pub struct Timer {
 
 /// What it calls when its time is up.
 @derive(Copy)
-pub enum Calls { Task(task: *mut Task), Deadline(deadline: *mut Deadline) }
+pub enum Calls {
+    Task(task: *mut Task),
+    Deadline(deadline: *mut Deadline),
+    /// Those that wait at a socket of a `World`.
+    Source(source: *mut Source),
+}
 
 /// A scope that is stopped once its time is up.
 pub struct Deadline {

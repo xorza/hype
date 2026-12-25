@@ -3,11 +3,15 @@
 use channel.Channel
 use clock.{Clock, Duration, Instant}
 use core.alloc.Heap
+use core.marker.Copy
 use core.ordered_map.OrderedMap
 use core.panic.{assert, panic}
 use core.ptr.dangling
-use core.sync.Atomic
+use core.sync.{Atomic, Mutex}
 use erased.Erased
+use net.address.Ip
+use net.network.Network
+use net.world_net.WorldNet
 use random.{Random, SeededRandom}
 use signals.Signals
 use tasks.{Given, Stopped, Tasks, TimedOut, result_of}
@@ -27,6 +31,7 @@ export struct World {
     /// Since it began.
     now_ns: Atomic[i64],
     is_running: Atomic[bool],
+    network: Mutex[Network],
 }
 
 /// The clock of a `World`, which goes on only while every task waits: `with Clock = world.clock()`. A program's would
@@ -51,9 +56,57 @@ impl Clock for WorldClock {
     }
 }
 
+/// What the network of a `World` does to what is sent, beside its coming in pieces, which it always may.
+@derive(Copy)
+export struct Weather {
+    /// The longest that a connection, a piece of what is written, or a message is on its way.
+    export delay_max: Duration,
+    /// How many connections it cuts in one run at the most, but none over a path. Both ends are told `Reset`.
+    export cuts_max: u32,
+    /// How many messages over UDP it loses or has come twice in one run at the most.
+    export losses_max: u32,
+}
+
+impl Weather {
+    /// Everything is late, and all of it comes.
+    export comptime USUAL: Weather = Weather(
+        delay_max: Duration(ns: 100_000_000),
+        cuts_max: 0,
+        losses_max: 0,
+    )
+}
+
 impl World {
-    export fn new() -> World {
-        World(now_ns: Atomic.new(0), is_running: Atomic.new(false))
+    export fn new(heap: Heap, weather: Weather) -> World {
+        World(
+            now_ns: Atomic.new(0),
+            is_running: Atomic.new(false),
+            network: Mutex.new(Network.new(heap, weather)),
+        )
+    }
+
+    export fn net(self: &Self) -> WorldNet {
+        WorldNet.new(self)
+    }
+
+    /// Has a name be of these addresses, one at least, in the order they are to be tried. Any other name is
+    /// `NameNotFound`.
+    export fn name(self: &Self, name: &Str, ips: &[Ip]) {
+        self.network(|network| network.name(name, ips))
+    }
+
+    pub fn network[R](self: &Self, f: fn(&mut Network) -> R) -> R {
+        self.network.lock(f.move())
+    }
+
+    pub fn now_ns(self: &Self) -> i64 {
+        self.now_ns.load()
+    }
+
+    /// Whether a scheduler is that of its `run`.
+    pub fn is_of(self: &Self, scheduler: &Scheduler) -> bool {
+        let own: *Atomic[i64] = &self.now_ns
+        scheduler.world_ns is Some(ns) && ns.address() == own.address()
     }
 
     export fn clock(self: &Self) -> WorldClock {
@@ -86,7 +139,9 @@ impl World {
             mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)
             Task.settle(&mut task)
             (*scheduler).put(&mut task)
+            self.network(|network| network.start_run(worker))
             loop {
+                self.network(|network| network.post(self.now_ns()))
                 (*scheduler).call_due(worker)
                 let count = (*worker).queue.lock(|queue| unsafe { queue.len() })
                 if count == 0 {
@@ -125,7 +180,7 @@ impl World {
 @when(test)
 fn order_of_five(heap: Heap) -> u32
         uses Random, Tasks {
-    let world = World.new()
+    let world = World.new(heap, Weather.USUAL)
     let order: Atomic[u32] = Atomic.new(0)
     mut given = 0_u32
     world.run(async || {
@@ -184,9 +239,9 @@ async fn hour(world: &World) -> i64
     }
 }
 
-test "the clock of a world starts in 2000, and one run goes on after another" fn()
+test "the clock of a world starts in 2000, and one run goes on after another" fn(heap: Heap)
         uses Random, Tasks {
-    let world = World.new()
+    let world = World.new(heap, Weather.USUAL)
     with Clock = world.clock() {
         // 10957 days after the start of 1970.
         assert(Clock.time() == Time.from_unix(10_957 * 86_400, 0))
@@ -213,7 +268,7 @@ fn sum_of_two(heap: Heap) -> u32
         uses Random, Tasks {
     let sum: Atomic[u32] = Atomic.new(0)
     let channel: Channel[u32] = Channel.new(heap, 2)
-    World.new().run(async || {
+    World.new(heap, Weather.USUAL).run(async || {
         Tasks.join(
             async || add_apart(&sum, &channel).await(),
             async || add_apart(&sum, &channel).await(),
@@ -236,9 +291,9 @@ test "a turn may end where nothing waits" fn(heap: Heap)
     assert(lost == 4)
 }
 
-test "a time that is up takes none" fn()
+test "a time that is up takes none" fn(heap: Heap)
         uses Random, Tasks {
-    let world = World.new()
+    let world = World.new(heap, Weather.USUAL)
     let long = Duration(ns: 2 * HOUR.ns)
     let result: Result[(), TimedOut] = world.run(async || {
         Tasks.timeout(HOUR, async || Tasks.sleep(long).await() catch _ { fail TimedOut() }).await()
@@ -268,7 +323,7 @@ test "a test asks a task of a world to stop, and what blocks runs in it" fn(heap
         uses Random, Tasks {
     let requests: Channel[()] = Channel.new(heap, 1)
     with Signals = Asked(requests: &requests) {
-        let (left:, right:) = World.new().run(async || {
+        let (left:, right:) = World.new(heap, Weather.USUAL).run(async || {
             Tasks.join(
                 async || {
                     let stop = Signals.listen()

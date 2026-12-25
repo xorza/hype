@@ -1,0 +1,685 @@
+//! A network in memory, which every address and every path is of: what one socket sends to another is on its way until
+//! `post` has asked chance when it comes. Nothing here waits, which is for `WorldNet` to do.
+
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.{Eq, max, min}
+use core.deque.Deque
+use core.marker.{Copy, Send}
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.ptr.dangling
+use core.string.String
+use core.vec.Vec
+use net.address.{Address, Ip}
+use net.names.is_name
+use net.net_error.NetError
+use net.raw_address.RawAddress
+use net.socket.{Accepted, Bound, Received, WAITING_MAX}
+use random.Random
+use tasks.source.Source
+use tasks.timers.NEVER
+use tasks.worker.Worker
+use tasks.world.Weather
+
+/// How many bytes one end of a connection wrote and the other has not read, at the most.
+comptime UNREAD_MAX = 65536_usize
+
+/// How many messages wait at one socket at the most: the next is lost.
+comptime MESSAGES_MAX = 64_usize
+
+/// The most bytes of a message over UDP, by the 16 bits of its length and what stands before it.
+comptime MESSAGE_MAX = 65507_usize
+
+/// What is sent takes so long at the least, about what it does within one machine: a task that asks and is answered over
+/// and over then has time pass, and a `timeout` around it is up.
+comptime DELAY_MIN_NS = 10_000_i64
+
+/// One piece in so many is where a connection is cut, while one may be, and so is a message lost, or comes twice.
+comptime ONE_IN = 16_u32
+
+/// The first of the ports that are given where none is named, by
+/// [RFC 6335](https://www.rfc-editor.org/rfc/rfc6335#section-6).
+comptime FREE_PORT_MIN = 49152_u16
+
+pub struct Network {
+    heap: Heap,
+    weather: Weather,
+    /// What it may still do in this run.
+    cuts: u32,
+    losses: u32,
+    /// The number of a socket is its place here.
+    sockets: Vec[Option[Box[Socket]]],
+    names: Vec[Name],
+    port: u16,
+    /// The one that runs the tasks of this run.
+    worker: *mut Worker,
+    /// What was sent since the last `post`, in that order.
+    sent: Vec[Sent],
+}
+
+// Its pointers lead to what lies in it, and to the worker of a `run`, which nothing outside of that asks for.
+unsafe impl Send for Network { }
+
+struct Name { name: String, ips: Vec[Ip] }
+
+struct Socket {
+    /// What tasks wait at for it.
+    source: Source,
+    kind: Kind,
+}
+
+enum Kind {
+    /// It takes connections, those that wait first.
+    Listener(place: Place, waiting: Deque[Accepted]),
+    /// One end of a connection, from when it is made for whoever asks for it: `at_ns` is when it is to be there.
+    Asked(to: Place, at_ns: i64),
+    Stream(stream: Stream),
+    Messages(address: Address, inbox: Vec[Message]),
+}
+
+/// Where one listens, or is connected to.
+enum Place { Port(address: Address), Path(path: String) }
+
+struct Stream {
+    /// The other end, until that is closed.
+    peer: Option[usize],
+    is_of_path: bool,
+    /// Whether it said that it writes no more.
+    is_finished: bool,
+    is_cut: bool,
+    /// The bytes on their way here and those that have come, and the pieces they are, of which each comes after the one
+    /// before it. One is there from when it has a time.
+    unread: Deque[u8],
+    pieces: Deque[Piece],
+    /// How many bytes were written since the other end is closed.
+    lost_count: usize,
+}
+
+@derive(Copy)
+struct Piece { at_ns: i64, holds: Holds }
+
+@derive(Copy, Eq)
+enum Holds {
+    /// So many bytes. One read ends after them where `is_split`.
+    Bytes(count: usize, is_split: bool),
+    /// The other end writes no more.
+    End,
+    /// The other end is closed.
+    Closed,
+    /// It was closed with bytes left to read, and what has come here and was not read is lost.
+    Reset,
+}
+
+struct Message { at_ns: i64, from: Address, bytes: Vec[u8] }
+
+enum Sent {
+    /// The connection that a socket asked for.
+    Asked(socket: usize),
+    Piece(to: usize, holds: Holds),
+    Message(to: usize, message: Message),
+}
+
+/// What became of asking a socket.
+pub enum Answer[T] {
+    Done(value: T),
+    /// There is nothing before that time, or before something happens.
+    NotBefore(ns: i64),
+}
+
+impl Network {
+    pub fn new(heap: Heap, weather: Weather) -> Network {
+        assert(weather.delay_max.ns >= 0)
+        Network(
+            heap:,
+            weather:,
+            cuts: 0,
+            losses: 0,
+            sockets: Vec.new(heap),
+            names: Vec.new(heap),
+            port: FREE_PORT_MIN,
+            worker: dangling(),
+            sent: Vec.new(heap),
+        )
+    }
+
+    pub fn start_run(self: &mut Self, worker: *mut Worker) {
+        self.worker = worker
+        self.cuts = self.weather.cuts_max
+        self.losses = self.weather.losses_max
+    }
+
+    /// Has a name be of these addresses from here on.
+    pub fn name(self: &mut Self, name: &Str, ips: &[Ip]) {
+        if !is_name(name) {
+            panic("`${name}` is the name of no machine")
+        }
+        assert(!ips.is_empty())
+        let ips = Vec.from_slice(self.heap, ips)
+        for known in &mut self.names {
+            if known.name.as_str().eq_ignoring_ascii_case(name) {
+                known.ips = ips.move()
+                return
+            }
+        }
+        self.names.push(Name(name: String.from(self.heap, name), ips: ips.move()))
+    }
+
+    pub fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+        if Ip.parse(name) is Some(ip) {
+            return Ok(Vec.from(heap, [ip]))
+        }
+        let plain = name.strip_suffix(".") else { name }
+        for known in &self.names {
+            if known.name.as_str().eq_ignoring_ascii_case(plain) {
+                return Ok(Vec.from_slice(heap, known.ips.as_slice()))
+            }
+        }
+        fail NetError.NameNotFound
+    }
+
+    /// Where what waits at a socket does so. It stays there until the socket is closed.
+    pub fn source(self: &mut Self, socket: usize) -> *mut Source {
+        &mut self.socket(socket).source
+    }
+
+    fn socket(self: &mut Self, nth: usize) -> &mut Socket {
+        match &mut self.sockets[nth] {
+            Some(socket) => &mut **socket,
+            None => panic("a socket that is open has its place"),
+        }
+    }
+
+    fn stream(self: &mut Self, nth: usize) -> &mut Stream {
+        match &mut self.socket(nth).kind {
+            .Stream(stream) => stream,
+            _ => panic("it is one end of a connection"),
+        }
+    }
+
+    fn open(self: &mut Self, kind: Kind) -> usize {
+        let socket = Socket(source: Source.new(dangling(), 0), kind: kind.move())
+        let socket = Some(Box.new(self.heap, socket.move()))
+        for nth in 0..self.sockets.len() {
+            if self.sockets[nth] is None {
+                self.sockets[nth] = socket.move()
+                return nth
+            }
+        }
+        self.sockets.push(socket.move())
+        self.sockets.len() - 1
+    }
+
+    pub fn listen(self: &mut Self, at: Address) -> Result[Bound, NetError] {
+        let address = self.free(at, false)?
+        let socket = self.open(
+            Kind.Listener(place: Place.Port(address), waiting: Deque.new(self.heap)),
+        )
+        Ok(Bound(socket:, address:))
+    }
+
+    pub fn bind(self: &mut Self, at: Address) -> Result[Bound, NetError] {
+        let address = self.free(at, true)?
+        let socket = self.open(Kind.Messages(address:, inbox: Vec.new(self.heap)))
+        Ok(Bound(socket:, address:))
+    }
+
+    pub fn listen_at(self: &mut Self, path: &Str) -> Result[usize, NetError] {
+        if RawAddress.at_path(path) is None {
+            fail NetError.BadPath
+        }
+        let place = Place.Path(String.from(self.heap, path))
+        if self.listener_of(&place) is Some(_) {
+            fail NetError.AddressInUse
+        }
+        Ok(self.open(Kind.Listener(place: place.move(), waiting: Deque.new(self.heap))))
+    }
+
+    /// The address with a port of its own where it names none, unless it is taken.
+    fn free(self: &mut Self, at: Address, is_of_messages: bool) -> Result[Address, NetError] {
+        if at.port != 0 {
+            if self.is_taken(at, is_of_messages) {
+                fail NetError.AddressInUse
+            }
+            return Ok(at)
+        }
+        for _ in FREE_PORT_MIN..=0xffff_u16 {
+            let address = Address(ip: at.ip, port: self.next_port())
+            if !self.is_taken(address, is_of_messages) {
+                return Ok(address)
+            }
+        }
+        fail NetError.AddressInUse
+    }
+
+    fn next_port(self: &mut Self) -> u16 {
+        let port = self.port
+        self.port = if port == 0xffff { FREE_PORT_MIN } else { port + 1 }
+        port
+    }
+
+    fn is_taken(self: &Self, at: Address, is_of_messages: bool) -> bool {
+        for socket in &self.sockets {
+            let taken = match kind_of(socket) {
+                Some(.Listener(place: .Port(address), ..)) if !is_of_messages => *address,
+                Some(.Messages(address:, ..)) if is_of_messages => *address,
+                _ => continue,
+            }
+            if takes(taken, at) || takes(at, taken) {
+                return true
+            }
+        }
+        false
+    }
+
+    fn listener_of(self: &Self, to: &Place) -> Option[usize] {
+        for nth in 0..self.sockets.len() {
+            let is_it = match kind_of(&self.sockets[nth]) {
+                Some(.Listener(place:, ..)) => match (at: place, to:) {
+                    (at: .Port(at), to: .Port(to)) => takes(*at, *to),
+                    (at: .Path(at), to: .Path(to)) => at.as_str() == to.as_str(),
+                    _ => false,
+                },
+                _ => false,
+            }
+            if is_it {
+                return Some(nth)
+            }
+        }
+        None
+    }
+
+    /// Asks for a connection to an address, which `connected` tells of.
+    pub fn connect(self: &mut Self, to: Address) -> usize {
+        self.ask(Place.Port(to))
+    }
+
+    pub fn connect_at(self: &mut Self, path: &Str) -> Result[usize, NetError] {
+        if RawAddress.at_path(path) is None {
+            fail NetError.BadPath
+        }
+        Ok(self.ask(Place.Path(String.from(self.heap, path))))
+    }
+
+    fn ask(self: &mut Self, to: Place) -> usize {
+        let socket = self.open(Kind.Asked(to: to.move(), at_ns: NEVER))
+        self.sent.push(Sent.Asked(socket))
+        socket
+    }
+
+    /// Whether the connection is there that a socket asked for, which it is an end of from then on.
+    pub fn connected(self: &mut Self, near: usize, now: i64) -> Result[Answer[()], NetError] {
+        let heap = self.heap
+        let (is_of_path:, from:, listener:) = match &self.socket(near).kind {
+            .Asked(at_ns:, ..) if *at_ns > now => return Ok(Answer.NotBefore(*at_ns)),
+            .Asked(to:, ..) => {
+                let to = match to {
+                    .Port(to) => Place.Port(*to),
+                    .Path(path) => Place.Path(String.from(heap, path.as_str())),
+                }
+                let listener = self.listener_of(&to) else { fail NetError.Refused }
+                match to {
+                    .Port(to) => (
+                        is_of_path: false,
+                        from: Address(ip: to.ip, port: self.next_port()),
+                        listener:,
+                    ),
+                    .Path(_) => (is_of_path: true, from: Address.any(0), listener:),
+                }
+            },
+            _ => panic("it asked for a connection"),
+        }
+        let far = self.open(Kind.Stream(Stream.new(heap, near, is_of_path)))
+        match &mut self.socket(listener).kind {
+            .Listener(waiting:, ..) if waiting.len() < usize.from(WAITING_MAX) => {
+                waiting.push_back(Accepted(socket: far, from:))
+            },
+            _ => {
+                self.sockets[far] = None
+                fail NetError.Refused
+            },
+        }
+        self.socket(near).kind = Kind.Stream(Stream.new(heap, far, is_of_path))
+        self.tell(listener)
+        Ok(Answer.Done(()))
+    }
+
+    pub fn accept(self: &mut Self, listener: usize) -> Answer[Accepted] {
+        match &mut self.socket(listener).kind {
+            .Listener(waiting:, ..) => match waiting.pop_front() {
+                Some(accepted) => Answer.Done(accepted),
+                None => Answer.NotBefore(NEVER),
+            },
+            _ => panic("it takes connections"),
+        }
+    }
+
+    pub fn read(
+        self: &mut Self,
+        socket: usize,
+        into: &mut [u8],
+        now: i64,
+    ) -> Result[Answer[usize], NetError] {
+        let stream = self.stream(socket)
+        if stream.is_reset(now) {
+            fail NetError.Reset
+        }
+        if into.is_empty() {
+            return Ok(Answer.Done(0))
+        }
+        let peer = stream.peer
+        let first = stream.pieces.first() else { return Ok(Answer.NotBefore(NEVER)) }
+        if first.at_ns > now {
+            return Ok(Answer.NotBefore(first.at_ns))
+        }
+        let count = stream.take(into, now)
+        // There is room for so many more.
+        if count > 0 && peer is Some(peer) {
+            self.tell(peer)
+        }
+        Ok(Answer.Done(count))
+    }
+
+    /// Takes the first of the bytes, as many as there is room for, and gives how many: one at least.
+    pub fn write(
+        self: &mut Self,
+        socket: usize,
+        bytes: &[u8],
+        now: i64,
+    ) -> Result[Answer[usize], NetError] {
+        let stream = self.stream(socket)
+        if stream.is_reset(now) || stream.is_finished {
+            fail NetError.Reset
+        }
+        let peer = stream.peer else {
+            // Until it is known here that nobody reads them, so many are taken as there was room for.
+            let told_ns = match stream.pieces.last() {
+                Some(last) if last.holds is .Closed | .Reset => last.at_ns,
+                _ => NEVER,
+            }
+            if told_ns <= now {
+                fail NetError.Reset
+            }
+            let count = min(bytes.len(), UNREAD_MAX - stream.lost_count)
+            stream.lost_count += count
+            return Ok(if count > 0 { Answer.Done(count) } else { Answer.NotBefore(told_ns) })
+        }
+        let unread = &mut self.stream(peer).unread
+        let count = min(bytes.len(), UNREAD_MAX - unread.len())
+        if count == 0 {
+            return Ok(Answer.NotBefore(NEVER))
+        }
+        for byte in &bytes[..count] {
+            unread.push_back(*byte)
+        }
+        self.sent.push(Sent.Piece(to: peer, holds: Holds.Bytes(count:, is_split: false)))
+        Ok(Answer.Done(count))
+    }
+
+    pub fn finish(self: &mut Self, socket: usize) {
+        let stream = self.stream(socket)
+        let is_told = !stream.is_finished && !stream.is_cut
+        stream.is_finished = true
+        let peer = stream.peer
+        if is_told && peer is Some(peer) {
+            self.sent.push(Sent.Piece(to: peer, holds: Holds.End))
+        }
+    }
+
+    pub fn send(self: &mut Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError] {
+        let own = match &self.socket(socket).kind {
+            .Messages(address:, ..) => *address,
+            _ => panic("it sends messages"),
+        }
+        if own.ip is .V4(_) && to.ip is .V6(_) {
+            fail NetError.Unreachable
+        }
+        if bytes.len() > MESSAGE_MAX {
+            fail NetError.TooLong
+        }
+        let from = if own.ip.is_any() { Address(ip: to.ip, port: own.port) } else { own }
+        for nth in 0..self.sockets.len() {
+            if kind_of(&self.sockets[nth]) is Some(.Messages(address:, ..)) && takes(*address, to) {
+                let bytes = Vec.from_slice(self.heap, bytes)
+                let message = Message(at_ns: NEVER, from:, bytes: bytes.move())
+                self.sent.push(Sent.Message(to: nth, message: message.move()))
+                break
+            }
+        }
+        Ok(())
+    }
+
+    pub fn receive(
+        self: &mut Self,
+        socket: usize,
+        into: &mut [u8],
+        now: i64,
+    ) -> Result[Answer[Received], NetError] {
+        let inbox = match &mut self.socket(socket).kind {
+            .Messages(inbox:, ..) => inbox,
+            _ => panic("it receives messages"),
+        }
+        if inbox.is_empty() {
+            return Ok(Answer.NotBefore(NEVER))
+        }
+        if inbox[0].at_ns > now {
+            return Ok(Answer.NotBefore(inbox[0].at_ns))
+        }
+        let message = inbox.remove(0)
+        let count = message.bytes.len()
+        if count > into.len() {
+            fail NetError.TooLong
+        }
+        into[..count].copy_from(message.bytes.as_slice())
+        Ok(Answer.Done(Received(count:, from: message.from)))
+    }
+
+    pub fn close(self: &mut Self, socket: usize) {
+        let heap = self.heap
+        match &mut self.socket(socket).kind {
+            .Listener(waiting:, ..) => {
+                // Who asked for one of these has it, and nobody took it.
+                let waiting = replace(waiting, Deque.new(heap))
+                for accepted in &waiting {
+                    self.end_stream(accepted.socket, Holds.Reset)
+                }
+            },
+            .Stream(stream) => {
+                let holds = if stream.unread.is_empty() { Holds.Closed } else { Holds.Reset }
+                self.end_stream(socket, holds)
+                return
+            },
+            .Asked(..) | .Messages(..) => { },
+        }
+        self.remove(socket)
+    }
+
+    /// Closes one end, which the other is told by `holds`.
+    fn end_stream(self: &mut Self, socket: usize, holds: Holds) {
+        let stream = self.stream(socket)
+        let is_cut = stream.is_cut
+        if stream.peer is Some(peer) {
+            self.stream(peer).peer = None
+            if !is_cut {
+                self.sent.push(Sent.Piece(to: peer, holds:))
+            }
+            // What waits there to write has nobody to wait for.
+            self.tell(peer)
+        }
+        self.remove(socket)
+    }
+
+    fn remove(self: &mut Self, socket: usize) {
+        self.sockets[socket] = None
+        // Another may have its place before these come.
+        mut nth = 0_usize
+        while nth < self.sent.len() {
+            let to = match &self.sent[nth] {
+                .Asked(socket) => *socket,
+                .Piece(to:, ..) | .Message(to:, ..) => *to,
+            }
+            if to == socket { self.sent.remove(nth).drop() } else { nth += 1 }
+        }
+    }
+
+    /// Has the tasks that wait at a socket look again.
+    fn tell(self: &mut Self, socket: usize) {
+        unsafe { Source.tell(self.source(socket), true, true, self.worker) }
+    }
+
+    /// Lets chance say when each that was sent comes, and what else becomes of it.
+    pub fn post(self: &mut Self, now: i64)
+            uses Random {
+        // Nothing more is sent meanwhile.
+        mut sent = replace(&mut self.sent, Vec.new(self.heap))
+        for sent in sent.move() {
+            let at_ns = now + self.delay()
+            match sent.move() {
+                .Asked(socket) => {
+                    match &mut self.socket(socket).kind {
+                        .Asked(at_ns: at, ..) => *at = at_ns,
+                        _ => panic("it asked for a connection"),
+                    }
+                    self.tell(socket)
+                },
+                .Piece(to:, holds:) => {
+                    self.stream(to).come(at_ns, holds)
+                    let stream = self.stream(to)
+                    let may_cut = holds is .Bytes(..) && !stream.is_of_path && !stream.is_cut
+                    let peer = stream.peer
+                    if may_cut && self.cuts > 0 && Random.below(ONE_IN) == ONE_IN - 1 {
+                        self.cuts -= 1
+                        self.stream(to).is_cut = true
+                        if peer is Some(peer) {
+                            self.stream(peer).is_cut = true
+                            self.tell(peer)
+                        }
+                    }
+                    self.tell(to)
+                },
+                .Message(to:, message:) => {
+                    let chance = if self.losses > 0 { Random.below(ONE_IN) } else { 0 }
+                    mut message = message.move()
+                    message.at_ns = at_ns
+                    if chance >= ONE_IN - 2 {
+                        self.losses -= 1
+                        if chance == ONE_IN - 1 {
+                            continue
+                        }
+                        let bytes = Vec.from_slice(self.heap, message.bytes.as_slice())
+                        let again = now + self.delay()
+                        self.deliver(
+                            to,
+                            Message(at_ns: again, from: message.from, bytes: bytes.move()),
+                        )
+                    }
+                    self.deliver(to, message.move())
+                },
+            }
+        }
+    }
+
+    fn delay(self: &Self) -> i64
+            uses Random {
+        let max = self.weather.delay_max.ns
+        let least = min(max, DELAY_MIN_NS)
+        if max == least { max } else { least + i64.from(Random.below(u64.from(max - least) + 1)) }
+    }
+
+    fn deliver(self: &mut Self, to: usize, message: Message) {
+        match &mut self.socket(to).kind {
+            .Messages(inbox:, ..) => {
+                if inbox.len() == MESSAGES_MAX {
+                    return
+                }
+                // After those that come at the same time.
+                mut at = inbox.len()
+                while at > 0 && inbox[at - 1].at_ns > message.at_ns {
+                    at -= 1
+                }
+                inbox.insert(at, message.move())
+            },
+            _ => panic("it receives messages"),
+        }
+        self.tell(to)
+    }
+}
+
+fn kind_of(socket: &Option[Box[Socket]]) -> Option[&Kind] {
+    match socket {
+        Some(socket) => Some(&socket.kind),
+        None => None,
+    }
+}
+
+/// Whether one who listens at `at` is reached by what is sent to `to`.
+fn takes(at: Address, to: Address) -> bool {
+    at.port == to.port && (at.ip == to.ip || at.ip.is_any() && (at.ip is .V6(_) || to.ip is .V4(_)))
+}
+
+impl Stream {
+    fn new(heap: Heap, peer: usize, is_of_path: bool) -> Stream {
+        Stream(
+            peer: Some(peer),
+            is_of_path:,
+            is_finished: false,
+            is_cut: false,
+            unread: Deque.new(heap),
+            pieces: Deque.new(heap),
+            lost_count: 0,
+        )
+    }
+
+    fn is_reset(self: &Self, now: i64) -> bool {
+        if self.pieces.last() is Some(last) && last.holds == Holds.Reset && last.at_ns <= now {
+            return true
+        }
+        self.is_cut
+    }
+
+    /// Reads the bytes of the pieces that have come, up to where one was split.
+    fn take(self: &mut Self, into: &mut [u8], now: i64) -> usize {
+        mut count = 0_usize
+        while count < into.len() {
+            let piece = self.pieces.pop_front() else { break }
+            let (count: held, is_split:) = match piece.holds {
+                .Bytes(count:, is_split:) if piece.at_ns <= now => (count:, is_split:),
+                _ => {
+                    self.pieces.push_front(piece)
+                    break
+                },
+            }
+            let taken = min(held, into.len() - count)
+            for byte in &mut into[count..count + taken] {
+                *byte = self.unread.pop_front() else { panic("a piece says how many there are") }
+            }
+            count += taken
+            if taken < held {
+                let holds = Holds.Bytes(count: held - taken, is_split:)
+                self.pieces.push_front(Piece(at_ns: piece.at_ns, holds:))
+            } else if is_split {
+                break
+            }
+        }
+        count
+    }
+
+    /// Has a piece come at a time, but after those before it, and lets chance split it.
+    fn come(self: &mut Self, at_ns: i64, holds: Holds)
+            uses Random {
+        let at_ns = match self.pieces.last() {
+            Some(last) => max(at_ns, last.at_ns),
+            None => at_ns,
+        }
+        mut holds = holds
+        if holds is .Bytes(count:, ..) && count > 1 {
+            let first = Random.below(count)
+            if first > 0 {
+                let start = Holds.Bytes(count: first, is_split: true)
+                self.pieces.push_back(Piece(at_ns:, holds: start))
+                holds = Holds.Bytes(count: count - first, is_split: false)
+            }
+        }
+        self.pieces.push_back(Piece(at_ns:, holds:))
+    }
+}

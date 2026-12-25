@@ -12,7 +12,9 @@ use net.address.{Address, Ip}
 use net.keep_alive.KeepAlive
 use net.net_error.NetError
 use net.socket.{Accepted, Bound, Received}
+use random.Random
 use tasks.{SystemTasks, Tasks}
+use tasks.world.{Weather, World}
 
 /// A network whose addresses do what their last byte says: 1 answers, 2 refuses, 3 never answers.
 struct Pretended { ips: Array[u8, 4], tried: &Atomic[u32], closed: &Atomic[u32] }
@@ -107,8 +109,8 @@ impl Net for Pretended {
     }
 }
 
-test "the addresses of a name are tried until one answers" async fn(heap: Heap)
-        uses Tasks {
+test "the addresses of a name are tried until one answers" fn(heap: Heap)
+        uses Random, Tasks {
     let cases = [
         (ips: [1_u8, 2, 0, 0], tried: 1_u32, error: None),
         (ips: [2, 2, 1, 3], tried: 221, error: None),
@@ -119,16 +121,18 @@ test "the addresses of a name are tried until one answers" async fn(heap: Heap)
     for (ips:, tried:, error:) in &cases {
         let order: Atomic[u32] = Atomic.new(0)
         let closed: Atomic[u32] = Atomic.new(0)
-        with Net = Pretended(ips: *ips, tried: &order, closed: &closed) {
-            match Net.connect(heap, "name", 80).await() {
-                Ok(stream) => {
-                    assert(*error is None)
-                    assert(stream.peer() == Address(ip: Ip.V4([192, 0, 2, 1]), port: 80))
-                    stream.close()
-                },
-                Err(why) => assert(*error is Some(expected) && why == expected),
+        World.new(heap, Weather.USUAL).run(async || {
+            with Net = Pretended(ips: *ips, tried: &order, closed: &closed) {
+                match Net.connect(heap, "name", 80).await() {
+                    Ok(stream) => {
+                        assert(*error is None)
+                        assert(stream.peer() == Address(ip: Ip.V4([192, 0, 2, 1]), port: 80))
+                        stream.close()
+                    },
+                    Err(why) => assert(*error is Some(expected) && why == expected),
+                }
             }
-        }
+        })
         assert(order.load() == *tried)
         assert(closed.load() == if *error is None { 1 } else { 0 })
     }
@@ -158,18 +162,20 @@ async fn keep_error(heap: Heap, into: &mut Option[NetError]) -> Result[(), NetEr
     Ok(())
 }
 
-test "a connection by name that is stopped says so" async fn(heap: Heap)
-        uses Tasks {
+test "a connection by name that is stopped says so" fn(heap: Heap)
+        uses Random, Tasks {
     let order: Atomic[u32] = Atomic.new(0)
     let closed: Atomic[u32] = Atomic.new(0)
     mut error: Option[NetError] = None
-    with Net = Pretended(ips: [2, 3, 0, 0], tried: &order, closed: &closed) {
-        Tasks.timeout(
-            Duration(ns: 5_000_000),
-            async || keep_error(heap, &mut error).await(),
-        ).await()
-            .drop()
-    }
+    World.new(heap, Weather.USUAL).run(async || {
+        with Net = Pretended(ips: [2, 3, 0, 0], tried: &order, closed: &closed) {
+            Tasks.timeout(
+                Duration(ns: 5_000_000),
+                async || keep_error(heap, &mut error).await(),
+            ).await()
+                .drop()
+        }
+    })
     // The first refused, which is not why there is none.
     assert(order.load() == 23)
     assert(error == Some(NetError.Stopped))

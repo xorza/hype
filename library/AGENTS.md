@@ -327,7 +327,7 @@ and all that waits goes on by `Task.call`.
 - **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the
   rest at the first error, as Swift's and Trio's groups.
 - **`sleep` is an operation of `Tasks`.** Refused: of `Clock`, whose file the compiler in Rust needs, so it can hold nothing
-  `async`; an effect of its own, which a test gives another in the place of. Cost: a test of a timeout waits in real time.
+  `async`; an effect of its own, which a test gives another in the place of.
 - **`Tasks.blocking` has 512 threads at most**, as
   [Tokio](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.max_blocking_threads), and more wait their turn. They
   are not counted among the processors' threads, as most wait for the system. A stop does not end one, so it gives no `Stopped`.
@@ -351,6 +351,25 @@ and all that waits goes on by `Task.call`.
   turn. Who calls one holds the lock that the task takes before it leaves what it waits on, so none is called that has ended.
 - **What waits looks again each time it goes on**, at what it waits for and at whether it is stopped, so a call for no reason
   does no harm.
+- **A `World` runs tasks in an order left to chance, and its clock jumps to the next timer once all wait**, so a server is tested in a
+  hundred orders by `@cases(100)`, and an hour's timeout takes no time. It is a `Scheduler` with one worker and a loop of its own, which `Random`
+  alone tells what to do: so a failure repeats, and is made smaller towards zeros, the order that the tasks became ready in with nothing late. As
+  [FoundationDB](https://apple.github.io/foundationdb/testing.html) and [turmoil](https://github.com/tokio-rs/turmoil) do. Refused: the clock
+  alone, as Go's [`synctest`](https://pkg.go.dev/testing/synctest), by which nothing decides the order and a server needs a `Net` of
+  each test's; a seed of the world's own, and a schedule printed to be run again, as
+  [Shuttle](https://github.com/awslabs/shuttle)'s; every order in turn, as [Loom](https://github.com/tokio-rs/loom), whose number grows past any
+  test's time. Cost: who forgets `with Clock` reads the real one, and nothing says so.
+- **A turn in a world has 128 operations, halved 0 to 7 times by chance**, so tasks are parted where nothing waits too. A race between two atomic
+  operations is not found.
+- **A world's network is one machine's that has every address, in memory**, for TCP, UDP and paths. What is sent is late, in pieces, and with
+  a `Weather` that says so cut, lost or there twice. It holds a program to the strictest of the systems: who closes an
+  end with bytes left to read has the other lose what it had not read. What is sent takes 10 µs at the least, so a task that asks over and over
+  has time pass. Refused: none for the least, by which a `timeout` around such a one never ends. Cost: one that asks nothing of the network and
+  never waits holds the clock still.
+- **What a world does not have is a panic that says what to put in the place**: the system's sockets and requests to stop, by which the clock would
+  stand still or jump past what comes. `Fs`, `Threads` and a child are the system's there too. `Tasks.blocking` runs its closure where it stands, as
+  another thread would bring an order that nobody picks.
+- **`World` is for a program as for a test**: a game may run its rules so.
 - **Where every task waits for another, the program panics**, as Go's
   [`checkdead`](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go): no timer is set, and no other thread works.
 - **A timer lies in the frame of who waits for it**, in a heap through those frames, as
