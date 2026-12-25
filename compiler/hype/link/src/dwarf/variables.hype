@@ -67,7 +67,11 @@ impl Variables {
     ) {
         let object = placed.object
         let size = object.types[variable.ty].size
-        self.spans.fill(object, function, variable, scopes)
+        let runs = match variable.scope {
+            Some(scope) => Some(scopes.runs_of(function, scope)),
+            None => None,
+        }
+        self.spans.fill(object, function, variable, runs)
         let whole = self.spans.whole()
         let kind = match variable.kind {
             .Parameter => PARAMETER,

@@ -29,6 +29,13 @@ export fn put_u32_at(bytes: &mut [u8], at: usize, value: u32) {
     }
 }
 
+/// Puts a number over two bytes of `bytes`, low byte first.
+pub fn put_u16_at(bytes: &mut [u8], at: usize, value: usize) {
+    assert(value >> 16 == 0)
+    bytes[at] = u8.wrapping_from(value)
+    bytes[at + 1] = u8.wrapping_from(value >> 8)
+}
+
 /// The number in four bytes of `bytes`, low byte first.
 pub fn u32_at(bytes: &[u8], at: usize) -> u32 {
     mut value = 0_u32

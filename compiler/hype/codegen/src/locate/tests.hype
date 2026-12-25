@@ -141,7 +141,7 @@ test "a variable is where the values are that its marks name" fn(heap: Heap) {
     let v1 = Shown.Value(ValueId.new(1))
     let v3 = Shown.Value(ValueId.new(3))
     let own = Reach.Own
-    // From the function's body to one byte into the call, which loses it.
+    // From the first instruction on, before the body even, to one byte into the call, which loses it.
     add(&mut function, 8, own, None, &[(before: 1, from: 0, size: 8, shown: v0)])
     // Over the call and into the next block, up to where the caller has its register back.
     add(&mut function, 8, own, None, &[(before: 2, from: 0, size: 8, shown: v1)])
@@ -210,7 +210,7 @@ test "a variable is where the values are that its marks name" fn(heap: Heap) {
     let expected = [
         (
             variable: 0_usize,
-            start: 4_usize,
+            start: 0_usize,
             end: 9_usize,
             from: 0_usize,
             size: 8_usize,

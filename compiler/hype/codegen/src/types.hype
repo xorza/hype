@@ -15,6 +15,7 @@ use sema.program.Program
 use sema.program.adt.{
     field_count, field_symbol, is_enum, variant_fields, variant_symbol, variants_of,
 }
+use sema.program.cpp_names.ty_cpp
 use sema.program.layouts.{
     array_len, field_slot, int_ty, is_laid_out, layout, tag, variant_field_slot,
 }
@@ -24,9 +25,11 @@ use sema.program.ty.{TyId, TyKind}
 use sema.value.layout.Layout
 use sema.value.scalar.Scalar
 use syntax.number_type.{BitWidth, IntType, Signedness, U32, U8}
+use system.System
 
 pub struct Types {
     heap: Heap,
+    system: System,
     ids: Map[Key, Id[Type]],
     /// Those that are named and not described yet.
     queue: Vec[(key: Key, id: Id[Type])],
@@ -55,9 +58,10 @@ comptime POINTER: &Str = "pointer"
 comptime TABLE: &Str = "vtable"
 
 impl Types {
-    pub fn new(heap: Heap) -> Self {
+    pub fn new(heap: Heap, system: System) -> Self {
         Types(
             heap:,
+            system:,
             ids: Map.new(heap),
             queue: Vec.new(heap),
             fields: Vec.new(heap),
@@ -91,16 +95,12 @@ impl Types {
         self.name.clear()
         let size = match key {
             .To(ty) => {
-                self.name.append("*${ty_symbol(program, ty)}")
+                self.name.append("*")
+                self.put_name(program, ty)
                 8
             },
             .Ty(ty) => {
-                // What a debugger knows a text by.
-                if is_text(program, ty) {
-                    self.name.append("&str")
-                } else {
-                    self.name.append("${ty_symbol(program, ty)}")
-                }
+                self.put_name(program, ty)
                 if is_laid_out(program, ty) { size_of(program, ty) } else { 0 }
             },
         }
@@ -108,6 +108,17 @@ impl Types {
         self.ids.insert(key, id).drop()
         self.queue.push((key:, id:))
         id
+    }
+
+    /// Adds the name that the debuggers of the system have a type under.
+    fn put_name(self: &mut Self, program: &Program, ty: TyId) {
+        if self.system == System.Windows {
+            self.name.append("${ty_cpp(program, ty)}")
+        } else if is_text(program, ty) {
+            self.name.append("&str")
+        } else {
+            self.name.append("${ty_symbol(program, ty)}")
+        }
     }
 
     fn kind(self: &mut Self, program: &Program, object: &mut Object, ty: TyId) -> TypeKind {

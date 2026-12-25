@@ -890,6 +890,7 @@ impl Locator {
                 give(found.cell, *found)
             }
         })
+        let body = known.spots.blocks[ENTRY.index()].body
         for key in 0..self.by_scope.count() {
             let scope = (key > 0).then(|| key - 1)
             let (start: first, end: last) = match scope {
@@ -907,6 +908,10 @@ impl Locator {
                     }
                     for found in self.by_cell.of(cell) {
                         let Found(start:, end:, place:, ..) = *found
+                        // What a register holds as the body begins the caller gave in it: a debugger that
+                        // stops at the first instruction finds it there.
+                        let is_given = start <= body && place.reg() is Some(_)
+                        let start = if is_given { 0 } else { start }
                         if end > first && start < last {
                             let (place:, name:) = place.in_object()
                             if name is Some(name) {

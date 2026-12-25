@@ -7,10 +7,7 @@ this file when it lands.
 
 ## In order
 
-What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
-what a debugger lacks.
-
-1. **[Parameters, locals and their types in a PDB](proposal-debug-info.md)**, as DWARF has them.
+Nothing: what stood here is built, or [declined](#declined) for now.
 
 ## Decisions
 
@@ -48,6 +45,10 @@ Taken as the items were built, where their proposals left them open.
 - **Its DWARF has a table of addresses, which the proposal did not name**: LLDB [takes a `dSYM`'s
   code](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolFile/DWARF/DWARFDebugInfo.cpp) from there alone. It is on every
   system, one form. A `dSYM` has no `Info.plist`, which nothing asks for that finds it beside its executable. Refused: one, for Spotlight's search.
+- **A block of a PDB stands once for each run of its code**, where the proposal had the locals of one with several in the block around it: Windows'
+  debugger takes the first of two names there, so a local that another one hides was shown for it.
+- **An `i8` is a `char` in a PDB**, as [the engine of WinDbg](research/2026-12-25-addresses-tests-editor-debug.md#locals-and-types-in-the-debug-info) shows no text
+  once it has met another type of that name.
 
 ## Changed
 

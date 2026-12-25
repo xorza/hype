@@ -41,4 +41,10 @@ impl Spots {
         self.checks.clear()
         self.blocks_end = 0
     }
+
+    /// Has the last code go on to the function's end, past what fills it up and never runs: what is somewhere up
+    /// to there stays in one place.
+    pub fn fill_up(self: &mut Self, end: usize) {
+        if self.checks.last_mut() is Some(last) { last.end = end } else { self.blocks_end = end }
+    }
 }

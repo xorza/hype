@@ -122,6 +122,32 @@ somewhere, and by `llvm-dwarfdump --statistics` 62% of all the bytes of code in 
 the 211,000 calls have one or two runs of code, but for 24,000. Of the blocks 21,600 have the code of what is around them, so leaving these out would
 save 2% of the file.
 
+The same for `x86_64-windows`, whose code differs by the ids alone:
+
+| | lines and calls | variables and types too |
+| --- | --- | --- |
+| the PDB | 11.3 MB | 31.2 MB |
+| the symbols and lines of the one module | 8.9 MB | 26.9 MB |
+| the types | none | 1.4 MB |
+| the rules for how an enum is shown | none | 0.4 MB |
+| a build | 2.96 s | 3.13 s |
+
+It has 521,000 locals of a place or of none, 66,000 that are a number and 27,600 blocks. Some 7 MB say where the locals are.
+
+**What Windows' own engine makes of a PDB**, `dbgeng.dll` of version 10.0.26100, tried with programs of a few functions:
+
+- Of two locals of one name in one scope it takes the first, also where that is gone and the second is there. Locals of a block are found before those around it.
+- It finds none in a block that stands in a call that was put in place, and all that stand in the call itself.
+- Of a parameter larger than a register whose parts are in registers it takes the first register for the address of the whole. The same local is shown right.
+- A part of a structure that is in no register and no memory is "Unable to read memory", and the rule of an enum whose tag is so shows no variant.
+- A rule for a type with a word of C++ in its name, as `hype::core::float::Kind`, is refused.
+- Once it has shown an `i8` whose type is `T_INT1` or `T_CHAR`, a text's bytes are numbers to it, and `text` is `97` and not `"abc"`. With `T_RCHAR`, C's
+  `char`, it is not so.
+- `bp` stops at the first instruction of a function, before what makes its frame.
+
+**What LLDB makes of the DWARF.** It has no plugin for Rust and names a number's type in C, `(long) sum = 2`. It shows all variants of an enum side by side, and
+the tag of each [at the start of the enum](https://github.com/llvm/llvm-project/issues/233456), where it is not.
+
 **In a file beside the executable.** Split by `objcopy` and `strip`, `examples/tour` goes from 59 KB to 24 KB, and the compiler from 18.2 MB to 9.0 MB
 with a file of 9.2 MB. gdb and `perf` find the file by themselves and show what they did before. Without it they show addresses.
 

@@ -7,7 +7,8 @@ use std::fs;
 use std::path::Path;
 
 use corpus::{
-    DebugCall, DebugInfo, DebugPlace, DebugVariable, Executable, Pdb, PdbCall, side_by_side,
+    DebugCall, DebugInfo, DebugPlace, DebugVariable, Executable, Pdb, PdbCall, PdbPlace,
+    PdbVariable, side_by_side,
 };
 
 use crate::SCRATCH;
@@ -171,7 +172,51 @@ fn check_pdb_calls(calls: &[PdbCall], around: (u32, u32), sources: &mut Sources<
         let start = call.lines.iter().map(|line| line.0).min().unwrap();
         let end = call.lines.iter().map(|line| line.1).max().unwrap();
         check_pdb_calls(&call.calls, (start, end), sources, case);
+        check_pdb_variables(&call.variables, case);
     }
+}
+
+/// Each place of a variable has code, all of it that which the variable's name is known in.
+fn check_pdb_variables(variables: &[PdbVariable], case: &str) {
+    for variable in variables {
+        let PdbPlace::Moves(places) = &variable.place else {
+            continue;
+        };
+        for (start, end, _) in places {
+            assert!(start < end, "{case}: {variable:?}");
+            assert!(variable.known.0 <= *start, "{case}: {variable:?}");
+            assert!(*end <= variable.known.1, "{case}: {variable:?}");
+        }
+    }
+}
+
+/// Each field is in what it is a field of, and each rule of the program's own is for a type it has.
+fn check_pdb_types(pdb: &Pdb, case: &str) {
+    for name in pdb.types.defined() {
+        let layout = pdb.types.layout(name).unwrap();
+        for (field, _, offset) in &layout.fields {
+            assert!(*offset <= layout.size, "{case}: {name}.{field}");
+        }
+    }
+    let ruled = rules(pdb)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| !name.contains("$<str$>") && !name.contains("$<slice$<*> >"));
+    for name in ruled {
+        let layout = pdb.types.layout(&name).unwrap();
+        assert!(layout.is_union, "{case}: {name}");
+    }
+}
+
+/// Each rule for how a debugger shows a type: the type's name, and what the rule says.
+fn rules(pdb: &Pdb) -> Vec<(String, String)> {
+    let text = str::from_utf8(pdb.added_file("hype.natvis")).unwrap();
+    let rules = text.lines().filter_map(|line| {
+        let (name, rule) = line.strip_prefix("<Type Name=\"")?.split_once("\">")?;
+        let name = name.replace("&lt;", "<").replace("&gt;", ">");
+        Some((name, String::from(rule.strip_suffix("</Type>").unwrap())))
+    });
+    rules.collect()
 }
 
 /// The PDB is the one its executable names, and it is of the whole code: a function after another, each found by
@@ -179,6 +224,7 @@ fn check_pdb_calls(calls: &[PdbCall], around: (u32, u32), sources: &mut Sources<
 fn check_pdb(file: &[u8], pdb: &Pdb, name: &str, sources: &mut Sources<'_>, case: &str) {
     let record = (pdb.id, pdb.age, String::from(name));
     assert_eq!(Executable::pdb_record(file), record, "{case}");
+    check_pdb_types(pdb, case);
 
     let executable = Executable::read(file);
     // The headers of the sections, which the PDB holds too, are the executable's own.
@@ -191,6 +237,7 @@ fn check_pdb(file: &[u8], pdb: &Pdb, name: &str, sources: &mut Sources<'_>, case
         assert_eq!(function.offset, end, "{case}: {}", function.name);
         end += function.len;
         check_pdb_calls(&function.calls, (function.offset, end), sources, case);
+        check_pdb_variables(&function.variables, case);
         let Some((path, lines)) = &function.lines else {
             assert!(function.calls.is_empty(), "{case}: {}", function.name);
             continue;
@@ -508,6 +555,174 @@ main.call
         }
         assert_eq!(text, expected, "{target}");
     }
+
+    // A PDB has a block once for each run of its code, of which the outer ones here have a second for the panics.
+    // A parameter of more than a register is none to a debugger, which would take the register for its address.
+    let expected = "\
+main.moved
+    at: main::Point*
+    let name: ref$<str$>
+    let by: hype::core::option::Option<i64>
+    let y: i64
+    let more: i64
+    let y: i64
+    let add: main::moved::closure$0
+    let y: i64
+    let more: i64
+    let y: i64
+    let add: main::moved::closure$0
+    main.twice
+        n: i64
+main.moved.{closure#0}
+    x: i64
+    let y: i64
+main.call
+    let f: ref$<fn$<i64,i64> >
+";
+    let args = ["build", "--target", WINDOWS, "--output", "names.exe"];
+    assert_eq!(hype(&package, &args), printed(""));
+    let pdb = Pdb::read(&debug_file(&package.join("names.exe"), WINDOWS));
+    let mut text = String::new();
+    for function in &pdb.functions {
+        if function.name.starts_with("main.") && function.name != "main.main" {
+            writeln!(text, "{}", function.name).unwrap();
+            write_pdb_scope(&function.variables, &function.calls, 1, &mut text);
+        }
+    }
+    assert_eq!(text, expected);
+}
+
+/// As [`write_scope`], of a PDB.
+fn write_pdb_scope(variables: &[PdbVariable], calls: &[PdbCall], depth: usize, text: &mut String) {
+    let indent = " ".repeat(4 * depth);
+    for PdbVariable {
+        name, ty, is_param, ..
+    } in variables
+    {
+        let word = if *is_param { "" } else { "let " };
+        writeln!(text, "{indent}{word}{name}: {ty}").unwrap();
+    }
+    for call in calls {
+        writeln!(text, "{indent}{}", call.name).unwrap();
+        write_pdb_scope(&call.variables, &call.calls, depth + 1, text);
+    }
+}
+
+const HELD: &str = "\
+enum Shape { Circle(radius: f64), Rect(w: u16, h: u16), Empty }
+
+enum Only { One(a: u8) }
+
+struct register { shape: Shape, only: Only, next: Option[&register], ways: Array[Option[Way], 3] }
+
+enum Way { Up, Down }
+
+@cold fn all(of: &register, list: &[(name: &Str, ends: bool)], tag: &mut [char]) -> usize {
+    list.len() + tag.len()
+}
+
+fn main() {
+    let ways = [Some(Way.Up), None, Some(Way.Down)]
+    let of = register(shape: Shape.Empty, only: Only.One(1), next: None, ways: ways.move())
+    all(&of, &[(name: \"a\", ends: true)], &mut ['a']).drop()
+}
+";
+
+/// Each type that a variable leads to, by a name that C++ could have, and for an enum the rule that shows
+/// which variant it is.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_pdb_has_the_types_of_variables_and_how_they_are_shown() {
+    let package = SCRATCH.folder(
+        "debug_info/held",
+        &[
+            ("package.hype", b"name = \"mona.held\"\n"),
+            ("src/main.hype", HELD.as_bytes()),
+        ],
+    );
+    let args = ["build", "--target", WINDOWS, "--output", "held.exe"];
+    assert_eq!(hype(&package, &args), printed(""));
+    let pdb = Pdb::read(&debug_file(&package.join("held.exe"), WINDOWS));
+    let all = pdb.functions.iter().find(|it| it.name == "main.all");
+    let mut left: Vec<String> = all
+        .unwrap()
+        .variables
+        .iter()
+        .map(|it| it.ty.clone())
+        .collect();
+    left.reverse();
+    let rules: HashMap<String, String> = rules(&pdb).into_iter().collect();
+    let (mut seen, mut text) = (HashSet::new(), String::new());
+    while let Some(name) = left.pop() {
+        let name = name.trim_end_matches('*');
+        let name = name.split_once('[').map_or(name, |(of, _)| of);
+        let Some(layout) = pdb.types.layout(name) else {
+            continue;
+        };
+        if !seen.insert(String::from(name)) {
+            continue;
+        }
+        let word = if layout.is_union { "union" } else { "struct" };
+        writeln!(text, "{word} {name}: {}", layout.size).unwrap();
+        for (field, ty, offset) in layout.fields {
+            writeln!(text, "    {offset} {field}: {ty}").unwrap();
+            left.push(ty);
+        }
+        if let Some(rule) = rules.get(name) {
+            writeln!(text, "    {rule}").unwrap();
+        }
+    }
+    let expected = "\
+struct main::register$: 32
+    0 shape: main::Shape
+    24 only: main::Only
+    16 next: hype::core::option::Option<ref$<main::register$> >
+    26 ways: hype::core::option::Option<main::Way>[3]
+union hype::core::option::Option<main::Way>: 1
+    0 Some: hype::core::option::Option<main::Way>::Some
+    0 tag$: u8
+    <DisplayString Condition=\"tag$!=2\">Some {Some}</DisplayString><DisplayString Condition=\"tag$==2\">None</DisplayString><Expand><ExpandedItem Condition=\"tag$!=2\">Some</ExpandedItem></Expand>
+struct hype::core::option::Option<main::Way>::Some: 1
+    0 value: main::Way
+union main::Way: 1
+    0 tag$: u8
+    <DisplayString Condition=\"tag$==0\">Up</DisplayString><DisplayString Condition=\"tag$==1\">Down</DisplayString><Expand></Expand>
+union hype::core::option::Option<ref$<main::register$> >: 8
+    0 Some: hype::core::option::Option<ref$<main::register$> >::Some
+    0 tag$: u64
+    <DisplayString Condition=\"tag$!=0\">Some {Some}</DisplayString><DisplayString Condition=\"tag$==0\">None</DisplayString><Expand><ExpandedItem Condition=\"tag$!=0\">Some</ExpandedItem></Expand>
+struct hype::core::option::Option<ref$<main::register$> >::Some: 8
+    0 value: main::register$*
+union main::Only: 2
+    0 One: main::Only::One
+    <DisplayString>One {One}</DisplayString><Expand><ExpandedItem>One</ExpandedItem></Expand>
+struct main::Only::One: 2
+    0 a: u8
+union main::Shape: 16
+    0 Circle: main::Shape::Circle
+    0 Rect: main::Shape::Rect
+    8 tag$: u8
+    <DisplayString Condition=\"tag$==0\">Circle {Circle}</DisplayString><DisplayString Condition=\"tag$==1\">Rect {Rect}</DisplayString><DisplayString Condition=\"tag$==2\">Empty</DisplayString><Expand><ExpandedItem Condition=\"tag$==0\">Circle</ExpandedItem><ExpandedItem Condition=\"tag$==1\">Rect</ExpandedItem></Expand>
+struct main::Shape::Rect: 16
+    0 w: u16
+    2 h: u16
+struct main::Shape::Circle: 16
+    0 radius: f64
+struct ref$<slice$<tuple$<ends$<bool>,name$<ref$<str$> > > > >: 16
+    0 data_ptr: tuple$<ends$<bool>,name$<ref$<str$> > >*
+    8 length: u64
+struct tuple$<ends$<bool>,name$<ref$<str$> > >: 24
+    16 ends: bool
+    0 name: ref$<str$>
+struct ref$<str$>: 16
+    0 data_ptr: u8*
+    8 length: u64
+    <DisplayString>{data_ptr,[length]s8}</DisplayString><StringView>data_ptr,[length]s8</StringView>
+struct ref_mut$<slice$<char> >: 16
+    0 data_ptr: char*
+    8 length: u64
+";
+    assert_eq!(text, expected);
 }
 
 /// Writes the variables of a function or a call, and the calls in it.

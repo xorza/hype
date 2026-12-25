@@ -1,0 +1,98 @@
+//! How Visual Studio and WinDbg show what C++ has no form for, as
+//! [rules](https://learn.microsoft.com/en-us/visualstudio/debugger/create-custom-views-of-native-objects) that a PDB
+//! holds itself: an enum as the variant it is, a text as a text and a slice as a list.
+
+use collections.id.items_of
+use core.alloc.Heap
+use core.string.String
+use object.Object
+use pdb.types.TAG
+use types.Variant
+
+comptime START: &Str =
+    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<AutoVisualizer xmlns=\"http://schemas.microsoft.com/vstudio/debugger/natvis/2010\">\n"
+
+comptime END: &Str = "</AutoVisualizer>\n"
+
+/// What a reference to values whose number it holds is called, by its template.
+comptime REFERENCES: Array[&Str, 4] = ["ref$", "ref_mut$", "ptr$", "ptr_mut$"]
+
+pub(parent) fn rules(heap: Heap, object: &Object) -> String {
+    mut out = String.from(heap, START)
+    for template in &REFERENCES {
+        let template = *template
+        out.append("<Type Name=\"${template}&lt;str$&gt;\">")
+        out.append("<DisplayString>{data_ptr,[length]s8}</DisplayString>")
+        out.append("<StringView>data_ptr,[length]s8</StringView></Type>\n")
+        out.append("<Type Name=\"${template}&lt;slice$&lt;*&gt; &gt;\">")
+        out.append("<DisplayString>{{length={length}}}</DisplayString>")
+        out.append("<Expand><ArrayItems><Size>length</Size>")
+        out.append("<ValuePointer>data_ptr</ValuePointer></ArrayItems></Expand></Type>\n")
+    }
+    for ty in &object.types {
+        if ty.kind is .Enum(tag:, variants:) {
+            let variants = items_of(object.variants.as_slice(), variants)
+            out.append("<Type Name=\"")
+            put_escaped(object.text(ty.name), &mut out)
+            out.append("\">")
+            put_enum(object, tag is Some(_), variants, &mut out)
+            out.append("</Type>\n")
+        }
+    }
+    out.append(END)
+    out
+}
+
+/// What an enum shows, and what it opens to.
+fn put_enum(object: &Object, has_tag: bool, variants: &[Variant], out: &mut String) {
+    for variant in variants {
+        let name = object.text(variant.name)
+        out.append("<DisplayString")
+        put_condition(has_tag, *variant, variants, out)
+        out.append(name)
+        if !variant.fields.is_empty() {
+            out.append(" {${name}}")
+        }
+        out.append("</DisplayString>")
+    }
+    out.append("<Expand>")
+    for variant in variants {
+        if !variant.fields.is_empty() {
+            out.append("<ExpandedItem")
+            put_condition(has_tag, *variant, variants, out)
+            out.append("${object.text(variant.name)}</ExpandedItem>")
+        }
+    }
+    out.append("</Expand>")
+}
+
+/// When it is that variant: where the tag has its number, or that of no other.
+fn put_condition(has_tag: bool, variant: Variant, variants: &[Variant], out: &mut String) {
+    if !has_tag {
+        return out.append(">")
+    }
+    out.append(" Condition=\"")
+    if variant.number is Some(number) {
+        out.append("${TAG}==${number}")
+    } else {
+        mut before = ""
+        for other in variants {
+            if other.number is Some(number) {
+                out.append("${before}${TAG}!=${number}")
+                before = "&amp;&amp;"
+            }
+        }
+    }
+    out.append("\">")
+}
+
+/// Adds the name of a type as an attribute has it.
+fn put_escaped(name: &Str, out: &mut String) {
+    for c in name.chars() {
+        match c {
+            '<' => out.append("&lt;"),
+            '>' => out.append("&gt;"),
+            c => out.append("${c}"),
+        }
+    }
+}

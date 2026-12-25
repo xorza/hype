@@ -50,27 +50,26 @@ impl Spans {
         )
     }
 
-    /// Of a variable of `function`, whose scopes are `scopes`. Between two spans that say the same is
-    /// code of the scope, and none starts or ends outside of that.
+    /// Of a variable of `function` in runs of its scope's code, or in all code where that is the function
+    /// itself. Between two that say the same is code of the scope, and none starts or ends outside of that.
     pub fn fill(
         self: &mut Self,
         object: &Object,
         function: &Function,
         variable: Variable,
-        scopes: &ScopeTree,
+        runs: Option[&[ScopeRun]],
     ) {
         self.list.clear()
         self.pieces.clear()
         self.code.clear()
         let first = function.code.start()
-        if variable.scope is Some(scope) {
-            for run in scopes.runs_of(function, scope) {
+        if runs is Some(runs) {
+            for run in runs {
                 self.code.push((start: run.start - first, end: run.end - first))
             }
         } else {
             self.code.push((start: 0, end: function.code.len()))
         }
-
         let shown = &object.shown[variable.shown.start()..variable.shown.end()]
         self.cuts.clear()
         self.parts.clear()
@@ -243,8 +242,12 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
     for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
         scopes.fill(&object, function, rows)
         for scope in &[None, Some(block)] {
+            let runs = match *scope {
+                Some(scope) => Some(scopes.runs_of(function, scope)),
+                None => None,
+            }
             for variable in object.variables_of(function, *scope) {
-                spans.fill(&object, function, *variable, &scopes)
+                spans.fill(&object, function, *variable, runs)
                 for span in &spans.list {
                     mut pieces = Vec.new(heap)
                     for piece in items_of(spans.pieces.as_slice(), span.pieces) {

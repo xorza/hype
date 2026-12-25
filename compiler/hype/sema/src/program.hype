@@ -1100,23 +1100,27 @@ impl Program {
     /// nothing where it is the one package being built. A file's path has the release too, which tells
     /// where it is to be found.
     pub fn package_prefix(self: &Self, package: PackageId, path: PathKind, out: &mut Writer) {
+        let name = self.package_name(package) else { return }
+        out.put(name)
+        if path == PathKind.File && self.packages[package].place.release is Some(release) {
+            out.write("@${self.symbols.text(release)}")
+        }
+        out.put("/")
+    }
+
+    /// The name that a package declares, or `None` for the one package being built.
+    pub fn package_name(self: &Self, package: PackageId) -> Option[&Str] {
         let is_the_one = self.packages
             .ids()
             .all(|id| (id == package) == (self.packages[id].is_built()))
         if is_the_one {
-            return
+            return None
         }
-        match self.packages[package].manifest() {
-            Ok(manifest) => {
-                out.write("${manifest.name().text}")
-                if path == PathKind.File && self.packages[package].place.release is Some(release) {
-                    out.write("@${self.symbols.text(release)}")
-                }
-                out.put("/")
-            },
+        Some(match self.packages[package].manifest() {
+            Ok(manifest) => manifest.name().text.as_str(),
             // Such a program does not run: an error alone names what is in it.
-            Err(_) => out.put("{error}/"),
-        }
+            Err(_) => "{error}",
+        })
     }
 
     export fn module(self: &Self, module: ModuleId) -> &Module {

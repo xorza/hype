@@ -1,7 +1,7 @@
 //! The debuggers of the system a test runs on, over an executable the compiler in Hype writes: each
 //! stops at a function and at a line, steps by line, names the stack, and shows what a caller's
 //! registers held and what a variable is. Linux has gdb and LLDB. Windows has none of its
-//! own, so there it is the library its debuggers read a PDB by. No gate runs these but
+//! own, so there it is the libraries its debuggers read a PDB and run a program by. No gate runs these but
 //! CI's, as a machine needs no debugger to build the compiler: `cargo gate-debug`.
 
 use std::env::consts::{ARCH, OS};
@@ -169,44 +169,130 @@ const LLDB_SHOWS: [(&str, &str); 39] = [
     ("run", ""),
     ("up", ""),
     ("frame variable flag", "(bool) flag = true"),
-    ("frame variable half", "(f64) half = 1.25"),
-    ("frame variable limit", "(i64) limit = 1000000"),
+    ("frame variable half", "(double) half = 1.25"),
+    ("frame variable limit", "(long) limit = 1000000"),
     ("continue", ""),
     ("up", ""),
     ("frame variable *shape", "value = (w = 3, h = 4)"),
     ("frame variable maybe", "value = (value = 9)"),
     ("continue", ""),
     ("up", ""),
-    ("frame variable text.length", "(usize) text.length = 3"),
+    (
+        "frame variable text.length",
+        "(unsigned long) text.length = 3",
+    ),
     (
         "frame variable list.data_ptr[1]",
-        "(i32) list.data_ptr[1] = 2",
+        "(int) list.data_ptr[1] = 2",
     ),
-    ("frame variable (*array)[1]", "(u16) (*array)[1] = 6"),
-    ("frame variable count", "(usize) count = 5"),
-    ("frame variable vec->len", "(usize) vec->len = 3"),
+    (
+        "frame variable (*array)[1]",
+        "(unsigned short) (*array)[1] = 6",
+    ),
+    ("frame variable count", "(unsigned long) count = 5"),
+    ("frame variable vec->len", "(unsigned long) vec->len = 3"),
     ("breakpoint set --name main.moving", ""),
     ("continue", ""),
     ("next", ""),
-    ("frame variable sum", "(i64) sum = 0"),
+    ("frame variable sum", "(long) sum = 0"),
     ("next", ""),
-    ("frame variable x", "(i64) x = 2"),
+    ("frame variable x", "(long) x = 2"),
     ("next", ""),
-    ("frame variable sum", "(i64) sum = 2"),
+    ("frame variable sum", "(long) sum = 2"),
     ("next", ""),
-    ("frame variable x", "(i64) x = 3"),
+    ("frame variable x", "(long) x = 3"),
     ("breakpoint set --name main.twice", ""),
     ("continue", ""),
-    ("frame variable n", "(i64) n = 5"),
+    ("frame variable n", "(long) n = 5"),
     ("up", ""),
-    ("frame variable a", "(i64) a = 5"),
+    ("frame variable a", "(long) a = 5"),
     ("breakpoint set --name main.call", ""),
     ("continue", ""),
     ("step", ""),
-    ("frame variable x", "(i64) x = 3"),
-    ("frame variable a", "(i64) a = 5"),
-    ("frame variable by", "(i64) by = 7"),
+    ("frame variable x", "(long) x = 3"),
+    ("frame variable a", "(long) a = 5"),
+    ("frame variable by", "(long) by = 7"),
     ("continue", ""),
+];
+
+/// The same of `dbgeng.dll`, which shows an enum and a text by the rules that the PDB has for them.
+const ENGINE_SHOWS: [(&str, &str); 53] = [
+    (".lines", ""),
+    ("l+t", ""),
+    ("bp pong!main.stop", ""),
+    ("g", ""),
+    ("gu", ""),
+    ("dx flag", "flag             : true [Type: bool]"),
+    ("dx small", "small            : -5 [Type: char]"),
+    ("dx half", "half             : 1.250000 [Type: double]"),
+    ("dx limit", "limit            : 1000000 [Type: __int64]"),
+    ("dx pair", "[+0x004] left             : -5 [Type: char]"),
+    ("g", ""),
+    ("gu", ""),
+    (
+        "dx shape",
+        "[+0x002] h                : 0x4 [Type: unsigned short]",
+    ),
+    (
+        "dx maybe",
+        "maybe            : Some {...} [Type: hype::core::option::Option<u32>]",
+    ),
+    (
+        "dx link.value",
+        "[+0x004] y                : 9.500000 [Type: float]",
+    ),
+    ("g", ""),
+    ("gu", ""),
+    ("dx text", "text             : \"abc\" [Type: ref$<str$>]"),
+    (
+        "dx list",
+        "list             : {length=0x2} [Type: ref$<slice$<i32> >]",
+    ),
+    ("dx list", "[1]              : 2 [Type: int]"),
+    ("dx *array", "[2]              : 0x7 [Type: unsigned short]"),
+    (
+        "dx count",
+        "count            : 0x5 [Type: unsigned __int64]",
+    ),
+    (
+        "dx vec->len",
+        "vec->len         : 0x3 [Type: unsigned __int64]",
+    ),
+    // What a function was given is there at its first instruction, where the engine stops.
+    ("bc *", ""),
+    ("bp pong!main.moving", ""),
+    ("g", ""),
+    (
+        "dx of.length",
+        "of.length        : 0x2 [Type: unsigned __int64]",
+    ),
+    ("p", ""),
+    ("p", ""),
+    ("dx sum", "sum              : 0 [Type: __int64]"),
+    ("p", ""),
+    ("dx x", "x                : 2 [Type: __int64]"),
+    ("p", ""),
+    ("p", ""),
+    ("dx sum", "sum              : 2 [Type: __int64]"),
+    ("p", ""),
+    ("dx x", "x                : 3 [Type: __int64]"),
+    ("bc *", ""),
+    ("bm pong!main.twice", ""),
+    ("g", ""),
+    ("dx n", "n                : 5 [Type: __int64]"),
+    (".frame 1", ""),
+    ("dx a", "a                : 5 [Type: __int64]"),
+    ("bc *", ""),
+    ("bp pong!main.call", ""),
+    ("g", ""),
+    // Past what makes the frame, and into the closure.
+    ("t", ""),
+    ("t", ""),
+    ("dx x", "x                : 3 [Type: __int64]"),
+    ("dx a", "a                : 5 [Type: __int64]"),
+    ("dx by", "by               : 7 [Type: __int64]"),
+    ("bc *", ""),
+    ("g", ""),
 ];
 
 /// What `debugger/lines.ps1` answers: the lines each function's code goes through, in the
@@ -287,6 +373,22 @@ fn run_script(package: &Path, debugger: Debugger, script: &str) -> String {
     format!("{text}\n{errors}")
 }
 
+/// The engine of Windows' own debuggers, which each Windows has.
+const ENGINE: Debugger = Debugger {
+    program: "powershell",
+    script: "",
+    args: &[
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/hype/debugger/engine.ps1"
+        ),
+    ],
+};
+
 /// The registers that a call gives back, which `debugger/holds.hype` fills with the numbers from 1001 on.
 fn kept_registers() -> Vec<String> {
     match ARCH {
@@ -353,7 +455,7 @@ fn a_debugger_shows_variables() {
             check_shown(&package, lldb, &LLDB_SHOWS);
         }
         "macos" => check_shown(&package, lldb, &LLDB_SHOWS),
-        "windows" => {}
+        "windows" => check_shown(&package, ENGINE, &ENGINE_SHOWS),
         _ => panic!("no debugger is known for {OS}"),
     }
 }
