@@ -1,0 +1,123 @@
+//! A `World` with a server of https, for the tests of what goes over TLS.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.marker.{Send, Sync}
+use core.panic.{assert, panic}
+use core.vec.Vec
+use limits.ServerLimits
+use request.Request
+use server.serve
+use std.channel.Channel
+use std.clock.{Clock, Duration}
+use std.net.{Net, TcpListener}
+use std.net.address.{Address, Ip}
+use std.random.Random
+use std.tasks.Tasks
+use std.tasks.world.{Weather, World}
+use tls.provider.sign.CertifiedKey
+use tls.server.config.ServerConfig
+use tls.trust.Trust
+use transport.Over
+
+/// Of a server or a client named `a` or `b`, from 1999 to 2049, by its own word, in DER.
+pub comptime CERTIFICATE = "
+    308201563081fda003020102020101300a06082a8648ce3d04030230143112301006035504030c09687970652074657374301e170d39393031303130
+    30303030305a170d3439303130313030303030305a30143112301006035504030c096879706520746573743059301306072a8648ce3d020106082a86
+    48ce3d030107034200046ff03b949241ce1dadd43519e6960e0a85b41a69a05c328103aa2bce1594ca163c4f753a55bf01dc53f6c0b0c7eee78b40c6
+    ff7d25a96e2282b989cef71c144aa340303e300f0603551d1104083006820161820162301d0603551d250416301406082b0601050507030106082b06
+    010505070302300c0603551d130101ff04023000300a06082a8648ce3d0403020348003045022100f3898d6ea026bcc83ebf8933045e383450b5632a
+    6b8e830221a8e7e39987b17d022078e0bdf6d017d044faa074ca9b5fff46310e55b0d18961de3fe4013356613053
+"
+
+/// Its key by PKCS #8, the number of 32 bytes that are 1 each.
+comptime KEY = "
+    3041020100301306072a8648ce3d020106082a8648ce3d03010704273025020101042001010101010101010101010101010101010101010101010101
+    01010101010101
+"
+
+/// Where the names `a` and `b` lead to.
+pub comptime AT: Address = Address(ip: Ip.V4([192, 0, 2, 1]), port: 443)
+
+pub fn certificate(heap: Heap) -> CertifiedKey {
+    let certificate = bytes_of(heap, CERTIFICATE)
+    let key = bytes_of(heap, KEY)
+    CertifiedKey.from_der(heap, &[certificate.as_slice()], key.as_slice()) catch why {
+        panic("${why}")
+    }
+}
+
+/// Trusts who has the certificate.
+pub fn trust_in_it(heap: Heap) -> Trust {
+    mut trust = Trust.new(heap)
+    trust.add(heap, bytes_of(heap, CERTIFICATE).as_slice()) catch why { panic("${why}") }
+    trust
+}
+
+/// The bytes that a text of hexadecimal digits is.
+pub fn bytes_of(heap: Heap, text: &Str) -> Vec[u8] {
+    mut bytes = Vec.new(heap)
+    mut half: Option[u8] = None
+    for byte in text.as_bytes() {
+        let digit = "0123456789abcdef".as_bytes().position(byte) else { continue }
+        let digit = u8.wrapping_from(digit)
+        half = match half {
+            Some(high) => {
+                bytes.push(high * 16 + digit)
+                None
+            },
+            None => Some(digit),
+        }
+    }
+    bytes
+}
+
+/// Runs `job` with a listener that the names `a` and `b` lead to.
+pub fn at_home(
+    heap: Heap,
+    job: &mut async fn(&TcpListener) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+)
+        uses Random, Tasks {
+    let weather = Weather(delay_max: Duration(ns: 1_000_000), cuts_max: 0, losses_max: 0)
+    let world = World.new(heap, weather)
+    for name in &["a", "b"] {
+        world.name(*name, &[AT.ip])
+    }
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                job(&listener).await()
+                listener.close()
+            })
+        }
+    }
+}
+
+/// Runs `job` while requests are answered by `handler`.
+pub async fn served(
+    heap: Heap,
+    listener: &TcpListener,
+    config: &ServerConfig,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
+    job: &mut async fn() uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+)
+        uses Clock, Net, Random, Tasks {
+    let left: Channel[()] = Channel.new(heap, 0)
+    let both = Tasks.join(
+        async || serve(
+            heap,
+            listener,
+            Over.Tls(config),
+            &ServerLimits(),
+            async || left.receive().await().drop(),
+            handler,
+        ).await(),
+        async || {
+            job().await()
+            left.close()
+        },
+    ).await()
+    assert(both.left == Ok(()))
+}
