@@ -106,6 +106,10 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
 - **`client.send` follows redirects, and `client.start` never does**, so a program that wants to see one starts the request. Refused: a switch.
 - **A long body and its answer cross**: the client reads while it writes, and stops writing once a status from 400 on comes, as
   [curl](https://github.com/curl/curl/blob/curl-8_11_0/lib/http.c) does. A body up to 16 KiB goes out with the headers in one write.
+- **`client.send` gives the answer once the whole body is out**, as [httpcore](https://github.com/encode/httpcore/blob/master/httpcore/_async/http11.py) does,
+  so a server that answers as it reads is asked by `start`, where one task writes as another reads. Refused: the answer given before, with the rest of the body
+  going out as the answer is read, for which it would refer to the body, and no function could make a body and return the answer to it. Cost: `send` of a long
+  body to a server that gives it back as it comes waits for 60 s, then fails.
 - **What is waited for the start of an answer is 60 s from the end of the request**, as [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout)
   waits as a client, for which the plan names no number. Refused: no bound, as Go's, for which a program that forgot one hangs.
 - **A client answers a `Location` that is no address with an error**, `BadRedirect`, and one that is missing is an answer.

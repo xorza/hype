@@ -94,6 +94,12 @@ func answer(args []string) {
 		_, err = fmt.Fprintf(w, "%s %d\n", port, count)
 		check(err)
 	})
+	mux.HandleFunc("/back", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		check(err)
+		_, err = w.Write(body)
+		check(err)
+	})
 	mux.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
 		check(http.NewResponseController(w).EnableFullDuplex())
 		w.Header().Set("trailer", "sum")

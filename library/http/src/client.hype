@@ -61,6 +61,9 @@ impl Client {
     /// A redirect is followed. `authorization`, `cookie` and `proxy-authorization` go to no other scheme, machine or port than
     /// those of `url`, and what a server says that another address answers is asked for by `Get`, with no body.
     ///
+    /// All of the body goes out before the answer is read. A server that answers as it reads is asked by `start`, as the two would
+    /// wait for each other once neither has room for more.
+    ///
     /// A request that may be asked twice is, where the connection it went over had ended before it came to the server.
     export async fn send(
         self: &Self,

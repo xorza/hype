@@ -22,14 +22,14 @@ HERE = pathlib.Path(__file__).resolve().parent
 TIMEOUT_SECONDS = 30
 
 HELLO = "hello\n"
-# More than any buffer between the two holds.
+# More than goes over in one piece, and than is held of it before it is read.
 LONG = "".join(f"{number:07}\n" for number in range(400_000))
 
 NGINX = """
 daemon off;
 worker_processes 1;
 pid {home}/pid;
-error_log stderr warn;
+error_log stderr error;
 events {{ }}
 http {{
     access_log off;
@@ -107,10 +107,12 @@ def cases():
     for way in ["whole", "known", "unknown"]:
         # curl sends the input once.
         clients = ("hype", "go") if way == "unknown" else ("hype", "go", "curl")
-        yield Case(f"a body, {way}", "/echo", HELLO, method="POST", way=way, text=HELLO, count=3, clients=clients)
-        yield Case(f"an empty body, {way}", "/echo", "", method="POST", way=way)
-        yield Case(f"a long body, {way}", "/echo", LONG, method="POST", way=way, text=LONG)
-    yield Case("long bodies at once", "/echo", LONG, method="POST", text=LONG, count=8, at_once=4, clients=("hype", "go"))
+        # A whole body is out before its answer is read, so the server that gives it back reads all of it first.
+        path = "/back" if way == "whole" else "/echo"
+        yield Case(f"a body, {way}", path, HELLO, method="POST", way=way, text=HELLO, count=3, clients=clients)
+        yield Case(f"an empty body, {way}", path, "", method="POST", way=way)
+        yield Case(f"a long body, {way}", path, LONG, method="POST", way=way, text=LONG)
+    yield Case("long bodies at once", "/back", LONG, method="POST", text=LONG, count=8, at_once=4, clients=("hype", "go"))
 
 
 def client_command(name, case, url, folder):
