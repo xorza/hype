@@ -182,6 +182,10 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut 
             // Where it fails, what waits for one that is gone goes on waiting.
             calls.keep_alive(socket, Some(keep_alive.USUAL)).drop()
         }
+        if calls.never_wait(socket) is Err(failure) {
+            calls.close_socket(socket)
+            fail NetError.from(failure)
+        }
         open(socket, family)?
     }
 }

@@ -56,6 +56,11 @@ pub(parent) unsafe fn take_both_kinds(socket: usize) -> Result[(), Failure] {
     unsafe { set_option(socket, IPPROTO_IPV6, IPV6_V6ONLY, 0) }
 }
 
+/// Has what is asked of a connection at once never wait. The other systems' sockets are made so.
+pub(parent) unsafe fn never_wait(socket: usize) -> Result[(), Failure] {
+    comptime if target.os == Os.Windows { unsafe { windows.never_wait(socket) } } else { Ok(()) }
+}
+
 /// Has a small write go at once, and not wait for more to go with it.
 pub(parent) unsafe fn write_at_once(socket: usize) -> Result[(), Failure] {
     unsafe { set_option(socket, IPPROTO_TCP, TCP_NODELAY, 1) }

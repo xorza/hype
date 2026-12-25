@@ -10,11 +10,9 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
-2. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
-3. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
+1. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
     workspace.
-4. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
+2. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
     release](release-roadmap.md#before-it).
 
 ## Decisions
@@ -75,6 +73,12 @@ Taken as the items were built, where their proposals left them open.
 - **A turn has 1,000 runs at most, and its two tenths of a second count what `run_on` takes to make its inputs**, where the proposal bounded neither.
 - **`mul_add` of a `Simd[f16, N]` on x86-64 goes through `f32`**, where the proposal had `f64`: with what the sum lost told apart it is
   [rounded once too](research/2026-12-25-f16.md#is-it-rounded-once), in half as many registers.
+
+## Declined
+
+- **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md), and [`hype.http`](proposal-http.md) after them, are not begun.** Each is decided to be a repository
+  of its own, which is the owner's to make, and no branch of this one can hold them. What they need of the language and of `std` is there: `mul_wide`, `wipe`,
+  `even_timing`, what the compiler promises to code that keeps a secret, and `write_some`. Their proposals stay, each with its batches.
 
 ## Not planned
 

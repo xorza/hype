@@ -1,0 +1,20 @@
+//! The functions of `ntdll.dll` that sockets are waited for by.
+
+@when(target.os == Os.Windows) module
+
+use core.target
+use core.target.Os
+
+pub unsafe extern "ntdll.dll" fn NtDeviceIoControlFile(
+    file: usize,
+    event: usize,
+    called: usize,
+    told: *mut u8,
+    status: *mut u8,
+    what: u32,
+    asked: *mut u8,
+    asked_size: u32,
+    into: *mut u8,
+    into_size: u32,
+) -> i32
+pub unsafe extern "ntdll.dll" fn RtlNtStatusToDosError(status: i32) -> i32

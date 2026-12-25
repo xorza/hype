@@ -437,6 +437,11 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   as [tokio](https://github.com/tokio-rs/tokio/blob/tokio-1.48.0/tokio/src/net/tcp/stream.rs)'s `shutdown_std` does. A stream a listener gave is closed before that is.
 - **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
   order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
+- **`write_some` waits until the system takes at least one byte and gives how many**, as [Rust's
+  `write`](https://doc.rust-lang.org/std/io/trait.Write.html#tymethod.write). One that is stopped has written nothing, so whoever shares a connection
+  goes on from there. On Windows it asks for room by the call that [libuv](https://github.com/libuv/libuv/blob/v1.x/src/win/winsock.c) and
+  [mio](https://github.com/tokio-rs/mio/blob/master/src/sys/windows/afd.rs) go by, and then writes at once, since a write that waits there may have sent some where it is
+  stopped. Refused: `ProcessSocketNotifications`, which starts with Windows 10's build 20348. Cost: a second call beside `write`, whose number a caller may forget.
 - **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as
   [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll.go). An operation asks the system first and waits only
   where there is nothing yet. Refused: `io_uring`, which Docker's

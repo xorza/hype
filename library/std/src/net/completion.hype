@@ -8,7 +8,7 @@ use core.target.Os
 use net.address.Address
 use net.calls
 use net.calls.{Kind, windows}
-use net.calls.windows.AcceptRoom
+use net.calls.windows.{AcceptRoom, RoomAsked}
 use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.{RawAddress, family_number}
@@ -155,6 +155,30 @@ pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result[(
             spend(this_task().await()).await()
         }
         Ok(())
+    }
+}
+
+/// Writes the first of the bytes, once the system takes any, and gives how many. What asks with an `Operation`
+/// may have sent some of them where it is stopped, so the system is asked for room alone, and then takes at
+/// once what it has room for.
+pub(parent) async unsafe fn write_some(
+    source: *mut Source,
+    bytes: &[u8],
+) -> Result[usize, NetError] {
+    unsafe {
+        enter(source, Side.Write).await()?
+        defer Source.leave(source, Side.Write)
+        let socket = (*source).number
+        loop {
+            match windows.write_to(socket, bytes) {
+                Err(.NotYet) => { },
+                given => return given?,
+            }
+            mut room = RoomAsked.new(socket)
+            mut operation = Operation.new(source, this_task().await())
+            let at: *mut Operation = &mut operation
+            end(at, windows.ask_room(socket, &mut room, at.cast())).await()?.drop()
+        }
     }
 }
 

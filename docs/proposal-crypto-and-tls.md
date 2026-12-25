@@ -64,10 +64,8 @@ Two packages apart from `std`: cryptography translated line by line from code th
   too, for a protocol that starts in the clear.
 - **`read` and `write` take `&self`, as a `TcpStream`'s do.** Whoever writes waits for its turn, from the numbering of a record until its last byte is
   sent, as records arrive in the order of their numbers. An answer that a read owes, as to a change of keys, takes a turn too.
-- **`write_some` is a new call of `std`'s `TcpStream`, and `TlsStream` has it too**: it waits until the system takes at least one byte and gives how
-  many, as [Rust's `write`](https://doc.rust-lang.org/std/io/trait.Write.html#tymethod.write). One that is stopped has written nothing, where after a
-  `write` that is stopped nobody knows. What a `TlsStream` has sealed and not sent stays in it, 64 KiB at most, and whoever writes next sends it
-  first. Cost: a second call beside `write`, whose number a caller may forget.
+- **`TlsStream` has `write_some` too, as `TcpStream` has it.** What it has sealed and not sent stays in it, 64 KiB at most, and whoever writes next
+  sends it first.
 - **`finish` sends that no more comes, and `close` sends nothing**, as it neither waits nor fails. A connection that ends without the other side's
   word is an error, not an end, as in rustls, or whoever cuts it shortens what is read.
 - **The part with no input or output stops at the certificate and hands it out**, and goes on with the verdict. macOS and Windows are asked in
@@ -83,7 +81,7 @@ Two packages apart from `std`: cryptography translated line by line from code th
 2. X25519, ML-KEM, P-256 and P-384, Ed25519, and RSA.
 3. AES-GCM, on [`Simd`](DESIGN.md#several-numbers-at-once).
 4. webpki, and the three systems' trust.
-5. rustls' records and its client of 1.3, with `bogo` from the first handshake on, then `write_some` in `std` and `TlsStream`.
+5. rustls' records and its client of 1.3, with `bogo` from the first handshake on, then `TlsStream`.
 6. The server of 1.3, resumption and certificates of a client.
 7. TLS 1.2, both sides.
 

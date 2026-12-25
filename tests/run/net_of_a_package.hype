@@ -58,6 +58,10 @@ impl Net for Numbered {
         Ok(())
     }
 
+    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+        Ok(bytes.len())
+    }
+
     fn finish(self: &Self, stream: usize) -> Result[(), NetError] {
         Ok(())
     }

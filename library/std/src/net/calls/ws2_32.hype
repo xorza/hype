@@ -96,7 +96,9 @@ pub unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
 pub unsafe extern "ws2_32.dll" fn connect(socket: usize, to: *mut u8, len: i32) -> i32
 pub unsafe extern "ws2_32.dll" fn getpeername(socket: usize, into: *mut u8, len: *mut u32) -> i32
 pub unsafe extern "ws2_32.dll" fn getsockname(socket: usize, into: *mut u8, len: *mut u32) -> i32
+pub unsafe extern "ws2_32.dll" fn ioctlsocket(socket: usize, what: u32, value: *mut u32) -> i32
 pub unsafe extern "ws2_32.dll" fn listen(socket: usize, waiting_max: i32) -> i32
+pub unsafe extern "ws2_32.dll" fn send(socket: usize, bytes: *u8, len: i32, flags: i32) -> i32
 pub unsafe extern "ws2_32.dll" fn setsockopt(
     socket: usize,
     level: i32,

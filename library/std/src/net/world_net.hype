@@ -166,6 +166,14 @@ impl Net for WorldNet {
         }
     }
 
+    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+        self.wait_for(
+            stream,
+            Side.Write,
+            |now| self.world.network(|network| network.write(stream, bytes, now)),
+        ).await()
+    }
+
     async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError] {
         self.wait_for(
             socket,
@@ -364,12 +372,16 @@ test "a connection holds 64 KiB that nobody reads" fn(heap: Heap)
             let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
             defer listener.close()
             let (near:, far:) = pair(&listener).await()
-            assert(near.write(&bytes[1..]).await() is Ok(_))
+            assert(near.write_some(&[]).await() is Ok(0))
+            // As many as there is room for.
+            assert(near.write_some(bytes.as_slice()).await() is Ok(65536))
             let more = Tasks.timeout(LONG, async || near.write(&[1]).await()).await()
             assert(more is Err(.TimedOut))
+            let some = Tasks.timeout(LONG, async || near.write_some(&[1]).await()).await()
+            assert(some is Err(.TimedOut))
             mut room = [0_u8]
             assert(far.read(&mut room).await() is Ok(1))
-            assert(near.write(&[1]).await() is Ok(_))
+            assert(near.write_some(&[1, 1]).await() is Ok(1))
             // What nobody read is lost with the end that had it, and the other is told.
             far.close()
             assert(near.read(&mut room).await() is Err(.Reset))

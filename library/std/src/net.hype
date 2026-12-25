@@ -43,6 +43,10 @@ export effect Net {
     /// Writes every byte.
     async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result[(), NetError]
 
+    /// Writes the first of the bytes, one at least where there are any, and gives how many. One that is stopped
+    /// has written none.
+    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError]
+
     fn finish(self: &Self, stream: usize) -> Result[(), NetError]
 
     fn keep_alive(self: &Self, stream: usize, keep: Option[KeepAlive]) -> Result[(), NetError]
@@ -250,6 +254,14 @@ impl TcpStream {
         self.net.write(self.number, bytes).await()
     }
 
+    /// Writes the first of `bytes`, as many as the system takes once it takes any, and gives how many: 0 where
+    /// there are none. Where it was stopped, or failed, it has written nothing, so what is left is known, and who
+    /// writes after goes on from there.
+    export async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, NetError]
+            uses Net {
+        self.net.write_some(self.number, bytes).await()
+    }
+
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
     /// Where the other end is gone there is none to be told, which is no error.
     export fn finish(self: &Self) -> Result[(), NetError]
@@ -307,6 +319,12 @@ impl UnixStream {
     export async fn write(self: &Self, bytes: &[u8]) -> Result[(), NetError]
             uses Net {
         self.net.write(self.number, bytes).await()
+    }
+
+    /// As `TcpStream.write_some`.
+    export async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, NetError]
+            uses Net {
+        self.net.write_some(self.number, bytes).await()
     }
 
     /// As `TcpStream.finish`.
@@ -439,6 +457,17 @@ impl Net for SystemNet {
                 completion.write(source, bytes).await()
             } else {
                 readiness.write(source, bytes).await()
+            }
+        }
+    }
+
+    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+        unsafe {
+            let source = source_of(stream)
+            comptime if target.os == Os.Windows {
+                completion.write_some(source, bytes).await()
+            } else {
+                readiness.write_some(source, bytes).await()
             }
         }
     }

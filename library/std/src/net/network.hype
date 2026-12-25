@@ -380,7 +380,8 @@ impl Network {
         Ok(Answer.Done(count))
     }
 
-    /// Takes the first of the bytes, as many as there is room for, and gives how many: one at least.
+    /// Takes the first of the bytes, as many as there is room for, and gives how many: one at least where there
+    /// are any.
     pub fn write(
         self: &mut Self,
         socket: usize,
@@ -390,6 +391,9 @@ impl Network {
         let stream = self.stream(socket)
         if stream.is_reset(now) || stream.is_finished {
             fail NetError.Reset
+        }
+        if bytes.is_empty() {
+            return Ok(Answer.Done(0))
         }
         let peer = stream.peer else {
             // Until it is known here that nobody reads them, so many are taken as there was room for.
