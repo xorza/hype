@@ -243,7 +243,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         write_string(out, expr->value.parameter->name);
         break;
     case LITERAL:
-        if (reference(expr->type)) {
+        if (reference(expr->type) || expr->type.kind == STR_TYPE) {
             show_text(out, expr->value.text);
         } else {
             show_literal(out, expr->type, expr->value.bits);

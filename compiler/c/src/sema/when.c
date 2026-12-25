@@ -171,12 +171,32 @@ void read_conditions(Checked *checked) {
     }
 }
 
+typedef struct Absent Absent;
+struct Absent {
+    const Node *node;
+    const Absent *next;
+};
+
+bool test_present(const Function *test) {
+    for (const Absent *a = test->module->scope->absent; a; a = a->next) {
+        if (a->node == test->node || a->node == test->module->root) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void compute(Checker *c, const Node *n) {
     const Node *when = child(n, R_WHEN);
     if (when) {
         const Node *expr = required(when, R_CONDITION);
         Constant *value = constant_definition(c, when, expr->first, "when");
         compute_item(c, value->item, expr);
+        if ((n->kind == N_TEST || n->kind == N_FILE) && value->value && !value->value->value.bits) {
+            Absent *a = NEW(c->arena, Absent, 1);
+            *a = (Absent){.node = n, .next = c->module->scope->absent};
+            c->module->scope->absent = a;
+        }
     }
 }
 void compute_conditions(Checker *c) {
@@ -189,6 +209,11 @@ void compute_conditions(Checker *c) {
             c->syntax = &m->syntax;
             compute(c, m->root);
         }
+    }
+    for (Package *p = c->checked->program->first; p; p = p->following) {
+        if (p->embedded) {
+            continue;
+        }
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
             c->syntax = &m->syntax;
@@ -197,6 +222,11 @@ void compute_conditions(Checker *c) {
                     compute(c, n);
                 }
             }
+        }
+    }
+    for (Package *p = c->checked->program->first; p; p = p->following) {
+        if (p->embedded) {
+            continue;
         }
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;

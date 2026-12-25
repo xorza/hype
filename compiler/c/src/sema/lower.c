@@ -16,6 +16,9 @@ Instruction *emit(Builder *b, Instruction value) {
     if (!b->block) {
         return NULL;
     }
+    if (value.dest == SIZE_MAX && value.kind >= COPY && value.kind <= INVOKE) {
+        value.dest = local(b, value.at->type, NULL);
+    }
     Instruction *i = NEW(b->arena, Instruction, 1);
     *i = value;
     append_instruction(b->block, i);
@@ -26,6 +29,14 @@ Instruction *emit(Builder *b, Instruction value) {
 }
 void jump(Builder *b, BasicBlock *to) {
     emit(b, (Instruction){.kind = GOTO, .target = to});
+}
+static void dead_block(Builder *b) {
+    b->may_skip = true;
+    place(b, fresh(b));
+}
+void stop_after_never(Builder *b) {
+    jump(b, b->block);
+    dead_block(b);
 }
 void cleanup(Builder *b, const Local *storage, const Expr *defer) {
     Cleanup *action = NEW(b->arena, Cleanup, 1);
@@ -95,25 +106,23 @@ static const Binding *place_binding(const Expr *e) {
     }
     return e->kind == BINDING ? e->value.binding : NULL;
 }
+static Operand named_data(Builder *b, const Expr *e) {
+    const Type ref = reference_to(b->arena, SHARED_REF, e->type);
+    size_t slot = local(b, ref, NULL);
+    Expr *address = NEW(b->arena, Expr, 1);
+    *address = *e;
+    address->type = ref;
+    emit(b, (Instruction){.kind = ADDRESS,
+                          .at = address,
+                          .dest = slot,
+                          .left = {.type = e->type, .slot = SIZE_MAX},
+                          .constant = e->named->offset});
+    Operand stored = pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
+    return stored;
+}
 Operand operand(Builder *b, const Expr *e) {
     if (e->kind == GLOBAL) {
-        const Type ref = reference_to(b->arena, SHARED_REF, e->type);
-        size_t slot = local(b, ref, NULL);
-        Expr *address = NEW(b->arena, Expr, 1);
-        *address = *e;
-        address->type = ref;
-        emit(b, (Instruction){.kind = ADDRESS,
-                              .at = address,
-                              .dest = slot,
-                              .left = {.type = e->type, .slot = SIZE_MAX},
-                              .constant = e->named->offset});
-        Operand stored = pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
-        if (copyable(e->type)) {
-            return stored;
-        }
-        const size_t copy = local(b, e->type, NULL);
-        emit(b, (Instruction){.kind = COPY, .at = e, .dest = copy, .left = stored});
-        return (Operand){.type = e->type, .slot = copy, .moving = true};
+        return copyable(e->type) ? named_data(b, e) : in_temp(b, e);
     }
     if (e->kind == PARAM_VALUE) {
         return (Operand){.type = e->type, .slot = SIZE_MAX, .parameter = e->value.parameter};
@@ -121,21 +130,18 @@ Operand operand(Builder *b, const Expr *e) {
     if (e->kind == LITERAL) {
         if (reference(e->type)) {
             return (Operand){
-                .type = e->type, .slot = SIZE_MAX, .value = promote(b, e), .literal = e};
+                .type = e->type, .slot = SIZE_MAX, .value = promote(b->checked, e), .literal = e};
         }
         return (Operand){.type = e->type, .slot = SIZE_MAX, .value = e->value.bits};
     }
     if (e->kind == TAKE) {
         b->mir->has_moves = true;
         const Expr *base = e->first;
-        while (base->kind == PROJECT) {
+        while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
             base = base->first;
         }
-        if (base->kind == GLOBAL) {
-            return in_temp(b, e->first);
-        }
         Operand taken = operand(b, e->first);
-        taken.moving = true;
+        taken.moving = base->kind != GLOBAL || !copyable(base->type);
         if (taken.use) {
             taken.use = e;
         }
@@ -163,7 +169,7 @@ Operand operand(Builder *b, const Expr *e) {
     }
     if (e->kind == BINDING) {
         if (e->type.kind == NEVER) {
-            jump(b, b->block);
+            stop_after_never(b);
         }
         if (b->function->enclosing && e->value.binding->function != b->function) {
             const Type env = b->function->params[0].type;
@@ -191,12 +197,21 @@ Operand operand(Builder *b, const Expr *e) {
             return (Operand){
                 .type = e->type, .slot = e->value.binding->guard_slot, .field = path, .use = e};
         }
-        return (Operand){.type = e->type, .slot = e->value.binding->slot, .use = e};
+        return (Operand){.type = e->type,
+                         .slot = e->value.binding->slot,
+                         .moving = !copyable(e->type),
+                         .use = e};
     }
     return in_temp(b, e);
 }
 bool inert(const Expr *e) {
-    return e->kind == LITERAL || e->kind == PARAM_VALUE || place_binding(e) != NULL;
+    if (e->kind == TAKE) {
+        e = e->first;
+    }
+    while (e->kind == PROJECT || e->kind == DEREF) {
+        e = e->first;
+    }
+    return e->kind == LITERAL || e->kind == PARAM_VALUE || e->kind == BINDING || e->kind == GLOBAL;
 }
 typedef struct {
     const Expr *until;
@@ -238,17 +253,36 @@ static bool behind_loan(const Builder *b, const Expr *e) {
         }
         e = e->first;
     }
-    return indirect && (e->kind != BINDING || e->value.binding->slot > b->parameter_count);
+    if (e->kind == BINDING) {
+        const Binding *binding = e->value.binding;
+        if (b->function->enclosing && binding->function != b->function) {
+            return false;
+        }
+        const size_t slot = binding->guard_slot ? binding->guard_slot : binding->slot;
+        return indirect && slot > b->parameter_count;
+    }
+    return indirect;
 }
 static Operand capture(Builder *b, const Expr *e, Evaluation *plan) {
     if (e == plan->until) {
         plan->until = NULL;
     }
-    if ((e->kind == TAKE || is_place(e)) &&
+    if ((e->kind == TAKE || is_place(e) || (e->kind == GLOBAL && copyable(e->type))) &&
         (plan->until || (plan->reserved && behind_loan(b, e)))) {
         return in_temp(b, e);
     }
     return operand(b, e);
+}
+
+Operand *call_arguments(Builder *b, const Expr *arg, size_t arity, Intrinsic op) {
+    Evaluation plan = evaluation(arg);
+    const bool reads_place = op == SEQ_LEN || op == SLICE_PTR || op == SLICE_MUT_PTR ||
+                             op == STR_BYTES || op == STR_FROM_BYTES;
+    Operand *args = NEW(b->arena, Operand, arity);
+    for (size_t i = 0; i < arity; i++, arg = arg->next) {
+        args[i] = reads_place && arg->kind == LITERAL ? in_temp(b, arg) : capture(b, arg, &plan);
+    }
+    return args;
 }
 
 static bool binds(const Expr *test) {
@@ -260,7 +294,7 @@ void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer) {
         lower_is(b, test, no, outer);
         return;
     }
-    if (binds(test)) {
+    if (test->kind == BINARY && test->value.op == V_AND) {
         conditional(b, test->first, no, outer);
         if (b->block) {
             conditional(b, test->first->next, no, outer);
@@ -334,9 +368,8 @@ static void loop_body(Builder *b, const Expr *expr) {
     jump(b, loop.head);
     b->loop = outer;
     b->cleanup = loop.mark;
-    if (expr->type.kind != NEVER) {
-        place(b, loop.exit);
-    }
+    b->may_skip = b->may_skip || expr->type.kind == NEVER;
+    place(b, loop.exit);
 }
 static void binary(Builder *b, const Expr *expr, size_t dest) {
     const Expr *lhs = expr->first, *rhs = lhs->next;
@@ -345,7 +378,9 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
         if (dest == SIZE_MAX) {
             dest = local(b, expr->type, NULL);
         }
+        Cleanup *mark = b->cleanup;
         into(b, lhs, dest);
+        unwind(b, mark);
         if (!b->block) {
             return;
         }
@@ -355,7 +390,6 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                               .target = op == V_AND ? end : right,
                               .other = op == V_OR ? end : right});
         place(b, right);
-        Cleanup *mark = b->cleanup;
         into(b, rhs, dest);
         unwind(b, mark);
         jump(b, end);
@@ -370,9 +404,13 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
         field = target.field;
         if (op == V_ASSIGN) {
             const bool single =
-                rhs->kind == LITERAL || rhs->kind == CALL || rhs->kind == TAKE ||
-                rhs->kind == BINDING || rhs->kind == PROJECT || rhs->kind == DEREF ||
-                rhs->kind == BORROW || rhs->kind == UNARY || rhs->kind == BUILTIN ||
+                rhs->kind == LITERAL || rhs->kind == PARAM_VALUE || rhs->kind == GLOBAL ||
+                rhs->kind == CALL || rhs->kind == CALL_FN || rhs->kind == TAKE ||
+                rhs->kind == OWN || rhs->kind == INDEX || rhs->kind == SEQUENCE_LENGTH ||
+                rhs->kind == ERASE || rhs->kind == UNSIZE || rhs->kind == UNMARK ||
+                rhs->kind == IMPLEMENTATION || rhs->kind == TO_POINTER || rhs->kind == BINDING ||
+                rhs->kind == PROJECT || rhs->kind == DEREF || rhs->kind == BORROW ||
+                rhs->kind == UNARY || rhs->kind == BUILTIN ||
                 (rhs->kind == BINARY && rhs->value.op != V_AND && rhs->value.op != V_OR);
             if (!field && !needs_drop(lhs->type) && single && rhs->type.kind != UNIT) {
                 into(b, rhs, dest);
@@ -459,29 +497,46 @@ static void lower_choice(Builder *b, const Expr *expr, size_t dest) {
         return;
     }
     b->saw_choice = true;
-    BasicBlock *join = fresh(b);
-    for (const Expr *e = first; e; e = e->next) {
-        BasicBlock *other = NULL;
-        if (e->next) {
-            BasicBlock *arm = fresh(b);
-            other = fresh(b);
-            emit(b, (Instruction){.kind = SWITCH,
-                                  .at = expr,
-                                  .left = {.type = primitive("bool"), .slot = SIZE_MAX},
-                                  .target = arm,
-                                  .other = other});
-            place(b, arm);
+    BasicBlock *start = fresh(b);
+    Instruction select = {
+        .kind = SWITCH,
+        .at = expr,
+        .left = {.type = primitive("usize"), .slot = SIZE_MAX, .value = expr->value.chosen},
+        .other = start};
+    SwitchCase **tail = &select.more_cases;
+    size_t count = 0;
+    for (const Expr *e = first->next; e; e = e->next) {
+        BasicBlock *arm = fresh(b);
+        ++count;
+        if (!select.target) {
+            select.target = arm;
+            select.case_value = count;
+        } else {
+            *tail = NEW(b->arena, SwitchCase, 1);
+            **tail = (SwitchCase){.value = count, .target = arm};
+            tail = &(*tail)->next;
         }
+    }
+    emit(b, select);
+    BasicBlock *join = fresh(b);
+    const SwitchCase first_arm = first_case(&select);
+    const SwitchCase *arm = &first_arm;
+    BasicBlock *block = start;
+    for (const Expr *e = first; e; e = e->next) {
+        place(b, block);
         chosen_value(b, e, dest);
         jump(b, join);
-        if (other) {
-            place(b, other);
+        if (arm) {
+            block = arm->target;
+            arm = arm->next;
         }
     }
     place(b, join);
 }
 static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
-    const Operand whole = in_temp(b, expr->first);
+    const Operand source = operand(b, expr->first);
+    const Operand whole = {.slot = local(b, source.type, NULL), .type = source.type};
+    emit(b, (Instruction){.kind = COPY, .at = expr, .dest = whole.slot, .left = source});
     const Member *from = whole.type.record->members;
     const Member *to = expr->type.record->members;
     Operand *args = NEW(b->arena, Operand, 2);
@@ -536,7 +591,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
                     unpack(b, stmt);
                 }
             } else {
-                into(b, stmt, stmt->next ? SIZE_MAX : dest);
+                into(b, stmt, stmt->next || expr->value.statements_only ? SIZE_MAX : dest);
             }
             if (b->block) {
                 unwind(b, mark);
@@ -557,7 +612,6 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         if (callee->intrinsic == ASSERT_TRUE && lower_comparison_assertion(b, expr)) {
             return;
         }
-        Evaluation plan = evaluation(arg);
         const bool indirect = expr->kind == CALL_FN;
         size_t arity = callee->arity + (indirect ? 1U : 0U);
         if (!indirect && token_of(callee->node, R_VARIADIC)) {
@@ -566,16 +620,9 @@ void into(Builder *b, const Expr *expr, size_t dest) {
                 ++arity;
             }
         }
-        Operand *args = NEW(b->arena, Operand, arity);
-        for (size_t i = 0; i < arity; i++, arg = arg->next) {
-            args[i] = callee->intrinsic == SEQ_LEN && arg->kind == LITERAL ? in_temp(b, arg)
-                                                                           : capture(b, arg, &plan);
-        }
+        Operand *args = call_arguments(b, arg, arity, callee->intrinsic);
         if (!b->block) {
             return;
-        }
-        if (dest == SIZE_MAX) {
-            dest = local(b, expr->type, NULL);
         }
         if (callee->intrinsic != NO_INTRINSIC && lower_primitive(b, expr, dest, args)) {
             return;
@@ -591,7 +638,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
                               .at = expr});
         place(b, next);
         if (expr->type.kind == NEVER) {
-            jump(b, next);
+            stop_after_never(b);
         }
         break;
     }
@@ -628,6 +675,9 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         if (!binds(expr)) {
             binary(b, expr, dest);
             break;
+        }
+        if (dest == SIZE_MAX) {
+            dest = local(b, expr->type, NULL);
         }
         Cleanup *mark = b->cleanup;
         BasicBlock *no = fresh(b), *join = fresh(b);
@@ -667,12 +717,15 @@ void into(Builder *b, const Expr *expr, size_t dest) {
                                   .at = at,
                                   .dest = ptr,
                                   .left = {.type = arg->type, .slot = SIZE_MAX},
-                                  .constant = promote(b, arg)});
+                                  .constant = promote(b->checked, arg)});
             source = pointed_to(b->arena, (Operand){.slot = ptr, .type = ref});
+        } else if (expr->kind == OWN && arg->kind == TAKE) {
+            source = in_temp(b, arg);
         } else {
             source = operand(b, arg);
         }
         emit(b, (Instruction){.kind = (expr->kind == ERASE || expr->kind == OWN) ? ERASE_TYPE
+                                      : expr->kind == UNMARK                     ? COPY
                                       : expr->kind == UNSIZE                     ? TO_SLICE
                                                                                  : CAST,
                               .left = source,
@@ -685,9 +738,6 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case VARIANT:
     case STRUCT:
     case TUPLE: {
-        if (dest == SIZE_MAX) {
-            dest = local(b, expr->type, NULL);
-        }
         Evaluation plan = evaluation(arg);
         Operand *args = NEW(b->arena, Operand, field_count(expr));
         size_t index = 0;
@@ -699,13 +749,13 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         break;
     }
     case BORROW: {
-        if (expr->type.kind == SHARED_REF && arg->kind != GLOBAL &&
-            (arg->kind == CLOSURE || copyable(arg->type)) && promotable(arg)) {
+        if ((arg->kind == CLOSURE || (expr->type.kind == SHARED_REF && copyable(arg->type))) &&
+            promotable(arg)) {
             emit(b, (Instruction){.kind = ADDRESS,
                                   .at = expr,
                                   .dest = dest,
                                   .left = {.type = arg->type, .slot = SIZE_MAX},
-                                  .constant = promote(b, arg)});
+                                  .constant = promote(b->checked, arg)});
             break;
         }
         Operand of = arg->kind == GLOBAL || arg->kind == BINDING || arg->kind == PROJECT ||
@@ -725,23 +775,18 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case GLOBAL:
     case TAKE:
     case BINDING:
-        if ((expr->kind == PROJECT || expr->kind == DEREF || expr->kind == INDEX ||
-             expr->kind == SLICE) &&
-            dest == SIZE_MAX) {
-            dest = local(b, expr->type, NULL);
+        if ((expr->kind == LITERAL && expr->type.kind == UNIT) ||
+            (dest == SIZE_MAX &&
+             (expr->kind == LITERAL || expr->kind == PARAM_VALUE || expr->kind == GLOBAL))) {
+            break;
         }
-        if (dest != SIZE_MAX && (expr->type.kind != UNIT || expr->kind != LITERAL)) {
-            const Operand value = operand(b, expr);
+        {
+            const Operand value = expr->kind == GLOBAL ? named_data(b, expr) : operand(b, expr);
             emit(b, (Instruction){.kind = COPY, .dest = dest, .left = value, .at = expr});
         }
         break;
     case DROP:
-        if (arg->kind == TAKE) {
-            const size_t slot = local(b, arg->type, NULL);
-            into(b, arg, slot);
-        } else {
-            into(b, arg, SIZE_MAX);
-        }
+        into(b, arg, SIZE_MAX);
         break;
     case IF:
         branch(b, expr, dest);
@@ -756,17 +801,24 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         if (!loop) {
             abort();
         }
+        Cleanup *saved = b->cleanup;
         leave(b, loop->mark, expr);
         jump(b, expr->kind == BREAK ? loop->exit : loop->head);
+        b->cleanup = saved;
+        dead_block(b);
         break;
     }
-    case RETURN:
+    case RETURN: {
         if (arg) {
             into(b, arg, 0);
         }
+        Cleanup *saved = b->cleanup;
         leave(b, NULL, expr);
         emit(b, (Instruction){.kind = RET});
+        b->cleanup = saved;
+        dead_block(b);
         break;
+    }
     case LET:
     case UNPACK:
     case WILD:
@@ -785,6 +837,40 @@ void lower(Checked *checked, Function *first) {
         }
     }
 }
+static void reach(BasicBlock **work, size_t *count, BasicBlock *block) {
+    if (block && block->id != SIZE_MAX) {
+        block->id = SIZE_MAX;
+        work[(*count)++] = block;
+    }
+}
+// Locals keep their declaration numbers even where a path to the end of a scope is dead.
+static void keep_reached(Builder *b) {
+    Mir *mir = b->mir;
+    const ArenaMark mark = arena_mark(b->arena);
+    BasicBlock **work = (BasicBlock **)NEW(b->arena, BasicBlock *, mir->block_count);
+    size_t count = 0;
+    reach(work, &count, mir->blocks);
+    for (size_t j = 0; j < count; ++j) {
+        const Instruction *end = work[j]->last;
+        reach(work, &count, end->target);
+        reach(work, &count, end->other);
+        for (const SwitchCase *arm = end->more_cases; arm; arm = arm->next) {
+            reach(work, &count, arm->target);
+        }
+    }
+    arena_rewind(b->arena, mark);
+    BasicBlock *block = mir->blocks;
+    mir->block_count = 0;
+    mir->blocks = mir->end = NULL;
+    while (block) {
+        BasicBlock *next = block->next;
+        if (block->id == SIZE_MAX) {
+            append_block(mir, block);
+        }
+        block = next;
+    }
+    assert(mir->block_count == count);
+}
 static bool build_body(Checked *checked, Function *f, Builder b) {
     Arena *arena = checked->program->arena;
     f->mir = NEW(arena, Mir, 1);
@@ -799,6 +885,9 @@ static bool build_body(Checked *checked, Function *f, Builder b) {
     unwind(&b, NULL);
     emit(&b, (Instruction){.kind = RET});
 
+    if (b.may_skip) {
+        keep_reached(&b);
+    }
     return b.saw_choice;
 }
 void lower_body(Checked *checked, Function *f) {

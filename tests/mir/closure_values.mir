@@ -12,6 +12,29 @@ bb0:
     drop _1 -> bb1
 bb1:
     return
+main.consume
+    _0: i32
+    _1: Player p
+bb0:
+    _0 = _1.hp
+    drop _1 -> bb1
+bb1:
+    return
+main.once
+    _0: i32
+    _1: fn(Player) -> i32 f
+    _2: fn(Player) -> i32
+    _3: Player
+bb0:
+    StorageLive(_2)
+    _2 = move _1
+    StorageLive(_3)
+    _3 = Player(hp: 7_i32)
+    _0 = call slot 0 of move _2(move _3) -> bb1
+bb1:
+    StorageDead(_3)
+    StorageDead(_2)
+    return
 main.main
     _0: ()
     _1: i32 n
@@ -30,6 +53,15 @@ main.main
     _14: &main.main.{closure#2}
     _15: fn() -> i32
     _16: main.main.{closure#3}
+    _17: ()
+    _18: Player player
+    _19: main.main.{closure#4} owned
+    _20: fn() -> i32
+    _21: main.main.{closure#4}
+    _22: ()
+    _23: fn(Player) -> i32
+    _24: &mut main.main.{closure#5}
+    _25: i32
 bb0:
     StorageLive(_1)
     _1 = 1_i32
@@ -74,14 +106,42 @@ bb2:
     StorageLive(_16)
     _16 = (n: _1)
     _15 = Own(_16 as fn() -> i32)
-    _0 = call main.drop(move _15) -> bb3
+    StorageLive(_17)
+    _17 = call main.drop(move _15) -> bb3
 bb3:
+    StorageDead(_17)
     StorageDead(_16)
     StorageDead(_15)
+    StorageLive(_18)
+    _18 = Player(hp: _1)
+    StorageLive(_19)
+    _19 = (player: move _18)
+    StorageLive(_20)
+    StorageLive(_21)
+    _21 = move _19
+    _20 = Own(_21 as fn() -> i32)
+    StorageLive(_22)
+    _22 = call main.drop(move _20) -> bb4
+bb4:
+    StorageDead(_22)
+    StorageDead(_21)
+    StorageDead(_20)
+    StorageLive(_23)
+    StorageLive(_24)
+    _24 = &const () ""
+    _23 = Own(*_24 as fn(Player) -> i32)
+    StorageLive(_25)
+    _25 = call main.once(move _23) -> bb5
+bb5:
+    StorageDead(_25)
+    StorageDead(_24)
+    StorageDead(_23)
+    StorageDead(_19)
+    StorageDead(_18)
     StorageDead(_8)
     StorageDead(_6)
-    drop _4 -> bb4
-bb4:
+    drop _4 -> bb6
+bb6:
     StorageDead(_4)
     StorageDead(_2)
     StorageDead(_1)
@@ -111,4 +171,19 @@ main.main.{closure#3}
     _1: main.main.{closure#3} captures
 bb0:
     _0 = _1.n
+    return
+main.main.{closure#4}
+    _0: i32
+    _1: main.main.{closure#4} captures
+bb0:
+    _0 = call main.consume(move _1.player) -> bb1
+bb1:
+    return
+main.main.{closure#5}
+    _0: i32
+    _1: main.main.{closure#5} captures
+    _2: Player p
+bb0:
+    _0 = call main.consume(move _2) -> bb1
+bb1:
     return

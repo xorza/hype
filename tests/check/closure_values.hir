@@ -159,6 +159,69 @@ main.main.{closure#5}(n#1: i32) -> i32
 main.main.{closure#6}(x#2: i32) -> i32
   Call same[i32]: i32
     Binding x#2: i32
+main.forwarded() -> ()
+  Block: ()
+    Let f: &fn(Player) -> i32
+      Unsize: &fn(Player) -> i32
+        Ref: &main.forwarded.{closure#0}
+          Closure: main.forwarded.{closure#0}
+    Let a: main.forwarded.{closure#1}
+      Closure: main.forwarded.{closure#1}
+    Let b: main.forwarded.{closure#2}
+      Closure: main.forwarded.{closure#2}
+        a: Move: main.forwarded.{closure#1}
+          Binding a: main.forwarded.{closure#1}
+    Drop: ()
+      Call once: i32
+        Own: fn() -> i32
+          Closure: main.forwarded.{closure#3}
+            closure: Move: main.forwarded.{closure#2}
+              Binding b: main.forwarded.{closure#2}
+    Let c: main.forwarded.{closure#4}
+      Closure: main.forwarded.{closure#4}
+    Let d: main.forwarded.{closure#5}
+      Closure: main.forwarded.{closure#5}
+        c: Move: main.forwarded.{closure#4}
+          Binding c: main.forwarded.{closure#4}
+    value: Drop: ()
+      Call once: i32
+        Own: fn() -> i32
+          Closure: main.forwarded.{closure#6}
+            closure: Move: main.forwarded.{closure#5}
+              Binding d: main.forwarded.{closure#5}
+main.forwarded.{closure#0}(p: Player) -> i32
+  Call eat: i32
+    Binding p: Player
+main.forwarded.{closure#1}(hp: i32) -> i32
+  Binding hp: i32
+main.forwarded.{closure#2}() -> i32
+  captures a
+  CallFn: i32
+    Literal 1: i32
+    Unsize: &fn(i32) -> i32
+      Ref: &main.forwarded.{closure#1}
+        Binding a: main.forwarded.{closure#1}
+main.forwarded.{closure#3}() -> i32
+  captures closure
+  CallFn: i32
+    Unsize: &fn() -> i32
+      Ref: &main.forwarded.{closure#2}
+        Binding closure: main.forwarded.{closure#2}
+main.forwarded.{closure#4}(hp#1: i32) -> i32
+  Binding hp#1: i32
+main.forwarded.{closure#5}() -> i32
+  captures c
+  CallFn: i32
+    Literal 2: i32
+    Unsize: &fn(i32) -> i32
+      Ref: &main.forwarded.{closure#4}
+        Binding c: main.forwarded.{closure#4}
+main.forwarded.{closure#6}() -> i32
+  captures closure#1
+  CallFn: i32
+    Unsize: &fn() -> i32
+      Ref: &main.forwarded.{closure#5}
+        Binding closure#1: main.forwarded.{closure#5}
 main.kept(is_first: bool) -> Rule
   Block: Rule
     Let empty: &fn(i32) -> i32

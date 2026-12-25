@@ -84,4 +84,6 @@ impl[@exact T] Plain[T] { }
 @exact
 struct Whole { index: u32 }
 
+struct Misplaced[@unsized.move() T, @exact() U] { x: T, y: U }
+
 fn main() { }

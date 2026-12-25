@@ -1,3 +1,4 @@
+#include "check.h"
 #include "instance.h"
 #include "lower.h"
 #include "traits.h"
@@ -73,35 +74,32 @@ static BasicBlock *end_fields(Builder *b, Operand value, size_t start, size_t le
 }
 static BasicBlock *end_variant(Builder *b, Operand value, BasicBlock *next) {
     const Record *r = value.type.record;
-    BasicBlock *first = next;
-    Operand tag = {0};
-    for (size_t j = r->variant_count; j > 0; --j) {
-        const Variant *v = &r->variants[j - 1];
+    Instruction end = {.kind = SWITCH, .other = next};
+    SwitchCase **tail = &end.more_cases;
+    for (size_t j = 0; j < r->variant_count; ++j) {
+        const Variant *v = &r->variants[j];
         BasicBlock *then = end_fields(b, value, v->start, v->count, next);
         if (then == next) {
             continue;
         }
-        if (first == next) {
-            tag = temporary(b, tag_type(r));
+        if (!end.target) {
+            end.target = then;
+            end.case_value = v->index;
+        } else {
+            *tail = NEW(b->arena, SwitchCase, 1);
+            **tail = (SwitchCase){.value = v->index, .target = then};
+            tail = &(*tail)->next;
         }
-        BasicBlock *test = fresh(b);
-        place(b, test);
-        emit(b, (Instruction){.kind = SWITCH,
-                              .left = tag,
-                              .case_value = v->index,
-                              .target = then,
-                              .other = first});
-        first = test;
     }
-    if (first != next) {
-        Instruction *read = NEW(b->arena, Instruction, 1);
-        *read = (Instruction){.kind = DISCRIMINANT,
-                              .left = value,
-                              .dest = tag.slot,
-                              .next = first->first,
-                              .at = b->scope};
-        first->first = read;
+    if (!end.target) {
+        return next;
     }
+    BasicBlock *first = fresh(b);
+    place(b, first);
+    end.left = temporary(b, tag_type(r));
+    emit(b,
+         (Instruction){.kind = DISCRIMINANT, .left = value, .dest = end.left.slot, .at = b->scope});
+    emit(b, end);
     return first;
 }
 static Function *destructor(Builder *b, Type type) {
@@ -186,41 +184,7 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
                           .target = next});
     return first;
 }
-static void lower_layout(Builder *b, BasicBlock *block, Instruction *call) {
-    const Type value = *call->args[0].type.element;
-    const bool size = call->callee->intrinsic == VALUE_SIZE;
-    const Layout layout = layout_of(value.kind == SLICE_TYPE ? *value.element : value);
-    const Expr *at = call->at;
-    const size_t dest = call->dest;
-    BasicBlock *next = call->target;
-    b->block = block;
-    if (value.kind == DYN_TYPE || value.kind == FUNCTION_TYPE) {
-        *call = (Instruction){.kind = DYNAMIC_LAYOUT,
-                              .left = call->args[0],
-                              .at = at,
-                              .dest = dest,
-                              .constant = size ? TABLE_SIZE : TABLE_ALIGNMENT};
-    } else if (size && (value.kind == SLICE_TYPE || value.kind == STR_TYPE)) {
-        const Operand items = pointed_to(b->arena, call->args[0]);
-        *call = (Instruction){.kind = LENGTH, .left = items, .at = at, .dest = dest};
-        if (value.kind == SLICE_TYPE && layout.size != 1) {
-            const Operand length = {.type = primitive("usize"), .slot = dest};
-            emit(b, (Instruction){.kind = CALCULATE,
-                                  .op = V_MUL,
-                                  .dest = dest,
-                                  .left = length,
-                                  .right = count(layout.size),
-                                  .at = at});
-        }
-    } else {
-        *call = (Instruction){.kind = COPY,
-                              .left = count(size ? layout.size : layout.alignment),
-                              .at = at,
-                              .dest = dest};
-    }
-    jump(b, next);
-}
-BasicBlock *expand_destructors(Checked *checked, Function *f) {
+void expand_destructors(Checked *checked, Function *f) {
     Mir *mir = f->mir;
     Builder b = {.arena = checked->program->arena, .checked = checked, .function = f, .mir = mir};
     b.scope = f->body;
@@ -236,57 +200,28 @@ BasicBlock *expand_destructors(Checked *checked, Function *f) {
             const Operand value = {.type = i->left.type, .field = i->field, .slot = i->dest};
             BasicBlock *first = end_value(&b, value, i->target);
             *i = (Instruction){.kind = GOTO, .target = first};
-        } else if (i->kind == INVOKE && i->callee) {
-            const Intrinsic op = i->callee->intrinsic;
-            if (op == PTR_DROP) {
-                const Operand value = pointed_to(b.arena, i->args[0]);
-                BasicBlock *first = end_value(&b, value, i->target);
-                *i = (Instruction){.kind = GOTO, .target = first};
-            } else if (op == VALUE_SIZE || op == VALUE_ALIGN) {
-                lower_layout(&b, block, i);
-            }
         }
         if (block == last) {
             break;
         }
     }
-    return last->next;
 }
-Function *drop_method(Checked *checked, const Function *caller, const Expr *at, Type owner) {
-    for (const VTable *table = checked->tables; table; table = table->next) {
-        if (same_type(table->owner, owner)) {
-            return table->methods[TABLE_DROP];
-        }
-    }
+void drop_method(Checked *checked, Function *drop) {
     Arena *arena = checked->program->arena;
-    Function *drop = NEW(arena, Function, 1);
-    *drop = (Function){.module = caller->module,
-                       .package = caller->package,
-                       .node = at->node,
-                       .name = "drop",
-                       .qualified = combine(arena, "drop[", owner.name, "]"),
-                       .arity = 1,
-                       .params = NEW(arena, Binding, 1),
-                       .result = {.kind = UNIT, .name = "()"},
-                       .mir = NEW(arena, Mir, 1)};
+    drop->mir = NEW(arena, Mir, 1);
     *drop->mir = (Mir){0};
-    *drop->params = (Binding){.type = reference_to(arena, MUT_PTR, owner), .slot = 1};
     Builder b = {.arena = arena, .checked = checked, .function = drop, .mir = drop->mir};
     (void)temporary(&b, drop->result);
     const Operand ptr = temporary(&b, drop->params->type);
     place(&b, fresh(&b));
-    if (may_destroy(owner)) {
-        const Operand value = pointed_to(arena, ptr);
-        BasicBlock *next = fresh(&b);
-        emit(&b, (Instruction){.kind = DESTROY,
-                               .left = {.type = owner},
-                               .field = value.field,
-                               .dest = value.slot,
-                               .target = next,
-                               .at = at});
-        place(&b, next);
-    }
+    const Operand value = pointed_to(arena, ptr);
+    BasicBlock *next = fresh(&b);
+    emit(&b, (Instruction){.kind = DESTROY,
+                           .left = {.type = value.type},
+                           .field = value.field,
+                           .dest = value.slot,
+                           .target = next});
+    place(&b, next);
     emit(&b, (Instruction){.kind = RET});
-    enqueue(checked, drop);
-    return drop;
+    finish_body(checked, drop);
 }

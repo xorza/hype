@@ -145,18 +145,28 @@ Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind) {
     }
     return make_expr(c, n, BORROW, reference_to(c->arena, kind, place->type), place);
 }
-Expr *deref(Checker *c, const Node *n, Expr *value) {
-    Type type = value->type;
+Expr *box_get(Checker *c, const Node *n, Expr *box) {
     const Item *get = c->checked->lang.items[LI_BOX_GET];
-    if (get && is_lang(type, LI_BOX)) {
-        Expr *lent = borrow(c, value->node, value, SHARED_REF);
-        Function *method = box_access(c, get, lent);
-        if (method && reference(method->result)) {
-            value = make_expr(c, n, CALL, method->result, lent);
-            value->value.callee = method;
-            type = value->type;
+    if (!get) {
+        return NULL;
+    }
+    Expr *lent = borrow(c, box->node, box, SHARED_REF);
+    Function *method = box_access(c, get, lent);
+    if (!method || !reference(method->result)) {
+        return NULL;
+    }
+    Expr *value = make_expr(c, n, CALL, method->result, lent);
+    value->value.callee = method;
+    return value;
+}
+Expr *deref(Checker *c, const Node *n, Expr *value) {
+    if (is_lang(value->type, LI_BOX)) {
+        Expr *call = box_get(c, n, value);
+        if (call) {
+            value = call;
         }
     }
+    Type type = value->type;
     if (pointer(type)) {
         if (!c->in_unsafe) {
             diagnose(

@@ -9,11 +9,21 @@ fn own(f: fn() -> i64) -> i64 { f() }
 
 fn pair(f: &fn((a: i64, b: i64)) -> i64) -> i64 { f((a: 3, b: 4)) }
 
+fn increment(value: &mut i64) { *value += 1 }
+fn modify(op: &fn(&mut i64), value: &mut i64) { op(value) }
+
+fn visit(f: &mut fn(i64), input: &i64) {
+    let x = input
+    f(*x)
+}
+
 fn main() {
     let bonus = 10_i64
     let a = read(|x| x + bonus)
     mut total = 0_i64
     change(|x| total += x)
+    change(|x| x.drop())
+    modify(increment, &mut total)
     let b = own(move || bonus + total)
     change(|x| change(|y| total += x + y))
     let c = pair(|(a:, b: _)| a)

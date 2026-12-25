@@ -2,6 +2,7 @@
 #include "callable.h"
 #include "dynamic.h"
 #include "inference.h"
+#include "regions.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -53,14 +54,49 @@ size_t argument_types(Generics g) {
     }
     return count;
 }
-// Only a diagnostic where two different types read the same needs every module.
-const char *qualified_type(Arena *arena, const Checked *checked, Type type) {
+static const char *qualified_instance(Arena *arena, const Checked *checked, const char *name,
+                                      Generics args, TypeNaming naming) {
+    Generics g = fresh_arguments(arena, args);
+    for (size_t i = 0; i < g.count; ++i) {
+        g.args[i] = args.args[i];
+        g.args[i].type.name = qualified_type(arena, checked, args.args[i].type, naming);
+    }
+    return instance_name(arena, name, g);
+}
+static const char *symbol_path(Arena *arena, const Function *f, const Checked *program) {
+    if (f->enclosing) {
+        const Function *parent = f->enclosing;
+        const char *suffix = f->qualified + strlen(parent->qualified);
+        return combine(arena, symbol_path(arena, parent->origin ? parent->origin : parent, program),
+                       suffix, "");
+    }
+    const char *full = f->qualified;
+    if (f->implementation) {
+        const Bound *bound = &f->implementation->header;
+        const Item *item = bound->trait->item;
+        const char *self = qualified_type(arena, program, bound->args.args[0].type, TYPE_SYMBOL);
+        const char *trait = qualified_instance(
+            arena, program, qualified_name(arena, program, item->module, item->name),
+            trait_arguments(bound), TYPE_SYMBOL);
+        const char *prefix = combine(arena, combine(arena, "<", self, " as "), trait, ">.");
+        const char *name =
+            copy_text(arena, spelling(&f->module->syntax, token_of(f->node, R_NAME)));
+        full = qualified_name(arena, program, f->module, combine(arena, prefix, name, ""));
+    }
+    return full;
+}
+const char *symbol_name(Arena *arena, const Function *f, const Checked *program) {
+    const char *path = symbol_path(arena, f->origin ? f->origin : f, program);
+    return f->origin ? qualified_instance(arena, program, path, f->generics, TYPE_SYMBOL) : path;
+}
+
+const char *qualified_type(Arena *arena, const Checked *checked, Type type, TypeNaming naming) {
     if (type.nested >= TYPE_LIMIT) {
         return type.name;
     }
     if (type.element) {
         Type element = *type.element;
-        element.name = qualified_type(arena, checked, element);
+        element.name = qualified_type(arena, checked, element, naming);
         if (type.kind == ARRAY_TYPE) {
             return array_of(arena, element,
                             (Argument){.bits = type.count, .symbol = type.parameter})
@@ -74,17 +110,37 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type) {
         f.params = NEW(arena, Binding, f.arity);
         for (size_t i = 0; i < f.arity; ++i) {
             f.params[i] = type.signature->params[i];
-            f.params[i].type.name = qualified_type(arena, checked, f.params[i].type);
+            f.params[i].type.name = qualified_type(arena, checked, f.params[i].type, naming);
         }
-        f.result.name = qualified_type(arena, checked, f.result);
-        return signature_type(arena, &f).name;
+        f.result.name = qualified_type(arena, checked, f.result, naming);
+        const char *base = thread_type(arena, signature_type(arena, &f), type.threads).name;
+        if (naming != TYPE_SYMBOL || !f.given_count) {
+            return base;
+        }
+        Buffer name = {.arena = arena};
+        write_string(&name, base);
+        const size_t results = region_count(f.result);
+        size_t i = 0;
+        while (i < f.given_count) {
+            const bool result = f.given[i] < results;
+            write_string(&name, result ? " given result(" : " given params(");
+            for (size_t start = i; i < f.given_count && (f.given[i] < results) == result; i++) {
+                if (i != start) {
+                    write_string(&name, ", ");
+                }
+                decimal(&name, f.given[i] - (result ? 0 : results));
+            }
+            repeat(&name, ')', 1);
+        }
+        repeat(&name, 0, 1);
+        return name.data;
     }
     if (type.kind == TUPLE_TYPE) {
         const Record *tuple = type.record;
         Member *fields = NEW(arena, Member, tuple->count);
         for (size_t i = 0; i < tuple->count; ++i) {
             fields[i] = tuple->members[i];
-            fields[i].type.name = qualified_type(arena, checked, fields[i].type);
+            fields[i].type.name = qualified_type(arena, checked, fields[i].type, naming);
         }
         return tuple_type(arena, fields, tuple->count).name;
     }
@@ -99,14 +155,15 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type) {
     } else {
         return type.name;
     }
-    Generics g = fresh_arguments(arena, original);
-    for (size_t i = 0; i < g.count; ++i) {
-        g.args[i] = original.args[i];
-        g.args[i].type.name = qualified_type(arena, checked, original.args[i].type);
+    const char *head = type.record && type.record->closure
+                           ? symbol_path(arena, type.record->closure, checked)
+                           : qualified_name(arena, checked, item->module, item->name);
+    const char *name = qualified_instance(arena, checked, head, original, naming);
+    if (!type.dynamic) {
+        return name;
     }
-    const char *head = qualified_name(arena, checked, item->module, item->name);
-    const char *name = instance_name(arena, head, g);
-    return type.dynamic ? combine(arena, "dyn ", name, "") : name;
+    type.name = combine(arena, "dyn ", name, "");
+    return thread_type(arena, type, type.threads).name;
 }
 const char *instance_name(Arena *arena, const char *name, Generics g) {
     if (!g.count) {
@@ -252,7 +309,7 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         if (!arg) {
             return pattern;
         }
-        return arg->type.kind == UNKNOWN ? unknown : arg->type;
+        return arg->type.kind == UNKNOWN ? unknown : materialize_argument(arena, arg->type);
     }
     if (pattern.element) {
         Type item = substitute(arena, g, *pattern.element);
@@ -288,7 +345,11 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         if (!inferred(args)) {
             return unknown;
         }
-        return record_instance(arena, pattern.record->item->value.record, args);
+        Record *master = pattern.record->item->value.record;
+        if (master->derived && pattern.record->state == UNREAD) {
+            return reserve_instance(arena, master, args);
+        }
+        return record_instance(arena, master, args);
     }
     return pattern;
 }
@@ -428,6 +489,14 @@ static Type instance_type(const Record *r) {
                   .name = r->name,
                   .nested = argument_types(r->generics),
                   .variable = open_argument(r->generics)};
+}
+// A call that only names a type need not run the loops that build its fields.
+Type materialize_argument(Arena *arena, Type type) {
+    const Record *r = type.record;
+    if (r && r->state == UNREAD && r->item && r->item->value.record->derived) {
+        return record_instance(arena, r->item->value.record, r->generics);
+    }
+    return type;
 }
 Type reserve_instance(Arena *arena, Record *master, Generics args) {
     return instance_type(intern_record(arena, master, args));

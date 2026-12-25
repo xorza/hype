@@ -20,7 +20,7 @@ fn local() -> &[i32] { &[1, 2 + 1] }
 fn double(n: i32) -> i32 { n * 2 }
 
 // Two of one name.
-struct Twice { a: i32 = 1, a: i32 = 2 }
+struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
 
 // By its arguments.
 struct Divided[T] { by: usize = 8 / size_of[T](), of: Option[T] = None }
@@ -42,4 +42,8 @@ fn main() {
     let unknown = Divided()
     let twice = Whole(b: 1, b: 2)
     let none = Whole(b: 1, c: 2)
+}
+
+fn defaults() -> (a: Divided[Missing], b: Divided[u8]) {
+    (a: Divided(), b: Divided())
 }

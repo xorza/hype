@@ -23,6 +23,7 @@ struct Allocation {
     size_t slot;
     uint32_t id;
     KeptBlock *saved;
+    DataSource source;
     Allocation *next, *local;
 };
 
@@ -219,7 +220,7 @@ void end_frame(Storage *s, Allocation *locals) {
         locals = next;
     }
 }
-Word borrow_data(Storage *s, size_t offset, Layout layout) {
+Word borrow_data(Storage *s, size_t offset, Layout layout, DataSource source) {
     if (offset > s->constant_length || layout.size > s->constant_length - offset) {
         storage_error(s, PAST_END);
         return (Word){0};
@@ -236,6 +237,7 @@ Word borrow_data(Storage *s, size_t offset, Layout layout) {
         return (Word){0};
     }
     a->kind = DATA_STORAGE;
+    a->source = source;
     a->layout = layout;
     a->cells = cells_at(s->constants, offset);
     a->slot = offset;
@@ -324,8 +326,10 @@ StoredBlock stored_block(Storage *s, Word at) {
         storage_error(s, EXPIRED);
         return (StoredBlock){0};
     }
-    return (StoredBlock){a->cells, a->layout, (uint32_t)at.bits,
-                         a->kind == DATA_STORAGE ? a->slot : SIZE_MAX, &a->saved};
+    return (StoredBlock){
+        a->cells,          a->layout,
+        (uint32_t)at.bits, a->kind == DATA_STORAGE ? a->slot : SIZE_MAX,
+        &a->saved,         a->kind == DATA_STORAGE ? a->source : (DataSource){.kind = HEAP_BYTES}};
 }
 void copy_memory(Storage *s, Word from, Word to, size_t size) {
     if (size && from.address && to.address && identity(from) == identity(to) &&
@@ -405,7 +409,7 @@ void reset_storage(Storage *s, const Checked *checked) {
         memset(s->constants.marks, NUMBER_MARK, s->constant_length);
     }
     for (const Relocation *r = checked->relocations; r; r = r->next) {
-        Word p = borrow_data(s, r->target - r->addend, r->layout);
+        Word p = borrow_data(s, r->target - r->addend, r->layout, r->source);
         if (s->fault) {
             return;
         }

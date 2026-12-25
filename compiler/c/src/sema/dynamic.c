@@ -210,7 +210,7 @@ size_t method_slot(const Function *callee) {
 }
 
 size_t first_method(const Checked *checked) {
-    return checked->lang.items[LI_DESTROY] ? TABLE_DROP : TABLE_METHODS;
+    return checked->drop_in_place ? TABLE_DROP : TABLE_METHODS;
 }
 static size_t table_count(Type object) {
     size_t count = TABLE_METHODS + (object.kind == FUNCTION_TYPE ? 1U : 0U);
@@ -238,8 +238,7 @@ static VTable *find_table(const Checked *checked, Type object, Type owner) {
     }
     return NULL;
 }
-static VTable *table_for(Checked *checked, const Function *caller, const Expr *at, Type object,
-                         Type owner) {
+static VTable *table_for(Checked *checked, Type object, Type owner) {
     VTable *known = find_table(checked, object, owner);
     if (known) {
         return known;
@@ -260,8 +259,12 @@ static VTable *table_for(Checked *checked, const Function *caller, const Expr *a
     unsigned char *data = (unsigned char *)checked->constants.data + offset;
     write_bits(data + (size_t)TABLE_SIZE * 8, 8, layout.size);
     write_bits(data + (size_t)TABLE_ALIGNMENT * 8, 8, layout.alignment);
-    t->methods[TABLE_DROP] =
-        checked->lang.items[LI_DESTROY] ? drop_method(checked, caller, at, owner) : NULL;
+    t->methods[TABLE_DROP] = NULL;
+    if (checked->drop_in_place) {
+        Generics g = fresh_arguments(arena, checked->drop_in_place->generics);
+        g.args[0].type = owner;
+        t->methods[TABLE_DROP] = function_instance(arena, checked->drop_in_place, g);
+    }
     checked->tables = t;
     if (object.kind == FUNCTION_TYPE) {
         assert(owner.record && owner.record->closure);
@@ -309,12 +312,14 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
                 return NULL;
             }
         }
-        assert(caller->module->syntax.error_count);
-        return NULL;
+        if (caller->module->syntax.error_count) {
+            return NULL;
+        }
+        abort();
     }
     Arena *arena = checked->program->arena;
     const VTable *old = checked->tables;
-    VTable *table = table_for(checked, caller, i->at, object, owner);
+    VTable *table = table_for(checked, object, owner);
     i->table = table;
     if (old == checked->tables || !object.dynamic) {
         return table;
@@ -322,7 +327,7 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
     // Each bound already includes its transitive supertraits. Reserve all their tables
     // before writing relative offsets so a diamond shares the table of its base.
     for (const Bound *b = object.dynamic->next; b; b = b->next) {
-        (void)table_for(checked, caller, i->at, object_type(arena, *b), owner);
+        (void)table_for(checked, object_type(arena, *b), owner);
     }
     for (const VTable *t = checked->tables; t != old; t = t->next) {
         size_t slot = t->count;

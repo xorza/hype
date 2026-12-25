@@ -110,6 +110,146 @@ bb24:
     drop _1 -> bb25
 bb25:
     return
+main.combos
+    _0: i32
+    _1: Slot a
+    _2: Slot b
+    _3: i32 x
+    _4: i32 y
+    _5: u8
+    _6: u8
+    _7: u8
+    _8: u8
+    _9: u8
+    _10: u8
+    _11: u8
+    _12: u8
+bb0:
+    _5 = discriminant(_1)
+    switch _5 [0: bb1, else: bb3]
+bb1:
+    _6 = discriminant(_2)
+    switch _6 [0: bb2, else: bb3]
+bb2:
+    StorageLive(_3)
+    StorageLive(_4)
+    _3 = (_1 as Full).n
+    _4 = (_2 as Full).n
+    goto bb12
+bb3:
+    _7 = discriminant(_1)
+    switch _7 [1: bb4, else: bb6]
+bb4:
+    _8 = discriminant(_2)
+    switch _8 [0: bb5, else: bb6]
+bb5:
+    StorageLive(_3)
+    StorageLive(_4)
+    _3 = (_1 as Half).n
+    _4 = (_2 as Full).n
+    goto bb12
+bb6:
+    _9 = discriminant(_1)
+    switch _9 [0: bb7, else: bb9]
+bb7:
+    _10 = discriminant(_2)
+    switch _10 [1: bb8, else: bb9]
+bb8:
+    StorageLive(_3)
+    StorageLive(_4)
+    _3 = (_1 as Full).n
+    _4 = (_2 as Half).n
+    goto bb12
+bb9:
+    _11 = discriminant(_1)
+    switch _11 [1: bb10, else: bb13]
+bb10:
+    _12 = discriminant(_2)
+    switch _12 [1: bb11, else: bb13]
+bb11:
+    StorageLive(_3)
+    StorageLive(_4)
+    _3 = (_1 as Half).n
+    _4 = (_2 as Half).n
+    goto bb12
+bb12:
+    _0 = Add(_3, _4)
+    StorageDead(_4)
+    StorageDead(_3)
+    goto bb15
+bb13:
+    goto bb14
+bb14:
+    _0 = 0_i32
+    goto bb15
+bb15:
+    drop _2 -> bb16
+bb16:
+    drop _1 -> bb17
+bb17:
+    return
+main.fresh
+    _0: i32
+    _1: i32 x
+    _2: Slot
+    _3: Slot
+    _4: i32 a
+    _5: i32 b
+    _6: &i32
+    _7: &i32
+    _8: u8
+    _9: u8
+    _10: bool
+bb0:
+    StorageLive(_2)
+    _2 = Slot.Full(n: _1)
+    StorageLive(_3)
+    _3 = Slot.Half(n: _1)
+    _8 = discriminant(_2)
+    switch _8 [0: bb1, else: bb8]
+bb1:
+    _9 = discriminant(_3)
+    switch _9 [1: bb2, else: bb8]
+bb2:
+    _6 = &(_2 as Full).n
+    _7 = &(_3 as Half).n
+    goto bb3
+bb3:
+    StorageLive(_10)
+    _10 = Eq(*_6, *_7)
+    switch _10 [0: bb4, else: bb5]
+bb4:
+    StorageDead(_10)
+    goto bb6
+bb5:
+    StorageDead(_10)
+    StorageLive(_4)
+    StorageLive(_5)
+    _4 = move (_2 as Full).n
+    Deinit(_2)
+    _5 = move (_3 as Half).n
+    Deinit(_3)
+    goto bb7
+bb6:
+    goto bb8
+bb7:
+    _0 = _4
+    StorageDead(_5)
+    StorageDead(_4)
+    goto bb12
+bb8:
+    drop _2 -> bb9
+bb9:
+    drop _3 -> bb10
+bb10:
+    goto bb11
+bb11:
+    _0 = 0_i32
+    goto bb12
+bb12:
+    StorageDead(_3)
+    StorageDead(_2)
+    return
 main.next
     _0: i32
     _1: &mut i32 n

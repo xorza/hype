@@ -14,6 +14,7 @@ const char *condition_text(Arena *arena, const BuildCondition *term);
 
 void read_conditions(Checked *checked);
 void compute_conditions(Checker *c);
+bool test_present(const Function *test);
 void check_available(Module *from, const Token *at, const Module *owner, const Node *item);
 const BuildCondition *known_at(const Module *m, const Token *at);
 void assume(Module *m, const Node *body, const BuildCondition *known);

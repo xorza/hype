@@ -3,7 +3,7 @@
 #include "traits.h"
 
 typedef struct {
-    bool used, lent, invariant;
+    bool used, lent, invariant, by_value;
 } Held;
 
 static bool add_fact(bool *fact, bool value) {
@@ -17,6 +17,7 @@ static bool add_fact(bool *fact, bool value) {
 static size_t held_parameters(Generics owner, Type type, Held path) {
     while (type.element) {
         path.lent = path.lent || reference(type);
+        path.by_value = path.by_value && !reference(type) && !pointer(type);
         path.invariant = path.invariant || type.kind == MUT_REF || type.kind == MUT_PTR;
         type = *type.element;
     }
@@ -31,11 +32,13 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
         Parameter *declared = owner.params[p->index];
         size_t added = add_fact(&declared->used, path.used);
         added += add_fact(&declared->lent, path.lent);
+        added += add_fact(&declared->by_value, path.by_value);
         added += add_fact(&declared->invariant, path.invariant);
         return added;
     }
     size_t added = 0;
     if (type.kind == FUNCTION_TYPE) {
+        path.by_value = false;
         const Function *f = type.signature;
         added += held_parameters(owner, f->result, path);
         path.invariant = true;
@@ -43,6 +46,7 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
             added += held_parameters(owner, f->params[j].type, path);
         }
     } else if (type.kind == DYN_TYPE) {
+        path.by_value = false;
         path.invariant = true;
         const Generics args = trait_arguments(type.dynamic);
         for (size_t j = 0; j < args.count; ++j) {
@@ -57,6 +61,7 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
         for (size_t j = 0; j < args.count; ++j) {
             const Parameter *p = args.params[j];
             const Held through = {.used = path.used && p->used,
+                                  .by_value = path.by_value && p->by_value,
                                   .lent = path.lent || p->lent,
                                   .invariant = path.invariant || p->invariant};
             added += held_parameters(owner, args.args[j].type, through);
@@ -65,6 +70,43 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
     return added;
 }
 
+typedef enum { IGNORE_PARAMETERS, WITH_ARGUMENTS } Parameters;
+static bool destroys_with(Type type, Parameters params) {
+    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
+        type = *type.element;
+    }
+    if (type.kind == TYPE_PARAM) {
+        return type.parameter->projection || params == WITH_ARGUMENTS;
+    }
+    if (type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE) {
+        return true;
+    }
+    const Record *r = type.record;
+    if (!r || r->layout.size == SIZE_MAX) {
+        return false;
+    }
+    if (type.kind == TUPLE_TYPE || r->closure) {
+        for (size_t i = 0; i < r->count; ++i) {
+            if (destroys_with(r->members[i].type, params)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    const Record *definition = r->item->value.record;
+    if (definition->has_destructor || definition->holds_destructor) {
+        return true;
+    }
+    for (size_t i = 0; i < r->generics.count; ++i) {
+        if (r->generics.params[i]->by_value && destroys_with(r->generics.args[i].type, params)) {
+            return true;
+        }
+    }
+    return false;
+}
+bool may_destroy(Type type) {
+    return destroys_with(type, WITH_ARGUMENTS);
+}
 static size_t inspect_record(Record *r) {
     const Member *fields = r->derived ? r->derived->members : r->members;
     const size_t count = r->derived ? r->derived->count : r->count;
@@ -72,8 +114,9 @@ static size_t inspect_record(Record *r) {
     for (size_t i = 0; i < count; ++i) {
         const Type type = fields[i].type;
         if (r->generics.count) {
-            added += held_parameters(r->generics, type, (Held){.used = true});
+            added += held_parameters(r->generics, type, (Held){.used = true, .by_value = true});
         }
+        added += add_fact(&r->holds_destructor, destroys_with(type, IGNORE_PARAMETERS));
         const size_t regions = region_count(type);
         added += add_fact(&r->holds_ref, regions != 0);
         for (size_t j = 0; j < regions && !(r->invariant && r->hides); ++j) {

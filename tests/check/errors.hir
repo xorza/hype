@@ -37,6 +37,15 @@ main.report(e: &Error) -> ()
   Block: ()
 main.report_n(n: i32) -> ()
   Block: ()
+main.empty() -> Result[(), Error]
+  Variant Ok: Result[(), Error]
+    value: Block: ()
+main.deferred() -> Result[(), Error]
+  Variant Ok: Result[(), Error]
+    value: Block: ()
+      Defer: ()
+        Call report_n: ()
+          Literal 1: i32
 main.parse(empty: bool) -> Result[i32, Error]
   Block: Result[i32, Error]
     If: ()

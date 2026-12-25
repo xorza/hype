@@ -3,8 +3,14 @@
 
 bool prepare(Checked *checked) {
     Program *program = checked->program;
+    for (const Workspace *w = program->workspaces; w; w = w->next) {
+        if (w->manifest.parse_failed) {
+            report_errors(program);
+            return false;
+        }
+    }
     for (Package *p = program->packages; p; p = p->next) {
-        bool wrong = !manifest_valid(&p->manifest);
+        bool wrong = p->manifest.parse_failed;
         for (Module *m = p->modules; m; m = m->next) {
             if (m->syntax.error_count) {
                 wrong = true;
@@ -22,7 +28,7 @@ bool prepare(Checked *checked) {
     lower(checked, checked->functions);
     specialize(checked);
     for (Function *f = checked->functions; f; f = f->next) {
-        (void)finalize_mir(checked, f);
+        finalize_mir(checked, f);
     }
     return !report_errors(program);
 }

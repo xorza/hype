@@ -74,19 +74,15 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
             arg = (Argument){.symbol = p, .type = type};
         } else {
             for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
-                const Text ident = spelling(c->syntax, required(attr, R_VALUE)->first);
-                if (equals(ident, "unsized")) {
+                if (mark_named(c->syntax, attr, "unsized")) {
                     p->unsized = true;
-                } else if (equals(ident, "exact")) {
-                    if (owner->kind == N_STRUCT || owner->kind == N_ENUM) {
-                        p->exact = attr;
-                    } else {
-                        unknown_marker(c->syntax, attr);
-                    }
-                } else if (equals(ident, "must_close")) {
+                } else if ((owner->kind == N_STRUCT || owner->kind == N_ENUM) &&
+                           mark_named(c->syntax, attr, "exact")) {
+                    p->exact = attr;
+                } else if (mark_named(c->syntax, attr, "must_close")) {
                     p->must_close = true;
                 } else if (!speed_hint(c->syntax, attr) && !deprecated_marker(c->syntax, attr)) {
-                    unknown_marker(c->syntax, attr);
+                    refuse_marker(c->syntax, attr);
                 }
             }
         }
@@ -224,7 +220,12 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
         } else {
             const bool outer = c->indirect;
             c->indirect = outer || p->unsized || p->indirect;
+            const Node *reserved = c->reserved_type;
+            if (c->call_arguments == at) {
+                c->reserved_type = n;
+            }
             const Type ty = type_expression(c, n);
+            c->reserved_type = reserved;
             c->indirect = outer;
             if (ty.kind == UNKNOWN) {
                 valid = false;
@@ -324,7 +325,7 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         args.args[i].type = substitute(c->arena, args, ty);
     }
     require_bounds(c, site, args);
-    if (c->associated_value == n) {
+    if (c->reserved_type == n && (!c->call_arguments || master->derived)) {
         return reserve_instance(c->arena, master, args);
     }
     return record_instance(c->arena, master, args);

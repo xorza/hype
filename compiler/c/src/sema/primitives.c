@@ -17,32 +17,33 @@ static Operand panic_place(Builder *b, const Expr *call, Type type) {
     write_string(&text, ": panic: ");
     return literal_text(b, call, type, (Text){text.data, text.length});
 }
+static Operand lent_copy(Builder *b, const Expr *call, Expr *source, Operand side) {
+    const size_t copy = local(b, side.type, NULL);
+    emit(b, (Instruction){.kind = COPY, .left = side, .dest = copy, .at = call});
+    const Type ref = reference_to(b->arena, SHARED_REF, side.type);
+    const size_t slot = local(b, ref, NULL);
+    Expr *at = NEW(b->arena, Expr, 1);
+    *at = (Expr){.kind = BORROW, .type = ref, .node = call->node, .first = source};
+    emit(b,
+         (Instruction){
+             .kind = ADDRESS, .left = {.type = side.type, .slot = copy}, .dest = slot, .at = at});
+    return (Operand){.type = ref, .slot = slot};
+}
 static Operand shown_side(Builder *b, const Expr *call, Expr *source, Operand side, Type target) {
     const bool lent = call->first->kind == CALL;
     const Type compared = lent ? *side.type.element : side.type;
-    bool need_ref = !lent || unsized(compared);
+    const bool need_ref = !lent || unsized(compared);
     const Type shown = need_ref ? side.type : compared;
+    if (need_ref) {
+        side = lent_copy(b, call, source, side);
+    }
     Trait *show = target.element->dynamic->trait;
     Bound goal = {.trait = show, .args = fresh_arguments(b->arena, show->generics)};
     goal.args.args[0].type = shown;
     if (select_impl(b->arena, &goal).kind == MISSING) {
         const char *name = combine(b->arena, "`", compared.name, "`, which has no `Show`");
         const Type str = reference_to(b->arena, SHARED_REF, primitive("Str"));
-        side = literal_text(b, call, str, (Text){name, strlen(name)});
-        need_ref = true;
-    }
-    if (need_ref) {
-        if (side.slot == SIZE_MAX) {
-            const size_t copy = local(b, side.type, NULL);
-            emit(b, (Instruction){.kind = COPY, .left = side, .dest = copy, .at = call});
-            side = (Operand){.type = side.type, .slot = copy};
-        }
-        const Type ref = reference_to(b->arena, SHARED_REF, side.type);
-        const size_t slot = local(b, ref, NULL);
-        Expr *at = NEW(b->arena, Expr, 1);
-        *at = (Expr){.kind = BORROW, .type = ref, .node = call->node, .first = source};
-        emit(b, (Instruction){.kind = ADDRESS, .left = side, .dest = slot, .at = at});
-        side = (Operand){.type = ref, .slot = slot};
+        side = lent_copy(b, call, source, literal_text(b, call, str, (Text){name, strlen(name)}));
     }
     const size_t slot = local(b, target, NULL);
     Expr *at = NEW(b->arena, Expr, 1);
@@ -67,9 +68,14 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
     }
     Expr *left = cond->first, *right = left->next;
     const size_t holds = local(b, cond->type, NULL);
-    Operand *sides = NEW(b->arena, Operand, 2);
-    sides[0] = in_temp(b, left);
-    sides[1] = in_temp(b, right);
+    Operand *sides = NULL;
+    if (left->kind == TAKE || right->kind == TAKE) {
+        sides = NEW(b->arena, Operand, 2);
+        sides[0] = in_temp(b, left);
+        sides[1] = in_temp(b, right);
+    } else {
+        sides = call_arguments(b, left, 2, NO_INTRINSIC);
+    }
     if (!b->block) {
         return true;
     }
@@ -127,7 +133,7 @@ static void assert_true(Builder *b, const Expr *at, Operand value, Trap trap) {
                 .kind = ASSERT_VALUE, .at = at, .left = value, .target = after, .trap = trap});
     place(b, after);
     if (at->type.kind == NEVER) {
-        jump(b, after);
+        stop_after_never(b);
     }
 }
 static Operand core_files(Builder *b, const Expr *call) {
@@ -157,7 +163,7 @@ static Operand core_files(Builder *b, const Expr *call) {
         }
     }
     const Argument length = {.type = primitive("usize"), .bits = count};
-    Expr *items = NEW(b->arena, Expr, 3);
+    Expr *items = NEW(b->arena, Expr, 4);
     items[0] = (Expr){.kind = ARRAY,
                       .type = array_of(b->arena, text, length),
                       .node = call->node,
@@ -167,8 +173,15 @@ static Operand core_files(Builder *b, const Expr *call) {
                       .node = call->node,
                       .first = items};
     items[2] = (Expr){.kind = UNSIZE, .type = call->type, .node = call->node, .first = &items[1]};
-    return (Operand){
-        .type = call->type, .slot = SIZE_MAX, .value = promote(b, &items[2]), .literal = &items[2]};
+    const Type ref = reference_to(b->arena, SHARED_REF, call->type);
+    items[3] = (Expr){.kind = BORROW, .type = ref, .node = call->node, .first = &items[2]};
+    const size_t slot = local(b, ref, NULL);
+    emit(b, (Instruction){.kind = ADDRESS,
+                          .at = &items[3],
+                          .dest = slot,
+                          .left = {.type = call->type, .slot = SIZE_MAX},
+                          .constant = promote(b->checked, &items[2])});
+    return pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
 }
 bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
     const Function *f = expr->value.callee;
@@ -200,6 +213,7 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
     case SIZE_OF:
     case ALIGN_OF:
         i.kind = QUERY_LAYOUT;
+        i.constant = op == SIZE_OF ? TABLE_SIZE : TABLE_ALIGNMENT;
         i.left = (Operand){.type = f->generics.args[0].type, .slot = SIZE_MAX};
         break;
     case PTR_ADD:
@@ -208,20 +222,34 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         i.kind = OFFSET;
         i.right = args[1];
         break;
+    case FROM_PARTS:
+    case FROM_PARTS_MUT:
+        i.kind = MAKE_SLICE;
+        i.right = args[1];
+        break;
     case PTR_CAST:
     case PTR_CAST_MUT:
     case PTR_ADDRESS:
     case FROM_ADDRESS:
-    case SLICE_PTR:
-    case SLICE_MUT_PTR:
         i.kind = CAST;
         if (layout_of(expr->type).size < layout_of(i.left.type).size) {
             i.left.type = primitive("usize");
         }
         break;
+    case SLICE_PTR:
+    case SLICE_MUT_PTR:
     case STR_BYTES:
     case STR_FROM_BYTES:
         i.kind = CAST;
+        i.left.moving = false;
+        if (layout_of(expr->type).size < layout_of(i.left.type).size) {
+            i.left.type = primitive("usize");
+        }
+        break;
+    case VALUE_SIZE:
+    case VALUE_ALIGN:
+        i.constant = op == VALUE_SIZE ? TABLE_SIZE : TABLE_ALIGNMENT;
+        measure_pointee(&i);
         break;
     case SEQ_LEN:
         i.kind = LENGTH;
@@ -231,29 +259,33 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         i.kind = COPY;
         i.left = pointed_to(b->arena, i.left);
         break;
+    case PTR_DROP:
+        destroy(b, pointed_to(b->arena, i.left), expr);
+        return true;
     case PTR_WRITE: {
         const Operand target = pointed_to(b->arena, i.left);
         i = (Instruction){
             .kind = COPY, .dest = target.slot, .field = target.field, .left = args[1], .at = expr};
         break;
     }
+    case PANIC_END:
     case OUT_OF_MEMORY:
     case UNREACHABLE_CODE:
     case NOT_IMPLEMENTED: {
-        const Trap trap = op == OUT_OF_MEMORY      ? ALLOC_FAILED
+        const Trap trap = op == PANIC_END          ? FINISH_PANIC
+                          : op == OUT_OF_MEMORY    ? ALLOC_FAILED
                           : op == UNREACHABLE_CODE ? REACHED_UNREACHABLE
                                                    : UNIMPLEMENTED;
         assert_true(b, expr, (Operand){.type = primitive("bool"), .slot = SIZE_MAX}, trap);
         return true;
     }
-    case FORGET:
-        if (i.left.moving) {
-            b->mir->has_moves = true;
-            emit(b,
-                 (Instruction){
-                     .kind = DEINIT, .dest = i.left.slot, .field = i.left.field, .at = i.left.use});
-        }
+    case FORGET: {
+        const size_t slot = add_local(b->arena, b->mir, i.left.type, NULL);
+        emit(b, (Instruction){.kind = LIVE, .dest = slot});
+        emit(b, (Instruction){.kind = COPY, .left = i.left, .dest = slot, .at = expr});
+        emit(b, (Instruction){.kind = DEAD, .dest = slot});
         return true;
+    }
     case PANIC: {
         const Item *item = b->checked->lang.items[LI_PANIC_AT];
         if (!item) {
@@ -276,7 +308,7 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
                               .callee = panic,
                               .target = next});
         place(b, next);
-        jump(b, next);
+        stop_after_never(b);
         return true;
     }
     case ASSERT_TRUE:
@@ -288,7 +320,29 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
     emit(b, i);
     return true;
 }
+void measure_pointee(Instruction *i) {
+    assert(i->left.type.element);
+    const Type pointee = *i->left.type.element;
+    if (unsized(pointee)) {
+        i->kind = DYNAMIC_LAYOUT;
+    } else {
+        i->kind = QUERY_LAYOUT;
+        i->left = (Operand){.type = pointee, .slot = SIZE_MAX};
+    }
+}
+LayoutQuery value_layout(const Instruction *i) {
+    const Type value = *i->left.type.element;
+    if (value.kind == DYN_TYPE || value.kind == FUNCTION_TYPE) {
+        return (LayoutQuery){.kind = TABLE_LAYOUT};
+    }
+    const bool size = i->constant == TABLE_SIZE;
+    const Layout layout = layout_of(value.kind == SLICE_TYPE ? *value.element : value);
+    if (size && (value.kind == STR_TYPE || value.kind == SLICE_TYPE)) {
+        return (LayoutQuery){.kind = SLICE_SIZE, .bytes = value.kind == STR_TYPE ? 1 : layout.size};
+    }
+    return (LayoutQuery){.kind = FIXED_LAYOUT, .bytes = size ? layout.size : layout.alignment};
+}
 size_t layout_value(const Instruction *i) {
     const Layout layout = layout_of(i->left.type);
-    return i->at->value.callee->intrinsic == SIZE_OF ? layout.size : layout.alignment;
+    return i->constant == TABLE_SIZE ? layout.size : layout.alignment;
 }

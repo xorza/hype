@@ -12,12 +12,9 @@ Bound goal_for(Arena *arena, Trait *trait, Type owner) {
 static const char *name_at(Checker *c, const Token *at) {
     return copy_text(c->arena, spelling(c->syntax, at));
 }
-static bool mark_named(const Syntax *s, const Node *attr, const char *name) {
-    const Node *value = required(attr, R_VALUE);
-    return value->kind == N_NAME && equals(spelling(s, value->first), name);
-}
 static void unsafe_item(Checker *c, const Node *node, const Token *at) {
-    if (tag_of(node, R_SAFETY) == V_UNSAFE && !c->module->scope->package->manifest.unsafe_code) {
+    if (tag_of(node, R_SAFETY) == V_UNSAFE &&
+        unsafe_refused(&c->module->scope->package->manifest)) {
         diagnose(c->syntax, (Problem){.span = at->span,
                                       .text = "this package does not allow unsafe code: its "
                                               "manifest has no `unsafe = true`"});
@@ -58,9 +55,7 @@ void define_trait(Checker *c, Item *item) {
             self->must_close = true;
         } else if (!lang_marker(c->syntax, attr) && !deprecated_marker(c->syntax, attr) &&
                    !speed_hint(c->syntax, attr)) {
-            check_error(c, attr,
-                        "no such marker stands here: a program's own is of a field, a variant, a "
-                        "type or a function");
+            refuse_marker(c->syntax, attr);
         }
     }
     Generics outer = {.params = (Parameter **)NEW(c->arena, Parameter *, 1),
@@ -313,10 +308,9 @@ void trait_items(Checker *c, Trait *trait) {
                                                    name_at(c, at), "` is, and the trait none")});
             }
             for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
-                if (!mark_named(c->syntax, attr, "unsized")) {
-                    check_error(c, attr,
-                                "no such marker stands here: a program's own is of a field, a "
-                                "variant, a type or a function");
+                if (!mark_named(c->syntax, attr, "unsized") && !speed_hint(c->syntax, attr) &&
+                    !deprecated_marker(c->syntax, attr)) {
+                    refuse_marker(c->syntax, attr);
                 }
             }
             continue;
@@ -352,6 +346,8 @@ static Implementation *register_impl(Checker *c, const Node *n, Bound header) {
                              .node = n,
                              .next = trait->impls};
     trait->impls = impl;
+    *c->checked->block_tail = impl;
+    c->checked->block_tail = &impl->next_block;
     const Type type = header.args.args[0].type;
     if (trait->lang == LI_DESTROY && type.record && type.record->item) {
         type.record->item->value.record->has_destructor = true;

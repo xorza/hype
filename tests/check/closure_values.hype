@@ -44,6 +44,16 @@ fn main(heap: Heap) {
     let g = boxed(1)
 }
 
+fn forwarded() {
+    let f: &fn(Player) -> i32 = eat
+    let a = |hp: i32| hp
+    let b = move || a(1)
+    once(b.move()).drop()
+    let c = move |hp: i32| hp
+    let d = move || c(2)
+    once(d.move()).drop()
+}
+
 fn kept(is_first: bool) -> Rule {
     let empty: &fn(i32) -> i32 = |x| x
     let owned: fn() -> i32 = || 1

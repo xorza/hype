@@ -243,7 +243,7 @@ static Type behind(Checker *c, const Node *n, TypeKind outer) {
                 check_error(c, n, "expected a type");
                 return unknown;
             }
-            return c->generics.args[param->index].type;
+            return materialize_argument(c->arena, c->generics.args[param->index].type);
         }
         const Type type = primitive(name);
         if (type.kind != UNKNOWN) {
@@ -365,8 +365,8 @@ void require_type(Checker *c, const Node *n, Type want, Type actual) {
 
 void type_mismatch(Checker *c, const Node *n, Type want, Type actual) {
     if (!strcmp(want.name, actual.name)) {
-        want.name = qualified_type(c->arena, c->checked, want);
-        actual.name = qualified_type(c->arena, c->checked, actual);
+        want.name = qualified_type(c->arena, c->checked, want, TYPE_DIAGNOSTIC);
+        actual.name = qualified_type(c->arena, c->checked, actual, TYPE_DIAGNOSTIC);
         if (!strcmp(want.name, actual.name)) {
             mismatch(c, n, want,
                      "one that reads the same, of another `fn`: a reference that a `fn` type "
@@ -788,9 +788,15 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             infer(g, f->owner, site.owner);
         }
     }
-    if (callee->kind == N_BRACKET && !read_arguments(c, callee, f->name, g, f->impl_count,
-                                                     g.count - f->impl_count - f->effects.direct)) {
-        return make_expr(c, n, CALL, unknown, NULL);
+    if (callee->kind == N_BRACKET) {
+        const Node *outer = c->call_arguments;
+        c->call_arguments = f->intrinsic == NO_INTRINSIC ? callee : NULL;
+        const bool valid = read_arguments(c, callee, f->name, g, f->impl_count,
+                                          g.count - f->impl_count - f->effects.direct);
+        c->call_arguments = outer;
+        if (!valid) {
+            return make_expr(c, n, CALL, unknown, NULL);
+        }
     }
     if (receiver) {
         infer(g, f->params[0].type, receiver->type);
@@ -866,8 +872,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             const Type pattern = f->params[i].type;
             const Type inner = reference(pattern) ? *pattern.element : pattern;
             if ((inner.kind == DYN_TYPE && inner.dynamic->args.count > 1) ||
-                inner.kind == FUNCTION_TYPE || inner.kind == SLICE_TYPE ||
-                inner.kind == ARRAY_TYPE) {
+                inner.kind == FUNCTION_TYPE || inner.kind == SLICE_TYPE || inner.kind == RAW_PTR ||
+                inner.kind == MUT_PTR || inner.kind == ARRAY_TYPE) {
                 (void)infer_missing(c, callee, visible);
                 break;
             }
@@ -944,6 +950,22 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     return e;
 }
 
+// A specialized impl infers its parameters from its header. Its receiver
+// is lent again until those variables have settled.
+static bool inferred_receiver(const Function *f) {
+    if (!f->impl_count || !f->owner.record) {
+        return false;
+    }
+    Generics g = f->owner.record->generics;
+    for (size_t i = 0; i < g.count; ++i) {
+        const Argument arg = g.args[i];
+        const Parameter *p = arg.type.kind == TYPE_PARAM ? arg.type.parameter : arg.symbol;
+        if (!p || p->index != i) {
+            return true;
+        }
+    }
+    return false;
+}
 static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at, CallSite site) {
     Expr *base = site.receiver;
     signature(c->checked, f);
@@ -984,7 +1006,7 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
             return make_expr(c, n, CALL, unknown, NULL);
         }
         if (self.kind != SHARED_REF || base->type.kind != SHARED_REF ||
-            reference(*base->type.element)) {
+            reference(*base->type.element) || inferred_receiver(f)) {
             base = auto_deref(c, base);
             if (reference(self)) {
                 base = borrow(c, base->node, base, self.kind);
@@ -1224,16 +1246,25 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         type_needed(c, type, base);
         return failed_call(c, n);
     }
-    Function *fn = op == BUILTIN_COUNT ? receiver_method(c, type, at)
-                                       : method_named(c->checked, type, text(c, at));
-    if (!fn && is_lang(type, LI_BOX)) {
-        value = through_boxes(c, value);
-        type = value->type;
-        fn = op == BUILTIN_COUNT ? receiver_method(c, type, at)
-                                 : method_named(c->checked, type, text(c, at));
-    }
-    if (fn) {
-        return call_method(c, n, fn, at, (CallSite){.receiver = value, .want = want});
+    for (size_t depth = 0;; depth++) {
+        Function *fn = op == BUILTIN_COUNT ? receiver_method(c, type, at)
+                                           : method_named(c->checked, type, text(c, at));
+        if (fn) {
+            return call_method(c, n, fn, at, (CallSite){.receiver = value, .want = want});
+        }
+        if (!is_lang(type, LI_BOX)) {
+            break;
+        }
+        if (depth == 256) {
+            check_error(c, base, "more than 256 nested boxes");
+            return failed_call(c, n);
+        }
+        Expr *got = box_get(c, base, auto_deref(c, value));
+        if (!got) {
+            break;
+        }
+        value = got;
+        type = receiver_type(value->type);
     }
     if (type.kind != UNKNOWN && equals(name, "field") && node_count(child(n, R_ARGS)) == 1) {
         return field_by_name(c, n, value);
@@ -1426,7 +1457,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             arg->label = &value->type.record->members[arg->label->index];
         }
     }
-    if (named && !variant) {
+    if (named && !variant && inferred(g)) {
         const Record *instance = value->type.record;
         for (size_t i = 0; i < length; i++) {
             const Member *field = &instance->members[i];
@@ -1472,6 +1503,7 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
     }
     if (type.kind == MUT_REF && fn->kind != ERASE) {
         fn = borrow(c, callee, deref(c, callee, fn), MUT_REF);
+        fn->value.reserved = true;
     } else if (type.kind == FUNCTION_TYPE && is_place(fn)) {
         fn = make_expr(c, callee, TAKE, type, fn);
     }
@@ -1797,7 +1829,7 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
         }
         *tail = e;
         tail = &e->next;
-        if (value || e->type.kind == NEVER) {
+        if (value) {
             block->type = e->kind == UNPACK ? unit : e->type;
         }
     }
@@ -1806,8 +1838,7 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     if (block->type.kind == UNIT && want.kind != UNIT && !has_value) {
         if (expect == RETURNED && same_type(want, c->function->result) &&
             success_type(want).kind == UNIT) {
-            *tail = returned(c, make_expr(c, n, BLOCK, unit, NULL), want);
-            block->type = want;
+            return returned(c, block, want);
         } else {
             require_type(c, n, want, unit);
         }
@@ -1933,7 +1964,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     case N_BLOCK:
         return check_block(c, n, want, expect);
     case N_UNSAFE: {
-        if (!c->function->package->manifest.unsafe_code) {
+        if (unsafe_refused(&c->function->package->manifest)) {
             diagnose(c->syntax, (Problem){.span = n->first->span,
                                           .text = "this package does not allow unsafe code: its "
                                                   "manifest has no `unsafe = true`"});
@@ -2411,19 +2442,21 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     return e;
 }
 
-const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
-                           const char *identifier) {
+const char *qualified_module(Arena *arena, const Checked *checked, const Module *module) {
     const Package *package = module->scope->package;
-    const char *name = combine(arena, module->name, ".", identifier);
-    char *qualified = copy_text(arena, (Text){name, strlen(name)});
-    for (char *s = qualified; *s; s++) {
+    char *path = copy_text(arena, (Text){module->name, strlen(module->name)});
+    for (char *s = path; *s; s++) {
         if (*s == '/') {
             *s = '.';
         }
     }
-    return checked->built == 1 && package->built
-               ? qualified
-               : combine(arena, package->manifest.name, "/", qualified);
+    return !package->manifest.name || (checked->built == 1 && package->built)
+               ? path
+               : combine(arena, package->manifest.name, "/", path);
+}
+const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
+                           const char *identifier) {
+    return combine(arena, qualified_module(arena, checked, module), ".", identifier);
 }
 static void declare(Checker *c, Function *f) {
     const Node *n = f->node;
@@ -2446,7 +2479,7 @@ static void declare(Checker *c, Function *f) {
                  (Problem){.span = keyword->span,
                            .text = "an external function is written `unsafe extern fn`"});
     }
-    if (unsafe_fn && !f->package->manifest.unsafe_code) {
+    if (unsafe_fn && unsafe_refused(&f->package->manifest)) {
         diagnose(c->syntax, (Problem){.span = at->span,
                                       .text = "this package does not allow unsafe code: its "
                                               "manifest has no `unsafe = true`"});
@@ -2557,6 +2590,8 @@ bool check(Checked *checked) {
         }
     }
     checked->tail = &checked->functions;
+    checked->block_tail = &checked->blocks;
+    checked->default_tail = &checked->defaults;
     checked->body_tail = &checked->bodies;
     checked->constants.arena = c->arena;
     resolve(checked);
@@ -2602,6 +2637,13 @@ bool check(Checked *checked) {
     }
     // A field can use a constant of its own type or a type supplied by an impl.
     collect_functions(c);
+    Function *drop = method_named(checked, (Type){.kind = MUT_PTR}, "drop_in_place");
+    if (drop) {
+        signature(checked, drop);
+        if (drop->intrinsic == PTR_DROP) {
+            checked->drop_in_place = drop;
+        }
+    }
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->syntax = &m->syntax;
@@ -2664,9 +2706,10 @@ bool check(Checked *checked) {
             signature(checked, item->value.function);
         }
     }
-    compute_markers(c);
+    collect_markers(checked);
     compute_conditions(c);
     check_bodies(checked, checked->functions);
+    validate_markers(c);
     for (const DefaultTaken *taken = checked->defaults; taken; taken = taken->next) {
         Function *method = taken->method;
         const Implementation *impl = taken->impl;
@@ -2681,6 +2724,8 @@ bool check(Checked *checked) {
             f->default_of = impl;
             f->called_at = impl->header.at;
             enqueue(checked, f);
+            instantiate_body(checked, f);
+            check_bodies(checked, f->next);
         }
     }
     start_entries(checked);
@@ -2728,7 +2773,6 @@ void check_body(Checked *checked, Function *f) {
     if (f->generics.count && !f->origin && reflects(c, body)) {
         f->checking = false;
         f->reflecting = true;
-        f->per_instance = true;
         return;
     }
     if (f->origin) {

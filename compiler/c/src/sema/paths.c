@@ -28,8 +28,13 @@ static Path *record_path(Flow *flow, Path *local, const Projection *field) {
     if (!field) {
         return local;
     }
-    assert(field->kind == FIELD_PATH);
+    if (field->kind != FIELD_PATH) {
+        return NULL;
+    }
     Path *outer = record_path(flow, local, field->parent);
+    if (!outer) {
+        return NULL;
+    }
     const Member *member = field->member;
     Path **slot = &outer->inner;
     while (*slot && (*slot)->member->index < member->index) {

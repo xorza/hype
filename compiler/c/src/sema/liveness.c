@@ -146,6 +146,9 @@ void liveness(Loans *loans, const Drop *drops) {
             Region *r = &loans->regions[id - 1];
             changed |= inherit(loans, r, end->target);
             changed |= inherit(loans, r, end->other);
+            for (const SwitchCase *arm = end->more_cases; arm; arm = arm->next) {
+                changed |= inherit(loans, r, arm->target);
+            }
         }
         if (!changed) {
             break;

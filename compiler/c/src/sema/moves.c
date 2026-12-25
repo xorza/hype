@@ -174,6 +174,9 @@ static void successors(Work *work, Edge edge) {
     if (end->other) {
         enqueue(work, (Edge){end->other, edge.moved});
     }
+    for (const SwitchCase *arm = end->more_cases; arm; arm = arm->next) {
+        enqueue(work, (Edge){arm->target, edge.moved});
+    }
 }
 // The two possible states of a path each reach a block at most once.
 static void propagate(Scan *scan) {
@@ -331,7 +334,7 @@ void check_flow(Function *f, Arena *arena) {
             scan_block(&scan);
         }
         propagate(&scan);
-        if (!f->origin || f->origin->per_instance) {
+        if (!f->origin || f->origin->reflecting) {
             check_closing(&scan);
         }
         if (scan.syntax->error_count != before) {
@@ -343,19 +346,23 @@ void check_flow(Function *f, Arena *arena) {
         elaborate_drops(&flow);
     }
 }
-BasicBlock *finalize_mir(Checked *checked, Function *f) {
+void finalize_mir(Checked *checked, Function *f) {
     if (!f->mir || f->invalid || f->mir->offsets) {
-        return NULL;
+        return;
     }
     Arena *arena = checked->program->arena;
     check_flow(f, arena);
     if (f->invalid) {
-        return NULL;
+        return;
     }
-    BasicBlock *more = NULL;
     if (!f->generics.count || f->origin) {
-        more = expand_destructors(checked, f);
+        for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
+            Instruction *call = b->last;
+            if (call->kind == INVOKE && call->callee->trait && !call->method_slot) {
+                (void)lower_operator(checked, f->mir, call);
+            }
+        }
+        expand_destructors(checked, f);
     }
     prepare_frame(f, arena);
-    return more;
 }

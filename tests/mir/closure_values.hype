@@ -10,6 +10,9 @@ fn apply(f: &fn(i32) -> i32) -> i32 { f(1) }
 
 fn drop(f: fn() -> i32) { }
 
+fn consume(p: Player) -> i32 { p.hp }
+fn once(f: fn(Player) -> i32) -> i32 { f(Player(hp: 7)) }
+
 fn main() {
     let n = 1_i32
     let empty: &fn(i32) -> i32 = |x| x
@@ -17,4 +20,8 @@ fn main() {
     let bound = |x: i32| x + n
     let a = apply(&bound) + bound(1)
     drop(move || n)
+    let player = Player(hp: n)
+    let owned = move || consume(player.move())
+    drop(owned.move())
+    once(consume).drop()
 }

@@ -96,14 +96,23 @@ Lang implicit_variant(Text name) {
     }
     return LI_NONE;
 }
+bool mark_named(const Syntax *s, const Node *attr, const char *name) {
+    const Node *value = required(attr, R_VALUE);
+    return value->kind == N_NAME && equals(spelling(s, value->first), name);
+}
+void refuse_marker(Syntax *s, const Node *attr) {
+    const char *message = mark_named(s, attr, "exact")
+                              ? "`@exact` stands on a type parameter of a struct or an enum"
+                              : "no such marker stands here: a program's own is of a field, a "
+                                "variant, a type or a function";
+    diagnose(s, (Problem){.span = span_of(attr), .text = message});
+}
 void unknown_marker(Syntax *s, const Node *attr) {
-    const Span span = span_of(attr);
-    if (equals(spelling(s, required(attr, R_VALUE)->first), "exact")) {
-        diagnose(s,
-                 (Problem){.span = span,
-                           .text = "`@exact` stands on a type parameter of a struct or an enum"});
+    if (mark_named(s, attr, "exact")) {
+        refuse_marker(s, attr);
         return;
     }
+    const Span span = span_of(attr);
     const char *name = copy_text(s->arena, span_text(s, span));
     diagnose(s, (Problem){
                     .span = span,

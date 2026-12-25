@@ -161,15 +161,16 @@ static void methods(Checker *c, const Node *block) {
         return;
     }
     if (item && c->module != item->module) {
-        diagnose(c->syntax,
-                 (Problem){.span = span_of(ty),
-                           .text = combine(c->arena,
-                                           "the functions of a type or an effect are written in "
-                                           "the module that declares it, and `",
-                                           item->name, "` is declared in another"),
-                           .note_file = &item->module->syntax.file,
-                           .note_span = item->at->span,
-                           .note = "declared here"});
+        diagnose(
+            c->syntax,
+            (Problem){.span = span_of(ty),
+                      .text = combine(c->arena,
+                                      "the functions of a type or an effect are written in "
+                                      "the module that declares it, and `",
+                                      effect ? item->name : owner.name, "` is declared in another"),
+                      .note_file = &item->module->syntax.file,
+                      .note_span = item->at->span,
+                      .note = "declared here"});
         return;
     }
     Generics used = fresh_arguments(c->arena, c->generics);
@@ -238,7 +239,7 @@ static void methods(Checker *c, const Node *block) {
             old = method_of(effect, name);
         }
         if (old) {
-            redeclared(c->syntax, at, name, token_of(old->node, R_NAME));
+            redeclared_in(c->syntax, at, name, &old->module->syntax, token_of(old->node, R_NAME));
             continue;
         }
         Function *f = NEW(c->arena, Function, 1);
@@ -300,6 +301,9 @@ void collect_functions(Checker *c) {
                     if (n->kind == N_TRAIT || n->kind == N_EFFECT) {
                         trait_items(c, item->value.trait);
                     } else {
+                        if (n->kind == N_STRUCT) {
+                            declare_defaults(c, item->value.record);
+                        }
                         derive(c, item);
                     }
                 } else if (n->kind == N_TEST && !p->embedded) {

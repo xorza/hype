@@ -224,7 +224,7 @@ void effect_parameters(Checker *c, Function *f) {
     }
     for (size_t i = 0; i < effects.count; i++) {
         const UsedEffect *use = &effects.items[i];
-        if (f == c->checked->entry || f->node->kind == N_TEST) {
+        if (f == c->module->scope->package->entry || f->node->kind == N_TEST) {
             main_effect(c, f, use);
         }
         const Type owner =

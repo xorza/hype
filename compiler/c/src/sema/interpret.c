@@ -295,16 +295,6 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
         copy_memory(s, from, to, length);
         break;
     }
-    case FROM_PARTS:
-    case FROM_PARTS_MUT: {
-        const Word ptr = operand_word(mir, stack, args[0]);
-        const uint64_t length = read_value(mir, stack, args[1]);
-        if (dest.bytes) {
-            put_word(dest, ptr);
-            put_number(cells_at(dest, 8), 8, length);
-        }
-        break;
-    }
     case START_DATA:
         if (!io->storage) {
             storage_error(s, NO_POINTER);
@@ -335,9 +325,6 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
         append(&out->message, text);
         break;
     }
-    case PANIC_END:
-        out->status = PANICKED;
-        return false;
     case ATOMIC_LOAD:
     case ATOMIC_STORE:
     case ATOMIC_COMPARE_SWAP:
@@ -545,6 +532,14 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             put_number(dest, width, index);
             break;
         }
+        case MAKE_SLICE:
+            if (dest.bytes) {
+                const Word ptr = operand_word(mir, stack, i->left);
+                const uint64_t length = read_value(mir, stack, i->right);
+                put_word(dest, ptr);
+                put_number(cells_at(dest, 8), 8, length);
+            }
+            break;
         case CAST:
         case COPY:
             if (dest.bytes) {
@@ -565,12 +560,21 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             break;
         case DYNAMIC_LAYOUT:
             if (dest.bytes) {
-                const VTable *table = dynamic_table(checked, stack, mir, i->left);
-                if (!table) {
-                    return;
+                const LayoutQuery query = value_layout(i);
+                size_t bytes = query.bytes;
+                if (query.kind == TABLE_LAYOUT) {
+                    const VTable *table = dynamic_table(checked, stack, mir, i->left);
+                    if (!table) {
+                        return;
+                    }
+                    const Layout owner = layout_of(table->owner);
+                    bytes = i->constant == TABLE_SIZE ? owner.size : owner.alignment;
+                } else if (query.kind == SLICE_SIZE) {
+                    const Cells descriptor = place_cells(stack, mir, i->left.slot, i->left.field,
+                                                         (Layout){16, 8}, OBSERVE);
+                    bytes *= (size_t)get_number(stack->storage, cells_at(descriptor, 8), 8);
                 }
-                const Layout owner = layout_of(table->owner);
-                put_number(dest, 8, i->constant == TABLE_SIZE ? owner.size : owner.alignment);
+                put_number(dest, 8, bytes);
             }
             break;
         case QUERY_LAYOUT:
@@ -621,7 +625,9 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 const Operand of = i->left;
                 Word ptr;
                 if (of.slot == SIZE_MAX) {
-                    ptr = borrow_data(s, i->constant, layout_of(of.type));
+                    const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
+                    ptr = borrow_data(s, i->constant, layout_of(of.type),
+                                      (DataSource){GLOBAL_BYTES, value});
                 } else {
                     ptr = address_of(stack, mir, of);
                 }
@@ -690,9 +696,6 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             }
             if (!callee->mir) {
                 if (!primitive_call(&machine->io, stack, i, dest, out)) {
-                    if (entry->constant && out->status == PANICKED && out->message.length) {
-                        panic_source(checked, frames, depth, out);
-                    }
                     return;
                 }
                 i = i->target->first;
@@ -720,13 +723,23 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             if (!read_value(mir, stack, i->left)) {
                 out->trap = i->trap;
                 out->status = PANICKED;
+                if (entry->constant && i->trap == FINISH_PANIC && out->message.length) {
+                    panic_source(checked, frames, depth, out);
+                }
                 return;
             }
             i = i->target->first;
             continue;
-        case SWITCH:
-            i = (read_value(mir, stack, i->left) == i->case_value ? i->target : i->other)->first;
+        case SWITCH: {
+            const uint64_t key = read_value(mir, stack, i->left);
+            const SwitchCase first_arm = first_case(i);
+            const SwitchCase *arm = &first_arm;
+            while (arm && arm->value != key) {
+                arm = arm->next;
+            }
+            i = (arm ? arm->target : i->other)->first;
             continue;
+        }
         case RET: {
             const Cells result = local_cells(stack, mir, 0);
             if (!depth) {

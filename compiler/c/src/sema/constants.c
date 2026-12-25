@@ -11,12 +11,12 @@ static size_t store_constant(Buffer *pool, Type type) {
     repeat(pool, 0, start - pool->length + layout.size);
     return start;
 }
-static Relocation *relocate(Checked *checked, size_t offset, size_t target, const Expr *referent,
+static Relocation *relocate(Checked *checked, size_t offset, size_t target, DataSource source,
                             Layout layout) {
     Relocation *r = NEW(checked->constants.arena, Relocation, 1);
     *r = (Relocation){.offset = offset,
                       .target = target,
-                      .referent = referent,
+                      .source = source,
                       .layout = layout,
                       .next = checked->relocations};
     checked->relocations = r;
@@ -31,7 +31,7 @@ bool promotable(const Expr *e) {
             return false;
         }
         const Function *root = e->type.record->closure->enclosing;
-        return root->generics.count == root->effects.direct;
+        return root->origin || root->generics.count == root->effects.direct;
     }
     if (e->kind == GLOBAL) {
         return e->named->value != NULL;
@@ -56,25 +56,26 @@ bool promotable(const Expr *e) {
     return true;
 }
 
-static void store(Builder *b, const Expr *e, size_t offset) {
-    Buffer *pool = &b->checked->constants;
+static void store(Checked *checked, const Expr *e, size_t offset) {
+    Buffer *pool = &checked->constants;
     if (e->kind == GLOBAL) {
         const size_t start = e->named->offset;
         const size_t size = layout_of(e->type).size;
         if (size) {
             memcpy(pool->data + offset, pool->data + start, size);
         }
-        for (const Relocation *r = b->checked->relocations; r; r = r->next) {
+        for (const Relocation *r = checked->relocations; r; r = r->next) {
             if (r->offset >= start && r->offset - start < size) {
-                relocate(b->checked, offset + (r->offset - start), r->target, r->referent,
-                         r->layout)
-                    ->addend = r->addend;
+                Relocation *copy = relocate(checked, offset + (r->offset - start), r->target,
+                                            r->source, r->layout);
+                copy->addend = r->addend;
             }
         }
     } else if (e->kind == BORROW || e->kind == UNSIZE) {
         const Expr *value = e->kind == UNSIZE ? e->first->first : e->first;
-        const size_t target = promote(b, value);
-        relocate(b->checked, offset, target, value, layout_of(value->type));
+        const size_t target = promote(checked, value);
+        relocate(checked, offset, target, (DataSource){GLOBAL_BYTES, value},
+                 layout_of(value->type));
         if (e->kind == UNSIZE) {
             write_bits((unsigned char *)pool->data + offset + 8, 8, value->type.count);
         }
@@ -89,11 +90,12 @@ static void store(Builder *b, const Expr *e, size_t offset) {
         size_t index = field_start(e);
         for (const Expr *child = e->first; child; child = child->next) {
             const size_t field = child->label ? child->label->index : index++;
-            store(b, child, offset + field_offset(e->type, field));
+            store(checked, child, offset + field_offset(e->type, field));
         }
     } else if (reference(e->type)) {
         const Text text = e->value.text;
-        relocate(b->checked, offset, pool->length, e, (Layout){text.length, 1});
+        relocate(checked, offset, pool->length, (DataSource){TEXT_BYTES, e},
+                 (Layout){text.length, 1});
         write_bits((unsigned char *)pool->data + offset + 8, 8, text.length);
         append(pool, text);
     } else {
@@ -104,18 +106,19 @@ static void store(Builder *b, const Expr *e, size_t offset) {
         }
     }
 }
-size_t promote(Builder *b, const Expr *e) {
+size_t promote(Checked *checked, const Expr *e) {
     if (e->kind == GLOBAL) {
         return e->named->offset;
     }
-    const size_t start = store_constant(&b->checked->constants, e->type);
-    store(b, e, start);
+    const size_t start = store_constant(&checked->constants, e->type);
+    store(checked, e, start);
     return start;
 }
 
 typedef struct KeptLink KeptLink;
 struct KeptLink {
     size_t field, target, addend;
+    DataSource source;
     Layout layout;
     KeptBlock *block;
     KeptLink *next;
@@ -169,6 +172,7 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
     KeptLink *link = NEW(s->arena, KeptLink, 1);
     *link = (KeptLink){.field = offset,
                        .target = to.data_start,
+                       .source = to.source,
                        .addend = to.offset,
                        .layout = to.layout,
                        .next = block->links};
@@ -198,6 +202,11 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
     }
     KeptBlock *saved = *to.saved;
     if (!saved) {
+        if (to.layout.alignment > 8) {
+            keep->reason =
+                "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
+            return;
+        }
         saved = NEW(s->arena, KeptBlock, 1);
         *saved = (KeptBlock){
             .cells = to.cells, .layout = {0, to.layout.alignment}, .next = keep->blocks};
@@ -282,7 +291,10 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
         --seen;
         b->start = align_up(pool->length, b->layout.alignment);
         repeat(pool, 0, b->start - pool->length);
-        append(pool, (Text){(const char *)b->cells.bytes, b->layout.size});
+        const size_t length = b->layout.size;
+        append(pool, (Text){(const char *)b->cells.bytes, length});
+        b->layout.size = align_up(length, b->layout.alignment);
+        repeat(pool, 0, b->layout.size - length);
     }
     for (const KeptBlock *b = keep->blocks; b; b = b->next) {
         for (const KeptLink *link = b->links; link; link = link->next) {
@@ -290,7 +302,8 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
             const Layout layout = link->block ? link->block->layout : link->layout;
             const size_t offset = b->start + link->field;
             write_bits((unsigned char *)pool->data + offset, 8, 0);
-            relocate(checked, offset, start + link->addend, NULL, layout)->addend = link->addend;
+            relocate(checked, offset, start + link->addend, link->source, layout)->addend =
+                link->addend;
         }
     }
     return true;
@@ -307,13 +320,14 @@ static Expr *keep_value(Checker *c, Storage *s) {
     if (type.kind == SHARED_REF && type.element->kind == STR_TYPE) {
         const size_t length = (size_t)get_number(s, cells_at(s->stack, 8), 8);
         const Word ptr = get_word(s, s->stack);
-        const Cells text = access_memory(s, ptr, (Layout){length, 1}, OBSERVE);
-        if (!check_bytes(s, text, length)) {
+        const StoredBlock text = stored_block(s, ptr);
+        if (s->fault) {
             return NULL;
         }
-        const Text string = {(const char *)text.bytes, length};
-        value->value.text = (Text){copy_text(c->arena, string), length};
-        return value;
+        if (text.source.kind == TEXT_BYTES && !text.offset && length == text.layout.size) {
+            value->value.text = text.source.expr->value.text;
+            return value;
+        }
     }
     KeptBlock root = {.cells = s->stack, .layout = layout};
     Retention keep = {.storage = s, .blocks = &root};

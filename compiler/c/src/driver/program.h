@@ -23,6 +23,7 @@ struct Workspace {
     const char *folder;
     const char *real;
     Manifest manifest;
+    Import *shared;
     Workspace *next;
 };
 struct Package {
@@ -30,6 +31,7 @@ struct Package {
     Manifest manifest;
     Workspace *workspace;
     Module *modules;
+    struct Function *entry;
     Import *imports;
     bool built, embedded;
     size_t index;
@@ -54,7 +56,7 @@ const char *destination(Program *program, const Package *package);
 bool omitted(const Syntax *s);
 Module **module_add(Module **tail, Syntax syntax, const char *name);
 void append_package(Program *program, Package *p);
-void finish_package(Program *program, Package *finished);
+bool order_packages(Program *program);
 void embed_core(Program *program);
 bool load_packages(Program *program, const Request *requests);
 bool report_errors(Program *program);

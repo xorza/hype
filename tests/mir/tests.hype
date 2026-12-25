@@ -9,6 +9,9 @@ test "first" { }
 test "second" fn() -> Result[(), i64] { }
 //- world.map
 test "third" { }
+
+@when(false)
+test "off" { }
 //- fmt
 @lang(result)
 pub enum Result[T, E] { Ok(value: T), Err(error: E) }

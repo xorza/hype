@@ -25,7 +25,7 @@ struct Implementation {
     Bound header;
     Association *associated;
     Function *methods;
-    Implementation *next;
+    Implementation *next, *next_block;
 };
 typedef struct Solution Solution;
 typedef struct ObjectType ObjectType;

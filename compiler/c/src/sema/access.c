@@ -339,6 +339,9 @@ void check_access(Loans *loans) {
                 if (i->other) {
                     queue_point(v, loans->regions[i->other->id].points, queue, &end);
                 }
+                for (const SwitchCase *arm = i->more_cases; arm; arm = arm->next) {
+                    queue_point(v, loans->regions[arm->target->id].points, queue, &end);
+                }
             }
         }
     }

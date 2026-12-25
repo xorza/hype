@@ -17,6 +17,40 @@ main.<Str as Eq>.eq
 bb0:
     _0 = true
     return
+main.read
+    _0: &Str
+bb0:
+    _0 = "if"
+    return
+main.fresh
+    _0: bool
+    _1: &Str
+    _2: &Str
+    _3: bool
+    _4: &Str
+bb0:
+    StorageLive(_1)
+    _1 = call main.read() -> bb1
+bb1:
+    _2 = &*_1
+    _3 = call main.<Str as main.Eq>.eq(_2, "if") -> bb2
+bb2:
+    switch _3 [1: bb3, else: bb5]
+bb3:
+    _4 = move _1
+    goto bb4
+bb4:
+    _0 = true
+    goto bb7
+bb5:
+    Deinit(_1)
+    goto bb6
+bb6:
+    _0 = false
+    goto bb7
+bb7:
+    StorageDead(_1)
+    return
 main.kind
     _0: i32
     _1: &Str word

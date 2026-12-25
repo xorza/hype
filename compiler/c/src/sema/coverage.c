@@ -54,7 +54,7 @@ static Head constructor_of(const Shape *s) {
         return (Head){.bits = p->value.variant->index};
     }
     if (p->kind == LITERAL) {
-        if (reference(p->type)) {
+        if (p->type.kind == STR_TYPE) {
             return (Head){.literal = p};
         }
         uint64_t bits = p->value.bits;
@@ -79,7 +79,7 @@ static size_t field_total(const Type *type, Head head) {
     if (type->kind == TUPLE_TYPE || type->kind == STRUCT_TYPE) {
         return type->record->count;
     }
-    return !head.literal && reference(*type) ? 1 : 0;
+    return reference(*type) ? 1 : 0;
 }
 static const Member *members(const Type *type, uint64_t index) {
     const Record *r = type->record;
@@ -108,10 +108,9 @@ static size_t choices(const Type *type, size_t rows) {
     case UNIT:
     case TUPLE_TYPE:
     case STRUCT_TYPE:
-        return 1;
     case SHARED_REF:
     case MUT_REF:
-        return type->element->kind == STR_TYPE ? 0 : 1;
+        return 1;
     case ENUM_TYPE:
         return type->record->variant_count;
     case BOOLEAN:

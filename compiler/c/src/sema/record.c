@@ -85,8 +85,14 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
         record->members = NEW(c->arena, Member, fields);
     }
     const Expansion first = expansion;
+    const Item *pending = record->defaults;
     for (; expansion.node; advance(&expansion)) {
         const Node *d = expansion.node;
+        Constant *declared = NULL;
+        if (pending && pending->node == d) {
+            declared = pending->value.constant;
+            pending = pending->next;
+        }
         c->turn = expansion.turn;
         if (variant && d->kind != N_FIELD_DECL) {
             check_error(c, d,
@@ -176,8 +182,11 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                             "a variant's field takes no default: a struct's alone does");
             }
         } else if (fallback && !record->derived) {
-            const char *field = combine(c->arena, record->item->name, ".", name);
-            record->members[i].fallback = constant_definition(c, d, token, field);
+            if (!declared) {
+                const char *field = combine(c->arena, record->item->name, ".", name);
+                declared = constant_definition(c, d, token, field);
+            }
+            record->members[i].fallback = declared;
         }
         record->holds_ref = record->holds_ref || holds_reference(field_type);
         record->holds_open = record->holds_open || must_close(field_type);

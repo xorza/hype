@@ -33,6 +33,7 @@ typedef struct {
     Layout layout;
     size_t offset, data_start;
     KeptBlock **saved;
+    DataSource source;
 } StoredBlock;
 typedef struct {
     Arena *arena;
@@ -65,7 +66,7 @@ bool check_bytes(Storage *s, Cells from, size_t width);
 Word borrow_local(Storage *s, Allocation **locals, size_t slot, Cells from, Layout layout);
 void end_local(Storage *s, Allocation **locals, size_t slot);
 void end_frame(Storage *s, Allocation *locals);
-Word borrow_data(Storage *s, size_t offset, Layout layout);
+Word borrow_data(Storage *s, size_t offset, Layout layout, DataSource source);
 Cells access_memory(Storage *s, Word address, Layout layout, AccessMode mode);
 Word allocate_heap(Storage *s, Layout layout);
 void release_heap(Storage *s, Word address, Layout layout);

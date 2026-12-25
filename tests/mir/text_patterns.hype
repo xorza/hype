@@ -11,6 +11,12 @@ trait Eq {
 
 impl Eq for Str { fn eq(self: &Self, other: &Self) -> bool { true } }
 
+fn read() -> &Str { "if" }
+
+fn fresh() -> bool {
+    match read() { "if" => true, _ => false }
+}
+
 fn kind(word: &Str) -> i32 {
     match word {
         "if" => 1,

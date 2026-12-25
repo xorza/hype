@@ -59,7 +59,7 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
     BYTES(out, "\x0f");
     little(out, condition ^ 1U, 1);
     const size_t skip = displacement(out);
-    if (e->panic_lock) {
+    if (e->panic_lock && trap != FINISH_PANIC) {
         BYTES(out, "\xe8");
         relative(e, &e->entries[e->panic_lock->index]);
     }
@@ -704,6 +704,10 @@ static void emit(Emitter *e, const Instruction *i) {
         store_result(e, i);
         break;
     }
+    case MAKE_SLICE:
+        copy_value(e, i, 0, i->left);
+        copy_value(e, i, 8, i->right);
+        break;
     case CAST:
     case COPY:
         if (dest != SIZE_MAX) {
@@ -724,12 +728,26 @@ static void emit(Emitter *e, const Instruction *i) {
         }
         break;
     }
-    case DYNAMIC_LAYOUT:
-        operand_address(e, i->left);
-        BYTES(out, "\x49\x8b\x43\x08\x48\x8b\x40");
-        little(out, i->constant * 8, 1);
+    case DYNAMIC_LAYOUT: {
+        const LayoutQuery query = value_layout(i);
+        if (query.kind == FIXED_LAYOUT) {
+            BYTES(out, "\x48\xb8");
+            little(out, query.bytes, 8);
+        } else {
+            operand_address(e, i->left);
+            BYTES(out, "\x49\x8b\x43\x08");
+            if (query.kind == TABLE_LAYOUT) {
+                BYTES(out, "\x48\x8b\x40");
+                little(out, i->constant * 8, 1);
+            } else if (query.bytes != 1) {
+                BYTES(out, "\x48\xb9");
+                little(out, query.bytes, 8);
+                BYTES(out, "\x48\x0f\xaf\xc1");
+            }
+        }
         store_result(e, i);
         break;
+    }
     case QUERY_LAYOUT:
         load(e, (Operand){.type = primitive("usize"), .slot = SIZE_MAX, .value = layout_value(i)});
         store_result(e, i);
@@ -889,22 +907,26 @@ static void emit(Emitter *e, const Instruction *i) {
         trap_if(e, i, 0x84, i->trap);
         jump(e, i->target);
         break;
-    case SWITCH:
+    case SWITCH: {
         load(e, i->left);
-        if (i->case_value) {
-            BYTES(out, "\x48\xb9");
-            little(out,
-                   negative(i->left.type, i->case_value) ? i->case_value | ~mask_of(i->left.type)
-                                                         : i->case_value,
-                   8);
-            BYTES(out, "\x48\x39\xc8");
-        } else {
-            BYTES(out, "\x48\x85\xc0");
+        const SwitchCase first_arm = first_case(i);
+        for (const SwitchCase *arm = &first_arm; arm; arm = arm->next) {
+            if (arm->value) {
+                BYTES(out, "\x48\xb9");
+                little(out,
+                       negative(i->left.type, arm->value) ? arm->value | ~mask_of(i->left.type)
+                                                          : arm->value,
+                       8);
+                BYTES(out, "\x48\x39\xc8");
+            } else {
+                BYTES(out, "\x48\x85\xc0");
+            }
+            BYTES(out, "\x0f\x84");
+            relative(e, &e->blocks[arm->target->id]);
         }
-        BYTES(out, "\x0f\x84");
-        relative(e, &e->blocks[i->target->id]);
         jump(e, i->other);
         break;
+    }
     case RET:
         if (indirect(e->function->result)) {
             address(e, 0, NULL);
@@ -975,11 +997,6 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
         frame(e, callback, e->windows->thread_info);
         break;
     }
-    case FROM_PARTS:
-    case FROM_PARTS_MUT:
-        BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x54\x24\x10\x48\x89\x10"
-                   "\x48\x8b\x54\x24\x18\x48\x89\x50\x08\xc3");
-        break;
     case CLONE:
     case CLONE_CHILD:
     case SYSCALL:
@@ -1023,13 +1040,6 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
     case HEAP_ALLOC:
     case HEAP_FREE:
         heap_call(e, f, runtime);
-        break;
-    case PANIC_END:
-        prologue(out);
-        panic_exit(e, (Text){"\n", 1});
-        if (e->windows) {
-            frame(e, e->entries[f->index], e->windows->frame_info);
-        }
         break;
     case COPY_BYTES:
     case LOCK:

@@ -108,9 +108,11 @@ Expr *index_expr(Checker *c, const Node *n, Type want) {
             return index_trait(c, n, base, arg);
         }
         if (type.kind != UNKNOWN) {
+            const char *subject =
+                unbound_number(type) ? type.name : combine(c->arena, "`", type.name, "`");
             check_error(c, n,
-                        combine(c->arena, "`", type.name,
-                                "` is no array or slice, and has no values to index"));
+                        combine(c->arena, subject,
+                                " is no array or slice, and has no values to index", ""));
         }
         return make_expr(c, n, INDEX, unknown, base);
     }

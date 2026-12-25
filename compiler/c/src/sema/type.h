@@ -75,7 +75,7 @@ struct Parameter {
     bool reading_default, invalid_bound;
     bool copyable, unsized, must_close, indirect;
     const Node *exact;
-    bool used, lent, invariant;
+    bool used, lent, invariant, by_value;
 };
 
 typedef struct {
@@ -125,13 +125,15 @@ struct Record {
     Layout layout;
     Spare spare;
     EnumTag tag;
-    bool needs_drop, has_destructor, holds_ref, must_close, holds_open, non_exhaustive, c_layout;
+    bool needs_drop, has_destructor, holds_destructor, holds_ref, must_close, holds_open,
+        non_exhaustive, c_layout;
     DerivedFields *derived;
     bool recursive, invariant, hides;
     Member *members;
     Variant *variants;
     size_t variant_count;
     const Item *item;
+    Item *defaults;
     Function *methods, *closure;
     const char *name;
     Generics generics;

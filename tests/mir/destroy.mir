@@ -41,11 +41,17 @@ main.maybe
     _2: Maybe held
     _3: &mut Loud
     _4: ()
-    _5: u8
+    _5: &mut Loud
+    _6: ()
+    _7: &mut Loud
+    _8: ()
+    _9: &mut Pair
+    _10: ()
+    _11: u8
 bb0:
     StorageLive(_2)
     _2 = Maybe.Held(loud: move _1)
-    goto bb3
+    goto bb6
 bb1:
     StorageDead(_2)
     return
@@ -53,8 +59,17 @@ bb2:
     _3 = &mut (_2 as Held).loud
     _4 = call main.<main.Loud as main.Destroy>.destroy(move _3) -> bb1
 bb3:
-    _5 = discriminant(_2)
-    switch _5 [0: bb2, else: bb1]
+    _5 = &mut (_2 as Both).pair.b
+    _6 = call main.<main.Loud as main.Destroy>.destroy(move _5) -> bb1
+bb4:
+    _7 = &mut (_2 as Both).pair.a
+    _8 = call main.<main.Loud as main.Destroy>.destroy(move _7) -> bb3
+bb5:
+    _9 = &mut (_2 as Both).pair
+    _10 = call main.<main.Pair as main.Destroy>.destroy(move _9) -> bb4
+bb6:
+    _11 = discriminant(_2)
+    switch _11 [0: bb2, 2: bb5, else: bb1]
 main.array
     _0: ()
     _1: Loud a

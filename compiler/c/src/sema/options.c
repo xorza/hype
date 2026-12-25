@@ -55,6 +55,9 @@ void declare_options(Program *program) {
 }
 
 static void set_option(Syntax *s, Package *p, const Entry *option) {
+    if (!p->manifest.name) {
+        return;
+    }
     const Span span = option->value->first->span;
     if (!entry_find(p->manifest.options, option->name)) {
         const char *prefix = combine(s->arena, "`", p->manifest.name, "` has no option `");
@@ -118,16 +121,9 @@ void set_options(Program *program) {
         if (!built_workspace(program, w)) {
             continue;
         }
-        for (Package *p = program->packages; p; p = p->next) {
-            if (p->workspace != w) {
-                continue;
-            }
-            for (const Import *edge = p->imports; edge; edge = edge->next) {
-                if (edge->dependency->shared) {
-                    for (const Entry *e = edge->dependency->options; e; e = e->next) {
-                        set_option(&w->manifest.syntax, edge->package, e);
-                    }
-                }
+        for (const Import *edge = w->shared; edge; edge = edge->next) {
+            for (const Entry *e = edge->dependency->options; e; e = e->next) {
+                set_option(&w->manifest.syntax, edge->package, e);
             }
         }
     }

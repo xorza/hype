@@ -89,7 +89,7 @@ void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap) {
     Buffer *out = a->code;
     const size_t at = out->length;
     inst(a, 0);
-    if (a->panic_lock) {
+    if (a->panic_lock && trap != FINISH_PANIC) {
         call(a, a->panic_lock->index);
     }
     immediate(a, 0, 2);
@@ -428,6 +428,10 @@ static void emit(Arm *a, const Instruction *i) {
     case DEAD:
     case DEINIT:
         break;
+    case MAKE_SLICE:
+        copy_value(a, i, 0, i->left);
+        copy_value(a, i, 8, i->right);
+        break;
     case COPY:
     case CAST:
         copy_value(a, i, 0, i->left);
@@ -446,12 +450,23 @@ static void emit(Arm *a, const Instruction *i) {
         }
         break;
     }
-    case DYNAMIC_LAYOUT:
-        arm_operand_address(a, i->left);
-        inst(a, 0xf9400520);
-        inst(a, 0xf9400000U | ((uint32_t)i->constant << 10U));
+    case DYNAMIC_LAYOUT: {
+        const LayoutQuery query = value_layout(i);
+        if (query.kind == FIXED_LAYOUT) {
+            immediate(a, 0, query.bytes);
+        } else {
+            arm_operand_address(a, i->left);
+            inst(a, 0xf9400520);
+            if (query.kind == TABLE_LAYOUT) {
+                inst(a, 0xf9400000U | ((uint32_t)i->constant << 10U));
+            } else if (query.bytes != 1) {
+                immediate(a, 1, query.bytes);
+                inst(a, 0x9b017c00);
+            }
+        }
         store_result(a, i);
         break;
+    }
     case QUERY_LAYOUT:
         immediate(a, 0, layout_value(i));
         store_result(a, i);
@@ -549,16 +564,20 @@ static void emit(Arm *a, const Instruction *i) {
     case GOTO:
         jump(a, i->target);
         break;
-    case SWITCH:
+    case SWITCH: {
         arm_load(a, 0, i->left);
-        immediate(a, 1,
-                  negative(i->left.type, i->case_value) ? i->case_value | ~mask_of(i->left.type)
-                                                        : i->case_value);
-        inst(a, 0xeb01001f);
-        inst(a, 0x54000041);
-        jump(a, i->target);
+        const SwitchCase first_arm = first_case(i);
+        for (const SwitchCase *arm = &first_arm; arm; arm = arm->next) {
+            immediate(a, 1,
+                      negative(i->left.type, arm->value) ? arm->value | ~mask_of(i->left.type)
+                                                         : arm->value);
+            inst(a, 0xeb01001f);
+            inst(a, 0x54000041);
+            jump(a, arm->target);
+        }
         jump(a, i->other);
         break;
+    }
     case ASSERT_VALUE:
         arm_load(a, 0, i->left);
         inst(a, 0xf100001f);
@@ -696,12 +715,6 @@ static bool primitive_body(Arm *a, const Checked *checked, const Function *f) {
         inst(a, 0x910003bf);
         inst(a, 0xa8c17bfd);
         break;
-    case FROM_PARTS:
-    case FROM_PARTS_MUT:
-        inst(a, 0xa94007e0);
-        inst(a, 0xf9400be2);
-        inst(a, 0xa9000801);
-        break;
     case CLONE:
     case CLONE_CHILD:
     case SYSCALL:
@@ -725,17 +738,6 @@ static bool primitive_body(Arm *a, const Checked *checked, const Function *f) {
     case HEAP_ALLOC:
     case HEAP_FREE:
         heap_call(a, f, runtime);
-        return true;
-    case PANIC_END:
-        immediate(a, 0, 10);
-        inst(a, 0xf81f0fe0);
-        inst(a, 0x910003e1);
-        immediate(a, 0, 2);
-        immediate(a, 2, 1);
-        service(a, 1);
-        immediate(a, 0, 101);
-        service(a, 0);
-        inst(a, 0xd4200000);
         return true;
     case COPY_BYTES:
     case LOCK:

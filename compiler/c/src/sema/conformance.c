@@ -363,9 +363,9 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
                     enqueue(c->checked, method);
                 }
                 DefaultTaken *taken = NEW(c->arena, DefaultTaken, 1);
-                *taken =
-                    (DefaultTaken){.impl = impl, .method = method, .next = c->checked->defaults};
-                c->checked->defaults = taken;
+                *taken = (DefaultTaken){.impl = impl, .method = method};
+                *c->checked->default_tail = taken;
+                c->checked->default_tail = &taken->next;
             }
         } else if (!it) {
             diagnose(c->syntax,
@@ -431,22 +431,21 @@ void verify_traits(Checker *c) {
                         }
                     }
                 }
-                for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
-                    if (impl->module->scope->package->embedded) {
-                        continue;
-                    }
-                    c->module = impl->module;
-                    c->syntax = &impl->module->syntax;
-                    const size_t before = c->syntax->error_count;
-                    check_header(c, impl);
-                    const HeaderState state =
-                        before == c->syntax->error_count ? VALID_HEADER : INVALID_HEADER;
-                    if (trait->lang == LI_COPY) {
-                        check_copy(c, impl);
-                    }
-                    check_items(c, impl, state);
-                }
             }
         }
+    }
+    for (const Implementation *impl = c->checked->blocks; impl; impl = impl->next_block) {
+        if (impl->module->scope->package->embedded) {
+            continue;
+        }
+        c->module = impl->module;
+        c->syntax = &impl->module->syntax;
+        const size_t before = c->syntax->error_count;
+        check_header(c, impl);
+        const HeaderState state = before == c->syntax->error_count ? VALID_HEADER : INVALID_HEADER;
+        if (impl->header.trait->lang == LI_COPY) {
+            check_copy(c, impl);
+        }
+        check_items(c, impl, state);
     }
 }

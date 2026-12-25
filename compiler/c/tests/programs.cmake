@@ -261,32 +261,9 @@ src/main.hype:6:12: note: moved here, in an earlier turn of the loop
     loop { a.move().drop() }
            ^
 ]=] "${compiler}" check)
-elseif(name STREQUAL "conversion_errors")
-    foreach(n IN ITEMS -1_i8 55296_u32 57343_u32 1114112_u64)
-        file(WRITE "${work}/src/main.hype" "fn main() { char.from(${n}).drop() }\n")
-        run_both(101 "src/main.hype:1:13: panic: number is not a character\n")
-    endforeach()
-
-    set(operations
-            "f32.from(340282356779733661637539395458142568448.0_f64)"
-            "f32.from(-340282356779733661637539395458142568448.0_f64)"
-            "u8.from(-1_i32)" "i64.from(18446744073709551615_u64)" "u7.from(128_u8)"
-            "u64.from(18446744073709551616_f64)" "i32.from(0.0_f32 / 0.0)" "i8.from(-129.0_f32)")
-elseif(name STREQUAL "integer_errors")
-    set(operations
-            "127_u7 + 1" "0_u64 - 1" "9223372036854775807_i64 + 1"
-            "-9223372036854775808_i64 / -1" "18446744073709551615_u64 * 2"
-            "2147483648_i33 * 2" "1_u8 << 8" "1_i64 >> -1" "1_i8 / 0" "1_u64 % 0")
+elseif(DEFINED expression)
+    file(WRITE "${work}/src/main.hype" "fn main() {\n    (${expression}).drop()\n}\n")
+    run_both(101 "src/main.hype:2:6: panic: ${reason}\n")
 else()
     message(FATAL_ERROR "Unknown compiler test")
 endif()
-
-foreach(expr IN LISTS operations)
-    file(WRITE "${work}/src/main.hype" "fn main() {\n    (${expr}).drop()\n}\n")
-    if(expr MATCHES "[/%] 0$")
-        set(message "division by zero")
-    else()
-        set(message "integer overflow")
-    endif()
-    run_both(101 "src/main.hype:2:6: panic: ${message}\n")
-endforeach()

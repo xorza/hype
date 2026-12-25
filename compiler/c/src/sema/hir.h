@@ -105,6 +105,7 @@ struct Expr {
     const Constant *named;
     union {
         uint64_t bits;
+        bool statements_only;
         Text text;
         struct {
             Text digits;
@@ -181,7 +182,7 @@ struct Function {
     Effects effects;
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
-    bool invalid, invalid_value, checking, per_instance, reflecting;
+    bool invalid, invalid_value, checking, reflecting;
     Constant *constant;
     Mir *mir;
     Function *next, *next_method, *next_body;
@@ -207,10 +208,14 @@ struct Constant {
     size_t offset;
 };
 
+typedef struct {
+    enum { HEAP_BYTES, TEXT_BYTES, GLOBAL_BYTES } kind;
+    const Expr *expr;
+} DataSource;
 typedef struct Relocation Relocation;
 struct Relocation {
     size_t offset, target, addend;
-    const Expr *referent;
+    DataSource source;
     Layout layout;
     Relocation *next;
 };
@@ -224,11 +229,12 @@ struct DefaultTaken {
 
 typedef struct {
     Program *program;
-    DefaultTaken *defaults;
+    DefaultTaken *defaults, **default_tail;
+    Implementation *blocks, **block_tail;
     struct TypeUse *uses;
     bool headers_ready;
     LangItems lang;
-    Function *functions, *entry, **tail, *builtin_methods, *text_eq;
+    Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail;
     size_t built, constant_depth, effect_count;
     const struct FieldValue *reading;

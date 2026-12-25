@@ -138,26 +138,6 @@ bool copyable(Type type) {
 bool has_destructor(Type type) {
     return type.record && type.record->item && type.record->item->value.record->has_destructor;
 }
-bool may_destroy(Type type) {
-    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
-        type = *type.element;
-    }
-    if (type.record && type.record->layout.size == SIZE_MAX) {
-        return false;
-    }
-    if (type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE || type.kind == TYPE_PARAM ||
-        has_destructor(type)) {
-        return true;
-    }
-    if (type.record && type.record->state == COMPLETE) {
-        for (size_t i = 0; i < type.record->count; i++) {
-            if (may_destroy(type.record->members[i].type)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
 bool must_close(Type type) {
     while (type.kind == ARRAY_TYPE) {
         type = *type.element;
@@ -191,6 +171,9 @@ bool same_type(Type a, Type b) {
     }
     if (a.kind != b.kind || a.nested != b.nested || a.threads != b.threads) {
         return false;
+    }
+    if (a.kind == UNKNOWN) {
+        return true;
     }
     if (a.kind == INFER_TYPE || unbound_number(a)) {
         return a.variable == b.variable;

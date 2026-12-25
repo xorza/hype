@@ -128,6 +128,43 @@ bb7:
     drop _1 -> bb8
 bb8:
     return
+main.discard
+    _0: ()
+    _1: i64 n
+    _2: bool
+    _3: Held
+    _4: u8
+    _5: u8
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = call main.make(_1) -> bb1
+bb1:
+    _4 = discriminant(_3)
+    switch _4 [2: bb2, else: bb3]
+bb2:
+    Deinit(_3)
+    goto bb6
+bb3:
+    drop _3 -> bb4
+bb4:
+    goto bb5
+bb5:
+    StorageDead(_3)
+    goto bb7
+bb6:
+    StorageDead(_3)
+    _2 = true
+    goto bb8
+bb7:
+    _2 = false
+    goto bb8
+bb8:
+    StorageDead(_2)
+    StorageLive(_5)
+    _5 = Exact(_1 to u8)
+    StorageDead(_5)
+    return
 main.turns
     _0: ()
     _1: i64 a

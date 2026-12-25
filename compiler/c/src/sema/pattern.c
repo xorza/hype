@@ -313,7 +313,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     if (!known_for(c, type, LI_NONE, n)) {
         return make_expr(c, n, WILD, (Type){.name = "?"}, NULL);
     }
-    if (reference(type) && !(type.element->kind == STR_TYPE && n->kind == N_STR)) {
+    if (reference(type)) {
         if (p.via != SHARED_REF) {
             p.via = type.kind;
         }
@@ -462,6 +462,11 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         }
         if (n->kind == N_STR) {
             text_equality(c, n);
+            if (type.kind == STR_TYPE) {
+                Expr *text = check_as(c, n, reference_to(c->arena, SHARED_REF, type), GIVEN);
+                text->type = type;
+                return text;
+            }
         }
         return check_as(c, n, type, GIVEN);
     } else {
@@ -511,14 +516,13 @@ static size_t combinations(const Expr *p) {
     }
     return count;
 }
-static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t total, size_t index) {
+static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t index) {
     Shape *fields = NEW(arena, Shape, count);
     for (size_t i = 0; i < count; i++, p = p->next) {
         assert(p);
         const size_t n = combinations(p);
-        total /= n;
-        size_t pick = index / total;
-        index %= total;
+        size_t pick = index % n;
+        index /= n;
         const Expr *item = p, *side = NULL;
         while (item->kind == ALTERNATIVE) {
             for (side = item->first; side; side = side->next) {
@@ -539,7 +543,7 @@ static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t total, si
             for (const Expr *arg = item->first; arg; arg = arg->next) {
                 ++width;
             }
-            fields[i].fields = expand(arena, item->first, width, combinations(item), pick);
+            fields[i].fields = expand(arena, item->first, width, pick);
         }
     }
     return fields;
@@ -557,7 +561,7 @@ bool expand_patterns(Checker *c, Expr *arm, size_t arity) {
     Shape **rows = (Shape **)NEW(c->arena, Shape *, count);
     arm->value.arm.rows = rows;
     for (size_t i = 0; i < count; i++) {
-        rows[i] = expand(c->arena, arm->first, arity, count, i);
+        rows[i] = expand(c->arena, arm->first, arity, i);
     }
     return true;
 }

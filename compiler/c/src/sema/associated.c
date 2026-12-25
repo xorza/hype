@@ -100,7 +100,7 @@ Type impl_type(const Implementation *impl, Association *assoc) {
                  .function = &owner,
                  .exposure = exposure_of_args(impl->header.args,
                                               tag_of(impl->header.trait->item->node, R_VISIBILITY)),
-                 .associated_value = value};
+                 .reserved_type = value};
     assoc->type = type_expression(&c, value);
     assoc->resolving = false;
     // Substituting a field can ask for this very type. Publish its name before its fields.

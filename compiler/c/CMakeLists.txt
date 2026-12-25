@@ -200,36 +200,44 @@ if(BUILD_TESTING)
     if(host MATCHES "^(x86_64-(linux|windows)|aarch64-(linux|macos))$")
         set(native ON)
     endif()
-    function(program_tests suite)
-        if(suite STREQUAL "programs")
-            set(script tests/programs.cmake)
-            set(names ${ARGN})
-        else()
-            set(script tests/shared.cmake)
-            file(GLOB sources CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
-            set(names)
-            foreach(source IN LISTS sources)
-                cmake_path(GET source STEM name)
-                list(APPEND names "${name}")
-            endforeach()
-        endif()
-        foreach(name IN LISTS names)
-            add_test(NAME "${suite}.${name}"
-                COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>" "-Dnative=${native}"
-                        "-Dfixture=$<TARGET_FILE:fixture>" "-Dhost=${host}" "-Dsuite=${suite}" "-Dname=${name}"
-                        -P "${CMAKE_CURRENT_SOURCE_DIR}/${script}"
-                BUILD_DEPENDS bootstrap-c fixture "${script}")
-            set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    function(program_test suite name script)
+        add_test(NAME "${suite}.${name}"
+            COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>" "-Dnative=${native}"
+                    "-Dfixture=$<TARGET_FILE:fixture>" "-Dhost=${host}" "-Dsuite=${suite}" "-Dname=${name}"
+                    ${ARGN} -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.cmake"
+            BUILD_DEPENDS bootstrap-c fixture "tests/${script}.cmake")
+        set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    endfunction()
+    foreach(suite IN ITEMS check mir run build interpret target)
+        file(GLOB sources CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
+        foreach(source IN LISTS sources)
+            cmake_path(GET source STEM name)
+            program_test("${suite}" "${name}" shared)
+        endforeach()
+    endforeach()
+    foreach(name IN ITEMS packages images arrays tuples structs references moves lowering)
+        program_test(programs "${name}" programs)
+    endforeach()
+
+    function(panic_tests group reason)
+        set(index 0)
+        foreach(expression IN LISTS ARGN)
+            math(EXPR index "${index} + 1")
+            program_test(programs "${group}.${index}" programs "-Dexpression=${expression}" "-Dreason=${reason}")
         endforeach()
     endfunction()
-    program_tests(check)
-    program_tests(mir)
-    program_tests(run)
-    program_tests(build)
-    program_tests(interpret)
-    program_tests(target)
-    program_tests(programs packages images arrays tuples structs references moves conversion_errors
-        integer_errors lowering)
+    panic_tests(character_errors "number is not a character"
+        "char.from(-1_i8)" "char.from(55296_u32)" "char.from(57343_u32)" "char.from(1114112_u64)")
+    panic_tests(conversion_errors "integer overflow"
+        "f32.from(340282356779733661637539395458142568448.0_f64)"
+        "f32.from(-340282356779733661637539395458142568448.0_f64)"
+        "u8.from(-1_i32)" "i64.from(18446744073709551615_u64)" "u7.from(128_u8)"
+        "u64.from(18446744073709551616_f64)" "i32.from(0.0_f32 / 0.0)" "i8.from(-129.0_f32)")
+    panic_tests(integer_errors "integer overflow"
+        "127_u7 + 1" "0_u64 - 1" "9223372036854775807_i64 + 1"
+        "-9223372036854775808_i64 / -1" "18446744073709551615_u64 * 2"
+        "2147483648_i33 * 2" "1_u8 << 8" "1_i64 >> -1")
+    panic_tests(division_errors "division by zero" "1_i8 / 0" "1_u64 % 0")
 
     if(CMAKE_GENERATOR MATCHES "^Ninja")
         add_test(NAME headers COMMAND "${CMAKE_MAKE_PROGRAM}" -t deps

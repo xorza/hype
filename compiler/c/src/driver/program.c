@@ -470,12 +470,13 @@ const char *destination(Program *program, const Package *package) {
     return join(arena, join(arena, join(arena, folder, "build"), target), name);
 }
 void append_package(Program *program, Package *p) {
-    Package **tail = &program->packages;
-    while (*tail) {
-        tail = &(*tail)->next;
-    }
     p->index = program->package_count++;
-    *tail = p;
+    if (program->last) {
+        program->last->next = p;
+    } else {
+        program->packages = p;
+    }
+    program->last = p;
     if (manifest_valid(&p->manifest) && p->manifest.name &&
         !strcmp(p->manifest.name, "hype.core")) {
         program->core = p;
@@ -492,32 +493,64 @@ static OpenPackage *open_package(Program *program, const char *folder, const cha
         return NULL;
     }
     const Manifest *ws = p->workspace ? &p->workspace->manifest : NULL;
-    const bool valid =
-        read_manifest(&p->manifest, ws ? MEMBER : PACKAGE, ws && manifest_valid(ws) ? ws : NULL);
+    read_manifest(&p->manifest, ws ? MEMBER : PACKAGE, ws && manifest_valid(ws) ? ws : NULL);
     if (!modules(program, p)) {
         return NULL;
     }
     append_package(program, p);
     OpenPackage *open = NEW(arena, OpenPackage, 1);
-    *open = (OpenPackage){p, valid ? p->manifest.dependencies : NULL, &p->imports, parent};
+    *open = (OpenPackage){p, p->manifest.dependencies, &p->imports, parent};
     return open;
 }
 
-void finish_package(Program *program, Package *finished) {
-    if (finished == program->core && !finished->imports) {
-        finished->following = program->first;
-        program->first = finished;
-        if (!program->last) {
-            program->last = finished;
+// The checker visits dependencies in stack order. Reading their manifests still
+// follows declaration order, including which path reports a failure first.
+bool order_packages(Program *program) {
+    typedef struct {
+        Package *package;
+        bool ready;
+    } Visit;
+    typedef enum { NEW_PACKAGE, OPEN, DONE } State;
+    const ArenaMark mark = arena_mark(program->arena);
+    size_t capacity = program->package_count + 1;
+    for (const Package *p = program->packages; p; p = p->next) {
+        for (const Import *edge = p->imports; edge; edge = edge->next) {
+            ++capacity;
         }
-    } else {
-        if (program->last) {
-            program->last->following = finished;
-        } else {
-            program->first = finished;
-        }
-        program->last = finished;
     }
+    State *states = NEW(program->arena, State, program->package_count);
+    Visit *stack = NEW(program->arena, Visit, capacity);
+    size_t count = program->package_count;
+    for (Package *p = program->packages; p; p = p->next) {
+        states[p->index] = NEW_PACKAGE;
+        stack[count - p->index - 1] = (Visit){.package = p};
+    }
+    if (program->core) {
+        stack[count++] = (Visit){.package = program->core};
+    }
+    Package **tail = &program->first;
+    while (count) {
+        Visit visit = stack[--count];
+        Package *p = visit.package;
+        State *state = &states[p->index];
+        if (visit.ready) {
+            *state = DONE;
+            *tail = p;
+            tail = &p->following;
+        } else if (*state == OPEN) {
+            arena_rewind(program->arena, mark);
+            return false;
+        } else if (*state == NEW_PACKAGE) {
+            *state = OPEN;
+            stack[count++] = (Visit){.package = p, .ready = true};
+            for (const Import *edge = p->imports; edge; edge = edge->next) {
+                stack[count++] = (Visit){.package = edge->package};
+            }
+        }
+    }
+    *tail = NULL;
+    arena_rewind(program->arena, mark);
+    return true;
 }
 
 static bool load(Program *program, const char *folder) {
@@ -538,7 +571,6 @@ static bool load(Program *program, const char *folder) {
     while (open) {
         const Dependency *d = open->dependency;
         if (!d) {
-            finish_package(program, open->package);
             open = open->parent;
             continue;
         }
@@ -591,10 +623,9 @@ void embed_core(Program *program) {
         }
     }
     append_package(program, p);
-    finish_package(program, p);
 }
 
-bool load_packages(Program *program, const Request *requests) {
+static bool load_workspace(Program *program, const Request *requests) {
     for (const Request *r = requests; r; r = r->next) {
         if (!load(program, r->folder)) {
             return false;
@@ -640,6 +671,31 @@ bool load_packages(Program *program, const Request *requests) {
     }
     embed_core(program);
     return true;
+}
+
+bool load_packages(Program *program, const Request *requests) {
+    if (!load_workspace(program, requests)) {
+        return false;
+    }
+    for (Workspace *w = program->workspaces; w; w = w->next) {
+        Import **tail = &w->shared;
+        for (const Dependency *d = w->manifest.dependencies; d; d = d->next) {
+            if (!d->options) {
+                continue;
+            }
+            // A workspace may configure a package built on its own. An unused
+            // dependency need not exist on disk.
+            const char *path = join(program->arena, w->folder, d->path);
+            const char *real = canonical(program->arena, path);
+            Package *to = real ? loaded(program, real) : NULL;
+            if (to) {
+                *tail = NEW(program->arena, Import, 1);
+                **tail = (Import){.package = to, .dependency = d};
+                tail = &(*tail)->next;
+            }
+        }
+    }
+    return order_packages(program);
 }
 
 static void module_name(const Module *m, Buffer *out) {

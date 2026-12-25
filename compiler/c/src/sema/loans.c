@@ -144,7 +144,7 @@ static const Function *function_inside(Type type) {
 
 static void flow_value(Loans *loans, const Instruction *i, Operand arg) {
     const size_t count = region_count(arg.type);
-    const bool borrowed = i->kind == ADDRESS;
+    const bool borrowed = i->kind == ADDRESS || i->kind == MAKE_SLICE;
     const bool mutable_borrow = borrowed && i->at->type.kind == MUT_REF;
     const size_t offset = borrowed ? 1U : 0U;
     for (size_t j = 0; j < count; ++j) {
@@ -264,12 +264,13 @@ static void constrain(Loans *loans, Point *point) {
         flow_value(loans, i, i->left);
     } else if (i->kind == ERASE_TYPE) {
         erase(loans, point);
+    } else if (i->kind == COPY && i->at && i->at->kind == UNMARK &&
+               region_count(i->left.type) != region_count(i->at->type) &&
+               function_inside(i->at->type)) {
+        narrowed(loans, i, i->at->type);
     } else if (i->kind == CAST) {
         const Type to = i->at->type;
-        if (i->at->kind == UNMARK && region_count(i->left.type) != region_count(to) &&
-            function_inside(to)) {
-            narrowed(loans, i, to);
-        } else if (pointer(to) && reference(i->left.type)) {
+        if (pointer(to) && reference(i->left.type)) {
             const size_t count = region_count(to);
             for (size_t j = 0; j < count; ++j) {
                 relate(loans, argument_lifetime(loans, i->left, j + 1), dest(loans, i, j),
@@ -280,8 +281,8 @@ static void constrain(Loans *loans, Point *point) {
         } else if (reference(to) && reference(i->left.type)) {
             add_constraint(loans, argument_lifetime(loans, i->left, 0), dest(loans, i, 0), i);
         }
-    } else if (i->kind == COPY || i->kind == TO_SLICE || i->kind == UPCAST_TYPE ||
-               i->kind == REPEAT_VALUE || i->kind == OFFSET) {
+    } else if (i->kind == COPY || i->kind == TO_SLICE || i->kind == MAKE_SLICE ||
+               i->kind == UPCAST_TYPE || i->kind == REPEAT_VALUE || i->kind == OFFSET) {
         flow_value(loans, i, i->left);
     }
 }
@@ -328,7 +329,7 @@ static void prepare(Loans *loans) {
 void check_loans(const Flow *paths) {
     Function *f = paths->function;
     Arena *arena = paths->arena;
-    if (!f->body || (f->origin && !f->origin->per_instance) || !uses_references(f->mir)) {
+    if (!f->body || (f->origin && !f->origin->reflecting) || !uses_references(f->mir)) {
         return;
     }
     Loans loans = {.arena = arena,

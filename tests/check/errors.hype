@@ -43,6 +43,9 @@ fn report(e: &Error) { }
 
 fn report_n(n: i32) { }
 
+fn empty() -> Result[(), Error] { }
+fn deferred() -> Result[(), Error] { defer report_n(1) }
+
 // A value wrapped, and an error returned with `fail`.
 fn parse(empty: bool) -> Result[i32, Error] {
     if empty { fail Error.Empty }

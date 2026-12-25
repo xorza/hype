@@ -77,9 +77,7 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
                 unknown_marker(s, a);
             }
             if (n->kind == N_COMPTIME_LET && !lang_marker(s, a) && !speed_hint(s, a)) {
-                diagnose(s, (Problem){.span = span_of(a),
-                                      .text = "no such marker stands here: a program's own is of a "
-                                              "field, a variant, a type or a function"});
+                refuse_marker(s, a);
             }
             continue;
         }

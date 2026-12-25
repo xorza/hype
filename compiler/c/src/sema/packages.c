@@ -5,7 +5,7 @@
 static void check_name(const Program *program, Package *p) {
     Manifest *m = &p->manifest;
     for (const Package *first = program->packages; first != p; first = first->next) {
-        if (!strcmp(m->name, first->manifest.name)) {
+        if (first->manifest.name && !strcmp(m->name, first->manifest.name)) {
             diagnose(&m->syntax,
                      (Problem){.span = m->name_span,
                                .text = combine(program->arena,
@@ -96,7 +96,9 @@ static void check_grants(const Program *program) {
 }
 void check_packages(Program *program) {
     for (Package *p = program->packages; p; p = p->next) {
-        check_name(program, p);
+        if (p->manifest.name) {
+            check_name(program, p);
+        }
     }
     check_grants(program);
 }

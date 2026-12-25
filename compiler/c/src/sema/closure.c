@@ -13,13 +13,14 @@ typedef enum { READ_CAPTURE, CHANGE_CAPTURE, MOVE_CAPTURE } AccessMode;
 typedef struct Capture Capture;
 struct Capture {
     const Expr *use;
+    const char *name;
     AccessMode access;
     Capture *next;
 };
 typedef struct {
     Arena *arena;
     Function *function;
-    Capture *first, **tail;
+    Capture *first;
     size_t count;
 } Captures;
 
@@ -34,10 +35,18 @@ static void collect(Captures *captures, const Expr *e, AccessMode access) {
                 return;
             }
         }
+        const Binding *bound = e->value.binding;
+        const Trait *effect = bound->effect;
+        const char *name = effect ? qualified_name(captures->arena, effect->checked,
+                                                   effect->item->module, effect->item->name)
+                                  : bound->name;
+        Capture **slot = &captures->first;
+        while (*slot && strcmp((*slot)->name, name) < 0) {
+            slot = &(*slot)->next;
+        }
         Capture *added = NEW(captures->arena, Capture, 1);
-        *added = (Capture){.use = e, .access = access};
-        *captures->tail = added;
-        captures->tail = &added->next;
+        *added = (Capture){.use = e, .name = name, .access = access, .next = *slot};
+        *slot = added;
         ++captures->count;
         return;
     }
@@ -110,9 +119,11 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
     Arena *arena = c->arena;
     const Node *n = f->node;
     Captures captures = {.arena = arena, .function = f};
-    captures.tail = &captures.first;
     collect(&captures, f->body, READ_CAPTURE);
     f->qualified = closure_name(arena, parent);
+    if (parent->origin) {
+        f->generics = (Generics){0};
+    }
     Item *item = NEW(arena, Item, 1);
     Record *r = NEW(arena, Record, 1);
     *item = (Item){
@@ -172,7 +183,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
             passing = MUT_REF;
         }
         Member *m = &r->members[i];
-        *m = (Member){.name = b->name,
+        *m = (Member){.name = it->name,
                       .capture = b,
                       .captured_by_value = moves,
                       .type = value->type,
@@ -359,12 +370,8 @@ static Expr *named_body(Checker *c, Function *named, const Function *target) {
     for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
         Binding *b = &f->params[i + 1];
         infer(args, named->params[i].type, b->type);
-        Expr *param = binding(c, n, b);
-        if (!reference(b->type) && !copyable(b->type)) {
-            param = make_expr(c, n, TAKE, b->type, param);
-        }
-        *tail = param;
-        tail = &param->next;
+        *tail = binding(c, n, b);
+        tail = &(*tail)->next;
     }
     infer(args, named->result, f->result);
     if (!pass_effects(c, n, named, args, tail) || !complete_arguments(c, n, args)) {
@@ -436,6 +443,7 @@ static Expr *called_once(Checker *c, const Node *n, Expr *value, const Function 
                       .at = n->first,
                       .mutable = true,
                       .type = value->type};
+    remember(c, held);
     Expr *callee = closure_receiver(c, n, binding(c, n, held));
     Expr **tail = &callee->next;
     for (size_t i = 1; i < wrapper->arity; ++i) {
@@ -443,7 +451,7 @@ static Expr *called_once(Checker *c, const Node *n, Expr *value, const Function 
         *param = original->params[i];
         param->function = wrapper;
         param->outer = NULL;
-        param->previous = NULL;
+        remember(c, param);
         *tail = binding(c, n, param);
         tail = &(*tail)->next;
     }

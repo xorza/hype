@@ -11,12 +11,16 @@ static const char *text(Syntax *s, const Token *t) {
 static void named(Syntax *s, const Token *at, const char *name, const char *reason) {
     diagnose(s, (Problem){.span = at->span, .text = combine(s->arena, "`", name, reason)});
 }
-void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous) {
+void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *other,
+                   const Token *previous) {
     diagnose(s, (Problem){.span = at->span,
                           .text = combine(s->arena, "`", name, "` is already declared"),
-                          .note_file = &s->file,
+                          .note_file = &other->file,
                           .note_span = previous->span,
                           .note = "declared here"});
+}
+void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous) {
+    redeclared_in(s, at, name, s, previous);
 }
 void check_name(Syntax *s, const Token *at, const char *name) {
     if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self") ||
@@ -377,6 +381,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
     Scope *scope = NEW(arena, Scope, 1);
     m->scope = scope;
     *scope = (Scope){.package = package, .lang = lang, .capacity = names * 2 + 1};
+    scope->marker_tail = &scope->markers;
     scope->slots = NEW(arena, Item, scope->capacity);
     memset(scope->slots, 0, scope->capacity * sizeof(Item));
     Item **next = &scope->first;
@@ -407,7 +412,13 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         const size_t before = s->error_count;
         const Lang kind = read_lang(s, n);
         if (kind != LI_NONE) {
-            register_lang(lang, kind, item);
+            const Item *first = lang->items[kind];
+            if (first) {
+                redeclared_in(s, item->at, item->name, &first->module->syntax, first->at);
+                *item = (Item){0};
+                continue;
+            }
+            lang->items[kind] = item;
         } else if (before == s->error_count) {
             check_name(s, item->at, item->name);
             if (before != s->error_count) {
@@ -463,20 +474,6 @@ void resolve(Checked *checked) {
     }
 }
 
-void register_lang(LangItems *items, Lang kind, const Item *item) {
-    assert(kind != LI_NONE);
-    const Item *first = items->items[kind];
-    if (!first) {
-        items->items[kind] = item;
-        return;
-    }
-    Syntax *s = &item->module->syntax;
-    diagnose(s, (Problem){.span = item->at->span,
-                          .text = combine(s->arena, "`", item->name, "` is already declared"),
-                          .note_file = &first->module->syntax.file,
-                          .note_span = first->at->span,
-                          .note = "declared here"});
-}
 bool is_lang(Type type, Lang kind) {
     if (!type.record || !type.record->item) {
         return false;

@@ -11,14 +11,19 @@ typedef struct {
     bool has_else;
 } Branches;
 
+static Expr *discarded(Checker *c, const Node *n, Expr *value) {
+    Expr *block = make_expr(c, n, BLOCK, unit, value);
+    block->value.statements_only = true;
+    return block;
+}
+
 static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect expect) {
     if (c->turn || (c->function && c->function->reflecting)) {
         Expr *value = NULL;
         if (cases.picked == cases.count) {
             value = make_expr(c, n, LITERAL, unit, NULL);
         } else if (!cases.has_else) {
-            value = make_expr(c, n, BLOCK, unit,
-                              check_as(c, cases.values[cases.picked], unit, DISCARD));
+            value = discarded(c, n, check_as(c, cases.values[cases.picked], unit, DISCARD));
         } else {
             value = check_as(c, cases.values[cases.picked], want, expect);
         }
@@ -33,7 +38,7 @@ static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect
         const Expect use = cases.has_else ? expect : DISCARD;
         Expr *value = check_as(c, branch, cases.has_else ? want : unit, use);
         if (!cases.has_else) {
-            value = make_expr(c, n, BLOCK, unit, value);
+            value = discarded(c, n, value);
         } else if (value->type.kind != NEVER && value->type.kind != UNKNOWN) {
             if (e->type.kind == NEVER) {
                 e->type = value->type;
@@ -83,6 +88,11 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
         remaining = both(m, remaining, opposite(m, asked));
         cases.values[cases.count++] = body;
         at = child(at, R_OTHERWISE);
+        if (at && cases.picked < cases.count &&
+            (c->turn || (c->function && c->function->reflecting))) {
+            cases.has_else = true;
+            return cases;
+        }
     }
     if (last) {
         assume(m, last, remaining);

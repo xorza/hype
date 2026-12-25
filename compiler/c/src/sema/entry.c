@@ -1,4 +1,5 @@
 #include "entry.h"
+#include "condition.h"
 #include "instance.h"
 #include "lower.h"
 #include "traits.h"
@@ -41,8 +42,8 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     } else if (result && value.kind != UNKNOWN) {
         entry_error(c, f, at->span, f->result.record->members[1].type);
     }
-    if (!test && f->package->built) {
-        c->checked->entry = f;
+    if (!test) {
+        f->package->entry = f;
     }
 }
 
@@ -168,6 +169,15 @@ static Function *start_entry(Checked *checked, Function *entry) {
         g.args[j].type = use->trait->initial->header.args.args[0].type;
     }
     Function *called = function_instance(arena, entry, g);
+    if (called->index == SIZE_MAX) {
+        enqueue(checked, called);
+        lower_body(checked, entry);
+        instantiate_body(checked, called);
+        check_bodies(checked, called->next);
+    }
+    if (test && (!entry->package->built || !test_present(entry))) {
+        return NULL;
+    }
     const char *name = test ? combine(arena, entry->name, ".start", "") : "start";
     Builder b;
     Function *start = begin(&b, checked, entry, name);
@@ -196,12 +206,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
 }
 static Operand *test_name(Builder *b, const Function *test, Type type) {
     const Text name = spelling(&test->module->syntax, token_of(test->node, R_NAME));
-    char *module = copy_text(b->arena, (Text){test->module->name, strlen(test->module->name)});
-    for (char *s = module; *s; s++) {
-        if (*s == '/') {
-            *s = '.';
-        }
-    }
+    const char *module = qualified_module(b->arena, b->checked, test->module);
     const char *text = combine(b->arena, module, ": ", copy_text(b->arena, name));
     Expr *literal = source(b, LITERAL, type);
     literal->value.text = (Text){text, strlen(text)};
@@ -209,7 +214,17 @@ static Operand *test_name(Builder *b, const Function *test, Type type) {
     *arg = operand(b, literal);
     return arg;
 }
-static void start_tests(Checked *checked, Function *first) {
+typedef struct Run Run;
+struct Run {
+    Function *start;
+    Run *next;
+};
+typedef struct {
+    Run *first;
+    Run **tail;
+} TestRuns;
+static void start_tests(Checked *checked, const Run *runs) {
+    Function *first = runs->start;
     const Span span = token_of(first->node, R_NAME)->span;
     const Lang needed[] = {LI_IS_TEST, LI_NO_TEST};
     for (size_t i = 0; i < sizeof(needed) / sizeof(*needed); ++i) {
@@ -230,7 +245,8 @@ static void start_tests(Checked *checked, Function *first) {
     Function *start = begin(&b, checked, first, "tests.start");
     Operand yes = storage(&b, select->result);
     BasicBlock *done = fresh(&b);
-    for (Function *test = first; test; test = test->next_body) {
+    for (const Run *it = runs; it; it = it->next) {
+        Function *test = it->start;
         BasicBlock *choose = fresh(&b);
         BasicBlock *run = fresh(&b);
         BasicBlock *next = fresh(&b);
@@ -254,8 +270,13 @@ static void start_tests(Checked *checked, Function *first) {
     finish_body(checked, start);
 }
 void start_entries(Checked *checked) {
-    if (checked->entry) {
-        checked->entry = start_entry(checked, checked->entry);
+    for (Package *p = checked->program->packages; p; p = p->next) {
+        if (p->entry) {
+            p->entry = start_entry(checked, p->entry);
+            if (p->built) {
+                checked->entry = p->entry;
+            }
+        }
     }
     for (const Package *p = checked->program->packages; p; p = p->next) {
         if (p->manifest.syntax.error_count) {
@@ -267,23 +288,30 @@ void start_entries(Checked *checked) {
             }
         }
     }
-    Function *first = NULL;
+    Arena *arena = checked->program->arena;
+    const size_t count = checked->program->package_count;
+    TestRuns *runs = NEW(arena, TestRuns, count);
+    for (size_t j = 0; j < count; ++j) {
+        runs[j] = (TestRuns){.tail = &runs[j].first};
+    }
     Function **end = checked->tail;
     for (Function **p = &checked->functions; p != end; p = &(*p)->next) {
         Function *f = *p;
-        if (f->node->kind != N_TEST || !f->package->built || f->origin || f->mir) {
+        if (f->node->kind != N_TEST || f->origin || f->mir) {
             continue;
         }
-        if (first && first->package != f->package) {
-            start_tests(checked, first);
-            first = NULL;
-        }
         Function *start = start_entry(checked, f);
-        if (!first) {
-            first = start;
+        if (start) {
+            TestRuns *tests = &runs[f->package->index];
+            Run *run = NEW(arena, Run, 1);
+            *run = (Run){.start = start};
+            *tests->tail = run;
+            tests->tail = &run->next;
         }
     }
-    if (first) {
-        start_tests(checked, first);
+    for (const Package *p = checked->program->first; p; p = p->following) {
+        if (runs[p->index].first) {
+            start_tests(checked, runs[p->index].first);
+        }
     }
 }

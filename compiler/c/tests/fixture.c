@@ -159,33 +159,10 @@ static bool connect_packages(Program *program) {
             }
         }
     }
-    bool *done = NEW(arena, bool, program->package_count);
-    memset(done, 0, program->package_count * sizeof(*done));
-    size_t remaining = program->package_count;
-    while (remaining) {
-        const size_t before = remaining;
-        for (Package *p = program->packages; p; p = p->next) {
-            if (done[p->index]) {
-                continue;
-            }
-            const Import *edge = p->imports;
-            while (edge && done[edge->package->index]) {
-                edge = edge->next;
-            }
-            if (!edge) {
-                finish_package(program, p);
-                done[p->index] = true;
-                remaining--;
-            }
-        }
-        if (remaining == before) {
-            return false;
-        }
-    }
     if (!program->core) {
         embed_core(program);
     }
-    return true;
+    return order_packages(program);
 }
 
 static int checked_case(Fixture *fixture, Dump form) {

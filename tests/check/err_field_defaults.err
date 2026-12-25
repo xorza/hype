@@ -29,11 +29,17 @@ src/main.hype:14:24: note: a value in no place ends with its statement
 fn local() -> &[i32] { &[1, 2 + 1] }
                        ^^^^^^^^^^^
 src/main.hype:18:28: error: `a` is already declared
-struct Twice { a: i32 = 1, a: i32 = 2 }
+struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                            ^
 src/main.hype:18:16: note: declared here
-struct Twice { a: i32 = 1, a: i32 = 2 }
+struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                ^
+src/main.hype:18:48: error: `b` is already declared
+struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
+                                               ^
+src/main.hype:18:40: note: declared here
+struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
+                                       ^
 src/main.hype:21:21: error: computing `Divided.by` panicked: division by zero
 struct Divided[T] { by: usize = 8 / size_of[T](), of: Option[T] = None }
                     ^^
@@ -74,3 +80,6 @@ src/main.hype:38:29: error: the field `b` is written twice
 src/main.hype:39:28: error: `Whole` has no field `c`
     let none = Whole(b: 1, c: 2)
                            ^
+src/main.hype:42:30: error: `Missing` is not declared
+fn defaults() -> (a: Divided[Missing], b: Divided[u8]) {
+                             ^^^^^^^

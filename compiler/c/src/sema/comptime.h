@@ -10,6 +10,7 @@ Type named_type(Checker *c, const Item *item, const Node *at);
 const Item *constant_item(Checker *c, const Node *n);
 Constant *constant_definition(Checker *c, const Node *n, const Token *id, const char *name);
 Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g);
+void declare_defaults(Checker *c, Record *record);
 void collect_defaults(Checked *checked, const Record *record);
 Expr *associated_value(Checker *c, const Node *n);
 void collect_constant(Checked *checked, const Item *item);

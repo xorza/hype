@@ -20,7 +20,7 @@ typedef struct {
     const Record *layout;
     bool invalid_hint;
     const Node *boxed_arg;
-    const Node *associated_value;
+    const Node *reserved_type, *call_arguments;
     Type boxed_fn;
     Tag exposure;
     bool indirect;
@@ -92,6 +92,7 @@ void value_in_header(Checker *c, Span at);
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out);
 void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
                          size_t written);
+const char *qualified_module(Arena *arena, const Checked *checked, const Module *module);
 const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
                            const char *identifier);
 void signature(Checked *checked, Function *f);
@@ -135,6 +136,7 @@ bool cannot_take(Checker *c, const Expr *place);
 void changeable(Checker *c, Expr *place, Change change);
 Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind);
 Expr *deref(Checker *c, const Node *n, Expr *value);
+Expr *box_get(Checker *c, const Node *n, Expr *box);
 Expr *through_boxes(Checker *c, Expr *value);
 Expr *auto_deref(Checker *c, Expr *value);
 Expr *given(Checker *c, Expr *value, Type want, Expect expect);

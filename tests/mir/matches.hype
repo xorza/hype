@@ -13,6 +13,20 @@ fn both(a: Slot, b: bool) -> i32 {
     }
 }
 
+fn combos(a: Slot, b: Slot) -> i32 {
+    match a, b {
+        .Full(x) | .Half(x), .Full(y) | .Half(y) => x + y,
+        _, _ => 0,
+    }
+}
+
+fn fresh(x: i32) -> i32 {
+    match Slot.Full(x), Slot.Half(x) {
+        .Full(a), .Half(b) if a == b => a,
+        _, _ => 0,
+    }
+}
+
 fn next(n: &mut i32) -> i32 { *n }
 
 fn after(n: i32, m: &mut i32) -> i32 {

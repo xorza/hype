@@ -31,14 +31,24 @@ void attach_marker(Module *m, const Node *declaration, const Node *attribute) {
                                                            : token_of(declaration, R_NAME);
     Checker c = {.module = m, .syntax = &m->syntax, .arena = m->syntax.arena};
     Marker *entry = NEW(c.arena, Marker, 1);
-    *entry = (Marker){
-        .owner = owner,
-        .value = constant_definition(&c, attribute, id, copy_text(c.arena, spelling(c.syntax, id))),
-        .next = m->scope->markers};
-    m->scope->markers = entry;
+    *entry = (Marker){.owner = owner,
+                      .value = constant_definition(&c, attribute, id,
+                                                   copy_text(c.arena, spelling(c.syntax, id)))};
+    *m->scope->marker_tail = entry;
+    m->scope->marker_tail = &entry->next;
 }
 
-void compute_markers(Checker *c) {
+void collect_markers(Checked *checked) {
+    for (const Package *p = checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            for (const Marker *a = m->scope->markers; a; a = a->next) {
+                collect_constant(checked, a->value->item);
+            }
+        }
+    }
+}
+
+void validate_markers(Checker *c) {
     for (const Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
@@ -46,7 +56,6 @@ void compute_markers(Checker *c) {
             for (const Marker *a = m->scope->markers; a; a = a->next) {
                 const Item *item = a->value->item;
                 const Node *value = required(item->node, R_VALUE);
-                compute_item(c, item, value);
                 const Type type = a->value->type;
                 if (type.kind == UNKNOWN) {
                     continue;
@@ -56,19 +65,20 @@ void compute_markers(Checker *c) {
                                 "a marker is a value of a struct: `@Range(min: 0, max: 100)`");
                     continue;
                 }
-                const Token *later = NULL;
+                const Token *first = NULL;
                 for (const Marker *b = m->scope->markers; b != a; b = b->next) {
                     if (b->owner == a->owner && same_type(type, b->value->type)) {
-                        later = b->value->item->at;
+                        first = b->value->item->at;
+                        break;
                     }
                 }
-                if (later) {
+                if (first) {
                     diagnose(c->syntax,
-                             (Problem){.span = later->span,
+                             (Problem){.span = item->at->span,
                                        .text = combine(c->arena, "two markers of the type `",
                                                        type.name, "`"),
                                        .note_file = &m->syntax.file,
-                                       .note_span = item->at->span,
+                                       .note_span = first->span,
                                        .note = "the first is here"});
                 }
             }

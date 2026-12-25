@@ -72,6 +72,8 @@ typedef struct {
     const Item *items[LI_COUNT];
 } LangItems;
 
+bool mark_named(const Syntax *s, const Node *attr, const char *name);
+void refuse_marker(Syntax *s, const Node *attr);
 void unknown_marker(Syntax *s, const Node *attr);
 bool speed_hint(const Syntax *s, const Node *a);
 void check_hints(Syntax *s, const Node *n);
@@ -79,7 +81,6 @@ bool lang_marker(const Syntax *s, const Node *attr);
 typedef enum { UNMARKED_IMPL, BUILTIN_IMPL, INTEGER_IMPL } ImplMark;
 ImplMark impl_mark(Syntax *s, const Node *block);
 Lang read_lang(Syntax *s, const Node *n);
-void register_lang(LangItems *items, Lang kind, const Item *item);
 const char *lang_label(Lang kind);
 Lang implicit_type(const char *name);
 Lang implicit_variant(Text name);
