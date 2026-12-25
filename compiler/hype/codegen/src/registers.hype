@@ -7,6 +7,7 @@ use core.panic.assert
 use core.vec.Vec
 use ir.inst.Class
 use reg.{FpReg, Reg}
+use syntax.node.Linkage
 
 /// A register of either kind, in one numbering: the general ones by their own numbers, then the
 /// floating-point ones.
@@ -89,6 +90,11 @@ impl RegSet {
         RegSet(bits: self.bits | other.bits)
     }
 
+    /// Those of both.
+    pub fn common(self: Self, other: RegSet) -> Self {
+        RegSet(bits: self.bits & other.bits)
+    }
+
     pub fn iter(self: Self) -> RegsOf {
         RegsOf(left: self.bits, next: 0)
     }
@@ -126,6 +132,9 @@ pub struct Registers {
     pub floats: Vec[AnyReg],
     /// Those a call keeps, so a function gives them back as it found them.
     pub kept: RegSet,
+    /// Those that C keeps besides, where the system's rule is another one: a function that C calls
+    /// gives them back too.
+    pub kept_by_c: RegSet,
     /// Those a call loses.
     pub lost: RegSet,
     /// One of each kind that no value is in: the instructions of one step use them on their way.
@@ -150,6 +159,14 @@ impl Registers {
     /// Those that hold a value of a class.
     pub fn bank(self: &Self, class: Class) -> &[AnyReg] {
         if class == Class.Word { self.general.as_slice() } else { self.floats.as_slice() }
+    }
+
+    /// Those that a function called so gives back as it found them.
+    pub fn given_back(self: &Self, linkage: Linkage) -> RegSet {
+        match linkage {
+            .Own => self.kept,
+            .Extern => self.kept.with_all(self.kept_by_c),
+        }
     }
 }
 

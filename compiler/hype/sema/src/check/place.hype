@@ -286,7 +286,7 @@ pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> O
     ty = checker.resolved(ty)
     loop {
         ty = match checker.kind(ty) {
-            .Fn(..) | .Closure(..) => {
+            .Fn(..) | .ExternFn(..) | .Closure(..) => {
                 return Some(field_of(checker, base, name, checker.node(base)))
             },
             .Ref(pointee:, ..) => pointee,

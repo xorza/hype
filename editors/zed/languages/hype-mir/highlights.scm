@@ -66,6 +66,7 @@
 
 [
   "async"
+  "extern"
   "move"
   "mut"
   "StorageLive"
@@ -73,6 +74,7 @@
   "Deinit"
   "slot"
   " of "
+  "fn"
   "const"
   "dyn"
   "impl"

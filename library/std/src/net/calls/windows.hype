@@ -1,5 +1,5 @@
-//! The sockets of Windows, through `ws2_32.dll`. `connect_or_stop` alone waits. What is asked with an
-//! `OVERLAPPED` ends later, and is told of at the completion port of its socket.
+//! The sockets of Windows, through `ws2_32.dll`. What is asked with an `OVERLAPPED` ends later, and is told of
+//! at the completion port of its socket.
 
 @when(target.os == Os.Windows) module
 
@@ -11,7 +11,6 @@ use net.calls.{Kind, ws2_32}
 use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use platform.kernel32
 use platform.system.PIECE_MAX
 
 comptime SOCK_STREAM = 1_i32
@@ -25,12 +24,16 @@ comptime FLAGS = 0x81_u32
 comptime INVALID_SOCKET = 0xffff_ffff_ffff_ffff_usize
 comptime SOL_SOCKET = 0xffff_i32
 comptime SO_UPDATE_ACCEPT_CONTEXT = 0x700b_i32
+comptime SO_UPDATE_CONNECT_CONTEXT = 0x7010_i32
+/// Gives the address of a function by its number.
+comptime SIO_GET_EXTENSION_FUNCTION_POINTER = 0xc800_0006_u32
+/// [`ConnectEx`](https://learn.microsoft.com/en-us/windows/win32/api/mswsock/nc-mswsock-lpfn_connectex)'s number,
+/// 25a207b9-ddf3-4660-8ee9-76e58c74063e.
+comptime WSAID_CONNECTEX: Array[u32, 4] = [0x25a2_07b9, 0x4660_ddf3, 0xe576_e98e, 0x3e06_748c]
 
-comptime FD_CONNECT = 0x10_i32
-comptime FD_CONNECT_BIT = 4_usize
-comptime INFINITE = 0xffff_ffff_u32
-
-comptime WSAEWOULDBLOCK = 10035_i32
+/// The socket, the address and its length, the bytes to write at once, how many and where to say it, and the
+/// `OVERLAPPED`.
+comptime ConnectEx = extern fn(usize, *mut u8, i32, usize, u32, usize, *mut u8) -> i32
 
 /// The bytes `AcceptEx` writes an address to: 16 more than the longest has, and a multiple of 8.
 comptime ACCEPTED_SIZE = 128_u32
@@ -64,7 +67,7 @@ pub unsafe fn new_socket(family: i32, kind: Kind) -> Result[usize, Failure] {
             let no = 0_u32
             mut count = 0_u32
             for what in &[SIO_UDP_CONNRESET, SIO_UDP_NETRESET] {
-                ws2_32.WSAIoctl(socket, *what, &no, 4, 0, 0, &mut count, 0, 0).drop()
+                ws2_32.WSAIoctl(socket, *what, &no, 4, None, 0, &mut count, 0, 0).drop()
             }
         }
         Ok(socket)
@@ -78,7 +81,7 @@ pub unsafe fn set_option(
     value: i32,
 ) -> Result[(), Failure] {
     let at: *i32 = &value
-    unsafe { done(ws2_32.setsockopt(socket, level, option, at.cast(), 4)) }
+    unsafe { done(ws2_32.setsockopt(socket, level, option, Some(at.cast()), 4)) }
 }
 
 pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
@@ -114,48 +117,29 @@ pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result[(), Failu
     unsafe { done(ws2_32.connect(socket, to.pointer(), len)) }
 }
 
-/// Waits until the connection is there, or the event `stop` is set.
-pub unsafe fn connect_or_stop(
+/// Asks for a connection to `to`. The system gives the call for it as an address alone, and one for each
+/// kind of socket.
+pub unsafe fn ask_connect(
     socket: usize,
     to: &mut RawAddress,
-    stop: isize,
+    overlapped: *mut u8,
 ) -> Result[(), Failure] {
+    mut found: Option[ConnectEx] = None
+    let into: *mut Option[ConnectEx] = &mut found
+    mut size = 0_u32
+    let len = i32.from(to.len)
     unsafe {
-        let told = new_event()
-        defer kernel32.CloseHandle(told).drop()
-        // From here on no call waits for the socket.
-        done(ws2_32.WSAEventSelect(socket, told, FD_CONNECT))?
-        let len = i32.from(to.len)
-        if ws2_32.connect(socket, to.pointer(), len) != 0 {
-            let code = ws2_32.WSAGetLastError()
-            if code != WSAEWOULDBLOCK {
-                fail failure(code)
-            }
-            let events = [stop, told]
-            let nth = kernel32.WaitForMultipleObjects(2, events.as_slice().as_ptr(), 0, INFINITE)
-            if nth == 0 {
-                fail Failure.Error(NetError.Stopped)
-            }
-            // What happened, then the error of each thing that can.
-            mut happened: Array[i32, 11] = Array.filled(0)
-            let at = happened.as_mut_slice().as_mut_ptr()
-            done(ws2_32.WSAEnumNetworkEvents(socket, told, at))?
-            let code = happened[1 + FD_CONNECT_BIT]
-            if code != 0 {
-                fail failure(code)
-            }
-        }
-        done(ws2_32.WSAEventSelect(socket, 0, 0))
+        let id = WSAID_CONNECTEX.as_slice().as_ptr()
+        let what = SIO_GET_EXTENSION_FUNCTION_POINTER
+        done(ws2_32.WSAIoctl(socket, what, id, 16, Some(into.cast()), 8, &mut size, 0, 0))?
+        let connect = found else { panic("the system gives the address it was asked for") }
+        asked(connect(socket, to.pointer(), len, 0, 0, 0, overlapped) != 0, overlapped)
     }
 }
 
-/// An event that is not set, and stays so once it is.
-pub unsafe fn new_event() -> isize {
-    let event = unsafe { kernel32.CreateEventW(0, 1, 0, 0) }
-    if event == 0 {
-        panic("the system has no more events to wait by")
-    }
-    event
+/// Has a socket that `ask_connect` connected be a connection like any other.
+pub unsafe fn end_connect(socket: usize) -> Result[(), Failure] {
+    unsafe { done(ws2_32.setsockopt(socket, SOL_SOCKET, SO_UPDATE_CONNECT_CONTEXT, None, 0)) }
 }
 
 /// Asks for a connection to `listener`, which `socket` is to be.
@@ -178,7 +162,7 @@ pub unsafe fn ask_accept(
 pub unsafe fn end_accept(listener: usize, socket: usize) -> Result[(), Failure] {
     let at: *usize = &listener
     let option = SO_UPDATE_ACCEPT_CONTEXT
-    unsafe { done(ws2_32.setsockopt(socket, SOL_SOCKET, option, at.cast(), 8)) }
+    unsafe { done(ws2_32.setsockopt(socket, SOL_SOCKET, option, Some(at.cast()), 8)) }
 }
 
 pub unsafe fn ask_read(socket: usize, into: &mut [u8], overlapped: *mut u8) -> Result[(), Failure] {

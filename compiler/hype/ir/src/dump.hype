@@ -193,6 +193,10 @@ impl Dump {
                         self.out.append("slot ${slot} of ")
                         self.value(table)
                     },
+                    .Pointer(function:, ..) => {
+                        self.out.append("at ")
+                        self.value(function)
+                    },
                 }
                 self.out.append('(')
                 self.values(args)

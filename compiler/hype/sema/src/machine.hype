@@ -356,6 +356,13 @@ impl Machine {
                                 Err(what) => return undefined(program, frame, block, what),
                             }
                         },
+                        // Nothing the compiler computes holds an address of a function.
+                        .Pointer(..) => return undefined(
+                            program,
+                            frame,
+                            block,
+                            Undefined.NoPointer,
+                        ),
                         .Item(..) | .Fn(..) => {
                             panic("a call of a body that runs is of its instance")
                         },
@@ -902,6 +909,7 @@ impl Machine {
                 self.memory.write(to, result.size(), bits)?
             },
             .LendConstant(..) => panic("a body that runs names what each constant computed"),
+            .Function(..) => panic("one is refused where the compiler reaches it"),
             .Lend(global) => {
                 let at = self.global(program, global)
                 self.memory.write_pointer(to, at)?

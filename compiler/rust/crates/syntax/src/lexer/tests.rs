@@ -1141,13 +1141,17 @@ fn what_nobody_sees_is_told_of_and_passed_over() {
 }
 
 #[test]
-fn a_file_is_left_out_by_a_word_or_a_library() {
+fn a_file_is_left_out_by_a_word_or_what_is_of_c() {
     let left_out = [
         ("async fn f() { }", true),
         ("fn f() { g(async || { }) }", true),
         ("fn f() { g().await() }", true),
         ("unsafe extern \"a.dll\" fn f()", true),
         ("unsafe extern fn f()", false),
+        ("unsafe extern fn f(a: i32) -> i32 { a }", true),
+        ("extern fn f(\n    a: i32,\n)\n        uses Out {\n}", true),
+        ("unsafe extern fn f()\nfn g() { }", false),
+        ("struct S { f: extern fn(i32) -> i32 }", true),
         // No word of the code.
         ("// async\nfn f() -> &Str { \"async extern\" }", false),
         ("fn asyncs(extern_: &Str) { }", false),

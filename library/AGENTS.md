@@ -377,10 +377,12 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **Windows waits by a completion port, into the program's own buffer.** One that is stopped is canceled and
   [waited for](https://devblogs.microsoft.com/oldnewthing/20110202-00/?p=11613), so the system never writes to a buffer that is
   gone. A future that can be dropped has to copy.
-- **On Windows a thread of the pool waits for `connect`**, by an event for the connection and one for the stop. `ConnectEx`, which tells
-  the port, is given only as a pointer to call, which the language does not. Refused: a plain `connect` that is stopped by closing the
-  socket from another thread, as the number may be another socket's before the call begins. Cost: 512 are made at once at most. One to a
-  path is the plain call, which `ConnectEx` does not take either and nothing says never waits.
+- **On Windows a connection is made by
+  [`ConnectEx`](https://learn.microsoft.com/en-us/windows/win32/api/mswsock/nc-mswsock-lpfn_connectex)**, which tells the port, as
+  [Go's](https://github.com/golang/go/blob/go1.24.0/src/internal/poll/fd_windows.go) are. It is asked for by its number each time, a call that
+  never waits, so nothing keeps it. Refused: a thread of the pool that waits for `connect`, of which there are 512 at most. Cost: the socket is given an address first, so all the connections of a machine share
+  its ports, where `connect` has them for each address it reaches. One to a path is the plain call, which `ConnectEx` does not take and nothing
+  says never waits.
 - **The record of a socket is used again and its memory never given back**, as an event the system gave before the socket was closed
   may be looked at after. That calls the next one's task for no reason, which does no harm. Refused: a count of the uses beside the
   pointer, as Go's `fdseq`, by which such an event is told apart.

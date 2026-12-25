@@ -122,11 +122,14 @@ module.exports = grammar({
     _reached: ($) => field("callee", choice($.place, $.move)),
 
     _rvalue: ($) =>
-      choice($._operand, $.operation, $.measure, $.aggregate, $.tuple, $.array, $.ref),
+      choice($._operand, $.operation, $.measure, $.aggregate, $.tuple, $.array, $.ref, $.function_address),
 
     // `&mut *_1`: a reference to a place, and `&const main.TABLE`, to data of the program.
     ref: ($) =>
       seq("&", choice(seq(optional(seq("mut", " ")), field("place", $.place)), $.const)),
+
+    // `extern fn main.by_age`: the address of a function that is called as C's are.
+    function_address: ($) => seq("extern", " ", "fn", " ", field("function", $.path)),
 
     // A `comptime` binding's data by its path, and a constant's as its type and its bytes, then
     // what each reference in it refers to: `const Array[&Str, 1] "0000…" (0: "red")`. One of an

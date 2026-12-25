@@ -1,0 +1,25 @@
+main.main
+b0:
+    v3: word = Call main.sum(2, 1)
+    v4: word = Extend[i16](v3)
+    v7: word = Call main.give(main.sum)
+    branch v7 != 0, b1, b2
+b1:
+    Check(v4 <=u 255, "integer overflow")
+    v12: word = Call at v7(v4)
+    v13: word = Extend[u8](v12)
+    return v13
+b2:
+    return 1
+main.sum
+b0(v0: word, v1: word):
+    v2: word = Extend[i8](v0)
+    v3: word = Extend[u8](v1)
+    branch v3 == 0, b1, b2
+b1:
+    jump b3(0)
+b2:
+    v7: word = Add[i16](v2, 1)
+    jump b3(v7)
+b3(v8: word):
+    return v8

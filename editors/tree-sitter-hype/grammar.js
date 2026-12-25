@@ -554,6 +554,7 @@ module.exports = grammar({
         $.continue,
         $.fail,
         $.fn_type,
+        $.extern_fn_type,
         $.mut_bind,
       ),
 
@@ -840,6 +841,19 @@ module.exports = grammar({
           optional(seq("->", field("ret", $._prefixed), optional($._from))),
           optional($._type_uses),
           optional($._marks),
+        ),
+      ),
+
+    extern_fn_type: ($) =>
+      prec.right(
+        POWER.TAIL,
+        seq(
+          "extern",
+          "fn",
+          "(",
+          commaList(field("params", $._operand)),
+          ")",
+          optional(seq("->", field("ret", $._prefixed))),
         ),
       ),
 

@@ -65,7 +65,8 @@ struct Allocating {
     registers: &Registers,
     by: &mut Allocator,
     plan: &mut Plan,
-    /// The registers used that a call keeps.
+    /// The registers its caller has back as they were, and those of them used.
+    given_back: RegSet,
     saved: RegSet,
     block: BlockId,
     /// The place of the block's end.
@@ -119,6 +120,7 @@ impl Allocator {
             registers:,
             by: self,
             plan:,
+            given_back: registers.given_back(selected.linkage),
             saved: NO_REGS,
             block: ENTRY,
             block_end: 0,
@@ -131,8 +133,21 @@ impl Allocator {
         for block in function.blocks.ids() {
             allocating.ways(block)
         }
+        // What no step says is used: a call's loss, and the register of floats an instruction is on its
+        // way in.
+        if allocating.given_back.has(registers.float_scratch) {
+            allocating.saved.add(registers.float_scratch)
+        }
+        if !allocating.by.calls.is_empty() {
+            let lost = registers.lost.common(allocating.given_back)
+            allocating.saved = allocating.saved.with_all(lost)
+        }
         for reg in allocating.saved.iter() {
-            allocating.plan.saved.push(reg)
+            if reg.is_float() {
+                allocating.plan.saved_floats.push(reg)
+            } else {
+                allocating.plan.saved.push(reg)
+            }
         }
     }
 
@@ -761,7 +776,7 @@ impl Allocating {
     }
 
     fn mark(self: &mut Self, reg: AnyReg) {
-        if self.registers.kept.has(reg) {
+        if self.given_back.has(reg) {
             self.saved.add(reg)
         }
     }

@@ -628,6 +628,16 @@ pub(parent) fn unify(
                     settled_given(checker, expected.ret, expected.given) &&
                 settled_given_params(checker, found) == settled_given_params(checker, expected)
         },
+        .ExternFn(params: found, ret: found_ret), .ExternFn(params: expected, ret: expected_ret) =>
+            {
+                let count = checker.names.program.types.lists.get(found).len()
+                count == checker.names.program.types.lists.get(expected).len() &&
+                    all_below(count, |nth| {
+                        let lists = &checker.names.program.types.lists
+                        unify(checker, lists.get(found)[nth], lists.get(expected)[nth], is_open)
+                    }) &&
+                    unify(checker, found_ret, expected_ret, is_open)
+            },
         .ArrayTy(elem: found, len: found_len), .ArrayTy(elem: expected, len: expected_len) => unify(
             checker,
             found,
@@ -753,7 +763,7 @@ fn holds_var(checker: &mut Checker, ty: TyId, is_sought: &fn(InferVar) -> bool) 
                 is_found
             }
         },
-        .Fn(FnTy(params:, ret:, ..)) => {
+        .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
             for nth in 0..checker.names.program.types.lists.get(params).len() {
                 let param = checker.names.program.types.lists.get(params)[nth]
                 if holds_var(checker, param, is_sought) {

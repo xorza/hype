@@ -8,6 +8,7 @@ use core.panic.panic
 use function.{Origin, Slot}
 use name.Name
 use sema.program.instance.InstanceId
+use sema.program.ty.TyId
 use sema.value.bin_op.BinOp
 use sema.value.layout.Layout
 use sema.value.panic_kind.PanicKind
@@ -105,8 +106,10 @@ export enum Op {
 export enum Callee {
     /// One with a body.
     Function(instance: InstanceId),
-    /// One of a library.
+    /// One called as C's are: of a library, or of the program with a body.
     Extern(instance: InstanceId),
+    /// The one at an address, called as C's are, whose type, an `extern fn`, is `ty`.
+    Pointer(function: ValueId, ty: TyId),
     /// The one in a slot of the table at an address.
     Slot(table: ValueId, slot: u32),
 }
@@ -455,6 +458,7 @@ impl Op {
             .Call(callee:, args:) => {
                 mut operands = match callee {
                     .Slot(table:, ..) => Operands.one(table),
+                    .Pointer(function:, ..) => Operands.one(function),
                     .Function(..) | .Extern(..) => Operands.none(),
                 }
                 operands.listed = args
@@ -495,6 +499,7 @@ impl Op {
             .Call(callee:, args:) => {
                 let callee = match callee {
                     .Slot(table:, slot:) => Callee.Slot(table: now(table), slot:),
+                    .Pointer(function:, ty:) => Callee.Pointer(function: now(function), ty:),
                     .Function(..) | .Extern(..) => callee,
                 }
                 Op.Call(callee:, args:)

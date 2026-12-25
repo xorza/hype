@@ -177,7 +177,7 @@ impl Kept {
             },
             .Ref(mutability:, pointee:) => (is_shared: mutability == Mutability.Shared, pointee:),
             .Ptr(pointee:, ..) => (is_shared: false, pointee:),
-            .Fn(..) => { fail Unkept.Reference },
+            .Fn(..) | .ExternFn(..) => { fail Unkept.Reference },
             _ => { return Ok(None) },
         }
         let (elem:, count:) = match program.types[pointee] {

@@ -1,0 +1,53 @@
+//- package
+name = "corpus.err_called_by_c"
+unsafe = true
+//- main
+effect Out { fn print(self: &Self, n: i32) }
+struct Quiet { }
+impl Out for Quiet { fn print(self: &Self, n: i32) { } }
+struct Pair { a: i32, b: i32 }
+
+// What it takes and returns, and what it may not be.
+extern fn takes(pair: Pair, text: &Str) -> (a: i32, b: i32) { (a: pair.a, b: pair.b) }
+extern fn generic[T](x: i32) { }
+extern fn more(x: i32, ...) { }
+async extern fn waits() { }
+unsafe extern "libfoo.so" fn of_library() { }
+extern fn bodiless()
+impl Pair { extern fn inside() { } }
+comptime Odd = extern fn(Pair, i32) -> &Str
+
+extern fn doubled(x: i64) -> i64 { 2 * x }
+unsafe extern fn trusts(x: i64) -> i64 { x }
+fn own(x: i64) -> i64 { x }
+unsafe extern fn tell(x: i64, ...)
+extern fn prints(n: i32) uses Out { Out.print(n) }
+extern fn calls(n: i32) uses Out { passed(n) }
+extern fn lends(n: i32) uses Out { let out = &Out }
+extern fn undeclared(n: i32) { prints(n) }
+fn passed(n: i32) uses Out { Out.print(n) }
+
+fn values(x: i64) {
+    let f: extern fn(i64) -> i64 = own
+    let f: extern fn(i64) -> i64 = |y| y + x
+    let f: extern fn(i32) -> i32 = doubled
+    let f = tell
+    let f = prints
+    let f: &fn(i64) -> i64 = trusts
+    let f: &fn(i64) -> i64 = doubled
+    let f = trusts
+    f(1).drop()
+    unsafe {
+        f(1, 2).drop()
+        f("a").drop()
+        f(x: 1).drop()
+        doubled(1).drop()
+    }
+}
+
+comptime HELD: extern fn(i64) -> i64 = doubled
+comptime REACHED: i64 = through()
+fn through() -> i64 {
+    let f = doubled
+    unsafe { f(1) }
+}

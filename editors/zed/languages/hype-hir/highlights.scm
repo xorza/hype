@@ -79,6 +79,7 @@
 
 [
   "async"
+  "extern"
   "mut"
   "dyn"
   "impl"

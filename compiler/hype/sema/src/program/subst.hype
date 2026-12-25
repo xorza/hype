@@ -6,7 +6,7 @@ use core.panic.panic
 use core.vec.Vec
 use program.{NO_ARGS, Program}
 use program.adt.adt_fields
-use program.closure.{captures, fill_closure, subst_fn}
+use program.closure.{captures, fill_closure, subst_fn, subst_tys}
 use program.comptime_value.Comptime
 use program.def.DefId
 use program.error.SemaError
@@ -56,6 +56,11 @@ pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option[&Run]
         .Fn(fn_ty) => {
             let fn_ty = subst_fn(program, fn_ty, args, env)
             program.types.intern(TyKind.Fn(fn_ty))
+        },
+        .ExternFn(params:, ret:) => {
+            let params = subst_tys(program, params, args, env)
+            let ret = subst_in(program, ret, args, env)
+            program.types.intern(TyKind.ExternFn(params:, ret:))
         },
         .Ref(mutability:, pointee:) => {
             let pointee = subst_in(program, pointee, args, env)

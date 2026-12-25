@@ -212,7 +212,7 @@ impl Inliner {
                 }
                 let instance = match known {
                     .Function(instance) => instance,
-                    .Extern(..) | .Slot(..) => continue,
+                    .Extern(..) | .Pointer(..) | .Slot(..) => continue,
                 }
                 let place = finished.places.get(&instance) else { panic("what is called is built") }
                 let facts = finished.facts[*place]
@@ -365,7 +365,7 @@ fn known_callee(program: &Program, function: &Function, callee: Callee) -> Calle
             },
             _ => callee,
         },
-        .Function(..) | .Extern(..) => callee,
+        .Function(..) | .Extern(..) | .Pointer(..) => callee,
     }
 }
 

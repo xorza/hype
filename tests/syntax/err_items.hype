@@ -54,3 +54,7 @@ unsafe extern "a" mut: i32
 async unsafe extern "a" let waited: i32
 
 unsafe let own: i32
+
+fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
+
+fn after_c() { }

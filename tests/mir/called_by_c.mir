@@ -1,0 +1,62 @@
+main.doubled
+    _0: i32
+    _1: i32 x
+bb0:
+    _0 = Mul(2_i32, _1)
+    return
+main.main
+    _0: u8
+    _1: Option[extern fn(i32) -> i32] given
+    _2: extern fn(i32) -> i32
+    _3: extern fn(i32) -> i32 f
+    _4: u8
+    _5: i32
+    _6: extern fn(extern fn(i32) -> i32) -> Option[extern fn(i32) -> i32] again
+    _7: extern fn(extern fn(i32) -> i32) -> Option[extern fn(i32) -> i32]
+    _8: extern fn(i32) -> i32
+    _9: Option[extern fn(i32) -> i32]
+bb0:
+    StorageLive(_1)
+    StorageLive(_2)
+    _2 = extern fn main.doubled
+    _1 = call main.give(_2) -> bb1
+bb1:
+    StorageDead(_2)
+    _4 = discriminant(_1)
+    switch _4 [0: bb2, else: bb5]
+bb2:
+    StorageLive(_3)
+    _3 = (_1 as Some).value
+    goto bb3
+bb3:
+    StorageLive(_5)
+    _5 = call _3(3_i32) -> bb4
+bb4:
+    StorageDead(_5)
+    StorageDead(_3)
+    goto bb7
+bb5:
+    goto bb6
+bb6:
+    goto bb7
+bb7:
+    StorageLive(_6)
+    _6 = extern fn main.give
+    StorageLive(_7)
+    _7 = _6
+    StorageLive(_8)
+    _8 = extern fn main.doubled
+    StorageLive(_9)
+    _9 = call _7(_8) -> bb8
+bb8:
+    drop _9 -> bb9
+bb9:
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    _0 = 0_u8
+    StorageDead(_6)
+    drop _1 -> bb10
+bb10:
+    StorageDead(_1)
+    return

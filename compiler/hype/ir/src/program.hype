@@ -190,7 +190,9 @@ fn calls_library(program: &Program, function: &Function) -> bool {
 /// of.
 fn imported(program: &Program, op: Op) -> Option[DefId] {
     match op {
-        .Call(callee: .Extern(callee), ..) => Some(program.instances[callee].def),
+        .Call(callee: .Extern(callee), ..) if program.is_extern(callee) => {
+            Some(program.instances[callee].def)
+        },
         .Name(.Import(def)) => Some(def),
         _ => None,
     }
@@ -509,7 +511,9 @@ impl Reached {
 /// Runs `then` with each function an instruction names, in turn.
 fn each_named(program: &Program, op: Op, then: &mut fn(InstanceId)) {
     match op {
+        .Call(callee: .Extern(instance), ..) if program.is_extern(instance) => { },
         .Call(callee: .Function(instance), ..) |
+        .Call(callee: .Extern(instance), ..) |
         .Name(.Function(instance)) |
         .Name(.ThreadEntry(instance)) |
         .Name(.FaultEntry(instance)) |

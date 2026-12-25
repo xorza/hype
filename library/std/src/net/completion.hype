@@ -12,12 +12,10 @@ use net.calls.windows.AcceptRoom
 use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.{RawAddress, family_number}
-use net.socket.{Received, enter, open_stream}
-use platform.kernel32
+use net.socket.{Received, close, enter, open_stream}
 use tasks.operation.Operation
-use tasks.pool.{Call, Request}
 use tasks.source.{Family, Side, Source}
-use tasks.task.{Task, spend, this_task}
+use tasks.task.{spend, this_task}
 
 /// The next connection, and who made it to `from`, but for one over a path.
 pub(parent) async unsafe fn accept(
@@ -68,50 +66,30 @@ async unsafe fn accept_as(
     }
 }
 
-/// A thread of the pool waits for it: the system has a call that ends later for this too, but only as a
-/// pointer it is asked for, and the language calls no pointer of another's.
+/// A connection to `to`, once it is there.
 pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
     unsafe {
-        let socket = calls.new_socket(family_number(to.ip.family()), Kind.Stream)?
-        if connect_as(socket, to).await() is Err(failure) {
-            calls.close_socket(socket)
-            fail NetError.from(failure)
+        let family = to.ip.family()
+        let source = open_stream(calls.new_socket(family_number(family), Kind.Stream)?, family)?
+        if connect_as(source, to).await() is Err(why) {
+            close(source)
+            fail why
         }
-        open_stream(socket, to.ip.family())
+        Ok(source)
     }
 }
 
-async unsafe fn connect_as(socket: usize, to: Address) -> Result[(), Failure] {
+async unsafe fn connect_as(source: *mut Source, to: Address) -> Result[(), NetError] {
     unsafe {
-        let stop = windows.new_event()
-        defer kernel32.CloseHandle(stop).drop()
-        mut raw = RawAddress.of(to, to.ip.family())
-        mut result: Result[(), Failure] = Ok(())
-        run_on_pool(
-            || unsafe { result = windows.connect_or_stop(socket, &mut raw, stop) },
-            stop,
-        ).await()
-        result
-    }
-}
-
-/// Runs `job` on a thread of the pool, and sets the event `stop` where the task is stopped.
-async unsafe fn run_on_pool(job: &mut fn(), stop: isize) {
-    let task = this_task().await()
-    unsafe {
-        let pool = &(*(*task).scheduler).pool
-        let call = Call.new(job)
-        mut request = Request.new(&call, task, None)
-        pool.run(&mut request)
-        // It ends once it sees the event.
-        pool
-            .finish(&mut request, || unsafe {
-                if Task.is_stopped(task) {
-                    kernel32.SetEvent(stop).drop()
-                }
-                false
-            }).await()
-            .drop()
+        let socket = (*source).number
+        let family = (*source).family
+        // The call takes a socket that has an address, and any will do.
+        calls.bind_socket(socket, &mut RawAddress.any(family))?
+        mut raw = RawAddress.of(to, family)
+        mut operation = Operation.new(source, this_task().await())
+        let at: *mut Operation = &mut operation
+        end(at, windows.ask_connect(socket, &mut raw, at.cast())).await()?.drop()
+        windows.end_connect(socket)?
     }
 }
 

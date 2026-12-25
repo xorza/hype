@@ -1,13 +1,13 @@
 use borrowck.{Body, Borrowck}
 use borrowck.same_regions.{Same, SameRegions}
 use check.body_tables.BodyTables
-use check.call.{call, check_variadic, is_passed_in_a_register}
+use check.call.{call, check_variadic}
 use check.closure.{capture, closure, function_value, refuse_fn_of_closure, settle_closures}
 use check.comptime_value.{
     comptime_if, comptime_match, comptime_value, constant_body, is_test_word, settle_constant,
 }
 use check.construct.{array_value, tuple_value, unit_variant}
-use check.effects.{enter_effect, reference_to_effect, with_}
+use check.effects.{InForce, enter_effect, reference_to_effect, with_}
 use check.fallible.{catch_, else_, fail_, try_}
 use check.fit.{given, held_to, settle_asked, settle_put_off, settled_given}
 use check.flow.Flow
@@ -57,7 +57,7 @@ use program.error.resolve_error.{Expected, ResolveError}
 use program.impl_block.Owner
 use program.impl_constant.constant_ty
 use program.instance.Instance
-use program.layouts.prepare
+use program.layouts.{is_passed_in_a_register, is_returned_in_a_register, prepare}
 use program.lazy.Lazy
 use program.module.{Module, ModuleId}
 use program.package.Symbol
@@ -80,7 +80,7 @@ use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
 use resolve.types.reference
 use source.span.Location
 use syntax.function.Function
-use syntax.node.{Mutability, NodeId, NodeList, Safety}
+use syntax.node.{Linkage, Mutability, NodeId, NodeList, Safety}
 use syntax.token.{TokenId, TokenKind}
 use value.Value
 
@@ -406,9 +406,8 @@ impl Checker {
         error_count: usize,
         dyn_count: usize,
     ) {
-        let Function(safety:, name:, params:, variadic:, ret:, body:, ..) = self.names.function(
-            node,
-        )
+        let Function(safety:, linkage:, name:, params:, variadic:, ret:, body:, ..) =
+            self.names.function(node)
         if kind == DefKind.ExternFn && safety == Safety.Safe {
             let word = self.names.token_of(node, TokenKind.KwExtern)
             let at = self.names.at_token(word)
@@ -420,6 +419,12 @@ impl Checker {
                 self.names.error(SemaError.Resolve(ResolveError.VariadicOwn(at))).drop()
             },
             _, _ => { },
+        }
+        let generics = self.names.program.generics[def]
+        if kind == DefKind.Fn && linkage == Linkage.Extern && !generics.is_empty() {
+            let param = self.names.program.generic_params[generics.start()].node
+            let at = self.names.at(param)
+            self.names.error(SemaError.Resolve(ResolveError.ExternGeneric(at))).drop()
         }
         let is_required = self.names.program.defs[def].parent is .Trait(..)
         // Read first: it finds whether the compiler supplies the function.
@@ -471,16 +476,14 @@ impl Checker {
                 self.names.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             }
             self.declare(name, ty, mutability).drop()
-            if kind == DefKind.ExternFn && !is_passed_in_a_register(self, ty) {
+            if linkage == Linkage.Extern && !is_passed_in_a_register(self.names.program, ty) {
                 let at = self.names.at(written)
                 self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
             }
         }
-        // A result may also be none at all.
-        match kind, ret {
-            .ExternFn, Some(written) => {
-                if !is_passed_in_a_register(self, signature.ret) &&
-                        !(self.kind(signature.ret) is .Unit | .NeverTy) {
+        match linkage, ret {
+            .Extern, Some(written) => {
+                if !is_returned_in_a_register(self.names.program, signature.ret) {
                     let at = self.names.at(written)
                     self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
                 }
@@ -507,6 +510,7 @@ impl Checker {
                 mut nth_next = first
                 for used in &passed {
                     if used.passing == Passing.Nothing {
+                        self.walk.in_force.push(InForce(effect_def: used.def, binding: None))
                         continue
                     }
                     let nth = nth_next

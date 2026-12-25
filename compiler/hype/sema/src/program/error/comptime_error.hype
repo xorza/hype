@@ -52,6 +52,8 @@ pub enum ComptimeError {
     ComptimeTooDeep(max: usize, at: Location),
     /// A function a comptime value runs, whose name is at `at`, that holds an `async` closure.
     ComptimeAsync(at: Location),
+    /// A function named as an `extern fn` at `at`, in what the compiler computes.
+    ComptimeExternFn(at: Location),
     /// A comptime value, `def`, whose computing panicked at `panicked`.
     ComptimePanicked(
         def: DefId,
@@ -222,6 +224,13 @@ impl ComptimeError {
                 message: String.from(
                     program.heap,
                     "more than ${max} comptime values wait on this one",
+                ),
+                location: at,
+            ),
+            .ComptimeExternFn(at) => (
+                message: String.from(
+                    program.heap,
+                    "a comptime value reaches this `extern fn`: a function has an address only in the program",
                 ),
                 location: at,
             ),

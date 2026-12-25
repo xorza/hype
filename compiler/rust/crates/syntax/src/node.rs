@@ -557,6 +557,11 @@ nodes! {
         uses: NodeList,
         marks: NodeList,
     },
+    /// `extern fn(*u8, usize) -> i32`, the type of a function called as C's are.
+    ExternFnType {
+        params: NodeList,
+        ret: Option<NodeId>,
+    },
     /// `fn(heap: Heap) -> T { … }`, the value of a `comptime` binding: what its function returns.
     /// `signature` is a `FnType`.
     ComptimeFn { signature: NodeId, body: NodeId },

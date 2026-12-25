@@ -22,7 +22,7 @@ use link.relocation.RelocationKind
 use machine.{BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp}
 use names.{Named, Names}
 use reg.{FpReg, Reg}
-use registers.{AnyReg, Need, Needs, RegSet, Registers}
+use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
 use sema.value.bin_op.BinOp
 use sema.value.int
 use sema.value.panic_kind.PanicKind
@@ -152,6 +152,17 @@ impl Machine for X64Assembler {
             general: bank.move(),
             floats: float_bank.move(),
             kept: RegSet.of(general(heap, &kept).as_slice()),
+            kept_by_c: match system {
+                .Linux => NO_REGS,
+                .Macos => panic("no code is written for macOS on x86-64"),
+                .Windows => {
+                    mut kept = RegSet.of(general(heap, &[RDI, RSI]).as_slice())
+                    for number in 6_u8..16 {
+                        kept.add(AnyReg.float(FpReg(number:)))
+                    }
+                    kept
+                },
+            },
             lost:,
             scratch: AnyReg.general(TEMP),
             float_scratch: AnyReg.float(FP_TEMP),
@@ -583,10 +594,8 @@ impl Machine for X64Assembler {
         self.push_linked(Inst.Call, target)
     }
 
-    /// The function may have float instructions of the older form, which wait where the upper half of a
-    /// register is not zero. No code here has one.
     fn call_import(self: &mut Self, import: Id[Named], variadic_floats: Option[usize]) {
-        self.push(Inst.ZeroUpper)
+        self.hand_to_c()
         // In `al`, by which a variadic function of System V saves the registers of floats.
         if variadic_floats is Some(count) {
             self.mov_imm(RAX, u64.from(count))
@@ -598,6 +607,27 @@ impl Machine for X64Assembler {
         self.load(Width.W, Extension.Sign, TEMP, Mem(base: table, offset: i64.from(offset)))
         self.arith(BinaryOp.Add, TEMP, table)
         self.push(Inst.CallReg(TEMP))
+    }
+
+    fn call_pointer(self: &mut Self, function: Reg) {
+        self.hand_to_c()
+        self.push(Inst.CallReg(function))
+    }
+
+    /// C may have float instructions of the older form, which wait where the upper half of a register is
+    /// not zero. No code here has one.
+    fn hand_to_c(self: &mut Self) {
+        self.push(Inst.ZeroUpper)
+    }
+
+    fn save_float(self: &mut Self, from: FpReg, offset: u64) {
+        let to = inst.Address.past(RSP, i64.from(offset))
+        self.push(Inst.StoreBlock(block: Block.B16, rn: from, to:))
+    }
+
+    fn restore_float(self: &mut Self, to: FpReg, offset: u64) {
+        let from = inst.Address.past(RSP, i64.from(offset))
+        self.push(Inst.LoadBlock(block: Block.B16, rd: to, from:))
     }
 
     fn syscall(self: &mut Self) {

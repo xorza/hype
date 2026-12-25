@@ -81,7 +81,7 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
                 // `isize` and `usize` are 64 bits.
                 .Int(int) => int.bits() is 32 | 64,
                 .Float(float) => float == FloatType.F64,
-                .Ptr(..) | .Adt(..) => is_c_pointer(checker.names.program, ty),
+                .Ptr(..) | .ExternFn(..) | .Adt(..) => is_c_pointer(checker.names.program, ty),
                 .Error => true,
                 _ => false,
             }
@@ -90,30 +90,6 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
                 checker.names.error(SemaError.Check(CheckError.VariadicType(ty:, at:))).drop()
             }
         }
-    }
-}
-
-/// Whether an `extern` function takes a value of the type, called as C calls a function:
-/// with what a register holds. A type that is an error passes, as its error is reported.
-pub(parent) fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
-    match checker.kind(ty) {
-        .Bool | .Int(..) | .Float(..) | .Error => true,
-        .Ptr(..) | .Adt(..) => is_c_pointer(checker.names.program, ty),
-        // C has no type whose every value is a character.
-        .Char |
-        .Unit |
-        .NeverTy |
-        .StrTy |
-        .Tuple(..) |
-        .ArrayTy(..) |
-        .Slice(..) |
-        .Dyn(..) |
-        .Fn(..) |
-        .Ref(..) |
-        .Closure(..) |
-        .Param(..) |
-        .Assoc(..) => false,
-        .Infer(..) => panic("a signature states its types"),
     }
 }
 
@@ -357,7 +333,7 @@ pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
             checker,
             args,
         ),
-        .Fn(FnTy(params:, ret:, ..)) => {
+        .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
             for nth in 0..checker.names.program.types.lists.get(params).len() {
                 forget_ty(checker, checker.names.program.types.lists.get(params)[nth])
             }

@@ -112,6 +112,21 @@ async unsafe extern "a" let waited: i32
 err_items.hype:56:1: error: expected an item, found `unsafe`
 unsafe let own: i32
 ^^^^^^
+err_items.hype:58:22: error: expected `fn`, found `(`
+fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
+                     ^
+err_items.hype:58:28: error: expected `,` or `)`, found `->`
+fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
+                           ^^
+err_items.hype:58:49: error: expected `(`, found a name
+fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
+                                                ^^^
+err_items.hype:58:68: error: expected `,` or `)`, found `:`
+fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
+                                                                   ^
+err_items.hype:58:94: error: a function that returns nothing has no `-> ()`
+fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
+                                                                                             ^
 
 File
   items:
@@ -231,3 +246,21 @@ File
     Error
     Error
     Error
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=takes_c
+      params:
+        Param mutability=Shared name=a
+          ty: Call
+            callee: Error extern
+            args:
+              Name i32
+        Param mutability=Shared name=b
+          ty: ExternFnType
+        Param mutability=Shared name=c
+          ty: ExternFnType
+            params:
+              Name x
+        Param mutability=Shared name=d
+          ty: ExternFnType
+            ret: Unit
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=after_c
+      body: Block

@@ -404,3 +404,63 @@ File
     ExternLet visibility=Private safety=Safe mutability=Shared name=__stdoutp
       ty: Unary op=DerefMut
         operand: Name u8
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=by_age
+      docs:
+        Doc /// Called as C's functions are.
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Deref
+            operand: Name u8
+        Param mutability=Shared name=b
+          ty: Unary op=Deref
+            operand: Name u8
+      ret: Name i32
+      body: Block
+        statements:
+          Binary op=Sub
+            lhs: Field name=age
+              base: Paren
+                inner: Unary op=Deref
+                  operand: Name a
+            rhs: Field name=age
+              base: Paren
+                inner: Unary op=Deref
+                  operand: Name b
+    Fn visibility=Package asyncness=Plain safety=Safe linkage=Extern name=ended
+      uses:
+        UsedEffect form=Plain
+          effect: Name Out
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern library=libc.so.6 name=qsort
+      params:
+        Param mutability=Shared name=base
+          ty: Unary op=DerefMut
+            operand: Name u8
+        Param mutability=Shared name=order
+          ty: ExternFnType
+            params:
+              Unary op=Deref
+                operand: Name u8
+              Unary op=Deref
+                operand: Name u8
+            ret: Name i32
+    Struct visibility=Private name=Hooks
+      members:
+        FieldDecl visibility=Private
+          name: Name notify
+          ty: Bracket
+            base: Name Option
+            args:
+              ExternFnType
+        FieldDecl visibility=Private
+          name: Name again
+          ty: ExternFnType
+            params:
+              Bracket
+                base: Name Option
+                args:
+                  ExternFnType
+                    params:
+                      Name i32
+            ret: Unary op=DerefMut
+              operand: Name u8

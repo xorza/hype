@@ -280,6 +280,10 @@
             "named": true
           },
           {
+            "type": "function_address",
+            "named": true
+          },
+          {
             "type": "int",
             "named": true
           },
@@ -921,6 +925,22 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "function_address",
+    "named": true,
+    "fields": {
+      "function": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "path",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -2124,12 +2144,20 @@
     "named": false
   },
   {
+    "type": "extern",
+    "named": false
+  },
+  {
     "type": "false",
     "named": true
   },
   {
     "type": "float",
     "named": true
+  },
+  {
+    "type": "fn",
+    "named": false
   },
   {
     "type": "fn(",

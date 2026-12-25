@@ -185,6 +185,24 @@
           ]
         },
         {
+          "comment": "`extern fn main.by_age`: the address of a function.",
+          "begin": "\\b(extern) (fn) ",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.modifier.hype-mir"
+            },
+            "2": {
+              "name": "keyword.other.hype-mir"
+            }
+          },
+          "end": "$",
+          "patterns": [
+            {
+              "include": "#path"
+            }
+          ]
+        },
+        {
           "comment": "`&const main.TABLE`: a `comptime` binding's data.",
           "begin": "\\b(const) ",
           "beginCaptures": {
@@ -441,7 +459,7 @@
           "name": "keyword.operator.hype-mir"
         },
         {
-          "match": "\\b(?:mut|dyn|impl|uses|from|async)(?= )",
+          "match": "\\b(?:mut|dyn|impl|uses|from|async|extern)(?= )",
           "name": "storage.modifier.hype-mir"
         },
         {

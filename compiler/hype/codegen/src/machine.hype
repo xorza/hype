@@ -96,6 +96,18 @@ pub trait Machine {
     /// A call of the function whose distance from `table` is in the four bytes `offset` past it.
     fn call_slot(self: &mut Self, table: Reg, offset: u64)
 
+    /// A call of the function at an address, called as C's are.
+    fn call_pointer(self: &mut Self, function: Reg)
+
+    /// Leaves the registers as code of C may have them, which runs next: it returns to it, or calls it.
+    fn hand_to_c(self: &mut Self)
+
+    /// The whole of a register of floats, to 16 bytes of the frame this many above the stack pointer,
+    /// and back.
+    fn save_float(self: &mut Self, from: FpReg, offset: u64)
+
+    fn restore_float(self: &mut Self, to: FpReg, offset: u64)
+
     fn syscall(self: &mut Self)
 
     /// What follows a system call of Linux that started a thread: where it gave 0, the new thread runs

@@ -16,7 +16,9 @@ pub struct Frame {
     slots: Vec[u64],
     /// Where each value that left its register is, by its index.
     spills: Vec[Option[u64]],
-    /// The bytes below the registers it gives back.
+    /// Where the registers of floats are that it gives back.
+    saved_floats: u64,
+    /// The bytes below the general registers it gives back.
     pub size: u64,
 }
 
@@ -33,6 +35,9 @@ comptime ALIGN: u64 = 16
 
 /// The bytes a register takes.
 comptime WORD: u64 = 8
+
+/// The bytes C keeps of a register of floats.
+comptime WHOLE_FLOAT: u64 = 16
 
 /// Past every size there is: what a sum of sizes stays at, for the bound to refuse.
 comptime SIZE_PAST_ALL: u64 = 0xffff_ffff_ffff_ffff
@@ -57,7 +62,7 @@ fn bounded(end: u64, saved: u64, came: u64) -> Option[u64] {
 
 impl Frame {
     pub fn new(heap: Heap) -> Self {
-        Frame(slots: Vec.new(heap), spills: Vec.new(heap), size: 0)
+        Frame(slots: Vec.new(heap), spills: Vec.new(heap), saved_floats: 0, size: 0)
     }
 
     /// Lays out the frame of a function whose calls pass `passed_size` bytes on the stack: whether it
@@ -71,6 +76,9 @@ impl Frame {
             self.spills[value.index()] = Some(end)
             end = saturating_add(end, WORD)
         }
+        end = multiple_from(end, ALIGN)
+        self.saved_floats = end
+        end = saturating_add(end, WHOLE_FLOAT * u64.from(plan.saved_floats.len()))
         self.slots.clear()
         for slot in &function.slots {
             assert(slot.align <= ALIGN)
@@ -91,6 +99,11 @@ impl Frame {
             self.spills[value.index()] = Some(size + saved + RECORD_SIZE + *offset)
         }
         true
+    }
+
+    /// Where the register of floats `nth` is that it gives back.
+    pub fn saved_float(self: &Self, nth: usize) -> u64 {
+        self.saved_floats + WHOLE_FLOAT * u64.from(nth)
     }
 
     /// Where a slot is, in bytes above the stack pointer.

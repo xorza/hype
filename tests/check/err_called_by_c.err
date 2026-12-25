@@ -1,0 +1,84 @@
+src/main.hype:7:23: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+extern fn takes(pair: Pair, text: &Str) -> (a: i32, b: i32) { (a: pair.a, b: pair.b) }
+                      ^^^^
+src/main.hype:7:35: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+extern fn takes(pair: Pair, text: &Str) -> (a: i32, b: i32) { (a: pair.a, b: pair.b) }
+                                  ^^^^
+src/main.hype:7:44: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+extern fn takes(pair: Pair, text: &Str) -> (a: i32, b: i32) { (a: pair.a, b: pair.b) }
+                                           ^^^^^^^^^^^^^^^^
+src/main.hype:8:19: error: a function that C calls has no type parameters: its address is that of one
+extern fn generic[T](x: i32) { }
+                  ^
+src/main.hype:9:24: error: only a function of a library takes more arguments, past `...`
+extern fn more(x: i32, ...) { }
+                       ^^^
+src/main.hype:10:17: error: an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns
+async extern fn waits() { }
+                ^^^^^
+src/main.hype:11:43: error: a function of a library has no body, and one of the program that C calls names no library
+unsafe extern "libfoo.so" fn of_library() { }
+                                          ^^^
+src/main.hype:12:1: error: an external function is written `unsafe extern fn`, and one that C calls has a body
+extern fn bodiless()
+^^^^^^
+src/main.hype:13:23: error: an `impl` block holds no `extern` function: it is written beside the block
+impl Pair { extern fn inside() { } }
+                      ^^^^^^
+src/main.hype:14:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+comptime Odd = extern fn(Pair, i32) -> &Str
+                         ^^^^
+src/main.hype:14:40: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+comptime Odd = extern fn(Pair, i32) -> &Str
+                                       ^^^^
+src/main.hype:20:37: error: `Out.print` takes the implementation of `Out` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none
+extern fn prints(n: i32) uses Out { Out.print(n) }
+                                    ^^^^^^^^^^^^
+src/main.hype:21:36: error: `passed` takes the implementation of `Out` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none
+extern fn calls(n: i32) uses Out { passed(n) }
+                                   ^^^^^^^^^
+src/main.hype:22:47: error: a reference to its implementation takes the implementation of `Out` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none
+extern fn lends(n: i32) uses Out { let out = &Out }
+                                              ^^^
+src/main.hype:23:32: error: `undeclared` does not declare `Out`, which `prints` uses
+extern fn undeclared(n: i32) { prints(n) }
+                               ^^^^^^^^^
+src/main.hype:27:36: error: a function is given to C where it is declared `extern fn`, by which it is called as C's are
+    let f: extern fn(i64) -> i64 = own
+                                   ^^^
+src/main.hype:28:36: error: expected `extern fn(i64) -> i64`, found a closure
+    let f: extern fn(i64) -> i64 = |y| y + x
+                                   ^^^^^^^^^
+src/main.hype:28:37: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+    let f: extern fn(i64) -> i64 = |y| y + x
+                                    ^
+src/main.hype:29:36: error: expected `extern fn(i32) -> i32`, found `extern fn(i64) -> i64`
+    let f: extern fn(i32) -> i32 = doubled
+                                   ^^^^^^^
+src/main.hype:30:13: error: a function that takes more arguments, past `...`, is no value: no `extern fn` type says so
+    let f = tell
+            ^^^^
+src/main.hype:31:13: error: `values` does not declare `Out`, which `prints` uses
+    let f = prints
+            ^^^^^^
+src/main.hype:32:30: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
+    let f: &fn(i64) -> i64 = trusts
+                             ^^^^^^
+src/main.hype:35:5: error: an `extern fn` is called in an `unsafe` block, as C may have given it
+    f(1).drop()
+    ^^^^
+src/main.hype:37:9: error: expected 1 argument, found 2
+        f(1, 2).drop()
+        ^^^^^^^
+src/main.hype:38:11: error: expected `i64`, found `&Str`
+        f("a").drop()
+          ^^^
+src/main.hype:39:11: error: a call does not name its arguments
+        f(x: 1).drop()
+          ^^^^
+src/main.hype:44:40: error: a comptime value reaches this `extern fn`: a function has an address only in the program
+comptime HELD: extern fn(i64) -> i64 = doubled
+                                       ^^^^^^^
+src/main.hype:47:13: error: a comptime value reaches this `extern fn`: a function has an address only in the program
+    let f = doubled
+            ^^^^^^^

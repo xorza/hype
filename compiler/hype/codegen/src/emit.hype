@@ -22,6 +22,7 @@ use sema.program.Program
 use sema.program.def.DefId
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.signature.Arity
+use syntax.node.Linkage
 
 /// What writing a function fills on its way, kept for the next one.
 pub struct Buffers {
@@ -94,6 +95,9 @@ impl[M: Machine] Emitter[M] {
         let source = self.program.def_location(own).span.start()
         self.asm.code_mut().row(CodePlace(call: None, source:))
         self.asm.enter(self.plan.saved.as_slice(), self.frame.size)
+        for nth in 0..self.plan.saved_floats.len() {
+            self.asm.save_float(self.plan.saved_floats[nth].fp(), self.frame.saved_float(nth))
+        }
         for block in function.blocks.ids() {
             self.block(block)
         }
@@ -228,6 +232,14 @@ impl[M: Machine] Emitter[M] {
                     let name = self.names.function(Item.Instance(callee))
                     self.asm.call(name)
                 },
+                .Extern(callee) if !program.is_extern(callee) => {
+                    let name = self.names.function(Item.Instance(callee))
+                    self.asm.call(name)
+                },
+                .Pointer(..) => {
+                    let function = reads[0] else { panic("the address is in a register") }
+                    self.asm.call_pointer(function.reg())
+                },
                 .Extern(callee) => {
                     let def = program.instances[callee].def
                     let name = self.import(def)
@@ -312,6 +324,13 @@ impl[M: Machine] Emitter[M] {
             },
             .Return(..) => {
                 self.row(block.origin)
+                if self.selected.linkage == Linkage.Extern {
+                    self.asm.hand_to_c()
+                }
+                for nth in 0..self.plan.saved_floats.len() {
+                    let reg = self.plan.saved_floats[nth].fp()
+                    self.asm.restore_float(reg, self.frame.saved_float(nth))
+                }
                 self.asm.leave(self.plan.saved.as_slice())
             },
             // The call before does not return.

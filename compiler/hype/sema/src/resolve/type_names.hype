@@ -85,7 +85,7 @@ pub fn head(resolver: &mut Resolver, node: NodeId) -> Head {
     mut node = node
     loop {
         node = match resolver.node(node) {
-            .Dyn(..) | .FnType(..) => return Head.Ty,
+            .Dyn(..) | .FnType(..) | .ExternFnType(..) => return Head.Ty,
             .Paren(inner) => inner,
             .Unary(op: .Ref | .RefMut | .Deref | .DerefMut, operand:) => operand,
             .Bracket(base:, ..) => base,

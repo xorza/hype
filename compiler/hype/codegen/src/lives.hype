@@ -14,6 +14,7 @@ use registers.{Need, Needs}
 use select.{Selected, Target}
 use sema.program.Program
 use sema.value.bin_op.BinOp
+use syntax.node.Linkage
 use system.System
 use target.platform
 use x86_64.assembler.X64Assembler
@@ -218,7 +219,11 @@ test "a value is held to its last read and all around a loop" fn(heap: Heap) {
     let registers = X64Assembler.registers(heap, System.Linux)
     mut selected = Selected.new(heap)
     let machine = X64Assembler.new(heap)
-    selected.select(&machine, Target(program: &program, registers: &registers), &function)
+    selected.select(
+        &machine,
+        Target(program: &program, registers: &registers, linkage: Linkage.Own),
+        &function,
+    )
     mut preds = Preds.new(heap)
     preds.find(&function)
     mut found = Lives.new(heap)

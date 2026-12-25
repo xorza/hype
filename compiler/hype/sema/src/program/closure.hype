@@ -35,12 +35,7 @@ pub(parent) fn fill_closure(program: &mut Program, closure: TyId) {
 }
 
 /// Each of a list of types with the arguments `args` put in, as [`subst_in`] does.
-pub(parent) fn subst_tys(
-    program: &mut Program,
-    tys: TysId,
-    args: ArgsId,
-    env: Option[&Run],
-) -> TysId {
+pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, env: Option[&Run]) -> TysId {
     mut substituted = Vec.new(program.heap)
     for nth in 0..program.types.lists.get(tys).len() {
         substituted.push(subst_in(program, program.types.lists.get(tys)[nth], args, env))

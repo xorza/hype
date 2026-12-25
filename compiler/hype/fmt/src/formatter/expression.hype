@@ -5,7 +5,7 @@ use formatter.{Formatter, Place}
 use formatter.item.{annotation, assigned, is_item, item, returned, uses_of}
 use formatter.list.{Brackets, Items, comma_items, comma_list, empty, end_list, start_list}
 use layout.{Mark, Op}
-use syntax.node.{BinaryOp, Node, NodeId, NodeList}
+use syntax.node.{BinaryOp, NO_NODES, Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -191,6 +191,12 @@ pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option
                 uses_of(f, used_effects)
             }
             write_marks(f, marks)
+        },
+        .ExternFnType(params:, ret:) => {
+            f.word(TokenKind.KwExtern)
+            f.take(TokenKind.KwFn)
+            comma_list(f, TokenKind.LParen, params, Brackets.Tight, Items.FnParam).drop()
+            returned(f, ret, NO_NODES)
         },
         .ComptimeFn(signature:, body:) => {
             value(f, signature)

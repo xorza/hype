@@ -230,7 +230,8 @@ impl[M: Machine] Writer[M] {
                 let function = job.functions.list.get(&instance) else {
                     panic("a function that is named is built")
                 }
-                self.selected.select(&self.asm, Target(program:, registers:), function)
+                let linkage = program.linkage(program.instances[instance].def)
+                self.selected.select(&self.asm, Target(program:, registers:, linkage:), function)
                 self.allocator.allocate(function, &self.selected, registers, &mut self.plan)
                 if job.verify == Verify.Every {
                     if verify(self.heap, function, Stage.Finished) is Err(fault) {

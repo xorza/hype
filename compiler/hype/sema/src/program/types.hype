@@ -195,7 +195,7 @@ impl Types {
             },
             .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => is_sought(Arg.Ty(pointee)),
             .ArrayTy(elem:, len:) => is_sought(Arg.Ty(elem)) || is_sought(Arg.Value(len)),
-            .Fn(FnTy(params:, ret:, ..)) => {
+            .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
                 for param in self.lists.get(params) {
                     if is_sought(Arg.Ty(*param)) {
                         return true

@@ -68,13 +68,15 @@ pub enum ResolveError {
     WrittenTwice(at: Location, first: Location),
     /// An `unsafe` block or an `extern` function in a package that does not allow them.
     UnsafeRefused(at: Location),
+    /// A generic parameter, at `at`, of a function that C calls.
+    ExternGeneric(at: Location),
     /// An `extern` function declared without `unsafe`. `at` is its `extern`.
     SafeExtern(at: Location),
     /// A variable of a library declared without `unsafe`. `at` is its `extern`.
     SafeExternLet(at: Location),
     /// A function with no body that is not `extern`. `at` is its name.
     MissingBody(at: Location),
-    /// An `extern` function with a body. `at` is the body.
+    /// A function of a library with a body. `at` is the body.
     ExternBody(at: Location),
     /// A struct that holds itself by value. `at` is the field's type that closes the circle.
     Cycle(def: DefId, at: Location),
@@ -291,21 +293,21 @@ impl ResolveError {
             .LayoutField(at) => (
                 message: String.from(
                     program.heap,
-                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct",
+                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct",
                 ),
                 location: at,
             ),
             .ExternLetType(at) => (
                 message: String.from(
                     program.heap,
-                    "a variable of a library is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct",
+                    "a variable of a library is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct",
                 ),
                 location: at,
             ),
             .VariadicOwn(at) => (
                 message: String.from(
                     program.heap,
-                    "only an `extern` function takes more arguments, past `...`",
+                    "only a function of a library takes more arguments, past `...`",
                 ),
                 location: at,
             ),
@@ -326,10 +328,17 @@ impl ResolveError {
                 ),
                 location: at,
             ),
+            .ExternGeneric(at) => (
+                message: String.from(
+                    program.heap,
+                    "a function that C calls has no type parameters: its address is that of one",
+                ),
+                location: at,
+            ),
             .SafeExtern(at) => (
                 message: String.from(
                     program.heap,
-                    "an external function is written `unsafe extern fn`",
+                    "an external function is written `unsafe extern fn`, and one that C calls has a body",
                 ),
                 location: at,
             ),
@@ -345,7 +354,10 @@ impl ResolveError {
                 location: at,
             ),
             .ExternBody(at) => (
-                message: String.from(program.heap, "an `extern` function has no body"),
+                message: String.from(
+                    program.heap,
+                    "a function of a library has no body, and one of the program that C calls names no library",
+                ),
                 location: at,
             ),
             .Cycle(def:, at:) => (
@@ -358,7 +370,7 @@ impl ResolveError {
             .ExternType(at) => (
                 message: String.from(
                     program.heap,
-                    "an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one",
+                    "an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one",
                 ),
                 location: at,
             ),

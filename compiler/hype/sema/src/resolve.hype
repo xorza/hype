@@ -1075,6 +1075,7 @@ impl Resolver {
                 .Ref(..) |
                 .Dyn(..) |
                 .Fn(..) |
+                .ExternFn(..) |
                 .Param(..) |
                 .Assoc(..) => Err(self.error(SemaError.Lang(LangError.LangImplForm(at)))),
                 .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
@@ -1192,6 +1193,7 @@ impl Resolver {
             .Param(..) |
             .Assoc(..) |
             .Fn(..) |
+            .ExternFn(..) |
             .Dyn(..) => fail self.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
             .Tuple(..) => fail self.error(SemaError.Trait(TraitError.ImplOfTuple(at))),
             .Error => fail Reported(),

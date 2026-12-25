@@ -147,6 +147,8 @@ impl Machine for A64Assembler {
             general: bank.move(),
             floats: float_bank.move(),
             kept: RegSet.of(kept.as_slice()),
+            // `d8` to `d15`, which are in no bank.
+            kept_by_c: NO_REGS,
             lost:,
             scratch: AnyReg.general(TEMP),
             float_scratch: AnyReg.float(FP_TEMP),
@@ -500,6 +502,20 @@ impl Machine for A64Assembler {
         self.load(Width.W, Extension.Sign, TEMP, Mem(base: table, offset: i64.from(offset)))
         self.arith(BinaryOp.Add, TEMP, table, TEMP)
         self.push(Inst.Blr(TEMP))
+    }
+
+    fn call_pointer(self: &mut Self, function: Reg) {
+        self.push(Inst.Blr(function))
+    }
+
+    fn hand_to_c(self: &mut Self) { }
+
+    fn save_float(self: &mut Self, from: FpReg, offset: u64) {
+        panic("no value is in a register of floats that C keeps")
+    }
+
+    fn restore_float(self: &mut Self, to: FpReg, offset: u64) {
+        panic("no value is in a register of floats that C keeps")
     }
 
     fn syscall(self: &mut Self) {

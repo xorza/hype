@@ -292,11 +292,9 @@ impl Collector {
         let file = self.program.modules[module].file
         let ast = &self.program.asts[file]
         let (kind:, name:, visibility:, attributes:) = match ast.node(item) {
-            .Fn(attributes:, visibility:, asyncness:, linkage:, name:, ..) => {
-                let kind = match linkage {
-                    .Own => DefKind.Fn,
-                    .Extern => DefKind.ExternFn,
-                }
+            .Fn(attributes:, visibility:, asyncness:, linkage:, library:, name:, body:, ..) => {
+                let is_elsewhere = linkage == Linkage.Extern && (body is None || library is Some(_))
+                let kind = if is_elsewhere { DefKind.ExternFn } else { DefKind.Fn }
                 let at = self.program.token_location(file, name)
                 if parent != Parent.Module && linkage == Linkage.Extern {
                     self.program.errors.push(SemaError.Trait(TraitError.ExternInImpl(at)))

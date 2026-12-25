@@ -550,6 +550,20 @@ impl Show for TyName {
                     }
                 }
             },
+            .ExternFn(params:, ret:) => {
+                out.put("extern fn(")
+                let params = self.program.types.lists.get(params)
+                for nth in 0..params.len() {
+                    if nth > 0 {
+                        out.put(", ")
+                    }
+                    self.part(params[nth]).show(out)
+                }
+                out.put(")")
+                if self.program.types[ret] != TyKind.Unit {
+                    out.write(" -> ${self.part(ret)}")
+                }
+            },
             .Closure(ClosureTy(def:, args:)) => {
                 let path = DefPath(program: self.program, def:, naming: self.naming)
                 out.write("${path}${self.args(args)}")

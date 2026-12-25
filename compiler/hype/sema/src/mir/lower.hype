@@ -801,6 +801,7 @@ impl Lowerer {
             .Field(..) |
             .Global(..) |
             .Constant(..) |
+            .Function(..) |
             .Index(..) |
             .Len(..) |
             .Unsize(..) |
@@ -864,7 +865,7 @@ impl Lowerer {
     /// Whether reading an expression runs nothing: a literal, or a binding and steps from it.
     fn is_path(self: &Self, expr: ExprId) -> bool {
         match self.hir.exprs[expr] {
-            .Binding(..) | .Literal(..) | .Global(..) | .Constant(..) => true,
+            .Binding(..) | .Literal(..) | .Global(..) | .Constant(..) | .Function(..) => true,
             .Field(base:, ..) => self.is_path(base),
             .Deref(of) | .Move(of) => self.is_path(of),
             _ => false,
@@ -989,18 +990,23 @@ impl Lowerer {
                 self.operand_stack.truncate(mark)
                 let dest = self.place_of(dest, expr)
                 let next = self.block()
-                let fn_ty = match self.program.types[self.ty(callee)] {
-                    .Fn(fn_ty) => fn_ty,
+                let callee = match self.program.types[self.ty(callee)] {
+                    .Fn(fn_ty) => Callee.Fn(fn_ty),
+                    .ExternFn(params:, ret:) => Callee.Pointer(params:, ret:),
                     .Ref(pointee:, ..) => match self.program.types[pointee] {
-                        .Fn(fn_ty) => fn_ty,
+                        .Fn(fn_ty) => Callee.Fn(fn_ty),
                         _ => panic("another type is called through no `fn`"),
                     },
                     _ => panic("another type is called through no `fn`"),
                 }
-                let call = Terminator.Call(callee: Callee.Fn(fn_ty), args:, dest:, next:)
+                let call = Terminator.Call(callee:, args:, dest:, next:)
                 self.end(call, node)
                 self.enter(next)
                 self.stop_after_never(expr)
+            },
+            .Function(def) => {
+                let dest = self.place_of(dest, expr)
+                self.push(dest, Rvalue.Function(def), node)
             },
             .Struct(inits) => self.lower_struct(heap, expr, hir.lists.get(inits), dest),
             .Init(..) => panic("an `Init` stands in a struct value alone"),

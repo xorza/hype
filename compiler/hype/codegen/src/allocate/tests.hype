@@ -17,6 +17,7 @@ use registers.AnyReg
 use select.{Selected, Target}
 use sema.program.Program
 use sema.value.bin_op.BinOp
+use syntax.node.Linkage
 use syntax.number_type.IntType
 use system.System
 use target.platform
@@ -104,7 +105,11 @@ fn is_planned[M: Machine](heap: Heap, function: &Function, system: System, count
     registers.general.truncate(count)
     registers.floats.truncate(count)
     mut selected = Selected.new(heap)
-    selected.select(&M.new(heap), Target(program: &program, registers: &registers), function)
+    selected.select(
+        &M.new(heap),
+        Target(program: &program, registers: &registers, linkage: Linkage.Own),
+        function,
+    )
     mut plan = Plan.new(heap)
     // One that is used again forgets the function before.
     mut allocator = Allocator.new(heap)

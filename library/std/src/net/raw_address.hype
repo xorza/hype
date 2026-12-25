@@ -45,6 +45,14 @@ impl RawAddress {
         RawAddress(words: Array.filled(0), len: 128)
     }
 
+    /// Any address of this machine, with a port the system chooses.
+    @when(target.os == Os.Windows)
+    pub(parent) fn any(family: Family) -> RawAddress {
+        mut raw = RawAddress.new()
+        raw.begin(if family == Family.V6 { SIZE_V6 } else { SIZE_V4 }, family)
+        raw
+    }
+
     /// A copy of the `len` bytes of one the system has.
     pub(parent) unsafe fn read(from: *u8, len: u32) -> RawAddress {
         mut raw = RawAddress.new()

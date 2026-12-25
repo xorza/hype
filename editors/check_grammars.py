@@ -523,7 +523,7 @@ HIR_EXPECTATIONS = r"""
 (unit) @p01.constant.language.unit
 (string) @p01.string.quoted.double
 (char) @p01.string.quoted.single
-["async" "mut"] @p01.storage.modifier
+["async" "extern" "mut"] @p01.storage.modifier
 "&" @p01.keyword.operator
 (package) @p01.entity.name.namespace
 (record_field name: (field) @p01.variable.other.property)
@@ -556,7 +556,8 @@ MIR_EXPECTATIONS = r"""
 (char) @p01.string.quoted.single
 ["goto" "switch" "else" "call" "await" "drop" "assert" (return)] @p01.keyword.control
 ["StorageLive" "StorageDead" "Deinit" "slot" "const"] @p01.keyword.other
-["move" "mut" "async"] @p01.storage.modifier
+["move" "mut" "async" "extern"] @p01.storage.modifier
+(function_address "fn" @p01.keyword.other)
 "&" @p01.keyword.operator
 (package) @p01.entity.name.namespace
 "dyn" @p01.storage.modifier

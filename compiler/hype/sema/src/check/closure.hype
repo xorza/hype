@@ -3,7 +3,7 @@
 use check.{Change, Checker, Expect, Reach, StatedArgs, Use}
 use check.body_tables.PutOff
 use check.call.{arguments_alone, declared, forget_args, item_args}
-use check.effects.{capture_name, enter_effect, pass_effects, pass_pair}
+use check.effects.{capture_name, enter_effect, in_force, pass_effects, pass_pair}
 use check.fallible.could_be
 use check.fit.{allowed, fits, given, is_same, known, settled_given, taken, takes_and_returns}
 use check.flow.Flow
@@ -48,7 +48,9 @@ use resolve.signatures.signature
 use resolve.types
 use resolve.types.reference
 use source.span.Location
-use syntax.node.{Asyncness, Capture, Mutability, Node, NodeId, NodeList, Safety, Visibility}
+use syntax.node.{
+    Asyncness, Capture, Linkage, Mutability, Node, NodeId, NodeList, Safety, Visibility,
+}
 
 /// A closure whose body is being checked.
 pub struct ClosureFrame {
@@ -332,6 +334,14 @@ pub(parent) fn function_value(
     }
     let stated = fn_taken(checker, expect)
     let signature = signature(&mut checker.names, def) catch _ { return checker.error_expr(node) }
+    if stated is None && checker.names.program.linkage(def) == Linkage.Extern {
+        return extern_fn_value(checker, def, signature, node)
+    }
+    if expect.ty() is Some(ty) && checker.kind(ty) is .ExternFn(..) {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.Check(CheckError.OwnFnValue(at))).drop()
+        return checker.error_expr(node)
+    }
     if signature.safety == Safety.Unsafe {
         let at = checker.names.at(node)
         checker.names.error(SemaError.Check(CheckError.UnsafeFnValue(at))).drop()
@@ -431,6 +441,35 @@ pub(parent) fn function_value(
     let call = Expr.Call(callee: def, generics:, args:)
     let root = checker.push(call, found.ret, node)
     closure_value(checker, node, taken, frame.move(), params, root)
+}
+
+/// The function `def`, called as C's are, named where a value is: its address. What it uses is in
+/// force there, as where it is called, as its type says nothing of that.
+fn extern_fn_value(
+    checker: &mut Checker,
+    def: DefId,
+    signature: Signature,
+    node: NodeId,
+) -> ExprId {
+    if signature.arity == Arity.Variadic {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.Check(CheckError.VariadicValue(at))).drop()
+        return checker.error_expr(node)
+    }
+    let generics = item_args(checker, def, StatedArgs.Unstated, node) catch _ {
+        return checker.error_expr(node)
+    }
+    for nth in 0..checker.names.program.effects.get(signature.effects).len() {
+        let used = checker.names.program.effects.get(signature.effects)[nth]
+        if in_force(checker, used.def, EffectCallee.Function(def), node) is Err(_) {
+            forget_args(checker, generics)
+            return checker.error_expr(node)
+        }
+    }
+    let Signature(params:, ret:, ..) = signature
+    let ty = checker.names.intern(TyKind.ExternFn(params:, ret:))
+    let ty = declared(checker, ty, generics)
+    checker.push(Expr.Function(def), ty, node)
 }
 
 /// The `fn` type of a function of `signature` with the generic arguments `generics`, each effect it
@@ -1047,7 +1086,7 @@ pub(parent) fn capture_changed(checker: &mut Checker, binding: BindingId, at: Lo
 
 /// `f(a, b)`, of `place`, a binding, a field or a value in parentheses, written at
 /// `callee`: a call of a closure, or of the one a `fn` holds, or a `&fn`, a `&mut fn` or a
-/// `Box[fn]` refers to.
+/// `Box[fn]` refers to, or of the function an `extern fn` is the address of.
 pub(parent) fn call_fn(
     checker: &mut Checker,
     mut place: ExprId,
@@ -1076,6 +1115,19 @@ pub(parent) fn call_fn(
             ty = checker.ty(place)
         },
         _ => { },
+    }
+    if checker.kind(ty) is .ExternFn(params:, ret:) {
+        if checker.walk.unsafe_depth == 0 {
+            let at = checker.names.at(node)
+            checker.names.error(SemaError.Check(CheckError.UnsafePointerCall(at))).drop()
+        }
+        let callee = taken(checker, place)
+        let mark = checker.walk.stack.len()
+        if !fn_arguments(checker, params, args, node) {
+            return checker.error_expr(node)
+        }
+        let args = checker.take_list(mark)
+        return checker.push(Expr.CallFn(callee:, args:), ret, node)
     }
     let fn_ty = match checker.kind(ty) {
         .Ref(pointee:, ..) => match checker.kind(pointee) {
@@ -1110,33 +1162,11 @@ pub(parent) fn call_fn(
         },
         _ => given(checker, place, Expect.Ty(ty), Borrow.TwoPhase),
     }
-    let count = fn_written_count(checker.names.program, fn_ty.params)
-    if args.len() != count {
-        let at = checker.names.at(node)
-        checker.names
-            .error(
-                SemaError.Check(CheckError.ArgumentCount(expected: count, found: args.len(), at:)),
-            )
-            .drop()
-        arguments_alone(checker, args)
+    let mark = checker.walk.stack.len()
+    if !fn_arguments(checker, fn_ty.params, args, node) {
         return checker.error_expr(node)
     }
-    let mark = checker.walk.stack.len()
-    for nth in 0..args.len() {
-        mut arg = checker.names.nth(args, nth)
-        mut param = Some(checker.names.program.types.lists.get(fn_ty.params)[nth])
-        match checker.names.node(arg) {
-            .Labeled(value:, ..) => {
-                let at = checker.names.at(arg)
-                checker.names.error(SemaError.Check(CheckError.LabeledArgument(at))).drop()
-                arg = value
-                param = None
-            },
-            _ => { },
-        }
-        let arg = checker.argument(arg, Expect.Ty(param else checker.error))
-        checker.walk.stack.push(arg)
-    }
+    let count = args.len()
     for nth in count..checker.names.program.types.lists.get(fn_ty.params).len() {
         let ty = checker.names.program.types.lists.get(fn_ty.params)[nth]
         let effect_def = effect_of_pair(checker.names.program, ty)
@@ -1150,6 +1180,38 @@ pub(parent) fn call_fn(
     }
     let args = checker.take_list(mark)
     checker.push(Expr.CallFn(callee:, args:), fn_ty.ret, node)
+}
+
+/// Pushes the arguments of a call at `node` through a value whose type takes `params`: whether they
+/// are as many, which is reported.
+fn fn_arguments(checker: &mut Checker, params: TysId, args: NodeList, node: NodeId) -> bool {
+    let count = fn_written_count(checker.names.program, params)
+    if args.len() != count {
+        let at = checker.names.at(node)
+        checker.names
+            .error(
+                SemaError.Check(CheckError.ArgumentCount(expected: count, found: args.len(), at:)),
+            )
+            .drop()
+        arguments_alone(checker, args)
+        return false
+    }
+    for nth in 0..args.len() {
+        mut arg = checker.names.nth(args, nth)
+        mut param = Some(checker.names.program.types.lists.get(params)[nth])
+        match checker.names.node(arg) {
+            .Labeled(value:, ..) => {
+                let at = checker.names.at(arg)
+                checker.names.error(SemaError.Check(CheckError.LabeledArgument(at))).drop()
+                arg = value
+                param = None
+            },
+            _ => { },
+        }
+        let arg = checker.argument(arg, Expect.Ty(param else checker.error))
+        checker.walk.stack.push(arg)
+    }
+    true
 }
 
 /// Keeps what the closure `nth` of the body captures, in the types known now: its settled ones

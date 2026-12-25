@@ -1,28 +1,28 @@
-src/main.hype:14:14: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:14:14: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
     address: *Str,
              ^^^^
-src/main.hype:15:10: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:15:10: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
     row: Array[*mut [u8], 2],
          ^^^^^^^^^^^^^^^^^^^
-src/main.hype:16:12: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:16:12: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
     plain: Plain,
            ^^^^^
-src/main.hype:17:13: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:17:13: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
     plains: Array[Plain, 2],
             ^^^^^^^^^^^^^^^
-src/main.hype:18:11: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:18:11: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
     kind: Kind,
           ^^^^
-src/main.hype:19:11: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:19:11: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
     pair: (a: i32, b: i32),
           ^^^^^^^^^^^^^^^^
-src/main.hype:20:11: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:20:11: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
     text: &Str,
           ^^^^
-src/main.hype:21:10: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:21:10: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
     any: T,
          ^
-src/main.hype:22:12: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:22:12: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
     maybe: Option[i32],
            ^^^^^^^^^^^
 src/main.hype:26:1: error: the one layout a marker names is C's: `@layout(c)`

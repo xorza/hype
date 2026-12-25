@@ -1,19 +1,19 @@
-src/main.hype:3:30: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:3:30: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
                              ^^^^
-src/main.hype:3:42: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:3:42: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
                                          ^^
-src/main.hype:3:53: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:3:53: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
                                                     ^^^^^
-src/main.hype:4:29: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:4:29: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn gives() -> Pair
                             ^^^^
-src/main.hype:6:1: error: an external function is written `unsafe extern fn`
+src/main.hype:6:1: error: an external function is written `unsafe extern fn`, and one that C calls has a body
 extern fn bare(x: i64)
 ^^^^^^
-src/main.hype:7:5: error: an external function is written `unsafe extern fn`
+src/main.hype:7:5: error: an external function is written `unsafe extern fn`, and one that C calls has a body
 pub extern fn open(x: i64)
     ^^^^^^
 src/main.hype:10:29: error: `Missing` is not declared
@@ -22,37 +22,37 @@ unsafe extern fn unknown(a: Missing) -> Missing
 src/main.hype:10:41: error: `Missing` is not declared
 unsafe extern fn unknown(a: Missing) -> Missing
                                         ^^^^^^^
-src/main.hype:11:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:11:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
                          ^^^^
-src/main.hype:11:35: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:11:35: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
                                   ^^^^^^^^^
-src/main.hype:11:49: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:11:49: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
                                                 ^^^^
-src/main.hype:12:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:12:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn text(s: &Str, w: &mut Str) -> &Str
                          ^^^^
-src/main.hype:12:35: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:12:35: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn text(s: &Str, w: &mut Str) -> &Str
                                   ^^^^^^^^
-src/main.hype:12:48: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:12:48: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn text(s: &Str, w: &mut Str) -> &Str
                                                ^^^^
-src/main.hype:16:27: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:16:27: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
                           ^^^^^^^^^^^
-src/main.hype:16:43: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:16:43: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
                                           ^^^^^^^^^^^^
-src/main.hype:16:60: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:16:60: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
                                                            ^^^^^^^^^^^^
-src/main.hype:16:77: error: an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one
+src/main.hype:16:77: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
 unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
                                                                             ^^^^^^^^^^^^^^^^^^^
-src/main.hype:20:16: error: only an `extern` function takes more arguments, past `...`
+src/main.hype:20:16: error: only a function of a library takes more arguments, past `...`
 fn own(x: i32, ...) { }
                ^^^
 src/main.hype:24:9: error: expected at least 2 arguments, found 1

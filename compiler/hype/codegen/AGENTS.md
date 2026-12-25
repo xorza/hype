@@ -21,6 +21,11 @@ compilers share, the runtime, the data and the systems' conventions, is
   none, as [Go](https://go.googlesource.com/go/+/refs/heads/master/src/cmd/compile/abi-internal.md), "at some performance
   cost". A thread's start, which a system calls, saves for macOS all that it asks, and nothing for Windows, as it ends the
   thread there and never returns.
+- **A function that C calls gives back what its system's rule asks for, and is else like any other.** On
+  [Windows](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#callercallee-saved-registers) that is `rdi`, `rsi` and `xmm6` to
+  `xmm15` too, saved where it uses one or calls anything. The compiler's own calls of it go by C's rule, so it has one entry. Refused: a second
+  function around a plain one, a jump and a move of each argument for each call. A thread's start and the handler of a fault are
+  no such functions and stay the backend's, by which the compiler in Rust learns none of this.
 - **A call that does not return loses no register**, as nothing is read after it: the last one of a block that ends so, and
   no other in that block.
 - **Every function keeps its frame record**, and saves registers below it, so Windows goes on unwinding all by one record.
@@ -40,7 +45,7 @@ compilers share, the runtime, the data and the systems' conventions, is
   a shift by a register takes any, by `shlx` and its like, and no longer `rcx`; a copy goes 32 bytes at a time; an atomic
   operation on aarch64 is one instruction, `casal` or `swpal`. Refused: loops made into vectors, for nothing in a compiler.
 - **Every float instruction on x86-64 has the form with three registers**, so none waits for the upper half of a register
-  that a copy wrote, and only a call of the system's library clears those halves first. Refused: clearing them before every
+  that a copy wrote, and only what goes to C, by a call or a return, clears those halves first. Refused: clearing them before every
   call and return, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86VZeroUpper.cpp) does for
   callers that may have the older form, which no function here has.
 - **The blocks are written in the form's order.** Refused, as

@@ -1,10 +1,10 @@
 src/main.hype:4:1: error: a variable of a library is written `unsafe extern let`
 extern "libfoo.so" let bare: i32
 ^^^^^^
-src/main.hype:5:37: error: a variable of a library is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:5:37: error: a variable of a library is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
 unsafe extern "libfoo.so" let pair: Pair
                                     ^^^^
-src/main.hype:6:37: error: a variable of a library is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct
+src/main.hype:6:37: error: a variable of a library is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
 unsafe extern "libfoo.so" mut text: &Str
                                     ^^^^
 src/main.hype:7:40: error: `Missing` is not declared

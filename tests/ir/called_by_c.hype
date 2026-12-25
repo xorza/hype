@@ -1,0 +1,15 @@
+//- package
+name = "corpus.called_by_c"
+unsafe = true
+//- main
+// What C passes narrower than a register is extended, and what it gives back. A function that C calls is
+// called as C's are by the program too, and stays apart from its callers.
+unsafe extern "libfoo.so" fn give(f: extern fn(i8, bool) -> i16) -> Option[extern fn(u8) -> u8]
+
+extern fn sum(a: i8, b: bool) -> i16 { if b { i16.from(a) + 1 } else { 0 } }
+
+fn main() -> u8 {
+    let start = sum(2, true)
+    let given = unsafe { give(sum) } else { return 1 }
+    unsafe { given(u8.from(start)) }
+}

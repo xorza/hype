@@ -503,6 +503,7 @@ fn primary(parser: &mut Parser) -> NodeId {
         .KwMatch => match_expression(parser, arm),
         .KwFn => fn_type(parser),
         .KwAsync => if parser.nth(1) == TokenKind.KwFn { fn_type(parser) } else { closure(parser) },
+        .KwExtern => extern_fn_type(parser),
         .Pipe | .PipePipe | .KwMove => closure(parser),
         .LBracket => {
             parser.skip()
@@ -593,6 +594,7 @@ fn starts_expression(kind: TokenKind) -> bool {
             .KwMove |
             .KwAsync |
             .KwFn |
+            .KwExtern |
             .KwReturn |
             .KwBreak |
             .KwContinue |
@@ -883,6 +885,22 @@ fn fn_type(parser: &mut Parser) -> NodeId {
         start,
         Node.FnType(asyncness:, params:, ret:, from:, used_effects: effects, marks:),
     )
+}
+
+fn extern_fn_type(parser: &mut Parser) -> NodeId {
+    let start = parser.pos()
+    parser.skip()
+    if !parser.expect(TokenKind.KwFn) {
+        return parser.finish(start, Node.Error)
+    }
+    let params = if parser.expect(TokenKind.LParen) {
+        parser.comma_list(TokenKind.RParen, ty)
+    } else {
+        NO_NODES
+    }
+    let ret = parser.eat(TokenKind.Arrow).then(|| binary(parser, PREFIX))
+    parser.refuse_unit(ret)
+    parser.finish(start, Node.ExternFnType(params:, ret:))
 }
 
 fn fn_type_param(parser: &mut Parser) -> NodeId {

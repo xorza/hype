@@ -18,7 +18,7 @@ use name.{Name, TABLE_ALIGN, TABLE_SIZE, slot_offset}
 use sema.mir
 use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue}
 use sema.program.Program
-use sema.program.def.DefKind
+use sema.program.def.{DefId, DefKind}
 use sema.program.frame.Frame
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.Intrinsic
@@ -37,8 +37,8 @@ use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_o
 use sema.value.spare.Spare
 use sema.value.tag.{HiddenTag, Tag, TagValue}
 use sema.value.un_op.UnOp
-use syntax.node.NodeId
-use syntax.number_type.{BitWidth, FloatType, IntType, NumberType, Signedness, U8}
+use syntax.node.{Linkage, NodeId}
+use syntax.number_type.{BitWidth, FloatType, IntType, NumberType, Signedness}
 use target.platform.Os
 
 /// Where the `Mir` starts.
@@ -293,6 +293,7 @@ impl Building {
         }
         self.out.start_block(self.by.classes.as_slice(), self.origin).drop()
 
+        let is_called_as_c = program.linkage(program.instances[self.instance].def) == Linkage.Extern
         mut next = 0_usize
         if !is_result_apart {
             self.result = Some(ValueId.new(0))
@@ -317,7 +318,11 @@ impl Building {
                     self.by.homes.push(home)
                     for leaf in leaves {
                         let leaf = self.by.leaves.list[leaf]
-                        self.store_at(home, leaf.offset, leaf.access, ValueId.new(next))
+                        mut value = ValueId.new(next)
+                        if is_called_as_c {
+                            value = self.from_c(leaf.access, value)
+                        }
+                        self.store_at(home, leaf.offset, leaf.access, value)
                         next += 1
                     }
                     // An effect's implementation of no bytes is passed no address: the reference is
@@ -350,6 +355,9 @@ impl Building {
             // A local has its memory for the whole call.
             match mir.statements[nth] {
                 .Assign(place:, value:) => {
+                    if value is .Function(def) && self.program.defs[def].kind == DefKind.ExternFn {
+                        self.held_to_library(def)?
+                    }
                     self.written_at(mir.nodes[nth])
                     self.assign(place, value)
                 },
@@ -913,6 +921,16 @@ impl Building {
                     self.write_scalar(place, Scalar.Pointer, value)
                 }
             },
+            .Function(def) => {
+                let called = program.instance_of(def)
+                let name = if program.is_extern(called) {
+                    Name.Import(def)
+                } else {
+                    Name.Function(called)
+                }
+                let value = self.push(Op.Name(name), Class.Word)
+                self.write_scalar(place, Scalar.Pointer, value)
+            },
             .Parts(pointer:, len:) => {
                 let pointer = self.scalar(pointer).value
                 let len = self.scalar(len).value
@@ -1220,6 +1238,15 @@ impl Building {
         run
     }
 
+    /// Reports a function or a variable of the system's library, `def`, on Linux, which has none.
+    fn held_to_library(self: &Self, def: DefId) -> Result[(), Unbuilt] {
+        let program = self.program
+        if program.target.os == Os.Linux && program.library_of(def) is None {
+            fail Unbuilt.NoExtern(def)
+        }
+        Ok(())
+    }
+
     /// A call of a function, or of what the compiler supplies in place of one.
     fn call_any(
         self: &mut Self,
@@ -1234,12 +1261,15 @@ impl Building {
                 let table = self.load_at(table.base, table.offset + PAIR_SECOND, Access.Word)
                 (callee: Callee.Slot(table:, slot: u32.from(slot)), state: None)
             },
+            .Pointer(..) => {
+                let ty = self.operand_place(args[0]).ty
+                let function = self.scalar(args[0]).value
+                (callee: Callee.Pointer(function:, ty:), state: None)
+            },
             .Instance(called) => match program.intrinsic_of(called) {
                 None => if program.is_extern(called) {
                     let def = program.instances[called].def
-                    if program.target.os == Os.Linux && program.library_of(def) is None {
-                        fail Unbuilt.NoExtern(def)
-                    }
+                    self.held_to_library(def)?
                     if program.defs[def].kind == DefKind.ExternLet {
                         let address = self.push(Op.Name(Name.Import(def)), Class.Word)
                         self.write_scalar(dest, Scalar.Pointer, address)
@@ -1247,7 +1277,11 @@ impl Building {
                     }
                     (callee: Callee.Extern(called), state: None)
                 } else {
-                    (callee: Callee.Function(called), state: None)
+                    let callee = match program.linkage(program.instances[called].def) {
+                        .Own => Callee.Function(called),
+                        .Extern => Callee.Extern(called),
+                    }
+                    (callee:, state: None)
                 },
                 Some(intrinsic) => {
                     if self.instruction(called, intrinsic, args, dest)? {
@@ -1264,6 +1298,8 @@ impl Building {
             .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
         }
         let (params:, ret:) = program.callee_types(callee)
+        // The function's address is no argument of it.
+        let args = if callee is .Pointer(..) { &args[1..] } else { args }
         self.call(target, state, params, ret, args, dest)
         Ok(())
     }
@@ -1424,21 +1460,23 @@ impl Building {
             let value = self.push(Op.Given(call:, nth: u32.from(nth)), class)
             self.by.values.push(value)
         }
-        if callee is .Extern(..) {
-            // Foreign code leaves the bits above a result's type unspecified.
-            let narrow = match repr(program, ret) {
-                .Scalar(.Int(ty)) if ty.bits() < 64 => Some(ty),
-                .Scalar(.Bool) => Some(U8),
-                _ => None,
-            }
-            if narrow is Some(ty) {
-                let value = self.by.values[start]
-                let extended = self.push(Op.Extend(ty:, value:), Class.Word)
-                self.by.values[start] = extended
+        if callee is .Extern(..) | .Pointer(..) {
+            for nth in 0..leaves.len() {
+                let access = self.by.leaves.list[leaves.start() + nth].access
+                let value = self.from_c(access, self.by.values[start + nth])
+                self.by.values[start + nth] = value
             }
         }
         let to = self.place(dest)
         self.write_values(to, leaves, start)
+    }
+
+    /// A value that C passes, which leaves the bits above its type unspecified.
+    fn from_c(self: &mut Self, access: Access, value: ValueId) -> ValueId {
+        match access.int() {
+            Some(ty) => self.push(Op.Extend(ty:, value:), Class.Word),
+            None => value,
+        }
     }
 
     /// The address of memory that holds an argument and is the callee's to write to: the place itself

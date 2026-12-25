@@ -23,18 +23,27 @@ impl Tokens {
         Lexer::run(text, errors)
     }
 
-    /// Whether a file of the text `text` holds what the compiler in Hype alone checks, one of the
-    /// words `async` and `await`, the library of an `extern` or a variable of one: this one leaves it out of its package.
+    /// Whether a file of the text `text` holds what the compiler in Hype alone checks: one of the
+    /// words `async` and `await`, the library of an `extern`, a variable of one, or a function that C
+    /// calls or its type. This one leaves it out of its package.
     pub fn leaves_out(text: &str) -> bool {
+        use TokenKind as K;
         let kinds = Self::lex(text, &mut Vec::new()).kinds;
-        kinds.contains(&TokenKind::KwAsync)
-            || kinds.contains(&TokenKind::KwAwait)
-            || kinds.windows(2).any(|pair| {
-                pair[0] == TokenKind::KwExtern
-                    && matches!(
-                        pair[1],
-                        TokenKind::StrStart | TokenKind::KwLet | TokenKind::KwMut
-                    )
+        kinds
+            .iter()
+            .enumerate()
+            .any(|(at, kind)| match (kind, &kinds[at + 1..]) {
+                (K::KwAsync | K::KwAwait, _)
+                | (
+                    K::KwExtern,
+                    [K::StrStart | K::KwLet | K::KwMut, ..] | [K::KwFn, K::LParen, ..],
+                ) => true,
+                // One with a body, which starts on the line of the declaration.
+                (K::KwExtern, [K::KwFn, rest @ ..]) => rest
+                    .iter()
+                    .take_while(|&&kind| kind != K::Newline)
+                    .any(|&kind| kind == K::LBrace),
+                _ => false,
             })
     }
 

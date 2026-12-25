@@ -87,7 +87,7 @@ use source.span.Location
 use syntax.ast.{Ast, Unreadable}
 use syntax.function.function
 use syntax.name.is_name
-use syntax.node.{Asyncness, NodeId, Safety, Visibility}
+use syntax.node.{Asyncness, Linkage, NodeId, Safety, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use syntax.token.TokenId
 use target.platform.Target
@@ -1321,6 +1321,21 @@ impl Program {
         self.instances.get(&Instance(def:, args: NO_ARGS))
     }
 
+    /// The instance of a function a body has the address of.
+    export fn instance_of(self: &Self, def: DefId) -> InstanceId {
+        self.instances.get(&Instance(def:, args: NO_ARGS)) else {
+            panic("a function a body names is reached")
+        }
+    }
+
+    /// How the function or the test `def` is called.
+    export fn linkage(self: &Self, def: DefId) -> Linkage {
+        match self.asts[self.def_file(def)].node(self.defs[def].node) {
+            .Fn(linkage:, ..) => linkage,
+            _ => Linkage.Own,
+        }
+    }
+
     /// Whether an instance is of an external function or variable, which has no body.
     export fn is_extern(self: &Self, instance: InstanceId) -> bool {
         self.defs[self.instances[instance].def].kind is .ExternFn | .ExternLet
@@ -1378,8 +1393,19 @@ impl Program {
     export fn callee_types(self: &Self, callee: Callee) -> (params: &[TyId], ret: TyId) {
         match callee {
             .Instance(callee) => self.signature_types(callee),
-            .Virtual(params:, ret:, ..) => (params: self.types.lists.get(params), ret:),
+            .Virtual(params:, ret:, ..) | .Pointer(params:, ret:) => (
+                params: self.types.lists.get(params),
+                ret:,
+            ),
             .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+        }
+    }
+
+    /// The types that the function at an `extern fn`, of the type `ty`, takes and returns.
+    export fn extern_fn_types(self: &Self, ty: TyId) -> (params: &[TyId], ret: TyId) {
+        match self.types[ty] {
+            .ExternFn(params:, ret:) => (params: self.types.lists.get(params), ret:),
+            _ => panic("another type is no address of a function"),
         }
     }
 

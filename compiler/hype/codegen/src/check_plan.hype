@@ -175,8 +175,14 @@ impl Running {
         }
     }
 
+    /// Whether the function may write to a register: its caller does not have it back, or it is saved.
+    fn is_free(self: &Self, reg: AnyReg) -> bool {
+        let saved = if reg.is_float() { &self.plan.saved_floats } else { &self.plan.saved }
+        !self.registers.given_back(self.selected.linkage).has(reg) || saved.contains(&reg)
+    }
+
     fn set(self: &mut Self, reg: AnyReg, value: Option[ValueId]) -> Result[(), Fault] {
-        if self.registers.kept.has(reg) && !self.plan.saved.contains(&reg) {
+        if !self.is_free(reg) {
             fail Fault.NotSaved(value else ValueId.new(0))
         }
         self.regs[reg.index()] = value
@@ -192,6 +198,9 @@ impl Running {
                 fail Fault.Misread(at: value, value: read)
             }
             for reg in needs.lost.iter() {
+                if !self.is_free(reg) {
+                    fail Fault.NotSaved(value)
+                }
                 self.regs[reg.index()] = NOTHING
             }
             self.passed.clear()

@@ -10,7 +10,7 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[The rest of C](proposal-c-interop.md)**: a function that C calls back, and a struct by value.
+1. **[The rest of C](proposal-c-interop.md)**: a struct by value.
 2. **[A request to stop, as Ctrl-C, and a connection whose other end is gone](proposal-stop-requests-and-keep-alive.md)**, in `std`. On Windows it is
    a function that C calls back.
 3. **[Tests by properties](proposal-property-tests.md)**: a rule held to many made values, and a failing one made smaller. `Simd`, `f16` and each

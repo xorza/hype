@@ -542,8 +542,7 @@ impl TraitError {
             ),
             Self::ExternInImpl { at } => (
                 String::from(
-                    "an `impl` block holds no external function: the function's name is its C \
-                     symbol, which its type's would not be part of",
+                    "an `impl` block holds no `extern` function: it is written beside the block",
                 ),
                 at,
             ),

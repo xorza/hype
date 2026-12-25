@@ -423,11 +423,6 @@ impl<'p> Checker<'p> {
                 self.names
                     .error(SemaError::Resolve(ResolveError::MissingBody { at }));
             }
-            (DefKind::ExternFn, Some(body)) => {
-                let at = self.names.at(body);
-                self.names
-                    .error(SemaError::Resolve(ResolveError::ExternBody { at }));
-            }
             _ => {}
         }
         if (kind == DefKind::ExternFn || safety == Safety::Unsafe)
