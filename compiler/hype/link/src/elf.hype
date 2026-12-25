@@ -18,7 +18,6 @@ use core.string.String
 use core.vec.Vec
 use elf.crc32.crc32
 use elf.debug_file
-use elf.debug_file.CodePlace
 use elf.dynamic.{Dynamic, Written}
 use elf.moved.{Protected, relr, table_at}
 use error.LinkError
@@ -414,9 +413,17 @@ pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[L
     }
     let entry = object.functions[FunctionId.new(0)]
     let header = Header(arch: target.arch, entry: text.addr + entry.code.start())
-    let code_place = CodePlace(section: text_section, addr: text.addr)
     let loaded = sections.as_slice()
-    mut debug = debug_file.write(heap, object, header, loaded, &section_names, code_place)?
+    mut debug = debug_file.write(
+        heap,
+        object,
+        header,
+        loaded,
+        &section_names,
+        text_section,
+        &layout,
+        addrs,
+    )?
 
     let debug_name = String.from(heap, "${name}.debug")
     let link_offset = next_multiple(last.end(), 4)

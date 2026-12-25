@@ -2,10 +2,13 @@
 //! and macOS, and a PDB for Windows.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
-use corpus::{DebugCall, DebugInfo, Executable, Pdb, PdbCall, side_by_side};
+use corpus::{
+    DebugCall, DebugInfo, DebugPlace, DebugVariable, Executable, Pdb, PdbCall, side_by_side,
+};
 
 use crate::SCRATCH;
 use crate::compiler::{COMPILER, PACKAGE, hype};
@@ -36,6 +39,36 @@ fn check_calls(calls: &[DebugCall], around: &[(u64, u64)], case: &str) {
             assert!(around.iter().any(is_inside), "{case}: {call:?}");
         }
         check_calls(&call.calls, &call.runs, case);
+        check_variables(&call.variables, case);
+    }
+}
+
+/// Where a variable moves, each place is in the order of the code and is not empty, and it starts and ends in
+/// code that the variable's name is known in.
+fn check_variables(variables: &[DebugVariable], case: &str) {
+    for variable in variables {
+        let known = &variable.runs;
+        let place = match &variable.place {
+            DebugPlace::Gone => continue,
+            DebugPlace::Stays(place) => {
+                assert!(!place.is_empty(), "{case}: {variable:?}");
+                continue;
+            }
+            DebugPlace::Moves(places) => places,
+        };
+        assert!(!place.is_empty(), "{case}: {variable:?}");
+        assert!(
+            place.is_sorted_by(|a, b| a.1 <= b.0),
+            "{case}: {variable:?}"
+        );
+        for (start, end, place) in place {
+            assert!(start < end, "{case}: {variable:?}");
+            assert!(!place.is_empty(), "{case}: {variable:?}");
+            let starts = known.iter().any(|run| run.0 <= *start && *start < run.1);
+            assert!(starts, "{case}: {variable:?}");
+            let ends = known.iter().any(|run| run.0 < *end && *end <= run.1);
+            assert!(ends, "{case}: {variable:?}");
+        }
     }
 }
 
@@ -98,6 +131,7 @@ fn check_dwarf(file: &[u8], info: &DebugInfo, sources: &mut Sources<'_>, case: &
             own_file = function.declared.as_ref().map(|(path, _)| path);
             let end = function.addr + u64::from(function.len);
             check_calls(calls, &[(function.addr, end)], case);
+            check_variables(&function.variables, case);
             let place = row.place.as_ref();
             let declared = place.map(|(path, line, _)| (path.clone(), *line));
             assert_eq!(function.declared, declared, "{case}: {}", function.name);
@@ -405,6 +439,107 @@ fn main() {
             ("main.<mona.second/n.P as main.Get>.get", "src/main.hype"),
         ]
     );
+}
+
+const NAMES: &str = "\
+use core.iter.Iterator
+
+struct Point { x: i64, y: i64 }
+
+fn twice(n: i64) -> i64 {
+    let double = n * 2
+    double
+}
+
+@cold fn moved(at: &Point, name: &Str, by: Option[i64]) -> i64 {
+    let y = twice(at.y)
+    let y = if by is Some(more) { y + more } else { y }
+    let add = |x: i64| x + y
+    call(&add) + i64.wrapping_from(name.len())
+}
+
+@cold fn call(f: &fn(i64) -> i64) -> i64 { f(1) }
+
+fn main() {
+    moved(&Point(x: 1, y: 2), \"ab\", Some(3)).drop()
+}
+";
+
+/// The parameters of a function come first, then its locals from the outside in. A name is known from the line
+/// after its `let` on, and one that no code is after is left out, as `double` is.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_function_has_its_variables_where_they_are_known() {
+    let package = SCRATCH.folder(
+        "debug_info/names",
+        &[
+            ("package.hype", b"name = \"mona.names\"\n"),
+            ("src/main.hype", NAMES.as_bytes()),
+        ],
+    );
+    let expected = "\
+main.moved
+    at: &main.Point
+    name: &str
+    by: hype.core/option.Option[i64]
+    let y: i64 from 12
+    let more: i64 from 12
+    let y: i64 from 13
+    let add: main.moved.{closure#0} from 14
+    main.twice
+        n: i64
+main.moved.{closure#0}
+    x: i64
+    let y: i64 from 13
+main.call
+    f: &fn(i64) -> i64
+";
+    for target in ["x86_64-linux", "aarch64-linux", "aarch64-macos"] {
+        let args = ["build", "--target", target, "--output", "names"];
+        assert_eq!(hype(&package, &args), printed(""));
+        let debug = debug_file(&package.join("names"), target);
+        let info = DebugInfo::read(&Executable::read(&debug));
+        let mut text = String::new();
+        for function in &info.functions {
+            if function.name.starts_with("main.") && function.name != "main.main" {
+                writeln!(text, "{}", function.name).unwrap();
+                write_scope(&info, &function.variables, &function.calls, 1, &mut text);
+            }
+        }
+        assert_eq!(text, expected, "{target}");
+    }
+}
+
+/// Writes the variables of a function or a call, and the calls in it.
+fn write_scope(
+    info: &DebugInfo,
+    variables: &[DebugVariable],
+    calls: &[DebugCall],
+    depth: usize,
+    text: &mut String,
+) {
+    let indent = " ".repeat(4 * depth);
+    for variable in variables {
+        write!(text, "{indent}").unwrap();
+        if variable.is_param {
+            writeln!(text, "{}: {}", variable.name, variable.ty).unwrap();
+            continue;
+        }
+        let is_known = |addr| {
+            variable
+                .runs
+                .iter()
+                .any(|run| (run.0..run.1).contains(&addr))
+        };
+        let rows = info.rows.iter().filter(|row| is_known(row.addr));
+        let first = rows.filter_map(|row| Some(row.place.as_ref()?.1)).min();
+        let DebugVariable { name, ty, .. } = variable;
+        writeln!(text, "let {name}: {ty} from {}", first.unwrap()).unwrap();
+    }
+    for call in calls {
+        writeln!(text, "{indent}{}", call.name).unwrap();
+        write_scope(info, &call.variables, &call.calls, depth + 1, text);
+    }
 }
 
 /// The checksum of the bytes that gdb holds a debug file to.

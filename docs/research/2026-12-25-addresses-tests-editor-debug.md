@@ -107,6 +107,21 @@ where the language is Rust. A language asks the [DWARF committee](https://dwarfs
 
 The compiler in Hype has 8.4 MB of code and 9.0 MB of debug info, all of it lines and calls.
 
+The same compiler for `x86_64-linux` as it was built, on a high-end desktop processor of 24 cores:
+
+| | lines and calls | the marks in `ir` too | variables and types too |
+| --- | --- | --- | --- |
+| the debug file | 10.8 MB | 10.9 MB | 25.0 MB |
+| `.debug_info` | 4.4 MB | 4.4 MB | 12.5 MB |
+| `.debug_rnglists`, the code of each call and block | 2.9 MB | 2.9 MB | 4.5 MB |
+| `.debug_loclists`, where each variable is | none | none | 4.4 MB |
+| a build | 2.38 s | 2.56 s | 3.05 s |
+
+The code is the same byte for byte. It has 526,000 variables, 423,000 of them parameters and most in calls that were put in place. 401,000 have a place
+somewhere, and by `llvm-dwarfdump --statistics` 62% of all the bytes of code in which a variable's name is known have one for it. The 95,000 blocks and
+the 211,000 calls have one or two runs of code, but for 24,000. Of the blocks 21,600 have the code of what is around them, so leaving these out would
+save 2% of the file.
+
 **In a file beside the executable.** Split by `objcopy` and `strip`, `examples/tour` goes from 59 KB to 24 KB, and the compiler from 18.2 MB to 9.0 MB
 with a file of 9.2 MB. gdb and `perf` find the file by themselves and show what they did before. Without it they show addresses.
 

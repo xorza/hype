@@ -1,0 +1,259 @@
+//! The entries of the types.
+
+use collections.id.{Id, items_of}
+use core.alloc.Heap
+use core.vec.Vec
+use dwarf.{
+    DW_AT_NAME, DW_AT_TYPE, DW_FORM_DATA1, DW_FORM_FLAG_PRESENT, DW_FORM_REF4, DW_FORM_STRING,
+    DW_FORM_UDATA, LEN_LEN, abbreviation,
+}
+use file.{File, put_u32_at}
+use object.Object
+use types.{Encoding, Field, Type, Variant}
+
+comptime UNKNOWN: usize = 0x10
+
+comptime NUMBER: usize = 0x11
+
+comptime POINTER: usize = 0x12
+
+/// To what has no type here.
+comptime PLAIN_POINTER: usize = 0x13
+
+comptime VALUES: usize = 0x14
+
+comptime COUNT: usize = 0x15
+
+comptime STRUCT: usize = 0x16
+
+comptime EMPTY_STRUCT: usize = 0x17
+
+comptime FIELD: usize = 0x18
+
+comptime VARIANTS: usize = 0x19
+
+comptime TAG: usize = 0x1a
+
+comptime VARIANT: usize = 0x1b
+
+/// The one it is where the tag has the number of no other.
+comptime OTHER_VARIANT: usize = 0x1c
+
+comptime DW_TAG_ARRAY_TYPE: usize = 0x01
+
+comptime DW_TAG_MEMBER: usize = 0x0d
+
+comptime DW_TAG_POINTER_TYPE: usize = 0x0f
+
+comptime DW_TAG_STRUCTURE_TYPE: usize = 0x13
+
+comptime DW_TAG_VARIANT: usize = 0x19
+
+comptime DW_TAG_SUBRANGE_TYPE: usize = 0x21
+
+comptime DW_TAG_BASE_TYPE: usize = 0x24
+
+comptime DW_TAG_VARIANT_PART: usize = 0x33
+
+comptime DW_AT_BYTE_SIZE: usize = 0x0b
+
+comptime DW_AT_DISCR: usize = 0x15
+
+comptime DW_AT_DISCR_VALUE: usize = 0x16
+
+comptime DW_AT_ARTIFICIAL: usize = 0x34
+
+comptime DW_AT_COUNT: usize = 0x37
+
+comptime DW_AT_DATA_MEMBER_LOCATION: usize = 0x38
+
+comptime DW_AT_DECLARATION: usize = 0x3c
+
+comptime DW_AT_ENCODING: usize = 0x3e
+
+comptime DW_ATE_BOOLEAN: u8 = 0x02
+
+comptime DW_ATE_FLOAT: u8 = 0x04
+
+comptime DW_ATE_SIGNED: u8 = 0x05
+
+comptime DW_ATE_UNSIGNED: u8 = 0x07
+
+comptime DW_ATE_UTF: u8 = 0x10
+
+/// What the entry of each kind holds.
+pub(parent) fn put_abbreviations(file: &mut File) {
+    let name = (name: DW_AT_NAME, form: DW_FORM_STRING)
+    let size = (name: DW_AT_BYTE_SIZE, form: DW_FORM_UDATA)
+    let ty = (name: DW_AT_TYPE, form: DW_FORM_REF4)
+    let at = (name: DW_AT_DATA_MEMBER_LOCATION, form: DW_FORM_UDATA)
+    let unknown = [name, (name: DW_AT_DECLARATION, form: DW_FORM_FLAG_PRESENT)]
+    let number = [name, size, (name: DW_AT_ENCODING, form: DW_FORM_DATA1)]
+    let count = [(name: DW_AT_COUNT, form: DW_FORM_UDATA)]
+    let variants = [(name: DW_AT_DISCR, form: DW_FORM_REF4)]
+    let tag = [ty, at, (name: DW_AT_ARTIFICIAL, form: DW_FORM_FLAG_PRESENT)]
+    let variant = [(name: DW_AT_DISCR_VALUE, form: DW_FORM_UDATA)]
+    abbreviation(file, UNKNOWN, DW_TAG_STRUCTURE_TYPE, 0, &unknown)
+    abbreviation(file, NUMBER, DW_TAG_BASE_TYPE, 0, &number)
+    abbreviation(file, POINTER, DW_TAG_POINTER_TYPE, 0, &[name, ty])
+    abbreviation(file, PLAIN_POINTER, DW_TAG_POINTER_TYPE, 0, &[name])
+    abbreviation(file, VALUES, DW_TAG_ARRAY_TYPE, 1, &[ty])
+    abbreviation(file, COUNT, DW_TAG_SUBRANGE_TYPE, 0, &count)
+    abbreviation(file, STRUCT, DW_TAG_STRUCTURE_TYPE, 1, &[name, size])
+    abbreviation(file, EMPTY_STRUCT, DW_TAG_STRUCTURE_TYPE, 0, &[name, size])
+    abbreviation(file, FIELD, DW_TAG_MEMBER, 0, &[name, ty, at])
+    abbreviation(file, VARIANTS, DW_TAG_VARIANT_PART, 1, &variants)
+    abbreviation(file, TAG, DW_TAG_MEMBER, 0, &tag)
+    abbreviation(file, VARIANT, DW_TAG_VARIANT, 1, &variant)
+    abbreviation(file, OTHER_VARIANT, DW_TAG_VARIANT, 1, &[])
+}
+
+/// A place that waits for where a type's entry starts.
+struct Wait { at: usize, ty: Id[Type] }
+
+/// The types of an object, as they are written.
+struct Types {
+    object: &Object,
+    file: &mut File,
+    waiting: Vec[Wait],
+    /// Where each variant of the enum that is written names its type.
+    held: Vec[usize],
+}
+
+/// Writes the types, and gives where each starts in the unit, by its index.
+pub(parent) fn put(heap: Heap, object: &Object, file: &mut File) -> Vec[usize] {
+    mut starts = Vec.new(heap)
+    mut types = Types(object:, file: &mut *file, waiting: Vec.new(heap), held: Vec.new(heap))
+    for ty in &object.types {
+        starts.push(LEN_LEN + types.file.len())
+        types.put(ty)
+    }
+    for wait in &types.waiting {
+        let start = u32.from(starts[wait.ty.index()])
+        put_u32_at(types.file.bytes.as_mut_slice(), wait.at, start)
+    }
+    starts
+}
+
+impl Types {
+    fn put(self: &mut Self, ty: &Type) {
+        let object = self.object
+        let file = &mut self.file
+        match ty.kind {
+            .Unknown => {
+                file.put_uleb(UNKNOWN)
+                file.put_text(object.text(ty.name))
+            },
+            .Number(encoding) => {
+                file.put_uleb(NUMBER)
+                file.put_text(object.text(ty.name))
+                file.put_uleb(ty.size)
+                file.put_u8(match encoding {
+                    .Bool => DW_ATE_BOOLEAN,
+                    .Char => DW_ATE_UTF,
+                    .Signed => DW_ATE_SIGNED,
+                    .Unsigned => DW_ATE_UNSIGNED,
+                    .Float => DW_ATE_FLOAT,
+                })
+            },
+            .Pointer(to) => {
+                file.put_uleb(if to is Some(_) { POINTER } else { PLAIN_POINTER })
+                file.put_text(object.text(ty.name))
+                if to is Some(to) {
+                    self.refer(to)
+                }
+            },
+            .Values(of:, count:) => {
+                file.put_uleb(VALUES)
+                self.refer(of)
+                self.file.put_uleb(COUNT)
+                self.file.put_uleb(count)
+                self.file.put_uleb(0)
+            },
+            .Struct(fields) => {
+                self.put_struct(
+                    object.text(ty.name),
+                    ty.size,
+                    items_of(object.fields.as_slice(), fields),
+                )
+            },
+            .Enum(tag:, variants:) => {
+                file.put_uleb(STRUCT)
+                file.put_text(object.text(ty.name))
+                file.put_uleb(ty.size)
+                let variants = items_of(object.variants.as_slice(), variants)
+                if tag is Some(tag) {
+                    file.put_uleb(VARIANTS)
+                    // The entry right after this one.
+                    let start = LEN_LEN + file.len() + 4
+                    file.put_u32(start)
+                    file.put_uleb(TAG)
+                    self.refer(tag.ty)
+                    self.file.put_uleb(tag.offset)
+                    for variant in variants {
+                        if variant.number is Some(number) {
+                            self.file.put_uleb(VARIANT)
+                            self.file.put_uleb(usize.from(number))
+                        } else {
+                            self.file.put_uleb(OTHER_VARIANT)
+                        }
+                        self.put_held(variant)
+                        self.file.put_uleb(0)
+                    }
+                    self.file.put_uleb(0)
+                } else {
+                    // It is that one always.
+                    for variant in variants {
+                        self.put_held(variant)
+                    }
+                }
+                self.put_variant_types(variants, ty.size)
+                self.file.put_uleb(0)
+            },
+        }
+    }
+
+    /// What an enum holds as one of its variants: a field of the variant's name, of a type of that name
+    /// too, as [rustc](https://github.com/rust-lang/rust/blob/master/compiler/rustc_codegen_llvm/src/debuginfo/metadata/enums/native.rs) has it.
+    fn put_held(self: &mut Self, variant: &Variant) {
+        self.file.put_uleb(FIELD)
+        self.file.put_text(self.object.text(variant.name))
+        self.held.push(self.file.len())
+        self.file.put_u32(0)
+        self.file.put_uleb(0)
+    }
+
+    /// The types of what an enum holds, right in it, as gdb reads the fields of no type that is in a
+    /// variant.
+    fn put_variant_types(self: &mut Self, variants: &[Variant], size: usize) {
+        for nth in 0..variants.len() {
+            let start = u32.wrapping_from(LEN_LEN + self.file.len())
+            put_u32_at(self.file.bytes.as_mut_slice(), self.held[nth], start)
+            let Variant(name:, fields:, ..) = variants[nth]
+            let object = self.object
+            self.put_struct(object.text(name), size, items_of(object.fields.as_slice(), fields))
+        }
+        self.held.clear()
+    }
+
+    fn put_struct(self: &mut Self, name: &Str, size: usize, fields: &[Field]) {
+        self.file.put_uleb(if fields.is_empty() { EMPTY_STRUCT } else { STRUCT })
+        self.file.put_text(name)
+        self.file.put_uleb(size)
+        for field in fields {
+            self.file.put_uleb(FIELD)
+            self.file.put_text(self.object.text(field.name))
+            self.refer(field.ty)
+            self.file.put_uleb(field.offset)
+        }
+        if !fields.is_empty() {
+            self.file.put_uleb(0)
+        }
+    }
+
+    /// Where the entry of a type starts, once that is known.
+    fn refer(self: &mut Self, ty: Id[Type]) {
+        self.waiting.push(Wait(at: self.file.len(), ty:))
+        self.file.put_u32(0)
+    }
+}

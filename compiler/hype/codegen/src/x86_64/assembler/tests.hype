@@ -46,7 +46,7 @@ fn compared(heap: Heap, cond: Cond, of: Reg, is_led_to: bool) -> usize {
         result: Some(rax),
         places: [Place.Reg(rax), Place.Const(3), Place.Const(0)],
     )
-    asm.write(step, checks.at(origin))
+    asm.write(step, checks.at(three, origin))
     let yes = asm.code.label()
     if is_led_to {
         asm.code.bind(yes)

@@ -102,12 +102,13 @@ impl Frames {
     }
 }
 
-fn number(arch: Arch, reg: SavedReg) -> usize {
-    match arch, reg.kind {
-        .X86_64, .General => usize.from(X64_NUMBERS[usize.from(reg.number)]),
-        .X86_64, .Float => 17 + usize.from(reg.number),
-        .Aarch64, .General => usize.from(reg.number),
-        .Aarch64, .Float => 64 + usize.from(reg.number),
+/// DWARF's number of a register, by an instruction's.
+pub(parent) fn number(arch: Arch, kind: RegKind, reg: u8) -> usize {
+    match arch, kind {
+        .X86_64, .General => usize.from(X64_NUMBERS[usize.from(reg)]),
+        .X86_64, .Float => 17 + usize.from(reg),
+        .Aarch64, .General => usize.from(reg),
+        .Aarch64, .Float => 64 + usize.from(reg),
     }
 }
 
@@ -166,7 +167,7 @@ fn of_record(file: &mut File, object: &Object, arch: Arch, frames: Frames, funct
     mut at = frames.set_at
     for reg in items_of(object.saved.as_slice(), function.saved) {
         advance(file, frames, at, reg.at)
-        saved_at(file, number(arch, *reg), RECORD_LEN + reg.below)
+        saved_at(file, number(arch, reg.kind, reg.number), RECORD_LEN + reg.below)
         at = reg.at
     }
     // Where a function returns its frame is gone, and what it held is still there, below the stack.

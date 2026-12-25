@@ -1,0 +1,258 @@
+//! The parts of a function's code that have names of their own: the calls that what they call stands in the
+//! place of, and in each and in the function itself a block for each `let`, up to the end of the one it is in.
+
+use collections.id.Id
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, max, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use ir.function.Function
+use ir.variable.{Named, Variable}
+use rows.{CodeCall, CodePlace, Rows}
+use sema.mir.LocalId
+use sema.program.Program
+use source.span.Span
+
+/// Those of one function, filled anew for each.
+pub struct Scopes {
+    /// Each after the one it is in.
+    pub list: Vec[CodeScope],
+    /// The scope of each row, by its index.
+    pub of_rows: Vec[Option[usize]],
+    /// The scope of each variable, by its index, or `None` for one of no code.
+    pub of_variables: Vec[Option[Shown]],
+    /// Where the code of each scope starts and ends, in the function.
+    pub code: Vec[(start: usize, end: usize)],
+    /// The same of what of it is in the function's blocks.
+    pub body_ends: Vec[usize],
+    /// Where each row starts.
+    starts: Vec[usize],
+    /// The function, then each of the calls.
+    contexts: Vec[Context],
+    /// The blocks, those of each context in a row, from the first on.
+    blocks: Vec[Block],
+    /// A block for each variable that has one.
+    found: Vec[(context: usize, span: Span)],
+}
+
+@derive(Copy)
+pub struct CodeScope {
+    pub above: Option[usize],
+    /// The call, or `None` for a block.
+    pub call: Option[Id[CodeCall]],
+}
+
+/// A variable of a function's code, and the scope it is in, or `None` for the function itself.
+@derive(Copy)
+pub struct Shown { pub scope: Option[usize] }
+
+@derive(Copy)
+struct Context { scope: Option[usize], blocks: (from: usize, to: usize) }
+
+@derive(Copy)
+struct Block {
+    span: Span,
+    scope: usize,
+    /// The block of its context that it is in.
+    above: Option[usize],
+}
+
+impl Scopes {
+    pub fn new(heap: Heap) -> Self {
+        Scopes(
+            list: Vec.new(heap),
+            of_rows: Vec.new(heap),
+            of_variables: Vec.new(heap),
+            code: Vec.new(heap),
+            body_ends: Vec.new(heap),
+            starts: Vec.new(heap),
+            contexts: Vec.new(heap),
+            blocks: Vec.new(heap),
+            found: Vec.new(heap),
+        )
+    }
+
+    /// Those of a function with no block and no call in it, for so many variables.
+    @when(test)
+    pub fn of_one(heap: Heap, variables: usize) -> Self {
+        mut scopes = Self.new(heap)
+        scopes.of_rows.push(None)
+        scopes.starts.push(0)
+        scopes.of_variables.resize(variables, Some(Shown(scope: None)))
+        scopes
+    }
+
+    /// Finds those of a function whose code is `size` bytes, up to `blocks_end` in its blocks. `calls` is the
+    /// call in the rows of each of its origins, where that is one with code.
+    pub fn fill(
+        self: &mut Self,
+        program: &Program,
+        function: &Function,
+        rows: &Rows,
+        calls: &[Option[Id[CodeCall]]],
+        size: usize,
+        blocks_end: usize,
+    ) {
+        self.list.clear()
+        self.contexts.clear()
+        self.blocks.clear()
+        self.found.clear()
+        for variable in &function.variables {
+            if context_of(*variable, calls) is Some(context) &&
+                    block_of(program, *variable) is Some(span) {
+                self.found.push((context:, span:))
+            }
+        }
+        self.found.as_mut_slice().sort_by(|a, b| {
+            match a.context.cmp(&b.context) {
+                .Equal => match a.span.start().cmp(&b.span.start()) {
+                    .Equal => b.span.end().cmp(&a.span.end()),
+                    order => order,
+                },
+                order => order,
+            }
+        })
+        mut next = 0_usize
+        for context in 0..rows.calls.len() + 1 {
+            mut scope: Option[usize] = None
+            if context > 0 {
+                let id: Id[CodeCall] = Id.new(context - 1)
+                scope = Some(self.list.len())
+                let above = self.innermost(rows.calls[id].place)
+                self.list.push(CodeScope(above:, call: Some(id)))
+            }
+            let from = self.blocks.len()
+            while next < self.found.len() && self.found[next].context == context {
+                self.add_block(self.found[next].span, scope, from)
+                next += 1
+            }
+            self.contexts.push(Context(scope:, blocks: (from:, to: self.blocks.len())))
+        }
+
+        self.of_rows.clear()
+        self.code.clear()
+        self.code.resize(self.list.len(), (start: size, end: 0))
+        self.body_ends.clear()
+        self.body_ends.resize(self.list.len(), 0)
+        self.starts.clear()
+        for nth in 0..rows.list.len() {
+            let start = rows.list[nth].at
+            let end = if nth + 1 < rows.list.len() { rows.list[nth + 1].at } else { size }
+            let scope = self.innermost(rows.list[nth].place)
+            self.of_rows.push(scope)
+            self.starts.push(start)
+            mut at = scope
+            // Each is after the one it is in.
+            while at is Some(scope) {
+                let code = &mut self.code[scope]
+                code.start = min(code.start, start)
+                code.end = max(code.end, end)
+                if start < blocks_end {
+                    self.body_ends[scope] = min(end, blocks_end)
+                }
+                at = self.list[scope].above
+            }
+        }
+
+        self.of_variables.clear()
+        for variable in &function.variables {
+            let shown = self.shown(program, *variable, calls)
+            self.of_variables.push(shown)
+        }
+    }
+
+    /// The scope of the code at `at`.
+    pub fn at(self: &Self, at: usize) -> Option[usize] {
+        self.of_rows[self.starts.as_slice().count_before(|start| *start <= at) - 1]
+    }
+
+    /// Adds a block after those of its context, whose first one is `from`, but for one that is there.
+    fn add_block(self: &mut Self, span: Span, scope: Option[usize], from: usize) {
+        mut above = (self.blocks.len() > from).then(|| self.blocks.len() - 1)
+        // Up the blocks that ended before it.
+        while above is Some(nth) {
+            let block = self.blocks[nth]
+            if block.span == span {
+                return
+            }
+            if span.start() < block.span.end() {
+                break
+            }
+            above = block.above
+        }
+        let above_scope = match above {
+            Some(nth) => Some(self.blocks[nth].scope),
+            None => scope,
+        }
+        self.blocks.push(Block(span:, scope: self.list.len(), above:))
+        self.list.push(CodeScope(above: above_scope, call: None))
+    }
+
+    /// The scope that code written at a place is in.
+    fn innermost(self: &Self, place: CodePlace) -> Option[usize] {
+        let context = match place.call {
+            Some(call) => 1 + call.index(),
+            None => 0,
+        }
+        let Context(scope:, blocks:) = self.contexts[context]
+        let count = self.blocks[blocks.from..blocks.to].count_before(
+            |block| block.span.start() <= place.source,
+        )
+        mut at = (count > 0).then(|| blocks.from + count - 1)
+        while at is Some(nth) {
+            let block = self.blocks[nth]
+            if place.source < block.span.end() {
+                return Some(block.scope)
+            }
+            at = block.above
+        }
+        scope
+    }
+
+    fn shown(
+        self: &Self,
+        program: &Program,
+        variable: Variable,
+        calls: &[Option[Id[CodeCall]]],
+    ) -> Option[Shown] {
+        let Context(scope:, blocks:) = self.contexts[context_of(variable, calls)?]
+        mut scope = scope
+        if block_of(program, variable) is Some(span) {
+            let count = self.blocks[blocks.from..blocks.to].count_before(|block| {
+                block.span.start() < span.start() ||
+                    block.span.start() == span.start() && block.span.end() > span.end()
+            })
+            scope = Some(self.blocks[blocks.from + count].scope)
+        }
+        if scope is Some(scope) && self.code[scope].end == 0 {
+            return None
+        }
+        Some(Shown(scope:))
+    }
+}
+
+/// Whether a variable is a parameter of its function.
+pub fn is_param(program: &Program, variable: Variable) -> bool {
+    let mir = program.mir(variable.instance)
+    variable.named is .Local(id) && id.index() >= 1 && id.index() <= mir.param_count
+}
+
+/// Where in the source a variable's name stands for it, or `None` for one whose name does in all its
+/// function: a parameter, and what a closure captured.
+fn block_of(program: &Program, variable: Variable) -> Option[Span] {
+    match variable.named {
+        .Local(id) if !is_param(program, variable) => {
+            program.mir(variable.instance).locals[id].known
+        },
+        _ => None,
+    }
+}
+
+/// Which context a variable is of, or `None` where its call has no code.
+fn context_of(variable: Variable, calls: &[Option[Id[CodeCall]]]) -> Option[usize] {
+    match variable.call {
+        Some(call) => Some(1 + calls[call.index()]?.index()),
+        None => Some(0),
+    }
+}

@@ -1,0 +1,259 @@
+@when(test) module
+
+use checks.Check
+use code.Code
+use collections.id.{Id, Run}
+use core.alloc.Heap
+use core.cmp.Ord
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+use draft.Draft
+use frame.Frame
+use ir.function.{BlockId, ENTRY, End, Function, Slot}
+use ir.inst.{Class, ValueId}
+use ir.variable.{Base, Bytes, Home, Mark, Named, Reach, Shown, Variable}
+use link.frame.RegKind
+use link.variable
+use link.variable.{Address, Place, ShownSpan}
+use locate.{Known, Locator}
+use machine.Machine
+use plan.{Action, Held, Plan}
+use registers.{AnyReg, Needs, RegSet}
+use scopes.Scopes
+use select.Selected
+use sema.value.bin_op.BinOp
+use sema.value.panic_kind.PanicKind
+use spots.{BlockSpot, Spot, Spots}
+use system.System
+use x86_64.assembler.X64Assembler
+
+/// `rax`, which gives a result, `rbx`, which a call keeps, and `rdi`, which passes an argument.
+comptime RAX: usize = 0
+
+comptime RBX: usize = 3
+
+comptime RDI: usize = 7
+
+/// Where the code that panics starts and ends.
+comptime ASIDE: usize = 24
+
+comptime SIZE: usize = 34
+
+/// A function with a slot of 8 bytes, whose code is as [`plan`] has it:
+///
+/// ```text
+/// 0(v0):
+///     v1 = v0 + v0        checked, in rbx
+///     call                loses rax and rdi
+///     v3 = v1 + v1        in rax
+///     jump 1(v3)
+/// 1(v4):
+///     return v4
+/// ```
+fn drafted(heap: Heap) -> Function {
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    let first = draft.int(BinOp.Add, ValueId.new(0), ValueId.new(0))
+    draft.call(&[]).drop()
+    let second = draft.int(BinOp.Add, first, first)
+    draft.jump(1, &[second])
+    draft.block(&[Class.Word]).drop()
+    let values = draft.function.push_list(&[ValueId.new(4)])
+    draft.end(End.Return(values))
+    draft.function.slots.push(Slot(size: 8, align: 8)).drop()
+    draft.function.move()
+}
+
+fn plan(heap: Heap, function: &Function) -> (plan: Plan, spots: Spots) {
+    let rax = AnyReg.of(RAX)
+    let rbx = AnyReg.of(RBX)
+    let rdi = AnyReg.of(RDI)
+    mut plan = Plan.new(heap)
+    plan.start(function)
+    plan.held.push(Held(reg: rdi, value: ValueId.new(0)))
+    plan.held.push(Held(reg: rdi, value: ValueId.new(4)))
+    plan.starts[0] = Run.new(0, 1)
+    plan.starts[1] = Run.new(1, 2)
+    plan.given[1] = Some(rbx)
+    plan.given[3] = Some(rax)
+    plan.saved.push(rbx)
+    mut spots = Spots.new(heap)
+    spots.start(4)
+    let steps = [
+        (action: Action.Inst(ValueId.new(1)), start: 4_usize, end: 8_usize),
+        (action: Action.Inst(ValueId.new(2)), start: 8, end: 13),
+        (action: Action.Inst(ValueId.new(3)), start: 13, end: 17),
+        (action: Action.Move(to: rdi, from: rax, class: Class.Word), start: 17, end: 20),
+    ]
+    for nth in 0..steps.len() {
+        plan.actions.push(steps[nth].action)
+        spots.actions[nth] = Spot(start: steps[nth].start, end: steps[nth].end)
+    }
+    plan.blocks[0] = Run.new(0, 3)
+    plan.ways[0] = Run.new(3, 4)
+    plan.blocks[1] = Run.new(4, 4)
+    spots.blocks.push(BlockSpot(start: 0, body: 4, end: 17))
+    spots.blocks.push(BlockSpot(start: 20, body: 20, end: 20))
+    spots.blocks_end = ASIDE
+    spots.checks.push(Spot(start: ASIDE, end: SIZE))
+    (plan: plan.move(), spots: spots.move())
+}
+
+/// Adds a variable of the function, and marks of it: before which instruction, and what the bytes are.
+fn add(
+    function: &mut Function,
+    size: u64,
+    reach: Reach,
+    home: Option[Base],
+    marks: &[(before: usize, from: u64, size: u64, shown: Shown)],
+) {
+    let id = function.variables.push(
+        Variable(
+            instance: Id.new(0),
+            call: None,
+            named: Named.Captured(0),
+            size:,
+            reach:,
+            home: match home {
+                Some(base) => Some(Home(base:, offset: 0)),
+                None => None,
+            },
+        ),
+    )
+    for (before:, from:, size:, shown:) in marks {
+        let bytes = Bytes(offset: *from, size: *size)
+        function.marks.push(Mark(before: *before, variable: id, bytes:, shown: *shown))
+    }
+}
+
+fn reg(number: usize) -> Place {
+    Place.Reg(kind: RegKind.General, number: u8.from(number))
+}
+
+fn past(base: variable.Base, offset: i64) -> Address {
+    Address(base:, offset:, loads: [0, 0, 0], load_count: 0)
+}
+
+test "a variable is where the values are that its marks name" fn(heap: Heap) {
+    mut function = drafted(heap)
+    let v0 = Shown.Value(ValueId.new(0))
+    let v1 = Shown.Value(ValueId.new(1))
+    let v3 = Shown.Value(ValueId.new(3))
+    let own = Reach.Own
+    // From the function's body to one byte into the call, which loses it.
+    add(&mut function, 8, own, None, &[(before: 1, from: 0, size: 8, shown: v0)])
+    // Over the call and into the next block, up to where the caller has its register back.
+    add(&mut function, 8, own, None, &[(before: 2, from: 0, size: 8, shown: v1)])
+    // In its slot always.
+    add(&mut function, 8, own, Some(Base.Slot(Id.new(0))), &[])
+    // In two parts, both gone at the end of the first block.
+    let parts = [
+        (before: 3_usize, from: 0_u64, size: 8_u64, shown: Shown.Const(7)),
+        (before: 3, from: 8, size: 8, shown: v1),
+        (before: 4, from: 0, size: 16, shown: Shown.Nowhere),
+    ]
+    add(&mut function, 16, own, None, &parts)
+    // A number, which the code that panics shows too.
+    add(&mut function, 8, own, None, &[(before: 1, from: 0, size: 8, shown: Shown.Const(9))])
+    // Where a jump copies a value, it is still in the register it was given in.
+    add(&mut function, 8, own, None, &[(before: 4, from: 0, size: 8, shown: v3)])
+    // Of no bytes.
+    add(&mut function, 0, own, None, &[])
+    // 24 bytes past where a value points, all of them.
+    let through = Reach.Through(24)
+    add(&mut function, 40, through, None, &[(before: 2, from: 0, size: 8, shown: v1)])
+    // The marks of a block stand by the instructions.
+    function.marks.as_mut_slice().sort_by(|a, b| a.before.cmp(&b.before))
+    function.blocks[ENTRY].marks = Run.new(0, function.marks.len())
+    function.blocks[BlockId.new(1)].marks = Run.new(function.marks.len(), function.marks.len())
+
+    let (plan:, spots:) = plan(heap, &function)
+    let registers = X64Assembler.registers(heap, System.Linux)
+    mut selected = Selected.new(heap)
+    for inst in &function.insts {
+        selected.ops.push(inst.op)
+        selected.needs.push(Needs.any())
+    }
+    selected.needs[2].lost = RegSet.of(&[AnyReg.of(RAX), AnyReg.of(RDI)])
+    mut frame = Frame.new(heap)
+    assert(frame.lay_out(&function, &plan, 0))
+    let checks = [
+        Check(
+            kind: PanicKind.Overflow,
+            origin: Id.new(0),
+            label: Code.new(heap).label(),
+            first: ValueId.new(1),
+            last: ValueId.new(1),
+        ),
+    ]
+    let scopes = Scopes.of_one(heap, function.variables.len())
+    mut locator = Locator.new(heap)
+    let known = Known(
+        function: &function,
+        selected: &selected,
+        registers: &registers,
+        plan: &plan,
+        frame: &frame,
+        spots: &spots,
+        scopes: &scopes,
+        checks: checks.as_slice(),
+        size: SIZE,
+    )
+    // One that is used again forgets the function before.
+    locator.fill(known)
+    locator.fill(known)
+
+    // The slot is at the stack pointer. Above it are 8 bytes of nothing or of `rbx`, and the 16 of the
+    // caller's frame pointer and of the address to return to: 32 in all.
+    let slot = Place.At(past(variable.Base.Caller, -32))
+    let expected = [
+        (
+            variable: 0_usize,
+            start: 4_usize,
+            end: 9_usize,
+            from: 0_usize,
+            size: 8_usize,
+            place: reg(RDI),
+        ),
+        (variable: 1, start: 8, end: 21, from: 0, size: 8, place: reg(RBX)),
+        (variable: 2, start: 0, end: SIZE, from: 0, size: 8, place: slot),
+        (variable: 3, start: 13, end: 17, from: 0, size: 8, place: Place.Const(7)),
+        (variable: 3, start: 13, end: 17, from: 8, size: 8, place: reg(RBX)),
+        (variable: 4, start: 4, end: ASIDE, from: 0, size: 8, place: Place.Const(9)),
+        (variable: 4, start: ASIDE, end: SIZE, from: 0, size: 8, place: Place.Const(9)),
+        (variable: 5, start: 17, end: ASIDE, from: 0, size: 8, place: reg(RAX)),
+        (
+            variable: 6,
+            start: 0,
+            end: SIZE,
+            from: 0,
+            size: 0,
+            place: Place.At(past(variable.Base.Caller, 0)),
+        ),
+        (
+            variable: 7,
+            start: 8,
+            end: 21,
+            from: 0,
+            size: 40,
+            place: Place.At(past(variable.Base.Reg(u8.from(RBX)), 24)),
+        ),
+    ]
+    mut nth = 0_usize
+    mut from = 0_usize
+    for located in &locator.variables {
+        assert(located.scope is None)
+        for span in &locator.spans[from..located.spans_end] {
+            let (variable: id, start:, end:, from:, size:, place:) = expected[nth]
+            assert(located.variable.index() == id)
+            let bytes = variable.Bytes(offset: from, size:)
+            if *span != ShownSpan(start:, end:, bytes:, place:) {
+                panic("${id}: ${span.start} to ${span.end}, and not ${start} to ${end}")
+            }
+            nth += 1
+        }
+        from = located.spans_end
+    }
+    assert(nth == expected.len())
+}

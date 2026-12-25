@@ -21,7 +21,7 @@ use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.msf.Streams
 use pdb.symbol_table.{SymbolRecord, symbol_table}
-use row.{Inlinee, Row, Scope, Source, SourcePlace}
+use row.{InlinedCall, Inlinee, Row, Scope, Source, SourcePlace}
 use scopes.ScopeTree
 
 /// How often the PDB was written since its id was made, which the executable states too.
@@ -364,7 +364,7 @@ impl Module {
 
         mut functions = Vec.new(heap)
         mut scopes = ScopeTree.new(heap)
-        for (function:, rows:) in object.functions_with_rows() {
+        for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
             let code = function.code
             // Where a debugger that stops at the function does: past what makes its frame.
             let body = if rows.len() > 1 { rows[1].offset - code.start() } else { 0 }
@@ -410,24 +410,25 @@ fn put_calls(
     mut open: Vec[usize] = Vec.new(heap)
     for step in &scopes.steps {
         match *step {
-            .Open(scope:, ..) => {
+            .Open(scope:, ..) if object.scopes[scope].call() is Some(call) => {
                 let start = begin_record(symbols, S_INLINESITE)
                 symbols.put_u32(*(open.last() else { &outside }))
                 // Where it ends, filled in below.
                 symbols.put_u32(0)
-                symbols.put_u32(id_of(object.scopes[scope].function))
-                put_code_of_call(object, function, rows, scopes, scope, symbols)
+                symbols.put_u32(id_of(call.function))
+                put_code_of_call(object, function, rows, scopes, (scope:, call:), symbols)
                 // The record ends in zeros, where one is no annotation.
                 end_record(symbols, start, &[])
                 open.push(start)
             },
-            .Close => {
+            .Close(scope:, ..) if object.scopes[scope].call() is Some(_) => {
                 let start = open.pop() else { panic("a call is open") }
                 let end = u32.from(symbols.len())
                 put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
                 symbols.put_u16(2)
                 symbols.put_u16(S_INLINESITE_END)
             },
+            _ => { },
         }
     }
 }
@@ -445,19 +446,21 @@ fn put_code_of_call(
     function: &Function,
     rows: &[Row],
     scopes: &ScopeTree,
-    call: Id[Scope],
+    of: (scope: Id[Scope], call: InlinedCall),
     symbols: &mut File,
 ) {
     let start = symbols.len()
     mut offset = function.code.start()
-    mut line = i64.from(object.inlinees[object.scopes[call].function].declared.line)
-    for run in scopes.runs_of(function, call) {
+    mut line = i64.from(object.inlinees[of.call.function].declared.line)
+    for run in scopes.runs_of(function, of.scope) {
         // A record holds so many bytes: what is past it is of the function around.
         if symbols.len() - start > RECORD_LEN_MAX / 2 {
             break
         }
         for nth in run.rows.from..run.rows.to {
-            let place = object.place_in(rows[nth], Some(call)) else { panic("a call has a file") }
+            let place = object.place_in(rows[nth], Some(of.scope)) else {
+                panic("a call has a file")
+            }
             let lines = i64.from(place.line) - line
             if nth != run.rows.from && lines == 0 {
                 continue
@@ -547,7 +550,7 @@ fn lines(heap: Heap, object: &Object) -> File {
         file.put_u32(declared.line)
     }
     end_part(&mut file, start)
-    for (function:, rows:) in object.functions_with_rows() {
+    for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
         // Where there is none, no source line wrote it.
         let place = rows[0].place else { continue }
         let start = begin_part(&mut file, DEBUG_S_LINES)
@@ -809,11 +812,11 @@ pub fn fits(object: &Object) -> bool {
     mut rows_of_calls = 0_usize
     for row in &object.rows {
         mut at = row.scope
-        // A call is added after the one it is in, so this ends.
-        while at is Some(call) {
+        // A scope is added after the one it is in, so this ends.
+        while at is Some(scope) {
             // Three numbers and what each is.
             rows_of_calls += 15
-            at = object.scopes[call].above
+            at = object.scopes[scope].above
         }
     }
     functions + sources + rows + calls + rows_of_calls + 6 * object.names.len() < 1 << 31

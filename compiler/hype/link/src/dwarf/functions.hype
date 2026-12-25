@@ -1,0 +1,258 @@
+//! The entries of the functions, and in each those of its scopes and its variables. Several threads write them,
+//! a part of the functions each.
+
+use collections.id.{Id, Run}
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use dwarf.{
+    DW_AT_ABSTRACT_ORIGIN, DW_AT_CALL_COLUMN, DW_AT_CALL_FILE, DW_AT_CALL_LINE, DW_AT_DECL_FILE,
+    DW_AT_DECL_LINE, DW_AT_EXTERNAL, DW_AT_FRAME_BASE, DW_AT_HIGH_PC, DW_AT_LOW_PC, DW_AT_NAME,
+    DW_AT_RANGES, DW_FORM_ADDR, DW_FORM_DATA4, DW_FORM_EXPRLOC, DW_FORM_FLAG_PRESENT, DW_FORM_REF4,
+    DW_FORM_SEC_OFFSET, DW_FORM_STRING, DW_FORM_UDATA, DW_TAG_SUBPROGRAM, abbreviation,
+}
+use dwarf.places.Placed
+use dwarf.variables.Variables
+use file.{File, put_u32_at, u32_at}
+use object.Function
+use row.{Row, Scope}
+use scopes.ScopeTree
+use std.threads.Threads
+
+/// The kinds of entry, as the unit names them.
+comptime FUNCTION: usize = 2
+
+/// One with entries inside.
+comptime OPEN_FUNCTION: usize = 3
+
+comptime RUNTIME_FUNCTION: usize = 4
+
+comptime CALL: usize = 6
+
+comptime OPEN_CALL: usize = 7
+
+comptime BLOCK: usize = 8
+
+comptime DW_TAG_LEXICAL_BLOCK: usize = 0x0b
+
+comptime DW_TAG_INLINED_SUBROUTINE: usize = 0x1d
+
+/// The caller's stack pointer at the call.
+comptime DW_OP_CALL_FRAME_CFA: u8 = 0x9c
+
+comptime DW_RLE_END_OF_LIST: u8 = 0
+
+comptime DW_RLE_OFFSET_PAIR: u8 = 4
+
+/// How many functions a thread takes at a time.
+comptime PART_LEN: usize = 128
+
+/// What the entry of each kind holds.
+pub(parent) fn put_abbreviations(file: &mut File) {
+    let function = [
+        (name: DW_AT_NAME, form: DW_FORM_STRING),
+        (name: DW_AT_EXTERNAL, form: DW_FORM_FLAG_PRESENT),
+        (name: DW_AT_LOW_PC, form: DW_FORM_ADDR),
+        (name: DW_AT_HIGH_PC, form: DW_FORM_DATA4),
+        (name: DW_AT_DECL_FILE, form: DW_FORM_UDATA),
+        (name: DW_AT_DECL_LINE, form: DW_FORM_UDATA),
+        (name: DW_AT_FRAME_BASE, form: DW_FORM_EXPRLOC),
+    ]
+    let call = [
+        (name: DW_AT_ABSTRACT_ORIGIN, form: DW_FORM_REF4),
+        (name: DW_AT_RANGES, form: DW_FORM_SEC_OFFSET),
+        (name: DW_AT_CALL_FILE, form: DW_FORM_UDATA),
+        (name: DW_AT_CALL_LINE, form: DW_FORM_UDATA),
+        (name: DW_AT_CALL_COLUMN, form: DW_FORM_UDATA),
+    ]
+    abbreviation(file, FUNCTION, DW_TAG_SUBPROGRAM, 0, &function[..6])
+    abbreviation(file, OPEN_FUNCTION, DW_TAG_SUBPROGRAM, 1, function.as_slice())
+    // No file declares it.
+    abbreviation(file, RUNTIME_FUNCTION, DW_TAG_SUBPROGRAM, 0, &function[..4])
+    abbreviation(file, CALL, DW_TAG_INLINED_SUBROUTINE, 0, call.as_slice())
+    abbreviation(file, OPEN_CALL, DW_TAG_INLINED_SUBROUTINE, 1, call.as_slice())
+    let block = [(name: DW_AT_RANGES, form: DW_FORM_SEC_OFFSET)]
+    abbreviation(file, BLOCK, DW_TAG_LEXICAL_BLOCK, 1, &block)
+}
+
+/// Where the entries that those of the functions name start in the unit, by the index of each.
+@derive(Copy)
+pub(parent) struct Named { pub(parent) types: &[usize], pub(parent) inlinees: &[usize] }
+
+/// The bytes that some functions add to each section.
+pub(parent) struct Written {
+    pub(parent) entries: File,
+    /// The lists of the code that the scopes are.
+    pub(parent) ranges: File,
+    /// Those of the places that the variables are in.
+    pub(parent) places: File,
+    /// Where the entries name a list by its offset, which here is from the first of these functions'.
+    pub(parent) links: Vec[ListLink],
+}
+
+/// By where in the entries it is.
+@derive(Copy)
+pub(parent) struct ListLink { pub(parent) at: usize, pub(parent) to: List }
+
+@derive(Copy)
+pub(parent) enum List { Ranges, Places }
+
+struct Part { functions: Run, written: Written }
+
+/// Adds every function of the object to the sections. In that of the entries an offset counts what is put before
+/// it, so `before` is how long that is in each.
+pub(parent) fn put(heap: Heap, placed: Placed, named: Named, before: usize, unit: &mut Written)
+        uses Threads {
+    let count = placed.object.functions.len()
+    mut parts = Vec.new(heap)
+    mut start = 0_usize
+    while start < count {
+        let end = min(start + PART_LEN, count)
+        parts.push(Part(functions: Run.new(start, end), written: Written.new(heap)))
+        start = end
+    }
+    Threads.each(parts.as_mut_slice(), |part| {
+        mut writer = Writer(
+            placed:,
+            named:,
+            scopes: ScopeTree.new(heap),
+            variables: Variables.new(heap),
+            written: &mut part.written,
+        )
+        for (function:, rows:) in placed.object.functions_with_rows(part.functions) {
+            writer.function(function, rows)
+        }
+    })
+    for part in &parts {
+        let written = &part.written
+        let entries = unit.entries.len()
+        unit.entries.put_bytes(written.entries.bytes.as_slice())
+        for link in &written.links {
+            let first = before + match link.to {
+                .Ranges => unit.ranges.len(),
+                .Places => unit.places.len(),
+            }
+            let bytes = unit.entries.bytes.as_mut_slice()
+            let offset = u32_at(bytes, entries + link.at)
+            put_u32_at(bytes, entries + link.at, offset + u32.wrapping_from(first))
+        }
+        unit.ranges.put_bytes(written.ranges.bytes.as_slice())
+        unit.places.put_bytes(written.places.bytes.as_slice())
+    }
+}
+
+impl Written {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Written(
+            entries: File.new(heap),
+            ranges: File.new(heap),
+            places: File.new(heap),
+            links: Vec.new(heap),
+        )
+    }
+
+    /// Puts the offset of the list that is put next.
+    pub(parent) fn put_link(self: &mut Self, to: List) {
+        self.links.push(ListLink(at: self.entries.len(), to:))
+        self.entries.put_u32(match to {
+            .Ranges => self.ranges.len(),
+            .Places => self.places.len(),
+        })
+    }
+}
+
+struct Writer {
+    placed: Placed,
+    named: Named,
+    scopes: ScopeTree,
+    variables: Variables,
+    written: &mut Written,
+}
+
+impl Writer {
+    fn function(self: &mut Self, function: &Function, rows: &[Row]) {
+        let object = self.placed.object
+        self.scopes.fill(object, function, rows)
+        let is_open = !self.scopes.steps.is_empty() ||
+            !object.variables_of(function, None).is_empty()
+        let declared = rows[0].place
+        let file = &mut self.written.entries
+        file.put_uleb(
+            if declared is None {
+                assert(!is_open)
+                RUNTIME_FUNCTION
+            } else if is_open {
+                OPEN_FUNCTION
+            } else {
+                FUNCTION
+            },
+        )
+        file.put_text(object.text(function.name))
+        file.put_u64(self.placed.addrs.text + function.code.start())
+        file.put_u32(function.code.len())
+        if declared is Some(place) {
+            file.put_uleb(place.source.index())
+            file.put_uleb(place.line)
+        }
+        if is_open {
+            file.put_uleb(1)
+            file.put_u8(DW_OP_CALL_FRAME_CFA)
+        }
+        self.put_variables(function, None)
+        for nth in 0..self.scopes.steps.len() {
+            match self.scopes.steps[nth] {
+                .Open(scope:, has_inside:) => self.open(function, scope, has_inside),
+                .Close(scope:, has_inside:) => {
+                    if object.is_open(function, scope, has_inside) {
+                        self.written.entries.put_uleb(0)
+                    }
+                },
+            }
+        }
+        if is_open {
+            self.written.entries.put_uleb(0)
+        }
+    }
+
+    fn open(self: &mut Self, function: &Function, scope: Id[Scope], has_inside: bool) {
+        let object = self.placed.object
+        let call = object.scopes[scope].call()
+        if call is Some(call) {
+            let is_open = object.is_open(function, scope, has_inside)
+            self.written.entries.put_uleb(if is_open { OPEN_CALL } else { CALL })
+            self.written.entries.put_u32(self.named.inlinees[call.function.index()])
+        } else {
+            self.written.entries.put_uleb(BLOCK)
+        }
+        self.written.put_link(List.Ranges)
+        if call is Some(call) {
+            self.written.entries.put_uleb(call.place.source.index())
+            self.written.entries.put_uleb(call.place.line)
+            self.written.entries.put_uleb(call.place.col)
+        }
+        // Each run by its distance from the unit's code.
+        let ranges = &mut self.written.ranges
+        for run in self.scopes.runs_of(function, scope) {
+            ranges.put_u8(DW_RLE_OFFSET_PAIR)
+            ranges.put_uleb(run.start)
+            ranges.put_uleb(run.end)
+        }
+        ranges.put_u8(DW_RLE_END_OF_LIST)
+        self.put_variables(function, Some(scope))
+    }
+
+    fn put_variables(self: &mut Self, function: &Function, scope: Option[Id[Scope]]) {
+        for variable in self.placed.object.variables_of(function, scope) {
+            self.variables.put(
+                self.placed,
+                self.named.types,
+                function,
+                *variable,
+                &self.scopes,
+                &mut *self.written,
+            )
+        }
+    }
+}

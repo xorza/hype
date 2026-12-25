@@ -18,6 +18,8 @@ use relocation.{DataRelocation, Relocation, distance}
 use row.{Inlinee, Row, Scope, Source, SourcePlace}
 use std.threads.Threads
 use target.platform.{Arch, Target}
+use types.{Field, Type, TypeKind, Variant}
+use variable.{Base, ShownSpan, Variable, VariableKind}
 
 export comptime FunctionId = Id[Function]
 export comptime DatumId = Id[Datum]
@@ -45,6 +47,13 @@ export struct Object {
     pub saved: Vec[SavedReg],
     /// Where the functions return, those of each in a row: how many bytes of its own are before the instruction.
     pub returns: Vec[usize],
+    /// Those of each function in a row: by their scopes, the function's own first.
+    pub variables: Vec[Variable],
+    /// Those of each variable in a row.
+    pub shown: Vec[ShownSpan],
+    pub types: Table[Type],
+    pub fields: Vec[Field],
+    pub variants: Vec[Variant],
     /// The names of all of these, one after another.
     pub names: String,
 }
@@ -54,8 +63,8 @@ export struct Object {
 export struct Function {
     pub code: Run,
     pub name: Run,
-    /// The calls that what they call stands in the place of.
     pub scopes: Run,
+    pub variables: Run,
     pub caller: Caller,
     pub saved: Run,
     pub returns: Run,
@@ -153,13 +162,13 @@ export comptime FUNCTION_ALIGN: usize = 16
 pub comptime ALIGN_MAX: usize = 0x1000
 
 /// Each function of an object with the rows of its own, which has any.
-pub struct FunctionRows { object: &Object, function: usize, row: usize }
+pub struct FunctionRows { object: &Object, function: usize, end: usize, row: usize }
 
 impl Iterator for FunctionRows {
     type Item = (function: &Function, rows: &[Row])
 
     fn next(self: &mut Self) -> Option[(function: &Function, rows: &[Row])] {
-        if self.function == self.object.functions.len() {
+        if self.function == self.end {
             return None
         }
         let function = &self.object.functions[FunctionId.new(self.function)]
@@ -190,6 +199,11 @@ impl Object {
             inlinees: Table.new(heap),
             saved: Vec.new(heap),
             returns: Vec.new(heap),
+            variables: Vec.new(heap),
+            shown: Vec.new(heap),
+            types: Table.new(heap),
+            fields: Vec.new(heap),
+            variants: Vec.new(heap),
             names: String.new(heap),
         )
     }
@@ -201,16 +215,22 @@ impl Object {
         let code = appended(&mut self.code, code)
         let name = self.add_name(name)
         let before = match self.functions.len() {
-            0 => (scopes: 0, saved: 0, returns: 0),
+            0 => (scopes: 0, variables: 0, saved: 0, returns: 0),
             count => {
                 let last = &self.functions[FunctionId.new(count - 1)]
-                (scopes: last.scopes.end(), saved: last.saved.end(), returns: last.returns.end())
+                (
+                    scopes: last.scopes.end(),
+                    variables: last.variables.end(),
+                    saved: last.saved.end(),
+                    returns: last.returns.end(),
+                )
             },
         }
         let scopes = Run.new(before.scopes, self.scopes.len())
+        let variables = Run.new(before.variables, self.variables.len())
         let saved = Run.new(before.saved, self.saved.len())
         let returns = Run.new(before.returns, self.returns.len())
-        self.functions.push(Function(code:, name:, scopes:, caller:, saved:, returns:))
+        self.functions.push(Function(code:, name:, scopes:, variables:, caller:, saved:, returns:))
     }
 
     /// Adds a function of a library, or of the system's where that is `None`, by the name C has it
@@ -269,7 +289,7 @@ impl Object {
         self.inlinees.push(Inlinee(name:, declared:))
     }
 
-    /// Adds a call that what it calls stands in the place of: of the function added next, as a row is.
+    /// Adds a scope of the function added next, after the one it is in.
     export fn add_scope(self: &mut Self, scope: Scope) -> Id[Scope] {
         self.scopes.push(scope)
     }
@@ -284,7 +304,68 @@ impl Object {
         self.returns.push(at)
     }
 
-    fn add_name(self: &mut Self, name: &Str) -> Run {
+    /// Adds a variable of the function added next, whose spans are the shown ones up to `shown_end` from
+    /// where those of the variable before end.
+    export fn add_variable(
+        self: &mut Self,
+        name: Run,
+        ty: Id[Type],
+        kind: VariableKind,
+        scope: Option[Id[Scope]],
+        shown_end: usize,
+    ) {
+        let first = if self.variables.last() is Some(last) { last.shown.end() } else { 0 }
+        let shown = Run.new(first, shown_end)
+        self.variables.push(Variable(name:, ty:, kind:, scope:, shown:))
+    }
+
+    /// How many shown spans there are.
+    export fn shown_count(self: &Self) -> usize {
+        self.shown.len()
+    }
+
+    /// Adds spans of the variables added next.
+    export fn add_shown(self: &mut Self, spans: &[ShownSpan]) {
+        self.shown.push_all(spans)
+    }
+
+    /// Has the place of a shown span start at `base`, or the span have no code where that is `None`: the
+    /// program holds nothing it could start at.
+    export fn base_shown(self: &mut Self, nth: usize, base: Option[Base]) {
+        let span = &mut self.shown[nth]
+        let base = base else {
+            span.end = span.start
+            return
+        }
+        match &mut span.place {
+            .At(address) | .Address(address) => address.base = base,
+            .Reg(..) | .Const(_) => panic("the place has an address"),
+        }
+    }
+
+    /// Adds a type of which nothing but its name and its size is known, up to [`describe`](Self::describe).
+    export fn add_type(self: &mut Self, name: &Str, size: usize) -> Id[Type] {
+        let name = self.add_name(name)
+        self.types.push(Type(name:, size:, kind: TypeKind.Unknown))
+    }
+
+    /// Says what a type is. Its fields and variants are those added last.
+    export fn describe(self: &mut Self, ty: Id[Type], kind: TypeKind) {
+        self.types[ty].kind = kind
+    }
+
+    /// Adds fields after the others: which of them these are.
+    export fn add_fields(self: &mut Self, fields: &[Field]) -> Run {
+        appended(&mut self.fields, fields)
+    }
+
+    /// Adds variants after the others: which of them these are.
+    export fn add_variants(self: &mut Self, variants: &[Variant]) -> Run {
+        appended(&mut self.variants, variants)
+    }
+
+    /// Keeps a name, for as many of these as have it.
+    export fn add_name(self: &mut Self, name: &Str) -> Run {
         let start = self.names.len()
         self.names.append(name)
         Run.new(start, self.names.len())
@@ -327,18 +408,43 @@ impl Object {
         self.data_relocations.push(relocation)
     }
 
-    /// Where a row is in the function that was called by `within`, or where that is `None` in the
-    /// one whose code it is: the call there, for the code of a call inside it.
+    /// Where a row is in the scope `within`, or where that is `None` in the function whose code it is: the
+    /// call there, for the code of a call inside it.
     pub fn place_in(self: &Self, row: Row, within: Option[Id[Scope]]) -> Option[SourcePlace] {
         mut place = row.place
         mut at = row.scope
-        // A call is added after the one it is in, so this ends.
+        // A scope is added after the one it is in, so this ends.
         while at != within {
-            let scope = self.scopes[at else { panic("the row is of the call") }]
-            place = Some(scope.place)
+            let scope = self.scopes[at else { panic("the row is in the scope") }]
+            if scope.call() is Some(call) {
+                place = Some(call.place)
+            }
             at = scope.above
         }
         place
+    }
+
+    /// The variables of one scope of a function, or where that is `None` of the function itself.
+    pub fn variables_of(self: &Self, function: &Function, scope: Option[Id[Scope]]) -> &[Variable] {
+        let variables = &self.variables[function.variables.start()..function.variables.end()]
+        let from = variables.count_before(|variable| {
+            match variable.scope, scope {
+                Some(at), Some(scope) => at.index() < scope.index(),
+                at, scope => at is None && scope is Some(_),
+            }
+        })
+        mut to = from
+        while to < variables.len() && variables[to].scope == scope {
+            to += 1
+        }
+        &variables[from..to]
+    }
+
+    /// Whether anything is inside a scope of a function, `has_inside` where another scope is.
+    pub fn is_open(self: &Self, function: &Function, scope: Id[Scope], has_inside: bool) -> bool {
+        has_inside ||
+            self.scopes[scope].call() is None ||
+            !self.variables_of(function, Some(scope)).is_empty()
     }
 
     /// How many bytes of code the functions added so far have: where the next one starts.
@@ -346,9 +452,19 @@ impl Object {
         self.code.len()
     }
 
-    /// Each function with its rows.
-    pub fn functions_with_rows(self: &Self) -> FunctionRows {
-        FunctionRows(object: self, function: 0, row: 0)
+    pub fn all_functions(self: &Self) -> Run {
+        Run.new(0, self.functions.len())
+    }
+
+    /// Each of some functions with its rows.
+    pub fn functions_with_rows(self: &Self, functions: Run) -> FunctionRows {
+        let start = if functions.start() < self.functions.len() {
+            self.functions[FunctionId.new(functions.start())].code.start()
+        } else {
+            self.code.len()
+        }
+        let row = self.rows.as_slice().count_before(|row| row.offset < start)
+        FunctionRows(object: self, function: functions.start(), end: functions.end(), row:)
     }
 
     /// The executable for `target`, which starts at the first function, and its debug file. The code
@@ -426,7 +542,12 @@ impl Object {
         Ok(())
     }
 
-    fn datum_address(self: &Self, layout: &DataLayout, addrs: Addresses, datum: DatumId) -> usize {
+    pub fn datum_address(
+        self: &Self,
+        layout: &DataLayout,
+        addrs: Addresses,
+        datum: DatumId,
+    ) -> usize {
         addrs.data(self.datums[datum].kind) + layout.offsets[datum.index()]
     }
 
@@ -454,7 +575,7 @@ impl Object {
     }
 }
 
-fn appended(buffer: &mut Vec[u8], bytes: &[u8]) -> Run {
+fn appended[T: Copy](buffer: &mut Vec[T], bytes: &[T]) -> Run {
     let start = buffer.len()
     buffer.push_all(bytes)
     Run.new(start, buffer.len())

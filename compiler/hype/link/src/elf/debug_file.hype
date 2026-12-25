@@ -4,7 +4,6 @@
 //! `.gnu_debuglink` holds, and LLDB by the id too.
 
 use core.alloc.Heap
-use core.marker.Copy
 use core.vec.Vec
 use dwarf
 use elf.{
@@ -14,22 +13,23 @@ use elf.{
 use error.LinkError
 use file.{File, next_multiple}
 use identity.DebugFile
-use object.Object
-
-/// The number of the code's section and where that is in memory.
-@derive(Copy)
-pub(parent) struct CodePlace { pub(parent) section: usize, pub(parent) addr: usize }
+use object.{Addresses, DataLayout, Object}
+use std.threads.Threads
 
 /// `loaded` is the executable's sections but for those that only a tool reads, and `names` holds the names of these.
+/// `code_section` is the number of the code's.
 pub(parent) fn write(
     heap: Heap,
     object: &Object,
     header: Header,
     loaded: &[Section],
     names: &File,
-    code: CodePlace,
-) -> Result[DebugFile, LinkError] {
-    let debug = dwarf.sections(heap, object, header.arch, code.addr)?
+    code_section: usize,
+    data: &DataLayout,
+    addrs: Addresses,
+) -> Result[DebugFile, LinkError]
+        uses Threads {
+    let debug = dwarf.sections(heap, object, header.arch, data, addrs)?
     mut section_names = File(bytes: Vec.from_slice(heap, names.bytes.as_slice()))
     mut sections = Vec.from(heap, [loaded[0]])
     for section in &loaded[1..] {
@@ -50,8 +50,8 @@ pub(parent) fn write(
         symbols.put_u32(add_name(&mut names, "", object.text(function.name)))
         symbols.put_u8(GLOBAL_FUNCTION)
         symbols.put_u8(0)
-        symbols.put_u16(code.section)
-        symbols.put_u64(code.addr + function.code.start())
+        symbols.put_u16(code_section)
+        symbols.put_u64(addrs.text + function.code.start())
         symbols.put_u64(function.code.len())
     }
     let symtab_offset = next_multiple(debug_end, 8)

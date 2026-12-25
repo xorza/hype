@@ -1,17 +1,20 @@
-use collections.id.Id
+use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.map.Map
+use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use ir.name.{TABLE_ROOM, slot_offset}
+use ir.name.{Name, TABLE_ROOM, slot_offset}
 use link.file.File
 use link.frame.Caller
 use link.object.{Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object}
 use link.relocation.{DataRelocation, DataTarget, SymbolRef}
-use link.row.{Inlinee, Row, Scope, Source, SourcePlace}
+use link.row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
+use link.variable.{Base, ShownSpan, VariableKind}
+use locate.NamedSpan
 use names.{Item, LineKey, Named, Names}
-use rows.CodeCall
+use scopes.is_param
 use sema.program.Program
 use sema.program.comptime_value.{Global, GlobalId}
 use sema.program.frame.room_offset
@@ -22,7 +25,8 @@ use sema.program.names.{instance_path, run_file}
 use sema.program.package.Symbol
 use sema.program.vtable.{VTableId, vtable_upcasts}
 use source.source_file.FileId
-use writer.{CalledAt, CodeLine, LinePlace}
+use types.Types
+use writer.{CodeLine, LinePlace, ScopeAt, VariableAt}
 
 /// What the program's code names: its functions, each with the id the object gives it, in
 /// the order they were first named, which is the order they are written in; the lines its
@@ -53,8 +57,23 @@ pub struct Symbols {
     /// The files the functions are written in.
     sources: Map[FileId, Id[Source]],
     inlinees: Map[InstanceId, Id[Inlinee]],
+    types: Types,
+    /// The shown spans whose address starts at a name, by their index in the object.
+    named: Vec[NamedSpan],
+    /// The names of the variables, in the object once each.
+    names: Map[Symbol, Run],
     /// A buffer for a name.
     text: String,
+}
+
+/// What a debugger shows of a function's variables, in the lists of the writer that wrote it.
+@derive(Copy)
+pub struct Shown {
+    pub variables: &[VariableAt],
+    /// Where its spans start in the writer's list.
+    pub first: usize,
+    pub spans: &[ShownSpan],
+    pub named: &[NamedSpan],
 }
 
 impl Symbols {
@@ -74,6 +93,9 @@ impl Symbols {
             imports: Map.new(heap),
             sources: Map.new(heap),
             inlinees: Map.new(heap),
+            types: Types.new(heap),
+            named: Vec.new(heap),
+            names: Map.new(heap),
             text: String.new(heap),
         )
     }
@@ -147,7 +169,8 @@ impl Symbols {
         code: &[u8],
         caller: Caller,
         lines: &[CodeLine],
-        calls: &[CalledAt],
+        scopes: &[ScopeAt],
+        shown: Shown,
     ) {
         let start = self.object.code_len()
         if lines.is_empty() {
@@ -156,24 +179,96 @@ impl Symbols {
         }
         let first = self.object.scopes.len()
         for nth in 0..lines.len() {
-            let CodeLine(at:, place:) = lines[nth]
+            let CodeLine(at:, place:, scope:) = lines[nth]
             let row = Row(
                 offset: start + at,
                 place: Some(self.place(program, place)),
-                scope: in_object(first, place.call),
+                scope: in_object(first, scope),
                 is_prologue_end: nth == 1,
             )
             self.object.add_row(row)
         }
-        for call in calls {
-            let function = self.inlinee(program, call.instance)
-            let place = self.place(program, call.place)
-            let above = in_object(first, call.place.call)
-            self.object.add_scope(Scope(function:, above:, place:)).drop()
+        for scope in scopes {
+            let kind = match scope.call {
+                Some(call) => {
+                    let function = self.inlinee(program, call.instance)
+                    ScopeKind.Call(InlinedCall(function:, place: self.place(program, call.place)))
+                },
+                None => ScopeKind.Block,
+            }
+            self.object.add_scope(Scope(kind:, above: in_object(first, scope.above))).drop()
+        }
+        // Where the writer's first span of the function is in the object.
+        let first_span = self.object.shown_count()
+        for variable in shown.variables {
+            let end = first_span + variable.spans_end - shown.first
+            self.variable(program, *variable, in_object(first, variable.scope), end)
+        }
+        self.object.add_shown(shown.spans)
+        for NamedSpan(span:, name:) in shown.named {
+            self.named.push(NamedSpan(span: first_span + *span - shown.first, name: *name))
         }
         let id = self.object.add_function(name, code, caller)
         assert(id.index() == self.written)
         self.written += 1
+    }
+
+    /// Adds a variable of the function added next, whose shown spans end at `end`.
+    fn variable(
+        self: &mut Self,
+        program: &Program,
+        at: VariableAt,
+        scope: Option[Id[Scope]],
+        end: usize,
+    ) {
+        let variable = at.variable
+        let mir = program.mir(variable.instance)
+        let (name:, ty:) = match variable.named {
+            .Local(id) => {
+                let name = mir.locals[id].symbol() else { panic("a variable has a name") }
+                (name:, ty: mir.locals[id].ty)
+            },
+            .Captured(nth) => { (name: mir.captured[nth].name, ty: mir.captured_ty(program, nth)) },
+        }
+        let name = match self.names.get(&name) {
+            Some(name) => *name,
+            None => {
+                let text = self.object.add_name(program.text(name))
+                self.names.insert(name, text).drop()
+                text
+            },
+        }
+        let ty = self.types.of(program, &mut self.object, ty)
+        let kind = if is_param(program, variable) {
+            VariableKind.Parameter
+        } else {
+            VariableKind.Local
+        }
+        self.object.add_variable(name, ty, kind, scope, end)
+    }
+
+    /// Where a name of a variable's address is, or `None` for one that the program does not hold: code
+    /// named it before something of the code was left out.
+    fn base(self: &Self, name: Name) -> Option[Base] {
+        Some(match name {
+            .Function(instance) => {
+                Base.Function(*self.functions.get(&Item.Instance(instance))?)
+            },
+            .Text(id) => Base.Datum(*self.texts.get(&id)?),
+            .Global(id) => Base.Datum(*self.globals.get(&id)?),
+            .Table(id) => Base.Datum(*self.tables.get(&id)?),
+            .HeapState(_) => Base.Datum(self.heap_state?),
+            .StartData => Base.Datum(self.start_data?),
+            .Import(..) | .ThreadEntry(..) | .FaultEntry(..) | .SignalReturn => return None,
+        })
+    }
+
+    /// Ends the object, once every function is in it.
+    pub fn finish(self: &mut Self, program: &Program) {
+        self.types.describe_all(program, &mut self.object)
+        for NamedSpan(span:, name:) in &self.named {
+            self.object.base_shown(*span, self.base(*name))
+        }
     }
 
     fn place(self: &mut Self, program: &Program, at: LinePlace) -> SourcePlace {
@@ -342,7 +437,7 @@ impl Symbols {
     }
 }
 
-/// The call a function's own number is of in an object that holds `first` calls before its.
-fn in_object(first: usize, call: Option[Id[CodeCall]]) -> Option[Id[Scope]] {
-    Some(Id.new(first + call?.index()))
+/// The scope a function's own number is of in an object that holds `first` scopes before its.
+fn in_object(first: usize, scope: Option[usize]) -> Option[Id[Scope]] {
+    Some(Id.new(first + scope?))
 }

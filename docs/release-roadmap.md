@@ -26,5 +26,5 @@ Each stops a program or a command that is taken today, or changes what unsafe co
 
 9. **VS Code starts `hype lsp`**, as Zed does, by the `hype` that a release has.
 10. **LLDB shows an enum right, with no script.** It lists every variant of the form that gdb shows well, and may take the wrong tag where that is not
-    the first field. That is by its source, not tried, and matters once the [types are written](proposal-debug-info.md). What is looked into: a form
+    the first field. That is by its source, not tried, and matters once the types are written. What is looked into: a form
     that both read, one of its own for a `dSYM`, a script that comes with `hype`, and a change of LLDB.

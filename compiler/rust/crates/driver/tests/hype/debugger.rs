@@ -1,5 +1,6 @@
 //! The debuggers of the system a test runs on, over an executable the compiler in Hype writes: each
-//! stops at a function and at a line, steps by line, names the stack, and shows what a caller's registers held. Linux has gdb and LLDB. Windows has none of its
+//! stops at a function and at a line, steps by line, names the stack, and shows what a caller's
+//! registers held and what a variable is. Linux has gdb and LLDB. Windows has none of its
 //! own, so there it is the library its debuggers read a PDB by. No gate runs these but
 //! CI's, as a machine needs no debugger to build the compiler: `cargo gate-debug`.
 
@@ -106,6 +107,107 @@ continue
 frame info
 up
 ";
+
+/// Commands to gdb over `debugger/shown.hype`, and what it answers to those that are asked for that.
+const GDB_SHOWS: [(&str, &str); 45] = [
+    ("set confirm off", ""),
+    ("set pagination off", ""),
+    ("set debuginfod enabled off", ""),
+    ("break main.stop", ""),
+    ("run", ""),
+    ("up", ""),
+    ("print flag", "$1 = true"),
+    ("print small", "$2 = -5"),
+    ("print half", "$3 = 1.25"),
+    ("print limit", "$4 = 1000000"),
+    ("print pair", "$5 = (-5, 120 'x')"),
+    ("continue", ""),
+    ("up", ""),
+    ("print *shape", "$6 = main.Shape::Rect{w: 3, h: 4}"),
+    (
+        "print maybe",
+        "$7 = hype.core/option.Option[u32]::Some{value: 9}",
+    ),
+    ("print *link.value", "$8 = main.Point {x: 8, y: 9.5}"),
+    ("continue", ""),
+    ("up", ""),
+    ("print text", "$9 = \"abc\""),
+    ("print list", "$10 = &[i32] [1, 2]"),
+    ("print *array", "$11 = [5, 6, 7]"),
+    ("print count", "$12 = 5"),
+    ("print *vec.start@vec.len", "$13 = [10, 20, 30]"),
+    // By line through a loop, whose two names are one.
+    ("break main.moving", ""),
+    ("continue", ""),
+    ("next", ""),
+    ("print sum", "$14 = 0"),
+    ("next", ""),
+    ("print x", "$15 = 2"),
+    ("next", ""),
+    ("print sum", "$16 = 2"),
+    ("next", ""),
+    ("print x", "$17 = 3"),
+    // What a call whose code stands in its place was given, and its caller.
+    ("break main.twice", ""),
+    ("continue", ""),
+    ("print n", "$18 = 5"),
+    ("up", ""),
+    ("print a", "$19 = 5"),
+    // In the closure.
+    ("break main.call", ""),
+    ("continue", ""),
+    ("step", ""),
+    ("print x", "$20 = 3"),
+    ("print a", "$21 = 5"),
+    ("print by", "$22 = 7"),
+    ("continue", ""),
+];
+
+/// The same of LLDB.
+const LLDB_SHOWS: [(&str, &str); 39] = [
+    ("breakpoint set --name main.stop", ""),
+    ("run", ""),
+    ("up", ""),
+    ("frame variable flag", "(bool) flag = true"),
+    ("frame variable half", "(f64) half = 1.25"),
+    ("frame variable limit", "(i64) limit = 1000000"),
+    ("continue", ""),
+    ("up", ""),
+    ("frame variable *shape", "value = (w = 3, h = 4)"),
+    ("frame variable maybe", "value = (value = 9)"),
+    ("continue", ""),
+    ("up", ""),
+    ("frame variable text.length", "(usize) text.length = 3"),
+    (
+        "frame variable list.data_ptr[1]",
+        "(i32) list.data_ptr[1] = 2",
+    ),
+    ("frame variable (*array)[1]", "(u16) (*array)[1] = 6"),
+    ("frame variable count", "(usize) count = 5"),
+    ("frame variable vec->len", "(usize) vec->len = 3"),
+    ("breakpoint set --name main.moving", ""),
+    ("continue", ""),
+    ("next", ""),
+    ("frame variable sum", "(i64) sum = 0"),
+    ("next", ""),
+    ("frame variable x", "(i64) x = 2"),
+    ("next", ""),
+    ("frame variable sum", "(i64) sum = 2"),
+    ("next", ""),
+    ("frame variable x", "(i64) x = 3"),
+    ("breakpoint set --name main.twice", ""),
+    ("continue", ""),
+    ("frame variable n", "(i64) n = 5"),
+    ("up", ""),
+    ("frame variable a", "(i64) a = 5"),
+    ("breakpoint set --name main.call", ""),
+    ("continue", ""),
+    ("step", ""),
+    ("frame variable x", "(i64) x = 3"),
+    ("frame variable a", "(i64) a = 5"),
+    ("frame variable by", "(i64) by = 7"),
+    ("continue", ""),
+];
 
 /// What `debugger/lines.ps1` answers: the lines each function's code goes through, in the
 /// order it stands in memory.
@@ -227,6 +329,53 @@ fn a_debugger_shows_what_a_callers_registers_held() {
     }
 }
 
+#[test]
+#[ignore = "runs the system's debugger, which CI has"]
+fn a_debugger_shows_variables() {
+    let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../library/std");
+    let manifest = format!(
+        "name = \"mona.pong\"\nallow_unsafe = [\"hype.std\"]\n\
+         dependencies = (std: (path: {std:?}))\n"
+    );
+    let package = SCRATCH.folder(
+        "debugger/shown",
+        &[
+            ("package.hype", manifest.as_bytes()),
+            ("src/main.hype", include_bytes!("debugger/shown.hype")),
+        ],
+    );
+    let args = ["build", "--output", "pong.exe"];
+    assert_eq!(hype(&package, &args), printed(""));
+    let [gdb, lldb] = DEBUGGERS;
+    match OS {
+        "linux" => {
+            check_shown(&package, gdb, &GDB_SHOWS);
+            check_shown(&package, lldb, &LLDB_SHOWS);
+        }
+        "macos" => check_shown(&package, lldb, &LLDB_SHOWS),
+        "windows" => {}
+        _ => panic!("no debugger is known for {OS}"),
+    }
+}
+
+/// Holds a debugger to what each command answers: a line of the output that is after that of the
+/// command before.
+fn check_shown(package: &Path, debugger: Debugger, shows: &[(&str, &str)]) {
+    let mut script = String::new();
+    for (command, _) in shows {
+        writeln!(script, "{command}").unwrap();
+    }
+    let text = run_script(package, debugger, &script);
+    let mut lines = text.lines();
+    for (command, answer) in shows {
+        assert!(
+            answer.is_empty() || lines.any(|line| line.trim() == *answer),
+            "{}: `{command}` has no `{answer}`: {text}",
+            debugger.program
+        );
+    }
+}
+
 /// Holds gdb to what the registers of `holds` held at each instruction of `inner`, from its first to its return.
 fn check_each_instruction(package: &Path, gdb: Debugger) {
     let registers = kept_registers();
@@ -236,7 +385,7 @@ fn check_each_instruction(package: &Path, gdb: Debugger) {
     };
     let mut script = format!(
         "set confirm off\nset pagination off\nset debuginfod enabled off\n\
-         break *'main.inner'\nrun\nset $back = (long){back}\nset $steps = 0\nset $wrong = 0\n"
+         set language c\nbreak *'main.inner'\nrun\nset $back = (long){back}\nset $steps = 0\nset $wrong = 0\n"
     );
     let mut is_wrong = String::from("(long)$pc != $back");
     for (register, held) in registers.iter().zip(1001..) {
@@ -285,8 +434,8 @@ fn check_lines(package: &Path) {
 }
 
 /// The function and the line of a frame, as a command that shows one alone prints it: gdb's
-/// `#1  0x40017d in main.main () at ./src/main.hype:16`, and LLDB's
-/// `` frame #1: 0x100000618 pong`main.main + 16 at main.hype:16:5 ``. A line that starts otherwise
+/// `#1  0x40017d in main.add (a=1, b=2) at ./src/main.hype:16`, and LLDB's
+/// `` frame #1: 0x100000618 pong`main.add(a=1, b=2) + 16 at main.hype:16:5 ``. A line that starts otherwise
 /// tells of a stop, and is no answer. LLDB has `main.main [inlined] main.scaled` for a function in the
 /// place of a call.
 fn stop(line: &str) -> Option<(&str, u32)> {
@@ -296,10 +445,10 @@ fn stop(line: &str) -> Option<(&str, u32)> {
     let (function, place) = line.split_once(" at ")?;
     let function = match function.split_once('`') {
         Some((_, function)) => match function.split_once(" [inlined] ") {
-            Some((_, inlined)) => inlined.split(' ').next(),
-            None => function.split(' ').next(),
+            Some((_, inlined)) => inlined.split([' ', '(']).next(),
+            None => function.split([' ', '(']).next(),
         },
-        None => function.strip_suffix(" ()")?.split(' ').next_back(),
+        None => function.split_once(" (")?.0.split(' ').next_back(),
     };
     let (_, line) = place.split_once("main.hype:")?;
     let line = line.split(':').next()?;

@@ -34,6 +34,14 @@ pub(parent) fn add(b: &mut Building) {
             push(b, Named.Captured(nth), at)
         }
     }
+    let variables = &b.out.variables
+    b.by.in_slots.fill(b.out.slots.len(), Id.new(0), |give| {
+        for id in variables.ids() {
+            if variables[id].home is Some(Home(base: .Slot(slot), ..)) {
+                give(slot.index(), id)
+            }
+        }
+    })
 }
 
 /// A place as a variable has it.
@@ -101,7 +109,12 @@ fn home(b: &Building, address: ValueId) -> (home: Home, reach: Reach) {
 
 /// Says from the instruction `before` on what those bytes of a slot are to the variables in it.
 fn mark(b: &mut Building, before: usize, slot: Id[Slot], bytes: Bytes, shown: Shown) {
-    for variable in b.out.variables.ids() {
+    // One added since is of no variable.
+    if slot.index() >= b.by.in_slots.count() {
+        return
+    }
+    for variable in b.by.in_slots.of(slot.index()) {
+        let variable = *variable
         if b.out.variables[variable].in_slot(slot, bytes, shown) is Some(Told(bytes:, shown:)) {
             b.out.marks.push(Mark(before:, variable:, bytes:, shown:))
         }

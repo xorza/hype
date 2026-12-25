@@ -1,0 +1,74 @@
+//! What a debugger shows: a value of each kind of type, and variables that move as the code runs.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
+
+struct Point { x: i32, y: f32 }
+
+enum Shape { Circle(radius: f64), Rect(w: u16, h: u16), Empty }
+
+@cold fn stop() { }
+
+@cold fn numbers(flag: bool, small: i8, ratio: f64) -> i64 {
+    let pair = (left: small, right: 'x')
+    let half = ratio / 2.0
+    let limit = 1_000_000_i64
+    stop()
+    if flag && half < 2.0 { limit + i64.from(pair.left) } else { i64.from(u32.from(pair.right)) }
+}
+
+@cold fn enums(shape: &Shape, maybe: Option[u32], link: Option[&Point]) -> i64 {
+    stop()
+    let area = match shape {
+        .Circle(radius) => if *radius > 1.0 { 1 } else { 2 },
+        .Rect(w:, h:) => i64.from(*w) * i64.from(*h),
+        .Empty => 0,
+    }
+    let more = if maybe is Some(value) { i64.from(value) } else { 0 }
+    area + more + i64.from((link else { return 0 }).x)
+}
+
+@cold fn lists(text: &Str, list: &[i32], array: &Array[u16, 3], vec: &mut Vec[i64]) -> i64 {
+    vec.push(30)
+    let count = text.len() + list.len()
+    stop()
+    i64.from(list[count - 4]) + i64.from(array[1]) + i64.from(text.as_bytes()[0]) + vec[0]
+}
+
+// One name twice in a loop, and one that a write gives another value.
+@cold fn moving(of: &[i64]) -> i64 {
+    mut sum = 0_i64
+    for x in of {
+        let x = *x + 1
+        sum += x
+    }
+    sum
+}
+
+fn twice(n: i64) -> i64 {
+    let double = n * 2
+    double + 1
+}
+
+// A call whose code is in this one, and what a closure captured.
+@cold fn nested(a: i64) -> i64 {
+    let by = 7_i64
+    let add = |x: i64| x + a + by
+    twice(a) + call(&add)
+}
+
+@cold fn call(f: &fn(i64) -> i64) -> i64 {
+    f(3)
+}
+
+fn main(heap: Heap) {
+    let point = Point(x: 8, y: 9.5)
+    let shape = Shape.Rect(w: 3, h: 4)
+    mut vec = Vec.from(heap, [10_i64, 20])
+    numbers(true, -5, 2.5).drop()
+    enums(&shape, Some(9), Some(&point)).drop()
+    lists("abc", &[1, 2], &[5, 6, 7], &mut vec).drop()
+    moving(&[1, 2]).drop()
+    nested(5).drop()
+}

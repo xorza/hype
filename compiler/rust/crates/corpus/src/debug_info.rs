@@ -21,6 +21,7 @@ pub struct DebugFunction {
     /// The file and the line that declare it.
     pub declared: Option<(String, u32)>,
     pub calls: Vec<DebugCall>,
+    pub variables: Vec<DebugVariable>,
 }
 
 /// A call that what it calls stands in the place of.
@@ -35,6 +36,28 @@ pub struct DebugCall {
     pub runs: Vec<(u64, u64)>,
     /// The calls in what it calls.
     pub calls: Vec<Self>,
+    pub variables: Vec<DebugVariable>,
+}
+
+/// A parameter or a local of a function, or of a call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DebugVariable {
+    pub name: String,
+    pub ty: String,
+    pub is_param: bool,
+    /// The code its name is known in.
+    pub runs: Vec<(u64, u64)>,
+    pub place: DebugPlace,
+}
+
+/// Where a variable is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DebugPlace {
+    Gone,
+    /// The bytes of an expression, wherever its name is known.
+    Stays(Vec<u8>),
+    /// The same for each run of code.
+    Moves(Vec<(u64, u64, Vec<u8>)>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +72,9 @@ pub struct DebugRow {
 const DW_TAG_COMPILE_UNIT: u64 = 0x11;
 const DW_TAG_SUBPROGRAM: u64 = 0x2e;
 const DW_TAG_INLINED_SUBROUTINE: u64 = 0x1d;
+const DW_TAG_LEXICAL_BLOCK: u64 = 0x0b;
+const DW_TAG_FORMAL_PARAMETER: u64 = 0x05;
+const DW_TAG_VARIABLE: u64 = 0x34;
 
 /// The attributes and their forms, of what a kind of entry has.
 #[derive(Debug)]
@@ -62,6 +88,7 @@ struct Abbreviation {
 enum Attribute<'b> {
     Number(u64),
     Text(&'b str),
+    Bytes(&'b [u8]),
 }
 
 /// One entry's attributes, by their numbers.
@@ -74,20 +101,35 @@ impl Attribute<'_> {
         };
         *value
     }
+
+    fn text(&self) -> String {
+        let Self::Text(text) = self else {
+            panic!("{self:?} is no text");
+        };
+        String::from(*text)
+    }
 }
 
 impl DebugInfo {
     /// The debug info of a file. What a unit or a table states and this does not know of is a panic.
     pub fn read(file: &Executable) -> Self {
         let section = |name| file.section(name).unwrap_or_else(|| panic!("no {name}"));
-        let [abbrev, info, line, ranges] =
-            ["debug_abbrev", "debug_info", "debug_line", "debug_rnglists"].map(section);
+        let [abbrev, info, line, ranges, places] = [
+            "debug_abbrev",
+            "debug_info",
+            "debug_line",
+            "debug_rnglists",
+            "debug_loclists",
+        ]
+        .map(section);
         let (files, rows, end) = Self::line_table(&line.bytes);
         let mut unit = Unit {
             reader: ByteReader::at(&info.bytes, 0),
             abbreviations: Self::abbreviations(&abbrev.bytes),
             files: &files,
             ranges: &ranges.bytes,
+            places: &places.bytes,
+            types: HashMap::new(),
             start: 0,
             inlined: HashMap::new(),
         };
@@ -212,6 +254,10 @@ struct Unit<'b> {
     files: &'b [String],
     /// The section of the lists of runs.
     ranges: &'b [u8],
+    /// The section of the lists of places.
+    places: &'b [u8],
+    /// The name of each type, by where its entry starts.
+    types: HashMap<u64, String>,
     /// Where the unit's code starts, which the runs are counted from.
     start: u64,
     /// What a call names that is replaced, by where its entry starts: the name and the declaration.
@@ -219,7 +265,7 @@ struct Unit<'b> {
 }
 
 impl<'b> Unit<'b> {
-    /// The functions of the unit, whose children are nothing else.
+    /// The functions of the unit, whose children are the types of their variables, and these.
     fn functions(&mut self) -> Vec<DebugFunction> {
         let section_len = self.reader.len();
         let len = u64::from(self.reader.u32());
@@ -228,11 +274,13 @@ impl<'b> Unit<'b> {
         let head = (self.reader.u16(), self.reader.u8(), self.reader.u8());
         assert_eq!(head, (5, 1, 8));
         assert_eq!(self.reader.u32(), 0);
-        let mut ranges = ByteReader::at(self.ranges, 0);
-        assert_eq!(u64::from(ranges.u32()) + 4, self.ranges.len() as u64);
-        // The version 5, addresses of 8 bytes, no segments, and no table of the lists.
-        assert_eq!((ranges.u16(), ranges.u8(), ranges.u8()), (5, 8, 0));
-        assert_eq!(ranges.u32(), 0);
+        for lists in [self.ranges, self.places] {
+            let mut head = ByteReader::at(lists, 0);
+            assert_eq!(u64::from(head.u32()) + 4, lists.len() as u64);
+            // The version 5, addresses of 8 bytes, no segments, and no table of the lists.
+            assert_eq!((head.u16(), head.u8(), head.u8()), (5, 8, 0));
+            assert_eq!(head.u32(), 0);
+        }
 
         let (tag, has_children, entry) = self.entry().expect("a unit has an entry");
         assert_eq!((tag, has_children), (DW_TAG_COMPILE_UNIT, true));
@@ -250,11 +298,13 @@ impl<'b> Unit<'b> {
             let Some((tag, has_children, entry)) = self.entry() else {
                 break;
             };
-            assert_eq!(tag, DW_TAG_SUBPROGRAM);
-            let Attribute::Text(name) = entry[&0x03] else {
-                panic!("a name is a text");
-            };
-            let name = String::from(name);
+            if tag != DW_TAG_SUBPROGRAM {
+                let name = entry.get(&0x03).map_or_else(String::new, Attribute::text);
+                self.types.insert(at, name);
+                self.skip(has_children);
+                continue;
+            }
+            let name = entry[&0x03].text();
             let declared = entry
                 .get(&0x3a)
                 .map(|file| (self.file(file), entry[&0x3b].number().try_into().unwrap()));
@@ -266,12 +316,16 @@ impl<'b> Unit<'b> {
             let (addr, len) = (entry[&0x11].number(), entry[&0x12].number());
             assert_eq!(addr, end, "a function follows the one before");
             end = addr + len;
+            let (mut calls, mut variables) = (Vec::new(), Vec::new());
+            let code = [(addr, end)];
+            self.scope(has_children, &code, &mut calls, &mut variables);
             functions.push(DebugFunction {
                 name,
                 addr,
                 len: u32::try_from(len).unwrap(),
                 declared,
-                calls: self.calls(has_children),
+                calls,
+                variables,
             });
         }
         assert!(self.reader.is_empty(), "nothing follows the unit");
@@ -279,26 +333,93 @@ impl<'b> Unit<'b> {
         functions
     }
 
-    /// The calls that are the children of the entry read last, where it has some.
-    fn calls(&mut self, has_children: bool) -> Vec<DebugCall> {
-        let mut calls = Vec::new();
+    /// Goes past what is in the entry read last, where that has children.
+    fn skip(&mut self, has_children: bool) {
+        if has_children {
+            while let Some((_, has_children, _)) = self.entry() {
+                self.skip(has_children);
+            }
+        }
+    }
+
+    /// Adds the calls and the variables that are in the entry read last, whose code is `runs`, where that has
+    /// children: those of its blocks too.
+    fn scope(
+        &mut self,
+        has_children: bool,
+        runs: &[(u64, u64)],
+        calls: &mut Vec<DebugCall>,
+        variables: &mut Vec<DebugVariable>,
+    ) {
         if !has_children {
-            return calls;
+            return;
         }
+        let mut is_empty = true;
         while let Some((tag, has_children, entry)) = self.entry() {
-            assert_eq!(tag, DW_TAG_INLINED_SUBROUTINE);
-            let (name, declared) = self.inlined[&entry[&0x31].number()].clone();
-            let [line, col] = [0x59, 0x57].map(|at| entry[&at].number().try_into().unwrap());
-            calls.push(DebugCall {
-                name,
-                declared,
-                place: (self.file(&entry[&0x58]), line, col),
-                runs: self.runs(entry[&0x55].number()),
-                calls: self.calls(has_children),
-            });
+            is_empty = false;
+            match tag {
+                DW_TAG_FORMAL_PARAMETER | DW_TAG_VARIABLE => {
+                    assert!(!has_children);
+                    variables.push(DebugVariable {
+                        name: entry[&0x03].text(),
+                        ty: self.types[&entry[&0x49].number()].clone(),
+                        is_param: tag == DW_TAG_FORMAL_PARAMETER,
+                        runs: Vec::from(runs),
+                        place: self.place(entry.get(&0x02)),
+                    });
+                }
+                DW_TAG_LEXICAL_BLOCK => {
+                    let inside = self.runs(entry[&0x55].number());
+                    let is_inside = |run: &(u64, u64)| {
+                        let mut around = runs.iter();
+                        run.0 < run.1 && around.any(|it| it.0 <= run.0 && run.1 <= it.1)
+                    };
+                    assert!(inside.iter().all(is_inside), "{inside:?} in {runs:?}");
+                    self.scope(has_children, &inside, calls, variables);
+                }
+                DW_TAG_INLINED_SUBROUTINE => {
+                    let (name, declared) = self.inlined[&entry[&0x31].number()].clone();
+                    let [line, col] =
+                        [0x59, 0x57].map(|at| entry[&at].number().try_into().unwrap());
+                    let mut call = DebugCall {
+                        name,
+                        declared,
+                        place: (self.file(&entry[&0x58]), line, col),
+                        runs: self.runs(entry[&0x55].number()),
+                        calls: Vec::new(),
+                        variables: Vec::new(),
+                    };
+                    let runs = call.runs.clone();
+                    self.scope(has_children, &runs, &mut call.calls, &mut call.variables);
+                    calls.push(call);
+                }
+                _ => panic!("the entry {tag:#x} is in a function"),
+            }
         }
-        assert!(!calls.is_empty());
-        calls
+        assert!(!is_empty);
+    }
+
+    fn place(&self, place: Option<&Attribute<'_>>) -> DebugPlace {
+        let at = match place {
+            None => return DebugPlace::Gone,
+            Some(Attribute::Bytes(bytes)) => return DebugPlace::Stays(Vec::from(*bytes)),
+            Some(at) => at.number(),
+        };
+        let mut reader = ByteReader::at(self.places, at);
+        let mut places = Vec::new();
+        let mut base = self.start;
+        loop {
+            match reader.u8() {
+                0 => return DebugPlace::Moves(places),
+                4 => {
+                    let [start, end, len] = [(); 3].map(|()| reader.uleb());
+                    let bytes = reader.bytes(len);
+                    places.push((base + start, base + end, Vec::from(bytes)));
+                }
+                6 => base = reader.u64(),
+                kind => panic!("the place {kind}"),
+            }
+        }
     }
 
     fn runs(&self, at: u64) -> Vec<(u64, u64)> {
@@ -329,12 +450,17 @@ impl<'b> Unit<'b> {
         let entry = attributes
             .map(|&(name, form)| {
                 let value = match form {
-                    // DW_FORM_addr, data4, sec_offset, ref4, string, data1, udata and flag_present.
+                    // DW_FORM_addr, data4, sec_offset, ref4, string, data1, udata, ref_udata, exprloc and
+                    // flag_present.
                     0x01 => Attribute::Number(reader.u64()),
                     0x06 | 0x13 | 0x17 => Attribute::Number(u64::from(reader.u32())),
                     0x08 => Attribute::Text(reader.text()),
                     0x0b => Attribute::Number(u64::from(reader.u8())),
-                    0x0f => Attribute::Number(reader.uleb()),
+                    0x0f | 0x15 => Attribute::Number(reader.uleb()),
+                    0x18 => {
+                        let len = reader.uleb();
+                        Attribute::Bytes(reader.bytes(len))
+                    }
                     0x19 => Attribute::Number(1),
                     _ => panic!("the form {form:#x}"),
                 };

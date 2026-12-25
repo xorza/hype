@@ -5,6 +5,7 @@ use build.{bodied, float, variables}
 use build.variables.Given
 use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_block_count}
 use c_rules.{CRules, Way, words}
+use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
@@ -43,7 +44,7 @@ use sema.value.un_op.UnOp
 use syntax.node.{Linkage, NodeId}
 use syntax.number_type.{BitWidth, FloatType, IntType, NumberType, Signedness}
 use target.platform.Os
-use variable.{Bytes, Shown}
+use variable.{Bytes, Shown, Variable}
 
 /// Where the `Mir` starts.
 comptime FIRST: mir.BlockId = mir.ENTRY
@@ -68,6 +69,8 @@ pub struct Builder {
     pub classes: Vec[Class],
     /// The parts of the parameters that are stored to slots.
     pub given: Vec[Given],
+    /// The variables in each slot that a local has.
+    pub in_slots: Groups[Id[Variable]],
 }
 
 /// One function being built.
@@ -118,6 +121,7 @@ impl Builder {
             values: Vec.new(heap),
             classes: Vec.new(heap),
             given: Vec.new(heap),
+            in_slots: Groups.new(heap),
         )
     }
 

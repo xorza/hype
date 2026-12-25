@@ -323,6 +323,12 @@ export comptime RESULT: LocalId = LocalId.new(0)
 export comptime ENTRY: BlockId = BlockId.new(0)
 
 impl Mir {
+    /// The type of what a closure captured as the `nth` of its names.
+    export fn captured_ty(self: &Self, program: &Program, nth: usize) -> TyId {
+        let place = self.captured[nth].place
+        Projection.ty_of(program, self.locals[place.local].ty, self.projection(place))
+    }
+
     /// The local of the parameter at a position.
     export fn param(nth: usize) -> LocalId {
         LocalId.new(nth + 1)

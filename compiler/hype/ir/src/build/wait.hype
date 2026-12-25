@@ -7,7 +7,7 @@ use collections.id.{NO_RUN, Run}
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use function.{BlockId, End}
+use function.{BlockId, End, OWN}
 use inst.{Access, Callee, Class, Cond, Op, Test, ValueId}
 use name.TABLE_ROOM
 use sema.mir
@@ -171,7 +171,11 @@ fn give(b: &mut Building, is_over: u64) {
 
 /// The call at the end of `block`, which may wait: it is given its frame, and its `run` is called now
 /// and each time the run goes on from here, until it ends.
+///
+/// Where it goes on is the function's own code, as the tests are that lead there: were it the call's, the
+/// waits would cut the code of each block of the source, and there may be as many blocks as waits.
 pub(parent) fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
+    let origin = b.origin
     let (callee:, args:, dest:, next:) = match b.mir.blocks[block].terminator {
         .Call(callee:, args:, dest:, next:) => (callee:, args: b.mir.operands(args), dest:, next:),
         _ => panic("a wait is a call"),
@@ -183,9 +187,11 @@ pub(parent) fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: Wai
         })
     if of == WaitOf.Turn {
         b.end(End.Jump(to: after(b, block, 2), args: NO_RUN))
+        b.origin = OWN
         b.out.start_block(&[], b.origin).drop()
         load_saved(b, frame, wait)
         b.goto(next)
+        b.origin = origin
         b.out.start_block(&[], b.origin).drop()
         end_turn(b, frame, wait, state)
         return
@@ -194,6 +200,7 @@ pub(parent) fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: Wai
     go_to_call(b, block, target)
 
     // Where the run goes on.
+    b.origin = OWN
     b.out.start_block(&[], b.origin).drop()
     load_saved(b, frame, wait)
     let target = Target(
@@ -203,6 +210,7 @@ pub(parent) fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: Wai
         ),
     )
     go_to_call(b, block, target)
+    b.origin = origin
 
     b.by.classes.clear()
     if target.frame is Some(_) {

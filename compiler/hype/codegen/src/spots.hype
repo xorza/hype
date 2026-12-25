@@ -1,0 +1,44 @@
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+
+/// Where in a function's code each step of its plan is, in bytes from its start.
+pub struct Spots {
+    /// By the action's index. The code of one that is none is empty.
+    pub actions: Vec[Spot],
+    /// By the block's.
+    pub blocks: Vec[BlockSpot],
+    /// By the check's.
+    pub checks: Vec[Spot],
+    /// Where the last block ends.
+    pub blocks_end: usize,
+}
+
+@derive(Copy)
+pub struct Spot { pub start: usize, pub end: usize }
+
+@derive(Copy)
+pub struct BlockSpot {
+    pub start: usize,
+    /// Past what writes the block's parameters to memory.
+    pub body: usize,
+    /// Past its actions, where it goes on.
+    pub end: usize,
+}
+
+comptime NOWHERE: Spot = Spot(start: 0, end: 0)
+
+impl Spots {
+    pub fn new(heap: Heap) -> Self {
+        Spots(actions: Vec.new(heap), blocks: Vec.new(heap), checks: Vec.new(heap), blocks_end: 0)
+    }
+
+    /// Makes room for a function of so many actions.
+    pub fn start(self: &mut Self, actions: usize) {
+        self.actions.clear()
+        self.actions.resize(actions, NOWHERE)
+        self.blocks.clear()
+        self.checks.clear()
+        self.blocks_end = 0
+    }
+}

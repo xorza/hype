@@ -17,21 +17,44 @@ export struct Row {
     export offset: usize,
     /// `None` for code no source file holds.
     export place: Option[SourcePlace],
-    /// The call it runs for, where what that calls stands in its place. The innermost of several.
+    /// The innermost it is in, or `None` for its function itself.
     export scope: Option[Id[Scope]],
     /// The first instruction past what makes a function's frame, where a debugger that stops
     /// at the function finds its arguments in place.
     export is_prologue_end: bool,
 }
 
-/// A call that what it calls stands in the place of.
+/// A part of a function's code that has names of its own.
 @derive(Copy, Eq)
 export struct Scope {
-    export function: Id[Inlinee],
-    /// The call it is itself in what stands in the place of.
+    export kind: ScopeKind,
+    /// The one it is in.
     export above: Option[Id[Scope]],
+}
+
+@derive(Copy, Eq)
+export enum ScopeKind {
+    /// What a call calls, which stands in its place.
+    Call(call: InlinedCall),
+    /// A block of the source, from a `let` in it on.
+    Block,
+}
+
+/// A call that what it calls stands in the place of.
+@derive(Copy, Eq)
+export struct InlinedCall {
+    export function: Id[Inlinee],
     /// Where the call is written.
     export place: SourcePlace,
+}
+
+impl Scope {
+    export fn call(self: Self) -> Option[InlinedCall] {
+        match self.kind {
+            .Call(call) => Some(call),
+            .Block => None,
+        }
+    }
 }
 
 /// A function that stands in the place of a call.

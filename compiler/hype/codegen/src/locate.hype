@@ -1,0 +1,967 @@
+//! Where each variable of a function is as its code runs. The steps of the plan are run on the names of the
+//! values, as [`check_plan`](check_plan) does, and what the marks of the form say of a value is where the
+//! value is.
+//!
+//! A register that an instruction writes is lost one byte into it, so a debugger that stands at the
+//! instruction still shows what it held, and one that comes back to a caller by the address it returns to,
+//! less one, does not.
+
+use checks.Check
+use collections.groups.Groups
+use collections.id.{Id, NO_RUN, Run, items_of}
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, max, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use frame.Frame
+use ir.function.{Block, BlockId, ENTRY, End, Function}
+use ir.inst.{Class, Op, ValueId}
+use ir.name.Name
+use ir.preds.Preds
+use ir.variable.{Bytes, Home, Mark, Reach, Variable}
+use link.variable
+use link.variable.ShownSpan
+use place.{Address, Base, Place}
+use plan.{Action, Plan}
+use registers.{AnyReg, NO_REGS, REGS_MAX, RegSet, Registers}
+use scopes.{Scopes, Shown}
+use select.Selected
+use spots.Spots
+
+/// What is known of one function as it is written.
+@derive(Copy)
+pub struct Known {
+    pub function: &Function,
+    pub selected: &Selected,
+    pub registers: &Registers,
+    pub plan: &Plan,
+    pub frame: &Frame,
+    pub spots: &Spots,
+    pub scopes: &Scopes,
+    pub checks: &[Check],
+    /// The bytes of its code.
+    pub size: usize,
+}
+
+/// Filled anew for each function.
+pub struct Locator {
+    /// Those with code, by their scopes, the function's own first.
+    pub variables: Vec[Located],
+    /// Where they are, those of each in a row: by the bytes they have, and then by where they start.
+    pub spans: Vec[ShownSpan],
+    /// Those whose address starts at a name.
+    pub named: Vec[NamedSpan],
+
+    preds: Preds,
+    by_scope: Groups[Id[Variable]],
+    marks: Groups[MarkAt],
+    /// The parts of the variables that are told of apart, those of each variable in a row.
+    cells: Vec[Cell],
+    cells_of: Vec[Run],
+    /// Which each mark tells of, by its index.
+    cell_of: Vec[Option[usize]],
+    /// A buffer for the bytes of one variable's.
+    bytes: Vec[Bytes],
+
+    /// What one cell is as each block starts, or `None` where that is not known yet, and as each ends where
+    /// a mark in it says so.
+    at_start: Vec[Option[State]],
+    at_end: Vec[Option[State]],
+    /// Where a cell is something else as a block starts than as the one written before it ends.
+    arrivals: Vec[Arrival],
+    arriving: Groups[Arrival],
+
+    /// What each cell is where the walk stands, and since where it has been in its place.
+    states: Vec[State],
+    open: Vec[Option[Open]],
+    /// The first cell that needs each value, and the ones before and after each cell in such a list.
+    first_of: Vec[Option[usize]],
+    before: Vec[Option[usize]],
+    after: Vec[Option[usize]],
+    /// The value in each register, by its index, and a register each value is in.
+    regs: Vec[Option[ValueId]],
+    reg_of: Vec[Option[AnyReg]],
+    /// The registers as the one way to a block leaves them, a row a block, and whether it is written.
+    ways: Vec[Option[ValueId]],
+    has_way: Vec[bool],
+    /// The values whose memory has the next one of a block's parameter already.
+    stale: Vec[ValueId],
+    /// Those that may be elsewhere as a block starts.
+    moved: Vec[ValueId],
+    /// The block whose parameters are not in memory yet.
+    opening: Option[BlockId],
+    found: Vec[Found],
+    aside: Aside,
+    by_cell: Groups[Found],
+}
+
+@derive(Copy)
+pub struct Located {
+    pub variable: Id[Variable],
+    pub scope: Option[usize],
+    /// Where its spans end, and those of the next one start.
+    pub spans_end: usize,
+}
+
+/// By its index among the spans.
+@derive(Copy)
+pub struct NamedSpan { pub span: usize, pub name: Name }
+
+@derive(Copy)
+struct MarkAt { block: BlockId, mark: usize }
+
+@derive(Copy)
+struct Cell { variable: Id[Variable], bytes: Bytes, has_marks: bool }
+
+/// What some bytes of a variable are.
+@derive(Copy, Eq)
+enum State {
+    Gone,
+    Home,
+    /// What the mark says.
+    Marked(mark: usize),
+}
+
+@derive(Copy)
+struct Arrival { block: BlockId, cell: usize, state: State }
+
+@derive(Copy)
+struct Open { place: Place, start: usize }
+
+@derive(Copy)
+struct Found { cell: usize, start: usize, end: usize, place: Place }
+
+/// What was found in the code that the checks go to.
+struct Aside {
+    found: Vec[Found],
+    /// The last of each cell.
+    lasts: Vec[Option[usize]],
+}
+
+impl Aside {
+    fn start(self: &mut Self, cells: usize) {
+        self.found.clear()
+        self.lasts.clear()
+        self.lasts.resize(cells, None)
+    }
+
+    /// Of the code that several checks in a row go to, one is made.
+    fn add(self: &mut Self, found: Found) {
+        if self.lasts[found.cell] is Some(nth) {
+            let last = &mut self.found[nth]
+            if last.end == found.start && last.place == found.place {
+                last.end = found.end
+                return
+            }
+        }
+        self.lasts[found.cell] = Some(self.found.len())
+        self.found.push(found)
+    }
+}
+
+comptime NO_VALUE: Option[ValueId] = None
+
+comptime NO_CELL: Option[usize] = None
+
+impl Locator {
+    pub fn new(heap: Heap) -> Self {
+        Locator(
+            variables: Vec.new(heap),
+            spans: Vec.new(heap),
+            named: Vec.new(heap),
+            preds: Preds.new(heap),
+            by_scope: Groups.new(heap),
+            marks: Groups.new(heap),
+            cells: Vec.new(heap),
+            cells_of: Vec.new(heap),
+            cell_of: Vec.new(heap),
+            bytes: Vec.new(heap),
+            at_start: Vec.new(heap),
+            at_end: Vec.new(heap),
+            arrivals: Vec.new(heap),
+            arriving: Groups.new(heap),
+            states: Vec.new(heap),
+            open: Vec.new(heap),
+            first_of: Vec.new(heap),
+            before: Vec.new(heap),
+            after: Vec.new(heap),
+            regs: Vec.new(heap),
+            reg_of: Vec.new(heap),
+            ways: Vec.new(heap),
+            has_way: Vec.new(heap),
+            stale: Vec.new(heap),
+            moved: Vec.new(heap),
+            opening: None,
+            found: Vec.new(heap),
+            aside: Aside(found: Vec.new(heap), lasts: Vec.new(heap)),
+            by_cell: Groups.new(heap),
+        )
+    }
+
+    pub fn fill(self: &mut Self, known: Known) {
+        self.variables.clear()
+        self.spans.clear()
+        self.named.clear()
+        let function = known.function
+        if function.variables.len() == 0 {
+            return
+        }
+        self.preds.find(function)
+        self.marks.fill(function.variables.len(), MarkAt(block: ENTRY, mark: 0), |give| {
+            for block in function.blocks.ids() {
+                for mark in function.blocks[block].marks {
+                    give(function.marks[mark].variable.index(), MarkAt(block:, mark:))
+                }
+            }
+        })
+        self.by_scope.fill(1 + known.scopes.list.len(), Id.new(0), |give| {
+            for variable in function.variables.ids() {
+                if known.scopes.of_variables[variable.index()] is Some(Shown(scope:)) {
+                    give(key_of(scope), variable)
+                }
+            }
+        })
+        self.find_cells(known)
+        self.find_arrivals(known)
+        self.walk(known)
+        self.gather(known)
+    }
+
+    /// Parts each variable by what the marks tell of, and what is left.
+    fn find_cells(self: &mut Self, known: Known) {
+        let function = known.function
+        self.cells.clear()
+        self.cells_of.clear()
+        self.cell_of.clear()
+        self.cell_of.resize(function.marks.len(), None)
+        for id in function.variables.ids() {
+            let first = self.cells.len()
+            if known.scopes.of_variables[id.index()] is None {
+                self.cells_of.push(NO_RUN)
+                continue
+            }
+            let variable = function.variables[id]
+            self.bytes.clear()
+            for MarkAt(mark:, ..) in self.marks.of(id.index()) {
+                let bytes = function.marks[*mark].bytes
+                if !self.bytes.contains(&bytes) {
+                    self.bytes.push(bytes)
+                }
+            }
+            self.bytes.as_mut_slice().sort_by(|a, b| {
+                match a.offset.cmp(&b.offset) {
+                    .Equal => b.size.cmp(&a.size),
+                    order => order,
+                }
+            })
+            mut past = 0_u64
+            for bytes in &self.bytes {
+                if past < bytes.offset {
+                    let left = Bytes(offset: past, size: bytes.offset - past)
+                    self.cells.push(Cell(variable: id, bytes: left, has_marks: false))
+                }
+                self.cells.push(Cell(variable: id, bytes: *bytes, has_marks: true))
+                past = max(past, bytes.end())
+            }
+            let size = variable.told()
+            if past < size || size == 0 {
+                let left = Bytes(offset: past, size: size - past)
+                self.cells.push(Cell(variable: id, bytes: left, has_marks: false))
+            }
+            let cells = Run.new(first, self.cells.len())
+            self.cells_of.push(cells)
+            for MarkAt(mark:, ..) in self.marks.of(id.index()) {
+                let bytes = function.marks[*mark].bytes
+                let nth = items_of(self.cells.as_slice(), cells)
+                    .iter()
+                    .position(|cell| cell.has_marks && cell.bytes == bytes)
+                if nth is Some(nth) {
+                    self.cell_of[*mark] = Some(cells.start() + nth)
+                }
+            }
+        }
+    }
+
+    /// Finds what each cell is as each block starts: what all ways there say.
+    fn find_arrivals(self: &mut Self, known: Known) {
+        let function = known.function
+        let count = function.blocks.len()
+        self.arrivals.clear()
+        self.at_start.clear()
+        self.at_start.resize(count, None)
+        self.at_end.clear()
+        self.at_end.resize(count, None)
+        for cell in 0..self.cells.len() {
+            let Cell(variable: id, has_marks:, ..) = self.cells[cell]
+            let variable = function.variables[id]
+            let is_home = variable.home is Some(_)
+            if !has_marks {
+                // One whose memory is at a value goes where that does.
+                if variable.home is Some(Home(base: .Value(_), ..)) {
+                    self.arrivals.push(Arrival(block: ENTRY, cell:, state: State.Home))
+                }
+                continue
+            }
+            let marks = self.marks.of(id.index())
+            mut from = marks[0].block.index()
+            mut to = max(marks[marks.len() - 1].block.index(), last_block(known, id))
+            if is_home {
+                from = 0
+                to = count - 1
+            }
+            // Nothing is known of it before its one block.
+            mut here = State.Gone
+            self.find_ends(function, cell)
+            if is_home || from < to {
+                self.spread(function, cell, from, to, if is_home { State.Home } else { State.Gone })
+            }
+            for block in from..to + 1 {
+                let state = self.at_start[block] else State.Gone
+                if state != here {
+                    self.arrivals.push(Arrival(block: BlockId.new(block), cell:, state:))
+                }
+                here = self.at_end[block] else state
+                self.at_start[block] = None
+            }
+            if here != State.Gone && to + 1 < count {
+                self.arrivals.push(Arrival(block: BlockId.new(to + 1), cell:, state: State.Gone))
+            }
+            for MarkAt(block:, ..) in self.marks.of(id.index()) {
+                self.at_end[block.index()] = None
+            }
+        }
+        let arrivals = &self.arrivals
+        let blank = Arrival(block: ENTRY, cell: 0, state: State.Gone)
+        self.arriving.fill(count, blank, |give| {
+            for arrival in arrivals {
+                give(arrival.block.index(), *arrival)
+            }
+        })
+    }
+
+    /// Finds what a cell is at the end of each block that has marks of its bytes.
+    fn find_ends(self: &mut Self, function: &Function, cell: usize) {
+        let Cell(variable:, bytes:, ..) = self.cells[cell]
+        let marks = self.marks.of(variable.index())
+        for nth in 0..marks.len() {
+            let MarkAt(block:, mark:) = marks[nth]
+            if self.cell_of[mark] == Some(cell) {
+                self.at_end[block.index()] = Some(state_of(function, mark))
+            } else if function.marks[mark].bytes.common(bytes) is Some(_) {
+                self.at_end[block.index()] = Some(State.Gone)
+            }
+        }
+    }
+
+    /// Fills in what a cell is as each of the blocks from `from` to `to` starts, by what it is as those
+    /// before end. It is `first` where the function starts, and nothing outside of these blocks.
+    fn spread(
+        self: &mut Self,
+        function: &Function,
+        cell: usize,
+        from: usize,
+        to: usize,
+        first: State,
+    ) {
+        // Each turn has one block less that is not known, or one more that is gone.
+        loop {
+            mut is_changed = false
+            // Whether a block is come to from a later one, as where a loop starts.
+            mut has_later = false
+            for block in from..to + 1 {
+                mut state = (block == ENTRY.index()).then(|| first)
+                for pred in self.preds.of(BlockId.new(block)) {
+                    let pred = pred.index()
+                    let there = if pred < from || pred > to {
+                        Some(State.Gone)
+                    } else {
+                        match self.at_end[pred] {
+                            Some(state) => Some(state),
+                            None => {
+                                if pred >= block {
+                                    has_later = true
+                                }
+                                self.at_start[pred]
+                            },
+                        }
+                    }
+                    state = match state, there {
+                        None, there => there,
+                        state, None => state,
+                        Some(state), Some(there) => {
+                            Some(if is_same(function, state, there) { state } else { State.Gone })
+                        },
+                    }
+                }
+                let is_new = match self.at_start[block], state {
+                    Some(before), Some(state) => !is_same(function, before, state),
+                    None, None => false,
+                    _, _ => true,
+                }
+                if is_new {
+                    self.at_start[block] = state
+                    is_changed = true
+                }
+            }
+            if !is_changed || !has_later {
+                break
+            }
+        }
+    }
+
+    /// Goes through the code, and finds where each cell is.
+    fn walk(self: &mut Self, known: Known) {
+        let function = known.function
+        let blocks = function.blocks.len()
+        let cells = self.cells.len()
+        self.found.clear()
+        self.states.clear()
+        self.states.resize(cells, State.Gone)
+        self.open.clear()
+        self.open.resize(cells, None)
+        self.aside.start(cells)
+        self.before.clear()
+        self.before.resize(cells, NO_CELL)
+        self.after.clear()
+        self.after.resize(cells, NO_CELL)
+        self.first_of.clear()
+        self.first_of.resize(function.insts.len(), NO_CELL)
+        self.regs.clear()
+        self.regs.resize(REGS_MAX, NO_VALUE)
+        self.reg_of.clear()
+        self.reg_of.resize(function.insts.len(), None)
+        self.ways.clear()
+        self.ways.resize(blocks * REGS_MAX, NO_VALUE)
+        self.has_way.clear()
+        self.has_way.resize(blocks, false)
+        self.stale.clear()
+        self.opening = None
+
+        for cell in 0..cells {
+            let Cell(variable:, bytes:, has_marks:) = self.cells[cell]
+            let variable = function.variables[variable]
+            if bytes.size == 0 {
+                // It has no bytes to be anywhere, and is there all the same.
+                let place = Place.At(Address.new(Base.Caller, 0))
+                self.found.push(Found(cell:, start: 0, end: known.size, place:))
+            } else if !has_marks && !(variable.home is Some(Home(base: .Value(_), ..)) | None) {
+                if self.place(known, cell, State.Home) is Some(place) {
+                    self.found.push(Found(cell:, start: 0, end: known.size, place:))
+                }
+            }
+        }
+        let has_walk = !self.arrivals.is_empty() || function.marks.len() > 0
+        if !has_walk {
+            return
+        }
+        mut check = 0_usize
+        for id in function.blocks.ids() {
+            self.start_block(known, id)
+            check = self.block(known, id, check)
+        }
+        for cell in 0..cells {
+            self.close(cell, known.spots.blocks_end)
+        }
+    }
+
+    fn start_block(self: &mut Self, known: Known, id: BlockId) {
+        let spot = known.spots.blocks[id.index()]
+        self.moved.clear()
+        self.moved.push_all(self.stale.as_slice())
+        self.stale.clear()
+        for nth in 0..REGS_MAX {
+            if self.regs[nth] is Some(value) {
+                self.moved.push(value)
+                self.reg_of[value.index()] = None
+                self.regs[nth] = None
+            }
+        }
+        if self.has_way[id.index()] {
+            for nth in 0..REGS_MAX {
+                self.regs[nth] = self.ways[id.index() * REGS_MAX + nth]
+            }
+        }
+        for held in items_of(known.plan.held.as_slice(), known.plan.starts[id.index()]) {
+            self.regs[held.reg.index()] = Some(held.value)
+        }
+        for nth in 0..REGS_MAX {
+            if self.regs[nth] is Some(value) {
+                self.moved.push(value)
+                self.reg_of[value.index()] = Some(AnyReg.of(nth))
+            }
+        }
+        let params = known.function.blocks[id].params
+        self.opening = Some(id)
+        for nth in 0..self.arriving.of(id.index()).len() {
+            let Arrival(cell:, state:, ..) = self.arriving.of(id.index())[nth]
+            self.set_state(known, cell, state)
+            self.refresh(known, cell, spot.start)
+        }
+        for nth in 0..self.moved.len() {
+            self.touch(known, self.moved[nth], spot.start)
+        }
+        for nth in params {
+            self.touch(known, ValueId.new(nth), spot.start)
+        }
+        self.opening = None
+        for nth in params {
+            self.touch(known, ValueId.new(nth), spot.body)
+        }
+    }
+
+    /// Goes through a block, whose first check is `check`, and gives the first one after it.
+    fn block(self: &mut Self, known: Known, id: BlockId, check: usize) -> usize {
+        let block = known.function.blocks[id]
+        let run = known.plan.blocks[id.index()]
+        let spot = known.spots.blocks[id.index()]
+        mut check = check
+        // Where the first instruction that the next check is of starts.
+        mut since = 0_usize
+        mut mark = self.apply_marks(known, block, block.marks.start(), run, run.start(), spot.body)
+        for nth in run {
+            let action = known.plan.actions[nth]
+            let at = known.spots.actions[nth]
+            if action is .Inst(value) {
+                // One instruction may have several, and a check be of several instructions.
+                while check < known.checks.len() &&
+                        known.checks[check].last.index() <= value.index() {
+                    if known.checks[check].first == value {
+                        since = at.start
+                    }
+                    self.panics(known, check, value, since)
+                    check += 1
+                }
+                if check < known.checks.len() && known.checks[check].first == value {
+                    since = at.start
+                }
+            }
+            self.act(known, action, at.start, at.end)
+            if action is .Inst(..) {
+                mark = self.apply_marks(known, block, mark, run, nth + 1, at.end)
+            }
+        }
+        self.leave(known, id, block.end)
+        check
+    }
+
+    /// Applies the marks from `mark` on that stand before the next instruction from the action `from` on,
+    /// and gives the first one after them.
+    fn apply_marks(
+        self: &mut Self,
+        known: Known,
+        block: Block,
+        mark: usize,
+        run: Run,
+        from: usize,
+        at: usize,
+    ) -> usize {
+        if mark == block.marks.end() {
+            return mark
+        }
+        mut before = block.insts.end()
+        for nth in from..run.end() {
+            if known.plan.actions[nth] is .Inst(value) {
+                before = value.index()
+                break
+            }
+        }
+        for nth in mark..block.marks.end() {
+            if known.function.marks[nth].before > before {
+                return nth
+            }
+            let cell = self.cell_of[nth] else { continue }
+            let Cell(variable:, bytes:, ..) = self.cells[cell]
+            for other in self.cells_of[variable.index()] {
+                if other != cell &&
+                        self.states[other] != State.Gone &&
+                        self.cells[other].bytes.common(bytes) is Some(_) {
+                    self.set_state(known, other, State.Gone)
+                    self.refresh(known, other, at)
+                }
+            }
+            self.set_state(known, cell, state_of(known.function, nth))
+            self.refresh(known, cell, at)
+        }
+        block.marks.end()
+    }
+
+    /// Runs one action, whose code is from `start` to `end`.
+    fn act(self: &mut Self, known: Known, action: Action, start: usize, end: usize) {
+        let lost = min(start + 1, end)
+        match action {
+            .Inst(value) => {
+                if !(known.selected.ops[value.index()] is .Given(..)) {
+                    for reg in known.selected.needs[value.index()].lost.iter() {
+                        self.lose(known, reg, lost)
+                    }
+                }
+                if known.function.insts[value].class != Class.Nothing &&
+                        known.plan.given[value.index()] is Some(to) {
+                    self.lose(known, to, lost)
+                    self.give(known, to, Some(value), end)
+                }
+            },
+            .Move(to:, from:, ..) => {
+                let value = self.regs[from.index()]
+                self.lose(known, to, lost)
+                self.give(known, to, value, end)
+            },
+            .Load(to:, value:) | .Remake(to:, value:) => {
+                self.lose(known, to, lost)
+                self.give(known, to, Some(value), end)
+            },
+            .Store(value:, ..) => self.lose_memory(known, value, lost),
+            .CopyWords(to:, ..) => {
+                self.lose(known, known.registers.scratch, lost)
+                self.lose_memory(known, to, lost)
+            },
+            .Pass(..) => { },
+        }
+    }
+
+    /// Goes on from the end of a block.
+    fn leave(self: &mut Self, known: Known, id: BlockId, end: End) {
+        let at = known.spots.blocks[id.index()].end
+        match end {
+            .Jump(to:, ..) => self.go(known, id, 0, to),
+            .Return(..) => {
+                // The caller has these back.
+                for reg in &known.plan.saved {
+                    self.lose(known, *reg, at + 1)
+                }
+                for reg in &known.plan.saved_floats {
+                    self.lose(known, *reg, at + 1)
+                }
+            },
+            .Stop => { },
+            .Branch(yes:, no:, ..) => {
+                // One way's moves stand apart.
+                if yes.index() == id.index() + 1 {
+                    self.go_aside(known, id, 1, no)
+                    self.go(known, id, 0, yes)
+                } else {
+                    self.go_aside(known, id, 0, yes)
+                    self.go(known, id, 1, no)
+                }
+            },
+        }
+    }
+
+    /// Goes on by the way whose moves stand here.
+    fn go(self: &mut Self, known: Known, id: BlockId, way: usize, to: BlockId) {
+        for nth in known.plan.way(id, way) {
+            let at = known.spots.actions[nth]
+            self.act(known, known.plan.actions[nth], at.start, at.end)
+        }
+        if self.preds.of(to).len() == 1 {
+            self.has_way[to.index()] = true
+            for nth in 0..REGS_MAX {
+                self.ways[to.index() * REGS_MAX + nth] = self.regs[nth]
+            }
+        }
+    }
+
+    /// Finds what the way whose moves stand apart leaves in the registers. A debugger stops nowhere in
+    /// them, so nothing is said of a variable there.
+    fn go_aside(self: &mut Self, known: Known, id: BlockId, way: usize, to: BlockId) {
+        if self.preds.of(to).len() != 1 {
+            return
+        }
+        self.has_way[to.index()] = true
+        let start = to.index() * REGS_MAX
+        for nth in 0..REGS_MAX {
+            self.ways[start + nth] = self.regs[nth]
+        }
+        for nth in known.plan.way(id, way) {
+            match known.plan.actions[nth] {
+                .Move(to:, from:, ..) => {
+                    let value = self.ways[start + from.index()]
+                    self.ways[start + to.index()] = value
+                },
+                .Load(to:, value:) | .Remake(to:, value:) => {
+                    self.ways[start + to.index()] = Some(value)
+                },
+                .CopyWords(..) => self.ways[start + known.registers.scratch.index()] = None,
+                .Inst(..) | .Store(..) | .Pass(..) => { },
+            }
+        }
+    }
+
+    /// Finds where the variables are that are seen from the code that a check goes to, as it fails at the
+    /// instruction `value` or one before, from `since` on. That code calls the panic, so what it has is what
+    /// a call keeps.
+    fn panics(self: &mut Self, known: Known, check: usize, value: ValueId, since: usize) {
+        let spot = known.spots.checks[check]
+        mut kept = known.registers.kept
+        for reg in known.selected.needs[value.index()].lost.iter() {
+            kept.remove(reg)
+        }
+        if known.plan.given[value.index()] is Some(reg) {
+            kept.remove(reg)
+        }
+        mut scope = known.scopes.at(spot.start)
+        // Up to the function itself.
+        loop {
+            for variable in self.by_scope.of(key_of(scope)) {
+                for cell in self.cells_of[variable.index()] {
+                    let Open(place:, start:) = self.open[cell] else { continue }
+                    let is_there = match place.reg() {
+                        Some(reg) => kept.has(reg),
+                        None => true,
+                    }
+                    if is_there && start <= since {
+                        self.aside.add(Found(cell:, start: spot.start, end: spot.end, place:))
+                    }
+                }
+            }
+            scope = known.scopes.list[scope else { break }].above
+        }
+    }
+
+    /// A register holds nothing from `at` on.
+    fn lose(self: &mut Self, known: Known, reg: AnyReg, at: usize) {
+        let value = self.regs[reg.index()] else { return }
+        self.regs[reg.index()] = None
+        if self.reg_of[value.index()] == Some(reg) {
+            let other = self.regs.as_slice().position(&Some(value))
+            self.reg_of[value.index()] = match other {
+                Some(nth) => Some(AnyReg.of(nth)),
+                None => None,
+            }
+            self.touch(known, value, at)
+        }
+    }
+
+    /// A register that holds nothing has a value from `at` on.
+    fn give(self: &mut Self, known: Known, reg: AnyReg, value: Option[ValueId], at: usize) {
+        self.regs[reg.index()] = value
+        if value is Some(value) && self.reg_of[value.index()] is None {
+            self.reg_of[value.index()] = Some(reg)
+            self.touch(known, value, at)
+        }
+    }
+
+    /// The memory of a block's parameter has the next one from `at` on.
+    fn lose_memory(self: &mut Self, known: Known, value: ValueId, at: usize) {
+        self.stale.push(value)
+        self.touch(known, value, at)
+    }
+
+    /// Finds again where the cells are that need a value.
+    fn touch(self: &mut Self, known: Known, value: ValueId, at: usize) {
+        mut next = self.first_of[value.index()]
+        // Each cell is in one list.
+        while next is Some(cell) {
+            self.refresh(known, cell, at)
+            next = self.after[cell]
+        }
+    }
+
+    fn set_state(self: &mut Self, known: Known, cell: usize, state: State) {
+        if self.states[cell] == state {
+            return
+        }
+        if self.value_of(known, cell) is Some(value) {
+            let before = self.before[cell]
+            let after = self.after[cell]
+            if before is Some(before) {
+                self.after[before] = after
+            } else {
+                self.first_of[value.index()] = after
+            }
+            if after is Some(after) {
+                self.before[after] = before
+            }
+        }
+        self.states[cell] = state
+        if self.value_of(known, cell) is Some(value) {
+            let after = self.first_of[value.index()]
+            self.before[cell] = None
+            self.after[cell] = after
+            if after is Some(after) {
+                self.before[after] = Some(cell)
+            }
+            self.first_of[value.index()] = Some(cell)
+        }
+    }
+
+    /// The value that says where a cell is.
+    fn value_of(self: &Self, known: Known, cell: usize) -> Option[ValueId] {
+        match self.states[cell] {
+            .Gone => None,
+            .Home => {
+                let variable = known.function.variables[self.cells[cell].variable]
+                match variable.home?.base {
+                    .Value(value) => Some(value),
+                    _ => None,
+                }
+            },
+            .Marked(mark) => match known.function.marks[mark].shown {
+                .Value(value) => Some(value),
+                _ => None,
+            },
+        }
+    }
+
+    /// Has a cell be where it is from `at` on.
+    fn refresh(self: &mut Self, known: Known, cell: usize, at: usize) {
+        let place = self.place(known, cell, self.states[cell])
+        let now = match self.open[cell] {
+            Some(Open(place:, ..)) => Some(place),
+            None => None,
+        }
+        if place == now {
+            return
+        }
+        self.close(cell, at)
+        if place is Some(place) {
+            self.open[cell] = Some(Open(place:, start: at))
+        }
+    }
+
+    fn close(self: &mut Self, cell: usize, at: usize) {
+        if self.open[cell] is Some(Open(place:, start:)) && start < at {
+            self.found.push(Found(cell:, start:, end: at, place:))
+        }
+        self.open[cell] = None
+    }
+
+    /// Where a cell of a state is now, for a debugger to read the variable there.
+    fn place(self: &Self, known: Known, cell: usize, state: State) -> Option[Place] {
+        let Cell(variable:, bytes:, ..) = self.cells[cell]
+        let variable = known.function.variables[variable]
+        let place = match state {
+            .Gone => return None,
+            .Home => {
+                let Home(base:, offset:, ..) = variable.home?
+                let offset = i64.wrapping_from(offset + bytes.offset)
+                Place.At(match base {
+                    .Slot(slot) => {
+                        let at = known.frame.from_caller(known.frame.slot(slot))
+                        Address.new(Base.Caller, at + offset)
+                    },
+                    .Value(value) => self.place_of(known, value)?.pointed(offset)?,
+                    .Name(name) => Address.new(Base.Name(name), offset),
+                })
+            },
+            .Marked(mark) => match known.function.marks[mark].shown {
+                .Value(value) => self.place_of(known, value)?,
+                .Const(bits) => Place.Const(bits),
+                .Name(name) => Place.Address(Address.new(Base.Name(name), 0)),
+                .Address(slot:, offset:) => {
+                    let at = known.frame.from_caller(known.frame.slot(slot))
+                    Place.Address(Address.new(Base.Caller, at + i64.wrapping_from(offset)))
+                },
+                .Home | .Nowhere => return None,
+            },
+        }
+        if variable.reach != Reach.Own && bytes.size != variable.told() {
+            // Half an address leads nowhere.
+            return None
+        }
+        place.reached(variable.reach)
+    }
+
+    /// Where a value is now: in its memory, where it has some.
+    fn place_of(self: &Self, known: Known, value: ValueId) -> Option[Place] {
+        let nth = value.index()
+        let is_to_come = known.plan.given[nth] is Some(_) &&
+            self.opening is Some(block) &&
+            known.function.blocks[block].params.contains(nth)
+        if known.plan.is_in_memory[nth] && !is_to_come && !self.stale.contains(&value) {
+            let at = known.frame.from_caller(known.frame.spill(value))
+            return Some(Place.At(Address.new(Base.Caller, at)))
+        }
+        Some(Place.Reg(self.reg_of[nth]?))
+    }
+
+    /// Puts what was found in the order that `variables` and `spans` have.
+    fn gather(self: &mut Self, known: Known) {
+        let found = &self.found
+        let aside = &self.aside.found
+        let place = Place.Const(0)
+        self.by_cell.fill(self.cells.len(), Found(cell: 0, start: 0, end: 0, place:), |give| {
+            for found in found {
+                give(found.cell, *found)
+            }
+            // The checks' code is after that of the blocks, and in the order of these.
+            for found in aside {
+                give(found.cell, *found)
+            }
+        })
+        for key in 0..self.by_scope.count() {
+            let scope = (key > 0).then(|| key - 1)
+            let (start: first, end: last) = match scope {
+                Some(scope) => known.scopes.code[scope],
+                None => (start: 0, end: known.size),
+            }
+            for variable in self.by_scope.of(key) {
+                for cell in self.cells_of[variable.index()] {
+                    // What is told of one behind an address is all of it.
+                    let Variable(reach:, size:, ..) = known.function.variables[*variable]
+                    let bytes = if reach == Reach.Own {
+                        self.cells[cell].bytes
+                    } else {
+                        Bytes(offset: 0, size:)
+                    }
+                    for found in self.by_cell.of(cell) {
+                        let Found(start:, end:, place:, ..) = *found
+                        if end > first && start < last {
+                            let (place:, name:) = place.in_object()
+                            if name is Some(name) {
+                                self.named.push(NamedSpan(span: self.spans.len(), name:))
+                            }
+                            let span = shown_span(start, end, bytes, place)
+                            self.spans.push(span)
+                        }
+                    }
+                }
+                self.variables.push(
+                    Located(variable: *variable, scope:, spans_end: self.spans.len()),
+                )
+            }
+        }
+    }
+}
+
+/// Where the variables of a scope, or of the function itself, are among the groups.
+fn key_of(scope: Option[usize]) -> usize {
+    match scope {
+        Some(scope) => 1 + scope,
+        None => 0,
+    }
+}
+
+fn state_of(function: &Function, mark: usize) -> State {
+    let Mark(variable:, shown:, ..) = function.marks[mark]
+    match shown {
+        .Nowhere => State.Gone,
+        .Home => if function.variables[variable].home is Some(_) { State.Home } else { State.Gone },
+        _ => State.Marked(mark),
+    }
+}
+
+/// Whether two marks, or none, say the same.
+fn is_same(function: &Function, a: State, b: State) -> bool {
+    match a, b {
+        .Marked(a), .Marked(b) => function.marks[a].shown == function.marks[b].shown,
+        a, b => a == b,
+    }
+}
+
+/// The last block with code of a variable's scope.
+fn last_block(known: Known, variable: Id[Variable]) -> usize {
+    let scope = known.scopes.of_variables[variable.index()]
+    let end = match scope {
+        Some(Shown(scope: Some(scope))) => known.scopes.body_ends[scope],
+        _ => return known.function.blocks.len() - 1,
+    }
+    let count = known.spots.blocks.as_slice().count_before(|block| block.start < end)
+    max(count, 1) - 1
+}
+
+fn shown_span(start: usize, end: usize, bytes: Bytes, place: variable.Place) -> ShownSpan {
+    let bytes = variable.Bytes(offset: usize.from(bytes.offset), size: usize.from(bytes.size))
+    ShownSpan(start:, end:, bytes:, place:)
+}

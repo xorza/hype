@@ -784,14 +784,16 @@ impl Program {
         assert(no_positions == NO_POSITIONS)
         let no_sources = self.result_sources.intern(&[])
         assert(no_sources == NO_SOURCES)
-        // The type of each tag an enum may have, which a body that reads one names.
-        let listed = [8_u64, 16, 32]
+        // The type of each tag an enum may have, which a body that reads one names, and what a debugger
+        // shows of a reference with a number.
+        let listed = [8_u64, 16, 32, 64]
         for bits in &listed {
-            let width = BitWidth.new(*bits) else { panic("8, 16 and 32 bits are widths") }
+            let width = BitWidth.new(*bits) else { panic("they are widths") }
             self.types
                 .intern(TyKind.Int(IntType.Bits(signedness: Signedness.Unsigned, width:)))
                 .drop()
         }
+        self.types.intern(TyKind.Int(IntType.Usize)).drop()
         hold_to_unsafe_lists(self)
         for file in self.asts.ids() {
             // What a manifest means says what every module of its package does.

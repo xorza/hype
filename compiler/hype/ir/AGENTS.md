@@ -103,6 +103,10 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **`task` is a parameter**, as an effect's implementation is, so nothing is a thread's own.
 - **A local whose address goes nowhere stays a local**: it is written to the frame only where a wait does happen, and read
   back after. A call that has its answer at once costs the call and one test.
+- **What a run goes on by is the function's own code**, the tests of its state and what it loads for each wait, and no code of the call that waits.
+  Else each wait would cut the code of every block of the source that is open there, and the debug file grow by the square of them, to 7 MB for
+  2,000 waits, where it is 0.2 MB. Cost: a debugger that steps into a run that goes on stands at the
+  function's first line before it is at the call.
 - **A run always reaches its end**, as a task is stopped by an error, so a frame in the middle has no destructor.
 - **The table of an `async fn` states where the room of its run starts**, beside the size and the alignment, so whoever has
   the closure alone can run it.
