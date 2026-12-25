@@ -21,10 +21,26 @@ fn main() {
 comptime SLOTS = 2_usize
 comptime WIDTH = 3_usize
 comptime COUNT = 4_usize
+comptime ROWS = 5_usize
+comptime STRIDE = 6_usize
+comptime DEPTH = 7_usize
+comptime HEAD = 9_usize
+comptime SAMPLES = 10_usize
 
 struct Row[T] { cells: Array[T, SLOTS] }
-struct Pixel { bytes: Array[u8, WIDTH] }
+struct Block[T] { rows: Array[T, ROWS] }
+struct View[T] { source: &T }
+comptime Color = Array[Pixel, SAMPLES]
+struct Picture {
+    view: View[Header],
+    pixels: Block[Array[Color, Pixel.CHANNELS]],
+    stride: Array[Block[u8], STRIDE],
+}
+struct Pixel { depth: Depth, bytes: Array[u8, WIDTH] }
+struct Header { bytes: Array[u8, HEAD] }
+enum Depth { Raw(data: Array[u8, DEPTH]) }
 
 impl Pixel {
+    comptime CHANNELS = 8_usize
     fn channels() -> Array[u8, COUNT] { [1, 2, 3, 4] }
 }
