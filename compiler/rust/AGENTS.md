@@ -140,6 +140,16 @@ it fast.
   read of the compiler itself and of the tour, not of each case; and a case is built for this machine, where it runs, and
   for one other target in turn, the compiler itself for all. Refused: every case for every target, which takes the suite
   past the 30 seconds one may take. Cost: a build that fails for one other target alone may go unseen on this machine.
+- **The compiler that `gate-self` runs is built from the one its last run kept**, in cargo's own folder for what tests
+  write, as what the compiler in Rust builds is not optimized and is slow to build the next. The build that starts at
+  the compiler in Rust still runs, beside the tests, and has to give the same bytes; it is also what the tests run where
+  none is kept, or where the kept one does not compile the source. Refused: a kept one in the repository, whose bytes no
+  diff shows.
+- **The changed copies of the cases are checked 64 as one workspace, and the programs made at random built eight as
+  one**, as reading `core` and checking `std` are most of what one alone costs
+  ([measured](../../docs/research/2026-12-25-self-hosting-by-test.md#with-a-kept-compiler-and-batches)). A workspace
+  the two compilers differ on is checked again a member at a time, so what is told is of one. A case with a manifest or
+  several packages stays alone.
 - **The tests of the repository's packages run by the compiler in Hype, as one workspace.** Refused: a member at a time,
   side by side, which takes as long, as three of the members each check most of the compiler
   ([measured](../../docs/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).

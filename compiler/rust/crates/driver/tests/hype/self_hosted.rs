@@ -2,13 +2,12 @@
 //! the repository and on changed copies of the cases. `cargo gate-self` runs these, a lane of its
 //! own. Checking the library is most of what a run costs, so no case has it checked that need not.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::slice;
-use std::sync::LazyLock;
 
 use collections::Table;
 use corpus::{
@@ -18,35 +17,15 @@ use corpus::{
 use source::SourceFile;
 use syntax::{Ast, Tokens};
 
+use crate::compiler::{COMPILER, PACKAGE, hype};
 use crate::host::{HOST, TARGETS, WINDOWS, executable_name};
 use crate::program::Program;
-use crate::random_program::RandomProgram;
-use crate::run::{Run, ended, gave, printed, transcript};
+use crate::random_program::RandomPrograms;
+use crate::run::{Run, WELL, ended, gave, printed, transcript};
 use crate::{
     OF_BOTH, OF_HYPE, SCRATCH, bootstrap, children_beside, copy_tree, leave_out, library_beside,
     repository_beside, starts_others, with_dot_names, workspace,
 };
-
-/// Where the compiler in Hype lies in the repository, and in a copy of it.
-pub(crate) const PACKAGE: &str = "compiler/hype/driver";
-
-/// The compiler in Hype, built once a process: by itself, as the one a user runs is, so what these
-/// tests run is optimized.
-pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
-    let above = repository_beside("self/repository");
-    let first = above.join("first.exe");
-    let built = bootstrap(&above, &["build", "--output", "first.exe", PACKAGE]);
-    assert_eq!(transcript(built), "--- status 0\n");
-    let built = ended(Command::new(first).args(["build", PACKAGE]), &above);
-    assert_eq!(transcript(built), "--- status 0\n");
-    let folder = above.join("build").join(*HOST);
-    folder.join(executable_name("hype", *HOST))
-});
-
-/// What the compiler in Hype gives for `args`, run from `folder`.
-pub(crate) fn hype(folder: &Path, args: &[&str]) -> Run {
-    ended(Command::new(&*COMPILER).args(args), folder)
-}
 
 /// A run of `check` both compilers are asked for.
 #[derive(Debug)]
@@ -73,6 +52,10 @@ enum Expects {
 impl Check {
     /// What is different in the two runs, or nothing.
     fn difference(&self) -> String {
+        self.compared().difference
+    }
+
+    fn compared(&self) -> Compared {
         let Self {
             folder,
             package,
@@ -89,18 +72,94 @@ impl Check {
             Expects::Read => !is_unread(&expected),
             Expects::Anything => true,
         };
-        if !is_expected {
-            return format!("{}: {}", place.display(), expected.stderr);
+        let errors = expected.stderr.clone();
+        let difference = if is_expected {
+            drop_system_words(&mut run, &mut expected);
+            if run == expected {
+                String::new()
+            } else {
+                let first = first_difference(run, expected);
+                format!("{} for {target}, {dump}:\n{first}", place.display())
+            }
+        } else {
+            format!("{}: {errors}", place.display())
+        };
+        Compared { difference, errors }
+    }
+}
+
+#[derive(Debug)]
+struct Compared {
+    /// What is different in the two runs, or nothing.
+    difference: String,
+    /// What the compiler in Rust says is wrong.
+    errors: String,
+}
+
+/// Changed cases, each a package in the folder of its name, which both compilers check as one
+/// workspace: `core` is read once for all of them, which is most of what one alone costs.
+#[derive(Debug)]
+struct Batch {
+    folder: PathBuf,
+    members: Vec<String>,
+    dump: &'static str,
+}
+
+impl Batch {
+    const MEMBERS_MAX: usize = 64;
+
+    /// What is different in the two compilers, or nothing. An error in one member leaves out the dump of
+    /// all, so those with none are checked again without the others. One that has an error then had it hidden,
+    /// as what is told once a program is, and each is checked alone.
+    fn difference(&self) -> String {
+        let all = self.together(&self.members);
+        // The manifests are the test's own.
+        for file in ["/package.hype:", "workspace.hype:"] {
+            assert!(!all.errors.contains(file), "{}", all.errors);
         }
-        drop_system_words(&mut run, &mut expected);
-        if run == expected {
+        if !all.difference.is_empty() {
+            return self.apart(&self.members, all.difference);
+        }
+        let mut right = self.members.clone();
+        right.retain(|member| {
+            let place = format!("{member}/");
+            let mut lines = all.errors.lines();
+            !lines.any(|line| line.starts_with(&place) && line.contains(": error: "))
+        });
+        if right.is_empty() {
             return String::new();
         }
-        format!(
-            "{} for {target}, {dump}:\n{}",
-            place.display(),
-            first_difference(run, expected)
-        )
+        let again = self.together(&right);
+        if again.difference.is_empty() && !again.errors.contains("error: ") {
+            return String::new();
+        }
+        self.apart(&right, again.difference)
+    }
+
+    fn together(&self, members: &[String]) -> Compared {
+        let text = format!("members = [\"{}\"]\n", members.join("\", \""));
+        fs::write(self.folder.join("workspace.hype"), text).unwrap();
+        self.check(self.folder.clone()).compared()
+    }
+
+    /// What is different in each of `members` alone, or where nothing is, `together`.
+    fn apart(&self, members: &[String], together: String) -> String {
+        fs::remove_file(self.folder.join("workspace.hype")).unwrap();
+        let alone = members
+            .iter()
+            .map(|member| self.check(self.folder.join(member)).difference());
+        let alone: String = alone.collect();
+        if alone.is_empty() { together } else { alone }
+    }
+
+    fn check(&self, folder: PathBuf) -> Check {
+        Check {
+            folder,
+            package: String::from("."),
+            dump: self.dump,
+            target: TARGETS[0].0,
+            expects: Expects::Anything,
+        }
     }
 }
 
@@ -553,7 +612,6 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_gives_what_its_case_says() {
-    const WELL: &str = "--- status 0\n";
     let targets = TARGETS.map(|(target, _)| target);
     let is_host = |target: &str| target == *HOST;
     let (here, others): (Vec<_>, Vec<_>) = targets.into_iter().partition(|&it| is_host(it));
@@ -632,13 +690,15 @@ fn a_program_gives_what_its_case_says() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn programs_made_at_random_do_the_same() {
-    const SEEDS: u64 = 64;
+    const PROGRAMS: u64 = 8;
+    /// Checking the library is most of what a build of one seed costs.
+    const SEEDS_PER_PROGRAM: u64 = 8;
     library_beside("self/random");
-    let seeds: Vec<u64> = (0..SEEDS).collect();
-    let wrong = side_by_side(&seeds, |_, seed| {
-        let program = RandomProgram::of(*seed);
+    let firsts: Vec<u64> = (0..PROGRAMS).map(|nth| nth * SEEDS_PER_PROGRAM).collect();
+    let wrong = side_by_side(&firsts, |_, &first| {
+        let programs = RandomPrograms::of(first..first + SEEDS_PER_PROGRAM);
         let run = |kind: &str, text: String, args: &[&str], build: fn(&Path, &[&str]) -> Run| {
-            let program = Program::new("self/random", &format!("{kind}{seed}"), &text);
+            let program = Program::new("self/random", &format!("{kind}{first}"), &text);
             let Program { above, name } = &program;
             let output = program.folder().join("built.exe");
             let output = output.to_str().unwrap();
@@ -649,17 +709,22 @@ fn programs_made_at_random_do_the_same() {
             }
             transcript(ended(&mut Command::new(output), above))
         };
-        let expected = run("reference", program.plain(), &[], bootstrap);
-        let lines = expected.lines().count();
-        assert!(expected.ends_with("--- status 0\n"), "{seed}: {expected}");
-        assert_eq!(lines, 25, "{seed}: {expected}");
+        let expected = run("reference", programs.plain(), &[], bootstrap);
+        assert!(expected.ends_with(WELL), "{first}: {expected}");
+        let count = usize::try_from(SEEDS_PER_PROGRAM).unwrap() * RandomPrograms::LINES_PER_SEED;
+        assert_eq!(expected.lines().count(), count + 1, "{first}: {expected}");
         let given = [
-            run("plain", program.plain(), &["--verify"], hype),
-            run("waiting", program.waiting(), &["--verify"], hype),
+            run("plain", programs.plain(), &["--verify"], hype),
+            run("waiting", programs.waiting(), &["--verify"], hype),
         ];
         let wrong = given.iter().filter(|given| **given != expected);
         let told: Vec<_> = wrong
-            .map(|given| format!("seed {seed}:\n{given}expected:\n{expected}"))
+            .map(|given| {
+                let same = given.lines().zip(expected.lines());
+                let same = same.take_while(|(a, b)| a == b).count();
+                let seed = first + u64::try_from(same / RandomPrograms::LINES_PER_SEED).unwrap();
+                format!("from seed {seed} on:\n{given}expected:\n{expected}")
+            })
             .collect();
         told.concat()
     });
@@ -1356,12 +1421,20 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
 
     let mut mutator = Mutator::new(SEED);
     let mut checks = Vec::new();
+    let mut batches: BTreeMap<String, Batch> = BTreeMap::new();
+    let mut folders = HashSet::new();
     for (suite, dump) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
         let group = format!("self/mutants/{}", suite.name());
+        // Of those that do not parse, and of those that do.
+        let mut counts = [0; 2];
         for path in suite.corpus().of(OF_BOTH).cases() {
             let text = fs::read_to_string(&path).unwrap();
             let name = path.file_stem().unwrap().to_str().unwrap();
             let case = Fixture::parse(name, &text);
+            let is_batched = case
+                .files()
+                .iter()
+                .all(|(name, _)| !Fixture::is_manifest(name) && !name.contains('/'));
             for nth in 0..MUTANTS_PER_CASE {
                 let changed = nth % case.files().len();
                 let mut text = String::from(case.files()[changed].1);
@@ -1382,22 +1455,46 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     continue;
                 }
                 let mutant = format!("{name}_{nth}");
-                let case = case.with_text(changed, &text);
-                checks.push(Check {
-                    folder: Program::of_fixture(&group, &mutant, &case).folder(),
-                    package: String::from("."),
+                let case = case.with_text(changed, &text).renamed(&mutant);
+                if !is_batched {
+                    let folder = Program::of_fixture(&group, &mutant, &case).folder();
+                    assert!(
+                        folders.insert(folder.clone()),
+                        "one mutation overwrites another"
+                    );
+                    checks.push(Check {
+                        folder,
+                        package: String::from("."),
+                        dump,
+                        target: TARGETS[0].0,
+                        expects: Expects::Anything,
+                    });
+                    continue;
+                }
+                // One that does not parse keeps every other package from being checked.
+                let mut texts = case.files().iter().map(|(_, text)| text);
+                let parses = texts.all(|text| Ast::parse(text).errors().is_empty());
+                let count = &mut counts[usize::from(parses)];
+                let kind = if parses { "parsed" } else { "unparsed" };
+                let group = format!("{group}/{kind}_{}", *count / Batch::MEMBERS_MAX);
+                *count += 1;
+                let Program { above, name } = Program::of_fixture(&group, &mutant, &case);
+                assert!(
+                    folders.insert(above.join(&name)),
+                    "one mutation overwrites another"
+                );
+                let batch = batches.entry(group).or_insert_with(|| Batch {
+                    folder: above,
+                    members: Vec::new(),
                     dump,
-                    target: TARGETS[0].0,
-                    expects: Expects::Anything,
                 });
+                batch.members.push(name);
             }
         }
     }
-    let folders: HashSet<_> = checks.iter().map(|check| &check.folder).collect();
-    assert_eq!(
-        folders.len(),
-        checks.len(),
-        "one mutation overwrites another"
-    );
+    let batches: Vec<Batch> = batches.into_values().collect();
+    assert!(batches.len() > 40, "{}", batches.len());
+    let wrong = side_by_side(&batches, |_, batch| batch.difference()).concat();
+    assert!(wrong.is_empty(), "{wrong}");
     hold(&checks);
 }

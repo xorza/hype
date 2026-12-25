@@ -4,10 +4,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
 use crate::run::{ended, fed, gave, printed};
-use crate::self_hosted::{COMPILER, hype};
 use crate::{SCRATCH, library_beside, workspace};
 
 /// Tests that end in each way there is, the first of them the slowest.
