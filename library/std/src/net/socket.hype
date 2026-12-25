@@ -20,11 +20,11 @@ use tasks.task.this_task
 
 /// A socket at an address of this machine, and that address.
 @derive(Copy)
-export struct Bound { pub(parent) socket: usize, pub(parent) address: Address }
+export struct Bound { export socket: usize, export address: Address }
 
 /// A connection, and who made it.
 @derive(Copy)
-export struct Accepted { pub(parent) socket: usize, pub(parent) from: Address }
+export struct Accepted { export socket: usize, export from: Address }
 
 /// A message that came: how long it is, and who sent it.
 @derive(Copy)

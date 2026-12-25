@@ -1,0 +1,93 @@
+//- package
+name = "corpus.net_of_a_package"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A network that a package makes, by what the library exports alone.
+use core.alloc.Heap
+use core.vec.Vec
+use std.net.Net
+use std.net.address.{Address, Ip}
+use std.net.net_error.NetError
+use std.net.socket.{Accepted, Bound, Received}
+use std.out.Out
+
+/// Each socket has a number of its own, and what is read of one is that number.
+struct Numbered { }
+
+impl Net for Numbered {
+    fn listen_tcp(self: &Self, at: Address) -> Result[Bound, NetError] {
+        Ok(Bound(socket: 1, address: at))
+    }
+
+    fn bind_udp(self: &Self, at: Address) -> Result[Bound, NetError] {
+        Ok(Bound(socket: 2, address: at))
+    }
+
+    async fn accept(self: &Self, listener: usize) -> Result[Accepted, NetError] {
+        Ok(Accepted(socket: listener + 10, from: Address.local(70)))
+    }
+
+    async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
+    fn listen_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn accept_unix(self: &Self, listener: usize) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+        fail NetError.Refused
+    }
+
+    async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result[usize, NetError] {
+        into[0] = u8.from(stream)
+        Ok(1)
+    }
+
+    async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result[(), NetError] {
+        Ok(())
+    }
+
+    fn finish(self: &Self, stream: usize) -> Result[(), NetError] {
+        Ok(())
+    }
+
+    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError] {
+        into[0] = u8.from(socket)
+        Ok(Received(count: 1, from: Address.local(80)))
+    }
+
+    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError] {
+        Ok(())
+    }
+
+    fn close(self: &Self, number: usize) { }
+}
+
+async fn main() -> Result[(), NetError]
+        uses Out {
+    with Net = Numbered() {
+        mut byte = [0_u8]
+        let listener = Net.listen(Address.local(7))?
+        defer listener.close()
+        let stream = listener.accept().await()?
+        defer stream.close()
+        stream.read(&mut byte).await()?.drop()
+        Out.print("${listener.address().port} ${stream.peer().port} ${byte[0]}")
+
+        let socket = Net.bind(Address.local(8))?
+        defer socket.close()
+        let message = socket.receive(&mut byte).await()?
+        Out.print("${socket.address().port} ${message.from.port} ${byte[0]}")
+    }
+    Ok(())
+}

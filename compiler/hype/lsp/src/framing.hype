@@ -88,8 +88,9 @@ fn is_length(name: &Str) -> bool {
         return false
     }
     for at in 0..name.len() {
-        // A small letter is the large one and this bit, which the dash has too.
-        if name[at] | 0x20 != wanted[at] {
+        let byte = name[at]
+        let small = if byte >= 0x41 && byte <= 0x5a { byte + 0x20 } else { byte }
+        if small != wanted[at] {
             return false
         }
     }
@@ -127,6 +128,8 @@ test "a stream that says no length ends" fn(heap: Heap) {
     let streams = [
         (text: "X: y\r\n\r\n{}", error: FrameError.NoLength),
         (text: "Content-Length: x\r\n\r\n{}", error: FrameError.NoLength),
+        // It differs from a dash by the bit that tells a small letter from a large one.
+        (text: "Content\rLength: 2\r\n\r\n{}", error: FrameError.NoLength),
         (text: "Content-Length: 268435457\r\n\r\n{}", error: FrameError.TooLong),
     ]
     for one in &streams {
