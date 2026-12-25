@@ -85,11 +85,14 @@ impl Operators {
                 } else {
                     operators.binary(heap, operator, lhs, rhs, written)
                 },
-                None => if operator == LangOperator.IntoIter {
-                    operators.assign(dest, Rvalue.Use(lhs), written)
-                } else {
-                    assert(operator == LangOperator.Neg)
-                    operators.assign(dest, Rvalue.Unary(op: UnOp.Neg, operand: lhs), written)
+                None => {
+                    let value = match operator {
+                        .Neg => Rvalue.Unary(op: UnOp.Neg, operand: lhs),
+                        .Not => Rvalue.Unary(op: UnOp.Not, operand: lhs),
+                        .IntoIter => Rvalue.Use(lhs),
+                        _ => panic("it takes two operands"),
+                    }
+                    operators.assign(dest, value, written)
                 },
             }
             operators.mir.blocks[block].terminator = Terminator.Goto(first)
@@ -121,7 +124,7 @@ impl Operators {
                 let rhs = Operand.Copy(self.lent(heap, rhs))
                 self.cmp(lhs, rhs, written)
             },
-            .Neg | .Show | .Parse | .IntoIter => { panic("it is no binary operator") },
+            .Neg | .Not | .Show | .Parse | .IntoIter => { panic("it is no binary operator") },
         }
     }
 

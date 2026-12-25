@@ -4,7 +4,7 @@ use check.fit.{given, held_to, known_for}
 use check.literal.literal
 use check.overload.{
     assign_call, assign_trait, binary_call, binary_trait, is_builtin_operand, mixed_operator,
-    negation_trait,
+    unary_trait,
 }
 use check.place.{changeable, deref, place, reference}
 use check.statement.condition_alone
@@ -95,10 +95,10 @@ pub(parent) fn unary(
     }
     let hint = operand_hint(checker, expect)
     let value = checker.infer_expr(operand, hint)
-    let item = (op == UnOp.Neg).then(|| LangItem.Neg)
-    let ty = known_for(checker, checker.body.tys[value], item, operand)
-    if op == UnOp.Neg && !is_builtin_operand(checker, ty) {
-        return negation_trait(checker, value, node)
+    let operator = if op == UnOp.Neg { LangOperator.Neg } else { LangOperator.Not }
+    let ty = known_for(checker, checker.body.tys[value], item_of(operator), operand)
+    if !is_builtin_operand(checker, ty) {
+        return unary_trait(checker, operator, value, node)
     }
     let value = held_to(checker, value, hint)
     mut ty = checker.ty(value)

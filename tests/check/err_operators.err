@@ -46,7 +46,10 @@ src/main.hype:23:14: error: this operator does not take `u8`
 src/main.hype:24:14: error: this operator does not take `f32`
     let n = !x
              ^
-src/main.hype:25:14: error: this operator does not take `Point`
+src/main.hype:25:13: error: `Point` does not implement `Not`
+    let o = !p
+            ^^
+src/main.hype:25:14: error: `Point` is not copyable: `.move()` gives it away
     let o = !p
              ^
 src/main.hype:26:15: error: this operator does not take `u8`

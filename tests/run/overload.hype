@@ -4,7 +4,11 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use core.cmp.{Eq, Ord, Ordering}
-use core.ops.{Add, AddAssign, Index, IndexMut, Mul, MulAssign, Neg}
+use core.marker.Copy
+use core.ops.{
+    Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Index, IndexMut,
+    Mul, MulAssign, Neg, Not, Shl, ShlAssign, Shr, ShrAssign,
+}
 use std.out.Out
 
 fn say(x: i64)
@@ -103,6 +107,95 @@ impl IndexMut[usize] for Grid {
     }
 }
 
+@derive(Copy)
+struct Set { bits: u8 }
+
+impl BitAnd[Set] for Set {
+    type Output = Set
+
+    fn bit_and(self: Self, rhs: Set) -> Set {
+        Set(bits: self.bits & rhs.bits)
+    }
+}
+
+impl BitOr[Set] for Set {
+    type Output = Set
+
+    fn bit_or(self: Self, rhs: Set) -> Set {
+        Set(bits: self.bits | rhs.bits)
+    }
+}
+
+impl BitXor[Set] for Set {
+    type Output = Set
+
+    fn bit_xor(self: Self, rhs: Set) -> Set {
+        Set(bits: self.bits ^ rhs.bits)
+    }
+}
+
+impl Shl[u8] for Set {
+    type Output = Set
+
+    fn shl(self: Self, rhs: u8) -> Set {
+        Set(bits: self.bits << rhs)
+    }
+}
+
+impl Shr[u8] for Set {
+    type Output = Set
+
+    fn shr(self: Self, rhs: u8) -> Set {
+        Set(bits: self.bits >> rhs)
+    }
+}
+
+impl Not for Set {
+    type Output = Set
+
+    fn not(self: Self) -> Set {
+        Set(bits: !self.bits)
+    }
+}
+
+impl BitAndAssign[Set] for Set {
+    fn bit_and_assign(self: &mut Self, rhs: Set) {
+        self.bits &= rhs.bits
+    }
+}
+
+impl BitOrAssign[Set] for Set {
+    fn bit_or_assign(self: &mut Self, rhs: Set) {
+        self.bits |= rhs.bits
+    }
+}
+
+impl BitXorAssign[Set] for Set {
+    fn bit_xor_assign(self: &mut Self, rhs: Set) {
+        self.bits ^= rhs.bits
+    }
+}
+
+impl ShlAssign[u8] for Set {
+    fn shl_assign(self: &mut Self, rhs: u8) {
+        self.bits <<= rhs
+    }
+}
+
+impl ShrAssign[u8] for Set {
+    fn shr_assign(self: &mut Self, rhs: u8) {
+        self.bits >>= rhs
+    }
+}
+
+fn common[T: BitAnd[T]](a: T, b: T) -> T.Output {
+    a.move() & b.move()
+}
+
+fn other[T: Not](a: T) -> T.Output {
+    !a.move()
+}
+
 fn largest[T: Ord](a: T, b: T) -> T {
     if a >= b { a.move() } else { b.move() }
 }
@@ -113,7 +206,9 @@ fn equal[T: Ord](a: &T, b: &T) -> bool {
 
 // 4, a sum of references; 4, negated and added to; 0, 1, 1 and 0, compared; 3, the larger;
 // 1, equal under `Ord`; 3, a sum of values; 36, 30 + 7 - 1 from a grid indexed;
-// 14, 2 * (3 + 4), 8, 2 * 4, and 60, 5 * 3 * 4, a number on the left of another type.
+// 14, 2 * (3 + 4), 8, 2 * 4, and 60, 5 * 3 * 4, a number on the left of another type;
+// of the bits 12 and 10: 8, 14, 6, 48, 3 and 243; changed in place, from 12: 8, 9, 6, 24 and 3;
+// by traits, of a set and of a number: 8 twice, then 243 and -13, and 0 of what holds.
 fn main()
         uses Out {
     let a = Vec2(x: 1, y: 2)
@@ -147,4 +242,26 @@ fn main()
     mut n: i64 = 5
     n *= Vec2(x: 3, y: 4)
     say(n)
+    let p = Set(bits: 12)
+    let q = Set(bits: 10)
+    let made = [p & q, p | q, p ^ q, p << 2, p >> 2, !p]
+    for set in &made {
+        say(i64.from(set.bits))
+    }
+    mut s = p
+    s &= q
+    say(i64.from(s.bits))
+    s |= Set(bits: 1)
+    say(i64.from(s.bits))
+    s ^= Set(bits: 15)
+    say(i64.from(s.bits))
+    s <<= 2
+    say(i64.from(s.bits))
+    s >>= 3
+    say(i64.from(s.bits))
+    say(i64.from(common(p, q).bits))
+    say(common(12_i64, 10))
+    say(i64.from(other(p).bits))
+    say(other(12_i64))
+    say_bool(other(true))
 }

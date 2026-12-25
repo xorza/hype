@@ -30,6 +30,17 @@ pub(crate) enum LangItem {
     MulAssign,
     DivAssign,
     RemAssign,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+    Not,
+    BitAndAssign,
+    BitOrAssign,
+    BitXorAssign,
+    ShlAssign,
+    ShrAssign,
     Eq,
     Ord,
     Ordering,
@@ -191,6 +202,11 @@ const fn operator(name: &'static str) -> LangTraitItem {
     )
 }
 
+/// `-a`, which takes it.
+const fn unary_operator(name: &'static str) -> LangTraitItem {
+    function(name, &[("self", LangTy::SelfTy)], LangTy::Assoc("Output"))
+}
+
 /// `a += b`, which takes `b` and changes `a`.
 const fn assigning(name: &'static str) -> LangTraitItem {
     function(
@@ -302,15 +318,7 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
     LangSpec::traits("mul", "Mul", &["Rhs"], &[OUTPUT, operator("mul")]),
     LangSpec::traits("div", "Div", &["Rhs"], &[OUTPUT, operator("div")]),
     LangSpec::traits("rem", "Rem", &["Rhs"], &[OUTPUT, operator("rem")]),
-    LangSpec::traits(
-        "neg",
-        "Neg",
-        &[],
-        &[
-            OUTPUT,
-            function("neg", &[("self", LangTy::SelfTy)], LangTy::Assoc("Output")),
-        ],
-    ),
+    LangSpec::traits("neg", "Neg", &[], &[OUTPUT, unary_operator("neg")]),
     LangSpec::traits(
         "add_assign",
         "AddAssign",
@@ -340,6 +348,52 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "RemAssign",
         &["Rhs"],
         &[assigning("rem_assign")],
+    ),
+    LangSpec::traits(
+        "bit_and",
+        "BitAnd",
+        &["Rhs"],
+        &[OUTPUT, operator("bit_and")],
+    ),
+    LangSpec::traits("bit_or", "BitOr", &["Rhs"], &[OUTPUT, operator("bit_or")]),
+    LangSpec::traits(
+        "bit_xor",
+        "BitXor",
+        &["Rhs"],
+        &[OUTPUT, operator("bit_xor")],
+    ),
+    LangSpec::traits("shl", "Shl", &["Rhs"], &[OUTPUT, operator("shl")]),
+    LangSpec::traits("shr", "Shr", &["Rhs"], &[OUTPUT, operator("shr")]),
+    LangSpec::traits("not", "Not", &[], &[OUTPUT, unary_operator("not")]),
+    LangSpec::traits(
+        "bit_and_assign",
+        "BitAndAssign",
+        &["Rhs"],
+        &[assigning("bit_and_assign")],
+    ),
+    LangSpec::traits(
+        "bit_or_assign",
+        "BitOrAssign",
+        &["Rhs"],
+        &[assigning("bit_or_assign")],
+    ),
+    LangSpec::traits(
+        "bit_xor_assign",
+        "BitXorAssign",
+        &["Rhs"],
+        &[assigning("bit_xor_assign")],
+    ),
+    LangSpec::traits(
+        "shl_assign",
+        "ShlAssign",
+        &["Rhs"],
+        &[assigning("shl_assign")],
+    ),
+    LangSpec::traits(
+        "shr_assign",
+        "ShrAssign",
+        &["Rhs"],
+        &[assigning("shr_assign")],
     ),
     LangSpec::traits("eq", "Eq", &[], &[comparison("eq"), comparison("ne")]),
     LangSpec::traits(
@@ -719,7 +773,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    pub(crate) const ALL: [Self; 62] = [
+    pub(crate) const ALL: [Self; 73] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -737,6 +791,17 @@ impl LangItem {
         Self::MulAssign,
         Self::DivAssign,
         Self::RemAssign,
+        Self::BitAnd,
+        Self::BitOr,
+        Self::BitXor,
+        Self::Shl,
+        Self::Shr,
+        Self::Not,
+        Self::BitAndAssign,
+        Self::BitOrAssign,
+        Self::BitXorAssign,
+        Self::ShlAssign,
+        Self::ShrAssign,
         Self::Eq,
         Self::Ord,
         Self::Ordering,

@@ -8,7 +8,6 @@ use crate::check::{Change, Checker, Expect};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::def::{DefId, Parent};
 use crate::program::error::SemaError;
-use crate::program::error::check_error::CheckError;
 use crate::program::error::lang_error::{LangError, LangUse};
 use crate::program::lang::LangItem;
 use crate::program::lang_operator::LangOperator;
@@ -51,7 +50,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> ExprId {
         let left_ty = self.ty(left);
-        let def = self.operator_method(LangOperator::Binary(op), left, node);
+        let def = self.operator_method(LangOperator::Binary(op), node);
         let Ok(def) = def else {
             self.place(rhs, Expect::None);
             return self.error_expr(node);
@@ -114,10 +113,15 @@ impl Checker<'_> {
         self.lang_call(def, &args, &operands, node)
     }
 
-    /// `-a` where `value`, `a`, is of a type of the program: the call of `Neg.neg`, which
-    /// takes it.
-    pub(super) fn negation_trait(&mut self, value: ExprId, node: NodeId) -> ExprId {
-        let Ok(def) = self.lang_method(LangItem::Neg, "neg", LangUse::Operator, node) else {
+    /// `-a` or `!a` where `value`, `a`, is of a type of the program: the call of the function
+    /// of the operator's trait, which takes it.
+    pub(super) fn unary_trait(
+        &mut self,
+        operator: LangOperator,
+        value: ExprId,
+        node: NodeId,
+    ) -> ExprId {
+        let Ok(def) = self.operator_method(operator, node) else {
             return self.error_expr(node);
         };
         let ty = self.ty(value);
@@ -136,7 +140,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> ExprId {
         let ty = self.ty(place);
-        let def = self.operator_method(LangOperator::Assign(op), place, node);
+        let def = self.operator_method(LangOperator::Assign(op), node);
         let Ok(def) = def else {
             self.place(rhs, Expect::None);
             return self.error_expr(node);
@@ -314,20 +318,11 @@ impl Checker<'_> {
         program.trait_items.get(&(trait_def, symbol)).copied()
     }
 
-    /// The function of a lang trait that an operator at `node` on `operand` calls for `operator`:
-    /// where it has none, an error that the operator does not take the operand.
-    fn operator_method(
-        &mut self,
-        operator: LangOperator,
-        operand: ExprId,
-        node: NodeId,
-    ) -> Result<DefId, Reported> {
-        let Some((item, method)) = operator.method() else {
-            let (ty, at) = (self.ty(operand), self.names.at(self.node(operand)));
-            return Err(self
-                .names
-                .error(SemaError::Check(CheckError::Operand { ty, at })));
-        };
+    /// The function of a lang trait that an operator at `node` calls for `operator`.
+    fn operator_method(&mut self, operator: LangOperator, node: NodeId) -> Result<DefId, Reported> {
+        let (item, method) = operator
+            .method()
+            .expect("each operator that is written has a trait");
         self.lang_method(item, method, LangUse::Operator, node)
     }
 

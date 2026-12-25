@@ -83,8 +83,11 @@ impl<'a> Operators<'a> {
                     operators.assign(dest, Rvalue::Use(value), written)
                 }
                 [operand] => {
-                    debug_assert_eq!(operator, LangOperator::Neg);
-                    let op = UnOp::Neg;
+                    let op = match operator {
+                        LangOperator::Neg => UnOp::Neg,
+                        LangOperator::Not => UnOp::Not,
+                        _ => unreachable!("it takes two operands"),
+                    };
                     operators.assign(dest, Rvalue::Unary { op, operand }, written)
                 }
                 [lhs, rhs] => operators.binary(operator, lhs, rhs, written),
@@ -120,6 +123,7 @@ impl<'a> Operators<'a> {
                 self.cmp(lhs, rhs, written)
             }
             LangOperator::Neg
+            | LangOperator::Not
             | LangOperator::Show
             | LangOperator::Parse
             | LangOperator::IntoIter => {

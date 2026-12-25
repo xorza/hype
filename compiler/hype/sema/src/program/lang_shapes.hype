@@ -362,6 +362,15 @@ impl LangShapes {
         self.method(name, &params, output)
     }
 
+    /// `-a`, which takes it.
+    fn unary_operator(self: &mut Self, item: LangItem, name: &Str, trait_name: &Str) {
+        self.begin(item, DefKind.Trait, name, trait_name)
+        self.assoc("Output")
+        let params = [self.field("self", LangTy.SelfTy)]
+        let output = self.assoc_ty("Output")
+        self.method(name, &params, output)
+    }
+
     /// `a += b`, which takes `b` and changes `a`.
     fn assigning(self: &mut Self, item: LangItem, name: &Str, trait_name: &Str) {
         self.begin(item, DefKind.Trait, name, trait_name)
@@ -410,16 +419,23 @@ impl LangShapes {
         self.operator(LangItem.Mul, "mul", "Mul")
         self.operator(LangItem.Div, "div", "Div")
         self.operator(LangItem.Rem, "rem", "Rem")
-        self.begin(LangItem.Neg, DefKind.Trait, "neg", "Neg")
-        self.assoc("Output")
-        let params = [self.field("self", LangTy.SelfTy)]
-        let output = self.assoc_ty("Output")
-        self.method("neg", &params, output)
+        self.unary_operator(LangItem.Neg, "neg", "Neg")
         self.assigning(LangItem.AddAssign, "add_assign", "AddAssign")
         self.assigning(LangItem.SubAssign, "sub_assign", "SubAssign")
         self.assigning(LangItem.MulAssign, "mul_assign", "MulAssign")
         self.assigning(LangItem.DivAssign, "div_assign", "DivAssign")
         self.assigning(LangItem.RemAssign, "rem_assign", "RemAssign")
+        self.operator(LangItem.BitAnd, "bit_and", "BitAnd")
+        self.operator(LangItem.BitOr, "bit_or", "BitOr")
+        self.operator(LangItem.BitXor, "bit_xor", "BitXor")
+        self.operator(LangItem.Shl, "shl", "Shl")
+        self.operator(LangItem.Shr, "shr", "Shr")
+        self.unary_operator(LangItem.Not, "not", "Not")
+        self.assigning(LangItem.BitAndAssign, "bit_and_assign", "BitAndAssign")
+        self.assigning(LangItem.BitOrAssign, "bit_or_assign", "BitOrAssign")
+        self.assigning(LangItem.BitXorAssign, "bit_xor_assign", "BitXorAssign")
+        self.assigning(LangItem.ShlAssign, "shl_assign", "ShlAssign")
+        self.assigning(LangItem.ShrAssign, "shr_assign", "ShrAssign")
         self.begin(LangItem.Eq, DefKind.Trait, "eq", "Eq")
         self.comparison("eq", LangTy.Bool)
         self.comparison("ne", LangTy.Bool)

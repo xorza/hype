@@ -20,6 +20,8 @@ pub enum LangOperator {
     Assign(op: BinOp),
     /// `-a`.
     Neg,
+    /// `!a`.
+    Not,
     /// `Ord.cmp`, which no operator writes: what `<` and `==` say at once.
     Cmp,
     /// `Show.show`, which a `${x}` calls: a value's text, as the library's `show_piece`
@@ -36,12 +38,17 @@ pub enum LangOperator {
 @derive(Copy, Eq)
 pub struct OperatorMethod { pub item: LangItem, pub name: &Str }
 
-comptime LANG_OPERATORS: Array[LangOperator, 21] = [
+comptime LANG_OPERATORS: Array[LangOperator, 32] = [
     LangOperator.Binary(BinOp.Add),
     LangOperator.Binary(BinOp.Sub),
     LangOperator.Binary(BinOp.Mul),
     LangOperator.Binary(BinOp.Div),
     LangOperator.Binary(BinOp.Rem),
+    LangOperator.Binary(BinOp.BitAnd),
+    LangOperator.Binary(BinOp.BitOr),
+    LangOperator.Binary(BinOp.BitXor),
+    LangOperator.Binary(BinOp.Shl),
+    LangOperator.Binary(BinOp.Shr),
     LangOperator.Binary(BinOp.Eq),
     LangOperator.Binary(BinOp.Ne),
     LangOperator.Binary(BinOp.Lt),
@@ -53,7 +60,13 @@ comptime LANG_OPERATORS: Array[LangOperator, 21] = [
     LangOperator.Assign(BinOp.Mul),
     LangOperator.Assign(BinOp.Div),
     LangOperator.Assign(BinOp.Rem),
+    LangOperator.Assign(BinOp.BitAnd),
+    LangOperator.Assign(BinOp.BitOr),
+    LangOperator.Assign(BinOp.BitXor),
+    LangOperator.Assign(BinOp.Shl),
+    LangOperator.Assign(BinOp.Shr),
     LangOperator.Neg,
+    LangOperator.Not,
     LangOperator.Cmp,
     LangOperator.Show,
     LangOperator.Parse,
@@ -69,6 +82,11 @@ impl LangOperator {
             .Binary(.Mul) => OperatorMethod(item: LangItem.Mul, name: "mul"),
             .Binary(.Div) => OperatorMethod(item: LangItem.Div, name: "div"),
             .Binary(.Rem) => OperatorMethod(item: LangItem.Rem, name: "rem"),
+            .Binary(.BitAnd) => OperatorMethod(item: LangItem.BitAnd, name: "bit_and"),
+            .Binary(.BitOr) => OperatorMethod(item: LangItem.BitOr, name: "bit_or"),
+            .Binary(.BitXor) => OperatorMethod(item: LangItem.BitXor, name: "bit_xor"),
+            .Binary(.Shl) => OperatorMethod(item: LangItem.Shl, name: "shl"),
+            .Binary(.Shr) => OperatorMethod(item: LangItem.Shr, name: "shr"),
             .Binary(.Eq) => OperatorMethod(item: LangItem.Eq, name: "eq"),
             .Binary(.Ne) => OperatorMethod(item: LangItem.Eq, name: "ne"),
             .Binary(.Lt) => OperatorMethod(item: LangItem.Ord, name: "lt"),
@@ -80,22 +98,18 @@ impl LangOperator {
             .Assign(.Mul) => OperatorMethod(item: LangItem.MulAssign, name: "mul_assign"),
             .Assign(.Div) => OperatorMethod(item: LangItem.DivAssign, name: "div_assign"),
             .Assign(.Rem) => OperatorMethod(item: LangItem.RemAssign, name: "rem_assign"),
+            .Assign(.BitAnd) => OperatorMethod(item: LangItem.BitAndAssign, name: "bit_and_assign"),
+            .Assign(.BitOr) => OperatorMethod(item: LangItem.BitOrAssign, name: "bit_or_assign"),
+            .Assign(.BitXor) => OperatorMethod(item: LangItem.BitXorAssign, name: "bit_xor_assign"),
+            .Assign(.Shl) => OperatorMethod(item: LangItem.ShlAssign, name: "shl_assign"),
+            .Assign(.Shr) => OperatorMethod(item: LangItem.ShrAssign, name: "shr_assign"),
             .Neg => OperatorMethod(item: LangItem.Neg, name: "neg"),
+            .Not => OperatorMethod(item: LangItem.Not, name: "not"),
             .Cmp => OperatorMethod(item: LangItem.Ord, name: "cmp"),
             .Show => OperatorMethod(item: LangItem.Show, name: "show"),
             .Parse => OperatorMethod(item: LangItem.Parse, name: "parse"),
             .IntoIter => OperatorMethod(item: LangItem.IntoIterator, name: "into_iter"),
-            .Binary(
-                .Shl |
-                    .Shr |
-                    .BitAnd |
-                    .BitXor |
-                    .BitOr |
-                    .AddWrapping |
-                    .SubWrapping |
-                    .MulWrapping,
-            ) |
-            .Assign(..) => return None,
+            .Binary(.AddWrapping | .SubWrapping | .MulWrapping) | .Assign(..) => return None,
         })
     }
 
@@ -142,6 +156,7 @@ impl LangOperator {
                 .Int(ty) => ty.signedness() == Signedness.Signed,
                 _ => is_float,
             },
+            .Not => is_int || ty == TyKind.Bool,
             .Binary(op) | .Assign(op) => match op.operands() {
                 .Numbers => is_int || is_float,
                 .Integers => is_int,
@@ -170,6 +185,9 @@ test "a type has the traits of its operators" {
         (item: LangItem.Add, has: [true, true, true, false, false]),
         (item: LangItem.RemAssign, has: [true, true, false, false, false]),
         (item: LangItem.Neg, has: [true, false, true, false, false]),
+        (item: LangItem.BitAnd, has: [true, true, false, false, false]),
+        (item: LangItem.ShrAssign, has: [true, true, false, false, false]),
+        (item: LangItem.Not, has: [true, true, false, false, true]),
         (item: LangItem.Eq, has: [true, true, true, true, true]),
         // A NaN stands nowhere in an order.
         (item: LangItem.Ord, has: [true, true, false, true, false]),

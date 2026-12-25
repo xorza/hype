@@ -48,6 +48,54 @@ export trait Neg {
     fn neg(self: Self) -> Self.Output
 }
 
+/// `a & b`.
+@lang(bit_and)
+export trait BitAnd[Rhs] {
+    type Output
+
+    fn bit_and(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a | b`.
+@lang(bit_or)
+export trait BitOr[Rhs] {
+    type Output
+
+    fn bit_or(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a ^ b`.
+@lang(bit_xor)
+export trait BitXor[Rhs] {
+    type Output
+
+    fn bit_xor(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a << b`.
+@lang(shl)
+export trait Shl[Rhs] {
+    type Output
+
+    fn shl(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `a >> b`.
+@lang(shr)
+export trait Shr[Rhs] {
+    type Output
+
+    fn shr(self: Self, rhs: Rhs) -> Self.Output
+}
+
+/// `!a`.
+@lang(not)
+export trait Not {
+    type Output
+
+    fn not(self: Self) -> Self.Output
+}
+
 /// `a += b`, which a type with `+` alone does not have.
 @lang(add_assign)
 export trait AddAssign[Rhs] {
@@ -76,6 +124,36 @@ export trait DivAssign[Rhs] {
 @lang(rem_assign)
 export trait RemAssign[Rhs] {
     fn rem_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a &= b`.
+@lang(bit_and_assign)
+export trait BitAndAssign[Rhs] {
+    fn bit_and_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a |= b`.
+@lang(bit_or_assign)
+export trait BitOrAssign[Rhs] {
+    fn bit_or_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a ^= b`.
+@lang(bit_xor_assign)
+export trait BitXorAssign[Rhs] {
+    fn bit_xor_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a <<= b`.
+@lang(shl_assign)
+export trait ShlAssign[Rhs] {
+    fn shl_assign(self: &mut Self, rhs: Rhs)
+}
+
+/// `a >>= b`.
+@lang(shr_assign)
+export trait ShrAssign[Rhs] {
+    fn shr_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a[i]` where the place is read or borrowed. By a range, `a[b..c]`, it is most often a slice, so

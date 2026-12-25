@@ -14,7 +14,6 @@ use core.vec.Vec
 use hir.{Borrow, Expr, ExprId}
 use program.def.DefId
 use program.error.SemaError
-use program.error.check_error.CheckError
 use program.error.lang_error.{LangError, LangUse}
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
@@ -51,7 +50,7 @@ pub(parent) fn binary_trait(
     node: NodeId,
 ) -> ExprId {
     let left_ty = checker.ty(left)
-    let def = operator_method(checker, LangOperator.Binary(op), left, node)
+    let def = operator_method(checker, LangOperator.Binary(op), node)
     let def = def catch _ {
         place(checker, rhs, Expect.Anything).drop()
         return checker.error_expr(node)
@@ -115,12 +114,15 @@ pub(parent) fn binary_call(
     lang_call(checker, def, &args, &operands, node)
 }
 
-/// `-a` where `value`, `a`, is of a type of the program: the call of `Neg.neg`, which
-/// takes it.
-pub(parent) fn negation_trait(checker: &mut Checker, value: ExprId, node: NodeId) -> ExprId {
-    let def = lang_method(checker, LangItem.Neg, "neg", LangUse.Operator, node) catch _ {
-        return checker.error_expr(node)
-    }
+/// `-a` or `!a` where `value`, `a`, is of a type of the program: the call of the function of
+/// the operator's trait, which takes it.
+pub(parent) fn unary_trait(
+    checker: &mut Checker,
+    operator: LangOperator,
+    value: ExprId,
+    node: NodeId,
+) -> ExprId {
+    let def = operator_method(checker, operator, node) catch _ { return checker.error_expr(node) }
     let ty = checker.ty(value)
     let operand = given(checker, value, Expect.Ty(ty), Borrow.TwoPhase)
     lang_call(checker, def, &[Arg.Ty(ty)], &[operand], node)
@@ -137,7 +139,7 @@ pub(parent) fn assign_trait(
     node: NodeId,
 ) -> ExprId {
     let ty = checker.ty(target)
-    let def = operator_method(checker, LangOperator.Assign(op), target, node)
+    let def = operator_method(checker, LangOperator.Assign(op), node)
     let def = def catch _ {
         place(checker, rhs, Expect.Anything).drop()
         return checker.error_expr(node)
@@ -312,18 +314,14 @@ fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option[DefId]
     }
 }
 
-/// The function of a lang trait that an operator at `node` on `operand` calls for `operator`:
-/// where it has none, an error that the operator does not take the operand.
+/// The function of a lang trait that an operator at `node` calls for `operator`.
 fn operator_method(
     checker: &mut Checker,
     operator: LangOperator,
-    operand: ExprId,
     node: NodeId,
 ) -> Result[DefId, Reported] {
     let OperatorMethod(item:, name: method) = operator.method() else {
-        let ty = checker.ty(operand)
-        let at = checker.names.at(checker.node(operand))
-        fail checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:)))
+        panic("each operator that is written has a trait")
     }
     lang_method(checker, item, method, LangUse.Operator, node)
 }
