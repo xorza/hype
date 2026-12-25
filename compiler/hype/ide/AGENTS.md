@@ -27,6 +27,10 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   the protocol has no place for.
 - **Of a field written short, the binding is renamed**: `Point(x:)` becomes `Point(x: y)`. The field is renamed where it is
   declared, or read by `p.x`.
+- **A name is found in what the workspace declares.** Refused: its dependencies, whose names bury one's own, and which going
+  to a definition reaches. An `impl` block is none, as its type is found.
+- **A name matches where it holds the letters asked for, in order**, the 100 best first: the whole name, its start, the start
+  of a word in it. It is of the trees alone, so it waits for no check: 10 ms at 65,000 lines.
 - **Names alone are colored**, as the grammars get all else right from the text.
 - **A hint is the type of a binding that states none**, after its name. A type past 25 bytes is shown without what is in its
   brackets, and a binding of another type at each turn of a `comptime for` has none. Refused: one after a short `x:`, which would

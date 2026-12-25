@@ -62,6 +62,11 @@ export enum Role {
 }
 
 impl Package {
+    /// Whether it is what is asked for, and not there for another alone.
+    export fn is_built(self: &Self) -> bool {
+        self.place.role == Role.Built
+    }
+
     /// The file of the workspace that lists it, where one does.
     export fn workspace(self: &Self) -> Option[FileId] {
         self.place.workspace

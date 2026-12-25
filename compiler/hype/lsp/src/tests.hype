@@ -873,6 +873,47 @@ test "a question waits for its program" fn(heap: Heap) {
     assert(answers.as_str() == "3: false; 1: true; 4: true; ")
 }
 
+test "a name is found in the workspace" fn(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: ""),
+            (path: "/w/src/b.hype", text: "\npub struct Spot { }\n"),
+        ],
+    )
+    let asked = "{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{\"query\":\"spot\"}}"
+    let of_b =
+        "{\"name\":\"Spot\",\"kind\":23,\"containerName\":\"b\",\"location\":{\"uri\":\"file:///w/src/b.hype\",\"range\":{\"start\":{\"line\":1,\"character\":11},\"end\":{\"line\":1,\"character\":15}}}}"
+    mut server = started(heap, START)
+    // No file is open, so no workspace is.
+    let none = said(heap, &mut server, asked)
+    assert(none.as_str() == "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":[]}")
+    mut out = String.new(heap)
+    let open =
+        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn spots() { }\"}}}"
+    server.receive(open, &mut out).drop()
+    server.receive(asked, &mut out).drop()
+    // A change does not end it.
+    let change =
+        "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"fn a_spot( {\"}]}}"
+    server.receive(change, &mut out).drop()
+    assert(out.is_empty())
+    // It is answered once the files are read, after the place and the home, before any check.
+    for _ in 0..3_usize {
+        let work = server.work(&mut out) else { panic("nothing is read yet") }
+        assert(!(work is .Check))
+        done(heap, &mut server, &disk, work.move(), &mut out)
+    }
+    let expected = String.from(
+        heap,
+        "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":[${of_b},{\"name\":\"a_spot\",\"kind\":12,\"containerName\":\"a\",\"location\":{\"uri\":\"file:///w/src/a.hype\",\"range\":{\"start\":{\"line\":0,\"character\":3},\"end\":{\"line\":0,\"character\":9}}}}]}",
+    )
+    assert(messages(heap, out.as_str()).as_str().starts_with(expected.as_str()))
+    let bad = said(heap, &mut server, "{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{}}")
+    assert(bad.as_str().contains("-32602"))
+}
+
 test "no more questions wait than are kept" fn(heap: Heap) {
     mut server = started(heap, START)
     mut out = String.new(heap)

@@ -29,7 +29,7 @@ use program.layouts.prepare
 use program.lazy.Lazy
 use program.names.{args_ty, item_name, test_kind, test_name}
 use program.ownership.is_must_close
-use program.package.{PackageId, PathId, Role, Symbol}
+use program.package.{PackageId, PathId, Symbol}
 use program.signature.{Arity, Signature}
 use program.solve.{self_arg, solve}
 use program.trait_ref.TraitRef
@@ -179,7 +179,7 @@ pub(parent) fn entries(program: &mut Program) {
             Some(Started(instance:, result: Some(ends), runs:, has_effects:)) => {
                 if !program.has_error() &&
                         kind == built &&
-                        program.packages[package].place.role == Role.Built &&
+                        program.packages[package].is_built() &&
                         is_test_there(program, def) {
                     let error = match ends {
                         .Status => None,

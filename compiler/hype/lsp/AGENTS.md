@@ -28,6 +28,8 @@ the streams, the files and the clock. The times are
 - **A question waits for its program, and ends with `ContentModified` where its text changes first**, as the
   [protocol][modified] has it. Its file is then checked to the end before anything else. Refused: an answer from the program
   before, whose places are others.
+- **A name is looked for in each workspace with an open file, once all are read**, and no change ends the question, as it has
+  no place in a text.
 - **References and renaming wait for the whole check**, as the record then has every use. Refused: the files that hold the
   name's text checked first, a second order of the check for the one second after a change.
 - **Completion and renaming take a program of their own**, read before the one of the text as it is, which then takes its

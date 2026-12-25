@@ -53,7 +53,7 @@ use program.named_type.{NamedType, hold_named}
 use program.named_values.{NamedAt, UnsureFn, settle_values}
 use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
 use program.options.{OPTIONS, Options, Shared, set_options}
-use program.package.{Package, PackageId, PackagePlace, Role, Symbol}
+use program.package.{Package, PackageId, PackagePlace, Symbol}
 use program.progress.{Progress, check_more}
 use program.record.{Meaning, Record}
 use program.reported.Reported
@@ -695,7 +695,7 @@ impl Program {
     pub fn is_brought(self: &Self, def: DefId) -> bool {
         self.core is Some(core) &&
             self.modules[self.defs[def].module].package == core &&
-            self.packages[core].place.role == Role.Dependency
+            !self.packages[core].is_built()
     }
 
     /// The files of `core`, each one's path in the package before its text, the manifest first.
@@ -1100,7 +1100,7 @@ impl Program {
     pub fn package_prefix(self: &Self, package: PackageId, path: PathKind, out: &mut Writer) {
         let is_the_one = self.packages
             .ids()
-            .all(|id| (id == package) == (self.packages[id].place.role == Role.Built))
+            .all(|id| (id == package) == (self.packages[id].is_built()))
         if is_the_one {
             return
         }

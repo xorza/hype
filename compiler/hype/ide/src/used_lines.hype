@@ -93,11 +93,21 @@ pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Optio
             return None
         }
     }
-    for name in program.paths.get(program.module(module).path) {
-        path.append(program.text(*name))
-        path.append(".")
-    }
+    path.append(path_of(program, module).as_str())
+    path.append(".")
     Some(path.move())
+}
+
+/// The path of a module in its package.
+pub fn path_of(program: &Program, module: ModuleId) -> String {
+    mut path = String.new(program.heap)
+    for name in program.paths.get(program.module(module).path) {
+        if !path.is_empty() {
+            path.append(".")
+        }
+        path.append(program.text(*name))
+    }
+    path
 }
 
 test "a name is brought in where it stands" fn(heap: Heap) {

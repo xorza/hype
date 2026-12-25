@@ -10,6 +10,7 @@ use core.set.Set
 use core.string.String
 use core.vec.Vec
 use hover.{declaration, docs_of, docs_text}
+use names.has_letters
 use sema.program.{Program, builtin}
 use sema.program.adt.variants
 use sema.program.audience.sees
@@ -462,18 +463,6 @@ impl Offers {
         self.away_count += 1
         true
     }
-}
-
-/// Whether the letters are in the name, in their order, the case of each aside.
-fn has_letters(name: &Str, letters: &Str) -> bool {
-    mut wanted = letters.chars()
-    mut next = wanted.next()
-    for c in name.chars() {
-        if next is Some(letter) && c.eq_ignoring_ascii_case(letter) {
-            next = wanted.next()
-        }
-    }
-    next is None
 }
 
 /// `text` with one space for each run of them and of line ends.

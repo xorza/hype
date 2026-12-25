@@ -1,7 +1,6 @@
 # What the language server offers to write
 
-An editor shows what can be written at the cursor, beside an error or over a selection: what is missing, and the same code in another form. And a name
-is found in the whole workspace. What others offer is [here](research/2026-12-25-addresses-tests-editor-debug.md#what-a-language-server-offers).
+An editor shows what can be written at the cursor, beside an error or over a selection: what is missing, and the same code in another form. What others offer is [here](research/2026-12-25-addresses-tests-editor-debug.md#what-a-language-server-offers).
 
 ## Decided one by one
 
@@ -70,24 +69,13 @@ is found in the whole workspace. What others offer is [here](research/2026-12-25
   round, by `!( )`; and an `if` that is all another holds, neither with an `else`, joined by `&&`. A `match` changes only where what it tests is a
   place or has no destructor, as `is` ends it before the `else`. An `if` whose `is` binds a name is not turned round.
 
-### A name in the workspace
-
-- **`workspace/symbol` gives what the workspace declares**, with the module it is in. Refused: its dependencies, whose names bury one's own, and which
-  going to a definition reaches.
-- **A name matches where it holds the letters asked for, in order**, in either case, and the 100 best come first: the whole name, then its start, then
-  the start of a word in it. Equals go by the shorter name, then by the path.
-- **It is made of the trees alone**, by the outline of each file, so it answers before the check does. Each workspace with an open file is searched,
-  once its files are read. Items, methods, fields, variants and tests count, `impl` blocks do not. Nothing typed matches all. A changed text does not
-  end the question.
-
 ## Batches
 
-1. `workspace/symbol`.
-2. `codeAction` with its trial, and the `use` of a name and the arms of a `match`.
-3. The rest of what is missing.
-4. Take out.
-5. Put in place.
-6. Change of form.
+1. `codeAction` with its trial, and the `use` of a name and the arms of a `match`.
+2. The rest of what is missing.
+3. Take out.
+4. Put in place.
+5. Change of form.
 
 Each is held by cases of a text, a selection and what it becomes, by one that is refused, and by the check that the program has the errors it had.
 Each refactoring is also made in the cases of `tests/run/`, at places picked by a fixed sequence, and each program prints what it did. `ide/AGENTS.md`

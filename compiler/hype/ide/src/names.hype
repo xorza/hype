@@ -194,3 +194,15 @@ pub fn colon_of_short(tokens: &Tokens, name: TokenId) -> Option[TokenId] {
     }
     (tokens.kind_at(after) is .Comma | .RParen).then(|| TokenId.new(colon))
 }
+
+/// Whether the letters are in the name, in their order, the case of each aside.
+pub fn has_letters(name: &Str, letters: &Str) -> bool {
+    mut wanted = letters.chars()
+    mut next = wanted.next()
+    for c in name.chars() {
+        if next is Some(letter) && c.eq_ignoring_ascii_case(letter) {
+            next = wanted.next()
+        }
+    }
+    next is None
+}
