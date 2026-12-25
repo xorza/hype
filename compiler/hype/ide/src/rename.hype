@@ -4,6 +4,7 @@
 //! again with it, and refused unless each name stands for what it did. What a program says of its own names, by
 //! reflection, changes with them.
 
+use change.Change
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, Ordering}
 use core.iter.Iterator
@@ -25,17 +26,14 @@ use syntax.name.is_name
 use syntax.node.Visibility
 use syntax.token.{Token, TokenId, TokenKind}
 use syntax.tokens.token_text
+use trial.{Trial, Tried}
 
 /// A name that may be changed.
 export struct Renamable { export at: Span, export name: String, meaning: Meaning }
 
-/// A name in the place of what is at `at`.
-export struct Change { export file: FileId, export at: Span, export text: String }
-
+/// What the program is with another name.
 export struct Rename {
-    /// In the order of the files and of the places in each.
-    export changes: Vec[Change],
-    /// Where each name is once these are made, and where what it stands for is declared.
+    /// Where each name is once the changes are made, and where what it stands for is declared.
     expected: Vec[Link],
     /// What is wrong with the program now.
     errors: Vec[String],
@@ -103,7 +101,7 @@ export fn rename(
     file: FileId,
     offset: usize,
     name: &Str,
-) -> Result[Rename, String] {
+) -> Result[Tried, String] {
     let heap = program.heap
     if !is_name(heap, name) {
         fail String.from(heap, "`${name}` is not a name")
@@ -167,14 +165,12 @@ export fn rename(
     let moves = Moves.new(heap, changes.as_slice(), value_at)
     let expected = links(program, &moves)
     let errors = errors_of(program)
-    Ok(
-        Rename(
-            changes: changes.move(),
-            expected: expected.move(),
-            errors: errors.move(),
-            entry_count: entry_count(program),
-        ),
+    let rename = Rename(
+        expected: expected.move(),
+        errors: errors.move(),
+        entry_count: entry_count(program),
     )
+    Ok(Tried(changes: changes.move(), trial: Trial.Rename(rename.move())))
 }
 
 /// The part of a file in which a name may stand for one of `meant`. `None` where none may.
@@ -405,27 +401,9 @@ impl Link {
 }
 
 impl Rename {
-    /// The text of a file with the changes. `None` of one that has none.
-    export fn text_of(self: &Self, heap: Heap, file: FileId, text: &Str) -> Option[String] {
-        mut changed: Option[String] = None
-        mut done = 0_usize
-        for change in &self.changes {
-            if change.file == file {
-                mut out = changed.move() else String.new(heap)
-                out.append(&text[done..change.at.start()])
-                out.append(change.text.as_str())
-                done = change.at.end()
-                changed = Some(out.move())
-            }
-        }
-        mut out = changed.move()?
-        out.append(&text[done..])
-        Some(out.move())
-    }
-
     /// Why the changes are not to be made, where they are not: `after` is the program with them, checked to its
     /// end.
-    export fn refusal(self: &Self, after: &Program) -> Option[String] {
+    pub fn refusal(self: &Self, after: &Program) -> Option[String] {
         let heap = after.heap
         let errors = errors_of(after)
         if errors.len() > self.errors.len() {

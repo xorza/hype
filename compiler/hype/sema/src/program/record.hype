@@ -8,9 +8,11 @@ use core.marker.Copy
 use core.set.Set
 use core.vec.Vec
 use program.member_key.NodeKey
+use program.missing.MissingArms
 use program.module.ModuleId
 use program.ty.TyId
 use source.source_file.FileId
+use source.span.Location
 use syntax.node.Mutability
 use syntax.token.TokenId
 
@@ -50,11 +52,20 @@ export struct Record {
     holds: Map[TokenKey, Option[Holds]],
     /// Of a field.
     field_tys: Map[NodeKey, TyId],
+    /// The arms that the `match` lacks whose error is told at a place. `None` where they are not written, or are others
+    /// each time.
+    missing_arms: Map[Location, Option[MissingArms]],
 }
 
 impl Record {
     pub(parent) fn new(heap: Heap) -> Record {
-        Record(heap:, names: Vec.new(heap), holds: Map.new(heap), field_tys: Map.new(heap))
+        Record(
+            heap:,
+            names: Vec.new(heap),
+            holds: Map.new(heap),
+            field_tys: Map.new(heap),
+            missing_arms: Map.new(heap),
+        )
     }
 
     pub(parent) fn name(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {
@@ -75,6 +86,18 @@ impl Record {
         if !self.field_tys.contains(&field) {
             self.field_tys.insert(field, ty).drop()
         }
+    }
+
+    pub fn miss(self: &mut Self, at: Location, arms: Option[MissingArms]) {
+        let is_other = match self.missing_arms.get(&at) {
+            Some(before) => *before != arms,
+            None => false,
+        }
+        self.missing_arms.insert(at, if is_other { None } else { arms.move() }).drop()
+    }
+
+    export fn missing_arms(self: &Self, at: Location) -> Option[&MissingArms] {
+        self.missing_arms.get(&at)?.as_ref()
     }
 
     /// The names of a file, in no order of their places.

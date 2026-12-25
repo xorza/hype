@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use change.changed
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -17,11 +18,13 @@ use writing_tests.unmarked
 
 /// A checked program of a package in `/w` that depends on one in `/other`.
 fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
-    program_of(heap, "name = \"a.b\"", main, shapes)
+    mut program = unchecked(heap, NAMED, main, shapes)
+    program.check()
+    program
 }
 
-/// That program with the manifest of the package given.
-fn program_of(heap: Heap, manifest: &Str, main: &Str, shapes: &Str) -> Program {
+/// That program with the manifest of the package given, and as it is read.
+pub fn unchecked(heap: Heap, manifest: &Str, main: &Str, shapes: &Str) -> Program {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.for_editor(heap, target, None)
     let place = PackagePlace(
@@ -40,11 +43,11 @@ fn program_of(heap: Heap, manifest: &Str, main: &Str, shapes: &Str) -> Program {
         release: None,
     )
     let other = program.add_package(file(heap, "/other/package.hype", OTHER), place)
-    let text = "export fn far(near: u8) { }\n"
+    let text =
+        "export fn far(near: u8) { }\n@non_exhaustive\nexport enum Wide { A, B(n: bool) }\nexport struct Pair { export a: bool, export b: bool }\n"
     program.add_module(other, &["far"], file(heap, "/other/src/far.hype", text)).drop()
     let name = program.symbols.intern("other")
     program.add_dependency(package, name, other)
-    program.check()
     program
 }
 
@@ -54,9 +57,10 @@ fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
     }
 }
 
+pub comptime NAMED: &Str = "name = \"a.b\""
 comptime OTHER: &Str = "name = \"a.other\"\noptions = (deep: 1_u8)"
 comptime MANIFEST: FileId = FileId.new(0)
-comptime MAIN: FileId = FileId.new(1)
+pub comptime MAIN: FileId = FileId.new(1)
 comptime SHAPES: FileId = FileId.new(2)
 
 /// Both texts with the name at the mark changed to `name`, or why it is not.
@@ -64,11 +68,14 @@ fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> String {
     let (text: main, cursor:) = unmarked(heap, marked)
     let before = program(heap, main.as_str(), shapes)
     match rename(&before, "/w", MAIN, cursor, name) {
-        Ok(rename) => {
-            let main = rename.text_of(heap, MAIN, main.as_str()) else main.move()
-            let shapes = rename.text_of(heap, SHAPES, shapes) else String.from(heap, shapes)
-            let after = program(heap, main.as_str(), shapes.as_str())
-            rename.refusal(&after) else String.from(heap, "${main}--\n${shapes}")
+        Ok(tried) => {
+            let main = changed(heap, tried.changes.as_slice(), MAIN, main.as_str()) else main.move()
+            let shapes = changed(heap, tried.changes.as_slice(), SHAPES, shapes) else String.from(
+                heap,
+                shapes,
+            )
+            mut after = unchecked(heap, NAMED, main.as_str(), shapes.as_str())
+            tried.trial.refusal(&mut after) else String.from(heap, "${main}--\n${shapes}")
         },
         Err(why) => why.move(),
     }
@@ -315,20 +322,25 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
     let marked =
         "use options\nuse other.options.deep\n@when(options.lo|ud)\nfn f() { }\nfn g() -> bool { options.loud }\nfn h() -> u8 { deep }\n"
     let (text: main, cursor:) = unmarked(heap, marked)
-    let before = program_of(heap, manifest, main.as_str(), "")
-    let rename = match rename(&before, "/w", MAIN, cursor, "noisy") {
-        Ok(rename) => rename.move(),
+    mut before = unchecked(heap, manifest, main.as_str(), "")
+    before.check()
+    let tried = match rename(&before, "/w", MAIN, cursor, "noisy") {
+        Ok(tried) => tried.move(),
         Err(why) => panic("${why}"),
     }
-    let manifest = rename.text_of(heap, MANIFEST, manifest) else { panic("it declares the option") }
-    let main = rename.text_of(heap, MAIN, main.as_str()) else { panic("it asks the option") }
+    let manifest = changed(heap, tried.changes.as_slice(), MANIFEST, manifest) else {
+        panic("it declares the option")
+    }
+    let main = changed(heap, tried.changes.as_slice(), MAIN, main.as_str()) else {
+        panic("it asks the option")
+    }
     assert(manifest.as_str().contains("options = (noisy: false)"))
     assert(
         main.as_str() ==
             "use options\nuse other.options.deep\n@when(options.noisy)\nfn f() { }\nfn g() -> bool { options.noisy }\nfn h() -> u8 { deep }\n",
     )
-    let after = program_of(heap, manifest.as_str(), main.as_str(), "")
-    assert(rename.refusal(&after) is None)
+    mut after = unchecked(heap, manifest.as_str(), main.as_str(), "")
+    assert(tried.trial.refusal(&mut after) is None)
 
     // One of another package is set in this manifest, and declared in its own.
     let set = manifest.as_str().find("deep") else { panic("it sets the option") }

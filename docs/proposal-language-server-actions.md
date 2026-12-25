@@ -15,41 +15,28 @@ An editor shows what can be written at the cursor, beside an error or over a sel
 
 ### For all of them
 
-- **What an action would give is tried once it is picked**: the program is read again with the edit. What writes something missing is given where its
-  error is gone from the file, whose bodies alone are checked. Others may come, as an error hides what is checked after it. A refactoring is given
-  where the whole program has as many errors as before and each name that stays stands for what it did, as for a rename. Cost: a check of the file, or
+- **What a refactoring would give is tried as what is missing is**, and it is given where the whole program has as many errors as before and each name that stays stands for what it did, as for a rename. Cost: a check of the file, or
   of all, 1.4 s at 65,000 lines, in which nothing else is answered.
 - **A refactoring does the same things, as often and in the same order**, the ends of values included, which no count of errors shows. Where the check
   cannot tell, it is refused.
-- **An editor is given the titles, and the edit once one is picked**, by `codeAction/resolve`, as it asks at each move of the cursor. A text that
-  changed between gives `ContentModified`. An action's `data` names the document, its version, the selection and the action, and an editor that cannot
-  resolve an `edit` is offered none. An action that is refused when picked says why. Refused: every edit in the first answer, a check for each.
-- **The text is laid out by the formatter**, and comments in what moves go with it. A comment that would be lost refuses the action, where gopls may
+- **Comments in what moves go with it.** A comment that would be lost refuses the action, where gopls may
   lose it.
-- **None is offered in a body that reflects, or in a program with a syntax error**, as for a rename. What is missing needs no whole program.
+- **No refactoring is offered in a body that reflects, or in a program with a syntax error**, as for a rename.
 - **`hype check` applies none.** Refused: a `--fix`, until someone asks for it.
 
 ### What is missing
 
 | at | it writes | how many |
 | --- | --- | --- |
-| a name that is not declared | its `use` | one for each module that has it |
 | a method whose trait is not in scope | the trait's `use` | one for each trait |
-| a `match` that leaves something out | an arm for each variant left out, `not_implemented()` in it | one |
 | an `impl` that lacks functions | each with its signature, `not_implemented()` in it | one |
 | a value that lacks fields | each field, with a binding of its name where there is one | one |
 | an effect that is not declared | the effect in `uses` | one |
 | a call of an `async fn` | `.await()` | one |
 | a binding that is changed | `mut` | one |
 
-- **`sema` says what is missing as one `export` enum**, made from the error and the tree, so `ide` names no error. Errors at one place make one
-  action, and one with a single answer is the preferred one.
-- **The arms are those the check finds left out**, each asked for as if those before it were written, 100 at most: `.Rect(..) => not_implemented()`.
-  None is offered where a number or a text is left out. `_ =>` is written for a `@non_exhaustive` enum of another package alone, after its variants,
-  as elsewhere it hides the next one.
 - **A field gets the binding of its name and type**, with `.move()` where it is not copied, else `not_implemented()`. A pattern gets none.
 - **An `impl` gets its functions, not its types**, which nothing states.
-- **Each `use` that the written text needs comes with it**, `core.panic.not_implemented` among them. A name the module may not see refuses the action.
 - **An effect is added to a function**, not to a `comptime` value, or to an `impl` of a trait that does not declare it.
 
 ### Refactorings
@@ -71,11 +58,10 @@ An editor shows what can be written at the cursor, beside an error or over a sel
 
 ## Batches
 
-1. `codeAction` with its trial, and the `use` of a name and the arms of a `match`.
-2. The rest of what is missing.
-3. Take out.
-4. Put in place.
-5. Change of form.
+1. The rest of what is missing.
+2. Take out.
+3. Put in place.
+4. Change of form.
 
 Each is held by cases of a text, a selection and what it becomes, by one that is refused, and by the check that the program has the errors it had.
 Each refactoring is also made in the cases of `tests/run/`, at places picked by a fixed sequence, and each program prints what it did. `ide/AGENTS.md`

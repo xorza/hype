@@ -23,7 +23,7 @@ use check.statement.{
 }
 use check.traits.{settle_crossings, settle_hidings, settle_obligations}
 use check.unread.warn_unread_results
-use check.usefulness.{Arm, Finding, Side, Usefulness}
+use check.usefulness.{Arm, Finding, Side, Usefulness, Wanted}
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
 use check.written_names.note_bindings
@@ -820,7 +820,21 @@ impl Checker {
                 lists: &self.body.pat_lists,
                 exprs: &self.body.exprs,
             )
-            usefulness.check(self.heap, arms.as_slice(), looped, tys.as_slice(), &mut findings)
+            // An editor offers to write them.
+            let wanted = if self.names.program.record is Some(_) &&
+                    held is .Match(looped: None, ..) {
+                Wanted.Arms
+            } else {
+                Wanted.Errors
+            }
+            usefulness.check(
+                self.heap,
+                arms.as_slice(),
+                looped,
+                tys.as_slice(),
+                wanted,
+                &mut findings,
+            )
             if held is .Is(is_of_loop:, ..) {
                 let is_total = !findings.iter().any(|finding| finding is .Missing(..) | .TooComplex)
                 if is_total && !is_of_loop {
@@ -832,7 +846,10 @@ impl Checker {
                     continue
                 }
                 let error = match finding.move() {
-                    .Missing(value:, grows:) => {
+                    .Missing(value:, grows:, arms:) => {
+                        if &mut self.names.program.record is Some(record) {
+                            record.miss(at, arms.move())
+                        }
                         let missing = self.names.program.symbols.intern(value.as_str())
                         let grows = match grows {
                             Some(def) => Some(self.names.program.def_location(def)),

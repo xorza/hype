@@ -1134,13 +1134,7 @@ impl Program {
                 diagnostics.push(item.move())
             }
         }
-        // What an item with a syntax error has the name of may be what it declares.
-        mut declared = Set.new(self.heap)
-        for file in self.files.ids() {
-            for name in self.asts[file].broken_names(self.heap, self.files[file].text()) {
-                declared.insert(name).drop()
-            }
-        }
+        let declared = self.broken_names()
         for nth in 0..self.errors.len() {
             let error = &self.errors[nth]
             if error.missing_name(self) is Some(name) && declared.contains(&name) {
@@ -1176,6 +1170,17 @@ impl Program {
             }
         }
         shown
+    }
+
+    /// The names in items with a syntax error, which may declare what is found nowhere else.
+    pub fn broken_names(self: &Self) -> Set[&Str] {
+        mut names = Set.new(self.heap)
+        for file in self.files.ids() {
+            for name in self.asts[file].broken_names(self.heap, self.files[file].text()) {
+                names.insert(name).drop()
+            }
+        }
+        names
     }
 
     /// Whether a place is in an item with a syntax error, where what else is wrong may be so by that.

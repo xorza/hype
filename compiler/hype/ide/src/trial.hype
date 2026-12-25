@@ -1,0 +1,62 @@
+//! Changes that a person picked, held to the program that has them before they are made.
+
+use change.Change
+use core.cmp.Eq
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
+use rename.Rename
+use sema.program.{Program, RUN}
+use sema.program.progress.check_file
+use source.diagnostic.{Diagnostic, Place}
+
+/// Changes, in the order of the files and of the places in each, and what the program with them is held to.
+export struct Tried { export changes: Vec[Change], export trial: Trial }
+
+/// What a program with the changes is held to.
+export enum Trial {
+    Rename(rename: Rename),
+    /// What was missing is there: the file named `file` tells `message` less often than `count` times.
+    Written(file: String, message: String, count: usize),
+}
+
+impl Trial {
+    /// Of what `file`, the name of a file of `program`, tells by `message`.
+    pub fn written(program: &Program, file: &Str, message: &Str) -> Trial {
+        let heap = program.heap
+        let count = told_count(program, file, message)
+        Trial.Written(file: String.from(heap, file), message: String.from(heap, message), count:)
+    }
+
+    /// Why the changes are not to be made, where they are not: `after` is the program that has them, as it is read. As
+    /// much of it is checked as that takes.
+    export fn refusal(self: &Self, after: &mut Program) -> Option[String] {
+        match self {
+            .Rename(rename) => {
+                after.check()
+                rename.refusal(after)
+            },
+            .Written(file: name, message:, count:) => {
+                after.read_program(RUN)
+                for file in after.files().ids() {
+                    if after.files()[file].name() == name.as_str() {
+                        check_file(after, file, || false).drop()
+                    }
+                }
+                let is_left = told_count(after, name.as_str(), message.as_str()) >= *count
+                is_left.then(|| String.from(after.heap, "it would still be wrong: ${message}"))
+            },
+        }
+    }
+}
+
+fn told_count(program: &Program, file: &Str, message: &Str) -> usize {
+    program
+        .diagnostics()
+        .iter()
+        .filter(|of| of.message.as_str() == message && match of.place {
+            .File(_) => false,
+            .Span(at) => program.files()[at.file].name() == file,
+        })
+        .count()
+}

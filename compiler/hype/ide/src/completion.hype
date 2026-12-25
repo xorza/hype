@@ -25,7 +25,7 @@ use source.span.Span
 use syntax.node.Node
 use syntax.token.TokenKind
 use text_edit.TextEdit
-use used_lines.{UsedLines, path_before}
+use used_lines.{UsedLines, packages_named, path_before}
 
 /// A text with a name of the server's own in the place of the word the cursor is in, or before nothing.
 export struct AskedText {
@@ -352,9 +352,8 @@ impl Offers {
         let before = program.paths.get(path)
         mut seen: Set[Symbol] = Set.new(program.heap)
         if package == own && before.is_empty() {
-            for (key: name, ..) in &program.package(own).dependencies {
-                seen.insert(*name).drop()
-                self.plain(program.text(*name), ItemKind.Module, Rank.Module)
+            for (name:, ..) in &packages_named(program, own) {
+                self.plain(*name, ItemKind.Module, Rank.Module)
             }
         }
         for (key: one, value: module) in &program.package(package).modules {
@@ -421,7 +420,7 @@ impl Offers {
         }
         let own = module.package
         self.away_items(own, &seen, sense)
-        for (value: package, ..) in &program.package(own).dependencies {
+        for (package:, ..) in &packages_named(program, own) {
             self.away_items(*package, &seen, sense)
         }
     }
@@ -456,7 +455,7 @@ impl Offers {
         let lines = self.lines.as_ref() else { return false }
         mut path = path_before(self.program, self.module, module) else { return false }
         path.append(name)
-        let edit = lines.adding(heap, path.as_str())
+        let edit = lines.adding(heap, &[String.from(heap, path.as_str())])
         self.item(def, Rank.Away, Form.Call)
         self.last().used = Some(edit.move())
         self.last().from = Some(path.move())

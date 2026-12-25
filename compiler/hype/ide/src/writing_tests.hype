@@ -7,6 +7,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.panic.{assert, panic}
 use core.string.String
+use core_of_tests.add_core
 use parameters.parameters
 use sema.program.{Program, RUN}
 use sema.program.module.ModuleId
@@ -82,6 +83,9 @@ fn completed(heap: Heap, marked: &Str) -> Option[Completion] {
     mut program = unchecked(heap, asked.text.as_str(), SHAPES)
     if marked.contains("lib") {
         add_lib(heap, &mut program)
+    }
+    if marked.contains("core") {
+        add_core(&mut program)
     }
     program.complete_at(CURSOR_NAME)
     program.read_program(RUN)
@@ -324,4 +328,14 @@ test "a call tells what it takes" fn(heap: Heap) {
     program.check()
     let parameters = parameters(&program, MAIN, text.len()) else { panic("a call") }
     assert(parameters.head.as_str() == "f(a: u8)")
+}
+
+test "what `core` has is offered with its line" fn(heap: Heap) {
+    for (text:, expected:) in &[
+        (text: "// core\nfn f(a: Hash|) { }\n", expected: "<Hasher <Hash"),
+        (text: "use cor|\n// core\n", expected: "'core 'shapes"),
+    ] {
+        let completion = completed(heap, *text) else { panic("a place") }
+        assert(listed(heap, &completion).as_str() == *expected)
+    }
 }

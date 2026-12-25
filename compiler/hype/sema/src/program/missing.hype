@@ -1,0 +1,70 @@
+//! What is not written where the check finds an error by that, for an editor that offers to write it.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use program.{Program, RUN}
+use program.def.DefId
+use program.error.SemaError
+use program.tests.file
+use source.diagnostic.Diagnostic
+use source.source_file.FileId
+use source.span.{Location, Span}
+
+/// What is missing at `at` of a file, where the check tells `message`.
+export struct Missing { export at: Span, export message: String, export what: What }
+
+@derive(Copy, Eq)
+export enum What {
+    /// A declaration of the name that stands there.
+    Name,
+    /// Arms of the `match` that matches what stands there, which [`Record`] has.
+    Arms,
+}
+
+/// Arms that cover what a `match` leaves out.
+@derive(Eq)
+export struct MissingArms {
+    /// What each matches.
+    export patterns: Vec[String],
+    /// The structs that these name.
+    export named: Vec[DefId],
+}
+
+/// What is missing in `file` where a place of `within` is wrong, as far as the program is checked, in the order the errors
+/// were found. What is so in one instance of a function alone is none, as others may lack nothing there.
+export fn missing(program: &Program, file: FileId, within: Span) -> Vec[Missing] {
+    mut missing: Vec[Missing] = Vec.new(program.heap)
+    let record = program.record.as_ref() else { return missing }
+    let broken = program.broken_names()
+    for nth in 0..program.errors.len() {
+        let error = &program.errors[nth]
+        let (at:, what:) = match *error {
+            .Resolve(.Unresolved(at)) => (at:, what: What.Name),
+            .Pattern(.NonExhaustive(at:, ..)) => {
+                if record.missing_arms(at) is None {
+                    continue
+                }
+                (at:, what: What.Arms)
+            },
+            _ => { continue },
+        }
+        let is_here = at.file == file &&
+            at.span.start() <= within.end() &&
+            at.span.end() >= within.start() &&
+            !program.asts[file].is_broken(at.span)
+        if !is_here || program.instance_errors.iter().any(|of| of.errors.contains(nth)) {
+            continue
+        }
+        if error.missing_name(program) is Some(name) && broken.contains(&name) {
+            continue
+        }
+        let Diagnostic(message:, ..) = error.diagnostic(program)
+        missing.push(Missing(at: at.span, message: message.move(), what:))
+    }
+    missing
+}

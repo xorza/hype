@@ -27,6 +27,17 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   the protocol has no place for.
 - **Of a field written short, the binding is renamed**: `Point(x:)` becomes `Point(x: y)`. The field is renamed where it is
   declared, or read by `p.x`.
+- **What is missing may be written**: the `use` of a name that nothing declares, one for each module that has it, and the arms
+  that a `match` leaves out. `sema` says what is missing, made of its error, so this package names none of them.
+- **An action is tried once it is picked**, as a new name is: the program is read again with it, and it is given where its error is gone
+  from the file, whose bodies alone are checked. Others may come, as an error hides what is checked after it. It takes 90 ms at
+  70,000 lines.
+- **The item that an action writes in is laid out by the formatter, and no other**, as the rest may be in another style. Each
+  `use` that the written text needs comes with it. A name that stands for another thing there refuses the action.
+- **The arms are those the check finds left out**, each asked for as if those before it were written, 100 at most:
+  `.Rect(..) => not_implemented()`. None is offered where a number or a text is left out. `_ =>` is written for a `@non_exhaustive`
+  enum of another package alone, after its variants, as elsewhere it hides the next one.
+- **None is offered for what is wrong in one instance alone**, as others may lack nothing there.
 - **A name is found in what the workspace declares.** Refused: its dependencies, whose names bury one's own, and which going
   to a definition reaches. An `impl` block is none, as its type is found.
 - **A name matches where it holds the letters asked for, in order**, the 100 best first: the whole name, its start, the start

@@ -1,0 +1,224 @@
+//! What may be written at a place, by a title that a person picks.
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use rewrite.Rewrite
+use sema.program.Program
+use sema.program.audience.sees
+use sema.program.def.DefId
+use sema.program.missing.missing
+use sema.program.module.ModuleId
+use sema.program.package.PackageId
+use source.source_file.FileId
+use source.span.{Location, Span}
+use syntax.node.{Node, NodeId}
+use syntax.token.{TokenId, TokenKind}
+use trial.{Trial, Tried}
+use used_lines.{packages_named, path_before}
+
+/// What a file may be given, and not how, which is known once it is picked.
+export struct Action {
+    export title: String,
+    export kind: ActionKind,
+    /// Whether it is the one answer to what is wrong.
+    export is_preferred: bool,
+    file: FileId,
+    module: ModuleId,
+    work: Work,
+}
+
+@derive(Copy, Eq)
+export enum ActionKind {
+    /// It writes what is missing.
+    Fix,
+}
+
+export comptime ACTION_KINDS: Array[ActionKind, 1] = [ActionKind.Fix]
+
+enum Work {
+    /// Brings in the name at the end of `path`, which nothing declares, as `message` says.
+    BringIn(path: String, message: String),
+    /// Writes arms for the `match` of what is at `at`.
+    Arms(at: Span, message: String),
+}
+
+/// What may be written in `file` where `selection` is, whose bodies are checked.
+export fn actions(program: &Program, file: FileId, selection: Span) -> Vec[Action] {
+    mut offers = Offers(program:, file:, actions: Vec.new(program.heap))
+    let module = program.file_modules[file] else { return offers.actions }
+    for missing in missing(program, file, selection) {
+        let start = offers.actions.len()
+        match missing.what {
+            .Name => offers.bring_in(module, missing.at, missing.message.as_str()),
+            .Arms => {
+                let title = String.from(program.heap, "Write the arms that are left out")
+                let work = Work.Arms(at: missing.at, message: missing.message.move())
+                offers.fix(module, title.move(), work.move())
+            },
+        }
+        if offers.actions.len() == start + 1 {
+            offers.actions[start].is_preferred = true
+        }
+    }
+    offers.actions.move()
+}
+
+struct Offers { program: &Program, file: FileId, actions: Vec[Action] }
+
+impl Offers {
+    fn fix(self: &mut Self, module: ModuleId, title: String, work: Work) {
+        // One place may be wrong in the same way twice.
+        if self.actions.iter().any(|one| one.title == title) {
+            return
+        }
+        self.actions.push(
+            Action(
+                title: title.move(),
+                kind: ActionKind.Fix,
+                is_preferred: false,
+                file: self.file,
+                module:,
+                work: work.move(),
+            ),
+        )
+    }
+
+    /// Offers a line for each item and each module that has the name at `at`, those of the package first.
+    fn bring_in(self: &mut Self, module: ModuleId, at: Span, message: &Str) {
+        let program = self.program
+        let tokens = program.ast(self.file).tokens()
+        let token = tokens.at(at.start())
+        // It is looked for in what is before the dot.
+        if token.index() > 0 && tokens.kind_at(token.index() - 1) == TokenKind.Dot {
+            return
+        }
+        let name = program.files()[self.file].slice(at)
+        let own = program.module(module).package
+        self.of_package(module, own, name, message)
+        for (package:, ..) in &packages_named(program, own) {
+            self.of_package(module, *package, name, message)
+        }
+    }
+
+    fn of_package(self: &mut Self, from: ModuleId, package: PackageId, name: &Str, message: &Str) {
+        let program = self.program
+        let symbol = program.symbols.find(name) else { return }
+        for (key: path, value: module) in &program.package(package).modules {
+            if *module == from {
+                continue
+            }
+            let names = program.paths.get(*path)
+            let is_named = names.last() == Some(&symbol)
+            let has_name = match program.module(*module).items.get(&symbol) {
+                Some(def) => sees(program, from, *module, program.defs[*def].visibility),
+                None => false,
+            }
+            if !is_named && !has_name {
+                continue
+            }
+            let before = path_before(program, from, *module) else { continue }
+            let before = before.as_str()
+            if is_named {
+                self.bring_in_path(from, &before[..before.len() - 1], message)
+            }
+            if has_name {
+                self.bring_in_path(
+                    from,
+                    String.from(program.heap, "${before}${name}").as_str(),
+                    message,
+                )
+            }
+        }
+    }
+
+    fn bring_in_path(self: &mut Self, from: ModuleId, path: &Str, message: &Str) {
+        let heap = self.program.heap
+        let title = String.from(heap, "Add `use ${path}`")
+        let work = Work.BringIn(path: String.from(heap, path), message: String.from(heap, message))
+        self.fix(from, title.move(), work.move())
+    }
+}
+
+impl Action {
+    /// The changes it is, or why it is none.
+    export fn tried(self: &Self, program: &Program) -> Result[Tried, String] {
+        mut rewrite = Rewrite.new(program, self.file, self.module)
+        let message = match &self.work {
+            .BringIn(path:, message:) => {
+                rewrite.bring_in(path.as_str())
+                message
+            },
+            .Arms(at:, message:) => {
+                write_arms(program, self.file, *at, &mut rewrite)?
+                message
+            },
+        }
+        let name = program.files()[self.file].name()
+        let trial = Trial.written(program, name, message.as_str())
+        Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
+    }
+}
+
+/// Writes the arms that the `match` of what is at `at` lacks after those it has.
+fn write_arms(
+    program: &Program,
+    file: FileId,
+    at: Span,
+    rewrite: &mut Rewrite,
+) -> Result[(), String] {
+    let heap = program.heap
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    let record = program.record.as_ref() else { panic("an editor's program has one") }
+    let arms = record.missing_arms(Location(file:, span: at)) else { panic("they were offered") }
+    for nth in 0..ast.node_count() {
+        let id = NodeId.new(nth)
+        let (scrutinees:, arms: written) = match ast.node(id) {
+            .Match(scrutinees:, arms:) => (scrutinees: ast.list(scrutinees), arms:),
+            _ => { continue },
+        }
+        if ast.span(text, scrutinees[0]).start() != at.start() {
+            continue
+        }
+        if ast.list(written).last() is Some(last) {
+            let last = ast.last_token(*last)
+            if ast.tokens().kind_at(last.index() + 1) != TokenKind.Comma {
+                let end = ast.tokens().span(text, last).end()
+                rewrite.put(Span.new(end, end), String.from(heap, ","))
+            }
+        }
+        mut lines = String.new(heap)
+        for pattern in &arms.patterns {
+            lines.append("${pattern} => not_implemented(),\n")
+        }
+        let close = ast.tokens().get(ast.last_token(id)).start
+        rewrite.put(Span.new(close, close), lines.move())
+        for def in &arms.named {
+            rewrite.name(*def)?
+        }
+        return rewrite.name(not_implemented(program)?)
+    }
+    panic("the check found the match")
+}
+
+/// The function of `core` that stands where something is still to be written, or that this one has none.
+fn not_implemented(program: &Program) -> Result[DefId, String] {
+    if program.core is Some(core) {
+        for (key: path, value: module) in &program.package(core).modules {
+            let names = program.paths.get(*path)
+            if names.len() != 1 || program.text(names[0]) != "panic" {
+                continue
+            }
+            for (key: name, value: def) in &program.module(*module).items {
+                if program.text(*name) == "not_implemented" {
+                    return *def
+                }
+            }
+        }
+    }
+    fail String.from(program.heap, "`core` has no `not_implemented` to write")
+}

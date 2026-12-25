@@ -70,7 +70,10 @@ pub fn write_range(file: &SourceFile, at: Span, encoding: Encoding, json: &mut J
 
 /// Writes a `Position` of the protocol.
 pub fn write_position(file: &SourceFile, offset: usize, encoding: Encoding, json: &mut JsonWriter) {
-    let place = position(file, offset, encoding)
+    write_place(position(file, offset, encoding), json)
+}
+
+pub fn write_place(place: Position, json: &mut JsonWriter) {
     json.open_object()
     json.name("line")
     json.plain(place.line)

@@ -26,6 +26,8 @@ use program.adt.{
     variants_of,
 }
 use program.def.{DefId, DefKind}
+use program.lang.LangItem
+use program.missing.MissingArms
 use program.package.PackageId
 use program.ty.{TyId, TyKind}
 use syntax.number_type.{FloatType, IntType}
@@ -43,16 +45,27 @@ comptime ALTERNATIVES_MAX: usize = 1 << 10
 /// exponential in the patterns' depth at worst. Not of the whole `match`, which may be long.
 comptime STEPS_MAX: usize = 1 << 16
 
+/// The most arms that are written for what a `match` leaves out.
+comptime ARMS_MAX: usize = 100
+
 /// What the check finds.
 @derive(Eq)
 pub(parent) enum Finding {
     /// A value no arm matches, as a pattern is written, and the enum it is of where that is one
-    /// that may gain it.
-    Missing(value: String, grows: Option[DefId]),
+    /// that may gain it. `arms` are what would cover all, where they are asked for.
+    Missing(value: String, grows: Option[DefId], arms: Option[MissingArms]),
     /// An arm, or a side of `|`, that no value reaches past `covered`, after which none does.
     Unreachable(side: Side, covered: Side),
     /// The patterns have more cases than are checked.
     TooComplex,
+}
+
+/// What a check looks for beside what is wrong.
+@derive(Copy, Eq)
+pub(parent) enum Wanted {
+    Errors,
+    /// The arms that a `match` lacks too.
+    Arms,
 }
 
 /// What values reach.
@@ -117,6 +130,8 @@ struct Alternative {
 /// A value a pattern is useful for, column by column, the last column first.
 enum Witness {
     Wild,
+    /// A number or a text that no pattern lists, or a value beside one.
+    Unlisted,
     /// A variant that this enum may gain.
     Later(value: DefId),
     Ctor(ctor: Ctor, ty: TyId, fields: Vec[Witness]),
@@ -128,6 +143,8 @@ enum Split {
     Complete(value: Vec[Ctor]),
     /// Some value is missing: one with this constructor, or any where `None`.
     Incomplete(value: Option[Ctor]),
+    /// Some of more values than are listed is missing.
+    Endless,
     /// They are every one there is yet of this enum.
     Growing(value: DefId),
 }
@@ -239,6 +256,9 @@ struct Check {
     steps: usize,
     /// Whether an enum may have variants not known here.
     is_growing: bool,
+    /// The node of all rows, once it is asked for the arms that are left out: of an enum each variant is one then,
+    /// where no arm names any.
+    listed: Option[NodeId],
 }
 
 /// The step bound was reached.
@@ -255,6 +275,7 @@ impl Usefulness {
         arms: &[Arm],
         looped: Option[usize],
         tys: &[TyId],
+        wanted: Wanted,
         findings: &mut Vec[Finding],
     ) {
         mut check = Check(
@@ -268,8 +289,9 @@ impl Usefulness {
             cells: Vec.new(heap),
             steps: 0,
             is_growing: looped is None,
+            listed: None,
         )
-        if check.check(arms, looped else arms.len(), tys, findings) is Err(_) {
+        if check.check(arms, looped else arms.len(), tys, wanted, findings) is Err(_) {
             findings.clear()
             findings.push(Finding.TooComplex)
         }
@@ -282,6 +304,7 @@ impl Check {
         arms: &[Arm],
         reached: usize,
         tys: &[TyId],
+        wanted: Wanted,
         findings: &mut Vec[Finding],
     ) -> Result[(), TooComplex] {
         mut alternatives: Vec[Alternative] = Vec.new(self.heap)
@@ -341,9 +364,147 @@ impl Check {
                 }
                 write_witness(self.of.program, of, &mut value, &mut grows)
             }
-            findings.push(Finding.Missing(value: value.move(), grows:))
+            let arms = if wanted == Wanted.Arms {
+                self.missing_arms(first, wilds.as_slice(), all.end)
+            } else {
+                None
+            }
+            findings.push(Finding.Missing(value: value.move(), grows:, arms: arms.move()))
         }
         Ok(())
+    }
+
+    /// The arms that cover what the rows of `first` do not, each asked for as if those before it were there: `wilds`
+    /// is what matches all, and `end` the place of the first of them. `None` where one is of a number or of a text, or
+    /// would take what a variant that is added later does, and where they are too many.
+    fn missing_arms(
+        self: &mut Self,
+        first: NodeId,
+        wilds: &[usize],
+        end: usize,
+    ) -> Option[MissingArms] {
+        self.listed = Some(first)
+        mut arms = MissingArms(patterns: Vec.new(self.heap), named: Vec.new(self.heap))
+        loop {
+            let before = Before(end: end + arms.patterns.len(), arm: end)
+            let witness = self.case(first, wilds, before) catch _ { return None }
+            mut witness = witness.move() else { return Some(arms.move()) }
+            if arms.patterns.len() == ARMS_MAX || witness.iter().all(|of| of is .Wild) {
+                return None
+            }
+            witness.as_mut_slice().reverse()
+            mut pattern = String.new(self.heap)
+            let start = self.cells.len()
+            for nth in 0..witness.len() {
+                if nth > 0 {
+                    pattern.append(", ")
+                }
+                self.write_arm(&witness[nth], &mut pattern, &mut arms.named)?
+                let flat = self.flat_of(&witness[nth], self.flats[wilds[nth]].ty)
+                self.cells.push(flat)
+            }
+            self.add_row(first, start, end + arms.patterns.len(), None)
+            arms.patterns.push(pattern.move())
+        }
+    }
+
+    /// A value as the pattern that matches it and what is like it.
+    fn flat_of(self: &mut Self, witness: &Witness, ty: TyId) -> usize {
+        match witness {
+            .Wild | .Unlisted | .Later(_) => self.flat(ty, FlatKind.Wild),
+            .Ctor(ctor:, fields:, ..) => {
+                let tys = field_tys(self.of.program, self.heap, ty, *ctor)
+                mut inner: Vec[usize] = Vec.new(self.heap)
+                for nth in 0..fields.len() {
+                    inner.push(self.flat_of(&fields[nth], tys[nth]))
+                }
+                let start = self.fields.len()
+                self.fields.push_all(inner.as_slice())
+                let fields = Run.new(start, self.fields.len())
+                self.flat(ty, FlatKind.Ctor(ctor: *ctor, fields:))
+            },
+        }
+    }
+
+    /// Writes the pattern of an arm that matches a value, and adds the structs it names to `named`. `None` of a number
+    /// or a text.
+    fn write_arm(
+        self: &Self,
+        witness: &Witness,
+        out: &mut String,
+        named: &mut Vec[DefId],
+    ) -> Option[()] {
+        let program = self.of.program
+        let (ctor:, ty:, fields:) = match witness {
+            .Wild | .Later(_) => {
+                out.append('_')
+                return Some(())
+            },
+            .Unlisted | .Ctor(ctor: .Int(_), ..) => return None,
+            .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
+        }
+        mut is_of_another = false
+        match ctor, program.types[ty] {
+            .Truth(value), _ => {
+                out.append("${value}")
+                return Some(())
+            },
+            .Variant(variant), .Adt(def:, ..) => {
+                let name = variant_name(program, ty, variant)
+                // `Some` and its like are names alone.
+                if program.lang.get(LangItem.OptionTy) != Some(def) &&
+                        program.lang.get(LangItem.ResultTy) != Some(def) {
+                    out.append('.')
+                }
+                out.append(name)
+                if fields.is_empty() {
+                    return Some(())
+                }
+                if fields.len() == 1 {
+                    out.append('(')
+                    self.write_arm(&fields[0], out, named)?
+                    out.append(')')
+                    return Some(())
+                }
+            },
+            .Single, .Unit => {
+                out.append("()")
+                return Some(())
+            },
+            .Single, .Ref(..) => return self.write_arm(&fields[0], out, named),
+            .Single, .Adt(def:, ..) => {
+                is_of_another = program.modules[program.defs[def].module].package != self.of.package
+                out.append(program.symbols.text(program.defs[def].name))
+                if !named.contains(&def) {
+                    named.push(def)
+                }
+            },
+            .Single, .Tuple(..) => { },
+            _, _ => { panic("a value that is missing is of a type taken apart") },
+        }
+        out.append('(')
+        mut separator = ""
+        mut has_rest = is_of_another
+        for nth in 0..fields.len() {
+            if &fields[nth] is .Wild {
+                has_rest = true
+                continue
+            }
+            let name = match ctor {
+                .Variant(variant) => program.symbols.text(
+                    variant_fields(program, ty, variant)[nth].name,
+                ),
+                _ => field_name(program, ty, nth),
+            }
+            out.append("${separator}${name}: ")
+            self.write_arm(&fields[nth], out, named)?
+            separator = ", "
+        }
+        if has_rest {
+            out.append("${separator}..")
+        }
+        out.append(')')
+        Some(())
     }
 
     /// Finds each side of a `|` chosen in the case `nth` of the arm of the cases `run`, no
@@ -624,6 +785,7 @@ impl Check {
             },
             .Growing(def) => Witness.Later(def),
             .Incomplete(None) => Witness.Wild,
+            .Endless => Witness.Unlisted,
             .Incomplete(Some(ctor)) => {
                 let fields = (0..field_tys(self.of.program, self.heap, ty, ctor).len())
                     .map(|_| Witness.Wild)
@@ -762,12 +924,16 @@ impl Check {
             },
             .Tuple(..) | .Unit | .Ref(..) => { all.push(Ctor.Single) },
             .Int(int_ty) => return self.split_int(node, int_ty, before),
-            _ => return Split.Incomplete(None),
+            _ => {
+                let is_any_seen = self.is_any_seen(node, before)
+                return if is_any_seen { Split.Endless } else { Split.Incomplete(None) }
+            },
         }
         for ctor in &all {
             if !self.is_seen(node, *ctor, before) {
-                let is_any_seen = self.is_any_seen(node, before)
-                return Split.Incomplete(is_any_seen.then(|| *ctor))
+                let is_named = self.is_any_seen(node, before) ||
+                    self.listed == Some(node) && *ctor != Ctor.Single
+                return Split.Incomplete(is_named.then(|| *ctor))
             }
         }
         if program.types[ty] is .Adt(def:, ..) && self.may_grow(def) {
@@ -860,7 +1026,7 @@ fn write_witness(
 ) {
     let (ctor:, ty:, fields:) = match witness {
         .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
-        .Wild => {
+        .Wild | .Unlisted => {
             out.append('_')
             return
         },
@@ -926,7 +1092,7 @@ fn write_witness(
             },
             _ => field_name(program, ty, nth),
         }
-        if &fields[nth] is .Wild {
+        if &fields[nth] is .Wild | .Unlisted {
             has_rest = true
         } else {
             out.append("${separator}${name}: ")

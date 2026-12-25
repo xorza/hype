@@ -32,7 +32,11 @@ the streams, the files and the clock. The times are
   no place in a text.
 - **References and renaming wait for the whole check**, as the record then has every use. Refused: the files that hold the
   name's text checked first, a second order of the check for the one second after a change.
-- **Completion and renaming take a program of their own**, read before the one of the text as it is, which then takes its
+- **An editor is given the titles of what may be written, and the changes once one is picked**, by `codeAction/resolve`, as it asks at each
+  move of the cursor. What it gives back names the document, its version, the selection and the title, and a text that changed
+  between is `ContentModified`. An editor that cannot ask for the changes is offered none. Refused: all changes in the first
+  answer, a check for each.
+- **Completion, renaming and an action take a program of their own**, read before the one of the text as it is, which then takes its
   trees. Refused: the name put in the one program, whose errors would tell of it.
 - **All of an item is in the one answer**, its documentation too. Refused: `completionItem/resolve`, for which the server
   would keep the program of a text that is gone.

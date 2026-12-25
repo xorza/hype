@@ -2,6 +2,7 @@
 //! [protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/).
 
 use core.marker.Copy
+use ide.actions.ActionKind
 use ide.completion.ItemKind
 use ide.folding.FoldKind
 use ide.outline.SymbolKind
@@ -90,6 +91,13 @@ pub fn item_kind(kind: ItemKind) -> u8 {
         .Constant => 21,
         .Struct | .TypeName => 22,
         .TypeParam => 25,
+    }
+}
+
+/// `CodeActionKind`
+pub fn action_kind(kind: ActionKind) -> &Str {
+    match kind {
+        .Fix => "quickfix",
     }
 }
 

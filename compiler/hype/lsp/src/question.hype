@@ -6,9 +6,11 @@ use core.marker.Copy
 use core.number.Parse
 use core.panic.panic
 use core.string.String
+use core.vec.Vec
 use document.Document
 use documents.Documents
 use drawn.{write_colors, write_hints}
+use ide.actions.actions
 use ide.colors.colors
 use ide.hints.hints
 use ide.hover.hover
@@ -19,11 +21,13 @@ use ide.rename.renamable
 use json.Value
 use json_writer.JsonWriter
 use offers.{write_markdown, write_parameters}
+use picked.{AskedActions, write_actions}
 use position.{Encoding, Position, offset, write_range}
 use protocol.Failure
 use sema.program.Program
-use source.source_file.FileId
+use source.source_file.{FileId, SourceFile}
 use source.span.{Location, Span}
+use told.{kept, text_of}
 use workspaces.name_of
 
 /// A request about a document, which waits where the document's program is not read yet.
@@ -42,6 +46,11 @@ pub enum QuestionKind {
     /// The types that are not written, of the names between two places.
     Hints(from: Position, to: Position),
     OfPlace(at: Position, what: PlaceQuestion),
+    /// What may be written between two places.
+    Actions(from: Position, to: Position, only: Option[Vec[String]]),
+    /// The changes of the action with this title, one of those between two places of the text that the editor calls
+    /// `version`. They are tried in a program of its own.
+    Action(from: Position, to: Position, title: String, version: Option[String]),
 }
 
 @derive(Eq)
@@ -88,7 +97,17 @@ impl QuestionKind {
     ) -> Option[Result[QuestionKind, Failure]] {
         let kind = match method {
             "textDocument/semanticTokens/full" => Some(QuestionKind.Colors),
-            "textDocument/inlayHint" => hints_between(params),
+            "textDocument/inlayHint" => match between(params) {
+                Some((from:, to:)) => Some(QuestionKind.Hints(from:, to:)),
+                None => None,
+            },
+            "textDocument/codeAction" => match between(params) {
+                Some((from:, to:)) => {
+                    Some(QuestionKind.Actions(from:, to:, only: kinds_of(heap, params)))
+                },
+                None => None,
+            },
+            "codeAction/resolve" => action_of(heap, params),
             "textDocument/hover" => of_place(params, Some(PlaceQuestion.Hover)),
             "textDocument/definition" => of_place(params, Some(PlaceQuestion.Definition)),
             "textDocument/typeDefinition" => of_place(params, Some(PlaceQuestion.TypeDefinition)),
@@ -109,7 +128,8 @@ impl QuestionKind {
     /// What it is answered from. `None` of one that has a program of its own.
     pub fn reach(self: &Self) -> Option[Reach] {
         match self {
-            .Colors | .Hints(..) => Some(Reach.File),
+            .Colors | .Hints(..) | .Actions(..) => Some(Reach.File),
+            .Action(..) => None,
             .OfPlace(what:, ..) => match what {
                 .Hover | .Definition | .TypeDefinition | .Uses | .Parameters | .Renamable => {
                     Some(Reach.File)
@@ -121,11 +141,34 @@ impl QuestionKind {
     }
 }
 
-fn hints_between(params: Option[Value]) -> Option[QuestionKind] {
+fn between(params: Option[Value]) -> Option[(from: Position, to: Position)] {
     let range = params?.get("range")?
-    let from = position_of(range.get("start")?)?
-    let to = position_of(range.get("end")?)?
-    Some(QuestionKind.Hints(from:, to:))
+    Some((from: position_of(range.get("start")?)?, to: position_of(range.get("end")?)?))
+}
+
+/// The kinds of actions that are asked for. `None` for all.
+fn kinds_of(heap: Heap, params: Option[Value]) -> Option[Vec[String]] {
+    mut kinds: Vec[String] = Vec.new(heap)
+    for kind in params?.get("context")?.get("only")?.items() {
+        kinds.push(String.from(heap, kind.text()?))
+    }
+    Some(kinds.move())
+}
+
+/// The action that is picked, whose `data` is what it was asked for with.
+fn action_of(heap: Heap, action: Option[Value]) -> Option[QuestionKind] {
+    let data = action?.get("data")
+    let (from:, to:) = between(data)?
+    let title = String.from(heap, action?.get("title")?.text()?)
+    let version = kept(heap, version_of(data?.get("textDocument")?))
+    Some(QuestionKind.Action(from:, to:, title: title.move(), version: version.move()))
+}
+
+/// The editor's number for the text of a document: some say `null`, as
+/// [the protocol once let them](https://microsoft.github.io/language-server-protocol/specifications/specification-3-15/#versionedTextDocumentIdentifier),
+/// and the text is new all the same.
+pub fn version_of(document: Value) -> Option[&Str] {
+    document.get("version")?.number()
 }
 
 fn of_place(params: Option[Value], what: Option[PlaceQuestion]) -> Option[QuestionKind] {
@@ -172,13 +215,26 @@ impl Question {
                 return Ok(())
             },
             .Hints(from:, to:) => {
-                let start = offset(source, *from, encoding)
-                // A client may give its ends the wrong way round, which is a range of nothing.
-                let within = Span.new(start, max(start, offset(source, *to, encoding)))
-                let hints = hints(program, file, within)
+                let hints = hints(program, file, span_of(source, *from, *to, encoding))
                 write_hints(source, hints.as_slice(), encoding, json)
                 return Ok(())
             },
+            .Actions(from:, to:, only:) => {
+                let actions = actions(program, file, span_of(source, *from, *to, encoding))
+                let of = documents.get(self.name.as_str()) else {
+                    panic("the questions of a document end with it")
+                }
+                let asked = AskedActions(
+                    name: self.name.as_str(),
+                    version: text_of(&of.version),
+                    from: *from,
+                    to: *to,
+                    only: only.as_ref(),
+                )
+                write_actions(actions.as_slice(), &asked, json)
+                return Ok(())
+            },
+            .Action(..) => panic("it is answered of a program of its own"),
             .OfPlace(at:, what:) => (at: offset(source, *at, encoding), what:),
         }
         match what {
@@ -236,6 +292,12 @@ impl Question {
         }
         Ok(())
     }
+}
+
+/// What is between two places. A client may give them the wrong way round, which is a range of nothing.
+pub fn span_of(source: &SourceFile, from: Position, to: Position, encoding: Encoding) -> Span {
+    let start = offset(source, from, encoding)
+    Span.new(start, max(start, offset(source, to, encoding)))
 }
 
 fn write_locations(

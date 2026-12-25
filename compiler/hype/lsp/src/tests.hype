@@ -781,6 +781,78 @@ test "a name is changed in every file" fn(heap: Heap) {
     assert(said.as_str().contains("pub struct S "))
 }
 
+test "an action is written once it is picked" fn(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: ""),
+            (path: "/w/src/b.hype", text: "pub struct Spot { }\n"),
+        ],
+    )
+    let start =
+        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"textDocument\":{\"codeAction\":{\"codeActionLiteralSupport\":{\"codeActionKind\":{\"valueSet\":[]}},\"dataSupport\":true,\"resolveSupport\":{\"properties\":[\"edit\"]}}}}}}"
+    // One that would need the changes at once is offered none.
+    let plain = said(heap, &mut Server.new(heap), START)
+    assert(!plain.as_str().contains("codeActionProvider"))
+    mut server = Server.new(heap)
+    let said = said(heap, &mut server, start)
+    assert(
+        said
+            .as_str()
+            .contains(
+                "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"],\"resolveProvider\":true}",
+            ),
+    )
+    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a(s: Spot) { }").drop()
+    let range =
+        "\"range\":{\"start\":{\"line\":0,\"character\":9},\"end\":{\"line\":0,\"character\":10}}"
+    let head = "\"title\":\"Add `use b.Spot`\",\"kind\":\"quickfix\",\"isPreferred\":true"
+    let of_text = "\"textDocument\":{\"uri\":\"file:///w/src/a.hype\""
+    let action = String.from(heap, "{${head},\"data\":{${of_text},\"version\":1},${range}}}")
+    let cases = [
+        (context: "", result: String.from(heap, "[${action}]")),
+        (context: "\"only\":[\"quickfix\"]", result: String.from(heap, "[${action}]")),
+        (context: "\"only\":[\"refactor\",\"\"]", result: String.from(heap, "[${action}]")),
+        (context: "\"only\":[\"quick\",\"quickfix.a\"]", result: String.from(heap, "[]")),
+    ]
+    for one in &cases {
+        let asked = String.from(
+            heap,
+            "{\"id\":7,\"method\":\"textDocument/codeAction\",\"params\":{${of_text}},${range},\"context\":{${one.context}}}}",
+        )
+        let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${one.result}}")
+        assert(said_of(heap, &mut server, &disk, asked.as_str()) == expected)
+    }
+    let edit =
+        "\"edit\":{\"changes\":{\"file:///w/src/a.hype\":[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}},\"newText\":\"use b.Spot\\n\\n\"}]}}"
+    let pick = String.from(
+        heap,
+        "{\"id\":7,\"method\":\"codeAction/resolve\",\"params\":${action}}",
+    )
+    let given = said_of(heap, &mut server, &disk, pick.as_str())
+    assert(
+        given == String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{${head},${edit}}}"),
+    )
+    // The text is another since.
+    told_of(heap, &mut server, &disk, "didChange", "/w/src/a.hype", 2, "fn a(s: Spot) { }").drop()
+    let late = said_of(heap, &mut server, &disk, pick.as_str())
+    assert(late.as_str().contains("\"code\":-32801"))
+    let gone = String.from(
+        heap,
+        "{\"id\":7,\"method\":\"codeAction/resolve\",\"params\":{\"title\":\"x\",\"data\":{${of_text},\"version\":2},${range}}}}",
+    )
+    let gone = said_of(heap, &mut server, &disk, gone.as_str())
+    assert(gone.as_str().contains("this is offered no more"))
+    let bad = said_of(
+        heap,
+        &mut server,
+        &disk,
+        "{\"id\":7,\"method\":\"codeAction/resolve\",\"params\":{\"title\":\"x\"}}",
+    )
+    assert(bad.as_str().contains("\"code\":-32602"))
+}
+
 test "what is asked of all waits for all" fn(heap: Heap) {
     let disk = disk_of(
         heap,
