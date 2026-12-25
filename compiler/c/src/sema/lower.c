@@ -428,15 +428,18 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
             const bool drop = needs_drop(lhs->type);
             const bool aside = drop && (!source || source->slot == dest);
             const bool first = aside || !inert(rhs);
+            const Operand old = {.slot = dest, .field = field, .type = lhs->type};
             Operand value;
             if (first) {
                 value = aside ? in_temp(b, rhs) : operand(b, rhs);
                 recheck(b, target, expr);
-            }
-            if (drop) {
-                destroy(b, (Operand){.slot = dest, .field = field, .type = lhs->type}, expr);
-            }
-            if (!first) {
+                if (drop) {
+                    destroy(b, old, expr);
+                }
+            } else {
+                if (drop) {
+                    destroy(b, old, expr);
+                }
                 value = operand(b, rhs);
             }
             emit(b, (Instruction){.kind = COPY,
