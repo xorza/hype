@@ -296,7 +296,7 @@ impl ExpectEncryptedExtensions {
             Some(protocol) => Some(&protocol.name),
             None => None,
         }
-        process_alpn_protocol(common, hs.config.alpn_protocols.as_slice(), selected)?
+        process_alpn_protocol(common, selected)?
 
         if exts.early_data_ack is Some(_) {
             fail Error.PeerMisbehaved(PeerMisbehaved.EarlyDataExtensionWithoutResumption)

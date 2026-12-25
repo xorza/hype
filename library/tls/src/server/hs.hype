@@ -333,9 +333,9 @@ pub fn process_extensions(
 ) -> Result[ServerExtensions, Error] {
     mut extensions = ServerExtensions.empty(common.heap)
     if hello.extensions.protocols.as_ref() is Some(their_protocols) &&
-            !config.alpn_protocols.is_empty() {
+            !common.offered_protocols.is_empty() {
         let selected = select_protocol(
-            config.alpn_protocols.as_slice(),
+            common.offered_protocols.as_slice(),
             their_protocols.as_slice(),
         ) else {
             fail common.send_fatal_alert(

@@ -33,12 +33,11 @@ use tls.stream.TlsStream
 use tls.trust.Trust
 
 let trust = Trust.system(heap)?
-mut config = ClientConfig.new(heap, &trust)
-config.offer_protocol("http/1.1")
+let config = ClientConfig.new(heap, &trust)
 
 let name = ServerName.parse("example.com")?
 let tcp = Net.connect(heap, "example.com", 443).await()?
-let stream = TlsStream.connect(heap, tcp.move(), &config, name).await()?
+let stream = TlsStream.connect(heap, tcp.move(), &config, name, &["http/1.1"]).await()?
 stream.write(request).await()?
 stream.finish().await()?
 let count = stream.read(&mut room).await()?
@@ -52,11 +51,10 @@ use tls.provider.sign.CertifiedKey
 use tls.server.config.ServerConfig
 
 let certified = CertifiedKey.from_pem(heap, certificates, key)?
-mut config = ServerConfig.new(heap, certified.move())
-config.offer_protocol("http/1.1")
+let config = ServerConfig.new(heap, certified.move())
 
 let tcp = listener.accept().await()?
-let stream = TlsStream.accept(heap, tcp.move(), &config).await()?
+let stream = TlsStream.accept(heap, tcp.move(), &config, &["http/1.1"]).await()?
 ```
 
 - **The settings and who is trusted are made once** and lent to each connection.
@@ -130,6 +128,9 @@ The files, the functions, their names and their order are those of the sources, 
   its session kept, or a ticket given.
 - **`CertifiedKey` is one type with an enum of keys**, for rustls' traits `SigningKey` and `Signer`, and a server's certificates are chosen by the
   signatures that the client takes too.
+- **The protocols that are offered are given with each connection**, for rustls' field of the settings, which its client may
+  [go without](https://docs.rs/rustls/0.23.49/rustls/client/struct.ClientConnection.html#method.new_with_alpn), so settings that are lent serve every
+  protocol a program speaks.
 - **An error of the protocol has a name and no text**, so `Error` is `Copy`.
 - **A label for key material has 249 bytes at most, and a longer one panics**, as in rustls.
 - **Left out**: lists of what is revoked, keys without a certificate, and Android; QUIC, ECH, data before the handshake is over, an answer of OCSP that a server shows, a log of the keys, compressed

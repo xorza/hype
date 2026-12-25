@@ -12,7 +12,6 @@ use core.panic.assert
 use core.vec.Vec
 use enums.SignatureScheme
 use msgs.codec.Codec
-use msgs.handshake.{ProtocolName, protocol_name}
 use msgs.persist.ServerSessionValue
 use pki_types.server_name.{DnsName, ServerName}
 use provider.sign.CertifiedKey
@@ -27,7 +26,6 @@ use webpki.end_entity.EndEntityCert
 export struct ServerConfig {
     /// One at least.
     certified: Vec[CertifiedKey],
-    pub alpn_protocols: Vec[ProtocolName],
     pub client_auth: Option[ClientAuth],
     pub ticketer: TicketRotator,
     heap: Heap,
@@ -51,7 +49,6 @@ impl ServerConfig {
             uses Clock, Random {
         ServerConfig(
             certified: Vec.from(heap, [certified.move()]),
-            alpn_protocols: Vec.new(heap),
             client_auth: None,
             ticketer: TicketRotator.new(),
             heap:,
@@ -62,12 +59,6 @@ impl ServerConfig {
     /// one that was added before is as good. A client that none suits is shown the first of all.
     export fn add_certificate(self: &mut Self, certified: CertifiedKey) {
         self.certified.push(certified.move())
-    }
-
-    /// Takes `protocol` to be spoken over the connection, such as `h2` or `http/1.1`, where the client offers it and none of those
-    /// that were taken before. A client that offers protocols and none of these is refused. A name has 1 to 255 bytes.
-    export fn offer_protocol(self: &mut Self, protocol: &Str) {
-        self.alpn_protocols.push(protocol_name(self.heap, protocol))
     }
 
     /// Asks each client for a certificate by an authority of `trust`, which `peer_certificates` gives then. `trust` is not

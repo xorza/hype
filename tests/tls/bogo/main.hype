@@ -373,16 +373,13 @@ async fn ask(heap: Heap, opts: &Options) -> Result[(), Quit] from static
         uses Clock, Fs, Net, Random {
     let trust = Trust.new(heap)
     mut config = ClientConfig.new(heap, &trust)
-    for protocol in &opts.protocols {
-        config.offer_protocol(*protocol)
-    }
     if !opts.key_file.is_empty() {
         config.present_certificate(certified(heap, opts))
     }
     let server_name = ServerName.parse(opts.host_name) else { panic("no name of a server") }
     for i in 0..opts.resumes + 1 {
         with Clock = clock_of(opts, i) {
-            exec(heap, opts, Connection.client(heap, &config, server_name), i).await()?
+            exec(heap, opts, Connection.client(heap, &config, server_name, opts.protocols.as_slice()), i).await()?
         }
         // The tests are of a client that does not remember which group the server chose.
         let session = config.sessions.take_tls13_ticket(server_name)
@@ -401,9 +398,6 @@ async fn ask(heap: Heap, opts: &Options) -> Result[(), Quit] from static
 async fn serve(heap: Heap, opts: &Options) -> Result[(), Quit] from static
         uses Clock, Fs, Net, Random {
     mut config = ServerConfig.new(heap, certified(heap, opts))
-    for protocol in &opts.protocols {
-        config.offer_protocol(*protocol)
-    }
     if opts.asks is Some(need) {
         mut trust = Trust.new(heap)
         if !opts.trusted_file.is_empty() {
@@ -415,7 +409,7 @@ async fn serve(heap: Heap, opts: &Options) -> Result[(), Quit] from static
     }
     for i in 0..opts.resumes + 1 {
         with Clock = clock_of(opts, i) {
-            exec(heap, opts, Connection.server(heap, &config), i).await()?
+            exec(heap, opts, Connection.server(heap, &config, opts.protocols.as_slice()), i).await()?
         }
     }
     return ()

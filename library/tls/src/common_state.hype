@@ -15,7 +15,7 @@ use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_certificate}
 use hash_hs.HandshakeHash
 use msgs.codec.Codec
 use msgs.enums.{AlertLevel, KeyUpdateRequest}
-use msgs.handshake.{CertificateChain, HandshakePayload, ProtocolName}
+use msgs.handshake.{CertificateChain, HandshakePayload, ProtocolName, protocol_name}
 use msgs.message.{AlertMessagePayload, MAX_FRAGMENT_LEN, Message, PlainMessage}
 use provider.kx.KxGroup
 use record_layer.{PreEncryptAction, RecordLayer}
@@ -33,6 +33,8 @@ pub struct CommonState {
     pub suite: Option[SupportedCipherSuite],
     /// The group that keys were exchanged by.
     pub kx_group: Option[KxGroup],
+    /// The protocols that this side offers to speak, or takes, the first one before the others.
+    pub offered_protocols: Vec[ProtocolName],
     pub alpn_protocol: Option[ProtocolName],
     pub aligned_handshake: bool,
     pub may_send_application_data: bool,
@@ -90,7 +92,11 @@ impl Side {
 pub comptime DEFAULT_BUFFER_LIMIT = 64 * 1024_usize
 
 impl CommonState {
-    pub fn new(heap: Heap, side: Side) -> CommonState {
+    pub fn new(heap: Heap, side: Side, protocols: &[&Str]) -> CommonState {
+        mut offered_protocols = Vec.new(heap)
+        for protocol in protocols {
+            offered_protocols.push(protocol_name(heap, *protocol))
+        }
         CommonState(
             heap:,
             negotiated_version: None,
@@ -99,6 +105,7 @@ impl CommonState {
             record_layer: RecordLayer.new(),
             suite: None,
             kx_group: None,
+            offered_protocols: offered_protocols.move(),
             alpn_protocol: None,
             aligned_handshake: true,
             may_send_application_data: false,
@@ -429,7 +436,7 @@ test "each kind of thing that costs this side and does nothing is taken so many 
         level: AlertLevel.Warning,
         description: AlertDescription.UserCanceled,
     )
-    mut common = CommonState.new(heap, Side.Client)
+    mut common = CommonState.new(heap, Side.Client, &[])
     for _ in 0..4_i32 {
         assert(common.process_alert(alert) is Ok(_))
     }
@@ -458,7 +465,7 @@ test "an alert ends the connection or does not, by its kind and by when it comes
         AlertMessagePayload(level:, description:)
     }
     let close = of(AlertLevel.Warning, AlertDescription.CloseNotify)
-    mut common = CommonState.new(heap, Side.Client)
+    mut common = CommonState.new(heap, Side.Client, &[])
     // Anybody on the way could have sent it.
     assert(common.process_alert(close) is Ok(_))
     assert(!common.has_received_close_notify)
@@ -478,7 +485,7 @@ test "an alert ends the connection or does not, by its kind and by when it comes
 }
 
 test "nothing is written before both agreed, and nothing after the end was said" fn(heap: Heap) {
-    mut common = CommonState.new(heap, Side.Client)
+    mut common = CommonState.new(heap, Side.Client, &[])
     assert(common.buffer_plaintext(&[1, 2]) is Ok(0))
     common.start_traffic()
     assert(common.buffer_plaintext(&[1, 2]) is Ok(2))
@@ -491,7 +498,7 @@ test "nothing is written before both agreed, and nothing after the end was said"
 }
 
 test "what is written goes in records of 16 KiB, as many as there is room for" fn(heap: Heap) {
-    mut common = CommonState.new(heap, Side.Client)
+    mut common = CommonState.new(heap, Side.Client, &[])
     common.start_traffic()
     let payload = Vec.filled(heap, DEFAULT_BUFFER_LIMIT + 1, 5_u8)
     assert(common.buffer_plaintext(payload.as_slice()) is Ok(65536))

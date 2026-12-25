@@ -247,10 +247,10 @@ fn emit_client_hello_for_retry(
     exts.signature_schemes = Some(Vec.from_slice(heap, &SUPPORTED_VERIFY_SCHEMES))
     exts.extended_master_secret_request = Some(())
     exts.certificate_status_request = Some(CertificateStatusRequest.build_ocsp(heap))
-    if !config.alpn_protocols.is_empty() {
+    if !common.offered_protocols.is_empty() {
         mut protocols = Vec.new(heap)
-        for protocol in &config.alpn_protocols {
-            protocols.push(ProtocolName.new(Vec.from_slice(heap, protocol.bytes.as_slice())))
+        for protocol in &common.offered_protocols {
+            protocols.push(protocol.clone(heap))
         }
         exts.protocols = Some(protocols.move())
     }
@@ -349,11 +349,10 @@ fn emit_client_hello_for_retry(
 /// Notes the protocol that the server selected, which has to be one that was offered.
 pub fn process_alpn_protocol(
     common: &mut CommonState,
-    offered_protocols: &[ProtocolName],
     selected: Option[&ProtocolName],
 ) -> Result[(), Error] {
     let selected = selected else { return () }
-    for offered in offered_protocols {
+    for offered in &common.offered_protocols {
         if offered.bytes == selected.bytes {
             common.alpn_protocol = Some(selected.clone(common.heap))
             return ()
@@ -427,7 +426,7 @@ impl ExpectServerHello {
                 Some(protocol) => Some(&protocol.name),
                 None => None,
             }
-            process_alpn_protocol(common, self.input.config.alpn_protocols.as_slice(), selected)?
+            process_alpn_protocol(common, selected)?
         }
 
         // If ECPointFormats extension is supplied by the server, it must contain Uncompressed.  But it's allowed to be

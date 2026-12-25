@@ -36,9 +36,7 @@ async fn main(heap: Heap) -> u8
         panic("${why}")
     }
     mut config = ServerConfig.new(heap, certified.move())
-    if !args[5].is_empty() {
-        config.offer_protocol(args[5])
-    }
+    let protocols = &args[5..if args[5].is_empty() { 5 } else { 6 }]
     if !args[6].is_empty() {
         mut trust = Trust.new(heap)
         trust.add(heap, read_file(heap, args[6]).as_slice()) catch _ { panic("no authority") }
@@ -52,7 +50,7 @@ async fn main(heap: Heap) -> u8
     Out.print("${listener.address().port}")
     for _ in 0..count {
         let tcp = listener.accept().await() catch _ { panic("nobody came") }
-        serve(heap, tcp.move(), &config, len).await() catch error {
+        serve(heap, tcp.move(), &config, protocols, len).await() catch error {
             Out.write_error(String.from(heap, "${error}\n").as_str()) catch _ { }
             return 1
         }
@@ -64,10 +62,11 @@ async fn serve(
     heap: Heap,
     tcp: TcpStream,
     config: &ServerConfig,
+    protocols: &[&Str],
     len: usize,
 ) -> Result[(), TlsError]
         uses Clock, Net, Out, Random, Tasks {
-    let stream = TlsStream.accept(heap, tcp.move(), config).await()?
+    let stream = TlsStream.accept(heap, tcp.move(), config, protocols).await()?
     defer stream.close()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let is_known = !stream.peer_certificates(heap).is_empty()

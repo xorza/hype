@@ -40,9 +40,7 @@ async fn main(heap: Heap) -> u8
     mut trust = Trust.new(heap)
     trust.add(heap, read_file(heap, args[4]).as_slice()) catch _ { panic("not a certificate") }
     mut config = ClientConfig.new(heap, &trust)
-    if !args[5].is_empty() {
-        config.offer_protocol(args[5])
-    }
+    let protocols = &args[5..if args[5].is_empty() { 5 } else { 6 }]
     if !args[6].is_empty() {
         let certificate = read_file(heap, args[6])
         let key = read_file(heap, args[7])
@@ -55,7 +53,7 @@ async fn main(heap: Heap) -> u8
     }
 
     for _ in 0..count {
-        ask(heap, port, &config, server_name, input.as_str()).await() catch error {
+        ask(heap, port, &config, protocols, server_name, input.as_str()).await() catch error {
             Out.write_error(String.from(heap, "${error}\n").as_str()) catch _ { }
             return 1
         }
@@ -67,6 +65,7 @@ async fn ask(
     heap: Heap,
     port: u16,
     config: &ClientConfig,
+    protocols: &[&Str],
     server_name: ServerName,
     input: &Str,
 ) -> Result[(), TlsError]
@@ -74,7 +73,7 @@ async fn ask(
     let tcp = Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
         panic("cannot connect")
     }
-    let stream = TlsStream.connect(heap, tcp.move(), config, server_name).await()?
+    let stream = TlsStream.connect(heap, tcp.move(), config, server_name, protocols).await()?
     defer stream.close()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let output = talk(heap, &stream, input).await()?

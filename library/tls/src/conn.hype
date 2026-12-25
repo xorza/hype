@@ -436,23 +436,34 @@ impl ConnectionCore {
 export struct Connection { pub core: ConnectionCore, pub deframer_buffer: DeframerVecBuffer }
 
 impl Connection {
-    /// The side of a client, whose hello is there to be sent.
+    /// The side of a client, whose hello is there to be sent. It offers to speak `protocols`, such as `h2` and `http/1.1`, the
+    /// first of them before the others. A name has 1 to 255 bytes.
     export fn client(
         heap: Heap,
         config: &ClientConfig,
         server_name: ServerName,
+        protocols: &[&Str],
     ) -> Connection from config
             uses Clock, Random {
-        mut common_state = CommonState.new(heap, Side.Client)
+        mut common_state = CommonState.new(heap, Side.Client, protocols)
         let state = ClientHelloInput.new(heap, server_name, config)
             .start_handshake(&mut common_state)
         Connection.new(heap, State.Client(state.move()), common_state.move())
     }
 
-    /// The side of a server, which waits for the hello of a client.
-    export fn server(heap: Heap, config: &ServerConfig) -> Connection {
+    /// The side of a server, which waits for the hello of a client. The first of `protocols` that the client offers is spoken, and a
+    /// client that offers others alone is refused, unless there are none here.
+    export fn server(
+        heap: Heap,
+        config: &ServerConfig,
+        protocols: &[&Str],
+    ) -> Connection from config {
         let state = ServerState.ExpectClientHello(ExpectClientHello.new(heap, config))
-        Connection.new(heap, State.Server(state.move()), CommonState.new(heap, Side.Server))
+        Connection.new(
+            heap,
+            State.Server(state.move()),
+            CommonState.new(heap, Side.Server, protocols),
+        )
     }
 
     fn new(heap: Heap, state: State, common_state: CommonState) -> Connection {
@@ -572,7 +583,7 @@ test "a message in parts is whole after a record that is passed over" fn(heap: H
     let trust = Trust.new(heap)
     let config = ClientConfig.new(heap, &trust)
     let name = ServerName.parse("example.com") else { panic("no name") }
-    mut connection = with Clock = At(unix_s: 0) { Connection.client(heap, &config, name) }
+    mut connection = with Clock = At(unix_s: 0) { Connection.client(heap, &config, name, &[]) }
     let records = &mut connection.core.common_state.record_layer
     records.set_message_decrypter(
         MessageDecrypter.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)),
