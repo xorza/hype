@@ -255,7 +255,10 @@ def held(talk, folder):
     url = f"{talk.scheme}://127.0.0.1:{front.port if front else behind.port}"
     for case in cases():
         if talk.client in case.clients:
-            yield case.title, wrong_of(talk, case, url + case.path, folder)
+            # nginx sends no more of a body that it had to wait with once the answer has begun
+            # (`ngx_http_upstream_send_request_handler`), so a long one is read whole before it is given back.
+            path = "/back" if front and case.text == LONG else case.path
+            yield case.title, wrong_of(talk, case, url + path, folder)
     if front:
         yield "the end of nginx", front.wrong_of_end()
     else:

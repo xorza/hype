@@ -3,7 +3,7 @@
 
     tests/tls/compare.py <hype> <folder> [--seed <n>] [--rounds <n>]
 
-`<hype>` is the compiler and `<folder>` where what is built and fetched is kept. It needs cargo, OpenSSL and the network.
+`<hype>` is the compiler and `<folder>` where what is built and fetched is kept. It needs cargo, curl, OpenSSL and the network.
 """
 
 import argparse
@@ -15,7 +15,6 @@ import pathlib
 import random
 import subprocess
 import sys
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -29,8 +28,8 @@ def limbo_cases(folder):
     kept = folder / f"limbo-{LIMBO}.json"
     if not kept.exists():
         url = f"https://raw.githubusercontent.com/C2SP/x509-limbo/{LIMBO}/limbo.json"
-        with urllib.request.urlopen(url) as answer:
-            kept.write_bytes(answer.read())
+        fetch = ["curl", "--fail", "--silent", "--show-error", "--retry", "5", "--output"]
+        subprocess.run([*fetch, kept, url], check=True)
     return json.loads(kept.read_text())["testcases"]
 
 

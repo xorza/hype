@@ -2,7 +2,7 @@
 
 import json
 import pathlib
-import urllib.request
+import subprocess
 
 COMMIT = "cb2308fa39a7451e03405ef4796d62dc9924d82d"
 SOURCE = f"https://raw.githubusercontent.com/C2SP/wycheproof/{COMMIT}/testvectors_v1/"
@@ -170,9 +170,9 @@ FILES = {
 def fetched(name, folder):
     kept = folder / COMMIT / f"{name}_test.json"
     if not kept.exists():
-        kept.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(f"{SOURCE}{name}_test.json", timeout=60) as answer:
-            kept.write_bytes(answer.read())
+        # GitHub turns some of so many away for a while.
+        fetch = ["curl", "--fail", "--silent", "--show-error", "--retry", "5", "--create-dirs", "--output"]
+        subprocess.run([*fetch, kept, f"{SOURCE}{name}_test.json"], check=True)
     return json.loads(kept.read_text())
 
 

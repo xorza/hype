@@ -3,7 +3,7 @@
 
     tests/crypto/compare.py <hype> <folder> [--seed <n>] [--rounds <n>]
 
-`<hype>` is the compiler and `<folder>` where what is built and fetched is kept. It needs Go and the network.
+`<hype>` is the compiler and `<folder>` where what is built and fetched is kept. It needs Go, curl and the network.
 """
 
 import argparse

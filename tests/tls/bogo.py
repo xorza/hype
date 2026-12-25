@@ -3,7 +3,7 @@
 
     tests/tls/bogo.py <hype> <folder> [--test <patterns>]
 
-`<hype>` is the compiler and `<folder>` where what is built and fetched is kept. It needs Go, git, a C preprocessor and the network.
+`<hype>` is the compiler and `<folder>` where what is built and fetched is kept. It needs Go, git, curl, a C preprocessor and the network.
 """
 
 import argparse
@@ -13,7 +13,6 @@ import re
 import shutil
 import subprocess
 import sys
-import urllib.request
 
 import inside
 
@@ -83,8 +82,8 @@ def runner(folder):
 def config(folder):
     """Which tests are left out and what each error is called: rustls', and what differs here."""
     url = f"https://raw.githubusercontent.com/rustls/rustls/{RUSTLS}/bogo/config.json.in"
-    with urllib.request.urlopen(url) as answer:
-        text = answer.read()
+    fetch = ["curl", "--fail", "--silent", "--show-error", "--retry", "5"]
+    text = subprocess.run([*fetch, url], stdout=subprocess.PIPE, check=True).stdout
     made = subprocess.run(["cpp", "-P", "-DRING"], input=text, stdout=subprocess.PIPE, check=True)
     settings = json.loads(made.stdout)
     for name in ENABLED:
