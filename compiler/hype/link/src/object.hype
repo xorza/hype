@@ -118,6 +118,8 @@ pub struct Addresses {
     pub writable: usize,
     /// Where the eight bytes of each import are.
     pub slots: &[usize],
+    /// Where the table is that an executable for Linux moves its own addresses by.
+    pub moved: Option[usize],
 }
 
 impl Addresses {
@@ -138,8 +140,8 @@ pub comptime SLOT_LEN: usize = 8
 export comptime FUNCTION_ALIGN: usize = 16
 
 /// The largest alignment of a datum: what every format keeps as it loads a program.
-/// A Mach-O one is placed by pages of 16 KiB.
-pub comptime ALIGN_MAX: usize = macho.PAGE_SIZE
+/// Linux may put an ELF one at any page of 4 KiB.
+pub comptime ALIGN_MAX: usize = 0x1000
 
 /// Each function of an object with the rows of its own, which has any.
 pub struct FunctionRows { object: &Object, function: usize, row: usize }
@@ -427,6 +429,7 @@ impl Object {
                 .Function(id) => addrs.text + self.functions[id].code.start(),
                 .Datum(id) => self.datum_address(layout, addrs, id),
                 .Import(id) => addrs.slots[id.index()],
+                .Moved => addrs.moved else { panic("the system moves the addresses") },
             }
             let at = relocation.offset
             let instruction = u32_at(code.as_slice(), at)

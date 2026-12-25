@@ -9,7 +9,7 @@ use corpus::{DebugCall, DebugInfo, DebugRow, Executable, Pdb, PdbCall, side_by_s
 
 use crate::SCRATCH;
 use crate::compiler::{COMPILER, PACKAGE, hype};
-use crate::host::{TARGETS, WINDOWS, executable};
+use crate::host::{TARGETS, WINDOWS, executable, mark_of_hype};
 use crate::run::printed;
 
 /// The line a PDB has for code that no source line wrote.
@@ -247,10 +247,10 @@ fn a_step_of_a_body_begins_a_row() {
             ("src/main/t.hype", b"@cold pub fn get() -> i32 { 2 }\n"),
         ],
     );
-    for (target, mark) in TARGETS {
+    for (target, _) in TARGETS {
         let args = ["build", "--target", target, "--output", "a.exe", "steps"];
         assert_eq!(hype(&above, &args), printed(""));
-        let file = executable(&above.join("a.exe"), mark);
+        let file = executable(&above.join("a.exe"), &mark_of_hype(target));
         check_debug_info(&file, &package, &above, target);
         let info = DebugInfo::read(&Executable::read(&file)).unwrap();
         // The line and the column of each row of a function, the lines as `STEPS` has them.
@@ -301,17 +301,17 @@ fn a_step_of_a_body_begins_a_row() {
 fn a_program_has_the_debug_info_of_its_whole_code() {
     const TOUR: &str = "examples/tour";
     let root = COMPILER.ancestors().nth(3).unwrap();
-    let builds = TARGETS.map(|(target, mark)| {
+    let builds = TARGETS.map(|(target, _)| {
         let package = if target == WINDOWS { PACKAGE } else { TOUR };
-        (package, target, mark)
+        (package, target)
     });
-    side_by_side(&builds, |_, &(package, target, mark)| {
+    side_by_side(&builds, |_, &(package, target)| {
         let folder = SCRATCH.folder(&format!("debug_info/whole/{target}"), &[]);
         let path = folder.join("program.exe");
         let output = path.to_str().unwrap();
         let args = ["build", "--target", target, "--output", output, package];
         assert_eq!(hype(root, &args), printed(""));
-        let file = executable(&path, mark);
+        let file = executable(&path, &mark_of_hype(target));
         check_debug_info(&file, &root.join(package), root, target);
 
         let info = DebugInfo::read(&Executable::read(&file)).unwrap();
@@ -406,13 +406,13 @@ fn a_program_stripped_of_its_debug_info_runs_the_same_code() {
             ("src/main.hype", b"fn main() { }\n"),
         ],
     );
-    for (target, mark) in TARGETS {
+    for (target, _) in TARGETS {
         let build = |name: &str, options: &[&str]| {
             let output = format!("out/{name}.exe");
             let args = ["build", "pong", "--target", target, "--output", &output];
             assert_eq!(hype(&above, &[&args[..], options].concat()), printed(""));
             let path = above.join(output);
-            let file = executable(&path, mark);
+            let file = executable(&path, &mark_of_hype(target));
             fs::remove_file(&path).unwrap();
             // Windows alone has a second file, which the name of the executable gives the name of.
             let pdb = fs::read(path.with_extension("pdb")).ok();
@@ -492,10 +492,10 @@ pub fn twice(of: i64) -> i64 {
             ("src/shapes.hype", shapes.as_bytes()),
         ],
     );
-    for (target, mark) in TARGETS {
+    for (target, _) in TARGETS {
         let args = ["build", "--target", target, "--output", "a.exe"];
         assert_eq!(hype(&package, &args), printed(""));
-        let file = executable(&package.join("a.exe"), mark);
+        let file = executable(&package.join("a.exe"), &mark_of_hype(target));
         check_debug_info(&file, &package, &package, target);
         if target == WINDOWS {
             check_pdb(&file, &package.join("a.pdb"), target);

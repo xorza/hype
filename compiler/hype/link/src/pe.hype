@@ -316,6 +316,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
         addresses: BASE + addresses_addr,
         writable: BASE + writable_addr,
         slots: imports.slot_addrs.as_slice(),
+        moved: None,
     )
     object.patch_data(&mut data, addrs)?
     let code = object.patched_code(heap, &data, addrs)?

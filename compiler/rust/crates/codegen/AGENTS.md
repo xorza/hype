@@ -69,4 +69,6 @@ Decisions of the backend, and of the files `link` writes for it.
 - **The PE file names its functions in `.pdata`**, so a debugger walks the stack, and in a COFF symbol table,
   as the other two formats have them.
 - **Its stack is 8 MiB**, as the other systems' and the interpreter's, so recursion reaches as deep.
-- **The ELF file is not position-independent.** Cost: no randomization of its addresses.
+- **The ELF file is not position-independent**, but for that of the compiler in Hype, which
+  [moves its own addresses](../../../hype/link/AGENTS.md#the-address-of-a-program-for-linux). What this one builds is that compiler
+  and its tests. Cost: no randomization of their addresses.

@@ -432,6 +432,10 @@ fn run_native() {
 /// program refers to: for every target, as the machine that runs this is one alone.
 #[test]
 fn an_executable_lists_each_address_its_data_holds() {
+    lists_addresses("tables", bootstrap, |target| Vec::from(mark(target)));
+}
+
+fn lists_addresses(group: &str, compiler: fn(&Path, &[&str]) -> Run, mark: fn(&str) -> Vec<u8>) {
     const PROGRAM: &str = "\
 comptime LINE = [\"many\", \"last\", \"many\", \"many\"]
 comptime LINES = [LINE, LINE, LINE, LINE, LINE, LINE, LINE, LINE]
@@ -445,12 +449,12 @@ fn text(table: &Table, nth: usize) -> &Str { table.copies[nth][0][0][0] }
 
 fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
 ";
-    library_beside("tables");
-    let program = Program::new("tables", "tables", PROGRAM);
-    for (target, mark) in TARGETS {
+    library_beside(group);
+    let program = Program::new(group, "tables", PROGRAM);
+    for (target, _) in TARGETS {
         let args = ["build", "--target", target, &program.name];
-        assert_eq!(bootstrap(&program.above, &args), printed(""), "{target}");
-        let file = executable(&program.executable(target), mark);
+        assert_eq!(compiler(&program.above, &args), printed(""), "{target}");
+        let file = executable(&program.executable(target), &mark(target));
         let read = Executable::read(&file);
         let word = |bytes: &[u8]| u64::from_le_bytes(bytes[..8].try_into().unwrap());
         let addresses = Executable::addresses(&file).unwrap_or_else(|| {

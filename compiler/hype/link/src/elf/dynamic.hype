@@ -7,8 +7,8 @@ use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use elf.{
-    BASE, GLOBAL_FUNCTION, Part, SHF_ALLOC, SHF_WRITE, SHT_PROGBITS, SHT_STRTAB, SYMBOL_LEN,
-    Section, add_name,
+    GLOBAL_FUNCTION, Part, SHF_ALLOC, SHF_WRITE, SHT_PROGBITS, SHT_STRTAB, SYMBOL_LEN, Section,
+    add_name,
 }
 use file.{File, next_multiple}
 use object.{Object, SLOT_LEN}
@@ -49,13 +49,18 @@ comptime DT_SYMENT: usize = 11
 /// Where the loader leaves its list of what it loaded, for a debugger.
 comptime DT_DEBUG: usize = 21
 
+/// What a tool knows the executable by, as a library is of the same form.
+comptime DT_FLAGS_1: usize = 0x6fff_fffb
+
+comptime DF_1_PIE: usize = 0x0800_0000
+
 /// The sections of the symbols and of their names: those of [`Tables`] come first after the null one.
 comptime SYMBOLS_SECTION: usize = 2
 
 comptime NAMES_SECTION: usize = 4
 
 /// How many entries the table has beside one a library: those of [`Tables::entries`].
-comptime ENTRY_COUNT: usize = 10
+comptime ENTRY_COUNT: usize = 11
 
 /// The C library's own files, of which `libpthread.so.0` holds nothing since glibc 2.34. They are searched
 /// last, in this order, as a C compiler names them: so another library's function of a name of theirs is
@@ -135,12 +140,7 @@ impl Dynamic {
         hash.put_u32(1)
         hash.put_u32(1 + import_count)
         hash.pad_to(4 * (3 + 1 + import_count))
-        let relocations = Part(
-            offset:,
-            addr: BASE + offset,
-            size: RELOCATION_LEN * import_count,
-            align: 8,
-        )
+        let relocations = Part(offset:, addr: offset, size: RELOCATION_LEN * import_count, align: 8)
         let symbols_at = relocations.followed_by(symbols.len(), 8)
         let hash_at = symbols_at.followed_by(hash.len(), 4)
         let names_at = hash_at.followed_by(names.len(), 1)
@@ -229,6 +229,7 @@ impl Tables {
             (tag: DT_RELASZ, value: self.relocations.size),
             (tag: DT_RELAENT, value: RELOCATION_LEN),
             (tag: DT_DEBUG, value: 0),
+            (tag: DT_FLAGS_1, value: DF_1_PIE),
             (tag: DT_NULL, value: 0),
         ]
     }
@@ -294,14 +295,14 @@ test "the libraries are searched in the order reached, and C's last" fn(heap: He
     // Five relocations of 24 bytes, six symbols of 24, nine numbers of 4, then the names, 61 bytes, and
     // the path, 27 and a zero.
     let tables = dynamic.tables
-    assert(tables.relocations.addr == 0x40_0200)
+    assert(tables.relocations.addr == 0x200)
     assert(tables.symbols.offset == 0x200 + 120)
     assert(tables.hash.offset == tables.symbols.offset + 144)
     assert(tables.names.offset == tables.hash.offset + 36)
     assert(tables.loader.offset == tables.names.offset + 61)
     assert(tables.loader.end() == tables.loader.offset + 28)
-    // Four libraries and ten entries more, of 16 bytes, then five addresses.
-    assert(dynamic.written_len() == 224 + 40)
+    // Four libraries and eleven entries more, of 16 bytes, then five addresses.
+    assert(dynamic.written_len() == 240 + 40)
 }
 
 test "each import has a symbol and a place its address goes to" fn(heap: Heap) {

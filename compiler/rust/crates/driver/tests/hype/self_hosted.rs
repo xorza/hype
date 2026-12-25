@@ -18,13 +18,13 @@ use source::SourceFile;
 use syntax::{Ast, Tokens};
 
 use crate::compiler::{COMPILER, PACKAGE, hype};
-use crate::host::{HOST, TARGETS, WINDOWS, executable_name};
+use crate::host::{HOST, TARGETS, WINDOWS, executable_name, mark_of_hype};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{Run, WELL, ended, gave, printed, transcript};
 use crate::{
     OF_BOTH, OF_HYPE, SCRATCH, bootstrap, children_beside, copy_tree, leave_out, library_beside,
-    repository_beside, starts_others, with_dot_names, workspace,
+    lists_addresses, repository_beside, starts_others, with_dot_names, workspace,
 };
 
 /// A run of `check` both compilers are asked for.
@@ -754,6 +754,75 @@ fn expected(group: &str, suite: Suite) -> impl Iterator<Item = (Case, String)> {
         .into_iter()
         .map(|path| fs::read_to_string(path.with_extension("out")).unwrap());
     cases(group, &corpus).into_iter().zip(expected)
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn an_executable_of_the_one_in_hype_lists_each_address_its_data_holds() {
+    lists_addresses("self/tables", hype, mark_of_hype);
+}
+
+/// The system puts a program at another address each time, whether or not it loads a library, and what it says of
+/// its own addresses is right. No one writes to them once it has started.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_at_an_address_no_one_knows() {
+    const PROGRAM: &str = "\
+use core.alloc.Heap
+use std.env.Env
+use std.out.Out
+
+EXTERN
+comptime NAMES = [\"a\", \"b\"]
+
+fn main(heap: Heap) uses Env, Out {
+    CALL
+    let names = &NAMES
+    let at: *Array[&Str, 2] = names
+    Out.print(\"${names[0]}${names[1]} ${at.address()}\")
+    let args = Env.args() catch _ { return }
+    if args.len() > 1 {
+        let at: *mut usize = at.cast_mut().cast()
+        unsafe { at.write(0) }
+        Out.print(\"written\")
+    }
+}
+";
+    library_beside("self/moved");
+    let mut programs = vec![("bare", "", "")];
+    if HOST.ends_with("linux") {
+        let declared = "unsafe extern \"libc.so.6\" fn getpid() -> i32";
+        programs.push(("linked", declared, "unsafe { getpid() }.drop()"));
+    }
+    for (name, declared, call) in programs {
+        let text = PROGRAM.replace("EXTERN", declared).replace("CALL", call);
+        let text = format!(
+            "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
+             dependencies = (std: (path: \"../library/std\"))\n//- main\n{text}"
+        );
+        let program = Program::of_case("self/moved", name, &text);
+        let args = ["build", "--verify", &program.name];
+        assert_eq!(hype(&program.above, &args), printed(""));
+        let run = |args: &[&str]| ended(program.native().args(args), &program.above);
+        let address = |run: &Run| {
+            let line = run.stdout.lines().next().unwrap();
+            line.strip_prefix("ab ").unwrap().parse::<u64>().unwrap()
+        };
+        let runs = [(); 8].map(|()| run(&[]));
+        for one in &runs {
+            assert_eq!((one.status, &*one.stderr), (Some(0), ""));
+        }
+        let addresses: HashSet<u64> = runs.iter().map(address).collect();
+        // Windows chooses one for as long as the system runs.
+        if *HOST != WINDOWS {
+            assert!(addresses.len() > 1, "{name}: {addresses:?}");
+        }
+        let written = run(&["write"]);
+        // Windows has a number for it, `STATUS_ACCESS_VIOLATION`, and the others a signal.
+        let denied = (*HOST == WINDOWS).then_some(0xc000_0005_u32.cast_signed());
+        assert_eq!(written.status, denied, "{name}");
+        assert_eq!(written.stdout.lines().count(), 1, "{name}");
+    }
 }
 
 /// An executable for Windows and one for macOS load each library that a function it calls is declared of, and

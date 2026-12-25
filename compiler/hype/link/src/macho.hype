@@ -871,6 +871,7 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
         addresses: BASE + addresses.offset,
         writable: BASE + writable.offset,
         slots: slot_addrs.as_slice(),
+        moved: None,
     )
     object.patch_data(&mut data, addrs)?
     let code = object.patched_code(heap, &data, addrs)?

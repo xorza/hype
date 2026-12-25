@@ -36,6 +36,31 @@ Decisions of the debug info and of the libraries a program names, which this com
 - **Every string of the DWARF stands where it is used.** Refused: the string sections, which share a text that is
   here never written twice but for the first file's name.
 
+## The address of a program for Linux
+
+- **Every executable is put at another address each time it starts**, a static one as much as one that loads a library, as Rust
+  builds a [static one for musl](https://github.com/rust-lang/rust/blob/1.80.0/compiler/rustc_target/src/spec/targets/x86_64_unknown_linux_musl.rs).
+  Refused: only those that load a library, by which a server with `unsafe` code of its own stays where everyone knows; an
+  option. Cost: some [10 µs a start](../../../docs/research/2026-12-25-addresses-tests-editor-debug.md#an-executable-at-a-random-address-on-linux).
+- **The program moves its own addresses, in both kinds**, by the first code that runs, as Zig's
+  [start code](https://github.com/ziglang/zig/blob/0.14.1/lib/std/os/linux/pie.zig) does in a static one. Refused: the loader's
+  relocations where there is a loader, a second way to the same data; a function of `std`, which could read an address that is
+  not yet moved.
+- **The places are a table of [RELR's form](https://maskray.me/blog/2021-10-31-relative-relocations-and-relr) that no loader is
+  told of**, or it would move them once more. The code names the table by its distance, and it states its own address in the
+  file, so where it lies says how far the program was moved. Refused: an address and a number for each place, 24 bytes and not 8
+  or less; a search of the program's headers for what `link` knows.
+- **The moved data is read-only before `main`, by one `mprotect`**, and is out of `PT_GNU_RELRO`, which the loader makes read-only
+  before the program's first code. Its segment starts with a page of 4 KiB, the smallest there is, and on aarch64 the start code
+  goes down to a page of the size the kernel tells. Refused: a start with a page of 64 KiB, which in a small file holds the
+  headers, and then [Linux tells the loader](https://github.com/torvalds/linux/blob/v6.12/fs/binfmt_elf.c#L1178) of those.
+- **One that loads a library has a `PT_PHDR`**, the only thing by which
+  [glibc's](https://github.com/bminor/glibc/blob/glibc-2.41/elf/rtld.c#L1129) and
+  [musl's](https://github.com/bminor/musl/blob/v1.2.5/ldso/dynlink.c#L1843) loaders learn how far it was moved, and `DF_1_PIE`, by
+  which a tool tells it from a library.
+- **A datum is aligned to 4 KiB at most**, as Linux before [6.11](https://github.com/torvalds/linux/blob/v6.11/fs/binfmt_elf.c)
+  puts a static executable at any page. Nothing asks for more.
+
 ## Libraries
 
 - **An ELF executable with an import is one that glibc's loader starts, and any other is static**, so a program with none runs on every

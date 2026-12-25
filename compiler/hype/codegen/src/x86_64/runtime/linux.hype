@@ -2,6 +2,7 @@
 //! result in `rax`, a number below zero where it failed. Every other register is kept but
 //! `rcx` and `r11`.
 
+use code.Label
 use collections.id.Id
 use extension.Extension
 use machine.{Machine, Mem}
@@ -9,8 +10,8 @@ use names.{Named, Names}
 use reg.Reg
 use width.Width
 use x86_64.assembler.X64Assembler
-use x86_64.inst.{BinaryOp, Inst, ShiftOp}
-use x86_64.reg.{R8, RAX, RBP, RCX, RDI, RDX, RSI, RSP}
+use x86_64.inst.{BinaryOp, Cond, Inst, ShiftOp}
+use x86_64.reg.{R10, R11, R8, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP}
 
 /// `write(fd, bytes, len)`.
 comptime SYS_WRITE: u64 = 1
@@ -23,6 +24,80 @@ comptime SYS_RT_SIGRETURN: u64 = 15
 
 /// `exit(status)`: the thread ends.
 comptime SYS_EXIT: u64 = 60
+
+/// `mprotect(start, len, PROT_READ)`.
+comptime SYS_MPROTECT: u64 = 10
+
+comptime PROT_READ: u64 = 1
+
+pub(parent) comptime NOT_MOVED: &Str =
+    "the system does not make the program's addresses read-only\n"
+
+/// Adds to each address that the data holds how far the system has put the program from where the file has it, by
+/// the table `moved`, and makes them read-only. Goes to `failed` where the system does not. Only `r9` and what a
+/// call keeps, but for `rbx`, are as they were.
+pub(parent) fn move_addresses(asm: &mut X64Assembler, moved: Id[Named], failed: Label) {
+    let next = asm.code.label()
+    let marks = asm.code.label()
+    let mark = asm.code.label()
+    let unmarked = asm.code.label()
+    let last = asm.code.label()
+    let told = asm.code.label()
+    let done = asm.code.label()
+    asm.address_of(RSI, moved)
+    asm.load(Width.X, Extension.Zero, RAX, Mem(base: RSI, offset: 0))
+    // How far the program was moved.
+    asm.mov(RDI, RSI)
+    asm.arith(BinaryOp.Sub, RDI, RAX)
+    asm.load(Width.X, Extension.Zero, RBX, Mem(base: RSI, offset: 24))
+    asm.arith_imm(BinaryOp.Cmp, RBX, 0)
+    asm.branch_if(Cond.E, done)
+    asm.address(R8, Mem(base: RSI, offset: 32))
+    asm.code.bind(next)
+    asm.load(Width.X, Extension.Zero, RAX, Mem(base: R8, offset: 0))
+    asm.address(R8, Mem(base: R8, offset: 8))
+    asm.mov(RCX, RAX)
+    asm.arith_imm(BinaryOp.And, RCX, 1)
+    asm.branch_if(Cond.Ne, marks)
+    // One address, after which the marks start.
+    asm.arith(BinaryOp.Add, RAX, RDI)
+    add(asm, RAX)
+    asm.address(R11, Mem(base: RAX, offset: 8))
+    asm.branch(told)
+    asm.code.bind(marks)
+    asm.mov(R10, R11)
+    asm.code.bind(mark)
+    asm.push(Inst.ShiftImm(op: ShiftOp.Shr, rd: RAX, by: 1))
+    asm.branch_if(Cond.E, last)
+    asm.mov(RCX, RAX)
+    asm.arith_imm(BinaryOp.And, RCX, 1)
+    asm.branch_if(Cond.E, unmarked)
+    add(asm, R10)
+    asm.code.bind(unmarked)
+    asm.address(R10, Mem(base: R10, offset: 8))
+    asm.branch(mark)
+    asm.code.bind(last)
+    asm.address(R11, Mem(base: R11, offset: 63 * 8))
+    asm.code.bind(told)
+    asm.arith_imm(BinaryOp.Sub, RBX, 1)
+    asm.branch_if(Cond.Ne, next)
+    asm.load(Width.X, Extension.Zero, RAX, Mem(base: RSI, offset: 8))
+    asm.arith(BinaryOp.Add, RDI, RAX)
+    asm.load(Width.X, Extension.Zero, RSI, Mem(base: RSI, offset: 16))
+    asm.mov_imm(RDX, PROT_READ)
+    asm.mov_imm(RAX, SYS_MPROTECT)
+    asm.push(Inst.Syscall)
+    asm.arith_imm(BinaryOp.Cmp, RAX, 0)
+    asm.branch_if(Cond.Ne, failed)
+    asm.code.bind(done)
+}
+
+/// Adds `rdi` to the word at `at`. `rcx` is lost.
+fn add(asm: &mut X64Assembler, at: Reg) {
+    asm.load(Width.X, Extension.Zero, RCX, Mem(base: at, offset: 0))
+    asm.arith(BinaryOp.Add, RCX, RDI)
+    asm.store(Width.X, RCX, Mem(base: at, offset: 0))
+}
 
 /// Leaves in `rax` how many arguments the program has, in `rcx` where their pointers are and in
 /// `rdx` where the environment's are. The kernel leaves the count at the stack pointer, then the
@@ -40,8 +115,6 @@ pub(parent) fn started(asm: &mut X64Assembler) {
 /// which does not return: given `main`, what [`started`] left, no function of the program to run before or
 /// after it, in `r9` what the loader has run at the end, and where the stack is.
 pub(parent) fn start_library(asm: &mut X64Assembler, names: &mut Names, main: Id[Named]) {
-    // No caller's frame is above it.
-    asm.mov_imm(RBP, 0)
     asm.mov(RSI, RAX)
     asm.mov(RDX, RCX)
     asm.mov_imm(RCX, 0)

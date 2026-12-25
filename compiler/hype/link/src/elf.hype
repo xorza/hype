@@ -1,19 +1,23 @@
-//! An ELF executable for Linux: static, with no loader and nothing to relocate, or, where it calls a
-//! function of a library, one that glibc's loader starts.
+//! An ELF executable for Linux, which the system puts at another address each time: static, with no loader, or,
+//! where it calls a function of a library, one that glibc's loader starts. Either moves the addresses its data
+//! holds by itself.
 //!
-//! The file is the headers, what the loader only reads, the code, the read-only data, that of it that
-//! holds addresses, what the loader writes, the writable data, then what only a tool reads: the debug
-//! info, a symbol a function, the names, and the section headers. Each part from the code on is a segment
-//! of its own, none both writable and executable. A segment starts in the file where the one before ended, and in
-//! memory on the next 64 KiB page at the same place in it, as the loader asks: so the file has no
+//! The file is the headers, what the loader only reads, where the addresses to move are, the code, the read-only
+//! data, that of it that holds addresses, what the loader writes, the writable data, then what only a tool reads:
+//! the debug info, a symbol a function, the names, and the section headers. Each part from the code on is a
+//! segment of its own, none both writable and executable. A segment starts in the file where the one before
+//! ended, and in memory on the next 64 KiB page at the same place in it, as the loader asks: so the file has no
 //! padding between them, and every page size a kernel runs keeps them apart.
 
 use core.alloc.Heap
+use core.cmp.max
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use dwarf
 use elf.dynamic.{Dynamic, Written}
+use elf.moved.{Protected, relr, table_at}
 use error.LinkError
 use file.{File, count_of, next_multiple}
 use object.{Addresses, DatumKind, FUNCTION_ALIGN, FunctionId, Object, SLOT_LEN}
@@ -22,9 +26,10 @@ use target.platform.Arch
 /// What a segment is aligned to: the largest page a kernel runs, an aarch64 one.
 comptime SEGMENT_ALIGN: usize = 0x1_0000
 
-/// Where the file's first byte is in memory, as GNU ld places an executable of either
-/// architecture.
-pub comptime BASE: usize = 0x40_0000
+/// The smallest page. What the program makes read-only starts with one, and not with the file's first, or Linux
+/// would tell the loader of [the headers there](https://github.com/torvalds/linux/blob/v6.12/fs/binfmt_elf.c#L1178)
+/// and not of those before the code.
+comptime PAGE_MIN: usize = 0x1000
 
 comptime HEADER_LEN: usize = 64
 
@@ -39,6 +44,9 @@ comptime PT_LOAD: usize = 1
 comptime PT_DYNAMIC: usize = 2
 
 comptime PT_INTERP: usize = 3
+
+/// Where the program headers are, by which the loader learns how far the program was moved.
+comptime PT_PHDR: usize = 6
 
 comptime PT_GNU_STACK: usize = 0x6474_e551
 
@@ -72,7 +80,14 @@ pub struct Part { pub offset: usize, pub addr: usize, pub size: usize, pub align
 
 /// A segment after the code's. It is `memory_size` bytes in memory, zeros past the file's.
 @derive(Copy)
-struct DataPart { held: Held, part: Part, memory_size: usize, flags: usize }
+struct DataPart {
+    held: Held,
+    part: Part,
+    /// How many bytes of the file before `part` are mapped with it, so that it starts with a page.
+    above: usize,
+    memory_size: usize,
+    flags: usize,
+}
 
 /// What a segment of data holds.
 @derive(Copy)
@@ -155,11 +170,16 @@ impl Part {
     }
 
     /// The part of `size` bytes, aligned to `align`, that follows `self` in the file, in a
-    /// segment of its own.
-    fn next(self: Self, size: usize, align: usize) -> Self {
-        let offset = next_multiple(self.end(), align)
+    /// segment of its own, no earlier there than `from`.
+    fn next(self: Self, size: usize, align: usize, from: usize) -> Self {
+        let offset = next_multiple(max(self.end(), from), align)
         let page = next_multiple(self.addr + self.size, SEGMENT_ALIGN)
         Part(offset:, addr: page + offset % SEGMENT_ALIGN, size:, align:)
+    }
+
+    /// This part with the `size` bytes of the file before it.
+    fn with_above(self: Self, size: usize) -> Self {
+        Part(offset: self.offset - size, addr: self.addr - size, size: self.size + size, align: 1)
     }
 
     /// The header of the section this part is.
@@ -200,8 +220,8 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
         data_count += count_of(!layout.data(*kind).bytes.is_empty())
     }
     // The code and the stack's, then the data. With a loader its path, its table, and what it writes,
-    // which is mapped and then made read-only.
-    let segment_count = 2 + data_count + 4 * count_of(has_loader)
+    // which is mapped and then made read-only, and where these headers are.
+    let segment_count = 2 + data_count + 5 * count_of(has_loader)
 
     let headers_len = HEADER_LEN + PROGRAM_HEADER_LEN * segment_count
     let dynamic = has_loader.then(|| {
@@ -211,10 +231,13 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
         Some(dynamic) => dynamic.tables.loader.end(),
         None => headers_len,
     }
-    let text_offset = next_multiple(read_end, FUNCTION_ALIGN)
+    // How many words there are does not depend on where the data is.
+    let word_count = relr(heap, layout.address_places.as_slice()).len()
+    let moved = table_at(next_multiple(read_end, 8), word_count)
+    let text_offset = next_multiple(moved.part.end(), FUNCTION_ALIGN)
     let text = Part(
         offset: text_offset,
-        addr: BASE + text_offset,
+        addr: text_offset,
         size: object.code_len(),
         align: FUNCTION_ALIGN,
     )
@@ -223,10 +246,11 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     // Where the data of each kind starts.
     mut starts = [text.addr, text.addr, text.addr]
     mut slots: Vec[usize] = Vec.new(heap)
+    mut protected = Protected(addr: 0, size: 0)
     for nth in 0..kinds.len() {
         let kind = kinds[nth]
         if kind == DatumKind.Writable && dynamic.as_ref() is Some(dynamic) {
-            last = last.next(dynamic.written_len(), 8)
+            last = last.next(dynamic.written_len(), 8, 0)
             let written = dynamic.written(last)
             for slot in 0..import_count {
                 slots.push(written.slots.addr + SLOT_LEN * slot)
@@ -234,14 +258,20 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
             // To the end of its last page, of whatever size, as the loader protects whole ones alone.
             let memory_size = next_multiple(last.addr + last.size, SEGMENT_ALIGN) - last.addr
             let held = Held.Written(written)
-            datas.push(DataPart(held:, part: last, memory_size:, flags: PF_R | PF_W))
+            datas.push(DataPart(held:, part: last, above: 0, memory_size:, flags: PF_R | PF_W))
         }
         let data = layout.data(kind)
         if !data.bytes.is_empty() {
-            last = last.next(data.bytes.len(), data.align)
-            let flags = if kind == DatumKind.Writable { PF_R | PF_W } else { PF_R }
+            let is_moved = kind == DatumKind.Addresses
+            let from = if is_moved { PAGE_MIN } else { 0 }
+            last = last.next(data.bytes.len(), data.align, from)
+            let flags = if kind == DatumKind.ReadOnly { PF_R } else { PF_R | PF_W }
+            let above = if is_moved { last.offset % PAGE_MIN } else { 0 }
+            if is_moved {
+                protected = Protected(addr: last.addr - above, size: last.size + above)
+            }
             let held = Held.Data(kind)
-            datas.push(DataPart(held:, part: last, memory_size: last.size, flags:))
+            datas.push(DataPart(held:, part: last, above:, memory_size: last.size + above, flags:))
         }
         starts[nth] = last.addr
     }
@@ -251,6 +281,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
         addresses: starts[1],
         writable: starts[2],
         slots: slots.as_slice(),
+        moved: Some(moved.part.addr),
     )
     object.patch_data(&mut layout, addrs)?
     let code = object.patched_code(heap, &layout, addrs)?
@@ -267,13 +298,14 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     if dynamic.as_ref() is Some(dynamic) {
         dynamic.tables.add_sections(&mut sections, &mut section_names)
     }
+    moved.add_section(&mut sections, &mut section_names)
     let text_section = sections.len()
     let text_name = add_name(&mut section_names, "", ".text")
     sections.push(text.section(text_name, SHF_ALLOC | SHF_EXECINSTR))
     for data in &datas {
         let (name:, flags:) = match data.held {
             .Data(.ReadOnly) => (name: ".rodata", flags: SHF_ALLOC),
-            .Data(.Addresses) => (name: ".data.rel.ro", flags: SHF_ALLOC),
+            .Data(.Addresses) => (name: ".data.rel.ro", flags: SHF_ALLOC | SHF_WRITE),
             .Data(.Writable) => (name: ".data", flags: SHF_ALLOC | SHF_WRITE),
             .Written(written) => {
                 written.add_sections(&mut sections, &mut section_names)
@@ -328,8 +360,8 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     // 64 bits, low byte first, version 1, the System V ABI, and zeros up to 16 bytes.
     file.put_bytes(&[2, 1, 1, 0])
     file.pad_to(16)
-    // ET_EXEC, the machine, version 1.
-    file.put_u16(2)
+    // ET_DYN, the machine, version 1.
+    file.put_u16(3)
     file.put_u16(machine(arch))
     file.put_u32(1)
     file.put_u64(text.addr + entry.code.start())
@@ -347,14 +379,23 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     assert(file.len() == HEADER_LEN)
 
     if dynamic.as_ref() is Some(dynamic) {
+        // Before every other segment, as the format has it.
+        let headers = Part(
+            offset: HEADER_LEN,
+            addr: HEADER_LEN,
+            size: headers_len - HEADER_LEN,
+            align: 8,
+        )
+        segment(&mut file, PT_PHDR, PF_R, headers, headers.size)
         let loader = dynamic.tables.loader
         segment(&mut file, PT_INTERP, PF_R, loader, loader.size)
     }
     // The code's segment starts at the file's first byte, so the headers and the tables are in it.
-    let first = Part(offset: 0, addr: BASE, size: text.end(), align: 1)
+    let first = Part(offset: 0, addr: 0, size: text.end(), align: 1)
     segment(&mut file, PT_LOAD, PF_R | PF_X, first, first.size)
     for data in &datas {
-        segment(&mut file, PT_LOAD, data.flags, data.part, data.memory_size)
+        let part = data.part.with_above(data.above)
+        segment(&mut file, PT_LOAD, data.flags, part, data.memory_size)
         if data.held is .Written(written) {
             segment(&mut file, PT_DYNAMIC, PF_R | PF_W, written.entries, written.entries.size)
             segment(&mut file, PT_GNU_RELRO, PF_R, data.part, data.memory_size)
@@ -366,6 +407,10 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     if dynamic.as_ref() is Some(dynamic) {
         dynamic.put_tables(&mut file, slots.as_slice())
     }
+    let places = layout.address_places.iter().map(|place| addrs.addresses + *place).collect(heap)
+    let words = relr(heap, places.as_slice())
+    assert(words.len() == word_count)
+    moved.put(&mut file, protected, words.as_slice())
     file.pad_to(text.offset)
     file.put_bytes(code.as_slice())
     for data in &datas {

@@ -4,7 +4,7 @@
 
 use aarch64.assembler.A64Assembler
 use aarch64.inst.{BinaryOp, Cond, Inst, cmp_imm, mov}
-use aarch64.reg.{SP, X0, X1, X19, X2, X20, X5, X9}
+use aarch64.reg.{FP, LR, SP, X0, X1, X19, X2, X20, X5, X9}
 use aarch64.runtime.{linux, macos}
 use collections.id.Id
 use core.panic.panic
@@ -50,9 +50,14 @@ impl Runtime {
     /// The system starts the program here, with the stack it made.
     pub(parent) fn start(self: &mut Self, start: Start) {
         let Start(words:, then:) = start
+        let not_moved = self.asm.code.label()
         if self.system == System.Linux {
             // What the loader left, which it asks the C library to run at the program's end.
             self.asm.push(mov(X5, X0))
+            // No caller's frame is above it.
+            self.asm.mov_imm(FP, 0)
+            self.asm.mov_imm(LR, 0)
+            linux.move_addresses(self.asm, self.names.moved(), not_moved)
             linux.started(self.asm)
         }
         self.asm.address_of(X9, words)
@@ -74,12 +79,19 @@ impl Runtime {
             .Library(main) => linux.start_library(self.asm, self.names, main),
         }
         if self.system == System.Linux {
+            self.asm.code.bind(not_moved)
+            self.end_told(linux.NOT_MOVED)
             self.asm.code.bind(lacking)
-            let line = self.names.text(linux.LACKING)
-            self.asm.address_of(X0, line.name)
-            self.asm.mov_imm(X1, line.len)
-            self.end_panicked()
+            self.end_told(linux.LACKING)
         }
+    }
+
+    /// Prints a line to the standard error and ends the program.
+    fn end_told(self: &mut Self, line: &Str) {
+        let line = self.names.text(line)
+        self.asm.address_of(X0, line.name)
+        self.asm.mov_imm(X1, line.len)
+        self.end_panicked()
     }
 
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`

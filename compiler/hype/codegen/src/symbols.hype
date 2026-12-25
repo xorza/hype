@@ -110,6 +110,7 @@ impl Symbols {
     pub fn resolve(self: &mut Self, program: &Program, names: &Names, named: Named) -> SymbolRef {
         SymbolRef.Datum(match named {
             .Function(item) => return SymbolRef.Function(self.function(item)),
+            .Moved => return SymbolRef.Moved,
             .Import(name:, library:) => {
                 let library = match library {
                     Some(library) => Some(names.text_of(library)),

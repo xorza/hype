@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 
 pub(crate) const WINDOWS: &str = "x86_64-windows";
 
-/// The targets an executable is written for, each with what its file starts with: the
-/// mark of the format its system runs, up to the machine it is for.
+/// The targets an executable is written for, each with what its file starts with, as the compiler in Rust writes
+/// it: the mark of the format its system runs, up to the machine it is for.
 pub(crate) const TARGETS: [(&str, &[u8]); 4] = [
     (
         "aarch64-linux",
@@ -48,6 +48,16 @@ pub(crate) fn executable_name(name: &str, target: &str) -> String {
 /// What the file of an executable for `target` starts with.
 pub(crate) fn mark(target: &str) -> &'static [u8] {
     TARGETS.into_iter().find(|&(of, _)| of == target).unwrap().1
+}
+
+/// What the file of an executable for `target` starts with that the compiler in Hype writes: for Linux, one the system
+/// may put anywhere.
+pub(crate) fn mark_of_hype(target: &str) -> Vec<u8> {
+    let mut mark = Vec::from(mark(target));
+    if target.ends_with("linux") {
+        mark[16] = 3;
+    }
+    mark
 }
 
 /// The bytes of an executable at a path: a file that starts with its format's mark.

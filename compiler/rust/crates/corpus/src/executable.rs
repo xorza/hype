@@ -58,11 +58,14 @@ impl Executable {
         Some((id, record.u32(), String::from(record.text())))
     }
 
-    /// The places of an image that the loader adds how far it moved it to, by their addresses, each
-    /// with the address it holds. `None` for an ELF file, which is not moved.
+    /// The places of an image that how far it was moved is added to, by their addresses, each with the
+    /// address it holds. `None` for an ELF file of the compiler in Rust, which is not moved.
     pub fn addresses(file: &[u8]) -> Option<Vec<(u64, u64)>> {
         match file {
-            [0x7f, b'E', b'L', b'F', ..] => None,
+            [0x7f, b'E', b'L', b'F', ..] => {
+                let is_moved = ByteReader::at(file, 16).u16() == 3;
+                is_moved.then(|| Self::elf_addresses(file))
+            }
             [b'M', b'Z', ..] => Some(Self::pe_addresses(file)),
             _ => Some(Self::macho_addresses(file)),
         }
@@ -123,6 +126,47 @@ impl Executable {
         let section = self.sections.iter().find(holds);
         let section = section.unwrap_or_else(|| panic!("{addr:#x} is in no section"));
         &section.bytes[usize::try_from(addr - section.addr).unwrap()..]
+    }
+
+    /// Each address of the table that the program reads as it starts, whose words stand after four: where the
+    /// table is, where the data that is then made read-only starts, how many bytes that has, and how many words
+    /// there are.
+    fn elf_addresses(file: &[u8]) -> Vec<(u64, u64)> {
+        let executable = Self::read(file);
+        let Some(words) = executable.section("relr.dyn") else {
+            return Vec::new();
+        };
+        let table = words.addr - 32;
+        let mut header = ByteReader::at(file, table);
+        let [own, start, len, count] = [(); 4].map(|()| header.u64());
+        assert_eq!((own, count), (table, words.bytes.len() as u64 / 8));
+        let held = |place: u64| ByteReader::at(executable.at(place), 0).u64();
+        let mut addresses = Vec::new();
+        let mut next = 0;
+        let mut words = ByteReader::at(&words.bytes, 0);
+        for _ in 0..count {
+            let word = words.u64();
+            if word % 2 == 0 {
+                addresses.push((word, held(word)));
+                next = word + 8;
+                continue;
+            }
+            for nth in 0..63 {
+                if (word >> (nth + 1)) & 1 == 1 {
+                    let place = next + 8 * nth;
+                    addresses.push((place, held(place)));
+                }
+            }
+            next += 8 * 63;
+        }
+        if let Some(data) = executable.section("data.rel.ro") {
+            assert_eq!(start % 0x1000, 0);
+            assert_eq!(start + len, data.addr + data.bytes.len() as u64);
+            assert!(start <= data.addr);
+        } else {
+            assert_eq!((start, len, count), (0, 0, 0));
+        }
+        addresses
     }
 
     /// Each entry of the relocation table, which is of eight bytes.
