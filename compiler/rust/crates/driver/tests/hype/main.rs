@@ -25,6 +25,7 @@ mod lsp;
 mod messages;
 mod processor;
 mod program;
+mod random;
 mod random_program;
 mod releases;
 mod run;

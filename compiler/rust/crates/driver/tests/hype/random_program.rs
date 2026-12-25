@@ -5,6 +5,8 @@
 use std::fmt::Write as _;
 use std::ops::Range;
 
+use crate::random::Random;
+
 /// The functions of a program are in layers, and each calls those of the layer below alone, so a run
 /// ends soon.
 const LAYERS: usize = 3;
@@ -90,7 +92,7 @@ impl RandomPrograms {
 
     fn module(seed: u64) -> String {
         let mut maker = Maker {
-            state: seed,
+            random: Random::new(seed),
             text: String::from(PRELUDE),
             vars: Vec::new(),
             count: 0,
@@ -224,7 +226,7 @@ enum Uses {
 }
 
 struct Maker {
-    state: u64,
+    random: Random,
     text: String,
     /// Those the statement being written sees.
     vars: Vec<Var>,
@@ -265,18 +267,6 @@ fn is_grouped(text: &str) -> bool {
 
 impl Maker {
     /// The next number of [splitmix64](https://prng.di.unimi.it/splitmix64.c), below `end`.
-    const fn below(&mut self, end: u64) -> u64 {
-        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        (z ^ (z >> 31)) % end
-    }
-
-    const fn is_one_of(&mut self, count: u64) -> bool {
-        self.below(count) == 0
-    }
-
     fn name(&mut self, ty: Ty, is_mut: bool) -> String {
         let id = self.count;
         self.count += 1;
@@ -292,7 +282,7 @@ impl Maker {
 
     /// Has the last variable be read once, in one of two cases.
     fn limit(&mut self) {
-        if self.is_one_of(2) {
+        if self.random.is_one_of(2) {
             self.vars.last_mut().expect("it was named").uses = Uses::One;
         }
     }
@@ -307,7 +297,7 @@ impl Maker {
         if found.is_empty() {
             return None;
         }
-        let nth = self.below(u64::try_from(found.len()).unwrap());
+        let nth = self.random.below(u64::try_from(found.len()).unwrap());
         // One made to be read once is, where the last is one.
         let nth = match self.vars[found[found.len() - 1]].uses {
             Uses::One => found.len() - 1,
@@ -323,7 +313,11 @@ impl Maker {
     fn function(&mut self, layer: usize, nth: usize) {
         self.layer = layer;
         self.vars.clear();
-        let cold = if self.is_one_of(3) { "@cold\n" } else { "" };
+        let cold = if self.random.is_one_of(3) {
+            "@cold\n"
+        } else {
+            ""
+        };
         let params = [
             Ty::Word,
             Ty::Word,
@@ -358,7 +352,11 @@ impl Maker {
         self.vars.clear();
         self.layer = LAYERS;
         for _ in 0..3 {
-            let pair = format!("Pair(x: {}, y: {})", self.below(9), self.below(9));
+            let pair = format!(
+                "Pair(x: {}, y: {})",
+                self.random.below(9),
+                self.random.below(9)
+            );
             let name = self.name(Ty::Pair, false);
             writeln!(self.text, "    let {name} = {pair}").unwrap();
         }
@@ -373,7 +371,7 @@ impl Maker {
 
     /// The statements of a block, whose names end with it but in the first of a function.
     fn block(&mut self, depth: u32) {
-        for _ in 0..=self.below(STATEMENTS_MAX) {
+        for _ in 0..=self.random.below(STATEMENTS_MAX) {
             self.statement(depth);
         }
     }
@@ -387,9 +385,9 @@ impl Maker {
     fn statement(&mut self, depth: u32) {
         let pad = "    ".repeat(usize::try_from(depth).unwrap() + 1);
         let kinds = if depth == DEPTH_MAX { 8 } else { 13 };
-        match self.below(kinds) {
+        match self.random.below(kinds) {
             0..=2 => {
-                let ty = Ty::ALL[usize::try_from(self.below(7)).unwrap()];
+                let ty = Ty::ALL[usize::try_from(self.random.below(7)).unwrap()];
                 let value = self.value(ty, 0);
                 let name = self.name(ty, false);
                 let of = ty.name();
@@ -397,7 +395,7 @@ impl Maker {
                 self.limit();
             }
             3 => {
-                let ty = if self.is_one_of(2) {
+                let ty = if self.random.is_one_of(2) {
                     Ty::Word
                 } else {
                     Ty::Pair
@@ -417,7 +415,7 @@ impl Maker {
                 let Some(name) = self.var(|var| var.is_mut && var.ty == Ty::Pair) else {
                     return;
                 };
-                let line = match self.below(6) {
+                let line = match self.random.below(6) {
                     0 => format!("{name}.x = {}", self.word(0)),
                     1 => format!("{name}.y = {}", self.word(0)),
                     2 => format!("swap(&mut {name})"),
@@ -437,11 +435,11 @@ impl Maker {
                 let test = self.flag(0);
                 writeln!(self.text, "{pad}if {} {{", bare(&test)).unwrap();
                 self.inner(depth);
-                if self.is_one_of(4) {
+                if self.random.is_one_of(4) {
                     let given = self.word(1);
                     writeln!(self.text, "{pad}    return {given}").unwrap();
                 }
-                if self.is_one_of(2) {
+                if self.random.is_one_of(2) {
                     writeln!(self.text, "{pad}}} else {{").unwrap();
                     self.inner(depth);
                 }
@@ -462,14 +460,14 @@ impl Maker {
                 if self.loops == 2 {
                     return;
                 }
-                let turns = 1 + self.below(3);
+                let turns = 1 + self.random.below(3);
                 let seen = self.vars.len();
                 let name = self.name(Ty::Word, false);
                 writeln!(self.text, "{pad}for {name} in 0_i64..{turns} {{").unwrap();
                 self.loops += 1;
                 self.inner(depth);
-                if self.is_one_of(3) {
-                    let out = if self.is_one_of(2) {
+                if self.random.is_one_of(3) {
+                    let out = if self.random.is_one_of(2) {
                         "break"
                     } else {
                         "continue"
@@ -522,7 +520,7 @@ impl Maker {
     }
 
     fn value(&mut self, ty: Ty, depth: u32) -> String {
-        if depth < DEPTH_MAX && self.is_one_of(5) {
+        if depth < DEPTH_MAX && self.random.is_one_of(5) {
             let (test, yes, no) = (
                 self.flag(depth + 1),
                 self.value(ty, depth + 1),
@@ -530,7 +528,7 @@ impl Maker {
             );
             return format!("(if {} {{ {yes} }} else {{ {no} }})", bare(&test));
         }
-        if self.is_one_of(2)
+        if self.random.is_one_of(2)
             && let Some(name) = self.var(|var| var.ty == ty)
         {
             return name;
@@ -540,14 +538,14 @@ impl Maker {
             Ty::Word => self.word(depth),
             Ty::Flag => self.flag(depth),
             Ty::Pair => {
-                if self.is_one_of(3) {
+                if self.random.is_one_of(3) {
                     return format!("*{}", self.reference(inner));
                 }
                 format!("Pair(x: {}, y: {})", self.word(inner), self.word(inner))
             }
             Ty::Ref => self.reference(depth),
             Ty::Maybe => {
-                if self.is_one_of(4) {
+                if self.random.is_one_of(4) {
                     String::from("None")
                 } else {
                     format!("Some({})", self.reference(inner))
@@ -557,7 +555,7 @@ impl Maker {
                 let (at, is_on, n) = (self.reference(inner), self.flag(inner), self.word(inner));
                 format!("Held(at: {at}, is_on: {is_on}, n: {n})")
             }
-            Ty::Kind => match self.below(4) {
+            Ty::Kind => match self.random.below(4) {
                 0 => String::from("Kind.Dot"),
                 1 => format!("Kind.Line({})", self.word(inner)),
                 2 => format!("Kind.Own({})", self.value(Ty::Pair, inner)),
@@ -568,19 +566,19 @@ impl Maker {
 
     /// A reference to a pair that is not changed.
     fn reference(&mut self, depth: u32) -> String {
-        if depth < DEPTH_MAX && self.is_one_of(3) {
+        if depth < DEPTH_MAX && self.random.is_one_of(3) {
             let (a, b, test) = (
                 self.reference(depth + 1),
                 self.reference(depth + 1),
                 self.flag(depth + 1),
             );
-            return if self.is_one_of(2) {
+            return if self.random.is_one_of(2) {
                 format!("pick({a}, {b}, {test})")
             } else {
                 format!("(if {} {{ {a} }} else {{ {b} }})", bare(&test))
             };
         }
-        if self.is_one_of(3)
+        if self.random.is_one_of(3)
             && let Some(name) = self.var(|var| var.ty == Ty::Ref)
         {
             return name;
@@ -590,7 +588,7 @@ impl Maker {
     }
 
     fn flag(&mut self, depth: u32) -> String {
-        if self.is_one_of(4)
+        if self.random.is_one_of(4)
             && let Some(name) = self.var(|var| var.ty == Ty::Flag)
         {
             return name;
@@ -599,13 +597,13 @@ impl Maker {
         if depth >= DEPTH_MAX {
             return format!("{} < {}", self.leaf(), self.leaf());
         }
-        match self.below(5) {
+        match self.random.below(5) {
             0 => format!("({} && {})", self.flag(inner), self.flag(inner)),
             1 => format!("({} || {})", self.flag(inner), self.flag(inner)),
             2 => format!("!{}", grouped(self.flag(inner))),
             3 => format!("({} & 1 == 0)", self.leaf()),
             _ => {
-                let by = ["<", "==", ">=", "!="][usize::try_from(self.below(4)).unwrap()];
+                let by = ["<", "==", ">=", "!="][usize::try_from(self.random.below(4)).unwrap()];
                 format!("({} {by} {})", self.word(inner), self.word(inner))
             }
         }
@@ -613,11 +611,11 @@ impl Maker {
 
     /// A number that is there already.
     fn leaf(&mut self) -> String {
-        match self.below(4) {
-            0 => format!("{}_i64", self.below(5)),
+        match self.random.below(4) {
+            0 => format!("{}_i64", self.random.below(5)),
             1 => {
                 let name = self.var(|var| matches!(var.ty, Ty::Pair | Ty::Ref));
-                let part = if self.is_one_of(2) { "x" } else { "y" };
+                let part = if self.random.is_one_of(2) { "x" } else { "y" };
                 format!("{}.{part}", name.expect("a function takes one"))
             }
             _ => match self.var(|var| var.ty == Ty::Word) {
@@ -632,10 +630,10 @@ impl Maker {
             return self.leaf();
         }
         let inner = depth + 1;
-        match self.below(14) {
+        match self.random.below(14) {
             0..=2 => self.leaf(),
             3..=5 => {
-                let by = ["add", "sub", "mul"][usize::try_from(self.below(3)).unwrap()];
+                let by = ["add", "sub", "mul"][usize::try_from(self.random.below(3)).unwrap()];
                 format!(
                     "{}.wrapping_{by}({})",
                     grouped(self.word(inner)),
@@ -643,14 +641,18 @@ impl Maker {
                 )
             }
             6 => {
-                let by = ["^", "&", "|"][usize::try_from(self.below(3)).unwrap()];
+                let by = ["^", "&", "|"][usize::try_from(self.random.below(3)).unwrap()];
                 format!(
                     "({} {by} {})",
                     grouped(self.word(inner)),
                     grouped(self.word(inner))
                 )
             }
-            7 => format!("({} >> {})", grouped(self.word(inner)), 1 + self.below(8)),
+            7 => format!(
+                "({} >> {})",
+                grouped(self.word(inner)),
+                1 + self.random.below(8)
+            ),
             8 => format!("read({}, {})", self.reference(inner), self.flag(inner)),
             9 => format!(
                 "maybe({}, {})",
@@ -665,7 +667,9 @@ impl Maker {
                     return format!("sum({})", self.reference(inner));
                 }
                 let layer = self.layer - 1;
-                let nth = self.below(u64::try_from(FUNCTIONS_PER_LAYER).unwrap());
+                let nth = self
+                    .random
+                    .below(u64::try_from(FUNCTIONS_PER_LAYER).unwrap());
                 let args = self.args(inner);
                 format!("f{layer}_{nth}({args}){AWAIT}")
             }
