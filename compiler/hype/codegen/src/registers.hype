@@ -140,8 +140,11 @@ pub struct Registers {
     /// One of each kind that no value is in: the instructions of one step use them on their way.
     pub scratch: AnyReg,
     pub float_scratch: AnyReg,
-    /// The table of a call through one, which passes no argument.
+    /// The table of a call through one, or the function of a call by its address: it passes nothing.
     pub table: AnyReg,
+    /// Where C takes the address that a result in memory goes to, or `None` where that is its first
+    /// argument.
+    pub result_address: Option[AnyReg],
     /// How a function of Hype is called, on every system.
     pub hype: Convention,
     /// How a function of a library is called.

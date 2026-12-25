@@ -1,13 +1,13 @@
-src/main.hype:3:30: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:3:30: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
                              ^^^^
-src/main.hype:3:42: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:3:42: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
                                          ^^
-src/main.hype:3:53: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:3:53: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
                                                     ^^^^^
-src/main.hype:4:29: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:4:29: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn gives() -> Pair
                             ^^^^
 src/main.hype:6:1: error: an external function is written `unsafe extern fn`, and one that C calls has a body
@@ -22,34 +22,34 @@ unsafe extern fn unknown(a: Missing) -> Missing
 src/main.hype:10:41: error: `Missing` is not declared
 unsafe extern fn unknown(a: Missing) -> Missing
                                         ^^^^^^^
-src/main.hype:11:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:11:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
                          ^^^^
-src/main.hype:11:35: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:11:35: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
                                   ^^^^^^^^^
-src/main.hype:11:49: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:11:49: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
                                                 ^^^^
-src/main.hype:12:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:12:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn text(s: &Str, w: &mut Str) -> &Str
                          ^^^^
-src/main.hype:12:35: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:12:35: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn text(s: &Str, w: &mut Str) -> &Str
                                   ^^^^^^^^
-src/main.hype:12:48: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:12:48: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn text(s: &Str, w: &mut Str) -> &Str
                                                ^^^^
-src/main.hype:16:27: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:16:27: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
                           ^^^^^^^^^^^
-src/main.hype:16:43: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:16:43: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
                                           ^^^^^^^^^^^^
-src/main.hype:16:60: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:16:60: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
                                                            ^^^^^^^^^^^^
-src/main.hype:16:77: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one
+src/main.hype:16:77: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 unsafe extern fn maybe(n: Option[i32], r: Option[&i32], w: Option[*Str]) -> Option[Option[*u8]]
                                                                             ^^^^^^^^^^^^^^^^^^^
 src/main.hype:20:16: error: only a function of a library takes more arguments, past `...`
@@ -58,24 +58,24 @@ fn own(x: i32, ...) { }
 src/main.hype:24:9: error: expected at least 2 arguments, found 1
         fcntl(1).drop()
         ^^^^^^^^
-src/main.hype:25:21: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer or an `Option` of one, not `u8`
+src/main.hype:25:21: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `u8`
         fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
                     ^^^^
-src/main.hype:25:27: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer or an `Option` of one, not `i16`
+src/main.hype:25:27: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `i16`
         fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
                           ^^^^^
-src/main.hype:25:34: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer or an `Option` of one, not `f32`
+src/main.hype:25:34: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `f32`
         fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
                                  ^^^^^^^
-src/main.hype:25:43: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer or an `Option` of one, not `&*u8`
+src/main.hype:25:43: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `&*u8`
         fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
                                           ^^^^^
-src/main.hype:26:21: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer or an `Option` of one, not `Pair`
+src/main.hype:26:21: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `Pair`
         fcntl(1, 0, pair.move()).drop()
                     ^^^^
 src/main.hype:27:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
         fcntl(1, 0, 420).drop()
                     ^^^
-src/main.hype:28:45: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer or an `Option` of one, not `Option[i32]`
+src/main.hype:28:45: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `Option[i32]`
         fcntl(1, 0, find(None), Some(path), Some(1_i32)).drop()
                                             ^^^^^^^^^^^

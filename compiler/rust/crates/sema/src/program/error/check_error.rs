@@ -409,7 +409,7 @@ impl CheckError {
             }
             Self::VariadicType { ty, at } => (
                 format!(
-                    "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer or an `Option` of one, not {}",
+                    "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not {}",
                     program.ty_phrase(ty)
                 ),
                 at,

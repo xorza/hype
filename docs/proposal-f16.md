@@ -74,6 +74,6 @@ fn energy(samples: &[f16]) -> f32 {
    processor that computes on 16-bit floats and has AES, as the Neoverse N1`, and on x86-64 it names AES too. The test of the start lacks each of the
    bits in turn. `DESIGN.md` and both `codegen/AGENTS.md` state the floor.
 2. The type, literals, conversions, text, arithmetic and `mul_add`, in the interpreter and on both processors, with the editors' lists of types, and
-   in the structs passed [to C by value](proposal-c-interop.md), where on aarch64 up to four alike go in registers.
+   in the structs passed [to C by value](DESIGN.md#unsafe-code), where on aarch64 up to four alike go in registers.
 3. The functions, from `f64`'s. All 65,536 of each are a `test` of `core`, as the interpreter would take too long over them.
 4. `Simd[f16, N]`.

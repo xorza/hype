@@ -107,3 +107,23 @@ main.uses_them(data: *mut u8, Out: &impl Out) -> i64
 main.uses_them.{closure#0}(x: i64) -> i64
   Call doubled: i64
     Binding x: i64
+main.mirrored(p: Point, n: u8) -> Point
+  Block: Point
+    value: Struct: Point
+      x: Field y: f64
+        Binding p: Point
+      y: Field x: f64
+        Binding p: Point
+main.passes_structs(points: Array3) -> Point
+  Block: Point
+    Let point: Point
+      Block: Point
+        value: Call moved: Point
+          Function mirrored: extern fn(Point, u8) -> Point
+          Move: Array3
+            Binding points: Array3
+    value: Block: Point
+      value: Call mirrored: Point
+        Move: Point
+          Binding point: Point
+        Literal 1: u8

@@ -330,7 +330,7 @@ impl ResolveError {
             ),
             Self::ExternType { at } => (
                 String::from(
-                    "an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn` and an `Option` of one",
+                    "an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct",
                 ),
                 at,
             ),

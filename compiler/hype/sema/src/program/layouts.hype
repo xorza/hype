@@ -509,11 +509,12 @@ pub fn is_c_pointer(program: &Program, ty: TyId) -> bool {
     }
 }
 
-/// Whether a function called as C's are takes a value of the type: what a register holds. A type
-/// that is an error passes, as its error is reported.
-pub fn is_passed_in_a_register(program: &Program, ty: TyId) -> bool {
+/// Whether a function called as C's are takes a value of the type: what a register holds, or a struct that C
+/// lays out. A type that is an error passes, as its error is reported.
+pub fn is_passed_to_c(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Bool | .Int(..) | .Float(..) | .Error => true,
+        .Adt(def:, ..) if has_c_layout(program, def) => true,
         .Ptr(..) | .ExternFn(..) | .Adt(..) => is_c_pointer(program, ty),
         // C has no type whose every value is a character.
         .Char |
@@ -534,8 +535,8 @@ pub fn is_passed_in_a_register(program: &Program, ty: TyId) -> bool {
 }
 
 /// Whether such a function returns a value of the type: what it takes, nothing, or never.
-pub fn is_returned_in_a_register(program: &Program, ty: TyId) -> bool {
-    is_passed_in_a_register(program, ty) || program.types[ty] is .Unit | .NeverTy
+pub fn is_returned_by_c(program: &Program, ty: TyId) -> bool {
+    is_passed_to_c(program, ty) || program.types[ty] is .Unit | .NeverTy
 }
 
 /// Whether the struct `def` is marked `@layout(c)`, read from its declaration: a struct

@@ -10,6 +10,7 @@ use crate::compiler::hype;
 use crate::host::{HOST, LINUX_HOSTS, WINDOWS};
 use crate::library_beside;
 use crate::program::Program;
+use crate::random_calls::RandomCalls;
 use crate::run::{ended, gave, transcript};
 
 const MANIFEST: &str = "\
@@ -513,6 +514,19 @@ fn main() -> u8 uses Out {
         LIBRARY
     };
     runs_with("self/called_by_c", library, PROGRAM, 0, expected);
+}
+
+/// Structs made at random go to a library and back, and to the program from it.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_library_of_c_takes_structs_by_value() {
+    let calls = RandomCalls::of(1);
+    let library = if *HOST == WINDOWS {
+        &calls.in_rust
+    } else {
+        &calls.in_c
+    };
+    runs_with("self/structs_of_c", library, &calls.program, 0, "ended\n");
 }
 
 /// Runs a program with a library built beside it, on each target that runs here: `PATH` in it is where the

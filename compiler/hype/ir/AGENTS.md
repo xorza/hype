@@ -42,6 +42,13 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   tag is as short as on one of its own.
 - **A value of few leaves is passed and returned in registers, a leaf each**, so an `Option[u64]` is two. Refused: the address
   of a copy, a store and a load for each `next()`; System V's classes, which are for C.
+- **A struct on its way to C or from it is taken apart by the rules of the target**, `c_rules`, into parts that are words or floats, not its
+  scalars. What is placed where is `codegen`'s, which asks for the same parts. A part that ends past the struct, as of 11 bytes, is read from a
+  copy with room for it. What System V has on the stack goes as its words, each a value. Refused: a copy straight to the stack,
+  an address in the form of memory that the next call writes over. Cost: a struct of kilobytes, passed by value, goes through registers on x86-64
+  Linux.
+- **A result of C in memory is written to memory of the call's own, then copied**, as
+  [System V asks](https://gitlab.com/x86-psABIs/x86-64-ABI) that no other name reach it, and `*p = f(p)` has one.
 - **A closure is passed by its address however small**, as a function called through a table is given it where it is.
 - **An argument that leaves a local is lent where it lies**, and the callee owns that memory. Refused: a copy for each, as
   C's conventions ask.

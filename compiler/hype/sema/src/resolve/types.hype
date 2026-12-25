@@ -18,7 +18,7 @@ use program.error.trait_error.TraitError
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
 use program.impl_block.Owner
 use program.lang.LangItem
-use program.layouts.{is_passed_in_a_register, is_returned_in_a_register}
+use program.layouts.{is_passed_to_c, is_returned_by_c}
 use program.lazy.Lazy
 use program.named_type.NamedType
 use program.named_values.{computed_arg, named_value, with_values}
@@ -872,7 +872,7 @@ fn extern_fn_ty(
         let written = resolver.nth(params, nth)
         let param = ty(resolver, written, audience)
         tys.push(
-            if is_passed_in_a_register(resolver.program, param) {
+            if is_passed_to_c(resolver.program, param) {
                 param
             } else {
                 no_c_type(resolver, written)
@@ -882,11 +882,7 @@ fn extern_fn_ty(
     let ret = match ret {
         Some(written) => {
             let ret = ty(resolver, written, audience)
-            if is_returned_in_a_register(resolver.program, ret) {
-                ret
-            } else {
-                no_c_type(resolver, written)
-            }
+            if is_returned_by_c(resolver.program, ret) { ret } else { no_c_type(resolver, written) }
         },
         None => resolver.intern(TyKind.Unit),
     }

@@ -10,22 +10,21 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[The rest of C](proposal-c-interop.md)**: a struct by value.
-2. **[A request to stop, as Ctrl-C, and a connection whose other end is gone](proposal-stop-requests-and-keep-alive.md)**, in `std`. On Windows it is
+1. **[A request to stop, as Ctrl-C, and a connection whose other end is gone](proposal-stop-requests-and-keep-alive.md)**, in `std`. On Windows it is
    a function that C calls back.
-3. **[Tests by properties](proposal-property-tests.md)**: a rule held to many made values, and a failing one made smaller. `Simd`, `f16` and each
+2. **[Tests by properties](proposal-property-tests.md)**: a rule held to many made values, and a failing one made smaller. `Simd`, `f16` and each
    reader of a message from the network are held by such rules.
-4. **[Tasks in an order made by chance](proposal-simulated-tasks.md)**, which a test repeats exactly, with a clock and a network that are not real.
+3. **[Tasks in an order made by chance](proposal-simulated-tasks.md)**, which a test repeats exactly, with a clock and a network that are not real.
    After tests by properties, and before TLS and HTTP/2, whose tasks share a connection.
-5. **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build. The next ones are measured by it.
-6. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
-7. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
-8. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
+4. **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build. The next ones are measured by it.
+5. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
+6. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
+7. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
     AES takes `Simd`.
-9. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
-10. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
+8. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
+9. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
     workspace.
-11. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
+10. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
     release](release-roadmap.md#before-it).
 
 ## Decisions
@@ -46,3 +45,5 @@ Taken as the items were built, where their proposals left them open.
 
 - **A target past the four there are.** Refused: WebAssembly, where a raw pointer and `syscall` mean nothing. A 32-bit one would bring the target to
   `layout`, which takes none today.
+- **A struct for C is taken apart in `ir`, and its parts are placed in `codegen`**, where the proposal had both in `codegen`: the parts are values of
+  the form, which are made before a register is chosen. Refused: a struct as one value of the form until then, a kind of value for one use.

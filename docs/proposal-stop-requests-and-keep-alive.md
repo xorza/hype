@@ -43,7 +43,7 @@ Mine, to be refused:
   beside one that runs. The documentation gives the 5 s.
 - **It is an effect, `Signals`**, so a test sends a request by an implementation of its own.
 - **Linux has a handler that writes to a file the poller waits on, macOS `EVFILT_SIGNAL` with the signal ignored, Windows a function it calls.** The
-  first and the last are [functions that C calls](proposal-c-interop.md). On x86-64 Linux the backend writes the two instructions a handler returns
+  first and the last are [functions that C calls](DESIGN.md#unsafe-code). On x86-64 Linux the backend writes the two instructions a handler returns
   to, an intrinsic. Refused: `signalfd`, for which every thread has to hold the signal back, those of a C library too, and which a child would start
   with.
 - **No other call notices it on Linux.** The handler has `SA_RESTART` and `SA_ONSTACK`, and the wait for a child, which Linux [does not begin

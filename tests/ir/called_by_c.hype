@@ -8,8 +8,26 @@ unsafe extern "libfoo.so" fn give(f: extern fn(i8, bool) -> i16) -> Option[exter
 
 extern fn sum(a: i8, b: bool) -> i16 { if b { i16.from(a) + 1 } else { 0 } }
 
+// The last 3 of 11 bytes go in a register, read from a copy with room for 8. What is larger than 16 goes by the address of a copy, and
+// comes back in memory of the call's own, as C may reach where it goes.
+@layout(c)
+struct Bytes { of: Array[u8, 11] }
+@layout(c)
+struct Large { a: i64, b: f64, c: f32 }
+
+unsafe extern "libfoo.so" fn swap(a: Bytes, b: Large) -> Large
+
+extern fn first(a: Large, b: Bytes) -> Bytes { b.move() }
+
+@cold fn structs(at: *mut Large, a: Bytes, b: Large) -> u8 {
+    unsafe { *at = swap(a.move(), b.move()) }
+    first(Large(a: 1, b: 2.0, c: 3.0), Bytes(of: Array.filled(4))).of[10]
+}
+
 fn main() -> u8 {
     let start = sum(2, true)
     let given = unsafe { give(sum) } else { return 1 }
-    unsafe { given(u8.from(start)) }
+    mut large = Large(a: 1, b: 2.0, c: 3.0)
+    let last = structs(&mut large, Bytes(of: Array.filled(5)), Large(a: 4, b: 5.0, c: 6.0))
+    unsafe { given(u8.from(start)) + last }
 }

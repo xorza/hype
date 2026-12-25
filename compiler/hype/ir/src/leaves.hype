@@ -1,8 +1,10 @@
 //! The scalars a value is made of.
 
+use c_rules.{CRules, Way}
 use collections.id.Run
 use core.alloc.Heap
 use core.cmp.Eq
+use core.hash.Hash
 use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -13,11 +15,12 @@ use sema.program.Program
 use sema.program.adt.{field_count, is_enum, variant_fields, variants_of}
 use sema.program.layouts.{array_len, field_slot, repr, stride, tag, variant_field_slot}
 use sema.program.ty.TyId
-use sema.value.scalar.{PAIR_SECOND, Scalar}
+use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
+use syntax.node.Linkage
 
 /// A scalar of a value, and where it is in it.
 @derive(Copy, Eq)
-pub struct Leaf { pub offset: u64, pub access: Access }
+export struct Leaf { export offset: u64, export access: Access }
 
 /// The most scalars a value is taken apart into. A larger one is copied as memory.
 pub comptime LEAVES_MAX: usize = 8
@@ -25,16 +28,22 @@ pub comptime LEAVES_MAX: usize = 8
 /// The most scalars a value is passed and returned as. A larger one is passed by its address.
 pub comptime PASSED_MAX: usize = 4
 
+/// A struct on its way to C or from it.
+@derive(Copy, Eq, Hash)
+struct ToC { ty: TyId, way: Way }
+
 /// The leaves of each type asked for, found once.
-pub struct Leaves {
-    pub list: Vec[Leaf],
+export struct Leaves {
+    export list: Vec[Leaf],
     /// Where in the list a type's are, or `None` for one that stays in memory.
     found: Map[TyId, Option[Run]],
+    /// How a struct goes each way between the program and C.
+    to_c: Map[ToC, Passed],
 }
 
 /// How a value of a type is passed and returned.
 @derive(Copy, Eq)
-pub enum Passed {
+export enum Passed {
     /// Each leaf by itself, these of the list. A value of no bytes is not passed.
     Apart(leaves: Run),
     /// Its address: of memory that is the callee's to write to.
@@ -42,8 +51,8 @@ pub enum Passed {
 }
 
 impl Leaves {
-    pub fn new(heap: Heap) -> Self {
-        Leaves(list: Vec.new(heap), found: Map.new(heap))
+    export fn new(heap: Heap) -> Self {
+        Leaves(list: Vec.new(heap), found: Map.new(heap), to_c: Map.new(heap))
     }
 
     /// The scalars a value of the type is made of, a run of the list, or `None` for one that stays
@@ -64,9 +73,37 @@ impl Leaves {
         run
     }
 
-    /// How a value of the type is passed. A closure's is by its address however small, as a
+    /// How a value of the type goes to a function called so, or comes from it.
+    export fn passed(
+        self: &mut Self,
+        program: &Program,
+        linkage: Linkage,
+        way: Way,
+        ty: TyId,
+    ) -> Passed {
+        match linkage {
+            .Extern if repr(program, ty) == Repr.Aggregate => self.passed_to_c(program, way, ty),
+            _ => self.passed_to_own(program, ty),
+        }
+    }
+
+    fn passed_to_c(self: &mut Self, program: &Program, way: Way, ty: TyId) -> Passed {
+        if self.to_c.get(&ToC(ty:, way:)) is Some(found) {
+            return *found
+        }
+        let start = self.list.len()
+        let passed = if CRules.of(program.target).add_parts(program, ty, way, &mut self.list) {
+            Passed.Apart(Run.new(start, self.list.len()))
+        } else {
+            Passed.ByAddress
+        }
+        self.to_c.insert(ToC(ty:, way:), passed).drop()
+        passed
+    }
+
+    /// How a value of the type is passed to a function called as Hype's are. A closure's is by its address however small, as a
     /// function called through a table is given it where it is.
-    pub fn passed(self: &mut Self, program: &Program, ty: TyId) -> Passed {
+    fn passed_to_own(self: &mut Self, program: &Program, ty: TyId) -> Passed {
         if program.types[ty] is .Closure(..) {
             return Passed.ByAddress
         }
@@ -219,7 +256,7 @@ fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) {
                 None => assert(held == Held.InMemory),
             }
         }
-        assert((leaves.passed(program, ty) is .Apart(..)) == (held == Held.Apart))
+        assert((leaves.passed_to_own(program, ty) is .Apart(..)) == (held == Held.Apart))
         return
     }
     panic("the program has `${name}`")

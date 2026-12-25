@@ -26,6 +26,7 @@ mod messages;
 mod processor;
 mod program;
 mod random;
+mod random_calls;
 mod random_program;
 mod releases;
 mod run;

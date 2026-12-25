@@ -6,7 +6,7 @@ use aarch64.inst.{
 }
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, X9, ZR}
 use aarch64.runtime.{Runtime, linux, write_main}
-use arguments.{Convention, PastParams, RegisterOrder, StackSlots}
+use arguments.{Convention, NoRoom, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
@@ -102,6 +102,7 @@ fn convention(heap: Heap, stack: StackSlots, past_params: PastParams) -> Convent
         order: RegisterOrder.ByKind,
         stack:,
         past_params:,
+        no_room: NoRoom.Ends,
         shadow_size: 0,
     )
 }
@@ -152,7 +153,8 @@ impl Machine for A64Assembler {
             lost:,
             scratch: AnyReg.general(TEMP),
             float_scratch: AnyReg.float(FP_TEMP),
-            table: AnyReg.general(Reg(number: 8)),
+            table: AnyReg.general(Reg(number: 9)),
+            result_address: Some(AnyReg.general(Reg(number: 8))),
             hype: convention(heap, StackSlots.Words, PastParams.AsParam),
             external: match system {
                 .Linux => convention(heap, StackSlots.Words, PastParams.AsParam),

@@ -39,6 +39,8 @@ The compiler a user runs, with every tool of the language. What a program may wr
   [Csmith](https://github.com/csmith-project/csmith) finds wrong code by comparing compilers: a function that is well formed may still have
   lost a store, which `--verify` does not see. Refused: seeds that change with each run, by which a gate fails for what the
   change did not do.
+- **Passing structs by value is held to a C compiler**, by calls made at random both ways, each side reading every field. On Windows, whose machine has
+  no `cc`, it is `rustc`, which passes a `#[repr(C)]` struct by the same rules.
 - **The interpreter is comptime's alone here**: a call of an external function ends the run. The one in Rust
   answers those calls for `bootstrap interpret`, which tests a backend, as the reference does.
 - **[Fetching](driver/AGENTS.md) is here alone**: the reference builds what lies in folders, and says of a `git` entry and of

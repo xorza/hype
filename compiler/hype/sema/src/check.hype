@@ -57,7 +57,7 @@ use program.error.resolve_error.{Expected, ResolveError}
 use program.impl_block.Owner
 use program.impl_constant.constant_ty
 use program.instance.Instance
-use program.layouts.{is_passed_in_a_register, is_returned_in_a_register, prepare}
+use program.layouts.{is_passed_to_c, is_returned_by_c, prepare}
 use program.lazy.Lazy
 use program.module.{Module, ModuleId}
 use program.package.Symbol
@@ -476,14 +476,14 @@ impl Checker {
                 self.names.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             }
             self.declare(name, ty, mutability).drop()
-            if linkage == Linkage.Extern && !is_passed_in_a_register(self.names.program, ty) {
+            if linkage == Linkage.Extern && !is_passed_to_c(self.names.program, ty) {
                 let at = self.names.at(written)
                 self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
             }
         }
         match linkage, ret {
             .Extern, Some(written) => {
-                if !is_returned_in_a_register(self.names.program, signature.ret) {
+                if !is_returned_by_c(self.names.program, signature.ret) {
                     let at = self.names.at(written)
                     self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
                 }

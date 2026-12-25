@@ -49,7 +49,8 @@ Decisions:
   tokens, and with it the modules in its folder, as rustc's library hid what the last compiler lacked behind
   [`cfg(not(bootstrap))`](https://rustc-dev-guide.rust-lang.org/building/bootstrapping/what-bootstrapping-does.html). So
   `std` is one package. Refused: a package of such files, to which `std` would export how it asks the system; an older
-  `std` kept beside, each fix made twice. Cost: what one of them declares is an unknown name to every other file. The
+  `std` kept beside, each fix made twice. Cost: what one of them declares is an unknown name to every other file, and
+  a struct given by value to a function of the system's library, which no token tells, is an error. The
   parser takes both, so the cases of `tests/syntax/` hold the two compilers to one tree.
 - **A stage gets its crate with its first code.** Refused: a crate for each planned stage up front,
   empty code the gate cannot hold to anything.

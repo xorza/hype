@@ -1,6 +1,6 @@
 //! x86-64: what its instructions ask of the registers, and the instructions of each step.
 
-use arguments.{Convention, PastParams, RegisterOrder, StackSlots}
+use arguments.{Convention, NoRoom, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
@@ -130,6 +130,7 @@ fn system_v(heap: Heap) -> Convention {
         order: RegisterOrder.ByKind,
         stack: StackSlots.Words,
         past_params: PastParams.AsParam,
+        no_room: NoRoom.Leaves,
         shadow_size: 0,
     )
 }
@@ -167,6 +168,7 @@ impl Machine for X64Assembler {
             scratch: AnyReg.general(TEMP),
             float_scratch: AnyReg.float(FP_TEMP),
             table: AnyReg.general(RAX),
+            result_address: None,
             hype: system_v(heap),
             external: match system {
                 .Linux => system_v(heap),
@@ -178,6 +180,7 @@ impl Machine for X64Assembler {
                     order: RegisterOrder.ByPosition,
                     stack: StackSlots.Words,
                     past_params: PastParams.InBothKinds,
+                    no_room: NoRoom.Leaves,
                     shadow_size: 32,
                 ),
             },

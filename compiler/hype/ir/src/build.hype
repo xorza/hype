@@ -2,6 +2,7 @@
 //! computes and stores.
 
 use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_block_count}
+use c_rules.{CRules, Way, words}
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
@@ -273,18 +274,26 @@ impl Building {
         Ok(())
     }
 
+    /// How the function is called.
+    fn linkage(self: &Self) -> Linkage {
+        self.program.linkage(self.program.instances[self.instance].def)
+    }
+
     /// The block that takes the parameters and gives each local its memory.
     fn start(self: &mut Self) {
         let program = self.program
         let mir = self.mir
         let params = program.signature_types(self.instance).params
         self.by.classes.clear()
-        let is_result_apart = self.by.leaves.passed(program, mir.locals[RESULT].ty) is .Apart(..)
+        let linkage = self.linkage()
+        let result = mir.locals[RESULT].ty
+        let is_result_apart = self.by.leaves.passed(program, linkage, Way.Returned, result) is
+            .Apart(..)
         if !is_result_apart {
             self.by.classes.push(Class.Word)
         }
         for param in params {
-            match self.by.leaves.passed(program, *param) {
+            match self.by.leaves.passed(program, linkage, Way.Given, *param) {
                 .Apart(leaves) => for leaf in leaves {
                     self.by.classes.push(self.by.leaves.list[leaf].access.class())
                 },
@@ -293,7 +302,6 @@ impl Building {
         }
         self.out.start_block(self.by.classes.as_slice(), self.origin).drop()
 
-        let is_called_as_c = program.linkage(program.instances[self.instance].def) == Linkage.Extern
         mut next = 0_usize
         if !is_result_apart {
             self.result = Some(ValueId.new(0))
@@ -308,18 +316,21 @@ impl Building {
                 continue
             }
             let passed = params[local.index() - 1]
-            match self.by.leaves.passed(program, passed) {
+            match self.by.leaves.passed(program, linkage, Way.Given, passed) {
                 .ByAddress => {
                     self.by.homes.push(ValueId.new(next))
                     next += 1
                 },
                 .Apart(leaves) => {
-                    let home = self.slot(ty)
+                    let home = match linkage {
+                        .Own => self.slot(ty),
+                        .Extern => self.whole_slot(ty),
+                    }
                     self.by.homes.push(home)
                     for leaf in leaves {
                         let leaf = self.by.leaves.list[leaf]
                         mut value = ValueId.new(next)
-                        if is_called_as_c {
+                        if linkage == Linkage.Extern {
                             value = self.from_c(leaf.access, value)
                         }
                         self.store_at(home, leaf.offset, leaf.access, value)
@@ -466,7 +477,11 @@ impl Building {
     /// The address of memory for a value of the type.
     pub fn slot(self: &mut Self, ty: TyId) -> ValueId {
         let layout = layout_of(self.program, ty)
-        let slot = self.out.slots.push(Slot(size: layout.size, align: layout.align))
+        self.slot_of(layout.size, layout.align)
+    }
+
+    fn slot_of(self: &mut Self, size: u64, align: u64) -> ValueId {
+        let slot = self.out.slots.push(Slot(size:, align:))
         self.push(Op.Slot(slot), Class.Word)
     }
 
@@ -1213,10 +1228,11 @@ impl Building {
         }
         let home = self.by.homes[RESULT.index()]
         let ty = self.mir.locals[RESULT].ty
-        let values = match self.by.leaves.passed(self.program, ty) {
+        let linkage = self.linkage()
+        let values = match self.by.leaves.passed(self.program, linkage, Way.Returned, ty) {
             .Apart(leaves) => {
                 let start = self.by.values.len()
-                self.read(Operand.Copy(Place.whole(RESULT)), leaves)
+                self.read_passed(linkage, Operand.Copy(Place.whole(RESULT)), ty, leaves)
                 self.listed(start)
             },
             // When nothing more reads what is there.
@@ -1225,7 +1241,14 @@ impl Building {
                     panic("the caller gives where a result in memory goes")
                 }
                 self.copy(whole(to, ty), whole(home, ty), ty)
-                NO_RUN
+                match linkage {
+                    .Extern if CRules.of(self.program.target).returns_address() => {
+                        let start = self.by.values.len()
+                        self.by.values.push(to)
+                        self.listed(start)
+                    },
+                    _ => NO_RUN,
+                }
             },
         }
         self.end(End.Return(values))
@@ -1419,11 +1442,24 @@ impl Building {
         dest: Place,
     ) {
         let program = self.program
+        let linkage = match callee {
+            .Function(..) | .Slot(..) => Linkage.Own,
+            .Extern(..) | .Pointer(..) => Linkage.Extern,
+        }
         let start = self.by.values.len()
-        let result = self.by.leaves.passed(program, ret)
+        let result = self.by.leaves.passed(program, linkage, Way.Returned, ret)
+        // C may reach the place by another pointer while it writes the result.
+        let result_of_c = (linkage == Linkage.Extern && result == Passed.ByAddress).then(
+            || self.slot(ret),
+        )
         if result == Passed.ByAddress {
-            let to = self.place(dest)
-            let value = self.pointer(to)
+            let value = match result_of_c {
+                Some(slot) => slot,
+                None => {
+                    let to = self.place(dest)
+                    self.pointer(to)
+                },
+            }
             self.by.values.push(value)
         }
         if state is Some(state) {
@@ -1440,10 +1476,14 @@ impl Building {
                 let value = self.scalar(args[nth]).value
                 self.by.values.push(value)
             } else {
-                match self.by.leaves.passed(program, params[nth]) {
-                    .Apart(leaves) => self.read(args[nth], leaves),
+                let ty = params[nth]
+                match self.by.leaves.passed(program, linkage, Way.Given, ty) {
+                    .Apart(leaves) => self.read_passed(linkage, args[nth], ty, leaves),
                     .ByAddress => {
-                        let value = self.lent(args[nth])
+                        let value = match linkage {
+                            .Own => self.lent(args[nth]),
+                            .Extern => self.copy_for_c(args[nth]),
+                        }
                         self.by.values.push(value)
                     },
                 }
@@ -1451,6 +1491,10 @@ impl Building {
         }
         let args = self.listed(start)
         let call = self.push(Op.Call(callee:, args:), Class.Nothing)
+        if result_of_c is Some(slot) {
+            let to = self.place(dest)
+            self.copy(to, whole(slot, ret), ret)
+        }
         let leaves = match result {
             .Apart(leaves) if !leaves.is_empty() => leaves,
             _ => return,
@@ -1460,15 +1504,57 @@ impl Building {
             let value = self.push(Op.Given(call:, nth: u32.from(nth)), class)
             self.by.values.push(value)
         }
-        if callee is .Extern(..) | .Pointer(..) {
+        if linkage == Linkage.Extern {
             for nth in 0..leaves.len() {
                 let access = self.by.leaves.list[leaves.start() + nth].access
                 let value = self.from_c(access, self.by.values[start + nth])
                 self.by.values[start + nth] = value
             }
+            if self.is_past(ret, leaves) {
+                let slot = self.whole_slot(ret)
+                self.write_values(whole(slot, ret), leaves, start)
+                let to = self.place(dest)
+                self.copy(to, whole(slot, ret), ret)
+                return
+            }
         }
         let to = self.place(dest)
         self.write_values(to, leaves, start)
+    }
+
+    /// Adds the leaves of an operand of the type `ty`, as a function called so is passed it.
+    fn read_passed(self: &mut Self, linkage: Linkage, operand: Operand, ty: TyId, leaves: Run) {
+        if linkage == Linkage.Extern && self.is_past(ty, leaves) {
+            let slot = self.whole_slot(ty)
+            let at = self.operand_place(operand)
+            self.copy(whole(slot, ty), at, ty)
+            self.read_values(whole(slot, ty), leaves)
+        } else {
+            self.read(operand, leaves)
+        }
+    }
+
+    /// Whether the last of the leaves a value goes to C in ends past it.
+    fn is_past(self: &Self, ty: TyId, leaves: Run) -> bool {
+        if leaves.is_empty() {
+            return false
+        }
+        let last = self.by.leaves.list[leaves.end() - 1]
+        last.offset + last.access.bytes() > layout_of(self.program, ty).size
+    }
+
+    /// Memory for a value with room for the leaves it goes to C in.
+    fn whole_slot(self: &mut Self, ty: TyId) -> ValueId {
+        self.slot_of(8 * words(layout_of(self.program, ty).size), 8)
+    }
+
+    /// The address of a copy of an operand, which is C's to write to. Windows asks for
+    /// [16 bytes](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#parameter-passing).
+    fn copy_for_c(self: &mut Self, operand: Operand) -> ValueId {
+        let at = self.operand_place(operand)
+        let slot = self.slot_of(layout_of(self.program, at.ty).size, 16)
+        self.copy(whole(slot, at.ty), at, at.ty)
+        slot
     }
 
     /// A value that C passes, which leaves the bits above its type unspecified.

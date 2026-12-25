@@ -7,8 +7,10 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use draft.Draft
+use ir.c_rules.Way
 use ir.function.{BlockId, ENTRY, End, Function, OWN}
 use ir.inst.{Access, Address, Callee, Class, Op, Scaled, ValueId}
+use ir.leaves.Leaves
 use ir.live.has_effect
 use ir.simplify.constant
 use machine.Machine
@@ -17,6 +19,7 @@ use sema.program.Program
 use sema.program.layouts.repr
 use sema.program.ty.TyId
 use sema.value.bin_op.BinOp
+use sema.value.scalar.Repr
 use syntax.node.Linkage
 use syntax.number_type.IntType
 use system.System
@@ -43,6 +46,9 @@ pub struct Selected {
     pub passed_size: u64,
     /// The register that each value is best given in, by its index: the one it is passed in next.
     pub hints: Vec[Option[AnyReg]],
+    leaves: Leaves,
+    /// Where the arguments of a call of a function of C travel.
+    to_c: Vec[ArgLoc],
     /// How often each value is read, by its index, before and after selection.
     counts_before: Vec[u32],
     counts: Vec[u32],
@@ -65,6 +71,8 @@ impl Selected {
             ends: Vec.new(heap),
             passes: Vec.new(heap),
             incoming: Vec.new(heap),
+            leaves: Leaves.new(heap),
+            to_c: Vec.new(heap),
             passed_size: 0,
             hints: Vec.new(heap),
             counts_before: Vec.new(heap),
@@ -143,13 +151,10 @@ impl Selected {
                 }
             },
             .Extern => {
-                mut arguments = Arguments.of(&registers.external)
-                let params = program.signature_types(function.origins[OWN].instance).params
-                for param in params {
-                    let access = c_param(program, *param)
-                    let loc = arguments.next(&registers.external, access.class(), access.bytes())
-                    self.incoming.push(loc)
-                }
+                let instance = function.origins[OWN].instance
+                let (params:, ret:) = program.signature_types(instance)
+                self.pass_to_c(target, params, ret).drop()
+                self.incoming.push_all(self.to_c.as_slice())
             },
         }
     }
@@ -283,6 +288,38 @@ impl Selected {
         }
     }
 
+    /// Finds where each value travels that a function called as C's are is given, in the order the form has them,
+    /// and gives what those past its parameters go on from.
+    fn pass_to_c(self: &mut Self, target: Target, params: &[TyId], ret: TyId) -> Arguments {
+        let Target(program:, registers:, ..) = target
+        let convention = &registers.external
+        mut arguments = Arguments.of(convention)
+        self.to_c.clear()
+        if self.leaves.passed(program, Linkage.Extern, Way.Returned, ret) is .ByAddress {
+            self.to_c.push(match registers.result_address {
+                Some(reg) => ArgLoc.Reg(reg),
+                None => arguments.next(convention, Class.Word, 8),
+            })
+        }
+        for param in params {
+            match self.leaves.passed(program, Linkage.Extern, Way.Given, *param) {
+                .ByAddress => self.to_c.push(arguments.next(convention, Class.Word, 8)),
+                .Apart(parts) => {
+                    let parts = &self.leaves.list[parts.start()..parts.end()]
+                    if repr(program, *param) == Repr.Aggregate {
+                        arguments.next_struct(convention, parts, &mut self.to_c)
+                        continue
+                    }
+                    for part in parts {
+                        let access = part.access
+                        self.to_c.push(arguments.next(convention, access.class(), access.bytes()))
+                    }
+                },
+            }
+        }
+        arguments
+    }
+
     /// Where the arguments of a call travel.
     fn arguments(self: &mut Self, target: Target, function: &Function, callee: Callee, args: Run) {
         let registers = target.registers
@@ -300,21 +337,17 @@ impl Selected {
             },
             .Extern(..) | .Pointer(..) => {
                 let program = target.program
-                let params = match callee {
-                    .Extern(callee) => program.signature_types(callee).params,
-                    .Pointer(ty:, ..) => program.extern_fn_types(ty).params,
+                let (params:, ret:) = match callee {
+                    .Extern(callee) => program.signature_types(callee),
+                    .Pointer(ty:, ..) => program.extern_fn_types(ty),
                     _ => panic("the others are called as Hype's are"),
                 }
                 let convention = &registers.external
-                mut arguments = Arguments.of(convention)
-                mut nth = 0_usize
-                for param in params {
-                    let access = c_param(program, *param)
-                    let to = arguments.next(convention, access.class(), access.bytes())
-                    self.passes.push(Pass(value: args[nth], to:))
-                    nth += 1
+                mut arguments = self.pass_to_c(target, params, ret)
+                for nth in 0..self.to_c.len() {
+                    self.passes.push(Pass(value: args[nth], to: self.to_c[nth]))
                 }
-                for value in &args[nth..] {
+                for value in &args[self.to_c.len()..] {
                     let class = function.insts[*value].class
                     let (loc:, also:) = arguments.next_variadic(convention, class)
                     self.passes.push(Pass(value: *value, to: loc))
@@ -371,14 +404,6 @@ impl Selected {
             address.base = base
             address.index = Some(index)
         }
-    }
-}
-
-/// How a parameter of a function called as C's are lies.
-fn c_param(program: &Program, param: TyId) -> Access {
-    match repr(program, param) {
-        .Scalar(scalar) if Access.of(scalar) is Some(access) => access,
-        _ => panic("a function called as C's are takes scalars"),
     }
 }
 
