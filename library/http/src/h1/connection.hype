@@ -8,11 +8,12 @@ use core.sync.Atomic
 use core.vec.Vec
 use error.HttpError
 use h1.head.Version
-use h1.reader.{Asked, Reader}
-use h1.writer.{ReplyHead, RequestHead, Writer}
+use h1.reader.Reader
+use h1.writer.Writer
 use headers.Headers
 use length.Length
 use limits.{MessageLimits, ServerLimits}
+use message.{Asked, ReplyHead, RequestHead}
 use method.Method
 use status.Status
 use std.channel.Channel
@@ -123,23 +124,23 @@ impl Connection {
     pub async fn request(self: &Self, time: Duration) -> Result[Asked, HttpError]
             uses Clock, Net, Random, Tasks {
         self.is_written.store(false)
-        let asked = self.read_by(
+        let came = self.read_by(
             async |reader| Tasks.timeout(
                 time,
                 async || reader.request(&self.transport).await(),
             ).await(),
         ).await()
         // Where there is none it is answered too, by what is wrong with it.
-        let (method:, version:) = match &asked {
-            .Ok(asked) => (method: asked.method, version: asked.version),
+        let (method:, version:) = match &came {
+            .Ok(came) => (method: came.asked.method, version: came.version),
             .Err(_) => (method: Method.Get, version: Version.V11),
         }
-        self.waits.store((&asked) is .Ok(asked) && asked.waits)
+        self.waits.store((&came) is .Ok(came) && came.asked.waits)
         self.write_by(async |writer| {
             writer.await_answer(method, version)
             Ok(())
         }).await()?
-        asked
+        Ok(came.move()?.asked.move())
     }
 
     /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most.
@@ -156,8 +157,10 @@ impl Connection {
             self.is_last.store(true)
         }
         let is_last = self.is_last.load()
-        let head = ReplyHead(status:, headers:, length:, is_last:, now: Clock.time())
-        self.write_by(async |writer| writer.answer(&self.transport, &head, first).await()).await()
+        let head = ReplyHead(status:, headers:, length:, now: Clock.time())
+        self.write_by(
+            async |writer| writer.answer(&self.transport, &head, first, is_last).await(),
+        ).await()
     }
 
     /// Says that no message comes behind the one that is answered.

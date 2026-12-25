@@ -7,7 +7,7 @@ use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use syntax.{CR, LF}
 
-/// The bytes that have come and are not read, in a room for the longest line there may be.
+/// The bytes that have come and are not read.
 pub struct Input {
     room: Vec[u8],
     start: usize,
@@ -17,9 +17,9 @@ pub struct Input {
 }
 
 impl Input {
-    pub fn new(heap: Heap, line_max: usize) -> Input {
-        // A line and its end.
-        Input(room: Vec.filled(heap, line_max + 2, 0), start: 0, end: 0, scanned: 0)
+    /// One with a room for so many bytes, as the longest that is read at once.
+    pub fn new(heap: Heap, capacity: usize) -> Input {
+        Input(room: Vec.filled(heap, capacity, 0), start: 0, end: 0, scanned: 0)
     }
 
     pub fn is_empty(self: &Self) -> bool {
@@ -98,7 +98,7 @@ fn put(input: &mut Input, text: &Str) {
 }
 
 test "a line is given once its end has come" fn(heap: Heap) {
-    mut input = Input.new(heap, 4)
+    mut input = Input.new(heap, 6)
     assert(input.capacity() == 6)
     assert(input.has_line() == Ok(false))
     put(&mut input, "ab\r")
@@ -132,11 +132,11 @@ test "a line is given once its end has come" fn(heap: Heap) {
 }
 
 test "a line too long, or that ends in half an end, is refused" fn(heap: Heap) {
-    mut input = Input.new(heap, 4)
+    mut input = Input.new(heap, 6)
     put(&mut input, "abcde\r")
     assert(input.has_line() == Err(HttpError.TooLong(Part.FirstLine)))
     for text in &["ab\n", "\n", "a\n\r\n"] {
-        mut input = Input.new(heap, 4)
+        mut input = Input.new(heap, 6)
         put(&mut input, *text)
         assert(input.has_line() == Err(HttpError.Malformed(Malformed.BareLineEnd)))
     }

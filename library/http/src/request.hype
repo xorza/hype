@@ -6,10 +6,9 @@ use core.string.String
 use core.vec.Vec
 use error.HttpError
 use h1.connection.Connection
-use h1.reader.Asked
-use h1.writer.PIECE_MAX
 use headers.Headers
 use length.Length
+use message.{Asked, PIECE_MAX}
 use method.Method
 use status.Status
 use std.clock.Clock

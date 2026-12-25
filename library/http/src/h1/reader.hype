@@ -9,12 +9,12 @@ use core.string.String
 use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use h1.head.{
-    Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, has_bad_trailer,
-    host_of, push_line,
+    Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, host_of, push_line,
 }
-use h1.input.Input
 use headers.Headers
+use input.Input
 use limits.{INTERIM_COUNT_MAX, MessageLimits}
+use message.{Asked, expects, has_bad_trailer}
 use method.Method
 use status.Status
 use std.clock.Clock
@@ -53,22 +53,11 @@ enum Next {
     Failed(error: HttpError),
 }
 
-/// A request, up to its body.
-pub struct Asked {
-    pub method: Method,
-    pub target: String,
-    pub host: String,
-    pub headers: Headers,
-    pub version: Version,
-    /// Whether the body comes only once this end has said that it reads it.
-    pub waits: bool,
-}
-
 impl Reader {
     pub fn new(heap: Heap, limits: MessageLimits) -> Reader {
         Reader(
             heap:,
-            input: Input.new(heap, limits.line_max),
+            input: Input.new(heap, limits.line_max + LINE_END),
             next: Next.Nothing,
             limits:,
             is_last: false,
@@ -98,7 +87,10 @@ impl Reader {
     }
 
     /// The next request, up to its body. After an error none comes.
-    pub async fn request(self: &mut Self, transport: &Transport) -> Result[Asked, HttpError]
+    pub async fn request(
+        self: &mut Self,
+        transport: &Transport,
+    ) -> Result[(asked: Asked, version: Version), HttpError]
             uses Clock, Net, Random {
         // Some of its lines may be read where it fails.
         self.next = Next.Failed(HttpError.CutOff)
@@ -110,26 +102,20 @@ impl Reader {
         }
         let line = RequestLine.parse(first.as_slice())?
         let headers = self.headers(transport, Folding.Refused).await()?
-        let host = String.from(self.heap, host_of(&line, &headers)?)
+        let host = String.from(self.heap, host_of(line.host, &headers, line.version)?)
         let framing = framing(&headers, line.version)?
         let has_body = framing != Framing.Unsaid && framing != Framing.Length(0)
-        mut waits = false
-        if line.version == Version.V11 && headers.get("expect") is Some(expected) {
-            if !expected.eq_ignoring_ascii_case("100-continue") {
-                fail HttpError.Malformed(Malformed.UnknownExpectation)
-            }
-            waits = has_body
-        }
+        let waits = line.version == Version.V11 && expects(&headers)? && has_body
         self.is_last = line.version == Version.V10 || headers.lists("connection", "close")
         self.next = next_of(framing)
-        Asked(
+        let asked = Asked(
             method: line.method,
             target: String.from(self.heap, line.target),
             host: host.move(),
             headers: headers.move(),
-            version: line.version,
             waits:,
         )
+        Ok((asked: asked.move(), version: line.version))
     }
 
     /// The answer, up to its body. It is read once, and after an error not at all.
@@ -336,6 +322,9 @@ impl Reader {
         self.input.line()
     }
 }
+
+/// The bytes that end a line.
+comptime LINE_END = 2_usize
 
 comptime SWITCHING_PROTOCOLS = 101_u16
 

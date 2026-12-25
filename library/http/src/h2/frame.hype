@@ -1,0 +1,184 @@
+//! What HTTP/2 is sent in, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-4).
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+
+/// What a client says first, before its settings.
+pub comptime PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+
+/// What a frame starts with.
+pub comptime HEADER_LENGTH = 9_usize
+
+/// The longest frame, but for its header, that an end takes that says nothing of it, as this one does not.
+pub comptime PAYLOAD_MAX = 16_384_usize
+
+/// The most that a window may grow to.
+pub comptime WINDOW_MAX = 2_147_483_647_i64
+
+/// The window of a connection, and of a stream where the settings say no other.
+pub comptime WINDOW_AT_FIRST = 65_535_i64
+
+@derive(Copy, Eq)
+pub enum Kind {
+    Data,
+    Headers,
+    Priority,
+    Reset,
+    Settings,
+    PushPromise,
+    Ping,
+    GoAway,
+    WindowUpdate,
+    Continuation,
+    /// One that is passed over, as the RFC asks.
+    Unknown,
+}
+
+/// What a frame's header says.
+@derive(Copy)
+pub struct FrameHeader {
+    pub length: usize,
+    pub kind: Kind,
+    pub flags: u8,
+    /// Whose it is, or 0 for the connection's own.
+    pub stream: u32,
+}
+
+/// Of the last frame of a side's message.
+pub comptime END_STREAM = 0x1_u8
+/// Of settings or a ping that answers one.
+pub comptime ACK = 0x1_u8
+/// Of the last frame of a block of headers.
+pub comptime END_HEADERS = 0x4_u8
+pub comptime PADDED = 0x8_u8
+/// Of headers with five bytes of how urgent they are before them.
+pub comptime PRIORITY = 0x20_u8
+
+/// Why a stream or a connection ends, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-7).
+@derive(Copy, Eq)
+pub enum Code {
+    NoError,
+    ProtocolError,
+    InternalError,
+    FlowControlError,
+    StreamClosed,
+    FrameSizeError,
+    RefusedStream,
+    Cancel,
+    CompressionError,
+    EnhanceYourCalm,
+}
+
+/// A setting of the other end that this one goes by.
+@derive(Copy, Eq)
+pub enum Setting { TableSize, EnablePush, StreamCountMax, Window, FrameSize, Unknown }
+
+impl Kind {
+    fn of(number: u8) -> Kind {
+        match number {
+            0 => Kind.Data,
+            1 => Kind.Headers,
+            2 => Kind.Priority,
+            3 => Kind.Reset,
+            4 => Kind.Settings,
+            5 => Kind.PushPromise,
+            6 => Kind.Ping,
+            7 => Kind.GoAway,
+            8 => Kind.WindowUpdate,
+            9 => Kind.Continuation,
+            _ => Kind.Unknown,
+        }
+    }
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .Data => 0,
+            .Headers => 1,
+            .Priority => 2,
+            .Reset => 3,
+            .Settings => 4,
+            .PushPromise => 5,
+            .Ping => 6,
+            .GoAway => 7,
+            .WindowUpdate => 8,
+            .Continuation => 9,
+            .Unknown => 0xff,
+        }
+    }
+}
+
+impl Code {
+    pub fn number(self: Self) -> u32 {
+        match self {
+            .NoError => 0,
+            .ProtocolError => 1,
+            .InternalError => 2,
+            .FlowControlError => 3,
+            .StreamClosed => 5,
+            .FrameSizeError => 6,
+            .RefusedStream => 7,
+            .Cancel => 8,
+            .CompressionError => 9,
+            .EnhanceYourCalm => 11,
+        }
+    }
+}
+
+impl Setting {
+    pub fn of(number: u32) -> Setting {
+        match number {
+            1 => Setting.TableSize,
+            2 => Setting.EnablePush,
+            3 => Setting.StreamCountMax,
+            4 => Setting.Window,
+            5 => Setting.FrameSize,
+            _ => Setting.Unknown,
+        }
+    }
+}
+
+impl FrameHeader {
+    /// What the first bytes say, `HEADER_LENGTH` at least.
+    pub fn parse(bytes: &[u8]) -> FrameHeader {
+        FrameHeader(
+            length: usize.wrapping_from(number_of(&bytes[..3])),
+            kind: Kind.of(bytes[3]),
+            flags: bytes[4],
+            stream: number_of(&bytes[5..9]) & 0x7fff_ffff,
+        )
+    }
+
+    pub fn has(self: Self, flag: u8) -> bool {
+        self.flags & flag != 0
+    }
+
+    pub fn put(self: Self, out: &mut Vec[u8]) {
+        assert(self.length <= PAYLOAD_MAX)
+        let length = u32.wrapping_from(self.length)
+        for shift in &[16_u32, 8, 0] {
+            out.push(u8.wrapping_from(length >> *shift))
+        }
+        out.push(self.kind.number())
+        out.push(self.flags)
+        put_number(out, self.stream)
+    }
+}
+
+/// The number that bytes are, four at most, the first highest.
+pub fn number_of(bytes: &[u8]) -> u32 {
+    assert(bytes.len() <= 4)
+    mut number = 0_u32
+    for byte in bytes {
+        number = number << 8 | u32.from(*byte)
+    }
+    number
+}
+
+/// Puts four bytes behind `out`, the highest first.
+pub fn put_number(out: &mut Vec[u8], number: u32) {
+    for shift in &[24_u32, 16, 8, 0] {
+        out.push(u8.wrapping_from(number >> *shift))
+    }
+}

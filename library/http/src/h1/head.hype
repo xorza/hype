@@ -10,9 +10,10 @@ use core.string.String
 use core.vec.Vec
 use error.Malformed
 use headers.{Headers, headers_of, is_value}
+use message.{is_host, length_said}
 use method.Method
 use syntax.{SPACE, decimal, hex, is_blank, is_target, is_token, trimmed}
-use url.{Machine, Scheme}
+use url.Scheme
 
 /// Which HTTP/1 the other end speaks. A higher one than 1.1 is read as that, as the
 /// [RFC](https://www.rfc-editor.org/rfc/rfc9110#section-2.5) has it.
@@ -122,27 +123,25 @@ impl RequestLine {
 /// Whom a request is for, as its first line names it, or its headers, which say one thing. It is empty where nobody is named,
 /// as one of 1.0 may leave it out.
 pub fn host_of(
-    line: &RequestLine,
+    named: Option[&Str],
     headers: &Headers,
-) -> Result[&Str, Malformed] from (line, headers) {
+    version: Version,
+) -> Result[&Str, Malformed] from (named, headers) {
     mut hosts = headers.all("host")
     let host = hosts.next() else {
-        if line.version == Version.V11 {
+        if version == Version.V11 {
             fail Malformed.BadHost
         }
-        return line.host else { "" }
+        return named else { "" }
     }
     if hosts.next() is Some(_) {
         fail Malformed.BadHost
     }
-    if line.host is Some(named) && !named.eq_ignoring_ascii_case(host) {
+    if named is Some(named) && !named.eq_ignoring_ascii_case(host) {
         fail Malformed.BadHost
     }
-    if !host.is_empty() {
-        let machine = Machine.of(host) catch _ { fail Malformed.BadHost }
-        if !machine.has_good_port() {
-            fail Malformed.BadHost
-        }
+    if !is_host(host) {
+        fail Malformed.BadHost
     }
     host
 }
@@ -175,11 +174,9 @@ pub fn push_line(headers: &mut Headers, line: &[u8], folding: Folding) -> Result
 
 /// What the headers say of the body's end, where they say one thing.
 pub fn framing(headers: &Headers, version: Version) -> Result[Framing, Malformed] {
-    mut lengths = headers.all("content-length")
-    let length = lengths.next()
     mut codings = headers.all("transfer-encoding")
     if codings.next() is Some(coding) {
-        if length is Some(_) {
+        if headers.get("content-length") is Some(_) {
             fail Malformed.LengthBesideChunks
         }
         // One who speaks 1.0 does not know of chunks, so another passed them on unread.
@@ -191,11 +188,7 @@ pub fn framing(headers: &Headers, version: Version) -> Result[Framing, Malformed
         }
         return Framing.Chunks
     }
-    let length = length else { return Framing.Unsaid }
-    if lengths.next() is Some(_) || length.contains(",") {
-        fail Malformed.TwoLengths
-    }
-    Framing.Length(decimal(length.as_bytes()) else { fail Malformed.BadLength })
+    Framing.Length(length_said(headers)? else { return Framing.Unsaid })
 }
 
 /// The size that a line before a chunk states. What else it says, after a `;`, nobody uses.
@@ -210,16 +203,6 @@ pub fn chunk_size(line: &[u8]) -> Result[u64, Malformed] {
         fail Malformed.BadChunk
     }
     size
-}
-
-/// Whether trailers have one that is of use only before the body.
-pub fn has_bad_trailer(trailers: &Headers) -> bool {
-    for name in &["content-length", "transfer-encoding", "host"] {
-        if trailers.get(*name) is Some(_) {
-            return true
-        }
-    }
-    false
 }
 
 /// Writes the lines of the headers.
@@ -354,7 +337,7 @@ test "a request says once whom it is for" fn(heap: Heap) {
         (line: whole, headers: "host: A:1", host: "A:1"),
     ] {
         let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
-        assert(host_of(&line, &headers_of(heap, *headers)) == Ok(*host))
+        assert(host_of(line.host, &headers_of(heap, *headers), line.version) == Ok(*host))
     }
     for (line:, headers:) in &[
         (line: plain, headers: "a: b"),
@@ -372,7 +355,9 @@ test "a request says once whom it is for" fn(heap: Heap) {
         (line: plain, headers: "host: [::1"),
     ] {
         let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
-        assert(host_of(&line, &headers_of(heap, *headers)) == Err(Malformed.BadHost))
+        assert(
+            host_of(line.host, &headers_of(heap, *headers), line.version) == Err(Malformed.BadHost),
+        )
     }
 }
 

@@ -7,10 +7,10 @@ use core.panic.{assert, panic}
 use core.string.String
 use error.HttpError
 use h1.connection.Connection
-use h1.writer.{PIECE_MAX, RequestHead}
 use headers.Headers
 use length.Length
 use limits.ClientLimits
+use message.{PIECE_MAX, RequestHead}
 use method.Method
 use pool.{Choice, Pool}
 use status.Status

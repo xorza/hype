@@ -13,11 +13,10 @@ use h1.head.{Version, put_header, put_headers}
 use headers.Headers
 use length.Length
 use limits.MessageLimits
+use message.{PIECE_MAX, ReplyHead, RequestHead}
 use method.Method
-use status.Status
 use std.net.Net
 use std.tasks.Tasks
-use std.time.Time
 use transport.Transport
 
 /// Who writes has it, one task at a time.
@@ -43,29 +42,6 @@ enum Rest {
     /// Nothing, as some of it went out and some did not, for this reason.
     Failed(error: HttpError),
 }
-
-/// What a request starts with.
-pub struct RequestHead {
-    pub method: Method,
-    pub target: &Str,
-    /// Whom it is for, as `host` says it.
-    pub host: &Str,
-    pub headers: &Headers,
-    pub length: Length,
-}
-
-/// What an answer starts with.
-pub struct ReplyHead {
-    pub status: Status,
-    pub headers: &Headers,
-    pub length: Length,
-    /// Whether the connection ends behind it.
-    pub is_last: bool,
-    pub now: Time,
-}
-
-/// The most of a body that goes out as one chunk, and that is copied to go with what stands before it.
-pub comptime PIECE_MAX = 16_384_usize
 
 impl Writer {
     pub fn new(heap: Heap, limits: MessageLimits) -> Writer {
@@ -126,12 +102,14 @@ impl Writer {
         self.flush(transport).await()
     }
 
-    /// Writes the start of an answer with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once.
+    /// Writes the start of an answer with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once. `is_last` tells whether
+    /// the connection ends behind it.
     pub async fn answer(
         self: &mut Self,
         transport: &Transport,
         head: &ReplyHead,
         first: &[u8],
+        is_last: bool,
     ) -> Result[(), HttpError]
             uses Net, Tasks {
         let (to: method, version:) = match self.rest {
@@ -157,7 +135,7 @@ impl Writer {
         if !head.status.is_bare() && !(self.rest is .ToEnd) {
             self.put_length(head.length)
         }
-        if head.is_last {
+        if is_last {
             put_header(&mut self.out, "connection", "close")
         }
         put_text(&mut self.out, "\r\n")

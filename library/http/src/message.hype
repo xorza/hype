@@ -1,0 +1,82 @@
+//! What a request and its answer are made of, in whichever version.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.string.String
+use error.Malformed
+use headers.Headers
+use length.Length
+use method.Method
+use status.Status
+use std.time.Time
+use syntax.decimal
+use url.Machine
+
+/// What a request starts with.
+pub struct RequestHead {
+    pub method: Method,
+    pub target: &Str,
+    /// Whom it is for, as `host` says it.
+    pub host: &Str,
+    pub headers: &Headers,
+    pub length: Length,
+}
+
+/// What an answer starts with.
+pub struct ReplyHead {
+    pub status: Status,
+    pub headers: &Headers,
+    pub length: Length,
+    pub now: Time,
+}
+
+/// A request, up to its body.
+pub struct Asked {
+    pub method: Method,
+    pub target: String,
+    pub host: String,
+    pub headers: Headers,
+    /// Whether the body comes only once this end has said that it reads it.
+    pub waits: bool,
+}
+
+/// The most of a body that goes out as one chunk, and that is copied to go with what stands before it.
+pub comptime PIECE_MAX = 16_384_usize
+
+/// Whether trailers have one that is of use only before the body.
+pub fn has_bad_trailer(trailers: &Headers) -> bool {
+    for name in &["content-length", "transfer-encoding", "host"] {
+        if trailers.get(*name) is Some(_) {
+            return true
+        }
+    }
+    false
+}
+
+/// How long the headers say that the body is, where they say so.
+pub fn length_said(headers: &Headers) -> Result[Option[u64], Malformed] {
+    mut lengths = headers.all("content-length")
+    let length = lengths.next() else { return Ok(None) }
+    if lengths.next() is Some(_) || length.contains(",") {
+        fail Malformed.TwoLengths
+    }
+    Ok(Some(decimal(length.as_bytes()) else { fail Malformed.BadLength }))
+}
+
+/// Whether the client wants to be told that its body is read, before it sends that.
+pub fn expects(headers: &Headers) -> Result[bool, Malformed] {
+    let expected = headers.get("expect") else { return false }
+    if !expected.eq_ignoring_ascii_case("100-continue") {
+        fail Malformed.UnknownExpectation
+    }
+    true
+}
+
+/// Whether a text names a machine, with a port or without, or is empty, as that of a request that has no machine is.
+pub fn is_host(text: &Str) -> bool {
+    if text.is_empty() {
+        return true
+    }
+    let machine = Machine.of(text) catch _ { return false }
+    machine.has_good_port()
+}
