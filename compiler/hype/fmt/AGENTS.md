@@ -34,7 +34,8 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
   more, and those too long for a line fill several. A blank line or a comment starts a new run, and a `use` with a
   comment in it or after it joins no other. Refused: one sorted block for a file, which takes the author's groups;
   keeping how the names were grouped, two ways to write one thing; a name a line, 26 of them for some modules.
-- A field whose value is a name as its own is written short, `w:`, for `w: w`, unless a comment stands between the two.
+- A field whose value is a name as its own is written short, `w:`, for `w: w`, and `mut w:`, for `w: mut w`, unless a
+  comment stands between the two.
 - One blank line between items, statements, fields or arms stays, more become one, and those at a block's ends go, as
   [Prettier](https://prettier.io/docs/rationale) has it: where a thought ends is in no token.
 - The outermost list that does not fit breaks first, then the next inside it. A value starts a line of its own after

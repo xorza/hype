@@ -602,7 +602,7 @@ impl Symbols {
 
     /// A symbol an import, for the loader.
     fn of_imports(heap: Heap, object: &Object, libraries: &[&Str]) -> Self {
-        let Symbols(table: mut table, names: mut names) = Symbols.new(heap)
+        mut Symbols(table:, names:) = Symbols.new(heap)
         for import in &object.imports {
             table.put_u32(names.len())
             // Undefined, in no section, and of the library of this number.

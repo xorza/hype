@@ -340,7 +340,7 @@ A program has one formatted text, which `hype fmt` writes and no option changes:
 
 ### Bindings
 
-`mut` is the only word for mutability: before a name or after `&`.
+`mut` is the only word for mutability: before a name, before the brackets that names stand in, or after `&`.
 
 ```
 let x = 5_i32            // immutable
@@ -348,9 +348,15 @@ mut y = 5_i32            // mutable
 comptime N = 64_usize    // computed at compile time, immutable
 
 fn count(mut n: i32) -> i32
-let (a:, b: mut b) = pair
+
+let (a:, b:) = pair                     // neither changes
+mut (a:, b:) = pair                     // both do
+(mut a:, let b:) = pair                 // each name says so itself
+(a: mut sum, b: let count) = pair       // under other names
 ```
 
+- **One word says of each new name whether it changes**, `let` or `mut`, before the name or before the brackets around it, in a pattern of any struct, variant or tuple: `mut Symbols(table:, names:) = …`, `Goal(let trait_ref:, mut args:) = …`. A name with none, or with a second, is an error, and so is `mut` inside `let (…)`, which says that nothing changes and then that something does. Refused: a word before the brackets alone, as [Swift](https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/ReferenceManual/Patterns.md#value-binding-pattern) declares from a tuple, where one name of several that changes makes all of them change, or takes a line more; `mut` inside `let (…)`, as `var` in [Carbon](https://docs.carbon-lang.dev/docs/design/pattern_matching.html); a bare name as a new one that does not change, `(line:, start: mut start) = …`, which reads as an assignment to `line`, as [Zig](https://ziggit.dev/t/new-destructuring-syntax/1757) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/deconstruct) have it: `(line:, start:) = …` stays an error, free to mean that. Cost: a statement may start with a `(` or a type's name, and is told from a call by the word in its brackets.
+- A pattern of a `match`, an `is`, a `for` or a closure binds names that do not change, and a `mut` before one is of that one alone. `let` has no place there.
 - A binding may take a name that is already visible: another binding's, a parameter's, an item's. It hides the earlier one from the next statement on, so `let n = clamp(n)` reads the old `n`. The hidden value lives to the end of its own block. Refused: an error, as in Zig, where a value refined in steps takes a name a step.
 
 ### Conditions and loops
@@ -665,7 +671,7 @@ impl Shape for Circle {
 - **A default gives no right and no type**: a struct is built only where each of its fields is seen, so a private one with a default is an error to leave out elsewhere, which Rust [leaves open](https://github.com/rust-lang/rfcs/blob/master/text/3681-default-field-values.md#privacy-building-structs-with-private-defaulted-fields), and `G(n: 1)` of `struct G[T] { first: Option[T] = None, n: i32 }` states its `T` as any call does. Fields that hold to each other, as a least and a most, should have none, as [Zig warns](https://ziglang.org/documentation/0.17.1/#Faulty-Default-Field-Values): nothing checks it.
 - **A variant's field has no default**, until a program needs one, and neither has a field of a struct whose fields a `comptime` block writes. Reflection does not say which fields have one.
 - **A function's parameter has no default**, so a call shows every argument, and a function with many options takes a struct of them, as [Google's guide for Go](https://google.github.io/styleguide/go/best-practices.html) has it. Refused: a default as in [Kotlin](https://kotlinlang.org/docs/functions.html), a second way to pass options, by which a call hides one; a message for `assert` alone, a rule for one function. Cost: a comment above an `assert` says why, and an `if` with a `panic` prints more values.
-- `hp:` is short for `hp: hp`, in a value and in a pattern, of a struct, a variant or a tuple, as in [Gleam](https://gleam.run/news/supercharged-labels/). A value and its pattern are then one text. Refused: `Player(name, hp)` for both, where a value reads as a call; for a pattern alone, which reads as positions and is none.
+- `hp:` is short for `hp: hp`, in a value and in a pattern, of a struct, a variant or a tuple, as in [Gleam](https://gleam.run/news/supercharged-labels/), and in a pattern `mut hp:` is short for `hp: mut hp`. A value and its pattern are then one text. Refused: `Player(name, hp)` for both, where a value reads as a call; for a pattern alone, which reads as positions and is none.
 - A method is a function of its type: `p.heal(5)` is short for `Player.heal(&mut p, 5)`, which may be written too.
 - An `impl` block holds no `extern` function.
 

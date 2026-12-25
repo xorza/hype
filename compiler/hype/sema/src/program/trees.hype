@@ -66,7 +66,7 @@ test "a program read again has the errors of the new texts" fn(heap: Heap) {
     ]
     mut before: Option[Program] = None
     for one in &texts {
-        let (program: mut program, package:) = empty_program(heap)
+        (mut program:, let package:) = empty_program(heap)
         if replace(&mut before, None) is Some(before) {
             program.trees = Trees.of(heap, before.move())
             // The manifest's is not among them.

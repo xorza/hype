@@ -13,7 +13,7 @@ use sema.program.ty.{TyId, TyKind}
 use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId}
+use syntax.node.{Mutability, Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.Tokens
 
@@ -199,6 +199,14 @@ pub fn colon_of_short(tokens: &Tokens, name: TokenId) -> Option[TokenId] {
         after += 1
     }
     (tokens.kind_at(after) is .Comma | .RParen).then(|| TokenId.new(colon))
+}
+
+/// How a statement starts that declares a name.
+pub fn binding_word(mutability: Mutability) -> &Str {
+    match mutability {
+        .Shared => "let ",
+        .Mutable => "mut ",
+    }
 }
 
 /// Whether the letters are in the name, in their order, the case of each aside.

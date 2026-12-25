@@ -57,5 +57,13 @@ fn main() -> u8 {
     if adjust(&mut value) != 1 {
         return 6
     }
+    (first: mut least, second: let most) = (first: 3_u8, second: 4_u8)
+    least += most
+    mut Pair(first:, second: (a:, ..)) = Pair(first: 1_u8, second: (a: 2_u8, b: 3_u8))
+    first += a
+    a += first
+    if least != 7 || first != 3 || a != 5 {
+        return 7
+    }
     second(Pair(first: item.move(), second: 27_u8))
 }

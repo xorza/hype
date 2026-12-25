@@ -207,7 +207,14 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
             text:
                 "fn f(a: u8, p: Part) -> Held { ‹let b = a\n    mut c = p.move()›\n    c.n = b\n    Held(part: c.move()) }\n",
             written:
-                "fn f(a: u8, p: Part) -> Held {\n    let (b:, c: mut c) = taken_out(a, p.move())\n    c.n = b\n    Held(part: c.move())\n}\n\nfn taken_out(a: u8, p: Part) -> (b: u8, c: Part) {\n    let b = a\n    mut c = p.move()\n    (b:, c: c.move())\n}\n",
+                "fn f(a: u8, p: Part) -> Held {\n    (let b:, mut c:) = taken_out(a, p.move())\n    c.n = b\n    Held(part: c.move())\n}\n\nfn taken_out(a: u8, p: Part) -> (b: u8, c: Part) {\n    let b = a\n    mut c = p.move()\n    (b:, c: c.move())\n}\n",
+        ),
+        // Both change.
+        (
+            text:
+                "fn f(a: u8) -> u8 { ‹mut b = a\n    mut c = a›\n    b += 1\n    c += b\n    c }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    mut (b:, c:) = taken_out(a)\n    b += 1\n    c += b\n    c\n}\n\nfn taken_out(a: u8) -> (b: u8, c: u8) {\n    mut b = a\n    mut c = a\n    (b:, c:)\n}\n",
         ),
         // The end of a block is the value.
         (

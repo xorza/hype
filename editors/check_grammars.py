@@ -83,6 +83,18 @@ def camel(snake: str) -> str:
     return "".join(part.capitalize() for part in snake.split("_"))
 
 
+# Where a pattern stands in another, or in a statement.
+PATTERN_FIELDS = {
+    ("Let", "pattern"),
+    ("Paren", "inner"),
+    ("Tuple", "fields"),
+    ("Call", "args"),
+    ("Labeled", "value"),
+    ("Binary", "lhs"),
+    ("Binary", "rhs"),
+}
+
+
 class Dumper:
     def __init__(self, table, text: bytes, root_kind: str):
         self.table = table
@@ -101,7 +113,26 @@ class Dumper:
         text = (el.text or "") + "".join(child.tail or "" for child in el)
         return text.split()
 
-    def dump(self, el, indent: int, label: str | None):
+    @staticmethod
+    def word_before(el, child) -> str | None:
+        """The anonymous token right before `child`, a child of `el`."""
+        before = el.text
+        for sibling in el:
+            if sibling is child:
+                return ((before or "").split() or [None])[-1]
+            before = sibling.tail
+        raise AssertionError("a child of `el`")
+
+    @classmethod
+    def word_of(cls, kind: str, field: str, el, child, around: str | None) -> str | None:
+        """The `let` or `mut` that the names of `child` have, a child of `el` under `field`."""
+        if (kind, field) not in PATTERN_FIELDS:
+            return None
+        before = cls.word_before(el, child)
+        return before if before in ("let", "mut") else around
+
+    def dump(self, el, indent: int, label: str | None, word: str | None = None):
+        """Writes `el`. `word` is the `let` or `mut` before the brackets of a pattern around it."""
         kind = self.root_kind if el.tag == "file" else camel(el.tag)
         fields = self.table[kind]
         children = {}
@@ -111,6 +142,11 @@ class Dumper:
         known = {name for name, _ in fields}
         assert set(children) <= known, f"{kind}: fields {set(children) - known} are not in node.rs"
         tokens = self.tokens(el)
+        # The compiler has a name under a `mut` before its brackets as one with its own.
+        if kind == "Name" and word == "mut":
+            named = f"{label}: " if label else ""
+            self.out.append("  " * indent + f"{named}MutBind name={self.slice(el)}")
+            return
 
         line = "  " * indent + (f"{label}: " if label else "") + kind
         for name, ty in fields:
@@ -159,13 +195,13 @@ class Dumper:
             if ty in ("NodeId", "Option<NodeId>"):
                 assert len(nodes) <= 1, f"{kind}.{name} holds one node"
                 if nodes:
-                    self.dump(nodes[0], indent + 1, name)
+                    self.dump(nodes[0], indent + 1, name, self.word_of(kind, name, el, nodes[0], word))
                 else:
                     assert ty.startswith("Option"), f"{kind}.{name} is missing"
             elif ty == "NodeList" and nodes:
                 self.out.append("  " * (indent + 1) + name + ":")
                 for node in nodes:
-                    self.dump(node, indent + 2, None)
+                    self.dump(node, indent + 2, None, self.word_of(kind, name, el, node, word))
 
 
 def tree_sitter(*args: str, cwd: Path | None = None) -> str:

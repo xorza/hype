@@ -4,7 +4,12 @@ fn f() {
     mut z = x
     mut w: u8 = 1
     comptime N = 64_usize
-    let (a:, b: mut b) = pair
+    mut (a:, b: c) = pair
+    (mut a:, let b:) = pair
+    (a: let c, b: mut d): Pair = pair
+    mut Symbols(names:, ..) = made()
+    Goal[i32](let args:, by: mut (a:, b:)) = goal
+    shapes.Goal(mut a) = goal
     let (min: lo, max: hi) = range(&xs)
     let File(fd:) = self
     defer f.close()

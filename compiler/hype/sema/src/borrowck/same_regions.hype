@@ -187,7 +187,7 @@ impl Same {
         mut classes = Classes.new(heap)
         let env = classes.args(program, header.args)
         let asked = classes.goal(program, bound, Told.Here, header.args, env.as_slice())
-        let Goal(trait_ref:, args: mut regions) = asked.move()
+        Goal(let trait_ref:, args: mut regions) = asked.move()
         // What the impl gives is found by the header's types where they are known, and it may be of
         // the impl's own parameters: the type is put in as it is written.
         mut args = Vec.from_slice(heap, program.types.args.get(trait_ref.args))

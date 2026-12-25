@@ -43,9 +43,18 @@ src/main.hype:20:5: error: this cannot be assigned to
 src/main.hype:21:5: error: this cannot be assigned to
     invalid() = make()
     ^^^^^^^^^
-src/main.hype:23:5: error: this cannot be assigned to
+src/main.hype:22:5: error: this cannot be assigned to
+    (a:, p:) = q
+    ^^^^^^^^
+src/main.hype:22:10: error: `Point` is not copyable: `.move()` gives it away
+    (a:, p:) = q
+         ^
+src/main.hype:22:16: error: `Point` is not copyable: `.move()` gives it away
+    (a:, p:) = q
+               ^
+src/main.hype:24:5: error: this cannot be assigned to
     assign = 10_i32
     ^^^^^^
-src/main.hype:23:14: error: expected a closure, found `i32`
+src/main.hype:24:14: error: expected a closure, found `i32`
     assign = 10_i32
              ^^^^^^

@@ -215,7 +215,7 @@ impl Written {
 
     /// Puts it where the form is, which `now` is once it is read again.
     pub fn put(self: Self, now: Node, rewrite: &mut Rewrite) {
-        let Written(form:, pieces: mut pieces) = self.move()
+        Written(let form:, mut pieces:) = self.move()
         let ast = form.ast()
         if is_open(ast, &form.parents, form.node, now) {
             let heap = form.program.heap

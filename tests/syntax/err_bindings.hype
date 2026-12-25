@@ -1,0 +1,28 @@
+// The word of each name that a statement takes a value apart into.
+fn f() {
+    (a:, b:) = pair
+    (a:, let b:) = pair
+    let (a:, b: mut b) = pair
+    let (mut a:, b: let c) = pair
+    mut (a:, mut b:) = pair
+    let mut n = 1
+    let mut (a:, b:) = pair
+    (left: mut (a:, let b:), let c:) = pair
+    (left: (a:, mut b:), c: Goal(d), e: None) = pair
+    mut (left: None, right:) = pair
+    f(let a)
+    f(mut x: 3)
+    a[let b] = 3
+    if x is (let a:, b:) { }
+    for mut (a:, b:) in xs { }
+    let c = |let a| a
+    mut 3 = 4
+    mut a.b = 3
+    mut a[0] = 3
+    (mut a:, b: Pair[x, y](z)) = 3
+    f(&mut x) = 3
+    (let) = 3
+    (let let let a) = 3
+    (let a)
+    (let a:) += 3
+}

@@ -81,6 +81,7 @@ fn bindings(point: Point, pair: (a: i32, b: i32), shape: Shape) -> i32 {
         Shape.Rect(..) | Shape.Empty => 2,
     }
     let (a: x, b: x) = pair
+    (mut a:, b: let a) = pair
     let Point(x: y, y:) = point
     a + b + c
 }
@@ -91,6 +92,8 @@ fn forms(point: Point, pair: (a: i32, b: i32), shape: Shape, message: Message) {
     let Point(x:) = point
     let Point(x:, x: z, y:) = point
     let (a:, 1) = pair
+    Point(x: 1, mut y:) = point
+    Shape.Circle(mut r) = shape
     let (a:, b:, c:) = pair
     let (x:, y:) = point
     let Shape.Square(side:) = shape
@@ -99,6 +102,7 @@ fn forms(point: Point, pair: (a: i32, b: i32), shape: Shape, message: Message) {
     let Point(x: 1.5, y:) = point
     // The name of a field alone names it by a `:`, and a variant's one field has no name.
     let Point(x, y) = point
+    Point(let x, mut y) = point
     let Shape.Circle(r:) = shape
     let Shape.Circle(r, ..) = shape
     let Shape.Empty(..) = shape
@@ -139,6 +143,7 @@ fn taken(message: Message, lent: Message) -> u32 {
 struct Kept { n: i32 }
 enum Round { Circle(r: Kept), Empty }
 fn takes_mut(s: &Round) { match s { Round.Circle(mut r) => {}, _ => {} } }
+fn takes_all(s: &Kept) { mut Kept(n:) = s }
 fn changes(s: &mut Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
 fn behind_shared(s: &Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
 fn past_shared(s: & &mut Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }

@@ -112,8 +112,6 @@ export fn rename(
     let is_field = is_field(program, of.meaning)
     let old = of.name.as_str()
     mut changes: Vec[Change] = Vec.new(heap)
-    // Where a value starts in what a short name becomes.
-    let value_at = (if is_field { name.len() } else { old.len() }) + 2
     mut starts: Vec[usize] = Vec.new(heap)
     for in_file in program.files().ids() {
         let source = &program.files()[in_file]
@@ -140,10 +138,19 @@ export fn rename(
                 } else {
                     (field: old, value: name)
                 }
+                // The word of what is bound stands before that, in `x: mut y`.
+                let before = tokens.get(TokenId.new(token.index() - 1))
+                let word = if before.kind is .KwLet | .KwMut {
+                    let word = Span.new(before.start, at.start())
+                    changes.push(Change(file: in_file, at: word, text: String.new(heap)))
+                    if before.kind == TokenKind.KwLet { "let " } else { "mut " }
+                } else {
+                    ""
+                }
                 Change(
                     file: in_file,
                     at: Span.new(at.start(), tokens.span(source.text(), colon).end()),
-                    text: String.from(heap, "${field}: ${value}"),
+                    text: String.from(heap, "${field}: ${word}${value}"),
                 )
             } else {
                 Change(file: in_file, at:, text: String.from(heap, name))
@@ -157,7 +164,7 @@ export fn rename(
             }
         }
     }
-    let moves = Moves.new(heap, changes.as_slice(), value_at)
+    let moves = Moves.new(heap, changes.as_slice())
     let expected = links(program, &moves)
     let errors = errors_of(program)
     let rename = Rename(
@@ -329,7 +336,7 @@ pub fn errors_of(program: &Program) -> Vec[String] {
 }
 
 /// Where places of the texts are once changes are made.
-struct Moves { all: Vec[Move], value_at: usize }
+struct Moves { all: Vec[Move] }
 
 /// What was from `start` to `end` in a file is from `new_start` to `new_end`.
 @derive(Copy)
@@ -339,16 +346,17 @@ struct Move {
     end: usize,
     new_start: usize,
     new_end: usize,
-    is_short: bool,
+    /// Where the value starts in what a short name becomes, after the field's name and the value's word.
+    value_at: usize,
 }
 
 impl Moves {
     fn none(heap: Heap) -> Moves {
-        Moves(all: Vec.new(heap), value_at: 0)
+        Moves(all: Vec.new(heap))
     }
 
-    fn new(heap: Heap, changes: &[Change], value_at: usize) -> Moves {
-        mut moves = Moves(all: Vec.new(heap), value_at:)
+    fn new(heap: Heap, changes: &[Change]) -> Moves {
+        mut moves = Moves(all: Vec.new(heap))
         for change in changes {
             let file = change.file.index()
             let new_start = moves.moved(file, change.at.start(), false)
@@ -359,7 +367,10 @@ impl Moves {
                     end: change.at.end(),
                     new_start:,
                     new_end: new_start + change.text.len(),
-                    is_short: change.text.as_str().contains(':'),
+                    value_at: match change.text.as_str().rfind(' ') {
+                        Some(space) => space + 1,
+                        None => 0,
+                    },
                 ),
             )
         }
@@ -379,7 +390,7 @@ impl Moves {
         if last.start < offset {
             return last.new_end + (offset - last.end)
         }
-        last.new_start + if last.is_short && is_value { self.value_at } else { 0 }
+        last.new_start + if is_value { last.value_at } else { 0 }
     }
 }
 

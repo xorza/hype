@@ -26,7 +26,7 @@ export struct Checked { export program: Program, pub(parent) entry: InstanceId }
 
 impl Checked {
     export fn new(heap: Heap, main: &Str) -> Self {
-        let (program: mut program, package:) = empty_program(heap)
+        (mut program:, let package:) = empty_program(heap)
         program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
         program.check()
         assert(rendered(&program).as_str() == "")

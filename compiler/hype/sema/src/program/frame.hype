@@ -468,7 +468,7 @@ impl Framer {
                 .Dyn(..) => POINTER,
                 .Fn => Layout(size: 2 * POINTER.size, align: POINTER.align),
             }
-            let (layout: mut room, offset: words) = callee.extend(words) else {
+            (layout: mut room, offset: let words) = callee.extend(words) else {
                 fail self.too_large()
             }
             let lent_start = lent.len()
@@ -509,7 +509,7 @@ impl Framer {
             }
         }
 
-        let (layout: mut whole, ..) = STATE.extend(result) else { fail self.too_large() }
+        mut (layout: whole, ..) = STATE.extend(result) else { fail self.too_large() }
         let apart = held.together(self.program, self.body(instance), &stays)
         mut placing = Placing(
             held: &held,

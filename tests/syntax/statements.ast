@@ -23,10 +23,60 @@ File
             pattern: Tuple
               fields:
                 Labeled name=a
-                  value: Name a
+                  value: MutBind name=a
                 Labeled name=b
-                  value: MutBind name=b
+                  value: MutBind name=c
             value: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=a
+                  value: MutBind name=a
+                Labeled name=b
+                  value: Name b
+            value: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=a
+                  value: Name c
+                Labeled name=b
+                  value: MutBind name=d
+            ty: Name Pair
+            value: Name pair
+          Let
+            pattern: Call
+              callee: Name Symbols
+              args:
+                Labeled name=names
+                  value: MutBind name=names
+                Rest ..
+            value: Call
+              callee: Name made
+          Let
+            pattern: Call
+              callee: Bracket
+                base: Name Goal
+                args:
+                  Name i32
+              args:
+                Labeled name=args
+                  value: Name args
+                Labeled name=by
+                  value: Tuple
+                    fields:
+                      Labeled name=a
+                        value: MutBind name=a
+                      Labeled name=b
+                        value: MutBind name=b
+            value: Name goal
+          Let
+            pattern: Call
+              callee: Field name=Goal
+                base: Name shapes
+              args:
+                MutBind name=a
+            value: Name goal
           Let
             pattern: Tuple
               fields:

@@ -1,11 +1,11 @@
 //! How each thing that is missing is written.
 
-use core.cmp.Eq
+use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use names.{colon_of_short, def_of, names_of}
+use names.{def_of, names_of}
 use rewrite.Rewrite
 use sema.program.Program
 use sema.program.def.{DefId, Parent}
@@ -17,7 +17,7 @@ use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
-use syntax.tokens.token_text
+use syntax.tokens.{Tokens, token_text}
 
 /// Puts a comma after the last of `written` where it has none, so that more may be written after it.
 pub fn end_list(program: &Program, file: FileId, written: &[NodeId], rewrite: &mut Rewrite) {
@@ -164,33 +164,100 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option[(at: Span, 
     let text = program.files()[file].text()
     let tokens = ast.tokens()
     let token = tokens.at(name.start())
-    let start = Span.new(name.start(), name.start())
+    let before = (at: Span.new(name.start(), name.start()), text: String.from(heap, "mut "))
+    mut statement: Option[NodeId] = None
     for nth in 0..ast.node_count() {
         match ast.node(NodeId.new(nth)) {
-            .Param(name: declared, ..) if declared == token => return Some(
-                (at: start, text: String.from(heap, "mut ")),
-            ),
-            .Let(pattern:, ..) if ast.first_token(pattern) == token => {
-                let before = tokens.span(text, TokenId.new(token.index() - 1))
-                return Some((at: before, text: String.from(heap, "mut")))
+            .Param(name: declared, ..) if declared == token => return Some(before.move()),
+            .Let(pattern:, ..) if ast.first_token(NodeId.new(nth)).index() <= token.index() &&
+                    token.index() <= ast.last_token(pattern).index() => {
+                statement = Some(pattern)
             },
             _ => { },
         }
     }
-    // What a pattern binds to a reference is no place of its own.
-    let held = program.record.as_ref()?.holds_of(TokenKey(file:, token:))?
-    if program.types[held.ty] is .Ref(..) {
+    let is_alone = statement is Some(pattern) && ast.node(pattern) == Node.Name
+    if !is_alone {
+        // What a pattern binds to a reference is no place of its own.
+        let held = program.record.as_ref()?.holds_of(TokenKey(file:, token:))?
+        if program.types[held.ty] is .Ref(..) {
+            return None
+        }
+    }
+    let pattern = statement else {
+        let is_pattern = (0..ast.node_count()).any(|nth| {
+            ast.node(NodeId.new(nth)) == Node.Name && ast.first_token(NodeId.new(nth)) == token
+        })
+        return if is_pattern { Some(before.move()) } else { None }
+    }
+    let word = word_of(tokens, token)?
+    let last = last_covered(tokens, word)
+    // Each side of a `|` names what the first binds.
+    mut names: Vec[(start: usize, is_wanted: bool)] = Vec.new(heap)
+    for one in names_of(program, file)? {
+        let at = tokens.at(one.start).index()
+        if one.meaning is .Binding(bound) && word < at && at <= last {
+            names.push((start: one.start, is_wanted: bound == TokenKey(file:, token:)))
+        }
+    }
+    let word_at = tokens.span(text, TokenId.new(word))
+    if names.iter().all(|one| one.is_wanted) {
+        return Some((at: word_at, text: String.from(heap, "mut")))
+    }
+    // With no word before it, a `.` would go on with the line above.
+    let after = TokenId.new(word + 1)
+    if after == ast.first_token(pattern) && tokens.kind_at(word + 1) == TokenKind.Dot {
         return None
     }
-    if colon_of_short(tokens, token) is Some(colon) {
-        let end = tokens.span(text, colon).end()
-        let name = &text[name.start()..name.end()]
-        return Some((at: Span.new(end, end), text: String.from(heap, " mut ${name}")))
+    names.as_mut_slice().sort_by(|a, b| a.start.cmp(&b.start))
+    mut done = tokens.get(after).start
+    mut put = String.new(heap)
+    for (start:, is_wanted:) in &names {
+        put.append(&text[done..*start])
+        put.append(if *is_wanted { "mut " } else { "let " })
+        done = *start
     }
-    let is_pattern = (0..ast.node_count()).any(|nth| {
-        ast.node(NodeId.new(nth)) == Node.Name && ast.first_token(NodeId.new(nth)) == token
-    })
-    is_pattern.then(|| (at: start, text: String.from(heap, "mut ")))
+    Some((at: Span.new(word_at.start(), done), text: put.move()))
+}
+
+/// The `let` that says of the name at `name`, in a statement's pattern, that it does not change: before it, or
+/// before brackets that it stands in.
+fn word_of(tokens: &Tokens, name: TokenId) -> Option[usize] {
+    mut at = name.index()
+    mut depth = 0_usize
+    // What is before a name, or before the `(` of what is around it, is its word where it is one.
+    mut is_covered = true
+    while at > 0 {
+        at -= 1
+        match tokens.kind_at(at) {
+            .RParen | .RBracket => { depth += 1 },
+            .LParen | .LBracket if depth > 0 => { depth -= 1 },
+            _ if depth > 0 => { },
+            .KwLet if is_covered => return Some(at),
+            .LParen => { is_covered = true },
+            .Ident | .Dot | .Pipe | .Newline => { },
+            .Comma | .Colon => { is_covered = false },
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// The last token of what the word at `word` stands before.
+fn last_covered(tokens: &Tokens, word: usize) -> usize {
+    mut at = word + 1
+    mut depth = 0_usize
+    loop {
+        match tokens.kind_at(at) {
+            .LParen | .LBracket => { depth += 1 },
+            .RParen | .RBracket if depth > 0 => { depth -= 1 },
+            .Ident | .Dot | .Pipe => { },
+            .Eof => return at,
+            _ if depth > 0 => { },
+            _ => return at - 1,
+        }
+        at += 1
+    }
 }
 
 /// The `impl` whose header is written at `at`, and what it has. `None` of one that a `@derive` stands for.

@@ -25,8 +25,8 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   branch that no instance takes or with no instance at all, where it may stand for the thing. So is one of what is
   declared outside of the workspace's folder, or in a program with a syntax error. Refused: a rename with a warning, which
   the protocol has no place for.
-- **Of a field written short, the binding is renamed**: `Point(x:)` becomes `Point(x: y)`. The field is renamed where it is
-  declared, or read by `p.x`.
+- **Of a field written short, the binding is renamed**: `Point(x:)` becomes `Point(x: y)`, and `Point(mut x:)`
+  `Point(x: mut y)`. The field is renamed where it is declared, or read by `p.x`.
 - **What is missing may be written**: the `use` of a name that nothing declares, one for each module that has it, and of a trait
   whose function is called, the arms that a `match` leaves out, the functions of an `impl`, the fields of a value, an effect in
   `uses`, `.await()` and `mut`. `sema` says what is missing, made of its error, so this package names none of them.

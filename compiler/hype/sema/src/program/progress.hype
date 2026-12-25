@@ -126,7 +126,7 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
 /// A program of two modules, each with an error, an instance and a comptime value.
 @when(test)
 fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
-    let (program: mut program, package:) = empty_program(heap)
+    (mut program:, let package:) = empty_program(heap)
     let main = "
         use b.{same, SIZE}
         comptime TWICE = SIZE + SIZE
@@ -147,10 +147,10 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
 }
 
 test "a check in steps finds what one at once does" fn(heap: Heap) {
-    let (program: mut whole, ..) = two_modules(heap)
+    mut (program: whole, ..) = two_modules(heap)
     whole.check()
 
-    let (program: mut stepped, b:) = two_modules(heap)
+    (program: mut stepped, let b:) = two_modules(heap)
     stepped.read_program(RUN)
     // One that is told to stop at once checks nothing.
     assert(!check_file(&mut stepped, b, || true))

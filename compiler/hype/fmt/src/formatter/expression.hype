@@ -38,7 +38,6 @@ pub(parent) fn statement(f: &mut Formatter, id: NodeId, place: Place) {
     }
     match node {
         .Let(pattern:, ty:, value: inner) => {
-            f.eat_word(TokenKind.KwLet)
             value(f, pattern)
             annotation(f, ty)
             f.space()
@@ -60,6 +59,7 @@ pub(parent) fn value(f: &mut Formatter, id: NodeId) {
 /// An expression, a type or a pattern. The group it ends with, where that is a block: what
 /// stands before the block may stay on its line.
 pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
+    f.binding_word()
     match f.node(id) {
         .StrLiteral(pieces) => return string(f, pieces),
         .Paren(inner) => {
@@ -203,10 +203,7 @@ pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option
             f.space()
             return Some(block(f, body, Place.Value))
         },
-        .MutBind(..) => {
-            f.word(TokenKind.KwMut)
-            f.take(TokenKind.Ident)
-        },
+        .MutBind(..) => f.take(TokenKind.Ident),
         .Name | .Int | .Float | .Char | .True | .False | .Break | .Continue | .Wildcard | .Rest =>
             f.take_any(),
         .VariantName(_) => {
@@ -251,6 +248,17 @@ fn write_marks(f: &mut Formatter, marks: NodeList) {
 pub(parent) fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
     match f.node(id) {
         .Labeled(name:, value: given) => {
+            f.binding_word()
+            if own_word(f, name, given) is Some(word) {
+                f.comments()
+                f.layout.push(Op.Token(word))
+                f.space()
+                f.take(TokenKind.Ident)
+                f.take(TokenKind.Colon)
+                f.skip(word)
+                f.skip(TokenKind.Ident)
+                return None
+            }
             f.take(TokenKind.Ident)
             named_value(f, name, given)
         },
@@ -263,6 +271,23 @@ pub(parent) fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
     }
 }
 
+/// The word of what a field is bound to, in `x: mut x`, which is `mut x:`: the name is the field's, at `name`,
+/// and no comment stands between the two.
+fn own_word(f: &Formatter, name: TokenId, value: NodeId) -> Option[TokenKind] {
+    let bound = match f.node(value) {
+        .Name => f.ast.first_token(value),
+        .MutBind(bound) => bound,
+        _ => return None,
+    }
+    let tokens = f.ast.tokens()
+    let word = tokens.kind_at(bound.index() - 1)
+    let is_short = bound != name &&
+        word is .KwLet | .KwMut &&
+        token_text(tokens, f.text, name) == token_text(tokens, f.text, bound) &&
+        f.text[tokens.get(name).start..tokens.get(bound).start].find('/') is None
+    is_short.then(|| word)
+}
+
 /// `: value` after the name of a field, at `name`: `:` alone where the value has the same name, and
 /// no comment stands between the two.
 fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option[Mark] {
@@ -272,14 +297,14 @@ fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option[Mark] 
         f.take(TokenKind.Colon)
         return None
     }
-    let is_short = f.node(value) == Node.Name &&
+    let is_short = f.node(value) is .Name | .MutBind(_) &&
         token_text(tokens, f.text, name) == token_text(tokens, f.text, written) &&
         f.text[tokens.get(name).start..tokens.get(written).start].find('/') is None
     if !is_short {
         return assigned(f, TokenKind.Colon, value)
     }
     f.take(TokenKind.Colon)
-    f.skip_name()
+    f.skip(TokenKind.Ident)
     None
 }
 

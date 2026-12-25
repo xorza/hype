@@ -133,9 +133,6 @@ err_spellings.hype:69:9: error: a variable is declared by `mut` alone, as `mut n
 err_spellings.hype:70:9: error: a variable is declared by `mut` alone, as `mut n = 1`
     let mut (b, c) = d
         ^^^
-err_spellings.hype:70:13: error: expected a name, found `(`
-    let mut (b, c) = d
-            ^
 
 File
   items:
@@ -525,11 +522,10 @@ File
             pattern: MutBind name=a
             value: Int 1
           Let
-            pattern: Call
-              callee: Error mut
-              args:
-                Name b
-                Name c
+            pattern: Tuple
+              fields:
+                MutBind name=b
+                MutBind name=c
             value: Name d
           Let
             pattern: MutBind name=e

@@ -59,6 +59,8 @@ pub comptime DERIVE: &Str = "@derive("
 /// How the token of an `Op.Token` is written.
 pub fn spelled(kind: TokenKind) -> &Str {
     match kind {
+        .KwLet => "let",
+        .KwMut => "mut",
         .KwUse => "use",
         .Dot => ".",
         .Comma => ",",
