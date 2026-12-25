@@ -27,7 +27,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
-      C_DRIVER: ${{ github.workspace }}/compiler/c/build/native/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
+      C_DRIVER: ${{ github.workspace }}/compiler/c/build/${{ matrix.preset }}/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
     # The cargo workspace, whose aliases cargo finds from its folder. An action's own steps run at
     # the root whatever this says.
     defaults:
@@ -39,7 +39,11 @@ jobs:
       matrix:
         # Each is a target `build` has code for, macOS's runner an arm64 one, so on each the
         # tests run the executables they build for it.
-        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
+        include:
+          - { os: ubuntu-26.04, preset: gcc }
+          - { os: ubuntu-26.04-arm, preset: native }
+          - { os: macos-26, preset: native }
+          - { os: windows-2025, preset: native }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,12 +72,14 @@ jobs:
           command: cd compiler/rust && cargo --locked gate-test
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-doctest
-      - name: Build the C bootstrap for the driver and self-hosting tests
+      - name: Build and test the C bootstrap
         if: ${{ !cancelled() }}
         working-directory: compiler/c
-        run: |
-          cmake --preset native -DBUILD_TESTING=OFF
-          cmake --build --preset native --parallel 3 --target bootstrap-c
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 3
+          CTEST_PARALLEL_LEVEL: 3
+          C_PRESET: ${{ matrix.preset }}
+        run: cmake --workflow "$C_PRESET"
       - name: Run the driver tests with C
         if: ${{ !cancelled() }}
         timeout-minutes: 15
@@ -102,7 +108,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
     defaults:
       run:
         shell: bash
@@ -112,15 +118,10 @@ jobs:
         with:
           persist-credentials: false
       - name: TinyCC
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends tcc
           cmake --workflow tcc
-      - if: ${{ !cancelled() && matrix.os != 'ubuntu-26.04' }}
-        run: cmake --workflow native
-      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: cmake --workflow gcc
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow debug
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
