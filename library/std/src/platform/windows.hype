@@ -11,6 +11,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.{slice, target}
+use core.string.String
 use core.target.Os
 use fs.{File, FileInfo, FileKind, Fs, OpenMode}
 use intrinsics.{
@@ -269,7 +270,13 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
         fail IoError.NotFound
     }
     mut pattern = new_wide_path(path)
-    pattern.push(0x5c)
+    let last = pattern.units[pattern.len - 1]
+    // `C:` is the folder the program is in on that drive, and `C:\` its root.
+    let is_drive = pattern.len == 2 && last == 0x3a
+    // After `\\?\` the system does not take two separators for one.
+    if !is_drive && !is_separator(last) {
+        pattern.push(0x5c)
+    }
     pattern.push(0x2a)
     // A `WIN32_FIND_DATAW`, 592 bytes, the name from the 44th on, with a zero after it.
     mut buffer = new_buffer()
@@ -700,6 +707,28 @@ test "a path loses the mark that keeps a `/` from parting names" {
     assert(without_mark(&mut share) == &[0x5c_u16, 0x5c, 0x73, 0x5c, 0x74])
     mut other = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x56, 0x5c, 0x61]
     assert(without_mark(&mut other).len() == 7)
+}
+
+test "a folder is listed by each path it has" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    Fs.make_folders("build/fs-listed/a")?
+    let real = Fs.real_path(heap, "build/fs-listed")?
+    let paths = [
+        String.from(heap, "build/fs-listed/"),
+        String.from(heap, real.as_str()),
+        String.from(heap, "${real}\\"),
+        String.from(heap, "\\\\?\\${real}"),
+        String.from(heap, "\\\\?\\${real}\\"),
+    ]
+    for path in &paths {
+        let names = Fs.list(heap, path.as_str())?
+        assert(names.len() == 1)
+        assert(names[0].as_str() == "a")
+    }
+    // The folder the program is in, and not the root of its drive.
+    let drive = &real.as_str()[..2]
+    assert(Fs.list(heap, drive)? == Fs.list(heap, ".")?)
+    Fs.remove_all(heap, "build/fs-listed")
 }
 
 @when(test)

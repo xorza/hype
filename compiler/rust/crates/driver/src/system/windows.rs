@@ -306,7 +306,7 @@ impl<W: Write> System<'_, W> {
         Ok(ExternResult::Value(Value::Int { ty, bits }))
     }
 
-    /// What the files of a folder are asked for with, `folder\\*`.
+    /// What the files of a folder are asked for with, `folder\\*`, or `C:*`.
     fn find_first(
         &mut self,
         machine: &mut Machine,
@@ -314,7 +314,13 @@ impl<W: Write> System<'_, W> {
         into: ExternArg,
     ) -> Result<u64, Unanswered> {
         let folder = pattern.as_os_str().to_str();
-        let folder = folder.and_then(|it| it.strip_suffix("\\*"));
+        let folder = folder.and_then(|it| it.strip_suffix('*'));
+        // A drive's root keeps its separator, as `C:` is another folder. On other machines than Windows
+        // one would be a part of the name.
+        let folder = folder.map(|it| match it.strip_suffix('\\') {
+            Some(name) if !name.ends_with(':') => name,
+            _ => it,
+        });
         let find = self.open_folder(Path::new(folder.ok_or(Errno::Invalid)?))?;
         // A folder has a name for itself.
         self.folder(find)?.names.insert(0, b".".to_vec());
