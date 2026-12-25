@@ -1,0 +1,198 @@
+//! The code by which HPACK writes a text in fewer bits, by [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541#appendix-B).
+
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+
+/// How many bits stand for each byte, and for the end, which no text has.
+///
+/// It tells the code whole: of two of a length the lesser byte has the lesser bits, and a shorter one is less than the start of
+/// a longer.
+comptime LENGTHS: Array[u8, 257] = [
+    13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28, 28, 28, 28, 28, 28, 28, 30, 28,
+    28, 28, 28, 28, 28, 28, 28, 28, 6, 10, 10, 12, 13, 6, 8, 11, 10, 10, 8, 11, 8, 6, 6, 6, 5, 5, 5,
+    6, 6, 6, 6, 6, 6, 6, 7, 8, 15, 6, 12, 10, 13, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+    7, 7, 7, 7, 7, 7, 8, 7, 8, 13, 19, 13, 14, 6, 15, 5, 6, 5, 6, 5, 6, 6, 6, 5, 7, 7, 6, 6, 6, 5,
+    6, 7, 6, 5, 5, 6, 7, 7, 7, 7, 7, 15, 11, 14, 13, 28, 20, 22, 20, 20, 22, 22, 22, 23, 22, 23, 23,
+    23, 23, 23, 24, 23, 24, 24, 22, 23, 24, 23, 23, 23, 23, 21, 22, 23, 22, 23, 23, 24, 22, 21, 20,
+    22, 22, 23, 23, 21, 23, 22, 22, 24, 21, 22, 23, 23, 21, 21, 22, 21, 23, 22, 23, 23, 20, 22, 22,
+    22, 23, 22, 22, 23, 26, 26, 20, 19, 22, 23, 22, 25, 26, 26, 26, 27, 27, 26, 24, 25, 19, 21, 26,
+    27, 27, 26, 27, 24, 21, 21, 26, 26, 28, 27, 27, 27, 20, 24, 20, 21, 22, 21, 21, 23, 22, 22, 25,
+    25, 24, 24, 26, 23, 26, 27, 26, 26, 27, 27, 27, 27, 27, 28, 27, 27, 27, 27, 27, 26, 30,
+]
+
+comptime LENGTH_MIN = 5_u64
+comptime END = 256_usize
+
+comptime CODE = Code.of(&LENGTHS)
+
+struct Code {
+    /// The bits of each symbol, the last of them lowest.
+    bits: Array[u32, 257],
+    /// The symbols, those with fewer bits first.
+    symbols: Array[u16, 257],
+    /// By a length: the first bits of it, how many symbols have it, and where they stand in `symbols`.
+    first: Array[u32, 31],
+    count: Array[u32, 31],
+    start: Array[usize, 31],
+}
+
+impl Code {
+    fn of(lengths: &Array[u8, 257]) -> Code {
+        mut code = Code(
+            bits: Array.filled(0),
+            symbols: Array.filled(0),
+            first: Array.filled(0),
+            count: Array.filled(0),
+            start: Array.filled(0),
+        )
+        mut next = 0_u32
+        mut place = 0_usize
+        for length in 1..31_usize {
+            next *= 2
+            code.first[length] = next
+            code.start[length] = place
+            for symbol in 0..257_u16 {
+                if usize.from(lengths[usize.from(symbol)]) == length {
+                    code.bits[usize.from(symbol)] = next
+                    code.symbols[place] = symbol
+                    next += 1
+                    place += 1
+                }
+            }
+            code.count[length] = next - code.first[length]
+        }
+        code
+    }
+}
+
+/// How many bytes `text` takes by the code.
+pub fn length_of(text: &[u8]) -> usize {
+    mut bits = 0_usize
+    for byte in text {
+        bits += usize.from(LENGTHS[usize.from(*byte)])
+    }
+    (bits + 7) / 8
+}
+
+/// Puts `text` behind `out`, by the code.
+pub fn encode(text: &[u8], out: &mut Vec[u8]) {
+    // The bits that are not out yet, fewer than 8 of them before each byte.
+    mut held = 0_u64
+    mut count = 0_u64
+    for byte in text {
+        let symbol = usize.from(*byte)
+        let length = u64.from(LENGTHS[symbol])
+        held = held << length | u64.from(CODE.bits[symbol])
+        count += length
+        while count >= 8 {
+            count -= 8
+            out.push(u8.wrapping_from(held >> count))
+        }
+    }
+    if count > 0 {
+        // The rest of the last byte is the start of the end's bits, which are ones.
+        let left = 8 - count
+        out.push(u8.wrapping_from(held << left | (1 << left) - 1))
+    }
+}
+
+/// Puts the text that `bytes` are behind `out`, and tells whether they are one.
+pub fn decode(bytes: &[u8], out: &mut Vec[u8]) -> bool {
+    mut held = 0_u64
+    mut count = 0_u64
+    mut at = 0_usize
+    loop {
+        while count <= 32 && at < bytes.len() {
+            held = held << 8 | u64.from(bytes[at])
+            count += 8
+            at += 1
+        }
+        mut length = LENGTH_MIN
+        loop {
+            if length > count {
+                // What is left is no symbol: less than a byte, of ones.
+                return count < 8 && held & (1 << count) - 1 == (1 << count) - 1
+            }
+            let bits = u32.wrapping_from(held >> (count - length) & (1 << length) - 1)
+            let place = usize.wrapping_from(length)
+            if bits >= CODE.first[place] && bits - CODE.first[place] < CODE.count[place] {
+                let nth = CODE.start[place] + usize.from(bits - CODE.first[place])
+                let symbol = CODE.symbols[nth]
+                if usize.from(symbol) == END {
+                    return false
+                }
+                out.push(u8.wrapping_from(symbol))
+                count -= length
+                break
+            }
+            // Any bits of the greatest length are a symbol.
+            length += 1
+        }
+    }
+}
+
+@when(test)
+fn coded(heap: Heap, text: &Str) -> String {
+    mut bytes = Vec.new(heap)
+    encode(text.as_bytes(), &mut bytes)
+    assert(bytes.len() == length_of(text.as_bytes()))
+    mut back = Vec.new(heap)
+    assert(decode(bytes.as_slice(), &mut back))
+    assert(back.as_slice() == text.as_bytes())
+    mut hex = String.new(heap)
+    for byte in &bytes {
+        hex.append(String.from(heap, "${*byte / 16:x}${*byte % 16:x}").as_str())
+    }
+    hex
+}
+
+test "a text is coded as RFC 7541 shows it" fn(heap: Heap) {
+    for (text:, bytes:) in &[
+        (text: "", bytes: ""),
+        (text: "www.example.com", bytes: "f1e3c2e5f23a6ba0ab90f4ff"),
+        (text: "no-cache", bytes: "a8eb10649cbf"),
+        (text: "custom-value", bytes: "25a849e95bb8e8b4bf"),
+        (
+            text: "Mon, 21 Oct 2013 20:13:21 GMT",
+            bytes: "d07abe941054d444a8200595040b8166e082a62d1bff",
+        ),
+        (
+            text: "foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1",
+            bytes:
+                "94e7821dd7f2e6c7b335dfdfcd5b3960d5af27087f3672c1ab270fb5291f9587316065c003ed4ee5b1063d5007",
+        ),
+    ] {
+        assert(coded(heap, *text).as_str() == *bytes)
+    }
+}
+
+@cases(200)
+test "each byte is coded, and comes back" fn(heap: Heap, text: Vec[u8]) {
+    let text = text.as_slice()
+    mut bytes = Vec.new(heap)
+    encode(text, &mut bytes)
+    assert(bytes.len() == length_of(text))
+    mut back = Vec.new(heap)
+    assert(decode(bytes.as_slice(), &mut back))
+    assert(back.as_slice() == text)
+}
+
+test "bits that are no text are refused" fn(heap: Heap) {
+    let cases: &[&[u8]] = &[
+        // A whole byte of what fills one up.
+        &[0xff],
+        // `0` and a rest that is not of ones.
+        &[0x00],
+        // The end.
+        &[0xff, 0xff, 0xff, 0xff],
+        &[0xff, 0xff, 0xff, 0xfc],
+    ]
+    for bytes in cases {
+        assert(!decode(*bytes, &mut Vec.new(heap)))
+    }
+    mut zero = Vec.new(heap)
+    assert(decode(&[0x07], &mut zero))
+    assert(zero.as_slice() == "0".as_bytes())
+}

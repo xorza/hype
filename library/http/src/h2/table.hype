@@ -1,0 +1,179 @@
+//! The headers that both ends of a connection remember, by [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541#section-2.3).
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+use h2.static_table.STATIC_TABLE
+
+/// The most bytes that a table holds, each header counted with 32 more. It is the size that each end starts with.
+pub comptime TABLE_MAX = 4096_usize
+
+/// What a header is counted beside its bytes.
+comptime COUNTED_MORE = 32_usize
+
+comptime ENTRY_COUNT_MAX: usize = TABLE_MAX / COUNTED_MORE
+
+/// The headers of one direction that were sent last, up to a size.
+pub struct Table {
+    /// The names and values of `entries`, one behind another, the oldest first. Before them may stand what is gone.
+    text: Vec[u8],
+    /// A ring, whose oldest is the one at `first`.
+    entries: Vec[Entry],
+    first: usize,
+    count: usize,
+    size: usize,
+    size_max: usize,
+}
+
+@derive(Copy)
+struct Entry { start: usize, name_length: usize, value_length: usize }
+
+/// A header as it was sent.
+@derive(Copy)
+pub struct Field { pub name: &[u8], pub value: &[u8] }
+
+/// Where a header stands.
+@derive(Copy)
+pub enum Found {
+    /// The whole of it.
+    Header(index: usize),
+    /// One of its name.
+    Name(index: usize),
+    Nothing,
+}
+
+impl Entry {
+    fn size(self: Self) -> usize {
+        self.name_length + self.value_length + COUNTED_MORE
+    }
+}
+
+impl Table {
+    pub fn new(heap: Heap) -> Table {
+        Table(
+            text: Vec.new(heap),
+            entries: Vec.filled(
+                heap,
+                ENTRY_COUNT_MAX,
+                Entry(start: 0, name_length: 0, value_length: 0),
+            ),
+            first: 0,
+            count: 0,
+            size: 0,
+            size_max: TABLE_MAX,
+        )
+    }
+
+    pub fn size_max(self: &Self) -> usize {
+        self.size_max
+    }
+
+    /// Lets the table have `size_max` bytes at most, which are no more than `TABLE_MAX`.
+    pub fn resize(self: &mut Self, size_max: usize) {
+        self.size_max = size_max
+        self.make_room(0)
+    }
+
+    /// The header at `index`, counted from 1 through those known from the start, then these with the newest first.
+    pub fn get(self: &Self, index: usize) -> Option[Field] {
+        if index == 0 {
+            return None
+        }
+        if index <= STATIC_TABLE.len() {
+            let header = STATIC_TABLE[index - 1]
+            return Some(Field(name: header.name.as_bytes(), value: header.value.as_bytes()))
+        }
+        let nth = index - STATIC_TABLE.len() - 1
+        if nth >= self.count {
+            return None
+        }
+        Some(self.field(nth))
+    }
+
+    /// The first index at which a header stands, or else one at which its name does.
+    pub fn find(self: &Self, name: &[u8], value: &[u8]) -> Found {
+        mut found = Found.Nothing
+        for nth in 0..STATIC_TABLE.len() {
+            let header = &STATIC_TABLE[nth]
+            if header.name.as_bytes() == name {
+                if header.value.as_bytes() == value {
+                    return Found.Header(nth + 1)
+                }
+                if found is .Nothing {
+                    found = Found.Name(nth + 1)
+                }
+            }
+        }
+        for nth in 0..self.count {
+            let field = self.field(nth)
+            if field.name == name {
+                let index = STATIC_TABLE.len() + 1 + nth
+                if field.value == value {
+                    return Found.Header(index)
+                }
+                if found is .Nothing {
+                    found = Found.Name(index)
+                }
+            }
+        }
+        found
+    }
+
+    /// Adds a header, for which the oldest make room. One that is longer than all the room empties the table and is not added.
+    pub fn add(self: &mut Self, name: &[u8], value: &[u8]) {
+        let size = name.len() + value.len() + COUNTED_MORE
+        self.make_room(size)
+        if size > self.size_max {
+            return
+        }
+        if self.text.len() + name.len() + value.len() > 2 * TABLE_MAX {
+            self.close_up()
+        }
+        let entry = Entry(
+            start: self.text.len(),
+            name_length: name.len(),
+            value_length: value.len(),
+        )
+        self.text.push_all(name)
+        self.text.push_all(value)
+        let place = (self.first + self.count) % ENTRY_COUNT_MAX
+        self.entries[place] = entry
+        self.count += 1
+        self.size += size
+    }
+
+    /// Drops the oldest until `size` bytes fit in, or none is left.
+    fn make_room(self: &mut Self, size: usize) {
+        while self.count > 0 && self.size + size > self.size_max {
+            self.size -= self.entries[self.first].size()
+            self.first = (self.first + 1) % ENTRY_COUNT_MAX
+            self.count -= 1
+        }
+        if self.count == 0 {
+            self.text.clear()
+        }
+    }
+
+    /// Moves the text of those that are there to the start.
+    fn close_up(self: &mut Self) {
+        let start = self.entries[self.first].start
+        let end = self.text.len()
+        self.text.as_mut_slice().copy_within(start..end, 0)
+        self.text.truncate(end - start)
+        for nth in 0..self.count {
+            let place = (self.first + nth) % ENTRY_COUNT_MAX
+            self.entries[place].start -= start
+        }
+    }
+
+    /// The one that `nth` came after.
+    fn field(self: &Self, nth: usize) -> Field {
+        let entry = self.entries[(self.first + self.count - 1 - nth) % ENTRY_COUNT_MAX]
+        let value_start = entry.start + entry.name_length
+        let text = self.text.as_slice()
+        Field(
+            name: &text[entry.start..value_start],
+            value: &text[value_start..value_start + entry.value_length],
+        )
+    }
+}

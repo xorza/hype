@@ -1,0 +1,458 @@
+//! The headers of HTTP/2 as they are sent, by [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541).
+
+use core.alloc.Heap
+use core.cmp.min
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use h2.huffman
+use h2.table.{Field, Found, TABLE_MAX, Table}
+use syntax.hex
+
+/// Why what was sent are no headers. What stands behind them can not be read either, as the two tables may differ.
+pub struct BadHeaders { }
+
+/// Reads the headers that come over a connection, all of them in their order.
+pub struct Decoder { table: Table, name: Vec[u8], value: Vec[u8] }
+
+/// Writes the headers that go out over a connection, all of them in their order.
+pub struct Encoder {
+    table: Table,
+    /// The least size and the last that the table was given since headers went out, which the other end is told before the next.
+    resized: Option[(least: usize, last: usize)],
+}
+
+/// How a header is sent whose name and value no table has together.
+enum Way {
+    /// Both ends remember it.
+    Kept,
+    /// It is most often another the next time.
+    Passing,
+    /// It is a secret, which nobody on the way may put in a table, where whoever sends headers beside it [could find it
+    /// out](https://www.rfc-editor.org/rfc/rfc7541#section-7.1).
+    Secret,
+}
+
+comptime PASSING: Array[&Str, 10] = [
+    ":path",
+    "age",
+    "content-length",
+    "content-range",
+    "date",
+    "etag",
+    "if-modified-since",
+    "if-none-match",
+    "last-modified",
+    "location",
+]
+
+comptime SECRET: Array[&Str, 4] = ["authorization", "cookie", "proxy-authorization", "set-cookie"]
+
+impl Decoder {
+    pub fn new(heap: Heap) -> Decoder {
+        Decoder(table: Table.new(heap), name: Vec.new(heap), value: Vec.new(heap))
+    }
+
+    /// Gives each header of `block` to `take`.
+    pub fn decode(
+        self: &mut Self,
+        block: &[u8],
+        take: &mut fn(&[u8], &[u8]),
+    ) -> Result[(), BadHeaders] {
+        mut bytes = block
+        mut is_first = true
+        while !bytes.is_empty() {
+            let byte = bytes[0]
+            if byte & 0x80 != 0 {
+                let index = take_number(&mut bytes, 7)?
+                let field = self.table.get(index) else { fail BadHeaders() }
+                take(field.name, field.value)
+            } else if byte & 0xe0 == 0x20 {
+                let size = take_number(&mut bytes, 5)?
+                if !is_first || size > TABLE_MAX {
+                    fail BadHeaders()
+                }
+                self.table.resize(size)
+                // Another may follow.
+                continue
+            } else {
+                let is_kept = byte & 0xc0 == 0x40
+                let index = take_number(&mut bytes, if is_kept { 6 } else { 4 })?
+                self.name.clear()
+                if index == 0 {
+                    take_text(&mut bytes, &mut self.name)?
+                } else {
+                    let field = self.table.get(index) else { fail BadHeaders() }
+                    self.name.push_all(field.name)
+                }
+                self.value.clear()
+                take_text(&mut bytes, &mut self.value)?
+                take(self.name.as_slice(), self.value.as_slice())
+                if is_kept {
+                    self.table.add(self.name.as_slice(), self.value.as_slice())
+                }
+            }
+            is_first = false
+        }
+        Ok(())
+    }
+}
+
+impl Encoder {
+    pub fn new(heap: Heap) -> Encoder {
+        Encoder(table: Table.new(heap), resized: None)
+    }
+
+    /// Goes by the size that the other end lets the table have.
+    pub fn resize(self: &mut Self, size: usize) {
+        let size = min(size, TABLE_MAX)
+        if size == self.table.size_max() {
+            return
+        }
+        self.table.resize(size)
+        let least = match self.resized {
+            Some((least:, ..)) => min(least, size),
+            None => size,
+        }
+        self.resized = Some((least:, last: size))
+    }
+
+    /// Puts what stands before the headers of a message behind `out`.
+    pub fn begin(self: &mut Self, out: &mut Vec[u8]) {
+        if self.resized is Some((least:, last:)) {
+            if least < last {
+                put_number(out, 0x20, 5, least)
+            }
+            put_number(out, 0x20, 5, last)
+            self.resized = None
+        }
+    }
+
+    /// Puts a header behind `out`, whose name is in lower case.
+    pub fn put(self: &mut Self, name: &Str, value: &Str, out: &mut Vec[u8]) {
+        let way = way_of(name)
+        let index = match self.table.find(name.as_bytes(), value.as_bytes()) {
+            .Header(index) => {
+                put_number(out, 0x80, 7, index)
+                return
+            },
+            .Name(index) => index,
+            .Nothing => 0,
+        }
+        match way {
+            .Kept => put_number(out, 0x40, 6, index),
+            .Passing => put_number(out, 0x00, 4, index),
+            .Secret => put_number(out, 0x10, 4, index),
+        }
+        if index == 0 {
+            put_text(out, name.as_bytes())
+        }
+        put_text(out, value.as_bytes())
+        if way is .Kept {
+            self.table.add(name.as_bytes(), value.as_bytes())
+        }
+    }
+}
+
+fn way_of(name: &Str) -> Way {
+    for secret in &SECRET {
+        if name == *secret {
+            return Way.Secret
+        }
+    }
+    for passing in &PASSING {
+        if name == *passing {
+            return Way.Passing
+        }
+    }
+    Way.Kept
+}
+
+/// Takes a number from the front of `bytes`, which has a byte, whose first `prefix` bits it is in.
+fn take_number(bytes: &mut &[u8], prefix: u32) -> Result[usize, BadHeaders] {
+    let all_ones = (1_usize << usize.from(prefix)) - 1
+    mut number = usize.from(bytes[0]) & all_ones
+    *bytes = &bytes[1..]
+    if number < all_ones {
+        return number
+    }
+    // Three more bytes tell a number up to 2 million, and nothing here is as long.
+    for nth in 0..3_usize {
+        if bytes.is_empty() {
+            fail BadHeaders()
+        }
+        let byte = bytes[0]
+        *bytes = &bytes[1..]
+        number += usize.from(byte & 0x7f) << (7 * nth)
+        if byte & 0x80 == 0 {
+            return number
+        }
+    }
+    fail BadHeaders()
+}
+
+/// Takes a text from the front of `bytes`, and puts it behind `out`.
+fn take_text(bytes: &mut &[u8], out: &mut Vec[u8]) -> Result[(), BadHeaders] {
+    if bytes.is_empty() {
+        fail BadHeaders()
+    }
+    let is_coded = bytes[0] & 0x80 != 0
+    let length = take_number(bytes, 7)?
+    if length > bytes.len() {
+        fail BadHeaders()
+    }
+    let text = &bytes[..length]
+    *bytes = &bytes[length..]
+    if !is_coded {
+        out.push_all(text)
+    } else if !huffman.decode(text, out) {
+        fail BadHeaders()
+    }
+    Ok(())
+}
+
+/// Puts a number behind `out`, in `prefix` bits of a byte whose others are those of `first`.
+fn put_number(out: &mut Vec[u8], first: u8, prefix: u32, number: usize) {
+    let all_ones = (1_usize << usize.from(prefix)) - 1
+    if number < all_ones {
+        out.push(first | u8.wrapping_from(number))
+        return
+    }
+    out.push(first | u8.wrapping_from(all_ones))
+    mut left = number - all_ones
+    while left >= 0x80 {
+        out.push(u8.wrapping_from(left & 0x7f) | 0x80)
+        left >>= 7
+    }
+    out.push(u8.wrapping_from(left))
+}
+
+/// Puts a text behind `out`, by the code where that is shorter.
+fn put_text(out: &mut Vec[u8], text: &[u8]) {
+    let length = huffman.length_of(text)
+    if length < text.len() {
+        put_number(out, 0x80, 7, length)
+        huffman.encode(text, out)
+    } else {
+        put_number(out, 0x00, 7, text.len())
+        out.push_all(text)
+    }
+}
+
+@when(test)
+fn bytes_of(heap: Heap, digits: &Str) -> Vec[u8] {
+    mut bytes = Vec.new(heap)
+    for nth in 0..digits.len() / 2 {
+        let byte = hex(&digits.as_bytes()[2 * nth..2 * nth + 2]) else { panic("two digits") }
+        bytes.push(u8.wrapping_from(byte))
+    }
+    bytes
+}
+
+/// The headers of `digits`, a line for each.
+@when(test)
+fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Option[String] {
+    mut lines: Vec[u8] = Vec.new(heap)
+    let result = decoder.decode(bytes_of(heap, digits).as_slice(), |name, value| {
+        lines.push_all(name)
+        lines.push_all("=".as_bytes())
+        lines.push_all(value)
+        lines.push_all("\n".as_bytes())
+    })
+    if result is .Err(_) {
+        return None
+    }
+    let text = Str.from_bytes(lines.as_slice()) else { panic("a text") }
+    Some(String.from(heap, text))
+}
+
+/// What `encoder` writes for headers, a line for each.
+@when(test)
+fn encoded(heap: Heap, encoder: &mut Encoder, lines: &Str) -> Vec[u8] {
+    mut out = Vec.new(heap)
+    encoder.begin(&mut out)
+    for line in lines.lines() {
+        let parts = line.split_once("=") else { panic("a header") }
+        encoder.put(parts.before, parts.after, &mut out)
+    }
+    out
+}
+
+test "the requests of RFC 7541 are read, and written as it shows them" fn(heap: Heap) {
+    mut encoder = Encoder.new(heap)
+    // By the code of section C.4, and without it, of C.3.
+    mut coded = Decoder.new(heap)
+    mut plain = Decoder.new(heap)
+    for (lines:, with_code:, without:) in &[
+        (
+            lines: "
+                :method=GET
+                :scheme=http
+                :path=/
+                :authority=www.example.com
+
+            ",
+            with_code: "828684418cf1e3c2e5f23a6ba0ab90f4ff",
+            without: "828684410f7777772e6578616d706c652e636f6d",
+        ),
+        (
+            lines: "
+                :method=GET
+                :scheme=http
+                :path=/
+                :authority=www.example.com
+                cache-control=no-cache
+
+            ",
+            with_code: "828684be5886a8eb10649cbf",
+            without: "828684be58086e6f2d6361636865",
+        ),
+        (
+            lines: "
+                :method=GET
+                :scheme=https
+                :path=/index.html
+                :authority=www.example.com
+                custom-key=custom-value
+
+            ",
+            with_code: "828785bf408825a849e95ba97d7f8925a849e95bb8e8b4bf",
+            without: "828785bf400a637573746f6d2d6b65790c637573746f6d2d76616c7565",
+        ),
+    ] {
+        let read = decoded(heap, &mut coded, *with_code) else { panic("these are headers") }
+        assert(read.as_str() == *lines)
+        let read = decoded(heap, &mut plain, *without) else { panic("these are headers") }
+        assert(read.as_str() == *lines)
+        assert(encoded(heap, &mut encoder, *lines) == bytes_of(heap, *with_code))
+    }
+}
+
+test "the oldest headers make room for the next" fn(heap: Heap) {
+    // The answers of section C.6, whose table has 256 bytes.
+    mut decoder = Decoder.new(heap)
+    assert(decoded(heap, &mut decoder, "3fe101") == Some(String.new(heap)))
+    for (digits:, lines:) in &[
+        (
+            digits:
+                "488264025885aec3771a4b6196d07abe941054d444a8200595040b8166e082a62d1bff6e919d29ad171863c78f0b97c8e9ae82ae43d3",
+            lines: "
+                :status=302
+                cache-control=private
+                date=Mon, 21 Oct 2013 20:13:21 GMT
+                location=https://www.example.com
+
+            ",
+        ),
+        (digits: "4883640effc1c0bf", lines: "
+            :status=307
+            cache-control=private
+            date=Mon, 21 Oct 2013 20:13:21 GMT
+            location=https://www.example.com
+
+        "),
+        (
+            digits:
+                "88c16196d07abe941054d444a8200595040b8166e084a62d1bffc05a839bd9ab77ad94e7821dd7f2e6c7b335dfdfcd5b3960d5af27087f3672c1ab270fb5291f9587316065c003ed4ee5b1063d5007",
+            lines: "
+                :status=200
+                cache-control=private
+                date=Mon, 21 Oct 2013 20:13:22 GMT
+                location=https://www.example.com
+                content-encoding=gzip
+                set-cookie=foo=ASDJKHQKBZXOQWEOPIUAXQWEOIU; max-age=3600; version=1
+
+            ",
+        ),
+    ] {
+        let read = decoded(heap, &mut decoder, *digits) else { panic("these are headers") }
+        assert(read.as_str() == *lines)
+    }
+}
+
+test "what are no headers is refused" fn(heap: Heap) {
+    for digits in &[
+        // The index 0, and one that no table has.
+        "80",
+        "be",
+        "7e0161",
+        // A number that has no end, and one that is too long.
+        "ff",
+        "ff80",
+        "ff80808001",
+        // A text longer than what is there, and none.
+        "4003",
+        "40036162",
+        "40",
+        "400161",
+        // A text in the code with the wrong end.
+        "4081000161",
+        // More room than the table may have, and a size behind a header.
+        "3fe21f",
+        "8220",
+    ] {
+        assert(decoded(heap, &mut Decoder.new(heap), *digits) is None)
+    }
+    // All the room there may be.
+    assert(decoded(heap, &mut Decoder.new(heap), "3fe11f") == Some(String.new(heap)))
+}
+
+test "a secret is in no table, and says that it is one" fn(heap: Heap) {
+    mut encoder = Encoder.new(heap)
+    for _ in 0..2_usize {
+        let out = encoded(heap, &mut encoder, "cookie=a\netag=b\nx=1")
+        assert(out[0] & 0xf0 == 0x10)
+    }
+    assert(encoder.table.find("cookie".as_bytes(), "a".as_bytes()) is .Name(32))
+    assert(encoder.table.find("etag".as_bytes(), "b".as_bytes()) is .Name(34))
+    assert(encoder.table.find("x".as_bytes(), "1".as_bytes()) is .Header(62))
+}
+
+test "the other end is told the least size of the table and the last" fn(heap: Heap) {
+    mut encoder = Encoder.new(heap)
+    let _ = encoded(heap, &mut encoder, "x=1")
+    encoder.resize(0)
+    encoder.resize(100_000)
+    // The table lost what it had.
+    let out = encoded(heap, &mut encoder, ":method=GET\nx=1")
+    assert(out == bytes_of(heap, "203fe11f824001780131"))
+    assert(encoded(heap, &mut encoder, "x=1") == bytes_of(heap, "be"))
+    encoder.resize(TABLE_MAX)
+    assert(encoded(heap, &mut encoder, "x=1") == bytes_of(heap, "be"))
+}
+
+@cases(200)
+test "bytes made by chance are headers or refused" fn(heap: Heap, bytes: Vec[u8]) {
+    mut decoder = Decoder.new(heap)
+    mut count = 0_usize
+    let _ = decoder.decode(bytes.as_slice(), |_, _| count += 1)
+    assert(count <= bytes.len())
+}
+
+@cases(100)
+test "headers come back as they went out" fn(heap: Heap, values: Vec[u32], sizes: Vec[u16]) {
+    mut encoder = Encoder.new(heap)
+    mut decoder = Decoder.new(heap)
+    let names = ["x-a", "cookie", ":path", "accept", "x-bc"]
+    for nth in 0..values.len() {
+        if nth < sizes.len() {
+            encoder.resize(usize.from(sizes[nth]) % 5000)
+        }
+        // Few enough of them that some come again.
+        let value = String.from(heap, "${values[nth] % 7:200}")
+        let name = names[usize.wrapping_from(u64.from(values[nth])) % 5]
+        let line = String.from(heap, "${name}=${value}")
+        let out = encoded(heap, &mut encoder, line.as_str())
+        mut count = 0_usize
+        assert(
+            decoder.decode(out.as_slice(), |read_name, read_value| {
+                assert(read_name == name.as_bytes())
+                assert(read_value == value.as_str().as_bytes())
+                count += 1
+            }) is
+                .Ok(_),
+        )
+        assert(count == 1)
+    }
+}
