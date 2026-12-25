@@ -330,6 +330,9 @@ void require_type(Checker *c, const Node *n, Type want, Type actual) {
             delay_type(c, n, want, actual);
             return;
         }
+        if (actual.kind == ARRAY_TYPE) {
+            abandon_inference(actual);
+        }
     }
     const Type target = reference(want) ? *want.element : want;
     if (target.kind == FUNCTION_TYPE && target.signature->result.kind == UNKNOWN) {
@@ -353,9 +356,20 @@ void require_type(Checker *c, const Node *n, Type want, Type actual) {
         check_error(c, n, combine(c->arena, "expected a closure, found `", actual.name, "`"));
         return;
     }
+    type_mismatch(c, n, want, actual);
+}
+
+void type_mismatch(Checker *c, const Node *n, Type want, Type actual) {
     if (!strcmp(want.name, actual.name)) {
         want.name = qualified_type(c->arena, c->checked, want);
         actual.name = qualified_type(c->arena, c->checked, actual);
+        if (!strcmp(want.name, actual.name)) {
+            mismatch(c, n, want,
+                     "one that reads the same, of another `fn`: a reference that a `fn` type "
+                     "writes is of each call alone, and one that a type parameter stands for is "
+                     "the same at every call");
+            return;
+        }
     }
     mismatch(c, n, want,
              combine(c->arena, "`", actual.name,
@@ -737,7 +751,9 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     const Arity mode = token_of(f->node, R_VARIADIC) ? VARARGS : FIXED_ARITY;
     const size_t written = f->arity - f->effects.passed;
     if (!f->result.name || written < start || !argument_count(c, n, written - start, mode)) {
-        return make_expr(c, n, CALL, unknown, NULL);
+        const Type result =
+            f->result.name && !depends_on_arguments(f->result) ? f->result : unknown;
+        return make_expr(c, n, CALL, result, NULL);
     }
     const Node *callee = required(n, R_CALLEE);
     const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
@@ -756,7 +772,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
                 return make_expr(c, n, CALL, unknown, NULL);
             }
             site.owner = record_instance(c->arena, master, written_owner);
-        } else if (base->kind == N_BRACKET && !read_arguments(c, base, name, g, 0, f->impl_count)) {
+        } else if (base->kind == N_BRACKET && site.owner.kind != ARRAY_TYPE &&
+                   !read_arguments(c, base, name, g, 0, f->impl_count)) {
             return make_expr(c, n, CALL, unknown, NULL);
         }
         if (base->kind == N_NAME && equals(spelling(c->syntax, base->first), "Self")) {
@@ -821,14 +838,22 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     const Type box = boxed_type(want);
     const Type held = boxed_type(f->result);
-    if (unsized(box) && held.kind == TYPE_PARAM && !held.parameter->unsized) {
-        infer(g, f->result.record->members[1].type, want.record->members[1].type);
-    } else if (want.kind != UNIT || f->result.kind != TYPE_PARAM) {
+    const bool bare_array = !receiver && site.owner.kind == ARRAY_TYPE && !site.owner.element;
+    if (bare_array) {
+        Generics owner = g;
+        owner.count = f->impl_count;
+        (void)infer_missing(c, required(id, R_BASE), owner);
+    } else if (!(unsized(box) && held.kind == TYPE_PARAM && !held.parameter->unsized) &&
+               (want.kind != UNIT || f->result.kind != TYPE_PARAM)) {
         infer(g, f->result, want);
     }
     size_t index = start;
     for (const Node *a = child(n, R_ARGS); a && index < written && !inferred(g); a = a->next) {
-        infer_from_expr(c, g, f->params[index++].type, a);
+        const Type pattern = f->params[index++].type;
+        infer_from_expr(c, g, pattern, a);
+        if ((reference(pattern) ? pattern.element->kind : pattern.kind) == FUNCTION_TYPE) {
+            break;
+        }
     }
     if (!inferred(g) && !f->invalid && !c->invalid_hint) {
         Generics visible = g;
@@ -897,6 +922,9 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         Generics owner = g;
         owner.count = f->impl_count;
         (void)infer_missing(c, required(id, R_BASE), owner);
+    }
+    if (bare_array && !valid_arguments) {
+        return e;
     }
     if ((inferred(g) || (valid_arguments && !f->invalid && !c->invalid_hint)) &&
         infer_missing(c, callee, g)) {
@@ -1054,7 +1082,14 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         return invoke(c, n, operation_fn, (CallSite){.receiver = object, .want = want});
     }
     if (root->kind == N_NAME && equals(spelling(c->syntax, root->first), "Array")) {
-        return type_method(c, n, (Type){.kind = ARRAY_TYPE, .name = "Array"}, at, want);
+        Type array = {.kind = ARRAY_TYPE, .name = "Array"};
+        if (base->kind == N_BRACKET || !associated_item(c->checked, array, text(c, at))) {
+            array = read_array(c, base);
+            if (array.kind == UNKNOWN) {
+                return failed_call(c, n);
+            }
+        }
+        return type_method(c, n, array, at, want);
     }
     if (base->kind == N_BRACKET && required(base, R_BASE)->kind == N_NAME) {
         const char *id = text(c, base->first);
@@ -1167,6 +1202,10 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     const Type hint_type = number_hint && !reference(hint(c, base)) ? want : unknown;
     Expr *value = check_as(c, base, hint_type, PLACE);
     Type type = receiver_type(value->type);
+    if (type.kind == INFER_TYPE) {
+        type_needed(c, type, base);
+        return failed_call(c, n);
+    }
     Function *fn = op == BUILTIN_COUNT ? receiver_method(c, type, at)
                                        : method_named(c->checked, type, text(c, at));
     if (!fn && is_lang(type, LI_BOX)) {
@@ -1498,7 +1537,8 @@ Type hint(Checker *c, const Node *n) {
     if (n->kind == N_NAME) {
         const Binding *b = local_binding(c, text(c, n->first));
         if (b) {
-            return resolve_type(c->arena, b->type);
+            Type type = resolve_type(c->arena, b->type);
+            return type.kind == UNKNOWN ? b->type : type;
         }
     }
     if (n->kind == N_NAME || (n->kind == N_FIELD && required(n, R_BASE)->kind == N_NAME &&
@@ -2086,7 +2126,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
                 return make_expr(c, n, BORROW, unknown, place);
             }
             if (place->type.kind == FUNCTION_TYPE && !behind_reference(place)) {
-                check_error(c, operand,
+                check_error(c, n,
                             "a `fn` held by value is called once, and is not lent: a `&fn` is "
                             "called any number of times");
                 return make_expr(c, n, BORROW, unknown, place);
@@ -2475,8 +2515,8 @@ static void declare(Checker *c, Function *f) {
         check_entry(c, f, at);
     }
     effect_parameters(c, f);
-    if (!external) {
-        result_sources(c, f);
+    if (!external && !result_sources(c, f)) {
+        f->result = unknown;
     }
 }
 

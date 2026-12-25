@@ -1,4 +1,5 @@
 #include "inference.h"
+#include "callable.h"
 #include "comptime.h"
 #include "dynamic.h"
 #include "instance.h"
@@ -64,7 +65,7 @@ Argument resolve_value(Argument arg) {
     }
     return arg;
 }
-typedef enum { COMPATIBLE, ASSIGN_TYPES } Unification;
+typedef enum { COMPATIBLE, ASSIGN_TYPES, MATCH_WRITTEN } Unification;
 static bool same_value(Argument a, Argument b, Unification mode) {
     a = resolve_value(a);
     b = resolve_value(b);
@@ -147,13 +148,14 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
     }
     a = root(a);
     b = root(b);
-    if (a.kind == UNKNOWN || b.kind == UNKNOWN || b.kind == NEVER || same_type(a, b)) {
+    if ((mode != MATCH_WRITTEN && (a.kind == UNKNOWN || b.kind == UNKNOWN || b.kind == NEVER)) ||
+        same_type(a, b)) {
         return true;
     }
     if (a.kind == INFER_TYPE || b.kind == INFER_TYPE) {
         Variable *v = a.kind == INFER_TYPE ? a.variable : b.variable;
         Type value = a.kind == INFER_TYPE ? b : a;
-        if (mode == COMPATIBLE) {
+        if (mode != ASSIGN_TYPES) {
             return true;
         }
         if (contains(value, v, depth)) {
@@ -175,18 +177,19 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         }
         return true;
     }
-    if (a.kind != b.kind || (!a.variable && !b.variable)) {
+    if (a.kind != b.kind || a.threads != b.threads ||
+        (mode != MATCH_WRITTEN && !a.variable && !b.variable)) {
         return false;
     }
     if (a.element) {
-        if (a.kind == ARRAY_TYPE &&
-            !same_value(
-                (Argument){.type = primitive("usize"), .bits = a.count, .symbol = a.parameter},
-                (Argument){.type = primitive("usize"), .bits = b.count, .symbol = b.parameter},
-                mode)) {
+        if (!unify(*a.element, *b.element, depth + 1, mode)) {
             return false;
         }
-        return unify(*a.element, *b.element, depth + 1, mode);
+        return a.kind != ARRAY_TYPE ||
+               same_value(
+                   (Argument){.type = primitive("usize"), .bits = a.count, .symbol = a.parameter},
+                   (Argument){.type = primitive("usize"), .bits = b.count, .symbol = b.parameter},
+                   mode);
     }
     if (a.kind == FUNCTION_TYPE) {
         const Function *x = a.signature, *y = b.signature;
@@ -194,7 +197,9 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
             return false;
         }
         for (size_t i = 0; i < x->arity; i++) {
-            if (!unify(x->params[i].type, y->params[i].type, depth + 1, mode)) {
+            if (x->params[i].source != y->params[i].source ||
+                x->params[i].effect != y->params[i].effect ||
+                !unify(x->params[i].type, y->params[i].type, depth + 1, mode)) {
                 return false;
             }
         }
@@ -225,6 +230,10 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         }
     }
     return true;
+}
+// An impl may spell out references that the trait puts into a `fn` through a type parameter.
+bool written_alike(Type a, Type b) {
+    return unify(a, b, 0, MATCH_WRITTEN);
 }
 bool could_be(Type expected, Type found) {
     return unify(expected, found, 0, COMPATIBLE);
@@ -337,7 +346,8 @@ static void apply_use(Checker *c, const Obligation *pending, Type want) {
     *input = *slot;
     input->next = NULL;
     input->label = NULL;
-    Expr *result = pending->use == WRAP_RESULT ? returned(c, input, want)
+    Expr *result = pending->use == CAPTURE_VALUE ? capture_value(c, input)
+                   : pending->use == WRAP_RESULT ? returned(c, input, want)
                    : pending->use == CONVERT_ERROR
                        ? convert_error(c, pending->node, want, input)
                        : given(c, input, want, pending->use == GIVE_VALUE ? GIVEN : RETURNED);
@@ -444,6 +454,12 @@ static void settle_expr(Checker *c, Expr *expr) {
 }
 void abandon_inference(Type type) {
     type = root(type);
+    while (type.kind == ARRAY_TYPE) {
+        if (type.parameter && type.parameter->inferred) {
+            type.parameter->inferred->assigned = (Type){.name = "?"};
+        }
+        type = root(*type.element);
+    }
     if (unbound_number(type) || type.kind == INFER_TYPE) {
         type.variable->assigned = (Type){.name = "?"};
     }
@@ -503,7 +519,11 @@ void settle_body(Checker *c) {
             check_error(c, f->node, "the closure is too large");
         }
         f->callable = resolve_type(c->arena, f->callable);
+        const size_t before = c->syntax->error_count;
         settle_expr(c, f->body);
         obligations(c, f);
+        if (before != c->syntax->error_count) {
+            f->invalid = true;
+        }
     }
 }

@@ -1,5 +1,7 @@
 #include "effects.h"
+#include "inference.h"
 #include "instance.h"
+#include "regions.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -258,13 +260,30 @@ static bool same_signature(Arena *arena, const Function *f, const Function *decl
         }
     }
     const Type result = substitute(arena, g, decl->result);
-    if (result.kind != UNKNOWN && !same_type(result, f->result)) {
+    if (result.kind != UNKNOWN && !written_alike(result, f->result)) {
         return false;
     }
     for (size_t i = 0; i < f->arity; ++i) {
         const Type ty = substitute(arena, g, decl->params[i].type);
         const Type actual = f->params[i].type;
-        if (ty.kind != UNKNOWN && actual.kind != UNKNOWN && !same_type(ty, actual)) {
+        if (ty.kind != UNKNOWN && actual.kind != UNKNOWN && !written_alike(ty, actual)) {
+            return false;
+        }
+    }
+    return true;
+}
+static bool same_sources(Checker *c, const Function *f, const Function *decl) {
+    if (f->result.kind == UNKNOWN) {
+        return true;
+    }
+    if (!region_count(decl->result)) {
+        return !child(f->node, R_FROM);
+    }
+    if (several_sources(c, f)) {
+        return true;
+    }
+    for (size_t i = 0; i < f->arity; ++i) {
+        if (f->params[i].source != decl->params[i].source) {
             return false;
         }
     }
@@ -283,8 +302,8 @@ static void check_method(Checker *c, Function *f) {
         return;
     }
     signature(c->checked, decl);
-    if ((f->invalid && (f->result.kind != UNKNOWN || f->invalid_value)) || decl->invalid ||
-        !decl->result.name || !f->result.name) {
+    if ((f->invalid && (f->result.kind != UNKNOWN || f->invalid_value || child(f->node, R_FROM))) ||
+        decl->invalid || !decl->result.name || !f->result.name) {
         return;
     }
     const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
@@ -292,7 +311,7 @@ static void check_method(Checker *c, Function *f) {
     if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {
         message = unsafe_fn ? "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
                             : "the trait declares this an `unsafe fn`, and the impl writes it `fn`";
-    } else if (!same_signature(c->arena, f, decl)) {
+    } else if (!same_signature(c->arena, f, decl) || !same_sources(c, f, decl)) {
         message = combine(
             c->arena, "`", name,
             is_effect(trait)

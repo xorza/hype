@@ -28,11 +28,7 @@ size_t region_count(Type type) {
         type = *type.element;
     }
     if (type.kind == FUNCTION_TYPE) {
-        const Function *f = type.signature;
-        count += 1 + region_count(f->result);
-        for (size_t i = 0; i < f->arity; i++) {
-            count += region_count(f->params[i].type);
-        }
+        count += 1 + type.signature->given_count;
     } else if (type.kind == TUPLE_TYPE || (type.record && type.record->closure)) {
         for (size_t i = 0; i < type.record->count; i++) {
             count += region_count(type.record->members[i].type);
@@ -84,6 +80,9 @@ SourceRegion declared_region(Type pattern, Type type, size_t position, Generics 
         pattern = *pattern.element;
         type = *type.element;
     }
+    if (pattern.kind == INFER_TYPE) {
+        return (SourceRegion){.position = SIZE_MAX};
+    }
     if (pattern.kind == TYPE_PARAM) {
         if (pattern.parameter->projection) {
             return projected_region(pattern.parameter, type, position, args);
@@ -106,8 +105,11 @@ SourceRegion declared_region(Type pattern, Type type, size_t position, Generics 
         if (!position) {
             return (SourceRegion){0};
         }
-        --position;
         const Function *a = pattern.signature, *b = type.signature;
+        if (position > b->given_count) {
+            return (SourceRegion){.position = SIZE_MAX};
+        }
+        position = b->given[position - 1];
         for (size_t i = 0; i <= a->arity && i <= b->arity; i++) {
             const Type item = i ? b->params[i - 1].type : b->result;
             const size_t count = region_count(item);
@@ -134,6 +136,46 @@ SourceRegion declared_region(Type pattern, Type type, size_t position, Generics 
         }
     }
     return (SourceRegion){0};
+}
+
+bool given_region(const Function *f, size_t position) {
+    size_t lo = 0, hi = f->given_count;
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+        if (f->given[mid] < position) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo < f->given_count && f->given[lo] == position;
+}
+
+void signature_regions(Arena *arena, const Function *declared, Function *actual) {
+    size_t total = region_count(actual->result);
+    for (size_t i = 0; i < actual->arity; ++i) {
+        total += region_count(actual->params[i].type);
+    }
+    size_t *given = NULL;
+    size_t written = 0, position = 0, count = 0;
+    for (size_t i = 0; i <= actual->arity && i <= declared->arity; ++i) {
+        const Type pattern = i ? declared->params[i - 1].type : declared->result;
+        const Type type = i ? actual->params[i - 1].type : actual->result;
+        const size_t regions = region_count(type);
+        for (size_t j = 0; j < regions; ++j, ++position) {
+            const SourceRegion source = declared_region(pattern, type, j, (Generics){0});
+            if (!source.parameter && source.position != SIZE_MAX &&
+                !given_region(declared, written++)) {
+                continue;
+            }
+            if (!given) {
+                given = NEW(arena, size_t, total);
+            }
+            given[count++] = position;
+        }
+    }
+    actual->given = given;
+    actual->given_count = count;
 }
 
 static size_t in_owner(Type owner, SourceRegion found) {

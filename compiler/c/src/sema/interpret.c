@@ -2,6 +2,7 @@
 #include "base/bytes.h"
 #include "driver/system.h"
 #include "float.h"
+#include "inference.h"
 #include "operands.h"
 #include "scope.h"
 #include <assert.h>
@@ -380,7 +381,7 @@ static const VTable *dynamic_table(const Checked *checked, const Stack *stack, c
         return NULL;
     }
     object.threads = table->object.threads;
-    if (!same_type(table->object, object)) {
+    if (!written_alike(table->object, object)) {
         storage_error(stack->storage, BAD_VALUE);
         return NULL;
     }

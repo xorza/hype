@@ -53,10 +53,11 @@ bool pointer(Type type) {
     return type.kind == RAW_PTR || type.kind == MUT_PTR;
 }
 bool holds_reference(Type type) {
-    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
+    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE || pointer(type)) {
         type = *type.element;
     }
-    return reference(type) || type.kind == FUNCTION_TYPE || (type.record && type.record->holds_ref);
+    return reference(type) || type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE ||
+           (type.record && type.record->holds_ref);
 }
 static const Type *inner_type(Arena *arena, Type type) {
     Type *p = NEW(arena, Type, 1);
@@ -79,7 +80,9 @@ Type array_of(Arena *arena, Type element, Argument length) {
     }
     Buffer name = {.arena = arena};
     write_string(&name, "Array[");
-    write_string(&name, element.name);
+    write_string(&name, element.kind == UNBOUND_INT     ? "{integer}"
+                        : element.kind == UNBOUND_FLOAT ? "{float}"
+                                                        : element.name);
     write_string(&name, ", ");
     if (length.symbol) {
         write_string(&name, length.symbol->name);

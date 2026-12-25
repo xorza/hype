@@ -271,7 +271,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         if (type.kind == UNKNOWN) {
             c->function->invalid = true;
         }
-        if (n->kind == N_NAME && !implicit) {
+        if ((n->kind == N_NAME && !implicit) || n->kind == N_MUT_BIND) {
             return bound(p, n, type);
         }
         if (implicit || n->kind == N_CALL || n->kind == N_FIELD) {
@@ -289,7 +289,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                 }
             }
         }
-        for (const Node *a = child(n, R_ARGS); a; a = a->next) {
+        for (const Node *a = child(n, n->kind == N_TUPLE ? R_FIELDS : R_ARGS); a; a = a->next) {
             (void)read_pattern(p, a->kind == N_LABELED ? required(a, R_VALUE) : a, type);
         }
         return make_expr(c, n, WILD, type, NULL);
@@ -387,6 +387,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         }
         check_error(
             c, n, combine(c->arena, "`", type.name, "` is no tuple, and this pattern matches one"));
+        return read_pattern(p, n, (Type){.name = "?"});
     } else if (implicit || n->kind == N_CALL || n->kind == N_FIELD || n->kind == N_VARIANT_NAME) {
         const Constructor ctor = constructor(c, n, type);
         if (ctor.variant) {

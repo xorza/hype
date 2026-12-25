@@ -5,6 +5,7 @@
 #include "effects.h"
 #include "inference.h"
 #include "instance.h"
+#include "regions.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -348,6 +349,25 @@ bool may_upcast(Type target, Type source) {
     const Bound *sup = dynamic_bound(source, target.dynamic->trait);
     return sup && same_arguments(sup->args, target.dynamic->args);
 }
+// A function taking a fresh reference on every call can also accept a fixed one.
+// Every reference it gives, and every one it may keep, must still be permitted.
+static bool accepts_regions(const Function *given, const Function *target) {
+    const size_t results = region_count(target->result);
+    for (size_t i = 0; i < given->given_count; ++i) {
+        if (!given_region(target, given->given[i])) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < target->given_count && target->given[i] < results; ++i) {
+        if (!given_region(given, target->given[i])) {
+            return false;
+        }
+    }
+    Function fitted = *given;
+    fitted.given_count = target->given_count;
+    fitted.given = target->given;
+    return same_signature(&fitted, target);
+}
 Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
     const Type from = value->type;
     Type given = from, target = want;
@@ -371,6 +391,11 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
                 return make_expr(c, n, UNMARK, want, value);
             }
             return value;
+        }
+        if (target.kind == FUNCTION_TYPE &&
+            given.signature->given_count < target.signature->given_count &&
+            accepts_regions(given.signature, target.signature)) {
+            return make_expr(c, n, UNMARK, want, value);
         }
         if (target.threads != given.threads) {
             given.threads = target.threads;

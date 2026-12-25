@@ -525,10 +525,35 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
         if (type.kind == UNKNOWN || type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT) {
             continue;
         }
-        if (!(function->trait && !i) &&
-            !accepts_argument(
-                c, n->kind == N_CALL && !function->impl_count ? required(n, R_CALLEE) : n,
-                function->name, p, type)) {
+        const Node *at = n->kind == N_CALL && !function->impl_count ? required(n, R_CALLEE) : n;
+        const char *name = function->name;
+        if (i < function->impl_count && function->owner.record && !function->trait) {
+            const Record *master = function->owner.record->item->value.record;
+            const Generics g = function->owner.record->generics;
+            const Parameter *declared = NULL;
+            for (size_t j = 0; j < g.count; ++j) {
+                if (g.args[j].type.kind == TYPE_PARAM && g.args[j].type.parameter == p) {
+                    declared = master->generics.params[j];
+                    break;
+                }
+            }
+            if (declared && (must_close(type) ? !declared->must_close : !declared->unsized)) {
+                if (has_receiver(function)) {
+                    continue;
+                }
+                name = function->owner.record->item->name;
+                if (n->kind == N_CALL) {
+                    const Node *callee = required(n, R_CALLEE);
+                    if (callee->kind == N_BRACKET) {
+                        callee = required(callee, R_BASE);
+                    }
+                    if (callee->kind == N_FIELD) {
+                        at = required(callee, R_BASE);
+                    }
+                }
+            }
+        }
+        if (!(function->trait && !i) && !accepts_argument(c, at, name, p, type)) {
             valid = false;
         }
     }

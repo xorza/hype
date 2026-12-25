@@ -163,6 +163,9 @@ struct Function {
     Function *enclosing, *first_closure, *last_closure, *next_closure;
     size_t closure_count;
     Type callable;
+    // Positions introduced by type arguments, counting the result before the parameters.
+    size_t given_count;
+    const size_t *given;
     Variable *variables;
     struct Obligation *obligations;
     size_t arity, index, impl_count;

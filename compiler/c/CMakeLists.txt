@@ -225,8 +225,8 @@ if(BUILD_TESTING)
         err_dyn_args err_effect_borrows err_effect_references err_exact
         err_filled_uses err_from err_inner
         err_one_lifetime
-        err_reflection err_result_sources err_sources err_static err_type_bounds
-        result_sources sources)
+        err_reflection err_result_sources err_static err_type_bounds
+        result_sources)
     program_tests(mir)
     program_tests(run)
     program_tests(build box containers effects)

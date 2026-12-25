@@ -201,11 +201,14 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
         Expr *place = deref(c, value->node, value);
         return borrow(c, value->node, place, want.kind == SHARED_REF ? SHARED_REF : MUT_REF);
     }
-    if (!is_place(value) || copyable(type)) {
+    if (!is_place(value)) {
         return value;
     }
-    if (unresolved_projection(type)) {
+    if (type.variable) {
         delay_use(c, expect == RETURNED ? GIVE_RESULT : GIVE_VALUE, value, want);
+        return value;
+    }
+    if (copyable(type)) {
         return value;
     }
     if (type.kind == SLICE_TYPE) {

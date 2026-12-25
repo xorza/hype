@@ -1,6 +1,7 @@
 #include "callable.h"
 #include "effects.h"
 #include "instance.h"
+#include "regions.h"
 #include "traits.h"
 #include <string.h>
 
@@ -11,10 +12,7 @@ static void label(Buffer *out, size_t i) {
 }
 static void sources(Buffer *out, const Function *f, size_t count) {
     if (!count) {
-        if (f->node->kind == N_FN_TYPE && child(f->node, R_FROM) &&
-            child(f->node, R_FROM)->kind == N_STATIC) {
-            write_string(out, " from static");
-        }
+        write_string(out, " from static");
         return;
     }
     write_string(out, count > 1 ? " from (" : " from ");
@@ -48,21 +46,25 @@ Type signature_type(Arena *arena, Function *f) {
     Variable *variable = f->result.variable;
     size_t nested = f->result.nested + 1;
     size_t count = 0;
-    bool explicit_source = false;
+    bool same = true;
+    size_t meant = 0;
+    const size_t results = region_count(f->result);
     for (size_t i = 0; i < f->arity; ++i) {
-        count += f->params[i].source != NO_BORROW;
-        explicit_source = explicit_source || f->params[i].from;
+        const Binding *p = &f->params[i];
+        count += p->source != NO_BORROW;
+        const bool holds = !p->effect && region_count(p->type) > 0;
+        meant += holds;
+        same = same && p->source == (holds ? BORROW_PARAM : NO_BORROW);
     }
-    if (count == 1 && !explicit_source) {
-        count = 0;
-    }
+    const bool stated = !(same && meant <= 1) && results &&
+                        (f->given_count < results || f->given[results - 1] >= results);
     write_string(&name, "fn(");
     for (size_t i = 0; i < f->arity - f->effects.passed; i++) {
         const Binding *p = &f->params[i];
         if (i) {
             write_string(&name, ", ");
         }
-        if (count && p->source != NO_BORROW) {
+        if (stated && p->source != NO_BORROW) {
             label(&name, i);
             write_string(&name, ": ");
         }
@@ -77,7 +79,9 @@ Type signature_type(Arena *arena, Function *f) {
         write_string(&name, " -> ");
         write_string(&name, f->result.name);
     }
-    sources(&name, f, count);
+    if (stated) {
+        sources(&name, f, count);
+    }
     for (size_t i = 0; i < f->effects.count; i++) {
         write_string(&name, i ? ", dyn " : " uses dyn ");
         write_string(&name, f->effects.items[i].trait->item->name);
@@ -124,7 +128,9 @@ Type function_type(Checker *c, const Node *n) {
     if (!valid) {
         return unknown;
     }
-    result_sources(c, f);
+    if (!result_sources(c, f)) {
+        return unknown;
+    }
     return thread_type(c->arena, signature_type(c->arena, f), thread_marks(c, n));
 }
 bool same_signature(const Function *a, const Function *b) {
@@ -132,6 +138,8 @@ bool same_signature(const Function *a, const Function *b) {
         return true;
     }
     if (a->arity != b->arity || a->effects.passed != b->effects.passed ||
+        a->given_count != b->given_count ||
+        (a->given_count && memcmp(a->given, b->given, a->given_count * sizeof(*a->given)) != 0) ||
         !same_type(a->result, b->result)) {
         return false;
     }
@@ -154,5 +162,6 @@ Type substitute_function(Arena *arena, Generics args, Type pattern) {
         f->params[i].function = f;
         f->params[i].type = substitute(arena, args, old->params[i].type);
     }
+    signature_regions(arena, old, f);
     return thread_type(arena, signature_type(arena, f), pattern.threads);
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "check.h"
 
+Expr *capture_value(Checker *c, Expr *value);
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named);
 Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind passing);
 Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want);
