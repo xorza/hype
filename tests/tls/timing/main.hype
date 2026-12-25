@@ -71,7 +71,7 @@ fn by_exchange(heap: Heap, group: KxGroup)
 }
 
 fn by_suite(heap: Heap, suite: Tls13CipherSuite) {
-    mut common = CommonState.new(heap, Side.Client)
+    mut common = CommonState.new(heap, Side.Client, &[])
     let shared = SecretBlock.from_slice(&secret(Array[u8, 32].filled(1)))
     let hash = Output.zeros(suite.hash().output_len())
     let schedule = KeySchedulePreHandshake.new(suite)
@@ -107,14 +107,14 @@ fn by_suite_of_server(heap: Heap, suite: Tls13CipherSuite) {
     let hash = Output.zeros(suite.hash().output_len())
     let start = || KeySchedulePreHandshake.new(suite).into_handshake(&shared)
 
-    mut client = CommonState.new(heap, Side.Client)
+    mut client = CommonState.new(heap, Side.Client, &[])
     let schedule = start().derive_client_handshake_secrets(&hash, &mut client)
     let (verify_data:, ..) = schedule.move().into_pre_finished_client_traffic(&hash, &hash)
     // It is sent.
     mut finished = Vec.from_slice(heap, verify_data.as_slice())
     public(finished.as_mut_slice())
 
-    mut common = CommonState.new(heap, Side.Server)
+    mut common = CommonState.new(heap, Side.Server, &[])
     let schedule = start().derive_server_handshake_secrets(&hash, &mut common)
     schedule.sign_server_finish(&hash).drop()
     schedule.set_handshake_decrypter(None, &mut common)
