@@ -180,7 +180,7 @@ impl[T: Show, A: Alloc] Show for Deque[T, A] {
             if at > 0 {
                 out.put(", ")
             }
-            out.write("${value}")
+            out.show(&value)
         }
         out.put("]")
     }

@@ -74,8 +74,8 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   each compiler to write.
 - **What holds values in a row has `Eq`, `Ord`, `Hash` and `Show` where they have it, and has it by the slice's own**: `[T]`, `Array`
   and `Vec` compare, hash and show alike, and a `Deque` as they do, so one stands for another in a test or a `Map`. A `Box` has what its value has, and `()` all
-  four. A row shows as `[1, 2, 3]`, each value as it shows itself, which is Swift's
-  [`description`](https://developer.apple.com/documentation/swift/array/description) but for its quotes around a text. Refused: a row
+  four. A row shows as `[1, 2, 3]`, each value as it stands inside another, as Swift's
+  [`description`](https://developer.apple.com/documentation/swift/array/description). Refused: a row
   with no `Show`, as Rust's `Display` has it, where an `assert` names the type and not the values.
 - **A `Map` goes through its keys in the order they came in**, as Python's
   [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict), as no result may depend on a random seed

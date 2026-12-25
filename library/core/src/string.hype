@@ -82,7 +82,7 @@ impl[A: Alloc] Eq for String[A] {
 
 impl[A: Alloc] Show for String[A] {
     fn show(self: &Self, out: &mut Writer) {
-        out.put(self.as_str())
+        self.as_str().show(out)
     }
 }
 

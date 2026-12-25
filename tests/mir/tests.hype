@@ -18,7 +18,7 @@ pub enum Result[T, E] { Ok(value: T), Err(error: E) }
 pub trait Show { fn show(self: &Self, out: &mut Writer) }
 
 @lang(writer)
-pub struct Writer { sink: &mut fn(&Str) }
+pub struct Writer { sink: &mut fn(&Str), is_inside: bool }
 
 @lang(fmt)
 pub struct Fmt { pieces: &[Piece] }

@@ -41,7 +41,7 @@ Generic[u64](first: 3, value: 3, last: 1)
 Large(a: 1, b: 2, c: 3) 123
 Bare 7
 Small(9) 9
-Outer(flag: true, kinds: Small(3), name: outer)
-Outer(flag: true, kinds: Large(a: 4, b: 5, c: 6), name: outer) 456
+Outer(flag: true, kinds: Small(3), name: "outer")
+Outer(flag: true, kinds: Large(a: 4, b: 5, c: 6), name: "outer") 456
 16 321
 --- status 0

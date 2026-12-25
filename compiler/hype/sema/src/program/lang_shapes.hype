@@ -567,7 +567,7 @@ impl LangShapes {
         self.method("show", &params, LangTy.Unit)
         let written = self.tys.push(text)
         let sink = self.reference(Mutability.Mutable, LangTy.Fn(written))
-        let fields = [self.field("sink", sink)]
+        let fields = [self.field("sink", sink), self.field("is_inside", LangTy.Bool)]
         self.structure(LangItem.Writer, "writer", "Writer", &[], &fields)
         // What the compiler makes a literal with substitutions of.
         let piece = self.tys.push(LangTy.Item(LangItem.Piece))
@@ -865,7 +865,8 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (item: LangItem.Shared, shape: "`Shared[T]` is a struct with the fields `value: T`"),
         (
             item: LangItem.Writer,
-            shape: "`Writer` is a struct with the fields `sink: &mut fn(&Str)`",
+            shape:
+                "`Writer` is a struct with the fields `sink: &mut fn(&Str)` and `is_inside: bool`",
         ),
         (item: LangItem.FmtTy, shape: "`Fmt` is a struct with the fields `pieces: &[Piece]`"),
         (

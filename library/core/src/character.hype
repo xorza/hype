@@ -33,6 +33,12 @@ impl char {
         }
     }
 
+    /// Whether it is a control character, one of the 65 with
+    /// [Unicode](https://www.unicode.org/reports/tr44/#General_Category_Values)'s category `Cc`, of which there are no more.
+    export fn is_control(self: Self) -> bool {
+        self < ' ' || self >= '\x7f' && self <= '\u{9f}'
+    }
+
     /// The characters it is in upper case, up to three: `ß` is `SS`. Those of a text are given by
     /// `Str.to_upper`.
     export fn to_upper(self: Self) -> CaseChars {

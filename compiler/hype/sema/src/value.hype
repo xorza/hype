@@ -14,7 +14,6 @@ use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
 use program.package.Symbol
-use source.hidden_char.is_control
 use source.width
 use syntax.number_type.{FloatType, IntType}
 use value.int
@@ -152,7 +151,7 @@ fn escape(c: char, out: &mut Writer) {
         '"' => out.put("\\\""),
         '\\' => out.put("\\\\"),
         _ => {
-            if is_control(c) || width.cells(c) == 0 {
+            if c.is_control() || width.cells(c) == 0 {
                 out.write("\\u{${u32.from(c):x}}")
             } else {
                 out.write("${c}")

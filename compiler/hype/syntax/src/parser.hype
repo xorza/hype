@@ -15,7 +15,6 @@ use node.{
 }
 use parser.expression
 use parser.unclosed.Unclosed
-use source.hidden_char.is_control
 use source.span.Span
 use token.{TokenId, TokenKind}
 use tokens.token_text
@@ -1116,7 +1115,7 @@ impl Parser {
     fn is_plain(self: &Self, at: usize) -> bool {
         token_text(self.ast.tokens(), self.text, TokenId.new(at))
             .chars()
-            .all(|c| c != '\\' && !is_control(c))
+            .all(|c| c != '\\' && !c.is_control())
     }
 
     /// Whether the token here is the last of the parameters.

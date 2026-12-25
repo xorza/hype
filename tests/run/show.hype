@@ -6,6 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // A literal's text: each type the language has, through references, and a type of the program,
 // with the formats each takes.
 use core.alloc.Heap
+use core.box.Box
 use core.fmt.{Show, Writer}
 use core.string.String
 use std.out.Out
@@ -57,6 +58,32 @@ fn floats(heap: Heap)
     say(heap, "${1e23_f64} ${1e23_f64:.0} ${5e-324_f64:.3}")
 }
 
+@derive(Show)
+struct Named { name: String, mark: char }
+
+@derive(Show)
+enum Word { Empty, One(text: &Str), Two(first: &Str, second: char) }
+
+/// A text and a `char` inside another value stand in quotes.
+fn inside(heap: Heap)
+        uses Out {
+    say(heap, "${&["a, b", "", "c"]} ${['a', '\'', '"', '\\', '\n', '\u{85}', 'é']}")
+    say(heap, "${Some("a")} ${Some('a')} ${Some(Some(1_i32))} ${Some(&&"a")}")
+    say(heap, "${Named(name: String.from(heap, "Ann"), mark: '$')}")
+    say(heap, "${Word.Empty} ${Word.One("x")} ${Word.Two(first: "x", second: 'y')}")
+    let texts = ["\"it's\"", "\\ \0\t\r\n\x1b\x7f\u{85}", "$ \${ $\n", "héllo 😀"]
+    for text in &texts {
+        say(heap, "${Some(*text)}")
+    }
+    // One written by hand picks: what `write` is given is a text of its own.
+    let at = Vec2(x: 1.5, y: -2.0)
+    let mark = '"'
+    say(heap, "${Some(at.move())} ${Some("${mark}${"a"} ${Some("b")}")}")
+    let boxed = Box.new(heap, String.from(heap, "a"))
+    say(heap, "${boxed}")
+    say(heap, "${Some(boxed.move())}")
+}
+
 struct Player { name: String, at: Vec2, hp: i32 }
 
 fn main(heap: Heap)
@@ -84,6 +111,7 @@ fn main(heap: Heap)
     generic(heap, &&"text")
     generic(heap, &at)
     generic(heap, "${hp}+${hp}")
+    inside(heap)
     sizes(heap)
     floats(heap)
 }

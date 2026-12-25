@@ -5,7 +5,7 @@ nothing: Err(TimedOut)
 one: true
 full: true
 closed: true
-left: Ok(one)
+left: Ok("one")
 then: Err(Closed)
 sent: true
 fair

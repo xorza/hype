@@ -585,10 +585,10 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "writer",
         "Writer",
         &[],
-        &[field(
-            "sink",
-            LangTy::Ref(Mutability::Mutable, &LangTy::Fn(&STR)),
-        )],
+        &[
+            field("sink", LangTy::Ref(Mutability::Mutable, &LangTy::Fn(&STR))),
+            field("is_inside", LangTy::Bool),
+        ],
     ),
     // What the compiler makes a literal with substitutions of.
     LangSpec::structure(
@@ -1312,7 +1312,7 @@ mod tests {
         );
         assert_eq!(
             LangItem::Writer.shape().to_string(),
-            "`Writer` is a struct with the fields `sink: &mut fn(&Str)`"
+            "`Writer` is a struct with the fields `sink: &mut fn(&Str)` and `is_inside: bool`"
         );
         assert_eq!(
             LangItem::Fmt.shape().to_string(),
