@@ -26,19 +26,27 @@ Variable *open_argument(Generics args) {
     }
     return NULL;
 }
+static Variable *new_variable(Checker *c, const Node *n, const char *name) {
+    Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
+    Variable *v = NEW(c->arena, Variable, 1);
+    *v = (Variable){.site = n, .name = name, .next = owner->variables};
+    owner->variables = v;
+    return v;
+}
+Type number_variable(Checker *c, const Node *n, Type type) {
+    type.variable = new_variable(c, n, NULL);
+    return type;
+}
 bool infer_missing(Checker *c, const Node *n, Generics args) {
     if (!c->function) {
         return complete_arguments(c, n, args);
     }
-    Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
     for (size_t i = 0; i < args.count; i++) {
         if (args.args[i].type.kind != UNKNOWN) {
             continue;
         }
         Parameter *p = args.params[i];
-        Variable *v = NEW(c->arena, Variable, 1);
-        *v = (Variable){.site = n, .name = p->name, .next = owner->variables};
-        owner->variables = v;
+        Variable *v = new_variable(c, n, p->name);
         if (p->node->kind == N_VALUE_PARAM) {
             Parameter *placeholder = NEW(c->arena, Parameter, 1);
             *placeholder = (Parameter){
@@ -56,26 +64,31 @@ Argument resolve_value(Argument arg) {
     }
     return arg;
 }
-static bool same_value(Argument a, Argument b) {
+typedef enum { COMPATIBLE, ASSIGN_TYPES } Unification;
+static bool same_value(Argument a, Argument b, Unification mode) {
     a = resolve_value(a);
     b = resolve_value(b);
     if (a.symbol == b.symbol && a.bits == b.bits) {
         return true;
     }
     if (a.symbol && a.symbol->inferred) {
-        a.symbol->inferred->value = b;
+        if (mode == ASSIGN_TYPES) {
+            a.symbol->inferred->value = b;
+        }
         return true;
     }
     if (b.symbol && b.symbol->inferred) {
-        b.symbol->inferred->value = a;
+        if (mode == ASSIGN_TYPES) {
+            b.symbol->inferred->value = a;
+        }
         return true;
     }
     return false;
 }
 static Type root(Type type) {
-    while (type.kind == INFER_TYPE) {
+    while (type.kind == INFER_TYPE || unbound_number(type)) {
         assert(type.variable);
-        if (type.variable->assigned.kind == UNKNOWN) {
+        if (!type.variable->assigned.name) {
             break;
         }
         type = type.variable->assigned;
@@ -84,7 +97,7 @@ static Type root(Type type) {
 }
 Type resolve_type(Arena *arena, Type type) {
     type = root(type);
-    if (!type.variable || type.kind == INFER_TYPE) {
+    if (!type.variable || type.kind == INFER_TYPE || unbound_number(type)) {
         return type;
     }
     return substitute(arena, (Generics){0}, type);
@@ -94,7 +107,7 @@ static bool contains(Type type, const Variable *needle, size_t depth) {
     if (!type.variable) {
         return false;
     }
-    if (type.kind == INFER_TYPE) {
+    if (type.kind == INFER_TYPE || unbound_number(type)) {
         return type.variable == needle;
     }
     if (depth >= 256) {
@@ -128,7 +141,7 @@ static bool contains(Type type, const Variable *needle, size_t depth) {
     }
     return false;
 }
-static bool unify(Type a, Type b, size_t depth) {
+static bool unify(Type a, Type b, size_t depth, Unification mode) {
     if (depth >= 256) {
         return false;
     }
@@ -140,10 +153,26 @@ static bool unify(Type a, Type b, size_t depth) {
     if (a.kind == INFER_TYPE || b.kind == INFER_TYPE) {
         Variable *v = a.kind == INFER_TYPE ? a.variable : b.variable;
         Type value = a.kind == INFER_TYPE ? b : a;
+        if (mode == COMPATIBLE) {
+            return true;
+        }
         if (contains(value, v, depth)) {
             return false;
         }
         v->assigned = value;
+        return true;
+    }
+    if (unbound_number(a) || unbound_number(b)) {
+        const Type number = unbound_number(a) ? a : b;
+        const Type other = unbound_number(a) ? b : a;
+        if (other.kind != number.kind &&
+            (number.kind == UNBOUND_FLOAT ? other.kind != FLOAT
+                                          : other.kind != SIGNED && other.kind != UNSIGNED)) {
+            return false;
+        }
+        if (mode == ASSIGN_TYPES) {
+            number.variable->assigned = other;
+        }
         return true;
     }
     if (a.kind != b.kind || (!a.variable && !b.variable)) {
@@ -153,10 +182,11 @@ static bool unify(Type a, Type b, size_t depth) {
         if (a.kind == ARRAY_TYPE &&
             !same_value(
                 (Argument){.type = primitive("usize"), .bits = a.count, .symbol = a.parameter},
-                (Argument){.type = primitive("usize"), .bits = b.count, .symbol = b.parameter})) {
+                (Argument){.type = primitive("usize"), .bits = b.count, .symbol = b.parameter},
+                mode)) {
             return false;
         }
-        return unify(*a.element, *b.element, depth + 1);
+        return unify(*a.element, *b.element, depth + 1, mode);
     }
     if (a.kind == FUNCTION_TYPE) {
         const Function *x = a.signature, *y = b.signature;
@@ -164,11 +194,11 @@ static bool unify(Type a, Type b, size_t depth) {
             return false;
         }
         for (size_t i = 0; i < x->arity; i++) {
-            if (!unify(x->params[i].type, y->params[i].type, depth + 1)) {
+            if (!unify(x->params[i].type, y->params[i].type, depth + 1, mode)) {
                 return false;
             }
         }
-        return unify(x->result, y->result, depth + 1);
+        return unify(x->result, y->result, depth + 1, mode);
     }
     if (a.kind == TUPLE_TYPE) {
         if (a.record->count != b.record->count) {
@@ -176,39 +206,46 @@ static bool unify(Type a, Type b, size_t depth) {
         }
         for (size_t i = 0; i < a.record->count; i++) {
             const Member *x = &a.record->members[i], *y = &b.record->members[i];
-            if (strcmp(x->name, y->name) != 0 || !unify(x->type, y->type, depth + 1)) {
+            if (strcmp(x->name, y->name) != 0 || !unify(x->type, y->type, depth + 1, mode)) {
                 return false;
             }
         }
         return true;
     }
-    if (a.dynamic ? a.dynamic->trait != b.dynamic->trait
-                  : !a.record || a.record->item != b.record->item) {
+    if (a.dynamic ? !b.dynamic || a.dynamic->trait != b.dynamic->trait
+                  : !a.record || !b.record || a.record->item != b.record->item) {
         return false;
     }
     const Generics x = a.dynamic ? a.dynamic->args : a.record->generics;
     const Generics y = b.dynamic ? b.dynamic->args : b.record->generics;
     for (size_t i = 0; i < x.count; i++) {
-        if (!same_value(x.args[i], y.args[i]) ||
-            !unify(x.args[i].type, y.args[i].type, depth + 1)) {
+        if (!same_value(x.args[i], y.args[i], mode) ||
+            !unify(x.args[i].type, y.args[i].type, depth + 1, mode)) {
             return false;
         }
     }
     return true;
 }
+bool could_be(Type expected, Type found) {
+    return unify(expected, found, 0, COMPATIBLE);
+}
 bool equate(Type left, Type right) {
-    return unify(left, right, 0);
+    return unify(left, right, 0, ASSIGN_TYPES);
 }
 
 static void settle_expr(Checker *c, Expr *expr) {
     const bool pending = expr->kind == ERASE && (expr->type.variable || expr->first->type.variable);
+    const bool number = expr->kind == LITERAL && unbound_number(expr->type);
     Type type = resolve_type(c->arena, expr->type);
     expr->type = type;
+    if (number && type.kind != UNKNOWN) {
+        finish_number(c, expr);
+    }
     if (expr->kind == CALL && expr->value.callee) {
         Function *callee = expr->value.callee;
         if (callee->origin && open_argument(callee->generics)) {
             Generics args = substitute_arguments(c->arena, (Generics){0}, callee->generics);
-            (void)check_bounds(c, expr->node, args);
+            (void)check_bounds(c, expr->node, callee->origin, args);
             callee = function_instance(c->arena, callee->origin, args);
             expr->value.callee = callee;
             expr->type = callee->result;
@@ -258,15 +295,36 @@ static void settle_expr(Checker *c, Expr *expr) {
         }
     }
 }
+void abandon_inference(Type type) {
+    type = root(type);
+    if (unbound_number(type) || type.kind == INFER_TYPE) {
+        type.variable->assigned = (Type){.name = "?"};
+    }
+}
+void settle_numbers(Checker *c, const Variable *mark) {
+    const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
+    for (Variable *v = owner->variables; v != mark; v = v->next) {
+        if (!v->name && !v->assigned.name) {
+            diagnose(c->syntax,
+                     (Problem){.span = span_of(v->site),
+                               .after_inference = true,
+                               .text = "a number needs a type here: a suffix, as `5_i32`, "
+                                       "or a place that states one"});
+            v->assigned = (Type){.name = "?"};
+            c->function->invalid = true;
+        }
+    }
+}
 void settle_body(Checker *c) {
     Function *root_fn = c->function;
     if (!root_fn->variables) {
         return;
     }
+    settle_numbers(c, NULL);
     const Node *previous = NULL;
     bool solved = true;
     for (const Variable *v = root_fn->variables; v; v = v->next) {
-        if (v->assigned.kind == UNKNOWN && v->value.type.kind == UNKNOWN) {
+        if (!v->assigned.name && v->value.type.kind == UNKNOWN) {
             if (v->site != previous) {
                 check_error(c, v->site,
                             combine(c->arena, "nothing here states the argument of `", v->name,

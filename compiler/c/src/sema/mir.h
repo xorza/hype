@@ -97,6 +97,7 @@ struct BasicBlock {
 struct Mir {
     size_t count, block_count;
     bool has_moves, constant_ready;
+    const Function *preparing;
     size_t *offsets, frame_size;
     Layout *layouts;
     Local *locals, *last;

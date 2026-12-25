@@ -21,6 +21,19 @@ Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *val
     e->value.variant = v;
     return e;
 }
+static bool missing_result(Checker *c, const Token *site) {
+    Type type = resolve_type(c->arena, c->function->result);
+    if (!c->function->enclosing || (type.kind != UNKNOWN && type.kind != INFER_TYPE)) {
+        return false;
+    }
+    abandon_inference(type);
+    diagnose(c->syntax,
+             (Problem){.span = site->span,
+                       .text = "this leaves the closure with an error or a `None`, and nothing "
+                               "states yet what the closure returns: the place that takes what its "
+                               "call gives does, as `let x: Result[i32, Error] = ...`"});
+    return true;
+}
 Expr *fail_expr(Checker *c, const Node *n) {
     Type result = c->function->result;
     Expr *value = NULL;
@@ -31,7 +44,8 @@ Expr *fail_expr(Checker *c, const Node *n) {
         const Type error = result.record->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
         value = make_variant(c, n, result, 1, given_error);
-    } else if (standalone_constant(c->function) || result.kind != UNKNOWN) {
+    } else if (!missing_result(c, n->first) &&
+               (standalone_constant(c->function) || result.kind != UNKNOWN)) {
         diagnose(
             c->syntax,
             (Problem){.span = n->first->span,
@@ -46,7 +60,7 @@ Type success_type(Type result) {
     return result;
 }
 Expr *returned(Checker *c, Expr *e, Type want) {
-    if (!same_type(want, c->function->result)) {
+    if (!same_type(want, resolve_type(c->arena, c->function->result))) {
         return e;
     }
     if (e->kind == VARIANT && holds(want, LI_RESULT) && same_type(want, e->type) &&
@@ -54,8 +68,9 @@ Expr *returned(Checker *c, Expr *e, Type want) {
         check_error(c, e->node, "an error is returned by `fail`, as `fail e` in place of `Err(e)`");
     }
     const Type inner = success_type(want);
-    if (!same_type(want, inner) && same_type(inner, e->type)) {
-        return make_variant(c, e->node, want, 0, e);
+    if (!same_type(want, inner) && !could_be(want, e->type) && could_be(inner, e->type) &&
+        equate(inner, e->type)) {
+        return make_variant(c, e->node, resolve_type(c->arena, want), 0, e);
     }
     return e;
 }
@@ -101,7 +116,7 @@ Expr *match_arm(Checker *c, const Node *n, Expr *pat, Expr *value) {
 static Expr *field_pattern(Checker *c, const Node *n, const Expr *source, const Token *at,
                            Type type) {
     if (!at) {
-        if (type.record && type.record->must_close) {
+        if (must_close(type)) {
             check_error(c, n,
                         combine(c->arena, "`catch _` drops the error, and `", type.name,
                                 "` is must-close: `catch e` names it"));
@@ -109,10 +124,13 @@ static Expr *field_pattern(Checker *c, const Node *n, const Expr *source, const 
         return make_expr(c, n, WILD, type, NULL);
     }
     if (is_place(source) && !copyable(type)) {
-        check_error(
-            c, source->node,
-            combine(c->arena, "`", type.name,
-                    "` is not copyable, and is taken out only of a value given with `.move()`"));
+        diagnose(
+            c->syntax,
+            (Problem){
+                .span = at->span,
+                .text = combine(
+                    c->arena, "`", type.name,
+                    "` is not copyable, and is taken out only of a value given with `.move()`")});
     }
     Expr *field = make_expr(c, n, BOUND, type, NULL);
     field->value.binding = bind_name(c, at, type);
@@ -177,7 +195,7 @@ static Expr *early_return(Checker *c, const Node *n, Type result, Expr *error) {
 }
 Expr *split_fallible(Checker *c, const Node *n) {
     const Node *operand = required(n, R_VALUE);
-    Expr *source = check_as(c, operand, unknown, PLACE);
+    Expr *source = pattern_subject(c, check_as(c, operand, unknown, PLACE));
     const Type type = source->type;
     const bool option = holds(type, LI_OPTION);
     const bool result = holds(type, LI_RESULT);
@@ -187,6 +205,9 @@ Expr *split_fallible(Checker *c, const Node *n) {
     const Token *op = n->last;
     if (n->kind == N_TRY) {
         const Lang expected = option ? LI_OPTION : LI_RESULT;
+        if (missing_result(c, op)) {
+            return make_expr(c, n, MATCH, (Type){.name = "?"}, NULL);
+        }
         if (standalone_constant(c->function) || !holds(c->function->result, expected)) {
             diagnose(c->syntax,
                      (Problem){.span = op->span,

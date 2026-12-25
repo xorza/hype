@@ -147,13 +147,15 @@ static void bind_fields(Builder *b, Operand value, const Shape *shape, Phase pha
     if (p->kind == BOUND) {
         const Binding *name = p->value.binding;
         const bool by_ref = !same_type(p->type, name->type);
-        if (by_ref) {
-            lend(b, value, name->slot, p, name->type);
-            value = (Operand){.type = name->type, .slot = name->slot};
-        }
         if (phase == TENTATIVE) {
-            lend(b, value, name->guard_slot, p, reference_to(b->arena, SHARED_REF, name->type));
-        } else if (!by_ref) {
+            if (!name->guard_slot && !by_ref) {
+                value = pointed_to(b->arena, value);
+            }
+            const Type ty = reference_to(b->arena, SHARED_REF, value.type);
+            lend(b, value, name->guard_slot ? name->guard_slot : name->slot, p, ty);
+        } else if (by_ref) {
+            lend(b, value, name->slot, p, name->type);
+        } else {
             emit(b, (Instruction){.kind = COPY, .left = value, .dest = name->slot, .at = p});
         }
     } else if (p->kind == DEREF) {
@@ -172,7 +174,7 @@ static void bind_fields(Builder *b, Operand value, const Shape *shape, Phase pha
 static void abandoned(Builder *b, Operand value, const Shape *shape) {
     const Expr *p = shape->pattern;
     if (p->kind == WILD && needs_drop(value.type)) {
-        destroy(b, value);
+        destroy(b, value, p);
     } else if (shape->fields && p->kind != DEREF) {
         const size_t count = field_count(p);
         for (size_t i = count; i; i--) {
@@ -226,10 +228,11 @@ static void choose(Builder *b, const Expr *arm, Subjects values, const Name *nam
         }
     }
 }
-static void activate(Builder *b, const Name *names, BasicBlock *body) {
+static void activate(Builder *b, const Name *names, BasicBlock *body, const Expr *end) {
     place(b, body);
     for (const Name *p = names; p; p = p->next) {
         cleanup(b, p->storage, NULL);
+        b->cleanup->end = end;
     }
 }
 
@@ -241,6 +244,49 @@ void unpack(Builder *b, const Expr *stmt) {
         choose(b, stmt, (Subjects){&s, 1}, NULL, FINAL, NULL, body);
         place(b, body);
     }
+}
+static bool total_fields(const Expr *pattern) {
+    for (const Expr *field = pattern->first; field; field = field->next) {
+        if (field->kind == WILD || field->kind == BOUND) {
+            continue;
+        }
+        if ((field->kind != STRUCT && field->kind != TUPLE && field->kind != DEREF) ||
+            !total_fields(field)) {
+            return false;
+        }
+    }
+    return true;
+}
+static bool leaves_open_variant(const Expr *test) {
+    const Expr *p = test->first;
+    if (!must_close(p->type)) {
+        return false;
+    }
+    if (p->type.kind != ENUM_TYPE) {
+        return true;
+    }
+    const Record *r = p->type.record;
+    const Expr *sides = p->kind == ALTERNATIVE ? p->first : p;
+    for (size_t i = 0; i < r->variant_count; i++) {
+        bool taken = false;
+        for (const Expr *side = sides; side; side = p->kind == ALTERNATIVE ? side->next : NULL) {
+            if (side->kind != VARIANT || !total_fields(side)) {
+                return true;
+            }
+            if (side->value.variant->index == i) {
+                taken = true;
+            }
+        }
+        if (!taken) {
+            const Variant *v = &r->variants[i];
+            for (size_t j = 0; j < v->count; j++) {
+                if (must_close(r->members[v->start + j].type)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
     const Expr *source = expr->first->next;
@@ -257,7 +303,7 @@ void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
     const Operand value = s.value;
     if (value.moving) {
         if (needs_drop(value.type)) {
-            destroy(b, value);
+            destroy(b, value, leaves_open_variant(expr) ? expr : NULL);
             BasicBlock *after = fresh(b);
             jump(b, after);
             place(b, after);
@@ -269,15 +315,40 @@ void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
     unwind(b, outer);
     jump(b, no);
     b->cleanup = temps;
-    activate(b, names, body);
+    activate(b, names, body, expr);
+}
+static bool lends_binding(const Shape *row, size_t count, const Binding *name) {
+    for (size_t j = 0; j < count; j++) {
+        const Expr *p = row[j].pattern;
+        if (p->kind == BOUND && p->value.binding == name && !same_type(p->type, name->type)) {
+            return true;
+        }
+        if (row[j].fields &&
+            lends_binding(row[j].fields, p->kind == DEREF ? 1 : field_count(p), name)) {
+            return true;
+        }
+    }
+    return false;
+}
+static bool lent_in_arm(const Expr *arm, size_t count, const Binding *name) {
+    for (size_t i = 0; i < arm->value.arm.count; i++) {
+        if (lends_binding(arm->value.arm.rows[i], count, name)) {
+            return true;
+        }
+    }
+    return false;
 }
 static void guarded(Builder *b, const Expr *arm, Subjects values, const Name *names,
                     BasicBlock *next, BasicBlock *body) {
     const Expr *guard = arm->value.arm.guard;
     BasicBlock *look = fresh(b), *fail = fresh(b);
     for (const Name *n = names; n; n = n->next) {
-        const Type type = reference_to(b->arena, SHARED_REF, n->binding->type);
-        n->binding->guard_slot = add_local(b->arena, b->mir, type, NULL);
+        if (lent_in_arm(arm, values.count, n->binding)) {
+            n->binding->slot = add_local(b->arena, b->mir, n->binding->type, NULL);
+        } else {
+            const Type type = reference_to(b->arena, SHARED_REF, n->binding->type);
+            n->binding->guard_slot = add_local(b->arena, b->mir, type, NULL);
+        }
     }
     choose(b, arm, values, names, TENTATIVE, next, look);
     place(b, look);
@@ -286,6 +357,7 @@ static void guarded(Builder *b, const Expr *arm, Subjects values, const Name *na
     }
     conditional(b, guard, fail, b->cleanup);
     for (const Name *n = names; n; n = n->next) {
+        n->binding->slot = n->storage->slot;
         n->binding->guard_slot = 0;
     }
     release(b, values);
@@ -346,7 +418,7 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         } else {
             choose(b, arm, sources, names, FINAL, next, body);
         }
-        activate(b, names, body);
+        activate(b, names, body, arm);
         into(b, value, dest);
         unwind(b, mark);
         if (b->block) {

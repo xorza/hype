@@ -28,7 +28,12 @@ static void check_copy(Checker *c, const Implementation *impl) {
                     type.name, "` is copied"));
         return;
     }
-    if (record->must_close) {
+    if (has_destructor(type)) {
+        check_error(c, at,
+                    combine(c->arena, "`", type.name, "` has a destructor, so it is not copied"));
+        return;
+    }
+    if (must_close(type)) {
         check_error(c, at,
                     combine(c->arena, "`", type.name,
                             "` is must-close, and a must-close value is not copied"));
@@ -108,6 +113,24 @@ static void check_header(Checker *c, const Implementation *impl) {
         share.module = trait->item->module;
         share.at = trait->item->node;
         (void)check_requirement(c, at, &share);
+    }
+    if (trait->lang == LI_DESTROY) {
+        if (owner.kind != STRUCT_TYPE && owner.kind != ENUM_TYPE) {
+            check_error(c, at,
+                        combine(c->arena, "a destructor is a struct's or an enum's, not `",
+                                owner.name, "`'s"));
+        } else if (must_close(owner)) {
+            check_error(c, at,
+                        combine(c->arena, "`", owner.name,
+                                "` is must-close, so it has no destructor: it is closed by a call "
+                                "written for it"));
+        }
+    } else if (trait->lang != LI_COPY && must_close(owner) &&
+               !trait->generics.params[0]->must_close) {
+        const char *prefix = combine(c->arena, "`", owner.name, "` is must-close, and `");
+        trait_error(c, trait, span_of(at),
+                    combine(c->arena, prefix, trait->item->name,
+                            "` takes none: a trait that does is marked `@must_close`"));
     }
     if (unsized(owner) && !trait->generics.params[0]->unsized) {
         const char *prefix = combine(c->arena, "`", owner.name, "` has no size of its own, and `");
@@ -292,7 +315,17 @@ static void check_items(Checker *c, const Implementation *impl) {
                                 is_effect(trait) ? "` is no item of the effect"
                                                  : "` is no item of the trait"));
         }
-        (void)impl_type(impl, a);
+        const Type type = impl_type(impl, a);
+        if (must_close(type)) {
+            const char *prefix = combine(c->arena, "`", a->name, "` is `");
+            diagnose(
+                c->syntax,
+                (Problem){
+                    .span = token_of(a->node, R_NAME)->span,
+                    .text = combine(
+                        c->arena, prefix, type.name,
+                        "`, which is must-close, and a body generic over the trait may drop it")});
+        }
     }
     for (Function *f = impl->methods; f; f = f->next_method) {
         check_method(c, f);

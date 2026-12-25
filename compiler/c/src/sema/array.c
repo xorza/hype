@@ -1,5 +1,6 @@
 #include "check.h"
 #include "dynamic.h"
+#include "inference.h"
 
 static const Type unknown = {.name = "?"};
 bool can_unsize(Type want, Type found) {
@@ -8,10 +9,10 @@ bool can_unsize(Type want, Type found) {
         return true;
     }
     return want.kind == SLICE_TYPE && found.kind == ARRAY_TYPE &&
-           same_type(*want.element, *found.element);
+           equate(*want.element, *found.element);
 }
 static bool allowed(Checker *c, const Node *at, Type item) {
-    if (item.record && item.record->must_close) {
+    if (must_close(item)) {
         check_error(c, at,
                     combine(c->arena, "`", item.name,
                             "` is must-close, and an array holds no must-close values: no pattern "

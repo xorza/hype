@@ -43,12 +43,12 @@ size_t local(Builder *b, Type type, const char *name) {
     }
     return slot;
 }
-void destroy(Builder *b, Operand target) {
+void destroy(Builder *b, Operand target, const Expr *end) {
     if (b->block) {
         b->mir->has_moves = true;
         BasicBlock *next = fresh(b);
         emit(b, (Instruction){.kind = DESTROY,
-                              .left = {.type = target.type},
+                              .left = {.type = target.type, .use = end},
                               .dest = target.slot,
                               .field = target.field,
                               .target = next,
@@ -56,7 +56,7 @@ void destroy(Builder *b, Operand target) {
         place(b, next);
     }
 }
-void unwind(Builder *b, Cleanup *mark) {
+static void leave(Builder *b, Cleanup *mark, const Expr *exit_site) {
     while (b->block && b->cleanup != mark) {
         Cleanup *action = b->cleanup;
         if (!action) {
@@ -68,7 +68,8 @@ void unwind(Builder *b, Cleanup *mark) {
         } else {
             const Local *l = action->storage;
             if (needs_drop(l->type)) {
-                destroy(b, (Operand){.slot = l->slot, .type = l->type});
+                destroy(b, (Operand){.slot = l->slot, .type = l->type},
+                        exit_site ? exit_site : action->end);
             }
             if (l->slot > b->parameter_count) {
                 emit(b, (Instruction){.kind = DEAD, .dest = l->slot, .at = action->end});
@@ -76,6 +77,9 @@ void unwind(Builder *b, Cleanup *mark) {
         }
     }
     b->cleanup = mark;
+}
+void unwind(Builder *b, Cleanup *mark) {
+    leave(b, mark, NULL);
 }
 Operand in_temp(Builder *b, const Expr *e) {
     const size_t slot = local(b, e->type, NULL);
@@ -271,7 +275,7 @@ void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer) {
     emit(b, (Instruction){.kind = SWITCH, .left = value, .target = clean, .other = yes});
     if (clean != no) {
         place(b, clean);
-        unwind(b, outer);
+        leave(b, outer, test);
         jump(b, no);
     }
     place(b, yes);
@@ -379,7 +383,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                 recheck(b, target, expr);
             }
             if (drop) {
-                destroy(b, (Operand){.slot = dest, .field = field, .type = lhs->type});
+                destroy(b, (Operand){.slot = dest, .field = field, .type = lhs->type}, expr);
             }
             emit(b, (Instruction){
                         .kind = COPY, .left = value, .dest = dest, .field = field, .at = expr});
@@ -749,7 +753,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         if (!loop) {
             abort();
         }
-        unwind(b, loop->mark);
+        leave(b, loop->mark, expr);
         jump(b, expr->kind == BREAK ? loop->exit : loop->head);
         break;
     }
@@ -757,7 +761,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         if (arg) {
             into(b, arg, 0);
         }
-        unwind(b, NULL);
+        leave(b, NULL, expr);
         emit(b, (Instruction){.kind = RET});
         break;
     case LET:

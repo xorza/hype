@@ -29,7 +29,7 @@ bool lower_comparison_assertion(Builder *b, const Expr *call);
 bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args);
 void jump(Builder *b, BasicBlock *to);
 void cleanup(Builder *b, const Local *storage, const Expr *defer);
-void destroy(Builder *b, Operand target);
+void destroy(Builder *b, Operand target, const Expr *end);
 void into(Builder *b, const Expr *expr, size_t dest);
 void unwind(Builder *b, Cleanup *mark);
 void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer);

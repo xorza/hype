@@ -13,7 +13,7 @@ static void entry_error(Checker *c, Function *f, Span at, Type error) {
         return;
     }
     const char *message = NULL;
-    if (error.record && error.record->must_close) {
+    if (must_close(error)) {
         message =
             combine(c->arena, "dropped once it is printed, and `", error.name, "` is must-close");
     } else {

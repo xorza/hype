@@ -155,6 +155,15 @@ bool may_destroy(Type type) {
     }
     return false;
 }
+bool must_close(Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *type.element;
+    }
+    if (type.kind == TYPE_PARAM) {
+        return type.parameter->must_close;
+    }
+    return type.record && (type.record->must_close || type.record->holds_open);
+}
 bool needs_drop(Type type) {
     while (type.kind == ARRAY_TYPE) {
         type = *type.element;
@@ -165,6 +174,9 @@ bool needs_drop(Type type) {
     }
     return type.kind == FUNCTION_TYPE || type.kind == TYPE_PARAM || type.kind == STRUCT_TYPE ||
            type.kind == ENUM_TYPE;
+}
+bool unbound_number(Type type) {
+    return type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
 }
 bool same_type(Type a, Type b) {
     while (a.kind == b.kind && a.element && b.element) {
@@ -177,7 +189,7 @@ bool same_type(Type a, Type b) {
     if (a.kind != b.kind || a.nested != b.nested || a.threads != b.threads) {
         return false;
     }
-    if (a.kind == INFER_TYPE) {
+    if (a.kind == INFER_TYPE || unbound_number(a)) {
         return a.variable == b.variable;
     }
     if (a.kind == FUNCTION_TYPE) {
@@ -280,6 +292,7 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
         write_string(&name, field->type.name);
         record->needs_drop = record->needs_drop || needs_drop(field->type);
         record->holds_ref = record->holds_ref || holds_reference(field->type);
+        record->holds_open = record->holds_open || must_close(field->type);
         if (field->type.record && field->type.record->depth >= record->depth) {
             record->depth = field->type.record->depth + 1;
         }

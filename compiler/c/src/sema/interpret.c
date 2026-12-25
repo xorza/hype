@@ -3,6 +3,7 @@
 #include "driver/system.h"
 #include "float.h"
 #include "operands.h"
+#include "scope.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -424,6 +425,37 @@ static void pass_arguments(const Stack *stack, const Instruction *i, const Frame
         copy_value(dest, mir, stack, arg);
     }
 }
+// At compile time the diagnostic carries the location separately. The
+// comparison helper itself calls panic_at, so look for the call from user code.
+static void panic_source(const Checked *checked, const Frame *frames, size_t depth,
+                         Execution *out) {
+    const Item *panic = checked->lang.items[LI_PANIC_AT];
+    const Item *comparison = checked->lang.items[LI_ASSERT_FAILED_AT];
+    while (depth) {
+        const Frame *origin = &frames[--depth];
+        const Instruction *call = origin->call;
+        if ((!panic || call->callee != panic->value.function) &&
+            (!comparison || call->callee != comparison->value.function)) {
+            continue;
+        }
+        const Expr *place = call->args[0].literal;
+        if (!place) {
+            continue;
+        }
+        out->function = origin->function;
+        out->at = call;
+        const Text start = place->value.text;
+        // Formatting the message can itself panic after printing part of it.
+        for (size_t end = out->message.length; end >= start.length && end; end--) {
+            if (!memcmp(out->message.data + end - start.length, start.data, start.length)) {
+                out->message.length -= end;
+                memmove(out->message.data, out->message.data + end, out->message.length);
+                break;
+            }
+        }
+        return;
+    }
+}
 static void execute(const Checked *checked, const Function *entry, Machine *machine,
                     Execution *out) {
     Storage *s = &machine->storage;
@@ -653,6 +685,9 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             }
             if (!callee->mir) {
                 if (!primitive_call(&machine->io, stack, i, dest, out)) {
+                    if (entry->constant && out->status == PANICKED && out->message.length) {
+                        panic_source(checked, frames, depth, out);
+                    }
                     return;
                 }
                 i = i->target->first;

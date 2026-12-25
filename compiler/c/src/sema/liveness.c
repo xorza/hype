@@ -18,7 +18,8 @@ static size_t inputs(const Instruction *i) {
     if (i->kind == RET) {
         return 1;
     }
-    return input_count(i) + (i->field ? 1U : 0U);
+    const bool destructor = i->kind == DESTROY && may_destroy(i->left.type);
+    return input_count(i) + (i->field || destructor ? 1U : 0U);
 }
 static size_t read_slot(const Instruction *i, size_t index) {
     if (i->kind == RET) {

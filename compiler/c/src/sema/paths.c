@@ -62,7 +62,9 @@ void collect_paths(Flow *flow) {
     }
     for (const BasicBlock *block = mir->blocks; block; block = block->next) {
         for (const Instruction *i = block->first; i; i = i->next) {
-            if ((i->kind == DEINIT || (i->kind == DESTROY && i->at)) && i->field) {
+            if ((i->kind == DEINIT ||
+                 (i->kind == DESTROY && (i->at || must_close(i->left.type)))) &&
+                i->field) {
                 (void)record_path(flow, &flow->locals[i->dest], i->field);
             }
             for (size_t n = 0; n < input_count(i); n++) {

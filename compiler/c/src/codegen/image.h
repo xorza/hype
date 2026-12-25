@@ -14,7 +14,7 @@ typedef struct {
     Buffer *code;
     size_t data, state;
     const WindowsImports *windows;
-    const Function *function;
+    const Function *function, *panic_lock;
     size_t *entries, *blocks;
     Fixup *fixups;
 } Emitter;

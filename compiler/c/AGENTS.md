@@ -55,6 +55,11 @@ then run `cmake --build build/parity` and `ctest --test-dir build/parity`. This 
 compiler still fails. As in the [Rust gate](../rust/AGENTS.md#verification), the compiler in Hype
 alone runs cases with a file the bootstrap leaves out.
 
+To start the [self-hosting suite](../rust/AGENTS.md#verification) at the C compiler on a supported
+host, run `HYPE_BOOTSTRAP_C="$PWD/../c/build/debug/bootstrap-c" cargo gate-self` from `compiler/rust`. This
+bypasses the kept compiler, runs the tests with the result, and compares its bytes with the build
+started by Rust. A failed C build fails the suite.
+
 Run `cmake --workflow asan` for Clang's address and undefined behavior checks and
 `cmake --workflow tsan` for data races. The two runtimes need separate executables.
 Use `release-dev` for quick optimized builds and `release` for measurements. Both use LLD.

@@ -1,5 +1,6 @@
 //! The compiler in Hype that these tests run, and what builds it.
 
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -18,6 +19,10 @@ pub(crate) const PACKAGE: &str = "compiler/hype/driver";
 pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     let folder = REPOSITORY.join("build").join(*HOST);
     fs::create_dir_all(&folder).unwrap();
+    if let Some(bootstrap) = env::var_os("HYPE_BOOTSTRAP_C") {
+        let bootstrap = PathBuf::from(bootstrap).canonicalize().unwrap();
+        return built_twice(&bootstrap, &folder).unwrap();
+    }
     let kept = kept();
     if kept.exists()
         && let Ok(path) = built_twice(&kept, &folder)
@@ -70,6 +75,10 @@ fn the_kept_compiler_builds_the_one_the_reference_builds() {
     let reference = fs::read(BY_REFERENCE.as_ref().unwrap()).unwrap();
     let kept = kept();
     if fs::read(&*COMPILER).unwrap() != reference {
+        assert!(
+            env::var_os("HYPE_BOOTSTRAP_C").is_none(),
+            "the compiler started by C differs from the one started by Rust"
+        );
         fs::remove_file(kept).unwrap();
         panic!(
             "the compiler that the last run kept builds another one than the reference does. It is \

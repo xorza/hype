@@ -58,6 +58,21 @@ static Association *binding(const Implementation *impl, const char *name) {
     }
     return NULL;
 }
+const Association *projection_binding(const Parameter *p, Type owner, Type *pattern) {
+    const Associated *a = p->projection;
+    Bound goal = a->goal;
+    if (goal.args.count != 1) {
+        return NULL;
+    }
+    Argument arg = {.type = owner};
+    goal.args.args = &arg;
+    const Selection *selected = known_solution(&goal);
+    if (!selected || !selected->impl) {
+        return NULL;
+    }
+    *pattern = selected->impl->header.args.args[0].type;
+    return binding(selected->impl, a->name);
+}
 Type impl_type(const Implementation *impl, Association *assoc) {
     if (assoc->type.name) {
         return assoc->type;

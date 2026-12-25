@@ -133,10 +133,13 @@ static const bool *reachable_functions(const Checked *checked) {
     size_t count = 1;
     queue[0] = checked->entry;
     seen[checked->entry->index] = true;
-    const Function *start = language_function(checked, LI_RUNTIME_START);
-    if (start && start->index < checked->count && !seen[start->index]) {
-        queue[count++] = start;
-        seen[start->index] = true;
+    const Lang roots[] = {LI_RUNTIME_START, LI_RUNTIME_PANIC_LOCK};
+    for (size_t j = 0; j < sizeof(roots) / sizeof(*roots); j++) {
+        const Function *root = language_function(checked, roots[j]);
+        if (root && root->index < checked->count && !seen[root->index]) {
+            queue[count++] = root;
+            seen[root->index] = true;
+        }
     }
     for (size_t i = 0; i < count; ++i) {
         const Intrinsic op_kind = queue[i]->intrinsic;

@@ -126,6 +126,7 @@ add_library(compiler OBJECT
     src/sema/layout.c
     src/sema/liveness.c
     src/sema/loans.c
+    src/sema/regions.c
     src/sema/lower.c
     src/sema/storage.c
     src/sema/operands.c
@@ -212,11 +213,12 @@ if(BUILD_TESTING)
         err_literals err_numbers err_generic_main err_main err_unsafe_manifest err_core_dependency
         err_executable_name err_package_names err_unsafe_unlisted err_unsafe_packages err_dependencies
         err_module_names err_cycles err_names err_structs modules dependencies err_executable_of_nothing
+        must_close matches err_conditions err_destroy err_dyn err_errors err_impl_items err_leak err_matches err_must_close
         err_unsafe err_unsafe_calls err_types err_unused references methods moves err_methods err_references)
     program_tests(mir main_result tests destroy generics dyn closures closure_values effects conditions comptime text_patterns filled pointers branches patterns matches arrays calls loops defer straight structs moves drops)
     program_tests(run empty callbacks computed_values trait_dispatch count_bounds repeat_value fallible_paths pointer_offsets guarded_patterns integer_edges float_edges conversion_edges
         borrowed_slices field_evaluation_order reassigned_fields borrowed_fields promoted_value reassigned_local)
-    program_tests(build errors frame_too_large no_main main_is_a_struct)
+    program_tests(build errors frame_too_large no_main main_is_a_struct file_unclosed panic_comptime)
     program_tests(interpret)
     program_tests(target)
     program_tests(programs packages images arrays tuples structs references moves conversion_errors

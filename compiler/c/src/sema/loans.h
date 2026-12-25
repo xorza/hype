@@ -5,7 +5,7 @@ typedef struct Origin Origin;
 struct Origin {
     const Instruction *loan;
     const Binding *parameter;
-    unsigned depth;
+    size_t region;
     bool inner;
     const Origin *next;
 };

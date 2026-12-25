@@ -7,7 +7,7 @@
 Operand pointed_to(Arena *arena, Operand base) {
     assert(base.type.element);
     Projection *path = NEW(arena, Projection, 1);
-    *path = (Projection){.kind = DEREF_PATH, .parent = base.field};
+    *path = (Projection){.kind = DEREF_PATH, .parent = base.field, .container = base.type};
     base.type = *base.type.element;
     base.field = path;
     base.moving = false;

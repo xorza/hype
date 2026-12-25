@@ -142,14 +142,14 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
         patterns[i] = NULL;
     }
     const Node *fields = child(n, type.kind == TUPLE_TYPE ? R_FIELDS : R_ARGS);
-    bool rest = false;
+    const Node *rest = NULL;
     const size_t before = c->syntax->error_count;
     for (const Node *field = fields; field; field = field->next) {
         if (field->kind == N_REST) {
             if (field->next) {
                 check_error(c, field, "`..` stands last, after the fields the pattern names");
             }
-            rest = true;
+            rest = field;
             continue;
         }
         const Member *m = named_field(c, type, variant, field);
@@ -181,7 +181,11 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
         if (!binding && !complete) {
             check_error(c, n, combine(c->arena, "the field `", m->name, "` is missing"));
         }
-        *tail = binding ? read_pattern(p, binding, m->type) : make_expr(c, n, WILD, m->type, NULL);
+        if (!binding && rest && p.taking && type.kind == STRUCT_TYPE && record->must_close) {
+            check_default_visibility(c->module, rest, record->item->module, m);
+        }
+        *tail = binding ? read_pattern(p, binding, m->type)
+                        : make_expr(c, rest ? rest : n, WILD, m->type, NULL);
         (*tail)->label = m;
         tail = &(*tail)->next;
     }
@@ -334,6 +338,31 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         check_error(c, n, "expected a pattern");
     }
     return make_expr(c, n, WILD, type, NULL);
+}
+bool destructures(Checker *c, const Node *pattern) {
+    while (pattern->kind == N_PAREN || either(pattern)) {
+        if (either(pattern)) {
+            if (destructures(c, required(pattern, R_RHS))) {
+                return true;
+            }
+            pattern = required(pattern, R_LHS);
+        } else {
+            pattern = required(pattern, R_INNER);
+        }
+    }
+    return pattern->kind == N_CALL || pattern->kind == N_FIELD || pattern->kind == N_VARIANT_NAME ||
+           pattern->kind == N_TUPLE ||
+           (pattern->kind == N_NAME &&
+            implicit_variant(spelling(c->syntax, pattern->first)) != LI_NONE);
+}
+Expr *pattern_subject(Checker *c, Expr *value) {
+    if (!is_place(value) && has_destructor(value->type)) {
+        moved_part(c, value->node, value->type);
+    }
+    if (is_place(value) && must_close(value->type) && !behind_reference(value)) {
+        return given(c, value, value->type, RETURNED);
+    }
+    return value;
 }
 Expr *check_pattern(Checker *c, const Node *pat, const Expr *value, const Binding *outer) {
     Pattern p = {.c = c, .outer = outer, .source = value, .taking = !is_place(value)};

@@ -130,6 +130,46 @@ static void assert_true(Builder *b, const Expr *at, Operand value, Trap trap) {
         jump(b, after);
     }
 }
+static Operand core_files(Builder *b, const Expr *call) {
+    const Package *core = b->checked->program->core;
+    const Type text = *call->type.element->element;
+    size_t count = core ? 2U : 0U;
+    for (const Module *m = core ? core->modules : NULL; m; m = m->next) {
+        count += 2;
+    }
+    Expr *files = NEW(b->arena, Expr, count);
+    const Module *module = core ? core->modules : NULL;
+    for (size_t j = 0; j < count; j += 2) {
+        const char *name = j ? combine(b->arena, "src/", module->name, ".hype") : "package.hype";
+        const Text source = j ? module->syntax.file.text : core->manifest.syntax.file.text;
+        files[j] = (Expr){.kind = LITERAL,
+                          .node = call->node,
+                          .type = text,
+                          .value.text = {name, strlen(name)},
+                          .next = &files[j + 1]};
+        files[j + 1] = (Expr){.kind = LITERAL,
+                              .node = call->node,
+                              .type = text,
+                              .value.text = source,
+                              .next = j + 2 < count ? &files[j + 2] : NULL};
+        if (j) {
+            module = module->next;
+        }
+    }
+    const Argument length = {.type = primitive("usize"), .bits = count};
+    Expr *items = NEW(b->arena, Expr, 3);
+    items[0] = (Expr){.kind = ARRAY,
+                      .type = array_of(b->arena, text, length),
+                      .node = call->node,
+                      .first = count ? files : NULL};
+    items[1] = (Expr){.kind = BORROW,
+                      .type = reference_to(b->arena, SHARED_REF, items[0].type),
+                      .node = call->node,
+                      .first = items};
+    items[2] = (Expr){.kind = UNSIZE, .type = call->type, .node = call->node, .first = &items[1]};
+    return (Operand){
+        .type = call->type, .slot = SIZE_MAX, .value = promote(b, &items[2]), .literal = &items[2]};
+}
 bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
     const Function *f = expr->value.callee;
     const Intrinsic op = f->intrinsic;
@@ -138,6 +178,10 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         i.left = args[0];
     }
     switch (op) {
+    case CORE_FILES:
+        i.kind = COPY;
+        i.left = core_files(b, expr);
+        break;
     case TARGET_OS:
     case TARGET_ARCH: {
         const Target target = b->checked->program->target;

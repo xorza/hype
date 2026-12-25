@@ -31,7 +31,9 @@ static void decide(Arena *arena, Run *run, Path *p, const Holding *states, Opera
     if (any == FULL) {
         push(arena, run, place.field, NULL);
     } else if (any == CONDITIONAL) {
-        if (!p->inner) {
+        // A pattern deinitializes the whole enum. A later drop must check the active
+        // variant before reaching any of its fields.
+        if (!p->inner || place.type.kind == ENUM_TYPE) {
             push(arena, run, place.field, p);
             return;
         }
@@ -45,7 +47,7 @@ static void decide(Arena *arena, Run *run, Path *p, const Holding *states, Opera
             const Operand part = project(arena, place, member);
             if (child) {
                 decide(arena, run, child, &states[child->index - p->index], part);
-            } else if (states[0] == FULL || states[0] == CONDITIONAL) {
+            } else if (may_hold(states[0])) {
                 push(arena, run, part.field, states[0] == CONDITIONAL ? p : NULL);
             }
         }

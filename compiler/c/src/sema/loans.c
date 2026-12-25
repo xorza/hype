@@ -1,12 +1,12 @@
 #include "loans.h"
-#include "traits.h"
+#include "regions.h"
 #include <assert.h>
 #include <string.h>
 
 static const Origin *insert(Arena *arena, const Origin *set, Origin value) {
     for (const Origin *p = set; p; p = p->next) {
         if (p->loan == value.loan && p->parameter == value.parameter && p->inner == value.inner &&
-            p->depth == value.depth) {
+            p->region == value.region) {
             return set;
         }
     }
@@ -47,120 +47,114 @@ static unsigned derefs(const Projection *field) {
     }
     return depth;
 }
-static unsigned levels(Type type) {
-    unsigned depth = 0;
-    while (reference(type)) {
-        ++depth;
-        type = *type.element;
-    }
-    return depth + (holds_reference(type) ? 1U : 0U);
-}
-static const Origin *of_value(Loans *loans, const Origin *set, Operand op, unsigned skip,
-                              unsigned add) {
-    if (op.slot == SIZE_MAX || !holds_reference(op.type)) {
+
+static const Origin *at_region(Loans *loans, const Origin *set, Operand op, size_t position,
+                               size_t dest) {
+    if (op.slot == SIZE_MAX || dest == SIZE_MAX) {
         return set;
     }
-    const unsigned start = derefs(op.field) + skip;
-    const unsigned limit = derefs(op.field) + levels(op.type);
+    size_t source = place_region(op.field, position);
     for (const Origin *p = loans->values[op.slot].origins; p; p = p->next) {
-        if (p->depth >= start && p->depth < limit) {
-            Origin value = *p;
-            value.depth = add + p->depth - start;
-            set = insert(loans->arena, set, value);
+        if (p->region == source) {
+            Origin o = *p;
+            o.region = dest;
+            set = insert(loans->arena, set, o);
         }
     }
     return set;
 }
-
 static const Origin *borrowed(Loans *loans, const Instruction *i) {
     const Operand of = i->left;
     if (of.slot == SIZE_MAX) {
         return NULL;
     }
     const Origin *set = insert(loans->arena, NULL, (Origin){.loan = i});
-    const unsigned depth = derefs(of.field);
-    if (depth) {
-        for (const Origin *p = loans->values[of.slot].origins; p; p = p->next) {
-            if (p->depth + 1 == depth) {
-                Origin value = *p;
-                value.depth = 0;
-                set = insert(loans->arena, set, value);
+    for (const Projection *field = of.field; field; field = field->parent) {
+        if (field->kind == DEREF_PATH) {
+            Operand through = of;
+            through.field = field->parent;
+            if (!pointer(field->container)) {
+                set = at_region(loans, set, through, 0, 0);
+            }
+            break;
+        }
+    }
+    const size_t count = region_count(of.type);
+    for (size_t j = 0; j < count; j++) {
+        set = at_region(loans, set, of, j, j + 1);
+    }
+    return set;
+}
+static const Origin *put_origins(Arena *arena, const Origin *set, const Origin *from,
+                                 size_t position) {
+    for (const Origin *p = from; p; p = p->next) {
+        Origin value = *p;
+        value.region = position;
+        set = insert(arena, set, value);
+    }
+    return set;
+}
+static bool corresponds(Type pattern, Type type, size_t at, Generics args, SourceRegion key) {
+    const SourceRegion source = declared_region(pattern, type, at, args);
+    return source.parameter == key.parameter && source.position == key.position;
+}
+static void store_argument(Loans *loans, Operand arg, size_t position, const Origin *passed) {
+    if (arg.slot == SIZE_MAX || !position) {
+        return;
+    }
+    const size_t outer = place_region(arg.field, 0);
+    for (const Origin *where = loans->values[arg.slot].origins; where; where = where->next) {
+        if (where->region != outer || !where->loan) {
+            continue;
+        }
+        const Operand of = where->loan->left;
+        const size_t owner = of.slot;
+        if (holds_reference(loans->locals[owner]->type)) {
+            const size_t dest = place_region(of.field, position - 1);
+            if (dest != SIZE_MAX) {
+                set_value(loans, owner,
+                          put_origins(loans->arena, loans->values[owner].origins, passed, dest));
             }
         }
     }
-    return of_value(loans, set, of, 0, 1);
 }
-static size_t param_depth(Type type, const Parameter *p) {
-    size_t depth = 0;
-    while (type.element) {
-        if (reference(type)) {
-            ++depth;
-        }
-        type = *type.element;
-    }
-    if (type.kind == TYPE_PARAM) {
-        if (type.parameter == p) {
-            return depth;
-        }
-        if (type.parameter->projection &&
-            param_depth(projection_owner(type.parameter), p) != SIZE_MAX) {
-            return depth;
-        }
-    }
-    if (type.record) {
-        const Record *r = type.record;
-        const size_t count = type.kind == TUPLE_TYPE ? r->count : r->generics.count;
-        for (size_t i = 0; i < count; i++) {
-            const Type item =
-                type.kind == TUPLE_TYPE ? r->members[i].type : r->generics.args[i].type;
-            if (param_depth(item, p) != SIZE_MAX) {
-                return depth;
-            }
-        }
-    }
-    return SIZE_MAX;
-}
-// The same type parameter can pass references between arguments through a mutable borrow.
 static const Origin *relate_arguments(Loans *loans, const Instruction *i) {
     const Function *f = i->contract ? i->contract : i->callee;
     const Function *decl = f->origin;
     const Origin *result = NULL;
+    const size_t outputs = region_count(f->result);
     for (size_t k = 0; k < f->generics.count; k++) {
-        if (!holds_reference(f->generics.args[k].type)) {
-            continue;
-        }
-        const Parameter *p = f->generics.params[k];
-        const Origin *passed = NULL;
-        for (size_t n = 0; n < f->arity; n++) {
-            const size_t depth = param_depth(decl->params[n].type, p);
-            if (depth != SIZE_MAX) {
-                passed = of_value(loans, passed, i->args[n], (unsigned)depth, 0);
+        const size_t count = region_count(f->generics.args[k].type);
+        for (size_t pos = 0; pos < count; pos++) {
+            const SourceRegion key = {f->generics.params[k], pos};
+            const Origin *passed = NULL;
+            for (size_t n = 0; n < f->arity; n++) {
+                const Type type = f->params[n].type;
+                const size_t regions = region_count(type);
+                for (size_t j = 0; j < regions; j++) {
+                    if (corresponds(decl->params[n].type, type, j, f->generics, key)) {
+                        passed = at_region(loans, passed, i->args[n], j, 0);
+                    }
+                }
             }
-        }
-        if (!passed) {
-            continue;
-        }
-        const size_t dest = param_depth(decl->result, p);
-        if (dest != SIZE_MAX) {
-            for (const Origin *o = passed; o; o = o->next) {
-                Origin value = *o;
-                value.depth += (unsigned)dest;
-                result = insert(loans->arena, result, value);
-            }
-        }
-        for (size_t n = 0; n < f->arity; n++) {
-            Operand arg = i->args[n];
-            if (arg.type.kind != MUT_REF || arg.slot == SIZE_MAX ||
-                param_depth(decl->params[n].type, p) == SIZE_MAX) {
+            if (!passed) {
                 continue;
             }
-            for (const Origin *where = loans->values[arg.slot].origins; where;
-                 where = where->next) {
-                if (!where->depth && where->loan) {
-                    const size_t owner = where->loan->left.slot;
-                    if (holds_reference(loans->locals[owner]->type)) {
-                        set_value(loans, owner,
-                                  merge(loans->arena, loans->values[owner].origins, passed));
+            for (size_t j = 0; j < outputs; j++) {
+                if (corresponds(decl->result, f->result, j, f->generics, key)) {
+                    result = put_origins(loans->arena, result, passed, j);
+                }
+            }
+            for (size_t n = 0; n < f->arity; n++) {
+                const Type input = decl->params[n].type;
+                if (input.kind != MUT_REF || unsized(*input.element)) {
+                    continue;
+                }
+                const Type type = f->params[n].type;
+                const size_t regions = region_count(type);
+                for (size_t j = 1; j < regions; j++) {
+                    if (corresponds(input, type, j, f->generics, key)) {
+                        store_argument(loans, i->args[n], j, passed);
                     }
                 }
             }
@@ -168,28 +162,66 @@ static const Origin *relate_arguments(Loans *loans, const Instruction *i) {
     }
     return result;
 }
+
 static const Origin *origins_of(Loans *loans, const Instruction *i) {
     if (i->kind == ADDRESS) {
         return borrowed(loans, i);
     }
     const Origin *set = NULL;
-    if (i->kind == COPY || i->kind == ERASE_TYPE || i->kind == UPCAST_TYPE || i->kind == TO_SLICE ||
-        i->kind == CAST) {
-        return of_value(loans, NULL, i->left, 0, 0);
+    if (i->kind == COPY || i->kind == CAST || i->kind == TO_SLICE || i->kind == UPCAST_TYPE) {
+        const size_t regions = region_count(i->left.type);
+        for (size_t j = 0; j < regions; j++) {
+            set = at_region(loans, set, i->left, j, j);
+        }
+    }
+    if (i->kind == ERASE_TYPE) {
+        const size_t held = region_count(i->left.type);
+        const size_t regions = region_count(written_type(i));
+        const size_t first = reference(i->left.type) ? 1U : 0U;
+        if (first) {
+            set = at_region(loans, set, i->left, 0, 0);
+        }
+        for (size_t k = first; k < held; k++) {
+            for (size_t j = first; j < regions; j++) {
+                set = at_region(loans, set, i->left, k, j);
+            }
+        }
     }
     if (i->kind == ASSEMBLE) {
-        for (size_t n = 0; n < input_count(i); ++n) {
-            set = of_value(loans, set, i->args[n], 0, 0);
+        const Type type = i->at->type;
+        for (size_t n = 0; n < input_count(i); n++) {
+            const Operand arg = i->args[n];
+            const size_t regions = region_count(arg.type);
+            for (size_t j = 0; j < regions; j++) {
+                size_t out = j;
+                if (type.record) {
+                    const Member *field = &type.record->members[field_start(i->at) + n];
+                    out = field_region(type, field, j);
+                }
+                set = at_region(loans, set, arg, j, out);
+            }
         }
     }
     if (i->kind == INVOKE) {
         const Function *f = i->contract ? i->contract : i->callee;
-        for (size_t n = 0; n < f->arity; ++n) {
+        const size_t outputs = region_count(f->result);
+        for (size_t n = 0; n < f->arity; n++) {
             const Binding *b = &f->params[n];
-            if (b->source != NO_BORROW) {
-                const unsigned depth = b->source == BORROW_INNER ? 1U : 0U;
-                set =
-                    of_value(loans, set, i->args[n + (i->at->kind == CALL_FN ? 1U : 0U)], depth, 0);
+            if (b->source == NO_BORROW) {
+                continue;
+            }
+            const Operand input = i->args[n + (i->at->kind == CALL_FN ? 1U : 0U)];
+            const size_t start = b->source == BORROW_INNER ? 1U : 0U;
+            const size_t end =
+                b->source == BORROW_PARAM && reference(input.type) ? 1U : region_count(input.type);
+            for (size_t j = 0; j < outputs; j++) {
+                if (f->origin &&
+                    !corresponds(f->origin->result, f->result, j, f->generics, (SourceRegion){0})) {
+                    continue;
+                }
+                for (size_t k = start; k < end; k++) {
+                    set = at_region(loans, set, input, k, j);
+                }
             }
         }
     }
@@ -211,7 +243,15 @@ static void step(Loans *loans, const Point *point, bool report) {
             check_store(loans, i, set);
         }
         if (i->field && !derefs(i->field)) {
-            set = merge(loans->arena, loans->values[i->dest].origins, set);
+            const Origin *into = loans->values[i->dest].origins;
+            for (const Origin *p = set; p; p = p->next) {
+                Origin value = *p;
+                value.region = place_region(i->field, p->region);
+                if (value.region != SIZE_MAX) {
+                    into = insert(loans->arena, into, value);
+                }
+            }
+            set = into;
         }
     }
     for (const LastUse *end = point->ends; end; end = end->next) {
@@ -259,11 +299,11 @@ static void flow(Loans *loans) {
     for (Live *item = entry->locals; item; item = item->next) {
         if (item->incoming && item->slot && item->slot <= f->arity) {
             const Binding *b = &f->params[item->slot - 1];
-            const unsigned count = levels(b->type);
-            for (unsigned depth = 0; depth < count; depth++) {
+            const size_t count = region_count(b->type);
+            for (size_t depth = 0; depth < count; depth++) {
                 item->origins =
                     insert(loans->arena, item->origins,
-                           (Origin){.parameter = b, .inner = depth != 0, .depth = depth});
+                           (Origin){.parameter = b, .inner = depth != 0, .region = depth});
             }
         }
     }

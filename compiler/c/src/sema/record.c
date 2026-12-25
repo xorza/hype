@@ -148,6 +148,7 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
             record->members[i].fallback = constant_definition(c, d, token, field);
         }
         record->holds_ref = record->holds_ref || holds_reference(field_type);
+        record->holds_open = record->holds_open || must_close(field_type);
     }
 }
 static void uses_layout(Generics g, Type type) {

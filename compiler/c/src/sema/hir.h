@@ -105,6 +105,10 @@ struct Expr {
     union {
         uint64_t bits;
         Text text;
+        struct {
+            Text digits;
+            unsigned radix;
+        } number;
         const Parameter *parameter;
         Binding *binding;
         const Member *member;

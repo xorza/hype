@@ -231,6 +231,52 @@ static void propagate(Scan *scan) {
         }
     }
 }
+// A marked value stays open as a whole. An unmarked struct is closed when
+// each must-close field has been handed on, even if other fields are live.
+static bool is_open(const Drop *drop, const Path *path, Type type) {
+    if (!must_close(type)) {
+        return false;
+    }
+    const size_t first = path->index - drop->path->index;
+    if ((type.kind == STRUCT_TYPE || type.kind == TUPLE_TYPE) && !type.record->must_close) {
+        for (size_t i = 0; i < type.record->count; i++) {
+            const Member *member = &type.record->members[i];
+            if (!must_close(member->type)) {
+                continue;
+            }
+            const Path *child = inner_path(path, member);
+            if (child ? is_open(drop, child, member->type) : may_hold(drop->states[first])) {
+                return true;
+            }
+        }
+        return false;
+    }
+    for (size_t i = 0; i < path->end - path->index; i++) {
+        if (may_hold(drop->states[first + i])) {
+            return true;
+        }
+    }
+    return false;
+}
+static void check_closing(Scan *scan) {
+    const Flow *flow = scan->flow;
+    for (const BasicBlock *block = flow->function->mir->blocks; block; block = block->next) {
+        const Drop *drop = &flow->drops[block->id];
+        const Instruction *i = block->last;
+        if (!drop->path || !i->left.use || !is_open(drop, drop->path, i->left.type)) {
+            continue;
+        }
+        const Expr *end = i->left.use;
+        const char *name = flow->locals[i->dest].local->name;
+        const Span span = end->kind == BLOCK ? end->node->last->span : span_of(end->node);
+        const char *what = name ? combine(flow->arena, "`", name, "`") : "this value";
+        diagnose(scan->syntax,
+                 (Problem){.span = span,
+                           .text = combine(
+                               flow->arena, what,
+                               " is must-close, and is neither closed nor passed on here", "")});
+    }
+}
 static void prepare_frame(Function *f, Arena *arena) {
     Mir *mir = f->mir;
     mir->frame_size = 0;
@@ -285,6 +331,9 @@ void check_flow(Function *f, Arena *arena) {
             scan_block(&scan);
         }
         propagate(&scan);
+        if (!f->origin || f->origin->per_instance) {
+            check_closing(&scan);
+        }
         if (scan.syntax->error_count != before) {
             f->invalid = true;
         } else {

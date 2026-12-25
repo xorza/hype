@@ -50,6 +50,7 @@ void collect_defaults(Checked *checked, const Record *record) {
             collect_constant(checked, field->fallback->item);
             Function *f = field->fallback->function;
             f->generics = record->generics;
+            f->owner = (Type){.kind = STRUCT_TYPE, .record = record, .name = record->name};
             f->result = field->type;
         }
     }
@@ -94,7 +95,10 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
             return false;
         }
     }
-    if (f->mir && !f->mir->constant_ready) {
+    if (!f->mir && master->trait && master->intrinsic == NO_INTRINSIC) {
+        return false;
+    }
+    if (f->mir && !f->mir->constant_ready && f->mir->preparing != c->function) {
         Pending *more = NEW(c->arena, Pending, 1);
         *more = (Pending){.function = f};
         (*tail)->next = more;
@@ -102,19 +106,17 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
     }
     return true;
 }
-static bool prepare_calls(Checker *c) {
-    Function *entry = c->function;
-    Pending first = {.function = entry};
-    Pending *tail = &first;
-    for (Pending *p = &first; p; p = p->next) {
+static bool prepare_reachable(Checker *c, Pending *first) {
+    Pending *tail = first;
+    for (Pending *p = first; p; p = p->next) {
         Function *caller = p->function;
         if (caller->invalid) {
             return false;
         }
-        if (!caller->mir || caller->mir->constant_ready) {
+        if (!caller->mir || caller->mir->constant_ready || caller->mir->preparing == c->function) {
             continue;
         }
-        caller->mir->constant_ready = true;
+        caller->mir->preparing = c->function;
         for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
             for (Instruction *i = block->first; i; i = i->next) {
                 if (i->kind != ERASE_TYPE) {
@@ -157,6 +159,47 @@ static bool prepare_calls(Checker *c) {
     return true;
 }
 
+// A cycle is ready only if all the functions it can reach have been checked.
+static bool prepare_calls(Checker *c) {
+    Pending first = {.function = c->function};
+    const bool ready = prepare_reachable(c, &first);
+    for (Pending *p = &first; p; p = p->next) {
+        Mir *mir = p->function->mir;
+        if (mir && mir->preparing == c->function) {
+            mir->constant_ready = ready;
+            mir->preparing = NULL;
+        }
+    }
+    return ready;
+}
+// Unicode White_Space, as in core.character.
+static bool white_space(uint32_t ch) {
+    return (ch >= '\t' && ch <= '\r') || ch == ' ' || ch == 0x85 || ch == 0xa0 || ch == 0x1680 ||
+           (ch >= 0x2000 && ch <= 0x200a) || ch == 0x2028 || ch == 0x2029 || ch == 0x202f ||
+           ch == 0x205f || ch == 0x3000;
+}
+static const char *one_line(Arena *arena, Text text) {
+    Buffer out = {.arena = arena};
+    for (size_t pos = 0; pos < text.length;) {
+        if (pos) {
+            write_string(&out, ", ");
+        }
+        size_t first = pos, last = pos;
+        while (pos < text.length && text.data[pos] != '\n') {
+            if (!white_space(scalar(text.data, &pos))) {
+                last = pos;
+            } else if (first == last) {
+                first = last = pos;
+            }
+        }
+        append(&out, (Text){text.data + first, last - first});
+        if (pos < text.length) {
+            ++pos;
+        }
+    }
+    repeat(&out, 0, 1);
+    return out.data;
+}
 static void failed(Checker *c, Execution result) {
     const Item *item = c->function->constant->item;
     const char *name = c->picking ? "computing what this matches "
@@ -185,7 +228,11 @@ static void failed(Checker *c, Execution result) {
         }
         break;
     case PANICKED:
-        problem.text = combine(c->arena, name, "panicked: ", trap_message(result.trap));
+        problem.text =
+            combine(c->arena, name, "panicked: ",
+                    result.at && result.at->kind == INVOKE
+                        ? one_line(c->arena, (Text){result.message.data, result.message.length})
+                        : trap_message(result.trap));
         problem.note = "panicked here";
         break;
     case OUT_OF_STEPS:
@@ -303,9 +350,10 @@ static void evaluate(Checker *c) {
         }
         return;
     }
-    const Expect expect = standalone_constant(f)   ? GIVEN
-                          : f->result.kind == UNIT ? DISCARD
-                                                   : RETURNED;
+    const Expect expect = before != c->syntax->error_count ? INVALID_HINT
+                          : standalone_constant(f)         ? GIVEN
+                          : f->result.kind == UNIT         ? DISCARD
+                                                           : RETURNED;
     f->body = check_as(c, value, f->result, expect);
     settle_body(c);
     if (f->result.kind == UNKNOWN) {

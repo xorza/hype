@@ -31,6 +31,9 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
         return check_as(c, n, boolean, GIVEN);
     }
     Expr *value = check_as(c, required(n, R_VALUE), unknown, PLACE);
+    if (destructures(c, required(n, R_PATTERN))) {
+        value = pattern_subject(c, value);
+    }
     const size_t before = c->syntax->error_count;
     Expr *pat = check_pattern(c, required(n, R_PATTERN), value, outer);
     pat->next = value;
@@ -71,10 +74,13 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     Expr *values = NULL;
     Expr **tail = &values;
     bool complete = true;
+    bool needs_ownership = false;
     const bool picking = n == c->picking;
     size_t index = 0;
     for (const Node *source = sources; source; source = source->next) {
         *tail = check_as(c, source, unknown, PLACE);
+        needs_ownership =
+            needs_ownership || must_close((*tail)->type) || has_destructor((*tail)->type);
         if ((*tail)->type.kind == UNKNOWN) {
             complete = false;
         }
@@ -82,6 +88,33 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     }
     const Turn *saved = c->turn;
     const Expansion items = expand_list(c, arms, R_ARMS);
+    if (needs_ownership) {
+        bool *split = NEW(c->arena, bool, arity);
+        for (size_t i = 0; i < arity; i++) {
+            split[i] = false;
+        }
+        for (Expansion it = items; it.node; advance(&it)) {
+            if (!it.selected) {
+                continue;
+            }
+            size_t i = 0;
+            for (const Node *pat = child(it.node, R_PATTERNS); pat && i < arity;
+                 pat = pat->next, i++) {
+                split[i] = split[i] || destructures(c, pat);
+            }
+        }
+        size_t column = 0;
+        for (Expr **subject = &values; *subject; subject = &(*subject)->next) {
+            assert(column < arity);
+            if (split[column++]) {
+                Expr *value = *subject;
+                Expr *next = value->next;
+                value->next = NULL;
+                *subject = pattern_subject(c, value);
+                (*subject)->next = next;
+            }
+        }
+    }
     if (want.kind == UNKNOWN) {
         for (Expansion it = items; it.node; advance(&it)) {
             const Node *arm = it.node;

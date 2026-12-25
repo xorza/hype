@@ -165,7 +165,7 @@ Generics substitute_arguments(Arena *arena, Generics g, Generics original) {
     return args;
 }
 Type substitute(Arena *arena, Generics g, Type pattern) {
-    if (pattern.kind == INFER_TYPE) {
+    if (pattern.kind == INFER_TYPE || unbound_number(pattern)) {
         return resolve_type(arena, pattern);
     }
     if (!g.count && !pattern.variable) {
@@ -329,6 +329,7 @@ static void fill(Arena *arena, Record *master, Record *record) {
         *m = master->members[i];
         m->type = substitute(arena, record->generics, m->type);
         record->holds_ref = record->holds_ref || holds_reference(m->type);
+        record->holds_open = record->holds_open || must_close(m->type);
         record->needs_drop = record->needs_drop || needs_drop(m->type);
         if (m->type.record && m->type.record->depth >= record->depth) {
             record->depth = m->type.record->depth + 1;

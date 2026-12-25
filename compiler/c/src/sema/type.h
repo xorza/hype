@@ -112,7 +112,8 @@ struct Record {
     Layout layout;
     Spare spare;
     EnumTag tag;
-    bool needs_drop, has_destructor, holds_ref, must_close, non_exhaustive, c_layout, derived;
+    bool needs_drop, has_destructor, holds_ref, must_close, holds_open, non_exhaustive, c_layout,
+        derived;
     bool recursive;
     Member *members;
     Variant *variants;
@@ -137,8 +138,10 @@ Type reference_to(Arena *arena, TypeKind kind, Type target);
 bool copyable(Type type);
 bool record_copy(Type type);
 bool needs_drop(Type type);
+bool must_close(Type type);
 bool has_destructor(Type type);
 bool may_destroy(Type type);
+bool unbound_number(Type type);
 bool same_type(Type a, Type b);
 Layout layout_of(Type type);
 bool unsized(Type type);

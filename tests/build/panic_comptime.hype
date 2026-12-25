@@ -41,4 +41,10 @@ fn equal[T: Eq](left: T, right: T) -> usize {
     1
 }
 
+comptime MESSAGE = words()
+
+fn words() -> usize {
+    panic("  first  \n\tsecond\u{3000}\n\n  fourth\n")
+}
+
 fn main() {}

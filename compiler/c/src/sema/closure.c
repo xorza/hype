@@ -1,5 +1,6 @@
 #include "callable.h"
 #include "effects.h"
+#include "inference.h"
 #include "instance.h"
 #include <assert.h>
 #include <string.h>
@@ -105,7 +106,14 @@ static Expr *environment(Checker *c, Function *f, Type want) {
         const Node *at = it->use->node;
         Expr *value = binding(c, at, b);
         if (moves) {
-            if (!copyable(value->type)) {
+            if (must_close(value->type)) {
+                check_error(
+                    c, at,
+                    combine(arena, "`", value->type.name,
+                            "` is must-close, and a closure that takes it may never be called: it "
+                            "is lent to the closure, or given as an argument of its call"));
+            }
+            if (!copyable(value->type) && !cannot_take(c, value)) {
                 value = make_expr(c, at, TAKE, b->type, value);
             }
         } else {
@@ -386,6 +394,8 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                                   f->result.kind == UNIT ? DISCARD : RETURNED);
     if (f->result.kind == UNKNOWN) {
         f->result = body->type;
+    } else {
+        f->result = resolve_type(c->arena, f->result);
     }
     if (prefix) {
         *tail = body;

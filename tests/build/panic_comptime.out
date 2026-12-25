@@ -29,4 +29,10 @@ comptime EQUAL = equal(1_i32, 2)
 panic_comptime/src/main.hype:34:5: note: panicked here
     assert(left == right)
     ^^^^^^^^^^^^^^^^^^^^^
+panic_comptime/src/main.hype:38:10: error: computing `MESSAGE` panicked: first, second, , fourth
+comptime MESSAGE = words()
+         ^^^^^^^
+panic_comptime/src/main.hype:41:5: note: panicked here
+    panic("  first  \n\tsecond\u{3000}\n\n  fourth\n")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 --- status 1

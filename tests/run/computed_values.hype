@@ -109,6 +109,20 @@ fn divide(n: u16) -> u16 {
     100 / n
 }
 
+fn later(n: u8) -> u32 {
+    let a = if n == 0 { 0 } else { u32.from(n) }
+    let b = match n {
+        0 => 1,
+        _ => a * 2,
+    }
+    a + b
+}
+
+fn fractional(half: bool) -> f32 {
+    let x = if half { -0.5 } else { 1.25_f32 }
+    x + 1.5
+}
+
 fn main() -> u8 {
     comptime LAST = SIZE - 1
     if ROW[LAST] != 257 || FIRST != 11 {
@@ -192,6 +206,12 @@ fn main() -> u8 {
     let explicit = Pending[u8](width: 40, first: Some(2))
     if explicit.width != 40 || (explicit.first else 0) != 2 {
         return 18
+    }
+    if later(0) != 1 || later(3) != 9 {
+        return 19
+    }
+    if fractional(true) != 1.0 || fractional(false) != 2.75 {
+        return 20
     }
     0
 }

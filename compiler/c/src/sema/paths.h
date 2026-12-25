@@ -18,6 +18,9 @@ typedef struct {
 } Found;
 
 typedef enum { UNREACHED, EMPTY, FULL, CONDITIONAL } Holding;
+static inline bool may_hold(Holding state) {
+    return state == FULL || state == CONDITIONAL;
+}
 typedef struct {
     Path *path;
     Holding *states;

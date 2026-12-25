@@ -30,6 +30,10 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
     BYTES(out, "\x0f");
     little(out, condition ^ 1U, 1);
     const size_t skip = displacement(out);
+    if (e->panic_lock) {
+        BYTES(out, "\xe8");
+        relative(e, &e->entries[e->panic_lock->index]);
+    }
     if (e->windows) {
         BYTES(out, "\x48\x83\xec\x30\xb9\xf4\xff\xff\xff\xff\x15");
         relative(e, &e->windows->std_handle);
@@ -50,7 +54,7 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
         BYTES(out, "\xb9\x65\0\0\0\xff\x15");
         relative(e, &e->windows->exit_process);
     } else {
-        BYTES(out, "\x0f\x05\xbf\x65\0\0\0\xb8\x3c\0\0\0\x0f\x05");
+        BYTES(out, "\x0f\x05\xbf\x65\0\0\0\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
     }
     const size_t start = out->length;
     trap_text(out, e->function, i->at, trap);
@@ -535,10 +539,42 @@ static void jump(Emitter *e, const BasicBlock *block) {
     BYTES(e->code, "\xe9");
     relative(e, &e->blocks[block->id]);
 }
-static void copy_bytes(Buffer *out, size_t bytes) {
+static void forward_copy(Buffer *out, size_t bytes) {
     BYTES(out, "\xb9");
     little(out, bytes, 4);
     BYTES(out, "\xf3\xa4");
+}
+static void copy_bytes(Buffer *out, size_t bytes) {
+    // As in the Rust backend, keep short, constant-sized copies straight-line.
+    if (bytes > 64) {
+        forward_copy(out, bytes);
+        return;
+    }
+    for (size_t offset = 0; offset < bytes;) {
+        const size_t width = bytes - offset;
+        if (width >= 16) {
+            BYTES(out, "\xf3\x0f\x6f\x46");
+            little(out, offset, 1);
+            BYTES(out, "\xf3\x0f\x7f\x47");
+            little(out, offset, 1);
+            offset += 16;
+        } else {
+            const size_t part = width >= 8 ? 8U : width >= 4 ? 4U : width >= 2 ? 2U : 1U;
+            if (part == 8 || part == 2) {
+                little(out, part == 8 ? 0x48U : 0x66U, 1);
+            }
+            little(out, part == 1 ? 0x8aU : 0x8bU, 1);
+            BYTES(out, "\x46");
+            little(out, offset, 1);
+            if (part == 8 || part == 2) {
+                little(out, part == 8 ? 0x48U : 0x66U, 1);
+            }
+            little(out, part == 1 ? 0x88U : 0x89U, 1);
+            BYTES(out, "\x47");
+            little(out, offset, 1);
+            offset += part;
+        }
+    }
 }
 static void data_address(const Emitter *e, size_t offset) {
     BYTES(e->code, "\x4c\x8d\x1d");
@@ -610,7 +646,8 @@ static void emit(Emitter *e, const Instruction *i) {
                 address(e, i->dest, i->field);
                 BYTES(out, "\x4c\x89\xde\x49\x8d\xbb");
                 little(out, size, 4);
-                copy_bytes(out, total - size);
+                // The source grows as each byte of the previous element reaches its destination.
+                forward_copy(out, total - size);
             }
         }
         break;
@@ -845,11 +882,22 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
         BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x54\x24\x10\x48\x89\x10"
                    "\x48\x8b\x54\x24\x18\x48\x89\x50\x08\xc3");
         break;
+    case CLONE:
+    case CLONE_CHILD:
     case SYSCALL:
         // Linux enters the kernel with the fourth argument in R10: syscall overwrites RCX.
         BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x7c\x24\x10\x48\x8b\x74\x24\x18"
                    "\x48\x8b\x54\x24\x20\x4c\x8b\x54\x24\x28\x4c\x8b\x44\x24\x30"
-                   "\x4c\x8b\x4c\x24\x38\x0f\x05\xc3");
+                   "\x4c\x8b\x4c\x24\x38\x0f\x05");
+        if (f->intrinsic == SYSCALL) {
+            BYTES(out, "\xc3");
+        } else {
+            // Only the parent has a return address. The child's stack already holds the
+            // runtime's sole argument, and the child exits without ending any other thread.
+            BYTES(out, "\x48\x85\xc0\x74\x01\xc3\x31\xed\xe8");
+            relative(e, &e->entries[runtime->index]);
+            BYTES(out, "\x31\xff\xb8\x3c\0\0\0\x0f\x05\x0f\x0b");
+        }
         break;
     case ATOMIC_LOAD:
         BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x00\xc3");
@@ -901,6 +949,7 @@ static bool primitive_body(Emitter *e, const Checked *checked, const Function *f
 bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     Buffer *image = e->code;
     e->entries = NEW(image->arena, size_t, checked->count);
+    e->panic_lock = language_function(checked, LI_RUNTIME_PANIC_LOCK);
     if (e->windows) {
         BYTES(image, "\x48\x83\xec\x28");
     } else {
@@ -919,7 +968,7 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
         BYTES(image, "\x89\xc1\xff\x15");
         relative(e, &e->windows->exit_process);
     } else {
-        BYTES(image, "\x89\xc7\xb8\x3c\0\0\0\x0f\x05");
+        BYTES(image, "\x89\xc7\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
     }
     for (const Function *f = checked->functions; f; f = f->next) {
         if (!reachable[f->index]) {

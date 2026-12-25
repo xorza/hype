@@ -287,6 +287,17 @@ static size_t hash_goal(Generics g) {
     return hash % CACHE_BUCKETS;
 }
 
+const Selection *known_solution(const Bound *goal) {
+    const Trait *t = goal->trait;
+    if (t->solutions) {
+        for (const Solution *e = t->solutions[hash_goal(goal->args)]; e; e = e->next) {
+            if (same_arguments(e->goal, goal->args)) {
+                return &e->result;
+            }
+        }
+    }
+    return NULL;
+}
 static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
     if (depth > DEPTH_LIMIT) {
         return (Selection){.reason = TOO_DEEP};
@@ -300,10 +311,9 @@ static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
         memset((void *)trait->solutions, 0, sizeof(*trait->solutions) * CACHE_BUCKETS);
     }
     Solution **head = &trait->solutions[hash_goal(goal->args)];
-    for (const Solution *e = *head; e; e = e->next) {
-        if (same_arguments(e->goal, goal->args)) {
-            return e->result;
-        }
+    const Selection *known = known_solution(goal);
+    if (known) {
+        return *known;
     }
     // The pending entry breaks recursive requirements before searching their bounds.
     Solution *e = NEW(arena, Solution, 1);
@@ -425,13 +435,19 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     diagnose(c->syntax, problem);
     return false;
 }
-bool check_bounds(Checker *c, const Node *n, Generics args) {
+bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args) {
     bool valid = true;
     for (size_t i = 0; i < args.count; ++i) {
         const Parameter *p = args.params[i];
         const Type type = args.args[i].type;
         if (type.kind == UNKNOWN || type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT) {
             continue;
+        }
+        if (!(function->trait && !i) &&
+            !accepts_argument(
+                c, n->kind == N_CALL && !function->impl_count ? required(n, R_CALLEE) : n,
+                function->name, p, type)) {
+            valid = false;
         }
         for (const Bound *b = p->bounds; b; b = b->next) {
             if (b->inherited) {

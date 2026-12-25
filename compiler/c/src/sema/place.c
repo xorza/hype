@@ -14,10 +14,21 @@ bool behind_reference(const Expr *value) {
     return value->kind == DEREF;
 }
 
-bool taken_in_guard(Checker *c, const Expr *place) {
+void moved_part(Checker *c, const Node *site, Type owner) {
+    check_error(
+        c, site,
+        combine(
+            c->arena, "`", owner.name,
+            "` has a destructor, which runs on the whole value, so no part of it is moved out"));
+}
+bool cannot_take(Checker *c, const Expr *place) {
     const Expr *base = place;
     while (base->kind == PROJECT) {
         base = base->first;
+        if (has_destructor(base->type)) {
+            moved_part(c, place->node, base->type);
+            return true;
+        }
     }
     if (base->kind != BINDING || !base->value.binding->guarded) {
         return false;
@@ -211,7 +222,7 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
             pointer(base->first->type)
                 ? "this is behind a pointer, and what is not copyable is not moved out of one"
                 : "this is behind a reference, and what is not copyable is not moved out of one");
-    } else if (taken_in_guard(c, value)) {
+    } else if (cannot_take(c, value)) {
         value->type = (Type){.kind = UNKNOWN, .name = "?"};
         return value;
     } else if (expect == RETURNED) {

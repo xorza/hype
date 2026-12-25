@@ -1,3 +1,4 @@
+#include "inference.h"
 #include "instance.h"
 #include "lower.h"
 #include "traits.h"
@@ -72,6 +73,7 @@ static Function *operator_method(Checker *c, const Node *n, Operator op, Type se
         goal.args.args[1].type = other;
     }
     if (!check_requirement(c, n, &goal)) {
+        abandon_inference(other);
         return NULL;
     }
     Function *call = function_instance(c->arena, f, goal.args);
@@ -127,8 +129,9 @@ static Type rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
 
 static Expr *operator_argument(Checker *c, const Node *n, Type want) {
     if (want.kind == UNKNOWN && (n->kind == N_INT || n->kind == N_FLOAT)) {
-        want = n->kind == N_INT ? (Type){.kind = UNBOUND_INT, .name = "{integer}"}
-                                : (Type){.kind = UNBOUND_FLOAT, .name = "{float}"};
+        Type pending = n->kind == N_INT ? (Type){.kind = UNBOUND_INT, .name = "{integer}"}
+                                        : (Type){.kind = UNBOUND_FLOAT, .name = "{float}"};
+        want = number_variable(c, n, pending);
     }
     Expr *value = check_as(c, n, want, PLACE);
     if (value->type.kind == UNBOUND_INT || value->type.kind == UNBOUND_FLOAT) {

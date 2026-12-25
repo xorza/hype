@@ -34,11 +34,8 @@ static void unsupported(Checker *c, const Node *n) {
 static bool integer(Type type) {
     return type.kind == UNSIGNED || type.kind == SIGNED;
 }
-static bool unbound(Type type) {
-    return type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
-}
 static bool numeric(Type type) {
-    return integer(type) || type.kind == FLOAT || unbound(type);
+    return integer(type) || type.kind == FLOAT || unbound_number(type);
 }
 
 const Member *find_member(Checker *c, Type type, const Token *at) {
@@ -47,8 +44,9 @@ const Member *find_member(Checker *c, Type type, const Token *at) {
     if (field && field->declaration) {
         check_visibility(c->module, at, type.record->item->module, field->declaration, field->at);
     } else if (!field && type.kind != UNKNOWN) {
-        const char *prefix = unbound(type) ? combine(c->arena, type.name, " has no field `", "")
-                                           : combine(c->arena, "`", type.name, "` has no field `");
+        const char *prefix = unbound_number(type)
+                                 ? combine(c->arena, type.name, " has no field `", "")
+                                 : combine(c->arena, "`", type.name, "` has no field `");
         diagnose(c->syntax,
                  (Problem){.span = at->span, .text = combine(c->arena, prefix, name, "`")});
     }
@@ -273,8 +271,8 @@ static void mismatch(Checker *c, const Node *n, Type want, const char *found) {
     check_error(c, n, combine(c->arena, prefix, found, ""));
 }
 void require_type(Checker *c, const Node *n, Type want, Type actual) {
-    if (unbound(want) && !unbound(actual) && actual.kind != UNKNOWN && actual.kind != NEVER &&
-        !numeric(actual)) {
+    if (unbound_number(want) && !unbound_number(actual) && actual.kind != UNKNOWN &&
+        actual.kind != NEVER && !numeric(actual)) {
         check_error(c, n,
                     combine(c->arena, combine(c->arena, "expected ", want.name, ", found `"),
                             actual.name, "`"));
@@ -291,8 +289,8 @@ void require_type(Checker *c, const Node *n, Type want, Type actual) {
     if (target.kind == FUNCTION_TYPE && target.signature->result.kind == UNKNOWN) {
         return;
     }
-    if (unbound(want) || unbound(actual) || want.kind == UNKNOWN || actual.kind == UNKNOWN ||
-        actual.kind == NEVER || same_type(want, actual)) {
+    if (unbound_number(want) || unbound_number(actual) || want.kind == UNKNOWN ||
+        actual.kind == UNKNOWN || actual.kind == NEVER || same_type(want, actual)) {
         return;
     }
     mismatch(c, n, want,
@@ -415,26 +413,36 @@ static Expr *literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
     if (type.kind == UNKNOWN && expect == INVALID_HINT) {
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
-    if (type.kind == UNKNOWN || (type.kind == UNIT && expect == DISCARD)) {
-        diagnose(c->syntax, (Problem){.span = span_of(n),
-                                      .after_inference = true,
-                                      .text = "a number needs a type here: a suffix, as `5_i32`, "
-                                              "or a place that states one"});
-        return make_expr(c, n, LITERAL, inferred, NULL);
-    }
-    if (unbound(type)) {
-        if (type.kind != inferred.kind) {
+    if (type.kind == UNKNOWN || (type.kind == UNIT && expect == DISCARD) || unbound_number(type)) {
+        if (unbound_number(type) && type.kind != inferred.kind) {
             check_error(c, n,
                         combine(c->arena, combine(c->arena, "expected ", type.name, ", found "),
                                 inferred.name, ""));
+            return make_expr(c, n, LITERAL, unknown, NULL);
         }
-        return make_expr(c, n, LITERAL, inferred, NULL);
+        const Type pending = unbound_number(type) ? type : number_variable(c, n, inferred);
+        Expr *e = make_expr(c, n, LITERAL, pending, NULL);
+        e->value.number.digits = parsed.digits;
+        e->value.number.radix = parsed.radix;
+        return e;
     }
     if (floating ? type.kind != FLOAT : !integer(type)) {
         mismatch(c, n, type, inferred.name);
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
     Expr *e = make_expr(c, n, LITERAL, type, NULL);
+    e->value.number.digits = parsed.digits;
+    e->value.number.radix = parsed.radix;
+    finish_number(c, e);
+    return e;
+}
+void finish_number(Checker *c, Expr *e) {
+    const Type type = e->type;
+    const Node *n = e->node;
+    const Sign sign = n->kind == N_UNARY ? NEGATIVE : POSITIVE;
+    const Number parsed = {.digits = e->value.number.digits, .radix = e->value.number.radix};
+    const bool floating = type.kind == FLOAT;
+    e->value.bits = 0;
     bool fits = false;
     if (floating) {
         char *digits = copy_text(c->arena, parsed.digits);
@@ -455,7 +463,6 @@ static Expr *literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
     if (!fits) {
         check_error(c, n, combine(c->arena, "this number does not fit `", type.name, "`"));
     }
-    return e;
 }
 
 typedef enum { FIXED_ARITY, VARARGS } Arity;
@@ -511,9 +518,10 @@ Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *val
 static Builtin method(Text name);
 static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
     if (type.kind != UNKNOWN &&
-        (!unbound(type) || method(spelling(c->syntax, at)) == BUILTIN_COUNT)) {
-        const char *start = unbound(type) ? combine(c->arena, type.name, " has no method `", "")
-                                          : combine(c->arena, "`", type.name, "` has no method `");
+        (!unbound_number(type) || method(spelling(c->syntax, at)) == BUILTIN_COUNT)) {
+        const char *start = unbound_number(type)
+                                ? combine(c->arena, type.name, " has no method `", "")
+                                : combine(c->arena, "`", type.name, "` has no method `");
         diagnose(c->syntax,
                  (Problem){.span = at->span, .text = combine(c->arena, start, text(c, at), "`")});
     }
@@ -526,7 +534,7 @@ static Expr *conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
     const Node *arg = required(n, R_ARGS);
     Expr *value = argument(c, arg, unknown);
     const Type from = value->type;
-    if (from.kind == UNKNOWN || unbound(from)) {
+    if (from.kind == UNKNOWN || unbound_number(from)) {
         return value;
     }
     if (to.kind == CHARACTER) {
@@ -603,9 +611,37 @@ typedef struct {
     Type owner;
     Type want;
 } CallSite;
+static bool has_exit(const Node *n) {
+    if (n->kind == N_CLOSURE) {
+        return false;
+    }
+    if (n->kind == N_TRY || n->kind == N_FAIL || n->kind == N_RETURN) {
+        return true;
+    }
+    for (size_t i = 0; i < n->count; i++) {
+        const Field *field = &n->fields[i];
+        if (field->kind == CHILD || field->kind == LIST) {
+            for (const Node *child_node = field->value.node; child_node;
+                 child_node = child_node->next) {
+                if (has_exit(child_node)) {
+                    return true;
+                }
+                if (field->kind == CHILD) {
+                    break;
+                }
+            }
+        }
+    }
+    return false;
+}
 static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     signature(c->checked, f);
-    if (f->intrinsic == NOT_IMPLEMENTED) {
+    if (f->trait && f->trait->lang == LI_DESTROY) {
+        check_error(c, n,
+                    "a destructor is not called by its name: it runs where the value ends, as at "
+                    "`.drop()`");
+    }
+    if (f->intrinsic == NOT_IMPLEMENTED && c->module->scope->package->built) {
         diagnose(c->syntax,
                  (Problem){.span = span_of(n),
                            .warning = true,
@@ -636,8 +672,9 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         }
         if (base->kind == N_NAME && equals(spelling(c->syntax, base->first), "Self")) {
             infer(g, f->owner, c->function->owner);
-        } else if (site.owner.record && site.owner.record->item &&
-                   site.owner.record != site.owner.record->item->value.record) {
+        } else if ((site.owner.kind == ARRAY_TYPE && site.owner.element) ||
+                   (site.owner.record && site.owner.record->item &&
+                    site.owner.record != site.owner.record->item->value.record)) {
             infer(g, f->owner, site.owner);
         }
     }
@@ -666,11 +703,30 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             }
         }
     }
+    // A closure without an exit can state its own result before the call's result is matched.
+    size_t arg_index = start;
+    for (const Node *arg = child(n, R_ARGS); arg && arg_index < written && !inferred(g);
+         arg = arg->next, ++arg_index) {
+        Type pattern = f->params[arg_index].type;
+        if (reference(pattern)) {
+            pattern = *pattern.element;
+        }
+        if (arg->kind != N_CLOSURE || pattern.kind != FUNCTION_TYPE) {
+            continue;
+        }
+        const Type ret = pattern.signature->result;
+        if (ret.kind == TYPE_PARAM && argument_for(g, ret.parameter) &&
+            !has_exit(required(arg, R_BODY))) {
+            const size_t at = ret.parameter->index;
+            Generics result = {.params = &g.params[at], .count = 1, .args = &g.args[at]};
+            (void)infer_missing(c, callee, result);
+        }
+    }
     const Type box = boxed_type(want);
     const Type held = boxed_type(f->result);
     if (unsized(box) && held.kind == TYPE_PARAM && !held.parameter->unsized) {
         infer(g, f->result.record->members[1].type, want.record->members[1].type);
-    } else {
+    } else if (want.kind != UNIT || f->result.kind != TYPE_PARAM) {
         infer(g, f->result, want);
     }
     size_t index = start;
@@ -682,13 +738,15 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         visible.count -= f->effects.direct;
         for (size_t i = start; i < written; i++) {
             const Type pattern = f->params[i].type;
-            if (reference(pattern) && pattern.element->kind == DYN_TYPE &&
-                pattern.element->dynamic->args.count > 1) {
+            const Type inner = reference(pattern) ? *pattern.element : pattern;
+            if ((inner.kind == DYN_TYPE && inner.dynamic->args.count > 1) ||
+                inner.kind == FUNCTION_TYPE) {
                 (void)infer_missing(c, callee, visible);
                 break;
             }
         }
     }
+    bool valid_arguments = true;
     Expr *e = make_expr(c, n, CALL, unknown, receiver);
     Expr **tail = receiver ? &receiver->next : &e->first;
     index = start;
@@ -705,11 +763,15 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             } else {
                 *tail = argument(c, a, expected);
             }
-            infer(g, pattern, (*tail)->type);
+            if ((*tail)->type.kind == UNKNOWN) {
+                valid_arguments = false;
+            } else {
+                infer(g, pattern, (*tail)->type);
+            }
         } else {
             *tail = argument(c, a, unknown);
             const Type extra = (*tail)->type;
-            if (extra.kind != UNKNOWN && !unbound(extra) &&
+            if (extra.kind != UNKNOWN && !unbound_number(extra) &&
                 !(integer(extra) && (extra.bits == 32 || extra.bits == 64)) &&
                 !(extra.kind == FLOAT && extra.bits == 64) && !c_pointer(extra)) {
                 check_error(
@@ -722,13 +784,17 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         }
         tail = &(*tail)->next;
     }
+    if (want.kind == UNIT && f->result.kind == TYPE_PARAM) {
+        infer(g, f->result, want);
+    }
     if (!pass_effects(c, n, f, g, tail)) {
         e->type = substitute(c->arena, g, f->result);
         return e;
     }
-    if ((inferred(g) || (!f->invalid && c->invalid_hint != n)) && infer_missing(c, callee, g)) {
+    if ((inferred(g) || (valid_arguments && !f->invalid && c->invalid_hint != n)) &&
+        infer_missing(c, callee, g)) {
         if (!open_argument(g)) {
-            (void)check_bounds(c, n, g);
+            (void)check_bounds(c, n, f, g);
         }
         e->value.callee = function_instance(c->arena, f, g);
         e->type = e->value.callee->result;
@@ -767,7 +833,7 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
         const Type self = f->params[0].type;
         Type owner = reference(base->type) ? *base->type.element : base->type;
         if (owner.kind == DYN_TYPE && !reference(self)) {
-            check_error(c, n,
+            check_error(c, base->node,
                         combine(c->arena, "`", owner.name,
                                 "` is reached through a reference alone, and a function that takes "
                                 "`self` by value is not called through one"));
@@ -796,8 +862,11 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
             return conversion(c, n, required(callee, R_BASE), owner, op);
         }
     }
-    if (!f) {
-        f = trait_method(c, owner, at);
+    if (!f || !visible_from(c->module, f->module, f->node)) {
+        Function *method = trait_method(c, owner, at);
+        if (method) {
+            f = method;
+        }
     }
     return f ? call_method(c, n, f, at, (CallSite){.owner = owner, .want = want})
              : no_method(c, n, owner, at);
@@ -925,14 +994,21 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     const bool drop = equals(name, "drop");
     if (drop || equals(name, "move")) {
         Expr *value = check_as(c, base, unknown, PLACE);
-        if (array_place(value)) {
+        if (drop && must_close(value->type)) {
+            check_error(
+                c, n,
+                combine(
+                    c->arena, "`", value->type.name,
+                    "` is must-close: it ends by being closed, and `.drop()` does not close it"));
+            value->type = unknown;
+        } else if (array_place(value)) {
             check_error(c, value->node, "a value of an array is not ended by itself: the array is");
             value->type = unknown;
         } else if (behind_reference(value)) {
             check_error(c, value->node,
                         "`.move()` and `.drop()` end a place, and this one is behind a reference");
             value->type = unknown;
-        } else if (taken_in_guard(c, value)) {
+        } else if (cannot_take(c, value)) {
             value->type = unknown;
         } else if (is_place(value)) {
             value = make_expr(c, value->node, TAKE, value->type, value);
@@ -1048,7 +1124,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             infer_from_expr(c, g, m->type, element);
         }
     }
-    if (!inferred(g) && c->function) {
+    if (!inferred(g) && c->function && c->invalid_hint != n) {
         (void)infer_missing(c, n, g);
     }
     size_t *seen = NEW(c->arena, size_t, length);
@@ -1092,8 +1168,11 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             }
         }
     }
-    if (g.count && infer_missing(c, n, g)) {
+    if (g.count && c->invalid_hint != n && infer_missing(c, n, g)) {
         value->type = record_instance(c->arena, record->item->value.record, g);
+        for (size_t j = 0; j < g.count; j++) {
+            (void)accepts_argument(c, n, record->item->name, g.params[j], g.args[j].type);
+        }
         for (Expr *arg = value->first; arg; arg = arg->next) {
             arg->label = &value->type.record->members[arg->label->index];
         }
@@ -1373,7 +1452,7 @@ Type hint(Checker *c, const Node *n) {
     return unknown;
 }
 static void wrong_operand(Checker *c, const Node *n, Type type) {
-    const char *name = unbound(type) ? type.name : combine(c->arena, "`", type.name, "`");
+    const char *name = unbound_number(type) ? type.name : combine(c->arena, "`", type.name, "`");
     check_error(c, n, combine(c->arena, "this operator does not take ", name, ""));
 }
 static Expr *binary_expr(Checker *c, const Node *n, Type want) {
@@ -1444,7 +1523,12 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
         if (value && usage == RETURNED && want.kind == UNKNOWN && c->function->enclosing) {
             want = c->function->result;
         }
+        const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
+        const Variable *mark = owner->variables;
         Expr *e = check_as(c, stmt, value ? want : unit, usage);
+        if (!value && owner->variables != mark) {
+            settle_numbers(c, mark);
+        }
         *tail = e;
         tail = &e->next;
         if (value || e->type.kind == NEVER) {
@@ -1509,6 +1593,9 @@ static bool unpack(Checker *c, const Node *pat) {
 Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type type) {
     if (unpack(c, pat)) {
         const size_t before = c->syntax->error_count;
+        if (destructures(c, pat)) {
+            value = pattern_subject(c, value);
+        }
         Expr *shape = check_pattern(c, pat, value, c->bindings);
         shape->next = value;
         Expr *stmt = make_expr(c, n, UNPACK, type, shape);
@@ -1781,7 +1868,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         }
         const Type type = arg->type;
         if (type.kind != UNKNOWN && type.kind != NEVER &&
-            (op == V_NEG ? type.kind != SIGNED && type.kind != FLOAT && !unbound(type)
+            (op == V_NEG ? type.kind != SIGNED && type.kind != FLOAT && !unbound_number(type)
                          : !integer(type) && type.kind != UNBOUND_INT && type.kind != BOOLEAN)) {
             wrong_operand(c, arg->node, type);
         }
@@ -1934,10 +2021,13 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
 Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     want = resolve_type(c->arena, want);
     Type inner = want.kind == INFER_TYPE ? unknown : want;
-    if (expect == RETURNED && same_type(want, c->function->result) &&
+    if (expect == RETURNED && same_type(want, resolve_type(c->arena, c->function->result)) &&
         (n->kind == N_INT || n->kind == N_FLOAT || n->kind == N_UNARY || n->kind == N_BINARY ||
          n->kind == N_ARRAY || n->kind == N_TUPLE)) {
         inner = success_type(want);
+        if (inner.kind == INFER_TYPE) {
+            inner = unknown;
+        }
     }
     const Node *previous = c->invalid_hint;
     if (expect == INVALID_HINT) {
@@ -1956,11 +2046,18 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     if ((e->kind == CHOSEN && e->type.kind != UNIT) ||
         (e->kind == MATCH && e->node->kind == N_MATCH) || e->kind == UNPACK ||
         (e->kind == BLOCK && e->node->kind == N_BLOCK) || (e->kind == IF && e->first->next->next)) {
+        if (want.kind == INFER_TYPE) {
+            require_type(c, n, want, e->type);
+        }
+        return e;
+    }
+    if ((expect == DISCARD || (expect == RETURNED && want.kind == UNIT)) && must_close(e->type)) {
+        check_error(c, n, "this value is must-close, and is neither closed nor passed on here");
         return e;
     }
     if (expect == DISCARD) {
         if (e->type.kind != UNIT && e->type.kind != UNKNOWN && e->type.kind != NEVER &&
-            !unbound(e->type)) {
+            !unbound_number(e->type)) {
             check_error(c, n, "this value is not used: `.drop()` discards it");
         }
         return e;
@@ -1992,7 +2089,7 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     }
     e = coerce_closure(c, n, e, want);
     e = fit_dynamic(c, n, want, e);
-    require_type(c, n, want, e->type);
+    require_type(c, e->kind == TAKE ? e->node : n, want, e->type);
     return e;
 }
 

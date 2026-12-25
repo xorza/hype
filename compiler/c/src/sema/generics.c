@@ -159,6 +159,22 @@ void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t mi
     repeat(&message, 0, 1);
     check_error(c, at, message.data);
 }
+bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type) {
+    const bool too_large = unsized(type) && !p->unsized && type.kind != FUNCTION_TYPE;
+    if (!too_large && (p->must_close || !must_close(type))) {
+        return true;
+    }
+    const char *prefix =
+        combine(c->arena, "`", type.name,
+                too_large ? "` has no size of its own, and `" : "` is must-close, and `");
+    const char *subject = combine(c->arena, prefix, p->name, "` of `");
+    check_error(c, at,
+                combine(c->arena, subject, name,
+                        too_large
+                            ? "` takes no such type: a parameter marked `@unsized` does"
+                            : "` takes no must-close type: a parameter marked `@must_close` does"));
+    return false;
+}
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t total) {
     const Node *list = at->kind == N_BRACKET ? child(at, R_ARGS) : NULL;
@@ -178,10 +194,12 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
         } else {
             const bool outer = c->indirect;
             c->indirect = outer || p->unsized || p->indirect;
-            const Type ty = p->unsized ? type_expression(c, n) : read_type(c, n);
+            const Type ty = type_expression(c, n);
             c->indirect = outer;
             if (ty.kind == UNKNOWN) {
                 valid = false;
+            } else {
+                (void)accepts_argument(c, n, name, p, ty);
             }
             args.args[i] = (Argument){.type = ty};
         }
