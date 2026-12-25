@@ -4,7 +4,7 @@
 use alloc::vec::Vec;
 
 use collections::BitSet;
-use manifest::{UnsafeCode, UnsafeList};
+use manifest::{PackageList, UnsafeCode};
 use source::{FileId, Location};
 
 use crate::program::Program;
@@ -43,7 +43,7 @@ impl Program {
         self.errors.append(&mut errors);
     }
 
-    fn unsafe_list(&self, built: PackageId) -> Result<Option<&UnsafeList>, Reported> {
+    fn unsafe_list(&self, built: PackageId) -> Result<Option<&PackageList>, Reported> {
         let package = &self.packages[built];
         match package.place.workspace {
             Some(file) => Ok(self.workspace(file)?.allow_unsafe()),
@@ -56,7 +56,7 @@ impl Program {
         &self,
         roots: Vec<PackageId>,
         file: FileId,
-        allowed: Option<&UnsafeList>,
+        allowed: Option<&PackageList>,
         errors: &mut Vec<SemaError>,
     ) {
         let mut seen = BitSet::new(self.packages.len());

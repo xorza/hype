@@ -1,5 +1,4 @@
 use core.cmp.Eq
-use core.iter.Iterator
 use core.vec.Vec
 use entries.Reader
 use error.{Form, ManifestError}
@@ -7,20 +6,23 @@ use package_name.PackageName
 use source.span.Span
 use syntax.node.NodeId
 
-/// What `allow_unsafe` lists: the packages a build takes from outside that may have `unsafe` code.
+/// Packages by their names, as `allow_unsafe` lists those a build takes from outside that may have `unsafe` code.
 @derive(Eq)
-export struct UnsafeList {
-    names: Vec[PackageName],
+export struct PackageList {
+    names: Vec[Listed],
     /// Where the list is written.
     export at: Span,
 }
 
-impl UnsafeList {
+@derive(Eq)
+struct Listed { name: PackageName, at: Span }
+
+impl PackageList {
     /// Reads `value`: an array of packages' names, each once. Each that is wrong is reported.
-    pub fn read(reader: &mut Reader, value: NodeId) -> UnsafeList {
+    pub fn read(reader: &mut Reader, value: NodeId) -> PackageList {
         let ast = reader.ast
         let text = reader.text
-        mut list = UnsafeList(names: Vec.new(reader.heap), at: ast.span(text, value))
+        mut list = PackageList(names: Vec.new(reader.heap), at: ast.span(text, value))
         let items = match ast.node(value) {
             .ArrayLiteral(items) => ast.list(items),
             _ => {
@@ -36,7 +38,7 @@ impl UnsafeList {
                 Some(name) => if list.contains(&name) {
                     reader.error(ManifestError.DuplicatePackage(at))
                 } else {
-                    list.names.push(name.move())
+                    list.names.push(Listed(name: name.move(), at:))
                 },
             }
         }
@@ -44,6 +46,16 @@ impl UnsafeList {
     }
 
     export fn contains(self: &Self, name: &PackageName) -> bool {
-        self.names.iter().any(|listed| *listed == *name)
+        self.place_of(name) is Some(_)
+    }
+
+    /// Where it has a package of the name.
+    export fn place_of(self: &Self, name: &PackageName) -> Option[Span] {
+        for listed in &self.names {
+            if listed.name == *name {
+                return Some(listed.at)
+            }
+        }
+        None
     }
 }

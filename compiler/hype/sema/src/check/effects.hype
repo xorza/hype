@@ -15,6 +15,7 @@ use core.string.String
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role}
 use program.audience.{Audience, audience, sees}
 use program.def.{Def, DefId}
+use program.effect_packages.note_effect_use
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.effect_error.{EffectCallee, EffectDynWhy, EffectError, EffectUser}
@@ -103,8 +104,11 @@ pub(parent) fn in_force(
     if user is .Function(..) {
         let in_force = checker.walk.in_force.as_slice()
         for back in (0..in_force.len()).rev() {
-            if in_force[back].effect_def == effect_def {
-                return in_force[back]
+            let found = in_force[back]
+            if found.effect_def == effect_def {
+                let at = checker.names.at(node)
+                note_effect_use(checker.names.program, function, effect_def, at)
+                return found
             }
         }
     }

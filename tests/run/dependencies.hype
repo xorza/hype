@@ -1,17 +1,20 @@
 //- package
 name = "corpus.dependencies"
 allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"), parts: (path: "parts"), say: (path: "say"))
+dependencies = (std: (path: "../library/std"), parts: (path: "parts"), waits: (path: "waits"))
 //- main
 use parts.math
-use say.out.say
+use std.clock.Duration
 use std.out.Out
+use waits.wait.wait
 
 fn main()
         uses Out {
-    say(math.half(10))
-    say(math.half(0) - 1)
-    say(math.per(10, math.half(1)))
+    // Of the one `std` that both name.
+    let waited: Duration = wait(math.half(10))
+    Out.print(waited.ns)
+    Out.print(wait(math.half(0) - 1).ns)
+    Out.print(wait(math.per(10, math.half(1))).ns)
 }
 //- parts/package
 name = "corpus.parts"
@@ -23,13 +26,12 @@ export fn half(n: i64) -> i64 {
 export fn per(n: i64, d: i64) -> i64 {
     n / d
 }
-//- say/package
-name = "corpus.say"
+//- waits/package
+name = "corpus.waits"
 dependencies = (std: (path: "../../library/std"))
-//- say/out
-use std.out.Out
+//- waits/wait
+use std.clock.Duration
 
-export fn say(x: i64)
-        uses Out {
-    Out.print(x)
+export fn wait(ns: i64) -> Duration {
+    Duration(ns:)
 }

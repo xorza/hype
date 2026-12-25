@@ -8,9 +8,9 @@ use syntax::{Ast, Node};
 use crate::dependency::Dependency;
 use crate::entries::{Entry, Reader};
 use crate::error::{Form, ManifestError, ManifestFile};
+use crate::package_list::PackageList;
 use crate::package_name::PackageName;
 use crate::package_option::PackageOption;
-use crate::unsafe_list::UnsafeList;
 use crate::workspace::Workspace;
 
 /// What a `package.hype` states.
@@ -21,7 +21,7 @@ pub struct Manifest {
     name_at: Span,
     executable: Option<Executable>,
     unsafe_code: UnsafeCode,
-    allow_unsafe: Option<UnsafeList>,
+    allow_unsafe: Option<PackageList>,
     dependencies: Vec<Dependency>,
     options: Vec<PackageOption>,
 }
@@ -135,8 +135,8 @@ impl Manifest {
                 _ => reader.expected(Form::Bool, value),
             }
         }
-        let allow_unsafe =
-            entry(Key::AllowUnsafe).map(|Entry { value, .. }| UnsafeList::read(&mut reader, value));
+        let allow_unsafe = entry(Key::AllowUnsafe)
+            .map(|Entry { value, .. }| PackageList::read(&mut reader, value));
         let dependencies = entry(Key::Dependencies)
             .map(|Entry { value, .. }| Dependency::read_all(&mut reader, value, Some(standing)));
         let options = entry(Key::Options)
@@ -195,7 +195,7 @@ impl Manifest {
     }
 
     /// The packages that may have `unsafe` code where this one is built.
-    pub const fn allow_unsafe(&self) -> Option<&UnsafeList> {
+    pub const fn allow_unsafe(&self) -> Option<&PackageList> {
         self.allow_unsafe.as_ref()
     }
 

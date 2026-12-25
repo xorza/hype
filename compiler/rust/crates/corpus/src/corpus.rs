@@ -22,12 +22,12 @@ pub struct Corpus {
 }
 
 /// The cases of a folder that a corpus has. A file is told by its text: whether the compiler in Rust
-/// leaves it out.
+/// leaves it out, or is a manifest with a key that it does not read.
 #[derive(Debug, Clone, Copy)]
 pub enum Half {
     /// Every one.
     Whole,
-    /// Those with no file left out, which each compiler is held to.
+    /// Those with no such file, which each compiler is held to.
     OfBoth(fn(&str) -> bool),
     /// Those with one, which the compiler in Hype alone is held to.
     OfHype(fn(&str) -> bool),
@@ -38,7 +38,8 @@ impl Half {
     fn has(self, text: &str) -> bool {
         let any = |is_left_out: fn(&str) -> bool| {
             let fixture = Fixture::parse("case", text);
-            fixture.files().iter().any(|(_, file)| is_left_out(file))
+            let mut files = fixture.files().iter();
+            files.any(|(_, file)| is_left_out(file) || lists_effects(file))
         };
         match self {
             Self::Whole => true,
@@ -46,6 +47,12 @@ impl Half {
             Self::OfHype(is_left_out) => any(is_left_out),
         }
     }
+}
+
+/// Whether a file is a manifest with `allow_effects`, which the compiler in Hype alone reads: nothing but a
+/// manifest has a name and `=` at the start of a line.
+fn lists_effects(text: &str) -> bool {
+    text.lines().any(|line| line.starts_with("allow_effects ="))
 }
 
 /// One thing a case gives: the text its expectation file must hold, and that file's extension.

@@ -1,54 +1,25 @@
 //! Which packages of a build may have `unsafe` code: its own by their own word, any other where
 //! `allow_unsafe` lists it.
 
-use collections.bit_set.BitSet
-use core.iter.Iterator
-use core.panic.panic
 use core.vec.Vec
 use manifest.package.UnsafeCode
-use manifest.unsafe_list.UnsafeList
+use manifest.package_list.PackageList
 use program.Program
 use program.error.SemaError
 use program.error.package_error.PackageError
-use program.package.{Chooser, PackageId, Symbol}
+use program.listing.{Listing, listings}
+use program.package.PackageId
 use program.reported.Reported
-use source.source_file.FileId
 use source.span.Location
-
-/// The file whose `allow_unsafe` is read where `package` is built: its workspace's, or its
-/// manifest.
-fn listing_file(program: &Program, package: PackageId) -> FileId {
-    let package = &program.packages[package]
-    match package.place.workspace {
-        Some(file) => file,
-        None => package.manifest_file,
-    }
-}
 
 /// Reports each package that is not to have `unsafe` code, once for each list that leaves it
 /// out, where a build first reaches it.
 pub(parent) fn hold_to_unsafe_lists(program: &mut Program) {
-    mut built: Vec[PackageId] = Vec.new(program.heap)
-    for id in program.packages.ids() {
-        if program.packages[id].is_built() {
-            built.push(id)
-        }
-    }
     mut errors = Vec.new(program.heap)
-    for nth in 0..built.len() {
-        let file = listing_file(program, built[nth])
-        if built[..nth].iter().any(|id| listing_file(program, *id) == file) {
-            continue
-        }
+    for listing in &listings(program) {
         // A file that is wrong states nothing, so nothing is refused by it.
-        if unsafe_list(program, built[nth]) is Ok(allowed) {
-            mut roots = Vec.new(program.heap)
-            for id in &built[nth..] {
-                if listing_file(program, *id) == file {
-                    roots.push(*id)
-                }
-            }
-            hold_to_unsafe_list(program, roots.move(), file, allowed, &mut errors)
+        if unsafe_list(program, listing.built[0]) is Ok(allowed) {
+            hold_to_unsafe_list(program, listing, allowed, &mut errors)
         }
     }
     for error in errors.move() {
@@ -56,7 +27,7 @@ pub(parent) fn hold_to_unsafe_lists(program: &mut Program) {
     }
 }
 
-fn unsafe_list(program: &Program, built: PackageId) -> Result[Option[&UnsafeList], Reported] {
+fn unsafe_list(program: &Program, built: PackageId) -> Result[Option[&PackageList], Reported] {
     let package = &program.packages[built]
     match package.place.workspace {
         Some(file) => Ok(program.workspace(file)?.allow_unsafe()),
@@ -64,79 +35,33 @@ fn unsafe_list(program: &Program, built: PackageId) -> Result[Option[&UnsafeList
     }
 }
 
-/// Holds what the packages `roots` need to `allowed`, the list of `file`.
+/// Holds what the packages of `listing` need to `allowed`, its list.
 fn hold_to_unsafe_list(
     program: &Program,
-    roots: Vec[PackageId],
-    file: FileId,
-    allowed: Option[&UnsafeList],
+    listing: &Listing,
+    allowed: Option[&PackageList],
     errors: &mut Vec[SemaError],
 ) {
-    mut seen = BitSet.new(program.heap, program.packages.len())
-    for root in &roots {
-        seen.insert(*root)
-    }
-    mut reached = roots.move()
-    mut next = 0_usize
-    while next < reached.len() {
-        let from = reached[next]
-        next += 1
-        for (key: name, value: package) in &program.packages[from].dependencies {
-            if seen.contains(*package) {
-                continue
-            }
-            seen.insert(*package)
-            reached.push(*package)
-            let is_own = program.packages[*package].place.workspace == Some(file)
-            let manifest = match program.packages[*package].manifest() {
-                Ok(manifest) => manifest,
-                Err(_) => continue,
-            }
-            if manifest.unsafe_code() == UnsafeCode.Refused {
-                continue
-            }
-            let is_listed = match allowed {
-                Some(allowed) => allowed.contains(manifest.name()),
-                None => false,
-            }
-            // A name says nothing of who wrote the package: others alone chose where this one is from.
-            let is_foreign = program.packages[*package].place.chooser == Chooser.Others
-            if is_own || is_listed && !is_foreign {
-                continue
-            }
-            let list = match allowed {
-                Some(allowed) => Some(allowed.at),
-                None => None,
-            }
-            let taken = dependency_location(program, from, *name)
-            errors.push(match list {
-                Some(span) => if is_listed {
-                    let list = Location(file:, span:)
-                    SemaError.Package(PackageError.UnsafeOfOthers(package: *package, list:, taken:))
-                } else {
-                    SemaError.Package(
-                        PackageError.UnsafeNotAllowed(package: *package, file:, list:, taken:),
-                    )
-                },
-                None => SemaError.Package(
-                    PackageError.UnsafeNotAllowed(package: *package, file:, list:, taken:),
-                ),
-            })
+    let file = listing.file
+    for taken in &listing.taken(program) {
+        let package = taken.package
+        let manifest = program.packages[package].manifest() catch _ { continue }
+        if manifest.unsafe_code() == UnsafeCode.Refused {
+            continue
+        }
+        let list = match allowed {
+            Some(allowed) => Some(allowed.at),
+            None => None,
+        }
+        let is_listed = allowed is Some(allowed) && allowed.contains(manifest.name())
+        let at = taken.location(program)
+        if !is_listed {
+            errors.push(
+                SemaError.Package(PackageError.UnsafeNotAllowed(package:, file:, list:, taken: at)),
+            )
+        } else if list is Some(span) && taken.is_foreign(program) {
+            let list = Location(file:, span:)
+            errors.push(SemaError.Package(PackageError.UnsafeOfOthers(package:, list:, taken: at)))
         }
     }
-}
-
-/// Where the manifest of `package` names its dependency `name`.
-fn dependency_location(program: &Program, package: PackageId, name: Symbol) -> Location {
-    let package = &program.packages[package]
-    let manifest = match package.manifest() {
-        Ok(manifest) => manifest,
-        Err(_) => { panic("one with dependencies is read") },
-    }
-    for dependency in manifest.dependencies() {
-        if dependency.name == name {
-            return Location(file: package.manifest_file, span: dependency.at)
-        }
-    }
-    panic("a dependency the manifest names")
 }

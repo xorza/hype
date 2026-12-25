@@ -51,6 +51,7 @@ use mir.move_paths.MovePaths
 use program.{NO_ARGS, Program}
 use program.closure.given_params_through
 use program.def.{Def, DefId, DefKind}
+use program.effect_packages.note_effect_use
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.lang_error.LangError
@@ -494,8 +495,14 @@ impl Checker {
             },
             _, _ => { },
         }
-        // The body of one that asks what its parameters are is each instance's own.
+        // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
+        // package without one, so the answer does not hang on who calls it.
         if reflects(self.names.program, def) {
+            let at = self.names.at_token(name)
+            for nth in 0..self.names.program.effects.get(signature.effects).len() {
+                let used = self.names.program.effects.get(signature.effects)[nth]
+                note_effect_use(self.names.program, def, used.def, at)
+            }
             return
         }
         match kind, body {

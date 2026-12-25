@@ -1,0 +1,42 @@
+//- package
+name = "corpus.effect_lists"
+allow_effects = (
+    Net: ["corpus.sender", "corpus.quiet", "corpus.absent", "corpus.effect_lists"],
+    Clock: ["corpus.sender"],
+    Gone: ["corpus.quiet"],
+)
+dependencies = (sender: (path: "sender"), quiet: (path: "quiet"), world: (path: "world"))
+//- main
+// The list of an effect lets a package use it. One listed for what it does not use is told of. One that is not in
+// the build is not, nor is what is built.
+use sender.lib.send
+use world.net.Net
+
+fn send_both() uses Net {
+    send()
+    Net.send(2)
+}
+//- world/package
+name = "corpus.world"
+//- world/net
+export effect Net { export fn send(self: &Self, x: i64) }
+
+export effect Clock { export fn now(self: &Self) -> i64 }
+
+// Its own, so it is in no list.
+export fn send_now() uses Net, Clock { Net.send(Clock.now()) }
+//- sender/package
+name = "corpus.sender"
+dependencies = (world: (path: "../world"))
+//- sender/lib
+use world.net.Net
+
+export fn send() uses Net { Net.send(1) }
+//- quiet/package
+name = "corpus.quiet"
+dependencies = (world: (path: "../world"))
+//- quiet/lib
+use world.net.Net
+
+// It says it may, and does not.
+export fn run() uses Net { }

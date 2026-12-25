@@ -39,8 +39,8 @@ Decisions:
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds
   the program gives it. `.err` is the one text of an error or a warning, the same from both.
   `.ast`, `.hir` and `.mir` are the forms of the compiler in Rust, which the one in Hype gives too.
-- **A case with a file that the one in Rust leaves out is the one in Hype's alone**, told by the file and not by its name
-  or a list, so it stands in the suite of its stage. Which file that is, its
+- **A case with a file that the one in Rust leaves out is the one in Hype's alone**, and so is one with a manifest that has
+  `allow_effects`: told by the file and not by its name or a list, so it stands in the suite of its stage. Which file that is, its
   [`AGENTS.md`](../compiler/rust/AGENTS.md) says.
 - **One folder at the root, a suite a stage**, as rustc keeps
   [its suites](https://rustc-dev-guide.rust-lang.org/tests/compiletest) in `tests/`. Refused: a

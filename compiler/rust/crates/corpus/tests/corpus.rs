@@ -360,6 +360,9 @@ fn a_half_has_its_cases_alone() {
             ("b.hype", "both\n//- other\nlate"),
             ("c.hype", "late"),
             ("c.err", "of the other half"),
+            ("d.hype", "//- package\nallow_effects = ()"),
+            ("e.hype", "let allow_effects = 1"),
+            ("e.out", "LET ALLOW_EFFECTS = 1"),
         ],
     );
     let names = |half: Half| -> Vec<String> {
@@ -367,9 +370,15 @@ fn a_half_has_its_cases_alone() {
         let names = cases.map(|case| case.file_name().unwrap().to_str().unwrap().to_owned());
         names.collect()
     };
-    assert_eq!(names(Half::Whole), ["a.hype", "b.hype", "c.hype"]);
-    assert_eq!(names(Half::OfBoth(is_left_out)), ["a.hype"]);
-    assert_eq!(names(Half::OfHype(is_left_out)), ["b.hype", "c.hype"]);
+    assert_eq!(
+        names(Half::Whole),
+        ["a.hype", "b.hype", "c.hype", "d.hype", "e.hype"]
+    );
+    assert_eq!(names(Half::OfBoth(is_left_out)), ["a.hype", "e.hype"]);
+    assert_eq!(
+        names(Half::OfHype(is_left_out)),
+        ["b.hype", "c.hype", "d.hype"]
+    );
     let both = corpus(&folder).of(Half::OfBoth(is_left_out));
     assert_eq!(both.run(Mode::Compare, shout), []);
 }

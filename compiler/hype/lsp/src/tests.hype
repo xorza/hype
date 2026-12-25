@@ -25,14 +25,15 @@ comptime START: &Str = "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabi
 comptime START_UTF8: &Str =
     "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"general\":{\"positionEncodings\":[\"utf-16\",\"utf-8\"]}}}}"
 
-/// The files of a disk with one package, in `/w`, whose manifest is the first.
+/// The files of a disk with one package, in `/w`, and others in a folder there each. A manifest is before the
+/// modules of its package, that of `/w` the first, and a package may name those after it.
 struct Disk { files: Vec[(path: &Str, text: &Str)] }
 
 /// A program of what is on the disk, an open file's text in the place of what is there.
 fn program(heap: Heap, disk: &Disk, texts: &Map[String, String]) -> Program {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.for_editor(heap, target, None)
-    mut package: Option[PackageId] = None
+    mut packages: Vec[PackageId] = Vec.new(heap)
     for (path:, text:) in &disk.files {
         let text = match texts.get(uri.of_path(heap, *path).as_str()) {
             Some(open) => open.as_str(),
@@ -40,19 +41,28 @@ fn program(heap: Heap, disk: &Disk, texts: &Map[String, String]) -> Program {
         }
         let source = SourceFile.new(heap, String.from(heap, *path), String.from(heap, text))
         let source = source.move() catch _ { panic("a short text") }
-        let package = package else {
+        let inside = path.strip_prefix("/w/") else { panic("in the folder") }
+        if inside.strip_suffix("package.hype") is Some(folder) {
             let place = PackagePlace(
                 workspace: None,
-                role: Role.Built,
+                role: if packages.is_empty() { Role.Built } else { Role.Dependency },
                 chooser: Chooser.Root,
                 release: None,
             )
-            package = Some(program.add_package(source.move(), place))
+            let added = program.add_package(source.move(), place)
+            if folder.strip_suffix("/") is Some(name) {
+                let name = program.symbols.intern(name)
+                for from in &packages {
+                    program.add_dependency(*from, name, added)
+                }
+            }
+            packages.push(added)
             continue
         }
-        let name = path.strip_prefix("/w/src/") else { panic("a module's") }
+        let package = packages.last() else { panic("a manifest is the first") }
+        let (before: _, after: name) = inside.split_once("src/") else { panic("a module's") }
         let name = name.strip_suffix(".hype") else { panic("a module's") }
-        program.add_module(package, &[name], source.move()).drop()
+        program.add_module(*package, &[name], source.move()).drop()
     }
     program
 }
@@ -427,6 +437,66 @@ test "a place beside an error is told as the editor takes it" fn(heap: Heap) {
                     "file:///w/src/a.hype 1: 1-1 `a` is already declared${one.note}\n",
                 ),
         )
+    }
+}
+
+test "what a dependency uses is told at the list of the manifest" fn(heap: Heap) {
+    let manifest = |allowed: &Str| String.from(
+        heap,
+        "name = \\\"a.w\\\"\\ndependencies = (lib: (path: \\\"lib\\\"), net: (path: \\\"net\\\"))\\nallow_effects = ${allowed}",
+    )
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: "fn a() { }\n"),
+            (path: "/w/lib/package.hype", text: "name = \"a.lib\"\n"),
+            (
+                path: "/w/lib/src/b.hype",
+                text: "use net.c.Net\nexport fn b() uses Net { Net.send() }\n",
+            ),
+            (path: "/w/net/package.hype", text: "name = \"a.net\"\n"),
+            (
+                path: "/w/net/src/c.hype",
+                text: "export effect Net { export fn send(self: &Self) }\n",
+            ),
+        ],
+    )
+    mut server = started(heap, START)
+    let cases = [
+        (
+            method: "didOpen",
+            allowed: "(Net: [])",
+            told:
+                " 2-2 `a.lib` uses `Net`, which this file allows only to the packages it lists, as `Net: [\"a.lib\"]`\nnote: it is used here;",
+        ),
+        (method: "didChange", allowed: "(Net: [\\\"a.lib\\\"])", told: ""),
+        (
+            method: "didChange",
+            allowed: "(Net: [\\\"a.lib\\\"], Own: [\\\"a.lib\\\"])",
+            told:
+                " 2-2 `a.lib` does not use `Own`: while it is listed, nothing tells of a version that starts to;",
+        ),
+    ]
+    mut version = 0_usize
+    for one in &cases {
+        version += 1
+        let text = manifest(one.allowed)
+        let said = told_of(
+            heap,
+            &mut server,
+            &disk,
+            one.method,
+            "/w/package.hype",
+            version,
+            text.as_str(),
+        )
+        // The open files are told of first, before each use is known.
+        mut expected = String.from(heap, "file:///w/package.hype ${version}:\n")
+        if !one.told.is_empty() {
+            expected.append("file:///w/package.hype ${version}:${one.told}\n")
+        }
+        assert(said == expected)
     }
 }
 

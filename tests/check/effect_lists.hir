@@ -1,0 +1,20 @@
+corpus.world/net.send_now(Net: &impl Net, Clock: &impl Clock) -> ()
+  Block: ()
+    value: Call Net.send[impl Net]: ()
+      Binding Net: &impl Net
+      Call Clock.now[impl Clock]: i64
+        Binding Clock: &impl Clock
+corpus.quiet/lib.run(Net: &impl Net) -> ()
+  Block: ()
+corpus.sender/lib.send(Net: &impl Net) -> ()
+  Block: ()
+    value: Call Net.send[impl Net]: ()
+      Binding Net: &impl Net
+      Literal 1: i64
+main.send_both(Net: &impl Net) -> ()
+  Block: ()
+    Call send[impl Net]: ()
+      Binding Net: &impl Net
+    value: Call Net.send[impl Net]: ()
+      Binding Net: &impl Net
+      Literal 2: i64
