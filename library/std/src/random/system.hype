@@ -1,0 +1,51 @@
+//! The numbers that the system gives. They have a file of their own, as the compiler in Rust leaves out one that names
+//! a library.
+
+use core.panic.{assert, panic}
+use core.target
+use core.target.Os
+use intrinsics.syscall
+use platform.linux.number
+use random.Random
+
+@when(target.os == Os.Linux)
+comptime GETRANDOM = number(278, 318)
+
+@when(target.os == Os.Macos)
+unsafe extern fn getentropy(into: *mut u8, size: usize) -> i32
+
+/// As [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) asks it.
+@when(target.os == Os.Windows)
+unsafe extern "bcryptprimitives.dll" fn ProcessPrng(into: *mut u8, size: usize) -> i32
+
+/// For the maps of `core` too.
+@lang(runtime_random)
+pub fn runtime_random() -> u64 {
+    mut word = 0_u64
+    let at: *mut u64 = &mut word
+    let is_filled = unsafe {
+        comptime match target.os {
+            .Linux => syscall(GETRANDOM, at.address(), 8, 0, 0, 0, 0) == 8,
+            .Macos => getentropy(at.cast(), 8) == 0,
+            .Windows => ProcessPrng(at.cast(), 8) != 0,
+        }
+    }
+    if !is_filled {
+        panic("the system gives no random numbers")
+    }
+    word
+}
+
+struct SystemRandom { }
+
+@default
+impl Random for SystemRandom {
+    fn bits(self: &Self) -> u64 {
+        runtime_random()
+    }
+}
+
+test "the system's numbers differ" {
+    // Alike once in 2^64 runs. A test's own `Random` gives the same in each.
+    assert(runtime_random() != runtime_random())
+}
