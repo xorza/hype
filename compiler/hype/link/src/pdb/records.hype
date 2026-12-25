@@ -1,0 +1,94 @@
+//! Records: what the symbols, the types and the ids of a PDB are written as.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.panic.assert
+use core.vec.Vec
+use file.{File, next_multiple}
+use pdb.NO_STREAM
+
+/// The most bytes a record takes, as Microsoft's linker holds one to.
+pub(parent) comptime RECORD_LEN_MAX: usize = 0xff00
+
+/// What the numbers of a program's own types start at.
+pub(parent) comptime FIRST_TYPE: usize = 0x1000
+
+/// How many buckets the hashes of records are in, as LLVM's linker has it.
+pub(parent) comptime HASH_BUCKETS: usize = 0x3_ffff
+
+/// The bytes of records from one whose offset is stated to the next.
+pub(parent) comptime RECORDS_PER_OFFSET: usize = 8192
+
+/// The records of types or of ids, numbered from `FIRST_TYPE` on, and what finds one of them.
+pub(parent) struct Records {
+    pub(parent) count: usize,
+    pub(parent) records: File,
+    /// The hash of each, then the number and the offset of a few.
+    pub(parent) hashes: File,
+}
+
+impl Records {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Records(count: 0, records: File.new(heap), hashes: File.new(heap))
+    }
+}
+
+/// A stream of records, whose hashes are the stream `hashes`.
+pub(parent) fn record_stream(heap: Heap, records: &Records, hashes: usize) -> Vec[u8] {
+    mut file = File.new(heap)
+    // `V80`, the length of this header, the first record and the one past the last, and their bytes.
+    file.put_u32(20_040_203)
+    file.put_u32(56)
+    file.put_u32(FIRST_TYPE)
+    file.put_u32(FIRST_TYPE + records.count)
+    file.put_u32(records.records.len())
+    file.put_u16(hashes)
+    file.put_u16(NO_STREAM)
+    // The bytes of a hash.
+    file.put_u32(4)
+    file.put_u32(HASH_BUCKETS)
+    // Where the hashes are in their stream, the offsets, and the changes a linker in place made.
+    let hashes_len = 4 * records.count
+    file.put_u32(0)
+    file.put_u32(hashes_len)
+    file.put_u32(hashes_len)
+    file.put_u32(records.hashes.len() - hashes_len)
+    file.put_u32(records.hashes.len())
+    file.put_u32(0)
+    assert(file.len() == 56)
+    file.put_bytes(records.records.bytes.as_slice())
+    file.bytes.move()
+}
+
+/// Begins a record: room for its length, and its kind. Gives where it starts, for
+/// [`end_record`].
+pub(parent) fn begin_record(file: &mut File, kind: usize) -> usize {
+    let start = file.len()
+    file.put_u16(0)
+    file.put_u16(kind)
+    start
+}
+
+/// Ends the record that began at `start` with a name, cut where the record would be too long,
+/// and zeros up to 4 bytes, and puts its length, which does not count itself, before it.
+pub(parent) fn end_record(file: &mut File, start: usize, name: &[u8]) {
+    let head_len = file.len() - start - 2
+    file.put_bytes(name_of_record(name, head_len))
+    file.put_u8(0)
+    let len = next_multiple(file.len() - start, 4)
+    file.pad_to(start + len)
+    file.bytes[start] = u8.wrapping_from(len - 2)
+    file.bytes[start + 1] = u8.wrapping_from(len - 2 >> 8)
+}
+
+/// As much of a name as a record of `head_len` bytes before it has room for.
+pub(parent) fn name_of_record(name: &[u8], head_len: usize) -> &[u8] {
+    &name[..min(name.len(), RECORD_LEN_MAX - head_len - 8)]
+}
+
+test "a name is cut to what a record holds" fn(heap: Heap) {
+    let name = Vec.filled(heap, RECORD_LEN_MAX, 120_u8)
+    // Its length, its kind and its end are beside what stands before the name.
+    assert(name_of_record(name.as_slice(), 37).len() == RECORD_LEN_MAX - 37 - 8)
+    assert(name_of_record("main.main".as_bytes(), 37).len() == 9)
+}

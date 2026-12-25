@@ -20,6 +20,10 @@ use object.{Function, FunctionId, Object}
 use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.msf.Streams
+use pdb.records.{
+    FIRST_TYPE, HASH_BUCKETS, RECORDS_PER_OFFSET, RECORD_LEN_MAX, Records, begin_record, end_record,
+    name_of_record, record_stream,
+}
 use pdb.symbol_table.{SymbolRecord, symbol_table}
 use row.{InlinedCall, Inlinee, Row, Scope, Source, SourcePlace}
 use scopes.ScopeTree
@@ -44,7 +48,7 @@ comptime NAMES: usize = 11
 
 comptime ID_HASHES: usize = 12
 
-comptime NO_STREAM: usize = 0xffff
+pub comptime NO_STREAM: usize = 0xffff
 
 /// The bytes of a section's header in the executable.
 comptime SECTION_HEADER_LEN: usize = 40
@@ -84,9 +88,6 @@ comptime CHANGE_LINE_OFFSET: usize = 6
 
 /// Both steps in one number, the code's in its low four bits and the line's in three above.
 comptime CHANGE_CODE_AND_LINE_OFFSET: usize = 11
-
-/// The most bytes a record takes, as Microsoft's linker holds one to.
-comptime RECORD_LEN_MAX: usize = 0xff00
 
 comptime DEBUG_S_LINES: usize = 0xf2
 
@@ -212,29 +213,6 @@ struct NamedStream { name: usize, stream: usize }
 
 comptime NO_NAME: Option[NamedStream] = None
 
-/// What the numbers of a program's own types start at.
-comptime FIRST_TYPE: usize = 0x1000
-
-/// How many buckets the hashes of records are in, as LLVM's linker has it.
-comptime HASH_BUCKETS: usize = 0x3_ffff
-
-/// The bytes of records from one whose offset is stated to the next.
-comptime RECORDS_PER_OFFSET: usize = 8192
-
-/// The records of types or of ids, numbered from `FIRST_TYPE` on, and what finds one of them.
-struct Records {
-    count: usize,
-    records: File,
-    /// The hash of each, then the number and the offset of a few.
-    hashes: File,
-}
-
-impl Records {
-    fn new(heap: Heap) -> Self {
-        Records(count: 0, records: File.new(heap), hashes: File.new(heap))
-    }
-}
-
 /// An id for each function that stands in the place of a call, by its name.
 fn function_ids(heap: Heap, object: &Object) -> Records {
     mut ids = Records.new(heap)
@@ -257,33 +235,6 @@ fn function_ids(heap: Heap, object: &Object) -> Records {
     }
     ids.hashes.put_bytes(offsets.bytes.as_slice())
     ids
-}
-
-/// A stream of records, whose hashes are the stream `hashes`.
-fn record_stream(heap: Heap, records: &Records, hashes: usize) -> Vec[u8] {
-    mut file = File.new(heap)
-    // `V80`, the length of this header, the first record and the one past the last, and their bytes.
-    file.put_u32(20_040_203)
-    file.put_u32(56)
-    file.put_u32(FIRST_TYPE)
-    file.put_u32(FIRST_TYPE + records.count)
-    file.put_u32(records.records.len())
-    file.put_u16(hashes)
-    file.put_u16(NO_STREAM)
-    // The bytes of a hash.
-    file.put_u32(4)
-    file.put_u32(HASH_BUCKETS)
-    // Where the hashes are in their stream, the offsets, and the changes a linker in place made.
-    let hashes_len = 4 * records.count
-    file.put_u32(0)
-    file.put_u32(hashes_len)
-    file.put_u32(hashes_len)
-    file.put_u32(records.hashes.len() - hashes_len)
-    file.put_u32(records.hashes.len())
-    file.put_u32(0)
-    assert(file.len() == 56)
-    file.put_bytes(records.records.bytes.as_slice())
-    file.bytes.move()
 }
 
 /// A table of strings, each found by its offset among them, and that by its hash.
@@ -314,32 +265,6 @@ fn string_table(heap: Heap, names: &[&[u8]]) -> File {
     }
     file.put_u32(names.len())
     file
-}
-
-/// Begins a record: room for its length, and its kind. Gives where it starts, for
-/// [`end_record`].
-fn begin_record(file: &mut File, kind: usize) -> usize {
-    let start = file.len()
-    file.put_u16(0)
-    file.put_u16(kind)
-    start
-}
-
-/// Ends the record that began at `start` with a name, cut where the record would be too long,
-/// and zeros up to 4 bytes, and puts its length, which does not count itself, before it.
-fn end_record(file: &mut File, start: usize, name: &[u8]) {
-    let head_len = file.len() - start - 2
-    file.put_bytes(name_of_record(name, head_len))
-    file.put_u8(0)
-    let len = next_multiple(file.len() - start, 4)
-    file.pad_to(start + len)
-    file.bytes[start] = u8.wrapping_from(len - 2)
-    file.bytes[start + 1] = u8.wrapping_from(len - 2 >> 8)
-}
-
-/// As much of a name as a record of `head_len` bytes before it has room for.
-fn name_of_record(name: &[u8], head_len: usize) -> &[u8] {
-    &name[..min(name.len(), RECORD_LEN_MAX - head_len - 8)]
 }
 
 impl Module {
@@ -832,11 +757,4 @@ test "a line past what the format counts is of no source" {
         assert(line_of(Some(place)) == *expected)
     }
     assert(line_of(None) == LINE_HIDDEN)
-}
-
-test "a name is cut to what a record holds" fn(heap: Heap) {
-    let name = Vec.filled(heap, RECORD_LEN_MAX, 120_u8)
-    // Its length, its kind and its end are beside what stands before the name.
-    assert(name_of_record(name.as_slice(), 37).len() == RECORD_LEN_MAX - 37 - 8)
-    assert(name_of_record("main.main".as_bytes(), 37).len() == 9)
 }
