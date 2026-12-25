@@ -16,7 +16,10 @@ enum Result[T, E] { Ok(value: T), Err(error: E) }
 struct Box[@unsized T, A] { pointer: *mut T, alloc: A }
 
 @lang(box_get)
-fn box_get[@unsized T, A](of: &Box[T, A]) -> &T { unsafe { &*of.pointer } }
+fn box_get[@unsized T, A](of: &Box[T, A]) -> &T {
+    missing()
+    unsafe { &*of.pointer }
+}
 
 fn added(a: Point, b: Point) -> Point { a + b }
 

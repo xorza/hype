@@ -85,3 +85,12 @@ src/main.hype:143:43: error: `<Folder as Destroy>.destroy` does not declare `Fs`
 src/main.hype:152:13: error: `both` does not declare `Fs`, and what `a` holds may ask its caller's, which no `with` replaces
         n + a.read()
             ^^^^^^^^
+src/main.hype:158:36: error: `in_unused_branch` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+        comptime if false { run(|| file.read()) } else { 0 }
+                                   ^^^^^^^^^^^
+src/main.hype:164:38: error: `in_unused_closure_branch` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+        run(|| { comptime if false { file.read() } else { 0 } })
+                                     ^^^^^^^^^^^
+src/main.hype:169:28: error: the `fn` type of this closure does not declare `dyn Fs`, and what `given` holds may ask its caller's
+    let f = |given: &File| given.read()
+                           ^^^^^^^^^^^^

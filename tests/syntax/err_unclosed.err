@@ -206,4 +206,5 @@ File
             condition: True true
             body: Block
               statements:
-                Int 1
+                ComptimeLet visibility=Private name=x
+                  value: Int 1

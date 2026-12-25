@@ -162,3 +162,25 @@ fn of_field(button: &Button, held: fn() -> i32) -> i32 {
 fn compared() {
     if compared < 1 { }
 }
+
+fn broken(n: Missing) -> i32 { n }
+
+fn incomplete() uses Log {
+    let made = call(|| |y: i32| absent)
+    let say = |x: i32| {
+        Log.log(x)
+        x
+        return
+    }
+    sent(&say)
+    need(&say)
+    apply(broken).drop()
+}
+
+fn forward_error() {
+    let a = |hp: Missing| hp
+    let b = move |n: i32| a(n)
+    once(b.move()).drop()
+    let wrong = move |n: bool| absent
+    once(wrong.move()).drop()
+}

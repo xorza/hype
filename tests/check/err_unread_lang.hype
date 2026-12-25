@@ -42,3 +42,14 @@ trait IntoIterator {
 
 @inline
 test "marker" { }
+
+@lang(iterator)
+effect Alarm { fn ring(self: &Self) }
+
+test "not an effect" fn() uses dyn i32 { }
+
+//- shadow
+@lang(writer)
+pub struct u8 { n: i32 }
+@lang(no_test)
+fn no_test() -> u8 { 0 }

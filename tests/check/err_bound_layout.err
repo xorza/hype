@@ -1,0 +1,6 @@
+src/main.hype:12:16: error: `Source` does not implement `Iterator`
+    let peek = Peek.new(Source(n:))
+               ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:5:9: note: required by this bound
+impl[I: Iterator] Peek[I] {
+        ^^^^^^^^

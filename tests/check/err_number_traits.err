@@ -43,3 +43,15 @@ src/main.hype:101:35: error: expected `Result[i32, Vec2]`, found `Result[i32, Pa
 src/main.hype:103:23: error: `char` has no method `parse`
     let letter = char.parse("a")
                       ^^^^^
+src/main.hype:117:5: error: `i32` does not implement `Mark`
+    invert(1_i32)
+    ^^^^^^^^^^^^^
+src/main.hype:114:14: note: required by this bound
+fn invert[T: Not](x: T) { }
+             ^^^
+src/main.hype:118:5: error: `bool` does not implement `Mark`
+    invert(true)
+    ^^^^^^^^^^^^
+src/main.hype:114:14: note: required by this bound
+fn invert[T: Not](x: T) { }
+             ^^^

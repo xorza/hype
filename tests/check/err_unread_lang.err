@@ -34,3 +34,18 @@ src/main.hype:35:10: note: declared here
 src/main.hype:40:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @inline
 ^^^^^^^
+src/main.hype:43:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+@lang(iterator)
+^^^^^^^^^^^^^^^
+src/main.hype:43:7: error: `@lang(iterator)` marks a trait
+@lang(iterator)
+      ^^^^^^^^
+src/main.hype:46:36: error: expected an effect
+test "not an effect" fn() uses dyn i32 { }
+                                   ^^^
+src/shadow.hype:2:12: error: the item `@lang(writer)` marks is named `Writer`
+pub struct u8 { n: i32 }
+           ^^
+src/shadow.hype:4:4: error: `@lang(no_test)` marks an item of another shape: `no_test` is the function `fn no_test() -> u8`
+fn no_test() -> u8 { 0 }
+   ^^^^^^^

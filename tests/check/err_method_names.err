@@ -43,3 +43,21 @@ fn of_alike() -> i32 { Trio[i32].code() }
 src/main.hype:51:33: error: `Lone` has no method `code`
 fn of_none() -> i32 { Lone[i64].code() }
                                 ^^^^
+src/main.hype:59:30: error: nothing here states the argument of `N`: a call states it in `[]`
+fn missing_length() -> i32 { Row.code() }
+                             ^^^
+src/main.hype:61:38: error: `Row` has no method `code`
+fn wrong_element() -> i32 { Row[u16].code() }
+                                     ^^^^
+src/main.hype:63:33: error: `Missing` is not declared
+trait Unread { fn broken(self: &Missing) -> i32 }
+                                ^^^^^^^
+src/main.hype:77:13: error: nothing here states the argument of `T`: a call states it in `[]`
+    let h = Holder(count: 1)
+            ^^^^^^^^^^^^^^^^
+src/main.hype:80:5: error: `u8` does not implement `Label`
+    x.label().drop()
+    ^^^^^^^^^
+src/main.hype:72:16: note: required by this impl
+impl[T: Label] Label for Holder[T] {
+               ^^^^^

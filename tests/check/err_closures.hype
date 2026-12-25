@@ -248,3 +248,8 @@ fn of_generic_references() {
     first_of(second_of)
     let b = apply((key: 1_i32, value: 2_i32), |(key:, value: _)| key)
 }
+
+fn calls() {
+    unsafe { run(|| tell(1)) }
+    run(|| tell(2))
+}

@@ -103,48 +103,54 @@ comptime ALIAS = Fake
 src/main.hype:12:8: note: declared here
 struct Fake { }
        ^^^^
-src/main.hype:52:7: error: `missing` is not declared
+src/main.hype:52:7: error: `test` is not declared
+@when(test.move()) fn moved_word() { }
+      ^^^^
+src/main.hype:53:7: error: `bench` is not declared
+@when(bench == true) fn compared_word() { }
+      ^^^^^
+src/main.hype:54:7: error: `missing` is not declared
 @when(missing) fn a() { }
       ^^^^^^^
-src/main.hype:53:7: error: expected `bool`, found an integer
+src/main.hype:55:7: error: expected `bool`, found an integer
 @when(16) fn b() { }
       ^^
-src/main.hype:54:7: error: computing `when` panicked: division by zero
+src/main.hype:56:7: error: computing `when` panicked: division by zero
 @when(divide(1, 0) == 1) fn c() { }
       ^^^^^^
-src/main.hype:62:36: note: panicked here
+src/main.hype:64:36: note: panicked here
 fn divide(a: i32, b: i32) -> i32 { a / b }
                                    ^^^^^
-src/main.hype:55:7: error: `Fake` is there only where `test` holds, which is not known here
+src/main.hype:57:7: error: `Fake` is there only where `test` holds, which is not known here
 @when(Fake) fn d() { }
       ^^^^
 src/main.hype:12:8: note: declared here
 struct Fake { }
        ^^^^
-src/main.hype:55:7: error: expected a value
+src/main.hype:57:7: error: expected a value
 @when(Fake) fn d() { }
       ^^^^
-src/main.hype:56:7: error: `IN_TESTS` is there only where `test` holds, which is not known here
+src/main.hype:58:7: error: `IN_TESTS` is there only where `test` holds, which is not known here
 @when(IN_TESTS) fn e() { }
       ^^^^^^^^
-src/main.hype:57:22: note: declared here
+src/main.hype:59:22: note: declared here
 @when(test) comptime IN_TESTS = true
                      ^^^^^^^^
-src/main.hype:60:20: error: `ROUND` needs its own value
+src/main.hype:62:20: error: `ROUND` needs its own value
 comptime ROUNDER = ROUND
                    ^^^^^
-src/main.hype:59:10: note: declared here
+src/main.hype:61:10: note: declared here
 comptime ROUND = ROUNDER
          ^^^^^
-src/main.hype:67:5: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
+src/main.hype:69:5: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
     @when(test) fn now(self: &Self)
     ^^^^^^^^^^^
-src/main.hype:69:1: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
+src/main.hype:71:1: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
 @when(test) impl Clock for Real {
 ^^^^^^^^^^^
-src/main.hype:73:5: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
+src/main.hype:75:5: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
     @when(test) fn now(self: &Self) { }
     ^^^^^^^^^^^
-src/main.hype:77:4: error: `main` is there in every build, as the language names it, and takes no condition
+src/main.hype:79:4: error: `main` is there in every build, as the language names it, and takes no condition
 fn main() { }
    ^^^^

@@ -9,7 +9,7 @@ fn lengths() {
     takes(three)
 }
 
-fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3]) { }
+fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3], d: Array) { }
 
 fn closing(handle: Handle) {
     let handles = [handle.move()]

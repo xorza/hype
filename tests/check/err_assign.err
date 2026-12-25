@@ -58,3 +58,18 @@ src/main.hype:24:5: error: this cannot be assigned to
 src/main.hype:24:14: error: expected a closure, found `i32`
     assign = 10_i32
              ^^^^^^
+src/main.hype:27:20: error: `Missing` is not declared
+struct Broken { x: Missing }
+                   ^^^^^^^
+src/main.hype:31:5: error: `p` is not declared `mut`
+    p.x = 5
+    ^^^
+src/main.hype:30:9: note: declared here
+    let p = broken()
+        ^
+src/main.hype:32:5: error: this cannot be assigned to
+    broken().x = 7
+    ^^^^^^^^^^
+src/main.hype:33:7: error: `Broken` has no field `absent`
+    p.absent = 9
+      ^^^^^^

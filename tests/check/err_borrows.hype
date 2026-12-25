@@ -312,3 +312,8 @@ fn element_fields(mut xs: Array[Buf, 2], a: usize, b: usize) {
     xs[b].len = 1
     show(held)
 }
+
+fn incomplete(a: &mut Slot[&i64]) {
+    run_with(|n| a.x = n)
+    missing()
+}

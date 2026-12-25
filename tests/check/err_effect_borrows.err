@@ -81,3 +81,6 @@ src/main.hype:126:13: note: a value in no place ends with its statement
     hold(|| rule.check = || Fs.read())
             ^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
+src/main.hype:129:20: error: an operation of an effect takes `self`
+effect Unread { fn named(first: &mut Self, value: &dyn Named) }
+                   ^^^^^

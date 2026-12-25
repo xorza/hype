@@ -100,45 +100,51 @@ src/main.hype:83:53: error: an operation's result borrows nothing from the imple
 src/main.hype:84:59: error: an operation's result borrows nothing from the implementation, which the next operation may change
     fn inner_name(self: &mut Self, of: &i64) -> &Str from inner(self)
                                                           ^^^^^^^^^^^
-src/main.hype:90:28: error: a parameter of a `fn` type has a name only for `from` to name it
+src/main.hype:90:35: error: a parameter of a `fn` type has a name only for `from` to name it
+fn unknown_source(f: &fn(a: &i64, b: &Missing) -> &i64 from a) { }
+                                  ^
+src/main.hype:90:39: error: `Missing` is not declared
+fn unknown_source(f: &fn(a: &i64, b: &Missing) -> &i64 from a) { }
+                                      ^^^^^^^
+src/main.hype:91:28: error: a parameter of a `fn` type has a name only for `from` to name it
 fn unnamed(f: &fn(a: &i64, b: &i64) -> &i64 from a) { }
                            ^
-src/main.hype:91:19: error: a parameter of a `fn` type has a name only for `from` to name it
+src/main.hype:92:19: error: a parameter of a `fn` type has a name only for `from` to name it
 fn no_from(f: &fn(a: &i64) -> &i64) { }
                   ^
-src/main.hype:92:49: error: a result with no `from` borrows from the same, so none is written
+src/main.hype:93:49: error: a result with no `from` borrows from the same, so none is written
 fn known_type(f: &fn(a: &i64, i64) -> &i64 from a) { }
                                                 ^
-src/main.hype:93:4: error: `both` is already declared
+src/main.hype:94:4: error: `both` is already declared
 fn both(a: &i64, b: &i64) -> &i64 from (a, b) { b }
    ^^^^
 src/main.hype:45:4: note: declared here
 fn both(a: &Str, b: &Str) { }
    ^^^^
-src/main.hype:106:13: error: `other` is lent, and the loan is still used: this assigns to it
+src/main.hype:107:13: error: `other` is lent, and the loan is still used: this assigns to it
     other = 3
             ^
-src/main.hype:105:24: note: lent here
+src/main.hype:106:24: note: lent here
     let value = longer(&other, &kept)
                        ^^^^^^
-src/main.hype:114:13: error: `other` is lent, and the loan is still used: this assigns to it
+src/main.hype:115:13: error: `other` is lent, and the loan is still used: this assigns to it
     other = 3
             ^
-src/main.hype:113:19: note: lent here
+src/main.hype:114:19: note: lent here
     let value = f(&other, &kept)
                   ^^^^^^
-src/main.hype:120:11: error: expected `fn(p0: &i64, &i64) -> &i64 from p0`, found `fn(&Str, &Str)`
+src/main.hype:121:11: error: expected `fn(p0: &i64, &i64) -> &i64 from p0`, found `fn(&Str, &Str)`
     takes(both)
           ^^^^
-src/main.hype:122:17: error: expected `fn(&i64, p1: &i64) -> &i64 from p1`, found `fn(p0: &i64, &i64) -> &i64 from p0`
+src/main.hype:123:17: error: expected `fn(&i64, p1: &i64) -> &i64 from p1`, found `fn(p0: &i64, &i64) -> &i64 from p0`
     takes_other(longer)
                 ^^^^^^
-src/main.hype:125:35: error: the result refers to `b`, and a closure's result depends on what its `fn` type says alone
+src/main.hype:126:35: error: the result refers to `b`, and a closure's result depends on what its `fn` type says alone
 fn other_closure() { takes(|a, b| b) }
                                   ^
-src/main.hype:127:69: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(p0: &i64, p1: &i64) -> &i64 from (p0, p1)`
+src/main.hype:128:69: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(p0: &i64, p1: &i64) -> &i64 from (p0, p1)`
 fn other_type(f: &fn(a: &i64, b: &i64) -> &i64 from (a, b)) { takes(f) }
                                                                     ^
-src/main.hype:131:41: error: the function has no parameter `self`
+src/main.hype:132:41: error: the function has no parameter `self`
     fn broken(Str: &Self) -> &Self from self { Str }
                                         ^^^^

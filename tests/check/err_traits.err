@@ -79,64 +79,73 @@ src/main.hype:92:8: error: `extra` is no item of the trait
 src/main.hype:9:7: note: the trait is declared here
 trait Eq {
       ^^
-src/main.hype:102:10: error: `Size` of an impl states its type: `type Size = ...`
+src/main.hype:93:8: error: `absent` is no item of the trait
+    fn absent(self: &Self)
+       ^^^^^^
+src/main.hype:9:7: note: the trait is declared here
+trait Eq {
+      ^^
+src/main.hype:93:8: error: this function has no body
+    fn absent(self: &Self)
+       ^^^^^^
+src/main.hype:103:10: error: `Size` of an impl states its type: `type Size = ...`
     type Size
          ^^^^
-src/main.hype:107:6: error: `T` is a parameter of the impl that its header does not name
+src/main.hype:108:6: error: `T` is a parameter of the impl that its header does not name
 impl[T] Eq for Text {
      ^
-src/main.hype:111:36: error: `T` has no associated type `Size` of its bounds
+src/main.hype:112:36: error: `T` has no associated type `Size` of its bounds
 fn missing_assoc[T: Eq](x: T) -> T.Size { loop { } }
                                    ^^^^
-src/main.hype:113:6: error: `Copy` is implemented for a struct or an enum: the language decides whether `i32` is copied
+src/main.hype:114:6: error: `Copy` is implemented for a struct or an enum: the language decides whether `i32` is copied
 impl Copy for i32 { }
      ^^^^
-src/main.hype:118:6: error: `File` is must-close, and a must-close value is not copied
+src/main.hype:119:6: error: `File` is must-close, and a must-close value is not copied
 impl Copy for File { }
      ^^^^
-src/main.hype:120:6: error: expected a trait or an effect
+src/main.hype:121:6: error: expected a trait or an effect
 impl Coin for i32 { }
      ^^^^
-src/main.hype:122:6: error: `Mul` takes 1 generic argument, and 0 are written
+src/main.hype:123:6: error: `Mul` takes 1 generic argument, and 0 are written
 impl Mul for Coin { }
      ^^^
-src/main.hype:141:27: error: two traits give `go`: name the one called, `Trait.go(value)`
+src/main.hype:142:27: error: two traits give `go`: name the one called, `Trait.go(value)`
 fn ambiguous(c: Coin) { c.go() }
                           ^^
-src/main.hype:125:7: note: one trait that gives it
+src/main.hype:126:7: note: one trait that gives it
 trait Left {
       ^^^^
-src/main.hype:129:7: note: another
+src/main.hype:130:7: note: another
 trait Right {
       ^^^^^
-src/main.hype:145:6: error: `Str` has no size of its own, and `HasSize` takes no such type: a trait that does is marked `@unsized`
+src/main.hype:146:6: error: `Str` has no size of its own, and `HasSize` takes no such type: a trait that does is marked `@unsized`
 impl HasSize for Str { }
      ^^^^^^^
-src/main.hype:143:7: note: the trait is declared here
+src/main.hype:144:7: note: the trait is declared here
 trait HasSize { fn make(self: &Self) { } }
       ^^^^^^^
-src/main.hype:148:31: error: `Self` has no size of its own, so it is held behind a reference or a pointer
+src/main.hype:149:31: error: `Self` has no size of its own, so it is held behind a reference or a pointer
 trait Unsized { fn take(self: Self) -> i64 }
                               ^^^^
-src/main.hype:150:38: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+src/main.hype:151:38: error: `Str` has no size of its own, so it is held behind a reference or a pointer
 impl Unsized for Str { fn take(self: Self) -> i64 { 1 } }
                                      ^^^^
-src/main.hype:152:9: error: `[T]` has no size of its own, and `Copy` takes no such type: a trait that does is marked `@unsized`
+src/main.hype:153:9: error: `[T]` has no size of its own, and `Copy` takes no such type: a trait that does is marked `@unsized`
 impl[T] Copy for [T] { }
         ^^^^
 src/main.hype:7:11: note: the trait is declared here
 pub trait Copy { }
           ^^^^
-src/main.hype:152:9: error: `Copy` is implemented for a struct or an enum: the language decides whether `[T]` is copied
+src/main.hype:153:9: error: `Copy` is implemented for a struct or an enum: the language decides whether `[T]` is copied
 impl[T] Copy for [T] { }
         ^^^^
-src/main.hype:155:16: error: a tuple with fields has no traits and no methods of its own: a struct does
+src/main.hype:156:16: error: a tuple with fields has no traits and no methods of its own: a struct does
 impl Named for (a: i32) { }
                ^^^^^^^^
-src/main.hype:157:16: error: a tuple with fields has no traits and no methods of its own: a struct does
+src/main.hype:158:16: error: a tuple with fields has no traits and no methods of its own: a struct does
 impl Named for &(a: i32) { }
                ^^^^^^^^^
-src/main.hype:159:6: error: a tuple with fields has no traits and no methods of its own: a struct does
+src/main.hype:160:6: error: a tuple with fields has no traits and no methods of its own: a struct does
 impl (a: i32) { fn sum(self: &Self) -> i32 { self.a } }
      ^^^^^^^^
 src/vec.hype:5:9: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter

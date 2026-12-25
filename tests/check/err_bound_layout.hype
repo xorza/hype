@@ -1,0 +1,14 @@
+use core.iter.Iterator
+
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+
+impl[I: Iterator] Peek[I] {
+    fn new(iter: I) -> Self { Peek(iter: iter.move(), held: None) }
+}
+
+struct Source { n: &i32 }
+
+fn use_field(n: &i32) {
+    let peek = Peek.new(Source(n:))
+    peek.held.drop()
+}

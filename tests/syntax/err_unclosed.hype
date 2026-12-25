@@ -55,4 +55,4 @@ type Id = i32
 
 fn end() {
     while true {
-        1
+        comptime x 1

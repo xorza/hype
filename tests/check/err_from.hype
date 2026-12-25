@@ -90,6 +90,7 @@ effect Names {
 fn longer(a: &i64, b: &i64) -> &i64 from a { a }
 fn takes(f: &fn(a: &i64, &i64) -> &i64 from a) { }
 fn takes_other(f: &fn(&i64, b: &i64) -> &i64 from b) { }
+fn unknown_source(f: &fn(a: &i64, b: &Missing) -> &i64 from a) { }
 fn unnamed(f: &fn(a: &i64, b: &i64) -> &i64 from a) { }
 fn no_from(f: &fn(a: &i64) -> &i64) { }
 fn known_type(f: &fn(a: &i64, i64) -> &i64 from a) { }

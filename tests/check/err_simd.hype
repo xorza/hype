@@ -9,7 +9,7 @@ fn counts() {
 
 fn parts(flags: Simd[bool, 4], a: Simd[f32, 4], b: Simd[u32, 2]) {
     (a + b).drop()
-    (a & a).drop()
+    (a & a).missing()
     a.wrapping_add(a).drop()
     b.sum().drop()
 }

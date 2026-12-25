@@ -136,3 +136,39 @@ impl[T] Self[T] { }
 src/main.hype:63:21: error: `Missing` is not declared
 fn unknown_type() { Missing[i32, u32].make() }
                     ^^^^^^^
+src/main.hype:67:15: error: `Missing` is not declared
+fn invalid(f: Missing) { }
+              ^^^^^^^
+src/main.hype:69:18: error: `i32` is the language's name, and a program cannot declare it
+fn wrongly_named(i32: i32) {
+                 ^^^
+src/main.hype:70:25: error: this value is in no place, and is given away without `.move()`
+    let closure: bool = value.move()
+                        ^^^^^
+src/main.hype:71:13: error: expected a value
+    let b = i32.move()
+            ^^^
+src/main.hype:72:13: error: `value[u8]` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+    let c = value[u8].go(absent)
+            ^^^^^^^^^
+src/main.hype:72:26: error: `absent` is not declared
+    let c = value[u8].go(absent)
+                         ^^^^^^
+src/main.hype:73:14: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+    let d = |arg| Unknown
+             ^^^
+src/main.hype:73:19: error: `Unknown` is not declared
+    let d = |arg| Unknown
+                  ^^^^^^^
+src/main.hype:74:9: error: `u8` is the language's name, and a program cannot declare it
+    let u8 = 4_i32
+        ^^
+src/main.hype:75:5: error: expected a value
+    u8.drop()
+    ^^
+src/main.hype:77:17: error: `u16` is the language's name, and a program cannot declare it
+    let copy = |u16: u16| u16.move()
+                ^^^
+src/main.hype:77:27: error: expected a value
+    let copy = |u16: u16| u16.move()
+                          ^^^
