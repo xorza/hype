@@ -43,6 +43,11 @@ test "has no default" fn() uses Clock { }
 test "has a dyn" fn() uses dyn Clock { }
 
 test "hides its error" fn() -> Result[(), Hidden] { }
+
+@off(false)
+test "unknown marker" { }
+
+test "missing type" fn() -> Missing { }
 //- fmt
 @lang(result)
 pub enum Result[T, E] { Ok(value: T), Err(error: E) }

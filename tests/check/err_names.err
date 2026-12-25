@@ -91,3 +91,45 @@ src/main.hype:35:5: error: `undeclared` is not declared
 src/main.hype:36:5: error: `undeclared` is not declared
     undeclared = 1_i32
     ^^^^^^^^^^
+src/main.hype:40:10: error: `u8` is the language's name, and a program cannot declare it
+    type u8
+         ^^
+src/main.hype:41:8: error: `i64` is the language's name, and a program cannot declare it
+    fn i64(self: &Self)
+       ^^^
+src/main.hype:42:8: error: `drop` is the language's name, and a program cannot declare it
+    fn drop(self: Self)
+       ^^^^
+src/main.hype:44:32: error: `u8` is the language's name, and a program cannot declare it
+impl Reserved for Width { type u8 = i32 }
+                               ^^
+src/main.hype:47:14: error: `fields` is the language's name, and a program cannot declare it
+    comptime fields = 1_i32
+             ^^^^^^
+src/main.hype:48:14: error: `is_copy` is the language's name, and a program cannot declare it
+    comptime is_copy = false
+             ^^^^^^^
+src/main.hype:53:12: error: `Self` is the language's name, and a program cannot declare it
+    needs(|Self| { })
+           ^^^^
+src/main.hype:54:5: error: expected 1 argument, found 2
+    f(1, i32)
+    ^^^^^^^^^
+src/main.hype:54:10: error: expected a value
+    f(1, i32)
+         ^^^
+src/main.hype:55:13: error: expected a value
+    let a = i32.move()
+            ^^^
+src/main.hype:56:13: error: expected a value
+    let b = Width.move()
+            ^^^^^
+src/main.hype:57:5: error: expected a value
+    i32.x = 2
+    ^^^
+src/main.hype:58:5: error: `Self` is the type of an `impl` block, and this is in none
+    Self.unknown()
+    ^^^^
+src/main.hype:61:9: error: `Self` is the type of an `impl` block, and this is in none
+impl[T] Self[T] { }
+        ^^^^

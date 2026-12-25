@@ -307,11 +307,13 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
             const Text label = spelling(inner.syntax, token);
             const char *name = copy_text(c->arena, label);
             if (!is_lang(type, implicit_variant(label)) && !check_name(inner.syntax, token, name)) {
+                record->invalid_fields = true;
                 continue;
             }
             const Variant *old = variant_named(record, name);
             if (old) {
                 redeclared(inner.syntax, token, name, old->at);
+                record->invalid_fields = true;
                 continue;
             }
             const size_t index = record->variant_count++;

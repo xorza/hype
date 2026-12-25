@@ -174,6 +174,7 @@ struct Function {
     size_t given_count;
     const size_t *given;
     Variable *variables;
+    struct Matched *matched;
     struct Obligation *obligations;
     size_t arity, index, impl_count;
     Binding *params;
@@ -182,7 +183,7 @@ struct Function {
     Effects effects;
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
-    bool invalid, invalid_signature, invalid_value, invalid_receiver, checking, reflecting;
+    bool invalid, invalid_signature, invalid_value, unread_signature, checking, reflecting;
     Constant *constant;
     Mir *mir;
     Function *next, *next_method, *next_body;

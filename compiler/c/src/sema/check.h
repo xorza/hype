@@ -64,7 +64,8 @@ Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *val
 Expr *fail_expr(Checker *c, const Node *n);
 Expr *check_condition(Checker *c, const Node *n, bool guarded);
 Span list_span(const Node *items);
-void check_cases(Checker *c, Expr *expr);
+void record_match(Checker *c, Expr *expr);
+void check_coverage(Checker *c);
 bool expand_patterns(Checker *c, Expr *arm, size_t arity);
 void finish_number(Checker *c, Expr *expr);
 void type_mismatch(Checker *c, const Node *n, Type want, Type actual);
@@ -78,7 +79,8 @@ typedef struct {
     const Node *base;
     enum { DECLARED_FIELDS, REFLECTED_FIELDS } fields;
 } Constructor;
-Constructor constructor(Checker *c, const Node *n, Type want);
+typedef enum { VALUE_CONSTRUCTOR, PATTERN_CONSTRUCTOR } Construction;
+Constructor constructor(Checker *c, const Node *n, Type want, Construction use);
 const Member *named_field(Checker *c, Constructor ctor, const Node *arg);
 bool arguments(Checker *c, const Node *n, size_t arity);
 const char *field_name(Checker *c, const Node *n);

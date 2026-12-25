@@ -165,3 +165,24 @@ fn read_after() {
     name.len().drop()
     list.len().drop()
 }
+
+fn repeat(mut n: i32, flag: bool) {
+    n.move().drop()
+    if flag {
+        n.drop()
+        n.drop()
+    }
+    n.drop()
+    n = 1
+    n.move().drop()
+    let a = n + n
+    let b = n - n
+}
+
+fn invalid_parameter(arg: &Missing) {}
+
+fn invalid_loan(view: &View, pack: Pack) {
+    invalid_parameter(view.best)
+    invalid_parameter(pack)
+    read(view.best, view.best)
+}

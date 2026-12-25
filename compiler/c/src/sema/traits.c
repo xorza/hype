@@ -265,6 +265,9 @@ void nested_test(Checker *c, const Node *n) {
 static bool repeated_method(Checker *c, const Node *node, const Function *methods) {
     const Token *at = token_of(node, R_NAME);
     const Text name = spelling(c->syntax, at);
+    if (!check_member_name(c->syntax, node, name_at(c, at))) {
+        return true;
+    }
     for (const Function *f = methods; f; f = f->next_method) {
         const Token *other = token_of(f->node, R_NAME);
         const Text previous = spelling(c->syntax, other);
@@ -292,6 +295,9 @@ void trait_items(Checker *c, Trait *trait) {
         }
         if (n->kind == N_ASSOC_TYPE) {
             const Token *at = token_of(n, R_NAME);
+            if (!check_member_name(c->syntax, n, name_at(c, at))) {
+                continue;
+            }
             if (child(n, R_TY)) {
                 diagnose(c->syntax,
                          (Problem){.span = at->span,
@@ -376,7 +382,6 @@ void implement(Checker *c, const Node *block) {
     const char *full = bound_name(c->arena, &header);
     const char *prefix = combine(c->arena, combine(c->arena, "<", owner.name, " as "), full, ">");
     Implementation *impl = register_impl(c, block, header);
-    check_default(c, impl);
     Function **tail = &impl->methods;
     Association **next_type = &impl->associated;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
@@ -387,6 +392,9 @@ void implement(Checker *c, const Node *block) {
         if (n->kind == N_ASSOC_TYPE) {
             const Token *token = token_of(n, R_NAME);
             const char *id = name_at(c, token);
+            if (!check_member_name(c->syntax, n, id)) {
+                continue;
+            }
             if (!child(n, R_TY)) {
                 diagnose(
                     c->syntax,

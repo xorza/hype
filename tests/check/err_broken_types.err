@@ -37,3 +37,6 @@ fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => 
 src/main.hype:77:43: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
 impl[T: Named] Named for &T { fn id(self: &usize) -> i32 { self.missing } }
                                           ^^^^^^
+src/main.hype:85:20: error: `Missing` is not declared
+struct Log { file: Missing, lines: u32 }
+                   ^^^^^^^

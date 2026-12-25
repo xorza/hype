@@ -42,7 +42,7 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     e->value.arm.looped = c->variant_patterns != variants;
     if (pat->type.kind != UNKNOWN && value->type.kind != UNKNOWN &&
         c->syntax->error_count == before) {
-        check_cases(c, e);
+        record_match(c, e);
     }
     if (!guarded) {
         for (const Binding *b = c->bindings; b != outer; b = b->outer) {
@@ -230,7 +230,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     c->turn = saved;
     *tail = values;
     if (complete) {
-        check_cases(c, e);
+        record_match(c, e);
     }
     return e;
 }

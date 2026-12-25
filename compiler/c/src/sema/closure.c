@@ -321,6 +321,9 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
             .mutable = !named && pattern->kind == N_MUT_BIND,
             .outer = inner->bindings,
             .previous = inner->history};
+        if (simple && !named && !check_name(inner->syntax, id, b->name)) {
+            valid = false;
+        }
         if (target) {
             b->from = target->params[i].from;
             b->source = target->params[i].source;

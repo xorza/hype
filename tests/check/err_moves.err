@@ -229,3 +229,39 @@ src/main.hype:166:5: error: `list` was moved, and holds no value here
 src/main.hype:164:25: note: moved here
     lend(&name.move(), &list.move())
                         ^^^^
+src/main.hype:172:9: error: `n` was moved, and holds no value here
+        n.drop()
+        ^
+src/main.hype:170:5: note: moved here
+    n.move().drop()
+    ^
+src/main.hype:173:9: error: `n` was moved, and holds no value here
+        n.drop()
+        ^
+src/main.hype:172:9: note: moved here
+        n.drop()
+        ^
+src/main.hype:178:13: error: `n` was moved, and holds no value here
+    let a = n + n
+            ^
+src/main.hype:177:5: note: moved here
+    n.move().drop()
+    ^
+src/main.hype:182:28: error: `Missing` is not declared
+fn invalid_parameter(arg: &Missing) {}
+                           ^^^^^^^
+src/main.hype:185:23: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    invalid_parameter(view.best)
+                      ^^^^^^^^^
+src/main.hype:186:23: error: `Pack` is not copyable: `.move()` gives it away
+    invalid_parameter(pack)
+                      ^^^^
+src/main.hype:187:5: error: expected 1 argument, found 2
+    read(view.best, view.best)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:187:5: error: this value is not used: `.drop()` discards it
+    read(view.best, view.best)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:187:21: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    read(view.best, view.best)
+                    ^^^^^^^^^

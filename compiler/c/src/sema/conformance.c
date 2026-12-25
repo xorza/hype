@@ -312,9 +312,14 @@ static void check_method(Checker *c, Function *f) {
         return;
     }
     signature(c->checked, decl);
-    if (f->invalid_receiver || decl->invalid_receiver || f->invalid_value ||
-        (f->invalid && child(f->node, R_FROM)) || !decl->result.name || !f->result.name) {
+    if (f->unread_signature || decl->unread_signature || f->invalid_value ||
+        decl->result.kind == UNKNOWN || !f->result.name) {
         return;
+    }
+    for (size_t i = 0; i < decl->arity; i++) {
+        if (decl->params[i].type.kind == UNKNOWN) {
+            return;
+        }
     }
     const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
     const char *message = NULL;
@@ -348,6 +353,9 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
         }
         const Token *at = token_of(n, R_NAME);
         const char *name = copy_text(c->arena, spelling(&item->module->syntax, at));
+        if (reserved_member_name(name)) {
+            continue;
+        }
         const Node *it = items;
         while (it) {
             if ((it->kind == N_ASSOC_TYPE || it->kind == N_FN) &&
@@ -437,12 +445,15 @@ void verify_traits(Checker *c) {
             }
         }
     }
-    for (const Implementation *impl = c->checked->blocks; impl; impl = impl->next_block) {
+    for (Implementation *impl = c->checked->blocks; impl; impl = impl->next_block) {
+        c->module = impl->module;
+        c->syntax = &impl->module->syntax;
+        if (impl->node->kind == N_IMPL) {
+            check_default(c, impl);
+        }
         if (impl->module->scope->package->embedded) {
             continue;
         }
-        c->module = impl->module;
-        c->syntax = &impl->module->syntax;
         const size_t before = c->syntax->error_count;
         check_header(c, impl);
         const HeaderState state = before == c->syntax->error_count ? VALID_HEADER : INVALID_HEADER;

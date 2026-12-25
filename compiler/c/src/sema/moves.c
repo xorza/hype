@@ -3,23 +3,30 @@
 #include <string.h>
 
 // Only reads before the first write or move depend on how a block was reached.
-typedef struct Read Read;
-struct Read {
+typedef struct {
     const Expr *use;
     Holding *drop;
-    Read *next;
-};
+    size_t order;
+} Read;
 struct Effect {
     const BasicBlock *block;
-    Read *reads;
+    Read first;
     Holding final;
     const Expr *moved;
     Effect *previous;
+};
+typedef struct MovedUse MovedUse;
+struct MovedUse {
+    const Expr *use, *moved;
+    size_t order;
+    MovedUse *next;
 };
 typedef struct {
     Flow *flow;
     Syntax *syntax;
     const BasicBlock *block;
+    size_t order;
+    MovedUse *missing;
 } Scan;
 typedef struct {
     const BasicBlock *block;
@@ -76,21 +83,37 @@ static Effect *effect(Scan *scan, Path *path) {
     path->effects = current;
     return current;
 }
-static void apply(Syntax *syntax, const Read *read, Holding state, const Expr *moved) {
+static void apply(Scan *scan, const Read *read, Holding state, const Expr *moved) {
     if (read->drop) {
         *read->drop = (Holding)(*read->drop | state);
-    } else if (moved) {
-        report_move(syntax, read->use, moved);
+    }
+    if (moved && read->use) {
+        // Propagation visits paths out of order. Keep the first use in MIR order per move.
+        for (MovedUse *use = scan->missing; use; use = use->next) {
+            if (place(use->moved)->node == place(moved)->node) {
+                if (use->order > read->order) {
+                    use->order = read->order;
+                    use->use = read->use;
+                }
+                return;
+            }
+        }
+        MovedUse *use = NEW(scan->flow->arena, MovedUse, 1);
+        *use = (MovedUse){
+            .use = read->use, .moved = moved, .order = read->order, .next = scan->missing};
+        scan->missing = use;
     }
 }
 static void observe(Scan *scan, Effect *state, Read read) {
+    read.order = scan->order++;
     if (state->final) {
-        apply(scan->syntax, &read, state->final, state->moved);
-    } else {
-        Read *r = NEW(scan->flow->arena, Read, 1);
-        *r = read;
-        r->next = state->reads;
-        state->reads = r;
+        apply(scan, &read, state->final, state->moved);
+    } else if (read.drop) {
+        assert(!state->first.drop);
+        state->first.drop = read.drop;
+    } else if (!state->first.use) {
+        state->first.use = read.use;
+        state->first.order = read.order;
     }
 }
 static void use_operand(Scan *scan, Operand arg) {
@@ -187,14 +210,18 @@ static void propagate(Scan *scan) {
     memset(work.entries, 0, mir->block_count * sizeof(BlockState));
     const size_t param_end = flow->locals[flow->function->arity].end;
     for (size_t index = flow->locals[0].end; index < flow->count; index++) {
-        const Effect *effects = flow->paths[index]->effects;
+        // Equal-length paths to the same use prefer the earlier predecessor.
+        Effect *effects = NULL;
         bool needs_input = false;
-        for (const Effect *s = effects; s; s = s->previous) {
-            if (s->reads) {
-                needs_input = true;
-                break;
-            }
+        Effect *last = flow->paths[index]->effects;
+        while (last) {
+            Effect *previous = last->previous;
+            last->previous = effects;
+            effects = last;
+            needs_input = needs_input || last->first.use || last->first.drop;
+            last = previous;
         }
+        flow->paths[index]->effects = effects;
         if (!needs_input) {
             continue;
         }
@@ -219,9 +246,7 @@ static void propagate(Scan *scan) {
                 const Edge edge = work.queue[j];
                 const Effect *s = work.entries[edge.block->id].effect;
                 if (s) {
-                    for (const Read *r = s->reads; r; r = r->next) {
-                        apply(scan->syntax, r, state, edge.moved);
-                    }
+                    apply(scan, &s->first, state, edge.moved);
                     if (s->final) {
                         continue;
                     }
@@ -334,6 +359,9 @@ void check_flow(Function *f, Arena *arena) {
             scan_block(&scan);
         }
         propagate(&scan);
+        for (const MovedUse *use = scan.missing; use; use = use->next) {
+            report_move(scan.syntax, use->use, use->moved);
+        }
         if (!f->origin || f->origin->reflecting) {
             check_closing(&scan);
         }

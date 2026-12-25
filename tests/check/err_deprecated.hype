@@ -30,3 +30,6 @@ fn param[@deprecated("a") T](x: &T) { }
 fn main() { }
 
 @deprecated("\u{2003}\t") fn only_space() { }
+
+@inline comptime Never = 1_i32
+@deprecated() fn empty_list() { }

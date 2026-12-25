@@ -1,5 +1,4 @@
 #include "comptime.h"
-#include "traits.h"
 #include <string.h>
 
 static const Type unknown = {.name = "?"};
@@ -32,8 +31,12 @@ static Type owner_of(Checker *c, const Node *base) {
     return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item, base)
                                                             : unknown;
 }
-Constructor constructor(Checker *c, const Node *n, Type want) {
+Constructor constructor(Checker *c, const Node *n, Type want, Construction use) {
     const Node *id = n->kind == N_CALL ? required(n, R_CALLEE) : n;
+    if (use == VALUE_CONSTRUCTOR && id->kind == N_FIELD &&
+        equals(spelling(c->syntax, token_of(id, R_NAME)), "move")) {
+        return (Constructor){0};
+    }
     const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;
     Type type = want;
     if (id->kind == N_NAME) {
@@ -58,11 +61,14 @@ Constructor constructor(Checker *c, const Node *n, Type want) {
         return (Constructor){0};
     }
     const Record *record = type.record;
-    const Variant *variant = variant_named(record, name);
+    const Variant *variant = record->invalid_fields ? NULL : variant_named(record, name);
     if (!variant) {
-        if (associated_item(c->checked, type, name) ||
-            (n->kind == N_CALL && trait_method(c, type, token))) {
+        if (use == VALUE_CONSTRUCTOR && id->kind == N_FIELD &&
+            (n->kind == N_CALL || associated_item(c->checked, type, name))) {
             return (Constructor){0};
+        }
+        if (record->invalid_fields) {
+            return (Constructor){.type = unknown, .base = base};
         }
         const char *start = combine(c->arena, "`", record->item->name, "` has no variant `");
         diagnose(c->syntax,

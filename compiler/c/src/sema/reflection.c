@@ -62,6 +62,10 @@ static bool chooses_instance(Checker *c, const Node *inner) {
     }
     return false;
 }
+bool type_property(Text name) {
+    return equals(name, "fields") || equals(name, "variants") || equals(name, "name") ||
+           equals(name, "is_number") || equals(name, "is_enum") || equals(name, "is_copy");
+}
 bool reflects(Checker *c, const Node *node) {
     if (node->kind == N_FIELD && parameter(c, required(node, R_BASE))) {
         const Text name = spelling(c->syntax, token_of(node, R_NAME));
@@ -69,8 +73,7 @@ bool reflects(Checker *c, const Node *node) {
             !bound_method(c, reflected_type(c, required(node, R_BASE)), token_of(node, R_NAME))) {
             return true;
         }
-        if (equals(name, "fields") || equals(name, "variants") || equals(name, "name") ||
-            equals(name, "is_number") || equals(name, "is_enum") || equals(name, "is_copy")) {
+        if (type_property(name)) {
             return true;
         }
     }

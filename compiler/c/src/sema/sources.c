@@ -163,7 +163,7 @@ bool result_sources(Checker *c, Function *f) {
             }
         }
     }
-    if (!result) {
+    if (!result && !from) {
         return true;
     }
     size_t candidates = 0;
@@ -172,7 +172,8 @@ bool result_sources(Checker *c, Function *f) {
     for (size_t i = 0; i < f->arity; ++i) {
         Binding *b = &f->params[i];
         const bool meant =
-            method ? i == 0 : !b->effect && (i || !operation(f)) && region_count(b->type);
+            result &&
+            (method ? i == 0 : !b->effect && (i || !operation(f)) && region_count(b->type));
         candidates += meant;
         if (!from) {
             b->source = meant ? BORROW_PARAM : NO_BORROW;

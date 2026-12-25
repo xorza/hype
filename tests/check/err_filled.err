@@ -22,3 +22,9 @@ src/main.hype:20:19: note: declared here
 src/main.hype:23:12: error: the compiler supplies `read` as `unsafe fn read(self: Self) -> T`
     pub fn read(self: Self) -> T
            ^^^^
+src/main.hype:27:1: error: the compiler has no marker `@intrinsic` here, and one of the program's own is a struct, named with a capital
+@intrinsic
+^^^^^^^^^^
+src/main.hype:28:4: error: this function has no body
+fn repeated()
+   ^^^^^^^^

@@ -532,6 +532,7 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     f->first_closure = f->last_closure = f->next_closure = NULL;
     f->closure_count = 0;
     f->variables = NULL;
+    f->matched = NULL;
     f->obligations = NULL;
     f->params = NEW(arena, Binding, master->arity);
     for (size_t i = 0; i < master->arity; i++) {

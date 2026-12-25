@@ -347,11 +347,11 @@ static void check_reached(Checker *c, const Case *cases, size_t start, size_t en
     }
 }
 
-void check_cases(Checker *c, Expr *expr) {
+static void check_cases(Checker *c, Expr *expr) {
     const bool many = expr->kind == MATCH;
     const size_t arity = many ? expr->value.arity : 1;
     Expr *first = many ? expr->first : expr;
-    Expr *values = many ? first : expr->first->next;
+    Expr *values = many ? first : expr->first;
     if (many) {
         while (values && values->kind == ARM) {
             values = values->next;
@@ -455,5 +455,36 @@ void check_cases(Checker *c, Expr *expr) {
                            "may gain by `_`";
         }
         diagnose(c->syntax, problem);
+    }
+}
+
+typedef struct Matched Matched;
+struct Matched {
+    Expr *expr;
+    Matched *next;
+};
+
+void record_match(Checker *c, Expr *expr) {
+    Function *f = c->function;
+    Matched *entry = NEW(c->arena, Matched, 1);
+    *entry = (Matched){.expr = expr, .next = f->matched};
+    f->matched = entry;
+}
+
+static void check_matches(Checker *c, Function *f) {
+    // A body with an unread pattern cannot say which values a match missed.
+    if (!f->invalid) {
+        for (const Matched *entry = f->matched; entry; entry = entry->next) {
+            check_cases(c, entry->expr);
+        }
+    }
+    f->matched = NULL;
+}
+
+void check_coverage(Checker *c) {
+    Function *root = c->function;
+    check_matches(c, root);
+    for (Function *inner = root->first_closure; inner; inner = inner->next_closure) {
+        check_matches(c, inner);
     }
 }

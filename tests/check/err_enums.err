@@ -43,3 +43,21 @@ src/main.hype:30:1: error: the compiler has no marker `@must_close(1)` here, and
 src/main.hype:43:23: error: a variant's fields are written out: a struct's are what a `comptime if` or a `comptime for` gives
 enum Derived[T] { One(comptime if true { x: T }) }
                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:45:38: error: `Missing` is not declared
+enum MissingField { Good, Bad(value: Missing) }
+                                     ^^^^^^^
+src/main.hype:48:18: error: `Open` has no method `Missing`
+    let a = Open.Missing(x: absent)
+                 ^^^^^^^
+src/main.hype:48:29: error: `absent` is not declared
+    let a = Open.Missing(x: absent)
+                            ^^^^^^
+src/main.hype:49:13: error: expected 1 argument, found 2
+    let b = Open.Has(1, missing)
+            ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:49:25: error: `missing` is not declared
+    let b = Open.Has(1, missing)
+                        ^^^^^^^
+src/main.hype:50:19: error: `Twice` has no method `B`
+    let c = Twice.B(2)
+                  ^

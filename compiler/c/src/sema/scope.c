@@ -1,4 +1,5 @@
 #include "condition.h"
+#include "reflection.h"
 #include "traits.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -41,6 +42,18 @@ bool check_name(Syntax *s, const Token *at, const char *name) {
     }
     return true;
 }
+bool reserved_member_name(const char *name) {
+    return reserved_name(name) || !strcmp(name, "drop");
+}
+bool check_member_name(Syntax *s, const Node *n, const char *name) {
+    const Token *token = token_of(n, R_NAME);
+    if (reserved_member_name(name) ||
+        (n->kind == N_COMPTIME_LET && type_property(spelling(s, token)))) {
+        named(s, token, name, "` is the language's name, and a program cannot declare it");
+        return false;
+    }
+    return true;
+}
 static Item *slot(const Scope *scope, const char *name) {
     size_t hash = 0;
     for (const char *s = name; *s; s++) {
@@ -67,9 +80,8 @@ const Item *item_named(const Module *module, const char *name) {
     }
     return item->name ? item : NULL;
 }
-static Item *insert(Module *m, const Token *at) {
+static Item *insert(Module *m, const Token *at, const char *name) {
     Syntax *s = &m->syntax;
-    const char *name = text(s, at);
     Item *item = slot(m->scope, name);
     if (item->name) {
         redeclared(s, at, name, item->at);
@@ -320,8 +332,9 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
             diagnose(s, (Problem){.span = span, .text = "no module or item is at this path"});
         }
     }
-    check_name(s, at, text(s, at));
-    Item *use = insert(m, at);
+    const char *imported = text(s, at);
+    check_name(s, at, imported);
+    Item *use = insert(m, at, imported);
     if (!use) {
         return;
     }
@@ -399,10 +412,10 @@ static void collect(LangItems *lang, Package *package, Module *m) {
     memset(scope->slots, 0, scope->capacity * sizeof(Item));
     Item **next = &scope->first;
     for (const Node *n = nodes; n; n = n->next) {
-        if (!package->embedded) {
-            check_markers(m, m->root, n);
-        }
         if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
+            if (!package->embedded) {
+                check_markers(m, m->root, n);
+            }
             continue;
         }
         if (n->kind == N_LET) {
@@ -420,24 +433,29 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         if (n->kind == N_TRAIT && tag_of(n, R_SAFETY) == V_UNSAFE) {
             check_unsafe(m, token_of(n, R_NAME)->span);
         }
-        Item *item = insert(m, token_of(n, R_NAME));
-        if (!item) {
-            continue;
-        }
-        item->node = n;
+        const Token *at = token_of(n, R_NAME);
+        const char *name = text(s, at);
         const size_t before = s->error_count;
         const Lang kind = read_lang(s, n);
         if (kind != LI_NONE) {
             const Item *first = lang->items[kind];
             if (first) {
-                redeclared_in(s, item->at, item->name, &first->module->syntax, first->at);
-                *item = (Item){0};
+                redeclared_in(s, at, name, &first->module->syntax, first->at);
                 continue;
             }
-            lang->items[kind] = item;
-        } else if (before == s->error_count && !check_name(s, item->at, item->name)) {
-            *item = (Item){0};
+        } else if (before == s->error_count && !check_name(s, at, name)) {
             continue;
+        }
+        Item *item = insert(m, at, name);
+        if (!item) {
+            continue;
+        }
+        item->node = n;
+        if (kind != LI_NONE) {
+            lang->items[kind] = item;
+        }
+        if (!package->embedded) {
+            check_markers(m, m->root, n);
         }
         *next = item;
         next = &item->next;

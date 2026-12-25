@@ -35,3 +35,7 @@ fn used_after(number: Box[i64]) -> i64 {
 }
 
 fn main() { }
+
+fn invalid_element(heap: Heap) {
+    let items = Vec.from(heap, [&items])
+}

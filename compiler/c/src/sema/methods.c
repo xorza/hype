@@ -58,12 +58,9 @@ void check_receiver(Checker *c, Function *f, const Node *param, size_t index) {
         return;
     }
     const Type ty = reference(b->type) ? *b->type.element : b->type;
-    if (!index && ty.kind == UNKNOWN) {
-        f->invalid_receiver = true;
-        return;
-    }
-    if (index || (!same_type(ty, f->owner) && !same_type(b->type, f->owner))) {
-        f->invalid_receiver = true;
+    if (index ||
+        (ty.kind != UNKNOWN && !same_type(ty, f->owner) && !same_type(b->type, f->owner))) {
+        f->unread_signature = true;
         const char *message =
             "`self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`";
         diagnose(c->syntax, (Problem){.span = index ? b->at->span : span_of(required(param, R_TY)),
@@ -214,16 +211,9 @@ static void methods(Checker *c, const Node *block) {
                                   "is its C symbol, which its type's would not be part of"});
             continue;
         }
-        if (!strcmp(name, "drop") || !strcmp(name, "move") ||
-            (n->kind == N_COMPTIME_LET && !strcmp(name, "name"))) {
-            diagnose(c->syntax,
-                     (Problem){.span = at->span,
-                               .text = combine(
-                                   c->arena, "`", name,
-                                   "` is the language's name, and a program cannot declare it")});
+        if (!check_member_name(c->syntax, n, name)) {
             continue;
         }
-        check_name(c->syntax, at, name);
         if (record && item->node->kind == N_ENUM) {
             const Node *v = child(item->node, R_VARIANTS);
             while (v && !equals(spelling(c->syntax, token_of(v, R_NAME)), name)) {

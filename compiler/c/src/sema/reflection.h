@@ -40,6 +40,7 @@ struct Expansion {
     size_t prefix;
     Expansion *next;
 };
+bool type_property(Text name);
 bool reflects(Checker *c, const Node *node);
 Reflected read_reflected(Checker *c, const Node *n);
 Type reflected_type(Checker *c, const Node *node);

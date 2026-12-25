@@ -60,3 +60,15 @@ fn passed(f: &fn(&i64) -> &i64) {
 }
 
 fn passed_closure() { takes(|a| a) }
+
+fn unknown_result(a: &i64) -> Missing from static { 1 }
+
+trait MissingType { fn name(self: &Self) -> &Str from static }
+impl MissingType for Named {
+    fn name(self: &Unknown) -> &Str from static { "name" }
+}
+
+trait Unread { fn label(self: &Self) -> &Missing from static }
+impl Unread for Named {
+    fn label(self: &Self) -> &Str from static { "label" }
+}

@@ -1,0 +1,18 @@
+src/main.hype:2:23: error: expected a name
+enum Option[T] { Some(value.move(): T), None }
+                      ^^^^^^^^^^^^
+src/main.hype:7:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+    fn index(self: &Cell, index: Idx) -> &Self.Output
+                   ^^^^^
+src/main.hype:12:13: error: `Missing` is not declared
+fn bound[T: Missing](item: T) { item.absent() }
+            ^^^^^^^
+src/main.hype:21:4: error: the item `@lang(main_failed)` marks is named `main_failed`
+fn Cell() { }
+   ^^^^
+src/main.hype:21:4: error: `Cell` is already declared
+fn Cell() { }
+   ^^^^
+src/main.hype:10:8: note: declared here
+struct Cell { value: i32 }
+       ^^^^

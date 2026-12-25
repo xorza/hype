@@ -43,7 +43,8 @@ bool infer_missing(Checker *c, const Node *n, Generics args) {
     if (!c->function) {
         return complete_arguments(c, n, args);
     }
-    for (size_t i = 0; i < args.count; i++) {
+    // Variables are pushed at the head. Report free arguments in declaration order.
+    for (size_t i = args.count; i-- > 0;) {
         if (args.args[i].type.kind != UNKNOWN) {
             continue;
         }
@@ -348,7 +349,8 @@ void delay_type(Checker *c, const Node *n, Type want, Type found) {
 
 static void apply_use(Checker *c, const Obligation *pending, Type want) {
     Expr *slot = pending->input.value;
-    if (slot->type.variable) {
+    slot->type = resolve_type(c->arena, slot->type);
+    if (slot->type.variable || slot->type.kind == UNKNOWN) {
         return;
     }
     Expr *input = NEW(c->arena, Expr, 1);
@@ -524,28 +526,27 @@ void settle_numbers(Checker *c, const Variable *mark) {
 void settle_body(Checker *c) {
     Function *root_fn = c->function;
     if (!root_fn->variables) {
+        check_coverage(c);
         return;
     }
     settle_numbers(c, NULL);
-    const Node *previous = NULL;
     bool solved = true;
     for (const Variable *v = root_fn->variables; v; v = v->next) {
         if (!v->assigned.name && v->value.type.kind == UNKNOWN) {
-            if (v->site != previous) {
-                check_error(c, v->site,
-                            combine(c->arena, "nothing here states the argument of `", v->name,
-                                    "`: a call states it in `[]`"));
-                previous = v->site;
-            }
+            check_error(c, v->site,
+                        combine(c->arena, "nothing here states the argument of `", v->name,
+                                "`: a call states it in `[]`"));
             solved = false;
         }
     }
-    if (solved && !root_fn->invalid) {
-        settle_expr(c, root_fn->body);
+    if (solved) {
+        if (!root_fn->invalid) {
+            settle_expr(c, root_fn->body);
+        }
         obligations(c, root_fn);
     }
     for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
-        if (!solved || root_fn->invalid) {
+        if (!solved || f->invalid) {
             f->invalid = true;
             continue;
         }
@@ -569,4 +570,5 @@ void settle_body(Checker *c) {
             f->invalid = true;
         }
     }
+    check_coverage(c);
 }

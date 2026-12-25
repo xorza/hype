@@ -110,6 +110,7 @@ struct Bounded[T: Held[Array[u8, Player.WIDE]]] { t: T }
 trait Held[T] { }
 
 fn unknown() -> usize { Grid.BYTES }
+fn unknown_wrong() -> Never { Grid.BYTES }
 
 fn wrong() -> usize { Grid[u8, 3].ONLY + Grid[u8].BYTES }
 

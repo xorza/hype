@@ -82,6 +82,12 @@ fn main() {
     let of = &n
     id_of(&of).drop()
 }
+struct Log { file: Missing, lines: u32 }
+fn from_log(log: Log, side: Side) {
+    let Log(file:, lines:) = log
+    let Side.Left(n) = side.move()
+    file.close()
+}
 //- package
 name = "hype.core"
 unsafe = true

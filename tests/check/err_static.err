@@ -67,3 +67,24 @@ src/main.hype:56:11: error: expected `&fn(&i64) -> &i64 from static`, found `&fn
 src/main.hype:59:33: error: the result refers to `a`, and a closure's result depends on what its `fn` type says alone
 fn passed_closure() { takes(|a| a) }
                                 ^
+src/main.hype:61:31: error: `Missing` is not declared
+fn unknown_result(a: &i64) -> Missing from static { 1 }
+                              ^^^^^^^
+src/main.hype:61:44: error: a result with no `from` borrows from the same, so none is written
+fn unknown_result(a: &i64) -> Missing from static { 1 }
+                                           ^^^^^^
+src/main.hype:65:8: error: `name` is not of the shape its trait declares, with the impl's arguments put in
+    fn name(self: &Unknown) -> &Str from static { "name" }
+       ^^^^
+src/main.hype:63:24: note: declared here
+trait MissingType { fn name(self: &Self) -> &Str from static }
+                       ^^^^
+src/main.hype:65:20: error: `Unknown` is not declared
+    fn name(self: &Unknown) -> &Str from static { "name" }
+                   ^^^^^^^
+src/main.hype:68:42: error: `Missing` is not declared
+trait Unread { fn label(self: &Self) -> &Missing from static }
+                                         ^^^^^^^
+src/main.hype:68:55: error: a result with no `from` borrows from the same, so none is written
+trait Unread { fn label(self: &Self) -> &Missing from static }
+                                                      ^^^^^^

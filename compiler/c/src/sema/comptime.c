@@ -597,7 +597,12 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
         infer(g, f->owner, owner);
     }
     if (!complete_arguments(c, base, g)) {
-        return make_expr(c, n, LITERAL, unknown, NULL);
+        if (f->constant->state == PENDING) {
+            compute_item(c, f->constant->item, n);
+        }
+        const Type result =
+            f->result.name && !depends_on_arguments(f->result) ? f->result : unknown;
+        return make_expr(c, n, LITERAL, result, NULL);
     }
     if (!implicit && !accepts_owner(c, id, f, owner, g)) {
         return make_expr(c, n, LITERAL, unknown, NULL);
@@ -712,7 +717,7 @@ Expr *associated_value(Checker *c, const Node *n) {
     if (found.constant) {
         return member_value(c, n, found.constant->function, owner);
     }
-    if (found.kind == NO_OWNER || owner.kind == ENUM_TYPE) {
+    if (found.kind == NO_OWNER || (found.kind == TYPE_OWNER && owner.kind != STRUCT_TYPE)) {
         return NULL;
     }
     if (found.kind == EFFECT_OWNER) {

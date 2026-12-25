@@ -145,6 +145,7 @@ void read_effects(Checker *c, Function *f) {
         }
         Trait *trait = effect_at(c, required(use, R_EFFECT));
         if (!trait) {
+            f->unread_signature = true;
             continue;
         }
         size_t i = 0;
@@ -296,7 +297,7 @@ Expr *effect_value(Checker *c, const Node *at, Trait *trait) {
 
 Expr *effect_receiver(Checker *c, const Node *n, Function *f) {
     Expr *ref = implementation(c, n, f->trait, f);
-    if (!ref || !f->arity) {
+    if (!ref || !f->arity || f->params[0].type.kind == UNKNOWN) {
         return NULL;
     }
     if (f->params[0].type.kind == MUT_REF) {

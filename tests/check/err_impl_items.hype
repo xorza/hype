@@ -60,3 +60,9 @@ impl Ordered for Os {
     fn value(self: &Self) -> i64 { 1 }
     fn value(self: &Self) -> i64 { 2 }
 }
+
+impl Receiver for Arch {
+    fn by_ref(self: &Absent) { }
+    fn by_name(value: &Self) { }
+    fn takes(self: &Self, self: &Self) { }
+}

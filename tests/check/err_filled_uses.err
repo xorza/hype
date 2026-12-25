@@ -55,3 +55,24 @@ src/main.hype:44:24: error: expected `usize`, found `bool`
 src/main.hype:47:5: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 0 are written
     Array.eq(&a, &a)
     ^^^^^
+src/main.hype:52:22: error: `Missing` is not declared
+    mut bytes: Array[Missing, 64] = Array.filled(0)
+                     ^^^^^^^
+src/main.hype:53:13: error: nothing here states the argument of `N`: a call states it in `[]`
+    bytes = Array.filled(bytes[1])
+            ^^^^^
+src/main.hype:54:22: error: `Missing` is not declared
+    let names: Array[Missing, 2] = Array.filled(name)
+                     ^^^^^^^
+src/main.hype:54:36: error: nothing here states the argument of `N`: a call states it in `[]`
+    let names: Array[Missing, 2] = Array.filled(name)
+                                   ^^^^^
+src/main.hype:54:49: error: `Name` is not copyable: `.move()` gives it away
+    let names: Array[Missing, 2] = Array.filled(name)
+                                                ^^^^
+src/main.hype:58:29: error: nothing here states the argument of `T`: a call states it in `[]`
+fn neither() { let values = empty() }
+                            ^^^^^
+src/main.hype:58:29: error: nothing here states the argument of `N`: a call states it in `[]`
+fn neither() { let values = empty() }
+                            ^^^^^

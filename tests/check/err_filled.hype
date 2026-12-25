@@ -26,4 +26,8 @@ impl[T] *T {
     pub fn read(self: Self) -> T
 }
 
+@intrinsic
+@intrinsic
+fn repeated()
+
 fn main() { }

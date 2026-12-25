@@ -47,3 +47,12 @@ fn of_a_trait(a: Array[u8, 2]) -> bool {
     Array.eq(&a, &a)
 }
 comptime Two = Array[u8, 2]
+
+fn missing(name: Name) {
+    mut bytes: Array[Missing, 64] = Array.filled(0)
+    bytes = Array.filled(bytes[1])
+    let names: Array[Missing, 2] = Array.filled(name)
+}
+
+fn empty[T, comptime N: usize]() -> Array[T, N] { loop { } }
+fn neither() { let values = empty() }

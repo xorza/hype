@@ -180,9 +180,7 @@ static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) 
     Expr *pat = check_pattern(c, pattern, &subject, c->bindings);
     if (c->syntax->error_count == before && item.kind != UNKNOWN) {
         Expr *unpack = make_expr(c, n, UNPACK, item, pat);
-        pat->next = &subject;
-        check_cases(c, unpack);
-        pat->next = NULL;
+        record_match(c, unpack);
     }
     Expr *some = make_variant(c, n, option, 0, pat);
     Expr *block = check_as(c, required(n, R_BODY), unit, DISCARD);

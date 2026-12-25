@@ -32,14 +32,14 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     const bool result = is_lang(f->result, LI_RESULT);
     const Type value = result ? success_type(f->result) : f->result;
     const bool status = !test && same_type(value, primitive("u8"));
-    if ((f->arity && !heap) || (!status && value.kind != UNIT && value.kind != UNKNOWN)) {
+    if ((f->arity && !heap) || (!status && value.kind != UNIT)) {
         diagnose(c->syntax,
                  (Problem){.span = at->span,
                            .text = test ? "a test takes the heap, `heap: Heap`, or nothing, and "
                                           "returns nothing or a `Result` of nothing"
                                         : "`main` takes the heap, `heap: Heap`, or nothing, and "
                                           "returns nothing, a `u8` or a `Result` of either"});
-    } else if (result && value.kind != UNKNOWN) {
+    } else if (result) {
         entry_error(c, f, at->span, f->result.record->members[1].type);
     }
     if (!test) {

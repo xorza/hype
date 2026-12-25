@@ -361,13 +361,6 @@ void infer_from_expr(Checker *c, Generics g, Type pattern, const Node *n) {
     }
     if (n->kind == N_ARRAY && (pattern.kind == ARRAY_TYPE || pattern.kind == SLICE_TYPE)) {
         const Node *items = child(n, R_ITEMS);
-        if (pattern.parameter) {
-            const Parameter *p = pattern.parameter;
-            if (p->index < g.count && g.params[p->index] == p &&
-                g.args[p->index].type.kind == UNKNOWN) {
-                g.args[p->index] = (Argument){.type = primitive("usize"), .bits = count(items)};
-            }
-        }
         for (const Node *p = items; p; p = p->next) {
             infer_from_expr(c, g, *pattern.element, p);
         }

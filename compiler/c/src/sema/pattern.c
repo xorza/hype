@@ -157,7 +157,7 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
     Binding *outer = c->bindings, *history = c->history;
     size_t before = c->syntax->error_count;
     Expr *e = make_expr(c, n, ALTERNATIVE, type, read_pattern(p, arms[0], type));
-    if (before != c->syntax->error_count) {
+    if (before != c->syntax->error_count || e->first->type.kind == UNKNOWN) {
         e->type = (Type){.name = "?"};
     }
     Binding *first = c->bindings, *after = c->history;
@@ -167,7 +167,7 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
         c->bindings = outer;
         before = c->syntax->error_count;
         *tail = read_pattern(p, arms[i], type);
-        if (before != c->syntax->error_count) {
+        if (before != c->syntax->error_count || (*tail)->type.kind == UNKNOWN) {
             e->type = (Type){.name = "?"};
         }
         for (const Binding *b = first; b != outer; b = b->outer) {
@@ -315,7 +315,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             return bound(p, n, type);
         }
         if (implicit || n->kind == N_CALL || n->kind == N_FIELD) {
-            const Constructor named = constructor(c, n, type);
+            const Constructor named = constructor(c, n, type, PATTERN_CONSTRUCTOR);
             if (named.variant && !named.type.record->generics.count) {
                 return aggregate(p, n, named.type, named.variant);
             }
@@ -424,7 +424,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             c, n, combine(c->arena, "`", type.name, "` is no tuple, and this pattern matches one"));
         return read_pattern(p, n, (Type){.name = "?"});
     } else if (implicit || n->kind == N_CALL || n->kind == N_FIELD || n->kind == N_VARIANT_NAME) {
-        const Constructor ctor = constructor(c, n, type);
+        const Constructor ctor = constructor(c, n, type, PATTERN_CONSTRUCTOR);
         if (ctor.variant) {
             if (type.kind == NEVER) {
                 return aggregate(p, n, ctor.type, ctor.variant);
@@ -485,7 +485,9 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                 }
             }
         }
+        c->function->invalid = true;
         patterns_alone(p, n);
+        return make_expr(c, n, WILD, (Type){.name = "?"}, NULL);
     } else if (n->kind == N_TRUE || n->kind == N_FALSE || n->kind == N_CHAR || n->kind == N_STR ||
                n->kind == N_UNIT || n->kind == N_INT || n->kind == N_FLOAT ||
                (n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG)) {

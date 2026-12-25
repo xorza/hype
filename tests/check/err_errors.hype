@@ -127,3 +127,6 @@ fn deferred() -> Result[i32, i32] {
     defer wait(fail 2_i32)
     Result.Ok(0)
 }
+
+fn accepts_value(given: Result[i32, u32]) { }
+fn missing_value() { accepts_value(Ok(missing)) }

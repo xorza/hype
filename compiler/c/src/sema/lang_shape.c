@@ -520,10 +520,11 @@ static bool function_shape(const Function *f, const Part *part, size_t first) {
     }
     return true;
 }
-static bool trait_shape(const Trait *trait, const LangShape *shape) {
+typedef enum { SHAPE_VALID, SHAPE_WRONG, SHAPE_UNREAD } ShapeCheck;
+static ShapeCheck trait_shape(const Trait *trait, const LangShape *shape) {
     const size_t count = parts(shape);
     if (trait->generics.count != 1 + parameters_of(shape)) {
-        return false;
+        return SHAPE_WRONG;
     }
     const Item *item = trait->item;
     size_t found = 0;
@@ -539,53 +540,62 @@ static bool trait_shape(const Trait *trait, const LangShape *shape) {
         if (i == count) {
             if (!count ||
                 (builtin_operator(trait->lang) && (n->kind != N_FN || !child(n, R_BODY)))) {
-                return false;
+                return SHAPE_WRONG;
             }
             continue;
         }
         const Part *part = &shape->parts[i];
         if (part->result == FORM_NONE) {
             if (n->kind != N_ASSOC_TYPE) {
-                return false;
+                return SHAPE_WRONG;
             }
         } else {
             if (n->kind != N_FN || child(n, R_GENERICS)) {
-                return false;
+                return SHAPE_WRONG;
             }
             Function *method = method_of(trait, part->name);
             if (!method) {
-                return false;
+                return SHAPE_WRONG;
             }
             signature(trait->checked, method);
+            if (method->unread_signature) {
+                return SHAPE_UNREAD;
+            }
             if (!function_shape(method, part, 1)) {
-                return false;
+                return SHAPE_WRONG;
             }
         }
         ++found;
     }
-    return found == count;
+    return found == count ? SHAPE_VALID : SHAPE_WRONG;
 }
-static bool valid_shape(Checked *checked, const Item *item, Lang which) {
+static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
     const LangShape *shape = &shapes[which];
     if (item->node->kind == N_TRAIT) {
         return trait_shape(item->value.trait, shape);
     }
     if (item->node->kind != N_FN) {
-        return aggregate_shape(item->value.record, shape);
+        const Record *record = item->value.record;
+        if (record->invalid_fields) {
+            return SHAPE_UNREAD;
+        }
+        return aggregate_shape(record, shape) ? SHAPE_VALID : SHAPE_WRONG;
     }
     Function *f = item->value.function;
     signature(checked, f);
     if (f->generics.count != parameters_of(shape) || tag_of(f->node, R_SAFETY) == V_UNSAFE ||
         !function_shape(f, shape->parts, 0)) {
-        return false;
+        return SHAPE_WRONG;
     }
     const Item *alloc = checked->lang.items[LI_RUNTIME_ALLOC];
     if (which == LI_RUNTIME_FREE && alloc) {
         Function *get = alloc->value.function;
         signature(checked, get);
-        return get->invalid || (get->arity && same_type(get->params[0].type, f->params[0].type));
+        return get->invalid || (get->arity && same_type(get->params[0].type, f->params[0].type))
+                   ? SHAPE_VALID
+                   : SHAPE_WRONG;
     }
-    return true;
+    return SHAPE_VALID;
 }
 bool check_lang_shapes(Checked *checked) {
     bool valid = true;
@@ -596,7 +606,10 @@ bool check_lang_shapes(Checked *checked) {
         }
         Syntax *s = &item->module->syntax;
         const size_t before = s->error_count;
-        if (!valid_shape(checked, item, which)) {
+        const ShapeCheck shape = check_shape(checked, item, which);
+        if (shape == SHAPE_UNREAD) {
+            valid = false;
+        } else if (shape == SHAPE_WRONG) {
             Buffer text = {.arena = s->arena};
             write_string(&text, "`@lang(");
             write_string(&text, lang_label(which));
