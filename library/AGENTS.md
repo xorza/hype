@@ -363,6 +363,10 @@ and all that waits goes on by `Task.call`.
   bound, which hides that the receiver is slower; a value given back where `send` failed, more for each caller to take apart.
 - **`try_send` of a `Channel` waits for nothing**, and gives the value back where it is not taken, as [Tokio's](https://docs.rs/tokio/latest/tokio/sync/mpsc/struct.Sender.html#method.try_send).
   So a turn is a channel of one: who takes the value out has it, and puts it back also where its task was stopped, when each wait fails.
+- **`Leases` keeps what must be closed behind a `&`, as the open connections of a client**: a lease is one use of a value, the last to end one of
+  a value that is retired is given it to close, and `close` hands out what is left. It is `unsafe` once for all, as no list holds a must-close
+  value and none can be shared but by who outlives its users. Refused: an `Arc`, a second way to own a thing, by which nobody sees who closes it; a `Vec`
+  that takes what is must-close, whose own end would lose it. Cost: an allocation for each value, and one that is looked for is found by asking each.
 - **The 128th operation in a row that has not waited ends the turn as it starts, however the others ended**, as
   [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the others.
 - **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the
@@ -523,6 +527,9 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   a failure**, as [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305#section-5) has it, so a dead IPv6 route costs that much.
   `Net.connect_to` takes an address. Refused: the order of [RFC 6724](https://www.rfc-editor.org/rfc/rfc6724) computed here, whose use
   is to put what cannot be reached last, and that fails at once.
+- **A `Connector` opens connections by the `Net` in force where it was made**, for who keeps them beside it, as the effect in force at a later call
+  may end sooner, and no signature says that it does not. Refused: a connection opened by whichever is in force and kept anyway, an error of the
+  borrow checker's.
 - **macOS and Windows are asked for a name, on a thread of the pool, and Linux has a resolver of the library's**, `net/names/`, as an
   executable there holds no outside code: `/etc/hosts`, then the servers of `/etc/resolv.conf` over UDP, and over TCP where an answer
   is cut, as [Go's](https://pkg.go.dev/net#hdr-Name_Resolution). Cost: what only the C library knows, as a name by mDNS, is not found

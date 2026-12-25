@@ -98,9 +98,7 @@ impl Net {
         port: u16,
     ) -> Result[TcpStream, NetError] from Net
             uses Net, Tasks {
-        let ips = Net.resolve(heap, name).await()?
-        let ips = in_turns(heap, ips.as_slice())
-        connect_first(heap, ips.as_slice(), port).await()
+        Connector.new().connect(heap, name, port).await()
     }
 
     /// A connection to `to`, once it is there. To an address that is no machine's it is one to this machine,
@@ -110,6 +108,29 @@ impl Net {
         let to = to.reached()
         let number = Net.connect_tcp(to).await()?
         Ok(TcpStream(number:, peer: to, net: Net))
+    }
+}
+
+/// The implementation of `Net` in force where it was made, for who opens connections later and keeps them beside it.
+export struct Connector { net: &dyn Net }
+
+impl Connector {
+    export fn new() -> Connector from Net
+            uses Net {
+        Connector(net: Net)
+    }
+
+    /// A connection to the port of a name, as `Net.connect`.
+    export async fn connect(
+        self: &Self,
+        heap: Heap,
+        name: &Str,
+        port: u16,
+    ) -> Result[TcpStream, NetError] from inner(self)
+            uses Net, Tasks {
+        let ips = self.net.resolve(heap, name).await()?
+        let ips = in_turns(heap, ips.as_slice())
+        connect_first(self.net, heap, ips.as_slice(), port).await()
     }
 }
 
@@ -144,7 +165,12 @@ fn push_next(ips: &[Ip], at: usize, is_v6: bool, given: &mut Vec[Ip]) -> usize {
 /// How several tries for one connection stand.
 struct Tries { won: Option[(number: usize, peer: Address)], error: Option[NetError] }
 
-async fn connect_first(heap: Heap, ips: &[Ip], port: u16) -> Result[TcpStream, NetError] from Net
+async fn connect_first(
+    net: &dyn Net,
+    heap: Heap,
+    ips: &[Ip],
+    port: u16,
+) -> Result[TcpStream, NetError] from net
         uses Net, Tasks {
     let tries = Mutex.new(Tries(won: None, error: None))
     // Told of each that failed, so the next does not wait, and closed by the first that is there.
@@ -165,7 +191,7 @@ async fn connect_first(heap: Heap, ips: &[Ip], port: u16) -> Result[TcpStream, N
                 nth += 1
                 Some(Address(ip: ips[nth - 1], port:).reached())
             },
-            async |to| match Net.connect_tcp(to).await() {
+            async |to| match net.connect_tcp(to).await() {
                 Ok(number) => {
                     let is_first = tries.lock(|tries| {
                         let is_first = tries.won is None
@@ -175,7 +201,7 @@ async fn connect_first(heap: Heap, ips: &[Ip], port: u16) -> Result[TcpStream, N
                         is_first
                     })
                     if !is_first {
-                        Net.close(number)
+                        net.close(number)
                     }
                     won.close()
                 },
@@ -195,7 +221,7 @@ async fn connect_first(heap: Heap, ips: &[Ip], port: u16) -> Result[TcpStream, N
         .drop()
     let (won:, error:) = tries.lock(|tries| (won: tries.won, error: tries.error))
     if won is Some(won) {
-        return Ok(TcpStream(number: won.number, peer: won.peer, net: Net))
+        return Ok(TcpStream(number: won.number, peer: won.peer, net:))
     }
     fail error else { NetError.Stopped }
 }
