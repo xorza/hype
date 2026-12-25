@@ -26,6 +26,17 @@ name = "hype.core"
 
 @cold fn reversed(a: Simd[u16, 4]) -> Simd[u16, 4] { simd_reversed(a) }
 
+// Of `f16`, and between it and `f32`.
+@cold fn halves(a: Simd[f16, 8], b: Simd[f16, 8]) -> Simd[f16, 8] { simd_add(a, b) }
+
+@cold fn half_total(a: Simd[f16, 4]) -> f16 { simd_sum(a) }
+
+@cold fn half_product(a: Simd[f16, 2]) -> Simd[f16, 2] { simd_mul_add(a, a, a) }
+
+@cold fn widened(a: Simd[f16, 16]) -> Simd[f32, 16] { simd_converted(a) }
+
+@cold fn rounded(a: Simd[f32, 16]) -> Simd[f16, 16] { simd_converted(a) }
+
 fn main() {
     let words: Simd[i32, 8] = Simd(parts: [1, 2, 3, 4, 5, 6, 7, 8])
     sum(words, words).drop()
@@ -41,6 +52,11 @@ fn main() {
     rotated(simd_filled(1)).drop()
     few_rotated(simd_filled(1)).drop()
     reversed(simd_filled(1)).drop()
+    halves(simd_filled(1.0), simd_filled(2.0)).drop()
+    half_total(simd_filled(1.0)).drop()
+    half_product(simd_filled(1.0)).drop()
+    widened(simd_filled(1.0)).drop()
+    rounded(simd_filled(1.0)).drop()
 }
 
 @lang(simd)
@@ -60,6 +76,18 @@ fn simd_mul[T: Copy, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T,
 
 @intrinsic
 fn simd_sum[T: Copy, comptime N: usize](a: Simd[T, N]) -> T { a.parts[0] }
+
+@intrinsic
+fn simd_mul_add[T: Copy, comptime N: usize](
+    a: Simd[T, N],
+    b: Simd[T, N],
+    c: Simd[T, N],
+) -> Simd[T, N] { a }
+
+@intrinsic
+fn simd_converted[T: Copy, U: Copy, comptime N: usize](a: Simd[U, N]) -> Simd[T, N] {
+    simd_converted[T, U, N](a)
+}
 
 @intrinsic
 fn simd_to_bits[T: Copy, comptime N: usize](a: Simd[T, N]) -> u64 { 0 }

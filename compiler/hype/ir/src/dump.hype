@@ -164,6 +164,19 @@ impl Dump {
                 self.out.append("Reversed[${lanes.name()}]")
                 self.unary("", value)
             },
+            .Widened(is_upper:, value:) => {
+                self.out.append(if is_upper { "WidenedUpper" } else { "Widened" })
+                self.unary("", value)
+            },
+            .Narrowed(low:, high:) => {
+                self.out.append("Narrowed(")
+                self.value(low)
+                if high is Some(high) {
+                    self.out.append(", ")
+                    self.value(high)
+                }
+                self.out.append(')')
+            },
             .LaneBits(lanes:, mask:) => {
                 self.out.append("LaneBits[${lanes.name()}]")
                 self.unary("", mask)

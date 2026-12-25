@@ -9,6 +9,7 @@ use core.marker.Copy
 export enum VectorIntrinsic {
     Filled,
     FromBits,
+    Converted,
     Add,
     Sub,
     Mul,
@@ -42,6 +43,7 @@ impl VectorIntrinsic {
         Some(match name {
             "simd_filled" => VectorIntrinsic.Filled,
             "simd_from_bits" => VectorIntrinsic.FromBits,
+            "simd_converted" => VectorIntrinsic.Converted,
             "simd_add" => VectorIntrinsic.Add,
             "simd_sub" => VectorIntrinsic.Sub,
             "simd_mul" => VectorIntrinsic.Mul,

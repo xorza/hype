@@ -1,0 +1,119 @@
+//! What is done with the parts of vectors that are of 16 bits, where the processor computes with none: by way of
+//! `f32`, as many vectors of them as hold the parts.
+
+use build.Building
+use inst.{Access, Class, Op, ValueId}
+use lanes.{Lanes, VectorOp}
+use sema.value.bin_op.BinOp
+
+/// The registers of an x86-64 processor, the one that computes with none.
+comptime REGISTER: u64 = 32
+
+/// The `f32` of the parts of the first bytes of a vector of `f16`, and how many vectors they take.
+struct Widened { class: Class, count: usize }
+
+impl Widened {
+    fn of(bytes: u64) -> Widened {
+        if 2 * bytes <= REGISTER {
+            Widened(class: Access.vector(2 * bytes).class(), count: 1)
+        } else {
+            Widened(class: Class.V256, count: 2)
+        }
+    }
+
+    fn read(self: &Self, b: &mut Building, nth: usize, value: ValueId) -> ValueId {
+        b.push(Op.Widened(is_upper: nth == 1, value:), self.class)
+    }
+}
+
+/// An operator on the parts of the first `bytes` of two vectors of `f16` of a class. What is all ones as an `f32`
+/// is all ones as an `f16` too, both being a NaN, so a mask is made as a number is.
+pub(parent) fn of_two(
+    b: &mut Building,
+    op: VectorOp,
+    bytes: u64,
+    class: Class,
+    lhs: ValueId,
+    rhs: ValueId,
+) -> ValueId {
+    let by = Widened.of(bytes)
+    let first = by_two(b, op, &by, 0, lhs, rhs)
+    let last = if by.count == 2 { Some(by_two(b, op, &by, 1, lhs, rhs)) } else { None }
+    b.push(Op.Narrowed(low: first, high: last), class)
+}
+
+fn by_two(
+    b: &mut Building,
+    op: VectorOp,
+    by: &Widened,
+    nth: usize,
+    lhs: ValueId,
+    rhs: ValueId,
+) -> ValueId {
+    let lhs = by.read(b, nth, lhs)
+    let rhs = by.read(b, nth, rhs)
+    b.push(Op.Vector(op:, lanes: Lanes.F32, lhs:, rhs:), by.class)
+}
+
+/// `a * b + c` of the parts of the first `bytes` of vectors of `f16`, rounded once.
+pub(parent) fn mul_add(
+    b: &mut Building,
+    bytes: u64,
+    class: Class,
+    of: Array[ValueId, 3],
+) -> ValueId {
+    let by = Widened.of(bytes)
+    let first = odd_mul_add(b, &by, 0, of)
+    let last = if by.count == 2 { Some(odd_mul_add(b, &by, 1, of)) } else { None }
+    b.push(Op.Narrowed(low: first, high: last), class)
+}
+
+/// `a * b + c` as an `f32` that lies on the side of each middle of two `f16` where the exact number does: the one
+/// next to that whose last bit is one, where it is none itself
+/// ([Boldo and Melquiond](https://doi.org/10.1109/TC.2007.70819)). An `f32` has the product exactly, and what the
+/// sum loses is [the sum of two of its own](https://en.wikipedia.org/wiki/2Sum).
+fn odd_mul_add(b: &mut Building, by: &Widened, nth: usize, of: Array[ValueId, 3]) -> ValueId {
+    let class = by.class
+    let first = by.read(b, nth, of[0])
+    let second = by.read(b, nth, of[1])
+    let added = by.read(b, nth, of[2])
+    let product = floats(b, VectorOp.Mul, class, first, second)
+    let sum = floats(b, VectorOp.Add, class, product, added)
+    let of_added = floats(b, VectorOp.Sub, class, sum, product)
+    let of_product = floats(b, VectorOp.Sub, class, sum, of_added)
+    let lost_product = floats(b, VectorOp.Sub, class, product, of_product)
+    let lost_added = floats(b, VectorOp.Sub, class, added, of_added)
+    let lost = floats(b, VectorOp.Add, class, lost_product, lost_added)
+
+    // Of an infinity and a NaN what is lost is a NaN, which is not above zero.
+    let zero = filled(b, class, 0)
+    let unsigned = filled(b, class, 0x7fff_ffff)
+    let size = bits(b, VectorOp.And, class, lost, unsigned)
+    let is_lost = floats(b, VectorOp.Lt, class, zero, size)
+    // Where the sum is further from zero than the exact number, it is the one before.
+    let differs = bits(b, VectorOp.Xor, class, lost, sum)
+    let is_past = shifted(b, Lanes.I32, class, differs)
+    let is_past = bits(b, VectorOp.And, class, is_past, is_lost)
+    let nearer = bits(b, VectorOp.Add, class, sum, is_past)
+    let last = shifted(b, Lanes.U32, class, is_lost)
+    bits(b, VectorOp.Or, class, nearer, last)
+}
+
+fn floats(b: &mut Building, op: VectorOp, class: Class, lhs: ValueId, rhs: ValueId) -> ValueId {
+    b.push(Op.Vector(op:, lanes: Lanes.F32, lhs:, rhs:), class)
+}
+
+fn bits(b: &mut Building, op: VectorOp, class: Class, lhs: ValueId, rhs: ValueId) -> ValueId {
+    b.push(Op.Vector(op:, lanes: Lanes.I32, lhs:, rhs:), class)
+}
+
+fn filled(b: &mut Building, class: Class, number: u64) -> ValueId {
+    let value = b.word(number)
+    b.push(Op.Splat(lanes: Lanes.U32, value:), class)
+}
+
+/// The highest bit of each part, as all of its bits or as its lowest one.
+fn shifted(b: &mut Building, lanes: Lanes, class: Class, value: ValueId) -> ValueId {
+    let count = b.word(31)
+    b.push(Op.VectorShift(op: BinOp.Shr, lanes:, value:, count:), class)
+}

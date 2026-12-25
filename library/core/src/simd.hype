@@ -76,6 +76,10 @@ impl Part for f32 {
     type Bits = u32
 }
 
+impl Part for f16 {
+    type Bits = u16
+}
+
 impl Part for f64 {
     type Bits = u64
 }
@@ -99,6 +103,8 @@ impl IntegerPart for i32 { }
 impl IntegerPart for i64 { }
 
 impl IntegerPart for isize { }
+
+impl FloatPart for f16 { }
 
 impl FloatPart for f32 { }
 
@@ -166,9 +172,20 @@ impl[T: Part, comptime N: usize] Simd[T, N] {
         simd_from_bits(a)
     }
 
-    /// Each part of `a` as `T.from` converts it, which panics where one does not fit.
+    /// Each part of `a` as `T.from` converts it, which panics where one does not fit. The processor converts
+    /// several at once between `f16` and `f32`.
     export fn from_each[U: Part](a: Simd[U, N]) -> Self {
         comptime HELD: () = held_count(N)
+        comptime if T.name == "f32" && U.name == "f16" {
+            return simd_converted(a)
+        }
+        comptime if T.name == "f16" && U.name == "f32" {
+            let made = simd_converted[T, U, N](a)
+            // One that was no infinity before is a panic below.
+            if !has_infinite_half(simd_from_bits[T.Bits, N, T, N](made)) {
+                return made
+            }
+        }
         mut made = Array[T, N].filled(T.from(a.parts[0]))
         for nth in 1..N {
             made[nth] = T.from(a.parts[nth])
@@ -341,7 +358,13 @@ fn held_size(from: usize, to: usize) {
 
 /// Whether the parts are floats.
 fn is_float[T]() -> bool {
-    T.name == "f32" || T.name == "f64"
+    T.name == "f16" || T.name == "f32" || T.name == "f64"
+}
+
+/// Whether one of the `f16` that have the bits is an infinity.
+fn has_infinite_half[M: IntegerPart, comptime N: usize](bits: Simd[M, N]) -> bool {
+    comptime DOUBLED: M = M.wrapping_from(0xf800_u16)
+    (bits << 1).eq_each(Simd.filled(DOUBLED)).any()
 }
 
 /// Whether they are integers with a sign.
@@ -672,6 +695,30 @@ fn simd_from_bits[T: Part, comptime N: usize, U: Part, comptime M: usize](
     let to: *mut Simd[T, N] = &mut made
     unsafe { copy_bytes(from.cast(), to.cast(), size_of[Simd[T, N]]()) }
     made
+}
+
+/// The float of the type `T` nearest each part, an infinity past the largest: of `f16` those of `f32`, and those the
+/// other way.
+@intrinsic
+fn simd_converted[T: Part, U: Part, comptime N: usize](a: Simd[U, N]) -> Simd[T, N] {
+    comptime ZERO: T = T.from(0_u8)
+    mut made = Simd(parts: Array.filled(ZERO))
+    for nth in 0..N {
+        made.parts[nth] = converted[T, U](a.parts[nth])
+    }
+    made
+}
+
+fn converted[T: Part, U: Part](a: U) -> T {
+    comptime HELD: () = assert(T.is_number && U.is_number)
+    comptime INFINITE: T = T.from(1_u8) / T.from(0_u8)
+    if T.checked_from(a) is Some(value) {
+        value
+    } else if a > U.from(0_u8) {
+        INFINITE
+    } else {
+        -INFINITE
+    }
 }
 
 /// `f` of the parts at each place.

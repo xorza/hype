@@ -11,7 +11,7 @@ use syntax.number_type.{BitWidth, IntType, Signedness}
 
 /// What the parts of a vector are read as.
 @derive(Copy, Eq, Hash)
-export enum Lanes { I8, I16, I32, I64, U8, U16, U32, U64, F32, F64 }
+export enum Lanes { I8, I16, I32, I64, U8, U16, U32, U64, F16, F32, F64 }
 
 /// An operator of two vectors, on the parts at each place.
 @derive(Copy, Eq, Hash)
@@ -48,7 +48,7 @@ impl Lanes {
     /// Those of a `Simd` whose parts are a scalar.
     pub fn of(scalar: Scalar) -> Self {
         match scalar {
-            .Float(.F16) => panic("no `Simd` is of them"),
+            .Float(.F16) => Lanes.F16,
             .Float(.F32) => Lanes.F32,
             .Float(.F64) => Lanes.F64,
             .Int(ty) => match Layout.int(ty).size, ty.signedness() {
@@ -69,14 +69,14 @@ impl Lanes {
     export fn bytes(self: Self) -> u64 {
         match self {
             .I8 | .U8 => 1,
-            .I16 | .U16 => 2,
+            .I16 | .U16 | .F16 => 2,
             .I32 | .U32 | .F32 => 4,
             .I64 | .U64 | .F64 => 8,
         }
     }
 
     export fn is_float(self: Self) -> bool {
-        self is .F32 | .F64
+        self is .F16 | .F32 | .F64
     }
 
     export fn is_signed(self: Self) -> bool {
@@ -86,6 +86,7 @@ impl Lanes {
     /// How a part is held by itself.
     pub fn class(self: Self) -> Class {
         match self {
+            .F16 => Class.F16,
             .F32 => Class.F32,
             .F64 => Class.F64,
             _ => Class.Word,
@@ -109,6 +110,7 @@ impl Lanes {
             .U16 => "u16",
             .U32 => "u32",
             .U64 => "u64",
+            .F16 => "f16",
             .F32 => "f32",
             .F64 => "f64",
         }

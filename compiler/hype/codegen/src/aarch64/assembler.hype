@@ -405,6 +405,8 @@ impl Machine for A64Assembler {
             .Select(..) |
             .Concat(..) |
             .Reversed(..) |
+            .Widened(..) |
+            .Narrowed(..) |
             .LaneBits(..) => vector.write(self, step),
             .Load(access:, from:) => self.load_from(access, from, places, result),
             .Store(access:, to:, ..) => self.store_to(access, to, places),

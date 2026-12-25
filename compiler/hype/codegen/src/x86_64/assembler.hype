@@ -36,7 +36,7 @@ use x86_64.reg.{
     R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15,
 }
 use x86_64.runtime.{Runtime, linux, write_main}
-use x86_64.vector.{SECOND_TEMP, second, third}
+use x86_64.vector.{SECOND_TEMP, TO_F16, TO_F32}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
 pub struct X64Assembler {
@@ -449,11 +449,10 @@ impl Machine for X64Assembler {
                 let (rd:, rn:) = (rd: given_fp(result), rn: fp(places[0]))
                 let size = Size.Least
                 self.push(match function.insts[value].class, class {
-                    // `vcvtph2ps`, of four of which one is meant.
-                    .F16, .F32 => Inst.Packed(of: second(0x13), size:, rd:, rn: XMM0, rm: rn),
-                    // `vcvtps2ph`, as a store, to the nearest and of two to the even one.
+                    // Of four, of which one is meant.
+                    .F16, .F32 => Inst.Packed(of: TO_F32, size:, rd:, rn: XMM0, rm: rn),
                     .F32, .F16 => {
-                        Inst.PackedBy(of: third(0x1d), size:, rd: rn, rn: XMM0, rm: rd, by: 0)
+                        Inst.PackedBy(of: TO_F16, size:, rd: rn, rn: XMM0, rm: rd, by: 0)
                     },
                     _, _ => Inst.FloatToFloat(to: FloatSize.of_class(class), rd:, rn:),
                 })
@@ -519,6 +518,8 @@ impl Machine for X64Assembler {
             .Select(..) |
             .Concat(..) |
             .Reversed(..) |
+            .Widened(..) |
+            .Narrowed(..) |
             .LaneBits(..) => vector.write(self, step),
             .Copy(size:, ..) => self.copy(base_of(places[0]), base_of(places[1]), size),
             .Hidden(..) => self.mov(given(result), word(places[0])),

@@ -38,6 +38,12 @@ comptime FOUR_REVERSED: u8 = 0x1b
 
 comptime PAIRS_SWAPPED: u8 = 0xb1
 
+/// `vcvtph2ps`: the `f32` of each `f16` of the lower half of a register, or of its first ones.
+pub(parent) comptime TO_F32: Vex = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0x13)
+
+/// `vcvtps2ph`, as a store: the `f16` nearest each `f32`, of two the even one where it is given a 0.
+pub(parent) comptime TO_F16: Vex = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode: 0x1d)
+
 comptime XOR: Vex = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0xef)
 
 comptime OR: Vex = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0xeb)
@@ -57,7 +63,11 @@ pub(parent) fn third(opcode: u8) -> Vex {
 
 /// An instruction on floats, whose prefix tells their size.
 fn of_floats(lanes: Lanes, opcode: u8) -> Vex {
-    let prefix = if lanes == Lanes.F64 { Prefix.X66 } else { Prefix.Nothing }
+    let prefix = match lanes {
+        .F32 => Prefix.Nothing,
+        .F64 => Prefix.X66,
+        _ => panic("the form asks for it of an `f32` or an `f64`"),
+    }
     Vex(table: Table.X0f, prefix:, opcode:)
 }
 
@@ -135,6 +145,11 @@ fn single(op: VectorOp, lanes: Lanes) -> Option[Vex] {
     })
 }
 
+/// `vextracti128`: the upper half of a register. It names what it reads as a store does.
+fn half_of(rd: FpReg, rn: FpReg) -> Inst {
+    Inst.PackedBy(of: third(0x39), size: Size.Long, rd: rn, rn: XMM0, rm: rd, by: 1)
+}
+
 fn block_of(class: Class) -> Block {
     if class == Class.V256 { Block.B32 } else { Block.B16 }
 }
@@ -196,6 +211,28 @@ pub(parent) fn write(asm: &mut X64Assembler, step: Step) {
             mut writer = Writer(asm:, lanes:, block:)
             writer.reversed(given_fp(result), fp(places[0]))
         },
+        .Widened(is_upper:, ..) => {
+            mut from = fp(places[0])
+            if is_upper {
+                asm.push(half_of(FP_TEMP, from))
+                from = FP_TEMP
+            }
+            mut writer = Writer(asm:, lanes: Lanes.F32, block:)
+            writer.packed(TO_F32, given_fp(result), XMM0, from)
+        },
+        .Narrowed(low:, high:) => {
+            let block = block_of(function.insts[low].class)
+            let rd = given_fp(result)
+            mut writer = Writer(asm:, lanes: Lanes.F32, block:)
+            if high is Some(_) {
+                writer.packed_by(TO_F16, fp(places[1]), XMM0, FP_TEMP, 0)
+                writer.packed_by(TO_F16, fp(places[0]), XMM0, rd, 0)
+                // `vinserti128`: the one as the upper half of the other.
+                writer.packed_by(third(0x38), rd, rd, FP_TEMP, 1)
+            } else {
+                writer.packed_by(TO_F16, fp(places[0]), XMM0, rd, 0)
+            }
+        },
         .LaneBits(lanes:, mask:) => {
             let block = block_of(function.insts[mask].class)
             mut writer = Writer(asm:, lanes:, block:)
@@ -225,11 +262,10 @@ impl Writer {
         if single(op, lanes) is Some(of) {
             return self.packed(of, rd, lhs, rhs)
         }
-        let compare = of_floats(lanes, 0xc2)
         match op {
-            .Eq => self.packed_by(compare, rd, lhs, rhs, EQUAL),
-            .Le => self.packed_by(compare, rd, lhs, rhs, LESS_OR_EQUAL),
-            .Lt if lanes.is_float() => self.packed_by(compare, rd, lhs, rhs, LESS),
+            .Eq => self.compare(rd, lhs, rhs, EQUAL),
+            .Le => self.compare(rd, lhs, rhs, LESS_OR_EQUAL),
+            .Lt if lanes.is_float() => self.compare(rd, lhs, rhs, LESS),
             .Lt if lanes.is_signed() => self.packed(greater(lanes), rd, rhs, lhs),
             .Lt if lanes == Lanes.U64 => {
                 // With the highest bit of each turned, they compare as signed ones do.
@@ -264,6 +300,11 @@ impl Writer {
             .MulCarryless => self.packed_by(third(0x44), rd, lhs, rhs, 0),
             _ => panic("it is one instruction"),
         }
+    }
+
+    /// `vcmpps`.
+    fn compare(self: &mut Self, rd: FpReg, lhs: FpReg, rhs: FpReg, by: u8) {
+        self.packed_by(of_floats(self.lanes, 0xc2), rd, lhs, rhs, by)
     }
 
     /// Every part of `rd` is a number. `TEMP` is lost where that is a constant.
@@ -413,8 +454,7 @@ impl Writer {
             2 => {
                 // A byte for each, in one register of 16: of the upper half, or zeros.
                 if self.block == Block.B32 {
-                    // It names what it reads as a store does.
-                    self.packed_by(third(0x39), mask, XMM0, FP_TEMP, 1)
+                    self.asm.push(half_of(FP_TEMP, mask))
                 } else {
                     self.splat(FP_TEMP, Place.Const(0))
                 }

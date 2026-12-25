@@ -251,6 +251,11 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   [musl's](https://git.musl-libc.org/cgit/musl/tree/src/math), off by less than one place in the last digit, where a better version changes what programs
   compute; the system's, which differ.
 - **Those of an `f32` are [CORE-MATH](https://core-math.gitlabpages.inria.fr/)'s**, under its MIT license, computed in `f64`.
+- **Those of an `f16` are the `f64`'s, rounded again**, which is the exact result [rounded once for every
+  input](../docs/research/2026-12-25-f16.md#is-it-rounded-once), all 65,536 of each held by a test. Refused: the `f32`'s, wrong for 29 of them; code of its own,
+  faster, until a program needs it.
+- **An `f16` has a module of its own, and `core` names the type nowhere else but in an `impl` for it**, as [the compiler in Rust](../compiler/rust/AGENTS.md)
+  knows no such type. `Piece.F16` holds an `f32`, which has the number exactly, and `parse` hands the bits over by a pointer.
 - **Those of an `f64` have a first step in two floats, right to 2^-72 of the result, and one second step for all**, in numbers of 320 bits, which
   says on which side of the middle between two floats the result is, [Ziv's](https://dl.acm.org/doi/10.1145/114697.116813) way. The bound the first is trusted to is
   2^-68, 16 times what [was measured](../docs/research/2026-12-24-hidden-tags-and-library.md#functions-of-floats) at the most. `asin`, `acos`, `atan` and `atan2` are one function of a point. Refused:

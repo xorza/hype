@@ -10,12 +10,11 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[`f16`](proposal-f16.md)**, a float of 16 bits.
-2. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
-3. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
-4. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
+1. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
+2. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
+3. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
     workspace.
-5. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
+4. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
     release](release-roadmap.md#before-it).
 
 ## Decisions
@@ -45,6 +44,9 @@ Taken as the items were built, where their proposals left them open.
   loses up to 1.8 times where it is [near on aarch64](research/2026-12-25-byte-search.md), as at the end of each short line. Refused: words first and
   vectors after, which lose there too. A program that reads far writes its own loop.
 
+- **An `impl` of a trait for `f16` stands in the file of its trait, and the compiler in Rust reads it as blank**, where the proposal had every file with
+  an `f16` left out: `Simd` and `Made` are in files that the compiler needs. Refused: the type in both compilers.
+
 ## Changed
 
 - **What is sent in a `World` takes 10 µs at the least**, where the proposal had nothing late for a zero: a task that asks and is answered over and
@@ -71,6 +73,8 @@ Taken as the items were built, where their proposals left them open.
 - **The compiler in Rust leaves out `std.bench`, as any file with a `bench`**, where the proposal had it know the names that are declared there. So
   `core` has no benches, and a file of `std` that the reference needs has none: they stand in `std.bench`.
 - **A turn has 1,000 runs at most, and its two tenths of a second count what `run_on` takes to make its inputs**, where the proposal bounded neither.
+- **`mul_add` of a `Simd[f16, N]` on x86-64 goes through `f32`**, where the proposal had `f64`: with what the sum lost told apart it is
+  [rounded once too](research/2026-12-25-f16.md#is-it-rounded-once), in half as many registers.
 
 ## Not planned
 

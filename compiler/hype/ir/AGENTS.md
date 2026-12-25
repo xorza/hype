@@ -37,6 +37,10 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   knows one that is larger. Refused: a value of any size that `codegen` splits, by which a value is in several registers.
 - **An operation of `Simd` is one instruction of the form where the target has instructions for it, and else the call of its body in
   `core`.**
+- **An operation on `f16` is done in `f32` where the processor computes with none**, x86-64 here, and rounded back, both of them instructions of the
+  form. `+ - * /` and a root are [rounded as once so](../../../docs/research/2026-12-25-f16.md#is-it-rounded-once), and `a * b + c` is not: it goes by way
+  of a sum whose last bit says that something was lost, of a number by an `f64` and of a vector within `f32`, which holds twice as many parts.
+  Refused: the wide form chosen in `codegen`, which would have no registers left for it.
 - **A constant and an address are made again wherever they are read**, so where they stand in the form says nothing.
 - **Where an instruction was written is a node of the tree, and no offset**, as the line a panic prints and the one a
   debugger steps to differ, and both come from the node.

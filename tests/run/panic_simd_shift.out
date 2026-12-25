@@ -1,5 +1,5 @@
 --- stderr
-hype.core/src/simd.hype:515:9: panic: assertion `left < right` failed
+hype.core/src/simd.hype:538:9: panic: assertion `left < right` failed
   left:  16
   right: 16
 --- status 101

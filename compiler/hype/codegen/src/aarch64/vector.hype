@@ -49,6 +49,14 @@ comptime PMULL: u64 = 0x0ee0_e000
 /// `addp`, of bytes.
 comptime ADDP: u64 = 0x4e20_bc00
 
+/// `fcvtl` and `fcvtn`: the `f32` of four `f16`, and the `f16` nearest four `f32`.
+comptime FCVTL: u64 = 0x0e21_7800
+
+comptime FCVTN: u64 = 0x0e21_6800
+
+/// The bit by which they are of a register's upper half.
+comptime UPPER: u64 = 1 << 30
+
 /// `umov`, of the low two bytes.
 comptime UMOV: u64 = 0x0e02_3c00
 
@@ -65,6 +73,11 @@ fn same(is_unsigned: bool, size: u64, opcode: u64) -> u64 {
 
 /// Of floats: the higher bit of the size tells more of the operation.
 fn of_floats(is_unsigned: bool, high: u64, lanes: Lanes, opcode: u64) -> u64 {
+    if lanes == Lanes.F16 {
+        // These have a form of their own, with the last three bits of the number.
+        let word: u64 = if is_unsigned { 0x6e40_0400 } else { 0x4e40_0400 }
+        return word | high << 23 | (opcode & 7) << 11
+    }
     same(is_unsigned, high << 1 | width(lanes) & 1, opcode)
 }
 
@@ -131,6 +144,17 @@ pub(parent) fn write(asm: &mut A64Assembler, step: Step) {
             writer.concat(u64.from(by), given_fp(result), fp(places[0]), fp(places[1]))
         },
         .Reversed(lanes:, ..) => writer.reversed(lanes, given_fp(result), fp(places[0])),
+        .Widened(is_upper:, ..) => {
+            writer.part(
+                if is_upper { FCVTL | UPPER } else { FCVTL },
+                given_fp(result),
+                fp(places[0]),
+            )
+        },
+        .Narrowed(high:, ..) => {
+            let high = if high is Some(_) { Some(fp(places[1])) } else { None }
+            writer.narrowed(given_fp(result), fp(places[0]), high)
+        },
         .LaneBits(lanes:, ..) => writer.lane_bits(lanes, given(result), fp(places[0])),
         _ => panic("it is of no vector"),
     }
@@ -250,6 +274,15 @@ impl Writer {
         self.concat(8, rd, rd, rd)
     }
 
+    /// The lower half first, which clears the upper one.
+    fn narrowed(self: &mut Self, rd: FpReg, low: FpReg, high: Option[FpReg]) {
+        let high = high else { return self.part(FCVTN, rd, low) }
+        let to = if rd == high { FP_TEMP } else { rd }
+        self.part(FCVTN, to, low)
+        self.part(FCVTN | UPPER, to, high)
+        mov_vector(self.asm, rd, to)
+    }
+
     fn lane_bits(self: &mut Self, lanes: Lanes, rd: Reg, mask: FpReg) {
         if lanes.bytes() == 1 {
             // Each byte of a half has another bit of eight, and three sums of neighbours bring them
@@ -306,6 +339,24 @@ test "an operator is the word an assembler gives" {
     encodes(VectorOp.Add, Lanes.F32, 0x4e3f_d401)
     // `fadd v1.2d, v0.2d, v31.2d`.
     encodes(VectorOp.Add, Lanes.F64, 0x4e7f_d401)
+    // `fadd v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Add, Lanes.F16, 0x4e5f_1401)
+    // `fsub v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Sub, Lanes.F16, 0x4edf_1401)
+    // `fmul v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Mul, Lanes.F16, 0x6e5f_1c01)
+    // `fdiv v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Div, Lanes.F16, 0x6e5f_3c01)
+    // `fcmeq v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Eq, Lanes.F16, 0x4e5f_2401)
+    // `fcmgt v1.8h, v31.8h, v0.8h`.
+    encodes(VectorOp.Lt, Lanes.F16, 0x6ec0_27e1)
+    // `fcmge v1.8h, v31.8h, v0.8h`.
+    encodes(VectorOp.Le, Lanes.F16, 0x6e40_27e1)
+    // `fmin v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Min, Lanes.F16, 0x4edf_3401)
+    // `fmax v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Max, Lanes.F16, 0x4e5f_3401)
     // `sub v1.4s, v0.4s, v31.4s`.
     encodes(VectorOp.Sub, Lanes.I32, 0x6ebf_8401)
     // `fsub v1.2d, v0.2d, v31.2d`.
@@ -356,4 +407,14 @@ test "an operator is the word an assembler gives" {
     encodes(VectorOp.Max, Lanes.F32, 0x4e3f_f401)
     // `pmull v1.1q, v0.1d, v31.1d`.
     encodes(VectorOp.MulCarryless, Lanes.U64, 0x0eff_e001)
+
+    let converts = |word: u64, expected: u32| {
+        assert(Inst.Parts(word:, rd: V1, rn: FP_TEMP, rm: V0).word() == expected)
+    }
+    // `fcvtl v1.4s, v31.4h`, and `fcvtl2 v1.4s, v31.8h`.
+    converts(FCVTL, 0x0e21_7be1)
+    converts(FCVTL | UPPER, 0x4e21_7be1)
+    // `fcvtn v1.4h, v31.4s`, and `fcvtn2 v1.8h, v31.4s`.
+    converts(FCVTN, 0x0e21_6be1)
+    converts(FCVTN | UPPER, 0x4e21_6be1)
 }

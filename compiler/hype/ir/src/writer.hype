@@ -264,6 +264,8 @@ impl Writer {
             .Select(..) |
             .Concat(..) |
             .Reversed(..) |
+            .Widened(..) |
+            .Narrowed(..) |
             .LaneBits(..) => { },
             .Copy(to:, from:, size:) => {
                 let place = self.address(Address.of(from))

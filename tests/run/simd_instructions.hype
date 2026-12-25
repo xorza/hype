@@ -7,6 +7,8 @@ dependencies = (std: (path: "../library/std"))
 //! size: a compiler has instructions for them.
 
 use core.cmp.{max, min}
+use core.float.{f32_bits, f32_of}
+use core.half.f16_of
 use core.mem.size_of
 use core.panic.{assert, panic}
 use core.simd.{FloatPart, IntegerPart, Mask, Part, Simd, rotated}
@@ -64,7 +66,7 @@ fn some_floats[T: FloatPart, comptime N: usize](made: &mut Made) -> Array[T, N] 
 
 /// Whether two parts are the same: any two NaNs are, and `0.0` and `-0.0` are not.
 fn is_same[T: Part](a: T, b: T) -> bool {
-    comptime if T.name == "f32" || T.name == "f64" {
+    comptime if T.name == "f16" || T.name == "f32" || T.name == "f64" {
         a == b && is_negative(a) == is_negative(b) || a != a && b != b
     } else {
         a == b
@@ -245,6 +247,53 @@ fn least[T: FloatPart](a: T, b: T) -> T {
     if a < b { a } else { b }
 }
 
+/// `f16` as `f32` and back, and what lies between two `f16`.
+fn halves_of[comptime N: usize](made: &mut Made) {
+    for _ in 0..max(256 / N, 4) {
+        let x = some_floats[f16, N](made)
+        holds("widened", Simd[f32, N].from_each(Simd.of(x)), |nth| f32.from(x[nth]))
+        mut y = some_floats[f32, N](made)
+        for nth in 0..N {
+            let bits = made.next()
+            if bits >> 62 != 0 {
+                // Of any size that an `f16` has, and past the smallest.
+                let size = f32_of(
+                    u32.wrapping_from(bits >> 32) % (0x477f_f000 - 0x3200_0000) + 0x3200_0000,
+                )
+                let size = if bits >> 60 & 1 == 0 {
+                    size
+                } else {
+                    f32_of(f32_bits(size) & 0xffff_f000)
+                }
+                y[nth] = if bits & 1 == 0 { size } else { -size }
+            }
+        }
+        holds("rounded", Simd[f16, N].from_each(Simd.of(y)), |nth| f16.from(y[nth]))
+    }
+}
+
+/// A product that lies in the middle of two `f16` or at one, and so little added to it that an `f32` loses it.
+fn rounded_once[comptime N: usize](made: &mut Made) {
+    for _ in 0..4096_usize {
+        mut a = Array[f16, N].filled(0.0)
+        mut b = a
+        mut c = a
+        for nth in 0..N {
+            let bits = made.next()
+            // Few bits of a number each, so the product often has the one past an `f16`'s.
+            a[nth] = f16.from(1 + (bits & 0x3f)) * 0.25
+            b[nth] = f16.from(1 + (bits >> 6 & 0x7f))
+            let least = f16_of(1 + u16.from(bits >> 13 & 0x3fff))
+            c[nth] = if bits >> 40 & 1 == 0 { least } else { -least }
+            if bits >> 41 & 1 == 0 {
+                a[nth] = -a[nth]
+            }
+        }
+        let got = Simd.of(a).mul_add(Simd.of(b), Simd.of(c))
+        holds("mul_add of little", got, |nth| a[nth].mul_add(b[nth], c[nth]))
+    }
+}
+
 fn lookups[comptime N: usize](made: &mut Made) {
     let table = some_integers[u8, 16](made)
     let places = some_integers[u8, N](made)
@@ -349,6 +398,18 @@ fn main()
     integers_of[i64, 4](&mut made)
     integers_of[usize, 4](&mut made)
     integers_of[isize, 4](&mut made)
+    floats_of[f16, 2](&mut made)
+    floats_of[f16, 4](&mut made)
+    floats_of[f16, 8](&mut made)
+    floats_of[f16, 16](&mut made)
+    floats_of[f16, 32](&mut made)
+    halves_of[2](&mut made)
+    halves_of[4](&mut made)
+    halves_of[8](&mut made)
+    halves_of[16](&mut made)
+    halves_of[32](&mut made)
+    rounded_once[4](&mut made)
+    rounded_once[16](&mut made)
     floats_of[f32, 2](&mut made)
     floats_of[f32, 4](&mut made)
     floats_of[f32, 8](&mut made)

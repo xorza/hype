@@ -100,6 +100,12 @@ export enum Op {
     Concat(by: u32, low: ValueId, high: ValueId),
     /// The parts in the other order.
     Reversed(lanes: Lanes, value: ValueId),
+    /// The `f32` of each `f16` in a half of a vector's register, the upper one or the lower: as many as the
+    /// class holds.
+    Widened(is_upper: bool, value: ValueId),
+    /// The `f16` nearest each `f32` of `low`, and then of `high`, an infinity past the largest. With no `high`
+    /// the parts after are any.
+    Narrowed(low: ValueId, high: Option[ValueId]),
     /// A bit for each part of a mask, the first part's the lowest, those of all the register.
     LaneBits(lanes: Lanes, mask: ValueId),
     Load(access: Access, from: Address),
@@ -526,7 +532,7 @@ impl Op {
             },
             .VectorShift(value:, count:, ..) => Operands.two(value, count),
             .Lookup(table:, places:) => Operands.two(table, places),
-            .Concat(low:, high:, ..) => Operands.two(low, high),
+            .Concat(low:, high:, ..) | .Narrowed(low:, high: Some(high)) => Operands.two(low, high),
             .Compare(test) | .Check(test:, ..) => Operands.two(test.lhs, test.rhs),
             .MulAdd(a:, b:, c:) | .VectorMulAdd(a:, b:, c:, ..) => Operands.three(a, b, c),
             .Select(mask:, yes:, no:) => Operands.three(mask, yes, no),
@@ -539,6 +545,8 @@ impl Op {
             .Bits(value) |
             .Splat(value:, ..) |
             .Reversed(value:, ..) |
+            .Widened(value:, ..) |
+            .Narrowed(low: value, high: None) |
             .LaneBits(mask: value, ..) |
             .Hidden(value) |
             .AtomicLoad(value) => Operands.one(value),
@@ -594,6 +602,11 @@ impl Op {
             .Select(mask:, yes:, no:) => { Op.Select(mask: now(mask), yes: now(yes), no: now(no)) },
             .Concat(by:, low:, high:) => Op.Concat(by:, low: now(low), high: now(high)),
             .Reversed(lanes:, value:) => Op.Reversed(lanes:, value: now(value)),
+            .Widened(is_upper:, value:) => Op.Widened(is_upper:, value: now(value)),
+            .Narrowed(low:, high:) => {
+                let high = if high is Some(high) { Some(now(high)) } else { None }
+                Op.Narrowed(low: now(low), high:)
+            },
             .LaneBits(lanes:, mask:) => Op.LaneBits(lanes:, mask: now(mask)),
             .Load(access:, from:) => Op.Load(access:, from: from.by(now)),
             .Store(access:, to:, value:) => {

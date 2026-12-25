@@ -1,6 +1,6 @@
 //! The operations of `core.simd` as instructions, in place of calls of their bodies.
 
-use build.Building
+use build.{Building, float, half_vector}
 use core.panic.panic
 use inst.{Class, Op, ValueId}
 use lanes.{Lanes, VectorOp}
@@ -9,7 +9,7 @@ use sema.program.instance.InstanceId
 use sema.program.layouts.repr
 use sema.program.vector_intrinsic.VectorIntrinsic
 use sema.value.bin_op.BinOp
-use syntax.number_type.{IntType, U64}
+use syntax.number_type.{FloatType, IntType, U64}
 use vectors.{Vectors, vectors}
 
 /// The bytes of the smallest register.
@@ -35,6 +35,17 @@ pub(parent) fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest
         },
         .FromBits => {
             read(b, args[0], from)
+            None
+        },
+        .Converted => {
+            let made = vectors(program, types.ret) else { panic("it gives a `Simd`") }
+            if from.lanes == Lanes.F16 && made.lanes == Lanes.F32 {
+                widened(b, args[0], from, made)
+            } else if from.lanes == Lanes.F32 && made.lanes == Lanes.F16 {
+                narrowed(b, args[0], from, made)
+            } else {
+                return false
+            }
             None
         },
         .Shl => shifted(b, BinOp.Shl, args, from),
@@ -140,11 +151,63 @@ fn of_two(b: &mut Building, op: VectorOp, args: &[Operand], of: Vectors) -> Opti
     for nth in 0..count {
         let lhs = b.by.values[start + nth]
         let rhs = b.by.values[start + count + nth]
-        let value = b.push(Op.Vector(op:, lanes: of.lanes, lhs:, rhs:), of.access.class())
+        let value = operated(b, op, of, of.access.bytes(), lhs, rhs)
         b.by.values.push(value)
     }
     settle(b, start, start + 2 * count)
     None
+}
+
+/// An operator on the parts of the first `bytes` of two vectors: those after are any.
+fn operated(
+    b: &mut Building,
+    op: VectorOp,
+    of: Vectors,
+    bytes: u64,
+    lhs: ValueId,
+    rhs: ValueId,
+) -> ValueId {
+    let class = of.access.class()
+    if is_by_f32(b, of.lanes) && !(op is .And | .Or | .Xor) {
+        return half_vector.of_two(b, op, bytes, class, lhs, rhs)
+    }
+    b.push(Op.Vector(op:, lanes: of.lanes, lhs:, rhs:), class)
+}
+
+/// Whether the processor computes with no parts of the kind but as `f32`.
+fn is_by_f32(b: &Building, lanes: Lanes) -> bool {
+    lanes == Lanes.F16 && float.computed(b, FloatType.F16) != FloatType.F16
+}
+
+/// The `f32` of each `f16`: two vectors for one that fills its register, else one.
+fn widened(b: &mut Building, operand: Operand, of: Vectors, to: Vectors) {
+    let start = b.by.values.len()
+    read(b, operand, of)
+    let count = b.by.values.len() - start
+    let each = usize.from(to.count) / count
+    for nth in 0..count {
+        let value = b.by.values[start + nth]
+        for part in 0..each {
+            let value = b.push(Op.Widened(is_upper: part == 1, value:), to.access.class())
+            b.by.values.push(value)
+        }
+    }
+    settle(b, start, start + count)
+}
+
+/// The `f16` nearest each `f32`, of two vectors or of the one there is.
+fn narrowed(b: &mut Building, operand: Operand, of: Vectors, to: Vectors) {
+    let start = b.by.values.len()
+    read(b, operand, of)
+    let count = b.by.values.len() - start
+    let each = count / usize.from(to.count)
+    for nth in 0..usize.from(to.count) {
+        let low = b.by.values[start + nth * each]
+        let high = if each == 2 { Some(b.by.values[start + nth * 2 + 1]) } else { None }
+        let value = b.push(Op.Narrowed(low:, high:), to.access.class())
+        b.by.values.push(value)
+    }
+    settle(b, start, start + count)
 }
 
 fn of_three(b: &mut Building, is_select: bool, args: &[Operand], of: Vectors) -> Option[ValueId] {
@@ -157,12 +220,14 @@ fn of_three(b: &mut Building, is_select: bool, args: &[Operand], of: Vectors) ->
         let first = b.by.values[start + nth]
         let second = b.by.values[start + count + nth]
         let third = b.by.values[start + 2 * count + nth]
-        let op = if is_select {
-            Op.Select(mask: first, yes: second, no: third)
+        let class = of.access.class()
+        let value = if is_select {
+            b.push(Op.Select(mask: first, yes: second, no: third), class)
+        } else if is_by_f32(b, of.lanes) {
+            half_vector.mul_add(b, of.access.bytes(), class, [first, second, third])
         } else {
-            Op.VectorMulAdd(lanes: of.lanes, a: first, b: second, c: third)
+            b.push(Op.VectorMulAdd(lanes: of.lanes, a: first, b: second, c: third), class)
         }
-        let value = b.push(op, of.access.class())
         b.by.values.push(value)
     }
     settle(b, start, start + 3 * count)
@@ -258,7 +323,7 @@ fn sum(b: &mut Building, start: usize, of: Vectors) -> ValueId {
         for nth in 0..count {
             let lhs = b.by.values[start + nth]
             let rhs = b.by.values[start + count + nth]
-            let value = b.push(Op.Vector(op: VectorOp.Add, lanes:, lhs:, rhs:), class)
+            let value = operated(b, VectorOp.Add, of, of.access.bytes(), lhs, rhs)
             b.by.values[start + nth] = value
         }
     }
@@ -266,7 +331,7 @@ fn sum(b: &mut Building, start: usize, of: Vectors) -> ValueId {
     mut half = of.access.bytes() / 2
     while half >= lanes.bytes() {
         let rhs = concat(b, u32.from(half), left, left, class)
-        left = b.push(Op.Vector(op: VectorOp.Add, lanes:, lhs: left, rhs:), class)
+        left = operated(b, VectorOp.Add, of, half, left, rhs)
         half /= 2
     }
     let part = b.push(Op.Bits(left), lanes.class())
