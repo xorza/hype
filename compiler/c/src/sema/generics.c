@@ -1,5 +1,6 @@
 #include "comptime.h"
 #include "condition.h"
+#include "inference.h"
 #include "instance.h"
 #include "traits.h"
 #include <string.h>
@@ -302,6 +303,12 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         if (ty.kind == UNKNOWN) {
             return unknown;
         }
+        if (c->reading_header && contains_projection(ty)) {
+            check_error(c, c->reading_header,
+                        "an argument left out here is an associated type by its default, and the "
+                        "header of an `impl` and a bound name none: write the argument");
+            return unknown;
+        }
         if (c->field && gives_parameter(ty)) {
             const char *name = copy_text(c->arena, span_text(c->syntax, span_of(n)));
             check_error(c, n,
@@ -312,6 +319,7 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         }
         args.args[i].type = substitute(c->arena, args, ty);
     }
+    require_bounds(c, site, args);
     if (c->associated_value == n) {
         return reserve_instance(c->arena, master, args);
     }

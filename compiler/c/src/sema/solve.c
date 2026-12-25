@@ -76,6 +76,15 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
     bool provisional = false;
     for (size_t i = 0; i < args.count; ++i) {
         const Parameter *p = args.params[i];
+        Type actual = args.args[i].type;
+        if (!p->unsized && unsized(actual) && actual.kind != FUNCTION_TYPE) {
+            return (Selection){0};
+        }
+        if (!p->must_close && must_close(actual)) {
+            return explain(arena, (Selection){.reason = CLOSE_ARGUMENT},
+                           (Note){&impl->module->syntax.file, span_of(impl->header.at),
+                                  "required by this impl"});
+        }
         for (const Bound *b = p->bounds; b; b = b->next) {
             Bound needed = *b;
             needed.args = substitute_arguments(arena, args, b->args);
@@ -311,9 +320,6 @@ static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
     if (argument_types(goal->args) > TYPE_LIMIT) {
         return (Selection){.reason = GOAL_TOO_LARGE};
     }
-    if (depth > DEPTH_LIMIT) {
-        return (Selection){.reason = TOO_DEEP};
-    }
     if (!inferred(goal->args)) {
         return (Selection){0};
     }
@@ -324,8 +330,14 @@ static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
     }
     Solution **head = &trait->solutions[hash_goal(goal->args)];
     const Selection *known = known_solution(goal);
-    if (known) {
+    if (known && (!depth || known->kind != MISSING || !known->provisional)) {
         return *known;
+    }
+    if (depth > DEPTH_LIMIT) {
+        return (Selection){.reason = TOO_DEEP};
+    }
+    if (known) {
+        return search(arena, goal, depth);
     }
     // The pending entry breaks recursive requirements before searching their bounds.
     Solution *e = NEW(arena, Solution, 1);
@@ -333,6 +345,7 @@ static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
     memcpy(e->goal.args, goal->args.args, sizeof(Argument) * goal->args.count);
     *head = e;
     // A recursive Send or Sync proof holds if all its other requirements do.
+    e->result.provisional = true;
     if (thread_trait(trait->lang)) {
         e->result = (Selection){.kind = BUILT_IN, .provisional = true};
     }
@@ -403,7 +416,7 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     const char *prefix = is_closure(type)
                              ? "a closure does not implement `"
                              : combine(c->arena, "`", type.name, "` does not implement `");
-    Problem problem = {.span = span_of(n),
+    Problem problem = {.span = n->kind == N_ASSOC_TYPE ? token_of(n, R_NAME)->span : span_of(n),
                        .after_inference = true,
                        .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`")};
     if (result.exclusive) {
@@ -411,6 +424,11 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
                                     "` does not implement `");
         problem.text = combine(c->arena, start, bound_name(c->arena, failed),
                                "`: an operation of the effect changes what implements it");
+    } else if (result.reason == CLOSE_ARGUMENT) {
+        problem.text = combine(
+            c->arena, problem.text,
+            ": a parameter of the impl is given a must-close type, and is not marked `@must_close`",
+            "");
     } else if (result.reason != NO_PROOF) {
         const char *start =
             combine(c->arena, result.reason == OPEN_FIELDS ? "whether `" : "finding whether `",
@@ -440,6 +458,65 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     diagnose(c->syntax, problem);
     return false;
 }
+typedef struct TypeUse TypeUse;
+struct TypeUse {
+    const Node *at;
+    Module *module;
+    Generics args;
+    TypeUse *next;
+};
+static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
+    bool valid = true;
+    for (size_t i = 0; i < args.count; ++i) {
+        const Parameter *p = args.params[i];
+        const Type type = args.args[i].type;
+        if (type.kind == UNKNOWN || unbound_number(type) ||
+            (type.kind == TYPE_PARAM && type.parameter->invalid_bound)) {
+            continue;
+        }
+        for (const Bound *b = p->bounds; b; b = b->next) {
+            if (b->inherited) {
+                continue;
+            }
+            Bound needed = *b;
+            needed.args = substitute_arguments(c->arena, args, b->args);
+            if (!check_requirement(c, n, &needed)) {
+                valid = false;
+            }
+        }
+    }
+    return valid;
+}
+void require_bounds(Checker *c, const Node *at, Generics args) {
+    if (c->layout && c->layout->derived) {
+        return;
+    }
+    for (size_t i = 0; i < args.count; ++i) {
+        const Parameter *param = args.params[i];
+        if (param->node->kind == N_TYPE_PARAM && child(param->node, R_BOUND)) {
+            if (c->checked->headers_ready) {
+                (void)satisfies_bounds(c, at, args);
+            } else {
+                // A type can mention a bound before its impl has been read.
+                TypeUse *use = NEW(c->arena, TypeUse, 1);
+                *use = (TypeUse){
+                    .at = at, .module = c->module, .args = args, .next = c->checked->uses};
+                c->checked->uses = use;
+            }
+            return;
+        }
+    }
+}
+void check_type_uses(Checker *c) {
+    c->checked->headers_ready = true;
+    Checker use = {.arena = c->arena, .checked = c->checked};
+    for (const TypeUse *p = c->checked->uses; p; p = p->next) {
+        use.module = p->module;
+        use.syntax = &p->module->syntax;
+        (void)satisfies_bounds(&use, p->at, p->args);
+    }
+    c->checked->uses = NULL;
+}
 bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args) {
     bool valid = true;
     for (size_t i = 0; i < args.count; ++i) {
@@ -454,16 +531,6 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
                 function->name, p, type)) {
             valid = false;
         }
-        for (const Bound *b = p->bounds; b; b = b->next) {
-            if (b->inherited) {
-                continue;
-            }
-            Bound needed = *b;
-            needed.args = substitute_arguments(c->arena, args, b->args);
-            if (!check_requirement(c, n, &needed)) {
-                valid = false;
-            }
-        }
     }
-    return valid;
+    return satisfies_bounds(c, n, args) && valid;
 }

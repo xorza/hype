@@ -11,6 +11,7 @@ bool equate(Type left, Type right);
 void abandon_inference(Type type);
 bool known_for(Checker *c, Type type, Lang trait, const Node *at);
 void type_needed(Checker *c, Type type, const Node *at);
+bool contains_projection(Type type);
 bool unresolved_projection(Type type);
 typedef enum { GIVE_VALUE, GIVE_RESULT, WRAP_RESULT, CONVERT_ERROR } LateUse;
 void delay_use(Checker *c, LateUse use, Expr *value, Type want);

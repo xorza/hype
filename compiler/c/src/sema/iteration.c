@@ -39,6 +39,9 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
         bound = last->type;
     }
     Expr *first = start ? check_as(c, start, bound, GIVEN) : make_expr(c, n, LITERAL, bound, NULL);
+    if (bound.kind != UNKNOWN && !could_be(bound, first->type)) {
+        return make_expr(c, n, STRUCT, unknown, first);
+    }
     if (end) {
         first->next = last ? last : check_as(c, end, first->type, GIVEN);
     }

@@ -15,9 +15,11 @@ struct Player { hp: i32, pos: Vec2, name: &Str }
 fn debug[T](x: &T)
         uses Out {
     Out.print(T.name)
-    comptime for f in T.fields {
-        Out.print(f.name)
-        debug(&x.get(f))
+    comptime fields = T.fields
+    comptime for f in fields {
+        comptime member = f
+        Out.print(member.name)
+        debug(&x.get(member))
     }
 }
 fn show[T](x: &T)

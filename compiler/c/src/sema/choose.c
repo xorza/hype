@@ -67,13 +67,15 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
         if (at != inner) {
             assume(m, required(at, R_CONDITION), remaining);
         }
-        const Node *definition = at == inner ? n : at;
-        Expr *test = pick_value(c, definition);
-        if (!test) {
-            return (Branches){0};
-        }
-        if (test->value.bits && cases.picked == count) {
-            cases.picked = cases.count;
+        if (!c->layout || !c->layout->derived) {
+            const Node *definition = at == inner ? n : at;
+            Expr *test = pick_value(c, definition);
+            if (!test) {
+                return (Branches){0};
+            }
+            if (test->value.bits && cases.picked == count) {
+                cases.picked = cases.count;
+            }
         }
         const Node *body = required(at, R_THEN);
         const BuildCondition *asked = condition(m, required(at, R_CONDITION));
@@ -151,7 +153,7 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
             size_t after = before;
             for (size_t i = 0; i < cases.count; ++i) {
                 list->count = before;
-                const bool picked = i == cases.picked;
+                const bool picked = (c->layout && c->layout->derived) || i == cases.picked;
                 if (!picked && (c->turn || (c->function && c->function->reflecting))) {
                     continue;
                 }

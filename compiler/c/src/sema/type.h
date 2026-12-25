@@ -58,6 +58,11 @@ struct Type {
     ThreadMarks threads;
 };
 
+typedef struct {
+    const Parameter *owner;
+    const Node *loop;
+} ReflectedParameter;
+
 struct Parameter {
     const char *name;
     const Node *node;
@@ -65,8 +70,9 @@ struct Parameter {
     Type value_type, fallback;
     Bound *bounds;
     const Associated *projection;
+    const ReflectedParameter *reflected;
     Variable *inferred;
-    bool reading_default;
+    bool reading_default, invalid_bound;
     bool copyable, unsized, must_close, exact, indirect;
 };
 
@@ -107,13 +113,18 @@ typedef struct {
     size_t offset, width, holder;
     uint64_t first;
 } EnumTag;
+typedef struct {
+    size_t count;
+    Member *members;
+    const size_t *offsets, *positions;
+} DerivedFields;
 struct Record {
     size_t count, depth, expanding;
     Layout layout;
     Spare spare;
     EnumTag tag;
-    bool needs_drop, has_destructor, holds_ref, must_close, holds_open, non_exhaustive, c_layout,
-        derived;
+    bool needs_drop, has_destructor, holds_ref, must_close, holds_open, non_exhaustive, c_layout;
+    DerivedFields *derived;
     bool recursive;
     Member *members;
     Variant *variants;

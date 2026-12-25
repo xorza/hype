@@ -1,5 +1,6 @@
 #pragma once
 #include "mir.h"
+#include "reflection.h"
 
 typedef struct {
     const Parameter *parameter;
@@ -8,5 +9,6 @@ typedef struct {
 
 size_t region_count(Type type);
 SourceRegion declared_region(Type pattern, Type type, size_t position, Generics args);
+void derived_regions(Arena *arena, Type owner, Record *record, Expansion fields);
 size_t field_region(Type owner, const Member *field, size_t position);
 size_t place_region(const Projection *field, size_t position);

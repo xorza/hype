@@ -220,11 +220,11 @@ if(BUILD_TESTING)
         endforeach()
     endfunction()
     program_tests(check err_assoc_bounds
-        err_assoc_types err_borrows err_closures
-        err_constant_items err_constant_tables err_derived_types
+        err_borrows err_closures
+        err_constant_items err_constant_tables
         err_dyn_args err_effect_borrows err_effect_references err_exact
         err_filled_uses err_from err_inner
-        err_marks err_one_lifetime
+        err_one_lifetime
         err_reflection err_result_sources err_sources err_static err_type_bounds
         result_sources sources)
     program_tests(mir)

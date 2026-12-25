@@ -90,8 +90,9 @@ Type impl_type(const Implementation *impl, Association *assoc) {
     Module *m = impl->module;
     const Node *value = required(assoc->node, R_TY);
     if (assoc->resolving) {
-        diagnose(&m->syntax,
-                 (Problem){.span = span_of(value), .text = "this associated type needs itself"});
+        diagnose(&m->syntax, (Problem){.span = token_of(assoc->node, R_NAME)->span,
+                                       .text = combine(m->syntax.arena, "the type `", assoc->name,
+                                                       "` names needs itself")});
         return unknown;
     }
     assoc->resolving = true;
@@ -117,6 +118,36 @@ Type impl_type(const Implementation *impl, Association *assoc) {
     }
     return assoc->type;
 }
+void check_association(Checker *c, const Implementation *impl, const Association *assoc,
+                       const Node *decl) {
+    const Type type = assoc->type;
+    if (type.kind == UNKNOWN) {
+        return;
+    }
+    const Type stated = project_type(&impl->header, assoc->name, decl);
+    const Token *at = token_of(assoc->node, R_NAME);
+    if (unsized(type) && type.kind != FUNCTION_TYPE && !stated.parameter->unsized) {
+        const Item *item = impl->header.trait->item;
+        const char *start = combine(c->arena, "`", type.name, "` has no size of its own, and `");
+        diagnose(c->syntax,
+                 (Problem){.span = at->span,
+                           .note_file = &item->module->syntax.file,
+                           .note_span = token_of(decl, R_NAME)->span,
+                           .note = "declared here",
+                           .text = combine(
+                               c->arena, start, assoc->name,
+                               "` is no such type: one that may be is declared `@unsized type`")});
+    }
+    for (const Bound *b = stated.parameter->bounds; b; b = b->next) {
+        if (!b->inherited) {
+            Bound need = *b;
+            need.args = fresh_arguments(c->arena, b->args);
+            memcpy(need.args.args, b->args.args, b->args.count * sizeof(Argument));
+            need.args.args[0].type = type;
+            (void)check_requirement(c, assoc->node, &need);
+        }
+    }
+}
 Type associated_type(Checker *c, Type base, const Node *path) {
     const Token *at = token_of(path, R_NAME);
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
@@ -132,17 +163,30 @@ Type associated_type(Checker *c, Type base, const Node *path) {
             return unknown;
         }
     } else if (base.kind == TYPE_PARAM) {
+        if (c->reading_header) {
+            check_error(c, path,
+                        "the header of an `impl` names no associated type, as the bounds "
+                        "that give one are read after it");
+            return unknown;
+        }
+        if (base.parameter->invalid_bound) {
+            return unknown;
+        }
         const Bound *found = NULL;
         const Node *node = NULL;
         for (const Bound *b = bounds_of(c, base); b; b = b->next) {
             const Node *item = declaration(b->trait, name);
             if (item) {
                 if (found) {
-                    diagnose(
-                        c->syntax,
-                        (Problem){.span = at->span,
-                                  .text = combine(c->arena, "two traits give the associated type `",
-                                                  name, "`")});
+                    const char *start = combine(c->arena, "two bounds of `", base.name,
+                                                "` have an associated type `");
+                    const char *traits = combine(c->arena, bound_name(c->arena, found), "` and `",
+                                                 bound_name(c->arena, b));
+                    const char *prefix = combine(c->arena, start, name, "`, `");
+                    diagnose(c->syntax,
+                             (Problem){.span = at->span,
+                                       .text = combine(c->arena, prefix, traits,
+                                                       "`, and nothing tells which is meant")});
                     return unknown;
                 }
                 found = b;

@@ -256,28 +256,25 @@ bool known_for(Checker *c, Type type, Lang trait, const Node *at) {
     return false;
 }
 
-bool unresolved_projection(Type type) {
-    if (!type.variable) {
-        return false;
-    }
+bool contains_projection(Type type) {
     if (type.kind == TYPE_PARAM) {
         return type.parameter->projection != NULL;
     }
     if (type.element) {
-        return unresolved_projection(*type.element);
+        return contains_projection(*type.element);
     }
     if (type.kind == FUNCTION_TYPE) {
         const Function *f = type.signature;
         for (size_t i = 0; i < f->arity; ++i) {
-            if (unresolved_projection(f->params[i].type)) {
+            if (contains_projection(f->params[i].type)) {
                 return true;
             }
         }
-        return unresolved_projection(f->result);
+        return contains_projection(f->result);
     }
     if (type.kind == TUPLE_TYPE) {
         for (size_t i = 0; i < type.record->count; ++i) {
-            if (unresolved_projection(type.record->members[i].type)) {
+            if (contains_projection(type.record->members[i].type)) {
                 return true;
             }
         }
@@ -286,12 +283,16 @@ bool unresolved_projection(Type type) {
     if (type.record || type.dynamic) {
         Generics args = type.record ? type.record->generics : type.dynamic->args;
         for (size_t i = type.dynamic ? 1U : 0U; i < args.count; ++i) {
-            if (unresolved_projection(args.args[i].type)) {
+            if (contains_projection(args.args[i].type)) {
                 return true;
             }
         }
     }
     return false;
+}
+
+bool unresolved_projection(Type type) {
+    return type.variable && contains_projection(type);
 }
 
 // An associated type does not determine the arguments of its owner. Its
@@ -377,10 +378,15 @@ static void obligations(Checker *c, Function *f) {
 static void settle_expr(Checker *c, Expr *expr) {
     const bool pending = expr->kind == ERASE && (expr->type.variable || expr->first->type.variable);
     const bool number = expr->kind == LITERAL && unbound_number(expr->type);
+    const bool inferred_fields =
+        expr->type.variable && (expr->kind == STRUCT || expr->kind == VARIANT);
     Type type = resolve_type(c->arena, expr->type);
     expr->type = type;
     if (number && type.kind != UNKNOWN) {
         finish_number(c, expr);
+    }
+    if (inferred_fields && type.record && type.record->item) {
+        require_bounds(c, expr->node, type.record->generics);
     }
     if (expr->kind == CALL && expr->value.callee) {
         Function *callee = expr->value.callee;

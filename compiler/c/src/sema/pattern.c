@@ -207,13 +207,16 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
         }
         const Member *m = named_field(c, (Constructor){.type = type, .variant = variant}, field);
         if (!m) {
+            if (field->kind == N_COMPTIME) {
+                check_error(c, field, "expected a pattern");
+            }
             if (field->kind != N_LABELED || (variant && count == 1)) {
                 labeled = false;
             }
             continue;
         }
         if (patterns[m->index - start]) {
-            duplicate_field(c, field->first, m->name);
+            duplicate_field(c, field->first->span, m->name);
             continue;
         }
         patterns[m->index - start] = field->kind == N_LABELED ? required(field, R_VALUE) : field;
@@ -317,9 +320,9 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         return make_expr(c, n, DEREF, type, read_pattern(p, n, *type.element));
     }
     const Turn *turn = n->kind == N_CALL ? turn_named(c, required(n, R_CALLEE)) : NULL;
-    if (turn && turn->value.variant) {
+    if (turn && turn->value.kind == REFLECT_VARIANT) {
         ++c->variant_patterns;
-        const Variant *v = turn->value.variant;
+        const Variant *v = turn->value.part.variant;
         if (!same_type(type, turn->value.owner)) {
             require_type(c, n, type, turn->value.owner);
             return make_expr(c, n, WILD, type, NULL);

@@ -109,6 +109,10 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
         if (arg->kind == N_FIELD_VALUE) {
             const Member *m = member_of(type, name);
             if (m) {
+                if (m->declaration) {
+                    check_field_visibility(c, type, m, span_of(required(arg, R_NAME)),
+                                           IMPLICIT_FIELD);
+                }
                 return m;
             }
             const char *start = combine(c->arena, "`", type.name, "` has no field `");

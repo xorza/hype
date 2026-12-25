@@ -81,9 +81,9 @@ static Constant *attached(Checker *c, Reflected target, Type wanted, const Node 
         return NULL;
     }
     const Item *item = target.owner.record->item;
-    const Token *name = target.field     ? target.field->at
-                        : target.variant ? target.variant->at
-                                         : item->at;
+    const Token *name = target.kind == REFLECT_FIELD     ? target.part.field->at
+                        : target.kind == REFLECT_VARIANT ? target.part.variant->at
+                                                         : item->at;
     for (const Marker *m = item->module->scope->markers; m; m = m->next) {
         if (m->owner == name) {
             compute_item(c, m->value->item, at);
@@ -97,11 +97,12 @@ static Constant *attached(Checker *c, Reflected target, Type wanted, const Node 
 
 Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg) {
     const Node *base = required(callee, R_BASE);
-    const Turn *turn = turn_named(c, base);
-    Reflected target = turn ? turn->value : (Reflected){.owner = reflected_type(c, base)};
+    const Reflected target = read_reflected(c, base);
     const Token *id = token_of(callee, R_NAME);
-    if (target.owner.kind == UNKNOWN ||
-        (!target.field && !target.variant && bound_method(c, target.owner, id))) {
+    if ((target.kind != REFLECT_TYPE && target.kind != REFLECT_FIELD &&
+         target.kind != REFLECT_VARIANT) ||
+        target.owner.kind == UNKNOWN ||
+        (target.kind == REFLECT_TYPE && bound_method(c, target.owner, id))) {
         return NULL;
     }
     Type type = type_expression(c, arg);

@@ -101,83 +101,139 @@ const Turn *turn_named(Checker *c, const Node *n) {
 static bool property(Checker *c, const Node *n, const char *name) {
     return n->kind == N_FIELD && equals(spelling(c->syntax, token_of(n, R_NAME)), name);
 }
-Type reflected_type(Checker *c, const Node *n) {
-    if (property(c, n, "type")) {
-        const Turn *turn = turn_named(c, required(n, R_BASE));
-        if (turn && turn->value.field) {
-            return turn->value.field->type;
-        }
-    }
-    if (n->kind != N_NAME) {
-        return unknown;
-    }
+static Reflected reflected_base(Checker *c, const Node *n) {
     const Turn *turn = turn_named(c, n);
-    if (turn && !turn->value.variant && !turn->value.field) {
-        return turn->value.owner;
+    if (turn) {
+        return turn->value;
     }
     if (ident(c, n, "Self") && c->function && c->function->owner.name) {
-        return c->function->owner;
+        return (Reflected){.kind = REFLECT_TYPE, .owner = c->function->owner};
     }
     for (size_t i = 0; i < c->generics.count; i++) {
         const Parameter *p = c->generics.params[i];
-        if (p->node->kind == N_TYPE_PARAM && ident(c, n, p->name)) {
-            return c->generics.args[i].type;
+        if (p->node->kind == N_TYPE_PARAM && ident(c, n, p->name) && !local_binding(c, p->name)) {
+            return (Reflected){.kind = REFLECT_TYPE, .owner = c->generics.args[i].type};
         }
     }
-    return unknown;
+    return (Reflected){0};
 }
-
-typedef struct {
-    Type owner;
-    const Variant *variant;
-    size_t count;
-    enum { NO_LIST, FIELD_LIST, VARIANT_LIST, INVALID_LIST } kind;
-} List;
-static List reflected_list(Checker *c, const Node *n) {
-    const bool fields = property(c, n, "fields");
-    if (!fields && !property(c, n, "variants")) {
-        return (List){0};
+static Reflected no_property(Checker *c, const Node *n, const char *subject, const char *why) {
+    const Token *at = token_of(n, R_NAME);
+    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    const char *prefix = combine(c->arena, subject, " has no `", name);
+    diagnose(c->syntax, (Problem){.span = at->span, .text = combine(c->arena, prefix, "`: ", why)});
+    return (Reflected){.kind = INVALID_REFLECTION};
+}
+Reflected read_reflected(Checker *c, const Node *n) {
+    while (n->kind == N_PAREN) {
+        n = required(n, R_INNER);
+    }
+    if (n->kind == N_NAME) {
+        return reflected_base(c, n);
+    }
+    if (n->kind != N_FIELD) {
+        return (Reflected){0};
     }
     const Node *base = required(n, R_BASE);
-    const Turn *v = turn_named(c, base);
-    if (v && v->value.variant && fields) {
-        return (List){.owner = v->value.owner,
-                      .variant = v->value.variant,
-                      .count = v->value.variant->count,
-                      .kind = FIELD_LIST};
+    const Reflected of = read_reflected(c, base);
+    const Type type = of.owner;
+    switch (of.kind) {
+    case NOT_REFLECTED:
+    case INVALID_REFLECTION:
+        return of;
+    case REFLECT_TYPE:
+        if (property(c, n, "name")) {
+            return (Reflected){.kind = REFLECT_TEXT, .part.text = type.name};
+        }
+        if (property(c, n, "fields")) {
+            if (type.kind == ENUM_TYPE) {
+                diagnose(
+                    c->syntax,
+                    (Problem){
+                        .span = token_of(n, R_NAME)->span,
+                        .text = combine(
+                            c->arena, "`", type.name,
+                            "` is an enum: which fields a value of it has, its variant says")});
+                return (Reflected){.kind = INVALID_REFLECTION};
+            }
+            return (Reflected){.kind = REFLECT_FIELDS, .owner = type};
+        }
+        if (property(c, n, "variants")) {
+            return (Reflected){.kind = REFLECT_VARIANTS, .owner = type};
+        }
+        if (property(c, n, "is_number")) {
+            return (Reflected){.kind = REFLECT_BOOL,
+                               .part.number = type.kind == SIGNED || type.kind == UNSIGNED ||
+                                              type.kind == FLOAT};
+        }
+        if (property(c, n, "is_copy")) {
+            return (Reflected){.kind = REFLECT_BOOL, .part.number = copyable(type)};
+        }
+        if (property(c, n, "is_enum")) {
+            return (Reflected){.kind = REFLECT_BOOL, .part.number = type.kind == ENUM_TYPE};
+        }
+        if (ident(c, base, "Self") && c->function && !c->function->trait) {
+            return (Reflected){0};
+        }
+        return no_property(
+            c, n, "a type",
+            "`name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are read of one");
+    case REFLECT_FIELD:
+        if (property(c, n, "name")) {
+            return (Reflected){.kind = REFLECT_TEXT, .part.text = of.part.field->name};
+        }
+        if (property(c, n, "type")) {
+            return (Reflected){.kind = REFLECT_TYPE, .owner = of.part.field->type};
+        }
+        return no_property(c, n, "a field of a type", "`name` and `type` are read of one");
+    case REFLECT_VARIANT:
+        if (property(c, n, "name")) {
+            return (Reflected){.kind = REFLECT_TEXT, .part.text = of.part.variant->name};
+        }
+        if (property(c, n, "index")) {
+            return (Reflected){.kind = REFLECT_INDEX, .part.number = of.part.variant->index};
+        }
+        if (property(c, n, "fields")) {
+            return (Reflected){
+                .kind = REFLECT_FIELDS, .owner = type, .part.variant = of.part.variant};
+        }
+        return no_property(c, n, "a variant of a type",
+                           "`name`, `index` and `fields` are read of one");
+    case REFLECT_FIELDS:
+    case REFLECT_VARIANTS:
+        return no_property(c, n, "a list of fields or of variants",
+                           "`len()` counts one, and a `comptime for` goes through it");
+    case REFLECT_TEXT:
+    case REFLECT_BOOL:
+    case REFLECT_INDEX:
+        return no_property(c, n, "what is read of a type", "it is a text, a `bool` or a number");
     }
-    Type type = reflected_type(c, base);
-    if (type.kind == UNKNOWN) {
-        return (List){0};
+    return (Reflected){0};
+}
+Type reflected_type(Checker *c, const Node *n) {
+    const Reflected value = read_reflected(c, n);
+    return value.kind == REFLECT_TYPE ? value.owner : unknown;
+}
+static size_t list_count(Reflected list) {
+    const Record *record = list.owner.record;
+    if (!record) {
+        return 0;
     }
-    if (fields && type.kind == ENUM_TYPE) {
-        diagnose(c->syntax,
-                 (Problem){.span = token_of(n, R_NAME)->span,
-                           .text = combine(
-                               c->arena, "`", type.name,
-                               "` is an enum: which fields a value of it has, its variant says")});
-        return (List){.kind = INVALID_LIST};
+    if (list.kind == REFLECT_VARIANTS) {
+        return record->variant_count;
     }
-    List list = {.owner = type};
-    if (fields) {
-        list.kind = FIELD_LIST;
-        list.count = type.record ? type.record->count : 0;
-    } else {
-        list.kind = VARIANT_LIST;
-        list.count = type.kind == ENUM_TYPE ? type.record->variant_count : 0;
-    }
-    return list;
+    return list.part.variant ? list.part.variant->count : record->count;
 }
 Turns turns(Checker *c, const Node *loop) {
     const Node *iterable = required(loop, R_ITERABLE);
     const Node *pat = required(loop, R_PATTERN);
-    const List list = reflected_list(c, iterable);
-    if (list.kind == NO_LIST) {
-        check_error(c, iterable,
-                    "a `comptime for` goes through the `fields` or the `variants` of a type");
+    const Reflected list = read_reflected(c, iterable);
+    if (list.kind == INVALID_REFLECTION) {
         return (Turns){0};
     }
-    if (list.kind == INVALID_LIST) {
+    if (list.kind != REFLECT_FIELDS && list.kind != REFLECT_VARIANTS) {
+        check_error(c, iterable,
+                    "a `comptime for` goes through the `fields` or the `variants` of a type");
         return (Turns){0};
     }
     if (pat->kind != N_NAME) {
@@ -186,24 +242,52 @@ Turns turns(Checker *c, const Node *loop) {
     }
     const char *name = copy_text(c->arena, spelling(c->syntax, pat->first));
     check_name(c->syntax, pat->first, name);
-    if (list.count > 10000 - c->turn_count) {
+    if (list.owner.kind == TYPE_PARAM && c->layout && c->layout->derived) {
+        Turn *turn = NEW(c->arena, Turn, 1);
+        *turn =
+            (Turn){.name = name, .loop = loop, .outer = c->turn, .value = {.owner = list.owner}};
+        if (list.kind == REFLECT_FIELDS) {
+            Member *field = NEW(c->arena, Member, 1);
+            *field = (Member){.name = list.owner.name, .type = list.owner};
+            // The declaration sees the parameter. Its regions follow the field of each turn.
+            ReflectedParameter *source = NEW(c->arena, ReflectedParameter, 1);
+            *source = (ReflectedParameter){.owner = list.owner.parameter, .loop = loop};
+            Parameter *p = NEW(c->arena, Parameter, 1);
+            *p = *list.owner.parameter;
+            p->reflected = source;
+            field->type.parameter = p;
+            turn->value.kind = REFLECT_FIELD;
+            turn->value.part.field = field;
+        } else {
+            Variant *variant = NEW(c->arena, Variant, 1);
+            *variant = (Variant){.name = list.owner.name};
+            turn->value.kind = REFLECT_VARIANT;
+            turn->value.part.variant = variant;
+        }
+        return (Turns){turn, 1};
+    }
+    const size_t count = list_count(list);
+    if (count > 10000 - c->turn_count) {
         check_error(c, iterable,
                     "the `comptime for` loops of this body take more than 10000 turns");
         return (Turns){0};
     }
-    c->turn_count += list.count;
-    Turn *first = NEW(c->arena, Turn, list.count);
-    for (size_t i = 0; i < list.count; ++i) {
+    c->turn_count += count;
+    Turn *first = NEW(c->arena, Turn, count);
+    for (size_t i = 0; i < count; ++i) {
         Turn *turn = &first[i];
-        *turn = (Turn){.name = name, .outer = c->turn, .value = {.owner = list.owner}};
-        if (list.kind == FIELD_LIST) {
-            const size_t offset = list.variant ? list.variant->start : 0;
-            turn->value.field = &list.owner.record->members[offset + i];
+        *turn =
+            (Turn){.name = name, .loop = loop, .outer = c->turn, .value = {.owner = list.owner}};
+        if (list.kind == REFLECT_FIELDS) {
+            const size_t offset = list.part.variant ? list.part.variant->start : 0;
+            turn->value.kind = REFLECT_FIELD;
+            turn->value.part.field = &list.owner.record->members[offset + i];
         } else {
-            turn->value.variant = &list.owner.record->variants[i];
+            turn->value.kind = REFLECT_VARIANT;
+            turn->value.part.variant = &list.owner.record->variants[i];
         }
     }
-    return (Turns){first, list.count};
+    return (Turns){first, count};
 }
 Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
     const Turn *outer = c->turn;
@@ -222,21 +306,8 @@ Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
     return block;
 }
 const char *reflected_name(Checker *c, const Node *n) {
-    if (!property(c, n, "name")) {
-        return NULL;
-    }
-    const Node *base = required(n, R_BASE);
-    const Turn *turn = turn_named(c, base);
-    if (turn) {
-        if (turn->value.field) {
-            return turn->value.field->name;
-        }
-        if (turn->value.variant) {
-            return turn->value.variant->name;
-        }
-    }
-    Type type = reflected_type(c, base);
-    return type.kind == UNKNOWN ? NULL : type.name;
+    const Reflected value = read_reflected(c, n);
+    return value.kind == REFLECT_TEXT ? value.part.text : NULL;
 }
 static Expr *counted(Checker *c, const Node *n, size_t count) {
     Expr *e = make_expr(c, n, LITERAL, primitive("usize"), NULL);
@@ -244,41 +315,36 @@ static Expr *counted(Checker *c, const Node *n, size_t count) {
     return e;
 }
 Expr *reflected_value(Checker *c, const Node *n) {
-    const char *name = reflected_name(c, n);
-    if (name) {
+    const Reflected value = read_reflected(c, n);
+    switch (value.kind) {
+    case NOT_REFLECTED:
+        return NULL;
+    case REFLECT_TEXT: {
         Expr *e =
             make_expr(c, n, LITERAL, reference_to(c->arena, SHARED_REF, primitive("Str")), NULL);
-        e->value.text = (Text){name, strlen(name)};
+        e->value.text = (Text){value.part.text, strlen(value.part.text)};
         return e;
     }
-    const Node *base = required(n, R_BASE);
-    const Turn *turn = turn_named(c, base);
-    if (turn && turn->value.variant && property(c, n, "index")) {
-        return counted(c, n, turn->value.variant->index);
+    case REFLECT_BOOL: {
+        Expr *e = make_expr(c, n, LITERAL, primitive("bool"), NULL);
+        e->value.bits = value.part.number;
+        return e;
     }
-    Type type = reflected_type(c, base);
-    if (type.kind == UNKNOWN) {
-        return NULL;
+    case REFLECT_INDEX:
+        return counted(c, n, value.part.number);
+    case INVALID_REFLECTION:
+        break;
+    default:
+        check_error(c, n, "expected a value");
+        break;
     }
-    bool answer = false;
-    if (property(c, n, "is_number")) {
-        answer = type.kind == SIGNED || type.kind == UNSIGNED || type.kind == FLOAT;
-    } else if (property(c, n, "is_copy")) {
-        answer = copyable(type);
-    } else if (property(c, n, "is_enum")) {
-        answer = type.kind == ENUM_TYPE;
-    } else {
-        return NULL;
-    }
-    Expr *e = make_expr(c, n, LITERAL, primitive("bool"), NULL);
-    e->value.bits = answer;
-    return e;
+    return make_expr(c, n, LITERAL, unknown, NULL);
 }
 
 static const char *field_argument(Checker *c, const Node *arg) {
-    const char *reflected = reflected_name(c, arg);
-    if (reflected) {
-        return reflected;
+    const char *name = reflected_name(c, arg);
+    if (name) {
+        return name;
     }
     const Type text = reference_to(c->arena, SHARED_REF, primitive("Str"));
     const Expr *value = check_as(c, arg, text, GIVEN);
@@ -300,11 +366,12 @@ static const char *variant_name(Arena *arena, Type owner, const Variant *variant
 static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const Turn *turn,
                            const char *name) {
     const Variant *variant = payload->value.variant;
-    if (turn &&
-        (!same_type(turn->value.owner, payload->type) || turn->value.field->variant != variant)) {
-        const char *source = turn->value.field->variant ? variant_name(c->arena, turn->value.owner,
-                                                                       turn->value.field->variant)
-                                                        : turn->value.owner.name;
+    if (turn && (!same_type(turn->value.owner, payload->type) ||
+                 turn->value.part.field->variant != variant)) {
+        const char *source =
+            turn->value.part.field->variant
+                ? variant_name(c->arena, turn->value.owner, turn->value.part.field->variant)
+                : turn->value.owner.name;
         const char *start =
             combine(c->arena, "this reads a field of `", source, "`, and the value is of `");
         check_error(c, n,
@@ -326,13 +393,9 @@ static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const
     return make_expr(c, n, LITERAL, unknown, NULL);
 }
 
-static Expr *projection(Checker *c, const Node *n, Expr *value, const Member *field) {
-    if (field->declaration) {
-        const size_t before = c->syntax->error_count;
-        check_field_visibility(c, value->type, field, span_of(n), IMPLICIT_FIELD);
-        if (c->syntax->error_count != before) {
-            return make_expr(c, n, LITERAL, unknown, NULL);
-        }
+static Expr *projection(Checker *c, const Node *n, Expr *value, const Member *field, Span at) {
+    if (field->declaration && !check_field_visibility(c, value->type, field, at, IMPLICIT_FIELD)) {
+        return make_expr(c, n, LITERAL, unknown, NULL);
     }
     Expr *e = make_expr(c, n, PROJECT, field->type, value);
     e->value.member = field;
@@ -352,21 +415,21 @@ Expr *field_by_name(Checker *c, const Node *n, Expr *value) {
         check_error(c, arg, combine(c->arena, start, name, "`"));
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
-    return projection(c, n, value, field);
+    return projection(c, n, value, field, span_of(arg));
 }
 
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     const Node *base = required(callee, R_BASE);
     const Node *arg = child(n, R_ARGS);
-    if (property(c, callee, "len")) {
-        const List list = reflected_list(c, base);
-        if (list.kind == NO_LIST) {
-            return NULL;
+    if (!arg && property(c, callee, "len")) {
+        const Reflected list = read_reflected(c, base);
+        if (list.kind == REFLECT_FIELDS || list.kind == REFLECT_VARIANTS) {
+            return counted(c, n, list_count(list));
         }
-        if (list.kind == INVALID_LIST || !arguments(c, n, 0)) {
+        if (list.kind == INVALID_REFLECTION) {
             return make_expr(c, n, LITERAL, unknown, NULL);
         }
-        return counted(c, n, list.count);
+        return NULL;
     }
     if (!arg || arg->next) {
         return NULL;
@@ -375,7 +438,7 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
         return marker_call(c, n, callee, arg);
     }
     const Turn *turn = property(c, callee, "get") ? turn_named(c, arg) : NULL;
-    const Member *field = turn ? turn->value.field : NULL;
+    const Member *field = turn && turn->value.kind == REFLECT_FIELD ? turn->value.part.field : NULL;
     if (!field && !property(c, callee, "field")) {
         return NULL;
     }
@@ -406,5 +469,5 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
                     combine(c->arena, start, value->type.name, "`: `field` reads one by its name"));
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
-    return projection(c, n, value, field);
+    return projection(c, n, value, field, span_of(n));
 }

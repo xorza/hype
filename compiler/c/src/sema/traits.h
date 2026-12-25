@@ -49,7 +49,7 @@ typedef struct {
     bool provisional;
     const Note *trace;
     size_t steps;
-    enum { NO_PROOF, OPEN_FIELDS, TOO_DEEP, GOAL_TOO_LARGE } reason;
+    enum { NO_PROOF, OPEN_FIELDS, TOO_DEEP, GOAL_TOO_LARGE, CLOSE_ARGUMENT } reason;
     Generics args;
     enum { MISSING, BUILT_IN, ASSUMED, IMPLEMENTED } kind;
 } Selection;
@@ -63,8 +63,12 @@ void implement(Checker *c, const Node *block);
 void derive(Checker *c, const Item *item);
 bool derive_marker(const Syntax *s, const Node *attr);
 void verify_traits(Checker *c);
+void require_bounds(Checker *c, const Node *at, Generics args);
+void check_type_uses(Checker *c);
 const Bound *bounds_of(Checker *c, Type type);
 void associated_bounds(Checker *c, Parameter *p, const Node *node);
+void check_association(Checker *c, const Implementation *impl, const Association *assoc,
+                       const Node *decl);
 Type impl_type(const Implementation *impl, Association *assoc);
 Type thread_type(Arena *arena, Type type, ThreadMarks marks);
 ThreadMarks thread_marks(Checker *c, const Node *n);

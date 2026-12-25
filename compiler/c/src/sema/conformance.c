@@ -39,17 +39,22 @@ static void check_copy(Checker *c, const Implementation *impl) {
                             "` is must-close, and a must-close value is not copied"));
         return;
     }
-    for (size_t i = 0; i < record->count; ++i) {
-        const Member *field = &record->members[i];
-        if (field->type.kind != UNKNOWN && !copyable(field->type)) {
+    const size_t count = record->derived ? record->derived->count : record->count;
+    for (size_t i = 0; i < count; ++i) {
+        const Member *field = record->derived ? &record->derived->members[i] : &record->members[i];
+        Type held = field->type;
+        if (record->derived) {
+            held = substitute(c->arena, record->generics, held);
+        }
+        if (held.kind != UNKNOWN && !copyable(held)) {
             diagnose(c->syntax,
                      (Problem){
                          .span = span_of(at),
                          .text = combine(c->arena,
                                          "`Copy` is implemented where every field is copied, and `",
-                                         field->type.name, "` is not"),
+                                         held.name, "` is not"),
                          .note_file = &record->item->module->syntax.file,
-                         .note_span = field->at->span,
+                         .note_span = span_of(required(field->declaration, R_NAME)),
                          .note = "this field"});
         }
     }
@@ -226,7 +231,13 @@ static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
         l = l->next;
         r = r->next;
     }
-    return !l && !r && left->unsized == right->unsized && left->must_close == right->must_close;
+    if (l || r || left->node->kind != right->node->kind) {
+        return false;
+    }
+    if (left->node->kind == N_VALUE_PARAM) {
+        return same_type(left->value_type, right->value_type);
+    }
+    return (!left->unsized || right->unsized) && (!left->must_close || right->must_close);
 }
 static bool same_signature(Arena *arena, const Function *f, const Function *decl) {
     if (f->arity != decl->arity ||
@@ -297,7 +308,8 @@ static void check_method(Checker *c, Function *f) {
         f->invalid = true;
     }
 }
-static void check_items(Checker *c, const Implementation *impl) {
+typedef enum { VALID_HEADER, INVALID_HEADER } HeaderState;
+static void check_items(Checker *c, const Implementation *impl, HeaderState header) {
     const Trait *trait = impl->header.trait;
     const Item *item = trait->item;
     const Node *items = impl->node->kind == N_IMPL ? child(impl->node, R_ITEMS) : NULL;
@@ -348,6 +360,9 @@ static void check_items(Checker *c, const Implementation *impl) {
                                                  : "` is no item of the trait"));
         }
         const Type type = impl_type(impl, a);
+        if (header == VALID_HEADER && decl && decl->kind == N_ASSOC_TYPE) {
+            check_association(c, impl, a, decl);
+        }
         if (must_close(type)) {
             const char *prefix = combine(c->arena, "`", a->name, "` is `");
             diagnose(
@@ -394,11 +409,14 @@ void verify_traits(Checker *c) {
                     }
                     c->module = impl->module;
                     c->syntax = &impl->module->syntax;
+                    const size_t before = c->syntax->error_count;
                     check_header(c, impl);
+                    const HeaderState state =
+                        before == c->syntax->error_count ? VALID_HEADER : INVALID_HEADER;
                     if (trait->lang == LI_COPY) {
                         check_copy(c, impl);
                     }
-                    check_items(c, impl);
+                    check_items(c, impl, state);
                 }
             }
         }

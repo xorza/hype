@@ -1,7 +1,9 @@
 #include "comptime.h"
 #include "instance.h"
 #include "reflection.h"
+#include "regions.h"
 #include "traits.h"
+#include <assert.h>
 
 static const Type unknown = {.name = "?"};
 
@@ -34,23 +36,41 @@ static bool names_format(Type type) {
     }
     return false;
 }
-static void reject_defaults(Checker *c, const Node *members) {
-    for (const Node *d = members; d; d = d->next) {
-        if (d->kind == N_FIELD_DECL) {
-            const Node *value = child(d, R_DEFAULT);
-            if (value) {
-                check_error(
-                    c, value,
-                    "a field takes no default in a struct whose fields a `comptime` block writes");
-            }
+static void declared_fields(Checker *c, DerivedFields *fields, const Node *members,
+                            Tag visibility) {
+    const Expansion all = expand_list(c, members, R_MEMBERS);
+    size_t count = 0;
+    for (Expansion it = all; it.node; advance(&it)) {
+        ++count;
+    }
+    fields->members = NEW(c->arena, Member, count);
+    for (Expansion it = all; it.node; advance(&it)) {
+        const Node *d = it.node;
+        assert(d->kind == N_FIELD_DECL);
+        c->turn = it.turn;
+        const Node *fallback = child(d, R_DEFAULT);
+        if (fallback) {
+            check_error(
+                c, fallback,
+                "a field takes no default in a struct whose fields a `comptime` block writes");
             continue;
         }
-        for (size_t i = 0; i < d->count; i++) {
-            const Field *field = &d->fields[i];
-            if (field->kind == CHILD || field->kind == LIST) {
-                reject_defaults(c, field->value.node);
-            }
+        const Node *id = required(d, R_NAME);
+        if (id->kind != N_NAME && id->kind != N_FIELD) {
+            check_error(
+                c, id, "a field is named by a name, or by the `name` of a type's field or variant");
+            continue;
         }
+        const char *name = copy_text(c->arena, spelling(c->syntax, id->first));
+        if (id->kind == N_NAME) {
+            check_name(c->syntax, id->first, name);
+        }
+        c->exposure = exposed_by(c->module, d, visibility);
+        c->field = required(d, R_TY);
+        const Type type = read_type(c, c->field);
+        const size_t i = fields->count++;
+        fields->members[i] =
+            (Member){.name = name, .type = type, .at = id->first, .declaration = d, .index = i};
     }
 }
 static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
@@ -64,6 +84,7 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
         }
         record->members = NEW(c->arena, Member, fields);
     }
+    const Expansion first = expansion;
     for (; expansion.node; advance(&expansion)) {
         const Node *d = expansion.node;
         c->turn = expansion.turn;
@@ -79,10 +100,7 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                 unknown_marker(c->syntax, a);
             }
         }
-        if (d->kind != N_FIELD_DECL) {
-            check_error(c, d, "the C bootstrap does not check this yet");
-            continue;
-        }
+        assert(d->kind == N_FIELD_DECL);
         const Node *id = required(d, R_NAME);
         const Token *token = id->first;
         const char *name = id->kind == N_NAME ? copy_text(c->arena, spelling(c->syntax, token))
@@ -100,7 +118,17 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                             : variant           ? variant_field(record, variant, name)
                                                 : member_of(type, name);
         if (old) {
-            redeclared(c->syntax, token, name, old->at);
+            if (record->derived) {
+                diagnose(
+                    c->syntax,
+                    (Problem){.span = span_of(id),
+                              .text = combine(c->arena, "the field `", name, "` is declared twice"),
+                              .note_file = &c->syntax->file,
+                              .note_span = span_of(required(old->declaration, R_NAME)),
+                              .note = "declared here"});
+            } else {
+                redeclared(c->syntax, token, name, old->at);
+            }
             continue;
         }
         if (variant && tag_of(d, R_VISIBILITY) != V_PRIVATE) {
@@ -153,6 +181,9 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
         }
         record->holds_ref = record->holds_ref || holds_reference(field_type);
         record->holds_open = record->holds_open || must_close(field_type);
+    }
+    if (record->derived && record->holds_ref) {
+        derived_regions(c->arena, type, record, first);
     }
 }
 static void uses_layout(Generics g, Type type) {
@@ -278,11 +309,17 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                                 "`comptime` in a struct's body asks something of its generic "
                                 "parameters, and this one has none");
                 }
-                record->derived = true;
+                if (!record->derived) {
+                    record->derived = NEW(c->arena, DerivedFields, 1);
+                    *record->derived = (DerivedFields){0};
+                }
             }
         }
         if (record->derived) {
-            reject_defaults(&inner, members);
+            declared_fields(&inner, record->derived, members, visibility);
+            for (size_t i = 0; i < record->derived->count; ++i) {
+                record->holds_ref |= holds_reference(record->derived->members[i].type);
+            }
         } else {
             read_fields(&inner, record, type, NULL, members, visibility);
         }
@@ -329,6 +366,7 @@ void derived_fields(Record *record) {
     }
     Function *context = NEW(m->syntax.arena, Function, 1);
     *context = (Function){.module = m,
+                          .name = type.name,
                           .node = item->node,
                           .package = m->scope->package,
                           .owner = type,
@@ -340,6 +378,8 @@ void derived_fields(Record *record) {
                  .module = m,
                  .generics = record->generics,
                  .function = context};
+    const size_t first = m->syntax.problem_count;
     read_fields(&c, record, type, NULL, child(item->node, R_MEMBERS),
                 tag_of(item->node, R_VISIBILITY));
+    note_instance(context, first);
 }

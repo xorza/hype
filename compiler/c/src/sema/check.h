@@ -23,7 +23,8 @@ typedef struct {
     const Node *associated_value;
     Type boxed_fn;
     Tag exposure;
-    bool indirect, reading_header;
+    bool indirect;
+    const Node *reading_header;
     Constant *alias;
     bool in_unsafe;
     bool deferred;
@@ -81,7 +82,7 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg);
 bool arguments(Checker *c, const Node *n, size_t arity);
 const char *field_name(Checker *c, const Node *n);
 const Member *find_member(Checker *c, Type type, const Token *at);
-void duplicate_field(Checker *c, const Token *at, const char *name);
+void duplicate_field(Checker *c, Span at, const char *name);
 void derived_fields(Record *record);
 Type declared_type(Checker *c, const Item *item, const Node *at);
 const Parameter *parameter_named(Generics g, const char *name);

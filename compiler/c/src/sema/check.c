@@ -62,10 +62,15 @@ const char *field_name(Checker *c, const Node *n) {
         if (id->kind == N_NAME) {
             return text(c, id->first);
         }
-        const char *name = reflected_name(c, id);
-        if (name) {
-            return name;
+        const Reflected info = read_reflected(c, id);
+        if (info.kind == REFLECT_TEXT) {
+            return info.part.text;
         }
+        if (info.kind != INVALID_REFLECTION) {
+            check_error(
+                c, id, "a field is named by a name, or by the `name` of a type's field or variant");
+        }
+        return NULL;
     }
     if (n->kind != N_LABELED) {
         check_error(c, n,
@@ -74,9 +79,9 @@ const char *field_name(Checker *c, const Node *n) {
     }
     return text(c, n->first);
 }
-void duplicate_field(Checker *c, const Token *at, const char *name) {
+void duplicate_field(Checker *c, Span at, const char *name) {
     diagnose(c->syntax,
-             (Problem){.span = at->span,
+             (Problem){.span = at,
                        .text = combine(c->arena, "the field `", name, "` is written twice")});
 }
 static Expr *check_expr(Checker *c, const Node *n, Type want) {
@@ -100,6 +105,9 @@ static Type tuple(Checker *c, const Node *n, Expr *value, Type want) {
     for (const Node *field = fields; field; field = field->next) {
         const char *name = field_name(c, field);
         if (!name) {
+            if (field->kind == N_COMPTIME) {
+                (void)expand_list(c, field, R_FIELDS);
+            }
             continue;
         }
         Member *m = &items[length];
@@ -128,7 +136,7 @@ static Type tuple(Checker *c, const Node *n, Expr *value, Type want) {
     for (size_t i = 0; i < length; i++) {
         Member *m = &items[i];
         if (i && !strcmp(items[i - 1].name, m->name)) {
-            duplicate_field(c, m->at, m->name);
+            duplicate_field(c, m->at->span, m->name);
             valid = false;
         }
         if (m->type.kind == UNKNOWN) {
@@ -163,11 +171,21 @@ Type type_expression(Checker *c, const Node *n) {
     if (!n) {
         return unknown;
     }
-    if (c->turn && (n->kind == N_FIELD || n->kind == N_NAME)) {
-        Type reflected = reflected_type(c, n);
-        const Turn *turn = turn_named(c, n);
-        if (reflected.kind != UNKNOWN || (turn && !turn->value.variant && !turn->value.field)) {
-            return reflected;
+    if (c->turn) {
+        const Node *of = n->kind == N_BRACKET ? required(n, R_BASE) : n;
+        const Node *root = of;
+        while (root->kind == N_FIELD) {
+            root = required(root, R_BASE);
+        }
+        if (turn_named(c, root)) {
+            const Reflected found = read_reflected(c, of);
+            if (found.kind == REFLECT_TYPE && of == n) {
+                return found.owner;
+            }
+            if (found.kind != INVALID_REFLECTION) {
+                check_error(c, n, of == n ? "expected a type" : "this takes no generic arguments");
+            }
+            return unknown;
         }
     }
     if (n->kind == N_FN_TYPE) {
@@ -538,6 +556,13 @@ static void external_type(Checker *c, const Node *at, Type type) {
     }
 }
 static Expr *argument(Checker *c, const Node *n, Type type) {
+    if (n->kind == N_COMPTIME) {
+        check_error(c, n,
+                    "a `comptime` block in parentheses holds the fields of a struct's or a "
+                    "variant's value, and what a function takes has no names: a value picked by "
+                    "one is put in parentheses of its own");
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
     if (n->kind == N_LABELED) {
         check_error(c, n, "a call does not name its arguments");
         n = required(n, R_VALUE);
@@ -573,7 +598,7 @@ static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
                  (Problem){.span = at->span, .text = combine(c->arena, head, field->name, ")()`")});
         return make_expr(c, n, CALL, unknown, NULL);
     }
-    if (type.kind != UNKNOWN &&
+    if (type.kind != UNKNOWN && !(type.kind == TYPE_PARAM && type.parameter->invalid_bound) &&
         (!unbound_number(type) || method(spelling(c->syntax, at)) == BUILTIN_COUNT)) {
         const char *start =
             unbound_number(type)
@@ -1183,6 +1208,26 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     }
     return builtin_expr(c, n, op, type, value);
 }
+static bool known_fields(Checker *c, const Node *at, Type type) {
+    const Record *record = type.record;
+    if (!record || !record->derived) {
+        return true;
+    }
+    if (depends_on_arguments(type)) {
+        check_error(c, at,
+                    combine(c->arena, "which fields `", type.name,
+                            "` has is known once each of its arguments is"));
+        return false;
+    }
+    if (record->state == READING) {
+        diagnose(&record->item->module->syntax,
+                 (Problem){.span = record->item->at->span,
+                           .text = combine(c->arena, "which fields `", type.name,
+                                           "` has hangs on its own fields")});
+        return false;
+    }
+    return true;
+}
 static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     Type type = ctor.type;
     const Variant *variant = ctor.variant;
@@ -1212,17 +1257,18 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     }
     if (record->derived) {
         infer(g, type, want);
-        if (!complete_arguments(c, callee, g)) {
+        if (!inferred(g)) {
+            check_error(c, n,
+                        combine(c->arena, "which fields `",
+                                instance_name(c->arena, record->item->name, g),
+                                "` has is known once each of its arguments is"));
             value->type = unknown;
             return value;
         }
         type = record_instance(c->arena, record->item->value.record, g);
         value->type = type;
         record = type.record;
-        if (depends_on_arguments(type)) {
-            check_error(c, callee,
-                        combine(c->arena, "which fields `", type.name,
-                                "` has is known once each of its arguments is"));
+        if (!known_fields(c, n, type)) {
             value->type = unknown;
             return value;
         }
@@ -1264,14 +1310,18 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     }
     Expr **tail = &value->first;
     bool named = before_fields == c->syntax->error_count;
+    Loop *outer = c->loop;
     for (Expansion it = fields; it.node; advance(&it)) {
         c->turn = it.turn;
+        c->loop = it.turn == saved ? outer : NULL;
         const Node *arg = it.node;
         const Member *field = named_field(c, ctor, arg);
         const Node *item =
             arg->kind == N_LABELED || arg->kind == N_FIELD_VALUE ? required(arg, R_VALUE) : arg;
         if (!field) {
-            if (item == arg || (ctor.fields == DECLARED_FIELDS && variant && length == 1)) {
+            if (item == arg ||
+                (arg->kind == N_FIELD_VALUE && required(arg, R_NAME)->kind != N_NAME) ||
+                (ctor.fields == DECLARED_FIELDS && variant && length == 1)) {
                 named = false;
             } else {
                 (void)check_as(c, item, unknown, INVALID_HINT);
@@ -1279,7 +1329,9 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             continue;
         }
         if (seen[field->index - start] && seen[field->index - start] <= it.prefix) {
-            duplicate_field(c, arg->first, field->name);
+            duplicate_field(
+                c, arg->kind == N_FIELD_VALUE ? span_of(required(arg, R_NAME)) : arg->first->span,
+                field->name);
             (void)check_expr(c, item, substitute(c->arena, g, field->type));
             continue;
         }
@@ -1295,6 +1347,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         tail = &(*tail)->next;
     }
     c->turn = saved;
+    c->loop = outer;
     if (named) {
         for (size_t i = 0; i < length; i++) {
             if (!seen[i] && !record->members[start + i].fallback) {
@@ -1306,6 +1359,9 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     }
     if (g.count && (inferred(g) || (!c->invalid_hint && infer_missing(c, n, g)))) {
         value->type = record_instance(c->arena, record->item->value.record, g);
+        if (!value->type.variable) {
+            require_bounds(c, n, g);
+        }
         for (size_t j = 0; j < g.count; j++) {
             (void)accepts_argument(c, n, record->item->name, g.params[j], g.args[j].type);
         }
@@ -1400,6 +1456,11 @@ static Expr *call(Checker *c, const Node *n, Type want) {
     }
     if (callee->kind == N_NAME && equals(spelling(c->syntax, callee->first), "Self") &&
         c->function->owner.name) {
+        const Node *written = required(n, R_CALLEE);
+        if (written->kind == N_BRACKET) {
+            check_error(c, written, "this takes no generic arguments");
+            return make_expr(c, n, CALL, unknown, NULL);
+        }
         return construct(c, n, (Constructor){.type = c->function->owner, .base = callee}, want);
     }
     if (callee->kind == N_NAME && primitive(text(c, callee->first)).kind != UNKNOWN) {
@@ -1777,11 +1838,11 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
             return make_expr(c, n, VARIANT, unknown, NULL);
         }
         const Turn *turn = turn_named(c, head);
-        if (turn && turn->value.variant && n->kind == N_CALL) {
+        if (turn && turn->value.kind == REFLECT_VARIANT && n->kind == N_CALL) {
             return construct(c, n,
                              (Constructor){.type = turn->value.owner,
                                            .base = head,
-                                           .variant = turn->value.variant,
+                                           .variant = turn->value.part.variant,
                                            .fields = REFLECTED_FIELDS},
                              want);
         }
@@ -1827,7 +1888,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     case N_LET: {
         const Node *pat = required(n, R_PATTERN);
         const Node *annotation = child(n, R_TY);
-        const Type ty = read_type(c, annotation);
+        const Type ty = type_expression(c, annotation);
         const Expect usage = annotation && ty.kind == UNKNOWN ? INVALID_HINT
                              : unpack(c, pat)                 ? PLACE
                                                               : GIVEN;
@@ -1908,6 +1969,9 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         }
         if (is_lang(base->type, LI_BOX) && base->type.record->item->module != c->module) {
             base = through_boxes(c, base);
+        }
+        if (!known_fields(c, n, base->type)) {
+            return make_expr(c, n, PROJECT, unknown, base);
         }
         const Member *field = find_member(c, base->type, token_of(n, R_NAME));
         Expr *e = make_expr(c, n, PROJECT, field ? field->type : unknown, base);
@@ -2526,6 +2590,7 @@ void check(Checked *checked) {
         return;
     }
     verify_traits(c);
+    check_type_uses(c);
     const Lang builtins[] = {LI_RUNTIME_COPY, LI_PANIC_AT, LI_ASSERT_FAILED_AT, LI_SHOW_PIECE};
     for (size_t i = 0; i < sizeof(builtins) / sizeof(*builtins); i++) {
         const Item *item = checked->lang.items[builtins[i]];

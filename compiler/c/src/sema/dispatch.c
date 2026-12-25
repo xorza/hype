@@ -20,7 +20,8 @@ static bool candidate(Checker *c, Trait *trait, Type owner) {
         args.args[i].type = owner;
     }
     const Bound goal = {.trait = trait, .args = args};
-    if (select_impl(c->arena, &goal).kind != MISSING) {
+    const Selection selected = select_impl(c->arena, &goal);
+    if (selected.kind != MISSING || selected.reason == CLOSE_ARGUMENT) {
         return true;
     }
     if (args.count > 1) {

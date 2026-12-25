@@ -216,6 +216,8 @@ struct DefaultTaken {
 typedef struct {
     Program *program;
     DefaultTaken *defaults;
+    struct TypeUse *uses;
+    bool headers_ready;
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq;
     Function *bodies, **body_tail;

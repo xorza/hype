@@ -90,7 +90,7 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
         return false;
     }
     Function *master = f->origin ? f->origin : f;
-    if (master->checking) {
+    if (master->checking || f->checking) {
         cycle(&caller->module->syntax, c->function->constant->item, call->at->node);
         return false;
     }
@@ -490,17 +490,21 @@ Expr *pick_value(Checker *c, const Node *n) {
 Expr *local_constant(Checker *c, const Node *n) {
     const Token *id = token_of(n, R_NAME);
     const Node *expr = required(n, R_VALUE);
-    const Type type = reflected_type(c, expr);
-    if (!child(n, R_TY) && (type.kind != UNKNOWN || starts_type(c, expr))) {
-        if (type.kind == UNKNOWN) {
+    const bool infer = !child(n, R_TY);
+    Reflected info = infer ? read_reflected(c, expr) : (Reflected){0};
+    if (info.kind == REFLECT_TYPE || info.kind == REFLECT_FIELD || info.kind == REFLECT_VARIANT ||
+        info.kind == REFLECT_FIELDS || info.kind == REFLECT_VARIANTS ||
+        info.kind == INVALID_REFLECTION ||
+        (infer && info.kind == NOT_REFLECTED && starts_type(c, expr))) {
+        if (info.kind == NOT_REFLECTED) {
+            info.kind = INVALID_REFLECTION;
             check_error(c, expr,
                         "a name for a type is declared in a module, outside its functions and its "
                         "`impl` blocks");
         }
         Turn *alias = NEW(c->arena, Turn, 1);
-        *alias = (Turn){.name = copy_text(c->arena, spelling(c->syntax, id)),
-                        .outer = c->turn,
-                        .value = {.owner = type}};
+        *alias = (Turn){
+            .name = copy_text(c->arena, spelling(c->syntax, id)), .outer = c->turn, .value = info};
         c->turn = alias;
     } else {
         Constant *value = local_value(c, n, id);

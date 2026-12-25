@@ -82,13 +82,13 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
 static void ended(const Loans *loans, const Instruction *loan, size_t holder, const Node *at) {
     const Local *local = loans->locals[loan->left.slot];
     const bool result = !holder;
-    const char *name = local->name ? local->name : extract(loans, loan->at->first->node);
+    const Expr *of = loan->at->first;
+    const char *name = local->name && of->kind == BOUND ? local->name : extract(loans, of->node);
     const char *text =
         !result && loan->at->kind == OWN ? "this value ends while a reference to it is still used"
         : result
             ? combine(loans->arena, "the result refers to `", name, "`, which ends with the call")
             : combine(loans->arena, "`", name, "` ends while a reference to it is still used");
-    const Expr *of = loan->at->first;
     const Expr *base = of;
     while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
         base = base->first;

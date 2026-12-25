@@ -193,8 +193,8 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
         collect_bound(c, p, type, required(constraint, R_RHS));
         return;
     }
-    const bool header = c->reading_header;
-    c->reading_header = true;
+    const Node *header = c->reading_header;
+    c->reading_header = constraint;
     Bound b = read_bound(c, type, constraint);
     c->reading_header = header;
     if (is_effect(b.trait)) {
@@ -203,11 +203,14 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
     }
     if (b.trait) {
         append_bound(c->arena, p, b);
+    } else {
+        p->invalid_bound = true;
     }
 }
 static void inherit(Arena *arena, Parameter *p) {
     size_t count = 0;
     for (const Bound *b = p->bounds; b && count < TYPE_LIMIT; b = b->next, ++count) {
+        p->invalid_bound |= b->trait->generics.params[0]->invalid_bound;
         for (const Bound *s = b->trait->supers; s; s = s->next) {
             Bound sub = *s;
             sub.inherited = true;
@@ -281,6 +284,21 @@ void trait_items(Checker *c, Trait *trait) {
             continue;
         }
         if (n->kind == N_ASSOC_TYPE) {
+            const Token *at = token_of(n, R_NAME);
+            if (child(n, R_TY)) {
+                diagnose(c->syntax,
+                         (Problem){.span = at->span,
+                                   .text = combine(c->arena, "each impl states the type `",
+                                                   name_at(c, at), "` is, and the trait none")});
+            }
+            for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
+                const Node *v = required(attr, R_VALUE);
+                if (v->kind != N_NAME || !equals(spelling(c->syntax, v->first), "unsized")) {
+                    check_error(c, attr,
+                                "no such marker stands here: a program's own is of a field, a "
+                                "variant, a type or a function");
+                }
+            }
             continue;
         }
         if (n->kind != N_FN) {
@@ -323,12 +341,13 @@ void implement(Checker *c, const Node *block) {
     unsafe_item(c, block, name->first);
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
-    c->reading_header = true;
+    c->reading_header = at;
     c->indirect = true;
     Type owner = type_expression(c, at);
+    c->reading_header = name;
     Bound header = read_bound(c, owner, name);
     c->indirect = false;
-    c->reading_header = false;
+    c->reading_header = NULL;
     if (owner.kind == UNKNOWN || !header.trait) {
         return;
     }
@@ -347,6 +366,7 @@ void implement(Checker *c, const Node *block) {
     Implementation *impl = register_impl(c, block, header);
     check_default(c, impl);
     Function **tail = &impl->methods;
+    Association **next_type = &impl->associated;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
         if (n->kind == N_TEST) {
             nested_test(c, n);
@@ -363,9 +383,17 @@ void implement(Checker *c, const Node *block) {
                                               "` of an impl states its type: `type Size = ...`")});
                 continue;
             }
+            if (child(n, R_BOUNDS) || child(n, R_ATTRIBUTES)) {
+                const char *start = combine(c->arena, "`", id,
+                                            "` is bounded and marked where its trait declares it, "
+                                            "and an impl states its type alone: `type ");
+                diagnose(c->syntax, (Problem){.span = token->span,
+                                              .text = combine(c->arena, start, id, " = ...`")});
+            }
             Association *binding = NEW(c->arena, Association, 1);
-            *binding = (Association){.node = n, .name = id, .next = impl->associated};
-            impl->associated = binding;
+            *binding = (Association){.node = n, .name = id};
+            *next_type = binding;
+            next_type = &binding->next;
             continue;
         }
         if (n->kind != N_FN) {

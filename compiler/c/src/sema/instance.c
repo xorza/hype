@@ -21,6 +21,9 @@ static Argument *slot(Generics g, const Parameter *p) {
     return &g.args[p->index];
 }
 const Argument *argument_for(Generics g, const Parameter *param) {
+    while (param && param->reflected) {
+        param = param->reflected->owner;
+    }
     return slot(g, param);
 }
 bool inferred(Generics g) {
@@ -120,7 +123,9 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
             write_string(&out, ", ");
         }
         const Argument arg = g.args[i];
-        if (arg.symbol) {
+        if (arg.type.kind == UNKNOWN && !arg.symbol) {
+            write_string(&out, "_");
+        } else if (arg.symbol) {
             write_string(&out, arg.symbol->name);
         } else if (g.params[i]->node->kind == N_VALUE_PARAM) {
             show_literal(&out, arg.type, arg.bits);

@@ -2,11 +2,28 @@
 #include "check.h"
 
 typedef struct {
+    enum {
+        NOT_REFLECTED,
+        INVALID_REFLECTION,
+        REFLECT_TYPE,
+        REFLECT_FIELD,
+        REFLECT_VARIANT,
+        REFLECT_FIELDS,
+        REFLECT_VARIANTS,
+        REFLECT_TEXT,
+        REFLECT_BOOL,
+        REFLECT_INDEX
+    } kind;
     Type owner;
-    const Member *field;
-    const Variant *variant;
+    union {
+        const Member *field;
+        const Variant *variant;
+        const char *text;
+        size_t number;
+    } part;
 } Reflected;
 struct Turn {
+    const Node *loop;
     const Turn *outer;
     const char *name;
     Reflected value;
@@ -24,6 +41,7 @@ struct Expansion {
     Expansion *next;
 };
 bool reflects(Checker *c, const Node *node);
+Reflected read_reflected(Checker *c, const Node *n);
 Type reflected_type(Checker *c, const Node *node);
 const Turn *turn_named(Checker *c, const Node *node);
 Turns turns(Checker *c, const Node *loop);

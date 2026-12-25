@@ -136,20 +136,8 @@ SourceRegion declared_region(Type pattern, Type type, size_t position, Generics 
     return (SourceRegion){0};
 }
 
-size_t field_region(Type owner, const Member *field, size_t position) {
+static size_t in_owner(Type owner, SourceRegion found) {
     const Record *r = owner.record;
-    if (owner.kind == TUPLE_TYPE || r->closure) {
-        for (size_t j = 0; j < field->index; j++) {
-            position += region_count(r->members[j].type);
-        }
-        return position;
-    }
-    const Record *master = r->item->value.record;
-    if (field->index >= master->count) {
-        return 0;
-    }
-    const Type pattern = master->members[field->index].type;
-    const SourceRegion found = declared_region(pattern, field->type, position, r->generics);
     if (!found.parameter) {
         return found.position;
     }
@@ -161,6 +149,88 @@ size_t field_region(Type owner, const Member *field, size_t position) {
         offset += region_count(r->generics.args[j].type);
     }
     return 0;
+}
+size_t field_region(Type owner, const Member *field, size_t position) {
+    const Record *r = owner.record;
+    if (owner.kind == TUPLE_TYPE || r->closure) {
+        for (size_t j = 0; j < field->index; j++) {
+            position += region_count(r->members[j].type);
+        }
+        return position;
+    }
+    if (r->derived) {
+        const DerivedFields *fields = r->derived;
+        if (!fields->offsets ||
+            position >= fields->offsets[field->index + 1] - fields->offsets[field->index]) {
+            return SIZE_MAX;
+        }
+        return fields->positions[fields->offsets[field->index] + position];
+    }
+    const Record *master = r->item->value.record;
+    if (field->index >= master->count) {
+        return 0;
+    }
+    const Type pattern = master->members[field->index].type;
+    const SourceRegion found = declared_region(pattern, field->type, position, r->generics);
+    return in_owner(owner, found);
+}
+static size_t through_turns(Type owner, SourceRegion from, const Turn *turn) {
+    while (from.parameter && from.parameter->reflected) {
+        const ReflectedParameter *part = from.parameter->reflected;
+        while (turn && turn->loop != part->loop) {
+            turn = turn->outer;
+        }
+        if (!turn || turn->value.kind != REFLECT_FIELD) {
+            return SIZE_MAX;
+        }
+        from.position = field_region(turn->value.owner, turn->value.part.field, from.position);
+        if (from.position == SIZE_MAX) {
+            return SIZE_MAX;
+        }
+        from.parameter = part->owner;
+        turn = turn->outer;
+    }
+    return in_owner(owner, from);
+}
+
+void derived_regions(Arena *arena, Type owner, Record *record, Expansion fields) {
+    size_t *offsets = NEW(arena, size_t, record->count + 1);
+    offsets[0] = 0;
+    for (size_t i = 0; i < record->count; ++i) {
+        offsets[i + 1] = offsets[i] + region_count(record->members[i].type);
+    }
+    if (!offsets[record->count]) {
+        return;
+    }
+    size_t *positions = NEW(arena, size_t, offsets[record->count]);
+    DerivedFields *of = NEW(arena, DerivedFields, 1);
+    *of = *record->derived;
+    of->offsets = offsets;
+    of->positions = positions;
+    record->derived = of;
+    for (size_t i = 0; i < record->count; ++i) {
+        const Member *m = &record->members[i];
+        while (fields.node && fields.node != m->declaration) {
+            advance(&fields);
+        }
+        if (offsets[i] != offsets[i + 1]) {
+            Type pattern = {0};
+            for (size_t j = 0; j < of->count; ++j) {
+                if (of->members[j].declaration == m->declaration) {
+                    pattern = of->members[j].type;
+                    break;
+                }
+            }
+            for (size_t j = offsets[i]; j < offsets[i + 1]; ++j) {
+                const SourceRegion found =
+                    declared_region(pattern, m->type, j - offsets[i], record->generics);
+                positions[j] = through_turns(owner, found, fields.turn);
+            }
+        }
+        if (fields.node) {
+            advance(&fields);
+        }
+    }
 }
 size_t place_region(const Projection *field, size_t position) {
     for (; field && position != SIZE_MAX; field = field->parent) {
