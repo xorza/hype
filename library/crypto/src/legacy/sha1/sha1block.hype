@@ -1,0 +1,64 @@
+//! The block of SHA-1.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/sha1/sha1block.go
+
+use bits.rotate_left_32
+use byteorder.be_u32
+use legacy.sha1.{BLOCK_SIZE, Digest}
+
+comptime K0 = 0x5A827999_u32
+comptime K1 = 0x6ED9EBA1_u32
+comptime K2 = 0x8F1BBCDC_u32
+comptime K3 = 0xCA62C1D6_u32
+
+pub(parent) fn block(dig: &mut Digest, p: &[u8]) {
+    mut w = Array[u32, 16].filled(0)
+
+    mut p = p
+    while p.len() >= BLOCK_SIZE {
+        for i in 0..16_usize {
+            w[i] = be_u32(&p[i * 4..])
+        }
+
+        mut a = dig.h[0]
+        mut b = dig.h[1]
+        mut c = dig.h[2]
+        mut d = dig.h[3]
+        mut e = dig.h[4]
+
+        // Each of the four 20-iteration rounds differs only in the computation of f and the choice of K (K0, K1, etc).
+        for i in 0..80_usize {
+            if i >= 16 {
+                let tmp = w[(i - 3) & 0xf] ^ w[(i - 8) & 0xf] ^ w[(i - 14) & 0xf] ^ w[i & 0xf]
+                w[i & 0xf] = rotate_left_32(tmp, 1)
+            }
+            let (f:, k:) = if i < 20 {
+                (f: (b & c) | (!b & d), k: K0)
+            } else if i < 40 {
+                (f: b ^ c ^ d, k: K1)
+            } else if i < 60 {
+                (f: ((b | c) & d) | (b & c), k: K2)
+            } else {
+                (f: b ^ c ^ d, k: K3)
+            }
+            let t = rotate_left_32(a, 5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(w[i & 0xf])
+                .wrapping_add(k)
+            e = d
+            d = c
+            c = rotate_left_32(b, 30)
+            b = a
+            a = t
+        }
+
+        dig.h[0] = dig.h[0].wrapping_add(a)
+        dig.h[1] = dig.h[1].wrapping_add(b)
+        dig.h[2] = dig.h[2].wrapping_add(c)
+        dig.h[3] = dig.h[3].wrapping_add(d)
+        dig.h[4] = dig.h[4].wrapping_add(e)
+
+        p = &p[BLOCK_SIZE..]
+    }
+}

@@ -477,6 +477,7 @@ fn the_packages_of_the_repository_pass_their_tests() {
     for of in [
         "hype.core/",
         "hype.std/",
+        "hype.crypto/",
         "hype.compiler/",
         "hype.sema/",
         "hype.ir/",
@@ -604,6 +605,17 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
     out
 }
 
+/// Takes out of the workspace the packages that the compiler in Rust is not held to, as the one in Hype does not use them.
+fn leave_out_members(root: &Path) {
+    let path = root.join("workspace.hype");
+    let text = fs::read_to_string(&path).unwrap();
+    let of_both = |line: &&str| !line.contains("library/crypto") && !line.contains("tests/crypto");
+    let kept: Vec<&str> = text.lines().filter(of_both).collect();
+    // Two members of `tests/crypto`, the package, and its entry among the dependencies.
+    assert_eq!(text.lines().count() - kept.len(), 4);
+    fs::write(path, kept.join("\n")).unwrap();
+}
+
 /// The errors, the warnings and the bodies of each case, and of whole packages: some wrong, the
 /// library for each target, and the workspace of the repository.
 #[test]
@@ -615,6 +627,7 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let packages = root.join("tests/packages");
     copy_tree(&crate::packages(), &packages, 0);
     leave_out(&root);
+    leave_out_members(&root);
     // The blocks alone: they are made of the typed bodies, which `Suite::Check` compares.
     checks.push(Check {
         folder: root.clone(),

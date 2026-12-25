@@ -1,0 +1,4 @@
+// Cryptography, translated line by line from Go's, which was audited. Nobody has audited the translation.
+name = "hype.crypto"
+version = "0.1.0"
+dependencies = (std: workspace)

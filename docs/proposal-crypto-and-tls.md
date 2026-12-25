@@ -92,9 +92,6 @@ Two packages beside `std` in [`library/`](../library/AGENTS.md): `library/crypto
 
 ## Batches
 
-1. `library/crypto`, a member of the workspace: hashes, HMAC, HKDF, ChaCha20-Poly1305, and what holds each to its source. The pattern for all others is
-   set here. That the library is `core` and `std` alone is mended in [`DESIGN.md`](DESIGN.md), the root's `AGENTS.md`, the
-   library's, and the test that adds a release.
 2. X25519, ML-KEM, P-256 and P-384, Ed25519, and RSA.
 3. AES-GCM, on [`Simd`](DESIGN.md#several-numbers-at-once).
 4. `library/tls`, with webpki and the three systems' trust.
@@ -103,3 +100,14 @@ Two packages beside `std` in [`library/`](../library/AGENTS.md): `library/crypto
 7. TLS 1.2, both sides.
 
 A version says nothing of an audit, as it is that of `std` and the compiler too: the README of each package says that there was none until there is one.
+
+## Decisions
+
+- **What changed upstream is told by the newest release, not by the main branch**: Go's tag, by [its own word for it](https://go.dev/VERSION?m=text), and the
+  latest release of rustls and webpki. Refused: the main branch, where a third of Go's files here differ already and nothing of it is out. Cost: a
+  mend is seen when it is released, as those of Go are [within weeks](https://go.dev/doc/security/policy).
+- **What a function of the package gives away on purpose is a line of a list of Valgrind's**, by the function's name, as BoringSSL marks such a value [in its
+  code](https://boringssl.googlesource.com/boringssl/+/a6a049a6fb51a052347611d41583a0622bc89d60). Refused: that mark, code that every program has for one
+  that is a test.
+- **A text is sealed and opened in its place, with its tag beside it**, as [rustls's provider](https://docs.rs/ring/latest/ring/aead/struct.LessSafeKey.html) does.
+  Refused: a text and an output, which is one copy more of each record. Cost: a program that keeps the clear text copies it.

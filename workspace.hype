@@ -1,6 +1,7 @@
 members = [
     "library/core",
     "library/std",
+    "library/crypto",
     "compiler/hype/collections",
     "compiler/hype/source",
     "compiler/hype/target",
@@ -17,9 +18,12 @@ members = [
     "examples/tour",
     "examples/overflow",
     "examples/echo",
+    "tests/crypto/harness",
+    "tests/crypto/timing",
 ]
 dependencies = (
     std: (path: "library/std"),
+    crypto: (path: "library/crypto"),
     collections: (path: "compiler/hype/collections"),
     source: (path: "compiler/hype/source"),
     target: (path: "compiler/hype/target"),

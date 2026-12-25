@@ -288,6 +288,7 @@ fn the_code_of_the_repository_is_formatted() {
         "compiler/hype/",
         "examples/",
         "library/",
+        "tests/crypto/",
         "tests/packages/",
         "tests/run/",
     ];

@@ -1,0 +1,59 @@
+//! Runs each function that takes a secret, with the secret marked.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use crypto.aead.Aead
+use crypto.chacha20poly1305.ChaCha20Poly1305
+use crypto.hash.Hash
+use crypto.{hkdf, sha256, sha3, sha512}
+use crypto.hmac.Hmac
+use marks.{is_under_valgrind, public, secret, told}
+use std.out.Out
+
+fn main(heap: Heap)
+        uses Out {
+    assert(is_under_valgrind())
+    by_hash(sha256.Digest.new())
+    by_hash(sha512.Digest.new384())
+    by_hash(sha3.Digest.new256())
+    by_cipher(heap, &ChaCha20Poly1305.new(&secret(Array.filled(1))))
+    Out.print("every function ran")
+}
+
+fn by_hash[H: Hash](new: H) {
+    let key = secret(Array[u8, 32].filled(1))
+    mut buffer = Array[u8, 64].filled(0)
+    let out = &mut buffer[..new.size()]
+
+    mut hash = new.clone()
+    hash.write(&key)
+    hash.sum(out)
+
+    // One of a block's length and one that is hashed first.
+    let long = secret(Array[u8, 200].filled(1))
+    mut hmac = Hmac.new(new.clone(), &long)
+    hmac.write(&key)
+    hmac.sum(out)
+    assert(!told(hmac.verify(&key)))
+
+    hkdf.extract(new.clone(), &key, &key, out)
+    mut made = Array[u8, 100].filled(0)
+    hkdf.expand(new.move(), out, &[1, 2, 3], &mut made)
+}
+
+/// By a `dyn`, so `open` is a function by its name, which `public.supp` lets tell whether a tag is the right one.
+fn by_cipher(heap: Heap, cipher: &dyn Aead) {
+    let nonce = Array[u8, 12].filled(2)
+    for len in &[0_usize, 1, 15, 16, 63, 64, 65, 1000] {
+        mut text = Vec.new(heap)
+        for _ in 0..*len {
+            text.push_all(&secret([3]))
+        }
+        mut tag = cipher.seal(&nonce, text.as_mut_slice(), &[1, 2, 3])
+        public(text.as_mut_slice())
+        public(&mut tag)
+        assert(cipher.open(&nonce, text.as_mut_slice(), &tag, &[1, 2, 3]) is Ok(_))
+        assert(cipher.open(&nonce, text.as_mut_slice(), &tag, &[1, 2]) is Err(_))
+    }
+}

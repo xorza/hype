@@ -1,0 +1,95 @@
+//! What is asked of the package.
+
+use core.alloc.Heap
+use core.panic.panic
+use core.vec.Vec
+use crypto.aead.Aead
+use crypto.chacha20poly1305.ChaCha20Poly1305
+use crypto.hash.Hash
+use crypto.{hkdf, sha256, sha3, sha512}
+use crypto.hmac.Hmac
+use crypto.legacy.{md5, sha1}
+use crypto.sha3.shake.Shake
+use request.Request
+
+/// `None` where the package refuses what it is given.
+pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
+    match asked.operation {
+        "hash" | "hmac" | "hkdf" => hashed(heap, asked),
+        "shake" => Some(shaken(heap, asked)),
+        "seal" => {
+            let cipher = ChaCha20Poly1305.new(&asked.array(1)?)
+            mut text = asked.bytes(3)
+            let tag = cipher.seal(&asked.array(2)?, text.as_mut_slice(), asked.bytes(4).as_slice())
+            text.push_all(&tag)
+            Some(text.move())
+        },
+        "open" => {
+            let cipher = ChaCha20Poly1305.new(&asked.array(1)?)
+            mut text = asked.bytes(3)
+            let nonce = asked.array(2)?
+            let beside = asked.bytes(4)
+            cipher.open(&nonce, text.as_mut_slice(), &asked.array(5)?, beside.as_slice()) catch _ {
+                return None
+            }
+            Some(text.move())
+        },
+        _ => panic("no operation has this name"),
+    }
+}
+
+fn hashed(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
+    match asked.name(0) {
+        "md5" => by_hash(heap, md5.Digest.new(), asked),
+        "sha1" => by_hash(heap, sha1.Digest.new(), asked),
+        "sha224" => by_hash(heap, sha256.Digest.new224(), asked),
+        "sha256" => by_hash(heap, sha256.Digest.new(), asked),
+        "sha384" => by_hash(heap, sha512.Digest.new384(), asked),
+        "sha512" => by_hash(heap, sha512.Digest.new(), asked),
+        "sha512_224" => by_hash(heap, sha512.Digest.new512_224(), asked),
+        "sha512_256" => by_hash(heap, sha512.Digest.new512_256(), asked),
+        "sha3_224" => by_hash(heap, sha3.Digest.new224(), asked),
+        "sha3_256" => by_hash(heap, sha3.Digest.new256(), asked),
+        "sha3_384" => by_hash(heap, sha3.Digest.new384(), asked),
+        "sha3_512" => by_hash(heap, sha3.Digest.new512(), asked),
+        _ => panic("no hash has this name"),
+    }
+}
+
+fn by_hash[H: Hash](heap: Heap, new: H, asked: &Request) -> Option[Vec[u8]] {
+    mut out = Vec.filled(heap, new.size(), 0_u8)
+    match asked.operation {
+        "hash" => {
+            mut hash = new.move()
+            hash.write(asked.bytes(1).as_slice())
+            hash.sum(out.as_mut_slice())
+        },
+        "hmac" => {
+            mut hmac = Hmac.new(new.move(), asked.bytes(1).as_slice())
+            hmac.write(asked.bytes(2).as_slice())
+            hmac.sum(out.as_mut_slice())
+        },
+        _ => {
+            let key = asked.bytes(1)
+            let salt = asked.bytes(2)
+            let info = asked.bytes(3)
+            hkdf.extract(new.clone(), key.as_slice(), salt.as_slice(), out.as_mut_slice())
+            let size = asked.number(4)
+            if size > 255 * out.len() {
+                return None
+            }
+            mut made = Vec.filled(heap, size, 0_u8)
+            hkdf.expand(new.move(), out.as_slice(), info.as_slice(), made.as_mut_slice())
+            return Some(made.move())
+        },
+    }
+    Some(out.move())
+}
+
+fn shaken(heap: Heap, asked: &Request) -> Vec[u8] {
+    mut shake = if asked.name(0) == "128" { Shake.new128() } else { Shake.new256() }
+    shake.write(asked.bytes(1).as_slice())
+    mut out = Vec.filled(heap, asked.number(2), 0_u8)
+    shake.read(out.as_mut_slice())
+    out
+}

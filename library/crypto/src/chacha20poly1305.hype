@@ -1,0 +1,133 @@
+//! ChaCha20-Poly1305, by [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439).
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/vendor/golang.org/x/crypto/chacha20poly1305/chacha20poly1305.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/vendor/golang.org/x/crypto/chacha20poly1305/chacha20poly1305_generic.go
+
+use aead.{Aead, NONCE_SIZE, OpenError, TAG_SIZE}
+use byteorder.le_put_u64
+use chacha20.Cipher
+use core.alloc.Heap
+use core.mem.wipe
+use core.panic.assert
+use core.vec.Vec
+use poly1305.Mac
+use std.bench.Bench
+use subtle.constant_time_compare
+use test_data.{array, hex, unhex}
+
+export comptime KEY_SIZE = 32_usize
+
+/// The most bytes that a counter of 32 bits numbers the blocks of, but for the first.
+comptime TEXT_MAX = (1_usize << 38) - 64
+
+export struct ChaCha20Poly1305 { key: Array[u8, KEY_SIZE] }
+
+impl ChaCha20Poly1305 {
+    export fn new(key: &Array[u8, KEY_SIZE]) -> ChaCha20Poly1305 {
+        ChaCha20Poly1305(key: *key)
+    }
+}
+
+impl Aead for ChaCha20Poly1305 {
+    fn seal(
+        self: &Self,
+        nonce: &Array[u8, NONCE_SIZE],
+        text: &mut [u8],
+        additional_data: &[u8],
+    ) -> Array[u8, TAG_SIZE] {
+        assert(text.len() <= TEXT_MAX)
+        (mut stream:, let mac:) = started(&self.key, nonce)
+        stream.xor_key_stream(text)
+        tag_of(mac.move(), text, additional_data)
+    }
+
+    fn open(
+        self: &Self,
+        nonce: &Array[u8, NONCE_SIZE],
+        text: &mut [u8],
+        tag: &Array[u8, TAG_SIZE],
+        additional_data: &[u8],
+    ) -> Result[(), OpenError] {
+        assert(text.len() <= TEXT_MAX)
+        (mut stream:, let mac:) = started(&self.key, nonce)
+        if constant_time_compare(tag, &tag_of(mac.move(), text, additional_data)) != 1 {
+            wipe(text)
+            fail OpenError()
+        }
+        stream.xor_key_stream(text)
+    }
+}
+
+fn started(key: &Array[u8, KEY_SIZE], nonce: &Array[u8, NONCE_SIZE]) -> (stream: Cipher, mac: Mac) {
+    mut poly_key = Array[u8, 32].filled(0)
+    mut stream = Cipher.new(key, nonce)
+    stream.xor_key_stream(&mut poly_key)
+    stream.set_counter(1) // set the counter to 1, skipping 32 bytes
+    (stream: stream.move(), mac: Mac.new(&poly_key))
+}
+
+fn tag_of(mac: Mac, ciphertext: &[u8], additional_data: &[u8]) -> Array[u8, TAG_SIZE] {
+    mut p = mac.move()
+    write_with_padding(&mut p, additional_data)
+    write_with_padding(&mut p, ciphertext)
+    write_u64(&mut p, additional_data.len())
+    write_u64(&mut p, ciphertext.len())
+    p.sum()
+}
+
+fn write_with_padding(p: &mut Mac, b: &[u8]) {
+    p.write(b)
+    let rem = b.len() % 16
+    if rem != 0 {
+        let buf = Array[u8, 16].filled(0)
+        p.write(&buf[..16 - rem])
+    }
+}
+
+fn write_u64(p: &mut Mac, n: usize) {
+    mut buf = Array[u8, 8].filled(0)
+    le_put_u64(&mut buf, u64.from(n))
+    p.write(&buf)
+}
+
+test "a text is sealed as in RFC 8439 and opened by its own tag alone" fn(heap: Heap) {
+    let clear =
+        "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
+    let key = array(
+        unhex(heap, "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f").as_slice(),
+    )
+    let nonce = array(unhex(heap, "070000004041424344454647").as_slice())
+    let beside = unhex(heap, "50515253c0c1c2c3c4c5c6c7")
+    let cipher = ChaCha20Poly1305.new(&key)
+
+    mut text = Vec.from_slice(heap, clear.as_bytes())
+    let tag = cipher.seal(&nonce, text.as_mut_slice(), beside.as_slice())
+    assert(
+        hex(heap, text.as_slice()).as_str() ==
+            "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116",
+    )
+    assert(hex(heap, &tag).as_str() == "1ae10b594f09e26a7e902ecbd0600691")
+
+    let sealed = Vec.from_slice(heap, text.as_slice())
+    assert(cipher.open(&nonce, text.as_mut_slice(), &tag, beside.as_slice()) is Ok(_))
+    assert(text.as_slice() == clear.as_bytes())
+
+    for at in 0..16_usize {
+        mut text = Vec.from_slice(heap, sealed.as_slice())
+        mut wrong = tag
+        wrong[at] ^= 1
+        assert(cipher.open(&nonce, text.as_mut_slice(), &wrong, beside.as_slice()) is Err(_))
+        assert(text == Vec.filled(heap, sealed.len(), 0_u8))
+    }
+    mut text = Vec.from_slice(heap, sealed.as_slice())
+    assert(cipher.open(&nonce, text.as_mut_slice(), &tag, &beside[1..]) is Err(_))
+    mut text = Vec.from_slice(heap, sealed.as_slice())
+    text[0] ^= 1
+    assert(cipher.open(&nonce, text.as_mut_slice(), &tag, beside.as_slice()) is Err(_))
+}
+
+bench "ChaCha20-Poly1305 seals 16 KiB" fn(heap: Heap, bench: Bench) {
+    mut text = Vec.filled(heap, 16_384, 1_u8)
+    let cipher = ChaCha20Poly1305.new(&Array[u8, 32].filled(1))
+    bench.run(|| cipher.seal(&Array[u8, 12].filled(2), text.as_mut_slice(), &[]))
+}

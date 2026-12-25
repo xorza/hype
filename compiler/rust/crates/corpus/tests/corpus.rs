@@ -339,8 +339,8 @@ fn every_folder_of_the_tests_is_a_suite() {
         .collect();
     folders.sort();
     let mut named: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
-    // Whole packages, which a test names one by one.
-    named.push("packages");
+    // Whole packages, which a test names one by one, and what a job of CI holds a package of the library to.
+    named.extend(["packages", "crypto"]);
     named.sort_unstable();
     assert_eq!(folders, named);
 }

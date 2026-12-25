@@ -52,6 +52,8 @@ Decisions:
   `std` kept beside, each fix made twice. Cost: what one of them declares is an unknown name to every other file, and
   a struct given by value to a function of the system's library, which no token tells, is an error. The
   parser takes both, so the cases of `tests/syntax/` hold the two compilers to one tree.
+- **It is held to `core` and `std` alone of the library**, as the compiler in Hype uses no other package of it. It parses the
+  others, as it does every file here. Cost: there is no second opinion on the check of `crypto`.
 - **It has no `allow_effects`**, and a manifest with one is an error to it: the packages it builds are one workspace, whose members are
   in no list. Refused: the key read and not held to, which would take a program that the language refuses with no word.
 - **An `impl` of a trait for `f16` it reads as blank**, as such a one stands in the file of its trait, which the compiler needs. Refused:

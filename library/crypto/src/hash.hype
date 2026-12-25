@@ -1,0 +1,25 @@
+//! What every hash has.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/hash/hash.go
+
+/// The longest `size` and `block_size` there are: those of SHA-512 and of SHA3-224.
+pub comptime SIZE_MAX = 64_usize
+pub comptime BLOCK_SIZE_MAX = 144_usize
+
+/// A hash that is being computed. A copy of one goes on by itself.
+export trait Hash {
+    fn write(self: &mut Self, p: &[u8])
+
+    /// The hash of what was written, into `size` bytes. More may be written after it.
+    fn sum(self: &Self, out: &mut [u8])
+
+    /// As if nothing was written.
+    fn reset(self: &mut Self)
+
+    /// The bytes `sum` gives.
+    fn size(self: &Self) -> usize
+
+    fn block_size(self: &Self) -> usize
+
+    fn clone(self: &Self) -> Self
+}

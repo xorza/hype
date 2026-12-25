@@ -1349,9 +1349,19 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     let remotes = Remotes::new("library");
     let folder = remotes.root.join("remotes/hype");
     copy_tree(&repository().join("library"), &folder.join("library"), 0);
-    let manifest = remotes.read("remotes/hype/library/std/package.hype");
-    let (_, version) = manifest.split_once("\nversion = \"").unwrap();
-    let (version, _) = version.split_once('"').unwrap();
+    // By which one package of the library names another.
+    fs::copy(
+        repository().join("workspace.hype"),
+        folder.join("workspace.hype"),
+    )
+    .unwrap();
+    let version_of = |package: &str| {
+        let manifest = remotes.read(&format!("remotes/hype/library/{package}/package.hype"));
+        let (_, version) = manifest.split_once("\nversion = \"").unwrap();
+        version.split_once('"').unwrap().0.to_owned()
+    };
+    let version = version_of("std");
+    assert_eq!(version_of("crypto"), version);
     remotes.git(&folder, &["init", "--quiet", "--initial-branch=main"]);
     remotes.git(&folder, &["add", "--all"]);
     remotes.git(&folder, &["commit", "--quiet", "-m", "x"]);
@@ -1379,4 +1389,23 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     let added = remotes.read("app/package.hype");
     remotes.write(&[("app/package.hype", &format!("{added}{grant}\n"))]);
     assert_eq!(remotes.hype_in("app", &["run"]), gave(0, "hello\n", ""));
+
+    let run = remotes.hype_in(
+        "app",
+        &["add", "https://example.org/hype", "library/crypto"],
+    );
+    assert_eq!(
+        run,
+        gave(
+            0,
+            &format!("added crypto: hype.crypto v{version} of `https://example.org/hype`\n"),
+            &format!("fetching `https://example.org/hype` v{version}\n")
+        )
+    );
+    remotes.write(&[(
+        "app/src/main.hype",
+        "use crypto.sha256.sum256\nuse std.out.Out\n\nfn main()\n        uses Out {\n    Out.print(sum256(\"abc\".as_bytes())[0])\n}\n",
+    )]);
+    // The first byte of FIPS 180-4's example, `ba7816bf…`.
+    assert_eq!(remotes.hype_in("app", &["run"]), gave(0, "186\n", ""));
 }

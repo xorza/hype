@@ -1,0 +1,38 @@
+//! What a cipher that authenticates has.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/cipher/gcm.go
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+
+export comptime NONCE_SIZE = 12_usize
+
+/// The bytes a sealed text is longer by.
+export comptime TAG_SIZE = 16_usize
+
+/// What was to be opened, or the data beside it, is not what was sealed, by this key and this nonce.
+@derive(Copy, Eq, Show)
+export struct OpenError { }
+
+/// A cipher that encrypts a text and authenticates it and data beside it, which is not secret.
+export trait Aead {
+    /// Encrypts `text` in its place and gives the tag that authenticates it and `additional_data`. `nonce` is
+    /// another for each text, for all time, by one key.
+    fn seal(
+        self: &Self,
+        nonce: &Array[u8, NONCE_SIZE],
+        text: &mut [u8],
+        additional_data: &[u8],
+    ) -> Array[u8, TAG_SIZE]
+
+    /// Decrypts `text` in its place where `tag` is that of it and of `additional_data`, and makes it zeros where it
+    /// is not.
+    fn open(
+        self: &Self,
+        nonce: &Array[u8, NONCE_SIZE],
+        text: &mut [u8],
+        tag: &Array[u8, TAG_SIZE],
+        additional_data: &[u8],
+    ) -> Result[(), OpenError]
+}

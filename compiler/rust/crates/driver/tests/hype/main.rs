@@ -317,7 +317,7 @@ fn repository_beside(group: &str) -> PathBuf {
     let root = SCRATCH.folder(group, &[]);
     for path in hype_files() {
         // The suites are no packages of it.
-        if !path.starts_with("tests/") {
+        if !path.starts_with("tests/") || path.starts_with("tests/crypto/") {
             let to = root.join(&path);
             fs::create_dir_all(to.parent().unwrap()).unwrap();
             fs::copy(repository().join(&path), to).unwrap();

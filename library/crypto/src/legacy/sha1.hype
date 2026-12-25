@@ -1,0 +1,116 @@
+//! SHA-1, by [RFC 3174](https://www.rfc-editor.org/rfc/rfc3174). It is broken: two texts of one hash have been found.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/sha1/sha1.go
+
+use byteorder.{be_put_u32, be_put_u64}
+use core.alloc.Heap
+use core.panic.assert
+use hash.Hash
+use legacy.sha1.sha1block.block
+use slices.copy
+use test_data.{Sums, hold}
+
+export comptime SIZE = 20_usize
+
+export comptime BLOCK_SIZE = 64_usize
+
+comptime INIT: Array[u32, 5] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0]
+
+/// A SHA-1 that is being computed.
+export struct Digest { pub h: Array[u32, 5], x: Array[u8, BLOCK_SIZE], nx: usize, len: u64 }
+
+impl Digest {
+    export fn new() -> Digest {
+        Digest(h: INIT, x: Array.filled(0), nx: 0, len: 0)
+    }
+
+    fn check_sum(self: &mut Self) -> Array[u8, SIZE] {
+        let len = self.len
+        // Padding. Add a 1 bit and 0 bits until 56 bytes mod 64.
+        mut tmp = Array[u8, 72].filled(0)
+        tmp[0] = 0x80
+        let t = usize.from(if len % 64 < 56 { 56 - len % 64 } else { 64 + 56 - len % 64 })
+
+        // Length in bits.
+        be_put_u64(&mut tmp[t..], len << 3)
+        self.write(&tmp[..t + 8])
+        assert(self.nx == 0)
+
+        mut digest = Array[u8, SIZE].filled(0)
+        for i in 0..5_usize {
+            be_put_u32(&mut digest[i * 4..], self.h[i])
+        }
+        digest
+    }
+}
+
+impl Hash for Digest {
+    fn write(self: &mut Self, p: &[u8]) {
+        mut p = p
+        self.len = self.len.wrapping_add(u64.from(p.len()))
+        if self.nx > 0 {
+            let n = copy(&mut self.x[self.nx..], p)
+            self.nx += n
+            if self.nx == BLOCK_SIZE {
+                let x = self.x
+                block(self, &x)
+                self.nx = 0
+            }
+            p = &p[n..]
+        }
+        if p.len() >= BLOCK_SIZE {
+            let n = p.len() - p.len() % BLOCK_SIZE
+            block(self, &p[..n])
+            p = &p[n..]
+        }
+        if p.len() > 0 {
+            self.nx = copy(&mut self.x, p)
+        }
+    }
+
+    fn sum(self: &Self, out: &mut [u8]) {
+        // Make a copy of d so that caller can keep writing and summing.
+        mut d0 = self.clone()
+        let hash = d0.check_sum()
+        out.copy_from(&hash)
+    }
+
+    fn reset(self: &mut Self) {
+        self.h = INIT
+        self.nx = 0
+        self.len = 0
+    }
+
+    fn size(self: &Self) -> usize {
+        SIZE
+    }
+
+    fn block_size(self: &Self) -> usize {
+        BLOCK_SIZE
+    }
+
+    fn clone(self: &Self) -> Self {
+        Digest(h: self.h, x: self.x, nx: self.nx, len: self.len)
+    }
+}
+
+/// The SHA-1 of `data`.
+export fn sum(data: &[u8]) -> Array[u8, SIZE] {
+    mut d = Digest.new()
+    d.write(data)
+    d.check_sum()
+}
+
+test "SHA-1 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new(),
+        Sums(
+            empty: "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+            abc: "a9993e364706816aba3e25717850c26c9cd0d89d",
+            two_blocks: "a49b2446a02c645bf419f995b67091253a04a259",
+            all: "43debf5006166594c976375f1c06253e43d53ddf",
+            hmacs: "c7bae60d87c33aaea93b9ac9b5acacb66916cc49",
+        ),
+    )
+}

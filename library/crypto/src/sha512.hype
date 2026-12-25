@@ -1,0 +1,246 @@
+//! SHA-384, SHA-512, SHA-512/224 and SHA-512/256, by [FIPS 180-4](https://doi.org/10.6028/NIST.FIPS.180-4).
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha512/sha512.go
+
+use byteorder.be_put_u64
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use hash.Hash
+use sha512.sha512block.block
+use slices.copy
+use std.bench.Bench
+use test_data.{Sums, hold}
+
+export comptime SIZE512 = 64_usize
+
+export comptime SIZE224 = 28_usize
+
+export comptime SIZE256 = 32_usize
+
+export comptime SIZE384 = 48_usize
+
+export comptime BLOCK_SIZE = 128_usize
+
+pub comptime CHUNK = 128_usize
+
+comptime INIT: Array[u64, 8] = [
+    0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
+    0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
+]
+
+comptime INIT_224: Array[u64, 8] = [
+    0x8c3d37c819544da2, 0x73e1996689dcd4d6, 0x1dfab7ae32ff9c82, 0x679dd514582f9fcf,
+    0x0f6d2b697bd44da8, 0x77e36f7304c48942, 0x3f9d85a86a1d36c8, 0x1112e6ad91d692a1,
+]
+
+comptime INIT_256: Array[u64, 8] = [
+    0x22312194fc2bf72c, 0x9f555fa3c84c64c2, 0x2393b86b6f53b151, 0x963877195940eabd,
+    0x96283ee2a88effe3, 0xbe5e1e2553863992, 0x2b0199fc2c85b8aa, 0x0eb72ddc81c52ca2,
+]
+
+comptime INIT_384: Array[u64, 8] = [
+    0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939,
+    0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4,
+]
+
+/// A SHA-384, a SHA-512 or a shorter form of that, being computed.
+export struct Digest {
+    pub h: Array[u64, 8],
+    x: Array[u8, CHUNK],
+    nx: usize,
+    len: u64,
+    /// `SIZE224`, `SIZE256`, `SIZE384` or `SIZE512`.
+    size: usize,
+}
+
+impl Digest {
+    export fn new() -> Digest {
+        of_size(SIZE512)
+    }
+
+    export fn new512_224() -> Digest {
+        of_size(SIZE224)
+    }
+
+    export fn new512_256() -> Digest {
+        of_size(SIZE256)
+    }
+
+    export fn new384() -> Digest {
+        of_size(SIZE384)
+    }
+
+    fn check_sum(self: &mut Self) -> Array[u8, SIZE512] {
+        // Padding. Add a 1 bit and 0 bits until 112 bytes mod 128.
+        let len = self.len
+        mut tmp = Array[u8, 144].filled(0)
+        tmp[0] = 0x80
+        let t = usize.from(if len % 128 < 112 { 112 - len % 128 } else { 128 + 112 - len % 128 })
+
+        // Length in bits. Its upper 64 are always zero, as `len` is a u64, and so is `tmp` there.
+        be_put_u64(&mut tmp[t + 8..], len << 3)
+        self.write(&tmp[..t + 16])
+        assert(self.nx == 0)
+
+        mut digest = Array[u8, SIZE512].filled(0)
+        for i in 0..8_usize {
+            be_put_u64(&mut digest[i * 8..], self.h[i])
+        }
+        digest
+    }
+}
+
+fn of_size(size: usize) -> Digest {
+    Digest(h: init_of(size), x: Array.filled(0), nx: 0, len: 0, size:)
+}
+
+fn init_of(size: usize) -> Array[u64, 8] {
+    if size == SIZE384 {
+        INIT_384
+    } else if size == SIZE224 {
+        INIT_224
+    } else if size == SIZE256 {
+        INIT_256
+    } else {
+        assert(size == SIZE512)
+        INIT
+    }
+}
+
+impl Hash for Digest {
+    fn write(self: &mut Self, p: &[u8]) {
+        mut p = p
+        self.len = self.len.wrapping_add(u64.from(p.len()))
+        if self.nx > 0 {
+            let n = copy(&mut self.x[self.nx..], p)
+            self.nx += n
+            if self.nx == CHUNK {
+                let x = self.x
+                block(self, &x)
+                self.nx = 0
+            }
+            p = &p[n..]
+        }
+        if p.len() >= CHUNK {
+            let n = p.len() - p.len() % CHUNK
+            block(self, &p[..n])
+            p = &p[n..]
+        }
+        if p.len() > 0 {
+            self.nx = copy(&mut self.x, p)
+        }
+    }
+
+    fn sum(self: &Self, out: &mut [u8]) {
+        // Make a copy of d so that caller can keep writing and summing.
+        mut d0 = self.clone()
+        let hash = d0.check_sum()
+        out.copy_from(&hash[..self.size()])
+    }
+
+    fn reset(self: &mut Self) {
+        self.h = init_of(self.size)
+        self.nx = 0
+        self.len = 0
+    }
+
+    fn size(self: &Self) -> usize {
+        self.size
+    }
+
+    fn block_size(self: &Self) -> usize {
+        BLOCK_SIZE
+    }
+
+    fn clone(self: &Self) -> Self {
+        Digest(h: self.h, x: self.x, nx: self.nx, len: self.len, size: self.size)
+    }
+}
+
+/// The SHA-512 of `data`.
+export fn sum512(data: &[u8]) -> Array[u8, SIZE512] {
+    mut d = Digest.new()
+    d.write(data)
+    d.check_sum()
+}
+
+/// The SHA-384 of `data`.
+export fn sum384(data: &[u8]) -> Array[u8, SIZE384] {
+    mut d = Digest.new384()
+    d.write(data)
+    mut sum = Array[u8, SIZE384].filled(0)
+    d.sum(&mut sum)
+    sum
+}
+
+test "SHA-384 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new384(),
+        Sums(
+            empty:
+                "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b",
+            abc:
+                "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7",
+            two_blocks:
+                "09330c33f71147e83d192fc782cd1b4753111b173b3b05d22fa08086e3b0f712fcc7c71a557e2db966c3e9fa91746039",
+            all:
+                "efec719c84acba157f057b3a8be4ab46d8d39b7f85dca15c051420621873dcdbf6b165d5061f55337fce615e1957e330",
+            hmacs:
+                "f2cbc9e4f455b2517fbaa2cf2906c1fa5cced2520248456944aaeb19192e39027609c2f823d8db6a76138e1f4ef94b19",
+        ),
+    )
+}
+
+test "SHA-512 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new(),
+        Sums(
+            empty:
+                "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",
+            abc:
+                "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+            two_blocks:
+                "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909",
+            all:
+                "404431b1c0eac12729b20176c61b0e1c561b6b20d2ecbb7ee1126c361943d724d7c0814a8daf5c3a2a7d3e431a0aaf58c12f96d8c3370582b777fd375c3c972f",
+            hmacs:
+                "8c3b8f5bb465b64345fd04f6b6b10b586a00b200d503f57adae9a217f88c5409f1361b76ddfbb95a4bd7830d19b22a5491ebb02935b4a27e43f3f37a893ede5d",
+        ),
+    )
+}
+
+test "SHA-512/224 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new512_224(),
+        Sums(
+            empty: "6ed0dd02806fa89e25de060c19d3ac86cabb87d6a0ddd05c333b84f4",
+            abc: "4634270f707b6a54daae7530460842e20e37ed265ceee9a43e8924aa",
+            two_blocks: "23fec5bb94d60b23308192640b0c453335d664734fe40e7268674af9",
+            all: "301b0c9dcfa2cd3ee5bc2ec12139138232a80b3c65f151214a5985ff",
+            hmacs: "56a314e56ddd6a72586f3cf9f7d0b704bc7f7420848e6b9498de86eb",
+        ),
+    )
+}
+
+test "SHA-512/256 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new512_256(),
+        Sums(
+            empty: "c672b8d1ef56ed28ab87c3622c5114069bdd3ad7b8f9737498d0c01ecef0967a",
+            abc: "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23",
+            two_blocks: "3928e184fb8690f840da3988121d31be65cb9d3ef83ee6146feac861e19b563a",
+            all: "1611a6e3a9f258330b9248f1b4fae378461c07790b18aca2810a8a56806fff93",
+            hmacs: "ac3f69ac5397c4de2e87501a34efd197a50ebd633199b77aad96b6bbb3c57bce",
+        ),
+    )
+}
+
+bench "SHA-512 of 16 KiB" fn(heap: Heap, bench: Bench) {
+    let text = Vec.filled(heap, 16_384, 1_u8)
+    bench.run(|| sum512(text.as_slice()))
+}

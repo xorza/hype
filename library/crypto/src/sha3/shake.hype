@@ -1,0 +1,72 @@
+//! SHAKE128 and SHAKE256, which give as many bytes as are asked for.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha3/shake.go
+
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use hash.Hash
+use sha256.sum256
+use sha3.{DSBYTE_SHAKE, Digest, RATE_K256, RATE_K512}
+use test_data.hex
+
+export struct Shake { d: Digest }
+
+impl Shake {
+    export fn new128() -> Shake {
+        Shake(d: Digest.of(RATE_K256, 32, DSBYTE_SHAKE))
+    }
+
+    export fn new256() -> Shake {
+        Shake(d: Digest.of(RATE_K512, 64, DSBYTE_SHAKE))
+    }
+
+    /// Nothing is written after the first `read`.
+    export fn write(self: &mut Self, p: &[u8]) {
+        self.d.write(p)
+    }
+
+    /// Fills `out` with the bytes after those of the last `read`.
+    export fn read(self: &mut Self, out: &mut [u8]) {
+        self.d.read(out)
+    }
+
+    export fn reset(self: &mut Self) {
+        self.d.reset()
+    }
+}
+
+test "SHAKE gives the bytes of Go, however they are read" fn(heap: Heap) {
+    held_to(
+        heap,
+        Shake.new128(),
+        "5881092dd818bf5cf8a3ddb793fbcba74097d5c526a6d35f97b83351940f2cc8",
+        "667a2227c5f913945b526b0b308ecf3744c9fdc4ff95fb27ee9cc72c306c579c",
+    )
+    held_to(
+        heap,
+        Shake.new256(),
+        "483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739",
+        "efd6b9fa326e04abbd8708764a401ba551becb32e0db96c9ecd12a14f37cc067",
+    )
+}
+
+/// `sum` is the SHA-256 of 500 bytes after `abc`.
+@when(test)
+fn held_to(heap: Heap, new: Shake, start: &Str, sum: &Str) {
+    mut shake = new.move()
+    for piece in &[1_usize, 7, 168, 500] {
+        shake.reset()
+        shake.write("a".as_bytes())
+        shake.write("bc".as_bytes())
+        mut bytes = Vec.filled(heap, 500, 0_u8)
+        mut at = 0_usize
+        while at < 500 {
+            let end = if at + *piece < 500 { at + *piece } else { 500 }
+            shake.read(&mut bytes[at..end])
+            at = end
+        }
+        assert(hex(heap, &bytes[..32]).as_str() == start)
+        assert(hex(heap, &sum256(bytes.as_slice())).as_str() == sum)
+    }
+}

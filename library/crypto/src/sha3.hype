@@ -1,0 +1,256 @@
+//! SHA-3 and SHAKE, by [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202).
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha3/sha3.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha3/hashes.go
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use hash.Hash
+use sha3.keccakf.keccak_f1600
+use slices.copy
+use std.bench.Bench
+use test_data.{Sums, hold}
+
+@derive(Copy, Eq)
+enum SpongeDirection {
+    /// The sponge is absorbing input.
+    Absorbing,
+    /// The sponge is being squeezed.
+    Squeezing,
+}
+
+comptime DSBYTE_SHA3 = 0b00000110_u8
+pub comptime DSBYTE_SHAKE = 0b00011111_u8
+
+/// `RATE_K[c]` is the rate in bytes for Keccak[c] where c is the capacity in bits. Given the sponge size is
+/// 1600 bits, the rate is 1600 - c bits.
+pub comptime RATE_K256 = 168_usize
+comptime RATE_K448 = 144_usize
+pub comptime RATE_K512 = 136_usize
+comptime RATE_K768 = 104_usize
+comptime RATE_K1024 = 72_usize
+
+/// A SHA-3 that is being computed.
+export struct Digest {
+    /// The main state of the hash.
+    a: Array[u8, 200],
+
+    /// `a[n..rate]` is the buffer. If absorbing, it's the remaining space to XOR into before running the
+    /// permutation. If squeezing, it's the remaining output to produce before running the permutation.
+    n: usize,
+    rate: usize,
+
+    /// The "domain separation" bits and the first bit of the padding, `01` and `1` for SHA-3 and `1111` and `1`
+    /// for SHAKE, the lowest bit first.
+    dsbyte: u8,
+
+    output_len: usize,
+    state: SpongeDirection,
+}
+
+impl Digest {
+    export fn new224() -> Digest {
+        Digest.of(RATE_K448, 28, DSBYTE_SHA3)
+    }
+
+    export fn new256() -> Digest {
+        Digest.of(RATE_K512, 32, DSBYTE_SHA3)
+    }
+
+    export fn new384() -> Digest {
+        Digest.of(RATE_K768, 48, DSBYTE_SHA3)
+    }
+
+    export fn new512() -> Digest {
+        Digest.of(RATE_K1024, 64, DSBYTE_SHA3)
+    }
+
+    pub fn of(rate: usize, output_len: usize, dsbyte: u8) -> Digest {
+        Digest(
+            a: Array.filled(0),
+            n: 0,
+            rate:,
+            dsbyte:,
+            output_len:,
+            state: SpongeDirection.Absorbing,
+        )
+    }
+
+    fn permute(self: &mut Self) {
+        keccak_f1600(&mut self.a)
+        self.n = 0
+    }
+
+    fn pad_and_permute(self: &mut Self) {
+        // Pad with this instance's domain-separator bits. We know that there's at least one byte of space in the
+        // sponge because, if it were full, permute would have been called to empty it. dsbyte also contains the
+        // first one bit for the padding.
+        self.a[self.n] ^= self.dsbyte
+        // This adds the final one bit for the padding. Because of the way that bits are numbered from the LSB
+        // upwards, the final bit is the MSB of the last byte.
+        self.a[self.rate - 1] ^= 0x80
+        self.permute()
+        self.state = SpongeDirection.Squeezing
+    }
+
+    pub fn read(self: &mut Self, out: &mut [u8]) {
+        // If we're still absorbing, pad and apply the permutation.
+        if self.state == SpongeDirection.Absorbing {
+            self.pad_and_permute()
+        }
+
+        // Now, do the squeezing.
+        mut done = 0_usize
+        while done < out.len() {
+            // Apply the permutation if we've squeezed the sponge dry.
+            if self.n == self.rate {
+                self.permute()
+            }
+
+            let x = copy(&mut out[done..], &self.a[self.n..self.rate])
+            self.n += x
+            done += x
+        }
+    }
+}
+
+impl Hash for Digest {
+    fn write(self: &mut Self, p: &[u8]) {
+        assert(self.state == SpongeDirection.Absorbing)
+        for byte in p {
+            self.a[self.n] ^= *byte
+            self.n += 1
+
+            // If the sponge is full, apply the permutation.
+            if self.n == self.rate {
+                self.permute()
+            }
+        }
+    }
+
+    fn sum(self: &Self, out: &mut [u8]) {
+        assert(self.state == SpongeDirection.Absorbing)
+        assert(out.len() == self.output_len)
+
+        // Make a copy of the original hash so that caller can keep writing and summing.
+        mut dup = self.clone()
+        dup.read(out)
+    }
+
+    fn reset(self: &mut Self) {
+        self.a = Array.filled(0)
+        self.state = SpongeDirection.Absorbing
+        self.n = 0
+    }
+
+    fn size(self: &Self) -> usize {
+        self.output_len
+    }
+
+    fn block_size(self: &Self) -> usize {
+        self.rate
+    }
+
+    fn clone(self: &Self) -> Self {
+        Digest(
+            a: self.a,
+            n: self.n,
+            rate: self.rate,
+            dsbyte: self.dsbyte,
+            output_len: self.output_len,
+            state: self.state,
+        )
+    }
+}
+
+/// The SHA3-256 of `data`.
+export fn sum256(data: &[u8]) -> Array[u8, 32] {
+    mut d = Digest.new256()
+    d.write(data)
+    mut sum = Array[u8, 32].filled(0)
+    d.sum(&mut sum)
+    sum
+}
+
+/// The SHA3-512 of `data`.
+export fn sum512(data: &[u8]) -> Array[u8, 64] {
+    mut d = Digest.new512()
+    d.write(data)
+    mut sum = Array[u8, 64].filled(0)
+    d.sum(&mut sum)
+    sum
+}
+
+test "SHA3-224 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new224(),
+        Sums(
+            empty: "6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7",
+            abc: "e642824c3f8cf24ad09234ee7d3c766fc9a3a5168d0c94ad73b46fdf",
+            two_blocks: "543e6868e1666c1a643630df77367ae5a62a85070a51c14cbf665cbc",
+            all: "c3e220287bbbe4f55a033bf4025357172b04bb8082b2efd2e8a9cfe1",
+            hmacs: "d504ce9d3ce2b2840434de7e089ad7682165ae5b246b5f6fab7f229c",
+        ),
+    )
+}
+
+test "SHA3-256 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new256(),
+        Sums(
+            empty: "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a",
+            abc: "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+            two_blocks: "916f6061fe879741ca6469b43971dfdb28b1a32dc36cb3254e812be27aad1d18",
+            all: "8d5115b9f924b82804f0e5f484c1d89a5b4e94ff6459703f2995d140e24083a3",
+            hmacs: "b3b119649f9b42434158ba88baaaf63b428dcd9e3f9bd0171863993aaa7ff843",
+        ),
+    )
+}
+
+test "SHA3-384 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new384(),
+        Sums(
+            empty:
+                "0c63a75b845e4f7d01107d852e4c2485c51a50aaaa94fc61995e71bbee983a2ac3713831264adb47fb6bd1e058d5f004",
+            abc:
+                "ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b298d88cea927ac7f539f1edf228376d25",
+            two_blocks:
+                "79407d3b5916b59c3e30b09822974791c313fb9ecc849e406f23592d04f625dc8c709b98b43b3852b337216179aa7fc7",
+            all:
+                "8aed7e0100517e19cf1066cb4efe508a00bc112fa0c773bca3537b877baa8985892a2c45b9130d7030ed85104b528726",
+            hmacs:
+                "3215303309ecf81d275a1a86175d16edf38784d1241ff7f4d9d45f371ef556c8d2ddd3b831b674877db0a5bdd4773380",
+        ),
+    )
+}
+
+test "SHA3-512 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new512(),
+        Sums(
+            empty:
+                "a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26",
+            abc:
+                "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0",
+            two_blocks:
+                "afebb2ef542e6579c50cad06d2e578f9f8dd6881d7dc824d26360feebf18a4fa73e3261122948efcfd492e74e82e2189ed0fb440d187f382270cb455f21dd185",
+            all:
+                "e7528e9785cb60eb5c9ecd0da49f89dd27847fb2dd16965257e33bc74a7928a0b7ed9102cadd178ce54974c0354121738096e8a2382f8c21f92a6f652000e5b7",
+            hmacs:
+                "85836b45c0dc43f50deee8131710f07512ae30e0d69b32dabc009c6f377d30abb6edf6c09eb4e778ea7ee31ef8d7e524e1f89fd9be36ea58b33ddd0f8274b2ce",
+        ),
+    )
+}
+
+bench "SHA3-256 of 16 KiB" fn(heap: Heap, bench: Bench) {
+    let text = Vec.filled(heap, 16_384, 1_u8)
+    bench.run(|| sum256(text.as_slice()))
+}

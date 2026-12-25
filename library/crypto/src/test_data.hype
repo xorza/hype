@@ -1,0 +1,119 @@
+//! What the tests of the package share.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use hash.{Hash, SIZE_MAX}
+use hmac.Hmac
+
+/// The bytes that `text` writes in base 16.
+export fn unhex(heap: Heap, text: &Str) -> Vec[u8] {
+    let text = text.as_bytes()
+    assert(text.len() % 2 == 0)
+    mut bytes = Vec.new(heap)
+    for i in 0..text.len() / 2 {
+        bytes.push(digit(text[2 * i]) << 4 | digit(text[2 * i + 1]))
+    }
+    bytes
+}
+
+/// `bytes`, which are `N`.
+export fn array[comptime N: usize](bytes: &[u8]) -> Array[u8, N] {
+    mut array = Array[u8, N].filled(0)
+    array.as_mut_slice().copy_from(bytes)
+    array
+}
+
+fn digit(byte: u8) -> u8 {
+    if byte <= 0x39 { byte - 0x30 } else { byte - 0x61 + 10 }
+}
+
+export fn hex(heap: Heap, bytes: &[u8]) -> String {
+    mut text = String.new(heap)
+    for byte in bytes {
+        text.append("${*byte >> 4:x}${*byte & 15:x}")
+    }
+    text
+}
+
+/// `len` bytes, each another than the one before.
+export fn pattern(heap: Heap, len: usize) -> Vec[u8] {
+    mut bytes = Vec.new(heap)
+    for i in 0..len {
+        bytes.push(u8.wrapping_from(i * 7 + 3))
+    }
+    bytes
+}
+
+pub struct Sums {
+    /// Of no text.
+    pub empty: &Str,
+    /// Of `abc`.
+    pub abc: &Str,
+    /// Of `TWO_BLOCKS`.
+    pub two_blocks: &Str,
+    /// Of the hashes of `pattern(n)` for each `n` up to 300, one after the other.
+    pub all: &Str,
+    /// Of the HMACs of what `pattern(300)` has from `n` on, by what is before it, for the same.
+    pub hmacs: &Str,
+}
+
+/// NIST's example of a text of two blocks for SHA-512.
+comptime TWO_BLOCKS =
+    "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
+
+/// Holds a hash to its sums, NIST's examples and what Go computes.
+pub fn hold[H: Hash](heap: Heap, new: H, sums: Sums) {
+    assert(sum_of(heap, &new, "".as_bytes()).as_str() == sums.empty)
+    assert(sum_of(heap, &new, "abc".as_bytes()).as_str() == sums.abc)
+    assert(sum_of(heap, &new, TWO_BLOCKS.as_bytes()).as_str() == sums.two_blocks)
+
+    let text = pattern(heap, 300)
+    mut all = new.clone()
+    mut hmacs = new.clone()
+    mut buffer = Array[u8, SIZE_MAX].filled(0)
+    let sum = &mut buffer[..new.size()]
+    for len in 0..=300_usize {
+        mut hash = new.clone()
+        // In pieces of 1, 2, 3 … bytes, so each place of a block is one where a write starts.
+        mut at = 0_usize
+        mut piece = 1_usize
+        while at < len {
+            let end = if at + piece < len { at + piece } else { len }
+            hash.write(&text[at..end])
+            at = end
+            piece += 1
+        }
+        hash.sum(sum)
+        all.write(sum)
+
+        mut hmac = Hmac.new(new.clone(), &text[..len])
+        hmac.write("what a reset forgets".as_bytes())
+        hmac.reset()
+        hmac.write(&text[len..])
+        hmac.sum(sum)
+        hmacs.write(sum)
+        assert(hmac.verify(sum))
+        sum[len % sum.len()] ^= 1
+        assert(!hmac.verify(sum))
+    }
+    all.sum(sum)
+    assert(hex(heap, sum).as_str() == sums.all)
+    hmacs.sum(sum)
+    assert(hex(heap, sum).as_str() == sums.hmacs)
+
+    all.reset()
+    all.sum(sum)
+    assert(hex(heap, sum).as_str() == sums.empty)
+}
+
+fn sum_of[H: Hash](heap: Heap, new: &H, text: &[u8]) -> String {
+    mut hash = new.clone()
+    hash.write(text)
+    mut sum = Vec.filled(heap, new.size(), 0_u8)
+    hash.sum(sum.as_mut_slice())
+    hex(heap, sum.as_slice())
+}

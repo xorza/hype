@@ -1,0 +1,85 @@
+//! HMAC, by [FIPS 198-1](https://doi.org/10.6028/NIST.FIPS.198-1), over any `Hash`.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/hmac/hmac.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/hmac/hmac.go
+
+use core.mem.wipe
+use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX}
+use subtle.constant_time_compare
+
+/// An HMAC that is being computed.
+///
+/// FIPS 198-1 allows, in its section 6, that what the hash makes of the key is computed once: "Conceptually, the
+/// intermediate results of the compression function on the B-byte blocks (K0 ⊕ ipad) and (K0 ⊕ opad) can be
+/// precomputed once, at the time of generation of the key K, or before its first use. […] These stored intermediate
+/// values shall be treated and protected in the same manner as secret keys."
+export struct Hmac[H] {
+    /// The hash with the padded key written.
+    outer: H,
+    keyed: H,
+    inner: H,
+}
+
+impl[H: Hash] Hmac[H] {
+    /// By a hash that nothing was written to.
+    export fn new(hash: H, key: &[u8]) -> Hmac[H] {
+        mut outer = hash.move()
+        mut inner = outer.clone()
+        let block_size = inner.block_size()
+        mut pad = Array[u8, BLOCK_SIZE_MAX].filled(0)
+        if key.len() > block_size {
+            // If key is too big, hash it.
+            mut hashed = outer.clone()
+            hashed.write(key)
+            hashed.sum(&mut pad[..hashed.size()])
+        } else {
+            (&mut pad[..key.len()]).copy_from(key)
+        }
+        for byte in &mut pad {
+            *byte ^= 0x36
+        }
+        inner.write(&pad[..block_size])
+        for byte in &mut pad {
+            *byte ^= 0x36 ^ 0x5c
+        }
+        outer.write(&pad[..block_size])
+        wipe(&mut pad)
+        Hmac(outer: outer.move(), keyed: inner.clone(), inner: inner.move())
+    }
+
+    export fn write(self: &mut Self, p: &[u8]) {
+        self.inner.write(p)
+    }
+
+    /// The authentication code of what was written, into `size` bytes. More may be written after it.
+    export fn sum(self: &Self, out: &mut [u8]) {
+        mut hashed = Array[u8, SIZE_MAX].filled(0)
+        let hashed = &mut hashed[..self.size()]
+        self.inner.sum(hashed)
+        mut outer = self.outer.clone()
+        outer.write(hashed)
+        outer.sum(out)
+    }
+
+    /// Whether `mac` is the authentication code of what was written. The time does not tell where the two differ.
+    export fn verify(self: &Self, mac: &[u8]) -> bool {
+        mut expected = Array[u8, SIZE_MAX].filled(0)
+        let expected = &mut expected[..self.size()]
+        self.sum(expected)
+        constant_time_compare(expected, mac) == 1
+    }
+
+    /// The bytes `sum` gives.
+    export fn size(self: &Self) -> usize {
+        self.outer.size()
+    }
+
+    /// As if nothing was written since `new`.
+    export fn reset(self: &mut Self) {
+        self.inner = self.keyed.clone()
+    }
+
+    export fn clone(self: &Self) -> Hmac[H] {
+        Hmac(outer: self.outer.clone(), keyed: self.keyed.clone(), inner: self.inner.clone())
+    }
+}

@@ -1,0 +1,117 @@
+//! The block of MD5.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/md5/md5block.go
+
+use bits.rotate_left_32
+use byteorder.le_u32
+use legacy.md5.{BLOCK_SIZE, Digest}
+
+fn step(f: u32, a: u32, x: u32, k: u32, by: u32, b: u32) -> u32 {
+    b.wrapping_add(rotate_left_32(f.wrapping_add(a).wrapping_add(x).wrapping_add(k), by))
+}
+
+pub(parent) fn block(dig: &mut Digest, p: &[u8]) {
+    // load state
+    mut a = dig.s[0]
+    mut b = dig.s[1]
+    mut c = dig.s[2]
+    mut d = dig.s[3]
+
+    mut p = p
+    while p.len() >= BLOCK_SIZE {
+        // save current state
+        let aa = a
+        let bb = b
+        let cc = c
+        let dd = d
+
+        // load input block
+        mut x = Array[u32, 16].filled(0)
+        for i in 0..16_usize {
+            x[i] = le_u32(&p[i * 4..])
+        }
+
+        // round 1
+        a = step(((c ^ d) & b) ^ d, a, x[0], 0xd76aa478, 7, b)
+        d = step(((b ^ c) & a) ^ c, d, x[1], 0xe8c7b756, 12, a)
+        c = step(((a ^ b) & d) ^ b, c, x[2], 0x242070db, 17, d)
+        b = step(((d ^ a) & c) ^ a, b, x[3], 0xc1bdceee, 22, c)
+        a = step(((c ^ d) & b) ^ d, a, x[4], 0xf57c0faf, 7, b)
+        d = step(((b ^ c) & a) ^ c, d, x[5], 0x4787c62a, 12, a)
+        c = step(((a ^ b) & d) ^ b, c, x[6], 0xa8304613, 17, d)
+        b = step(((d ^ a) & c) ^ a, b, x[7], 0xfd469501, 22, c)
+        a = step(((c ^ d) & b) ^ d, a, x[8], 0x698098d8, 7, b)
+        d = step(((b ^ c) & a) ^ c, d, x[9], 0x8b44f7af, 12, a)
+        c = step(((a ^ b) & d) ^ b, c, x[10], 0xffff5bb1, 17, d)
+        b = step(((d ^ a) & c) ^ a, b, x[11], 0x895cd7be, 22, c)
+        a = step(((c ^ d) & b) ^ d, a, x[12], 0x6b901122, 7, b)
+        d = step(((b ^ c) & a) ^ c, d, x[13], 0xfd987193, 12, a)
+        c = step(((a ^ b) & d) ^ b, c, x[14], 0xa679438e, 17, d)
+        b = step(((d ^ a) & c) ^ a, b, x[15], 0x49b40821, 22, c)
+
+        // round 2
+        a = step(((b ^ c) & d) ^ c, a, x[1], 0xf61e2562, 5, b)
+        d = step(((a ^ b) & c) ^ b, d, x[6], 0xc040b340, 9, a)
+        c = step(((d ^ a) & b) ^ a, c, x[11], 0x265e5a51, 14, d)
+        b = step(((c ^ d) & a) ^ d, b, x[0], 0xe9b6c7aa, 20, c)
+        a = step(((b ^ c) & d) ^ c, a, x[5], 0xd62f105d, 5, b)
+        d = step(((a ^ b) & c) ^ b, d, x[10], 0x02441453, 9, a)
+        c = step(((d ^ a) & b) ^ a, c, x[15], 0xd8a1e681, 14, d)
+        b = step(((c ^ d) & a) ^ d, b, x[4], 0xe7d3fbc8, 20, c)
+        a = step(((b ^ c) & d) ^ c, a, x[9], 0x21e1cde6, 5, b)
+        d = step(((a ^ b) & c) ^ b, d, x[14], 0xc33707d6, 9, a)
+        c = step(((d ^ a) & b) ^ a, c, x[3], 0xf4d50d87, 14, d)
+        b = step(((c ^ d) & a) ^ d, b, x[8], 0x455a14ed, 20, c)
+        a = step(((b ^ c) & d) ^ c, a, x[13], 0xa9e3e905, 5, b)
+        d = step(((a ^ b) & c) ^ b, d, x[2], 0xfcefa3f8, 9, a)
+        c = step(((d ^ a) & b) ^ a, c, x[7], 0x676f02d9, 14, d)
+        b = step(((c ^ d) & a) ^ d, b, x[12], 0x8d2a4c8a, 20, c)
+
+        // round 3
+        a = step(b ^ c ^ d, a, x[5], 0xfffa3942, 4, b)
+        d = step(a ^ b ^ c, d, x[8], 0x8771f681, 11, a)
+        c = step(d ^ a ^ b, c, x[11], 0x6d9d6122, 16, d)
+        b = step(c ^ d ^ a, b, x[14], 0xfde5380c, 23, c)
+        a = step(b ^ c ^ d, a, x[1], 0xa4beea44, 4, b)
+        d = step(a ^ b ^ c, d, x[4], 0x4bdecfa9, 11, a)
+        c = step(d ^ a ^ b, c, x[7], 0xf6bb4b60, 16, d)
+        b = step(c ^ d ^ a, b, x[10], 0xbebfbc70, 23, c)
+        a = step(b ^ c ^ d, a, x[13], 0x289b7ec6, 4, b)
+        d = step(a ^ b ^ c, d, x[0], 0xeaa127fa, 11, a)
+        c = step(d ^ a ^ b, c, x[3], 0xd4ef3085, 16, d)
+        b = step(c ^ d ^ a, b, x[6], 0x04881d05, 23, c)
+        a = step(b ^ c ^ d, a, x[9], 0xd9d4d039, 4, b)
+        d = step(a ^ b ^ c, d, x[12], 0xe6db99e5, 11, a)
+        c = step(d ^ a ^ b, c, x[15], 0x1fa27cf8, 16, d)
+        b = step(c ^ d ^ a, b, x[2], 0xc4ac5665, 23, c)
+
+        // round 4
+        a = step(c ^ (b | !d), a, x[0], 0xf4292244, 6, b)
+        d = step(b ^ (a | !c), d, x[7], 0x432aff97, 10, a)
+        c = step(a ^ (d | !b), c, x[14], 0xab9423a7, 15, d)
+        b = step(d ^ (c | !a), b, x[5], 0xfc93a039, 21, c)
+        a = step(c ^ (b | !d), a, x[12], 0x655b59c3, 6, b)
+        d = step(b ^ (a | !c), d, x[3], 0x8f0ccc92, 10, a)
+        c = step(a ^ (d | !b), c, x[10], 0xffeff47d, 15, d)
+        b = step(d ^ (c | !a), b, x[1], 0x85845dd1, 21, c)
+        a = step(c ^ (b | !d), a, x[8], 0x6fa87e4f, 6, b)
+        d = step(b ^ (a | !c), d, x[15], 0xfe2ce6e0, 10, a)
+        c = step(a ^ (d | !b), c, x[6], 0xa3014314, 15, d)
+        b = step(d ^ (c | !a), b, x[13], 0x4e0811a1, 21, c)
+        a = step(c ^ (b | !d), a, x[4], 0xf7537e82, 6, b)
+        d = step(b ^ (a | !c), d, x[11], 0xbd3af235, 10, a)
+        c = step(a ^ (d | !b), c, x[2], 0x2ad7d2bb, 15, d)
+        b = step(d ^ (c | !a), b, x[9], 0xeb86d391, 21, c)
+
+        // add saved state
+        a = a.wrapping_add(aa)
+        b = b.wrapping_add(bb)
+        c = c.wrapping_add(cc)
+        d = d.wrapping_add(dd)
+
+        p = &p[BLOCK_SIZE..]
+    }
+
+    // save state
+    dig.s = [a, b, c, d]
+}

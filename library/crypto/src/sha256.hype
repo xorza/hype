@@ -1,0 +1,151 @@
+//! SHA-224 and SHA-256, by [FIPS 180-4](https://doi.org/10.6028/NIST.FIPS.180-4).
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha256/sha256.go
+
+use byteorder.{be_put_u32, be_put_u64}
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use hash.Hash
+use sha256.sha256block.block
+use slices.copy
+use std.bench.Bench
+use test_data.{Sums, hold}
+
+export comptime SIZE = 32_usize
+
+export comptime SIZE224 = 28_usize
+
+export comptime BLOCK_SIZE = 64_usize
+
+pub comptime CHUNK = 64_usize
+
+comptime INIT: Array[u32, 8] = [
+    0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19,
+]
+
+comptime INIT_224: Array[u32, 8] = [
+    0xC1059ED8, 0x367CD507, 0x3070DD17, 0xF70E5939, 0xFFC00B31, 0x68581511, 0x64F98FA7, 0xBEFA4FA4,
+]
+
+/// A SHA-224 or a SHA-256 that is being computed.
+export struct Digest { pub h: Array[u32, 8], x: Array[u8, CHUNK], nx: usize, len: u64, is224: bool }
+
+impl Digest {
+    export fn new() -> Digest {
+        Digest(h: INIT, x: Array.filled(0), nx: 0, len: 0, is224: false)
+    }
+
+    export fn new224() -> Digest {
+        Digest(h: INIT_224, x: Array.filled(0), nx: 0, len: 0, is224: true)
+    }
+
+    fn check_sum(self: &mut Self) -> Array[u8, SIZE] {
+        let len = self.len
+        // Padding. Add a 1 bit and 0 bits until 56 bytes mod 64.
+        mut tmp = Array[u8, 72].filled(0)
+        tmp[0] = 0x80
+        let t = usize.from(if len % 64 < 56 { 56 - len % 64 } else { 64 + 56 - len % 64 })
+
+        // Length in bits.
+        be_put_u64(&mut tmp[t..], len << 3)
+        self.write(&tmp[..t + 8])
+        assert(self.nx == 0)
+
+        mut digest = Array[u8, SIZE].filled(0)
+        for i in 0..8_usize {
+            be_put_u32(&mut digest[i * 4..], self.h[i])
+        }
+        digest
+    }
+}
+
+impl Hash for Digest {
+    fn write(self: &mut Self, p: &[u8]) {
+        mut p = p
+        self.len = self.len.wrapping_add(u64.from(p.len()))
+        if self.nx > 0 {
+            let n = copy(&mut self.x[self.nx..], p)
+            self.nx += n
+            if self.nx == CHUNK {
+                let x = self.x
+                block(self, &x)
+                self.nx = 0
+            }
+            p = &p[n..]
+        }
+        if p.len() >= CHUNK {
+            let n = p.len() - p.len() % CHUNK
+            block(self, &p[..n])
+            p = &p[n..]
+        }
+        if p.len() > 0 {
+            self.nx = copy(&mut self.x, p)
+        }
+    }
+
+    fn sum(self: &Self, out: &mut [u8]) {
+        // Make a copy of d so that caller can keep writing and summing.
+        mut d0 = self.clone()
+        let hash = d0.check_sum()
+        out.copy_from(&hash[..self.size()])
+    }
+
+    fn reset(self: &mut Self) {
+        self.h = if self.is224 { INIT_224 } else { INIT }
+        self.nx = 0
+        self.len = 0
+    }
+
+    fn size(self: &Self) -> usize {
+        if self.is224 { SIZE224 } else { SIZE }
+    }
+
+    fn block_size(self: &Self) -> usize {
+        BLOCK_SIZE
+    }
+
+    fn clone(self: &Self) -> Self {
+        Digest(h: self.h, x: self.x, nx: self.nx, len: self.len, is224: self.is224)
+    }
+}
+
+/// The SHA-256 of `data`.
+export fn sum256(data: &[u8]) -> Array[u8, SIZE] {
+    mut d = Digest.new()
+    d.write(data)
+    d.check_sum()
+}
+
+test "SHA-224 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new224(),
+        Sums(
+            empty: "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f",
+            abc: "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7",
+            two_blocks: "c97ca9a559850ce97a04a96def6d99a9e0e0e2ab14e6b8df265fc0b3",
+            all: "f252448ce58b2e6bc5830f40096dba37ddf2d5fd4b0683f417802367",
+            hmacs: "47710827e0081d1047526d485704b7ccad070280dfd720a499dab787",
+        ),
+    )
+}
+
+test "SHA-256 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new(),
+        Sums(
+            empty: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            abc: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            two_blocks: "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1",
+            all: "7d917fbd2cf49ddff9ad0a8706bba32d204e92e71d2e369c5a03d6af29278c9f",
+            hmacs: "2c77b511dc8b5190b731652105a1bda124b21ec9221ceb6bd747140c6c0b49ce",
+        ),
+    )
+}
+
+bench "SHA-256 of 16 KiB" fn(heap: Heap, bench: Bench) {
+    let text = Vec.filled(heap, 16_384, 1_u8)
+    bench.run(|| sum256(text.as_slice()))
+}

@@ -1,0 +1,65 @@
+//! A line of the input.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+
+pub struct Request { pub operation: &Str, heap: Heap, arguments: Vec[&Str] }
+
+impl Request {
+    pub fn parse(heap: Heap, line: &Str) -> Request {
+        mut words = line.split(" ")
+        let operation = words.next() else panic("a line is empty")
+        mut arguments = Vec.new(heap)
+        for word in words.move() {
+            arguments.push(word)
+        }
+        Request(operation:, heap:, arguments: arguments.move())
+    }
+
+    pub fn name(self: &Self, at: usize) -> &Str {
+        self.arguments[at]
+    }
+
+    pub fn number(self: &Self, at: usize) -> usize {
+        usize.parse(self.arguments[at]) catch _ { panic("a number was to be there") }
+    }
+
+    pub fn bytes(self: &Self, at: usize) -> Vec[u8] {
+        mut bytes = Vec.new(self.heap)
+        let text = self.arguments[at]
+        if text == "-" {
+            return bytes.move()
+        }
+        let text = text.as_bytes()
+        assert(text.len() % 2 == 0)
+        for i in 0..text.len() / 2 {
+            bytes.push((digit(text[2 * i]) << 4) | digit(text[2 * i + 1]))
+        }
+        bytes
+    }
+
+    /// The bytes, where they are `N`.
+    pub fn array[comptime N: usize](self: &Self, at: usize) -> Option[Array[u8, N]] {
+        let bytes = self.bytes(at)
+        if bytes.len() != N {
+            return None
+        }
+        mut array = Array[u8, N].filled(0)
+        array.as_mut_slice().copy_from(bytes.as_slice())
+        Some(array)
+    }
+}
+
+fn digit(byte: u8) -> u8 {
+    if byte <= 0x39 { byte - 0x30 } else { byte - 0x61 + 10 }
+}
+
+pub fn push_hex(text: &mut String, bytes: &[u8]) {
+    for byte in bytes {
+        text.append("${*byte >> 4:x}${*byte & 15:x}")
+    }
+}

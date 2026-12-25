@@ -1,9 +1,10 @@
 # Library
 
-Two packages, kept beside the compiler as the items the compiler finds in them change with it, as Rust and Zig keep
-theirs. `core` asks the system for nothing, and its text is in the compiler. `std` asks the system, and is an ordinary
-package: a program elsewhere names it by this repository and the folder `library/std`. What of the two a program sees is
-in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
+Packages kept beside the compiler, as the items the compiler finds in `core` and `std` change with it, as Rust and Zig keep
+theirs. `core` asks the system for nothing, and its text is in the compiler. The others are ordinary packages, which a program
+elsewhere names by this repository and their folder: `std`, in `library/std`, asks the system, and
+[`crypto`](crypto/README.md) is cryptography translated from Go's. What of `core` and `std` a program sees is in
+[`DESIGN.md`](../docs/DESIGN.md), "Packages".
 
 - **An intrinsic that a program names stands in the module it is named by**, as `size_of` in `mem` and `panic` in `panic`,
   and `intrinsics.hype` of each package has the others it needs, `pub`, so what both ask the compiler for is declared in
@@ -20,9 +21,12 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   leaves out a file that has one. Cost: a private part has none beside it.
 - **What `core` has for `std` alone is an `export`**, as they are two packages:
   `text_buffer.show_buffered`. Refused: a word by which one package shows an item to another it names.
-- **A release is a tag `v<version>` of this repository**, on a commit where `std`'s manifest states that version, which
+- **A release is a tag `v<version>` of this repository**, on a commit where the manifest of each package but `core` states that version, which
   a test of the gate adds to a program in a folder of its own. Refused: a repository of the library alone, where a change to
   an item the compiler finds is two commits that have to meet.
+- **A file that is translated names its sources and their commit**, `//! Go <commit>: <path>`, a line for each. `upstream.py` lists those that the
+  newest release upstream has changed, once a day in CI, and no version is released while it lists one: the change is carried over, or read and found
+  not to matter, and the line has the newer commit then. Refused: the main branch upstream, where most changes are no release yet.
 - **`export` is what a program names, and `pub` what a package's own files share**: `platform`, the pools, `big` and
   `decimal` export nothing, so a version may change them.
 - **A private part is tested beside its code**, by a `test`; what a program sees of the library is a case

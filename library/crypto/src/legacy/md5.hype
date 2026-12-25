@@ -1,0 +1,116 @@
+//! MD5, by [RFC 1321](https://www.rfc-editor.org/rfc/rfc1321). It is broken: two texts of one hash are found in seconds.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/md5/md5.go
+
+use byteorder.{le_put_u32, le_put_u64}
+use core.alloc.Heap
+use core.panic.assert
+use hash.Hash
+use legacy.md5.md5block.block
+use slices.copy
+use test_data.{Sums, hold}
+
+export comptime SIZE = 16_usize
+
+export comptime BLOCK_SIZE = 64_usize
+
+comptime INIT: Array[u32, 4] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476]
+
+/// An MD5 that is being computed.
+export struct Digest { pub s: Array[u32, 4], x: Array[u8, BLOCK_SIZE], nx: usize, len: u64 }
+
+impl Digest {
+    export fn new() -> Digest {
+        Digest(s: INIT, x: Array.filled(0), nx: 0, len: 0)
+    }
+
+    fn check_sum(self: &mut Self) -> Array[u8, SIZE] {
+        let len = self.len
+        // Padding. Add a 1 bit and 0 bits until 56 bytes mod 64.
+        mut tmp = Array[u8, 72].filled(0)
+        tmp[0] = 0x80
+        let t = usize.from(if len % 64 < 56 { 56 - len % 64 } else { 64 + 56 - len % 64 })
+
+        // Length in bits.
+        le_put_u64(&mut tmp[t..], len << 3)
+        self.write(&tmp[..t + 8])
+        assert(self.nx == 0)
+
+        mut digest = Array[u8, SIZE].filled(0)
+        for i in 0..4_usize {
+            le_put_u32(&mut digest[i * 4..], self.s[i])
+        }
+        digest
+    }
+}
+
+impl Hash for Digest {
+    fn write(self: &mut Self, p: &[u8]) {
+        mut p = p
+        self.len = self.len.wrapping_add(u64.from(p.len()))
+        if self.nx > 0 {
+            let n = copy(&mut self.x[self.nx..], p)
+            self.nx += n
+            if self.nx == BLOCK_SIZE {
+                let x = self.x
+                block(self, &x)
+                self.nx = 0
+            }
+            p = &p[n..]
+        }
+        if p.len() >= BLOCK_SIZE {
+            let n = p.len() - p.len() % BLOCK_SIZE
+            block(self, &p[..n])
+            p = &p[n..]
+        }
+        if p.len() > 0 {
+            self.nx = copy(&mut self.x, p)
+        }
+    }
+
+    fn sum(self: &Self, out: &mut [u8]) {
+        // Make a copy of d so that caller can keep writing and summing.
+        mut d0 = self.clone()
+        let hash = d0.check_sum()
+        out.copy_from(&hash)
+    }
+
+    fn reset(self: &mut Self) {
+        self.s = INIT
+        self.nx = 0
+        self.len = 0
+    }
+
+    fn size(self: &Self) -> usize {
+        SIZE
+    }
+
+    fn block_size(self: &Self) -> usize {
+        BLOCK_SIZE
+    }
+
+    fn clone(self: &Self) -> Self {
+        Digest(s: self.s, x: self.x, nx: self.nx, len: self.len)
+    }
+}
+
+/// The MD5 of `data`.
+export fn sum(data: &[u8]) -> Array[u8, SIZE] {
+    mut d = Digest.new()
+    d.write(data)
+    d.check_sum()
+}
+
+test "MD5 gives the sums of the standard and of Go" fn(heap: Heap) {
+    hold(
+        heap,
+        Digest.new(),
+        Sums(
+            empty: "d41d8cd98f00b204e9800998ecf8427e",
+            abc: "900150983cd24fb0d6963f7d28e17f72",
+            two_blocks: "03dd8807a93175fb062dfb55dc7d359c",
+            all: "bbc8219ce2f09cb1b1235ce3b7ef018c",
+            hmacs: "ca069078a1781bce42a23d08ec769159",
+        ),
+    )
+}

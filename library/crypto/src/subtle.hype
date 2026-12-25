@@ -1,0 +1,111 @@
+//! Choices and comparisons that take the same time whatever is chosen or compared. What they choose by and what
+//! they give is a `u64` that is 0 or 1.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/subtle/constant_time.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/constanttime/constant_time.go
+
+use bits.sub_64
+use byteorder.be_u64
+use core.panic.assert
+
+/// `x` if `v` is 1 and `y` if it is 0.
+pub fn select(v: u64, x: u64, y: u64) -> u64 {
+    let mask = v.wrapping_sub(1)
+    (!mask & x) | (mask & y)
+}
+
+/// 1 where `x` is `y`.
+pub fn byte_eq(x: u8, y: u8) -> u64 {
+    u64.from(x ^ y).wrapping_sub(1) >> 63
+}
+
+/// 1 where `x` is `y`.
+pub fn eq(x: u32, y: u32) -> u64 {
+    u64.from(x ^ y).wrapping_sub(1) >> 63
+}
+
+/// 1 where `x` is not above `y`.
+pub fn less_or_eq(x: u32, y: u32) -> u64 {
+    (u64.from(y).wrapping_sub(u64.from(x)) >> 63) ^ 1
+}
+
+/// 1 where the bytes are equal, and 0 where they are not or are not as many. The time tells of the lengths.
+pub fn constant_time_compare(x: &[u8], y: &[u8]) -> u64 {
+    if x.len() != y.len() {
+        return 0
+    }
+
+    mut v = 0_u8
+    for i in 0..x.len() {
+        v |= x[i] ^ y[i]
+    }
+    byte_eq(v, 0)
+}
+
+/// 1 where `x` is not above `y`, both of one length with the highest byte first, and 0 where the lengths differ.
+pub fn constant_time_less_or_eq_bytes(x: &[u8], y: &[u8]) -> u64 {
+    if x.len() != y.len() {
+        return 0
+    }
+
+    // Do a constant time subtraction chain y - x.
+    // If there is no borrow at the end, then x <= y.
+    mut b = 0_u64
+    mut len = x.len()
+    while len > 8 {
+        b = sub_64(be_u64(&y[len - 8..]), be_u64(&x[len - 8..]), b).borrow_out
+        len -= 8
+    }
+    if len > 0 {
+        mut xb = Array[u8, 8].filled(0)
+        mut yb = Array[u8, 8].filled(0)
+        (&mut xb[8 - len..]).copy_from(&x[..len])
+        (&mut yb[8 - len..]).copy_from(&y[..len])
+        b = sub_64(be_u64(&yb), be_u64(&xb), b).borrow_out
+    }
+    b ^ 1
+}
+
+/// Copies `y` to `x` where `v` is 1, and leaves `x` where it is 0.
+pub fn constant_time_copy(v: u64, x: &mut [u8], y: &[u8]) {
+    assert(x.len() == y.len())
+    let xmask = u8.wrapping_from(v.wrapping_sub(1))
+    let ymask = !xmask
+    for i in 0..x.len() {
+        x[i] = (x[i] & xmask) | (y[i] & ymask)
+    }
+}
+
+test "a comparison is 1 or 0 at both ends of a number" {
+    for x in &[0_u32, 1, 255, 256, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff] {
+        for y in &[0_u32, 1, 255, 256, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff] {
+            assert(eq(*x, *y) == (if *x == *y { 1 } else { 0 }))
+            assert(less_or_eq(*x, *y) == (if *x <= *y { 1 } else { 0 }))
+        }
+    }
+    assert(byte_eq(0, 0) == 1)
+    assert(byte_eq(255, 255) == 1)
+    assert(byte_eq(255, 127) == 0)
+    assert(select(1, 5, 9) == 5)
+    assert(select(0, 5, 9) == 9)
+}
+
+test "bytes compare as the numbers they write" {
+    let low = [1_u8, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    for at in 0..10_usize {
+        mut high = low
+        high[at] += 1
+        assert(constant_time_compare(&low, &high) == 0)
+        assert(constant_time_less_or_eq_bytes(&low, &high) == 1)
+        assert(constant_time_less_or_eq_bytes(&high, &low) == 0)
+
+        constant_time_copy(0, &mut high, &low)
+        assert(high[at] == low[at] + 1)
+        constant_time_copy(1, &mut high, &low)
+        assert(constant_time_compare(&low, &high) == 1)
+        assert(constant_time_less_or_eq_bytes(&low, &high) == 1)
+    }
+    assert(constant_time_compare(&low, &low[..9]) == 0)
+    assert(constant_time_less_or_eq_bytes(&low[..9], &low) == 0)
+    assert(constant_time_compare(&[], &[]) == 1)
+}

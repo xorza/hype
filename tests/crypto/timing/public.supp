@@ -1,0 +1,6 @@
+# What is given away on purpose: each is one function and one answer of it.
+{
+   whether a tag is the right one
+   Memcheck:Cond
+   fun:hype.crypto/chacha20poly1305.*.open
+}

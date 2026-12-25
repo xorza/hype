@@ -1,0 +1,25 @@
+//! Answers each line of the input with one of the output. A line is an operation and what it is given, parted by
+//! spaces: names, numbers, and bytes in base 16, `-` for none. An answer is bytes in base 16, or `error` where what
+//! was given is refused.
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.string.String
+use operations.answer
+use request.{Request, push_hex}
+use std.input.In
+use std.out.Out
+
+fn main(heap: Heap) -> Result[(), IoError]
+        uses In, Out {
+    let input = In.read_text(heap)?
+    mut output = String.new(heap)
+    for line in input.as_str().lines() {
+        match answer(heap, &Request.parse(heap, line)) {
+            Some(bytes) => push_hex(&mut output, bytes.as_slice()),
+            None => output.append("error"),
+        }
+        output.append("\n")
+    }
+    Out.write(output.as_str())
+}

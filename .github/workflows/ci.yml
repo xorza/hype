@@ -116,6 +116,35 @@ jobs:
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow release
 
+  crypto:
+    name: crypto (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Memcheck runs on Linux alone, and both processors have code of their own.
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: xorza/rust-ci/setup@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
+        with:
+          folder: compiler/rust
+      - run: sudo apt-get update && sudo apt-get install --yes valgrind
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tests/crypto/peer/go.mod
+          cache-dependency-path: tests/crypto/peer/go.sum
+      - name: the compiler
+        run: |
+          cargo run --locked --manifest-path compiler/rust/Cargo.toml --bin bootstrap -- build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
+      - run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
+      - if: ${{ !cancelled() }}
+        run: tests/crypto/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
+
   workflows:
     name: workflow checks
     runs-on: ubuntu-26.04

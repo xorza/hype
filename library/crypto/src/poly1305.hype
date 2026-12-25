@@ -1,0 +1,402 @@
+//! Poly1305, by [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439), a one-time message authentication code.
+//!
+//! It is infeasible for an attacker to generate an authenticator for a message without the key. However, a key must
+//! only be used for a single message. Authenticating two different messages with the same key allows an attacker to
+//! forge authenticators for other messages with the same key.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/vendor/golang.org/x/crypto/internal/poly1305/poly1305.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/vendor/golang.org/x/crypto/internal/poly1305/sum_generic.go
+
+use bits.{add_64, sub_64}
+use byteorder.{le_put_u64, le_u64}
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use slices.copy
+use subtle.select
+use test_data.{array, hex, unhex}
+
+/// The size, in bytes, of a poly1305 authenticator.
+pub comptime TAG_SIZE = 16_usize
+
+/// An authentication tag of all data written to it. Nothing is written after the tag was taken, as `sum` takes it.
+pub struct Mac { state: MacState, buffer: Array[u8, TAG_SIZE], offset: usize }
+
+/// Numbers in saturated 64-bit little-endian limbs. That is, the value of [x0, x1, x2] is
+/// x[0] + x[1] * 2⁶⁴ + x[2] * 2¹²⁸.
+struct MacState {
+    /// The main accumulator. It is to be interpreted modulo 2¹³⁰ - 5, but can grow larger during and after rounds. It
+    /// must, however, remain below 2 * (2¹³⁰ - 5).
+    h: Array[u64, 3],
+    // r and s are the private key components.
+    r: Array[u64, 2],
+    s: Array[u64, 2],
+}
+
+impl Mac {
+    pub fn new(key: &Array[u8, 32]) -> Mac {
+        Mac(state: MacState.new(key), buffer: Array.filled(0), offset: 0)
+    }
+
+    /// Splits the incoming message into `TAG_SIZE` chunks, and passes them to `update`. It buffers incomplete chunks.
+    pub fn write(self: &mut Self, p: &[u8]) {
+        mut p = p
+        if self.offset > 0 {
+            let n = copy(&mut self.buffer[self.offset..], p)
+            if self.offset + n < TAG_SIZE {
+                self.offset += n
+                return
+            }
+            p = &p[n..]
+            self.offset = 0
+            self.state.update(&self.buffer)
+        }
+        let n = p.len() - p.len() % TAG_SIZE
+        if n > 0 {
+            self.state.update(&p[..n])
+            p = &p[n..]
+        }
+        if p.len() > 0 {
+            self.offset += copy(&mut self.buffer[self.offset..], p)
+        }
+    }
+
+    /// Flushes the last incomplete chunk from the buffer, if any, and generates the MAC output.
+    pub fn sum(self: Self) -> Array[u8, TAG_SIZE] {
+        mut state = self.state.move()
+        if self.offset > 0 {
+            state.update(&self.buffer[..self.offset])
+        }
+        state.finalize()
+    }
+}
+
+// [R_MASK0, R_MASK1] is the specified Poly1305 clamping mask in little-endian. It clears some bits of the secret
+// coefficient to make it possible to implement multiplication more efficiently.
+comptime R_MASK0 = 0x0FFFFFFC0FFFFFFF_u64
+comptime R_MASK1 = 0x0FFFFFFC0FFFFFFC_u64
+
+/// A 128-bit number as two 64-bit limbs.
+@derive(Copy)
+struct U128 { lo: u64, hi: u64 }
+
+fn mul_64(a: u64, b: u64) -> U128 {
+    let (high:, low:) = a.mul_wide(b)
+    U128(lo: low, hi: high)
+}
+
+fn add_128(a: U128, b: U128) -> U128 {
+    let lo = add_64(a.lo, b.lo, 0)
+    let hi = add_64(a.hi, b.hi, lo.carry_out)
+    U128(lo: lo.sum, hi: hi.sum)
+}
+
+fn shift_right_by_2(a: U128) -> U128 {
+    U128(lo: (a.lo >> 2) | ((a.hi & 3) << 62), hi: a.hi >> 2)
+}
+
+comptime MASK_LOW_2_BITS = 0x0000000000000003_u64
+comptime MASK_NOT_LOW_2_BITS = !0x0000000000000003_u64
+
+// [P0, P1, P2] is 2¹³⁰ - 5 in little endian order.
+comptime P0 = 0xFFFFFFFFFFFFFFFB_u64
+comptime P1 = 0xFFFFFFFFFFFFFFFF_u64
+comptime P2 = 0x0000000000000003_u64
+
+impl MacState {
+    /// Loads the 256-bit key into the two 128-bit secret values r and s.
+    fn new(key: &Array[u8, 32]) -> MacState {
+        MacState(
+            h: [0, 0, 0],
+            r: [le_u64(key) & R_MASK0, le_u64(&key[8..]) & R_MASK1],
+            s: [le_u64(&key[16..]), le_u64(&key[24..])],
+        )
+    }
+
+    /// Absorbs `msg` into the `h` accumulator. For each chunk m of 128 bits of message, it computes
+    ///
+    ///     h₊ = (h + m) * r  mod  2¹³⁰ - 5
+    ///
+    /// If the length of `msg` is not a multiple of `TAG_SIZE`, it assumes the last incomplete chunk is the final one.
+    fn update(self: &mut Self, msg: &[u8]) {
+        mut msg = msg
+        mut h0 = self.h[0]
+        mut h1 = self.h[1]
+        mut h2 = self.h[2]
+        let r0 = self.r[0]
+        let r1 = self.r[1]
+
+        while msg.len() > 0 {
+            // For the first step, h + m, we use a chain of add_64. The resulting value of h might exceed 2¹³⁰ - 5,
+            // but will be partially reduced at the end of the multiplication below.
+            //
+            // The spec requires us to set a bit just above the message size, not to hide leading zeroes. For full
+            // chunks, that's 1 << 128, so we can just add 1 to the most significant (2¹²⁸) limb, h2.
+            if msg.len() >= TAG_SIZE {
+                let a0 = add_64(h0, le_u64(msg), 0)
+                let a1 = add_64(h1, le_u64(&msg[8..]), a0.carry_out)
+                h0 = a0.sum
+                h1 = a1.sum
+                h2 = h2.wrapping_add(a1.carry_out).wrapping_add(1)
+
+                msg = &msg[TAG_SIZE..]
+            } else {
+                mut buf = Array[u8, TAG_SIZE].filled(0)
+                copy(&mut buf, msg).drop()
+                buf[msg.len()] = 1
+
+                let a0 = add_64(h0, le_u64(&buf), 0)
+                let a1 = add_64(h1, le_u64(&buf[8..]), a0.carry_out)
+                h0 = a0.sum
+                h1 = a1.sum
+                h2 = h2.wrapping_add(a1.carry_out)
+
+                msg = &[]
+            }
+
+            // Multiplication of big number limbs is similar to elementary school columnar multiplication. Instead of
+            // digits, there are 64-bit limbs.
+            //
+            // We are multiplying a 3 limbs number, h, by a 2 limbs number, r.
+            //
+            //                        h2    h1    h0  x
+            //                              r1    r0  =
+            //                       ----------------
+            //                      h2r0  h1r0  h0r0     <-- individual 128-bit products
+            //            +   h2r1  h1r1  h0r1
+            //               ------------------------
+            //                 m3    m2    m1    m0      <-- result in 128-bit overlapping limbs
+            //               ------------------------
+            //         m3.hi m2.hi m1.hi m0.hi           <-- carry propagation
+            //     +         m3.lo m2.lo m1.lo m0.lo
+            //        -------------------------------
+            //           t4    t3    t2    t1    t0      <-- final result in 64-bit limbs
+            //
+            // The main difference from pen-and-paper multiplication is that we do carry propagation in a separate
+            // step, as if we wrote two digit sums at first (the 128-bit limbs), and then carried the tens all at once.
+            let h0r0 = mul_64(h0, r0)
+            let h1r0 = mul_64(h1, r0)
+            let h2r0 = mul_64(h2, r0)
+            let h0r1 = mul_64(h0, r1)
+            let h1r1 = mul_64(h1, r1)
+            let h2r1 = mul_64(h2, r1)
+
+            // Since h2 is known to be at most 7 (5 + 1 + 1), and r0 and r1 have their top 4 bits cleared by R_MASK0
+            // and R_MASK1, we know that their product is not going to overflow 64 bits, so we can ignore the high
+            // part of the products.
+            //
+            // This also means that the product doesn't have a fifth limb (t4).
+            let m0 = h0r0
+            let m1 = add_128(h1r0, h0r1) // These two additions don't overflow thanks again
+            let m2 = add_128(h2r0, h1r1) // to the 4 masked bits at the top of r0 and r1.
+            let m3 = h2r1
+
+            let t0 = m0.lo
+            let t1 = add_64(m1.lo, m0.hi, 0)
+            let t2 = add_64(m2.lo, m1.hi, t1.carry_out)
+            let t3 = add_64(m3.lo, m2.hi, t2.carry_out)
+
+            // Now we have the result as 4 64-bit limbs, and we need to reduce it modulo 2¹³⁰ - 5. The special shape
+            // of this Crandall prime lets us do a cheap partial reduction according to the reduction identity
+            //
+            //     c * 2¹³⁰ + n  =  c * 5 + n  mod  2¹³⁰ - 5
+            //
+            // because 2¹³⁰ = 5 mod 2¹³⁰ - 5. Partial reduction since the result is likely to be larger than 2¹³⁰ - 5,
+            // but still small enough to fit the assumptions we make about h in the rest of the code.
+
+            // We split the final result at the 2¹³⁰ mark into h and cc, the carry. Note that the carry bits are
+            // effectively shifted left by 2, in other words, cc = c * 4 for the c in the reduction identity.
+            h2 = t2.sum & MASK_LOW_2_BITS
+            let cc = U128(lo: t2.sum & MASK_NOT_LOW_2_BITS, hi: t3.sum)
+
+            // To add c * 5 to h, we first add cc = c * 4, and then add (cc >> 2) = c.
+            let b0 = add_64(t0, cc.lo, 0)
+            let b1 = add_64(t1.sum, cc.hi, b0.carry_out)
+            h2 = h2.wrapping_add(b1.carry_out)
+
+            let cc = shift_right_by_2(cc)
+
+            let c0 = add_64(b0.sum, cc.lo, 0)
+            let c1 = add_64(b1.sum, cc.hi, c0.carry_out)
+            h0 = c0.sum
+            h1 = c1.sum
+            h2 = h2.wrapping_add(c1.carry_out)
+
+            // h2 is at most 3 + 1 + 1 = 5, making the whole of h at most
+            //
+            //     5 * 2¹²⁸ + (2¹²⁸ - 1) = 6 * 2¹²⁸ - 1
+        }
+
+        self.h = [h0, h1, h2]
+    }
+
+    /// Completes the modular reduction of h and computes
+    ///
+    ///     out = h + s  mod  2¹²⁸
+    fn finalize(self: Self) -> Array[u8, TAG_SIZE] {
+        mut h0 = self.h[0]
+        mut h1 = self.h[1]
+        let h2 = self.h[2]
+
+        // After the partial reduction in update, h might be more than 2¹³⁰ - 5, but will be less than
+        // 2 * (2¹³⁰ - 5). To complete the reduction in constant time, we compute t = h - (2¹³⁰ - 5), and select h as
+        // the result if the subtraction underflows, and t otherwise.
+        let h_minus_p0 = sub_64(h0, P0, 0)
+        let h_minus_p1 = sub_64(h1, P1, h_minus_p0.borrow_out)
+        let b = sub_64(h2, P2, h_minus_p1.borrow_out).borrow_out
+
+        // h = h if h < p else h - p
+        h0 = select(b, h0, h_minus_p0.diff)
+        h1 = select(b, h1, h_minus_p1.diff)
+
+        // Finally, we compute the last Poly1305 step
+        //
+        //     tag = h + s  mod  2¹²⁸
+        //
+        // by just doing a wide addition with the 128 low bits of h and discarding the overflow.
+        let t0 = add_64(h0, self.s[0], 0)
+        let t1 = add_64(h1, self.s[1], t0.carry_out)
+
+        mut out = Array[u8, TAG_SIZE].filled(0)
+        le_put_u64(&mut out, t0.sum)
+        le_put_u64(&mut out[8..], t1.sum)
+        out
+    }
+}
+
+struct Vector { key: &Str, text: &Str, tag: &Str }
+
+/// Those of Go's `vectors_test.go` of 64 bytes and less: the edges of the reduction, and those of RFC 8439.
+comptime VECTORS: Array[Vector, 23] = [
+    Vector(
+        key: "3b3a29e93b213a5c5c3b3b053a3a8c0d00000000000000000000000000000000",
+        text: "81d8b2e46a25213b58fee4213a2a28e921c12a9632516d3b73272727becf2129",
+        tag: "6dc18b8c344cd79927118bbe84b7f314",
+    ),
+    Vector(
+        key: "0100000000000000000000000000000000000000000000000000000000000000",
+        text:
+            "ffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+        tag: "04000000000000000000000000000000",
+    ),
+    Vector(
+        key: "0100000000000000000000000000000000000000000000000000000000000000",
+        text:
+            "faffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+        tag: "faffffffffffffffffffffffffffffff",
+    ),
+    Vector(
+        key: "0100000000000000000000000000000000000000000000000000000000000000",
+        text:
+            "fbffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+        tag: "00000000000000000000000000000000",
+    ),
+    Vector(
+        key: "746869732069732033322d62797465206b657920666f7220506f6c7931333035",
+        text: "48656c6c6f20776f726c6421",
+        tag: "a6f745008f81c916a20dcc74eef2b2f0",
+    ),
+    Vector(
+        key: "746869732069732033322d62797465206b657920666f7220506f6c7931333035",
+        text: "0000000000000000000000000000000000000000000000000000000000000000",
+        tag: "49ec78090e481ec6c26b33b91ccc0307",
+    ),
+    Vector(
+        key: "52fdfc072182654f163f5f0f9a621d729566c74d10037c4d7bbb0407d1e2c649",
+        text: "",
+        tag: "9566c74d10037c4d7bbb0407d1e2c649",
+    ),
+    Vector(
+        key: "81855ad8681d0d86d1e91e00167939cb6694d2c422acd208a0072939487f6999",
+        text: "eb",
+        tag: "eaa270caaa12faa39b797374a4b8a420",
+    ),
+    Vector(
+        key: "9d18a44784045d87f3c67cf22746e995af5a25367951baa2ff6cd471c483f15f",
+        text: "b90b",
+        tag: "dbea66e1da48a8f822887c6162c2acf1",
+    ),
+    Vector(
+        key: "adb37c5821b6d95526a41a9504680b4e7c8b763a1b1d49d4955c848621632525",
+        text: "3fec73",
+        tag: "6ac09aaa88c32ee95a7198376f16abdb",
+    ),
+    Vector(
+        key: "8dd7a9e28bf921119c160f0702448615bbda08313f6a8eb668d20bf505987592",
+        text: "1e668a5b",
+        tag: "b1443487f97fe340b04a74719ed4de68",
+    ),
+    Vector(
+        key: "df2c7fc4844592d2572bcd0668d2d6c52f5054e2d0836bf84c7174cb7476364c",
+        text: "c3dbd968b0",
+        tag: "7463be0f9d99a5348039e4afcbf4019c",
+    ),
+    Vector(
+        key: "f7172ed85794bb358b0c3b525da1786f9fff094279db1944ebd7a19d0f7bbacb",
+        text: "e0255aa5b7d4",
+        tag: "2edaee3bcf303fd05609e131716f8157",
+    ),
+    Vector(
+        key: "4bec40f84c892b9bffd43629b0223beea5f4f74391f445d15afd4294040374f6",
+        text: "924b98cbf8713f",
+        tag: "965f18767420c1d94a4ef657e8d15e1e",
+    ),
+    Vector(
+        key: "8d962d7c8d019192c24224e2cafccae3a61fb586b14323a6bc8f9e7df1d92933",
+        text: "3ff993933bea6f5b",
+        tag: "2bf4a33287dd6d87e1ed4282f7342b6a",
+    ),
+    Vector(
+        key: "3af6de0374366c4719e43a1b067d89bc7f01f1f573981659a44ff17a4c7215a3",
+        text: "b539eb1e5849c6077d",
+        tag: "c5e987b60373a48893c5af30acf2471f",
+    ),
+    Vector(
+        key: "bb5722f5717a289a266f97647981998ebea89c0b4b373970115e82ed6f4125c8",
+        text: "fa7311e4d7defa922daa",
+        tag: "19f0f640b309d168ea1b480e6a4faee5",
+    ),
+    Vector(
+        key: "e7786667f7e936cd4f24abf7df866baa56038367ad6145de1ee8f4a8b0993ebd",
+        text: "f8883a0ad8be9c3978b048",
+        tag: "de75e5565d97834b9fa84ad568d31359",
+    ),
+    Vector(
+        key: "83e56a156a8de563afa467d49dec6a40e9a1d007f033c2823061bdd0eaa59f8e",
+        text: "4da6430105220d0b29688b73",
+        tag: "de184a5a9b826aa203c5c017986d6690",
+    ),
+    Vector(
+        key: "4b8ea0f3ca9936e8461f10d77c96ea80a7a665f606f6a63b7f3dfd2567c18979",
+        text: "e4d60f26686d9bf2fb26c901ff",
+        tag: "7478f18d9684905aa5d1a34ee67e4c84",
+    ),
+    Vector(
+        key: "354cde1607ee294b39f32b7c7822ba64f84ab43ca0c6e6b91c1fd3be89904341",
+        text: "79d3af4491a369012db92d184fc3",
+        tag: "3b2008a9c52b5308f5538b789ab5506f",
+    ),
+    Vector(
+        key: "9d1734ff5716428953bb6865fcf92b0c3a17c9028be9914eb7649c6c93478009",
+        text: "79d1830356f2a54c3deab2a4b4475d",
+        tag: "71c8e76a67a505b7370b562ba15ba032",
+    ),
+    Vector(
+        key: "63afbe8fb56987c77f5818526f1814be823350eab13935f31d84484517e924ae",
+        text: "f78ae151c00755925836b7075885650c",
+        tag: "1dc895f74f866bdb3edf6c4430829c1c",
+    ),
+]
+
+test "Poly1305 gives the tags of Go's vectors, however a text is cut" fn(heap: Heap) {
+    for vector in &VECTORS {
+        let text = unhex(heap, vector.text)
+        let key: Array[u8, 32] = array(unhex(heap, vector.key).as_slice())
+        for cut in 0..=text.len() {
+            mut mac = Mac.new(&key)
+            mac.write(&text[..cut])
+            mac.write(&text[cut..])
+            assert(hex(heap, &mac.sum()).as_str() == vector.tag)
+        }
+    }
+}

@@ -22,6 +22,10 @@ promised.
   `aarch64-linux`, whose system calls' numbers a case holds.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
 
+`crypto/` is no suite of cases: it holds the package [`hype.crypto`](../library/crypto/README.md) to what it is translated of, in a job of
+CI of its own. `compare.py` gives made inputs to Go and to `harness`, a program over the package, and Wycheproof's vectors to the second, and `timing/` is what
+Valgrind runs, with each secret marked as undefined.
+
 A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that
 path, `//- package` the manifest, and what stands before the first is `main`, as rust-analyzer's
 fixtures are split at
@@ -36,6 +40,11 @@ language itself, as those of their shapes and their errors do.
 
 Decisions:
 
+- **What `crypto/` compares with is fetched by its job, at a commit it names**, and not kept here. Who names `std` fetches every file
+  of a commit, and Wycheproof's are 34 MB. So the gate on a developer's machine needs neither Go nor the network. Cost: a mistake that only the
+  comparison finds is told by CI alone.
+- **What a function gives away on purpose is a line of `public.supp` by its name**, as whether a tag is the right one, or a call of `told` where the
+  answer comes back to the program. Refused: a mark in the package, code that every program has for this one.
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds
   the program gives it. `.err` is the one text of an error or a warning, the same from both.
   `.ast`, `.hir` and `.mir` are the forms of the compiler in Rust, which the one in Hype gives too.

@@ -16,8 +16,8 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
 - **`compiler/c/`** — the experimental C bootstrap is developed only on the `bootstrap-c` branch.
   Leave it untouched on `master` and other branches, even when changes to the language, library
   or shared tests break it. Rust builds the first `hype` and serves as the reference.
-- **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, an
-  ordinary package a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
+- **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std` and `crypto`,
+  ordinary packages a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
   [`AGENTS.md`](tests/AGENTS.md).
 - **`examples/`** — packages to try the language on.
@@ -43,8 +43,8 @@ Rust. Run the [C gate](compiler/c/AGENTS.md#verification) only on `bootstrap-c`.
 
 - **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which
-  `HYPE_BLESS=1 cargo gate-self` has write it: the library, the compiler, the examples, `tests/run/` and
-  `tests/packages/`. The other suites are not: how a case is laid out is what it tests.
+  `HYPE_BLESS=1 cargo gate-self` has write it: the library, the compiler, the examples, `tests/run/`,
+  `tests/packages/` and `tests/crypto/`. The other suites are not: how a case is laid out is what it tests.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
   holds the decisions its callers share. `compiler/rust/rust-toolchain.toml` pins the Rust compiler
   for CI and every machine.

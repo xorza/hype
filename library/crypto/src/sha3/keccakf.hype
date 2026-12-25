@@ -1,0 +1,401 @@
+//! The permutation of Keccak, KECCAK-p[1600, 24].
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha3/keccakf.go
+
+use bits.rotate_left_64
+use byteorder.{le_put_u64, le_u64}
+
+/// The round constants for the iota step.
+comptime RC: Array[u64, 24] = [
+    0x0000000000000001, 0x0000000000008082, 0x800000000000808a, 0x8000000080008000,
+    0x000000000000808b, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
+    0x000000000000008a, 0x0000000000000088, 0x0000000080008009, 0x000000008000000a,
+    0x000000008000808b, 0x800000000000008b, 0x8000000000008089, 0x8000000000008003,
+    0x8000000000008002, 0x8000000000000080, 0x000000000000800a, 0x800000008000000a,
+    0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008,
+]
+
+pub(parent) fn keccak_f1600(da: &mut Array[u8, 200]) {
+    mut a = Array[u64, 25].filled(0)
+    for i in 0..25_usize {
+        a[i] = le_u64(&da[i * 8..])
+    }
+
+    // Combines the 5 steps in each round into 2 steps.
+    // Unrolls 4 rounds per loop and spreads some steps across rounds.
+    mut i = 0_usize
+    while i < 24 {
+        // Combines the 5 steps in each round into 2 steps.
+        // Unrolls 4 rounds per loop and spreads some steps across rounds.
+
+        // Round 1
+        let bc0 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20]
+        let bc1 = a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21]
+        let bc2 = a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22]
+        let bc3 = a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23]
+        let bc4 = a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24]
+        let d0 = bc4 ^ rotate_left_64(bc1, 1)
+        let d1 = bc0 ^ rotate_left_64(bc2, 1)
+        let d2 = bc1 ^ rotate_left_64(bc3, 1)
+        let d3 = bc2 ^ rotate_left_64(bc4, 1)
+        let d4 = bc3 ^ rotate_left_64(bc0, 1)
+
+        let bc0 = a[0] ^ d0
+        let t = a[6] ^ d1
+        let bc1 = rotate_left_64(t, 44)
+        let t = a[12] ^ d2
+        let bc2 = rotate_left_64(t, 43)
+        let t = a[18] ^ d3
+        let bc3 = rotate_left_64(t, 21)
+        let t = a[24] ^ d4
+        let bc4 = rotate_left_64(t, 14)
+        a[0] = bc0 ^ (bc2 & !bc1) ^ RC[i]
+        a[6] = bc1 ^ (bc3 & !bc2)
+        a[12] = bc2 ^ (bc4 & !bc3)
+        a[18] = bc3 ^ (bc0 & !bc4)
+        a[24] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[10] ^ d0
+        let bc2 = rotate_left_64(t, 3)
+        let t = a[16] ^ d1
+        let bc3 = rotate_left_64(t, 45)
+        let t = a[22] ^ d2
+        let bc4 = rotate_left_64(t, 61)
+        let t = a[3] ^ d3
+        let bc0 = rotate_left_64(t, 28)
+        let t = a[9] ^ d4
+        let bc1 = rotate_left_64(t, 20)
+        a[10] = bc0 ^ (bc2 & !bc1)
+        a[16] = bc1 ^ (bc3 & !bc2)
+        a[22] = bc2 ^ (bc4 & !bc3)
+        a[3] = bc3 ^ (bc0 & !bc4)
+        a[9] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[20] ^ d0
+        let bc4 = rotate_left_64(t, 18)
+        let t = a[1] ^ d1
+        let bc0 = rotate_left_64(t, 1)
+        let t = a[7] ^ d2
+        let bc1 = rotate_left_64(t, 6)
+        let t = a[13] ^ d3
+        let bc2 = rotate_left_64(t, 25)
+        let t = a[19] ^ d4
+        let bc3 = rotate_left_64(t, 8)
+        a[20] = bc0 ^ (bc2 & !bc1)
+        a[1] = bc1 ^ (bc3 & !bc2)
+        a[7] = bc2 ^ (bc4 & !bc3)
+        a[13] = bc3 ^ (bc0 & !bc4)
+        a[19] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[5] ^ d0
+        let bc1 = rotate_left_64(t, 36)
+        let t = a[11] ^ d1
+        let bc2 = rotate_left_64(t, 10)
+        let t = a[17] ^ d2
+        let bc3 = rotate_left_64(t, 15)
+        let t = a[23] ^ d3
+        let bc4 = rotate_left_64(t, 56)
+        let t = a[4] ^ d4
+        let bc0 = rotate_left_64(t, 27)
+        a[5] = bc0 ^ (bc2 & !bc1)
+        a[11] = bc1 ^ (bc3 & !bc2)
+        a[17] = bc2 ^ (bc4 & !bc3)
+        a[23] = bc3 ^ (bc0 & !bc4)
+        a[4] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[15] ^ d0
+        let bc3 = rotate_left_64(t, 41)
+        let t = a[21] ^ d1
+        let bc4 = rotate_left_64(t, 2)
+        let t = a[2] ^ d2
+        let bc0 = rotate_left_64(t, 62)
+        let t = a[8] ^ d3
+        let bc1 = rotate_left_64(t, 55)
+        let t = a[14] ^ d4
+        let bc2 = rotate_left_64(t, 39)
+        a[15] = bc0 ^ (bc2 & !bc1)
+        a[21] = bc1 ^ (bc3 & !bc2)
+        a[2] = bc2 ^ (bc4 & !bc3)
+        a[8] = bc3 ^ (bc0 & !bc4)
+        a[14] = bc4 ^ (bc1 & !bc0)
+
+        // Round 2
+        let bc0 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20]
+        let bc1 = a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21]
+        let bc2 = a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22]
+        let bc3 = a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23]
+        let bc4 = a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24]
+        let d0 = bc4 ^ rotate_left_64(bc1, 1)
+        let d1 = bc0 ^ rotate_left_64(bc2, 1)
+        let d2 = bc1 ^ rotate_left_64(bc3, 1)
+        let d3 = bc2 ^ rotate_left_64(bc4, 1)
+        let d4 = bc3 ^ rotate_left_64(bc0, 1)
+
+        let bc0 = a[0] ^ d0
+        let t = a[16] ^ d1
+        let bc1 = rotate_left_64(t, 44)
+        let t = a[7] ^ d2
+        let bc2 = rotate_left_64(t, 43)
+        let t = a[23] ^ d3
+        let bc3 = rotate_left_64(t, 21)
+        let t = a[14] ^ d4
+        let bc4 = rotate_left_64(t, 14)
+        a[0] = bc0 ^ (bc2 & !bc1) ^ RC[i + 1]
+        a[16] = bc1 ^ (bc3 & !bc2)
+        a[7] = bc2 ^ (bc4 & !bc3)
+        a[23] = bc3 ^ (bc0 & !bc4)
+        a[14] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[20] ^ d0
+        let bc2 = rotate_left_64(t, 3)
+        let t = a[11] ^ d1
+        let bc3 = rotate_left_64(t, 45)
+        let t = a[2] ^ d2
+        let bc4 = rotate_left_64(t, 61)
+        let t = a[18] ^ d3
+        let bc0 = rotate_left_64(t, 28)
+        let t = a[9] ^ d4
+        let bc1 = rotate_left_64(t, 20)
+        a[20] = bc0 ^ (bc2 & !bc1)
+        a[11] = bc1 ^ (bc3 & !bc2)
+        a[2] = bc2 ^ (bc4 & !bc3)
+        a[18] = bc3 ^ (bc0 & !bc4)
+        a[9] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[15] ^ d0
+        let bc4 = rotate_left_64(t, 18)
+        let t = a[6] ^ d1
+        let bc0 = rotate_left_64(t, 1)
+        let t = a[22] ^ d2
+        let bc1 = rotate_left_64(t, 6)
+        let t = a[13] ^ d3
+        let bc2 = rotate_left_64(t, 25)
+        let t = a[4] ^ d4
+        let bc3 = rotate_left_64(t, 8)
+        a[15] = bc0 ^ (bc2 & !bc1)
+        a[6] = bc1 ^ (bc3 & !bc2)
+        a[22] = bc2 ^ (bc4 & !bc3)
+        a[13] = bc3 ^ (bc0 & !bc4)
+        a[4] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[10] ^ d0
+        let bc1 = rotate_left_64(t, 36)
+        let t = a[1] ^ d1
+        let bc2 = rotate_left_64(t, 10)
+        let t = a[17] ^ d2
+        let bc3 = rotate_left_64(t, 15)
+        let t = a[8] ^ d3
+        let bc4 = rotate_left_64(t, 56)
+        let t = a[24] ^ d4
+        let bc0 = rotate_left_64(t, 27)
+        a[10] = bc0 ^ (bc2 & !bc1)
+        a[1] = bc1 ^ (bc3 & !bc2)
+        a[17] = bc2 ^ (bc4 & !bc3)
+        a[8] = bc3 ^ (bc0 & !bc4)
+        a[24] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[5] ^ d0
+        let bc3 = rotate_left_64(t, 41)
+        let t = a[21] ^ d1
+        let bc4 = rotate_left_64(t, 2)
+        let t = a[12] ^ d2
+        let bc0 = rotate_left_64(t, 62)
+        let t = a[3] ^ d3
+        let bc1 = rotate_left_64(t, 55)
+        let t = a[19] ^ d4
+        let bc2 = rotate_left_64(t, 39)
+        a[5] = bc0 ^ (bc2 & !bc1)
+        a[21] = bc1 ^ (bc3 & !bc2)
+        a[12] = bc2 ^ (bc4 & !bc3)
+        a[3] = bc3 ^ (bc0 & !bc4)
+        a[19] = bc4 ^ (bc1 & !bc0)
+
+        // Round 3
+        let bc0 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20]
+        let bc1 = a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21]
+        let bc2 = a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22]
+        let bc3 = a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23]
+        let bc4 = a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24]
+        let d0 = bc4 ^ rotate_left_64(bc1, 1)
+        let d1 = bc0 ^ rotate_left_64(bc2, 1)
+        let d2 = bc1 ^ rotate_left_64(bc3, 1)
+        let d3 = bc2 ^ rotate_left_64(bc4, 1)
+        let d4 = bc3 ^ rotate_left_64(bc0, 1)
+
+        let bc0 = a[0] ^ d0
+        let t = a[11] ^ d1
+        let bc1 = rotate_left_64(t, 44)
+        let t = a[22] ^ d2
+        let bc2 = rotate_left_64(t, 43)
+        let t = a[8] ^ d3
+        let bc3 = rotate_left_64(t, 21)
+        let t = a[19] ^ d4
+        let bc4 = rotate_left_64(t, 14)
+        a[0] = bc0 ^ (bc2 & !bc1) ^ RC[i + 2]
+        a[11] = bc1 ^ (bc3 & !bc2)
+        a[22] = bc2 ^ (bc4 & !bc3)
+        a[8] = bc3 ^ (bc0 & !bc4)
+        a[19] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[15] ^ d0
+        let bc2 = rotate_left_64(t, 3)
+        let t = a[1] ^ d1
+        let bc3 = rotate_left_64(t, 45)
+        let t = a[12] ^ d2
+        let bc4 = rotate_left_64(t, 61)
+        let t = a[23] ^ d3
+        let bc0 = rotate_left_64(t, 28)
+        let t = a[9] ^ d4
+        let bc1 = rotate_left_64(t, 20)
+        a[15] = bc0 ^ (bc2 & !bc1)
+        a[1] = bc1 ^ (bc3 & !bc2)
+        a[12] = bc2 ^ (bc4 & !bc3)
+        a[23] = bc3 ^ (bc0 & !bc4)
+        a[9] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[5] ^ d0
+        let bc4 = rotate_left_64(t, 18)
+        let t = a[16] ^ d1
+        let bc0 = rotate_left_64(t, 1)
+        let t = a[2] ^ d2
+        let bc1 = rotate_left_64(t, 6)
+        let t = a[13] ^ d3
+        let bc2 = rotate_left_64(t, 25)
+        let t = a[24] ^ d4
+        let bc3 = rotate_left_64(t, 8)
+        a[5] = bc0 ^ (bc2 & !bc1)
+        a[16] = bc1 ^ (bc3 & !bc2)
+        a[2] = bc2 ^ (bc4 & !bc3)
+        a[13] = bc3 ^ (bc0 & !bc4)
+        a[24] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[20] ^ d0
+        let bc1 = rotate_left_64(t, 36)
+        let t = a[6] ^ d1
+        let bc2 = rotate_left_64(t, 10)
+        let t = a[17] ^ d2
+        let bc3 = rotate_left_64(t, 15)
+        let t = a[3] ^ d3
+        let bc4 = rotate_left_64(t, 56)
+        let t = a[14] ^ d4
+        let bc0 = rotate_left_64(t, 27)
+        a[20] = bc0 ^ (bc2 & !bc1)
+        a[6] = bc1 ^ (bc3 & !bc2)
+        a[17] = bc2 ^ (bc4 & !bc3)
+        a[3] = bc3 ^ (bc0 & !bc4)
+        a[14] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[10] ^ d0
+        let bc3 = rotate_left_64(t, 41)
+        let t = a[21] ^ d1
+        let bc4 = rotate_left_64(t, 2)
+        let t = a[7] ^ d2
+        let bc0 = rotate_left_64(t, 62)
+        let t = a[18] ^ d3
+        let bc1 = rotate_left_64(t, 55)
+        let t = a[4] ^ d4
+        let bc2 = rotate_left_64(t, 39)
+        a[10] = bc0 ^ (bc2 & !bc1)
+        a[21] = bc1 ^ (bc3 & !bc2)
+        a[7] = bc2 ^ (bc4 & !bc3)
+        a[18] = bc3 ^ (bc0 & !bc4)
+        a[4] = bc4 ^ (bc1 & !bc0)
+
+        // Round 4
+        let bc0 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20]
+        let bc1 = a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21]
+        let bc2 = a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22]
+        let bc3 = a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23]
+        let bc4 = a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24]
+        let d0 = bc4 ^ rotate_left_64(bc1, 1)
+        let d1 = bc0 ^ rotate_left_64(bc2, 1)
+        let d2 = bc1 ^ rotate_left_64(bc3, 1)
+        let d3 = bc2 ^ rotate_left_64(bc4, 1)
+        let d4 = bc3 ^ rotate_left_64(bc0, 1)
+
+        let bc0 = a[0] ^ d0
+        let t = a[1] ^ d1
+        let bc1 = rotate_left_64(t, 44)
+        let t = a[2] ^ d2
+        let bc2 = rotate_left_64(t, 43)
+        let t = a[3] ^ d3
+        let bc3 = rotate_left_64(t, 21)
+        let t = a[4] ^ d4
+        let bc4 = rotate_left_64(t, 14)
+        a[0] = bc0 ^ (bc2 & !bc1) ^ RC[i + 3]
+        a[1] = bc1 ^ (bc3 & !bc2)
+        a[2] = bc2 ^ (bc4 & !bc3)
+        a[3] = bc3 ^ (bc0 & !bc4)
+        a[4] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[5] ^ d0
+        let bc2 = rotate_left_64(t, 3)
+        let t = a[6] ^ d1
+        let bc3 = rotate_left_64(t, 45)
+        let t = a[7] ^ d2
+        let bc4 = rotate_left_64(t, 61)
+        let t = a[8] ^ d3
+        let bc0 = rotate_left_64(t, 28)
+        let t = a[9] ^ d4
+        let bc1 = rotate_left_64(t, 20)
+        a[5] = bc0 ^ (bc2 & !bc1)
+        a[6] = bc1 ^ (bc3 & !bc2)
+        a[7] = bc2 ^ (bc4 & !bc3)
+        a[8] = bc3 ^ (bc0 & !bc4)
+        a[9] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[10] ^ d0
+        let bc4 = rotate_left_64(t, 18)
+        let t = a[11] ^ d1
+        let bc0 = rotate_left_64(t, 1)
+        let t = a[12] ^ d2
+        let bc1 = rotate_left_64(t, 6)
+        let t = a[13] ^ d3
+        let bc2 = rotate_left_64(t, 25)
+        let t = a[14] ^ d4
+        let bc3 = rotate_left_64(t, 8)
+        a[10] = bc0 ^ (bc2 & !bc1)
+        a[11] = bc1 ^ (bc3 & !bc2)
+        a[12] = bc2 ^ (bc4 & !bc3)
+        a[13] = bc3 ^ (bc0 & !bc4)
+        a[14] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[15] ^ d0
+        let bc1 = rotate_left_64(t, 36)
+        let t = a[16] ^ d1
+        let bc2 = rotate_left_64(t, 10)
+        let t = a[17] ^ d2
+        let bc3 = rotate_left_64(t, 15)
+        let t = a[18] ^ d3
+        let bc4 = rotate_left_64(t, 56)
+        let t = a[19] ^ d4
+        let bc0 = rotate_left_64(t, 27)
+        a[15] = bc0 ^ (bc2 & !bc1)
+        a[16] = bc1 ^ (bc3 & !bc2)
+        a[17] = bc2 ^ (bc4 & !bc3)
+        a[18] = bc3 ^ (bc0 & !bc4)
+        a[19] = bc4 ^ (bc1 & !bc0)
+
+        let t = a[20] ^ d0
+        let bc3 = rotate_left_64(t, 41)
+        let t = a[21] ^ d1
+        let bc4 = rotate_left_64(t, 2)
+        let t = a[22] ^ d2
+        let bc0 = rotate_left_64(t, 62)
+        let t = a[23] ^ d3
+        let bc1 = rotate_left_64(t, 55)
+        let t = a[24] ^ d4
+        let bc2 = rotate_left_64(t, 39)
+        a[20] = bc0 ^ (bc2 & !bc1)
+        a[21] = bc1 ^ (bc3 & !bc2)
+        a[22] = bc2 ^ (bc4 & !bc3)
+        a[23] = bc3 ^ (bc0 & !bc4)
+        a[24] = bc4 ^ (bc1 & !bc0)
+
+        i += 4
+    }
+
+    for i in 0..25_usize {
+        le_put_u64(&mut da[i * 8..], a[i])
+    }
+}

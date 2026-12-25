@@ -1,0 +1,8 @@
+//! Go's `copy`.
+
+/// Copies as many bytes as both have, and gives how many.
+pub fn copy(dst: &mut [u8], src: &[u8]) -> usize {
+    let n = if dst.len() < src.len() { dst.len() } else { src.len() }
+    (&mut dst[..n]).copy_from(&src[..n])
+    n
+}

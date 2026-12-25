@@ -76,7 +76,8 @@ Licensed under either of
 - [Apache License, Version 2.0](LICENSE-APACHE)
 - [MIT license](LICENSE-MIT)
 
-at your option.
+at your option. What is translated of other projects has their licenses, beside it: [`library/crypto`](library/crypto) is
+[Go's](library/crypto/LICENSE).
 
 The widths of characters in `compiler/rust/crates/source/src/width/table.rs` are derived from the Unicode
 Character Database, under the [Unicode License v3](LICENSE-UNICODE).

@@ -1,0 +1,50 @@
+# hype.crypto
+
+Hashes, keys and ciphers, on every system Hype builds for, with no `unsafe` code.
+
+**Nobody has audited this package.** It is Go's `crypto`, translated line by line, and an audit of a source says nothing of a translation.
+
+- **The source is [Go](https://github.com/golang/go) 1.27.5**, the commit `f5502b774a978526436e7e00b1ddcdd37467d183`. Each file starts with the files it
+  is of and their commit.
+- **Go's was [audited in 2025](https://go.dev/blog/tob-crypto-audit)** by Trail of Bits, with one finding of low severity. The audit does not name
+  ChaCha20 or Poly1305.
+- **It is held to Go**: by its own tests, and by [`tests/crypto`](../../tests/crypto), where both are given the same made inputs, and
+  [Wycheproof](https://github.com/C2SP/wycheproof)'s vectors. There Valgrind watches that no branch and no address is made of a secret.
+
+```
+use crypto.hash.Hash
+use crypto.sha256
+
+let sum = sha256.sum256("abc".as_bytes())
+
+mut digest = sha256.Digest.new()
+digest.write("a".as_bytes())
+digest.write("bc".as_bytes())
+```
+
+| Module | |
+| --- | --- |
+| `sha256`, `sha512`, `sha3`, `sha3.shake` | SHA-2, SHA-3 and SHAKE |
+| `hmac`, `hkdf` | over each of these hashes |
+| `chacha20poly1305` | a cipher that authenticates, an `aead.Aead` |
+| `legacy.md5`, `legacy.sha1` | broken, for protocols that name them |
+
+## What differs from Go
+
+The files, the functions, their names and their order are Go's, but for:
+
+- **Names have Hype's case**, and a type or a function stands in the module of its file: `New224` of `sha256.go` is `sha256.Digest.new224`.
+- **An array where Go takes a slice of one length**, for a key, a nonce, a tag, so a wrong length does not compile, and the error for it is gone.
+- **The caller gives the memory**: `sum(&mut out)` for `Sum(in) []byte`, and nothing here allocates.
+- **A text is sealed and opened in its place**, with its tag beside it, as Hype has no two references to one memory of which one writes. The checks
+  that Go makes of such an overlap are gone.
+- **A state is copied by `clone` where Go writes it as bytes and reads it back**, as `hmac` does for a second text by one key.
+- **An addition that may wrap says so**, `wrapping_add`, as `+` panics where it overflows, which is a branch. The panics of Poly1305 for what its
+  own bounds rule out are gone with it, as they are a branch on a secret.
+- **One implementation of each**, where Go has another in assembly for some processors.
+- **Left out**: what serves FIPS 140 alone, SHA-1 in constant time, which only the ciphers of old versions of TLS need, and XChaCha20 and cSHAKE,
+  which nothing here uses.
+
+## License
+
+Go's, [`LICENSE`](LICENSE): BSD with three clauses.
