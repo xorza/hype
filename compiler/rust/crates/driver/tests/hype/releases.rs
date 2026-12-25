@@ -729,6 +729,86 @@ fn a_release_has_unsafe_code_where_what_is_built_names_its_repository() {
 
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
+fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
+    let remotes = Remotes::new("effects");
+    let world = "export effect Net { export fn send(self: &Self) }\n";
+    let world = remotes.release(
+        "world",
+        "v1.0.0",
+        &[
+            ("package.hype", &manifest("world", "1.0.0", "")),
+            ("src/net.hype", world),
+        ],
+    );
+    let world = entry("world", "v1.0.0", &world);
+    let sends = "use world.net.Net\n\nexport fn send() uses Net { Net.send() }\n";
+    let a = remotes.release(
+        "a",
+        "v1.0.0",
+        &[
+            (
+                "package.hype",
+                &manifest("a", "1.0.0", &format!("world: {world}")),
+            ),
+            ("src/number.hype", sends),
+        ],
+    );
+    let a = entry("a", "v1.0.0", &a);
+    let b = remotes.release(
+        "b",
+        "v1.0.0",
+        &[
+            ("package.hype", &manifest("b", "1.0.0", &format!("a: {a}"))),
+            ("src/number.hype", &number("2")),
+        ],
+    );
+    let b = format!("b: {}", entry("b", "v1.0.0", &b));
+    let check = |dependencies: &str, more: &str| {
+        remotes.write(&[
+            ("app/package.hype", &app(dependencies, more)),
+            ("app/src/main.hype", "fn main() { }\n"),
+        ]);
+        let run = remotes.hype(&["check", "app"]);
+        let first = run.stderr.lines().find(|line| line.contains("error"));
+        String::from(first.unwrap_or_default())
+    };
+    let allowed = "allow_effects = (Net: [\"mona.a\"])\n";
+    let unlisted = "app/package.hype: error: `mona.a` uses `Net`, which this file allows only to the \
+                    packages it lists, as `allow_effects = (Net: [\"mona.a\"])`";
+    let foreign = "app/package.hype:3:23: error: `mona.a` uses `Net`, and only other packages say \
+                   where it comes from: a dependency or a pin of what is built has to name its \
+                   repository";
+    let direct = format!("{b}, a: {a}");
+    assert_eq!(check(&b, ""), unlisted);
+    assert_eq!(check(&direct, ""), unlisted);
+    assert_eq!(check(&b, allowed), foreign);
+    assert_eq!(check(&direct, allowed), "");
+    assert_eq!(check(&b, &format!("{allowed}pins = (a: {a})\n")), "");
+
+    // A workspace allows it for its members, which are not listed themselves.
+    let own = "use a.number.send\nuse world.net.Net\n\nfn main() { }\n\nfn both() uses Net {\n    \
+               send()\n    Net.send()\n}\n";
+    remotes.write(&[
+        (
+            "app/package.hype",
+            &app(&format!("a: workspace, world: {world}"), ""),
+        ),
+        ("app/src/main.hype", own),
+    ]);
+    let unlisted = "workspace.hype:2:23: error: `mona.a` uses `Net`, which this file allows only to \
+                    the packages it lists, as `Net: [\"mona.a\"]`";
+    for (listed, first) in [("", unlisted), ("\"mona.a\"", "")] {
+        let workspace = format!(
+            "members = [\"app\"]\nallow_effects = (Net: [{listed}])\ndependencies = (a: {a})\n"
+        );
+        remotes.write(&[("workspace.hype", &workspace)]);
+        let run = remotes.hype(&["check", "app"]);
+        assert_eq!(run.stderr.lines().next().unwrap_or_default(), first);
+    }
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
 fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
     let remotes = Remotes::new("commits");
     let commit = |value: &str| {

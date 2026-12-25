@@ -1,0 +1,9 @@
+package.hype:3:28: warning: `corpus.quiet` does not use `Net`: while it is listed, nothing tells of a version that starts to
+    Net: ["corpus.sender", "corpus.quiet", "corpus.absent", "corpus.effect_lists"],
+                           ^^^^^^^^^^^^^^
+package.hype:4:13: warning: `corpus.sender` does not use `Clock`: while it is listed, nothing tells of a version that starts to
+    Clock: ["corpus.sender"],
+            ^^^^^^^^^^^^^^^
+package.hype:5:12: warning: `corpus.quiet` does not use `Gone`: while it is listed, nothing tells of a version that starts to
+    Gone: ["corpus.quiet"],
+           ^^^^^^^^^^^^^^

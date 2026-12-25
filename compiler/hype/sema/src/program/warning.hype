@@ -8,7 +8,8 @@ use core.string.String
 use core.vec.Vec
 use program.Program
 use program.deprecated.deprecated_places
-use program.package.Symbol
+use program.error.package_error.named
+use program.package.{PackageId, Symbol}
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.span.Location
 
@@ -23,6 +24,8 @@ pub enum WarningKind {
     NotImplemented,
     /// A name of a `Result` that nothing reads.
     UnreadResult(name: Symbol),
+    /// A package that a list has for the effects of a name, none of which it uses.
+    UnusedGrant(package: PackageId, effect_name: Symbol),
 }
 
 fn message(program: &Program, kind: WarningKind) -> String {
@@ -38,6 +41,10 @@ fn message(program: &Program, kind: WarningKind) -> String {
         .UnreadResult(name) => String.from(
             program.heap,
             "nothing reads the `Result` in `${program.symbols.text(name)}`, so an error in it is lost: `_` in its place loses it on purpose",
+        ),
+        .UnusedGrant(package:, effect_name:) => String.from(
+            program.heap,
+            "`${named(program, package).name}` does not use `${program.symbols.text(effect_name)}`: while it is listed, nothing tells of a version that starts to",
         ),
     }
 }

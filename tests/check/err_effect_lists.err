@@ -1,0 +1,66 @@
+package.hype:4:10: error: `corpus.called` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.called"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+called/src/lib.hype:3:28: note: it is used here
+export fn run() uses Net { send_all() }
+                           ^^^^^^^^^^
+package.hype:4:10: error: `corpus.named` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.named"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+named/src/lib.hype:6:62: note: it is used here
+export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, send_all)) }
+                                                             ^^^^^^^^
+package.hype:4:10: error: `corpus.written` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.written"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+written/src/lib.hype:5:65: note: it is used here
+export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, || Net.send(4))) }
+                                                                ^^^^^^^^^^^
+package.hype:4:10: error: `corpus.handle` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.handle"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+handle/src/lib.hype:5:25: note: it is used here
+    with Net = Fake() { line.close() }
+                        ^^^^^^^^^^^^
+package.hype:4:10: error: `corpus.reference` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.reference"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+reference/src/lib.hype:4:25: note: it is used here
+    with Net = Fake() { net.send(5) }
+                        ^^^^^^^^^^^
+package.hype:4:10: error: `corpus.trusted` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.trusted"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+trusted/src/lib.hype:3:28: note: it is used here
+export fn run() uses Net { Net.send(6) }
+                           ^^^^^^^^^^^
+package.hype:4:10: error: `corpus.generic` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.generic"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+generic/src/lib.hype:4:11: note: it is used here
+export fn run[T](x: &T) uses Net {
+          ^^^
+package.hype:4:10: error: `corpus.optional` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.optional"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+optional/src/lib.hype:5:28: note: it is used here
+export fn run() uses Net { Net.send(8) }
+                           ^^^^^^^^^^^
+package.hype:4:10: error: `corpus.tested` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.tested"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tested/src/lib.hype:4:24: note: it is used here
+fn helper() uses Net { Net.send(9) }
+                       ^^^^^^^^^^^
+package.hype:4:10: error: `corpus.far` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.far"]`
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+far/src/lib.hype:5:5: note: it is used here
+    Net.send(1)
+    ^^^^^^^^^^^
+package.hype:5:12: error: `corpus.listed` uses `Clock`, which this file allows only to the packages it lists, as `Clock: ["corpus.listed"]`
+    Clock: [],
+           ^^
+listed/src/lib.hype:4:44: note: it is used here
+export fn run() uses Net, Clock { Net.send(Clock.now()) }
+                                           ^^^^^^^^^^^

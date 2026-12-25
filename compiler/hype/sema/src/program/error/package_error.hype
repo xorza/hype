@@ -30,6 +30,19 @@ pub enum PackageError {
     /// A package that has `unsafe` code, and is in the list, from a repository that only other packages
     /// name.
     UnsafeOfOthers(package: PackageId, list: Location, taken: Location),
+    /// A package that uses an effect of another one where `file`, what is built or its workspace, does not list
+    /// it for that name.
+    EffectNotAllowed(
+        package: PackageId,
+        effect_name: Symbol,
+        file: FileId,
+        /// The list of the name, or all of them where it has none, where the file has any.
+        list: Option[Span],
+        /// The first use.
+        used: Location,
+    ),
+    /// A package that uses an effect, and is in its list, from a repository that only other packages name.
+    EffectOfOthers(package: PackageId, effect_name: Symbol, list: Location, taken: Location),
     /// A file or a folder of a module's path that is not named as a name is written:
     /// `part`, which is no name, a keyword or `_`. It is about the module's file itself.
     ModuleName(module: ModuleId, part: Symbol),
@@ -90,6 +103,39 @@ impl PackageError {
                     message: String.from(
                         program.heap,
                         "`${name}` may have `unsafe` code, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
+                    ),
+                    location: list,
+                )
+            },
+            .EffectNotAllowed(package:, effect_name:, file:, list:, used:) => {
+                let name = named(program, package).name
+                let effect_name = program.symbols.text(effect_name)
+                let entry = String.from(program.heap, "${effect_name}: [\"${name}\"]")
+                let shown = match list {
+                    Some(_) => entry.move(),
+                    None => String.from(program.heap, "allow_effects = (${entry})"),
+                }
+                let message = String.from(
+                    program.heap,
+                    "`${name}` uses `${effect_name}`, which this file allows only to the packages it lists, as `${shown}`",
+                )
+                return Diagnostic(
+                    severity: Severity.Error,
+                    message: message.move(),
+                    place: match list {
+                        Some(span) => Place.Span(Location(file:, span:)),
+                        None => Place.File(file),
+                    },
+                    notes: note(program, "it is used here", used),
+                )
+            },
+            .EffectOfOthers(package:, effect_name:, list:, taken:) => {
+                notes = note(program, "it is taken here", taken)
+                let name = named(program, package).name
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` uses `${program.symbols.text(effect_name)}`, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
                     ),
                     location: list,
                 )
@@ -178,7 +224,7 @@ impl PackageError {
 }
 
 /// The name a package declares, and where.
-fn named(program: &Program, package: PackageId) -> (name: &Str, at: Location) {
+pub fn named(program: &Program, package: PackageId) -> (name: &Str, at: Location) {
     let package = &program.packages[package]
     let manifest = match package.manifest() {
         Ok(manifest) => manifest,

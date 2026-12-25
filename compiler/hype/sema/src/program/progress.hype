@@ -9,6 +9,7 @@ use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
 use program.{Program, RUN}
 use program.def.DefId
+use program.effect_packages.hold_to_effect_lists
 use program.entry.entries
 use program.frame.lay_out_frames
 use program.instances.{Reach, RunBy, check_defaults}
@@ -110,6 +111,7 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
                     program.progress = Progress.Instances(reach.move())
                     return false
                 }
+                hold_to_effect_lists(program)
                 // Every body is checked, and one with an error reported, so what is not reached is
                 // not asked for.
                 if reached is Err(_) {

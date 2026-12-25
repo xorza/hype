@@ -1,0 +1,169 @@
+//- package
+name = "corpus.err_effect_lists"
+allow_unsafe = ["corpus.trusted"]
+allow_effects = (
+    Net: ["corpus.listed", "corpus.err_effect_lists"],
+    Clock: [],
+)
+dependencies = (
+    world: (path: "world"),
+    listed: (path: "listed"),
+    called: (path: "called"),
+    named: (path: "named"),
+    written: (path: "written"),
+    handle: (path: "handle"),
+    reference: (path: "reference"),
+    trusted: (path: "trusted"),
+    generic: (path: "generic"),
+    options: (path: "optional"),
+    tested: (path: "tested"),
+    quiet: (path: "quiet"),
+)
+//- main
+// Each package that uses an effect of another one, at its first use, where the list of the effect leaves it out.
+// What is built needs no grant, nor does the package that declares the effect.
+use world.net.Net
+
+fn sends() uses Net { Net.send(1) }
+//- world/package
+name = "corpus.world"
+//- world/net
+use core.box.Box
+
+export effect Net { export fn send(self: &Self, x: i64) }
+
+export effect Clock { export fn now(self: &Self) -> i64 }
+
+export struct Fake { }
+
+impl Net for Fake { fn send(self: &Self, x: i64) { } }
+
+export fn send_all() uses Net { Net.send(2) }
+
+// What a function of another package's is written into.
+export struct Hook { export run: Box[fn() uses dyn Net] }
+
+// Keeps the implementation that opened it.
+export struct Line { net: &dyn Net }
+
+impl Line {
+    export fn close(self: &Self) uses Net { Net.send(3) }
+}
+//- listed/package
+name = "corpus.listed"
+dependencies = (world: (path: "../world"), far: (path: "../far"))
+//- listed/lib
+use world.net.{Clock, Net}
+
+// Listed for `Net` alone.
+export fn run() uses Net, Clock { Net.send(Clock.now()) }
+//- far/package
+name = "corpus.far"
+dependencies = (world: (path: "../world"))
+//- far/lib
+use world.net.Net
+
+// Taken by a dependency alone. The second use is not told of.
+export fn run() uses Net {
+    Net.send(1)
+    Net.send(2)
+}
+//- called/package
+name = "corpus.called"
+dependencies = (world: (path: "../world"))
+//- called/lib
+use world.net.{Net, send_all}
+
+export fn run() uses Net { send_all() }
+//- named/package
+name = "corpus.named"
+dependencies = (world: (path: "../world"))
+//- named/lib
+use core.alloc.Heap
+use core.box.Box
+use world.net.{Hook, send_all}
+
+// `uses` stands nowhere here, nor in the next.
+export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, send_all)) }
+//- written/package
+name = "corpus.written"
+dependencies = (world: (path: "../world"))
+//- written/lib
+use core.alloc.Heap
+use core.box.Box
+use world.net.{Hook, Net}
+
+export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, || Net.send(4))) }
+//- handle/package
+name = "corpus.handle"
+dependencies = (world: (path: "../world"))
+//- handle/lib
+use world.net.{Fake, Line, Net}
+
+// What is made before the `with` asks the one in force around it.
+export fn close(line: &Line) uses Net {
+    with Net = Fake() { line.close() }
+}
+//- reference/package
+name = "corpus.reference"
+dependencies = (world: (path: "../world"))
+//- reference/lib
+use world.net.{Fake, Net}
+
+export fn send(net: &dyn Net) uses Net {
+    with Net = Fake() { net.send(5) }
+}
+//- trusted/package
+name = "corpus.trusted"
+unsafe = true
+dependencies = (world: (path: "../world"))
+//- trusted/lib
+use world.net.Net
+
+export fn run() uses Net { Net.send(6) }
+//- generic/package
+name = "corpus.generic"
+dependencies = (world: (path: "../world"))
+//- generic/lib
+use world.net.Net
+
+// Its body is each instance's own, and nobody makes one.
+export fn run[T](x: &T) uses Net {
+    comptime for field in T.fields { Net.send(7) }
+}
+//- optional/package
+name = "corpus.optional"
+options = (is_loud: false)
+dependencies = (world: (path: "../world"))
+//- optional/lib
+use options
+use world.net.Net
+
+@when(options.is_loud)
+export fn run() uses Net { Net.send(8) }
+//- tested/package
+name = "corpus.tested"
+dependencies = (world: (path: "../world"))
+//- tested/lib
+use world.net.{Fake, Net}
+
+@when(test)
+fn helper() uses Net { Net.send(9) }
+
+test "sends" fn() {
+    with Net = Fake() { helper() }
+}
+//- quiet/package
+name = "corpus.quiet"
+dependencies = (world: (path: "../world"))
+//- quiet/lib
+use world.net.{Fake, Net}
+
+// It uses none, whatever it says and its test does.
+export fn run() uses Net { }
+
+fn call(f: &fn()) { f() }
+
+test "sends" fn() {
+    with Net = Fake() { call(|| Net.send(10)) }
+}

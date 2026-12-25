@@ -52,6 +52,8 @@ Decisions:
   `std` kept beside, each fix made twice. Cost: what one of them declares is an unknown name to every other file, and
   a struct given by value to a function of the system's library, which no token tells, is an error. The
   parser takes both, so the cases of `tests/syntax/` hold the two compilers to one tree.
+- **It has no `allow_effects`**, and a manifest with one is an error to it: the packages it builds are one workspace, whose members are
+  in no list. Refused: the key read and not held to, which would take a program that the language refuses with no word.
 - **An `impl` of a trait for `f16` it reads as blank**, as such a one stands in the file of its trait, which the compiler needs. Refused:
   the type in both compilers, for what neither uses; an `impl` that may stand elsewhere, a rule of the language bent for a compiler.
   The files of `core` it leaves out or reads in part it puts whole into the compiler it builds.

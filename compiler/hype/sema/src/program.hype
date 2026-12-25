@@ -30,6 +30,7 @@ use program.condition.{ConditionId, Conditions, compute_conditions}
 use program.cursor.{Cursor, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.destroys.Destroys
+use program.effect_packages.EffectUse
 use program.entry.Tests
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
@@ -323,6 +324,8 @@ export struct Program {
     /// Whether the tests are built, or the benches: what `test` and `bench` are in a condition.
     export builds: Option[TestKind],
     pub warnings: Vec[Warning],
+    /// Where each package first uses an effect of another, in the order of the files.
+    pub effect_uses: Map[EffectUse, Location],
     pub defaults_taken: Vec[DefaultTaken],
     /// The errors of each instance that has any, one inside another before it.
     pub instance_errors: Vec[InstanceErrors],
@@ -496,6 +499,7 @@ impl Program {
             conditions: Conditions.new(heap),
             builds: None,
             warnings: Vec.new(heap),
+            effect_uses: Map.new(heap),
             defaults_taken: Vec.new(heap),
             instance_errors: Vec.new(heap),
             progress: Progress.Unread,

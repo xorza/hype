@@ -63,6 +63,8 @@ hype add https://github.com/xorza/hype library/std --at <commit>
 allow_unsafe = ["hype.std"]
 ```
 
+A package that uses an effect of another one, as the network, is allowed that by name too, `allow_effects = (Net: ["mona.http"])`.
+
 `hype lsp` answers an editor by the [language server protocol](https://microsoft.github.io/language-server-protocol/).
 [`editors/zed`](editors/zed) is an extension for Zed that starts it. Zed shows exact colors and the types that are
 not written once its settings say `"semantic_tokens": "combined"` and `"inlay_hints": { "enabled": true }`.
