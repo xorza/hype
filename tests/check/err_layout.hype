@@ -38,3 +38,8 @@ fn main() {
     let n = Nested(head: header(1), heads: [header(2), header(3)], at: &mut 0_u8, next: None, flag: true, x: 0.5)
     n.drop()
 }
+
+@layout(c)
+struct BadName { value: Plain, u16: i32 }
+@layout(c)
+struct AbsentFieldType { value: Plain, missing: Unknown }

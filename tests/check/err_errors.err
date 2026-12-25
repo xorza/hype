@@ -94,3 +94,18 @@ fn missing_value() { accepts_value(Ok(missing)) }
 src/main.hype:129:39: error: `missing` is not declared
 fn missing_value() { accepts_value(Ok(missing)) }
                                       ^^^^^^^
+src/main.hype:131:35: error: `Missing` is not declared
+fn unexpected(condition: bool) -> Missing {
+                                  ^^^^^^^
+src/main.hype:136:16: error: `fail` cannot leave a deferred call
+    defer wait(fail 1)
+               ^^^^
+src/main.hype:136:16: error: `fail` returns an error, and what it leaves returns no `Result`
+    defer wait(fail 1)
+               ^^^^
+src/main.hype:140:16: error: `fail` cannot leave a deferred call
+    defer wait(fail 1_i32)
+               ^^^^
+src/main.hype:140:21: error: expected `bool`, found `i32`
+    defer wait(fail 1_i32)
+                    ^^^^^

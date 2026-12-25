@@ -1,6 +1,6 @@
-src/main.hype:1:4: error: `main` takes no generic parameters
+src/main.hype:2:4: error: `main` takes no generic parameters
 fn main[T, Never]() { }
    ^^^^
-src/main.hype:1:12: error: `Never` is the language's name, and a program cannot declare it
+src/main.hype:2:12: error: `Never` is the language's name, and a program cannot declare it
 fn main[T, Never]() { }
            ^^^^^

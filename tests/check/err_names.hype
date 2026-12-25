@@ -59,3 +59,5 @@ fn arguments(f: &fn(i32)) {
 }
 
 impl[T] Self[T] { }
+
+fn unknown_type() { Missing[i32, u32].make() }

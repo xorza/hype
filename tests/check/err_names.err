@@ -133,3 +133,6 @@ src/main.hype:58:5: error: `Self` is the type of an `impl` block, and this is in
 src/main.hype:61:9: error: `Self` is the type of an `impl` block, and this is in none
 impl[T] Self[T] { }
         ^^^^
+src/main.hype:63:21: error: `Missing` is not declared
+fn unknown_type() { Missing[i32, u32].make() }
+                    ^^^^^^^

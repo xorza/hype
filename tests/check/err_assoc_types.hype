@@ -258,3 +258,14 @@ impl Chain for i32 {
     type Second = Option[Self.First]
     type Third = Self.Third
 }
+
+struct Already { }
+
+impl IntoIterator for Already {
+    type Wrong = Missing
+}
+
+impl Iterator for Already {
+    type Item = i32
+    fn next(self: &mut Self) -> Option[i32] { None }
+}

@@ -186,3 +186,8 @@ fn invalid_loan(view: &View, pack: Pack) {
     invalid_parameter(pack)
     read(view.best, view.best)
 }
+
+fn unused_move(pack: Pack) {
+    pack.move()
+    0_u8.drop()
+}

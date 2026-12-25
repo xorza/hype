@@ -17,7 +17,7 @@ fn parts(flags: Simd[bool, 4], a: Simd[f32, 4], b: Simd[u32, 2]) {
 // A body stands for what a processor may do in `core` alone.
 @intrinsic
 fn simd_add(a: u8, b: u8) -> u8 {
-    a + b
+    a + missing
 }
 
 fn main() { }

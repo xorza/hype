@@ -1,1 +1,2 @@
+@when(test)
 fn main[T, Never]() { }

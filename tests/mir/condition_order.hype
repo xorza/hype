@@ -1,0 +1,20 @@
+//- package
+name = "corpus.condition_order"
+dependencies = (other: (path: "other"))
+//- main
+@when(test) module
+use other.clock.Clock
+
+test "root" fn() uses Clock { Clock.value().drop() }
+//- other/package
+name = "corpus.other"
+//- other/clock
+export effect Clock { export fn value(self: &Self) -> i32 }
+struct Base { }
+@default
+impl Clock for Base { fn value(self: &Self) -> i32 { 7 } }
+//- other/tests
+@when(test) module
+use clock.Clock
+
+test "other" fn() uses Clock { Clock.value().drop() }

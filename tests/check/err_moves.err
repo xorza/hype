@@ -265,3 +265,6 @@ src/main.hype:187:5: error: this value is not used: `.drop()` discards it
 src/main.hype:187:21: error: this is behind a `&`, and only a `&mut` changes what it refers to
     read(view.best, view.best)
                     ^^^^^^^^^
+src/main.hype:191:5: error: this value is not used: `.drop()` discards it
+    pack.move()
+    ^^^^

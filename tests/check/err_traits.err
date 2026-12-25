@@ -145,3 +145,9 @@ impl[T] Mul[T] for f32 {
 src/ops.hype:1:11: note: the trait is declared here
 pub trait Mul[Rhs] {
           ^^^
+src/vec.hype:10:9: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter
+impl[T] Mul[T] for u8 { }
+        ^^^^^^
+src/ops.hype:1:11: note: the trait is declared here
+pub trait Mul[Rhs] {
+          ^^^

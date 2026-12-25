@@ -241,3 +241,15 @@ src/main.hype:180:5: note: moved here
 src/main.hype:184:55: error: expected `Str`, found `Fmt`, whose text `String.from` makes
 fn computed(text: &Str, n: i32) -> i32 { match text { "${n}" => 1, _ => 0 } }
                                                       ^^^^^^
+src/main.hype:187:23: error: `i32` is the language's name, and a program cannot declare it
+    match p { .Circle(i32) | .Rect(w: i32, h: _) => {}, _ => {} }
+                      ^^^
+src/main.hype:188:28: error: the first side of `|` binds `n`, and this one does not
+    match p { .Circle(n) | .Rect(w: i32, h: _) => {}, _ => {} }
+                           ^^^^^^^^^^^^^^^^^^^
+src/main.hype:188:37: error: this side of `|` binds `i32`, and the first does not
+    match p { .Circle(n) | .Rect(w: i32, h: _) => {}, _ => {} }
+                                    ^^^
+src/main.hype:189:15: error: `Missing` is not declared
+    match p { Missing.Circle(n) | Shape.Circle(n) => {}, _ => {} }
+              ^^^^^^^

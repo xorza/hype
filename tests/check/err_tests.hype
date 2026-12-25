@@ -48,6 +48,8 @@ test "hides its error" fn() -> Result[(), Hidden] { }
 test "unknown marker" { }
 
 test "missing type" fn() -> Missing { }
+
+test "a type as an effect" fn() uses dyn i32 { }
 //- fmt
 @lang(result)
 pub enum Result[T, E] { Ok(value: T), Err(error: E) }

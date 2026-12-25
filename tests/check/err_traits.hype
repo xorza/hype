@@ -181,6 +181,7 @@ impl[T] Mul[T] for f32 {
 
     fn mul(self: Self, rhs: T) -> f32 { self }
 }
+impl[T] Mul[T] for u8 { }
 //- other/package
 name = "corpus.other"
 //- other/things

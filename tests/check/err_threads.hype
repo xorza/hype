@@ -223,6 +223,15 @@ fn both_ways() {
     sync[Second]()
     sync[First]()
 }
+
+struct Unread { field: Missing }
+
+fn unread() {
+    send[Unread]()
+    sync[Unread]()
+    sync[dyn Named + Missing]()
+    send[Box[fn() + Named]]()
+}
 //- lib
 @lang(send)
 @must_close

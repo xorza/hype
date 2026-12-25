@@ -46,3 +46,13 @@ fn texts(text: &Str) {
     let changed = &mut text[0..1]
     let at_a_number_with_a_sign = &text[0_i32..1]
 }
+
+fn no_type() {
+    let a = [missing, 1, 2]
+    let b = [1, missing, 2]
+    let c = [missing, 3, 4_i32]
+    let normal = [1, 2]
+    let mismatch = [1, 2.0_f32]
+    let other = [1.0, 2_i32]
+    let fixed_later = [1, 1.0, 2_u8]
+}

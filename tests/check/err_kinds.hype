@@ -19,6 +19,36 @@ fn main() {
     let m: map.size = 3_i32
     let n = map.LIMIT(1_i32)
 }
+
+trait Has[T] { }
+effect Reads { fn read(self: &Self) -> i32 }
+
+fn restricted[T: i32, U: Reads, V: Point[i32]]() { }
+fn shared(of: &dyn Point) { }
+fn thread(f: &fn() + Reads, g: &fn() + Point, h: &fn() + Has) { }
+fn action() uses Has[i32] { }
+@derive(Point)
+struct Test { }
+impl Point for Test { }
+
+@derive(Has[i32])
+struct Holder[T] { value: T }
+
+fn need[T: Has[i32]](value: T) { }
+fn use_derived() { need(Holder(value: 5_u32)) }
+
+fn brackets[T, comptime N: usize]() {
+    i32[0] = 4
+    let a = Array
+    let b = Array[bool, 2]
+    let c = Point[2]
+    let d = T[0]
+    let e = N[1]
+}
+
+impl Point {
+    fn inside() { let f = Self[1] }
+}
 //- world.map
 pub struct Tile { }
 pub fn size() -> u32 { 0 }

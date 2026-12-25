@@ -66,3 +66,52 @@ impl Receiver for Arch {
     fn by_name(value: &Self) { }
     fn takes(self: &Self, self: &Self) { }
 }
+
+impl Missing for Os {
+    fn of[T: MissingBound](self: &Self) uses MissingEffect {}
+    fn of() {}
+    struct Inner { }
+    test "nested" {}
+}
+
+impl Lost {
+    fn call[T: MissingBound]() uses MissingEffect {}
+    trait Nested { }
+}
+
+impl Typed for Arch {
+    type Item = u8
+    type Item = u16
+    fn Item() { }
+}
+
+struct Pair[A, B] { a: A, b: B }
+
+trait Mark { }
+impl[T] Mark for Pair[i32, T] { }
+impl[T] Mark for Pair[T, u8] { }
+impl Mark for Pair[i32, u8] { }
+
+trait Loop { }
+impl[T] Loop for Pair[T, T] { }
+impl[T] Loop for Pair[Pair[T, bool], T] { }
+
+trait Cast[T] { }
+impl[T] Cast[bool] for Pair[T, T] { }
+impl[T] Cast[T] for Pair[i32, i32] { }
+
+trait Fixed { }
+impl[T] Fixed for Pair[T, T] { }
+impl Fixed for Pair[i32, u8] { }
+
+trait Steps { }
+impl[comptime N: usize] Steps for Pair[Array[i32, N], u8] { }
+impl[T] Steps for Pair[Array[T, 3], u8] { }
+
+trait Count[comptime N: usize] { }
+impl[comptime N: usize] Count[N] for Pair[u8, bool] { }
+impl[T] Count[7] for Pair[u8, T] { }
+
+trait Repeated { }
+impl[comptime N: usize] Repeated for Pair[Array[i32, N], Array[u8, N]] { }
+impl Repeated for Pair[Array[i32, 3], Array[u8, 4]] { }

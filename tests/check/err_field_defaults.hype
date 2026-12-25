@@ -49,3 +49,10 @@ fn main() {
 fn defaults() -> (a: Divided[Missing], b: Divided[u8]) {
     (a: Divided(), b: Divided())
 }
+
+struct InvalidTypes {
+    call: &fn(Unknown) -> i32 = double,
+    number: Unknown = 1_i32 / 0,
+    value: Unknown = absent(),
+}
+struct Unreadable { n: u8 = 400, u32: u16 = 10 }
