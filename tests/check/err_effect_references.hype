@@ -103,6 +103,15 @@ fn given_closures() uses Fs {
     takes_other(|at| Fs)
     takes_same(|at| Fs)
 }
+
+// The effects of a `fn` type among arguments, or that another returns, are named as its own.
+struct Two[@unsized A, @unsized B] { a: &A, b: &B }
+
+fn among_arguments(two: &Two[(fn() uses dyn Fs), &(fn() uses dyn Fs)]) -> i64 { two }
+
+fn effect_of_result(f: &(fn(i64) -> &(fn() uses dyn Fs))) -> i64 { f }
+
+fn effect_of_whole(f: &(fn(i64) -> &(fn()) uses dyn Fs)) -> i64 { f }
 //- files
 pub effect Fs {
     fn close(self: &Self, number: i64) -> i64

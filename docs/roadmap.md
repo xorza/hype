@@ -7,7 +7,19 @@ this file when it lands.
 
 ## In order
 
-Nothing: what stood here is built, or [declined](#declined) for now.
+1. **The compiler keeps what it made of a package, and takes it again where nothing it was made of has changed.** Every body of every dependency is
+   checked, as now, and each once: of the 171 ms that a check of a small program with `std` takes, some 120 are the bodies of `std` that it does
+   not reach, [anew each time](research/2026-12-25-self-hosting-by-test.md#after-the-refactorings). As much is kept as can be. Go keeps the output of
+   each step by a [hash of all that goes into it](https://pkg.go.dev/cmd/go/internal/cache), and rustc the
+   [results of its queries](https://rustc-dev-guide.rust-lang.org/queries/incremental-compilation-in-detail.html) and what each was made of.
+   Refused: the bodies of a dependency checked as they are reached, as those of `core` are, by which an error in a function that no program calls yet
+   is [found by the first that does](https://ziggit.dev/t/lazy-compilation-causing-no-compile-errors-within-unused-functions-is-a-headache/11821).
+   Until then each check reads and checks everything. Its proposal answers:
+   - what is kept: that a package was found right, its trees, its checked bodies, its machine code;
+   - by what it is known: the texts, the compiler, the target and the options, and what of a dependency a package is made of;
+   - how much room it may take and what leaves first, as nothing leaves the cache of fetched packages today;
+   - what an editor keeps in memory in place of it;
+   - how the tests show that a program built from what was kept is the one built from nothing.
 
 ## Decisions
 

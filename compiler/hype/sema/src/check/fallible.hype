@@ -12,6 +12,7 @@ use check.fit.{allowed, ask, fits, given, is_open_assoc, known, unify}
 use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
 use check.place.place
+use check.reflection.variant_of_name
 use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
 use collections.all_below.all_below
 use collections.list_pool.no_ids
@@ -136,13 +137,23 @@ pub(parent) fn wrapped_in(
 }
 
 /// Whether `expr`, given where the function returns `expected`, is an `Err(…)` of its
-/// result, which `fail` returns.
+/// result, which `fail` returns. That of a variant that a name stands for, `v(…)`, is none: which one
+/// it is depends on the enum.
 pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
     checker.body.exprs[expr] is .Variant(variant:, ..) &&
         variant == ABSENT &&
         returned(checker) == Some(expected) &&
         fallible(checker, expected) is Some(ret) &&
-        ret.item == LangItem.ResultTy
+        ret.item == LangItem.ResultTy &&
+        !is_of_named_variant(checker, expr)
+}
+
+/// Whether `expr` is written as a call of a name that stands for a variant.
+fn is_of_named_variant(checker: &mut Checker, expr: ExprId) -> bool {
+    match checker.names.node(checker.node(expr)) {
+        .Call(callee:, ..) => variant_of_name(checker, callee) is Some(_),
+        _ => false,
+    }
 }
 
 /// What an operand takes from the place of an operator whose result has the operand's

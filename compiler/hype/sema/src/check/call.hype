@@ -19,7 +19,7 @@ use check.reflection.{
 }
 use check.traits.{
     has_bound_method, may_have_method, no_method, oblige, trait_call, trait_candidates,
-    trait_method,
+    trait_method, trait_method_of_type,
 }
 use check.walk.Called
 use collections.id.Run
@@ -611,7 +611,9 @@ fn function_of_type(
     let found = if has_own_method(checker, owner, ty, symbol) {
         own_method(checker, owner, of, owner_args, name, node)
     } else {
-        trait_method(checker, ty, name, node) else Err(no_method(checker, ty, of, name))
+        trait_method_of_type(checker, ty, base, name, node) else Err(
+            no_method(checker, ty, of, name),
+        )
     }
     if found is Err(_) {
         forget_args(checker, owner_args)

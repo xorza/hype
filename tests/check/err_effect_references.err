@@ -88,3 +88,12 @@ src/main.hype:98:17: error: expected `fn(i64) -> &dyn Fs uses dyn Fs`, found `fn
 src/main.hype:103:22: error: the result refers to `Fs`, and a closure's result depends on what its `fn` type says alone
     takes_other(|at| Fs)
                      ^^
+src/main.hype:110:81: error: expected `i64`, found `&Two[(fn() uses dyn Fs), &(fn() uses dyn Fs)]`
+fn among_arguments(two: &Two[(fn() uses dyn Fs), &(fn() uses dyn Fs)]) -> i64 { two }
+                                                                                ^^^
+src/main.hype:112:68: error: expected `i64`, found `&fn(i64) -> &(fn() uses dyn Fs)`
+fn effect_of_result(f: &(fn(i64) -> &(fn() uses dyn Fs))) -> i64 { f }
+                                                                   ^
+src/main.hype:114:67: error: expected `i64`, found `&fn(i64) -> &(fn()) uses dyn Fs`
+fn effect_of_whole(f: &(fn(i64) -> &(fn()) uses dyn Fs)) -> i64 { f }
+                                                                  ^

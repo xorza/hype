@@ -4,6 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use core.fmt.{Show, Writer}
+use core.panic.panic
 use kept.Kept
 use members
 use std.out.Out
@@ -128,6 +129,27 @@ fn variants[E]()
     Out.print(COUNT)
 }
 
+// A loop's variant is no `Err(…)` that is written as what is returned.
+trait Drawn {
+    fn drawn(nth: usize) -> Self {
+        comptime for v in Self.variants {
+            if nth == v.index {
+                return v(comptime for f in v.fields { f.name: drawn_of[f.type](nth) })
+            }
+        }
+        panic("no such variant")
+    }
+}
+fn drawn_of[T: Drawn](nth: usize) -> T {
+    T.drawn(nth)
+}
+impl Drawn for usize {
+    fn drawn(nth: usize) -> usize {
+        nth + 7
+    }
+}
+impl[T: Drawn, E: Drawn] Drawn for Result[T, E] { }
+
 fn is_named[T](name: &Str) -> bool {
     comptime NAME = T.name
     NAME == name
@@ -148,6 +170,10 @@ fn main()
     Out.print(Sums.label(&s))
     label_of(&s)
     variants[Shape]()
+    match Result[usize, usize].drawn(0), Result[usize, usize].drawn(1) {
+        Ok(first), Err(second) => Out.print("${first} ${second}"),
+        _, _ => Out.print("another variant"),
+    }
     Out.print(IS_I32)
     Out.print(is_named[Vec2]("i32"))
     made[u16](3)

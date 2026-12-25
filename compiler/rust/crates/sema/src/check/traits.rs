@@ -24,6 +24,7 @@ use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, DynTy, ThreadMarks, ThreadTrait, TyId, TyKind, VarKind,
 };
+use crate::value::Value;
 
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
@@ -128,8 +129,51 @@ impl Checker<'_> {
     /// Whether a trait in the module's scope may give the type `ty` a method `symbol`, once each of
     /// its arguments not known yet is: `false` where every one is known.
     pub(super) fn may_have_method(&mut self, ty: TyId, symbol: Symbol) -> bool {
+        !self.fitting_impls(ty, symbol).is_empty()
+    }
+
+    /// As [`trait_method`](Self::trait_method), of a type named at `base` before the dot, which may
+    /// leave arguments out: the impls that may be of it state each one that they agree on.
+    pub(super) fn trait_method_of_type(
+        &mut self,
+        ty: TyId,
+        base: NodeId,
+        name: TokenId,
+        node: NodeId,
+    ) -> Option<Result<(DefId, ArgsId), Reported>> {
+        if let Some(found) = self.trait_method(ty, name, node) {
+            return Some(found);
+        }
+        let symbol = self.names.symbol(name);
+        let fitting = self.fitting_impls(ty, symbol);
+        let &own = fitting.first()?;
+        if fitting.len() > 1 {
+            let ty = self.resolved(ty);
+            let program = &*self.names.program;
+            // No other type is named with an argument left out.
+            let TyKind::Adt { def, args } = program.types[ty] else {
+                return None;
+            };
+            if let Some(name) = differing_arg(program, def, args, &fitting) {
+                let at = self.names.at(base);
+                let error = SemaError::Check(CheckError::CannotInfer { name, at });
+                return Some(Err(self.names.error(error)));
+            }
+        }
+        if !self.is_same(ty, own, self.names.at(base)) {
+            return None;
+        }
+        let ty = self.resolved(ty);
+        self.trait_method(ty, name, node)
+    }
+
+    /// The types of the impls that may give `ty` a method `symbol`, as
+    /// [`may_have_method`](Self::may_have_method) asks it, each with arguments of its own that
+    /// nothing states yet.
+    fn fitting_impls(&mut self, ty: TyId, symbol: Symbol) -> Vec<TyId> {
+        let mut fitting = Vec::new();
         if !self.names.program.types.facts(ty).holds_infer {
-            return false;
+            return fitting;
         }
         let program = &*self.names.program;
         let blocks: Vec<(ImplId, TraitRef)> = traits_in_scope(program, self.names.module(), symbol)
@@ -141,11 +185,11 @@ impl Checker<'_> {
                 let own = program.self_arg(header);
                 let own = program.subst(own, args);
                 if self.could_be(ty, own) {
-                    return true;
+                    fitting.push(own);
                 }
             }
         }
-        false
+        fitting
     }
 
     /// Arguments of the parameters of the impl `block` that nothing states: `None` where a
@@ -480,4 +524,29 @@ fn traits_in_scope(
                     .any(|import| import.target == Ok(Entity::Def(def)));
             is_in_scope && !program.is_effect(def)
         })
+}
+
+/// The parameter of `def`, a struct or an enum with the arguments `args`, of the first of them not
+/// known that the types `fitting` do not all state alike.
+fn differing_arg(program: &Program, def: DefId, args: ArgsId, fitting: &[TyId]) -> Option<Symbol> {
+    let types = &program.types;
+    let is_open = |arg: Arg| match arg {
+        Arg::Ty(ty) => types.facts(ty).holds_infer,
+        Arg::Value(value) => matches!(types.values[value], Value::Infer { .. }),
+    };
+    let stated = |own: TyId, nth: usize| match types[own] {
+        TyKind::Adt { args, .. } => Some(types.args[args][nth]),
+        _ => None,
+    };
+    let nth = types.args[args]
+        .iter()
+        .enumerate()
+        .position(|(nth, &arg)| {
+            let first = stated(fitting[0], nth);
+            let is_alike = first.is_some_and(|first| !is_open(first))
+                && fitting.iter().all(|&own| stated(own, nth) == first);
+            is_open(arg) && !is_alike
+        })?;
+    let start = index::to_usize(program.generics[def].start);
+    Some(program.generic_params[start + nth].name)
 }

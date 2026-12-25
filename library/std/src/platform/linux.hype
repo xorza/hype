@@ -150,13 +150,16 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
 /// Opens a file, and no folder, which the system opens too.
 fn open_to_read(path: &Str) -> Result[i32, IoError] {
     let file = open_by(path, 0, MODE)?
-    // Asked for no entry, so what is no folder is told from one and nothing is read.
-    let listed = result(unsafe { syscall(GETDENTS64, usize.from(file), 0, 0, 0, 0, 0) })
-    if listed == Err(IoError.NotAFolder) {
-        return Ok(file)
+    // Asked for one byte of entries, in which none fits, so what is no folder is told from one and nothing is
+    // read. For no byte at all QEMU's user mode has an error of its own.
+    let error = match result(unsafe { syscall(GETDENTS64, usize.from(file), 0, 1, 0, 0, 0) }) {
+        Err(.NotAFolder) => return Ok(file),
+        // `EINVAL`, of no room for an entry.
+        Ok(_) | Err(.Other(22)) => IoError.IsAFolder,
+        Err(error) => error,
     }
     unsafe { close(file) }
-    fail IoError.IsAFolder
+    fail error
 }
 
 fn open_by(path: &Str, flags: usize, mode: usize) -> Result[i32, IoError] {

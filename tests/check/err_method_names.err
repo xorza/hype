@@ -34,3 +34,12 @@ src/shapes.hype:9:12: note: the type's own
 src/shapes.hype:1:11: note: the trait that gives another
 pub trait Area {
           ^^^^
+src/main.hype:45:26: error: nothing here states the argument of `U`: a call states it in `[]`
+fn of_several() -> i32 { Pair[i32].code() }
+                         ^^^^^^^^^
+src/main.hype:47:24: error: nothing here states the argument of `V`: a call states it in `[]`
+fn of_alike() -> i32 { Trio[i32].code() }
+                       ^^^^^^^^^
+src/main.hype:51:33: error: `Lone` has no method `code`
+fn of_none() -> i32 { Lone[i64].code() }
+                                ^^^^
