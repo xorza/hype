@@ -94,10 +94,10 @@ fn a_program_says_what_processor_it_needs() {
                     given: EAX,
                 },
             ];
-            // SSE3, SSSE3, FMA, CMPXCHG16B, SSE4.1, SSE4.2, MOVBE, POPCNT, OSXSAVE, AVX and F16C; BMI1,
-            // AVX2 and BMI2; LAHF and LZCNT; the registers of 16 bytes and of 32.
+            // SSE3, PCLMULQDQ, SSSE3, FMA, CMPXCHG16B, SSE4.1, SSE4.2, MOVBE, POPCNT, AES, OSXSAVE, AVX and
+            // F16C; BMI1, AVX2 and BMI2; LAHF and LZCNT; the registers of 16 bytes and of 32.
             let parts: [&[u32]; 4] = [
-                &[0, 9, 12, 13, 19, 20, 22, 23, 27, 28, 29],
+                &[0, 1, 9, 12, 13, 19, 20, 22, 23, 25, 27, 28, 29],
                 &[3, 5, 8],
                 &[0, 5],
                 &[1, 2],
@@ -108,7 +108,7 @@ fn a_program_says_what_processor_it_needs() {
                 lacks.extend(bits.map(|bits| Lack { question, bits }));
             }
             (
-                "this program needs an x86-64-v3 processor: Intel since Haswell, AMD since Excavator\n",
+                "this program needs an x86-64-v3 processor with AES: Intel since Haswell, AMD since Excavator\n",
                 questions,
                 lacks,
             )
@@ -119,14 +119,15 @@ fn a_program_says_what_processor_it_needs() {
                 asked: 0xf940_044b_u32.to_le_bytes().to_vec(),
                 given: &[],
             }];
-            let atomics = Lack {
+            // AES, PMULL, the atomics, and the floats of 16 bits by themselves and in vectors.
+            let lacks = [3, 4, 8, 9, 10].map(|bit| Lack {
                 question: 0,
-                bits: 1 << 8,
-            };
+                bits: 1 << bit,
+            });
             (
-                "this program needs an ARMv8.1 processor\n",
+                "this program needs an ARMv8.1 processor that computes on 16-bit floats and has AES, as the Neoverse N1\n",
                 questions,
-                vec![atomics],
+                Vec::from(lacks),
             )
         }
         _ => return,

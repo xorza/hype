@@ -1,6 +1,6 @@
 //! What a program asks the processor as it starts, before any instruction that an older one lacks: the parts
-//! of [x86-64-v2 and v3](https://gitlab.com/x86-psABIs/x86-64-ABI). One that lacks a part would end at some
-//! instruction with no word of why.
+//! of [x86-64-v2 and v3](https://gitlab.com/x86-psABIs/x86-64-ABI), AES and the product without carries. One
+//! that lacks a part would end at some instruction with no word of why.
 
 use code.Label
 use core.marker.Copy
@@ -10,14 +10,14 @@ use x86_64.inst.{BinaryOp, Cond, Inst}
 use x86_64.reg.{RAX, RBX, RCX}
 
 pub(parent) comptime LACKING: &Str =
-    "this program needs an x86-64-v3 processor: Intel since Haswell, AMD since Excavator\n"
+    "this program needs an x86-64-v3 processor with AES: Intel since Haswell, AMD since Excavator\n"
 
 /// What `cpuid` is asked, and the bits of one register that its answer has.
 @derive(Copy)
 struct Question { leaf: u64, answer: Reg, bits: i64 }
 
 comptime QUESTIONS: Array[Question, 3] = [
-    Question(leaf: 1, answer: RCX, bits: V2 | V3),
+    Question(leaf: 1, answer: RCX, bits: V2 | V3 | CIPHERS),
     Question(leaf: LAST_LEAF, answer: RBX, bits: BMI1 | AVX2 | BMI2),
     Question(leaf: 0x8000_0001, answer: RCX, bits: LAHF | LZCNT),
 ]
@@ -30,6 +30,9 @@ comptime V2: i64 = 1 | 1 << 9 | 1 << 13 | 1 << 19 | 1 << 20 | 1 << 23
 
 /// FMA, MOVBE, OSXSAVE, which is that `xgetbv` may be asked, AVX and F16C.
 comptime V3: i64 = 1 << 12 | 1 << 22 | 1 << 27 | 1 << 28 | 1 << 29
+
+/// PCLMULQDQ and AES.
+comptime CIPHERS: i64 = 1 << 1 | 1 << 25
 
 comptime BMI1: i64 = 1 << 3
 

@@ -129,25 +129,28 @@ pub(parent) fn started(asm: &mut A64Assembler) {
     asm.offset(ImmOp.Add, X2, X2, 8)
 }
 
-pub(parent) comptime LACKING: &Str = "this program needs an ARMv8.1 processor\n"
+pub(parent) comptime LACKING: &Str =
+    "this program needs an ARMv8.1 processor that computes on 16-bit floats and has AES, as the Neoverse N1\n"
 
 /// The word of the kernel's that is the size of a page.
 comptime AT_PAGESZ: u64 = 6
 
-/// The word of the kernel's that tells what the processor has, and the bit of it for the
-/// [atomics of ARMv8.1](https://www.kernel.org/doc/html/latest/arch/arm64/elf_hwcaps.html), which are
-/// all of it that the code here asks.
+/// The word of the kernel's that tells [what the processor
+/// has](https://www.kernel.org/doc/html/latest/arch/arm64/elf_hwcaps.html), and the bits of it for all that
+/// a program may ask: AES, the product without carries, the atomics of ARMv8.1, and the arithmetic of floats of
+/// 16 bits, by themselves and in vectors.
 comptime AT_HWCAP: u64 = 16
 
-comptime HWCAP_ATOMICS: u64 = 1 << 8
+comptime FLOOR: u64 = 1 << 3 | 1 << 4 | 1 << 8 | 1 << 9 | 1 << 10
 
 /// Goes to `lacking` where the processor lacks what a program needs. `x2` is where the environment's
 /// pointers are. `x2`, `x10` and `x11` are lost.
 pub(parent) fn check_floor(asm: &mut A64Assembler, lacking: Label) {
     find_word(asm, AT_HWCAP, X11, lacking)
-    let mask = Mask.new(HWCAP_ATOMICS) else { panic("one bit is a run of ones") }
-    asm.push(Inst.Logical(op: LogicalOp.Ands, rd: ZR, rn: X11, mask:))
-    asm.branch_if(Cond.Eq, lacking)
+    asm.mov_imm(X10, FLOOR)
+    asm.arith(BinaryOp.And, X11, X11, X10)
+    asm.push(cmp_imm(X11, FLOOR))
+    asm.branch_if(Cond.Ne, lacking)
 }
 
 /// Leaves in `into` the kernel's word of a number, and goes to `missing` where there is none. `x2` is where the
