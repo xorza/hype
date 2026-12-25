@@ -557,9 +557,6 @@ static bool trait_shape(const Trait *trait, const LangShape *shape) {
                 return false;
             }
             signature(trait->checked, method);
-            if (method->invalid) {
-                return true;
-            }
             if (!function_shape(method, part, 1)) {
                 return false;
             }

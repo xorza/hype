@@ -15,7 +15,10 @@ bool prepare(Checked *checked) {
             return false;
         }
     }
-    check(checked);
+    if (!check(checked)) {
+        report_errors(program);
+        return false;
+    }
     lower(checked, checked->functions);
     specialize(checked);
     for (Function *f = checked->functions; f; f = f->next) {

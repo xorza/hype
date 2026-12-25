@@ -1,5 +1,6 @@
 #include "inference.h"
 #include "instance.h"
+#include "same_regions.h"
 #include "traits.h"
 #include <string.h>
 
@@ -68,20 +69,11 @@ static Association *binding(const Implementation *impl, const char *name) {
     }
     return NULL;
 }
-const Association *projection_binding(const Parameter *p, Type owner, Type *pattern) {
-    const Associated *a = p->projection;
-    Bound goal = a->goal;
-    if (goal.args.count != 1) {
-        return NULL;
-    }
-    Argument arg = {.type = owner};
-    goal.args.args = &arg;
-    const Selection *selected = known_solution(&goal);
-    if (!selected || !selected->impl) {
-        return NULL;
-    }
-    *pattern = selected->impl->header.args.args[0].type;
-    return binding(selected->impl, a->name);
+const Bound *projection_goal(const Parameter *p) {
+    return &p->projection->goal;
+}
+const Association *projection_binding(const Parameter *p, const Implementation *impl) {
+    return binding(impl, p->projection->name);
 }
 Type impl_type(const Implementation *impl, Association *assoc) {
     if (assoc->type.name) {
@@ -118,7 +110,7 @@ Type impl_type(const Implementation *impl, Association *assoc) {
     }
     return assoc->type;
 }
-void check_association(Checker *c, const Implementation *impl, const Association *assoc,
+void check_association(Checker *c, const Implementation *impl, Association *assoc,
                        const Node *decl) {
     const Type type = assoc->type;
     if (type.kind == UNKNOWN) {
@@ -138,14 +130,25 @@ void check_association(Checker *c, const Implementation *impl, const Association
                                c->arena, start, assoc->name,
                                "` is no such type: one that may be is declared `@unsized type`")});
     }
+    if (stated.parameter->bounds) {
+        const Bound *general = impl->header.trait->generics.params[0]->bounds;
+        const Type projected = project_type(general, assoc->name, decl);
+        assoc->declared_bounds = projected.parameter->bounds;
+    }
+    bool valid = true;
     for (const Bound *b = stated.parameter->bounds; b; b = b->next) {
         if (!b->inherited) {
             Bound need = *b;
             need.args = fresh_arguments(c->arena, b->args);
             memcpy(need.args.args, b->args.args, b->args.count * sizeof(Argument));
             need.args.args[0].type = type;
-            (void)check_requirement(c, assoc->node, &need);
+            if (!check_requirement(c, assoc->node, &need)) {
+                valid = false;
+            }
         }
+    }
+    if (valid && assoc->declared_bounds) {
+        check_associated_regions(c, impl, assoc);
     }
 }
 Type associated_type(Checker *c, Type base, const Node *path) {

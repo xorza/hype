@@ -1,0 +1,227 @@
+#include "loans.h"
+#include "same_regions.h"
+#include "traits.h"
+#include <assert.h>
+
+typedef enum { NOT_HELD, LENT_ONLY, HANDED } ParamUse;
+
+static ParamUse strongest(ParamUse a, ParamUse b) {
+    return a > b ? a : b;
+}
+static ParamUse holding(Type type, const Parameter *p) {
+    bool lent = false;
+    while (type.element) {
+        lent = lent || type.kind == SHARED_REF;
+        type = *type.element;
+    }
+    ParamUse held = NOT_HELD;
+    if (type.kind == TYPE_PARAM) {
+        if (type.parameter == p) {
+            held = HANDED;
+        } else if (type.parameter->projection) {
+            held = holding(projection_owner(type.parameter), p);
+        }
+    } else if (type.kind == FUNCTION_TYPE) {
+        held = holding(type.signature->result, p);
+    } else if (type.kind == TUPLE_TYPE || (type.record && type.record->closure)) {
+        for (size_t i = 0; i < type.record->count && held != HANDED; ++i) {
+            held = strongest(held, holding(type.record->members[i].type, p));
+        }
+    } else if (type.record || type.kind == DYN_TYPE) {
+        const Generics args = type.record ? type.record->generics : type.dynamic->args;
+        for (size_t i = type.record ? 0U : 1U; i < args.count && held != HANDED; ++i) {
+            held = strongest(held, holding(args.args[i].type, p));
+        }
+    }
+    return lent && held == HANDED ? LENT_ONLY : held;
+}
+bool holds_parameter(Type type, const Parameter *parameter) {
+    return holding(type, parameter) != NOT_HELD;
+}
+bool handed_parameter(const Function *f, const Parameter *parameter) {
+    for (size_t j = 0; j < f->arity; ++j) {
+        if (holding(f->params[j].type, parameter) == HANDED) {
+            return true;
+        }
+    }
+    return false;
+}
+
+typedef struct {
+    Loans *loans;
+    Contract contract;
+    Lifetime **groups;
+    const Instruction *call;
+} InstanceRegions;
+
+// Each reference in a type argument belongs to one region for this call. A write
+// through an invariant argument can therefore reach every other occurrence.
+static InstanceRegions instance_regions(Loans *loans, Contract contract, const Instruction *call) {
+    const Generics args = contract.arguments;
+    Lifetime **groups = (Lifetime **)NEW(loans->arena, Lifetime *, args.count);
+    for (size_t i = 0; i < args.count; ++i) {
+        const size_t count = region_count(args.args[i].type);
+        groups[i] = count ? new_lifetimes(loans, count) : NULL;
+    }
+    join_call(loans, call, groups);
+    return (InstanceRegions){.loans = loans, .contract = contract, .groups = groups, .call = call};
+}
+
+typedef enum { INPUT, OUTPUT } Side;
+static void hidden_arguments(InstanceRegions instance, Lifetime *into, Side side) {
+    const Generics args = instance.contract.arguments;
+    Loans *loans = instance.loans;
+    for (size_t i = 0; i < args.count; ++i) {
+        if (side == INPUT && !handed_parameter(instance.contract.declaration, args.params[i])) {
+            continue;
+        }
+        Type type = args.args[i].type;
+        const size_t count = region_count(type);
+        for (size_t j = 0; j < count; ++j) {
+            add_constraint(loans, &instance.groups[i][j], into, instance.call);
+        }
+        if (instance.call) {
+            for (size_t j = 0; j < loans->param_count; ++j) {
+                const ParamRegions p = loans->params[j];
+                if (p.lent && holds_parameter(type, p.parameter)) {
+                    add_constraint(loans, p.lent, into, instance.call);
+                }
+            }
+        }
+    }
+}
+
+static void relate_declared(InstanceRegions instance, Type pattern, Operand operand, Side side) {
+    if (operand.slot == SIZE_MAX) {
+        return;
+    }
+    const Generics args = instance.contract.arguments;
+    Loans *loans = instance.loans;
+    const size_t count = region_count(operand.type);
+    for (size_t j = 0; j < count; ++j) {
+        const SourceRegion source =
+            mapped_region(loans->arena, declared_region(pattern, operand.type, j), args);
+        const RegionInfo info = region_info(operand.type, j);
+        Lifetime *own = argument_lifetime(loans, operand, j);
+        if (!source.parameter && source.position != SIZE_MAX) {
+            if (info.hides && (side == OUTPUT || info.invariant)) {
+                hidden_arguments(instance, own, side);
+            }
+            continue;
+        }
+        for (const SourceRegion *part = &source; part; part = part->next) {
+            Lifetime *of = &loans->constant;
+            if (part->parameter) {
+                const size_t index = part->parameter->index;
+                if (index >= args.count || args.params[index] != part->parameter ||
+                    part->position >= region_count(args.args[index].type)) {
+                    continue;
+                }
+                of = &instance.groups[index][part->position];
+            }
+            if (side == INPUT) {
+                relate(loans, own, of, info.invariant, instance.call);
+            } else {
+                relate(loans, of, own, info.invariant && instance.call, instance.call);
+            }
+        }
+    }
+}
+
+void assume_contract(Loans *loans, Contract contract) {
+    const InstanceRegions instance = instance_regions(loans, contract, NULL);
+    const Function *decl = contract.declaration;
+    for (size_t slot = 0; slot <= loans->function->arity; ++slot) {
+        const Type pattern = slot ? decl->params[slot - 1].type : decl->result;
+        const Operand value = {.type = loans->locals[slot].local->type, .slot = slot};
+        const Side side = slot ? INPUT : OUTPUT;
+        relate_declared(instance, pattern, value, side);
+    }
+}
+
+static void indirect(Loans *loans, const Instruction *call, const Function *f) {
+    const Operand called = call->args[0];
+    if (called.slot == SIZE_MAX || !f->given_count) {
+        return;
+    }
+    const size_t begin = reference(called.type) ? 2U : 1U;
+    size_t next = 0;
+    for (size_t i = 0; i <= f->arity; ++i) {
+        const Type type = i ? f->params[i - 1].type : f->result;
+        const size_t end = next + region_count(type);
+        for (size_t k = 0; k < f->given_count; ++k) {
+            if (f->given[k] < next || f->given[k] >= end) {
+                continue;
+            }
+            const size_t pos = f->given[k] - next;
+            Lifetime *kept = argument_lifetime(loans, called, begin + k);
+            const bool invariant = region_info(type, pos).invariant;
+            if (i) {
+                relate(loans, argument_lifetime(loans, call->args[i], pos), kept, invariant, call);
+            } else {
+                Lifetime *out = place_lifetime(loans, call->dest, call->field, pos);
+                relate(loans, kept, out, invariant, call);
+            }
+        }
+        next = end;
+    }
+}
+
+static void relate_sources(Loans *loans, const Instruction *call, const Function *f,
+                           size_t position) {
+    Lifetime *into = place_lifetime(loans, call->dest, call->field, position);
+    const size_t start = call->at->kind == CALL_FN ? 1U : 0U;
+    for (size_t i = 0; i < f->arity; ++i) {
+        const Binding *b = &f->params[i];
+        if (b->source == NO_BORROW) {
+            continue;
+        }
+        const Operand arg = call->args[start + i];
+        if (arg.slot == SIZE_MAX) {
+            continue;
+        }
+        if (reference(arg.type) && b->source == BORROW_PARAM) {
+            add_constraint(loans, argument_lifetime(loans, arg, 0), into, call);
+            continue;
+        }
+        const size_t count = region_count(arg.type);
+        for (size_t j = reference(arg.type) ? 1U : 0U; j < count; ++j) {
+            add_constraint(loans, argument_lifetime(loans, arg, j), into, call);
+        }
+        for (size_t j = 0; j < loans->param_count; ++j) {
+            const ParamRegions p = loans->params[j];
+            if (holds_parameter(arg.type, p.parameter)) {
+                add_constraint(loans, p.taken, into, call);
+            }
+        }
+    }
+}
+
+void constrain_call(Loans *loans, const Instruction *call) {
+    const Function *f = call->contract ? call->contract : call->callee;
+    const bool by_value = call->at->kind == CALL_FN;
+    if (by_value) {
+        indirect(loans, call, f);
+    } else if (f->origin) {
+        const Contract contract = {.declaration = f->origin, .arguments = f->generics};
+        const InstanceRegions instance = instance_regions(loans, contract, call);
+        for (size_t j = 0; j < f->arity; ++j) {
+            relate_declared(instance, f->origin->params[j].type, call->args[j], INPUT);
+        }
+        const Operand out = {.type = f->result, .slot = call->dest, .field = call->field};
+        relate_declared(instance, f->origin->result, out, OUTPUT);
+    }
+    const size_t count = region_count(f->result);
+    for (size_t j = 0; j < count; ++j) {
+        if (by_value && given_region(f, j)) {
+            continue;
+        }
+        if (!by_value && f->origin) {
+            const SourceRegion key = declared_region(f->origin->result, f->result, j);
+            if (key.parameter || key.position == SIZE_MAX) {
+                continue;
+            }
+        }
+        relate_sources(loans, call, f, j);
+    }
+}

@@ -149,6 +149,11 @@ typedef struct {
     UsedEffect *items;
     size_t count, direct, passed;
 } Effects;
+typedef struct {
+    const Function *declaration;
+    Generics arguments;
+} Contract;
+
 struct Function {
     const char *name, *qualified;
     Package *package;
@@ -157,6 +162,7 @@ struct Function {
     Type result, owner;
     Generics generics;
     Function *origin, *instances;
+    const Contract *contract;
     size_t depth;
     const Node *called_at;
     Function *caller;
@@ -241,6 +247,6 @@ uint64_t stored_bits(Type type, uint64_t value);
 bool is_place(const Expr *value);
 Tag assignment_op(Tag op);
 void check_packages(Program *program);
-void check(Checked *checked);
+bool check(Checked *checked);
 const char *op_name(Tag op);
 void dump_hir(const Checked *checked, Buffer *out);

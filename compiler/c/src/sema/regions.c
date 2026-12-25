@@ -1,6 +1,6 @@
 #include "regions.h"
-#include "instance.h"
 #include "traits.h"
+#include <stdlib.h>
 
 // The references a record declaration writes share one lifetime. Its type arguments
 // retain theirs, even when two arguments are instantiated with the same type.
@@ -14,7 +14,7 @@ static Generics arguments_of(Type type) {
         return type.record->generics;
     }
     if (type.kind == DYN_TYPE) {
-        return type.dynamic->args;
+        return trait_arguments(type.dynamic);
     }
     return (Generics){0};
 }
@@ -36,40 +36,14 @@ size_t region_count(Type type) {
     } else if (type.record || type.kind == DYN_TYPE) {
         count += type.kind == DYN_TYPE || own_region(type) ? 1U : 0U;
         const Generics g = arguments_of(type);
-        for (size_t i = type.kind == DYN_TYPE ? 1U : 0U; i < g.count; i++) {
+        for (size_t i = 0; i < g.count; i++) {
             count += region_count(g.args[i].type);
         }
     }
     return count;
 }
 
-static SourceRegion projected_region(const Parameter *param, Type type, size_t pos, Generics args) {
-    const Type owner = projection_owner(param);
-    if (owner.kind != TYPE_PARAM) {
-        return (SourceRegion){0};
-    }
-    const Argument *argument = argument_for(args, owner.parameter);
-    if (!argument) {
-        return (SourceRegion){0};
-    }
-    Type pattern = {0};
-    const Association *binding = projection_binding(param, argument->type, &pattern);
-    if (!binding || binding->type.kind == UNKNOWN) {
-        return (SourceRegion){owner.parameter, pos};
-    }
-    const SourceRegion result = declared_region(binding->type, type, pos, (Generics){0});
-    if (result.parameter) {
-        const size_t count = region_count(argument->type);
-        for (size_t j = 0; j < count; j++) {
-            const SourceRegion input = declared_region(pattern, argument->type, j, (Generics){0});
-            if (input.parameter == result.parameter && input.position == result.position) {
-                return (SourceRegion){owner.parameter, j};
-            }
-        }
-    }
-    return (SourceRegion){.position = SIZE_MAX};
-}
-SourceRegion declared_region(Type pattern, Type type, size_t position, Generics args) {
+SourceRegion declared_region(Type pattern, Type type, size_t position) {
     while (pattern.element && type.element) {
         if (reference(type)) {
             if (!position) {
@@ -84,10 +58,8 @@ SourceRegion declared_region(Type pattern, Type type, size_t position, Generics 
         return (SourceRegion){.position = SIZE_MAX};
     }
     if (pattern.kind == TYPE_PARAM) {
-        if (pattern.parameter->projection) {
-            return projected_region(pattern.parameter, type, position, args);
-        }
-        return (SourceRegion){pattern.parameter, position};
+        return (SourceRegion){
+            .parameter = pattern.parameter, .position = position, .associated = type};
     }
     if (pattern.kind != type.kind) {
         return (SourceRegion){0};
@@ -97,7 +69,7 @@ SourceRegion declared_region(Type pattern, Type type, size_t position, Generics 
             const Type item = type.record->members[i].type;
             const size_t count = region_count(item);
             if (position < count) {
-                return declared_region(pattern.record->members[i].type, item, position, args);
+                return declared_region(pattern.record->members[i].type, item, position);
             }
             position -= count;
         }
@@ -115,7 +87,7 @@ SourceRegion declared_region(Type pattern, Type type, size_t position, Generics 
             const size_t count = region_count(item);
             if (position < count) {
                 Type from = i ? a->params[i - 1].type : a->result;
-                return declared_region(from, item, position, args);
+                return declared_region(from, item, position);
             }
             position -= count;
         }
@@ -127,10 +99,10 @@ SourceRegion declared_region(Type pattern, Type type, size_t position, Generics 
             --position;
         }
         const Generics a = arguments_of(pattern), b = arguments_of(type);
-        for (size_t i = type.kind == DYN_TYPE ? 1U : 0U; i < a.count && i < b.count; i++) {
+        for (size_t i = 0; i < a.count && i < b.count; i++) {
             const size_t count = region_count(b.args[i].type);
             if (position < count) {
-                return declared_region(a.args[i].type, b.args[i].type, position, args);
+                return declared_region(a.args[i].type, b.args[i].type, position);
             }
             position -= count;
         }
@@ -163,7 +135,7 @@ void signature_regions(Arena *arena, const Function *declared, Function *actual)
         const Type type = i ? actual->params[i - 1].type : actual->result;
         const size_t regions = region_count(type);
         for (size_t j = 0; j < regions; ++j, ++position) {
-            const SourceRegion source = declared_region(pattern, type, j, (Generics){0});
+            const SourceRegion source = declared_region(pattern, type, j);
             if (!source.parameter && source.position != SIZE_MAX &&
                 !given_region(declared, written++)) {
                 continue;
@@ -192,31 +164,37 @@ static size_t in_owner(Type owner, SourceRegion found) {
     }
     return 0;
 }
-size_t field_region(Type owner, const Member *field, size_t position) {
+SourceRegion field_regions(Arena *arena, Type owner, const Member *field, size_t position) {
     const Record *r = owner.record;
     if (owner.kind == TUPLE_TYPE || r->closure) {
         for (size_t j = 0; j < field->index; j++) {
             position += region_count(r->members[j].type);
         }
-        return position;
+        return (SourceRegion){.position = position};
     }
     if (r->derived) {
         const DerivedFields *fields = r->derived;
         if (!fields->offsets ||
             position >= fields->offsets[field->index + 1] - fields->offsets[field->index]) {
-            return SIZE_MAX;
+            return (SourceRegion){.position = SIZE_MAX};
         }
-        return fields->positions[fields->offsets[field->index] + position];
+        return (SourceRegion){.position =
+                                  fields->positions[fields->offsets[field->index] + position]};
     }
     const Record *master = r->item->value.record;
     if (field->index >= master->count) {
-        return 0;
+        return (SourceRegion){0};
     }
     const Type pattern = master->members[field->index].type;
-    const SourceRegion found = declared_region(pattern, field->type, position, r->generics);
-    return in_owner(owner, found);
+    SourceRegion found =
+        mapped_region(arena, declared_region(pattern, field->type, position), r->generics);
+    for (SourceRegion *p = &found; p; p = p->next) {
+        p->position = in_owner(owner, *p);
+        p->parameter = NULL;
+    }
+    return found;
 }
-static size_t through_turns(Type owner, SourceRegion from, const Turn *turn) {
+static size_t through_turns(Arena *arena, Type owner, SourceRegion from, const Turn *turn) {
     while (from.parameter && from.parameter->reflected) {
         const ReflectedParameter *part = from.parameter->reflected;
         while (turn && turn->loop != part->loop) {
@@ -225,7 +203,8 @@ static size_t through_turns(Type owner, SourceRegion from, const Turn *turn) {
         if (!turn || turn->value.kind != REFLECT_FIELD) {
             return SIZE_MAX;
         }
-        from.position = field_region(turn->value.owner, turn->value.part.field, from.position);
+        from.position =
+            field_regions(arena, turn->value.owner, turn->value.part.field, from.position).position;
         if (from.position == SIZE_MAX) {
             return SIZE_MAX;
         }
@@ -264,9 +243,9 @@ void derived_regions(Arena *arena, Type owner, Record *record, Expansion fields)
                 }
             }
             for (size_t j = offsets[i]; j < offsets[i + 1]; ++j) {
-                const SourceRegion found =
-                    declared_region(pattern, m->type, j - offsets[i], record->generics);
-                positions[j] = through_turns(owner, found, fields.turn);
+                const SourceRegion found = mapped_region(
+                    arena, declared_region(pattern, m->type, j - offsets[i]), record->generics);
+                positions[j] = through_turns(arena, owner, found, fields.turn);
             }
         }
         if (fields.node) {
@@ -274,13 +253,83 @@ void derived_regions(Arena *arena, Type owner, Record *record, Expansion fields)
         }
     }
 }
-size_t place_region(const Projection *field, size_t position) {
-    for (; field && position != SIZE_MAX; field = field->parent) {
-        if (field->kind == FIELD_PATH) {
-            position = field_region(field->container, field->member, position);
-        } else if (field->kind == DEREF_PATH && !pointer(field->container)) {
-            ++position;
+static RegionInfo info_at(Type type, size_t first, size_t position, RegionInfo info) {
+    while (type.element) {
+        if (reference(type)) {
+            if (position == first) {
+                return info;
+            }
+            info.outer = first++;
+            if (type.kind == MUT_REF && type.element->kind != DYN_TYPE &&
+                type.element->kind != FUNCTION_TYPE) {
+                info.invariant = true;
+            }
+        } else if (type.kind == MUT_PTR) {
+            info.invariant = true;
+        }
+        type = *type.element;
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        const Function *f = type.signature;
+        if (position == first) {
+            info.hides = true;
+        } else {
+            const size_t given = f->given[position - first - 1];
+            if (given >= region_count(f->result)) {
+                info.invariant = true;
+            } else {
+                const RegionInfo part = region_info(f->result, given);
+                info.invariant = info.invariant || part.invariant;
+                info.hides = part.hides;
+            }
+        }
+        return info;
+    }
+    if (type.kind == TUPLE_TYPE || (type.record && type.record->closure)) {
+        for (size_t j = 0; j < type.record->count; ++j) {
+            const Type item = type.record->members[j].type;
+            const size_t end = first + region_count(item);
+            if (position < end) {
+                return info_at(item, first, position, info);
+            }
+            first = end;
+        }
+    } else if (type.record || type.kind == DYN_TYPE) {
+        const size_t own = first;
+        const bool dynamic = type.kind == DYN_TYPE;
+        const bool has_region = dynamic || own_region(type);
+        if (has_region && position == first) {
+            if (dynamic) {
+                info.hides = true;
+            } else {
+                const Record *r = type.record->item->value.record;
+                info.invariant = info.invariant || r->invariant;
+                info.hides = r->hides;
+            }
+            return info;
+        }
+        if (has_region) {
+            ++first;
+        }
+        const Generics args = arguments_of(type);
+        for (size_t i = 0; i < args.count; ++i) {
+            const Type item = args.args[i].type;
+            const size_t end = first + region_count(item);
+            if (position < end) {
+                const Parameter *p = args.params[i];
+                if (has_region && !dynamic && p->lent) {
+                    info.outer = own;
+                }
+                info.invariant = info.invariant || dynamic || p->invariant;
+                return info_at(item, first, position, info);
+            }
+            first = end;
         }
     }
-    return position;
+    abort();
+    // TinyCC on Arm64 does not know that abort cannot return.
+    return info;
+}
+RegionInfo region_info(Type type, size_t position) {
+    return info_at(type, 0, position, (RegionInfo){.outer = SIZE_MAX});
 }

@@ -8,6 +8,7 @@
 #include "inference.h"
 #include "instance.h"
 #include "reflection.h"
+#include "regions.h"
 #include "traits.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -167,7 +168,7 @@ static Type type_path(Checker *c, Type root, const Node *path) {
     return left.kind == UNKNOWN ? unknown : associated_type(c, left, path);
 }
 
-Type type_expression(Checker *c, const Node *n) {
+static Type behind(Checker *c, const Node *n, TypeKind outer) {
     if (!n) {
         return unknown;
     }
@@ -192,7 +193,7 @@ Type type_expression(Checker *c, const Node *n) {
         return function_type(c, n);
     }
     if (n->kind == N_DYN) {
-        return dynamic_type(c, n);
+        return dynamic_type(c, n, outer);
     }
     if (n->kind == N_TUPLE) {
         return tuple(c, n, NULL, unknown);
@@ -205,7 +206,7 @@ Type type_expression(Checker *c, const Node *n) {
         return read_array(c, n);
     }
     if (n->kind == N_PAREN) {
-        return type_expression(c, required(n, R_INNER));
+        return behind(c, required(n, R_INNER), outer);
     }
     if (n->kind == N_UNARY) {
         const Tag op = tag_of(n, R_OP);
@@ -216,7 +217,7 @@ Type type_expression(Checker *c, const Node *n) {
                                                     : MUT_PTR;
             const bool indirect = c->indirect;
             c->indirect = true;
-            const Type target = type_expression(c, required(n, R_OPERAND));
+            const Type target = behind(c, required(n, R_OPERAND), kind);
             c->indirect = indirect;
             return reference_to(c->arena, kind, target);
         }
@@ -296,6 +297,9 @@ Type type_expression(Checker *c, const Node *n) {
     }
     check_error(c, n, "expected a type");
     return unknown;
+}
+Type type_expression(Checker *c, const Node *n) {
+    return behind(c, n, UNKNOWN);
 }
 Type read_type(Checker *c, const Node *n) {
     const Type type = type_expression(c, n);
@@ -1100,7 +1104,14 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         }
         if (item && item->node && (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) &&
             !local_binding(c, id)) {
-            return type_method(c, n, declared_type(c, item, base), at, want);
+            Type owner = declared_type(c, item, base);
+            if (!associated_item(c->checked, owner, text(c, at))) {
+                owner = read_type(c, base);
+                if (owner.kind == UNKNOWN) {
+                    return failed_call(c, n);
+                }
+            }
+            return type_method(c, n, owner, at, want);
         }
     }
     if (base->kind == N_NAME) {
@@ -1162,7 +1173,14 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                                              : type_method(c, n, owner, at, want);
             }
             if (item && item->node && item->node->kind == N_STRUCT) {
-                return type_method(c, n, declared_type(c, item, base), at, want);
+                Type owner = declared_type(c, item, base);
+                if (!associated_item(c->checked, owner, text(c, at))) {
+                    owner = read_type(c, base);
+                    if (owner.kind == UNKNOWN) {
+                        return failed_call(c, n);
+                    }
+                }
+                return type_method(c, n, owner, at, want);
             }
             if (!item) {
                 return make_expr(c, n, CALL, unknown, NULL);
@@ -1729,6 +1747,13 @@ static Expr *binary_expr(Checker *c, const Node *n, Type want) {
     lhs->next = rhs;
     if (assign && lhs->type.kind != UNKNOWN) {
         changeable(c, lhs, ASSIGN_VALUE);
+        if ((lhs->kind == DEREF || lhs->kind == SLICE) && unsized(lhs->type)) {
+            check_error(
+                c, left,
+                combine(
+                    c->arena, "a `", lhs->type.name,
+                    "` behind a reference is not replaced: how much it takes there is not known"));
+        }
     }
     const Tag operation = op > V_ASSIGN ? assignment_op(op) : op;
     const bool arithmetic =
@@ -2372,8 +2397,8 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     if (reference(want) && want.kind == e->type.kind) {
         assert(want.element);
         assert(e->type.element);
-        if (want.element->kind == DYN_TYPE && !same_type(*want.element, *e->type.element) &&
-            !unsized(*e->type.element)) {
+        if (want.element->kind == DYN_TYPE && !is_effect(want.element->dynamic->trait) &&
+            !same_type(*want.element, *e->type.element) && !unsized(*e->type.element)) {
             return erase_reference(c, n, want, e);
         }
         if (want.element->kind == SLICE_TYPE && can_unsize(*want.element, *e->type.element)) {
@@ -2520,7 +2545,7 @@ static void declare(Checker *c, Function *f) {
     }
 }
 
-void check(Checked *checked) {
+bool check(Checked *checked) {
     Program *program = checked->program;
     declare_options(program);
     check_packages(program);
@@ -2604,6 +2629,7 @@ void check(Checked *checked) {
             }
         }
     }
+    analyze_regions(program);
     for (Function *f = checked->functions; f; f = f->next) {
         if (f->node->kind != N_COMPTIME_LET && (f->owner.name || f->trait || f->implementation)) {
             signature(checked, f);
@@ -2627,7 +2653,7 @@ void check(Checked *checked) {
         }
     }
     if (!check_lang_shapes(checked)) {
-        return;
+        return false;
     }
     verify_traits(c);
     check_type_uses(c);
@@ -2658,6 +2684,7 @@ void check(Checked *checked) {
         }
     }
     start_entries(checked);
+    return true;
 }
 
 void check_bodies(Checked *checked, Function *first) {

@@ -129,12 +129,15 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         .kind = STRUCT_TYPE, .record = r, .name = r->name, .nested = argument_types(r->generics)};
     Expr *closure = make_expr(c, n, CLOSURE, type, NULL);
     Expr **tail = &closure->first;
-    const bool moves = owned || by_value(f);
+    const bool move_all = owned || by_value(f);
     TypeKind passing = function_of(want).kind == FUNCTION_TYPE ? want.kind : SHARED_REF;
     size_t i = 0;
     for (Capture *it = captures.first; it; it = it->next, i++) {
         Binding *b = it->use->value.binding;
         const Node *at = it->use->node;
+        // An effect lends the implementation itself. Borrowing that reference
+        // again would tie the closure to the storage of the hidden argument.
+        const bool moves = move_all || b->effect;
         Expr *value = owned ? owned : binding(c, at, b);
         if (owned) {
             assert(captures.count == 1);
@@ -191,18 +194,6 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
                   .at = n->first,
                   .slot = 1,
                   .type = passing == FUNCTION_TYPE ? type : reference_to(arena, passing, type)};
-    if (holds_reference(f->result)) {
-        bool captured = true;
-        for (size_t j = 1; j < f->arity; ++j) {
-            if (f->params[j].source != NO_BORROW) {
-                captured = false;
-                break;
-            }
-        }
-        if (captured) {
-            f->params[0].source = passing == FUNCTION_TYPE ? BORROW_PARAM : BORROW_INNER;
-        }
-    }
     if (parent->last_closure) {
         parent->last_closure->next_closure = f;
     } else {
@@ -611,10 +602,12 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         f->invalid = true;
         return make_expr(c, n, CLOSURE, unknown, NULL);
     }
-    if (!target && holds_reference(f->result)) {
+    bool captures_result = !target && holds_reference(f->result);
+    if (captures_result) {
         for (size_t i = 1; i < f->arity; ++i) {
             if (holds_reference(f->params[i].type)) {
                 f->params[i].source = BORROW_PARAM;
+                captures_result = false;
             }
         }
     }
@@ -628,6 +621,13 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                       .effects = f->effects};
     if (target) {
         signature_regions(c->arena, target, sig);
+    } else if (captures_result) {
+        size_t *positions = NEW(c->arena, size_t, region_count(f->result));
+        sig->given_count = region_count(f->result);
+        sig->given = positions;
+        for (size_t j = 0; j < sig->given_count; ++j) {
+            positions[j] = j;
+        }
     }
     f->callable = signature_type(c->arena, sig);
     if (target && !boxed) {

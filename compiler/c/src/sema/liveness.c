@@ -47,10 +47,10 @@ static size_t read_slot(const Instruction *i, size_t index) {
     return input_at(i, index).slot;
 }
 static bool tracked(const Loans *loans, size_t slot) {
-    return slot != SIZE_MAX && holds_reference(loans->locals[slot]->type);
+    return slot > loans->function->arity && slot != SIZE_MAX && loans->locals[slot].count;
 }
 static bool writes(const Loans *loans, const Instruction *i) {
-    return i->kind <= INVOKE && tracked(loans, i->dest);
+    return i->kind >= COPY && i->kind <= INVOKE && tracked(loans, i->dest);
 }
 static void uses(Loans *loans, Region *region, const BasicBlock *b) {
     for (const Instruction *i = b->first; i; i = i->next) {
@@ -68,10 +68,12 @@ static void uses(Loans *loans, Region *region, const BasicBlock *b) {
             local(loans, region, i->dest)->defined = true;
         }
     }
+    loans->point_count += region->count;
     region->points = NEW(loans->arena, Point, region->count);
     size_t index = 0;
     for (const Instruction *i = b->first; i; i = i->next) {
-        region->points[index++] = (Point){.instruction = i};
+        region->points[index++] =
+            (Point){.instruction = i, .destroying = region->destroying && i->kind == DESTROY};
     }
 }
 static bool inherit(Loans *loans, Region *region, const BasicBlock *next) {
@@ -91,27 +93,35 @@ static bool inherit(Loans *loans, Region *region, const BasicBlock *next) {
     }
     return changed;
 }
-static void last_uses(Loans *loans, Region *region, bool *live) {
-    for (const Live *item = region->locals; item; item = item->next) {
-        live[item->slot] = item->outgoing;
+static void keep(Loans *loans, size_t slot, Point *begin, Point *end) {
+    if (begin < end) {
+        LocalInfo *local = &loans->locals[slot];
+        LiveRange *range = NEW(loans->arena, LiveRange, 1);
+        *range = (LiveRange){.begin = begin, .end = end, .next = local->live};
+        local->live = range;
     }
-    for (size_t j = region->count; j; j--) {
+}
+static void ranges(Loans *loans, Region *region, Point **ends) {
+    for (const Live *item = region->locals; item; item = item->next) {
+        ends[item->slot] = item->outgoing ? region->points + region->count : NULL;
+    }
+    for (size_t j = region->count; j; --j) {
         Point *point = &region->points[j - 1];
         const Instruction *i = point->instruction;
-        if (writes(loans, i)) {
-            point->kept = live[i->dest];
-            if (!i->field) {
-                live[i->dest] = false;
+        if (writes(loans, i) && !i->field && ends[i->dest]) {
+            keep(loans, i->dest, point + 1, ends[i->dest]);
+            ends[i->dest] = NULL;
+        }
+        for (size_t n = 0; n < inputs(region, i); ++n) {
+            const size_t slot = read_slot(i, n);
+            if (tracked(loans, slot) && !ends[slot]) {
+                ends[slot] = point + 1;
             }
         }
-        for (size_t n = 0; n < inputs(region, i); n++) {
-            const size_t slot = read_slot(i, n);
-            if (tracked(loans, slot) && !live[slot]) {
-                LastUse *last = NEW(loans->arena, LastUse, 1);
-                *last = (LastUse){slot, point->ends};
-                point->ends = last;
-                live[slot] = true;
-            }
+    }
+    for (const Live *item = region->locals; item; item = item->next) {
+        if (ends[item->slot]) {
+            keep(loans, item->slot, region->points, ends[item->slot]);
         }
     }
 }
@@ -142,8 +152,8 @@ void liveness(Loans *loans, const Drop *drops) {
         }
         assert(round < mir->block_count);
     }
-    bool *live = NEW(loans->arena, bool, mir->count);
+    Point **ends = (Point **)NEW(loans->arena, Point *, mir->count);
     for (size_t id = 0; id < mir->block_count; id++) {
-        last_uses(loans, &loans->regions[id], live);
+        ranges(loans, &loans->regions[id], ends);
     }
 }

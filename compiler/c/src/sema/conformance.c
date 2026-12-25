@@ -241,7 +241,7 @@ static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
     }
     return (!left->unsized || right->unsized) && (!left->must_close || right->must_close);
 }
-static bool same_signature(Arena *arena, const Function *f, const Function *decl) {
+static bool implements_signature(Arena *arena, Function *f, const Function *decl) {
     if (f->arity != decl->arity ||
         f->generics.count - f->impl_count != decl->generics.count - decl->impl_count) {
         return false;
@@ -263,13 +263,22 @@ static bool same_signature(Arena *arena, const Function *f, const Function *decl
     if (result.kind != UNKNOWN && !written_alike(result, f->result)) {
         return false;
     }
+    if (result.kind != UNKNOWN) {
+        f->result = result;
+    }
     for (size_t i = 0; i < f->arity; ++i) {
         const Type ty = substitute(arena, g, decl->params[i].type);
         const Type actual = f->params[i].type;
-        if (ty.kind != UNKNOWN && actual.kind != UNKNOWN && !written_alike(ty, actual)) {
-            return false;
+        if (ty.kind != UNKNOWN && actual.kind != UNKNOWN) {
+            if (!written_alike(ty, actual)) {
+                return false;
+            }
+            f->params[i].type = ty;
         }
     }
+    Contract *contract = NEW(arena, Contract, 1);
+    *contract = (Contract){.declaration = decl, .arguments = g};
+    f->contract = contract;
     return true;
 }
 static bool same_sources(Checker *c, const Function *f, const Function *decl) {
@@ -311,7 +320,7 @@ static void check_method(Checker *c, Function *f) {
     if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {
         message = unsafe_fn ? "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
                             : "the trait declares this an `unsafe fn`, and the impl writes it `fn`";
-    } else if (!same_signature(c->arena, f, decl) || !same_sources(c, f, decl)) {
+    } else if (!implements_signature(c->arena, f, decl) || !same_sources(c, f, decl)) {
         message = combine(
             c->arena, "`", name,
             is_effect(trait)

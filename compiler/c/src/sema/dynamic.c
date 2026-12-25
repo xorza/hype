@@ -112,7 +112,7 @@ static bool allowed(Checker *c, const Node *at, Type object) {
     return true;
 }
 
-Type dynamic_type(Checker *c, const Node *n) {
+Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
     const Node *ty = required(n, R_TY);
     const Node *base = ty->kind == N_BRACKET ? required(ty, R_BASE) : ty;
     const Item *item = path_item(c->module, base);
@@ -142,8 +142,19 @@ Type dynamic_type(Checker *c, const Node *n) {
     }
     const Type type = object_type(c->arena, (Bound){.trait = trait, .args = args});
     const ThreadMarks marks = thread_marks(c, n);
-    if (is_effect(trait) && marks) {
-        check_error(c, n, combine(c->arena, "`", type.name, "` is `Send` and `Sync` with no mark"));
+    if (is_effect(trait)) {
+        if (outer != SHARED_REF) {
+            check_error(
+                c, n,
+                combine(c->arena, "`", type.name,
+                        "` stands behind a `&`, as what is in force for an effect is lent"));
+            return unknown;
+        }
+        if (marks) {
+            check_error(c, n,
+                        combine(c->arena, "`", type.name, "` is `Send` and `Sync` with no mark"));
+            return unknown;
+        }
     }
     return allowed(c, n, type) ? thread_type(c->arena, type, marks) : unknown;
 }
@@ -161,12 +172,7 @@ bool check_erasure(Checker *c, const Node *n, Type target, Type owner) {
 }
 Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
     Type object = *want.element;
-    if (is_effect(object.dynamic->trait)) {
-        check_error(c, n,
-                    combine(c->arena, "a reference to an implementation of `",
-                            object.dynamic->trait->item->name, "` is made by its name alone"));
-        return make_expr(c, n, ERASE, unknown, value);
-    }
+    assert(!is_effect(object.dynamic->trait));
     if (!want.variable && !value->type.variable &&
         !check_erasure(c, n, object, *value->type.element)) {
         c->function->invalid = true;

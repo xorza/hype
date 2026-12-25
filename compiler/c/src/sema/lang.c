@@ -98,6 +98,12 @@ Lang implicit_variant(Text name) {
 }
 void unknown_marker(Syntax *s, const Node *attr) {
     const Span span = span_of(attr);
+    if (equals(spelling(s, required(attr, R_VALUE)->first), "exact")) {
+        diagnose(s,
+                 (Problem){.span = span,
+                           .text = "`@exact` stands on a type parameter of a struct or an enum"});
+        return;
+    }
     const char *name = copy_text(s->arena, span_text(s, span));
     diagnose(s, (Problem){
                     .span = span,

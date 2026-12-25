@@ -73,7 +73,9 @@ struct Parameter {
     const ReflectedParameter *reflected;
     Variable *inferred;
     bool reading_default, invalid_bound;
-    bool copyable, unsized, must_close, exact, indirect;
+    bool copyable, unsized, must_close, indirect;
+    const Node *exact;
+    bool used, lent, invariant;
 };
 
 typedef struct {
@@ -125,7 +127,7 @@ struct Record {
     EnumTag tag;
     bool needs_drop, has_destructor, holds_ref, must_close, holds_open, non_exhaustive, c_layout;
     DerivedFields *derived;
-    bool recursive;
+    bool recursive, invariant, hides;
     Member *members;
     Variant *variants;
     size_t variant_count;

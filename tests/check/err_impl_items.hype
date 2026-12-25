@@ -37,3 +37,14 @@ impl Bound for Arch { fn of[T](self: &Self, x: &T) { } }
 trait Typed { type Item }
 
 impl Typed for Os { fn Item() { } }
+
+@order(destroy)
+trait Ordered {
+    fn value(self: &Self) -> i64
+    fn value(self: &Self) -> i64
+}
+
+impl Ordered for Os {
+    fn value(self: &Self) -> i64 { 1 }
+    fn value(self: &Self) -> i64 { 2 }
+}

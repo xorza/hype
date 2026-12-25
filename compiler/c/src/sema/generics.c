@@ -78,7 +78,11 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
                 if (equals(ident, "unsized")) {
                     p->unsized = true;
                 } else if (equals(ident, "exact")) {
-                    p->exact = true;
+                    if (owner->kind == N_STRUCT || owner->kind == N_ENUM) {
+                        p->exact = attr;
+                    } else {
+                        unknown_marker(c->syntax, attr);
+                    }
                 } else if (equals(ident, "must_close")) {
                     p->must_close = true;
                 } else if (!speed_hint(c->syntax, attr) && !deprecated_marker(c->syntax, attr)) {

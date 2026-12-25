@@ -28,3 +28,18 @@ impl Typed for Os { fn Item() { } }
 src/main.hype:34:7: note: the trait is declared here
 trait Typed { type Item }
       ^^^^^
+src/main.hype:38:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+@order(destroy)
+^^^^^^^^^^^^^^^
+src/main.hype:41:8: error: `value` is already declared
+    fn value(self: &Self) -> i64
+       ^^^^^
+src/main.hype:40:8: note: declared here
+    fn value(self: &Self) -> i64
+       ^^^^^
+src/main.hype:46:8: error: `value` is already declared
+    fn value(self: &Self) -> i64 { 2 }
+       ^^^^^
+src/main.hype:45:8: note: declared here
+    fn value(self: &Self) -> i64 { 1 }
+       ^^^^^

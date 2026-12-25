@@ -136,7 +136,13 @@ add_library(compiler OBJECT
     src/sema/layout.c
     src/sema/liveness.c
     src/sema/loans.c
+    src/sema/loan_call.c
+    src/sema/loan_effects.c
+    src/sema/loan_signature.c
     src/sema/regions.c
+    src/sema/associated_regions.c
+    src/sema/same_regions.c
+    src/sema/variance.c
     src/sema/lower.c
     src/sema/storage.c
     src/sema/operands.c
@@ -194,7 +200,6 @@ if(BUILD_TESTING)
     if(host MATCHES "^(x86_64-(linux|windows)|aarch64-(linux|macos))$")
         set(native ON)
     endif()
-    option(HYPE_FULL_CORPUS "Include shared cases the C compiler is still working towards" OFF)
     function(program_tests suite)
         if(suite STREQUAL "programs")
             set(script tests/programs.cmake)
@@ -205,9 +210,7 @@ if(BUILD_TESTING)
             set(names)
             foreach(source IN LISTS sources)
                 cmake_path(GET source STEM name)
-                if(HYPE_FULL_CORPUS OR NOT name IN_LIST ARGN)
-                    list(APPEND names "${name}")
-                endif()
+                list(APPEND names "${name}")
             endforeach()
         endif()
         foreach(name IN LISTS names)
@@ -219,17 +222,10 @@ if(BUILD_TESTING)
             set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
         endforeach()
     endfunction()
-    program_tests(check err_assoc_bounds
-        err_borrows err_closures
-        err_constant_items err_constant_tables
-        err_dyn_args err_effect_borrows err_effect_references err_exact
-        err_filled_uses err_from err_inner
-        err_one_lifetime
-        err_reflection err_result_sources err_static err_type_bounds
-        result_sources)
+    program_tests(check)
     program_tests(mir)
     program_tests(run)
-    program_tests(build box containers effects)
+    program_tests(build)
     program_tests(interpret)
     program_tests(target)
     program_tests(programs packages images arrays tuples structs references moves conversion_errors

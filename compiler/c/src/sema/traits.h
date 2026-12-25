@@ -15,6 +15,7 @@ struct Association {
     const Node *node;
     Type type;
     bool resolving;
+    const Bound *declared_bounds;
     Association *next;
 };
 struct Implementation {
@@ -67,7 +68,7 @@ void require_bounds(Checker *c, const Node *at, Generics args);
 void check_type_uses(Checker *c);
 const Bound *bounds_of(Checker *c, Type type);
 void associated_bounds(Checker *c, Parameter *p, const Node *node);
-void check_association(Checker *c, const Implementation *impl, const Association *assoc,
+void check_association(Checker *c, const Implementation *impl, Association *assoc,
                        const Node *decl);
 Type impl_type(const Implementation *impl, Association *assoc);
 Type thread_type(Arena *arena, Type type, ThreadMarks marks);
@@ -79,7 +80,8 @@ Type projection_owner(const Parameter *p);
 Bound goal_for(Arena *arena, Trait *trait, Type owner);
 Selection select_impl(Arena *arena, const Bound *goal);
 const Selection *known_solution(const Bound *goal);
-const Association *projection_binding(const Parameter *p, Type owner, Type *pattern);
+const Bound *projection_goal(const Parameter *p);
+const Association *projection_binding(const Parameter *p, const Implementation *impl);
 bool builtin_overlap(const Implementation *impl);
 Generics trait_arguments(const Bound *bound);
 const char *bound_name(Arena *arena, const Bound *bound);

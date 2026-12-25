@@ -166,6 +166,9 @@ Expr *mutable_index(Checker *c, Expr *call) {
     Expr *base = lent->first;
     Function *method = operator_method(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"},
                                        base->type, lent->next->type);
+    if (!method) {
+        c->function->invalid = true;
+    }
     lent->type = reference_to(c->arena, MUT_REF, base->type);
     lent->value.reserved = true;
     call->value.callee = method;

@@ -12,14 +12,9 @@ Bound goal_for(Arena *arena, Trait *trait, Type owner) {
 static const char *name_at(Checker *c, const Token *at) {
     return copy_text(c->arena, spelling(c->syntax, at));
 }
-static bool marked(const Syntax *s, const Node *n, const char *name) {
-    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        const Node *v = required(a, R_VALUE);
-        if (v->kind == N_NAME && equals(spelling(s, v->first), name)) {
-            return true;
-        }
-    }
-    return false;
+static bool mark_named(const Syntax *s, const Node *attr, const char *name) {
+    const Node *value = required(attr, R_VALUE);
+    return value->kind == N_NAME && equals(spelling(s, value->first), name);
 }
 static void unsafe_item(Checker *c, const Node *node, const Token *at) {
     if (tag_of(node, R_SAFETY) == V_UNSAFE && !c->module->scope->package->manifest.unsafe_code) {
@@ -55,10 +50,19 @@ void define_trait(Checker *c, Item *item) {
         unsafe_item(c, n, item->at);
     }
     Parameter *self = NEW(c->arena, Parameter, 1);
-    *self = (Parameter){.name = "Self",
-                        .node = n,
-                        .unsized = marked(c->syntax, n, "unsized"),
-                        .must_close = marked(c->syntax, n, "must_close")};
+    *self = (Parameter){.name = "Self", .node = n};
+    for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
+        if (mark_named(c->syntax, attr, "unsized")) {
+            self->unsized = true;
+        } else if (mark_named(c->syntax, attr, "must_close")) {
+            self->must_close = true;
+        } else if (!lang_marker(c->syntax, attr) && !deprecated_marker(c->syntax, attr) &&
+                   !speed_hint(c->syntax, attr)) {
+            check_error(c, attr,
+                        "no such marker stands here: a program's own is of a field, a variant, a "
+                        "type or a function");
+        }
+    }
     Generics outer = {.params = (Parameter **)NEW(c->arena, Parameter *, 1),
                       .args = NEW(c->arena, Argument, 1),
                       .count = 1};
@@ -221,7 +225,11 @@ static void inherit(Arena *arena, Parameter *p) {
 }
 void associated_bounds(Checker *c, Parameter *p, const Node *node) {
     Type self = {.kind = TYPE_PARAM, .name = p->name, .parameter = p};
-    p->unsized = marked(c->syntax, node, "unsized");
+    for (const Node *attr = child(node, R_ATTRIBUTES); attr; attr = attr->next) {
+        if (mark_named(c->syntax, attr, "unsized")) {
+            p->unsized = true;
+        }
+    }
     collect_bound(c, p, self, child(node, R_BOUNDS));
     inherit(c->arena, p);
 }
@@ -268,6 +276,19 @@ void nested_test(Checker *c, const Node *n) {
     diagnose(c->syntax, (Problem){.span = token_of(n, R_NAME)->span,
                                   .text = "a test stands in a module, and in no other item"});
 }
+static bool repeated_method(Checker *c, const Node *node, const Function *methods) {
+    const Token *at = token_of(node, R_NAME);
+    const Text name = spelling(c->syntax, at);
+    for (const Function *f = methods; f; f = f->next_method) {
+        const Token *other = token_of(f->node, R_NAME);
+        const Text previous = spelling(c->syntax, other);
+        if (name.length == previous.length && !memcmp(name.data, previous.data, name.length)) {
+            redeclared(c->syntax, at, name_at(c, at), other);
+            return true;
+        }
+    }
+    return false;
+}
 void trait_items(Checker *c, Trait *trait) {
     Generics g = trait->generics;
     inherit(c->arena, g.params[0]);
@@ -292,8 +313,7 @@ void trait_items(Checker *c, Trait *trait) {
                                                    name_at(c, at), "` is, and the trait none")});
             }
             for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
-                const Node *v = required(attr, R_VALUE);
-                if (v->kind != N_NAME || !equals(spelling(c->syntax, v->first), "unsized")) {
+                if (!mark_named(c->syntax, attr, "unsized")) {
                     check_error(c, attr,
                                 "no such marker stands here: a program's own is of a field, a "
                                 "variant, a type or a function");
@@ -303,6 +323,9 @@ void trait_items(Checker *c, Trait *trait) {
         }
         if (n->kind != N_FN) {
             check_error(c, n, "a trait holds functions and associated types alone");
+            continue;
+        }
+        if (repeated_method(c, n, trait->methods)) {
             continue;
         }
         Function *f = new_method(c, n, item->name, g, g.args[0].type);
@@ -400,6 +423,9 @@ void implement(Checker *c, const Node *block) {
             check_error(
                 c, n,
                 "an impl of a trait holds the functions and the associated types of the trait");
+            continue;
+        }
+        if (repeated_method(c, n, impl->methods)) {
             continue;
         }
         Function *f = new_method(c, n, prefix, c->generics, owner);

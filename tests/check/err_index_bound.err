@@ -1,0 +1,6 @@
+src/main.hype:8:7: error: `@lang(index_mut)` marks an item of another shape: `IndexMut[Idx]` is a trait with the function `index_mut(self: &mut Self, index: Idx) -> &mut Self.Output`
+trait IndexMut[Idx]: Missing[Idx] {
+      ^^^^^^^^
+src/main.hype:8:22: error: `Missing` is not declared
+trait IndexMut[Idx]: Missing[Idx] {
+                     ^^^^^^^

@@ -238,3 +238,9 @@ src/main.hype:303:9: error: `x` is lent, and the loan is still used: this assign
 src/main.hype:300:13: note: lent here
     mut r = &x
             ^^
+src/main.hype:312:5: error: `xs[a].first` is lent, and the loan is still used: this assigns to it
+    xs[b].len = 1
+    ^^^^^^^^^^^^^
+src/main.hype:311:16: note: lent here
+    let held = &xs[a].first
+               ^^^^^^^^^^^^

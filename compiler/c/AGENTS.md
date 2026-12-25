@@ -54,10 +54,8 @@ run-clang-tidy -p build/debug &&
 cmake --workflow release
 ```
 
-For the full shared corpus, configure with `cmake --preset debug -B build/parity -DHYPE_FULL_CORPUS=ON`,
-then run `cmake --build build/parity` and `ctest --test-dir build/parity`. This includes cases the C
-compiler still fails. As in the [Rust gate](../rust/AGENTS.md#verification), the compiler in Hype
-alone runs cases with a file the bootstrap leaves out.
+Every workflow includes the full shared corpus. As in the [Rust gate](../rust/AGENTS.md#verification),
+only the compiler in Hype runs cases containing files the bootstraps leave out.
 
 The driver tests also run directly against C. In `compiler/rust`, run
 `HYPE_TEST_BOOTSTRAP="$PWD/../c/build/debug/bootstrap-c" cargo test --package driver --test hype --all-features`.
