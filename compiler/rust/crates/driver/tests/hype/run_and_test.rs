@@ -337,7 +337,9 @@ fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
     let older = COMPILER.to_str().unwrap();
     let no_names =
         ": error: this tells no benches: `hype bench` of the older code builds one that does\n";
-    assert_eq!(against(older), gave(1, "", &format!("{older}{no_names}")));
+    // A path is told with `/` on every system.
+    let told = older.replace('\\', "/");
+    assert_eq!(against(older), gave(1, "", &format!("{told}{no_names}")));
 }
 
 #[test]
