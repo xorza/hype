@@ -418,6 +418,8 @@ void operator_method_body(Checked *checked, Function *f) {
     place(&b, done);
     emit(&b, (Instruction){.kind = RET});
     if (lower_operator(checked, mir, call)) {
+        // A built-in has MIR in place of the trait's default body, even when that body reflects.
+        f->reflecting = false;
         f->body = op;
         f->mir = mir;
         finish_body(checked, f);

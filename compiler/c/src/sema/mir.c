@@ -73,6 +73,9 @@ size_t field_count(const Expr *e) {
         return e->value.variant->count;
     }
     const Type type = e->type;
+    if (type.kind == UNIT) {
+        return 0;
+    }
     if (type.kind == ARRAY_TYPE) {
         return array_length(type);
     }

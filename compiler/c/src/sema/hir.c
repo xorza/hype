@@ -207,7 +207,9 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         write_string(out, expr->label->name);
         write_string(out, ": ");
     }
-    if (expr->kind == BORROW) {
+    if (expr->kind == STRUCT && expr->type.kind == UNIT) {
+        write_string(out, "Unit");
+    } else if (expr->kind == BORROW) {
         write_string(out, expr->type.kind == MUT_REF ? "Ref mut" : "Ref");
     } else if (expr->kind == BUILTIN) {
         const Builtin op = expr->value.operation.op;

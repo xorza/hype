@@ -2851,15 +2851,29 @@ bool check(Checked *checked) {
             checked->drop_in_place = drop;
         }
     }
+    // As in the reference's settle_values, concrete layouts need the constants of their
+    // fields before the remaining generic declarations do.
+    for (Package *p = program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            for (Item *item = m->scope->first; item; item = item->next) {
+                if ((item->node->kind == N_STRUCT || item->node->kind == N_ENUM) &&
+                    !item->value.record->generics.count) {
+                    (void)declared_type(c, item, item->node);
+                }
+            }
+        }
+    }
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->syntax = &m->syntax;
             c->module = m;
             for (Item *item = m->scope->first; item; item = item->next) {
                 if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
-                    (void)declared_type(c, item, item->node);
-                    collect_defaults(checked, item->value.record);
                     const Generics g = item->value.record->generics;
+                    if (g.count) {
+                        (void)declared_type(c, item, item->node);
+                    }
+                    collect_defaults(checked, item->value.record);
                     for (size_t i = 0; i < g.count; i++) {
                         if (child(g.params[i]->node, R_DEFAULT)) {
                             (void)default_type(c, item, g.params[i]);
@@ -2908,7 +2922,7 @@ bool check(Checked *checked) {
         }
     }
     for (Function *f = checked->functions; f; f = f->next) {
-        if (f->node->kind != N_COMPTIME_LET && (f->owner.name || f->trait || f->implementation)) {
+        if (f->node->kind != N_COMPTIME_LET && (f->trait || f->implementation)) {
             signature(checked, f);
         }
     }

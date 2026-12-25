@@ -88,7 +88,7 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
         test(b, pointed_to(b->arena, value), shape->fields, fail);
         return;
     }
-    if (p->kind == VARIANT || (p->kind == LITERAL && p->type.kind != UNIT)) {
+    if (p->kind == VARIANT || p->kind == LITERAL) {
         Operand key = value;
         uint64_t bits = 0;
         if (p->kind == VARIANT) {
@@ -200,7 +200,7 @@ static void end_taken(Builder *b, Operand value, const Shape *shape, bool root) 
         for (size_t i = 0; i < count; i++) {
             end_taken(b, part(b, value, p, i), &shape->fields[i], false);
         }
-    } else if (!root && !(p->kind == LITERAL && p->type.kind == UNIT)) {
+    } else if (!root) {
         return;
     }
     b->mir->has_moves = true;

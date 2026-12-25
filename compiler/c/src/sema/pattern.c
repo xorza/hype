@@ -439,6 +439,13 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         }
         return out;
     }
+    if (n->kind == N_UNIT) {
+        const Type unit = {.kind = UNIT, .name = "()"};
+        if (!require_type(c, n, type, unit)) {
+            return make_expr(c, n, WILD, (Type){.name = "?"}, NULL);
+        }
+        return make_expr(c, n, STRUCT, unit, NULL);
+    }
     if (n->kind == N_TUPLE) {
         if (type.kind == TUPLE_TYPE) {
             return aggregate(p, n, type, NULL);
@@ -491,7 +498,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         c->function->invalid = true;
         return patterns_alone(p, n);
     } else if (n->kind == N_TRUE || n->kind == N_FALSE || n->kind == N_CHAR || n->kind == N_STR ||
-               n->kind == N_UNIT || n->kind == N_INT || n->kind == N_FLOAT ||
+               n->kind == N_INT || n->kind == N_FLOAT ||
                (n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG)) {
         if (p.never) {
             return make_expr(c, n, WILD, type, NULL);
@@ -526,7 +533,7 @@ bool destructures(Checker *c, const Node *pattern) {
         }
     }
     return pattern->kind == N_CALL || pattern->kind == N_FIELD || pattern->kind == N_VARIANT_NAME ||
-           pattern->kind == N_TUPLE ||
+           pattern->kind == N_TUPLE || pattern->kind == N_UNIT ||
            (pattern->kind == N_NAME &&
             implicit_variant(spelling(c->syntax, pattern->first)) != LI_NONE);
 }
