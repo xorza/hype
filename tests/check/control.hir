@@ -83,6 +83,25 @@ main.either(flag: bool) -> u8
       else: Block: Never
         value: Return: Never
           Literal 2: u8
+main.no_tail() -> ()
+  Block: ()
+    Return: Never
+    Let n: i32
+      Literal 1: i32
+main.keyword(word: &Str) -> bool
+  Block: bool
+    value: Match: bool
+      Arm: bool
+        Or: &Str
+          Deref: &Str
+            Literal "in": Str
+          Deref: &Str
+            Literal "if": Str
+        Literal true: bool
+      Arm: bool
+        Wild: &Str
+        Literal false: bool
+      Binding word: &Str
 main.nothing(flag: bool) -> ()
   Block: ()
     If: ()

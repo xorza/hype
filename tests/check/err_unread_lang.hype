@@ -1,0 +1,24 @@
+//- package
+name = "hype.core"
+//- main
+@lang(option)
+enum Option[T] { Some(value.move(): T), None }
+
+@lang(index)
+trait Index[Idx] {
+    type Output
+    fn index(self: &Cell, index: Idx) -> &Self.Output
+}
+
+struct Cell { value: i32 }
+
+fn bound[T: Missing](item: T) { item.absent() }
+
+effect Clock { fn now(self: &Self) }
+@when(test)
+struct Stopped { }
+@default
+impl Clock for Stopped { fn now(self: &Self) { } }
+
+@lang(main_failed)
+fn Cell() { }

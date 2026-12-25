@@ -10,6 +10,21 @@ main.<Quiet as Out>.put
     _2: i64 x
 bb0:
     return
+main.Clock.tick
+    _0: i64
+    _1: &impl Clock Clock
+    _2: i64
+    _3: &mut impl Clock
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = Cast(_1)
+    _2 = call main.Clock.now[impl Clock](move _3) -> bb1
+bb1:
+    _0 = Add(_2, 1_i64)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
 main.both
     _0: ()
     _1: i64 x
@@ -18,7 +33,6 @@ main.both
     _4: &mut dyn Out
     _5: ()
     _6: i64 t
-    _7: &mut impl Clock
 bb0:
     StorageLive(_4)
     _4 = Cast(_3)
@@ -28,11 +42,8 @@ bb1:
     StorageDead(_5)
     StorageDead(_4)
     StorageLive(_6)
-    StorageLive(_7)
-    _7 = Cast(_2)
-    _6 = call main.Clock.now[impl Clock](move _7) -> bb2
+    _6 = call main.Clock.tick[impl Clock](_2) -> bb2
 bb2:
-    StorageDead(_7)
     StorageDead(_6)
     return
 main.call
@@ -114,6 +125,11 @@ bb7:
 bb8:
     StorageDead(_1)
     return
+main.Clock.STEP
+    _0: i64
+bb0:
+    _0 = 1_i64
+    return
 main.start.{closure#0}
     _0: ()
     _1: &main.start.{closure#0} captures
@@ -135,7 +151,6 @@ main.both[main.Fake]
     _4: &mut dyn Out
     _5: ()
     _6: i64 t
-    _7: &mut Fake
 bb0:
     StorageLive(_4)
     _4 = Cast(_3)
@@ -145,11 +160,8 @@ bb1:
     StorageDead(_5)
     StorageDead(_4)
     StorageLive(_6)
-    StorageLive(_7)
-    _7 = Cast(_2)
-    _6 = call main.<main.Fake as main.Clock>.now(move _7) -> bb2
+    _6 = call main.Clock.tick[main.Fake](_2) -> bb2
 bb2:
-    StorageDead(_7)
     StorageDead(_6)
     return
 main.call[main.Quiet]
@@ -167,4 +179,19 @@ bb0:
 bb1:
     StorageDead(_4)
     StorageDead(_3)
+    return
+main.Clock.tick[main.Fake]
+    _0: i64
+    _1: &Fake Clock
+    _2: i64
+    _3: &mut Fake
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = Cast(_1)
+    _2 = call main.<main.Fake as main.Clock>.now(move _3) -> bb1
+bb1:
+    _0 = Add(_2, 1_i64)
+    StorageDead(_3)
+    StorageDead(_2)
     return

@@ -7,3 +7,24 @@ src/main.hype:14:12: error: the compiler supplies no function `filled` here: `@i
 src/main.hype:14:32: error: `[T]` has no size of its own, so it is held behind a reference or a pointer
     pub fn filled(value: T) -> Self
                                ^^^^
+src/main.hype:20:19: error: the compiler supplies `read` as `unsafe fn read(self: Self) -> T`
+    pub unsafe fn read(value: Self) -> T
+                  ^^^^
+src/main.hype:20:19: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+    pub unsafe fn read(value: Self) -> T
+                  ^^^^
+src/main.hype:23:12: error: `read` is already declared
+    pub fn read(self: Self) -> T
+           ^^^^
+src/main.hype:20:19: note: declared here
+    pub unsafe fn read(value: Self) -> T
+                  ^^^^
+src/main.hype:23:12: error: the compiler supplies `read` as `unsafe fn read(self: Self) -> T`
+    pub fn read(self: Self) -> T
+           ^^^^
+src/main.hype:27:1: error: the compiler has no marker `@intrinsic` here, and one of the program's own is a struct, named with a capital
+@intrinsic
+^^^^^^^^^^
+src/main.hype:28:4: error: this function has no body
+fn repeated()
+   ^^^^^^^^

@@ -4,3 +4,15 @@ unsafe trait Send { }
 src/main.hype:7:13: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 unsafe impl Send for Handle { }
             ^^^^
+src/main.hype:8:13: error: `Missing` is not declared
+unsafe impl Missing for Handle { }
+            ^^^^^^^
+src/main.hype:9:13: error: `Send` and `Sync` are implemented for a struct or an enum: what `i32` holds says whether it is so
+unsafe impl Send for i32 { }
+            ^^^^
+src/main.hype:12:14: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+unsafe trait Another { }
+             ^^^^^^^
+src/main.hype:12:14: error: the item `@lang(send)` marks is named `Send`
+unsafe trait Another { }
+             ^^^^^^^

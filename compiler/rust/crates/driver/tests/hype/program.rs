@@ -7,7 +7,7 @@ use corpus::Fixture;
 
 use crate::host::{HOST, TARGETS, executable_name};
 use crate::run::printed;
-use crate::{SCRATCH, bootstrap};
+use crate::{BOOTSTRAP, SCRATCH, bootstrap};
 
 /// A package in a folder of its name. A run from the one above names an error's file
 /// `<name>/src/main.hype`, and a panic's `src/main.hype`, as from any folder.
@@ -82,7 +82,7 @@ impl Program {
 
     /// Runs it in the interpreter for `target`.
     pub(crate) fn interpreted(&self, target: &str) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
+        let mut command = Command::new(&*BOOTSTRAP);
         command.args(["interpret", "--target", target, &self.name]);
         command
     }

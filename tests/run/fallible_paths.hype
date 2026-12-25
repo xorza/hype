@@ -1,3 +1,17 @@
+use core.convert.From
+
+struct Failure { code: u8 }
+
+impl From[u8] for Failure {
+    fn from(value: u8) -> Self {
+        Failure(code: value + 20)
+    }
+}
+
+fn converted(n: u8) -> Result[u8, Failure] {
+    parse(n)? + 1
+}
+
 fn pick(n: u8) -> Option[u8] {
     if n == 0 { None } else { n }
 }
@@ -22,6 +36,42 @@ fn read(calls: &mut u8) -> u8 {
     4
 }
 
+fn by[T](work: &mut fn() -> Result[T, u8]) -> Result[T, u8] {
+    work()
+}
+
+fn total(n: u8) -> Result[Option[u32], u8] {
+    let x: u32 = by(|| {
+        if n == 0 {
+            fail 17
+        }
+        Ok(u32.from(n) * 3)
+    })?
+    Some(x)
+}
+
+fn wrapped(n: u8) -> Result[Option[u32], u8] {
+    if n == 0 {
+        return None
+    }
+    Some(u32.from(n))
+}
+
+fn ok(stop: bool) -> Result[(), u8] {
+    if stop {
+        return ()
+    }
+}
+
+fn away[T](read: fn() -> T) -> T {
+    read()
+}
+
+fn outer(n: u8) -> u8 {
+    let value = away(|| { if n == 0 { Ok(3_u8) } else { Err(n) } })
+    value catch e { e }
+}
+
 fn main() -> u8 {
     mut calls = 0_u8
     let a = add(3) else read(&mut calls)
@@ -36,6 +86,23 @@ fn main() -> u8 {
     }
     if !(add(0) is None) || !(twice(0) is Err(11)) {
         return 3
+    }
+    let good = converted(12) catch e { e.code }
+    let bad = converted(0) catch e { e.code }
+    if good != 13 || bad != 31 {
+        return 4
+    }
+    if !(total(0) is Err(17)) || !(total(3) is Ok(Some(9))) {
+        return 5
+    }
+    if !(ok(false) is Ok(_)) || !(ok(true) is Ok(_)) {
+        return 6
+    }
+    if !(wrapped(0) is Ok(None)) || !(wrapped(4) is Ok(Some(4))) {
+        return 7
+    }
+    if outer(0) != 3 || outer(5) != 5 {
+        return 8
     }
     0
 }

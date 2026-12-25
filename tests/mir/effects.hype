@@ -18,9 +18,16 @@ impl Out for Quiet {
     fn put(self: &mut Self, x: i64) {}
 }
 
+impl Clock {
+    fn tick() -> i64 uses Clock {
+        comptime STEP = 1_i64
+        Clock.now() + STEP
+    }
+}
+
 fn both(x: i64) uses dyn Out, Clock {
     Out.put(x)
-    let t = Clock.now()
+    let t = Clock.tick()
 }
 
 fn call(f: &fn(i64) uses dyn Out) uses Out { f(1) }

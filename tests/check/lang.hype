@@ -90,3 +90,5 @@ fn matched(r: Result[i32, bool]) -> i32 {
         Err(false) => 0,
     }
 }
+
+test "core is checked without a test runner" { }

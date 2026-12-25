@@ -10,6 +10,10 @@ fn chain(a: i64) -> i64 {
 
 // As a value, and in a loop, whose `continue` and `break` end what is bound.
 fn value(h: Held) -> bool { h is Held.Bare(n) && n > 1 }
+fn discard(n: i64) {
+    (make(n) is Held.Empty).drop()
+    u8.from(n).drop()
+}
 fn turns(a: i64) {
     while make(a) is Held.Full(loud:, ..) {
         if loud.n == 1 { continue }

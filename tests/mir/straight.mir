@@ -14,6 +14,14 @@ bb0:
     StorageDead(_4)
     StorageDead(_3)
     return
+main.diverges
+    _0: i64
+    _1: Never a
+    _2: i64 b
+    _3: i64 value
+bb0:
+    StorageLive(_3)
+    goto bb0
 main.nothing
     _0: ()
 bb0:

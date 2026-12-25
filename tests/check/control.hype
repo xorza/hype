@@ -46,6 +46,15 @@ fn either(flag: bool) -> u8 {
     }
 }
 
+fn no_tail() {
+    return
+    let n = 1_i32
+}
+
+fn keyword(word: &Str) -> bool {
+    match word { "in" | "if" => true, _ => false }
+}
+
 fn nothing(flag: bool) {
     if flag { return }
     let unit = if flag { () } else { return }

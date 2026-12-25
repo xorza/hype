@@ -35,3 +35,27 @@ fn usage() {
     undeclared.field.drop()
     undeclared = 1_i32
 }
+
+trait Reserved {
+    type u8
+    fn i64(self: &Self)
+    fn drop(self: Self)
+}
+impl Reserved for Width { type u8 = i32 }
+
+impl Width {
+    comptime fields = 1_i32
+    comptime is_copy = false
+}
+
+fn needs(f: &fn(i32)) { }
+fn arguments(f: &fn(i32)) {
+    needs(|Self| { })
+    f(1, i32)
+    let a = i32.move()
+    let b = Width.move()
+    i32.x = 2
+    Self.unknown()
+}
+
+impl[T] Self[T] { }

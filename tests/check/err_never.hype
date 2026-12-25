@@ -24,3 +24,9 @@ fn matched(n: Never) {
 }
 
 fn field(n: Never) { for x in n.up { } }
+
+fn bytes(data: &[u8]) { }
+fn convert(array: &Array[Never, 8], ptr: &Never) {
+    bytes(array)
+    let value: *u8 = ptr
+}

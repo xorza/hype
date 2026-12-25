@@ -2,6 +2,7 @@
 //! it ends with.
 
 use std::collections::HashMap;
+use std::env;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
@@ -48,11 +49,16 @@ const OF_BOTH: Half = Half::OfBoth(Tokens::leaves_out);
 /// The others, which the compiler in Hype alone is held to.
 const OF_HYPE: Half = Half::OfHype(Tokens::leaves_out);
 
-fn bootstrap(folder: &Path, args: &[&str]) -> Run {
-    ended(
-        Command::new(env!("CARGO_BIN_EXE_bootstrap")).args(args),
-        folder,
+/// The driver under test. The independent self-hosting build in `compiler` still starts from Rust.
+static BOOTSTRAP: LazyLock<PathBuf> = LazyLock::new(|| {
+    env::var_os("HYPE_TEST_BOOTSTRAP").map_or_else(
+        || PathBuf::from(env!("CARGO_BIN_EXE_bootstrap")),
+        |path| PathBuf::from(path).canonicalize().unwrap(),
     )
+});
+
+fn bootstrap(folder: &Path, args: &[&str]) -> Run {
+    ended(Command::new(&*BOOTSTRAP).args(args), folder)
 }
 
 fn packages() -> PathBuf {
@@ -490,9 +496,9 @@ fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
         let mut others = Vec::new();
         for &(place, held) in &addresses {
             assert_eq!(place % 8, 0, "{target}");
-            match &read.at(held)[..4] {
-                b"many" => texts[0] += 1,
-                b"last" => texts[1] += 1,
+            match read.at(held).get(..4) {
+                Some(b"many") => texts[0] += 1,
+                Some(b"last") => texts[1] += 1,
                 _ => {
                     others.push(held);
                     continue;

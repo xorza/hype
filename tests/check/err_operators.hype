@@ -2,6 +2,10 @@ struct Point { x: i32 }
 
 fn unit() { }
 
+fn unsigned(a: i32, b: u8) -> u8 { !a & b }
+fn mixed(p: Point, n: i32) -> i32 { p + n }
+fn diverges(p: Never, n: i32) -> i32 { p + n }
+
 fn main() {
     let t = true
     let u = 1_u8
@@ -10,6 +14,7 @@ fn main() {
 
     let a = t + t
     let b = t * 1_i32
+    let 1_i32 = t * 1_i32
     let c = p - p
     let d = unit() / unit()
     let e = x & x

@@ -21,6 +21,17 @@ fn find(s: &Str) -> u8 {
         _ => 12,
     }
 }
+fn adjust(value: &mut Slot[u8]) -> u8 {
+    match value {
+        .Full(stage) if *stage == 0 => 1,
+        .Full(stage) => {
+            *stage += 2
+            *stage
+        },
+        .Half(_) | .Bare => 0,
+    }
+}
+
 fn main() -> u8 {
     if number(Slot.Full(17), true) != 17 || number(Slot.Half(0), true) != 1 {
         return 1
@@ -37,6 +48,14 @@ fn main() -> u8 {
     }
     if find("x\0y") != 11 || find("x\0z") != 12 || find("") != 11 || find("7") != 10 {
         return 4
+    }
+    mut value = Slot.Full(2_u8)
+    if adjust(&mut value) != 4 {
+        return 5
+    }
+    value = Slot.Full(0)
+    if adjust(&mut value) != 1 {
+        return 6
     }
     second(Pair(first: item.move(), second: 27_u8))
 }

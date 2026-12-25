@@ -305,3 +305,10 @@ fn lent_around(x0: i64) -> Never {
         r = &y
     }
 }
+
+// Two projections first differ at the array index, before the fields are selected.
+fn element_fields(mut xs: Array[Buf, 2], a: usize, b: usize) {
+    let held = &xs[a].first
+    xs[b].len = 1
+    show(held)
+}

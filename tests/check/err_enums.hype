@@ -41,3 +41,14 @@ fn beside(unread: Unread, too: UnreadToo, side: Side) -> i32 {
 
 // The fields of a variant are written out.
 enum Derived[T] { One(comptime if true { x: T }) }
+
+enum MissingField { Good, Bad(value: Missing) }
+
+fn invalid(shape: Twice, field: MissingField) {
+    let a = Open.Missing(x: absent)
+    let b = Open.Has(1, missing)
+    let c = Twice.B(2)
+    let d = Twice.A
+    let Twice.B(x) = shape.move()
+    match field.move() { MissingField.Bad(y) => { } }
+}

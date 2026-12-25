@@ -11,3 +11,6 @@ impl Out for Stdout {
 }
 
 fn main() uses Clock, dyn Out {}
+
+@default
+fn outside(self: &mut Self) { }

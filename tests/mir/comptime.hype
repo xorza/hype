@@ -25,9 +25,27 @@ fn days() -> &Array[Day, 3] { &[Day.Mon, Day.Sat(258), Day.Sun(from: -2, open: t
 fn nested() -> &(one: Mixed, two: i16) { &(one: MIXED, two: -1) }
 fn part() -> &u32 { &MIXED.wide }
 fn copied() -> Mixed { MIXED }
+fn direct() -> &Mixed { &MIXED }
+
+struct MoveOnly { n: i32 = 3 }
+comptime DATA = MoveOnly()
+fn data() -> MoveOnly { DATA }
+fn write(n: i32) { }
+fn selected() {
+    comptime if false { write(0) } else if true { write(DATA.n) } else { write(1) }
+}
+fn take_field() -> bool { MIXED.wide.move() is 0x01020304 }
+fn mutate() {
+    mut value = MIXED
+    value = MIXED
+}
 
 // A reference is zeros, and after the bytes stands what each refers to, by its place.
 comptime NAMES = ["a", "b\n"]
+comptime WORD = &"a word"[2..5]
+comptime TEXTS: &[&Str] = &["x", "yz"]
+fn word() -> &Str { WORD }
+fn texts() -> &(slice: &[&Str], part: &Str) { &(slice: TEXTS, part: WORD) }
 fn name(i: usize) -> &Str { NAMES[i] }
 fn table() -> &(one: &[&Str], two: &u16, three: &[&Mixed]) {
     &(three: &[&MIXED], one: &["x", "yz"], two: &258)

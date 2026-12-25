@@ -89,6 +89,12 @@ fn of_param(p: &Point) -> i32 {
     *x(p) + *x(&other)
 }
 
+fn identity[T](value: T) -> T
+        uses Out {
+    Out.print("called")
+    value.move()
+}
+
 fn generic[T](value: T, f: fn(T) -> i32) -> i32 {
     let next = |x: i32| x + 1
     let same = |value: T| value.move()
@@ -141,6 +147,11 @@ fn called(heap: Heap)
     Out.print("${early(9)} ${early(3)}")
     // 4 * 10 + 6, 6 + 50, and (4 + 1) + 1
     Out.print("${ends_of(&[4, 5, 6])} ${of_param(&Point(x: 6))} ${generic(4_i32, |x| x + 1)}")
+    let id = identity
+    let number = id(42_i32)
+    let reads = move |y: i32| number + y
+    // (42 + 7) + 1
+    Out.print(generic(7_i32, reads.move()))
     // 5 * 3
     Out.print("${boxed(heap, 3)(5)}")
     let held = Held(value: |x: i32| x - 1)

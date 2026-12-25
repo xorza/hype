@@ -127,6 +127,18 @@ main.bounds() -> ()
       Literal -1500.0: f64
     Let p: f32
       Literal 3.4028235e38: f32
+    Let even: f64
+      Literal 4503599627370498.0: f64
+    Let half: f32
+      Literal 1.0: f32
+    Let past: f32
+      Literal 1.0000001: f32
+    Let zero: f64
+      Literal 0.0: f64
+    Let least: f64
+      Literal 5e-324: f64
+    Let tie: f64
+      Literal 1791770295115023.2: f64
 main.named(s: &Str) -> &Str
   Block: &Str
     value: Binding s: &Str

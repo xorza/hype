@@ -8,3 +8,8 @@ unsafe trait Send { }
 struct Handle { at: *mut u8 }
 
 unsafe impl Send for Handle { }
+unsafe impl Missing for Handle { }
+unsafe impl Send for i32 { }
+
+@lang(send)
+unsafe trait Another { }

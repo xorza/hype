@@ -28,21 +28,51 @@ src/main.hype:32:11: error: `one` is lent, and the loan is still used: this assi
 src/main.hype:31:44: note: lent here
     let all: Array[&i32, 2] = Array.filled(&one)
                                            ^^^^
-src/main.hype:37:17: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 1 is written
+src/main.hype:37:21: error: `Missing` is not declared
+    let data: Array[Missing, 8] = Array.filled(0)
+                    ^^^^^^^
+src/main.hype:38:29: error: `absent` is not declared
+    let length = Array.len(&absent) + false
+                            ^^^^^^
+src/main.hype:38:39: error: expected `usize`, found `bool`
+    let length = Array.len(&absent) + false
+                                      ^^^^^
+src/main.hype:41:17: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 1 is written
     let bytes = Array[u8].filled(0)
                 ^^^^^^^^^
-src/main.hype:38:36: error: expected `u8`, found `bool`
+src/main.hype:42:36: error: expected `u8`, found `bool`
     let more = Array[u8, 2].filled(true)
                                    ^^^^
-src/main.hype:39:28: error: expected `u8`, found `bool`
+src/main.hype:43:28: error: expected `u8`, found `bool`
     let named = Two.filled(true)
                            ^^^^
-src/main.hype:40:24: error: expected 1 argument, found 0
+src/main.hype:44:24: error: expected 1 argument, found 0
     Array.len(&more) + Array.is_empty()
                        ^^^^^^^^^^^^^^^^
-src/main.hype:40:24: error: expected `usize`, found `bool`
+src/main.hype:44:24: error: expected `usize`, found `bool`
     Array.len(&more) + Array.is_empty()
                        ^^^^^^^^^^^^^^^^
-src/main.hype:43:5: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 0 are written
+src/main.hype:47:5: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 0 are written
     Array.eq(&a, &a)
     ^^^^^
+src/main.hype:52:22: error: `Missing` is not declared
+    mut bytes: Array[Missing, 64] = Array.filled(0)
+                     ^^^^^^^
+src/main.hype:53:13: error: nothing here states the argument of `N`: a call states it in `[]`
+    bytes = Array.filled(bytes[1])
+            ^^^^^
+src/main.hype:54:22: error: `Missing` is not declared
+    let names: Array[Missing, 2] = Array.filled(name)
+                     ^^^^^^^
+src/main.hype:54:36: error: nothing here states the argument of `N`: a call states it in `[]`
+    let names: Array[Missing, 2] = Array.filled(name)
+                                   ^^^^^
+src/main.hype:54:49: error: `Name` is not copyable: `.move()` gives it away
+    let names: Array[Missing, 2] = Array.filled(name)
+                                                ^^^^
+src/main.hype:58:29: error: nothing here states the argument of `T`: a call states it in `[]`
+fn neither() { let values = empty() }
+                            ^^^^^
+src/main.hype:58:29: error: nothing here states the argument of `N`: a call states it in `[]`
+fn neither() { let values = empty() }
+                            ^^^^^

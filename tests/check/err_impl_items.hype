@@ -34,6 +34,35 @@ impl Bound for Os { fn of[T: Eq + Bound](self: &Self, x: &T) { } }
 
 impl Bound for Arch { fn of[T](self: &Self, x: &T) { } }
 
+trait Receiver {
+    fn by_ref(self: &Self)
+    fn by_name(value: &Self)
+    fn takes(self: &Self, x: &Self)
+}
+
+impl Receiver for Os {
+    fn by_ref(value: &Self) { }
+    fn by_name(self: &Self) { }
+    fn takes(self: &Self, x: &Missing) { }
+}
+
 trait Typed { type Item }
 
 impl Typed for Os { fn Item() { } }
+
+@order(destroy)
+trait Ordered {
+    fn value(self: &Self) -> i64
+    fn value(self: &Self) -> i64
+}
+
+impl Ordered for Os {
+    fn value(self: &Self) -> i64 { 1 }
+    fn value(self: &Self) -> i64 { 2 }
+}
+
+impl Receiver for Arch {
+    fn by_ref(self: &Absent) { }
+    fn by_name(value: &Self) { }
+    fn takes(self: &Self, self: &Self) { }
+}

@@ -4,6 +4,7 @@ fn take(x: i32) { }
 fn forms(n: i32) -> i32 {
     // A `defer` takes a call, and a deferred call does not jump out of its block.
     defer n
+    defer missing
     loop {
         defer take(if n > 0 { break } else { 1 })
         defer say()
@@ -15,5 +16,7 @@ fn forms(n: i32) -> i32 {
         1
     })
     defer take(return 1)
+    defer take(return)
+    defer absent(2)?
     0
 }

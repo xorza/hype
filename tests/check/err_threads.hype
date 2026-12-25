@@ -213,6 +213,16 @@ fn of_zeroed(value: &Handle) -> usize { value.size() }
 unsafe impl[T] Send for &Pair[T, i32] { }
 
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
+// Each direction asks again of the type the other one assumed.
+struct First { next: Option[Box[Second]], at: *mut u8 }
+struct Second { next: Option[Box[First]] }
+
+fn both_ways() {
+    send[First]()
+    send[Second]()
+    sync[Second]()
+    sync[First]()
+}
 //- lib
 @lang(send)
 @must_close

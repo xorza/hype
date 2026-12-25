@@ -19,12 +19,22 @@ struct Buffer[comptime N: usize] { used: usize }
 fn left[comptime N: usize](buffer: Buffer[N]) -> usize { N - buffer.used }
 
 // What a constant computes is each instance's, and is named here with the parameters of the body.
-impl[A, B] Pair[A, B] { comptime SIDES = [1_u8, 2] }
+impl[A, B] Pair[A, B] {
+    comptime ONE = 1_u8
+    comptime SIDES = [Self.ONE, 2]
+}
+
+impl[T] Pair[T, T] {
+    fn left(self: &Self) -> &T { &self.first }
+}
+
+fn first[T](items: &Pair[T, T]) -> &T { items.left() }
 
 fn sides[A]() -> &Array[u8, 2] { &Pair[A, bool].SIDES }
 
 fn main() {
     let p = both(1_i64, 2)
+    let f = first(&p)
     let s = second(p.move())
     let l = left(Buffer[8](used: 3))
     let q = second(pair(true, 2_u8))

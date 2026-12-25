@@ -17,11 +17,53 @@ impl[T] *T {
     pub unsafe fn sub(self: Self, count: usize) -> *T
 
     @intrinsic
+    pub unsafe fn offset_from(self: Self, origin: Self) -> isize
+
+    @intrinsic
     pub fn cast[U](self: Self) -> *U
 }
 
 @intrinsic
 fn out_of_memory() -> Never
+
+@lang
+impl[@unsized T] *mut T {
+    @intrinsic
+    pub unsafe fn size_of_value(self: Self) -> usize
+
+    @intrinsic
+    pub unsafe fn align_of_value(self: Self) -> usize
+
+    @intrinsic
+    pub unsafe fn drop_in_place(self: Self)
+}
+
+@intrinsic
+unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]
+
+@intrinsic
+fn forget[T](value: T)
+
+@intrinsic
+fn panic_end() -> Never
+
+unsafe fn clear[@unsized T](p: *mut T) -> usize {
+    unsafe {
+        let bytes = p.size_of_value()
+        let align = p.align_of_value()
+        p.drop_in_place()
+        bytes + align
+    }
+}
+
+unsafe fn span[T](start: *T, end: *T) -> &[T] {
+    unsafe { from_parts(start, usize.from(end.offset_from(start))) }
+}
+
+unsafe fn clear_word(p: *mut u32) -> usize { unsafe { clear(p) } }
+
+fn keep[T](value: T) { forget(value.move()) }
+fn stop() -> Never { panic_end() }
 
 enum Found { At(place: *u8), Nowhere }
 
@@ -36,13 +78,22 @@ fn found(at: Found) -> *u8 {
 
 fn measure[T]() -> usize { size_of[T]() + align_of[T]() }
 
+fn apply[T](f: fn() -> T) -> T { f() }
+
+// The closure and its drop_in_place both name the instance that creates the captures.
+fn take[T](x: T) -> T {
+    comptime if T.is_number { apply(move || x.move()) } else { x.move() }
+}
+
 fn main() {
+    let value = take(7_i64)
     let values = [1_i64, 2, 3]
     let p: *i64 = &values[1]
     let x = unsafe { *p.add(1) + *p.sub(1) }
     let bytes: *u8 = p.cast()
     let low = unsafe { *bytes }
     let sizes = measure[i32]()
+    let view = unsafe { span(p, p.add(1)) }
     x.drop()
     low.drop()
     sizes.drop()

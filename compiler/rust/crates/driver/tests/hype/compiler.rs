@@ -1,5 +1,6 @@
 //! The compiler in Hype that these tests run, and what builds it.
 
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,12 +13,29 @@ use crate::{SCRATCH, repository_beside};
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
 pub(crate) const PACKAGE: &str = "compiler/hype/driver";
 
+static C_BOOTSTRAP: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
+    env::var_os("HYPE_BOOTSTRAP_C").map(|path| PathBuf::from(path).canonicalize().unwrap())
+});
+
+pub(crate) fn checkers() -> impl Iterator<Item = &'static Path> {
+    [crate::BOOTSTRAP.as_path(), COMPILER.as_path()]
+        .into_iter()
+        .chain(
+            C_BOOTSTRAP
+                .as_deref()
+                .filter(|path| *path != crate::BOOTSTRAP.as_path()),
+        )
+}
+
 /// The compiler in Hype, built once a process: by itself, as the one a user runs is, so what these
 /// tests run is optimized. The one the last run kept starts it where it can, as what the compiler in
 /// Rust builds is not optimized and takes five times as long to build the next.
 pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     let folder = REPOSITORY.join("build").join(*HOST);
     fs::create_dir_all(&folder).unwrap();
+    if let Some(bootstrap) = C_BOOTSTRAP.as_deref() {
+        return built_twice(bootstrap, &folder).unwrap();
+    }
     let kept = kept();
     if kept.exists()
         && let Ok(path) = built_twice(&kept, &folder)
@@ -70,6 +88,10 @@ fn the_kept_compiler_builds_the_one_the_reference_builds() {
     let reference = fs::read(BY_REFERENCE.as_ref().unwrap()).unwrap();
     let kept = kept();
     if fs::read(&*COMPILER).unwrap() != reference {
+        assert!(
+            C_BOOTSTRAP.is_none(),
+            "the compiler started by C differs from the one started by Rust"
+        );
         fs::remove_file(kept).unwrap();
         panic!(
             "the compiler that the last run kept builds another one than the reference does. It is \

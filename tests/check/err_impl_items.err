@@ -22,9 +22,57 @@ impl Bound for Arch { fn of[T](self: &Self, x: &T) { } }
 src/main.hype:27:18: note: declared here
 trait Bound { fn of[T: Eq](self: &Self, x: &T) }
                  ^^
-src/main.hype:36:24: error: `Item` is no item of the trait
+src/main.hype:41:8: error: `by_ref` is not of the shape its trait declares, with the impl's arguments put in
+    fn by_ref(value: &Self) { }
+       ^^^^^^
+src/main.hype:35:8: note: declared here
+    fn by_ref(self: &Self)
+       ^^^^^^
+src/main.hype:42:8: error: `by_name` is not of the shape its trait declares, with the impl's arguments put in
+    fn by_name(self: &Self) { }
+       ^^^^^^^
+src/main.hype:36:8: note: declared here
+    fn by_name(value: &Self)
+       ^^^^^^^
+src/main.hype:43:8: error: `takes` is not of the shape its trait declares, with the impl's arguments put in
+    fn takes(self: &Self, x: &Missing) { }
+       ^^^^^
+src/main.hype:37:8: note: declared here
+    fn takes(self: &Self, x: &Self)
+       ^^^^^
+src/main.hype:43:31: error: `Missing` is not declared
+    fn takes(self: &Self, x: &Missing) { }
+                              ^^^^^^^
+src/main.hype:48:24: error: `Item` is no item of the trait
 impl Typed for Os { fn Item() { } }
                        ^^^^
-src/main.hype:34:7: note: the trait is declared here
+src/main.hype:46:7: note: the trait is declared here
 trait Typed { type Item }
       ^^^^^
+src/main.hype:50:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+@order(destroy)
+^^^^^^^^^^^^^^^
+src/main.hype:53:8: error: `value` is already declared
+    fn value(self: &Self) -> i64
+       ^^^^^
+src/main.hype:52:8: note: declared here
+    fn value(self: &Self) -> i64
+       ^^^^^
+src/main.hype:58:8: error: `value` is already declared
+    fn value(self: &Self) -> i64 { 2 }
+       ^^^^^
+src/main.hype:57:8: note: declared here
+    fn value(self: &Self) -> i64 { 1 }
+       ^^^^^
+src/main.hype:62:8: error: `by_ref` is not of the shape its trait declares, with the impl's arguments put in
+    fn by_ref(self: &Absent) { }
+       ^^^^^^
+src/main.hype:35:8: note: declared here
+    fn by_ref(self: &Self)
+       ^^^^^^
+src/main.hype:62:22: error: `Absent` is not declared
+    fn by_ref(self: &Absent) { }
+                     ^^^^^^
+src/main.hype:64:27: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+    fn takes(self: &Self, self: &Self) { }
+                          ^^^^

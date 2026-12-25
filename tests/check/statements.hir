@@ -64,6 +64,37 @@ main.main() -> ()
       Add: i32
         Binding inner#1: i32
         Literal 1: i32
+    Let b#1: i32
+      Add: i32
+        Binding b: i32
+        Literal 1: i32
+    Block: ()
+      Let b#2: i32
+        Mul: i32
+          Binding b#1: i32
+          Literal 2: i32
+      Let inner#2: i32
+        Add: i32
+          Binding b#2: i32
+          Binding inner#1: i32
+      value: Drop: ()
+        Move: i32
+          Binding inner#2: i32
+    Let: (b: i32, inner: i32)
+      Tuple: (b: i32, inner: i32)
+        b: Binding b#3: i32
+        inner: Binding inner#3: i32
+      Tuple: (b: i32, inner: i32)
+        inner: Binding b#1: i32
+        b: Binding inner#1: i32
+    Let inner#4: i32
+      Call clamp: i32
+        Add: i32
+          Binding inner#3: i32
+          Binding b#3: i32
+    Drop: ()
+      Move: i32
+        Binding inner#4: i32
     Drop: ()
       Literal (): ()
     Drop: ()

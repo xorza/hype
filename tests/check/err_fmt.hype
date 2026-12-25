@@ -6,6 +6,7 @@ use fmt.Show
 struct Dull { x: i32 }
 
 fn take(text: Fmt) { }
+fn unknown_bound[T: Absent](value: T) { take("${value}") }
 
 // A format the value's type does not have.
 fn formats[T: Show](n: i32, x: f32, t: &Str, d: &Dull, v: T) {

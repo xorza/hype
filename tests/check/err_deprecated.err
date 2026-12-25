@@ -79,3 +79,15 @@ src/main.hype:24:7: error: `@lang(option)` marks an enum
 src/main.hype:25:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
 @Range(1) comptime H = 1_i32
 ^^^^^^^^^
+src/main.hype:29:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated("\u{2003}\t") fn only_space() { }
+^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:31:18: error: `Never` is the language's name, and a program cannot declare it
+@inline comptime Never = 1_i32
+                 ^^^^^
+src/main.hype:32:18: error: `empty_list` is already declared
+@deprecated() fn empty_list() { }
+                 ^^^^^^^^^^
+src/main.hype:3:18: note: declared here
+@deprecated() fn empty_list() { }
+                 ^^^^^^^^^^

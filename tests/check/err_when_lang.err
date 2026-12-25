@@ -1,6 +1,9 @@
 src/main.hype:4:7: error: `Eq` is there in every build, as the language names it, and takes no condition
 trait Eq {
       ^^
-src/main.hype:14:1: error: the default of an effect is there wherever the effect is: its type takes no condition of its own
+src/main.hype:11:7: error: the item `@lang(eq)` marks is named `Eq`
+trait Other { }
+      ^^^^^
+src/main.hype:18:1: error: the default of an effect is there wherever the effect is: its type takes no condition of its own
 @default
 ^^^^^^^^

@@ -34,3 +34,9 @@ src/main.hype:21:9: error: expected a pattern
 src/main.hype:26:33: error: `Never` has no field `up`
 fn field(n: Never) { for x in n.up { } }
                                 ^^
+src/main.hype:30:11: error: expected `&[u8]`, found `&Array[Never, 8]`
+    bytes(array)
+          ^^^^^
+src/main.hype:31:22: error: expected `*u8`, found `&Never`
+    let value: *u8 = ptr
+                     ^^^

@@ -90,6 +90,9 @@ fn inside() {
 
 fn change_each[T](items: &mut [T], f: &fn(&mut T)) { }
 
+fn takes_unavailable(f: &fn(NoType) -> i32) { }
+fn failed_hint() { takes_unavailable(|x| x) }
+
 fn unstated() {
     mut v = [1, 2, 3]
     change_each(&mut v, |n| *n *= 2)

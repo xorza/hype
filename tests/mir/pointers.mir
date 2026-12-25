@@ -1,3 +1,60 @@
+main.clear
+    _0: usize
+    _1: *mut T p
+    _2: usize bytes
+    _3: usize align
+bb0:
+    StorageLive(_2)
+    _2 = SizeOfValue(_1)
+    StorageLive(_3)
+    _3 = AlignOfValue(_1)
+    drop *_1 -> bb1
+bb1:
+    _0 = Add(_2, _3)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.span
+    _0: &[T]
+    _1: *T start
+    _2: *T end
+    _3: *T
+    _4: usize
+    _5: isize
+bb0:
+    StorageLive(_3)
+    _3 = _1
+    StorageLive(_4)
+    StorageLive(_5)
+    _5 = Distance(_2 - _1)
+    _4 = Exact(_5 to usize)
+    _0 = Parts(_3, _4)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+main.clear_word
+    _0: usize
+    _1: *mut u32 p
+bb0:
+    _0 = call main.clear[u32](_1) -> bb1
+bb1:
+    return
+main.keep
+    _0: ()
+    _1: T value
+    _2: T
+bb0:
+    StorageLive(_2)
+    _2 = move _1
+    StorageDead(_2)
+    return
+main.stop
+    _0: Never
+bb0:
+    assert(false, "") -> bb1
+bb1:
+    goto bb1
 main.found
     _0: *u8
     _1: Found at
@@ -41,76 +98,143 @@ bb0:
     StorageDead(_2)
     StorageDead(_1)
     return
+main.apply
+    _0: T
+    _1: fn() -> T f
+bb0:
+    _0 = call move _1() -> bb1
+bb1:
+    return
 main.main
     _0: ()
-    _1: Array[i64, 3] values
-    _2: *i64 p
-    _3: &i64
-    _4: usize
+    _1: i64 value
+    _2: Array[i64, 3] values
+    _3: *i64 p
+    _4: &i64
     _5: usize
-    _6: bool
-    _7: i64 x
-    _8: i64
-    _9: *i64
+    _6: usize
+    _7: bool
+    _8: i64 x
+    _9: i64
     _10: *i64
-    _11: *u8 bytes
-    _12: u8 low
-    _13: usize sizes
-    _14: i64
-    _15: u8
-    _16: usize
+    _11: *i64
+    _12: *u8 bytes
+    _13: u8 low
+    _14: usize sizes
+    _15: &[i64] view
+    _16: *i64
+    _17: *i64
+    _18: i64
+    _19: u8
+    _20: usize
 bb0:
     StorageLive(_1)
-    _1 = [1_i64, 2_i64, 3_i64]
+    _1 = call main.take[i64](7_i64) -> bb1
+bb1:
     StorageLive(_2)
+    _2 = [1_i64, 2_i64, 3_i64]
     StorageLive(_3)
     StorageLive(_4)
-    _4 = 1_usize
     StorageLive(_5)
-    _5 = Len(_1)
+    _5 = 1_usize
     StorageLive(_6)
-    _6 = Lt(_4, _5)
-    assert(_6, "index out of bounds") -> bb1
-bb1:
-    _3 = &_1[_4]
-    _2 = Pointer(_3)
+    _6 = Len(_2)
+    StorageLive(_7)
+    _7 = Lt(_5, _6)
+    assert(_7, "index out of bounds") -> bb2
+bb2:
+    _4 = &_2[_5]
+    _3 = Pointer(_4)
+    StorageDead(_7)
     StorageDead(_6)
     StorageDead(_5)
     StorageDead(_4)
-    StorageDead(_3)
-    StorageLive(_7)
     StorageLive(_8)
     StorageLive(_9)
-    _9 = Offset(_2 + 1_usize)
-    _8 = *_9
     StorageLive(_10)
-    _10 = Offset(_2 - 1_usize)
-    _7 = Add(_8, *_10)
+    _10 = Offset(_3 + 1_usize)
+    _9 = *_10
+    StorageLive(_11)
+    _11 = Offset(_3 - 1_usize)
+    _8 = Add(_9, *_11)
+    StorageDead(_11)
     StorageDead(_10)
     StorageDead(_9)
-    StorageDead(_8)
-    StorageLive(_11)
-    _11 = Cast(_2)
     StorageLive(_12)
-    _12 = *_11
+    _12 = Cast(_3)
     StorageLive(_13)
-    _13 = call main.measure[i32]() -> bb2
-bb2:
+    _13 = *_12
     StorageLive(_14)
-    _14 = move _7
-    StorageDead(_14)
+    _14 = call main.measure[i32]() -> bb3
+bb3:
     StorageLive(_15)
-    _15 = move _12
-    StorageDead(_15)
     StorageLive(_16)
-    _16 = move _13
+    _16 = _3
+    StorageLive(_17)
+    _17 = Offset(_3 + 1_usize)
+    _15 = call main.span[i64](_16, _17) -> bb4
+bb4:
+    StorageDead(_17)
     StorageDead(_16)
+    StorageLive(_18)
+    _18 = move _8
+    StorageDead(_18)
+    StorageLive(_19)
+    _19 = move _13
+    StorageDead(_19)
+    StorageLive(_20)
+    _20 = move _14
+    StorageDead(_20)
+    StorageDead(_15)
+    StorageDead(_14)
     StorageDead(_13)
     StorageDead(_12)
-    StorageDead(_11)
-    StorageDead(_7)
+    StorageDead(_8)
+    StorageDead(_3)
     StorageDead(_2)
     StorageDead(_1)
+    return
+main.comptime
+    _0: bool
+bb0:
+    _0 = true
+    return
+main.take[i64].{closure#0}
+    _0: i64
+    _1: main.take[i64].{closure#0} captures
+bb0:
+    _0 = move _1.x
+    return
+main.clear[u32]
+    _0: usize
+    _1: *mut u32 p
+    _2: usize bytes
+    _3: usize align
+bb0:
+    StorageLive(_2)
+    _2 = SizeOf(u32)
+    StorageLive(_3)
+    _3 = AlignOf(u32)
+    drop *_1 -> bb1
+bb1:
+    _0 = Add(_2, _3)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.take[i64]
+    _0: i64
+    _1: i64 x
+    _2: fn() -> i64
+    _3: main.take[i64].{closure#0}
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = (x: _1)
+    _2 = Own(_3 as fn() -> i64)
+    _0 = call main.apply[i64](move _2) -> bb1
+bb1:
+    StorageDead(_3)
+    StorageDead(_2)
     return
 main.measure[i32]
     _0: usize
@@ -124,4 +248,37 @@ bb0:
     _0 = Add(_1, _2)
     StorageDead(_2)
     StorageDead(_1)
+    return
+main.span[i64]
+    _0: &[i64]
+    _1: *i64 start
+    _2: *i64 end
+    _3: *i64
+    _4: usize
+    _5: isize
+bb0:
+    StorageLive(_3)
+    _3 = _1
+    StorageLive(_4)
+    StorageLive(_5)
+    _5 = Distance(_2 - _1)
+    _4 = Exact(_5 to usize)
+    _0 = Parts(_3, _4)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+main.apply[i64]
+    _0: i64
+    _1: fn() -> i64 f
+bb0:
+    _0 = call slot 1 of move _1() -> bb1
+bb1:
+    return
+main.*mut T.drop_in_place[main.take[i64].{closure#0}]
+    _0: ()
+    _1: *mut main.take[i64].{closure#0}
+bb0:
+    drop *_1 -> bb1
+bb1:
     return

@@ -139,3 +139,17 @@ fn matched(heap: Heap) {
     }
     v.push(1_u8)
 }
+
+fn unknown_allocator(heap: Missing) {
+    mut v = Vec.new(heap)
+    v.push(1_u16)
+}
+
+fn before_error(heap: Heap) -> Option[u8] {
+    mut v = Vec.new(heap)
+    if missing {
+        return conv_of(&v)
+    }
+    v.push(1_u16)
+    None
+}

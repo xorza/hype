@@ -22,3 +22,9 @@ src/main.hype:31:6: error: `number` was moved, and holds no value here
 src/main.hype:30:12: note: moved here
     forget(number.move())
            ^^^^^^
+src/main.hype:37:17: error: nothing here states the argument of `N`: a call states it in `[]`
+    let items = Vec.from(heap, [&items])
+                ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:34: error: `items` is not declared
+    let items = Vec.from(heap, [&items])
+                                 ^^^^^

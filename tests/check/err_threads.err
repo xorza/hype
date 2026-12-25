@@ -322,3 +322,57 @@ fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
 src/main.hype:211:45: error: `Missing` is not declared
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
                                             ^^^^^^^
+src/main.hype:217:5: error: `*mut u8` does not implement `Send`
+    send[First]()
+    ^^^^^^^^^^^^^
+src/main.hype:10:33: note: required by this bound
+fn send[@must_close @unsized T: Send]() { }
+                                ^^^^
+src/main.hype:213:43: note: held by this field
+struct First { next: Option[Box[Second]], at: *mut u8 }
+                                          ^^
+src/main.hype:218:5: error: `*mut u8` does not implement `Send`
+    send[Second]()
+    ^^^^^^^^^^^^^^
+src/main.hype:10:33: note: required by this bound
+fn send[@must_close @unsized T: Send]() { }
+                                ^^^^
+src/main.hype:214:17: note: held by this field
+struct Second { next: Option[Box[First]] }
+                ^^^^
+src/lib.hype:12:27: note: held by this field
+pub enum Option[T] { Some(value: T), None }
+                          ^^^^^
+src/lib.hype:23:40: note: required by this impl
+unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
+                                       ^^^^
+src/main.hype:213:43: note: held by this field
+struct First { next: Option[Box[Second]], at: *mut u8 }
+                                          ^^
+src/main.hype:219:5: error: `*mut u8` does not implement `Sync`
+    sync[Second]()
+    ^^^^^^^^^^^^^^
+src/main.hype:11:33: note: required by this bound
+fn sync[@must_close @unsized T: Sync]() { }
+                                ^^^^
+src/main.hype:214:17: note: held by this field
+struct Second { next: Option[Box[First]] }
+                ^^^^
+src/lib.hype:12:27: note: held by this field
+pub enum Option[T] { Some(value: T), None }
+                          ^^^^^
+src/lib.hype:25:40: note: required by this impl
+unsafe impl[@unsized T: Sync, A: Sync] Sync for Box[T, A] { }
+                                       ^^^^
+src/main.hype:213:43: note: held by this field
+struct First { next: Option[Box[Second]], at: *mut u8 }
+                                          ^^
+src/main.hype:220:5: error: `*mut u8` does not implement `Sync`
+    sync[First]()
+    ^^^^^^^^^^^^^
+src/main.hype:11:33: note: required by this bound
+fn sync[@must_close @unsized T: Sync]() { }
+                                ^^^^
+src/main.hype:213:43: note: held by this field
+struct First { next: Option[Box[Second]], at: *mut u8 }
+                                          ^^

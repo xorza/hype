@@ -55,3 +55,9 @@ impl[@exact T] Plain[T] { }
 src/main.hype:84:1: error: `@exact` stands on a type parameter of a struct or an enum
 @exact
 ^^^^^^
+src/main.hype:87:18: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+struct Misplaced[@unsized.move() T, @exact() U] { x: T, y: U }
+                 ^^^^^^^^^^^^^^^
+src/main.hype:87:37: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+struct Misplaced[@unsized.move() T, @exact() U] { x: T, y: U }
+                                    ^^^^^^^^

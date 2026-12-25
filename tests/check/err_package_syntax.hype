@@ -1,0 +1,16 @@
+//- package
+name = "corpus.mixed"
+dependencies = (main: (path: "lib"))
+options = (strict: false)
+//- main
+fn main() {
+    undeclared()
+    let n =
+}
+//- options
+fn read() { }
+//- lib/package
+name = "corpus.mixed"
+unsafe = true
+//- lib/module
+export fn other() { }

@@ -93,6 +93,18 @@ bb19:
     StorageDead(_13)
     StorageDead(_2)
     return
+main.early
+    _0: ()
+    _1: ()
+    _2: ()
+bb0:
+    goto bb1
+bb1:
+    StorageLive(_1)
+    _1 = call main.say(4_i64) -> bb2
+bb2:
+    StorageDead(_1)
+    return
 main.main
     _0: ()
     _1: i64

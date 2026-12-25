@@ -11,13 +11,25 @@ enum Wrapped { Full(shape: Shape), Hollow }
 
 enum Message { Quit, Carry(pack: Pack) }
 
+fn invalid_constructor(shape: Shape, p: Point) {
+    match shape {
+        Shape.Empty(x) => x.drop(),
+        Shape.Absent(y) => y.drop(),
+        f32.Rect(w:, h:) => (w * h).drop(),
+        _ => {},
+    }
+    let Never(x:) = p
+    let Missing(value:) = absent
+    match p { Point.Absent => {}, _ => {} }
+}
+
 fn missing(shape: Shape, wrapped: Wrapped, n: u8, flag: bool) -> i32 {
     // A variant left out, one left out inside another, and a number with no `_`.
     let a = match shape {
         Shape.Circle(..) => 1_i32,
         Shape.Empty => 2,
     }
-    let b = match wrapped {
+    let b = match wrapped.move() {
         Wrapped.Full(Shape.Circle(..)) => 1_i32,
         Wrapped.Full(Shape.Empty) => 2,
         Wrapped.Hollow => 3,
@@ -168,3 +180,5 @@ fn empty_place(x: Round, y: u8) {
     y.drop()
     match y.move() { _ => {} }
 }
+
+fn computed(text: &Str, n: i32) -> i32 { match text { "${n}" => 1, _ => 0 } }

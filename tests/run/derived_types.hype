@@ -15,6 +15,18 @@ struct Columns[T] { comptime for f in T.fields { f.name: Vec[f.type] } }
 
 struct Networked[T] { net_id: u32, dirty: bool, comptime for f in T.fields { f.name: f.type } }
 
+struct Pair[A, B] { second: B, first: A }
+
+struct Flat[T] { comptime for row in T.fields {
+    comptime for f in row.type.fields { f.name: f.type }
+} }
+
+fn first(value: &i32) -> &i32 {
+    let local = 9_i32
+    let row = Flat[(pair: Pair[&i32, &i32])](second: &local, first: value)
+    row.first
+}
+
 struct Numbers[T] {
     comptime for f in T.fields {
         comptime if f.type.is_number {
@@ -93,6 +105,8 @@ fn main(heap: Heap)
 
 fn all(heap: Heap, say: &fn(i32))
         uses Out {
+    let value = 14_i32
+    Out.print(*first(&value))
     mut cols = Columns[Player].new(heap)
     cols.push(Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))
     cols.push(Player(hp: 4, pos: Vec2(x: 1.0, y: 2.0), name: "bob"))

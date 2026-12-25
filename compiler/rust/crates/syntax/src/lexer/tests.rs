@@ -1154,6 +1154,7 @@ fn a_file_is_left_out_by_a_word_what_is_of_c_the_cases_of_a_test_a_bench_or_an_f
         ("struct S { f: extern fn(i32) -> i32 }", true),
         ("@cases(3)\ntest \"a\" fn(a: u8) { }", true),
         ("@cases", true),
+        ("@cases// A comment.\n", true),
         ("bench \"a\" fn(b: Bench) { }", true),
         ("fn f() { }\n// Of it.\nbench \"a\" { }", true),
         (
@@ -1161,6 +1162,9 @@ fn a_file_is_left_out_by_a_word_what_is_of_c_the_cases_of_a_test_a_bench_or_an_f
             false,
         ),
         ("fn f(a: &[f16]) { }", true),
+        ("f16// A comment.", true),
+        ("1.5_f16// A comment.", true),
+        ("1//5_f16", false),
         ("fn f() { g(1.5_f16) }", true),
         ("fn f() { g(5_f16) }", true),
         ("let a = 2.5e-3_f16 // It.\n", true),

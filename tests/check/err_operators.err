@@ -1,96 +1,111 @@
-src/main.hype:11:13: error: this operator does not take `bool`
+src/main.hype:5:37: error: expected `u8`, found `i32`
+fn unsigned(a: i32, b: u8) -> u8 { !a & b }
+                                    ^
+src/main.hype:6:37: error: `Point` is not copyable: `.move()` gives it away
+fn mixed(p: Point, n: i32) -> i32 { p + n }
+                                    ^
+src/main.hype:6:37: error: `Point` does not implement `Add[i32]`
+fn mixed(p: Point, n: i32) -> i32 { p + n }
+                                    ^^^^^
+src/main.hype:15:13: error: this operator does not take `bool`
     let a = t + t
             ^
-src/main.hype:12:13: error: this operator does not take `bool`
+src/main.hype:16:13: error: this operator does not take `bool`
     let b = t * 1_i32
             ^
-src/main.hype:12:17: error: expected `bool`, found `i32`
+src/main.hype:16:17: error: expected `bool`, found `i32`
     let b = t * 1_i32
                 ^^^^^
-src/main.hype:13:13: error: `Point` is not copyable: `.move()` gives it away
+src/main.hype:17:17: error: this operator does not take `bool`
+    let 1_i32 = t * 1_i32
+                ^
+src/main.hype:17:21: error: expected `bool`, found `i32`
+    let 1_i32 = t * 1_i32
+                    ^^^^^
+src/main.hype:18:13: error: `Point` is not copyable: `.move()` gives it away
     let c = p - p
             ^
-src/main.hype:13:13: error: `Point` does not implement `Sub[Point]`
+src/main.hype:18:13: error: `Point` does not implement `Sub[Point]`
     let c = p - p
             ^^^^^
-src/main.hype:13:17: error: `Point` is not copyable: `.move()` gives it away
+src/main.hype:18:17: error: `Point` is not copyable: `.move()` gives it away
     let c = p - p
                 ^
-src/main.hype:14:13: error: `()` does not implement `Div[()]`
+src/main.hype:19:13: error: `()` does not implement `Div[()]`
     let d = unit() / unit()
             ^^^^^^^^^^^^^^^
-src/main.hype:15:13: error: this operator does not take `f32`
+src/main.hype:20:13: error: this operator does not take `f32`
     let e = x & x
             ^
-src/main.hype:16:13: error: this operator does not take `f32`
+src/main.hype:21:13: error: this operator does not take `f32`
     let f = x | 1.5
             ^
-src/main.hype:17:13: error: this operator does not take `f32`
+src/main.hype:22:13: error: this operator does not take `f32`
     let g = x << x
             ^
-src/main.hype:18:13: error: this operator does not take `bool`
+src/main.hype:23:13: error: this operator does not take `bool`
     let h = t ^ t
             ^
-src/main.hype:19:13: error: this operator does not take `bool`
+src/main.hype:24:13: error: this operator does not take `bool`
     let i = t < t
             ^
-src/main.hype:20:13: error: `Point` does not implement `Eq`
+src/main.hype:25:13: error: `Point` does not implement `Eq`
     let j = p == p
             ^^^^^^
-src/main.hype:22:14: error: this operator does not take `bool`
+src/main.hype:27:14: error: this operator does not take `bool`
     let l = -t
              ^
-src/main.hype:23:14: error: this operator does not take `u8`
+src/main.hype:28:14: error: this operator does not take `u8`
     let m = -u
              ^
-src/main.hype:24:14: error: this operator does not take `f32`
+src/main.hype:29:14: error: this operator does not take `f32`
     let n = !x
              ^
-src/main.hype:25:13: error: `Point` does not implement `Not`
+src/main.hype:30:13: error: `Point` does not implement `Not`
     let o = !p
             ^^
-src/main.hype:25:14: error: `Point` is not copyable: `.move()` gives it away
+src/main.hype:30:14: error: `Point` is not copyable: `.move()` gives it away
     let o = !p
              ^
-src/main.hype:26:15: error: this operator does not take `u8`
+src/main.hype:31:15: error: this operator does not take `u8`
     let q = -(1 + 1) + u
               ^^^^^
-src/main.hype:27:13: error: this operator does not take a float
+src/main.hype:32:13: error: this operator does not take a float
     let r = 1.5 >> 2.5
             ^^^
-src/main.hype:27:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:32:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let r = 1.5 >> 2.5
             ^^^
-src/main.hype:28:14: error: this operator does not take a float
+src/main.hype:33:14: error: this operator does not take a float
     let s = !1.5
              ^^^
-src/main.hype:28:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:33:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let s = !1.5
              ^^^
-src/main.hype:29:13: error: expected `bool`, found `i32`
+src/main.hype:34:13: error: expected `bool`, found `i32`
     let v = 1_i32 && t
             ^^^^^
-src/main.hype:30:18: error: expected `bool`, found `u8`
+src/main.hype:35:18: error: expected `bool`, found `u8`
     let w = t || 0_u8
                  ^^^^
-src/main.hype:31:18: error: expected `u8`, found `i32`
+src/main.hype:36:18: error: expected `u8`, found `i32`
     let y = u << 1_i32
                  ^^^^^
-src/main.hype:34:5: error: this operator does not take `bool`
+src/main.hype:39:5: error: this operator does not take `bool`
     flag += true
     ^^^^
-src/main.hype:36:5: error: this operator does not take `f32`
+src/main.hype:41:5: error: this operator does not take `f32`
     ratio &= ratio
     ^^^^^
-src/main.hype:37:5: error: this operator does not take `f32`
+src/main.hype:42:5: error: this operator does not take `f32`
     ratio <<= 1.0
     ^^^^^
-src/main.hype:41:6: error: this operator does not take `f64`
+src/main.hype:46:6: error: this operator does not take `f64`
     (x % 2.0).drop()
      ^
-src/main.hype:42:5: error: this operator does not take `f32`
+src/main.hype:47:5: error: this operator does not take `f32`
     y %= 2.0
     ^
-src/main.hype:43:6: error: this operator does not take `f32`
+src/main.hype:48:6: error: this operator does not take `f32`
     (1.5_f32 % y).drop()
      ^^^^^^^

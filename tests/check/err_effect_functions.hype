@@ -4,6 +4,9 @@ name = "hype.core"
 // What a function of an effect, its block and a call of one may not be.
 use other.{Far, Trait}
 
+effect MissingReceiver { fn call(self: &Missing) }
+fn invoke_missing() uses MissingReceiver { MissingReceiver.call() }
+
 effect Log {
     fn write(self: &Self, text: &Str)
     fn flush(self: &Self)

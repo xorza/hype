@@ -10,8 +10,23 @@ struct Flag[comptime N: bool] { }
 fn too_many(b: Boxed[i32, Heap, Heap]) { }
 fn too_few(b: Boxed) { }
 fn not_generic(x: Heap[u8]) { }
+fn applied[T](x: Never[u8], y: T[u32], z: &2[u8]) { }
+fn missing_fields[T](x: Boxed[T]) {
+    let bad = x.wrong
+    let Boxed(A:, ..) = x.move()
+    let heap = Heap[u8]()
+}
+fn unknown_input(n: NoType) { }
 struct Buffer[comptime N: usize] { used: usize }
 fn value_arg(b: Buffer[i32]) { }
+fn missing_value(b: Buffer[CAPACITY]) { }
+fn named_count[comptime N: usize](x: &Array[u8, M]) { }
+fn ignored[T](arg: Never) -> T { loop { } }
+fn unknown_value() {
+    let missing = ignored(1)
+    named_count(&[1_u8])
+    unknown_input(1)
+}
 fn ty_arg(b: Boxed[4]) { }
 
 // A private type in what a `pub` item declares, as an argument too.

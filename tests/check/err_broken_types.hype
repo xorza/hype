@@ -15,6 +15,18 @@ impl[T] *mut T {
 struct Twice { a: i32, a: i32 }
 impl Destroy for Twice { fn destroy(self: &mut Self) { } }
 fn twice(t: Twice) { }
+fn invalid_fields(t: Twice) {
+    let x = t.b
+    let y = Twice(b: 1)
+}
+struct Invalid { x.move(): i32, u8: Absent }
+fn from_invalid() -> Invalid { Invalid(x: 1) }
+fn invalid_pattern(t: Invalid) {
+    match t {
+        Invalid(x: 1) => {},
+        Invalid(x:) => {},
+    }
+}
 
 enum Same { A, A }
 impl Destroy for Same { fn destroy(self: &mut Self) { } }
@@ -62,13 +74,19 @@ fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => 
 // A function of an impl whose signature is an error, called through its trait.
 trait Named { fn id(self: &Self) -> i32 }
 impl Named for i32 { fn id(self: &Self) -> i32 { 1 } }
-impl[T: Named] Named for &T { fn id(self: &usize) -> i32 { 1 } }
+impl[T: Named] Named for &T { fn id(self: &usize) -> i32 { self.missing } }
 fn id_of[T: Named](t: &T) -> i32 { t.id() }
 
 fn main() {
     let n = 1_i32
     let of = &n
     id_of(&of).drop()
+}
+struct Log { file: Missing, lines: u32 }
+fn from_log(log: Log, side: Side) {
+    let Log(file:, lines:) = log
+    let Side.Left(n) = side.move()
+    file.close()
 }
 //- package
 name = "hype.core"

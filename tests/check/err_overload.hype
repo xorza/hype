@@ -142,6 +142,9 @@ fn copies(mut grid: Grid) { grid[0] = grid[1] }
 
 // No impl, an operator with no trait, operands of two types, and references compared.
 fn others(p: Point, a: Money, b: Money) {
+    let missing = p < p
+    let mixed: Point = 3.0_f64 * p
+    p[0] = p[1]
     let q = p.move() + Point(x: 1)
     let r = -Point(x: 1)
     let s = Point(x: 1) & Point(x: 2)

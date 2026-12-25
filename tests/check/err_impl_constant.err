@@ -141,30 +141,39 @@ fn unknown() -> usize { Grid.BYTES }
 src/main.hype:99:25: error: nothing here states the argument of `N`: a call states it in `[]`
 fn unknown() -> usize { Grid.BYTES }
                         ^^^^
-src/main.hype:101:35: error: `ONLY` is declared for `Grid[u8, 2]`, not for `Grid[u8, 3]`
+src/main.hype:100:31: error: nothing here states the argument of `T`: a call states it in `[]`
+fn unknown_wrong() -> Never { Grid.BYTES }
+                              ^^^^
+src/main.hype:100:31: error: nothing here states the argument of `N`: a call states it in `[]`
+fn unknown_wrong() -> Never { Grid.BYTES }
+                              ^^^^
+src/main.hype:100:31: error: expected `Never`, found `usize`
+fn unknown_wrong() -> Never { Grid.BYTES }
+                              ^^^^^^^^^^
+src/main.hype:102:35: error: `ONLY` is declared for `Grid[u8, 2]`, not for `Grid[u8, 3]`
 fn wrong() -> usize { Grid[u8, 3].ONLY + Grid[u8].BYTES }
                                   ^^^^
 src/main.hype:85:29: note: declared here
 impl Grid[u8, 2] { comptime ONLY = 7_usize }
                             ^^^^
-src/main.hype:101:42: error: nothing here states the argument of `N`: a call states it in `[]`
+src/main.hype:102:42: error: nothing here states the argument of `N`: a call states it in `[]`
 fn wrong() -> usize { Grid[u8, 3].ONLY + Grid[u8].BYTES }
                                          ^^^^^^^^
-src/main.hype:111:9: error: `Player.WIDE` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == Player.WIDE` does, or give what is bound another name
+src/main.hype:112:9: error: `Player.WIDE` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == Player.WIDE` does, or give what is bound another name
         Player.WIDE => true,
         ^^^^^^^^^^^
 src/main.hype:11:14: note: declared here
     comptime WIDE = 4_usize
              ^^^^
-src/main.hype:116:39: error: `shapes.LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == shapes.LIMIT` does, or give what is bound another name
+src/main.hype:117:39: error: `shapes.LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == shapes.LIMIT` does, or give what is bound another name
 fn of_module(n: usize) -> bool { n is shapes.LIMIT }
                                       ^^^^^^^^^^^^
 src/shapes.hype:1:17: note: declared here
 export comptime LIMIT = 4_usize
                 ^^^^^
-src/main.hype:124:9: error: `Unknown` is not declared
+src/main.hype:125:9: error: `Unknown` is not declared
 impl[T] Unknown[T] {
         ^^^^^^^
-src/main.hype:130:6: error: `Unknown` is not declared
+src/main.hype:131:6: error: `Unknown` is not declared
 impl Unknown { comptime LOST = Self.OTHER }
      ^^^^^^^

@@ -17,7 +17,7 @@ use corpus::{
 use source::SourceFile;
 use syntax::{Ast, Tokens};
 
-use crate::compiler::{COMPILER, PACKAGE, hype};
+use crate::compiler::{COMPILER, PACKAGE, checkers, hype};
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable_name, mark_of_hype};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
@@ -26,6 +26,60 @@ use crate::{
     OF_BOTH, OF_HYPE, SCRATCH, bootstrap, children_beside, copy_tree, leave_out, library_beside,
     lists_addresses, repository_beside, starts_others, with_dot_names, workspace,
 };
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
+    let root = SCRATCH.folder(
+        "self/subset",
+        &[
+            ("package.hype", b"name = \"test.subset\"\n"),
+            (
+                "src/main.hype",
+                b"use mixed.value\nfn main() { let n = value() }\n",
+            ),
+            (
+                "src/half.hype",
+                b"fn half() {\n    let v = 1.0_f16// A half.\n}\n",
+            ),
+            (
+                "src/mixed.hype",
+                b"pub trait Run { fn fire() }\n\
+                impl Run for f16 {\n    fn fire() { if true { 1.0_f16.drop() } }\n}\n\
+                pub fn value() -> i64 { 0x5_f16 }\n",
+            ),
+            ("src/other.hype", b"async fn f() {}\n"),
+            ("src/other/child.hype", b"fn local() -> u8 { 5 }\n"),
+        ],
+    );
+    for compiler in checkers() {
+        let run = ended(
+            Command::new(compiler).args(["check", "--dump", "mir"]),
+            &root,
+        );
+        assert_eq!(run.status, Some(0), "{}", run.stderr);
+        let names: Vec<_> = run
+            .stdout
+            .lines()
+            .filter(|line| !line.starts_with(' ') && !line.ends_with(':'))
+            .collect();
+        if compiler == COMPILER.as_path() {
+            assert_eq!(
+                names,
+                [
+                    "half.half",
+                    "main.main",
+                    "mixed.<f16 as Run>.fire",
+                    "mixed.value",
+                    "other.f",
+                    "other.child.local"
+                ]
+            );
+        } else {
+            assert_eq!(names, ["main.main", "mixed.value"]);
+        }
+    }
+}
 
 /// A run of `check` both compilers are asked for.
 #[derive(Debug)]
@@ -1363,7 +1417,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
         }
         text.push_str("}\n\nfn main() { }\n");
         let program = Program::new("self/long", &format!("writes_{write_count}"), &text);
-        for compiler in [Path::new(env!("CARGO_BIN_EXE_bootstrap")), &COMPILER] {
+        for compiler in checkers() {
             let limited = format!(
                 "ulimit -c 0 && ulimit -d {} && exec \"$@\"",
                 limit_mb * 1024
@@ -1471,7 +1525,7 @@ fn a_match_of_any_length_is_checked_whole() {
     text.push_str("        _ => 0,\n    }\n}\n\nfn main() { }\n");
     let unreached = Program::new("self/match", "unreached", &text);
 
-    for compiler in [Path::new(env!("CARGO_BIN_EXE_bootstrap")), &COMPILER] {
+    for compiler in checkers() {
         let mut check = Command::new(compiler);
         assert_eq!(
             ended(check.args(["check", "."]), &taken.folder()),

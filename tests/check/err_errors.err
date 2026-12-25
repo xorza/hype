@@ -10,72 +10,87 @@ src/main.hype:31:12: error: `?` takes an `Option` or a `Result`, and this is `Ne
 src/main.hype:32:13: error: `Error` does not implement `From[ParseError]`
     let c = parse(id)?
             ^^^^^^^^^^
-src/main.hype:39:22: error: `?` on a `Result` returns its error, and what it leaves returns no `Result`
+src/main.hype:38:23: error: `Absent` is not declared
+fn failed_result() -> Absent { fail missing_error }
+                      ^^^^^^
+src/main.hype:38:32: error: `fail` returns an error, and what it leaves returns no `Result`
+fn failed_result() -> Absent { fail missing_error }
+                               ^^^^
+src/main.hype:38:37: error: `missing_error` is not declared
+fn failed_result() -> Absent { fail missing_error }
+                                    ^^^^^^^^^^^^^
+src/main.hype:40:22: error: `?` on a `Result` returns its error, and what it leaves returns no `Result`
     let a = parse(id)?
                      ^
-src/main.hype:40:5: error: `fail` returns an error, and what it leaves returns no `Result`
+src/main.hype:41:5: error: `fail` returns an error, and what it leaves returns no `Result`
     fail Error.Empty
     ^^^^
-src/main.hype:46:13: error: `else` takes an `Option`, and this is `Result[i32, ParseError]`, which `catch _ { ... }` takes
+src/main.hype:47:13: error: `else` takes an `Option`, and this is `Result[i32, ParseError]`, which `catch _ { ... }` takes
     let a = parse(id) else 0_i32
             ^^^^^^^^^
-src/main.hype:47:13: error: `else` takes an `Option`, and this is `u32`
+src/main.hype:48:13: error: `else` takes an `Option`, and this is `u32`
     let b = id else 0
             ^^
-src/main.hype:48:13: error: `catch` takes a `Result`, and this is `Option[i32]`, which `else` takes
+src/main.hype:49:13: error: `catch` takes a `Result`, and this is `Option[i32]`, which `else` takes
     let c = find(id) catch _ { 0_i32 }
             ^^^^^^^^
-src/main.hype:49:13: error: `catch` takes a `Result`, and this is `u32`
+src/main.hype:50:13: error: `catch` takes a `Result`, and this is `u32`
     let d = id catch e { 0 }
             ^^
-src/main.hype:50:13: error: `catch _` drops the error, and `File` is must-close: `catch e` names it
+src/main.hype:51:13: error: `catch _` drops the error, and `File` is must-close: `catch e` names it
     let e = open(id) catch _ { 0_i32 }
             ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:56:25: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+src/main.hype:57:25: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
     if id == 0 { return Err(id) }
                         ^^^^^^^
-src/main.hype:59:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+src/main.hype:60:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
         1 => Err(id),
              ^^^^^^^
-src/main.hype:60:16: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+src/main.hype:61:16: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
         2 => { Err(id) },
                ^^^^^^^
-src/main.hype:61:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+src/main.hype:62:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
         3 => Result.Err(id),
              ^^^^^^^^^^^^^^
-src/main.hype:71:5: error: expected `Option[i32]`, found `bool`
+src/main.hype:72:5: error: expected `Option[i32]`, found `bool`
     true
     ^^^^
-src/main.hype:76:14: error: `ParseError` is not copyable, and is taken out only of a value given with `.move()`
+src/main.hype:77:14: error: `ParseError` is not copyable, and is taken out only of a value given with `.move()`
     let x = p?
              ^
-src/main.hype:82:13: error: `e` is must-close, and is neither closed nor passed on here
+src/main.hype:83:13: error: `e` is must-close, and is neither closed nor passed on here
     let a = open(id) catch e { 0_i32 }
             ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:94:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+src/main.hype:95:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
     apply(|| Err(ParseError(at: 1)))
              ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:96:29: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+src/main.hype:97:29: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
         if id == 1 { return Err(ParseError(at: 1)) }
                             ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:97:17: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
+src/main.hype:98:17: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
         find(id)?
                 ^
-src/main.hype:99:41: error: `Error` does not implement `From[ParseError]`
+src/main.hype:100:41: error: `Error` does not implement `From[ParseError]`
     let a: Result[i32, Error] = made(|| parse(id)? + 1)
                                         ^^^^^^^^^^
-src/main.hype:101:25: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
+src/main.hype:102:25: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
         let File(fd:) = file.move()
                         ^^^^
-src/main.hype:104:27: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+src/main.hype:105:27: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
     take(made(|| parse(id)? + 1))
                           ^
-src/main.hype:111:17: error: `held` is must-close, and is neither closed nor passed on here
+src/main.hype:112:17: error: `held` is must-close, and is neither closed nor passed on here
         let n = parse(id)?
                 ^^^^^^^^^^
-src/main.hype:122:20: error: `?` cannot leave a deferred call
+src/main.hype:123:20: error: `?` cannot leave a deferred call
     defer wait(held?)
                    ^
-src/main.hype:123:16: error: `fail` cannot leave a deferred call
+src/main.hype:124:16: error: `fail` cannot leave a deferred call
     defer wait(fail 2_i32)
                ^^^^
+src/main.hype:129:36: error: nothing here states the argument of `E`: a call states it in `[]`
+fn missing_value() { accepts_value(Ok(missing)) }
+                                   ^^^^^^^^^^^
+src/main.hype:129:39: error: `missing` is not declared
+fn missing_value() { accepts_value(Ok(missing)) }
+                                      ^^^^^^^

@@ -74,11 +74,17 @@ src/main.hype:117:58: error: expected `&dyn Runs`, found `&T`
 fn unsized_param[@unsized T: Runs](x: &T) -> &dyn Runs { x }
                                                          ^
 src/main.hype:124:24: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
-struct Holder { made: &dyn Made }
+struct Holder { made: &dyn Made, absent: &dyn Missing, value: &dyn i32 }
                        ^^^^^^^^
 src/main.hype:17:8: note: declared here
     fn new() -> i64
        ^^^
+src/main.hype:124:47: error: `Missing` is not declared
+struct Holder { made: &dyn Made, absent: &dyn Missing, value: &dyn i32 }
+                                              ^^^^^^^
+src/main.hype:124:68: error: expected a trait or an effect
+struct Holder { made: &dyn Made, absent: &dyn Missing, value: &dyn i32 }
+                                                                   ^^^
 src/main.hype:127:43: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
 trait Takes { fn take(self: &Self, made: &dyn Made) }
                                           ^^^^^^^^

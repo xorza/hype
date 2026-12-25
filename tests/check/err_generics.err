@@ -22,45 +22,84 @@ fn too_few(b: Boxed) { }
 src/main.hype:12:19: error: `Heap` takes 0 generic arguments, and 1 is written
 fn not_generic(x: Heap[u8]) { }
                   ^^^^^^^^
-src/main.hype:14:24: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:13:18: error: this takes no generic arguments
+fn applied[T](x: Never[u8], y: T[u32], z: &2[u8]) { }
+                 ^^^^^^^^^
+src/main.hype:13:32: error: this takes no generic arguments
+fn applied[T](x: Never[u8], y: T[u32], z: &2[u8]) { }
+                               ^^^^^^
+src/main.hype:13:44: error: expected a type
+fn applied[T](x: Never[u8], y: T[u32], z: &2[u8]) { }
+                                           ^
+src/main.hype:15:17: error: `Boxed` has no field `wrong`
+    let bad = x.wrong
+                ^^^^^
+src/main.hype:16:15: error: `Boxed` has no field `A`
+    let Boxed(A:, ..) = x.move()
+              ^
+src/main.hype:16:15: error: a pattern binds `A` to any value: a variant is `.A`, and a name for a value starts with a small letter
+    let Boxed(A:, ..) = x.move()
+              ^
+src/main.hype:17:16: error: `Heap` takes 0 generic arguments, and 1 is written
+    let heap = Heap[u8]()
+               ^^^^^^^^^^
+src/main.hype:19:21: error: `NoType` is not declared
+fn unknown_input(n: NoType) { }
+                    ^^^^^^
+src/main.hype:21:24: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 fn value_arg(b: Buffer[i32]) { }
                        ^^^
-src/main.hype:15:20: error: expected a type
+src/main.hype:22:28: error: `CAPACITY` is not declared
+fn missing_value(b: Buffer[CAPACITY]) { }
+                           ^^^^^^^^
+src/main.hype:23:49: error: `M` is not declared
+fn named_count[comptime N: usize](x: &Array[u8, M]) { }
+                                                ^
+src/main.hype:26:19: error: nothing here states the argument of `T`: a call states it in `[]`
+    let missing = ignored(1)
+                  ^^^^^^^
+src/main.hype:26:27: error: expected `Never`, found an integer
+    let missing = ignored(1)
+                          ^
+src/main.hype:27:5: error: nothing here states the argument of `N`: a call states it in `[]`
+    named_count(&[1_u8])
+    ^^^^^^^^^^^
+src/main.hype:30:20: error: expected a type
 fn ty_arg(b: Boxed[4]) { }
                    ^
-src/main.hype:20:24: error: `Secret` is private to its module, and what is `pub` names it
+src/main.hype:35:24: error: `Secret` is private to its module, and what is `pub` names it
 pub fn leak(list: List[Secret]) { }
                        ^^^^^^
-src/main.hype:18:8: note: declared here
+src/main.hype:33:8: note: declared here
 struct Secret { }
        ^^^^^^
-src/main.hype:27:13: error: expected a value
+src/main.hype:42:13: error: expected a value
     let t = T
             ^
-src/main.hype:32:16: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:47:16: error: nothing here states the argument of `T`: a call states it in `[]`
     let none = Maybe.Nothing
                ^^^^^^^^^^^^^
-src/main.hype:33:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:48:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let x = id(5)
                ^
-src/main.hype:34:13: error: `id` takes 1 generic argument, and 2 are written
+src/main.hype:49:13: error: `id` takes 1 generic argument, and 2 are written
     let y = id[i32, i32](5)
             ^^^^^^^^^^^^
-src/main.hype:35:16: error: expected a type
+src/main.hype:50:16: error: expected a type
     let z = id[4](5)
                ^
-src/main.hype:40:20: error: this call makes an instance of `deep` deeper than the 128 instances a program may make inside one another
+src/main.hype:55:20: error: this call makes an instance of `deep` deeper than the 128 instances a program may make inside one another
 fn deep[T](x: T) { deep(Wrap(inner: x.move())) }
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:41:14: note: an instance of `deep` is made here
+src/main.hype:56:14: note: an instance of `deep` is made here
 fn start() { deep(1_i32) }
              ^^^^^^^^^^^
-src/main.hype:40:20: note: an instance of `deep` is made here
+src/main.hype:55:20: note: an instance of `deep` is made here
 fn deep[T](x: T) { deep(Wrap(inner: x.move())) }
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:52:24: error: `b` ends while a reference to it is still used
+src/main.hype:67:24: error: `b` ends while a reference to it is still used
         put(&mut cell, &b)
                        ^^
-src/main.hype:53:5: note: it ends here
+src/main.hype:68:5: note: it ends here
     }
     ^

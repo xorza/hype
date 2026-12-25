@@ -18,6 +18,10 @@ enum Maybe[T] { Just(value: T), Nothing }
 // A marker of another form: two names, bare on an item, and named on a block.
 @lang(option, result)
 enum Both { One }
+@lang(option)
+@lang(result)
+enum Confused { Some, Err, i32 }
+enum NotCore { None, Ok }
 @lang
 fn bare() { }
 @lang(option)

@@ -83,6 +83,13 @@ fn main()
     all(|x| Out.print(x))
 }
 
+fn conditional(held: Option[Loud], take: bool, say: &fn(i64)) {
+    if take {
+        let kept = held.move() else Loud(n: 203, say:)
+        say(200)
+    }
+}
+
 fn all(say: &fn(i64)) {
     // 2, 1
     {
@@ -166,6 +173,10 @@ fn all(say: &fn(i64)) {
     }
     // The first alone, then the one of the pair before the one the loop has: 194, 192, 193, 190, 191.
     ends_each(Louds(left: 5, say:))
+    conditional(None, false, say)
+    conditional(Some(Loud(n: 201, say:)), false, say)
+    conditional(Some(Loud(n: 202, say:)), true, say)
+    conditional(None, true, say)
 }
 
 trait Source {

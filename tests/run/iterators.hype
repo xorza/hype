@@ -25,7 +25,35 @@ impl Iterator for Counted {
     }
 }
 
+struct Entries { values: Vec[u8], add: &u8 }
+
+impl Entries {
+    fn update(self: &mut Self) -> u8 {
+        for value in &mut self.values {
+            *value += *self.add
+        }
+        self.sum()
+    }
+
+    fn sum(self: &Self) -> u8 {
+        mut total = 0_u8
+        for value in &self.values {
+            total += *value
+        }
+        total
+    }
+}
+
 fn adapters(heap: Heap) {
+    let n = 3_u8
+    mut entries = Entries(values: Vec.from(heap, [1_u8, 4]), add: &n)
+    assert(entries.update() == 11)
+    assert(entries.update() == 17)
+    let indices = [1_usize, 0]
+    let words = ["one", "two"]
+    let collected = indices.iter().map(|i| words[*i].as_bytes()).collect(heap)
+    assert(collected[0] == "two".as_bytes())
+    assert(collected[1] == "one".as_bytes())
     let values = [4_i32, 5, 6, 7]
     let more = 10_i32
     let mapped = values.iter().map(|value| *value + more).collect(heap)
