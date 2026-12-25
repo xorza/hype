@@ -1,0 +1,105 @@
+//! What a request asks for.
+
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.panic.{assert, unreachable}
+use syntax.is_token
+
+/// What a request asks of what its `Url` names, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-9). `CONNECT` is none
+/// of them, as it asks for a connection.
+@derive(Copy, Eq)
+export enum Method {
+    Get,
+    Head,
+    Post,
+    Put,
+    Patch,
+    Delete,
+    Options,
+    Trace,
+    /// One more, as `PROPFIND`, which `Method.parse` gives.
+    Other(name: OtherMethod),
+}
+
+/// The name of a method that `Method` has no word for.
+@derive(Copy, Eq)
+export struct OtherMethod { bytes: Array[u8, 24], length: u8 }
+
+comptime NAMED: Array[(name: &Str, method: Method), 8] = [
+    (name: "GET", method: Method.Get),
+    (name: "HEAD", method: Method.Head),
+    (name: "POST", method: Method.Post),
+    (name: "PUT", method: Method.Put),
+    (name: "PATCH", method: Method.Patch),
+    (name: "DELETE", method: Method.Delete),
+    (name: "OPTIONS", method: Method.Options),
+    (name: "TRACE", method: Method.Trace),
+]
+
+impl Method {
+    /// The method of a name, whose capitals count: `None` where a method has no such one, it has more than 24 bytes, or it is
+    /// `CONNECT`.
+    export fn parse(name: &Str) -> Option[Method] {
+        Method.of_bytes(name.as_bytes())
+    }
+
+    pub fn of_bytes(name: &[u8]) -> Option[Method] {
+        for named in &NAMED {
+            if named.name.as_bytes() == name {
+                return Some(named.method)
+            }
+        }
+        mut bytes: Array[u8, 24] = Array.filled(0)
+        if !is_token(name) || name.len() > bytes.len() || name == "CONNECT".as_bytes() {
+            return None
+        }
+        bytes.as_mut_slice()[..name.len()].copy_from(name)
+        Some(Method.Other(OtherMethod(bytes:, length: u8.wrapping_from(name.len()))))
+    }
+
+    export fn as_str(self: &Self) -> &Str {
+        if self is .Other(name) {
+            return Str.from_bytes(&name.bytes.as_slice()[..usize.from(name.length)]) else {
+                unreachable()
+            }
+        }
+        for named in &NAMED {
+            if named.method == *self {
+                return named.name
+            }
+        }
+        unreachable()
+    }
+
+    /// Whether to ask twice does what to ask once does, so a client may ask again where it was not told whether it was heard.
+    export fn is_idempotent(self: Self) -> bool {
+        match self {
+            .Get | .Head | .Put | .Delete | .Options | .Trace => true,
+            .Post | .Patch | .Other(_) => false,
+        }
+    }
+}
+
+impl Show for Method {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(self.as_str())
+    }
+}
+
+test "a method is what its name says" {
+    for named in &NAMED {
+        assert(Method.parse(named.name) == Some(named.method))
+        assert(named.method.as_str() == named.name)
+    }
+    for name in &["PROPFIND", "get", "VERSION-CONTROL", "ABCDEFGHIJKLMNOPQRSTUVWX"] {
+        let method = Method.parse(*name) else { unreachable() }
+        assert(method is .Other(_))
+        assert(method.as_str() == *name)
+    }
+    for name in &["", "CONNECT", "A B", "GET ", "ABCDEFGHIJKLMNOPQRSTUVWXY"] {
+        assert(Method.parse(*name) is None)
+    }
+    assert(Method.Put.is_idempotent())
+    assert(!Method.Post.is_idempotent())
+}

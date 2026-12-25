@@ -88,9 +88,31 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
   a program.
 - **Routing a request to a function, forms and templates are other packages'.**
 
+## Decisions
+
+- **The connections of a client lie in a `Leases` of `std`**, as no list of the language holds a must-close value and none is shared but by who outlives its
+  users; [why it is no `Arc`](../library/AGENTS.md#tasks).
+- **A header is a text, and what was sent that is no UTF-8 is read by ISO 8859-1**, which each byte of it [once was](https://www.rfc-editor.org/rfc/rfc9110#section-5.5-4).
+  As [Python's client](https://docs.python.org/3/library/http.client.html) reads all of them. Refused: bytes, by which each `get` of a program is
+  followed by a check; the message refused, for a file's name that some servers send so. Cost: who passes such a header on sends two bytes for one.
+- **A program's header names are checked as its values are, and an error names what is wrong.** `add` refuses `host`, `content-length`, `transfer-encoding`,
+  `connection`, `keep-alive`, `proxy-connection`, `upgrade`, and `te` but for `trailers`.
+- **A `Method` has a word for each that is asked for daily, and `Other` for the rest, 24 bytes at most**, so it is `Copy`. Refused: a text, which `match` tells
+  nothing of; a name of any length, which the [RFC](https://www.rfc-editor.org/rfc/rfc9112#section-3-4) lets a server refuse.
+- **A `Status` is a number from 200 to 999**, as one below is this package's to read, and servers send some above
+  [599](https://www.rfc-editor.org/rfc/rfc9110#section-15-6).
+- **The length of a body is said as it is started, `Length.Known` or `Length.Unknown`**, as a program that has a file's length tells it, and the header
+  is not the program's to write. Trailers are for a body of unknown length alone, on both versions, as 1.1 has no place for them elsewhere.
+- **`client.send` follows redirects, and `client.start` never does**, so a program that wants to see one starts the request. Refused: a switch.
+- **A long body and its answer cross**: the client reads while it writes, and stops writing once a status from 400 on comes, as
+  [curl](https://github.com/curl/curl/blob/curl-8_11_0/lib/http.c) does. A body up to 16 KiB goes out with the headers in one write.
+- **What is waited for the start of an answer is 60 s from the end of the request**, as [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout)
+  waits as a client, for which the plan names no number. Refused: no bound, as Go's, for which a program that forgot one hangs.
+- **A client answers a `Location` that is no address with an error**, `BadRedirect`, and one that is missing is an answer.
+- **No header is added that a program did not give**, as `user-agent`, by which a program tells of itself what it did not mean to.
+
 ## Batches
 
-1. `library/http`, a member of the workspace: the messages of 1.1, as values and bytes with no network, and the client over a plain connection.
 2. The server, its limits, and each attack on 1.1.
 3. TLS under both.
 4. HPACK and the frames of 2 with no network, then the server, the client, `h2spec` and the attacks on 2.

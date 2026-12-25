@@ -1,0 +1,65 @@
+//! What a message carries.
+
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.vec.Vec
+use error.{HttpError, Part}
+use headers.Headers
+use pool.Held
+use std.clock.Clock
+use std.net.Net
+use std.tasks.Tasks
+
+/// What the other end sends behind its headers, read as it comes. One task may read it as another writes.
+@must_close
+export struct Body { pub connection: Held }
+
+impl Body {
+    /// Fills `into` from its start with what comes next, once something has, and gives how many bytes that is: 0 at the end
+    /// of the body.
+    export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
+            uses Clock, Net, Tasks {
+        self.connection.http().read(into).await()
+    }
+
+    /// All that comes, `TooLong` where that is more than `length_max` bytes.
+    export async fn read_all(
+        self: &Self,
+        heap: Heap,
+        length_max: usize,
+    ) -> Result[Vec[u8], HttpError]
+            uses Clock, Net, Tasks {
+        mut bytes = Vec.new(heap)
+        mut length = 0_usize
+        loop {
+            // One byte more than there may be, so that its end is seen.
+            let room = min(max(length * 2, FIRST_ROOM), length_max + 1)
+            if room > bytes.len() {
+                bytes.resize(room, 0_u8)
+            }
+            let count = self.read(&mut bytes[length..]).await()?
+            if count == 0 {
+                bytes.truncate(length)
+                return bytes
+            }
+            length += count
+            if length > length_max {
+                fail HttpError.TooLong(Part.Body)
+            }
+        }
+    }
+
+    /// The headers behind the body, most often none. It is an error of the program's to ask before `read` has given 0.
+    export async fn trailers(self: &Self, heap: Heap) -> Result[Headers, HttpError] {
+        self.connection.http().trailers(heap).await()
+    }
+
+    /// Ends it, read or not. It neither waits nor fails.
+    export fn close(self: Self)
+            uses Net {
+        let Body(connection:) = self.move()
+        connection.end()
+    }
+}
+
+comptime FIRST_ROOM = 4096_usize

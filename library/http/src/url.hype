@@ -1,0 +1,515 @@
+//! Where a request goes.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use std.net.address.Ip
+use syntax.{ByteSet, PATH, QUERY, decimal, is_escaped}
+
+/// The address of what a request asks for, by [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986): the scheme, the machine and its
+/// port, and the path with its query. A `#` and what follows it are left out, as no server is told them.
+///
+/// What a browser would mend is an error, as a space or a character that is not ASCII, which stands as `%20`. The path is
+/// the one written, with each `..` and each `%2F` in it.
+export struct Url {
+    pub origin: Origin,
+    /// The path, and the query behind a `?`.
+    target: String,
+}
+
+@derive(Copy, Eq)
+export enum Scheme { Http, Https }
+
+/// Whom a request goes to. A connection to one is good for each `Url` of the same.
+@derive(Eq)
+pub struct Origin {
+    pub scheme: Scheme,
+    /// A name in lower case, or an address without its brackets.
+    pub host: String,
+    pub port: u16,
+}
+
+/// Why a text is no `Url`.
+@derive(Copy, Eq)
+export enum UrlError {
+    /// It does not start with a scheme, as `example.org/a`.
+    NoScheme,
+    /// The scheme is neither `http` nor `https`.
+    UnknownScheme,
+    /// A user or a password stands before the machine's name, which is sent as a header, `authorization`.
+    UserInfo,
+    /// There is no name or address of a machine, or one with a character that none has. A name that is not ASCII is given in
+    /// its form that is, `xn--`.
+    BadHost,
+    BadPort,
+    /// The path, the query or what follows the `#` has a character that stands there as a `%` and two digits.
+    BadCharacter,
+}
+
+impl Scheme {
+    /// The port of a `Url` that names none.
+    pub fn port(self: Self) -> u16 {
+        match self {
+            .Http => 80,
+            .Https => 443,
+        }
+    }
+
+    fn of(name: &Str) -> Option[Scheme] {
+        if name.eq_ignoring_ascii_case("http") {
+            Some(Scheme.Http)
+        } else if name.eq_ignoring_ascii_case("https") {
+            Some(Scheme.Https)
+        } else {
+            None
+        }
+    }
+}
+
+impl Url {
+    export fn parse(heap: Heap, text: &Str) -> Result[Url, UrlError] {
+        let parts = Parts.of(text)
+        let scheme = parts.scheme else { fail UrlError.NoScheme }
+        let scheme = Scheme.of(scheme) else { fail UrlError.UnknownScheme }
+        let origin = parse_origin(heap, scheme, parts.authority else { fail UrlError.BadHost })?
+        let target = target_of(heap, parts.path, parts.query, parts.fragment)?
+        Url(origin: origin.move(), target: target.move())
+    }
+
+    /// The `Url` that `reference` is in a document at this one, `../a`, `/a?b` or a whole one, with each `.` and `..` of its path
+    /// followed.
+    export fn join(self: &Self, heap: Heap, reference: &Str) -> Result[Url, UrlError] {
+        let parts = Parts.of(reference)
+        let scheme = match parts.scheme {
+            Some(name) => Scheme.of(name) else { fail UrlError.UnknownScheme },
+            None => self.origin.scheme,
+        }
+        if parts.authority is None && parts.scheme is Some(_) {
+            fail UrlError.BadHost
+        }
+        let base = Parts.of(self.target())
+        let origin = match parts.authority {
+            Some(authority) => parse_origin(heap, scheme, authority)?,
+            None => self.origin.copied(heap),
+        }
+        mut path = String.new(heap)
+        mut query = parts.query
+        if parts.authority is None && !parts.path.starts_with("/") {
+            if parts.path.is_empty() {
+                path.append(base.path)
+                if query is None {
+                    query = base.query
+                }
+            } else {
+                let folder = base.path.rfind("/") else { panic("a path starts with a `/`") }
+                path.append(&base.path[..folder + 1])
+            }
+        }
+        path.append(parts.path)
+        let path = if parts.path.is_empty() {
+            path.move()
+        } else {
+            without_dots(heap, path.as_str())
+        }
+        let target = target_of(heap, path.as_str(), query, parts.fragment)?
+        Url(origin: origin.move(), target: target.move())
+    }
+
+    /// The same, in memory of its own.
+    pub fn copied(self: &Self, heap: Heap) -> Url {
+        Url(origin: self.origin.copied(heap), target: String.from(heap, &self.target))
+    }
+
+    export fn scheme(self: &Self) -> Scheme {
+        self.origin.scheme
+    }
+
+    /// The name of the machine, in lower case, or its address, without brackets.
+    export fn host(self: &Self) -> &Str {
+        self.origin.host.as_str()
+    }
+
+    export fn port(self: &Self) -> u16 {
+        self.origin.port
+    }
+
+    /// The path, a `/` where the text had none, and its query behind a `?`.
+    export fn target(self: &Self) -> &Str {
+        self.target.as_str()
+    }
+}
+
+/// The text it is of, but for what is left out. One that names the scheme's own port does not show it.
+impl Show for Url {
+    fn show(self: &Self, out: &mut Writer) {
+        let scheme = match self.origin.scheme {
+            .Http => "http",
+            .Https => "https",
+        }
+        out.write("${scheme}://${self.origin}${self.target}")
+    }
+}
+
+impl Origin {
+    pub fn copied(self: &Self, heap: Heap) -> Origin {
+        Origin(scheme: self.scheme, host: String.from(heap, &self.host), port: self.port)
+    }
+}
+
+/// The machine, and its port unless it is the scheme's own: what a request says in `host`.
+impl Show for Origin {
+    fn show(self: &Self, out: &mut Writer) {
+        if self.host.as_str().contains(":") {
+            out.write("[${self.host}]")
+        } else {
+            out.write("${self.host}")
+        }
+        if self.port != self.scheme.port() {
+            out.write(":${self.port}")
+        }
+    }
+}
+
+/// The parts of a text as its [appendix B](https://www.rfc-editor.org/rfc/rfc3986#appendix-B) finds them, none of them looked at.
+struct Parts {
+    scheme: Option[&Str],
+    authority: Option[&Str],
+    path: &Str,
+    query: Option[&Str],
+    fragment: Option[&Str],
+}
+
+impl Parts {
+    fn of(text: &Str) -> Parts {
+        let (before: rest, after: fragment) = split_at_first(text, "#")
+        let (before: rest, after: query) = split_at_first(rest, "?")
+        mut rest = rest
+        mut scheme: Option[&Str] = None
+        if rest.split_once(":") is Some(parts) && is_scheme(parts.before) {
+            scheme = Some(parts.before)
+            rest = parts.after
+        }
+        mut authority: Option[&Str] = None
+        if rest.strip_prefix("//") is Some(after) {
+            let end = after.find("/") else { after.len() }
+            authority = Some(&after[..end])
+            rest = &after[end..]
+        }
+        Parts(scheme:, authority:, path: rest, query:, fragment:)
+    }
+}
+
+fn split_at_first(text: &Str, separator: &Str) -> (before: &Str, after: Option[&Str]) from text {
+    match text.split_once(separator) {
+        Some(parts) => (before: parts.before, after: Some(parts.after)),
+        None => (before: text, after: None),
+    }
+}
+
+comptime LETTERS = ByteSet.of(["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"])
+
+comptime SCHEME = ByteSet.of(
+    ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz0123456789+-."],
+)
+
+/// Of a machine's name, as the domain name system and those who use it have them. The RFC has more, which no such name has and
+/// two programs may read apart.
+comptime HOST = ByteSet.of(
+    ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz0123456789-._"],
+)
+
+fn is_scheme(text: &Str) -> bool {
+    let bytes = text.as_bytes()
+    !bytes.is_empty() && LETTERS.has_all(&bytes[..1]) && SCHEME.has_all(bytes)
+}
+
+/// The most bytes that a name of the domain name system has, and a dot at its end.
+comptime HOST_LENGTH_MAX = 254_usize
+
+/// Whom the part between `//` and the path names.
+pub fn parse_origin(heap: Heap, scheme: Scheme, authority: &Str) -> Result[Origin, UrlError] {
+    if authority.contains("@") {
+        fail UrlError.UserInfo
+    }
+    mut host = String.new(heap)
+    let port = if authority.strip_prefix("[") is Some(inside) {
+        let (before:, after:) = split_at_first(inside, "]")
+        let after = after else { fail UrlError.BadHost }
+        let ip = Ip.parse(before) else { fail UrlError.BadHost }
+        if ip is .V4(_) {
+            fail UrlError.BadHost
+        }
+        // One address has one text, so one server is one origin.
+        host.append(ip)
+        if after.is_empty() {
+            None
+        } else {
+            Some(after.strip_prefix(":") else { fail UrlError.BadHost })
+        }
+    } else {
+        let (before:, after:) = split_at_first(authority, ":")
+        if before.is_empty() || before.len() > HOST_LENGTH_MAX || !HOST.has_all(before.as_bytes()) {
+            fail UrlError.BadHost
+        }
+        host = before.to_ascii_lower(heap)
+        after
+    }
+    Origin(scheme:, host: host.move(), port: parse_port(scheme, port)?)
+}
+
+/// The port that a text names, or the scheme's own where there is none, or an empty one, as the RFC lets it be.
+fn parse_port(scheme: Scheme, text: Option[&Str]) -> Result[u16, UrlError] {
+    let text = text else { return scheme.port() }
+    if text.is_empty() {
+        return scheme.port()
+    }
+    let port = decimal(text.as_bytes()) else { fail UrlError.BadPort }
+    if port == 0 {
+        fail UrlError.BadPort
+    }
+    u16.checked_from(port) else { fail UrlError.BadPort }
+}
+
+/// What a request asks a server for, once each part has only what may stand there.
+fn target_of(
+    heap: Heap,
+    path: &Str,
+    query: Option[&Str],
+    fragment: Option[&Str],
+) -> Result[String, UrlError] {
+    check(path, &PATH)?
+    check(query else { "" }, &QUERY)?
+    check(fragment else { "" }, &QUERY)?
+    mut target = String.new(heap)
+    if path.is_empty() {
+        target.append("/")
+    }
+    target.append(path)
+    if query is Some(query) {
+        target.append("?${query}")
+    }
+    target
+}
+
+fn check(text: &Str, may_have: &ByteSet) -> Result[(), UrlError] {
+    if !may_have.has_all(text.as_bytes()) || !is_escaped(text.as_bytes()) {
+        fail UrlError.BadCharacter
+    }
+    Ok(())
+}
+
+/// A path that starts with a `/`, each `.` left out and each `..` with the part before it, by
+/// [5.2.4](https://www.rfc-editor.org/rfc/rfc3986#section-5.2.4).
+fn without_dots(heap: Heap, path: &Str) -> String {
+    mut kept: Vec[&Str] = Vec.new(heap)
+    mut ends_in_folder = false
+    // What stands before the first `/` is empty.
+    mut parts = path.split("/")
+    parts.next().drop()
+    for part in parts.move() {
+        ends_in_folder = part == "." || part == ".."
+        if part == ".." { kept.pop().drop() } else if part != "." { kept.push(part) }
+    }
+    mut text = String.new(heap)
+    for part in kept.iter() {
+        text.append("/${*part}")
+    }
+    if ends_in_folder || kept.is_empty() {
+        text.append("/")
+    }
+    text
+}
+
+impl Show for UrlError {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match *self {
+            .NoScheme => "the address does not start with `http://` or `https://`",
+            .UnknownScheme => "the address is neither of `http` nor of `https`",
+            .UserInfo => "a user or a password stands in the address",
+            .BadHost => "the address has no name of a machine",
+            .BadPort => "a port is a number from 1 to 65535",
+            .BadCharacter =>
+                "the address has a character that stands there as a `%` and two digits",
+        })
+    }
+}
+
+test "a text is taken apart as RFC 3986 has it" fn(heap: Heap) {
+    let cases = [
+        (
+            text: "http://example.org",
+            host: "example.org",
+            port: 80_u16,
+            target: "/",
+            shown: "http://example.org/",
+        ),
+        (
+            text: "HTTPS://Example.ORG:443/A",
+            host: "example.org",
+            port: 443,
+            target: "/A",
+            shown: "https://example.org/A",
+        ),
+        (
+            text: "http://a:8080?b=c",
+            host: "a",
+            port: 8080,
+            target: "/?b=c",
+            shown: "http://a:8080/?b=c",
+        ),
+        (text: "http://a:/b?", host: "a", port: 80, target: "/b?", shown: "http://a/b?"),
+        (
+            text: "http://a/b/../c/./%2F?d=/?e#f?/",
+            host: "a",
+            port: 80,
+            target: "/b/../c/./%2F?d=/?e",
+            shown: "http://a/b/../c/./%2F?d=/?e",
+        ),
+        (text: "http://a//b", host: "a", port: 80, target: "//b", shown: "http://a//b"),
+        (
+            text: "http://127.0.0.1:1/",
+            host: "127.0.0.1",
+            port: 1,
+            target: "/",
+            shown: "http://127.0.0.1:1/",
+        ),
+        (
+            text: "https://[0:0::1]:8443/",
+            host: "::1",
+            port: 8443,
+            target: "/",
+            shown: "https://[::1]:8443/",
+        ),
+        (
+            text: "http://a_b-c.xn--bcher-kva.example./",
+            host: "a_b-c.xn--bcher-kva.example.",
+            port: 80,
+            target: "/",
+            shown: "http://a_b-c.xn--bcher-kva.example./",
+        ),
+    ]
+    for (text:, host:, port:, target:, shown:) in &cases {
+        let url = Url.parse(heap, *text) catch error { panic("`${*text}`: ${error}") }
+        assert(url.host() == *host)
+        assert(url.port() == *port)
+        assert(url.target() == *target)
+        assert(String.from(heap, &url).as_str() == *shown)
+    }
+}
+
+test "a text that two programs could read apart is no address" fn(heap: Heap) {
+    let cases = [
+        (text: "", error: UrlError.NoScheme),
+        (text: "example.org/a", error: UrlError.NoScheme),
+        (text: "//example.org/a", error: UrlError.NoScheme),
+        (text: " http://a", error: UrlError.NoScheme),
+        (text: "example.org:80/a", error: UrlError.UnknownScheme),
+        (text: "ftp://a/", error: UrlError.UnknownScheme),
+        (text: "javascript:alert(1)", error: UrlError.UnknownScheme),
+        (text: "http:a", error: UrlError.BadHost),
+        (text: "http:///a", error: UrlError.BadHost),
+        (text: "http://user@a/", error: UrlError.UserInfo),
+        (text: "http://user:pass@a/", error: UrlError.UserInfo),
+        (text: "http://good.example\\@evil.example/", error: UrlError.UserInfo),
+        (text: "http://good.example\\.evil.example/", error: UrlError.BadHost),
+        (text: "http://bücher.example/", error: UrlError.BadHost),
+        (text: "http://a%2eb/", error: UrlError.BadHost),
+        (text: "http://a b/", error: UrlError.BadHost),
+        (text: "http://a\r\nhost: b/", error: UrlError.BadHost),
+        (text: "http://[::1/", error: UrlError.BadHost),
+        (text: "http://[::1]a/", error: UrlError.BadHost),
+        (text: "http://[127.0.0.1]/", error: UrlError.BadHost),
+        (text: "http://::1/", error: UrlError.BadHost),
+        (text: "http://a:b/", error: UrlError.BadPort),
+        (text: "http://a:0/", error: UrlError.BadPort),
+        (text: "http://a:65536/", error: UrlError.BadPort),
+        (text: "http://a:+80/", error: UrlError.BadPort),
+        (text: "http://a:80:80/", error: UrlError.BadPort),
+        (text: "http://a/b c", error: UrlError.BadCharacter),
+        (text: "http://a/b\r\nc", error: UrlError.BadCharacter),
+        (text: "http://a/é", error: UrlError.BadCharacter),
+        (text: "http://a/%", error: UrlError.BadCharacter),
+        (text: "http://a/%2", error: UrlError.BadCharacter),
+        (text: "http://a/%2g", error: UrlError.BadCharacter),
+        (text: "http://a/b\\c", error: UrlError.BadCharacter),
+        (text: "http://a/?[]", error: UrlError.BadCharacter),
+        (text: "http://a/#b#c", error: UrlError.BadCharacter),
+    ]
+    for (text:, error:) in &cases {
+        match Url.parse(heap, *text) {
+            Ok(url) => panic("`${*text}` is read as ${url}"),
+            Err(refused) if refused != *error => panic("`${*text}`: ${refused}"),
+            Err(_) => (),
+        }
+    }
+}
+
+// Those of https://www.rfc-editor.org/rfc/rfc3986#section-5.4 whose scheme is known here.
+test "a reference is followed as RFC 3986 has it" fn(heap: Heap) {
+    let base = Url.parse(heap, "http://a/b/c/d;p?q") catch error { panic("${error}") }
+    let cases = [
+        (reference: "http://g:81", shown: "http://g:81/"),
+        (reference: "g", shown: "http://a/b/c/g"),
+        (reference: "./g", shown: "http://a/b/c/g"),
+        (reference: "g/", shown: "http://a/b/c/g/"),
+        (reference: "/g", shown: "http://a/g"),
+        (reference: "//g", shown: "http://g/"),
+        (reference: "?y", shown: "http://a/b/c/d;p?y"),
+        (reference: "g?y", shown: "http://a/b/c/g?y"),
+        (reference: "#s", shown: "http://a/b/c/d;p?q"),
+        (reference: "g#s", shown: "http://a/b/c/g"),
+        (reference: "g?y#s", shown: "http://a/b/c/g?y"),
+        (reference: ";x", shown: "http://a/b/c/;x"),
+        (reference: "g;x", shown: "http://a/b/c/g;x"),
+        (reference: "", shown: "http://a/b/c/d;p?q"),
+        (reference: ".", shown: "http://a/b/c/"),
+        (reference: "./", shown: "http://a/b/c/"),
+        (reference: "..", shown: "http://a/b/"),
+        (reference: "../", shown: "http://a/b/"),
+        (reference: "../g", shown: "http://a/b/g"),
+        (reference: "../..", shown: "http://a/"),
+        (reference: "../../", shown: "http://a/"),
+        (reference: "../../g", shown: "http://a/g"),
+        (reference: "../../../g", shown: "http://a/g"),
+        (reference: "../../../../g", shown: "http://a/g"),
+        (reference: "/./g", shown: "http://a/g"),
+        (reference: "/../g", shown: "http://a/g"),
+        (reference: "g.", shown: "http://a/b/c/g."),
+        (reference: ".g", shown: "http://a/b/c/.g"),
+        (reference: "g..", shown: "http://a/b/c/g.."),
+        (reference: "..g", shown: "http://a/b/c/..g"),
+        (reference: "./../g", shown: "http://a/b/g"),
+        (reference: "./g/.", shown: "http://a/b/c/g/"),
+        (reference: "g/./h", shown: "http://a/b/c/g/h"),
+        (reference: "g/../h", shown: "http://a/b/c/h"),
+        (reference: "g;x=1/./y", shown: "http://a/b/c/g;x=1/y"),
+        (reference: "g;x=1/../y", shown: "http://a/b/c/y"),
+        (reference: "g?y/./x", shown: "http://a/b/c/g?y/./x"),
+        (reference: "g?y/../x", shown: "http://a/b/c/g?y/../x"),
+        (reference: "g#s/../x", shown: "http://a/b/c/g"),
+        (reference: "HTTPS://a:443/../b", shown: "https://a/b"),
+    ]
+    for (reference:, shown:) in &cases {
+        let url = base.join(heap, *reference) catch error { panic("`${*reference}`: ${error}") }
+        let text = String.from(heap, &url)
+        if text.as_str() != *shown {
+            panic("`${*reference}` is ${text}")
+        }
+    }
+    for (reference:, error:) in &[
+        (reference: "g:h", error: UrlError.UnknownScheme),
+        (reference: "http:g", error: UrlError.BadHost),
+        (reference: "//user@g", error: UrlError.UserInfo),
+        (reference: "a b", error: UrlError.BadCharacter),
+    ] {
+        match base.join(heap, *reference) {
+            Ok(url) => panic("`${*reference}` is ${url}"),
+            Err(refused) => assert(refused == *error),
+        }
+    }
+}

@@ -1,0 +1,293 @@
+//! The lines that a message of HTTP/1.1 starts with, and what they say of its body.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Writer
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use error.Malformed
+use headers.{Headers, headers_of, is_value}
+use syntax.{decimal, hex, is_blank, is_token, trimmed}
+
+/// Which HTTP/1 the other end speaks. A higher one than 1.1 is read as that, as the
+/// [RFC](https://www.rfc-editor.org/rfc/rfc9110#section-2.5) has it.
+@derive(Copy, Eq)
+pub enum Version { V10, V11 }
+
+/// How the end of a body is told.
+@derive(Copy, Eq)
+pub enum Framing {
+    /// It is not said. A request has no body then, and an answer has one up to the end of the connection.
+    Unsaid,
+    Length(count: u64),
+    Chunks,
+}
+
+/// Whether a header may go on in the next line, where that starts with a space.
+@derive(Copy, Eq)
+pub enum Folding { Refused, Joined }
+
+/// The first line of an answer: its version, and its status, which may be one below 200.
+@derive(Copy, Eq)
+pub struct StatusLine { pub version: Version, pub code: u16 }
+
+impl Version {
+    pub fn parse(text: &[u8]) -> Result[Version, Malformed] {
+        if text.len() != 8 || !text.starts_with("HTTP/".as_bytes()) || text[6] != 0x2e {
+            fail Malformed.BadFirstLine
+        }
+        let major = decimal(&text[5..6]) else { fail Malformed.BadFirstLine }
+        let minor = decimal(&text[7..]) else { fail Malformed.BadFirstLine }
+        if major != 1 {
+            fail Malformed.UnknownVersion
+        }
+        if minor == 0 { Version.V10 } else { Version.V11 }
+    }
+}
+
+impl StatusLine {
+    /// The words after the number are for people. Some servers leave them out with the space before them.
+    pub fn parse(line: &[u8]) -> Result[StatusLine, Malformed] {
+        if line.len() < 12 || line[8] != 0x20 || line.len() > 12 && line[12] != 0x20 {
+            fail Malformed.BadFirstLine
+        }
+        let version = Version.parse(&line[..8])?
+        let code = decimal(&line[9..12]) else { fail Malformed.BadFirstLine }
+        if code < 100 || !is_value(&line[12..]) {
+            fail Malformed.BadFirstLine
+        }
+        StatusLine(version:, code: u16.wrapping_from(code))
+    }
+}
+
+/// Adds the header of a line, which is not empty, or what it adds to the last one.
+pub fn push_line(headers: &mut Headers, line: &[u8], folding: Folding) -> Result[(), Malformed] {
+    if is_blank(line[0]) {
+        if folding == Folding.Refused || headers.is_empty() {
+            fail Malformed.FoldedHeader
+        }
+        let more = trimmed(line)
+        if !is_value(more) {
+            fail Malformed.BadHeaderValue
+        }
+        headers.fold(more)
+        return Ok(())
+    }
+    let colon = line.position(&0x3a) else { fail Malformed.BadHeaderName }
+    let name = &line[..colon]
+    let value = trimmed(&line[colon + 1..])
+    if !is_token(name) {
+        fail Malformed.BadHeaderName
+    }
+    if !is_value(value) {
+        fail Malformed.BadHeaderValue
+    }
+    headers.push(name, value)
+    Ok(())
+}
+
+/// What the headers say of the body's end, where they say one thing.
+pub fn framing(headers: &Headers, version: Version) -> Result[Framing, Malformed] {
+    mut lengths = headers.all("content-length")
+    let length = lengths.next()
+    mut codings = headers.all("transfer-encoding")
+    if codings.next() is Some(coding) {
+        if length is Some(_) {
+            fail Malformed.LengthBesideChunks
+        }
+        // One who speaks 1.0 does not know of chunks, so another passed them on unread.
+        if version == Version.V10 ||
+                !coding.eq_ignoring_ascii_case("chunked") ||
+                codings.next() is Some(_) {
+            fail Malformed.UnknownCoding
+        }
+        return Framing.Chunks
+    }
+    let length = length else { return Framing.Unsaid }
+    if lengths.next() is Some(_) || length.contains(",") {
+        fail Malformed.TwoLengths
+    }
+    Framing.Length(decimal(length.as_bytes()) else { fail Malformed.BadLength })
+}
+
+/// The size that a line before a chunk states. What else it says, after a `;`, nobody uses.
+pub fn chunk_size(line: &[u8]) -> Result[u64, Malformed] {
+    mut end = 0_usize
+    while end < line.len() && hex(&line[end..end + 1]) is Some(_) {
+        end += 1
+    }
+    let size = hex(&line[..end]) else { fail Malformed.BadChunk }
+    let rest = trimmed(&line[end..])
+    if end < line.len() && !rest.starts_with(";".as_bytes()) || !is_value(rest) {
+        fail Malformed.BadChunk
+    }
+    size
+}
+
+/// Whether trailers have one that is of use only before the body.
+pub fn has_bad_trailer(trailers: &Headers) -> bool {
+    for name in &["content-length", "transfer-encoding", "host"] {
+        if trailers.get(*name) is Some(_) {
+            return true
+        }
+    }
+    false
+}
+
+/// Writes the lines of the headers.
+pub fn put_headers(out: &mut Vec[u8], headers: &Headers) {
+    for header in headers.iter() {
+        put_header(out, header.name, header.value)
+    }
+}
+
+pub fn put_header(out: &mut Vec[u8], name: &Str, value: &Str) {
+    out.push_all(name.as_bytes())
+    out.push_all(": ".as_bytes())
+    out.push_all(value.as_bytes())
+    out.push_all("\r\n".as_bytes())
+}
+
+test "the first line of an answer has a version and three digits" {
+    let ok = StatusLine(version: Version.V11, code: 200)
+    assert(StatusLine.parse("HTTP/1.1 200 OK".as_bytes()) == Ok(ok))
+    assert(StatusLine.parse("HTTP/1.1 200 ".as_bytes()) == Ok(ok))
+    assert(StatusLine.parse("HTTP/1.1 200".as_bytes()) == Ok(ok))
+    assert(StatusLine.parse("HTTP/1.7 200 a b\tc".as_bytes()) == Ok(ok))
+    assert(
+        StatusLine.parse("HTTP/1.0 999 X".as_bytes()) ==
+            Ok(StatusLine(version: Version.V10, code: 999)),
+    )
+    for text in &[
+        "",
+        "HTTP/1.1",
+        "HTTP/1.1 20",
+        "HTTP/1.1  200 OK",
+        "HTTP/1.1 2000",
+        "HTTP/1.1 20x OK",
+        "HTTP/1.1 099 OK",
+        "http/1.1 200 OK",
+        "HTTP/1.x 200 OK",
+        "HTTP/11 2000 OK",
+        "HTTP/1.1 200\tOK",
+        "HTTP/1.1 200 O\rK",
+        " HTTP/1.1 200 OK",
+        "ICY 200 OK   ",
+    ] {
+        assert(StatusLine.parse(text.as_bytes()) == Err(Malformed.BadFirstLine))
+    }
+    for text in &["HTTP/2.0 200 OK", "HTTP/0.9 200 OK"] {
+        assert(StatusLine.parse(text.as_bytes()) == Err(Malformed.UnknownVersion))
+    }
+}
+
+test "a line is one header, or is refused" fn(heap: Heap) {
+    mut headers = Headers.new(heap)
+    for line in &["A:1", "b: \t2 3 \t", "C:", "d::"] {
+        assert(push_line(&mut headers, line.as_bytes(), Folding.Refused) == Ok(()))
+    }
+    assert(headers.get("a") == Some("1"))
+    assert(headers.get("b") == Some("2 3"))
+    assert(headers.get("c") == Some(""))
+    assert(headers.get("d") == Some(":"))
+    for (line:, why:) in &[
+        (line: "a", why: Malformed.BadHeaderName),
+        (line: ": a", why: Malformed.BadHeaderName),
+        (line: "a : b", why: Malformed.BadHeaderName),
+        (line: "a\t: b", why: Malformed.BadHeaderName),
+        (line: "a\0: b", why: Malformed.BadHeaderName),
+        (line: "a: b\rc: d", why: Malformed.BadHeaderValue),
+        (line: "a: b\0", why: Malformed.BadHeaderValue),
+        (line: " a: b", why: Malformed.FoldedHeader),
+        (line: "\ta: b", why: Malformed.FoldedHeader),
+    ] {
+        assert(push_line(&mut headers, line.as_bytes(), Folding.Refused) == Err(*why))
+    }
+    assert(headers.len() == 4)
+}
+
+test "a header that goes on in the next line is one with spaces" fn(heap: Heap) {
+    mut headers = Headers.new(heap)
+    assert(push_line(&mut headers, " a".as_bytes(), Folding.Joined) == Err(Malformed.FoldedHeader))
+    for line in &["a:", " 1", "\t \t2  ", "  ", "b: 3"] {
+        assert(push_line(&mut headers, line.as_bytes(), Folding.Joined) == Ok(()))
+    }
+    assert(headers.get("a") == Some("1 2"))
+    assert(headers.get("b") == Some("3"))
+    assert(headers.len() == 2)
+    assert(
+        push_line(&mut headers, " 4\r5".as_bytes(), Folding.Joined) ==
+            Err(Malformed.BadHeaderValue),
+    )
+}
+
+test "headers say one thing of the body's end, or are refused" fn(heap: Heap) {
+    let cases = [
+        (lines: "a: 1", said: Ok(Framing.Unsaid)),
+        (lines: "content-length: 0", said: Ok(Framing.Length(0))),
+        (
+            lines: "content-length: 18446744073709551615",
+            said: Ok(Framing.Length(0xffff_ffff_ffff_ffff)),
+        ),
+        (lines: "transfer-encoding: Chunked", said: Ok(Framing.Chunks)),
+        (lines: "content-length: 18446744073709551616", said: Err(Malformed.BadLength)),
+        (lines: "content-length:", said: Err(Malformed.BadLength)),
+        (lines: "content-length: +1", said: Err(Malformed.BadLength)),
+        (lines: "content-length: 1 1", said: Err(Malformed.BadLength)),
+        (lines: "content-length: 0x1", said: Err(Malformed.BadLength)),
+        (lines: "content-length: 1, 1", said: Err(Malformed.TwoLengths)),
+        (lines: "content-length: 1\ncontent-length: 1", said: Err(Malformed.TwoLengths)),
+        (
+            lines: "content-length: 1\ntransfer-encoding: chunked",
+            said: Err(Malformed.LengthBesideChunks),
+        ),
+        (
+            lines: "transfer-encoding: identity\ncontent-length: 1",
+            said: Err(Malformed.LengthBesideChunks),
+        ),
+        (lines: "transfer-encoding:", said: Err(Malformed.UnknownCoding)),
+        (lines: "transfer-encoding: xchunked", said: Err(Malformed.UnknownCoding)),
+        (lines: "transfer-encoding: gzip, chunked", said: Err(Malformed.UnknownCoding)),
+        (lines: "transfer-encoding: chunked, chunked", said: Err(Malformed.UnknownCoding)),
+        (
+            lines: "transfer-encoding: chunked\ntransfer-encoding: identity",
+            said: Err(Malformed.UnknownCoding),
+        ),
+    ]
+    for (lines:, said:) in &cases {
+        assert(framing(&headers_of(heap, *lines), Version.V11) == *said)
+    }
+    let chunked = headers_of(heap, "transfer-encoding: chunked")
+    assert(framing(&chunked, Version.V10) == Err(Malformed.UnknownCoding))
+}
+
+test "a chunk has a size, and what else its line says is passed over" {
+    for (line:, size:) in &[
+        (line: "0", size: 0_u64),
+        (line: "1a", size: 26),
+        (line: "00FF", size: 255),
+        (line: "5;a=\"b\"", size: 5),
+        (line: "5 ; a", size: 5),
+        (line: "ffffffffffffffff", size: 0xffff_ffff_ffff_ffff),
+    ] {
+        assert(chunk_size(line.as_bytes()) == Ok(*size))
+    }
+    for line in &[
+        "",
+        ";a",
+        " 5",
+        "5 ",
+        "5 5",
+        "0x5",
+        "-1",
+        "+1",
+        "5,",
+        "5;a\rb",
+        "10000000000000000",
+    ] {
+        assert(chunk_size(line.as_bytes()) == Err(Malformed.BadChunk))
+    }
+}

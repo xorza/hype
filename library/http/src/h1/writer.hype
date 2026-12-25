@@ -1,0 +1,200 @@
+//! What goes out over a connection of HTTP/1.1, message by message.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.fmt.Show
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use error.HttpError
+use h1.head.{put_header, put_headers}
+use headers.Headers
+use length.Length
+use limits.MessageLimits
+use method.Method
+use std.net.Net
+use std.tasks.Tasks
+use transport.Transport
+
+/// Who writes has it, one task at a time.
+pub struct Writer { heap: Heap, limits: MessageLimits, out: Vec[u8], rest: Rest }
+
+/// What is to be written of the message that goes out.
+@derive(Copy)
+enum Rest { Nothing, Length(left: u64), Chunks }
+
+/// What a request starts with.
+pub struct RequestHead {
+    pub method: Method,
+    pub target: &Str,
+    /// Whom it is for, as `host` says it.
+    pub host: &Str,
+    pub headers: &Headers,
+    pub length: Length,
+}
+
+/// The most of a body that goes out as one chunk, and that is copied to go with what stands before it.
+pub comptime PIECE_MAX = 16_384_usize
+
+impl Writer {
+    pub fn new(heap: Heap, limits: MessageLimits) -> Writer {
+        Writer(heap:, limits:, out: Vec.new(heap), rest: Rest.Nothing)
+    }
+
+    /// Whether the message was written to its end.
+    pub fn is_at_end(self: &Self) -> bool {
+        self.rest is .Nothing
+    }
+
+    /// Writes the start of a request with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once.
+    pub async fn ask(
+        self: &mut Self,
+        transport: &Transport,
+        head: &RequestHead,
+        first: &[u8],
+    ) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.out.clear()
+        put_text(&mut self.out, head.method.as_str())
+        put_text(&mut self.out, " ")
+        put_text(&mut self.out, head.target)
+        put_text(&mut self.out, " HTTP/1.1\r\n")
+        put_header(&mut self.out, "host", head.host)
+        put_headers(&mut self.out, head.headers)
+        if head.headers.get("te") is Some(_) {
+            put_header(&mut self.out, "connection", "te")
+        }
+        // A request that has no body most often says nothing of one.
+        if head.length != Length.Known(0) || head.method is .Post | .Put | .Patch {
+            self.put_length(head.length)
+        }
+        put_text(&mut self.out, "\r\n")
+        self.start_body(head.length)
+        self.put(first)?
+        self.flush(transport).await()
+    }
+
+    /// Writes more of the body.
+    pub async fn write(
+        self: &mut Self,
+        transport: &Transport,
+        bytes: &[u8],
+    ) -> Result[(), HttpError]
+            uses Net, Tasks {
+        if self.rest is .Chunks {
+            mut done = 0_usize
+            while done < bytes.len() {
+                let count = min(bytes.len() - done, PIECE_MAX)
+                self.put(&bytes[done..done + count])?
+                self.flush(transport).await()?
+                done += count
+            }
+            return Ok(())
+        }
+        self.count(bytes.len())?
+        write_all(transport, bytes, self.limits).await()
+    }
+
+    /// Writes the end of the message.
+    pub async fn finish(
+        self: &mut Self,
+        transport: &Transport,
+        trailers: Option[&Headers],
+    ) -> Result[(), HttpError]
+            uses Net, Tasks {
+        if trailers is Some(_) && !(self.rest is .Chunks) {
+            panic("headers stand behind a body of unknown length alone")
+        }
+        match self.rest {
+            .Nothing | .Length(0) => (),
+            .Length(_) => fail HttpError.WrongLength,
+            .Chunks => {
+                put_text(&mut self.out, "0\r\n")
+                if trailers is Some(trailers) {
+                    put_headers(&mut self.out, trailers)
+                }
+                put_text(&mut self.out, "\r\n")
+                self.flush(transport).await()?
+            },
+        }
+        self.rest = Rest.Nothing
+        Ok(())
+    }
+
+    fn put_length(self: &mut Self, length: Length) {
+        match length {
+            .Known(count) => {
+                let count = String.from(self.heap, count)
+                put_header(&mut self.out, "content-length", count.as_str())
+            },
+            .Unknown => put_header(&mut self.out, "transfer-encoding", "chunked"),
+        }
+    }
+
+    fn start_body(self: &mut Self, length: Length) {
+        self.rest = match length {
+            .Known(count) => Rest.Length(count),
+            .Unknown => Rest.Chunks,
+        }
+    }
+
+    /// Puts some of the body to what goes out next.
+    fn put(self: &mut Self, bytes: &[u8]) -> Result[(), HttpError] {
+        if bytes.is_empty() {
+            return Ok(())
+        }
+        if self.rest is .Chunks {
+            let size = String.from(self.heap, "${bytes.len():x}\r\n")
+            put_text(&mut self.out, size.as_str())
+            self.out.push_all(bytes)
+            put_text(&mut self.out, "\r\n")
+            return Ok(())
+        }
+        self.count(bytes.len())?
+        self.out.push_all(bytes)
+        Ok(())
+    }
+
+    /// Takes so many bytes from those that the message is to have.
+    fn count(self: &mut Self, count: usize) -> Result[(), HttpError] {
+        let left = match self.rest {
+            .Length(left) => left,
+            .Nothing | .Chunks => 0,
+        }
+        if u64.from(count) > left {
+            fail HttpError.WrongLength
+        }
+        self.rest = Rest.Length(left - u64.from(count))
+        Ok(())
+    }
+
+    /// Writes what was put. Where it fails some may have gone out, and the connection is of no more use.
+    async fn flush(self: &mut Self, transport: &Transport) -> Result[(), HttpError]
+            uses Net, Tasks {
+        let result = write_all(transport, self.out.as_slice(), self.limits).await()
+        self.out.clear()
+        result
+    }
+}
+
+fn put_text(out: &mut Vec[u8], text: &Str) {
+    out.push_all(text.as_bytes())
+}
+
+/// Writes every byte, each piece in the time there is for one.
+async fn write_all(
+    transport: &Transport,
+    bytes: &[u8],
+    limits: MessageLimits,
+) -> Result[(), HttpError]
+        uses Net, Tasks {
+    mut done = 0_usize
+    while done < bytes.len() {
+        done += Tasks.timeout(
+            limits.piece_time,
+            async || transport.write_some(&bytes[done..]).await(),
+        ).await()?
+    }
+    Ok(())
+}

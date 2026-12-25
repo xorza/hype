@@ -1,0 +1,135 @@
+//! What has come and is not read.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.panic.assert
+use core.vec.Vec
+use error.{HttpError, Malformed, Part}
+use syntax.{CR, LF}
+
+/// The bytes that have come and are not read, in a room for the longest line there may be.
+pub struct Input {
+    room: Vec[u8],
+    start: usize,
+    end: usize,
+    /// How many from `start` on have no end of a line.
+    scanned: usize,
+}
+
+impl Input {
+    pub fn new(heap: Heap, line_max: usize) -> Input {
+        // A line and its end.
+        Input(room: Vec.filled(heap, line_max + 2, 0), start: 0, end: 0, scanned: 0)
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.start == self.end
+    }
+
+    /// How many bytes fit in at once.
+    pub fn capacity(self: &Self) -> usize {
+        self.room.len()
+    }
+
+    /// Where the next bytes go. It is empty only where all the room has bytes.
+    pub fn unfilled(self: &mut Self) -> &mut [u8] {
+        if self.start > 0 && (self.is_empty() || self.end == self.room.len()) {
+            self.room.as_mut_slice().copy_within(self.start..self.end, 0)
+            self.end -= self.start
+            self.start = 0
+        }
+        &mut self.room[self.end..]
+    }
+
+    /// Says that `count` bytes have come to where `unfilled` was.
+    pub fn filled(self: &mut Self, count: usize) {
+        assert(count <= self.room.len() - self.end)
+        self.end += count
+    }
+
+    /// Whether a whole line has come. One that has all the room and no end is `TooLong`.
+    pub fn has_line(self: &mut Self) -> Result[bool, HttpError] {
+        let bytes = &self.room[self.start..self.end]
+        while self.scanned < bytes.len() {
+            if bytes[self.scanned] == LF {
+                if self.scanned == 0 || bytes[self.scanned - 1] != CR {
+                    fail HttpError.Malformed(Malformed.BareLineEnd)
+                }
+                return true
+            }
+            self.scanned += 1
+        }
+        if bytes.len() == self.room.len() {
+            fail HttpError.TooLong(Part.FirstLine)
+        }
+        false
+    }
+
+    /// The line that `has_line` found, without its end.
+    pub fn line(self: &mut Self) -> &[u8] {
+        let start = self.start
+        let end = start + self.scanned
+        self.start = end + 1
+        self.scanned = 0
+        &self.room[start..end - 1]
+    }
+
+    /// Moves what there is to the start of `into`, as much as fits, and gives how many bytes that is.
+    pub fn take(self: &mut Self, into: &mut [u8]) -> usize {
+        let count = min(into.len(), self.end - self.start)
+        into[..count].copy_from(&self.room[self.start..self.start + count])
+        self.start += count
+        self.scanned = 0
+        count
+    }
+}
+
+@when(test)
+fn put(input: &mut Input, text: &Str) {
+    let bytes = text.as_bytes()
+    input.unfilled()[..bytes.len()].copy_from(bytes)
+    input.filled(bytes.len())
+}
+
+test "a line is given once its end has come" fn(heap: Heap) {
+    mut input = Input.new(heap, 4)
+    assert(input.capacity() == 6)
+    assert(input.has_line() == Ok(false))
+    put(&mut input, "ab\r")
+    assert(input.has_line() == Ok(false))
+    put(&mut input, "\n\r\n")
+    assert(input.unfilled().is_empty())
+    assert(input.has_line() == Ok(true))
+    assert(input.line() == "ab".as_bytes())
+    assert(input.has_line() == Ok(true))
+    assert(input.line().is_empty())
+    assert(input.is_empty())
+    // As long as one may be, behind what was read.
+    put(&mut input, "cdef\r\n")
+    assert(input.has_line() == Ok(true))
+    assert(input.line() == "cdef".as_bytes())
+    put(&mut input, "x\r\ngh")
+    assert(input.has_line() == Ok(true))
+    assert(input.line() == "x".as_bytes())
+    assert(input.has_line() == Ok(false))
+    put(&mut input, "\r")
+    assert(input.unfilled().len() == 3)
+    put(&mut input, "\ni")
+    assert(input.has_line() == Ok(true))
+    assert(input.line() == "gh".as_bytes())
+    mut taken = [0_u8, 0, 0]
+    assert(input.take(taken.as_mut_slice()) == 1)
+    assert(taken == [0x69, 0, 0])
+    assert(input.is_empty())
+}
+
+test "a line too long, or that ends in half an end, is refused" fn(heap: Heap) {
+    mut input = Input.new(heap, 4)
+    put(&mut input, "abcde\r")
+    assert(input.has_line() == Err(HttpError.TooLong(Part.FirstLine)))
+    for text in &["ab\n", "\n", "a\n\r\n"] {
+        mut input = Input.new(heap, 4)
+        put(&mut input, *text)
+        assert(input.has_line() == Err(HttpError.Malformed(Malformed.BareLineEnd)))
+    }
+}

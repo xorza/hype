@@ -1,0 +1,159 @@
+//! What each byte of a message may be, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-5.6) and
+//! [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#appendix-A).
+
+use core.panic.assert
+
+/// A set of bytes.
+pub struct ByteSet { has: Array[bool, 256] }
+
+comptime LETTERS_AND_DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+/// Of the name of a header, of a method and of a list's items.
+pub comptime TOKEN = ByteSet.of([LETTERS_AND_DIGITS, "!#$%&'*+-.^_`|~"])
+
+/// Of the path of a `Url`, with its slashes. A `%` is one before two digits alone, which `is_escaped` tells.
+pub comptime PATH = ByteSet.of([LETTERS_AND_DIGITS, "-._~!$&'()*+,;=:@/%"])
+
+/// Of what follows the `?` of a `Url`, and its `#`.
+pub comptime QUERY = ByteSet.of([LETTERS_AND_DIGITS, "-._~!$&'()*+,;=:@/%?"])
+
+pub comptime SPACE = 0x20_u8
+pub comptime TAB = 0x09_u8
+pub comptime CR = 0x0d_u8
+pub comptime LF = 0x0a_u8
+pub comptime DEL = 0x7f_u8
+
+impl ByteSet {
+    pub fn of(texts: Array[&Str, 2]) -> ByteSet {
+        mut has = Array.filled(false)
+        for text in &texts {
+            for byte in text.as_bytes() {
+                has[usize.from(*byte)] = true
+            }
+        }
+        ByteSet(has:)
+    }
+
+    /// Whether `bytes` are of the set, each of them.
+    pub fn has_all(self: &Self, bytes: &[u8]) -> bool {
+        for byte in bytes {
+            if !self.has[usize.from(*byte)] {
+                return false
+            }
+        }
+        true
+    }
+}
+
+/// Whether `bytes` are a name, as a header or a method has: one byte at least.
+pub fn is_token(bytes: &[u8]) -> bool {
+    !bytes.is_empty() && TOKEN.has_all(bytes)
+}
+
+/// Whether two digits of base 16 follow each `%`.
+pub fn is_escaped(bytes: &[u8]) -> bool {
+    for at in 0..bytes.len() {
+        if bytes[at] == 0x25 {
+            if at + 2 >= bytes.len() || !is_hex(bytes[at + 1]) || !is_hex(bytes[at + 2]) {
+                return false
+            }
+        }
+    }
+    true
+}
+
+fn is_hex(byte: u8) -> bool {
+    hex_digit(byte) is Some(_)
+}
+
+/// Whether a header's value may have the byte: all but what controls something, and a tab is none of those.
+pub fn is_of_value(byte: u8) -> bool {
+    byte >= SPACE && byte != DEL || byte == TAB
+}
+
+/// `bytes` without the spaces and tabs around them.
+pub fn trimmed(bytes: &[u8]) -> &[u8] {
+    mut start = 0_usize
+    mut end = bytes.len()
+    while start < end && is_blank(bytes[start]) {
+        start += 1
+    }
+    while start < end && is_blank(bytes[end - 1]) {
+        end -= 1
+    }
+    &bytes[start..end]
+}
+
+pub fn is_blank(byte: u8) -> bool {
+    byte == SPACE || byte == TAB
+}
+
+pub fn to_lower(byte: u8) -> u8 {
+    if 0x41 <= byte && byte <= 0x5a { byte + 0x20 } else { byte }
+}
+
+/// The number that decimal digits are, and nothing beside them. `None` where it is no `u64` too.
+pub fn decimal(bytes: &[u8]) -> Option[u64] {
+    number(bytes, 10)
+}
+
+/// The number that digits of base 16 are.
+pub fn hex(bytes: &[u8]) -> Option[u64] {
+    number(bytes, 16)
+}
+
+fn number(bytes: &[u8], base: u64) -> Option[u64] {
+    if bytes.is_empty() {
+        return None
+    }
+    mut value = 0_u64
+    for byte in bytes {
+        let digit = hex_digit(*byte)?
+        if digit >= base {
+            return None
+        }
+        // The highest that still takes a digit.
+        if value > (U64_MAX - digit) / base {
+            return None
+        }
+        value = value * base + digit
+    }
+    Some(value)
+}
+
+comptime U64_MAX = 0xffff_ffff_ffff_ffff_u64
+
+fn hex_digit(byte: u8) -> Option[u64] {
+    let lower = byte | 0x20
+    if 0x30 <= byte && byte <= 0x39 {
+        Some(u64.from(byte - 0x30))
+    } else if 0x61 <= lower && lower <= 0x66 {
+        Some(u64.from(lower - 0x57))
+    } else {
+        None
+    }
+}
+
+test "digits are a number, and nothing else is" {
+    assert(decimal("0".as_bytes()) == Some(0))
+    assert(decimal("0042".as_bytes()) == Some(42))
+    assert(decimal("18446744073709551615".as_bytes()) == Some(U64_MAX))
+    assert(decimal("18446744073709551616".as_bytes()) is None)
+    assert(decimal("99999999999999999999".as_bytes()) is None)
+    for text in &["", "+1", "-1", " 1", "1 ", "1a", "1_0", "0x1", "1,1"] {
+        assert(decimal(text.as_bytes()) is None)
+    }
+    assert(hex("fF".as_bytes()) == Some(255))
+    assert(hex("ffffffffffffffff".as_bytes()) == Some(U64_MAX))
+    assert(hex("10000000000000000".as_bytes()) is None)
+    for text in &["", "0x1", "g", "@", "`"] {
+        assert(hex(text.as_bytes()) is None)
+    }
+}
+
+test "a name has no byte that parts one from the next" {
+    assert(is_token("X-Forwarded_For~1".as_bytes()))
+    for text in &["", "a b", "a:", "a\t", "a,b", "\"a\"", "a/b", "é", "a\0"] {
+        assert(!is_token(text.as_bytes()))
+    }
+}

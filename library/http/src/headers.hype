@@ -1,0 +1,376 @@
+//! The headers of a message, and its trailers.
+
+use core.alloc.Heap
+use core.character.encode
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
+use syntax.{is_of_value, is_token, to_lower, trimmed}
+
+/// The headers of a message, each a name and a value, in their order. A name stands in lower case, by whatever case it was made
+/// or sent, and may be there several times.
+///
+/// What was sent and is no UTF-8 is read by [ISO 8859-1](https://www.rfc-editor.org/rfc/rfc9110#section-5.5-4), which gives each
+/// byte a character.
+export struct Headers {
+    /// Each name with its value behind it, one header after another.
+    text: Vec[u8],
+    fields: Vec[Field],
+}
+
+@derive(Copy)
+struct Field { start: usize, name_length: usize, value_length: usize }
+
+/// One of the headers.
+@derive(Copy)
+export struct Header { export name: &Str, export value: &Str }
+
+/// Why a program may not send a header.
+@derive(Copy, Eq)
+export enum HeaderError {
+    /// The name is empty, or has a byte that no name has.
+    BadName,
+    /// The value has a line's end or another control character, or a space at its start or its end.
+    BadValue,
+    /// It says where a message ends or whom it is for, which this package writes: `content-length`, `transfer-encoding`, `host`,
+    /// `connection` and its like, and `te` for anything but `trailers`.
+    Reserved,
+}
+
+/// What a header is counted beside its bytes, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-6.5.2-2.12.1).
+comptime COUNTED_MORE = 32_usize
+
+comptime RESERVED: Array[&Str, 7] = [
+    "connection",
+    "content-length",
+    "host",
+    "keep-alive",
+    "proxy-connection",
+    "transfer-encoding",
+    "upgrade",
+]
+
+impl Headers {
+    export fn new(heap: Heap) -> Headers {
+        Headers(text: Vec.new(heap), fields: Vec.new(heap))
+    }
+
+    /// How many there are.
+    export fn len(self: &Self) -> usize {
+        self.fields.len()
+    }
+
+    export fn is_empty(self: &Self) -> bool {
+        self.fields.is_empty()
+    }
+
+    /// The value of the first of the name, in whatever case.
+    export fn get(self: &Self, name: &Str) -> Option[&Str] {
+        for header in self.iter() {
+            if header.name.eq_ignoring_ascii_case(name) {
+                return Some(header.value)
+            }
+        }
+        None
+    }
+
+    /// The value of each of the name.
+    export fn all(self: &Self, name: &Str) -> Values from (self, name) {
+        Values(headers: self.iter(), name:)
+    }
+
+    export fn iter(self: &Self) -> Iter {
+        Iter(headers: self, nth: 0)
+    }
+
+    /// Adds one behind those that are there.
+    export fn add(self: &mut Self, name: &Str, value: &Str) -> Result[(), HeaderError] {
+        if !is_token(name.as_bytes()) {
+            fail HeaderError.BadName
+        }
+        for reserved in &RESERVED {
+            if name.eq_ignoring_ascii_case(*reserved) {
+                fail HeaderError.Reserved
+            }
+        }
+        if name.eq_ignoring_ascii_case("te") && value != "trailers" {
+            fail HeaderError.Reserved
+        }
+        let value = value.as_bytes()
+        if trimmed(value).len() < value.len() || !is_value(value) {
+            fail HeaderError.BadValue
+        }
+        self.push(name.as_bytes(), value)
+        Ok(())
+    }
+
+    /// Takes out each of the name, in whatever case.
+    export fn remove(self: &mut Self, name: &Str) {
+        mut text_end = 0_usize
+        mut count = 0_usize
+        for nth in 0..self.fields.len() {
+            let field = self.fields[nth]
+            let is_kept = !self.header(nth).name.eq_ignoring_ascii_case(name)
+            if is_kept {
+                let end = field.end()
+                self.text.as_mut_slice().copy_within(field.start..end, text_end)
+                self.fields[count] = Field(
+                    start: text_end,
+                    name_length: field.name_length,
+                    value_length: field.value_length,
+                )
+                text_end += end - field.start
+                count += 1
+            }
+        }
+        self.text.truncate(text_end)
+        self.fields.truncate(count)
+    }
+
+    /// Adds what was sent, or checked. The name is one, and the value has no byte that `is_value` refuses.
+    pub fn push(self: &mut Self, name: &[u8], value: &[u8]) {
+        let start = self.text.len()
+        for byte in name {
+            self.text.push(to_lower(*byte))
+        }
+        self.fields.push(Field(start:, name_length: name.len(), value_length: 0))
+        self.append(value)
+    }
+
+    /// Adds to the value of the last, of which there is one.
+    fn append(self: &mut Self, more: &[u8]) {
+        if Str.from_bytes(more) is Some(_) {
+            self.text.push_all(more)
+        } else {
+            for byte in more {
+                mut room: Array[u8, 4] = Array.filled(0)
+                self.text.push_all(encode(char.from(*byte), &mut room).as_bytes())
+            }
+        }
+        let last = self.fields.last_mut() else { panic("there is a header") }
+        last.value_length = self.text.len() - last.start - last.name_length
+    }
+
+    /// Adds the line that the last goes on in, after a space, as
+    /// [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112#section-5.2-4) asks.
+    pub fn fold(self: &mut Self, more: &[u8]) {
+        if self.fields.last() is Some(last) && last.value_length > 0 && !more.is_empty() {
+            self.append(" ".as_bytes())
+        }
+        self.append(more)
+    }
+
+    /// What they count as together.
+    pub fn size(self: &Self) -> usize {
+        self.text.len() + self.fields.len() * COUNTED_MORE
+    }
+
+    pub fn clear(self: &mut Self) {
+        self.text.clear()
+        self.fields.clear()
+    }
+
+    /// Whether a header whose value is a list has the word in it, in whatever case.
+    pub fn lists(self: &Self, name: &Str, word: &Str) -> bool {
+        for value in self.all(name) {
+            for item in value.split(",") {
+                if item.trim_ascii().eq_ignoring_ascii_case(word) {
+                    return true
+                }
+            }
+        }
+        false
+    }
+
+    /// The same, in memory of its own.
+    pub fn copied(self: &Self, heap: Heap) -> Headers {
+        mut copied = Headers.new(heap)
+        for header in self.iter() {
+            copied.push(header.name.as_bytes(), header.value.as_bytes())
+        }
+        copied
+    }
+
+    fn header(self: &Self, nth: usize) -> Header {
+        let field = &self.fields[nth]
+        let value_start = field.start + field.name_length
+        let name = Str.from_bytes(&self.text[field.start..value_start]) else { unreachable() }
+        let value = Str.from_bytes(&self.text[value_start..field.end()]) else { unreachable() }
+        Header(name:, value:)
+    }
+}
+
+impl Field {
+    fn end(self: &Self) -> usize {
+        self.start + self.name_length + self.value_length
+    }
+}
+
+/// Whether bytes may be a value, whatever spaces stand around them.
+pub fn is_value(bytes: &[u8]) -> bool {
+    for byte in bytes {
+        if !is_of_value(*byte) {
+            return false
+        }
+    }
+    true
+}
+
+/// The headers in their order.
+export struct Iter { headers: &Headers, nth: usize }
+
+impl Iterator for Iter {
+    type Item = Header
+
+    fn next(self: &mut Self) -> Option[Header] {
+        if self.nth == self.headers.len() {
+            return None
+        }
+        self.nth += 1
+        Some(self.headers.header(self.nth - 1))
+    }
+}
+
+/// The values of the headers of one name.
+export struct Values { headers: Iter, name: &Str }
+
+impl Iterator for Values {
+    type Item = &Str
+
+    fn next(self: &mut Self) -> Option[&Str] {
+        loop {
+            let header = self.headers.next()?
+            if header.name.eq_ignoring_ascii_case(self.name) {
+                return Some(header.value)
+            }
+        }
+    }
+}
+
+impl Show for HeaderError {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match *self {
+            .BadName => "no header has such a name",
+            .BadValue => "no header has such a value",
+            .Reserved => "the header is the library's to write",
+        })
+    }
+}
+
+/// The headers of a text of lines, for a test.
+@when(test)
+pub fn headers_of(heap: Heap, lines: &Str) -> Headers {
+    mut headers = Headers.new(heap)
+    for line in lines.lines() {
+        let parts = line.split_once(":") else { panic("a header has a colon") }
+        headers.push(parts.before.as_bytes(), parts.after.trim_ascii().as_bytes())
+    }
+    headers
+}
+
+@when(test)
+fn text_of(heap: Heap, headers: &Headers) -> Vec[u8] {
+    mut text = Vec.new(heap)
+    for header in headers.iter() {
+        text.push_all(header.name.as_bytes())
+        text.push_all("=".as_bytes())
+        text.push_all(header.value.as_bytes())
+        text.push_all(";".as_bytes())
+    }
+    text
+}
+
+test "a header is found by its name in any case" fn(heap: Heap) {
+    mut headers = Headers.new(heap)
+    assert(headers.get("a") is None)
+    assert(headers.add("Set-Cookie", "a=1") is Ok(_))
+    assert(headers.add("ETag", "") is Ok(_))
+    assert(headers.add("set-cookie", "b=2, c") is Ok(_))
+    assert(headers.len() == 3)
+    assert(headers.get("SET-COOKIE") == Some("a=1"))
+    assert(headers.get("etag") == Some(""))
+    assert(headers.get("cookie") is None)
+    mut cookies = headers.all("Set-Cookie")
+    assert(cookies.next() == Some("a=1"))
+    assert(cookies.next() == Some("b=2, c"))
+    assert(cookies.next() is None)
+    let text = text_of(heap, &headers)
+    assert(text.as_slice() == "set-cookie=a=1;etag=;set-cookie=b=2, c;".as_bytes())
+    // 10 + 3, 4 + 0 and 10 + 6 bytes, and 32 for each.
+    assert(headers.size() == 13 + 4 + 16 + 3 * 32)
+}
+
+test "a header that is taken out leaves the others as they were" fn(heap: Heap) {
+    mut headers = headers_of(heap, "a: 1\ncookie: x\nb: 22\nCookie: yy\nc: 333")
+    headers.remove("Cookie")
+    let text = text_of(heap, &headers)
+    assert(text.as_slice() == "a=1;b=22;c=333;".as_bytes())
+    headers.remove("d")
+    assert(headers.len() == 3)
+    headers.remove("a")
+    headers.remove("c")
+    headers.remove("b")
+    assert(headers.is_empty())
+    assert(headers.size() == 0)
+    assert(headers.add("e", "5") is Ok(_))
+    assert(headers.get("e") == Some("5"))
+}
+
+test "a header that could end the line, or the message, is refused" fn(heap: Heap) {
+    let cases = [
+        (name: "", value: "a", error: HeaderError.BadName),
+        (name: "a b", value: "a", error: HeaderError.BadName),
+        (name: "a:", value: "a", error: HeaderError.BadName),
+        (name: "a\r\nb", value: "a", error: HeaderError.BadName),
+        (name: "é", value: "a", error: HeaderError.BadName),
+        (name: ":path", value: "a", error: HeaderError.BadName),
+        (name: "a", value: "b\r\nc: d", error: HeaderError.BadValue),
+        (name: "a", value: "b\nc", error: HeaderError.BadValue),
+        (name: "a", value: "b\rc", error: HeaderError.BadValue),
+        (name: "a", value: "b\0", error: HeaderError.BadValue),
+        (name: "a", value: "b\u{7f}", error: HeaderError.BadValue),
+        (name: "a", value: " b", error: HeaderError.BadValue),
+        (name: "a", value: "b\t", error: HeaderError.BadValue),
+        (name: "Content-Length", value: "1", error: HeaderError.Reserved),
+        (name: "Transfer-Encoding", value: "chunked", error: HeaderError.Reserved),
+        (name: "HOST", value: "a", error: HeaderError.Reserved),
+        (name: "connection", value: "close", error: HeaderError.Reserved),
+        (name: "keep-alive", value: "timeout=5", error: HeaderError.Reserved),
+        (name: "proxy-connection", value: "close", error: HeaderError.Reserved),
+        (name: "upgrade", value: "h2c", error: HeaderError.Reserved),
+        (name: "te", value: "gzip", error: HeaderError.Reserved),
+    ]
+    mut headers = Headers.new(heap)
+    for (name:, value:, error:) in &cases {
+        match headers.add(*name, *value) {
+            Ok(_) => panic("`${*name}: ${*value}` is taken"),
+            Err(refused) => assert(refused == *error),
+        }
+    }
+    assert(headers.is_empty())
+    assert(headers.add("te", "trailers") is Ok(_))
+    assert(headers.add("a", "b\tc é \"d\"") is Ok(_))
+}
+
+test "bytes that are no UTF-8 are a character each" fn(heap: Heap) {
+    mut headers = Headers.new(heap)
+    headers.push("A".as_bytes(), &[0x63_u8, 0x61, 0x66, 0xe9])
+    headers.push("b".as_bytes(), "café".as_bytes())
+    assert(headers.get("a") == Some("café"))
+    assert(headers.get("b") == Some("café"))
+    // The é is two bytes in both.
+    assert(headers.size() == 2 * (1 + 5 + 32))
+}
+
+test "a list has a word whatever stands around it" fn(heap: Heap) {
+    let headers = headers_of(heap, "connection: keep-alive , Close\nconnection: te\nother: upgrade")
+    for word in &["keep-alive", "close", "TE"] {
+        assert(headers.lists("Connection", *word))
+    }
+    for word in &["upgrade", "keep", ""] {
+        assert(!headers.lists("connection", *word))
+    }
+}

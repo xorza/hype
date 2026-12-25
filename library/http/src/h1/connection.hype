@@ -1,0 +1,192 @@
+//! A connection of HTTP/1.1, of whichever end.
+
+use answer_head.AnswerHead
+use core.alloc.Heap
+use core.panic.panic
+use core.sync.Atomic
+use error.HttpError
+use h1.reader.Reader
+use h1.writer.{RequestHead, Writer}
+use headers.Headers
+use limits.MessageLimits
+use std.channel.Channel
+use std.clock.{Clock, Duration, Instant}
+use std.net.Net
+use std.net.net_error.NetError
+use std.tasks.Tasks
+use transport.Transport
+
+/// A connection that has one message at a time each way. One task may read as another writes.
+@must_close
+pub struct Connection {
+    transport: Transport,
+    limits: MessageLimits,
+    /// Who took it out is the one that reads.
+    reading: Channel[Reader],
+    /// Who took it out is the one that writes.
+    writing: Channel[Writer],
+    /// Whether the message that came was read to its end, with nothing behind it, and the one that went out written so. Each
+    /// is false where that failed.
+    is_read: Atomic[bool],
+    is_written: Atomic[bool],
+    /// Whether the message that goes out does so still.
+    is_writing: Atomic[bool],
+    /// Whether no message comes behind the one that is read.
+    is_last: Atomic[bool],
+    /// When something came last.
+    heard_at_ns: Atomic[i64],
+}
+
+impl Connection {
+    pub fn new(heap: Heap, transport: Transport, limits: MessageLimits) -> Connection {
+        let reading = Channel.new(heap, 1)
+        reading.try_send(Reader.new(heap, limits)).drop()
+        let writing = Channel.new(heap, 1)
+        writing.try_send(Writer.new(heap, limits)).drop()
+        Connection(
+            transport: transport.move(),
+            limits:,
+            reading: reading.move(),
+            writing: writing.move(),
+            is_read: Atomic.new(true),
+            is_written: Atomic.new(true),
+            is_writing: Atomic.new(false),
+            is_last: Atomic.new(false),
+            heard_at_ns: Atomic.new(0),
+        )
+    }
+
+    /// Sends the start of a request with the first of its body, `PIECE_MAX` bytes at most.
+    pub async fn ask(self: &Self, head: &RequestHead, first: &[u8]) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.is_read.store(false)
+        self.is_written.store(false)
+        self.is_writing.store(true)
+        mut reader = self.reading.receive().await()?
+        reader.await_answer(head.method)
+        self.reading.try_send(reader.move()).drop()
+        self.write_by(async |writer| writer.ask(&self.transport, head, first).await()).await()
+    }
+
+    /// The answer, up to its body. It is waited for while the request goes out, and from then on as long as for a piece of a
+    /// body.
+    pub async fn answer(self: &Self) -> Result[AnswerHead, HttpError]
+            uses Clock, Net, Tasks {
+        self.read_by(async |reader| {
+            loop {
+                let is_writing = self.is_writing.load()
+                self.in_time(async || reader.hear(&self.transport).await()).await() catch error {
+                    if is_writing && error == HttpError.Net(NetError.TimedOut) {
+                        continue
+                    }
+                    fail error
+                }
+                break
+            }
+            self.in_time(async || reader.answer(&self.transport).await()).await()
+        }).await()
+    }
+
+    /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
+    pub async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
+            uses Clock, Net, Tasks {
+        self.read_by(
+            async |reader| self.in_time(
+                async || reader.read(&self.transport, into).await(),
+            ).await(),
+        ).await()
+    }
+
+    /// What `job` gives, which has the turn to read.
+    async fn read_by[T](
+        self: &Self,
+        job: &mut async fn(&mut Reader) -> Result[T, HttpError],
+    ) -> Result[T, HttpError]
+            uses Clock, Net, Tasks {
+        mut reader = self.reading.receive().await()?
+        let result = job(&mut reader).await()
+        self.is_read.store(reader.is_at_end())
+        self.is_last.store(reader.is_last)
+        self.heard_at_ns.store(Clock.now().ns)
+        self.reading.try_send(reader.move()).drop()
+        result
+    }
+
+    /// What `job` gives, which has the turn to write. Where it fails the message is not gone on with.
+    async fn write_by(
+        self: &Self,
+        job: &mut async fn(&mut Writer) -> Result[(), HttpError],
+    ) -> Result[(), HttpError]
+            uses Net, Tasks {
+        mut writer = self.writing.receive().await()?
+        let result = job(&mut writer).await()
+        if result is .Err(_) {
+            self.is_writing.store(false)
+        }
+        self.writing.try_send(writer.move()).drop()
+        result
+    }
+
+    async fn in_time[T](
+        self: &Self,
+        job: &mut async fn() -> Result[T, HttpError],
+    ) -> Result[T, HttpError]
+            uses Tasks {
+        Tasks.timeout(self.limits.piece_time, job).await()
+    }
+
+    /// The trailers of the body, which was read to its end.
+    pub async fn trailers(self: &Self, heap: Heap) -> Result[Headers, HttpError] {
+        let reader = self.reading.receive().await()?
+        if !reader.is_body_read() {
+            panic("trailers stand behind the body, which is not read to its end")
+        }
+        let trailers = reader.trailers.copied(heap)
+        self.reading.try_send(reader.move()).drop()
+        trailers
+    }
+
+    /// Writes more of the body.
+    pub async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.write_by(async |writer| writer.write(&self.transport, bytes).await()).await()
+    }
+
+    /// Writes the end of the message.
+    pub async fn finish(self: &Self, trailers: Option[&Headers]) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.write_by(async |writer| {
+            writer.finish(&self.transport, trailers).await()?
+            self.is_written.store(true)
+            self.is_writing.store(false)
+            Ok(())
+        }).await()
+    }
+
+    /// Whether it is good for one more message each way.
+    pub fn is_free(self: &Self) -> bool {
+        self.is_read.load() && self.is_written.load() && !self.is_last.load()
+    }
+
+    pub fn heard_at(self: &Self) -> Instant {
+        Instant(ns: self.heard_at_ns.load())
+    }
+
+    /// Whether the other end is there and has sent nothing unasked, as far as was heard of it by now.
+    pub async fn is_quiet(self: &Self) -> bool
+            uses Net, Tasks {
+        mut reader = self.reading.receive().await() catch _ { return false }
+        let heard = Tasks.timeout(
+            Duration(ns: 0),
+            async || reader.hear(&self.transport).await(),
+        ).await()
+        self.reading.try_send(reader.move()).drop()
+        heard == Err(HttpError.Net(NetError.TimedOut))
+    }
+
+    pub fn close(self: Self)
+            uses Net {
+        let Connection(transport:, ..) = self.move()
+        transport.close()
+    }
+}

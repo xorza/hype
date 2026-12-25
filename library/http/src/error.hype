@@ -1,0 +1,141 @@
+//! Why a request, or its answer, did not come through.
+
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.panic.unreachable
+use std.channel.ChannelError
+use std.net.net_error.NetError
+use std.tasks.TimedOut
+use url.UrlError
+
+@non_exhaustive
+@derive(Copy, Eq)
+export enum HttpError {
+    /// The connection failed, `TimedOut` where the other end left this one waiting, or the task was stopped.
+    Net(error: NetError),
+    /// The connection ended before the message did.
+    CutOff,
+    /// What was sent is no message, or one that two programs could read apart.
+    Malformed(why: Malformed),
+    /// What was sent is longer than the limit for it.
+    TooLong(part: Part),
+    /// The program wrote more of a body, or less, than it had said it would, or one where none may be.
+    WrongLength,
+    /// The address is one of https, which this client does not speak.
+    NoTls,
+    /// The answer after as many redirects as are followed is one more.
+    TooManyRedirects,
+    /// A redirect leads to what is no address.
+    BadRedirect(error: UrlError),
+}
+
+/// What of a message was too long.
+@derive(Copy, Eq)
+export enum Part { FirstLine, Headers, Body }
+
+/// What is wrong with a message, by [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112). Whatever it leaves a reader to choose is
+/// wrong here, as who chose otherwise reads another message in the same bytes.
+@derive(Copy, Eq)
+export enum Malformed {
+    /// The first line is not a request's, or not an answer's.
+    BadFirstLine,
+    /// The version is not one of HTTP/1.
+    UnknownVersion,
+    /// A line ends in a `\n` alone.
+    BareLineEnd,
+    /// The name of a header has a byte that none has, a space before the colon among them, or there is no colon.
+    BadHeaderName,
+    BadHeaderValue,
+    /// A header goes on in the next line.
+    FoldedHeader,
+    /// The length is no number.
+    BadLength,
+    TwoLengths,
+    LengthBesideChunks,
+    /// The body comes in another form than chunks.
+    UnknownCoding,
+    BadChunk,
+    /// A trailer says how the message is to be read, too late.
+    BadTrailer,
+    /// An answer says that the connection goes on as something else, which nobody asked for, or that it is to come, over and over.
+    BadInterim,
+}
+
+impl HttpError {
+    /// Whether the connection was gone, as one is that the other end closed while nobody used it.
+    pub fn is_gone(self: Self) -> bool {
+        self is .CutOff | .Net(.Reset)
+    }
+
+    /// Whether the wait ended and not the message, so it may be read on.
+    pub fn is_of_wait(self: Self) -> bool {
+        self is .Net(.Stopped | .TimedOut)
+    }
+}
+
+impl From[NetError] for HttpError {
+    fn from(error: NetError) -> HttpError {
+        HttpError.Net(error)
+    }
+}
+
+impl From[TimedOut] for HttpError {
+    fn from(_timed_out: TimedOut) -> HttpError {
+        HttpError.Net(NetError.TimedOut)
+    }
+}
+
+impl From[Malformed] for HttpError {
+    fn from(why: Malformed) -> HttpError {
+        HttpError.Malformed(why)
+    }
+}
+
+impl From[ChannelError] for HttpError {
+    fn from(error: ChannelError) -> HttpError {
+        match error {
+            .Stopped => HttpError.Net(NetError.Stopped),
+            // A turn is a channel that nobody closes.
+            .Closed => unreachable(),
+        }
+    }
+}
+
+impl Show for HttpError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Net(error) => out.write("${error}"),
+            .CutOff => out.put("the connection ended before the message did"),
+            .Malformed(why) => out.write("not a message: ${why}"),
+            .TooLong(.FirstLine) => out.put("the first line is too long"),
+            .TooLong(.Headers) => out.put("the headers are too long"),
+            .TooLong(.Body) => out.put("the body is too long"),
+            .WrongLength => out.put("the body is not as long as was said"),
+            .NoTls => out.put("the client speaks no https"),
+            .TooManyRedirects => out.put("too many redirects"),
+            .BadRedirect(error) => out.write("a redirect to nowhere: ${error}"),
+        }
+    }
+}
+
+impl Show for Malformed {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match *self {
+            .BadFirstLine => "its first line is none",
+            .UnknownVersion => "its version is not HTTP/1",
+            .BareLineEnd => "a line does not end as one of HTTP",
+            .BadHeaderName => "a header has a bad name",
+            .BadHeaderValue => "a header has a bad value",
+            .FoldedHeader => "a header goes on in the next line",
+            .BadLength => "its length is no number",
+            .TwoLengths => "it has two lengths",
+            .LengthBesideChunks => "it has a length and chunks",
+            .UnknownCoding => "its body is coded in an unknown way",
+            .BadChunk => "a chunk has a bad size",
+            .BadTrailer => "a trailer says how to read it",
+            .BadInterim => "an answer to come never does",
+        })
+    }
+}

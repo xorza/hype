@@ -1,0 +1,125 @@
+//! What became of a request.
+
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.panic.assert
+
+/// What became of a request, in a number from 200 to 999, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-15). One below
+/// that says that the answer is still to come, and is this package's to read and write.
+@derive(Copy, Eq)
+export struct Status { code: u16 }
+
+impl Status {
+    export comptime OK: Status = Status(code: 200)
+    export comptime CREATED: Status = Status(code: 201)
+    export comptime ACCEPTED: Status = Status(code: 202)
+    export comptime NO_CONTENT: Status = Status(code: 204)
+    export comptime PARTIAL_CONTENT: Status = Status(code: 206)
+    export comptime MOVED_PERMANENTLY: Status = Status(code: 301)
+    export comptime FOUND: Status = Status(code: 302)
+    export comptime SEE_OTHER: Status = Status(code: 303)
+    export comptime NOT_MODIFIED: Status = Status(code: 304)
+    export comptime TEMPORARY_REDIRECT: Status = Status(code: 307)
+    export comptime PERMANENT_REDIRECT: Status = Status(code: 308)
+    export comptime BAD_REQUEST: Status = Status(code: 400)
+    export comptime UNAUTHORIZED: Status = Status(code: 401)
+    export comptime FORBIDDEN: Status = Status(code: 403)
+    export comptime NOT_FOUND: Status = Status(code: 404)
+    export comptime METHOD_NOT_ALLOWED: Status = Status(code: 405)
+    export comptime REQUEST_TIMEOUT: Status = Status(code: 408)
+    export comptime CONFLICT: Status = Status(code: 409)
+    export comptime CONTENT_TOO_LARGE: Status = Status(code: 413)
+    export comptime URI_TOO_LONG: Status = Status(code: 414)
+    export comptime UNSUPPORTED_MEDIA_TYPE: Status = Status(code: 415)
+    export comptime EXPECTATION_FAILED: Status = Status(code: 417)
+    export comptime UNPROCESSABLE_CONTENT: Status = Status(code: 422)
+    export comptime TOO_MANY_REQUESTS: Status = Status(code: 429)
+    export comptime HEADERS_TOO_LARGE: Status = Status(code: 431)
+    export comptime INTERNAL_ERROR: Status = Status(code: 500)
+    export comptime NOT_IMPLEMENTED: Status = Status(code: 501)
+    export comptime BAD_GATEWAY: Status = Status(code: 502)
+    export comptime UNAVAILABLE: Status = Status(code: 503)
+    export comptime GATEWAY_TIMEOUT: Status = Status(code: 504)
+    export comptime VERSION_NOT_SUPPORTED: Status = Status(code: 505)
+
+    /// The status of a number: `None` where it is none from 200 to 999.
+    export fn new(code: u16) -> Option[Status] {
+        (200 <= code && code <= 999).then(|| Status(code:))
+    }
+
+    export fn code(self: Self) -> u16 {
+        self.code
+    }
+
+    /// Whether the request was understood and done, as a status from 200 to 299 says.
+    export fn is_success(self: Self) -> bool {
+        self.code < 300
+    }
+
+    /// Whether an answer of it never has a body.
+    pub fn is_bare(self: Self) -> bool {
+        self == Status.NO_CONTENT || self == Status.NOT_MODIFIED
+    }
+
+    /// The words that HTTP/1.1 has beside the number, for whoever reads the bytes: empty for one that has none here.
+    pub fn reason(self: Self) -> &Str {
+        match self.code {
+            200 => "OK",
+            201 => "Created",
+            202 => "Accepted",
+            204 => "No Content",
+            206 => "Partial Content",
+            301 => "Moved Permanently",
+            302 => "Found",
+            303 => "See Other",
+            304 => "Not Modified",
+            307 => "Temporary Redirect",
+            308 => "Permanent Redirect",
+            400 => "Bad Request",
+            401 => "Unauthorized",
+            403 => "Forbidden",
+            404 => "Not Found",
+            405 => "Method Not Allowed",
+            408 => "Request Timeout",
+            409 => "Conflict",
+            413 => "Content Too Large",
+            414 => "URI Too Long",
+            415 => "Unsupported Media Type",
+            417 => "Expectation Failed",
+            422 => "Unprocessable Content",
+            429 => "Too Many Requests",
+            431 => "Request Header Fields Too Large",
+            500 => "Internal Server Error",
+            501 => "Not Implemented",
+            502 => "Bad Gateway",
+            503 => "Service Unavailable",
+            504 => "Gateway Timeout",
+            505 => "HTTP Version Not Supported",
+            _ => "",
+        }
+    }
+}
+
+impl Ord for Status {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.code.cmp(&other.code)
+    }
+}
+
+/// Its number alone.
+impl Show for Status {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("${self.code}")
+    }
+}
+
+test "a status is a number from 200 to 999" {
+    for code in &[0_u16, 99, 100, 199, 1000] {
+        assert(Status.new(*code) is None)
+    }
+    assert(Status.new(200) == Some(Status.OK))
+    assert(Status.new(999) is Some(status) && status.code() == 999)
+    assert(Status.new(299) is Some(status) && status.is_success())
+    assert(!Status.MOVED_PERMANENTLY.is_success())
+}

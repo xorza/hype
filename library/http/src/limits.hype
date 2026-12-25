@@ -1,0 +1,32 @@
+//! What the other end may have this one hold or wait for, each a number of its own.
+
+use core.marker.Copy
+use std.clock.Duration
+
+/// How long a message may be, and how long this end waits for it to go on. They are those of
+/// [Kestrel](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.server.kestrel.core.kestrelserverlimits).
+@derive(Copy)
+export struct MessageLimits {
+    /// The bytes of its first line, of the line of one header and of the size of a chunk.
+    export line_max: usize = 8192,
+    /// The bytes of its headers, or of its trailers, each counted with 32 more.
+    export headers_max: usize = 32_768,
+    export header_count_max: usize = 100,
+    /// For each next piece of a body, read or written, and for the headers of an answer.
+    export piece_time: Duration = Duration(ns: 60_000_000_000),
+}
+
+/// What a client holds, and what it follows.
+@derive(Copy)
+export struct ClientLimits {
+    export message: MessageLimits = MessageLimits(),
+    /// The connections it has open at once. A request for which there is none waits for its turn.
+    export connection_count_max: usize = 100,
+    /// One that had no request for so long is not used again, as the other end may be about to close it.
+    export quiet_time: Duration = Duration(ns: 90_000_000_000),
+    /// How many redirects of one request it follows. One more is an error.
+    export redirect_count_max: usize = 10,
+}
+
+/// How many answers that say that the answer is still to come are read for one request.
+pub comptime INTERIM_COUNT_MAX = 100_usize

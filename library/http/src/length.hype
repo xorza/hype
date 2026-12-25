@@ -1,0 +1,13 @@
+//! How long a body is.
+
+use core.cmp.Eq
+use core.marker.Copy
+
+/// What is known of the length of a body before it is written.
+@derive(Copy, Eq)
+export enum Length {
+    /// So many bytes, which the other end is told, and no more nor fewer may be written.
+    Known(count: u64),
+    /// It is over where `finish` is called.
+    Unknown,
+}

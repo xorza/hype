@@ -1,0 +1,7 @@
+//! What an answer starts with.
+
+use headers.Headers
+use status.Status
+
+/// What an answer starts with.
+export struct AnswerHead { export status: Status, export headers: Headers }

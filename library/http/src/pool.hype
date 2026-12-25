@@ -1,0 +1,204 @@
+//! The connections that a client keeps open.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.sync.{Atomic, Mutex}
+use error.HttpError
+use h1.connection.Connection
+use limits.ClientLimits
+use std.channel.Channel
+use std.clock.Clock
+use std.leases.{Lease, Leases}
+use std.net.{Connector, Net}
+use std.tasks.Tasks
+use transport.Transport
+use url.{Origin, Scheme}
+
+/// The connections of a client, for one request after another.
+@must_close
+pub struct Pool {
+    heap: Heap,
+    limits: ClientLimits,
+    connector: Connector,
+    kept: Leases[Kept],
+    places: Places,
+}
+
+/// A connection and whom it leads to.
+@must_close
+struct Kept {
+    origin: Origin,
+    http: Connection,
+    /// Whether a request has it.
+    is_used: Atomic[bool],
+    /// Whether one had it before.
+    is_worn: Atomic[bool],
+}
+
+/// How many connections there may be.
+struct Places {
+    /// How many more, those that are being made not among them.
+    free: Mutex[usize],
+    /// Told of each connection that is free again or gone, for whom waits for one.
+    freed: Channel[()],
+}
+
+/// A connection that a request has for itself.
+@must_close
+pub struct Held { lease: Lease[Kept], places: &Places }
+
+/// Which connections a request may go over.
+@derive(Copy, Eq)
+pub enum Choice { Any, New }
+
+impl Pool {
+    pub fn new(heap: Heap, limits: ClientLimits) -> Pool from Net
+            uses Net {
+        Pool(
+            heap:,
+            limits:,
+            connector: Connector.new(),
+            kept: Leases.new(heap, limits.connection_count_max),
+            places: Places(
+                free: Mutex.new(limits.connection_count_max),
+                freed: Channel.new(heap, limits.connection_count_max),
+            ),
+        )
+    }
+
+    /// A connection to `origin` that no other request has. Where there are as many as there may be it waits for one.
+    pub async fn connection(self: &Self, origin: &Origin, choice: Choice) -> Result[Held, HttpError]
+            uses Clock, Net, Tasks {
+        if origin.scheme == Scheme.Https {
+            fail HttpError.NoTls
+        }
+        loop {
+            self.close_stale()
+            if choice == Choice.Any && self.kept.find(|kept| kept.begin(origin)) is Some(lease) {
+                let held = Held(lease: lease.move(), places: &self.places)
+                if held.http().is_quiet().await() {
+                    return held
+                }
+                held.end_for_good()
+                continue
+            }
+            if self.places.take() {
+                return Held(lease: self.connect(origin).await()?, places: &self.places)
+            }
+            if self.kept.take(|_| true) is Some(kept) {
+                kept.close(&self.places)
+                continue
+            }
+            self.places.freed.receive().await()?
+        }
+    }
+
+    pub fn close(self: Self)
+            uses Net {
+        let Pool(kept:, places:, ..) = self.move()
+        kept.close(|kept| kept.close(&places))
+    }
+
+    /// Connects, where a place is taken for it.
+    async fn connect(self: &Self, origin: &Origin) -> Result[Lease[Kept], HttpError]
+            uses Net, Tasks {
+        let tcp = self.connector.connect(
+            self.heap,
+            origin.host.as_str(),
+            origin.port,
+        ).await() catch error {
+            self.places.leave()
+            fail HttpError.Net(error)
+        }
+        let kept = Kept(
+            origin: origin.copied(self.heap),
+            http: Connection.new(self.heap, Transport.Plain(tcp.move()), self.limits.message),
+            is_used: Atomic.new(true),
+            is_worn: Atomic.new(false),
+        )
+        self.kept.put(kept.move()) catch kept {
+            kept.close(&self.places)
+            panic("each connection has a place")
+        }
+    }
+
+    /// Closes those that nobody used for as long as one is kept.
+    fn close_stale(self: &Self)
+            uses Clock, Net {
+        let now = Clock.now()
+        while self.kept.take(|kept| now - kept.http.heard_at() > self.limits.quiet_time) is
+                Some(kept) {
+            kept.close(&self.places)
+        }
+    }
+}
+
+impl Held {
+    pub fn http(self: &Self) -> &Connection {
+        &self.lease.value().http
+    }
+
+    /// Whether it was kept from another request, so it may have ended since.
+    pub fn is_worn(self: &Self) -> bool {
+        self.lease.value().is_worn.load()
+    }
+
+    /// Ends the use of it. It is kept where another request can have it.
+    pub fn end(self: Self)
+            uses Net {
+        if !self.http().is_free() {
+            self.end_for_good()
+            return
+        }
+        let Held(lease:, places:) = self.move()
+        lease.value().is_worn.store(true)
+        lease.value().is_used.store(false)
+        if lease.end() is Some(kept) {
+            kept.close(places)
+        }
+        places.freed.try_send(()).drop()
+    }
+
+    fn end_for_good(self: Self)
+            uses Net {
+        let Held(lease:, places:) = self.move()
+        lease.retire()
+        if lease.end() is Some(kept) {
+            kept.close(places)
+        }
+    }
+}
+
+impl Kept {
+    /// Takes it for a request, if it leads there and no other has it.
+    fn begin(self: &Self, origin: &Origin) -> bool {
+        self.origin == *origin && self.is_used.compare_swap(false, true) is Ok(_)
+    }
+
+    fn close(self: Self, places: &Places)
+            uses Net {
+        let Kept(http:, ..) = self.move()
+        http.close()
+        places.leave()
+    }
+}
+
+impl Places {
+    /// Takes a place for one more, if there is one.
+    fn take(self: &Self) -> bool {
+        self.free.lock(|free| {
+            let is_free = *free > 0
+            if is_free {
+                *free -= 1
+            }
+            is_free
+        })
+    }
+
+    fn leave(self: &Self) {
+        self.free.lock(|free| *free += 1)
+        self.freed.try_send(()).drop()
+    }
+}

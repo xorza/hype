@@ -610,11 +610,17 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 fn leave_out_members(root: &Path) {
     let path = root.join("workspace.hype");
     let text = fs::read_to_string(&path).unwrap();
-    let apart = ["library/crypto", "tests/crypto", "library/tls", "tests/tls"];
+    let apart = [
+        "library/crypto",
+        "tests/crypto",
+        "library/tls",
+        "tests/tls",
+        "library/http",
+    ];
     let of_both = |line: &&str| !apart.iter().any(|folder| line.contains(folder));
     let kept: Vec<&str> = text.lines().filter(of_both).collect();
     // Each package and its entry among the dependencies, two members of `tests/crypto` and three of `tests/tls`.
-    assert_eq!(text.lines().count() - kept.len(), 9);
+    assert_eq!(text.lines().count() - kept.len(), 11);
     fs::write(path, kept.join("\n")).unwrap();
 }
 

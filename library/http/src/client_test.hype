@@ -1,0 +1,991 @@
+//! A client against a server that says what it is told to, over the network of a `World`.
+
+@when(test) module
+
+use client.{Answer, Client}
+use core.alloc.Heap
+use core.cmp.min
+use core.iter.Iterator
+use core.marker.{Copy, Send}
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use error.{HttpError, Malformed, Part}
+use headers.Headers
+use length.Length
+use limits.{ClientLimits, MessageLimits}
+use method.Method
+use status.Status
+use std.clock.{Clock, Duration}
+use std.net.{Net, TcpStream}
+use std.net.address.{Address, Ip}
+use std.net.net_error.NetError
+use std.random.Random
+use std.tasks.Tasks
+use std.tasks.world.{Weather, World}
+use url.Url
+
+/// What the server does next with the connection it has, or with the next one that is made to it.
+@derive(Copy)
+enum Step {
+    /// It waits for just this text.
+    Hear(text: &Str),
+    Say(text: &Str),
+    Close,
+    /// It takes its time.
+    Pause,
+    /// It waits until the client has closed the connection.
+    Wait,
+}
+
+comptime SECOND: Duration = Duration(ns: 1_000_000_000)
+
+/// Runs `job` with a client whose requests come to the server, whatever their port, and gives the result once the server has
+/// done all it was told to.
+fn met[R: Send](
+    heap: Heap,
+    limits: ClientLimits,
+    steps: &[Step],
+    job: &mut async fn(&Client) -> R uses dyn Clock, dyn Net, dyn Tasks + Send,
+) -> R
+        uses Random, Tasks {
+    let world = World.new(heap, Weather.USUAL)
+    for name in &["a", "b"] {
+        world.name(*name, &[Ip.V4([192, 0, 2, 1])])
+    }
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+                let both = Tasks.join(
+                    async || {
+                        mut done = 0_usize
+                        while done < steps.len() {
+                            let tcp = listener.accept().await() catch why { panic("${why}") }
+                            done += attend(heap, &tcp, &steps[done..]).await()
+                            tcp.close()
+                        }
+                    },
+                    async || {
+                        let client = Client.new(heap, limits)
+                        let result = job(&client).await()
+                        client.close()
+                        result
+                    },
+                ).await()
+                listener.close()
+                both.right.move()
+            })
+        }
+    }
+}
+
+/// Takes the steps of one connection, and gives how many there are.
+async fn attend(heap: Heap, tcp: &TcpStream, steps: &[Step]) -> usize
+        uses Net, Tasks {
+    mut done = 0_usize
+    loop {
+        done += 1
+        match steps[done - 1] {
+            .Hear(text) => {
+                let heard = heard(heap, tcp, text.len()).await()
+                if heard.as_str() != text {
+                    panic("the server heard ${heard}")
+                }
+            },
+            .Say(text) => tcp.write(text.as_bytes()).await().drop(),
+            .Close => return done,
+            .Pause => Tasks.sleep(SECOND).await().drop(),
+            .Wait => {
+                mut more = [0_u8]
+                match tcp.read(more.as_mut_slice()).await() {
+                    Ok(count) => assert(count == 0),
+                    Err(error) => assert(error == NetError.Reset),
+                }
+                return done
+            },
+        }
+    }
+}
+
+/// The next bytes, fewer only where the client wrote no more.
+async fn heard(heap: Heap, tcp: &TcpStream, length: usize) -> String
+        uses Net {
+    mut bytes = Vec.filled(heap, length, 0_u8)
+    mut done = 0_usize
+    while done < length {
+        let count = tcp.read(&mut bytes[done..]).await() catch why { panic("${why}") }
+        if count == 0 {
+            break
+        }
+        done += count
+    }
+    bytes.truncate(done)
+    String.from_bytes(bytes.move()) else { panic("a request is a text") }
+}
+
+fn url(heap: Heap, text: &Str) -> Url {
+    Url.parse(heap, text) catch error { panic("`${text}`: ${error}") }
+}
+
+/// What a client made of an answer.
+struct Read { status: u16, headers: Headers, body: Vec[u8], trailers: Headers }
+
+async fn read(heap: Heap, answer: Answer) -> Result[Read, HttpError]
+        uses Clock, Net, Tasks {
+    let body = answer.body.read_all(heap, 1000).await() catch error {
+        answer.close()
+        fail error
+    }
+    let trailers = answer.body.trailers(heap).await() catch error {
+        answer.close()
+        fail error
+    }
+    let Answer(status:, headers:, body: left) = answer.move()
+    left.close()
+    Read(
+        status: status.code(),
+        headers: headers.move(),
+        body: body.move(),
+        trailers: trailers.move(),
+    )
+}
+
+/// What a client makes of `says` as the answer to a `Get`, or to a `Head`.
+fn read_of(heap: Heap, method: Method, says: &Str) -> Result[Read, HttpError]
+        uses Random, Tasks {
+    let hears = if method == Method.Head { ASKED_HEAD } else { ASKED }
+    met(heap, ClientLimits(), &[Step.Hear(hears), Step.Say(says), Step.Close], async |client| {
+        let answer = client.send(
+            method,
+            &url(heap, "http://a/"),
+            &Headers.new(heap),
+            "".as_bytes(),
+        ).await()?
+        read(heap, answer.move()).await()
+    })
+}
+
+comptime ASKED = "GET / HTTP/1.1\r\nhost: a\r\n\r\n"
+comptime ASKED_HEAD = "HEAD / HTTP/1.1\r\nhost: a\r\n\r\n"
+
+@cases(10)
+test "the body of an answer ends where its headers say" fn(heap: Heap)
+        uses Random, Tasks {
+    let get = Method.Get
+    let cases = [
+        (
+            method: get,
+            says: "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\nhello",
+            status: 200_u16,
+            body: "hello",
+        ),
+        (method: get, says: "HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n", status: 200, body: ""),
+        (
+            method: get,
+            says: "HTTP/1.1 404 No\r\nContent-Length: 2\r\n\r\nno",
+            status: 404,
+            body: "no",
+        ),
+        (
+            method: get,
+            says:
+                "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n3\r\nhel\r\n02;a=b\r\nlo\r\n0\r\n\r\n",
+            status: 200,
+            body: "hello",
+        ),
+        (
+            method: get,
+            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n0\r\n\r\n",
+            status: 200,
+            body: "",
+        ),
+        (method: get, says: "HTTP/1.1 200 OK\r\n\r\nto the end", status: 200, body: "to the end"),
+        (method: get, says: "HTTP/1.0 200 OK\r\n\r\nto the end", status: 200, body: "to the end"),
+        (method: get, says: "HTTP/1.1 204 No Content\r\n\r\n", status: 204, body: ""),
+        (
+            method: get,
+            says: "HTTP/1.1 304 Not Modified\r\ncontent-length: 5\r\n\r\n",
+            status: 304,
+            body: "",
+        ),
+        (
+            method: Method.Head,
+            says: "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\n",
+            status: 200,
+            body: "",
+        ),
+        (
+            method: Method.Head,
+            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n",
+            status: 200,
+            body: "",
+        ),
+        (
+            method: get,
+            says:
+                "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Hints\r\nlink: a\r\n\r\nHTTP/1.1 200 OK\r\ncontent-length: 1\r\n\r\na",
+            status: 200,
+            body: "a",
+        ),
+    ]
+    for (method:, says:, status:, body:) in &cases {
+        let read = read_of(heap, *method, *says) catch error { panic("`${*says}`: ${error}") }
+        assert(read.status == *status)
+        assert(read.body.as_slice() == body.as_bytes())
+        assert(read.trailers.is_empty())
+        assert(read.headers.get("link") is None)
+    }
+}
+
+test "the headers of an answer, and those behind its body, are read" fn(heap: Heap)
+        uses Random, Tasks {
+    let says =
+        "HTTP/1.1 200 OK\r\nA: 1\r\nfolded: 2\r\n  3\r\na:4 \r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nCheck: 5\r\n\r\n"
+    let read = read_of(heap, Method.Get, says) catch error { panic("${error}") }
+    mut a = read.headers.all("a")
+    assert(a.next() == Some("1"))
+    assert(a.next() == Some("4"))
+    assert(read.headers.get("folded") == Some("2 3"))
+    assert(read.headers.get("check") is None)
+    assert(read.trailers.get("check") == Some("5"))
+    assert(read.trailers.len() == 1)
+}
+
+@cases(5)
+test "an answer that two programs could read apart is none" fn(heap: Heap)
+        uses Random, Tasks {
+    let bad = |why: Malformed| HttpError.Malformed(why)
+    let cases = [
+        (says: "", error: HttpError.CutOff),
+        (says: "HTTP/1.1 200 OK\r\n", error: HttpError.CutOff),
+        (says: "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\nhell", error: HttpError.CutOff),
+        (
+            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n",
+            error: HttpError.CutOff,
+        ),
+        (
+            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n0\r\na: b\r\n",
+            error: HttpError.CutOff,
+        ),
+        (says: "nonsense\r\n\r\n", error: bad(Malformed.BadFirstLine)),
+        (says: "HTTP/2.0 200 OK\r\n\r\n", error: bad(Malformed.UnknownVersion)),
+        (says: "HTTP/1.1 200 OK\na: b\n\n", error: bad(Malformed.BareLineEnd)),
+        (says: "HTTP/1.1 200 OK\r\na b\r\n\r\n", error: bad(Malformed.BadHeaderName)),
+        (
+            says: "HTTP/1.1 200 OK\r\ncontent-length : 1\r\n\r\na",
+            error: bad(Malformed.BadHeaderName),
+        ),
+        (says: "HTTP/1.1 200 OK\r\n a: b\r\n\r\n", error: bad(Malformed.FoldedHeader)),
+        (
+            says: "HTTP/1.1 200 OK\r\ncontent-length: 1\r\ncontent-length: 2\r\n\r\nab",
+            error: bad(Malformed.TwoLengths),
+        ),
+        (
+            says:
+                "HTTP/1.1 200 OK\r\ncontent-length: 1\r\ntransfer-encoding: chunked\r\n\r\n0\r\n\r\n",
+            error: bad(Malformed.LengthBesideChunks),
+        ),
+        (
+            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: gzip, chunked\r\n\r\n0\r\n\r\n",
+            error: bad(Malformed.UnknownCoding),
+        ),
+        (
+            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\nx\r\n",
+            error: bad(Malformed.BadChunk),
+        ),
+        (
+            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n1\r\nab\r\n0\r\n\r\n",
+            error: bad(Malformed.BadChunk),
+        ),
+        (
+            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n1\na\r\n0\r\n\r\n",
+            error: bad(Malformed.BareLineEnd),
+        ),
+        (
+            says:
+                "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n0\r\ncontent-length: 1\r\n\r\n",
+            error: bad(Malformed.BadTrailer),
+        ),
+        (says: "HTTP/1.1 101 Switching\r\nupgrade: x\r\n\r\n", error: bad(Malformed.BadInterim)),
+    ]
+    for (says:, error:) in &cases {
+        match read_of(heap, Method.Get, *says) {
+            Ok(_) => panic("`${*says}` is read"),
+            Err(refused) if refused != *error => panic("`${*says}`: ${refused}"),
+            Err(_) => (),
+        }
+    }
+}
+
+test "an answer longer than it may be is refused" fn(heap: Heap)
+        uses Random, Tasks {
+    let limits = ClientLimits(
+        message: MessageLimits(line_max: 30, headers_max: 100, header_count_max: 3),
+    )
+    let line = HttpError.TooLong(Part.FirstLine)
+    let headers = HttpError.TooLong(Part.Headers)
+    let cases = [
+        (says: "HTTP/1.1 200 123456789012345678\r\n", error: line),
+        (says: "HTTP/1.1 200 OK\r\na: 1234567890123456789012345678\r\n", error: headers),
+        // Two of 1 + 17 and 32 more are 100, and one byte more is too many.
+        (
+            says: "HTTP/1.1 200 OK\r\na: 12345678901234567\r\na: 123456789012345678\r\n",
+            error: headers,
+        ),
+        (says: "HTTP/1.1 200 OK\r\na:\r\nb:\r\nc:\r\nd:\r\n", error: headers),
+    ]
+    for (says:, error:) in &cases {
+        let result = met(
+            heap,
+            limits,
+            &[Step.Hear(ASKED), Step.Say(*says), Step.Close],
+            async |client| asked(heap, client, "http://a/").await(),
+        )
+        match result {
+            Ok(_) => panic("`${*says}` is read"),
+            Err(refused) => assert(refused == *error),
+        }
+    }
+    let says =
+        "HTTP/1.1 200 12345678901234567\r\na: 12345678901234567\r\na: 12345678901234567\r\n\r\n"
+    let result = met(
+        heap,
+        limits,
+        &[Step.Hear(ASKED), Step.Say(says), Step.Close],
+        async |client| asked(heap, client, "http://a/").await(),
+    )
+    assert(result is Ok(_))
+}
+
+/// What a client gets of an address.
+async fn asked(heap: Heap, client: &Client, address: &Str) -> Result[Read, HttpError]
+        uses Clock, Net, Tasks {
+    let answer = client.get(&url(heap, address)).await()?
+    read(heap, answer.move()).await()
+}
+
+/// The text of the body that a client gets of an address, or what went wrong.
+async fn text_at(heap: Heap, client: &Client, address: &Str) -> String
+        uses Clock, Net, Tasks {
+    text_of(heap, asked(heap, client, address).await())
+}
+
+/// As `text_at`, of what is answered to a body.
+async fn text_to(heap: Heap, client: &Client, method: Method, address: &Str, body: &Str) -> String
+        uses Clock, Net, Tasks {
+    let answer = client.send(
+        method,
+        &url(heap, address),
+        &Headers.new(heap),
+        body.as_bytes(),
+    ).await() catch error { return String.from(heap, error) }
+    text_of(heap, read(heap, answer.move()).await())
+}
+
+fn text_of(heap: Heap, read: Result[Read, HttpError]) -> String {
+    match read.move() {
+        Ok(read) => String.from_bytes(read.body.move()) else { panic("a body is a text") },
+        Err(error) => String.from(heap, error),
+    }
+}
+
+comptime ONE = "HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\none"
+comptime TWO = "HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\ntwo"
+
+@cases(20)
+test "a connection is used for one request after another" fn(heap: Heap)
+        uses Random, Tasks {
+    let hears = "GET /2 HTTP/1.1\r\nhost: a\r\n\r\n"
+    let steps = [
+        Step.Hear(ASKED),
+        Step.Say(ONE),
+        Step.Hear(hears),
+        Step.Say(TWO),
+        Step.Wait,
+        Step.Hear("GET / HTTP/1.1\r\nhost: b\r\n\r\n"),
+        Step.Say(ONE),
+        Step.Wait,
+    ]
+    met(heap, ClientLimits(connection_count_max: 1), &steps, async |client| {
+        assert(text_at(heap, client, "http://a/").await().as_str() == "one")
+        assert(text_at(heap, client, "http://a/2").await().as_str() == "two")
+        // Another machine by its name, if not by its address. There may be one connection, so the quiet one makes room.
+        assert(text_at(heap, client, "http://b/").await().as_str() == "one")
+    })
+}
+
+@cases(10)
+test "a connection of which more could come is not used again" fn(heap: Heap)
+        uses Random, Tasks {
+    for says in &[
+        "HTTP/1.1 200 OK\r\nconnection: Close\r\ncontent-length: 3\r\n\r\none",
+        "HTTP/1.0 200 OK\r\nconnection: keep-alive\r\ncontent-length: 3\r\n\r\none",
+        "HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\noneHTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nevil",
+    ] {
+        let steps = [
+            Step.Hear(ASKED),
+            Step.Say(*says),
+            Step.Wait,
+            Step.Hear(ASKED),
+            Step.Say(TWO),
+            Step.Wait,
+        ]
+        met(heap, ClientLimits(), &steps, async |client| {
+            assert(text_at(heap, client, "http://a/").await().as_str() == "one")
+            assert(text_at(heap, client, "http://a/").await().as_str() == "two")
+        })
+    }
+    // Neither is one whose answer was not read.
+    let steps = [
+        Step.Hear(ASKED),
+        Step.Say(ONE),
+        Step.Wait,
+        Step.Hear(ASKED),
+        Step.Say(TWO),
+        Step.Wait,
+    ]
+    met(heap, ClientLimits(), &steps, async |client| {
+        let answer = client.get(&url(heap, "http://a/")).await() catch error { panic("${error}") }
+        answer.close()
+        assert(text_at(heap, client, "http://a/").await().as_str() == "two")
+    })
+}
+
+/// Chance that always says the first, by which tasks run in the order they became ready.
+struct Zeros { }
+
+impl Random for Zeros {
+    fn bits(self: &Self) -> u64 {
+        0
+    }
+}
+
+test "a connection that the server ended is not asked" fn(heap: Heap)
+        uses Tasks {
+    let post = "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 1\r\n\r\nx"
+    let steps = [
+        Step.Hear(ASKED),
+        Step.Say(ONE),
+        Step.Close,
+        Step.Hear(post),
+        Step.Say(TWO),
+        Step.Wait,
+    ]
+    with Random = Zeros() {
+        met(heap, ClientLimits(), &steps, async |client| {
+            assert(text_at(heap, client, "http://a/").await().as_str() == "one")
+            Tasks.sleep(SECOND).await().drop()
+            // It could not be asked a second time.
+            assert(text_to(heap, client, Method.Post, "http://a/", "x").await().as_str() == "two")
+        })
+    }
+}
+
+@cases(20)
+test "a connection that was quiet for too long is not used again" fn(heap: Heap)
+        uses Random, Tasks {
+    let again = "GET /2 HTTP/1.1\r\nhost: a\r\n\r\n"
+    let on_one = [Step.Hear(ASKED), Step.Say(ONE), Step.Hear(again), Step.Say(TWO), Step.Wait]
+    let on_two = [
+        Step.Hear(ASKED),
+        Step.Say(ONE),
+        Step.Wait,
+        Step.Hear(again),
+        Step.Say(TWO),
+        Step.Wait,
+    ]
+    for (wait_s:, steps:) in &[
+        (wait_s: 89_i64, steps: on_one.as_slice()),
+        (wait_s: 91, steps: on_two.as_slice()),
+    ] {
+        met(heap, ClientLimits(), *steps, async |client| {
+            assert(text_at(heap, client, "http://a/").await().as_str() == "one")
+            Tasks.sleep(Duration(ns: *wait_s * 1_000_000_000)).await().drop()
+            assert(text_at(heap, client, "http://a/2").await().as_str() == "two")
+        })
+    }
+}
+
+@cases(20)
+test "what may be asked twice is, where a kept connection ended" fn(heap: Heap)
+        uses Random, Tasks {
+    let headers = Headers.new(heap)
+    for (method:, name:, count:) in &[
+        (method: Method.Put, name: "PUT", count: 7_usize),
+        (method: Method.Post, name: "POST", count: 4),
+    ] {
+        let hears = String.from(
+            heap,
+            "${*name} / HTTP/1.1\r\nhost: a\r\ncontent-length: 1\r\n\r\nx",
+        )
+        let steps = [
+            // It ends as the second request comes.
+            Step.Hear(ASKED),
+            Step.Say(ONE),
+            Step.Hear(hears.as_str()),
+            Step.Close,
+            Step.Hear(hears.as_str()),
+            Step.Say(TWO),
+            Step.Wait,
+        ]
+        met(heap, ClientLimits(), &steps[..*count], async |client| {
+            assert(text_at(heap, client, "http://a/").await().as_str() == "one")
+            match client.send(*method, &url(heap, "http://a/"), &headers, "x".as_bytes()).await() {
+                Ok(answer) => {
+                    answer.close()
+                    assert(*method == Method.Put)
+                },
+                Err(error) => {
+                    assert(error == HttpError.CutOff)
+                    assert(*method == Method.Post)
+                },
+            }
+        })
+    }
+    // One that was just made ended for a reason, and is not made again.
+    let steps = [Step.Hear(ASKED), Step.Close]
+    met(heap, ClientLimits(), &steps, async |client| {
+        assert(
+            text_at(heap, client, "http://a/").await().as_str() ==
+                "the connection ended before the message did",
+        )
+    })
+}
+
+comptime EMPTY = "HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n"
+
+@cases(5)
+test "a redirect is followed with what may go there" fn(heap: Heap)
+        uses Random, Tasks {
+    // Each to `/y` of the same machine, unless the location says otherwise.
+    let same = "authorization: s\r\ncookie: c\r\nproxy-authorization: p\r\n"
+    let cases = [
+        (
+            code: 301_u16,
+            location: "y",
+            method: Method.Post,
+            next: "GET",
+            host: "a",
+            secrets: same,
+            body: "",
+        ),
+        (
+            code: 302,
+            location: "/y",
+            method: Method.Post,
+            next: "GET",
+            host: "a",
+            secrets: same,
+            body: "",
+        ),
+        (
+            code: 303,
+            location: "http://a:80/y",
+            method: Method.Put,
+            next: "GET",
+            host: "a",
+            secrets: same,
+            body: "",
+        ),
+        (
+            code: 301,
+            location: "y#z",
+            method: Method.Put,
+            next: "PUT",
+            host: "a",
+            secrets: same,
+            body: "x",
+        ),
+        (
+            code: 307,
+            location: "y",
+            method: Method.Post,
+            next: "POST",
+            host: "a",
+            secrets: same,
+            body: "x",
+        ),
+        (
+            code: 308,
+            location: "http://b/y",
+            method: Method.Post,
+            next: "POST",
+            host: "b",
+            secrets: "",
+            body: "x",
+        ),
+    ]
+    for (code:, location:, method:, next:, host:, secrets:, body:) in &cases {
+        mut headers = Headers.new(heap)
+        for (name:, value:) in &[
+            (name: "authorization", value: "s"),
+            (name: "cookie", value: "c"),
+            (name: "proxy-authorization", value: "p"),
+            (name: "content-type", value: "t"),
+            (name: "other", value: "o"),
+        ] {
+            assert(headers.add(*name, *value) is Ok(_))
+        }
+        let first = String.from(
+            heap,
+            "${*method} /x HTTP/1.1\r\nhost: a\r\n${same}content-type: t\r\nother: o\r\ncontent-length: 1\r\n\r\nx",
+        )
+        let moved = String.from(
+            heap,
+            "HTTP/1.1 ${*code} Moved\r\nlocation: ${*location}\r\ncontent-length: 4\r\nconnection: close\r\n\r\ngone",
+        )
+        let framed = if body.is_empty() { "" } else { "content-type: t\r\n" }
+        let length = if body.is_empty() { "" } else { "content-length: 1\r\n" }
+        let second = String.from(
+            heap,
+            "${*next} /y HTTP/1.1\r\nhost: ${*host}\r\n${*secrets}${framed}other: o\r\n${length}\r\n${*body}",
+        )
+        let steps = [
+            Step.Hear(first.as_str()),
+            Step.Say(moved.as_str()),
+            Step.Close,
+            Step.Hear(second.as_str()),
+            Step.Say(ONE),
+            Step.Wait,
+        ]
+        met(heap, ClientLimits(), &steps, async |client| {
+            let answer = client.send(
+                *method,
+                &url(heap, "http://a/x"),
+                &headers,
+                "x".as_bytes(),
+            ).await() catch error { panic("${error}") }
+            assert(answer.status == Status.OK)
+            answer.close()
+        })
+    }
+}
+
+test "what no redirect leaves out comes back no more" fn(heap: Heap)
+        uses Random, Tasks {
+    let to_b =
+        "HTTP/1.1 302 Found\r\nlocation: http://b/\r\nconnection: close\r\ncontent-length: 0\r\n\r\n"
+    let to_a =
+        "HTTP/1.1 302 Found\r\nlocation: http://a/\r\nconnection: close\r\ncontent-length: 0\r\n\r\n"
+    let steps = [
+        Step.Hear("GET / HTTP/1.1\r\nhost: a\r\ncookie: c\r\n\r\n"),
+        Step.Say(to_b),
+        Step.Close,
+        Step.Hear("GET / HTTP/1.1\r\nhost: b\r\n\r\n"),
+        Step.Say(to_a),
+        Step.Close,
+        Step.Hear(ASKED),
+        Step.Say(ONE),
+        Step.Wait,
+    ]
+    met(heap, ClientLimits(), &steps, async |client| {
+        mut headers = Headers.new(heap)
+        assert(headers.add("cookie", "c") is Ok(_))
+        let answer = client.send(
+            Method.Get,
+            &url(heap, "http://a/"),
+            &headers,
+            "".as_bytes(),
+        ).await() catch error { panic("${error}") }
+        answer.close()
+    })
+}
+
+test "a redirect that leads nowhere is an error, and one with no address an answer" fn(heap: Heap)
+        uses Random, Tasks {
+    let around = "HTTP/1.1 302 Found\r\nlocation: /\r\ncontent-length: 0\r\n\r\n"
+    // Two are followed, on the connection that is there.
+    let steps = [
+        Step.Hear(ASKED),
+        Step.Say(around),
+        Step.Hear(ASKED),
+        Step.Say(around),
+        Step.Hear(ASKED),
+        Step.Say(around),
+        Step.Wait,
+    ]
+    let limits = ClientLimits(redirect_count_max: 2)
+    met(heap, limits, &steps, async |client| {
+        assert(asked(heap, client, "http://a/").await() is Err(.TooManyRedirects))
+    })
+    let bad = read_of(
+        heap,
+        Method.Get,
+        "HTTP/1.1 302 Found\r\nlocation: http://a b/\r\ncontent-length: 0\r\n\r\n",
+    )
+    assert(bad is Err(.BadRedirect(.BadHost)))
+    let secure = read_of(
+        heap,
+        Method.Get,
+        "HTTP/1.1 302 Found\r\nlocation: https://a/\r\ncontent-length: 0\r\n\r\n",
+    )
+    assert(secure is Err(.NoTls))
+    for says in &[
+        "HTTP/1.1 302 Found\r\ncontent-length: 0\r\n\r\n",
+        "HTTP/1.1 300 Choices\r\nlocation: /y\r\ncontent-length: 0\r\n\r\n",
+    ] {
+        let read = read_of(heap, Method.Get, *says) catch error { panic("${error}") }
+        assert(read.status is 300 | 302)
+    }
+}
+
+@cases(10)
+test "a body is written as it is made, and what is behind it" fn(heap: Heap)
+        uses Random, Tasks {
+    let known = "POST /u HTTP/1.1\r\nhost: a\r\ncontent-length: 5\r\n\r\nhello"
+    let chunks =
+        "POST /u HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n\r\n3\r\nhel\r\n2\r\nlo\r\n0\r\n"
+    let ended = String.from(heap, "${chunks}\r\n")
+    let trailed = String.from(heap, "${chunks}sum: 5\r\n\r\n")
+    for (length:, has_trailers:, hears:) in &[
+        (length: Length.Known(5), has_trailers: false, hears: known),
+        (length: Length.Unknown, has_trailers: false, hears: ended.as_str()),
+        (length: Length.Unknown, has_trailers: true, hears: trailed.as_str()),
+    ] {
+        // A redirect is the answer, as the body is gone.
+        let says = "HTTP/1.1 307 Moved\r\nlocation: /v\r\ncontent-length: 2\r\n\r\nok"
+        met(heap, ClientLimits(), &[Step.Hear(*hears), Step.Say(says), Step.Wait], async |client| {
+            let exchange = client.start(
+                Method.Post,
+                &url(heap, "http://a/u"),
+                &Headers.new(heap),
+                *length,
+            ).await() catch error { panic("${error}") }
+            assert(exchange.write("hel".as_bytes()).await() is Ok(_))
+            assert(exchange.write("".as_bytes()).await() is Ok(_))
+            assert(exchange.write("lo".as_bytes()).await() is Ok(_))
+            if *has_trailers {
+                mut trailers = Headers.new(heap)
+                assert(trailers.add("Sum", "5") is Ok(_))
+                assert(exchange.finish_with(&trailers).await() is Ok(_))
+            } else {
+                assert(exchange.finish().await() is Ok(_))
+            }
+            let head = exchange.answer().await() catch error { panic("${error}") }
+            assert(head.status == Status.TEMPORARY_REDIRECT)
+            let body = exchange.body.read_all(heap, 2).await() catch error { panic("${error}") }
+            assert(body.as_slice() == "ok".as_bytes())
+            exchange.close()
+        })
+    }
+}
+
+test "a body of another length than was said is not sent" fn(heap: Heap)
+        uses Random, Tasks {
+    let start = "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 5\r\n\r\n"
+    met(heap, ClientLimits(), &[Step.Hear(start), Step.Wait], async |client| {
+        let exchange = client.start(
+            Method.Post,
+            &url(heap, "http://a/"),
+            &Headers.new(heap),
+            Length.Known(5),
+        ).await() catch error { panic("${error}") }
+        assert(exchange.write("123456".as_bytes()).await() == Err(HttpError.WrongLength))
+        assert(exchange.finish().await() == Err(HttpError.WrongLength))
+        exchange.close()
+    })
+}
+
+@cases(20)
+test "an answer comes while the body is still written" fn(heap: Heap)
+        uses Random, Tasks {
+    let start = "POST / HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n\r\n"
+    let steps = [
+        Step.Hear(start),
+        Step.Say("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n"),
+        Step.Hear("1\r\na\r\n"),
+        Step.Say("1\r\nA\r\n"),
+        Step.Hear("1\r\nb\r\n"),
+        Step.Say("1\r\nB\r\n"),
+        Step.Hear("0\r\n\r\n"),
+        Step.Say("0\r\n\r\n"),
+        Step.Wait,
+    ]
+    met(heap, ClientLimits(), &steps, async |client| {
+        let exchange = client.start(
+            Method.Post,
+            &url(heap, "http://a/"),
+            &Headers.new(heap),
+            Length.Unknown,
+        ).await() catch error { panic("${error}") }
+        mut room = [0_u8, 0]
+        // The server takes its time, which is no failure while the request goes on.
+        assert(exchange.answer().await() is Ok(_))
+        for (written:, read:) in &[(written: "a", read: "A"), (written: "b", read: "B")] {
+            Tasks.sleep(Duration(ns: 70 * SECOND.ns)).await().drop()
+            let both = Tasks.join(
+                async || exchange.write(written.as_bytes()).await(),
+                async || exchange.body.read(room.as_mut_slice()).await(),
+            ).await()
+            assert(both.left == Ok(()))
+            assert(both.right == Ok(1))
+            assert(&room.as_slice()[..1] == read.as_bytes())
+        }
+        assert(exchange.finish().await() is Ok(_))
+        assert(exchange.body.read(room.as_mut_slice()).await() == Ok(0))
+        exchange.close()
+    })
+}
+
+/// A body of `length` bytes that go on in the order of the alphabet.
+fn letters(heap: Heap, length: usize) -> String {
+    mut bytes = Vec.new(heap)
+    for nth in 0..length {
+        bytes.push(0x61 + u8.wrapping_from(nth % 26))
+    }
+    String.from_bytes(bytes.move()) else { panic("letters are a text") }
+}
+
+@cases(5)
+test "a long body goes out whole, unless the server refuses it" fn(heap: Heap)
+        uses Random, Tasks {
+    // More than fits in the network, so it is written as the server reads.
+    let body = letters(heap, 200_000)
+    let head = "PUT / HTTP/1.1\r\nhost: a\r\ncontent-length: 200000\r\n\r\n"
+    let whole = String.from(heap, "${head}${body}")
+    let answered = String.from(heap, "${ONE}")
+    let steps = [Step.Hear(whole.as_str()), Step.Say(answered.as_str()), Step.Wait]
+    met(heap, ClientLimits(), &steps, async |client| {
+        assert(
+            text_to(heap, client, Method.Put, "http://a/", body.as_str()).await().as_str() == "one",
+        )
+    })
+    // The rest is not sent, or the client would wait for ever.
+    let refusal = "HTTP/1.1 413 Long\r\ncontent-length: 2\r\n\r\nno"
+    met(
+        heap,
+        ClientLimits(),
+        &[Step.Hear(head), Step.Say(refusal), Step.Pause, Step.Close],
+        async |client| {
+            assert(
+                text_to(heap, client, Method.Put, "http://a/", body.as_str()).await().as_str() ==
+                    "no",
+            )
+        },
+    )
+}
+
+@cases(10)
+test "a server that says nothing is waited for as long as was said" fn(heap: Heap)
+        uses Random, Tasks {
+    let head = "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n"
+    for (says:, wait_s:) in &[
+        (says: "", wait_s: 60_i64),
+        (says: "HTTP/1.1 200", wait_s: 60),
+        (says: head, wait_s: 60),
+    ] {
+        met(heap, ClientLimits(), &[Step.Hear(ASKED), Step.Say(*says), Step.Wait], async |client| {
+            let start = Clock.now()
+            assert(text_at(heap, client, "http://a/").await().as_str() == "the time is up")
+            let waited = Clock.now() - start
+            assert(waited > Duration(ns: *wait_s * SECOND.ns))
+            // Up to 100 ms for each thing that is on its way.
+            assert(waited < Duration(ns: (*wait_s + 1) * SECOND.ns))
+        })
+    }
+}
+
+@cases(20)
+test "a request waits for its turn where each connection is used" fn(heap: Heap)
+        uses Random, Tasks {
+    // One connection to `b` once the answer of `a` is read, whose place it takes.
+    let steps = [
+        Step.Hear(ASKED),
+        Step.Say("HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\n"),
+        Step.Pause,
+        Step.Say("one"),
+        Step.Wait,
+        Step.Hear("GET / HTTP/1.1\r\nhost: b\r\n\r\n"),
+        Step.Say(TWO),
+        Step.Wait,
+    ]
+    met(heap, ClientLimits(connection_count_max: 1), &steps, async |client| {
+        let both = Tasks.join(async || text_at(heap, client, "http://a/").await(), async || {
+            Tasks.sleep(Duration(ns: 1000)).await().drop()
+            text_at(heap, client, "http://b/").await()
+        }).await()
+        assert(both.left.as_str() == "one")
+        assert(both.right.as_str() == "two")
+    })
+}
+
+test "a body longer than was asked for is an error" fn(heap: Heap)
+        uses Random, Tasks {
+    for (length_max:, is_read:) in &[
+        (length_max: 3_usize, is_read: true),
+        (length_max: 2, is_read: false),
+    ] {
+        met(heap, ClientLimits(), &[Step.Hear(ASKED), Step.Say(ONE), Step.Wait], async |client| {
+            let answer = client.get(&url(heap, "http://a/")).await() catch error {
+                panic("${error}")
+            }
+            let result = answer.body.read_all(heap, *length_max).await()
+            answer.close()
+            if *is_read { assert(result is Ok(_)) } else { assert(result is Err(.TooLong(.Body))) }
+        })
+    }
+}
+
+/// Some answers, each of a kind of its own.
+comptime ANSWERS: Array[&Str, 4] = [
+    "HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\nhello",
+    "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n3\r\nhel\r\n2;a=b\r\nlo\r\n0\r\nsum: 1\r\n\r\n",
+    "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 404 No\r\na: b\r\n  c\r\ncontent-length: 1\r\n\r\nx",
+    "HTTP/1.0 200 OK\r\n\r\nto the end",
+]
+
+/// What may stand anywhere in a message by mistake, or by malice.
+comptime STRAYS: Array[&Str, 16] = [
+    "\r",
+    "\n",
+    "\r\n",
+    "\r\n\r\n",
+    " ",
+    "\t",
+    ":",
+    ";",
+    ",",
+    "\0",
+    "0",
+    "f",
+    "é",
+    "content-length: 2\r\n",
+    "transfer-encoding: chunked\r\n",
+    "HTTP/1.1 200 OK\r\n",
+]
+
+@cases(300)
+test "however an answer comes in pieces, it is read as one thing or refused as one" fn(heap: Heap)
+        uses Random, Tasks {
+    mut says = String.from(heap, *(Random.pick(&ANSWERS) else { panic("there are some") }))
+    for _ in 0..Random.below(4_u32) {
+        let text = says.as_str().as_bytes()
+        let at = Random.below(text.len() + 1)
+        let left_out = Random.below(min(4, text.len() - at) + 1)
+        let stray = Random.pick(&STRAYS) else { panic("there are some") }
+        mut changed = Vec.from_slice(heap, &text[..at])
+        changed.push_all(stray.as_bytes())
+        changed.push_all(&text[at + left_out..])
+        // A character cut in two is left out.
+        says = String.from_bytes(changed.move()) else { continue }
+    }
+    let first = read_of(heap, Method.Get, says.as_str())
+    let second = read_of(heap, Method.Get, says.as_str())
+    match first.move() {
+        Ok(first) => {
+            let second = second.move() catch error { panic("`${says}`: ${error}") }
+            assert(first.status == second.status)
+            assert(first.body.as_slice() == second.body.as_slice())
+            assert(first.headers.size() == second.headers.size())
+            assert(first.trailers.size() == second.trailers.size())
+        },
+        Err(first) => {
+            if second is Err(second) {
+                assert(first == second)
+            } else {
+                panic("`${says}` is read and refused")
+            }
+        },
+    }
+}

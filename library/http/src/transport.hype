@@ -1,0 +1,33 @@
+//! What a connection's bytes go over.
+
+use error.HttpError
+use std.net.{Net, TcpStream}
+
+/// What a connection's bytes go over: of the several there are each is known here, so nothing above is generic.
+@must_close
+pub enum Transport { Plain(stream: TcpStream) }
+
+impl Transport {
+    /// Fills `into` from its start, and gives how many bytes have come: 0 once no more do.
+    pub async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
+            uses Net {
+        match self {
+            .Plain(stream) => stream.read(into).await()?,
+        }
+    }
+
+    /// Writes the first of the bytes and gives how many. One that was stopped has written none.
+    pub async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, HttpError]
+            uses Net {
+        match self {
+            .Plain(stream) => stream.write_some(bytes).await()?,
+        }
+    }
+
+    pub fn close(self: Self)
+            uses Net {
+        match self.move() {
+            .Plain(stream) => stream.close(),
+        }
+    }
+}

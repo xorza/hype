@@ -1,0 +1,306 @@
+//! Requests, and what is answered.
+
+use answer_head.AnswerHead
+use body.Body
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
+use error.HttpError
+use h1.connection.Connection
+use h1.writer.{PIECE_MAX, RequestHead}
+use headers.Headers
+use length.Length
+use limits.ClientLimits
+use method.Method
+use pool.{Choice, Pool}
+use status.Status
+use std.channel.Channel
+use std.clock.{Clock, Duration}
+use std.net.Net
+use std.tasks.Tasks
+use url.Url
+
+/// Whom requests are asked of. It keeps the connections that they went over for those that come after, so a program has one,
+/// and lends it to each task that asks.
+@must_close
+export struct Client { heap: Heap, limits: ClientLimits, pool: Pool }
+
+/// What came back. A status that tells of a failure is one as any other.
+@must_close
+export struct Answer { export status: Status, export headers: Headers, export body: Body }
+
+/// A request whose body is written piece by piece, and its answer. One task may write as another reads, and what a server
+/// answers before it has read all is there at once.
+@must_close
+export struct Exchange {
+    /// What is answered, behind what `answer` gives.
+    export body: Body,
+}
+
+impl Client {
+    export fn new(heap: Heap, limits: ClientLimits) -> Client from Net
+            uses Net {
+        Client(heap:, limits:, pool: Pool.new(heap, limits))
+    }
+
+    /// What the server gives for `url`.
+    export async fn get(self: &Self, url: &Url) -> Result[Answer, HttpError]
+            uses Clock, Net, Tasks {
+        self.send(Method.Get, url, &Headers.new(self.heap), "".as_bytes()).await()
+    }
+
+    /// Sends a request with the whole of its body, which may be empty, and gives the answer once it starts to come.
+    ///
+    /// A redirect is followed. `authorization`, `cookie` and `proxy-authorization` go to no other scheme, machine or port than
+    /// those of `url`, and what a server says that another address answers is asked for by `Get`, with no body.
+    ///
+    /// A request that may be asked twice is, where the connection it went over had ended before it came to the server.
+    export async fn send(
+        self: &Self,
+        method: Method,
+        url: &Url,
+        headers: &Headers,
+        body: &[u8],
+    ) -> Result[Answer, HttpError]
+            uses Clock, Net, Tasks {
+        mut method = method
+        mut url = url.copied(self.heap)
+        mut headers = headers.copied(self.heap)
+        mut body = body
+        for _ in 0..=self.limits.redirect_count_max {
+            let answer = self.send_once(method, &url, &headers, body).await()?
+            let next = match next_url(self.heap, &url, &answer) {
+                Ok(None) => return Ok(answer.move()),
+                Ok(Some(next)) => next.move(),
+                Err(error) => {
+                    answer.close()
+                    fail error
+                },
+            }
+            if is_asked_by_get(answer.status, method) {
+                method = Method.Get
+                body = "".as_bytes()
+                for name in &[
+                    "content-type",
+                    "content-encoding",
+                    "content-language",
+                    "content-location",
+                ] {
+                    headers.remove(*name)
+                }
+            }
+            if next.origin != url.origin {
+                for name in &["authorization", "cookie", "proxy-authorization"] {
+                    headers.remove(*name)
+                }
+            }
+            url = next.move()
+            answer.leave().await()
+        }
+        fail HttpError.TooManyRedirects
+    }
+
+    /// Starts a request whose body is written after, `length` bytes of it. What comes back is the answer, a redirect too, as the
+    /// body is gone.
+    export async fn start(
+        self: &Self,
+        method: Method,
+        url: &Url,
+        headers: &Headers,
+        length: Length,
+    ) -> Result[Exchange, HttpError]
+            uses Clock, Net, Tasks {
+        let host = String.from(self.heap, &url.origin)
+        let head = RequestHead(
+            method:,
+            target: url.target(),
+            host: host.as_str(),
+            headers:,
+            length:,
+        )
+        let stream = Body(connection: self.pool.connection(&url.origin, Choice.Any).await()?)
+        let asked = stream.connection.http().ask(&head, "".as_bytes()).await()
+        asked catch error {
+            stream.close()
+            fail error
+        }
+        Exchange(body: stream.move())
+    }
+
+    /// Closes the connections it keeps.
+    export fn close(self: Self)
+            uses Net {
+        let Client(pool:, ..) = self.move()
+        pool.close()
+    }
+
+    async fn send_once(
+        self: &Self,
+        method: Method,
+        url: &Url,
+        headers: &Headers,
+        body: &[u8],
+    ) -> Result[Answer, HttpError]
+            uses Clock, Net, Tasks {
+        let host = String.from(self.heap, &url.origin)
+        let head = RequestHead(
+            method:,
+            target: url.target(),
+            host: host.as_str(),
+            headers:,
+            length: Length.Known(u64.from(body.len())),
+        )
+        mut choice = Choice.Any
+        loop {
+            let stream = Body(connection: self.pool.connection(&url.origin, choice).await()?)
+            let error = match ask(self.heap, stream.connection.http(), &head, body).await() {
+                Ok(head) => return Ok(
+                    Answer(status: head.status, headers: head.headers.move(), body: stream.move()),
+                ),
+                Err(error) => error,
+            }
+            let is_worn = stream.connection.is_worn()
+            stream.close()
+            if !is_worn || !error.is_gone() || !method.is_idempotent() {
+                fail error
+            }
+            // One that was never used does not end so.
+            choice = Choice.New
+        }
+    }
+}
+
+impl Answer {
+    /// Ends it, read or not. It neither waits nor fails. The connection is kept where the body was read to its end.
+    export fn close(self: Self)
+            uses Net {
+        let Answer(body:, ..) = self.move()
+        body.close()
+    }
+
+    /// Ends one whose body nobody asked for, and reads a short one that has come, so the connection is kept.
+    async fn leave(self: Self)
+            uses Clock, Net, Tasks {
+        mut room: Array[u8, LEFT_MAX] = Array.filled(0)
+        mut length = 0_usize
+        Tasks.timeout(LEFT_TIME, async || {
+            while length < LEFT_MAX {
+                let count = self.body.read(&mut room[length..]).await()?
+                if count == 0 {
+                    break
+                }
+                length += count
+            }
+            Ok(())
+        }).await()
+            .drop()
+        self.close()
+    }
+}
+
+/// How much is read of a body that nobody asked for, and for how long, so that its connection is kept: more costs as much as
+/// another connection.
+comptime LEFT_MAX = 4096_usize
+comptime LEFT_TIME: Duration = Duration(ns: 100_000_000)
+
+impl Exchange {
+    /// Writes more of the body. It is on its way then, but is not known to have come.
+    export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.body.connection.http().write(bytes).await()
+    }
+
+    /// Says that the body is over. `WrongLength` where that is not where it was said to be.
+    export async fn finish(self: &Self) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.body.connection.http().finish(None).await()
+    }
+
+    /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
+    export async fn finish_with(self: &Self, trailers: &Headers) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.body.connection.http().finish(Some(trailers)).await()
+    }
+
+    /// The start of the answer, once it comes, which may be before the request is over. It is asked for once, and before
+    /// `body` is read.
+    export async fn answer(self: &Self) -> Result[AnswerHead, HttpError]
+            uses Clock, Net, Tasks {
+        self.body.connection.http().answer().await()
+    }
+
+    /// Ends it, read or not. It neither waits nor fails.
+    export fn close(self: Self)
+            uses Net {
+        let Exchange(body:) = self.move()
+        body.close()
+    }
+}
+
+/// Asks, and gives the start of the answer.
+async fn ask(
+    heap: Heap,
+    http: &Connection,
+    head: &RequestHead,
+    body: &[u8],
+) -> Result[AnswerHead, HttpError]
+        uses Clock, Net, Tasks {
+    if body.len() <= PIECE_MAX {
+        let written = match http.ask(head, body).await() {
+            Ok(_) => http.finish(None).await(),
+            Err(error) => Err(error),
+        }
+        // Why a server closed the connection is told by what it said before that.
+        return http.answer().await() catch error {
+            written?
+            fail error
+        }
+    }
+    http.ask(head, "".as_bytes()).await()?
+    let refused: Channel[()] = Channel.new(heap, 0)
+    let (left: written, right: answer) = Tasks.join(
+        async || Tasks.race(
+            async || write_rest(http, body).await(),
+            async || refused.receive().await(),
+        ).await().left,
+        async || {
+            let answer = http.answer().await()
+            // Of a body that was refused no more is sent, as by curl.
+            if !((&answer) is .Ok(head) && head.status < Status.BAD_REQUEST) {
+                refused.close()
+            }
+            answer
+        },
+    ).await()
+    answer.move() catch error {
+        // It was stopped as there is no answer, unless it failed by itself.
+        fail if written is .Err(why) && !why.is_of_wait() { why } else { error }
+    }
+}
+
+/// Writes what is left of a body, and its end.
+async fn write_rest(http: &Connection, rest: &[u8]) -> Result[(), HttpError]
+        uses Net, Tasks {
+    http.write(rest).await()?
+    http.finish(None).await()
+}
+
+/// Where the answer sends the request next, if it does.
+fn next_url(heap: Heap, url: &Url, answer: &Answer) -> Result[Option[Url], HttpError] {
+    if !(answer.status.code() is 301 | 302 | 303 | 307 | 308) {
+        return Ok(None)
+    }
+    let location = answer.headers.get("location") else { return Ok(None) }
+    Ok(Some(url.join(heap, location) catch error { fail HttpError.BadRedirect(error) }))
+}
+
+/// Whether what a redirect leads to is asked for by `Get`, by
+/// [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-15.4): 303 says so, and after a `Post` every client takes 301 and 302
+/// for that too.
+fn is_asked_by_get(status: Status, method: Method) -> bool {
+    match status.code() {
+        301 | 302 => method == Method.Post,
+        303 => method != Method.Head,
+        _ => false,
+    }
+}
