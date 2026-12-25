@@ -29,7 +29,7 @@ pub(parent) fn write(
     names: &File,
     code: CodePlace,
 ) -> Result[DebugFile, LinkError] {
-    let debug = dwarf.sections(heap, object, code.addr)?
+    let debug = dwarf.sections(heap, object, header.arch, code.addr)?
     mut section_names = File(bytes: Vec.from_slice(heap, names.bytes.as_slice()))
     mut sections = Vec.from(heap, [loaded[0]])
     for section in &loaded[1..] {

@@ -222,7 +222,7 @@ impl Part {
 
 /// What the header of the executable and that of its debug file state alike.
 @derive(Copy)
-pub struct Header { arch: Arch, entry: usize }
+pub struct Header { pub arch: Arch, entry: usize }
 
 impl Header {
     /// Puts the header of a file whose last section is that of the sections' names.

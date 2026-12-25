@@ -1,0 +1,283 @@
+//! `.debug_frame`: at each instruction, where a function has its caller's registers. All start alike, by one shared
+//! entry, and each states what it does from there on.
+
+use collections.id.items_of
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use file.{File, next_multiple, put_u32_at}
+use frame.{Caller, RegKind, SavedReg}
+use object.{Function, Object}
+use target.platform.Arch
+
+/// DWARF 5 left the section's version as it was.
+comptime VERSION: u8 = 4
+
+/// What marks the shared entry, where another says which one it goes on from.
+comptime SHARED: usize = 0xffff_ffff
+
+/// What a place in the frame is counted in, from the caller's stack pointer down.
+comptime WORD: usize = 8
+
+comptime DW_CFA_NOP: u8 = 0
+
+comptime DW_CFA_ADVANCE_LOC1: u8 = 0x02
+
+comptime DW_CFA_ADVANCE_LOC2: u8 = 0x03
+
+comptime DW_CFA_ADVANCE_LOC4: u8 = 0x04
+
+comptime DW_CFA_OFFSET_EXTENDED: u8 = 0x05
+
+comptime DW_CFA_UNDEFINED: u8 = 0x07
+
+comptime DW_CFA_REMEMBER_STATE: u8 = 0x0a
+
+comptime DW_CFA_RESTORE_STATE: u8 = 0x0b
+
+comptime DW_CFA_DEF_CFA: u8 = 0x0c
+
+comptime DW_CFA_DEF_CFA_REGISTER: u8 = 0x0d
+
+comptime DW_CFA_DEF_CFA_OFFSET: u8 = 0x0e
+
+/// These hold a small number in themselves, which is the lower six bits.
+comptime DW_CFA_ADVANCE_LOC: u8 = 0x40
+
+comptime DW_CFA_OFFSET: u8 = 0x80
+
+comptime SMALL: usize = 0x40
+
+/// What the frames of an architecture have in common. The registers are by DWARF's numbers:
+/// [x86-64](https://gitlab.com/x86-psABIs/x86-64-ABI)'s table 3.36, and
+/// [aarch64](https://github.com/ARM-software/abi-aa/blob/main/aadwarf64/aadwarf64.rst)'s 4.1.
+@derive(Copy)
+struct Frames {
+    /// What an instruction's length is a multiple of.
+    code_align: usize,
+    stack_pointer: usize,
+    frame_pointer: usize,
+    /// Of the address to return to.
+    return_address: usize,
+    /// The bytes a call puts on the stack.
+    call_len: usize,
+    /// Where the first two instructions end: the one that writes the frame pointer to the stack, and the one that
+    /// sets it.
+    pushed_at: usize,
+    set_at: usize,
+    return_len: usize,
+}
+
+/// The bytes of the frame pointer and the address to return to.
+comptime RECORD_LEN: usize = 16
+
+/// DWARF's number of each general register of x86-64, by an instruction's.
+comptime X64_NUMBERS: Array[u8, 16] = [0, 2, 1, 3, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15]
+
+impl Frames {
+    fn of(arch: Arch) -> Self {
+        match arch {
+            .X86_64 => Frames(
+                code_align: 1,
+                stack_pointer: 7,
+                frame_pointer: 6,
+                return_address: 16,
+                call_len: 8,
+                pushed_at: 1,
+                set_at: 4,
+                return_len: 1,
+            ),
+            .Aarch64 => Frames(
+                code_align: 4,
+                stack_pointer: 31,
+                frame_pointer: 29,
+                return_address: 30,
+                call_len: 0,
+                pushed_at: 4,
+                set_at: 8,
+                return_len: 4,
+            ),
+        }
+    }
+}
+
+fn number(arch: Arch, reg: SavedReg) -> usize {
+    match arch, reg.kind {
+        .X86_64, .General => usize.from(X64_NUMBERS[usize.from(reg.number)]),
+        .X86_64, .Float => 17 + usize.from(reg.number),
+        .Aarch64, .General => usize.from(reg.number),
+        .Aarch64, .Float => 64 + usize.from(reg.number),
+    }
+}
+
+/// The section's bytes, for an object whose code is at `text` in memory.
+pub(parent) fn section(heap: Heap, object: &Object, arch: Arch, text: usize) -> Vec[u8] {
+    let frames = Frames.of(arch)
+    mut file = File.new(heap)
+    let start = begin(&mut file, SHARED)
+    file.put_u8(VERSION)
+    // Nothing past the standard, addresses of 8 bytes, and no segments.
+    file.put_u8(0)
+    file.put_u8(8)
+    file.put_u8(0)
+    file.put_uleb(frames.code_align)
+    file.put_sleb(-i64.from(WORD))
+    file.put_uleb(frames.return_address)
+    file.put_u8(DW_CFA_DEF_CFA)
+    file.put_uleb(frames.stack_pointer)
+    file.put_uleb(frames.call_len)
+    if frames.call_len > 0 {
+        saved_at(&mut file, frames.return_address, frames.call_len)
+    }
+    end(&mut file, start)
+    for function in &object.functions {
+        // The system's own frame, whose layout is the system's to change, is left out.
+        if function.caller == Caller.Interrupted {
+            continue
+        }
+        // It goes on from the first entry of the section.
+        let start = begin(&mut file, 0)
+        file.put_u64(text + function.code.start())
+        file.put_u64(function.code.len())
+        if function.caller == Caller.Nobody {
+            file.put_u8(DW_CFA_UNDEFINED)
+            file.put_uleb(frames.return_address)
+        } else {
+            of_record(&mut file, object, arch, frames, function)
+        }
+        end(&mut file, start)
+    }
+    file.bytes.move()
+}
+
+/// Of a function that starts with a frame record.
+fn of_record(file: &mut File, object: &Object, arch: Arch, frames: Frames, function: &Function) {
+    advance(file, frames, 0, frames.pushed_at)
+    file.put_u8(DW_CFA_DEF_CFA_OFFSET)
+    file.put_uleb(RECORD_LEN)
+    saved_at(file, frames.frame_pointer, RECORD_LEN)
+    if frames.call_len == 0 {
+        saved_at(file, frames.return_address, RECORD_LEN - WORD)
+    }
+    advance(file, frames, frames.pushed_at, frames.set_at)
+    file.put_u8(DW_CFA_DEF_CFA_REGISTER)
+    file.put_uleb(frames.frame_pointer)
+    mut at = frames.set_at
+    for reg in items_of(object.saved.as_slice(), function.saved) {
+        advance(file, frames, at, reg.at)
+        saved_at(file, number(arch, *reg), RECORD_LEN + reg.below)
+        at = reg.at
+    }
+    // Where a function returns its frame is gone, and what it held is still there, below the stack.
+    for returns in items_of(object.returns.as_slice(), function.returns) {
+        advance(file, frames, at, *returns)
+        file.put_u8(DW_CFA_REMEMBER_STATE)
+        file.put_u8(DW_CFA_DEF_CFA)
+        file.put_uleb(frames.stack_pointer)
+        file.put_uleb(frames.call_len)
+        at = *returns + frames.return_len
+        advance(file, frames, *returns, at)
+        file.put_u8(DW_CFA_RESTORE_STATE)
+    }
+}
+
+/// Begins an entry, which goes on from the one at `of`, and says where it starts.
+fn begin(file: &mut File, of: usize) -> usize {
+    let start = file.len()
+    file.put_u32(0)
+    file.put_u32(of)
+    start
+}
+
+/// Ends the entry at `start` at a multiple of an address's bytes, and states how long it is.
+fn end(file: &mut File, start: usize) {
+    while file.len() % 8 != 0 {
+        file.put_u8(DW_CFA_NOP)
+    }
+    let len = file.len() - start - 4
+    put_u32_at(file.bytes.as_mut_slice(), start, u32.from(len))
+}
+
+/// What comes next holds from the byte `to` of the function on.
+fn advance(file: &mut File, frames: Frames, from: usize, to: usize) {
+    assert((to - from) % frames.code_align == 0)
+    let steps = (to - from) / frames.code_align
+    if steps == 0 {
+        return
+    }
+    if steps < SMALL {
+        file.put_u8(DW_CFA_ADVANCE_LOC | u8.from(steps))
+    } else if steps < 1 << 8 {
+        file.put_u8(DW_CFA_ADVANCE_LOC1)
+        file.put_u8(u8.from(steps))
+    } else if steps < 1 << 16 {
+        file.put_u8(DW_CFA_ADVANCE_LOC2)
+        file.put_u16(steps)
+    } else {
+        file.put_u8(DW_CFA_ADVANCE_LOC4)
+        file.put_u32(steps)
+    }
+}
+
+/// The caller's register is `below` bytes under what its stack pointer was at the call.
+fn saved_at(file: &mut File, reg: usize, below: usize) {
+    assert(below % WORD == 0)
+    if reg < SMALL {
+        file.put_u8(DW_CFA_OFFSET | u8.from(reg))
+    } else {
+        file.put_u8(DW_CFA_OFFSET_EXTENDED)
+        file.put_uleb(reg)
+    }
+    file.put_uleb(below / WORD)
+}
+
+@when(test)
+fn saved(at: usize, kind: RegKind, number: u8, below: usize) -> SavedReg {
+    SavedReg(at:, kind:, number:, below:)
+}
+
+test "a function's entry says where its caller's registers are" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    object.add_function("start", &[0, 0, 0, 0, 0, 0, 0, 0], Caller.Nobody).drop()
+    object.add_function("handled", &[0, 0, 0, 0], Caller.Interrupted).drop()
+    object.add_saved(saved(8, RegKind.General, 7, 8))
+    object.add_saved(saved(12, RegKind.General, 12, 16))
+    object.add_saved(saved(268, RegKind.Float, 8, 32))
+    object.add_return(272)
+    object.add_function("last", &[0, 0, 0, 0], Caller.OfRecord).drop()
+
+    let x64 = section(heap, &object, Arch.X86_64, 0x1000)
+    let expected = [
+        // 20 bytes. The caller's stack pointer is 8 above `rsp`, 7, and the address to return to, 16, one word
+        // below that.
+        0x14_u8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 4, 0, 8, 0, 1, 0x78, 16, 0x0c, 7, 8, 0x90, 1, 0,
+        0, 0, 0,
+        // From 0x1000 on, 8 bytes, with no caller.
+        0x1c, 0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 7, 16, 0, 0,
+        0, 0, 0, 0,
+        // From 0x100c on, 4 bytes, as the one between has no entry.
+        0x34, 0, 0, 0, 0, 0, 0, 0, 0x0c, 0x10, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0,
+        // `rbp`, 6, is two words below, and by it the rest is counted from 4 on.
+        0x41, 0x0e, 16, 0x86, 2, 0x43, 0x0d, 6,
+        // `rdi`, 5, is three words below, `r12` four, and `xmm8`, 25, six, 256 bytes later.
+        0x44, 0x85, 3, 0x44, 0x8c, 4, 3, 0, 1, 0x99, 6,
+        // At the return, one byte long, it is as at the start.
+        0x44, 0x0a, 0x0c, 7, 8, 0x41, 0x0b, 0, 0, 0, 0, 0, 0,
+    ]
+    assert(x64.as_slice() == expected.as_slice())
+
+    let a64 = section(heap, &object, Arch.Aarch64, 0x1000)
+    let expected = [
+        // Each instruction is of 4 bytes, and the address to return to is in `x30`.
+        0x14_u8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 4, 0, 8, 0, 4, 0x78, 30, 0x0c, 31, 0, 0, 0, 0, 0,
+        0, 0, 0x1c, 0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 7, 30,
+        0, 0, 0, 0, 0, 0, 0x34, 0, 0, 0, 0, 0, 0, 0, 0x0c, 0x10, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0,
+        0, 0,
+        // `x29` and `x30`.
+        0x41, 0x0e, 16, 0x9d, 2, 0x9e, 1, 0x41, 0x0d, 29,
+        // `x7` in the same step, `x12` in the next, and `v8`, 72, 64 steps later.
+        0x87, 3, 0x41, 0x8c, 4, 2, 64, 5, 72, 6, 0x41, 0x0a, 0x0c, 31, 0, 0x41, 0x0b, 0, 0, 0, 0, 0,
+    ]
+    assert(a64.as_slice() == expected.as_slice())
+}

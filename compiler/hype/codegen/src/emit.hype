@@ -101,6 +101,8 @@ impl[M: Machine] Emitter[M] {
                 self.frame.saved_float(nth),
                 WHOLE_FLOAT,
             )
+            let below = self.frame.saved_float_below(nth)
+            self.asm.code_mut().save(self.plan.saved_floats[nth], below)
         }
         for block in function.blocks.ids() {
             self.block(block)

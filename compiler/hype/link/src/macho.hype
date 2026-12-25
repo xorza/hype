@@ -31,6 +31,7 @@ use core.string.String
 use core.vec.Vec
 use error.LinkError
 use file.{File, count_of, next_multiple, put_u32_at, put_u64_at, u64_at}
+use frame.Caller
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
 use macho.debug_file
@@ -902,7 +903,7 @@ test "an executable loads as many libraries as an import can number" fn(heap: He
         uses Threads {
     mut object = Object.new(heap)
     object.add_row(Row(offset: 0, place: None, call: None, is_prologue_end: false))
-    object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6]).drop()
+    object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
     // The system's library is the first, so 239 others fit.
     for nth in 0..239_u32 {
         let path = String.from(heap, "/lib/${nth}.dylib")

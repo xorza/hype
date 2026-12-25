@@ -1,15 +1,17 @@
 //! The debug info of an executable as [DWARF 5](https://dwarfstd.org/dwarf5std.html): one unit
 //! for the program, an entry a function, with one for each call that a function stands in the place
-//! of, and the table of lines. Every string stands where it is used, so there is no table of strings.
+//! of, the table of lines, and how each function finds its [caller](frames). Every string stands where it is used, so there is no table of strings.
 
 use calls.{CallTree, Step}
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.vec.Vec
+use dwarf.frames
 use error.LinkError
 use file.File
 use object.{Function, Object}
 use row.SourcePlace
+use target.platform.Arch
 
 /// A section of debug info, which each format names in its own way.
 pub struct DebugSection {
@@ -132,6 +134,7 @@ comptime LINE_RANGE: i64 = 14
 pub fn sections(
     heap: Heap,
     object: &Object,
+    arch: Arch,
     text: usize,
 ) -> Result[Vec[DebugSection], LinkError] from static {
     let unit = Unit.new(heap, object, text)
@@ -141,6 +144,8 @@ pub fn sections(
     mut sections = Vec.new(heap)
     sections.push(DebugSection(name: "debug_abbrev", bytes: abbreviations(heap)))
     sections.push(DebugSection(name: "debug_aranges", bytes: address_ranges(heap, object, text)))
+    let frames = frames.section(heap, object, arch, text)
+    sections.push(DebugSection(name: "debug_frame", bytes: frames.move()))
     sections.push(DebugSection(name: "debug_info", bytes: info.move()))
     sections.push(DebugSection(name: "debug_line", bytes: lines.move()))
     sections.push(DebugSection(name: "debug_rnglists", bytes: ranges.move()))

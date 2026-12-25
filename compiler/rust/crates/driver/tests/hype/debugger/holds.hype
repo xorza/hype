@@ -1,0 +1,88 @@
+// `holds` keeps the numbers from 1001 on over a call of `inner`, which keeps ten of its own: so the registers that a
+// call gives back hold those of `inner`, and what they held of `holds` is in the frame of `inner`. On Windows the
+// program says itself what they were, by what the system finds of its frames.
+use core.alloc.Heap
+use core.target
+use core.target.Os
+use core.vec.Vec
+use std.out.Out
+
+unsafe extern fn RtlCaptureContext(context: *mut u8)
+
+unsafe extern fn RtlLookupFunctionEntry(pc: u64, base: *mut u64, history: usize) -> *mut u8
+
+unsafe extern fn RtlVirtualUnwind(
+    kind: u32,
+    base: u64,
+    pc: u64,
+    entry: *mut u8,
+    context: *mut u8,
+    handler: *mut usize,
+    frame: *mut u64,
+    pointers: usize,
+) -> usize
+
+@cold
+fn leaf(context: *mut u8, of: i64) -> i64 {
+    comptime if target.os == Os.Windows {
+        unsafe { RtlCaptureContext(context) }
+        // To `inner`, and to `holds`.
+        for _ in 0..2_u32 {
+            unsafe {
+                let pc: *u64 = context.add(0xf8).cast()
+                mut base = 0_u64
+                mut handler = 0_usize
+                mut frame = 0_u64
+                let entry = RtlLookupFunctionEntry(*pc, &mut base, 0)
+                RtlVirtualUnwind(0, base, *pc, entry, context, &mut handler, &mut frame, 0).drop()
+            }
+        }
+    }
+    of + 1
+}
+
+@cold
+fn inner(context: *mut u8, of: i64) -> i64 {
+    let v1 = of * 5 + 2001
+    let v2 = of * 5 + 2002
+    let v3 = of * 5 + 2003
+    let v4 = of * 5 + 2004
+    let v5 = of * 5 + 2005
+    let v6 = of * 5 + 2006
+    let v7 = of * 5 + 2007
+    let v8 = of * 5 + 2008
+    let v9 = of * 5 + 2009
+    let v10 = of * 5 + 2010
+    leaf(context, of) + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10
+}
+
+@cold
+fn holds(context: *mut u8, of: i64) -> i64 {
+    let v1 = of * 3 + 1001
+    let v2 = of * 3 + 1002
+    let v3 = of * 3 + 1003
+    let v4 = of * 3 + 1004
+    let v5 = of * 3 + 1005
+    let v6 = of * 3 + 1006
+    let v7 = of * 3 + 1007
+    let v8 = of * 3 + 1008
+    let v9 = of * 3 + 1009
+    let v10 = of * 3 + 1010
+    inner(context, of) + v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10
+}
+
+fn main(heap: Heap)
+        uses Out {
+    // The 1232 bytes of a `CONTEXT`, at a multiple of 16.
+    mut words = Vec.filled(heap, 155, 0_u64)
+    let start = words.as_mut_slice().as_mut_ptr()
+    let context: *mut u8 = unsafe { start.add(start.address() / 8 % 2) }.cast()
+    holds(context, 0).drop()
+    comptime if target.os == Os.Windows {
+        // `Rbx`, and `R12` to `R15`.
+        for at in &[0x90_usize, 0xd8, 0xe0, 0xe8, 0xf0] {
+            let word: *i64 = unsafe { context.add(*at).cast() }
+            Out.print(unsafe { *word })
+        }
+    }
+}

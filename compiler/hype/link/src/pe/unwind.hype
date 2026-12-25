@@ -1,0 +1,169 @@
+//! How Windows finds a function's caller and what the caller's registers held: a
+//! [record](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64#struct-unwind_info) for each way of
+//! saving them, shared by the functions that save alike. The frame's size is in none, as each place is counted from
+//! the frame pointer.
+
+use collections.id.{Run, items_of}
+use core.alloc.Heap
+use core.cmp.max
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.panic.assert
+use core.vec.Vec
+use file.{File, next_multiple}
+use frame.{Caller, RegKind, SavedReg}
+use object.Object
+
+/// `push rbp` and `mov rbp, rsp`, which every function starts with, and where each ends.
+comptime PROLOGUE: Array[u8, 4] = [0x55, 0x48, 0x89, 0xe5]
+
+comptime PUSHED_AT: u8 = 1
+
+comptime SET_AT: u8 = 4
+
+comptime RBP: u8 = 5
+
+comptime VERSION: u8 = 1
+
+comptime UWOP_PUSH_NONVOL: u8 = 0
+
+comptime UWOP_ALLOC_LARGE: u8 = 1
+
+comptime UWOP_ALLOC_SMALL: u8 = 2
+
+comptime UWOP_SET_FPREG: u8 = 3
+
+comptime UWOP_SAVE_NONVOL: u8 = 4
+
+comptime UWOP_SAVE_XMM128: u8 = 8
+
+/// The most bytes `UWOP_ALLOC_SMALL` states.
+comptime SMALL_MAX: usize = 128
+
+/// The most bytes the frame pointer may be above what the places are counted from.
+comptime BASE_MAX: usize = 240
+
+pub(parent) struct Unwind {
+    /// The records, each at a multiple of 4.
+    pub(parent) records: Vec[u8],
+    /// Where the record of each function is, by the function's index.
+    pub(parent) places: Vec[usize],
+}
+
+impl Unwind {
+    pub(parent) fn new(heap: Heap, object: &Object) -> Self {
+        mut records = File.new(heap)
+        mut places = Vec.new(heap)
+        // Where each record is, and how long: one for each set of the five registers a call keeps, and a few of
+        // the functions that Windows calls.
+        mut runs = Vec.new(heap)
+        for function in &object.functions {
+            let code = &object.code[function.code.start()..]
+            assert(function.caller == Caller.OfRecord)
+            assert(code.starts_with(&PROLOGUE))
+            let saved = items_of(object.saved.as_slice(), function.saved)
+            let new = record(heap, saved)
+            let bytes = new.bytes.as_slice()
+            let same = runs.iter().find(|run| items_of(records.bytes.as_slice(), **run) == bytes)
+            if same is Some(run) {
+                places.push(run.start())
+                continue
+            }
+            let at = records.len()
+            assert(at % 4 == 0)
+            runs.push(Run.new(at, at + new.len()))
+            places.push(at)
+            records.put_bytes(bytes)
+        }
+        Unwind(records: records.bytes.move(), places: places.move())
+    }
+}
+
+/// The record of the functions that save `saved`, in this order.
+fn record(heap: Heap, saved: &[SavedReg]) -> File {
+    mut below = 0_usize
+    mut prologue = SET_AT
+    for reg in saved {
+        below = max(below, reg.below)
+        prologue = u8.from(reg.at)
+    }
+    // A place is counted up, from a multiple of 16 below them all: as if the stack pointer had gone there before
+    // `rbp` was set from it.
+    let base = next_multiple(below, 16)
+    assert(base <= BASE_MAX)
+    mut codes = File.new(heap)
+    // The last instruction's first.
+    for reg in saved.iter().rev() {
+        let place = base - reg.below
+        match reg.kind {
+            .General => {
+                code(&mut codes, u8.from(reg.at), UWOP_SAVE_NONVOL, reg.number)
+                codes.put_u16(place / 8)
+            },
+            .Float => {
+                assert(place % 16 == 0)
+                code(&mut codes, u8.from(reg.at), UWOP_SAVE_XMM128, reg.number)
+                codes.put_u16(place / 16)
+            },
+        }
+    }
+    code(&mut codes, SET_AT, UWOP_SET_FPREG, 0)
+    if base > SMALL_MAX {
+        code(&mut codes, SET_AT, UWOP_ALLOC_LARGE, 0)
+        codes.put_u16(base / 8)
+    } else if base > 0 {
+        code(&mut codes, SET_AT, UWOP_ALLOC_SMALL, u8.from(base / 8 - 1))
+    }
+    code(&mut codes, PUSHED_AT, UWOP_PUSH_NONVOL, RBP)
+
+    mut file = File.new(heap)
+    // No handler.
+    file.put_u8(VERSION)
+    file.put_u8(prologue)
+    file.put_u8(u8.from(codes.len() / 2))
+    file.put_u8(RBP | u8.from(base / 16) << 4)
+    file.put_bytes(codes.bytes.as_slice())
+    let end = next_multiple(file.len(), 4)
+    file.pad_to(end)
+    file
+}
+
+/// What the instruction that ends at `at` did.
+fn code(codes: &mut File, at: u8, op: u8, info: u8) {
+    codes.put_u8(at)
+    codes.put_u8(op | info << 4)
+}
+
+@when(test)
+fn general(at: usize, number: u8, below: usize) -> SavedReg {
+    SavedReg(at:, kind: RegKind.General, number:, below:)
+}
+
+test "a record says where each register is from the frame pointer" fn(heap: Heap) {
+    let frame_alone = [1_u8, 4, 2, 5, 4, 3, 1, 0x50]
+    assert(record(heap, &[]).bytes.as_slice() == frame_alone.as_slice())
+
+    // `rbx` and `r12`, one word and two below `rbp`: 8 and 0 above what is 16 below it.
+    let two = [general(5, 3, 8), general(7, 12, 16)]
+    let expected = [1_u8, 7, 7, 0x15, 7, 0xc4, 0, 0, 5, 0x34, 1, 0, 4, 3, 4, 0x12, 1, 0x50, 0, 0]
+    assert(record(heap, two.as_slice()).bytes.as_slice() == expected.as_slice())
+
+    // All that a function which Windows calls may save: 7 words, and 10 floats, the first the
+    // lowest, from 224 below up to 80.
+    mut all = Vec.new(heap)
+    for nth in 0..7_usize {
+        all.push(general(5 + nth, 3 + u8.from(nth), 8 + 8 * nth))
+    }
+    for nth in 0..10_usize {
+        let number = 6 + u8.from(nth)
+        all.push(SavedReg(at: 20 + nth, kind: RegKind.Float, number:, below: 224 - 16 * nth))
+    }
+    let all = record(heap, all.as_slice())
+    let bytes = all.bytes.as_slice()
+    // 2 for each register, and 1, 2 and 1: 38 codes. 224 is 14 times 16.
+    assert(&bytes[..4] == &[1, 29, 38, 0xe5])
+    // The last float, `xmm15`, is 9 above the base, and the one before 8.
+    assert(&bytes[4..12] == &[29, 0xf8, 9, 0, 28, 0xe8, 8, 0])
+    // The first word is 216 above it, 27 words.
+    assert(&bytes[68..72] == &[5, 0x34, 27, 0])
+    assert(&bytes[72..] == &[4, 3, 4, 1, 28, 0, 1, 0x50])
+}

@@ -11,6 +11,7 @@ use core.panic.panic
 use machine.{Machine, Main, Mem, Start, Status, Then}
 use names.{Named, Names}
 use reg.Reg
+use registers.AnyReg
 use system.System
 use width.Width
 
@@ -97,7 +98,8 @@ impl Runtime {
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
     /// returns.
     pub(parent) fn panic(self: &mut Self, lock: Option[Id[Named]]) {
-        self.asm.enter(&[], 0)
+        // What a debugger shows of the caller is right with the two that this writes to.
+        self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], 0)
         if lock is Some(lock) {
             self.asm.push(Inst.StpPre(rt: X0, rt2: X1, base: SP, offset: -16))
             self.asm.call(lock)

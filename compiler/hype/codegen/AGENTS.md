@@ -28,8 +28,9 @@ compilers share, the runtime, the data and the systems' conventions, is
   no such functions and stay the backend's, by which the compiler in Rust learns none of this.
 - **A call that does not return loses no register**, as nothing is read after it: the last one of a block that ends so, and
   no other in that block.
-- **Every function keeps its frame record**, and saves registers below it, so Windows goes on unwinding all by one record.
-  Cost: there a debugger shows a caller's saved registers wrong, which no local names yet.
+- **Every function keeps its frame record, and saves registers right below it**, those of floats too, so where each is from the
+  frame pointer is no matter of the frame's size, and [what is said of them](../link/AGENTS.md) is the same for all functions that save alike. The one
+  that prints a panic saves the two it writes to, though it never returns, as a debugger shows its caller by them.
 - **A float is in a float's register**, and no longer its bits in a general one.
 - **Functions and loops begin at multiples of 16 bytes on x86-64**, as
   [LLVM has them](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86ISelLowering.cpp), or a change here

@@ -272,11 +272,15 @@ impl Machine for A64Assembler {
             let rt = saved[2 * nth].reg()
             let rt2 = saved[2 * nth + 1].reg()
             self.push(Inst.StpPre(rt:, rt2:, base: SP, offset: -16))
+            let below = 16 * u64.from(nth + 1)
+            self.code.save(saved[2 * nth], below)
+            self.code.save(saved[2 * nth + 1], below - 8)
         }
         mut size = size
         if saved.len() % 2 == 1 {
             let rt2 = saved[saved.len() - 1].reg()
             self.push(Inst.StpPre(rt: ZR, rt2:, base: SP, offset: -16))
+            self.code.save(saved[saved.len() - 1], 8 * u64.from(saved.len()))
             size -= 8
         }
         self.grow(size, 8 * u64.from(saved.len()))
@@ -297,6 +301,7 @@ impl Machine for A64Assembler {
             self.push(Inst.LdpPost(rt:, rt2:, base: SP, offset: 16))
         }
         self.push(Inst.LdpPost(rt: FP, rt2: LR, base: SP, offset: 16))
+        self.code.returns_here()
         self.push(Inst.Ret)
     }
 

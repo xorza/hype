@@ -35,6 +35,10 @@ Decisions of the debug info and of the libraries a program names, which this com
 - **The DWARF has a table of addresses**, `.debug_aranges`, which says what its one unit does: LLDB [asks no
   unit](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolFile/DWARF/DWARFDebugInfo.cpp) of a `dSYM` for its code, and showed no
   line without it.
+- **What a caller's registers held is stated for every instruction**, so a debugger shows its locals: in `.debug_frame`, and on Windows by an unwind
+  record for each way of saving them, 32 at most and a few for what Windows calls, which the executable has. Refused: `.eh_frame`, the same in the
+  executable, which nothing there reads. Nothing is said of the function that a handler of a signal returns to: the system's frame is above it, whose
+  layout is no promise.
 - **The debug file is written first, then the executable, each moved into place whole.** Between the two a debugger finds another id and shows no
   lines. Nothing in it is compressed: it stays at home.
 - **A PDB is written after LLVM's [description](https://llvm.org/docs/PDB/index.html)** and, for the hashes, its source.

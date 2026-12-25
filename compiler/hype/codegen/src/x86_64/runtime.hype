@@ -7,6 +7,7 @@ use core.panic.panic
 use machine.{Machine, Main, Mem, Start, Status, Then}
 use names.{Named, Names}
 use reg.Reg
+use registers.AnyReg
 use system.System
 use width.Width
 use x86_64.assembler.X64Assembler
@@ -109,7 +110,8 @@ impl Runtime {
     /// returns.
     pub(parent) fn panic(self: &mut Self, lock: Option[Id[Named]]) {
         let frame_size = self.frame_size()
-        self.asm.enter(&[], frame_size)
+        // What a debugger shows of the caller is right with the two that this writes to.
+        self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], frame_size)
         if lock is Some(lock) {
             self.asm.push(Inst.Push(RDI))
             self.asm.push(Inst.Push(RSI))

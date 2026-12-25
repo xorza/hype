@@ -38,23 +38,19 @@ locals and their types. What debuggers do with each choice, and the sizes, are
   it on every way. Refused: an instruction for it, as LLVM had, which each step has to look past.
 - **`codegen` says for each run of code where the value is**: a register, a place in the frame, a constant that is made again, or nowhere. A local of
   several values, as an `Option[&T]`, has a place for each.
-- **Where a function saves its caller's registers is stated**, by `.debug_frame` in DWARF, and on Windows by an unwind record for each way of saving
-  in the place of the one that all functions share, 32 at most, one for each set of the five registers, in the executable. Without it a caller's local
-  that lies in a register shows a wrong value, as `codegen/AGENTS.md` notes.
 - **A local of a call that was put in place is that call's.** A name the compiler made is left out, and what a closure captured is shown by its name.
 - **In a function that waits, a local that lies in the frame of its run is shown from there**, once it goes on.
 - **A block of the source is one in the debug info, and each `let` opens one up to its block's end**, as
   [rustc](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/block.rs) has it, so the later of two locals of one name
   is shown. A PDB's block is one run of code, so a local of one with several stands in the block around it.
 
-**How large it gets is not known.** For the compiler in Rust, variables and types make the executable 2.7 times as large, by rustc's names. The second
+**How large it gets is not known.** For the compiler in Rust, variables and types make the executable 2.7 times as large, by rustc's names. The first
 batch measures it here before the locals come.
 
 ## Batches
 
-1. **The saved registers.** gdb and LLDB read a register of a caller after `up`, and a program on Windows asks `RtlVirtualUnwind` for the same.
-2. **Types and parameters**, right where a function starts, and the size measured.
-3. **Locals in DWARF**: the marks in `ir`, and the places from `codegen`. The bytes of the code are held to be those of the batch before.
-4. **The same in the PDB**, but for a local that is a constant for part of its life, which the format cannot say: it is "optimized out" there.
+1. **Types and parameters**, right where a function starts, and the size measured.
+2. **Locals in DWARF**: the marks in `ir`, and the places from `codegen`. The bytes of the code are held to be those of the batch before.
+3. **The same in the PDB**, but for a local that is a constant for part of its life, which the format cannot say: it is "optimized out" there.
 
 `DESIGN.md` states what is shown, and `link/AGENTS.md`, `ir/AGENTS.md` and `codegen/AGENTS.md` take the rest over.

@@ -10,6 +10,7 @@ use core.vec.Vec
 use elf
 use error.LinkError
 use file.{next_multiple, put_u32_at, put_u64_at, u32_at}
+use frame.{Caller, SavedReg}
 use linked.Linked
 use macho
 use pe
@@ -40,6 +41,10 @@ export struct Object {
     /// Those of each function in a row, each after the one it is in.
     export calls: Table[InlinedCall],
     pub inlinees: Table[Inlinee],
+    /// Those of each function in a row, in the order it saves them.
+    pub saved: Vec[SavedReg],
+    /// Where the functions return, those of each in a row: how many bytes of its own are before the instruction.
+    pub returns: Vec[usize],
     /// The names of all of these, one after another.
     pub names: String,
 }
@@ -51,6 +56,9 @@ export struct Function {
     pub name: Run,
     /// The calls that what they call stands in the place of.
     pub calls: Run,
+    pub caller: Caller,
+    pub saved: Run,
+    pub returns: Run,
 }
 
 /// A run of an object's data.
@@ -180,6 +188,8 @@ impl Object {
             rows: Vec.new(heap),
             calls: Table.new(heap),
             inlinees: Table.new(heap),
+            saved: Vec.new(heap),
+            returns: Vec.new(heap),
             names: String.new(heap),
         )
     }
@@ -187,15 +197,20 @@ impl Object {
     /// Adds a function after the others; the first added is where the program starts. A
     /// relocation may name one before it is added, by the id it will have: they count from 0
     /// in the order added.
-    export fn add_function(self: &mut Self, name: &Str, code: &[u8]) -> FunctionId {
+    export fn add_function(self: &mut Self, name: &Str, code: &[u8], caller: Caller) -> FunctionId {
         let code = appended(&mut self.code, code)
         let name = self.add_name(name)
-        let first = match self.functions.len() {
-            0 => 0,
-            count => self.functions[FunctionId.new(count - 1)].calls.end(),
+        let before = match self.functions.len() {
+            0 => (calls: 0, saved: 0, returns: 0),
+            count => {
+                let last = &self.functions[FunctionId.new(count - 1)]
+                (calls: last.calls.end(), saved: last.saved.end(), returns: last.returns.end())
+            },
         }
-        let calls = Run.new(first, self.calls.len())
-        self.functions.push(Function(code:, name:, calls:))
+        let calls = Run.new(before.calls, self.calls.len())
+        let saved = Run.new(before.saved, self.saved.len())
+        let returns = Run.new(before.returns, self.returns.len())
+        self.functions.push(Function(code:, name:, calls:, caller:, saved:, returns:))
     }
 
     /// Adds a function of a library, or of the system's where that is `None`, by the name C has it
@@ -257,6 +272,16 @@ impl Object {
     /// Adds a call that what it calls stands in the place of: of the function added next, as a row is.
     export fn add_call(self: &mut Self, call: InlinedCall) -> Id[InlinedCall] {
         self.calls.push(call)
+    }
+
+    /// Adds a register that the function added next saves, after those it saves before.
+    export fn add_saved(self: &mut Self, reg: SavedReg) {
+        self.saved.push(reg)
+    }
+
+    /// Adds a place where the function added next returns, `at` bytes from its start.
+    export fn add_return(self: &mut Self, at: usize) {
+        self.returns.push(at)
     }
 
     fn add_name(self: &mut Self, name: &Str) -> Run {
@@ -440,7 +465,7 @@ test "an executable is of the format of its target" fn(heap: Heap)
     mut object = Object.new(heap)
     object.add_row(Row(offset: 0, place: None, call: None, is_prologue_end: false))
     // What a function of a PE file starts with.
-    object.add_function("start", &[0x55, 0x48, 0x89, 0xe5]).drop()
+    object.add_function("start", &[0x55, 0x48, 0x89, 0xe5], Caller.OfRecord).drop()
     let elf = [0x7f_u8, 0x45, 0x4c, 0x46]
     let macho = [0xcf_u8, 0xfa, 0xed, 0xfe]
     let starts = [

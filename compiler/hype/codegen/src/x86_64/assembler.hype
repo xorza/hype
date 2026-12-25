@@ -331,8 +331,9 @@ impl Machine for X64Assembler {
     fn enter(self: &mut Self, saved: &[AnyReg], size: u64) {
         self.push(Inst.Push(RBP))
         self.mov(RBP, RSP)
-        for reg in saved {
-            self.push(Inst.Push(reg.reg()))
+        for nth in 0..saved.len() {
+            self.push(Inst.Push(saved[nth].reg()))
+            self.code.save(saved[nth], 8 * u64.from(nth + 1))
         }
         self.grow(size, 8 * u64.from(saved.len()))
     }
@@ -346,6 +347,7 @@ impl Machine for X64Assembler {
             self.push(Inst.Pop(saved[saved.len() - nth].reg()))
         }
         self.push(Inst.Pop(RBP))
+        self.code.returns_here()
         self.push(Inst.Ret)
     }
 

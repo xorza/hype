@@ -2,8 +2,8 @@
 //! imports and nothing else: the system's `kernel32.dll` where one names none.
 //!
 //! The file is the headers, then a section for each part of the program, on a page of its own in
-//! memory: `.text`, the code; `.rdata`, the read-only data, the imports, the one record of how
-//! a function is unwound and the one that names the PDB; `.data`, the writable data; `.pdata`, an
+//! memory: `.text`, the code; `.rdata`, the read-only data, the imports, the records of how
+//! functions are [unwound](unwind) and the one that names the PDB; `.data`, the writable data; `.pdata`, an
 //! entry a function, which a debugger walks the stack by; and `.reloc`, where each address of the
 //! data is. All else that a debugger reads is in the [PDB](pdb) beside it.
 //!
@@ -28,6 +28,7 @@ use linked.Linked
 use object.{ALIGN_MAX, Addresses, FunctionId, ImportId, Object, SLOT_LEN}
 use pdb
 use pdb.AGE
+use pe.unwind.Unwind
 use std.threads.Threads
 
 /// Where the file's first byte is in memory if the loader leaves the image there, as
@@ -121,15 +122,6 @@ comptime RELOCATION_DIR64: usize = 10 << 12
 comptime SYSTEM_LIBRARY: &Str = "kernel32.dll"
 
 comptime IMPORT_DESCRIPTOR_LEN: usize = 20
-
-/// `push rbp` and `mov rbp, rsp`, which every function starts with.
-comptime PROLOGUE: Array[u8, 4] = [0x55, 0x48, 0x89, 0xe5]
-
-/// How a function that starts so is unwound, wherever in it the program is and whatever its
-/// frame takes: version 1 and no handler, a prologue of 4 bytes, 2 codes, the frame's
-/// register `rbp`. Then the codes, the last first: at 4 `rbp` was set, `UWOP_SET_FPREG`, and
-/// at 1 it was pushed, `UWOP_PUSH_NONVOL` with the register 5.
-comptime UNWIND: Array[u8, 8] = [1, 4, 2, 5, 4, 3, 1, 0x50]
 
 comptime RUNTIME_FUNCTION_LEN: usize = 12
 
@@ -296,12 +288,14 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
     )
     let imports_addr = next_multiple(addresses_addr + data.addresses.bytes.len(), SLOT_LEN)
     // The names an import table holds are found by 31 bits, so before one is written the
-    // object is held to a size that keeps it in them: a function's name is there but once.
+    // object is held to a size that keeps it in them.
     if !pdb.fits(object) {
         fail LinkError.TooLarge
     }
+    let unwind = Unwind.new(heap, object)
     mut rest = data.writable.bytes.len() +
         RUNTIME_FUNCTION_LEN * object.functions.len() +
+        unwind.records.len() +
         pdb_name.len()
     for import in &object.imports {
         rest += 2 * SLOT_LEN + import.name.len() + 4
@@ -318,7 +312,7 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
     }
     let imports = Imports.new(heap, object, imports_addr)
     let unwind_addr = next_multiple(imports_addr + imports.file.len(), 4)
-    let record_addr = unwind_addr + UNWIND.len()
+    let record_addr = unwind_addr + unwind.records.len()
     let record = pdb_record(heap, record_addr, pdb_name.as_str())
     let writable_addr = next_multiple(record_addr + record.len(), SECTION_ALIGN)
     let pdata_addr = next_multiple(writable_addr + data.writable.bytes.len(), SECTION_ALIGN)
@@ -341,15 +335,15 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
     read_only.pad_to(imports_addr - read_only_addr)
     read_only.put_bytes(imports.file.bytes.as_slice())
     read_only.pad_to(unwind_addr - read_only_addr)
-    read_only.put_bytes(&UNWIND)
+    read_only.put_bytes(unwind.records.as_slice())
     read_only.put_bytes(record.bytes.as_slice())
 
     mut pdata = File.new(heap)
-    for function in &object.functions {
-        assert((&code[function.code.start()..]).starts_with(&PROLOGUE))
+    for id in object.functions.ids() {
+        let function = &object.functions[id]
         pdata.put_u32(text_addr + function.code.start())
         pdata.put_u32(text_addr + function.code.end())
-        pdata.put_u32(unwind_addr)
+        pdata.put_u32(unwind_addr + unwind.places[id.index()])
     }
     let exceptions = Directory(addr: pdata_addr, size: pdata.len())
     let relocations = relocation_table(heap, addresses_addr, data.address_places.as_slice())

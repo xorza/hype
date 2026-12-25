@@ -19,6 +19,7 @@ use macho.{
     VM_PROT_READ, put_header,
 }
 use object.Object
+use target.platform.Arch
 
 comptime MH_DSYM: usize = 10
 
@@ -108,7 +109,7 @@ pub(parent) fn write(
 ) -> Result[DebugFile, LinkError] {
     // After `__PAGEZERO`, the first section of the first segment is the code.
     let text = segments[1].sections[0].addr
-    let debug = dwarf.sections(heap, object, text)?
+    let debug = dwarf.sections(heap, object, Arch.Aarch64, text)?
     mut debug_len = 0_usize
     for section in &debug {
         debug_len += section.bytes.len()
