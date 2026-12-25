@@ -7,6 +7,7 @@ race: Err(Stopped) Ok(1) first inner: Err(Stopped)
 blocking: 42 0
 sum: 499500
 held: 44
+env: true true
 sleep: true
 --- stderr
 error: TimedOut

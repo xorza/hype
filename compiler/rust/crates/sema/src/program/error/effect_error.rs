@@ -68,6 +68,22 @@ pub(crate) enum EffectError {
         held: EffectHeld,
         at: Location,
     },
+    /// A call at `at` that may ask an implementation of `effect` of whoever calls `user`, which does not
+    /// declare the effect: through what its parameter `name` holds, or through a value of a type
+    /// parameter's type.
+    AskedOutside {
+        effect: DefId,
+        name: Option<Symbol>,
+        user: DefId,
+        at: Location,
+    },
+    /// A call at `at` in a closure that may ask an implementation of `effect` through its parameter
+    /// `name`, which whoever calls the closure gives: its `fn` type does not declare the effect.
+    AskedOfCaller {
+        effect: DefId,
+        name: Symbol,
+        at: Location,
+    },
 }
 
 impl EffectError {
@@ -234,6 +250,37 @@ impl EffectError {
                 };
                 (
                     format!("{what}, and an implementation of `{effect}` uses none"),
+                    at,
+                )
+            }
+            Self::AskedOutside {
+                effect,
+                name,
+                user,
+                at,
+            } => {
+                let effect = program.name(effect);
+                let what = match name {
+                    Some(name) => format!("what `{}` holds", &program.symbols[name]),
+                    None => String::from("a value of a type parameter"),
+                };
+                (
+                    format!(
+                        "`{}` does not declare `{effect}`, and {what} may ask its caller's, which no \
+                         `with` replaces",
+                        program.item_name(user)
+                    ),
+                    at,
+                )
+            }
+            Self::AskedOfCaller { effect, name, at } => {
+                let effect = program.name(effect);
+                let name = &program.symbols[name];
+                (
+                    format!(
+                        "the `fn` type of this closure does not declare `dyn {effect}`, and what \
+                         `{name}` holds may ask its caller's"
+                    ),
                     at,
                 )
             }

@@ -15,7 +15,7 @@ use program.error.lang_error.LangError
 use program.error.resolve_error.ResolveError
 use program.generic_param.GenericParam
 use program.hint.{Hint, bare_marker, hint, marker_name}
-use program.intrinsic.Intrinsic
+use program.intrinsic.{Intrinsic, START_WORDS}
 use program.lang.LangItem
 use program.lang_shapes.LangTy
 use program.layouts.elem
@@ -607,8 +607,7 @@ pub(parent) fn intrinsic(
         .StartData, None => {
             generics.is_empty() &&
                 params.is_empty() &&
-                program.types[ret] ==
-                    TyKind.Ptr(mutability: Mutability.Mutable, pointee: usize_ty) &&
+                is_start_words(program, ret, usize_ty) &&
                 safety == Safety.Unsafe
         },
         .CoreFiles, None => {
@@ -651,6 +650,23 @@ pub(parent) fn intrinsic(
         fail resolver.error(SemaError.Lang(LangError.IntrinsicShape(intrinsic:, at:)))
     }
     Ok(())
+}
+
+/// Whether `ty` is a pointer to as many words as a program starts with.
+fn is_start_words(program: &Program, ty: TyId, usize_ty: TyId) -> bool {
+    let words = match program.types[ty] {
+        .Ptr(mutability: .Mutable, pointee:) => pointee,
+        _ => return false,
+    }
+    match program.types[words] {
+        .ArrayTy(elem:, len:) => {
+            elem == usize_ty && match program.types.values[len] {
+                .Int(bits:, ..) => bits == START_WORDS,
+                _ => false,
+            }
+        },
+        _ => false,
+    }
 }
 
 /// Whether a type is `&mut async fn()`: what a task runs.

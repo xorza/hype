@@ -6,17 +6,15 @@
 
 use alloc::vec::Vec;
 
-use collections::BitSet;
-
 use crate::borrowck::Borrowck;
-use crate::borrowck::regions::{PlaceRegions, Region, RegionId};
+use crate::borrowck::regions::PlaceRegions;
 use crate::mir::lower::{Given, GivenAs, Implementation};
 use crate::mir::{Callee, Mir, Operand, Point, Rvalue, Statement, Terminator};
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::error::effect_error::{EffectError, EffectHeld};
-use crate::program::ty::{Arg, DynTy, TyId, TyKind};
+use crate::program::ty::{DynTy, TyId, TyKind};
 
 /// Where a closure a value holds may come from.
 #[derive(Debug, Clone, Copy)]
@@ -124,7 +122,7 @@ impl Borrowck<'_> {
     /// one, what the caller gives, and each value of a type parameter's type where a `dyn` or a
     /// `fn` hides it.
     fn origins(&mut self) -> Vec<Origin> {
-        let (program, mir) = (self.program, self.mir);
+        let program = self.program;
         let mut origins = Vec::new();
         let start = Point {
             block: Mir::ENTRY,
@@ -139,6 +137,17 @@ impl Borrowck<'_> {
             };
             origins.push(Origin { regions, held });
         }
+        origins.extend(self.hidden_params().into_iter().map(|regions| Origin {
+            regions,
+            held: OriginOf::Unknown(EffectHeld::Param),
+        }));
+        origins
+    }
+
+    /// The regions of each place where a `dyn` or a `fn` hides a value of a type parameter's type.
+    pub(super) fn hidden_params(&mut self) -> Vec<PlaceRegions> {
+        let (program, mir) = (self.program, self.mir);
+        let mut hidden = Vec::new();
         for block in mir.blocks.ids() {
             for (statement, &each) in (0..).zip(mir.statements(block)) {
                 let (place, erased) = match each {
@@ -159,11 +168,10 @@ impl Borrowck<'_> {
                     continue;
                 }
                 let (_, regions) = self.place(place, Point { block, statement });
-                let held = OriginOf::Unknown(EffectHeld::Param);
-                origins.push(Origin { regions, held });
+                hidden.push(regions);
             }
         }
-        origins
+        hidden
     }
 
     /// What of `origins` a value whose regions are `regions` may hold that is `refused`.
@@ -173,6 +181,7 @@ impl Borrowck<'_> {
         regions: PlaceRegions,
         refused: Refused,
     ) -> Option<EffectHeld> {
+        let sources = self.regions.sources(self.regions.iter(regions), |_| true);
         let mut found = None;
         for origin in origins {
             let held = match (origin.held, refused) {
@@ -184,7 +193,8 @@ impl Borrowck<'_> {
             if found.is_some() && held != EffectHeld::Used {
                 continue;
             }
-            if self.reaches(origin.regions, regions) {
+            let mut from = self.regions.iter(origin.regions);
+            if from.any(|region| sources.contains(region)) {
                 found = Some(held);
                 if held == EffectHeld::Used {
                     break;
@@ -193,32 +203,13 @@ impl Borrowck<'_> {
         }
         found
     }
-
-    /// Whether a value of any region of `from` may have gone to a place of any of `to`.
-    fn reaches(&self, from: PlaceRegions, to: PlaceRegions) -> bool {
-        let mut is_seen: BitSet<Region> = BitSet::new(self.regions.count());
-        let mut open: Vec<RegionId> = Vec::new();
-        for region in self.regions.iter(from) {
-            is_seen.insert(region);
-            open.push(region);
-        }
-        while let Some(long) = open.pop() {
-            for constraint in &self.regions.constraints {
-                if constraint.long == long && !is_seen.contains(constraint.short) {
-                    is_seen.insert(constraint.short);
-                    open.push(constraint.short);
-                }
-            }
-        }
-        self.regions.iter(to).any(|region| is_seen.contains(region))
-    }
 }
 
 impl Program {
     /// Whether a value of the type may use an effect: it holds a reference to an implementation, or
     /// may hold a closure.
     fn may_hold_effect(&self, ty: TyId) -> bool {
-        self.any_held(ty, true, &mut Vec::new(), &|kind| {
+        self.any_held(ty, true, &mut Vec::new(), &|kind, _| {
             matches!(kind, TyKind::Dyn(_)) || Self::may_be_closure(kind)
         })
     }
@@ -226,7 +217,7 @@ impl Program {
     /// Whether a value of the type may reach an effect whose operations change its
     /// implementation: it may hold a closure. An effect made for sharing reaches no other.
     fn may_reach(&self, ty: TyId) -> bool {
-        self.any_held(ty, true, &mut Vec::new(), &|kind| match kind {
+        self.any_held(ty, true, &mut Vec::new(), &|kind, _| match kind {
             TyKind::Dyn(DynTy { def, .. }) => !self.is_effect(def),
             _ => Self::may_be_closure(kind),
         })
@@ -246,62 +237,10 @@ impl Program {
     /// is no type a value has.
     fn holds_param(&self, ty: TyId, def: DefId) -> bool {
         let written = self.written_generic_count(def);
-        self.any_held(ty, true, &mut Vec::new(), &|kind| match kind {
+        self.any_held(ty, true, &mut Vec::new(), &|kind, _| match kind {
             TyKind::Param(param) => param.index < written,
             TyKind::Assoc(_) => true,
             _ => false,
         })
-    }
-
-    /// Whether `ty`, or the type of any value one of it holds or refers to, `is_one`. A struct's
-    /// parameter is asked of its argument alone: `is_arg` says that `ty` is no field as its
-    /// struct declares it. `seen` holds the structs being read.
-    fn any_held(
-        &self,
-        ty: TyId,
-        is_arg: bool,
-        seen: &mut Vec<DefId>,
-        is_one: &impl Fn(TyKind) -> bool,
-    ) -> bool {
-        let kind = self.types[ty];
-        if matches!(kind, TyKind::Param(_)) && !is_arg {
-            return false;
-        }
-        if is_one(kind) {
-            return true;
-        }
-        match kind {
-            TyKind::Ref { pointee: inner, .. }
-            | TyKind::Ptr { pointee: inner, .. }
-            | TyKind::Array { elem: inner, .. }
-            | TyKind::Slice(inner) => self.any_held(inner, is_arg, seen, is_one),
-            TyKind::Tuple(fields) => self.types.tuples[fields]
-                .iter()
-                .any(|field| self.any_held(field.ty, is_arg, seen, is_one)),
-            // In the types of its function's parameters, as the closure has them.
-            TyKind::Closure(closure) => {
-                let captures = self.closure_captures.get(&closure.def);
-                let captures = *captures.expect("a closure's captures are settled");
-                self.any_held(captures, is_arg, seen, is_one)
-            }
-            TyKind::Adt { def, args } => {
-                if self.types.args[args].iter().any(|&arg| match arg {
-                    Arg::Ty(arg) => self.any_held(arg, is_arg, seen, is_one),
-                    Arg::Value(_) => false,
-                }) {
-                    return true;
-                }
-                if seen.contains(&def) {
-                    return false;
-                }
-                seen.push(def);
-                self.adt_fields(def).is_some_and(|fields| {
-                    self.fields(fields)
-                        .iter()
-                        .any(|field| self.any_held(field.ty, false, seen, is_one))
-                })
-            }
-            _ => false,
-        }
     }
 }

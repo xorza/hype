@@ -19,7 +19,7 @@ use program.regions.{field_regions, region_count, region_variances}
 use program.ty.TyId
 use syntax.node.Mutability
 
-pub(parent) comptime RegionId = Id[Region]
+pub comptime RegionId = Id[Region]
 
 /// What a region holds: a point of the body, or the end of one of the signature's regions,
 /// where what outlives it lives on after the call.
@@ -28,7 +28,7 @@ pub(parent) struct Element { }
 /// A set of points of one body, where a reference is used: one a reference in a local's
 /// type, one a loan, as RFC 2094's regions
 /// ([RFC 2094](https://rust-lang.github.io/rfcs/2094-nll.html)).
-pub(parent) struct Region { }
+pub struct Region { }
 
 /// The points of a body, numbered block after block: each block's statements, then its end.
 pub(parent) struct Points {
@@ -323,6 +323,41 @@ impl Regions {
         })
         assert(nth == value.len)
         assert(nth == place.len)
+    }
+
+    /// The regions a value in a place of any of `to` may have come through, those of the place among
+    /// them. It comes through no other local that `is_passed` refuses.
+    pub(parent) fn sources(
+        self: &Self,
+        heap: Heap,
+        to: &[RegionId],
+        is_passed: &fn(LocalId) -> bool,
+    ) -> BitSet[Region] {
+        let local_region_count = *(self.local_starts.last() else {
+            panic("it ends with the count")
+        })
+        mut found = BitSet.new(heap, self.count)
+        mut open: Vec[RegionId] = Vec.new(heap)
+        for region in to {
+            found.insert(*region)
+            open.push(*region)
+        }
+        loop {
+            let short = open.pop() else { break }
+            for constraint in &self.constraints {
+                let long = constraint.long
+                if constraint.short != short || found.contains(long) {
+                    continue
+                }
+                // Only what a local's type has is of the local.
+                if long.index() < local_region_count && !is_passed(self.local_of(long)) {
+                    continue
+                }
+                found.insert(long)
+                open.push(long)
+            }
+        }
+        found
     }
 
     /// Finds what each region holds: one that outlives the body every point and its own end, a local's

@@ -118,6 +118,10 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
 - **What is passed for an effect is copied freely and is no loan**, held as long as a `&` would be, so a
   closure and the function it is passed to may use one effect. `borrowck/effects.rs` holds what makes
   that sound.
+- **That a `with` answers only for what is made under it is told by regions**, in `borrowck/withs.rs`, once they are
+  solved. A value goes there through no local whose type holds nothing that may ask the effect. A closure is checked before
+  the function it is written in, which then answers for what the closure captured or is given. A body
+  where `borrowck/effects.rs` found something is not checked for this, so one mistake is one error.
 - **A `match` is lowered one arm after another.** Cost: a tag is read again for each arm that tests it,
   where rustc's decision tree reads it once.
 - **A text in a pattern is found equal by a call of `Eq.eq`**, as `==` finds it and as rustc lowers it.

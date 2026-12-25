@@ -1,0 +1,303 @@
+//! Where a type has what may ask an implementation of an effect.
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use program.Program
+use program.adt.{adt_fields, fields}
+use program.closure.captures
+use program.def.{DefId, DefKind}
+use program.regions.region_count
+use program.ty.{Arg, ArgsId, DynTy, FnTy, TyId, TyKind}
+use program.used_effect.{effect_of_pair, is_effect, written_generic_count}
+
+/// What a value may ask an effect through, and a region of its type that leads to it: its own, or
+/// that of a reference or a struct around it, which what is taken out of the value has.
+@derive(Copy, Eq)
+pub struct EffectHold {
+    /// The position among the type's regions: `None` for a value of a type parameter's type, which
+    /// has none.
+    pub region: Option[usize],
+    /// The position of the region of what asks: `None` where that is of a type parameter's type,
+    /// which may be any.
+    pub of: Option[usize],
+}
+
+/// The holds of one effect in types of one body, whose first `written` generic parameters are types a
+/// value has: those after them stand for implementations.
+pub struct EffectHolds { program: &Program, effect_def: DefId, written: usize }
+
+impl EffectHolds {
+    pub fn new(program: &Program, effect_def: DefId, body: DefId) -> Self {
+        EffectHolds(program:, effect_def:, written: written_generic_count(program, body))
+    }
+
+    /// Those of a value of the type `ty`. What a body passes for an effect has none, as it is what is
+    /// in force there.
+    pub fn of(self: &Self, ty: TyId) -> Vec[EffectHold] {
+        mut found = Vec.new(self.program.heap)
+        let count = self.walk(ty, 0, &mut found)
+        assert(count == region_count(self.program, ty))
+        found
+    }
+
+    /// Adds those of `ty`, whose regions start at `first`, and gives the position after its last.
+    fn walk(self: &Self, ty: TyId, first: usize, found: &mut Vec[EffectHold]) -> usize {
+        let program = self.program
+        if effect_of_pair(program, ty) is Some(_) {
+            return first + region_count(program, ty)
+        }
+        let start = found.len()
+        match program.types[ty] {
+            .Param(param) => {
+                if param.index < self.written {
+                    found.push(PARAM)
+                }
+                first
+            },
+            .Assoc(..) => {
+                found.push(PARAM)
+                first
+            },
+            .Ref(pointee:, ..) => {
+                let next = self.walk(pointee, first + 1, found)
+                enclose(first, start, found)
+                next
+            },
+            .Ptr(pointee: inner, ..) | .ArrayTy(elem: inner, ..) | .Slice(inner) => {
+                self.walk(inner, first, found)
+            },
+            .Tuple(fields) => {
+                mut next = first
+                for field in program.types.tuples.get(fields) {
+                    next = self.walk(field.ty, next, found)
+                }
+                next
+            },
+            .Closure(..) => self.walk(captures(program, ty), first, found),
+            .Adt(def:, args:) => {
+                if !program.adt_regions.contains(&def) {
+                    return self.walk_args(args, first, found)
+                }
+                if fields_may_ask(program, def, self.effect_def, &mut Vec.new(program.heap)) {
+                    found.push(own(first))
+                }
+                let next = self.walk_args(args, first + 1, found)
+                enclose(first, start, found)
+                next
+            },
+            .Dyn(DynTy(def:, args:, ..)) => {
+                if trait_may_ask(program, def, self.effect_def, &mut Vec.new(program.heap)) {
+                    found.push(own(first))
+                }
+                let next = self.walk_args(args, first + 1, found)
+                enclose(first, start, found)
+                next
+            },
+            .Fn(fn_ty) => {
+                self.walk_fn(fn_ty, first, found)
+                enclose(first, start, found)
+                first + region_count(program, ty)
+            },
+            _ => first,
+        }
+    }
+
+    fn walk_args(self: &Self, args: ArgsId, first: usize, found: &mut Vec[EffectHold]) -> usize {
+        mut next = first
+        for arg in self.program.types.args.get(args) {
+            match *arg {
+                .Ty(arg) => { next = self.walk(arg, next, found) },
+                .Value(..) => { },
+            }
+        }
+        next
+    }
+
+    /// A `fn` whose own region is at `first` gives what its closure holds: a region of its result is one
+    /// of the type's where it is given, and else the `fn`'s own. What the closure asks of what it holds,
+    /// whoever wrote it declares.
+    fn walk_fn(self: &Self, fn_ty: FnTy, first: usize, found: &mut Vec[EffectHold]) {
+        let program = self.program
+        let given = program.positions.get(fn_ty.given)
+        let of_type = |position: usize| match given.iter().position(|given| *given == position) {
+            Some(nth) => first + 1 + nth,
+            None => first,
+        }
+        mut of_result = Vec.new(program.heap)
+        self.walk(fn_ty.ret, 0, &mut of_result).drop()
+        for EffectHold(region:, of:) in of_result.move() {
+            let region = match region {
+                Some(region) => Some(of_type(region)),
+                None => None,
+            }
+            let of = match of {
+                Some(of) => Some(of_type(of)),
+                None => None,
+            }
+            found.push(EffectHold(region:, of:))
+        }
+    }
+}
+
+/// Adds that the region at `outer` leads to what each hold from `start` on is of.
+fn enclose(outer: usize, start: usize, found: &mut Vec[EffectHold]) {
+    for nth in start..found.len() {
+        let hold = EffectHold(region: Some(outer), of: found[nth].of)
+        if !found[start..].contains(&hold) {
+            found.push(hold)
+        }
+    }
+}
+
+/// A value of a type parameter's type.
+comptime PARAM: EffectHold = EffectHold(region: None, of: None)
+
+fn own(region: usize) -> EffectHold {
+    EffectHold(region: Some(region), of: Some(region))
+}
+
+impl EffectHold {
+    /// Whether it is what asks, and no region that leads to it.
+    pub fn is_own(self: Self) -> bool {
+        self.region == self.of
+    }
+}
+
+/// Whether a function of the trait `def`, or of one it builds on, asks an implementation of the
+/// effect, or gives what may: `def` is the effect itself, or a trait a `dyn` hides a value behind.
+/// An implementation of another effect holds none.
+fn trait_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+    if is_effect(program, def) {
+        return def == effect_def
+    }
+    if seen.contains(&def) {
+        return false
+    }
+    seen.push(def)
+    for (key:, value: item) in &program.trait_items {
+        if key.def != def || program.defs[*item].kind != DefKind.Fn {
+            continue
+        }
+        let signature = program.signature(*item)
+        let effects = program.effects.get(signature.effects)
+        if effects.iter().any(|used| used.def == effect_def) ||
+                may_ask(program, signature.ret, effect_def, seen) {
+            return true
+        }
+    }
+    for bound in program.bounds_of(def) {
+        let bound = bound.trait_ref
+        if args_may_ask(program, bound.args, effect_def, seen) ||
+                trait_may_ask(program, bound.def, effect_def, seen) {
+            return true
+        }
+    }
+    false
+}
+
+fn args_may_ask(program: &Program, args: ArgsId, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+    for arg in program.types.args.get(args) {
+        match *arg {
+            .Ty(ty) => if may_ask(program, ty, effect_def, seen) { return true },
+            .Value(..) => { },
+        }
+    }
+    false
+}
+
+/// Whether what the fields of a struct or an enum hold as declared, a parameter's argument aside,
+/// may ask an implementation of the effect.
+fn fields_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+    any_field_held(program, def, seen, |kind, seen| kind_may_ask(program, kind, effect_def, seen))
+}
+
+/// Whether a value of a type as a declaration writes it, a parameter's argument aside, may ask an
+/// implementation of the effect.
+fn may_ask(program: &Program, ty: TyId, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+    any_held(program, ty, false, seen, |kind, seen| kind_may_ask(program, kind, effect_def, seen))
+}
+
+fn kind_may_ask(program: &Program, kind: TyKind, effect_def: DefId, seen: &mut Vec[DefId]) -> bool {
+    match kind {
+        .Assoc(..) => true,
+        .Dyn(DynTy(def:, args:, ..)) => {
+            trait_may_ask(program, def, effect_def, seen) ||
+                args_may_ask(program, args, effect_def, seen)
+        },
+        .Fn(fn_ty) => may_ask(program, fn_ty.ret, effect_def, seen),
+        _ => false,
+    }
+}
+
+/// Whether `ty`, or the type of any value one of it holds or refers to, `is_one`. A struct's
+/// parameter is asked of its argument alone: `is_arg` says that `ty` is no field as its
+/// struct declares it. `seen` holds the structs being read.
+pub fn any_held(
+    program: &Program,
+    ty: TyId,
+    is_arg: bool,
+    seen: &mut Vec[DefId],
+    is_one: &fn(TyKind, &mut Vec[DefId]) -> bool,
+) -> bool {
+    let kind = program.types[ty]
+    match kind {
+        .Param(..) => if !is_arg { return false },
+        _ => { },
+    }
+    if is_one(kind, seen) {
+        return true
+    }
+    match kind {
+        .Ref(pointee: inner, ..) |
+        .Ptr(pointee: inner, ..) |
+        .ArrayTy(elem: inner, ..) |
+        .Slice(inner) => any_held(program, inner, is_arg, seen, is_one),
+        .Tuple(fields) => {
+            for field in program.types.tuples.get(fields) {
+                if any_held(program, field.ty, is_arg, seen, is_one) {
+                    return true
+                }
+            }
+            false
+        },
+        // In the types of its function's parameters, as the closure has them.
+        .Closure(closure) => {
+            let captures = program.closure_captures.get(&closure.def)
+            let captures = *(captures else { panic("a closure's captures are settled") })
+            any_held(program, captures, is_arg, seen, is_one)
+        },
+        .Adt(def:, args:) => {
+            for arg in program.types.args.get(args) {
+                match *arg {
+                    .Ty(arg) => if any_held(program, arg, is_arg, seen, is_one) { return true },
+                    .Value(..) => { },
+                }
+            }
+            any_field_held(program, def, seen, is_one)
+        },
+        _ => false,
+    }
+}
+
+/// `any_held` of the fields of a struct or an enum, as it declares them.
+fn any_field_held(
+    program: &Program,
+    def: DefId,
+    seen: &mut Vec[DefId],
+    is_one: &fn(TyKind, &mut Vec[DefId]) -> bool,
+) -> bool {
+    if seen.contains(&def) {
+        return false
+    }
+    seen.push(def)
+    let declared = adt_fields(program, def) else { return false }
+    for field in fields(program, declared) {
+        if any_held(program, field.ty, false, seen, is_one) {
+            return true
+        }
+    }
+    false
+}

@@ -1,0 +1,198 @@
+// A `with` answers for what is made under it: a call that asks an implementation from outside needs
+// the effect, by whatever way it does.
+use core.ops.Destroy
+use files.{Disk, File, Fs, Has, Lock, Reads, over, run, run_mut, under}
+
+fn by_reference(fs: &dyn Fs) -> i64 {
+    with Fs = Disk(base: 1) { fs.size() }
+}
+
+fn by_method(file: &File) -> i64 {
+    with Fs = Disk(base: 1) { file.read() }
+}
+
+fn by_value(file: File) {
+    with Fs = Disk(base: 1) { file.close() }
+}
+
+struct Kept { name: &Str, file: File }
+
+fn by_field(kept: &Kept) -> i64 {
+    with Fs = Disk(base: 1) { kept.file.read() }
+}
+
+fn read(file: &File) -> i64 uses Fs { file.read() }
+
+fn by_function(files: &[File]) -> i64 {
+    with Fs = Disk(base: 1) { read(&files[0]) }
+}
+
+fn by_param[T: Reads](x: T) -> i64 {
+    with Fs = Disk(base: 1) { x.read_all() }
+}
+
+fn by_dyn(x: &dyn Reads) -> i64 {
+    with Fs = Disk(base: 1) { x.read_all() }
+}
+
+fn by_what_a_param_gives[T: Has](x: T) -> i64 {
+    with Fs = Disk(base: 1) { x.file().read() }
+}
+
+fn by_what_a_dyn_gives(x: &dyn Has) -> i64 {
+    with Fs = Disk(base: 1) { x.file().read() }
+}
+
+struct Maker[T] { make: &fn() -> T }
+
+fn by_what_a_fn_gives(maker: &Maker[File]) -> i64 {
+    with Fs = Disk(base: 1) { (maker.make)().read() }
+}
+
+fn by_hidden_param[T: Reads](x: &T) -> i64 {
+    let hidden: &dyn Reads = x
+    with Fs = Disk(base: 1) { hidden.read_all() }
+}
+
+// In a closure, and in one of a closure.
+fn in_closure(file: &File) -> i64 {
+    with Fs = Disk(base: 1) { run(|| file.read()) }
+}
+
+fn in_closures[T: Reads](file: &File, x: T) -> i64 {
+    with Fs = Disk(base: 1) { run(|| run(|| file.read()) + run(|| x.read_all())) }
+}
+
+fn in_moved_closure(file: File) {
+    with Fs = Disk(base: 1) { run_mut(move || file.close()) }
+}
+
+fn in_let_closure(file: &File) -> i64 {
+    with Fs = Disk(base: 1) {
+        let f = || file.read()
+        f() + f()
+    }
+}
+
+fn given_to_let_closure(file: &File) -> i64 {
+    with Fs = Disk(base: 1) {
+        let f = |file: &File| file.read()
+        f(file)
+    }
+}
+
+// The second of what it is given, and called with a file made here too.
+fn given_beside_its_own(file: &File) -> i64 {
+    with Fs = Disk(base: 1) {
+        let own = File.open(1)
+        let f = |a: &File, b: &File| a.number + b.read()
+        f(&own, &own) + f(&own, file)
+    }
+}
+
+trait Twice {
+    fn once(self: &Self) -> i64 uses dyn Fs
+    fn twice(self: &Self) -> i64 {
+        with Fs = Disk(base: 1) { self.once() }
+    }
+}
+
+// Its type declares what whoever calls it gives it, and nothing of what it captured.
+fn in_declared_closure(file: &File) -> i64 { under(|given| given.read() + file.read()) }
+
+fn in_with_of_closure(file: &File) -> i64 {
+    run(|| {
+        with Fs = Disk(base: 1) { file.read() }
+    })
+}
+
+// What a lock its caller made holds is its caller's.
+fn in_lock(lock: &Lock[File]) -> i64 {
+    with Fs = Disk(base: 1) { lock.with_value(|file| file.read()) }
+}
+
+fn in_let_lock(lock: &Lock[File]) -> i64 {
+    with Fs = Disk(base: 1) {
+        let f = |file: &File| file.read()
+        lock.with_value(&f)
+    }
+}
+
+// Who calls the closure gives it the file, so its type says what it asks, whatever its writer
+// declares.
+fn given_by_its_caller(file: &File) -> i64 uses Fs {
+    over(file, |given| given.read()) + over(file, read)
+}
+
+fn given_by_another(file: &File) -> i64 uses Fs {
+    let f = |given: &File| given.read()
+    f(file) + over(file, &f)
+}
+
+fn given_with(file: &File) -> i64 {
+    over(file, |given| {
+        with Fs = Disk(base: 1) { given.read() }
+    })
+}
+
+// A destructor declares nothing.
+struct Folder { file: File }
+
+impl Destroy for Folder {
+    fn destroy(self: &mut Self) {
+        with Fs = Disk(base: 1) { let n = self.file.read() }
+    }
+}
+
+// The file of the one, and not the other's.
+fn both(a: &File) -> i64 {
+    with Fs = Disk(base: 1) {
+        let b = File.open(1)
+        let n = b.read()
+        n + a.read()
+    }
+}
+//- files
+pub effect Fs {
+    fn close(self: &Self, number: i64) -> i64
+    pub fn size(self: &Self) -> i64
+}
+
+pub struct Disk { pub base: i64 }
+
+impl Fs for Disk {
+    fn close(self: &Self, number: i64) -> i64 { self.base + number }
+    fn size(self: &Self) -> i64 { self.base }
+}
+
+pub struct File { pub number: i64, fs: &dyn Fs }
+
+impl File {
+    pub fn open(number: i64) -> File from Fs uses Fs { File(number:, fs: Fs) }
+
+    pub fn read(self: &Self) -> i64 uses Fs { self.fs.size() }
+
+    pub fn close(self: Self) uses Fs { let n = self.fs.close(self.number) }
+}
+
+pub trait Reads { fn read_all(self: &Self) -> i64 uses dyn Fs }
+
+pub trait Has { fn file(self: &Self) -> &File }
+
+pub struct Lock[T] { value: T }
+
+impl[T] Lock[T] {
+    pub fn new(value: T) -> Lock[T] { Lock(value: value.move()) }
+
+    pub fn with_value(self: &Self, f: &fn(&T) -> i64) -> i64 { f(&self.value) }
+}
+
+pub fn run(f: &fn() -> i64) -> i64 { f() }
+
+pub fn run_mut(f: fn()) { f() }
+
+pub fn under(f: &fn(&File) -> i64 uses dyn Fs) -> i64 {
+    with Fs = Disk(base: 1) { f(&File.open(1)) }
+}
+
+pub fn over(file: &File, f: &fn(&File) -> i64) -> i64 { f(file) }

@@ -29,6 +29,10 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
   long is a `test` all the same, as the interpreter would take a second over it. Refused: `export` on
   a part for a case's sake, which programs then use.
+- **What an implementation gives out, to be given back to it, keeps a reference to it**, as a `File`, each socket and a `Child`
+  do, and as a connection of a database of a package's own is to. What is only read, as an `Instant` or an `Address`, keeps none. The
+  compiler does not hold a type to it, as a file's number is a number to it. Refused: the implementation in force at each
+  call, as Zig, by which a file is closed by one that never opened it.
 - **A file that asks one system for something is under that system's condition**, and `platform/system.hype` alone tells
   them apart. What asks nothing of it is a file of its own with none, as `windows_command.hype`, so its tests run on any.
   `linked.hype` has none either, as the compiler names what is in it.

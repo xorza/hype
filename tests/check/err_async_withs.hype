@@ -1,0 +1,113 @@
+//- package
+name = "corpus.err_async_withs"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A `with` answers for what is made under it where the library runs the closure: under a lock, in a
+// box, in a thread and in a task. What is made there is as right as anywhere.
+use core.alloc.Heap
+use core.box.Box
+use core.sync.Mutex
+use std.tasks.Tasks
+use std.threads.Threads
+
+effect Fs {
+    fn open(self: &Self) -> i32
+    fn size(self: &Self, of: i32) -> i32
+}
+
+struct File { number: i32, fs: &dyn Fs }
+
+impl File {
+    fn open() -> File from Fs
+            uses Fs {
+        File(number: Fs.open(), fs: Fs)
+    }
+
+    fn size(self: &Self) -> i32
+            uses dyn Fs {
+        self.fs.size(self.number)
+    }
+}
+
+struct Fake { }
+
+impl Fs for Fake {
+    fn open(self: &Self) -> i32 {
+        1
+    }
+
+    fn size(self: &Self, of: i32) -> i32 {
+        of
+    }
+}
+
+async fn read(file: &File) -> i32
+        uses dyn Fs {
+    file.size()
+}
+
+async fn run(job: &mut async fn() -> i32) -> i32 {
+    job().await()
+}
+
+fn locked(files: &Mutex[File]) -> i32 {
+    with Fs = Fake() { files.lock(|file| file.size()) }
+}
+
+fn boxed(heap: Heap, file: &File) -> i32 {
+    with Fs = Fake() {
+        let size: Box[fn() -> i32] = Box.new(heap, || file.size())
+        size()
+    }
+}
+
+fn in_a_thread(file: &File) -> i32
+        uses Threads {
+    with Fs = Fake() { Threads.join(|| file.size(), || 1_i32).left }
+}
+
+async fn waited(file: &File) -> i32 {
+    with Fs = Fake() { read(file).await() + run(async || read(file).await()).await() }
+}
+
+async fn in_a_task(heap: Heap, file: &File)
+        uses Tasks {
+    with Fs = Fake() {
+        mut given = 0_i32
+        Tasks.each(heap, 2, async || {
+            given += 1
+            if given < 3 { Some(file) } else { None }
+        }, async |file| read(file).await().drop()).await()
+    }
+}
+
+async fn made(heap: Heap) -> i32
+        uses Tasks, Threads {
+    with Fs = Fake() {
+        let file = File.open()
+        let files = Mutex.new(File.open())
+        let size: Box[fn() -> i32] = Box.new(heap, || file.size())
+        mut given = 0_i32
+        Tasks.each(heap, 2, async || {
+            given += 1
+            if given < 3 { Some(File.open()) } else { None }
+        }, async |file| read(&file).await().drop()).await()
+        let sizes = Threads.join(|| file.size(), || files.lock(|file| file.size()))
+        let read = read(&file).await() + run(async || read(&file).await()).await()
+        size() + sizes.left + sizes.right + read
+    }
+}
+
+async fn main(heap: Heap)
+        uses Tasks, Threads {
+    with Fs = Fake() {
+        let file = File.open()
+        locked(&Mutex.new(File.open())).drop()
+        boxed(heap, &file).drop()
+        in_a_thread(&file).drop()
+        waited(&file).await().drop()
+        in_a_task(heap, &file).await()
+    }
+    made(heap).await().drop()
+}

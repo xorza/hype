@@ -16,6 +16,7 @@ use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
 use std.clock.{Clock, Duration}
+use std.env.Env
 use std.out.Out
 use std.tasks.{Stopped, Tasks, TimedOut}
 
@@ -171,7 +172,7 @@ async fn fill(buffer: &mut [u8])
 }
 
 async fn main(heap: Heap) -> Result[(), Error]
-        uses Clock, Out, Tasks {
+        uses Clock, Env, Out, Tasks {
     let log = Log(lines: Mutex.new(Vec.new(heap)), heap:)
 
     let joined = Tasks.join(
@@ -234,6 +235,11 @@ async fn main(heap: Heap) -> Result[(), Error]
     }
     log.tell("sum: ${sum(heap, numbers.as_slice()).await()}")
     log.tell("held: ${held(heap).await()?}")
+    let read = Tasks.join(
+        async || Env.args() is Ok(_),
+        async || Env.var("HYPE_NOT_SET") is Ok(None),
+    ).await()
+    log.tell("env: ${read.left} ${read.right}")
     log.tell("sleep: ${Tasks.sleep(ms(-5)).await() is Ok(_)}")
 
     // Its error ends the program.

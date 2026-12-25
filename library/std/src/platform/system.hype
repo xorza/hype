@@ -177,9 +177,9 @@ pub unsafe fn forget_faults() {
 }
 
 /// The words a program starts with: how many arguments it has, where their pointers are,
-/// where the environment's are, a null after them, and five that are the library's.
+/// where the environment's are, a null after them, and six that are the library's.
 pub unsafe fn start_words() -> *mut usize {
-    let words = unsafe { start_data() }
+    let words: *mut usize = unsafe { start_data() }.cast()
     comptime if target.os == Os.Windows {
         unsafe { windows.fill_start(words) }
     }
@@ -189,7 +189,8 @@ pub unsafe fn start_words() -> *mut usize {
 /// Which of the words the program starts with is what, after the number of arguments.
 comptime ARGS = 1_usize
 pub comptime VARS = 2_usize
-pub comptime LIST = 3_usize
+/// How many blocks the heap was asked for, in an executable of benches alone.
+pub comptime ALLOCATIONS = 3_usize
 /// The `thread_id` of the thread that panics, 0 while none does.
 pub comptime PANICKING = 4_usize
 /// How many threads may be started before each processor has one, and 1 more: 0 until the first is
@@ -197,13 +198,15 @@ pub comptime PANICKING = 4_usize
 pub comptime FREE = 5_usize
 /// Where the scheduler of tasks is, 0 until something asks for it.
 pub comptime SCHEDULER = 6_usize
-/// How many blocks the heap was asked for, in an executable of benches alone.
-pub comptime ALLOCATIONS = 7_usize
+/// The first of two: the list of the arguments behind a `Mutex`, made at the first call for it.
+pub comptime LIST = 7_usize
 
 /// One of the words that are the library's, which threads change.
 pub unsafe fn shared_word(which: usize) -> &Atomic[u64] {
-    let word: *mut Atomic[u64] = unsafe { start_data().add(which) }.cast()
-    unsafe { &*word }
+    unsafe {
+        let words: *mut Atomic[u64] = start_data().cast()
+        &*words.add(which)
+    }
 }
 
 /// The argument `at` of the program, which has more.

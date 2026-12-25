@@ -1,5 +1,6 @@
 use borrowck.{Body, Borrowck}
 use borrowck.same_regions.{Same, SameRegions}
+use borrowck.withs.ClosureAsks
 use check.body_tables.BodyTables
 use check.call.{call, check_variadic}
 use check.closure.{capture, closure, function_value, refuse_fn_of_closure, settle_closures}
@@ -34,6 +35,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
 use core.iter.Iterator
+use core.map.Map
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
@@ -651,15 +653,18 @@ impl Checker {
         if !reflects(program, def) {
             warn_unread_results(self, &hir)
         }
-        let root = Root.Function(signature.ret)
-        let mir = self.lower_checked(def, &hir, root, signature)
+        // A closure before the body it is written in, which answers for what the closure asks.
+        mut asks: ClosureAsks = Map.new(self.heap)
         for nth in 0..hir.closures.len() {
             let closure = &hir.closures[nth]
             let signature = self.names.program.signature(closure.def)
-            if self.lower_checked(def, &hir, Root.Closure(nth), signature) is Some(mir) {
+            let root = Root.Closure(nth)
+            if self.lower_checked(def, &hir, root, signature, &mut asks) is Some(mir) {
                 self.keep_mir(closure.def, mir.move())
             }
         }
+        let root = Root.Function(signature.ret)
+        let mir = self.lower_checked(def, &hir, root, signature, &mut asks)
         if mir is Some(_) && self.names.program.record is Some(_) && !self.names.is_in_instance() {
             mut copied: Set[TyId] = Set.new(self.heap)
             mut seen: Set[TyId] = Set.new(self.heap)
@@ -686,6 +691,7 @@ impl Checker {
         hir: &Hir,
         root: Root,
         signature: Signature,
+        asks: &mut ClosureAsks,
     ) -> Option[Mir] {
         mut lowered_mir = None
         mut moved_uses: Vec[MovedUse] = Vec.new(self.heap)
@@ -716,7 +722,7 @@ impl Checker {
         // elaboration leaves as it is.
         let errors = &mut borrow_errors
         let body = Body(def:, root:, signature:)
-        Borrowck.run(program, &mut self.same, body, &lowered, &destroying, errors)
+        Borrowck.run(program, &mut self.same, body, &lowered, &destroying, asks, errors)
         // A body with something wrong is not run.
         if moved_uses.is_empty() &&
                 unclosed.is_empty() &&

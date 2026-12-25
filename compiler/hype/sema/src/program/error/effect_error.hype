@@ -47,6 +47,13 @@ pub enum EffectError {
     /// An implementation of `effect`, given to a `with` at `at`, that may call another
     /// effect's as an operation of it runs.
     ImplementationReaches(effect_def: DefId, held: EffectHeld, at: Location),
+    /// A call at `at` that may ask an implementation of the effect of whoever calls `user`, which does
+    /// not declare it: through what its parameter `name` holds, or through a value of a type
+    /// parameter's type.
+    AskedOutside(effect_def: DefId, name: Option[Symbol], user: DefId, at: Location),
+    /// A call at `at` in a closure that may ask an implementation of the effect through its parameter
+    /// `name`, which whoever calls the closure gives: its `fn` type does not declare the effect.
+    AskedOfCaller(effect_def: DefId, name: Symbol, at: Location),
 }
 
 impl EffectError {
@@ -226,6 +233,29 @@ impl EffectError {
                     location: at,
                 )
             },
+            .AskedOutside(effect_def:, name:, user:, at:) => {
+                let what = match name {
+                    Some(name) => String.from(
+                        program.heap,
+                        "what `${program.symbols.text(name)}` holds",
+                    ),
+                    None => String.from(program.heap, "a value of a type parameter"),
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${item_name(program, user)}` does not declare `${program.name(effect_def)}`, and ${what} may ask its caller's, which no `with` replaces",
+                    ),
+                    location: at,
+                )
+            },
+            .AskedOfCaller(effect_def:, name:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the `fn` type of this closure does not declare `dyn ${program.name(effect_def)}`, and what `${program.symbols.text(name)}` holds may ask its caller's",
+                ),
+                location: at,
+            ),
         }
         told(message.move(), location, notes.move())
     }

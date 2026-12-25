@@ -5,19 +5,17 @@
 //! one may run inside another.
 
 use borrowck.Borrowck
-use borrowck.regions.{PlaceRegions, Region, RegionId}
-use collections.bit_set.BitSet
+use borrowck.regions.PlaceRegions
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
 use core.path.name
 use core.vec.Vec
 use mir.{ENTRY, Point}
 use mir.lower.{Given, Implementation}
-use program.{Program, adt}
-use program.adt.adt_fields
+use program.Program
 use program.def.DefId
+use program.effect_holds.any_held
 use program.error.SemaError
 use program.error.effect_error.{EffectError, EffectHeld}
 use program.ty.{DynTy, TyId, TyKind}
@@ -127,6 +125,17 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
         }
         origins.push(Origin(regions:, held:))
     }
+    for regions in hidden_params(borrowck, heap) {
+        origins.push(Origin(regions:, held: OriginOf.Unknown(EffectHeld.Param)))
+    }
+    origins
+}
+
+/// The regions of each place where a `dyn` or a `fn` hides a value of a type parameter's type.
+pub(parent) fn hidden_params(borrowck: &mut Borrowck, heap: Heap) -> Vec[PlaceRegions] {
+    let program = borrowck.program
+    let mir = borrowck.mir
+    mut hidden = Vec.new(heap)
     for block in mir.blocks.ids() {
         for statement in 0..mir.statements(block).len() {
             let (place:, erased:) = match mir.statements(block)[statement] {
@@ -144,11 +153,10 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
                 continue
             }
             let (regions:, ..) = borrowck.place(place, Point(block:, statement:))
-            let held = OriginOf.Unknown(EffectHeld.Param)
-            origins.push(Origin(regions:, held:))
+            hidden.push(regions)
         }
     }
-    origins
+    hidden
 }
 
 /// What of `origins` a value whose regions are `regions` may hold that is `refused`.
@@ -159,6 +167,7 @@ pub(parent) fn held(
     regions: PlaceRegions,
     refused: Refused,
 ) -> Option[EffectHeld] {
+    let sources = borrowck.regions.sources(heap, borrowck.regions.listed(regions), |_| true)
     mut found = None
     for origin in origins {
         let held = match origin.held {
@@ -177,7 +186,8 @@ pub(parent) fn held(
         if found is Some(_) && held != EffectHeld.Used {
             continue
         }
-        if reaches(borrowck, heap, origin.regions, regions) {
+        let from = borrowck.regions.listed(origin.regions)
+        if from.iter().any(|region| sources.contains(*region)) {
             found = Some(held)
             if held == EffectHeld.Used {
                 break
@@ -187,30 +197,10 @@ pub(parent) fn held(
     found
 }
 
-/// Whether a value of any region of `from` may have gone to a place of any of `to`.
-fn reaches(borrowck: &Borrowck, heap: Heap, from: PlaceRegions, to: PlaceRegions) -> bool {
-    mut is_seen: BitSet[Region] = BitSet.new(heap, borrowck.regions.count())
-    mut open: Vec[RegionId] = Vec.new(heap)
-    for region in borrowck.regions.listed(from) {
-        is_seen.insert(*region)
-        open.push(*region)
-    }
-    loop {
-        let long = open.pop() else { break }
-        for constraint in &borrowck.regions.constraints {
-            if constraint.long == long && !is_seen.contains(constraint.short) {
-                is_seen.insert(constraint.short)
-                open.push(constraint.short)
-            }
-        }
-    }
-    borrowck.regions.listed(to).iter().any(|region| is_seen.contains(*region))
-}
-
 /// Whether a value of the type may use an effect: it holds a reference to an implementation, or
 /// may hold a closure.
 fn may_hold_effect(program: &Program, ty: TyId) -> bool {
-    any_held(program, ty, true, &mut Vec.new(program.heap), |kind| {
+    any_held(program, ty, true, &mut Vec.new(program.heap), |kind, _| {
         kind is .Dyn(..) || may_be_closure(kind)
     })
 }
@@ -218,7 +208,7 @@ fn may_hold_effect(program: &Program, ty: TyId) -> bool {
 /// Whether a value of the type may reach an effect whose operations change its
 /// implementation: it may hold a closure. An effect made for sharing reaches no other.
 fn may_reach(program: &Program, ty: TyId) -> bool {
-    any_held(program, ty, true, &mut Vec.new(program.heap), |kind| match kind {
+    any_held(program, ty, true, &mut Vec.new(program.heap), |kind, _| match kind {
         .Dyn(DynTy(def:, ..)) => !is_effect(program, def),
         _ => may_be_closure(kind),
     })
@@ -235,69 +225,9 @@ fn may_be_closure(kind: TyKind) -> bool {
 /// is no type a value has.
 fn holds_param(program: &Program, ty: TyId, def: DefId) -> bool {
     let written = written_generic_count(program, def)
-    any_held(program, ty, true, &mut Vec.new(program.heap), |kind| match kind {
+    any_held(program, ty, true, &mut Vec.new(program.heap), |kind, _| match kind {
         .Param(param) => param.index < written,
         .Assoc(..) => true,
         _ => false,
     })
-}
-
-/// Whether `ty`, or the type of any value one of it holds or refers to, `is_one`. A struct's
-/// parameter is asked of its argument alone: `is_arg` says that `ty` is no field as its
-/// struct declares it. `seen` holds the structs being read.
-fn any_held(
-    program: &Program,
-    ty: TyId,
-    is_arg: bool,
-    seen: &mut Vec[DefId],
-    is_one: &fn(TyKind) -> bool,
-) -> bool {
-    let kind = program.types[ty]
-    match kind {
-        .Param(..) => if !is_arg { return false },
-        _ => { },
-    }
-    if is_one(kind) {
-        return true
-    }
-    match kind {
-        .Ref(pointee: inner, ..) |
-        .Ptr(pointee: inner, ..) |
-        .ArrayTy(elem: inner, ..) |
-        .Slice(inner) => any_held(program, inner, is_arg, seen, is_one),
-        .Tuple(fields) => {
-            for field in program.types.tuples.get(fields) {
-                if any_held(program, field.ty, is_arg, seen, is_one) {
-                    return true
-                }
-            }
-            false
-        },
-        // In the types of its function's parameters, as the closure has them.
-        .Closure(closure) => {
-            let captures = program.closure_captures.get(&closure.def)
-            let captures = *(captures else { panic("a closure's captures are settled") })
-            any_held(program, captures, is_arg, seen, is_one)
-        },
-        .Adt(def:, args:) => {
-            for arg in program.types.args.get(args) {
-                match *arg {
-                    .Ty(arg) => if any_held(program, arg, is_arg, seen, is_one) { return true },
-                    .Value(..) => { },
-                }
-            }
-            if seen.contains(&def) {
-                return false
-            }
-            seen.push(def)
-            let fields = adt_fields(program, def) else { return false }
-            for field in adt.fields(program, fields) {
-                if any_held(program, field.ty, false, seen, is_one) {
-                    return true
-                }
-            }
-            false
-        },
-        _ => false,
-    }
 }

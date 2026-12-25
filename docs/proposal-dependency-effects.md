@@ -28,7 +28,7 @@ the effects, and this says who may go through them.
 - **A package in `allow_unsafe` is listed for its effects too**, so a new version that openly starts to use `Net` stops the build. Refused:
   `allow_unsafe` for all effects, by which the list for `Net` leaves out a package that says it uses it. Cost: the list promises nothing of such a
   package, as `unsafe` code goes around it.
-- **It is built before the first release**, as after it each program with such a dependency stops compiling until that is listed.
+- **It is built after the first release**, first of what follows. Cost: each program with such a dependency stops compiling until that is listed.
 
 ## Decided by the language as it is
 
@@ -73,4 +73,4 @@ the effects, and this says who may go through them.
 2. The uses kept by the checker, the first of each package and effect, and held to the lists after the last body. The cases: each row of the table
    that ran, a package through another, a repository only others name, a `test`.
 3. The warning, and the language server, which shows both.
-4. `DESIGN.md`, the README, and the entry leaves the [release roadmap](release-roadmap.md).
+4. `DESIGN.md`, the README, and the entry leaves the [roadmap](roadmap.md).

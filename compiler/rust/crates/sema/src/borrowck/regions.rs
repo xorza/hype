@@ -340,6 +340,37 @@ impl Regions {
         debug_assert_eq!(nth, place.len);
     }
 
+    /// The regions a value in a place of any of `to` may have come through, those of the place among
+    /// them. It comes through no other local that `is_passed` refuses.
+    pub(crate) fn sources(
+        &self,
+        to: impl Iterator<Item = RegionId>,
+        is_passed: impl Fn(LocalId) -> bool,
+    ) -> BitSet<Region> {
+        let local_region_count = *self.local_starts.last().expect("it ends with the count");
+        let mut found = BitSet::new(self.count);
+        let mut open: Vec<RegionId> = Vec::new();
+        for region in to {
+            found.insert(region);
+            open.push(region);
+        }
+        while let Some(short) = open.pop() {
+            for constraint in &self.constraints {
+                let long = constraint.long;
+                if constraint.short != short || found.contains(long) {
+                    continue;
+                }
+                // Only what a local's type has is of the local.
+                if long.index() < local_region_count && !is_passed(self.local_of(long)) {
+                    continue;
+                }
+                found.insert(long);
+                open.push(long);
+            }
+        }
+        found
+    }
+
     /// Finds what each region holds: one that outlives the body every point and its own end, a local's
     /// the points where the local is live, and each also what every region it outlives holds.
     pub(crate) fn solve(&mut self, mir: &Mir, destroying: &BitSet<Block>, points: &Points) {

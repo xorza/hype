@@ -106,7 +106,7 @@ fn nested(heap: Heap) -> Result[(), IoError]
 }
 
 fn beside_another(heap: Heap, file: &File, closed: &Atomic[i32]) -> Result[(), IoError]
-        uses Out {
+        uses Fs, Out {
     with Fs = Disk.new(5, closed) {
         let other = File.open("b", OpenMode.Write)?
         defer other.close()
@@ -134,7 +134,8 @@ fn opened(path: &Str) -> Result[File, IoError] from Fs
     Ok(file.move())
 }
 
-fn with_value[T](value: T, file: File, inner: &Atomic[i32]) -> T {
+fn with_value[T](value: T, file: File, inner: &Atomic[i32]) -> T
+        uses Fs {
     with Fs = Disk.new(5, inner) {
         file.close()
     }

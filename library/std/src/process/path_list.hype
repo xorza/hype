@@ -16,12 +16,12 @@ use process.find_program
 struct Paths { list: String }
 
 impl Env for Paths {
-    fn args(self: &mut Self) -> Result[&[&Str], ArgsError] {
+    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
         let none: &[&Str] = &[]
         Ok(none)
     }
 
-    fn var(self: &mut Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
         assert(name == "PATH")
         let list: *Str = self.list.as_str()
         // It lives as long as the test.
