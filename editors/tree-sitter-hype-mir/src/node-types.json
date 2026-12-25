@@ -678,7 +678,7 @@
     "named": true,
     "fields": {
       "field": {
-        "multiple": false,
+        "multiple": true,
         "required": true,
         "types": [
           {
@@ -733,6 +733,16 @@
           }
         ]
       }
+    },
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "package",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -1458,7 +1468,7 @@
         ]
       },
       "name": {
-        "multiple": false,
+        "multiple": true,
         "required": true,
         "types": [
           {
@@ -1472,6 +1482,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "args",
+          "named": true
+        },
         {
           "type": "impl",
           "named": true
@@ -1538,6 +1552,10 @@
       "types": [
         {
           "type": "index",
+          "named": true
+        },
+        {
+          "type": "package",
           "named": true
         }
       ]

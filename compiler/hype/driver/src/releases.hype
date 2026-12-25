@@ -159,7 +159,7 @@ impl Releases {
     fn may_fetch(self: &Self, origin: &Origin, by: &Str) -> Result[(), LoadError] {
         match self.reader {
             .Command | .Formatter => Ok(()),
-            .Editor(_) => fail unusable(
+            .Editor(..) => fail unusable(
                 self.heap,
                 by,
                 origin.repository.as_str(),

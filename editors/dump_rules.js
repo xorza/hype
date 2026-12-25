@@ -96,6 +96,8 @@ module.exports = (word) => ({
             field("module", alias(choice(word($), $._quoted), $.name)),
             $.impl,
             $.pointer_owner,
+            // `take[i64].{closure#0}`: an instance of a function, before a closure of it.
+            seq(field("name", alias(word($), $.name)), $.args),
           ),
           ".",
         ),

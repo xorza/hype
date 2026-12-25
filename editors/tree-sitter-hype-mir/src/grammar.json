@@ -1342,11 +1342,43 @@
       "type": "SEQ",
       "members": [
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "package"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "FIELD",
           "name": "field",
           "content": {
             "type": "SYMBOL",
             "name": "field"
+          }
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "."
+              },
+              {
+                "type": "FIELD",
+                "name": "field",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "field"
+                }
+              }
+            ]
           }
         },
         {
@@ -1435,6 +1467,18 @@
                   {
                     "type": "STRING",
                     "value": "."
+                  },
+                  {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "package"
+                      },
+                      {
+                        "type": "BLANK"
+                      }
+                    ]
                   },
                   {
                     "type": "FIELD",
@@ -2464,6 +2508,28 @@
                   {
                     "type": "SYMBOL",
                     "name": "pointer_owner"
+                  },
+                  {
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "FIELD",
+                        "name": "name",
+                        "content": {
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "SYMBOL",
+                            "name": "_name"
+                          },
+                          "named": true,
+                          "value": "name"
+                        }
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "args"
+                      }
+                    ]
                   }
                 ]
               },
@@ -2695,6 +2761,9 @@
   "conflicts": [
     [
       "_fn_effects"
+    ],
+    [
+      "_item"
     ],
     [
       "_type_part",

@@ -1,11 +1,14 @@
 //! `lsp`: an editor's messages from the standard input, and the server's to the standard output.
 
+use cache.core_hash
 use core.alloc.Heap
 use core.string.String
 use core.vec.Vec
 use editor
 use lsp.framing.Frames
 use lsp.server.{Next, Server, Work}
+use manifest.content_hash.ContentHash
+use reader.Reader
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -18,6 +21,8 @@ use streams.tell
 /// message can be read from, is an editor that is gone.
 pub fn serve(heap: Heap) -> u8
         uses Clock, Env, Fs, In, Out, Processes {
+    // It is asked for at each read of a program, and stays the same.
+    let core = core_hash(heap)
     mut server = Server.new(heap)
     mut frames = Frames.new(heap)
     mut out = String.new(heap)
@@ -43,7 +48,7 @@ pub fn serve(heap: Heap) -> u8
         // What waits may change what there is to do.
         if !is_waited_for() {
             if server.work(&mut out) is Some(work) {
-                do_work(heap, &mut server, work.move(), &mut out)
+                do_work(heap, &mut server, core, work.move(), &mut out)
                 continue
             }
             if !out.is_empty() {
@@ -65,7 +70,7 @@ fn is_waited_for() -> bool
     In.is_ready() catch _ { true }
 }
 
-fn do_work(heap: Heap, server: &mut Server, work: Work, out: &mut String)
+fn do_work(heap: Heap, server: &mut Server, core: ContentHash, work: Work, out: &mut String)
         uses Clock, Env, Fs, In, Out, Processes {
     match work.move() {
         .Place(name:, path:) => {
@@ -73,11 +78,12 @@ fn do_work(heap: Heap, server: &mut Server, work: Work, out: &mut String)
         },
         .House(name:, path:) => {
             let texts = server.texts()
-            let home = editor.home(heap, path.as_str(), &texts)
+            let home = editor.home(heap, path.as_str(), Reader.Editor(texts: &texts, core:))
             server.housed(name.as_str(), home.move(), out)
         },
         .Read(folder:, before:, texts:, reason:) => {
-            let given = editor.program(heap, folder.as_str(), before.move(), &texts)
+            let reader = Reader.Editor(texts: &texts, core:)
+            let given = editor.program(heap, folder.as_str(), before.move(), reader)
             server.read(folder.as_str(), reason.move(), given.move(), out)
         },
         .Check => server.check(|| is_waited_for(), out),

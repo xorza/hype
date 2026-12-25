@@ -134,7 +134,7 @@ fn told(uri: &str, version: Option<u32>, errors: &[(u32, u32, u32, &str)]) -> St
     )
 }
 
-/// A cache with nothing in it, which no server writes to.
+/// A cache with nothing in it, to which the servers write `core` alone.
 static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("lsp/cache", &[]));
 
 /// How long a server has for one message: many times what the slowest takes on a machine that runs
@@ -151,9 +151,13 @@ pub(crate) struct Server {
 
 impl Server {
     pub(crate) fn start() -> Self {
+        Self::with_cache(&CACHE)
+    }
+
+    fn with_cache(cache: &Path) -> Self {
         let mut child = Command::new(&*COMPILER)
             .arg("lsp")
-            .env("HYPE_CACHE", &*CACHE)
+            .env("HYPE_CACHE", cache)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -381,14 +385,15 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     ];
     let root = real(&SCRATCH.folder("lsp/core", &files));
     let main = uri(&root.join("src/main.hype"));
-    let mut server = Server::start();
+    let cache = SCRATCH.folder("lsp/core_cache", &[]);
+    let mut server = Server::with_cache(&cache);
     server.send(&opened(&root, "src/main.hype", text));
     assert_eq!(server.next(), told(&main, Some(1), &[]));
     server.send(&asked("definition", &main, 1, 8));
     let answer = server.next();
     let (_, found) = answer.split_once("\"uri\":\"").unwrap();
     let (found, _) = found.split_once('"').unwrap();
-    let kept = real(&CACHE.join("packages"));
+    let kept = real(&cache.join("packages"));
     let inner = found.strip_prefix(&*uri(&kept)).unwrap();
     // `/<hash>/src/cmp.hype`
     assert_eq!(inner.len(), 1 + 64 + "/src/cmp.hype".len(), "{inner}");
@@ -396,6 +401,11 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     let held = fs::read_to_string(kept.join(&inner[1..])).unwrap();
     let source = repository().join("library/core/src/cmp.hype");
     assert_eq!(held, fs::read_to_string(source).unwrap());
+    // Whoever takes the cache away finds it again once a program is read.
+    fs::remove_dir_all(&kept).unwrap();
+    server.send(&changed(&main, 2, &format!("{text}\n")));
+    assert_eq!(server.next(), told(&main, Some(2), &[]));
+    assert_eq!(fs::read_to_string(kept.join(&inner[1..])).unwrap(), held);
     // It is checked with its package, which has nothing wrong though nothing runs its tests.
     server.send(&opened(&kept, &inner[1..], &held));
     assert_eq!(server.next(), told(found, Some(1), &[]));

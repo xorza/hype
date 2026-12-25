@@ -102,10 +102,10 @@ test "a sum with no 0 written as a divisor divides by none" fn(sum: Sum) {
 }
 
 @cases(50)
-test "a wait passes" async fn(count: u8)
+test "a wait passes" async fn(is_long: bool)
         uses Tasks {
-    Tasks.sleep(Duration(ns: i64.from(count))).await().drop()
-    assert(count < 200)
+    Tasks.sleep(Duration(ns: if is_long { 1000 } else { 0 })).await().drop()
+    assert(!is_long)
 }
 
 @cases(50)
@@ -117,4 +117,9 @@ test "a throw is the same in each run" fn()
         uses Random {
     // One of 2^64: it is told by the test's name alone.
     assert(Random.bits() == 0)
+}
+
+@cases(100)
+test "a list is empty" fn(list: Vec[u8]) {
+    assert(list.is_empty())
 }

@@ -3,6 +3,7 @@ use core.map.Map
 use core.marker.Copy
 use core.string.String
 use lsp.uri
+use manifest.content_hash.ContentHash
 
 /// Whom packages are read for.
 @derive(Copy)
@@ -13,8 +14,9 @@ pub enum Reader {
     /// The formatter: a command whose files are read without a byte order mark at their start.
     Formatter,
     /// An editor: every file is named by its one path from the root, and nothing is fetched. `texts` are
-    /// those of its open files, by the URIs of these paths, and stand for what is on the disk.
-    Editor(texts: &Map[String, String]),
+    /// those of its open files, by the URIs of these paths, and stand for what is on the disk. `core` is the
+    /// hash of the `core` this compiler holds, by which the cache has it.
+    Editor(texts: &Map[String, String], core: ContentHash),
 }
 
 impl Reader {
@@ -22,7 +24,7 @@ impl Reader {
     pub fn text(self: Self, heap: Heap, path: &Str) -> Option[&Str] {
         match self {
             .Command | .Formatter => None,
-            .Editor(texts) => Some(texts.get(uri.of_path(heap, path).as_str())?.as_str()),
+            .Editor(texts:, ..) => Some(texts.get(uri.of_path(heap, path).as_str())?.as_str()),
         }
     }
 }

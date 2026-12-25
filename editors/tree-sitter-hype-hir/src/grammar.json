@@ -288,6 +288,18 @@
               "type": "SEQ",
               "members": [
                 {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "package"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                },
+                {
                   "type": "FIELD",
                   "name": "label",
                   "content": {
@@ -849,67 +861,149 @@
       ]
     },
     "label": {
-      "type": "CHOICE",
+      "type": "SEQ",
       "members": [
         {
-          "type": "SYMBOL",
-          "name": "_name"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_name"
+            },
+            {
+              "type": "STRING",
+              "value": "Literal"
+            },
+            {
+              "type": "STRING",
+              "value": "Comptime"
+            },
+            {
+              "type": "STRING",
+              "value": "Chosen"
+            },
+            {
+              "type": "STRING",
+              "value": "Binding"
+            },
+            {
+              "type": "STRING",
+              "value": "Call"
+            },
+            {
+              "type": "STRING",
+              "value": "Await"
+            },
+            {
+              "type": "STRING",
+              "value": "Function"
+            },
+            {
+              "type": "STRING",
+              "value": "Field"
+            },
+            {
+              "type": "STRING",
+              "value": "Let"
+            },
+            {
+              "type": "STRING",
+              "value": "Variant"
+            },
+            {
+              "type": "STRING",
+              "value": "Convert"
+            },
+            {
+              "type": "STRING",
+              "value": "Assign"
+            },
+            {
+              "type": "STRING",
+              "value": "Ref"
+            },
+            {
+              "type": "STRING",
+              "value": "captures"
+            }
+          ]
         },
         {
-          "type": "STRING",
-          "value": "Literal"
-        },
-        {
-          "type": "STRING",
-          "value": "Comptime"
-        },
-        {
-          "type": "STRING",
-          "value": "Chosen"
-        },
-        {
-          "type": "STRING",
-          "value": "Binding"
-        },
-        {
-          "type": "STRING",
-          "value": "Call"
-        },
-        {
-          "type": "STRING",
-          "value": "Await"
-        },
-        {
-          "type": "STRING",
-          "value": "Function"
-        },
-        {
-          "type": "STRING",
-          "value": "Field"
-        },
-        {
-          "type": "STRING",
-          "value": "Let"
-        },
-        {
-          "type": "STRING",
-          "value": "Variant"
-        },
-        {
-          "type": "STRING",
-          "value": "Convert"
-        },
-        {
-          "type": "STRING",
-          "value": "Assign"
-        },
-        {
-          "type": "STRING",
-          "value": "Ref"
-        },
-        {
-          "type": "STRING",
-          "value": "captures"
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "."
+              },
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "_name"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Literal"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Comptime"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Chosen"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Binding"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Call"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Await"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Function"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Field"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Let"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Variant"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Convert"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Assign"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Ref"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "captures"
+                  }
+                ]
+              }
+            ]
+          }
         }
       ]
     },
@@ -2510,6 +2604,89 @@
                   {
                     "type": "SYMBOL",
                     "name": "pointer_owner"
+                  },
+                  {
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "FIELD",
+                        "name": "name",
+                        "content": {
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "CHOICE",
+                            "members": [
+                              {
+                                "type": "SYMBOL",
+                                "name": "_name"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Literal"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Comptime"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Chosen"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Binding"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Call"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Await"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Function"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Field"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Let"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Variant"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Convert"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Assign"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "Ref"
+                              },
+                              {
+                                "type": "STRING",
+                                "value": "captures"
+                              }
+                            ]
+                          },
+                          "named": true,
+                          "value": "name"
+                        }
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "args"
+                      }
+                    ]
                   }
                 ]
               },
@@ -2840,6 +3017,9 @@
   "conflicts": [
     [
       "_fn_effects"
+    ],
+    [
+      "_item"
     ],
     [
       "label",

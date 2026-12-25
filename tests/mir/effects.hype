@@ -1,6 +1,7 @@
 // What a body is passed for its effects: after what it takes, in the order the effects are
 // declared, a reference to the implementation for an `impl` and a pair for a `dyn`; and what a
 // `with` and a closure make of them.
+use other.sizes.Sizes
 
 effect Clock { fn now(self: &mut Self) -> i64 }
 
@@ -38,3 +39,15 @@ fn start() {
         call(|x| Out.put(x))
     }
 }
+
+// A closure holds an effect of another package by its path.
+fn sized() -> i32 uses Sizes { sum(|| sum(|| Sizes.size())) }
+
+fn sum(f: &fn() -> i32) -> i32 { f() + 1 }
+//- package
+name = "corpus.effects"
+dependencies = (other: (path: "other"))
+//- other/package
+name = "corpus.other"
+//- other/sizes
+export effect Sizes { export fn size(self: &Self) -> i32 }

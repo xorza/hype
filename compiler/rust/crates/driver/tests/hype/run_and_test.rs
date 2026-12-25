@@ -173,35 +173,31 @@ fn the_tests_whose_name_holds_a_text_are_run() {
     );
 }
 
-/// Few tries each, so a slow machine makes them in the 10 seconds a run has: the tests of `case_search` hold what longer
-/// searches end at.
+/// Each test here fails with the least of its values at once, so its search ends well before the 10 seconds a run has, also
+/// on a slow machine: a try is a process. The tests of `case_search` hold what longer searches end at.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_failure_is_made_smaller() {
     let folder = package_beside("tests-smaller", "properties");
     let ran = |only: &str, more: &[&str], expected: &str| {
         let args = [&["test", "--only", only][..], more].concat();
-        let expected = format!("{expected}\n1 of 1 test failed, 7 not run\n");
+        let expected = format!("{expected}\n1 of 1 test failed, 8 not run\n");
         assert_eq!(hype(&folder, &args), gave(1, &expected, ""));
     };
     let expected = "\
-test main: a list is the same backwards ... failed at case 1 of 100
-    list: [1, 0]
-    src/main.hype:67:5: panic: assertion `left == right` failed
-      left:  [1, 0]
-      right: [0, 1]
+test main: a list is empty ... failed at case 2 of 100
+    list: [0]
+    src/main.hype:124:5: panic: assertion failed
 ";
-    ran("backwards", &[], expected);
-    ran("backwards", &["--jobs", "1"], expected);
+    ran("is empty", &[], expected);
+    ran("is empty", &["--jobs", "1"], expected);
     // Another seed fails in another case, of twice as many.
     let expected = "\
-test main: a wait passes ... failed at case 12 of 100 with --seed 3
-    count: 200
-    src/main.hype:108:5: panic: assertion `left < right` failed
-      left:  200
-      right: 200
+test main: a wait passes ... failed at case 4 of 100 with --seed 1
+    is_long: true
+    src/main.hype:108:5: panic: assertion failed
 ";
-    ran("a wait", &["--seed", "3", "--times", "2"], expected);
+    ran("a wait", &["--seed", "1", "--times", "2"], expected);
     // One with no cases is printed as it was found.
     let expected = "\
 test main: a throw is the same in each run ... failed
@@ -221,7 +217,7 @@ fn a_case_of_a_test_runs_alone() {
         hype(&folder, &["test", "--only", "is itself"]),
         gave(
             0,
-            "test main: an order is itself ... ok\n\n1 test passed, 7 not run\n",
+            "test main: an order is itself ... ok\n\n1 test passed, 8 not run\n",
             ""
         )
     );

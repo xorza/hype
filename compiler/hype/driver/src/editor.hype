@@ -1,9 +1,8 @@
-//! What the server of an editor asks of the disk. `texts` are those of its open files, as `Reader` has them.
+//! What the server of an editor asks of the disk. `reader` is the editor's.
 
 use asked
 use core.alloc.Heap
 use core.cmp.Eq
-use core.map.Map
 use core.path.{join, name, parent}
 use core.string.String
 use core.vec.Vec
@@ -40,7 +39,7 @@ pub fn real_path(heap: Heap, path: &Str) -> Option[String]
 
 /// What the file at the real path `path` is, and the folder it is checked with: the workspace's that lists
 /// its package, or that package's. `None` of one in no package.
-pub fn home(heap: Heap, path: &Str, texts: &Map[String, String]) -> Option[Homed]
+pub fn home(heap: Heap, path: &Str, reader: Reader) -> Option[Homed]
         uses Fs {
     let of_module = package_of_module(heap, path)
     let kind = if of_module is Some(_) { FileKind.Module } else { FileKind.of_name(name(path)?) }
@@ -52,7 +51,7 @@ pub fn home(heap: Heap, path: &Str, texts: &Map[String, String]) -> Option[Homed
     if kind == FileKind.Manifest && name(path)? == WORKSPACE_FILE {
         return Some(Homed(folder: String.from(heap, above), kind:))
     }
-    mut graph = PackageGraph.new(heap, Reader.Editor(texts))
+    mut graph = PackageGraph.new(heap, reader)
     let node = graph.reach(Folder.of_real(heap, String.from(heap, above)))
     let folder = match graph.nodes[node].workspace {
         Some(workspace) => graph.workspaces[workspace].folder.real.as_str(),
@@ -82,10 +81,9 @@ pub fn program(
     heap: Heap,
     folder: &Str,
     before: Option[Program],
-    texts: &Map[String, String],
+    reader: Reader,
 ) -> Result[Program, Unread]
         uses Clock, Env, Fs, Out, Processes {
-    let reader = Reader.Editor(texts)
     mut session = Session.for_editor(heap, host(), before.move())
     let read = match asked.packages(heap, folder, reader) {
         Ok(packages) => session.load(packages.as_slice(), reader),

@@ -4,12 +4,18 @@ dependencies = (json: (path: "json"), text: (path: "text"))
 //- main
 use json.parse.Value
 use json.parse
+use text.sizes.Sizes
 use text.words.count
 
 fn main() {
     let value = parse.read(count())
     let same: Value = value.move()
 }
+
+// A closure holds an effect of another package by its path.
+fn sized() -> i32 uses Sizes { call(|| Sizes.size()) }
+
+fn call(f: &fn() -> i32) -> i32 { f() }
 //- json/package
 name = "corpus.json"
 dependencies = (text: (path: "../text"))
@@ -21,5 +27,7 @@ export struct Value { export n: i32 }
 export fn read(n: i32) -> Value { Value(n: words.count() + n) }
 //- text/package
 name = "corpus.text"
+//- text/sizes
+export effect Sizes { export fn size(self: &Self) -> i32 }
 //- text/words
 export fn count() -> i32 { 2 }

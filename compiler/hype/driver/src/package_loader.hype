@@ -112,7 +112,7 @@ impl PackageLoader {
         // An editor opens a file by its path, and has the text of one that it holds open.
         let folder = match self.graph.reader {
             .Command | .Formatter => String.from(heap, CORE_PACKAGE),
-            .Editor(_) => Cache.open(heap)?.core(files)?,
+            .Editor(core:, ..) => Cache.open(heap)?.core(core)?,
         }
         let place = PackagePlace(
             workspace: None,

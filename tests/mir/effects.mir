@@ -125,6 +125,36 @@ bb7:
 bb8:
     StorageDead(_1)
     return
+main.sized
+    _0: i32
+    _1: &impl Sizes Sizes
+    _2: &fn() -> i32
+    _3: &main.sized.{closure#1}[impl Sizes]
+    _4: main.sized.{closure#1}[impl Sizes]
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = (corpus.other/sizes.Sizes: _1)
+    _3 = &_4
+    _2 = Erase(_3 as fn() -> i32)
+    _0 = call main.sum(_2) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.sum
+    _0: i32
+    _1: &fn() -> i32 f
+    _2: i32
+bb0:
+    StorageLive(_2)
+    _2 = call slot 1 of _1() -> bb1
+bb1:
+    _0 = Add(_2, 1_i32)
+    StorageDead(_2)
+    return
 main.Clock.STEP
     _0: i64
 bb0:
@@ -142,6 +172,32 @@ bb0:
     _0 = call slot 1 of move _4(_2) -> bb1
 bb1:
     StorageDead(_4)
+    return
+main.sized.{closure#0}
+    _0: i32
+    _1: &main.sized.{closure#0}[impl Sizes] captures
+bb0:
+    _0 = call corpus.other/sizes.Sizes.size[impl Sizes]((*_1).corpus.other/sizes.Sizes) -> bb1
+bb1:
+    return
+main.sized.{closure#1}
+    _0: i32
+    _1: &main.sized.{closure#1}[impl Sizes] captures
+    _2: &fn() -> i32
+    _3: &main.sized.{closure#0}[impl Sizes]
+    _4: main.sized.{closure#0}[impl Sizes]
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = (corpus.other/sizes.Sizes: (*_1).corpus.other/sizes.Sizes)
+    _3 = &_4
+    _2 = Erase(_3 as fn() -> i32)
+    _0 = call main.sum(_2) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
     return
 main.both[main.Fake]
     _0: ()
