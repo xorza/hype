@@ -87,7 +87,7 @@ use source.span.Location
 use syntax.ast.{Ast, Unreadable}
 use syntax.function.function
 use syntax.name.is_name
-use syntax.node.{Asyncness, Linkage, NodeId, Safety, Visibility}
+use syntax.node.{Asyncness, Linkage, NodeId, Safety, TestKind, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use syntax.token.TokenId
 use target.platform.Target
@@ -317,8 +317,8 @@ export struct Program {
     export deprecated: Map[NodeKey, Symbol],
     /// Where each thing is there.
     pub conditions: Conditions,
-    /// Whether the tests are built: what `test` is in a condition.
-    export builds_tests: bool,
+    /// Whether the tests are built, or the benches: what `test` and `bench` are in a condition.
+    export builds: Option[TestKind],
     pub warnings: Vec[Warning],
     pub defaults_taken: Vec[DefaultTaken],
     /// The errors of each instance that has any, one inside another before it.
@@ -490,7 +490,7 @@ impl Program {
             marker_runs: Map.new(heap),
             deprecated: Map.new(heap),
             conditions: Conditions.new(heap),
-            builds_tests: false,
+            builds: None,
             warnings: Vec.new(heap),
             defaults_taken: Vec.new(heap),
             instance_errors: Vec.new(heap),

@@ -10,7 +10,7 @@ use core.panic.panic
 use core.vec.Vec
 use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
 use node.{
-    Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety,
+    Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety, TestKind,
     Visibility,
 }
 use parser.expression
@@ -725,14 +725,17 @@ impl Parser {
             .KwFn | .KwAsync | .KwExtern => self.at_function(),
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => true,
             .KwImpl | .KwUse | .KwPub | .KwExport | .At => true,
-            _ => self.at_type_item() || self.at_test(),
+            _ => self.at_type_item() || self.at_test() is Some(_),
         }
     }
 
-    /// Whether `test "name"` starts here: `test` is a word only there, as a module may have the
-    /// name.
-    fn at_test(self: &Self) -> bool {
-        self.at_word("test") && self.nth(1) is .StrStart | .BlockStart
+    /// Which `test "name"` or `bench "name"` starts here: each is a word only there, as a module may
+    /// have the name.
+    fn at_test(self: &Self) -> Option[TestKind] {
+        if !self.at(TokenKind.Ident) || !(self.nth(1) is .StrStart | .BlockStart) {
+            return None
+        }
+        TestKind.of_word(self.word(self.pos))
     }
 
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
@@ -873,7 +876,9 @@ impl Parser {
         }
         let is_statement = !has_words && (is_variable || self.at(TokenKind.KwUse))
         // An item that takes no attribute, and one that takes no `pub` or `export` either.
-        let is_unmarkable = if self.at(TokenKind.KwImpl) || is_type_item || self.at_test() {
+        let is_unmarkable = if self.at(TokenKind.KwImpl) ||
+                is_type_item ||
+                self.at_test() is Some(_) {
             visibility != Visibility.Private
         } else {
             is_statement && self.pos > start
@@ -898,8 +903,8 @@ impl Parser {
         if is_type_item {
             return self.assoc_type(start, marks)
         }
-        if self.at_test() {
-            return self.test(start, marks)
+        if self.at_test() is Some(kind) {
+            return self.test(kind, start, marks)
         }
         match self.kind() {
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => {
@@ -1058,10 +1063,10 @@ impl Parser {
         )
     }
 
-    fn test(self: &mut Self, start: usize, marks: Marks) -> NodeId {
+    fn test(self: &mut Self, kind: TestKind, start: usize, marks: Marks) -> NodeId {
         self.skip()
         let start_of_name = TokenId.new(self.pos)
-        let name = self.plain_text(SyntaxErrorKind.TestName) else { start_of_name }
+        let name = self.plain_text(SyntaxErrorKind.TestName(kind)) else { start_of_name }
         mut asyncness = Asyncness.Plain
         mut params = NO_NODES
         mut ret: Option[NodeId] = None
@@ -1085,6 +1090,7 @@ impl Parser {
         self.finish(
             start,
             Node.Test(
+                kind:,
                 docs: marks.docs,
                 attributes: marks.attributes,
                 when: marks.when,

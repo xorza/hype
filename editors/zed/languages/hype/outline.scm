@@ -11,7 +11,7 @@
   name: (name) @name) @item
 
 (test
-  "test" @context
+  ["test" "bench"] @context
   name: (str_text) @name) @item
 
 (struct

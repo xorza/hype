@@ -4,6 +4,7 @@ use alloc::vec::Vec;
 use source::{Diagnostic, FileId, Location, Place, Severity, Span};
 
 use crate::hidden;
+use crate::node::TestKind;
 use crate::parser::Parser;
 use crate::token::TokenKind;
 
@@ -79,7 +80,7 @@ pub enum SyntaxErrorKind {
     PubOfOther,
     /// The name of a test that is empty, has a `${}` or a `\`, or takes more than a line, at
     /// its start.
-    TestName,
+    TestName(TestKind),
     /// The string after `extern` that names no library, at its quote.
     LibraryName,
     /// An item where a statement stands, in a body.
@@ -228,7 +229,11 @@ impl SyntaxErrorKind {
                 "`pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and \
                  `export` in every one"
             }
-            Self::TestName => {
+            Self::TestName(TestKind::Bench) => {
+                "a bench is named by a text of one line, which is not empty and has no \
+                 `${}` and no `\\`"
+            }
+            Self::TestName(TestKind::Test) => {
                 "a test is named by a text of one line, which is not empty and has no \
                  `${}` and no `\\`"
             }

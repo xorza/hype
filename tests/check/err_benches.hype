@@ -1,0 +1,54 @@
+//- package
+name = "hype.core"
+//- main
+// What is no bench: one in another item, one with a marker, and one of a name that is taken. The body of
+// one is checked as any is.
+use text.word
+
+effect Clock { fn now(self: &mut Self) -> i64 }
+
+struct Hidden {}
+
+trait Seen { bench "in a trait" { } }
+
+impl Hidden { bench "in an impl" { } }
+
+bench "twice" { }
+
+bench "twice" { }
+
+test "of a test" { }
+
+bench "of a test" { }
+
+@inline
+bench "with a hint" { }
+
+@cases(3)
+bench "with cases" fn(a: u8) { }
+
+bench "no name of the module" { missing() }
+
+bench "sees what is built for it" { word().drop() }
+
+test "does not see it" { word().drop() }
+
+@when(test || bench)
+fn both() -> u8 { 1 }
+
+bench "sees what is built for both" { both().drop() }
+
+test "sees it too" { both().drop() }
+
+fn program() { both().drop() }
+
+@when(test && bench)
+fn neither() -> u8 { 1 }
+
+/// It is in no build, so it may name anything.
+@when(test && bench)
+fn names_neither() -> u8 { neither() + word() }
+//- text
+@when(bench) module
+
+pub fn word() -> u8 { 1 }

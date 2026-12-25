@@ -41,7 +41,7 @@ use resolve.conditions.{known_in_arms, known_where}
 use resolve.impl_constant.defaulted_ty
 use resolve.reflection.{holds, reflected}
 use resolve.type_names.{head, is_wrong_type_name}
-use syntax.node.{Asyncness, NodeId, NodeList}
+use syntax.node.{Asyncness, NodeId, NodeList, TestKind}
 use syntax.number_type.IntType
 use value.Value
 
@@ -367,12 +367,12 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
     }
 }
 
-/// Whether the name at `node` is the `test` of the condition being computed: the whole of it,
-/// or one side of an operator that a condition is told through.
-pub(parent) fn is_test_word(checker: &Checker, node: NodeId) -> bool {
-    let condition = checker.walk.condition else { return false }
-    checker.names.token_text(checker.names.first_token(node)) == "test" &&
-        is_told_through(checker, condition, node)
+/// Which the name at `node` asks for where it is the `test` or the `bench` of the condition being computed:
+/// the whole of it, or one side of an operator that a condition is told through.
+pub(parent) fn built_word(checker: &Checker, node: NodeId) -> Option[TestKind] {
+    let condition = checker.walk.condition?
+    let kind = TestKind.of_word(checker.names.token_text(checker.names.first_token(node)))?
+    is_told_through(checker, condition, node).then(|| kind)
 }
 
 fn is_told_through(checker: &Checker, at: NodeId, node: NodeId) -> bool {

@@ -648,8 +648,17 @@
           ]
         },
         {
-          "type": "STRING",
-          "value": "test"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "test"
+            },
+            {
+              "type": "STRING",
+              "value": "bench"
+            }
+          ]
         },
         {
           "type": "STRING",
@@ -7026,6 +7035,10 @@
         {
           "type": "STRING",
           "value": "test"
+        },
+        {
+          "type": "STRING",
+          "value": "bench"
         }
       ]
     },

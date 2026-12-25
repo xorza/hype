@@ -221,7 +221,7 @@
 
 ; Elsewhere it is a name.
 (test
-  "test" @keyword)
+  ["test" "bench"] @keyword)
 
 [
   "await"

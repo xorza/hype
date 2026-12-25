@@ -4,7 +4,7 @@ use check.body_tables.BodyTables
 use check.call.{call, check_variadic}
 use check.closure.{capture, closure, function_value, refuse_fn_of_closure, settle_closures}
 use check.comptime_value.{
-    comptime_if, comptime_match, comptime_value, constant_body, is_test_word, settle_constant,
+    built_word, comptime_if, comptime_match, comptime_value, constant_body, settle_constant,
 }
 use check.construct.{array_value, tuple_value, unit_variant}
 use check.effects.{InForce, enter_effect, reference_to_effect, with_}
@@ -1246,8 +1246,8 @@ impl Checker {
     }
 
     fn name(self: &mut Self, node: NodeId, expect: Expect) -> ExprId {
-        if is_test_word(self, node) {
-            let value = Value.Bool(self.names.program.builds_tests)
+        if built_word(self, node) is Some(kind) {
+            let value = Value.Bool(self.names.program.builds == Some(kind))
             return constant(self, value, self.bool_ty, node)
         }
         let token = self.names.first_token(node)

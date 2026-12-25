@@ -1141,7 +1141,7 @@ fn what_nobody_sees_is_told_of_and_passed_over() {
 }
 
 #[test]
-fn a_file_is_left_out_by_a_word_what_is_of_c_or_the_cases_of_a_test() {
+fn a_file_is_left_out_by_a_word_what_is_of_c_the_cases_of_a_test_or_a_bench() {
     let left_out = [
         ("async fn f() { }", true),
         ("fn f() { g(async || { }) }", true),
@@ -1154,6 +1154,12 @@ fn a_file_is_left_out_by_a_word_what_is_of_c_or_the_cases_of_a_test() {
         ("struct S { f: extern fn(i32) -> i32 }", true),
         ("@cases(3)\ntest \"a\" fn(a: u8) { }", true),
         ("@cases", true),
+        ("bench \"a\" fn(b: Bench) { }", true),
+        ("fn f() { }\n// Of it.\nbench \"a\" { }", true),
+        (
+            "@when(bench)\nfn bench(bench: &Str) { bench(\"a\") }",
+            false,
+        ),
         ("@casesof(3)\nfn cases() { }", false),
         // No word of the code.
         ("// async\nfn f() -> &Str { \"async extern\" }", false),

@@ -1,0 +1,16 @@
+bench "a key is found" fn(heap: Heap, bench: Bench) {
+    bench.run(|| find(heap))
+}
+
+/// Of a bench.
+@when(target.os == Os.Linux)
+bench "a file is read" async fn(bench: Bench) -> Result[(), IoError] uses Fs { }
+
+bench "nothing is timed" { }
+
+// A name anywhere else.
+use std.bench
+fn bench(bench: bench.Bench) { bench("a") }
+
+@when(test || bench)
+fn filled() { }

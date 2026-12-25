@@ -5,7 +5,8 @@ use collections::{Id, index};
 use crate::ast::Ast;
 use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
 use crate::node::{
-    Asyncness, EffectForm, Linkage, Mutability, Node, NodeId, NodeList, Safety, Shown, Visibility,
+    Asyncness, EffectForm, Linkage, Mutability, Node, NodeId, NodeList, Safety, Shown, TestKind,
+    Visibility,
 };
 use crate::parser::unclosed::Unclosed;
 use crate::token::{TokenId, TokenKind as T};
@@ -599,14 +600,17 @@ impl<'a> Parser<'a> {
             | T::KwPub
             | T::KwExport
             | T::At => true,
-            _ => self.at_type_item() || self.at_test(),
+            _ => self.at_type_item() || self.at_test().is_some(),
         }
     }
 
-    /// Whether `test "name"` starts here: `test` is a word only there, as a module may have the
-    /// name.
-    fn at_test(&self) -> bool {
-        self.at_word("test") && matches!(self.nth(1), T::StrStart | T::BlockStart)
+    /// Which `test "name"` or `bench "name"` starts here: each is a word only there, as a module may
+    /// have the name.
+    fn at_test(&self) -> Option<TestKind> {
+        if !self.at(T::Ident) || !matches!(self.nth(1), T::StrStart | T::BlockStart) {
+            return None;
+        }
+        TestKind::of_word(self.word(self.pos))
     }
 
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
@@ -756,7 +760,9 @@ impl<'a> Parser<'a> {
         let unmarkable = match kind {
             T::KwImpl => visibility != Visibility::Private,
             T::KwUse | T::KwLet | T::KwMut => !has_words && self.pos > start,
-            _ if self.at_type_item() || self.at_test() => visibility != Visibility::Private,
+            _ if self.at_type_item() || self.at_test().is_some() => {
+                visibility != Visibility::Private
+            }
             _ => false,
         };
         if unmarkable {
@@ -780,7 +786,7 @@ impl<'a> Parser<'a> {
                 self.type_item(start, marks, visibility, safety)
             }
             T::KwImpl => self.implementation(start, marks, safety),
-            _ if self.at_test() => self.test(start, marks),
+            _ if let Some(kind) = self.at_test() => self.test(kind, start, marks),
             _ if self.at_type_item() => {
                 self.bump();
                 let Some(name) = self.name() else {
@@ -946,10 +952,10 @@ impl<'a> Parser<'a> {
         self.finish(start, function)
     }
 
-    fn test(&mut self, start: u32, marks: Marks) -> NodeId {
+    fn test(&mut self, kind: TestKind, start: u32, marks: Marks) -> NodeId {
         self.bump();
         let start_of_name = Id::new(self.pos);
-        let name = self.plain_text(SyntaxErrorKind::TestName);
+        let name = self.plain_text(SyntaxErrorKind::TestName(kind));
         let name = name.unwrap_or(start_of_name);
         let mut asyncness = Asyncness::Plain;
         let mut params = NodeList::EMPTY;
@@ -973,6 +979,7 @@ impl<'a> Parser<'a> {
         }
         let body = self.block();
         let test = Node::Test {
+            kind,
             docs: marks.docs,
             attributes: marks.attributes,
             when: marks.when,

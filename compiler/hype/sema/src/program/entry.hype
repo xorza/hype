@@ -26,7 +26,7 @@ use program.instances.instantiate
 use program.lang.LangItem
 use program.layouts.prepare
 use program.lazy.Lazy
-use program.names.{args_ty, item_name, test_name}
+use program.names.{args_ty, item_name, test_kind, test_name}
 use program.ownership.is_must_close
 use program.package.{PackageId, PathId, Role, Symbol}
 use program.signature.{Arity, Signature}
@@ -35,7 +35,7 @@ use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, NO_THREADS, TupleField, TyId, TyKind, TysId}
 use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
 use source.span.Location
-use syntax.node.{Asyncness, Mutability, Safety, Visibility}
+use syntax.node.{Asyncness, Mutability, Safety, TestKind, Visibility}
 use syntax.number_type.{U32, U8}
 use value.Value
 
@@ -140,7 +140,9 @@ pub(parent) fn entries(program: &mut Program) {
     mut tests: Vec[DefId] = Vec.new(program.heap)
     for module in program.modules.ids() {
         for (value: def, ..) in &program.modules[module].tests {
-            tests.push(*def)
+            if test_kind(program, *def) == Some(TestKind.Test) {
+                tests.push(*def)
+            }
         }
     }
     mut started = Vec.new(program.heap)

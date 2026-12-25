@@ -102,6 +102,8 @@ module.exports = grammar({
             " ",
             $.attribute,
             " ",
+            $.attribute,
+            " ",
             alias($._named, $.attribute),
           ),
           seq(field("kind", $.kind), repeat(seq(" ", $.attribute))),

@@ -232,11 +232,11 @@ module.exports = grammar({
         optional(field("body", $.block)),
       ),
 
-    // `test` is no keyword: a name wherever no item starts.
+    // `test` and `bench` are no keywords: each is a name wherever no item starts.
     test: ($) =>
       seq(
         optional($._above),
-        "test",
+        choice("test", "bench"),
         '"',
         field("name", $.str_text),
         '"',
@@ -943,8 +943,8 @@ module.exports = grammar({
 
     wildcard: (_) => "_",
 
-    // `test` is a name too where the lexer looks for the item of it.
-    name: ($) => choice($._word, "test"),
+    // `test` and `bench` are names too where the lexer looks for the item of each.
+    name: ($) => choice($._word, "test", "bench"),
 
     _word: (_) => /[a-zA-Z_][a-zA-Z0-9_]*/,
 

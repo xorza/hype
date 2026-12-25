@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use collections::index;
 
-use syntax::{BinaryOp, Node, NodeId, NodeList, TokenId, UnaryOp};
+use syntax::{BinaryOp, Node, NodeId, NodeList, TestKind, TokenId, UnaryOp};
 use target::{Arch, Os};
 
 use crate::program::condition::{ConditionId, Conditions, Fact, Stated, Under};
@@ -121,8 +121,10 @@ impl Resolver<'_> {
             let stated = self.stated(when, Under::Def(def));
             condition = self.program.conditions.and(condition, stated);
         }
-        if kind == DefKind::Fn && matches!(self.node(node), Node::Test { .. }) {
-            let test = self.program.conditions.fact(Fact::Test, true);
+        if kind == DefKind::Fn
+            && let Node::Test { kind, .. } = self.node(node)
+        {
+            let test = self.program.conditions.fact(Fact::Built(kind), true);
             condition = self.program.conditions.and(condition, test);
         }
         if condition != self.known {
@@ -175,9 +177,11 @@ impl Resolver<'_> {
                 };
             }
             Node::Name
-                if test == TestIs::Word && self.token_text(self.first_token(node)) == "test" =>
+                if test == TestIs::Word
+                    && let Some(kind) =
+                        TestKind::of_word(self.token_text(self.first_token(node))) =>
             {
-                Some(Fact::Test)
+                Some(Fact::Built(kind))
             }
             Node::Name | Node::Field { .. }
                 if let Some(def) = self.declared_at(node)

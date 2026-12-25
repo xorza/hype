@@ -23,7 +23,7 @@ use program.package.PackageId
 use program.reflected.is_of_type
 use program.reported.Reported
 use syntax.ast.Ast
-use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, Visibility}
+use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, TestKind, Visibility}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -227,9 +227,10 @@ impl Collector {
                         .ComptimeLet(..), .Ty(..) => {
                             self.declare(module, member, Parent.Impl(block))
                         },
-                        .Test(name:, ..), _ => {
+                        .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
-                            self.program.errors.push(SemaError.Marker(MarkerError.TestPlace(at)))
+                            let wrong = MarkerError.TestPlace(kind:, at:)
+                            self.program.errors.push(SemaError.Marker(wrong))
                         },
                         _, .Ty(..) => self.misplaced(Holder.Impl, module, member),
                         _, .Trait(..) => self.misplaced(Holder.ImplOfTrait, module, member),
@@ -242,13 +243,15 @@ impl Collector {
             },
             // Resolved once every module's items are known.
             .Use(..) => { },
-            .Test(attributes:, name:, ..) => {
+            .Test(kind:, attributes:, name:, ..) => {
                 mut first = None
                 for nth in 0..attributes.len() {
                     let attribute = self.nth(module, attributes, nth)
                     let at = self.program.node_location(file, attribute)
-                    if marker_name(self.program, file, attribute) != Some("cases") {
-                        self.program.errors.push(SemaError.Marker(MarkerError.TestMarker(at)))
+                    let is_cases = marker_name(self.program, file, attribute) == Some("cases")
+                    if !is_cases || kind == TestKind.Bench {
+                        let wrong = MarkerError.TestMarker(kind:, at:)
+                        self.program.errors.push(SemaError.Marker(wrong))
                     } else if first is Some(first) {
                         self.program.errors.push(
                             SemaError.Resolve(ResolveError.WrittenTwice(at:, first:)),
@@ -265,7 +268,7 @@ impl Collector {
         }
     }
 
-    /// Declares a test, whose name is that of no other test of its module.
+    /// Declares a test or a bench, whose name is that of no other of its module.
     fn test(self: &mut Self, module: ModuleId, item: NodeId, name: TokenId) {
         let file = self.program.modules[module].file
         let tokens = self.program.asts[file].tokens()
@@ -450,9 +453,10 @@ impl Collector {
                     match self.program.asts[file].node(member), kind {
                         .Fn(..), _ => self.declare(module, member, Parent.Trait(def)),
                         .AssocType(..), .Trait => self.declare(module, member, Parent.Trait(def)),
-                        .Test(name:, ..), _ => {
+                        .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
-                            self.program.errors.push(SemaError.Marker(MarkerError.TestPlace(at)))
+                            let wrong = MarkerError.TestPlace(kind:, at:)
+                            self.program.errors.push(SemaError.Marker(wrong))
                         },
                         _, .Effect => self.misplaced(Holder.Effect, module, member),
                         _, _ => self.misplaced(Holder.Trait, module, member),

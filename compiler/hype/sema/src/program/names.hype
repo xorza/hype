@@ -23,6 +23,7 @@ use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
 use source.span.Location
+use syntax.node.TestKind
 use value.{Value, ValueId, ValueText}
 use value.panic_kind.PanicKind
 
@@ -259,12 +260,20 @@ impl Show for DefPath {
     }
 }
 
-fn is_test(program: &Program, def: DefId) -> bool {
-    let Def(module:, name:, ..) = program.defs[def]
-    program.modules[module].tests.get(&name) == Some(&def)
+/// Which `def` is, where it is a test or a bench.
+pub fn test_kind(program: &Program, def: DefId) -> Option[TestKind] {
+    // What starts one has its node, and a name of its own.
+    let Def(module:, name:, node:, ..) = program.defs[def]
+    if program.modules[module].tests.get(&name) != Some(&def) {
+        return None
+    }
+    match program.asts[program.def_file(def)].node(node) {
+        .Test(kind:, ..) => Some(kind),
+        _ => None,
+    }
 }
 
-/// A test, shown by its module's path and its text.
+/// A test or a bench, shown by its module's path and its text.
 @derive(Copy)
 export struct TestName { program: &Program, def: DefId }
 
@@ -320,7 +329,7 @@ impl Show for ItemName {
         }
         let name = symbols.text(program.defs[self.def].name)
         // A test's name is a text, and holds no `"`.
-        if is_test(program, self.def) {
+        if test_kind(program, self.def) is Some(_) {
             return out.write("\"${name}\"")
         }
         out.put(name)

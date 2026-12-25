@@ -24,7 +24,7 @@ use reader.Reader
 use sema.program.instance.InstanceId
 use sema.program.names.test_name
 use sema.program.package.PackageId
-use session.{Building, Session}
+use session.Session
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -35,6 +35,7 @@ use std.process.Processes
 use std.threads.Threads
 use streams.{print_all, tell}
 use syntax.ast.Ast
+use syntax.node.TestKind
 use syntax.syntax_errors.render_errors
 use target.platform.Target
 use test_run
@@ -96,13 +97,9 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         Ok(packages) => packages.move(),
         Err(error) => return not_read(heap, &error),
     }
-    let (session:, roots:) = checked(
-        heap,
-        packages.as_slice(),
-        target,
-        Building.Programs,
-        hir.move(),
-    ) else { return FAILURE }
+    let (session:, roots:) = checked(heap, packages.as_slice(), target, None, hir.move()) else {
+        return FAILURE
+    }
     if dump == Some(Dump.Mir) {
         session.program.dump_mir(&mut form)
     }
@@ -140,17 +137,17 @@ fn not_read(heap: Heap, error: &LoadError) -> u8
 }
 
 /// Reads the packages in the folders `packages` and checks them for `target` as one program, to build
-/// `building` of it, and prints what there is to tell. Its bodies are appended to `hir`, where one is given. `None` with
+/// `tests` of it, and prints what there is to tell. Its bodies are appended to `hir`, where one is given. `None` with
 /// anything wrong.
 fn checked(
     heap: Heap,
     packages: &[String],
     target: Target,
-    building: Building,
+    tests: Option[TestKind],
     hir: Option[&mut String],
 ) -> Option[(session: Session, roots: Vec[PackageId])]
         uses Clock, Env, Fs, Out, Processes {
-    mut session = Session.new(heap, target, building)
+    mut session = Session.new(heap, target, tests)
     let roots = match session.load(packages, Reader.Command) {
         Ok(roots) => roots.move(),
         Err(error) => {
@@ -206,7 +203,7 @@ fn build_package(
         uses Clock, Env, Fs, Out, Processes, Threads {
     mut packages = Vec.new(heap)
     packages.push(folder.move())
-    let (session:, roots:) = checked(heap, packages.as_slice(), target, Building.Programs, None)?
+    let (session:, roots:) = checked(heap, packages.as_slice(), target, None, None)?
     let package = packages[0].as_str()
     let root = roots[0]
     let entry = session.program.entry(root) else {
@@ -277,9 +274,13 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions) -> u
         Err(error) => return not_read(heap, &error),
     }
     let target = host()
-    let (session:, roots:) = checked(heap, folders.as_slice(), target, Building.Tests, None) else {
-        return FAILURE
-    }
+    let (session:, roots:) = checked(
+        heap,
+        folders.as_slice(),
+        target,
+        Some(TestKind.Test),
+        None,
+    ) else { return FAILURE }
     mut packages: Vec[PackageTests] = Vec.new(heap)
     mut left_out = 0_usize
     for nth in 0..roots.len() {

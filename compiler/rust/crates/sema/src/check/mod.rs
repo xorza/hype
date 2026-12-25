@@ -1252,7 +1252,7 @@ impl<'p> Checker<'p> {
 
     fn name(&mut self, node: NodeId, expect: Expect) -> ExprId {
         if self.is_test_word(node) {
-            // This compiler checks the tests, and builds none.
+            // This compiler checks the tests, and builds none, nor any bench.
             return self.constant(Value::Bool(false), self.bool, node);
         }
         let token = self.names.first_token(node);

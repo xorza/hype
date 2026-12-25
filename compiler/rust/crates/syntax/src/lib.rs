@@ -28,7 +28,7 @@ pub use crate::function::Function;
 pub use crate::name::is_name;
 pub use crate::node::{
     Asyncness, BinaryOp, Capture, EffectForm, Linkage, Mutability, Node, NodeId, NodeList,
-    RangeLimits, Safety, UnaryOp, Visibility,
+    RangeLimits, Safety, TestKind, UnaryOp, Visibility,
 };
 pub use crate::number_literal::NumberLiteral;
 pub use crate::number_type::{BitWidth, FloatType, IntType, NumberType, Signedness};

@@ -37,34 +37,43 @@ unsafe test "unsafe" { }
 err_tests.hype:17:5: error: an item cannot stand inside a body
     test "in a body" { }
     ^^^^
+err_tests.hype:20:7: error: a bench is named by a text of one line, which is not empty and has no `${}` and no `\`
+bench "" { }
+      ^
+err_tests.hype:21:16: error: expected `{`, found the end of the line
+bench "no body"
+               ^
 
 File
   items:
-    Test asyncness=Plain name="
+    Test kind=Test asyncness=Plain name="
       body: Block
-    Test asyncness=Plain name="
+    Test kind=Test asyncness=Plain name="
       body: Block
-    Test asyncness=Plain name="
+    Test kind=Test asyncness=Plain name="
       body: Block
-    Test asyncness=Plain name="
+    Test kind=Test asyncness=Plain name="
       body: Block
-    Test asyncness=Plain name=seen
+    Test kind=Test asyncness=Plain name=seen
       body: Block
     Error
     Error
     Error
-    Test asyncness=Async name=no `fn` after `async`
+    Test kind=Test asyncness=Async name=no `fn` after `async`
       params:
         Param mutability=Shared name=heap
           ty: Name Heap
       body: Block
-    Test asyncness=Plain name=no parentheses
+    Test kind=Test asyncness=Plain name=no parentheses
       body: Block
     Error
     Error
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
-          Test asyncness=Plain name=in a body
+          Test kind=Test asyncness=Plain name=in a body
             body: Block
     Struct visibility=Private name=A
+    Test kind=Bench asyncness=Plain name="
+      body: Block
+    Error

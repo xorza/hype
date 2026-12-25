@@ -123,6 +123,8 @@ class Dumper:
             elif ty == "Visibility":
                 level = next((word for word in ("export", "parent", "pub") if word in tokens), None)
                 line += f" {name}={VISIBILITY[level]}"
+            elif ty == "TestKind":
+                line += f" {name}={tokens[0].capitalize()}"
             elif ty == "Asyncness":
                 line += f" {name}={'Async' if 'async' in tokens else 'Plain'}"
             elif ty == "EffectForm":

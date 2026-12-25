@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use core::mem;
 
 use collections::{Id, IndexMap, Interner, StrInterner, index};
-use syntax::NodeId;
+use syntax::{NodeId, TestKind};
 use target::{Arch, Os};
 
 use crate::program::Program;
@@ -22,8 +22,8 @@ pub(crate) type ConditionId = Id<Condition>;
 /// A thing a build is or is not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Fact {
-    /// `test`: the tests are built.
-    Test,
+    /// `test`, or `bench`: those are built.
+    Built(TestKind),
     Arch(Arch),
     Os(Os),
     /// Any other `comptime` expression, which is one wherever it is the same.
@@ -49,7 +49,7 @@ pub(crate) enum Condition {
 /// One build, as far as a condition asks.
 #[derive(Debug, Clone, Copy)]
 struct Build<'a> {
-    is_test: bool,
+    tests: Option<TestKind>,
     arch: Arch,
     os: Os,
     /// The expressions that are told apart, each of which holds where its bit in `holding` is set.
@@ -196,7 +196,7 @@ impl Conditions {
             Condition::Always => true,
             Condition::Fact { fact, holds } => {
                 let is_so = match fact {
-                    Fact::Test => build.is_test,
+                    Fact::Built(kind) => build.tests == Some(kind),
                     Fact::Arch(arch) => build.arch == arch,
                     Fact::Os(os) => build.os == os,
                     Fact::Asked(asked) => match build.asked.iter().position(|&of| of == asked) {
@@ -217,7 +217,9 @@ impl Conditions {
             Condition::Always => unreachable!("what holds always is asked of nothing"),
             Condition::Fact { fact, holds } => {
                 let (asked, variant) = match fact {
-                    Fact::Test => return String::from(if holds { "test" } else { "!test" }),
+                    Fact::Built(kind) => {
+                        return format!("{}{}", if holds { "" } else { "!" }, kind.word());
+                    }
                     Fact::Arch(arch) => ("arch", format!("Arch.{arch:?}")),
                     Fact::Os(os) => ("os", format!("Os.{os:?}")),
                     Fact::Asked(asked) => {
@@ -269,8 +271,8 @@ impl<'a> Build<'a> {
         (0..1_u32 << asked.len()).flat_map(move |holding| {
             Os::ALL.into_iter().flat_map(move |os| {
                 Arch::ALL.into_iter().flat_map(move |arch| {
-                    [false, true].map(|is_test| Self {
-                        is_test,
+                    [None, Some(TestKind::Test), Some(TestKind::Bench)].map(|tests| Self {
+                        tests,
                         arch,
                         os,
                         asked,
@@ -352,8 +354,9 @@ mod tests {
     #[test]
     fn a_condition_implies_what_holds_in_each_of_its_builds() {
         let mut all = Conditions::new();
-        let test = all.fact(Fact::Test, true);
-        let shipped = all.fact(Fact::Test, false);
+        let test = all.fact(Fact::Built(TestKind::Test), true);
+        let shipped = all.fact(Fact::Built(TestKind::Test), false);
+        let benched = all.fact(Fact::Built(TestKind::Bench), true);
         let linux = all.fact(Fact::Os(Os::Linux), true);
         let macos = all.fact(Fact::Os(Os::Macos), true);
         let windows = all.fact(Fact::Os(Os::Windows), true);
@@ -381,6 +384,9 @@ mod tests {
             (test, Conditions::ALWAYS, true),
             (Conditions::ALWAYS, test, false),
             (test, shipped, false),
+            // A build is of the tests, of the benches or of neither.
+            (benched, shipped, true),
+            (shipped, benched, false),
             (both, test, true),
             (both, linux, true),
             (test, both, false),
@@ -418,8 +424,8 @@ mod tests {
     #[test]
     fn a_condition_is_written_as_it_is_taken() {
         let mut all = Conditions::new();
-        let test = all.fact(Fact::Test, true);
-        let shipped = all.fact(Fact::Test, false);
+        let test = all.fact(Fact::Built(TestKind::Test), true);
+        let shipped = all.fact(Fact::Built(TestKind::Test), false);
         let linux = all.fact(Fact::Os(Os::Linux), true);
         let not_arm = all.fact(Fact::Arch(Arch::Aarch64), false);
         let either = all.or(shipped, linux);

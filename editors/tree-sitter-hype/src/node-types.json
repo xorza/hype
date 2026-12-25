@@ -14110,6 +14110,10 @@
     "named": false
   },
   {
+    "type": "bench",
+    "named": false
+  },
+  {
     "type": "break",
     "named": false
   },

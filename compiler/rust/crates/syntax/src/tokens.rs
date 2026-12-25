@@ -7,6 +7,7 @@ use source::Span;
 use crate::error::SyntaxError;
 use crate::escape;
 use crate::lexer::Lexer;
+use crate::node::TestKind;
 use crate::token::{Token, TokenId, TokenKind};
 
 /// The tokens of one text, a column a field. The last one is always `Eof`.
@@ -46,6 +47,13 @@ impl Tokens {
                 (K::At, [K::Ident, _, ..]) => {
                     let name = index::to_usize(starts[at + 1])..index::to_usize(starts[at + 2]);
                     text[name].trim_end() == "cases"
+                }
+                // A `bench`, with or without an attribute or a comment above it.
+                (K::Ident, [K::StrStart | K::BlockStart, ..])
+                    if at == 0 || kinds[at - 1] == K::Newline =>
+                {
+                    let name = index::to_usize(starts[at])..index::to_usize(starts[at + 1]);
+                    TestKind::of_word(text[name].trim_end()) == Some(TestKind::Bench)
                 }
                 _ => false,
             })

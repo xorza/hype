@@ -160,6 +160,34 @@ tags! {
 }
 
 tags! {
+    /// What runs a `test "…"` or a `bench "…"`, and is built for that alone.
+    TestKind {
+        /// `hype test`
+        Test,
+        /// `hype bench`
+        Bench,
+    }
+}
+
+impl TestKind {
+    /// The kind that `word` starts, which is a word there and in a condition.
+    pub fn of_word(word: &str) -> Option<Self> {
+        match word {
+            "test" => Some(Self::Test),
+            "bench" => Some(Self::Bench),
+            _ => None,
+        }
+    }
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Test => "test",
+            Self::Bench => "bench",
+        }
+    }
+}
+
+tags! {
     /// Whether a function is called only in an `unsafe` block, or a trait implemented by an
     /// `unsafe impl` alone.
     Safety {
@@ -333,9 +361,10 @@ nodes! {
         uses: NodeList,
         body: Option<NodeId>,
     },
-    /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`. `name` is the
-    /// text between the quotes.
+    /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`, or `bench` in the
+    /// place of `test`. `name` is the text between the quotes.
     Test {
+        kind: TestKind,
         docs: NodeList,
         attributes: NodeList,
         when: Option<NodeId>,

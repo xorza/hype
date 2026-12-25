@@ -327,8 +327,8 @@
           "match": "(?<=\\) )module(?=\\s*(?://.*)?$)"
         },
         {
-          "comment": "`test` is no keyword: it is one before a text.",
-          "match": "(?<![A-Za-z0-9_.])test(?=\\s*\")",
+          "comment": "`test` and `bench` are no keywords: each is one before a text.",
+          "match": "(?<![A-Za-z0-9_.])(?:test|bench)(?=\\s*\")",
           "name": "storage.type.function.hype"
         },
         {
