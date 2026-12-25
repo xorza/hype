@@ -99,9 +99,16 @@ pub async fn spend(task: *mut Task) {
     unsafe {
         (*task).budget -= 1
         if (*task).budget == 0 {
-            (*task).state.store(TaskState.Called)
-            end_turn().await()
+            let_others(task).await()
         }
+    }
+}
+
+/// Ends the turn of the running task, which is ready for the next.
+pub async unsafe fn let_others(task: *mut Task) {
+    unsafe {
+        (*task).state.store(TaskState.Called)
+        end_turn().await()
     }
 }
 
@@ -142,12 +149,18 @@ impl Task {
                 (*task).whole.is_stopped.store((*(*group).scope).is_stopped.load())
                 Group.add(group, task)
             }
+            (*(*task).scheduler).task_count += 1
             start_run((*task).job.get())
         }
     }
 
     pub unsafe fn outside(self: &Self) -> &Atomic[usize] {
         unsafe { &(*self.scheduler).outside }
+    }
+
+    /// Whether it is one of a `World`, which waits for nothing that the system does.
+    pub unsafe fn is_of_world(task: *mut Task) -> bool {
+        unsafe { (*(*task).scheduler).world_ns is Some(_) }
     }
 
     /// Whether what it waits for is to give an error at once.

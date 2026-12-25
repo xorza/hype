@@ -34,6 +34,11 @@ impl Poller {
         Poller(system:, is_used: Atomic.new(false))
     }
 
+    /// One for what never asks it, as a `World`.
+    pub fn none() -> Poller {
+        Poller(system: (queue: 0, alarm: 0), is_used: Atomic.new(false))
+    }
+
     /// Has workers that are busy look at it too, from here on.
     pub fn start_use(self: &Self) {
         self.is_used.store(true)

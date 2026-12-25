@@ -11,13 +11,13 @@ use core.marker.{Copy, Send, Sync}
 use core.panic.{assert, panic}
 use core.vec.Vec
 use erased.Erased
-use platform.system
 use tasks.group.Group
 use tasks.place.Place
 use tasks.pool.{Call, Request}
 use tasks.run.end_turn
+use tasks.scheduler.Scheduler
 use tasks.scope.Scope
-use tasks.task.{Task, this_task}
+use tasks.task.{Task, let_others, this_task}
 use tasks.timers.{Calls, Deadline, NEVER, Timer}
 
 /// What runs several closures that wait at once, and has what waits return early.
@@ -158,23 +158,23 @@ impl Tasks {
 
 /// Where a closure that is run once puts what it gives: a closure holds no place of a must-close type, as it
 /// may never be called.
-struct Given[@must_close T] { at: *mut Option[T] }
+pub struct Given[@must_close T] { at: *mut Option[T] }
 
 unsafe impl[@must_close T: Send] Send for Given[T] { }
 unsafe impl[@must_close T: Send] Sync for Given[T] { }
 
 impl[@must_close T] Given[T] {
     /// `at` is `None`, and outlives it.
-    fn new(at: &mut Option[T]) -> Given[T] {
+    pub fn new(at: &mut Option[T]) -> Given[T] {
         Given(at:)
     }
 
-    fn put(self: &Self, value: T) {
+    pub fn put(self: &Self, value: T) {
         unsafe { self.at.write(Some(value.move())) }
     }
 }
 
-fn result_of[@must_close T](given: Option[T]) -> T {
+pub fn result_of[@must_close T](given: Option[T]) -> T {
     given.move() else { panic("`Tasks` ran a closure less often than it was asked to") }
 }
 
@@ -272,7 +272,7 @@ impl Tasks for SystemTasks {
             let scheduler = &*(*task).scheduler
             mut deadline = Deadline(
                 scope: Scope.new(task, Some((*task).scope)),
-                timer: Timer.new(after(time), Calls.Task(task)),
+                timer: Timer.new(after(scheduler, time), Calls.Task(task)),
                 is_late: false,
             )
             let at: *mut Deadline = &mut deadline
@@ -296,6 +296,12 @@ impl Tasks for SystemTasks {
     async fn block(self: &Self, job: &mut fn() + Send) {
         let task = this_task().await()
         unsafe {
+            if Task.is_of_world(task) {
+                // Another thread would bring an order that nobody picks.
+                job()
+                let_others(task).await()
+                return
+            }
             let pool = &(*(*task).scheduler).pool
             let call = Call.new(job)
             mut request = Request.new(&call, task, None)
@@ -308,7 +314,7 @@ impl Tasks for SystemTasks {
         let task = this_task().await()
         unsafe {
             let scheduler = &*(*task).scheduler
-            mut timer = Timer.new(after(time), Calls.Task(task))
+            mut timer = Timer.new(after(scheduler, time), Calls.Task(task))
             let at: *mut Timer = &mut timer
             scheduler.set(at, (*task).worker)
             loop {
@@ -371,9 +377,9 @@ async unsafe fn ended_of(group: *mut Group, at_most: usize, count: usize) -> Opt
     }
 }
 
-/// When `time` has passed, by `system.now_ns`.
-fn after(time: Duration) -> i64 {
-    let now = unsafe { system.now_ns() }
+/// When `time` has passed, by the clock of the scheduler.
+unsafe fn after(scheduler: &Scheduler, time: Duration) -> i64 {
+    let now = unsafe { scheduler.now_ns() }
     // The last there is comes after 292 years.
     let left = NEVER - 1 - now
     now + min(time.ns, left)

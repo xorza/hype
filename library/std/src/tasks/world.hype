@@ -1,0 +1,290 @@
+//! Tasks that run in an order left to chance, by a clock that takes no time.
+
+use channel.Channel
+use clock.{Clock, Duration, Instant}
+use core.alloc.Heap
+use core.ordered_map.OrderedMap
+use core.panic.{assert, panic}
+use core.ptr.dangling
+use core.sync.Atomic
+use erased.Erased
+use random.{Random, SeededRandom}
+use signals.Signals
+use tasks.{Given, Stopped, Tasks, TimedOut, result_of}
+use tasks.poller.Poller
+use tasks.scheduler.Scheduler
+use tasks.task.{BUDGET, Task}
+use tasks.timers.NEVER
+use tasks.worker.Worker
+use time.Time
+
+/// A small world for the tasks of a test, or of a game. In it one task runs at a time, `Random` picks which goes on
+/// where several could, and the clock jumps to the next timer once all wait. So a run with the same numbers goes the
+/// same way, and an hour takes none.
+///
+/// What a task asks of `Fs`, `Threads` or another effect of the system is still the system's.
+export struct World {
+    /// Since it began.
+    now_ns: Atomic[i64],
+    is_running: Atomic[bool],
+}
+
+/// The clock of a `World`, which goes on only while every task waits: `with Clock = world.clock()`. A program's would
+/// go on by itself.
+export struct WorldClock { now_ns: &Atomic[i64] }
+
+/// The start of 2000, at which the clock of a world begins.
+comptime START_S = 946_684_800_i64
+
+comptime NS_PER_S = 1_000_000_000_i64
+
+/// How many times the operations of a turn are halved, at the most.
+comptime HALVED_MAX = 7_u32
+
+impl Clock for WorldClock {
+    fn now(self: &Self) -> Instant {
+        Instant(ns: self.now_ns.load())
+    }
+
+    fn time(self: &Self) -> Time {
+        Time.from_unix(START_S, 0) + Duration(ns: self.now_ns.load())
+    }
+}
+
+impl World {
+    export fn new() -> World {
+        World(now_ns: Atomic.new(0), is_running: Atomic.new(false))
+    }
+
+    export fn clock(self: &Self) -> WorldClock {
+        WorldClock(now_ns: &self.now_ns)
+    }
+
+    /// What `job` gives, run as a task of this world with all that it starts, once each has ended. A turn ends where
+    /// a task waits, and before that at an operation left to chance. Of random numbers that are all zeros the tasks
+    /// run in the order they became ready. The next run goes on at the time this one ended.
+    export fn run[@must_close R](self: &Self, job: &mut async fn() -> R) -> R
+            uses Random {
+        mut result: Option[R] = None
+        let given = Given.new(&mut result)
+        self.run_all(async || given.put(job().await()))
+        result_of(result.move())
+    }
+
+    fn run_all(self: &Self, job: &mut async fn())
+            uses Random {
+        if self.is_running.compare_swap(false, true) is Err(_) {
+            panic("a `World` has one `run` at a time")
+        }
+        unsafe {
+            let now_ns: *Atomic[i64] = &self.now_ns
+            mut scheduler = Scheduler.new(dangling(), 1, Poller.none(), Some(now_ns))
+            let scheduler: *mut Scheduler = &mut scheduler
+            mut worker = Worker.new(scheduler, 0, dangling(), dangling())
+            let worker: *mut Worker = &mut worker
+            (*scheduler).workers = worker
+            mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)
+            Task.settle(&mut task)
+            (*scheduler).put(&mut task)
+            loop {
+                (*scheduler).call_due(worker)
+                let count = (*worker).queue.lock(|queue| unsafe { queue.len() })
+                if count == 0 {
+                    self.pass_time(&*scheduler)
+                    continue
+                }
+                let nth = if count > 1 { Random.below(count) } else { 0 }
+                let next = (*worker).queue.lock(|queue| unsafe { queue.take(nth) })
+                // One alone has nobody to leave a turn to.
+                let halved = if (*scheduler).task_count > 1 {
+                    Random.below(HALVED_MAX + 1)
+                } else {
+                    0
+                }
+                if Worker.turn(worker, next, BUDGET >> halved) {
+                    break
+                }
+            }
+        }
+        self.is_running.store(false)
+    }
+
+    /// Goes on to the first timer, as nothing else can happen before it.
+    fn pass_time(self: &Self, scheduler: &Scheduler) {
+        let next = scheduler.first_ns()
+        if next == NEVER {
+            panic(
+                "every task of the world waits, ${scheduler.task_count} in all, and nothing can wake one",
+            )
+        }
+        self.now_ns.store(next)
+    }
+}
+
+/// Five tasks that each wait an hour and then write their number, and the order they wrote them in.
+@when(test)
+fn order_of_five(heap: Heap) -> u32
+        uses Random, Tasks {
+    let world = World.new()
+    let order: Atomic[u32] = Atomic.new(0)
+    mut given = 0_u32
+    world.run(async || {
+        Tasks.each(
+            heap,
+            5,
+            async || {
+                given += 1
+                if given <= 5 { Some(given) } else { None }
+            },
+            async |nth: u32| {
+                Tasks.sleep(HOUR).await().drop()
+                order.store(order.load() * 10 + nth)
+            },
+        ).await()
+    })
+    with Clock = world.clock() {
+        assert(Clock.now() == Instant(ns: 0) + HOUR)
+    }
+    order.load()
+}
+
+@when(test)
+comptime HOUR: Duration = Duration(ns: 3_600_000_000_000)
+
+test "chance brings every order of five tasks, and one seed one of them" fn(heap: Heap)
+        uses Tasks {
+    mut seen: OrderedMap[u32, u32] = OrderedMap.new(heap)
+    for seed in 0..2000_u64 {
+        with Random = SeededRandom.new(seed) { seen.insert(order_of_five(heap), 0).drop() }
+    }
+    assert(seen.len() == 120)
+    with Random = SeededRandom.new(7) {
+        let first = order_of_five(heap)
+        with Random = SeededRandom.new(7) { assert(order_of_five(heap) == first) }
+    }
+    with Random = Zeros() { assert(order_of_five(heap) == 12345) }
+}
+
+@when(test)
+struct Zeros { }
+
+impl Random for Zeros {
+    fn bits(self: &Self) -> u64 {
+        0
+    }
+}
+
+@when(test)
+async fn hour(world: &World) -> i64
+        uses Tasks {
+    with Clock = world.clock() {
+        let start = Clock.now()
+        Tasks.sleep(HOUR).await().drop()
+        (Clock.now() - start).ns
+    }
+}
+
+test "the clock of a world starts in 2000, and one run goes on after another" fn()
+        uses Random, Tasks {
+    let world = World.new()
+    with Clock = world.clock() {
+        // 10957 days after the start of 1970.
+        assert(Clock.time() == Time.from_unix(10_957 * 86_400, 0))
+    }
+    for _ in 0..2_u8 {
+        assert(world.run(async || hour(&world).await()) == HOUR.ns)
+    }
+    with Clock = world.clock() {
+        assert(Clock.time() == Time.from_unix(10_957 * 86_400 + 2 * 3_600, 0))
+    }
+    assert(world.run(async || 7_u8) == 7)
+}
+
+/// Adds 1 to `sum` in two parts, between which it puts a value where there is room.
+@when(test)
+async fn add_apart(sum: &Atomic[u32], channel: &Channel[u32]) {
+    let before = sum.load()
+    channel.send(before).await() catch _ { panic("it has room") }
+    sum.store(before + 1)
+}
+
+@when(test)
+fn sum_of_two(heap: Heap) -> u32
+        uses Random, Tasks {
+    let sum: Atomic[u32] = Atomic.new(0)
+    let channel: Channel[u32] = Channel.new(heap, 2)
+    World.new().run(async || {
+        Tasks.join(
+            async || add_apart(&sum, &channel).await(),
+            async || add_apart(&sum, &channel).await(),
+        ).await()
+            .drop()
+    })
+    sum.load()
+}
+
+test "a turn may end where nothing waits" fn(heap: Heap)
+        uses Tasks {
+    with Random = Zeros() {
+        assert(sum_of_two(heap) == 2)
+    }
+    mut lost = 0_u32
+    for seed in 0..100_u64 {
+        with Random = SeededRandom.new(seed) { lost += 2 - sum_of_two(heap) }
+    }
+    // A turn has one operation in one of 8, and then the other task is next in one of 2.
+    assert(lost == 4)
+}
+
+test "a time that is up takes none" fn()
+        uses Random, Tasks {
+    let world = World.new()
+    let long = Duration(ns: 2 * HOUR.ns)
+    let result: Result[(), TimedOut] = world.run(async || {
+        Tasks.timeout(HOUR, async || Tasks.sleep(long).await() catch _ { fail TimedOut() }).await()
+    })
+    assert(result is Err(TimedOut()))
+    with Clock = world.clock() { assert(Clock.now() == Instant(ns: HOUR.ns)) }
+}
+
+/// Who listens for a request to stop is asked through a channel.
+@when(test)
+struct Asked { requests: &Channel[()] }
+
+impl Signals for Asked {
+    fn start(self: &Self) -> usize {
+        0
+    }
+
+    async fn wait(self: &Self, _number: usize) -> Result[(), Stopped] {
+        self.requests.receive().await() catch _ { fail Stopped() }
+        Ok(())
+    }
+
+    fn end(self: &Self, _number: usize) { }
+}
+
+test "a test asks a task of a world to stop, and what blocks runs in it" fn(heap: Heap)
+        uses Random, Tasks {
+    let requests: Channel[()] = Channel.new(heap, 1)
+    with Signals = Asked(requests: &requests) {
+        let (left:, right:) = World.new().run(async || {
+            Tasks.join(
+                async || {
+                    let stop = Signals.listen()
+                    let asked = stop.wait().await()
+                    stop.close()
+                    asked is Ok(_)
+                },
+                async || {
+                    Tasks.sleep(HOUR).await().drop()
+                    let ten = Tasks.blocking(|| 10_u8).await()
+                    requests.send(()).await().drop()
+                    ten
+                },
+            ).await()
+        })
+        assert(left)
+        assert(right == 10)
+    }
+}

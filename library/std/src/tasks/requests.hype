@@ -1,6 +1,7 @@
 //! The requests to stop that the system makes of the program: by Ctrl-C, by who manages it, or as its terminal
 //! closes. While nobody listens the system ends the program by itself.
 
+use core.panic.panic
 use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
@@ -100,6 +101,11 @@ impl Requests {
     /// Waits for a request past the number `last`.
     pub async unsafe fn wait(self: &Self, last: usize) -> Result[(), Stopped] {
         let task = this_task().await()
+        if unsafe { Task.is_of_world(task) } {
+            panic(
+                "nobody asks a task of a `World` to stop: put a `Signals` of the test's in the place",
+            )
+        }
         begin(task).await()?
         mut waiter: Waiter[()] = Waiter.new(task, None)
         let at: *mut Waiter[()] = &mut waiter

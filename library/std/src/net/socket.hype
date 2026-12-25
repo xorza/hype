@@ -16,7 +16,7 @@ use net.raw_address.{RawAddress, family_number}
 use tasks.scheduler.Scheduler
 use tasks.source.{Family, Side, Source}
 use tasks.task
-use tasks.task.this_task
+use tasks.task.{Task, this_task}
 
 /// A socket at an address of this machine, and that address.
 @derive(Copy)
@@ -188,11 +188,23 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut 
 
 /// Starts what may wait, where it enters no socket first.
 pub(parent) async fn begin() -> Result[(), NetError] {
-    task.begin(this_task().await()).await()?
+    task.begin(task_of_system().await()).await()?
+}
+
+/// The task that asks, which waits for what the system tells.
+async fn task_of_system() -> *mut Task {
+    let task = this_task().await()
+    if unsafe { Task.is_of_world(task) } {
+        panic(
+            "a task of a `World` has no socket of the system: put `world.net()` in the place of `Net`",
+        )
+    }
+    task
 }
 
 /// Has the task be the one that reads or writes, until it leaves.
 pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), NetError] {
+    task_of_system().await().drop()
     unsafe { Source.enter(source, side).await() }?
 }
 

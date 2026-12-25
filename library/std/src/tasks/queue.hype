@@ -50,6 +50,30 @@ impl Queue {
         Some(task)
     }
 
+    pub unsafe fn len(self: &Self) -> usize {
+        mut count = 0_usize
+        mut next = self.first
+        while next is Some(task) {
+            count += 1
+            next = unsafe { (*task).next }
+        }
+        count
+    }
+
+    /// Takes the one that `nth` stand before, of more than so many.
+    pub unsafe fn take(self: &mut Self, nth: usize) -> *mut Task {
+        mut before = Queue.new()
+        unsafe {
+            for _ in 0..nth {
+                before.push(self.pop() else { panic("so many stand before it") })
+            }
+            let task = self.pop() else { panic("there is one more") }
+            before.append(self)
+            self.append(&mut before)
+            task
+        }
+    }
+
     /// Takes half of those another worker may take, the first of them and one at least.
     pub unsafe fn half(self: &mut Self) -> Queue {
         mut taken = Queue.new()
@@ -107,5 +131,20 @@ test "half of a queue leaves the task of `main`" {
         queue.push(&mut tasks[0])
         assert(queue.half().is_empty())
         assert(!queue.is_empty())
+        for nth in 1..4_usize {
+            queue.push(&mut tasks[nth])
+        }
+        assert(queue.len() == 4)
+        // Of 0, 1, 2 and 3 the third, then of 0, 1 and 3 the third, then of 0 and 1 the first.
+        for (nth:, expected:) in &[
+            (nth: 2_usize, expected: 2_usize),
+            (nth: 2, expected: 3),
+            (nth: 0, expected: 0),
+        ] {
+            assert((*queue.take(*nth)).scheduler.address() == *expected + 1)
+        }
+        assert(queue.len() == 1)
+        assert((*queue.take(0)).scheduler.address() == 2)
+        assert(queue.is_empty())
     }
 }

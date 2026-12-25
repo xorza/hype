@@ -52,7 +52,7 @@ impl PlacedWork for Worker {
         loop {
             unsafe {
                 let task = Worker.next(worker)
-                if Worker.turn(worker, task) {
+                if Worker.turn(worker, task, BUDGET) {
                     return
                 }
             }
@@ -100,11 +100,11 @@ impl Worker {
         }
     }
 
-    /// Gives a task its turn, and gives whether it was that of `main` and has ended.
-    unsafe fn turn(worker: *mut Worker, task: *mut Task) -> bool {
+    /// Gives a task its turn of at most `budget` operations, and gives whether it was that of `main` and has ended.
+    pub unsafe fn turn(worker: *mut Worker, task: *mut Task, budget: u32) -> bool {
         unsafe {
             (*task).worker = worker
-            (*task).budget = BUDGET
+            (*task).budget = budget
             (*task).state.store(TaskState.Running)
             if resume((*task).job.get(), task.cast()) {
                 let is_of_main = (*task).is_of_main

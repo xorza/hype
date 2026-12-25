@@ -29,7 +29,7 @@ use threads.{PlacedWork, ThreadStart}
 
 pub struct Scheduler {
     /// One for each processor. The first is `main`'s thread, and `Idle.started` says how many run.
-    workers: *mut Worker,
+    pub workers: *mut Worker,
     worker_count: usize,
     idle: Mutex[Idle],
     /// The lock of what links the tasks to each other, their scopes and groups, and of whatever stops one.
@@ -46,6 +46,10 @@ pub struct Scheduler {
     /// nobody waits there. As the `pollUntil` of
     /// [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go).
     kept_until_ns: Atomic[i64],
+    /// How many tasks there are, under the lock of `waits`.
+    pub task_count: usize,
+    /// The clock of the `World` whose tasks it runs, or `None` where they are the program's.
+    pub world_ns: Option[*Atomic[i64]],
 }
 
 /// How many bytes of records are made at once.
@@ -117,6 +121,29 @@ fn runtime_run(job: &mut async fn()) {
 }
 
 impl Scheduler {
+    /// One whose workers are yet to be written.
+    pub fn new(
+        workers: *mut Worker,
+        worker_count: usize,
+        poller: Poller,
+        world_ns: Option[*Atomic[i64]],
+    ) -> Scheduler {
+        Scheduler(
+            workers:,
+            worker_count:,
+            idle: Mutex.new(Idle.new()),
+            waits: Mutex.new(()),
+            pool: Pool.new(),
+            poller: poller.move(),
+            requests: Requests.new(),
+            sources: Mutex.new(None),
+            outside: Atomic.new(0),
+            kept_until_ns: Atomic.new(0),
+            task_count: 0,
+            world_ns:,
+        )
+    }
+
     /// The program's one, made as it is first asked for. It is never given back: threads use it until the
     /// program ends.
     pub unsafe fn of_program() -> *mut Scheduler {
@@ -134,20 +161,7 @@ impl Scheduler {
             let scheduler: *mut Scheduler = pages.cast()
             let workers: *mut Worker = pages.add(scheduler_size).cast()
             let events = pages.add(scheduler_size + workers_size)
-            scheduler.write(
-                Scheduler(
-                    workers:,
-                    worker_count: count,
-                    idle: Mutex.new(Idle.new()),
-                    waits: Mutex.new(()),
-                    pool: Pool.new(),
-                    poller: Poller.new(),
-                    requests: Requests.new(),
-                    sources: Mutex.new(None),
-                    outside: Atomic.new(0),
-                    kept_until_ns: Atomic.new(0),
-                ),
-            )
+            scheduler.write(Scheduler.new(workers, count, Poller.new(), None))
             for nth in 0..count {
                 let worker = workers.add(nth)
                 let events: *mut u64 = events.add(nth * EVENTS_SIZE).cast()
@@ -377,8 +391,18 @@ impl Scheduler {
         }
     }
 
+    /// The time by which its timers are set.
+    pub unsafe fn now_ns(self: &Self) -> i64 {
+        unsafe {
+            match self.world_ns {
+                Some(ns) => (*ns).load(),
+                None => system.now_ns(),
+            }
+        }
+    }
+
     /// The time of the first timer, or `NEVER`.
-    fn first_ns(self: &Self) -> i64 {
+    pub fn first_ns(self: &Self) -> i64 {
         mut first = NEVER
         for nth in 0..self.worker_count {
             first = min(first, unsafe { (*self.workers.add(nth)).first_ns.load() })
@@ -392,7 +416,7 @@ impl Scheduler {
         self.kept_until_ns.store(until)
         // Of a timer set meanwhile either this sees the time, or who set it sees that the keeper waits longer.
         let first = min(until, self.first_ns())
-        if first == NEVER { None } else { Some(first - unsafe { system.now_ns() }) }
+        if first == NEVER { None } else { Some(first - unsafe { self.now_ns() }) }
     }
 
     pub fn end_wait(self: &Self) {
@@ -440,7 +464,7 @@ impl Scheduler {
         if first == NEVER {
             return
         }
-        let now = unsafe { system.now_ns() }
+        let now = unsafe { self.now_ns() }
         if first > now {
             return
         }
@@ -457,6 +481,7 @@ impl Scheduler {
     /// Ends a task that is not `main`'s.
     pub unsafe fn end(self: &Self, task: *mut Task) {
         self.waits.lock(|_| unsafe {
+            (*(*task).scheduler).task_count -= 1
             let group = (*task).group else { panic("the task of `main` ends the program") }
             Group.end(group, task)
         })
