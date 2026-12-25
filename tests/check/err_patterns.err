@@ -193,3 +193,27 @@ fn moved(s: &mut Round) { match s.move() { Round.Circle(r) => {}, _ => {} }
 src/main.hype:153:37: error: `&mut i32` is not copyable, and is taken out only of a value given with `.move()`
 fn held_mut(e: E3) { match e { E3.L(w) | E3.R((n: w)) => {} } }
                                     ^
+src/main.hype:157:5: error: `x` was moved, and holds no value here
+    x.drop()
+    ^
+src/main.hype:156:8: note: moved here
+    if x.move() is .Circle(_) { return }
+       ^
+src/main.hype:162:5: error: `x` was moved, and holds no value here
+    x.drop()
+    ^
+src/main.hype:161:11: note: moved here
+    match x.move() { _ => {} }
+          ^
+src/main.hype:167:11: error: `x` was moved, and holds no value here
+    match x.move() { _ => {} }
+          ^
+src/main.hype:166:5: note: moved here
+    x.drop()
+    ^
+src/main.hype:169:11: error: `y` was moved, and holds no value here
+    match y.move() { _ => {} }
+          ^
+src/main.hype:168:5: note: moved here
+    y.drop()
+    ^

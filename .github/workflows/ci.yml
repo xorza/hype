@@ -77,6 +77,42 @@ jobs:
       - uses: xorza/rust-ci/failure-report@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
         if: failure()
 
+  bootstrap-c:
+    if: github.ref == 'refs/heads/bootstrap-c' || github.head_ref == 'bootstrap-c'
+    name: bootstrap-c (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
+    defaults:
+      run:
+        shell: bash
+        working-directory: compiler/c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: TinyCC
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends tcc
+          cmake --workflow tcc
+      - if: ${{ !cancelled() && matrix.os != 'ubuntu-26.04' }}
+        run: cmake --workflow native
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        run: cmake --workflow gcc
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        run: cmake --workflow debug
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        run: cmake --workflow asan
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        run: cmake --workflow tsan
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        run: cmake --workflow release
+
   workflows:
     name: workflow checks
     runs-on: ubuntu-26.04

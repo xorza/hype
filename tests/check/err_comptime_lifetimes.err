@@ -1,0 +1,25 @@
+src/main.hype:3:25: error: the result refers to `Item(value: 1)`, which ends with the call
+comptime VALUE: &Item = &Item(value: 1)
+                        ^^^^^^^^^^^^^^^
+src/main.hype:3:25: note: a value in no place ends with its statement
+comptime VALUE: &Item = &Item(value: 1)
+                        ^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Item` is not
+src/main.hype:6:5: error: the result refers to `x`, which ends with the call
+    &x
+    ^^
+src/main.hype:7:1: note: it ends here
+}
+^
+src/main.hype:11:5: error: the result refers to `xs`, which ends with the call
+    &xs
+    ^^^
+src/main.hype:12:1: note: it ends here
+}
+^
+src/main.hype:15:10: error: computing `BAD` panicked: division by zero
+comptime BAD = GOOD / ZERO
+         ^^^
+src/main.hype:15:16: note: panicked here
+comptime BAD = GOOD / ZERO
+               ^^^^^^^^^^^

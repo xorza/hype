@@ -1,0 +1,7 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+fma
+fmaf
+strtof
+trunc
+truncf

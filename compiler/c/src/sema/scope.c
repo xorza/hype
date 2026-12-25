@@ -1,0 +1,415 @@
+#include "traits.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *text(Syntax *s, const Token *t) {
+    return copy_text(s->arena, spelling(s, t));
+}
+
+static void named(Syntax *s, const Token *at, const char *name, const char *reason) {
+    diagnose(s, (Problem){.span = at->span, .text = combine(s->arena, "`", name, reason)});
+}
+void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous) {
+    diagnose(s, (Problem){.span = at->span,
+                          .text = combine(s->arena, "`", name, "` is already declared"),
+                          .note_file = &s->file,
+                          .note_span = previous->span,
+                          .note = "declared here"});
+}
+void check_name(Syntax *s, const Token *at, const char *name) {
+    if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self") ||
+        implicit_type(name) != LI_NONE || implicit_variant((Text){name, strlen(name)}) != LI_NONE) {
+        named(s, at, name, "` is the language's name, and a program cannot declare it");
+    }
+}
+static Item *slot(const Scope *scope, const char *name) {
+    size_t hash = 0;
+    for (const char *s = name; *s; s++) {
+        hash = hash * 31U + (unsigned char)*s;
+    }
+    size_t i = hash % scope->capacity;
+    const size_t start = i;
+    while (scope->slots[i].name && strcmp(scope->slots[i].name, name) != 0) {
+        i = i + 1 == scope->capacity ? 0 : i + 1;
+        if (i == start) {
+            abort();
+        }
+    }
+    return &scope->slots[i];
+}
+const Item *item_named(const Module *module, const char *name) {
+    if (!module->scope) {
+        return NULL;
+    }
+    const Item *item = slot(module->scope, name);
+    const Item *global = module->scope->lang->items[implicit_type(name)];
+    if (global) {
+        return global;
+    }
+    return item->name ? item : NULL;
+}
+static Item *insert(Module *m, const Token *at) {
+    Syntax *s = &m->syntax;
+    const char *name = text(s, at);
+    Item *item = slot(m->scope, name);
+    if (item->name) {
+        redeclared(s, at, name, item->at);
+        return NULL;
+    }
+    *item = (Item){.name = name, .at = at, .module = m};
+    return item;
+}
+static const char *last_part(const char *name) {
+    const char *last = strrchr(name, '/');
+    return last ? last + 1 : name;
+}
+static Module *module_at(Package *p, const char *name) {
+    for (Module *m = p->modules; m; m = m->next) {
+        if (!strcmp(m->name, name)) {
+            return m;
+        }
+    }
+    return NULL;
+}
+static Text parent(const Module *m) {
+    const char *slash = strrchr(m->name, '/');
+    return (Text){m->name, slash ? (size_t)(slash - m->name) : 0};
+}
+static bool within(Text root, const char *name) {
+    return !root.length || (!strncmp(root.data, name, root.length) &&
+                            (!name[root.length] || name[root.length] == '/'));
+}
+static const char *privacy(Arena *arena, const Module *owner, Tag visible) {
+    if (visible == V_PACKAGE) {
+        return "` is private to its package";
+    }
+    if (visible == V_PARENT) {
+        char *name = copy_text(arena, parent(owner));
+        for (char *p = name; *p; p++) {
+            if (*p == '/') {
+                *p = '.';
+            }
+        }
+        return combine(arena, "` is private to `", name, "` and the modules under it");
+    }
+    return "` is private to its module";
+}
+Tag exposed_by(Module *module, const Node *item, Tag outer) {
+    Tag visible = tag_of(item, R_VISIBILITY);
+    if (visible == V_PARENT && !parent(module).length) {
+        const Token *keyword = item->first;
+        while (keyword < item->last && keyword->kind != T_PUB) {
+            keyword++;
+        }
+        diagnose(&module->syntax,
+                 (Problem){
+                     .span = keyword->span,
+                     .text = "no module is above this one, so `pub(parent)` is `pub`: write that"});
+        visible = V_PACKAGE;
+    }
+    return visible < outer ? visible : outer;
+}
+void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item) {
+    const Tag own = tag_of(item->node, R_VISIBILITY);
+    if (exposed <= V_PRIVATE || own == V_EXPORTED) {
+        return;
+    }
+    if (own == V_PACKAGE && exposed <= V_PACKAGE) {
+        return;
+    }
+    if (own == V_PARENT && exposed == V_PARENT && within(parent(item->module), parent(from).data)) {
+        const Text below = parent(from);
+        if (below.length >= parent(item->module).length) {
+            return;
+        }
+    }
+    Syntax *s = &from->syntax;
+    const char *name = exposed == V_EXPORTED  ? "export"
+                       : exposed == V_PACKAGE ? "pub"
+                                              : "pub(parent)";
+    const char *start = combine(s->arena, "`", item->name, privacy(s->arena, item->module, own));
+    diagnose(s, (Problem){.span = at->span,
+                          .text = combine(s->arena, start, ", and what is `",
+                                          combine(s->arena, name, "` names it", "")),
+                          .note_file = &item->module->syntax.file,
+                          .note_span = item->at->span,
+                          .note = "declared here"});
+}
+bool visible_from(const Module *from, const Module *owner, const Node *item) {
+    const Tag visible = tag_of(item, R_VISIBILITY);
+    if (from == owner || visible == V_EXPORTED) {
+        return true;
+    }
+    const bool own = owner->scope && owner->scope->package == from->scope->package;
+    if (own &&
+        (visible == V_PACKAGE || (visible == V_PARENT && within(parent(owner), from->name)))) {
+        return true;
+    }
+    return false;
+}
+void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
+                      const Token *declared) {
+    if (visible_from(from, owner, item)) {
+        return;
+    }
+    const Tag visible = tag_of(item, R_VISIBILITY);
+    Syntax *s = &from->syntax;
+    diagnose(
+        s, (Problem){.span = at->span,
+                     .text = combine(s->arena, "`", text(s, at), privacy(s->arena, owner, visible)),
+                     .note_file = &owner->syntax.file,
+                     .note_span = declared->span,
+                     .note = "declared here"});
+}
+static const Item *item_of(Module *from, Module *module, const Token *at) {
+    Syntax *s = &from->syntax;
+    const char *name = text(s, at);
+    const Item *item = item_named(module, name);
+    if (!item || item->module != module || !item->node || item->node == module->root) {
+        named(s, at, name, "` is not declared");
+        return NULL;
+    }
+    const size_t before = s->problem_count;
+    check_visibility(from, at, module, item->node, item->at);
+    return before == s->problem_count ? item : NULL;
+}
+const Item *lookup_item(Module *here, const Node *path) {
+    Syntax *s = &here->syntax;
+    const char *name = text(s, path->first);
+    const Item *item = item_named(here, name);
+    if (!item && implicit_type(name) != LI_NONE) {
+        return require_lang(s, here->scope->lang, implicit_type(name), path->first->span,
+                            "this names");
+    }
+    if (!item) {
+        named(s, path->first, name, "` is not declared");
+        return NULL;
+    }
+    if (path->kind == N_NAME || !item->node) {
+        return item;
+    }
+    if (path->kind == N_FIELD && required(path, R_BASE)->kind == N_NAME &&
+        item->node->kind == N_FILE) {
+        return item_of(here, item->module, token_of(path, R_NAME));
+    }
+    const Node *root = path->kind == N_FIELD ? required(path, R_BASE) : path;
+    const Span span = span_of(root);
+    const char *prefix =
+        copy_text(s->arena, (Text){s->file.text.data + span.start, span.end - span.start});
+    diagnose(s,
+             (Problem){.span = span,
+                       .text = combine(s->arena, "`", prefix,
+                                       "` is no module: a type, a trait or a value is named after "
+                                       "one here, and an associated type after a type parameter")});
+    return NULL;
+}
+static void use_path(Program *program, Module *m, const char *full, const Token *at, Span span) {
+    Syntax *s = &m->syntax;
+    Package *p = m->scope->package;
+    const char *slash = strchr(full, '/');
+    const char *name = full;
+    if (slash) {
+        const Text first = {full, (size_t)(slash - full)};
+        if (p != program->core && equals(first, "core")) {
+            p = program->core;
+            name = slash + 1;
+        } else {
+            for (const Import *edge = p->imports; edge; edge = edge->next) {
+                if (equals(first, edge->dependency->name)) {
+                    p = edge->package;
+                    name = slash + 1;
+                    break;
+                }
+            }
+        }
+    }
+    Module *module = module_at(p, name);
+    const Item *target = NULL;
+    if (!module) {
+        const char *last = last_part(name);
+        const char *parent =
+            last == name ? "" : copy_text(s->arena, (Text){name, (size_t)(last - name) - 1});
+        Module *owner = module_at(p, parent);
+        if (owner) {
+            target = item_of(m, owner, at);
+        } else {
+            diagnose(s, (Problem){.span = span, .text = "no module or item is at this path"});
+        }
+    }
+    check_name(s, at, text(s, at));
+    Item *use = insert(m, at);
+    if (!use) {
+        return;
+    }
+    if (module) {
+        use->module = module;
+        use->node = module->root;
+    } else if (target) {
+        use->node = target->node;
+        use->module = target->module;
+        use->value = target->value;
+    }
+}
+static void imports(Program *program, Module *m) {
+    Syntax *s = &m->syntax;
+    const char *last = last_part(m->name);
+    if (last != m->name) {
+        const char *path = copy_text(s->arena, (Text){m->name, (size_t)(last - m->name) - 1});
+        Module *parent = module_at(m->scope->package, path);
+        const Item *other = parent ? item_named(parent, last) : NULL;
+        if (other && other->module == parent && other->node) {
+            const char *start = combine(s->arena, "`", last, "` is also the module in `");
+            diagnose(&parent->syntax,
+                     (Problem){.span = other->at->span,
+                               .text = combine(s->arena, start, s->file.path, "`")});
+        }
+    }
+    for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
+        if (n->kind != N_USE) {
+            continue;
+        }
+        const Node *path = required(n, R_PATH);
+        Buffer buffer = {.arena = s->arena};
+        for (const Token *t = path->first; t <= path->last; t++) {
+            if (t->kind == T_IDENT) {
+                if (buffer.length) {
+                    repeat(&buffer, '/', 1);
+                }
+                append(&buffer, spelling(s, t));
+            }
+        }
+        const Node *names = child(n, R_NAMES);
+        if (!names) {
+            repeat(&buffer, 0, 1);
+            use_path(program, m, buffer.data, path->last, span_of(path));
+        } else {
+            repeat(&buffer, '/', 1);
+            const size_t start = buffer.length;
+            for (const Node *name = names; name; name = name->next) {
+                buffer.length = start;
+                append(&buffer, spelling(s, name->first));
+                repeat(&buffer, 0, 1);
+                use_path(program, m, buffer.data, name->first, span_of(name));
+            }
+        }
+    }
+}
+static void collect(LangItems *lang, Package *package, Module *m) {
+    Syntax *s = &m->syntax;
+    Arena *arena = s->arena;
+    size_t names = 0;
+    const Node *nodes = child(m->root, R_ITEMS);
+    for (const Node *n = nodes; n; n = n->next) {
+        names++;
+        if (n->kind == N_USE) {
+            for (const Node *it = child(n, R_NAMES); it; it = it->next) {
+                names++;
+            }
+        }
+    }
+    Scope *scope = NEW(arena, Scope, 1);
+    m->scope = scope;
+    *scope = (Scope){.package = package, .lang = lang, .capacity = names * 2 + 1};
+    scope->slots = NEW(arena, Item, scope->capacity);
+    memset(scope->slots, 0, scope->capacity * sizeof(Item));
+    Item **next = &scope->first;
+    if (child(m->root, R_WHEN)) {
+        diagnose(s, (Problem){.span = span_of(m->root),
+                              .text = "the C bootstrap does not check this yet"});
+    }
+    for (const Node *n = nodes; n; n = n->next) {
+        if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
+            continue;
+        }
+        if (n->kind != N_FN && n->kind != N_STRUCT && n->kind != N_ENUM && n->kind != N_TRAIT &&
+            n->kind != N_COMPTIME_LET) {
+            if (!package->embedded) {
+                diagnose(s, (Problem){.span = span_of(n),
+                                      .text = "the C bootstrap does not check this yet"});
+            }
+            if (n->kind != N_EFFECT) {
+                continue;
+            }
+        }
+        Item *item = insert(m, token_of(n, R_NAME));
+        if (!item) {
+            continue;
+        }
+        item->node = n;
+        const size_t before = s->problem_count;
+        const Lang kind = read_lang(s, n);
+        if (kind != LI_NONE) {
+            register_lang(lang, kind, item);
+        } else if (before == s->problem_count) {
+            check_name(s, item->at, item->name);
+            if (before != s->problem_count) {
+                *item = (Item){0};
+                continue;
+            }
+        }
+        *next = item;
+        next = &item->next;
+        if (n->kind == N_FN) {
+            Function *fn = NEW(arena, Function, 1);
+            *fn = (Function){.name = item->name, .package = package, .module = m, .node = n};
+            item->value.function = fn;
+        } else if (n->kind == N_COMPTIME_LET) {
+            Constant *value = NEW(arena, Constant, 1);
+            *value = (Constant){.item = item};
+            item->value.constant = value;
+        } else if (n->kind == N_TRAIT) {
+            item->value.trait = declare_trait(arena, item, kind);
+        } else if (n->kind == N_STRUCT || n->kind == N_ENUM) {
+            Record *record = NEW(arena, Record, 1);
+            *record = (Record){.item = item};
+            item->value.record = record;
+        }
+    }
+}
+void resolve(Checked *checked) {
+    Program *program = checked->program;
+    for (Package *p = program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            collect(&checked->lang, p, m);
+        }
+    }
+    for (Package *p = program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            imports(program, m);
+        }
+        Module *main_module = module_at(p, "main");
+        const Item *entry = main_module ? item_named(main_module, "main") : NULL;
+        if (p->manifest.executable &&
+            (!entry || entry->module != main_module || !entry->node || entry->node->kind != N_FN ||
+             tag_of(entry->node, R_LINKAGE) == V_EXTERN)) {
+            diagnose(&p->manifest.syntax,
+                     (Problem){.span = p->manifest.executable_span,
+                               .text = "this names the executable of a program, and the package "
+                                       "has no `fn main`"});
+        }
+    }
+}
+
+void register_lang(LangItems *items, Lang kind, const Item *item) {
+    assert(kind != LI_NONE);
+    const Item *first = items->items[kind];
+    if (!first) {
+        items->items[kind] = item;
+        return;
+    }
+    Syntax *s = &item->module->syntax;
+    diagnose(s, (Problem){.span = item->at->span,
+                          .text = combine(s->arena, "`", item->name, "` is already declared"),
+                          .note_file = &first->module->syntax.file,
+                          .note_span = first->at->span,
+                          .note = "declared here"});
+}
+bool is_lang(Type type, Lang kind) {
+    if (!type.record || !type.record->item) {
+        return false;
+    }
+    const Item *item = type.record->item;
+    const Scope *scope = item->module->scope;
+    return scope->lang->items[kind] == item;
+}

@@ -1,0 +1,166 @@
+#include "check.h"
+
+bool array_place(const Expr *value) {
+    while (value->kind == PROJECT) {
+        value = value->first;
+    }
+    return value->kind == INDEX || value->kind == SLICE;
+}
+bool behind_reference(const Expr *value) {
+    while (value->kind == PROJECT || value->kind == INDEX || value->kind == SLICE) {
+        value = value->first;
+    }
+    return value->kind == DEREF;
+}
+
+bool taken_in_guard(Checker *c, const Expr *place) {
+    const Expr *base = place;
+    while (base->kind == PROJECT) {
+        base = base->first;
+    }
+    if (base->kind != BINDING || !base->value.binding->guarded) {
+        return false;
+    }
+    check_error(c, place->node,
+                combine(c->arena, "a guard reads what its arm binds, and `",
+                        base->value.binding->name,
+                        "` is taken here: it is the arm's once the guard holds"));
+    return true;
+}
+void changeable(Checker *c, Expr *place, Change change) {
+    Expr *base = place;
+    bool indirect = false;
+    while (base->kind == PROJECT || base->kind == DEREF || base->kind == INDEX ||
+           base->kind == SLICE) {
+        if (base->kind == DEREF) {
+            if (pointer(base->first->type)) {
+                if (base->first->type.kind == RAW_PTR) {
+                    check_error(
+                        c, place->node,
+                        "this is behind a `*T`, and only a `*mut T` changes what it points to");
+                }
+                return;
+            }
+            Expr *index = mutable_index(c, base->first);
+            if (index) {
+                base = index;
+                indirect = false;
+                continue;
+            }
+            if (base->first->type.kind == SHARED_REF) {
+                check_error(c, place->node,
+                            "this is behind a `&`, and only a `&mut` changes what it refers to");
+                return;
+            }
+            indirect = true;
+        }
+        base = base->first;
+    }
+    if (base->kind == BINDING && base->value.binding->guarded) {
+        check_error(c, place->node,
+                    combine(c->arena, "a guard reads what its arm binds, and `",
+                            base->value.binding->name, "` is changed here"));
+        return;
+    }
+    if (indirect || base->type.kind == UNKNOWN) {
+        return;
+    }
+    if (base->named || base->kind == PARAM_VALUE) {
+        const char *name = base->named ? base->named->item->name : base->value.parameter->name;
+        const char *first = combine(c->arena, "`", name,
+                                    "` is known at compile time and never changes: `mut copy = ");
+        check_error(c, base->node, combine(c->arena, first, name, "` makes a value that does"));
+        return;
+    }
+    if (base->kind != BINDING) {
+        if (change == ASSIGN_VALUE) {
+            check_error(c, place->node, "this cannot be assigned to");
+        }
+        return;
+    }
+    const Binding *b = base->value.binding;
+    if (!b->mutable) {
+        diagnose(c->syntax,
+                 (Problem){.span = span_of(place->node),
+                           .text = combine(c->arena, "`", b->name, "` is not declared `mut`"),
+                           .note_file = &c->syntax->file,
+                           .note_span = b->at->span,
+                           .note = "declared here"});
+    }
+}
+Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind) {
+    if (kind == MUT_REF) {
+        changeable(c, place, BORROW_VALUE);
+    }
+    return make_expr(c, n, BORROW, reference_to(c->arena, kind, place->type), place);
+}
+Expr *deref(Checker *c, const Node *n, Expr *value) {
+    Type type = value->type;
+    if (pointer(type)) {
+        if (!c->in_unsafe) {
+            diagnose(
+                c->syntax,
+                (Problem){.span = n->first->span,
+                          .text =
+                              "what a pointer points to is read and written in an `unsafe` block"});
+        }
+        type = *type.element;
+    } else if (reference(type)) {
+        type = *type.element;
+    } else if (type.kind != UNKNOWN) {
+        const bool unbound = type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
+        const char *message =
+            unbound ? combine(c->arena, "this operator does not take ", type.name, "")
+                    : combine(c->arena, "this operator does not take `", type.name, "`");
+        check_error(c, value->node, message);
+        type = (Type){.kind = UNKNOWN, .name = "?"};
+    }
+    return make_expr(c, n, DEREF, type, value);
+}
+Expr *auto_deref(Checker *c, Expr *value) {
+    while (reference(value->type)) {
+        value = deref(c, value->node, value);
+    }
+    return value;
+}
+Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
+    const Type type = value->type;
+    if (type.kind == MUT_REF && (is_place(value) || want.kind == SHARED_REF)) {
+        Expr *place = deref(c, value->node, value);
+        return borrow(c, value->node, place, want.kind == SHARED_REF ? SHARED_REF : MUT_REF);
+    }
+    if (!is_place(value) || copyable(type)) {
+        return value;
+    }
+    if (type.kind == SLICE_TYPE) {
+        check_error(c, value->node, "a slice is reached through a reference alone, as `&a[i..j]`");
+    } else if (array_place(value)) {
+        check_error(
+            c, value->node,
+            "this is a value of an array, and what is not copyable is not moved out of one");
+    } else if (type.kind == STR_TYPE) {
+        check_error(c, value->node,
+                    "a `Str` is reached through a reference alone, as `&text[i..j]`");
+    } else if (behind_reference(value)) {
+        const Expr *base = value;
+        while (base->kind == PROJECT) {
+            base = base->first;
+        }
+        check_error(
+            c, value->node,
+            pointer(base->first->type)
+                ? "this is behind a pointer, and what is not copyable is not moved out of one"
+                : "this is behind a reference, and what is not copyable is not moved out of one");
+    } else if (taken_in_guard(c, value)) {
+        value->type = (Type){.kind = UNKNOWN, .name = "?"};
+        return value;
+    } else if (expect == RETURNED) {
+        return make_expr(c, value->node, TAKE, type, value);
+    } else {
+        check_error(
+            c, value->node,
+            combine(c->arena, "`", type.name, "` is not copyable: `.move()` gives it away"));
+    }
+    value->type = (Type){.kind = UNKNOWN, .name = "?"};
+    return value;
+}

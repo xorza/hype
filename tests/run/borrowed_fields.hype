@@ -1,0 +1,38 @@
+struct Pair { a: u8, b: u8 }
+struct View { pair: &mut Pair }
+impl Pair {
+    fn new(a: u8, b: u8) -> Self {
+        Self(a:, b:)
+    }
+    fn swap(self: &mut Self) {
+        *self = Pair.new(self.b, self.a)
+    }
+    fn left(self: &Self) -> &u8 {
+        &self.a
+    }
+    fn sum(self: Self) -> u8 {
+        self.a + self.b
+    }
+}
+fn link(a: &mut Pair, b: &Pair) -> &mut Pair from a {
+    a.a += b.b
+    a
+}
+fn update(window: &mut View) {
+    window.pair.swap()
+    let b = &mut window.pair.b
+    *b += 3
+}
+fn main() -> u8 {
+    mut p = Pair.new(4, 6)
+    let q = Pair.new(10, 20)
+    mut view = View(pair: link(&mut p, &q))
+    update(&mut view)
+    if *view.pair.left() != 6 {
+        return 1
+    }
+    if view.pair.b != 27 {
+        return 2
+    }
+    p.sum()
+}

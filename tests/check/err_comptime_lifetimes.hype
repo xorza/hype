@@ -1,0 +1,15 @@
+struct Item { value: i32 }
+
+comptime VALUE: &Item = &Item(value: 1)
+comptime LOCAL: &i32 = {
+    let x = 3_i32
+    &x
+}
+comptime SLICE: &[i32] = {
+    mut xs = [1_i32, 2]
+    xs[0] = 4
+    &xs
+}
+comptime GOOD = 1_u8
+comptime ZERO = GOOD - 1
+comptime BAD = GOOD / ZERO

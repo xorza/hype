@@ -1,0 +1,84 @@
+fn next(n: &mut i32) -> i32 {
+    *n += 1
+    *n
+}
+
+fn main() -> u8 {
+    if char.from(0x10ffff_u32) != '\u{10ffff}' {
+        return 1
+    }
+    if u32.from('😺') != 0x1f63a {
+        return 2
+    }
+    if i8.wrapping_from(255_u16) != -1 || u64.wrapping_from(-1_i7) != 18446744073709551615 {
+        return 3
+    }
+    if 0_u3.wrapping_sub(1).wrapping_mul(2).wrapping_add(2) != 0 {
+        return 4
+    }
+    if (-1_i7).count_ones() != 7 || 0_u17.trailing_zeros() != 17 || 2_u7.leading_zeros() != 5 {
+        return 5
+    }
+    if 1.5_f32.ceil() != 2.0 || (-1.5_f64).floor() != -2.0 || (-1.5_f32).trunc() != -1.0 {
+        return 6
+    }
+    if 4.0_f64.sqrt() != 2.0 || 0.5_f32.mul_add(4.0, 1.0) != 3.0 {
+        return 7
+    }
+    if 134217729.0_f64.mul_add(134217727.0, -18014398509481984.0) != -1.0 {
+        return 8
+    }
+    if u64.from(18446744073709549568.0_f64) != 18446744073709549568 {
+        return 9
+    }
+    if f64.from(18446744073709551615_u64) != 18446744073709551616.0 {
+        return 10
+    }
+    if f32.from(-3_i7) != -3.0 || i7.from(-64.75_f32) != -64 {
+        return 11
+    }
+    if f32.from(0.25_f64) != 0.25 || f64.from(0.75_f32) != 0.75 {
+        return 12
+    }
+    if u8.from(-0.99_f64) != 0 || i64.from(-9223372036854775808_f64) != -9223372036854775808 {
+        return 13
+    }
+    let last = 340282356779733623858607532500980858880.0_f64
+    if f32.from(last) != 340282346638528859811704183484516925440.0_f32 {
+        return 14
+    }
+    if f32.from(-last) != -340282346638528859811704183484516925440.0_f32 {
+        return 15
+    }
+    if f32.from(1.0_f64 / 0.0) != 1.0_f32 / 0.0 {
+        return 16
+    }
+    let nan = f32.from(0.0_f64 / 0.0)
+    if nan == nan {
+        return 17
+    }
+    mut n = 6_i32
+    if !(u3.checked_from(next(&mut n)) is Some(7)) ||
+            !(u3.checked_from(next(&mut n)) is None) ||
+            n != 8 {
+        return 18
+    }
+    if !(i7.checked_from(-64.75_f32) is Some(-64)) || !(i7.checked_from(-65.0_f32) is None) {
+        return 19
+    }
+    if !(u8.checked_from(-0.99_f64) is Some(0)) || !(u8.checked_from(-1.0_f64) is None) {
+        return 20
+    }
+    if !(i64.checked_from(9223372036854775808_u64) is None) || !(i32.checked_from(nan) is None) {
+        return 21
+    }
+    if !(char.checked_from(0xd800_u32) is None) ||
+            !(char.checked_from(0x10ffff_u32) is Some('\u{10ffff}')) {
+        return 22
+    }
+    if !(f32.checked_from(last) is Some(_)) ||
+            !(f32.checked_from(340282356779733661637539395458142568448.0_f64) is None) {
+        return 23
+    }
+    u8.from(u32.from(char.from(65_i8)))
+}

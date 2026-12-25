@@ -1785,7 +1785,24 @@ impl Lowerer {
         let hir = self.hir
         let node = hir.nodes[expr]
         let mark = self.operand_stack.len()
-        self.push_operands(heap, inits.len(), |nth| init(hir, inits[nth]).value)
+        // Sorting the operands into layout order must preserve the order of moves and reads.
+        mut highest = 0_usize
+        mut highest_move = 0_usize
+        mut early = 0_usize
+        for nth in 0..inits.len() {
+            let (field:, value:) = init(hir, inits[nth])
+            let moving = hir.exprs[value] is .Move(_)
+            if field < highest_move || moving && field < highest || !self.is_inert(value) {
+                early = nth
+            }
+            if field > highest {
+                highest = field
+            }
+            if moving && field > highest_move {
+                highest_move = field
+            }
+        }
+        self.push_values(heap, inits.len(), early, |nth| init(hir, inits[nth]).value)
         // A struct nothing takes is made too: what is moved into it has left its place.
         let place = self.place_of(dest, expr)
         // Each field is set once, so every place of the second run is written.
@@ -2597,13 +2614,23 @@ impl Lowerer {
     /// expression after it may assign to the place, or where it reads through a loan that would
     /// last to a call that takes a `&mut` lent in two phases, which may be of the same value.
     fn push_operands(self: &mut Self, heap: Heap, count: usize, expr: &fn(usize) -> ExprId) {
-        mut last_active = None
+        mut early = 0_usize
         for nth in (0..count).rev() {
             if !self.is_inert(expr(nth)) {
-                last_active = Some(nth)
+                early = nth
                 break
             }
         }
+        self.push_values(heap, count, early, expr)
+    }
+
+    fn push_values(
+        self: &mut Self,
+        heap: Heap,
+        count: usize,
+        early: usize,
+        expr: &fn(usize) -> ExprId,
+    ) {
         mut is_reserved = false
         for nth in 0..count {
             if self.hir.exprs[expr(nth)] is .Ref(borrow: .TwoPhase, ..) {
@@ -2613,11 +2640,7 @@ impl Lowerer {
         }
         for nth in 0..count {
             let expr = expr(nth)
-            let is_early = (match last_active {
-                Some(active) => nth < active,
-                None => false,
-            }) ||
-                is_reserved && self.is_behind_loan(expr)
+            let is_early = nth < early || is_reserved && self.is_behind_loan(expr)
             let operand = if is_early && self.is_read(expr) {
                 self.operand_in_temp(heap, expr)
             } else {

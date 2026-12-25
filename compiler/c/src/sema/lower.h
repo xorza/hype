@@ -1,0 +1,45 @@
+#pragma once
+#include "mir.h"
+
+typedef struct Cleanup Cleanup;
+struct Cleanup {
+    const Local *storage;
+    const Expr *deferred, *end;
+    Cleanup *outer;
+};
+typedef struct LoopTargets LoopTargets;
+struct LoopTargets {
+    BasicBlock *head, *exit;
+    Cleanup *mark;
+};
+typedef struct {
+    Arena *arena;
+    Mir *mir;
+    BasicBlock *block;
+    Cleanup *cleanup;
+    LoopTargets *loop;
+    size_t parameter_count;
+    const Expr *scope, *statement;
+    Checked *checked;
+} Builder;
+bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args);
+void jump(Builder *b, BasicBlock *to);
+void cleanup(Builder *b, const Local *storage, const Expr *defer);
+void destroy(Builder *b, Operand target);
+void into(Builder *b, const Expr *expr, size_t dest);
+void unwind(Builder *b, Cleanup *mark);
+void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer);
+void lower_match(Builder *b, const Expr *expr, size_t dest);
+void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer);
+void unpack(Builder *b, const Expr *stmt);
+BasicBlock *fresh(Builder *b);
+void place(Builder *b, BasicBlock *block);
+Instruction *emit(Builder *b, Instruction value);
+size_t local(Builder *b, Type type, const char *name);
+Operand operand(Builder *b, const Expr *e);
+Operand in_temp(Builder *b, const Expr *e);
+bool inert(const Expr *e);
+bool promotable(const Expr *e);
+size_t promote(Builder *b, const Expr *e);
+Operand indexed(Builder *b, const Expr *e);
+void recheck(Builder *b, Operand target, const Expr *at);

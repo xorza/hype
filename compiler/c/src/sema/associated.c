@@ -1,0 +1,162 @@
+#include "instance.h"
+#include "traits.h"
+#include <string.h>
+
+struct Associated {
+    Parameter value;
+    Bound goal;
+    const char *name;
+    Associated *next;
+};
+
+static const Type unknown = {.name = "?"};
+
+static const Node *declaration(const Trait *trait, const char *name) {
+    const Item *item = trait->item;
+    for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+        if (n->kind == N_ASSOC_TYPE &&
+            equals(spelling(&item->module->syntax, token_of(n, R_NAME)), name)) {
+            return n;
+        }
+    }
+    return NULL;
+}
+static Type project_type(const Bound *goal, const char *name, const Node *node) {
+    Trait *trait = goal->trait;
+    Module *m = trait->item->module;
+    Arena *arena = m->syntax.arena;
+    for (const Associated *a = trait->projections; a; a = a->next) {
+        if (a->value.node == node && same_arguments(a->goal.args, goal->args)) {
+            return (Type){.name = a->value.name, .kind = TYPE_PARAM, .parameter = &a->value};
+        }
+    }
+    const Type type = goal->args.args[0].type;
+    Associated *a = NEW(arena, Associated, 1);
+    *a = (Associated){.name = name, .goal = *goal, .next = trait->projections};
+    a->value = (Parameter){.node = node,
+                           .index = SIZE_MAX,
+                           .projection = a,
+                           .name = combine(arena, type.name, ".", name)};
+    trait->projections = a;
+    Checker c = {.checked = trait->checked,
+                 .arena = arena,
+                 .module = m,
+                 .syntax = &m->syntax,
+                 .generics = goal->args};
+    associated_bounds(&c, &a->value, node);
+    return (Type){.name = a->value.name, .kind = TYPE_PARAM, .parameter = &a->value};
+}
+static Association *binding(const Implementation *impl, const char *name) {
+    for (Association *b = impl->associated; b; b = b->next) {
+        if (!strcmp(b->name, name)) {
+            return b;
+        }
+    }
+    return NULL;
+}
+Type impl_type(const Implementation *impl, Association *assoc) {
+    if (assoc->type.name) {
+        return assoc->type;
+    }
+    Module *m = impl->module;
+    const Node *value = required(assoc->node, R_TY);
+    if (assoc->resolving) {
+        diagnose(&m->syntax,
+                 (Problem){.span = span_of(value), .text = "this associated type needs itself"});
+        return unknown;
+    }
+    assoc->resolving = true;
+    Function owner = {.owner = impl->header.args.args[0].type,
+                      .implementation = impl,
+                      .module = m,
+                      .package = m->scope->package};
+    Checker c = {.checked = impl->header.trait->checked,
+                 .arena = m->syntax.arena,
+                 .module = m,
+                 .syntax = &m->syntax,
+                 .generics = impl->generics,
+                 .function = &owner};
+    assoc->type = type_expression(&c, value);
+    assoc->resolving = false;
+    return assoc->type;
+}
+Type associated_type(Checker *c, Type base, const Node *path) {
+    const Token *at = token_of(path, R_NAME);
+    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    const bool self = equals(spelling(c->syntax, path->first), "Self");
+    if (self && c->function && c->function->implementation) {
+        const Implementation *impl = c->function->implementation;
+        Association *a = binding(impl, name);
+        if (a) {
+            return impl_type(impl, a);
+        }
+        if (declaration(impl->header.trait, name)) {
+            return unknown;
+        }
+    } else if (base.kind == TYPE_PARAM) {
+        const Bound *found = NULL;
+        const Node *node = NULL;
+        for (const Bound *b = base.parameter->bounds; b; b = b->next) {
+            const Node *item = declaration(b->trait, name);
+            if (item) {
+                if (found) {
+                    diagnose(
+                        c->syntax,
+                        (Problem){.span = at->span,
+                                  .text = combine(c->arena, "two traits give the associated type `",
+                                                  name, "`")});
+                    return unknown;
+                }
+                found = b;
+                node = item;
+            }
+        }
+        if (found) {
+            return project_type(found, name, node);
+        }
+    } else {
+        check_error(c, path,
+                    "an associated type is named after a type parameter, or after `Self` in a "
+                    "trait or an impl of one: the type that this stands for is written itself");
+        return unknown;
+    }
+    const char *prefix = combine(c->arena, "`", base.name, "` has no associated type `");
+    diagnose(c->syntax, (Problem){.span = at->span,
+                                  .text = combine(c->arena, prefix, name, "` of its bounds")});
+    return unknown;
+}
+
+Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
+    const Associated *a = param->projection;
+    Bound goal = a->goal;
+    goal.args = substitute_arguments(arena, args, goal.args);
+    if (!inferred(goal.args)) {
+        return unknown;
+    }
+    const Type type = goal.args.args[0].type;
+    const Selection selected = select_impl(arena, &goal);
+    if (selected.kind == ASSUMED) {
+        return project_type(&goal, a->name, param->node);
+    }
+    if (selected.kind == BUILT_IN) {
+        if (goal.trait->lang == LI_PARSE) {
+            const Item *item = goal.trait->checked->lang.items[LI_PARSE_ERROR];
+            if (!item) {
+                return unknown;
+            }
+            Checker c = {.checked = goal.trait->checked,
+                         .arena = arena,
+                         .module = item->module,
+                         .syntax = &item->module->syntax};
+            return declared_type(&c, item, item->node);
+        }
+        return type;
+    }
+    if (selected.impl) {
+        Association *b = binding(selected.impl, a->name);
+        if (b) {
+            return substitute(arena, selected.args, impl_type(selected.impl, b));
+        }
+    }
+    return unknown;
+}

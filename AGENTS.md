@@ -13,6 +13,9 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
   held to: `bootstrap`. A cargo workspace, with an [`AGENTS.md`](compiler/rust/AGENTS.md).
 - **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs, a package for each
   stage, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
+- **`compiler/c/`** — the experimental C bootstrap is developed only on the `bootstrap-c` branch.
+  Leave it untouched on `master` and other branches, even when changes to the language, library
+  or shared tests break it. Rust builds the first `hype` and serves as the reference.
 - **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, an
   ordinary package a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
@@ -27,9 +30,8 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
 Decisions:
 
 - **A compiler is a folder of `compiler/`, named by the language it is written in**, with its own
-  build files, so the root is the language's and no one toolchain's. Refused: a third, small one in C to
-  start from, as the one in Rust does that; a cargo workspace at the root, as Rust and Gleam have,
-  which reads as a Rust project; a folder at the root for each compiler.
+  build files, so the root is the language's and no one toolchain's. Refused: a cargo workspace at
+  the root, as Rust and Gleam have, which reads as a Rust project; a folder at the root for each compiler.
 - **What more than one compiler reads is outside `compiler/`**: the library, the cases and the
   examples.
 
@@ -37,7 +39,7 @@ Decisions:
 
 The gate and what each lane of it holds are in [`compiler/rust/AGENTS.md`](compiler/rust/AGENTS.md):
 its tests run the suites of `tests/`, check the library and hold the compiler in Hype to the one in
-Rust, so it is the whole repository's.
+Rust. Run the [C gate](compiler/c/AGENTS.md#verification) only on `bootstrap-c`.
 
 - **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which

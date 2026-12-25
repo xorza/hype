@@ -151,3 +151,20 @@ fn moved(s: &mut Round) { match s.move() { Round.Circle(r) => {}, _ => {} }
     s.drop() }
 enum E3 { L(w: &mut i32), R(w: &mut (n: i32)) }
 fn held_mut(e: E3) { match e { E3.L(w) | E3.R((n: w)) => {} } }
+
+fn after_failed_test(x: Round) {
+    if x.move() is .Circle(_) { return }
+    x.drop()
+}
+
+fn after_wildcard(x: Round) {
+    match x.move() { _ => {} }
+    x.drop()
+}
+
+fn empty_place(x: Round, y: u8) {
+    x.drop()
+    match x.move() { _ => {} }
+    y.drop()
+    match y.move() { _ => {} }
+}

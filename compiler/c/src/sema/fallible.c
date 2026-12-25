@@ -1,0 +1,204 @@
+#include "check.h"
+#include "instance.h"
+
+static bool holds(Type type, Lang lang) {
+    if (!is_lang(type, lang)) {
+        return false;
+    }
+    const Record *r = type.record;
+    return r->variant_count == 2 && r->variants[0].count == 1 &&
+           r->variants[1].count == (lang == LI_RESULT ? 1U : 0U);
+}
+Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value) {
+    const Variant *v = &type.record->variants[which];
+    if (value) {
+        value->label = &type.record->members[v->start];
+    }
+    Expr *e = make_expr(c, n, VARIANT, type, value);
+    e->value.variant = v;
+    return e;
+}
+Expr *fail_expr(Checker *c, const Node *n) {
+    Type result = c->function->result;
+    Expr *value = NULL;
+    if (c->deferred) {
+        diagnose(c->syntax,
+                 (Problem){.span = n->first->span, .text = "`fail` cannot leave a deferred call"});
+    } else if (holds(result, LI_RESULT)) {
+        const Type error = result.record->members[1].type;
+        Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
+        value = make_variant(c, n, result, 1, given_error);
+    } else if (result.kind != UNKNOWN) {
+        diagnose(
+            c->syntax,
+            (Problem){.span = n->first->span,
+                      .text = "`fail` returns an error, and what it leaves returns no `Result`"});
+    }
+    return make_expr(c, n, RETURN, primitive("Never"), value);
+}
+Type success_type(Type result) {
+    if (holds(result, LI_RESULT) || holds(result, LI_OPTION)) {
+        return result.record->members[0].type;
+    }
+    return result;
+}
+Expr *returned(Checker *c, Expr *e, Type want) {
+    if (!same_type(want, c->function->result)) {
+        return e;
+    }
+    if (e->kind == VARIANT && holds(want, LI_RESULT) && same_type(want, e->type) &&
+        e->value.variant->index == 1) {
+        check_error(c, e->node, "an error is returned by `fail`, as `fail e` in place of `Err(e)`");
+    }
+    const Type inner = success_type(want);
+    if (!same_type(want, inner) && same_type(inner, e->type)) {
+        return make_variant(c, e->node, want, 0, e);
+    }
+    return e;
+}
+Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
+    const Item *item =
+        require_lang(c->syntax, &c->checked->lang, LI_OPTION, span_of(n), "`checked_from` gives");
+    if (!item || declared_type(c, item, n).kind == UNKNOWN ||
+        item->value.record->generics.count != 1) {
+        return make_expr(c, n, BLOCK, (Type){.name = "?"}, NULL);
+    }
+    Generics g = fresh_arguments(c->arena, item->value.record->generics);
+    g.args[0].type = to;
+    const Type option = record_instance(c->arena, item->value.record, g);
+    if (!holds(option, LI_OPTION)) {
+        return make_expr(c, n, BLOCK, (Type){.name = "?"}, NULL);
+    }
+    const Token *name = token_of(required(n, R_CALLEE), R_NAME);
+    Binding *b = bind_name(c, name, value->type);
+    c->bindings = b->outer;
+    const Type unit = {.kind = UNIT, .name = "()"};
+    Expr *stmt = make_expr(c, n, LET, unit, value);
+    stmt->value.binding = b;
+    Expr *arg = make_expr(c, n, BINDING, value->type, NULL);
+    arg->value.binding = b;
+    Expr *fits = make_expr(c, n, BUILTIN, primitive("bool"), arg);
+    fits->value.operation.op = FITS;
+    fits->value.operation.target = &option.record->members[0].type;
+    Expr *exact = make_expr(c, n, BUILTIN, to, arg);
+    exact->value.operation.op = EXACT;
+    fits->next = make_variant(c, n, option, 0, exact);
+    fits->next->next = make_variant(c, n, option, 1, NULL);
+    stmt->next = make_expr(c, n, IF, option, fits);
+    return make_expr(c, n, BLOCK, option, stmt);
+}
+static const Type unknown = {.name = "?"};
+
+Expr *match_arm(Checker *c, const Node *n, Expr *pat, Expr *value) {
+    pat->next = value;
+    Expr *arm = make_expr(c, n, ARM, value->type, pat);
+    (void)expand_patterns(c, arm, 1);
+    return arm;
+}
+static Expr *field_pattern(Checker *c, const Node *n, const Expr *source, const Token *at,
+                           Type type) {
+    if (!at) {
+        if (type.record && type.record->must_close) {
+            check_error(c, n,
+                        combine(c->arena, "`catch _` drops the error, and `", type.name,
+                                "` is must-close: `catch e` names it"));
+        }
+        return make_expr(c, n, WILD, type, NULL);
+    }
+    if (is_place(source) && !copyable(type)) {
+        check_error(
+            c, source->node,
+            combine(c->arena, "`", type.name,
+                    "` is not copyable, and is taken out only of a value given with `.move()`"));
+    }
+    Expr *field = make_expr(c, n, BOUND, type, NULL);
+    field->value.binding = bind_name(c, at, type);
+    return field;
+}
+static Expr *field_value(Checker *c, const Node *n, const Expr *field) {
+    Expr *value = make_expr(c, n, BINDING, field->type, NULL);
+    value->value.binding = field->value.binding;
+    return given(c, value, field->type, RETURNED);
+}
+static Expr *wrong_type(Checker *c, const Node *n, Type type) {
+    if (type.kind != UNKNOWN) {
+        const char *message = n->kind == N_TRY
+                                  ? "`?` takes an `Option` or a `Result`, and this is `"
+                              : n->kind == N_ELSE ? "`else` takes an `Option`, and this is `"
+                                                  : "`catch` takes a `Result`, and this is `";
+        const char *suffix = holds(type, LI_RESULT)   ? "`, which `catch _ { ... }` takes"
+                             : holds(type, LI_OPTION) ? "`, which `else` takes"
+                                                      : "`";
+        check_error(c, required(n, R_VALUE), combine(c->arena, message, type.name, suffix));
+    }
+    const Node *handler = child(n, n->kind == N_CATCH ? R_HANDLER : R_OTHERWISE);
+    if (handler) {
+        (void)check_as(c, handler, unknown, INVALID_HINT);
+    }
+    return make_expr(c, n, MATCH, unknown, NULL);
+}
+static Expr *early_return(Checker *c, const Node *n, Type result, Expr *error) {
+    Expr *held = error ? field_value(c, n, error) : NULL;
+    if (held) {
+        const Type expected = result.record->members[1].type;
+        if (!same_type(expected, held->type)) {
+            const char *head = combine(c->arena, "`", expected.name, "` does not implement `From[");
+            check_error(c, n, combine(c->arena, head, held->type.name, "]`"));
+        }
+    }
+    return make_expr(c, n, RETURN, primitive("Never"), make_variant(c, n, result, 1, held));
+}
+Expr *split_fallible(Checker *c, const Node *n) {
+    const Node *operand = required(n, R_VALUE);
+    Expr *source = check_as(c, operand, unknown, PLACE);
+    const Type type = source->type;
+    const bool option = holds(type, LI_OPTION);
+    const bool result = holds(type, LI_RESULT);
+    if ((!option && !result) || (n->kind == N_ELSE && !option) || (n->kind == N_CATCH && !result)) {
+        return wrong_type(c, n, type);
+    }
+    const Token *op = n->last;
+    if (n->kind == N_TRY) {
+        const Lang expected = option ? LI_OPTION : LI_RESULT;
+        if (!holds(c->function->result, expected)) {
+            diagnose(c->syntax,
+                     (Problem){.span = op->span,
+                               .text = option ? "`?` on an `Option` returns its `None`, and what "
+                                                "it leaves returns no `Option`"
+                                              : "`?` on a `Result` returns its error, and what it "
+                                                "leaves returns no `Result`"});
+            return make_expr(c, n, MATCH, unknown, NULL);
+        }
+        if (c->deferred) {
+            diagnose(c->syntax,
+                     (Problem){.span = op->span, .text = "`?` cannot leave a deferred call"});
+        }
+    } else {
+        op = operand->last + 1;
+        while (op < n->last && op->kind != T_CATCH && op->kind != T_ELSE) {
+            ++op;
+        }
+    }
+    Binding *outer = c->bindings;
+    const Type success = type.record->members[0].type;
+    Expr *field = field_pattern(c, n, source, op, success);
+    Expr *present = make_variant(c, n, type, 0, field);
+    Expr *first = match_arm(c, n, present, field_value(c, n, field));
+    c->bindings = outer;
+    const Token *name = n->kind == N_CATCH ? token_of(n, R_NAME) : op;
+    Expr *error = result ? field_pattern(c, n, source, name, type.record->members[1].type) : NULL;
+    Expr *absent = make_variant(c, n, type, 1, error);
+    Expr *other = NULL;
+    if (n->kind == N_TRY) {
+        other = early_return(c, n, c->function->result, error);
+    } else {
+        const Role role = n->kind == N_ELSE ? R_OTHERWISE : R_HANDLER;
+        other = check_as(c, required(n, role), success, GIVEN);
+    }
+    c->bindings = outer;
+    first->next = match_arm(c, n, absent, other);
+    first->next->next = source;
+    Expr *e = make_expr(c, n, MATCH, success, first);
+    e->value.arity = 1;
+    return e;
+}

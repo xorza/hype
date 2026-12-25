@@ -1,0 +1,80 @@
+#pragma once
+#include "type.h"
+
+typedef enum {
+    LI_NONE,
+    LI_OPTION,
+    LI_RESULT,
+    LI_COPY,
+    LI_SEND,
+    LI_SYNC,
+    LI_DESTROY,
+    LI_ADD,
+    LI_SUB,
+    LI_MUL,
+    LI_DIV,
+    LI_REM,
+    LI_NEG,
+    LI_ADD_ASSIGN,
+    LI_SUB_ASSIGN,
+    LI_MUL_ASSIGN,
+    LI_DIV_ASSIGN,
+    LI_REM_ASSIGN,
+    LI_EQ,
+    LI_ORD,
+    LI_ORDERING,
+    LI_INDEX,
+    LI_INDEX_MUT,
+    LI_FROM,
+    LI_RANGE,
+    LI_RANGE_INCLUSIVE,
+    LI_RANGE_FROM,
+    LI_ITERATOR,
+    LI_INTO_ITERATOR,
+    LI_ARCH,
+    LI_OS,
+    LI_HEAP,
+    LI_RUNTIME_ALLOC,
+    LI_RUNTIME_FREE,
+    LI_RUNTIME_COPY,
+    LI_RUNTIME_PANIC,
+    LI_RUNTIME_LOCK,
+    LI_RUNTIME_UNLOCK,
+    LI_RUNTIME_START_THREAD,
+    LI_RUNTIME_THREAD,
+    LI_RUNTIME_FAULT,
+    LI_RUNTIME_CHILD,
+    LI_RUNTIME_PANIC_LOCK,
+    LI_RUNTIME_START,
+    LI_START_THREAD,
+    LI_WAIT_THREAD,
+    LI_BOX,
+    LI_BOX_GET,
+    LI_BOX_GET_MUT,
+    LI_SHOW,
+    LI_WRITER,
+    LI_FMT,
+    LI_PIECE,
+    LI_SHOW_PIECE,
+    LI_PANIC_AT,
+    LI_MAIN_FAILED,
+    LI_ASSERT_FAILED_AT,
+    LI_IS_TEST,
+    LI_NO_TEST,
+    LI_PARSE,
+    LI_PARSE_ERROR,
+    LI_PARSE_NUMBER,
+    LI_COUNT
+} Lang;
+
+typedef struct {
+    const Item *items[LI_COUNT];
+} LangItems;
+
+bool lang_marker(const Syntax *s, const Node *attr);
+Lang read_lang(Syntax *s, const Node *n);
+void register_lang(LangItems *items, Lang kind, const Item *item);
+Lang implicit_type(const char *name);
+Lang implicit_variant(Text name);
+const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span, const char *use);
+bool is_lang(Type type, Lang kind);

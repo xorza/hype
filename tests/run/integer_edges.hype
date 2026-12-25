@@ -1,0 +1,27 @@
+fn fib(n: u8) -> u8 {
+    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+fn main() -> u8 {
+    if false && 1_u8 / 0 == 0 {
+        return 1
+    }
+    if -128_i8 % -1 != 0 {
+        return 2
+    }
+    if -4_i7 >> 1 != -2 {
+        return 3
+    }
+    if 64_u7 << 1 != 0 {
+        return 4
+    }
+    if 18446744073709551615_u64 < 2 {
+        return 5
+    }
+    if (3_u8 | 8) ^ 1 != 10 {
+        return 6
+    }
+    if (!0_u7) != 127 {
+        return 7
+    }
+    fib(10)
+}

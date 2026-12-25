@@ -1,0 +1,54 @@
+# Only C checks apply here. In particular, modernize-* targets C++.
+Checks:
+  - '-*'
+  - 'clang-analyzer-*'
+  - 'bugprone-*'
+  # Adjacent parameters of one type are common in a C interface.
+  - '-bugprone-easily-swappable-parameters'
+  - 'performance-*'
+  # An enum's width is part of its interface.
+  - '-performance-enum-size'
+  - 'portability-*'
+  # The supported compilers all implement #pragma once.
+  - '-portability-avoid-pragma-once'
+  - 'concurrency-mt-unsafe'
+  - 'cert-err33-c'
+  - 'cert-msc30-c'
+  - 'cppcoreguidelines-avoid-non-const-global-variables'
+  - 'cppcoreguidelines-init-variables'
+  - 'misc-confusable-identifiers'
+  - 'misc-const-correctness'
+  - 'misc-definitions-in-headers'
+  - 'misc-header-include-cycle'
+  - 'misc-include-cleaner'
+  - 'misc-misleading-bidirectional'
+  - 'misc-misleading-identifier'
+  - 'misc-non-copyable-objects'
+  - 'misc-redundant-expression'
+  - 'misc-use-internal-linkage'
+  - 'readability-avoid-unconditional-preprocessor-if'
+  - 'readability-const-return-type'
+  - 'readability-duplicate-include'
+  - 'readability-identifier-naming'
+  - 'readability-inconsistent-declaration-parameter-name'
+  - 'readability-misleading-indentation'
+  - 'readability-misplaced-array-index'
+  - 'readability-non-const-parameter'
+  - 'readability-redundant-casting'
+  - 'readability-redundant-declaration'
+  - 'readability-string-compare'
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(^|[/\\])(src|tests)[/\\]'
+ExcludeHeaderFilterRegex: '(^|[/\\])build[/\\]'
+CheckOptions:
+  cppcoreguidelines-init-variables.MathHeader: '<math.h>'
+  misc-include-cleaner.MissingIncludes: false
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.MemberCase: lower_case
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE

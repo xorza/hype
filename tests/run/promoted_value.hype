@@ -1,0 +1,11 @@
+fn held() -> &i32 {
+    &-3_i32
+}
+fn overwrite() -> i32 {
+    92
+}
+fn main() -> u8 {
+    let r = held()
+    let number = overwrite()
+    u8.from(number + *r)
+}

@@ -1,0 +1,515 @@
+#include "mir.h"
+#include "instance.h"
+#include "traits.h"
+#include <assert.h>
+#include <string.h>
+
+Operand pointed_to(Arena *arena, Operand base) {
+    assert(base.type.element);
+    Projection *path = NEW(arena, Projection, 1);
+    *path = (Projection){.kind = DEREF_PATH, .parent = base.field};
+    base.type = *base.type.element;
+    base.field = path;
+    base.moving = false;
+    return base;
+}
+
+Operand project(Arena *arena, Operand base, const Member *field) {
+    Projection *path = NEW(arena, Projection, 1);
+    *path = (Projection){.kind = FIELD_PATH,
+                         .member = field,
+                         .container = base.type,
+                         .offset = field->offset + (base.field ? base.field->offset : 0),
+                         .parent = base.field};
+    base.type = field->type;
+    base.field = path;
+    base.moving = !copyable(field->type);
+    return base;
+}
+size_t add_local(Arena *arena, Mir *m, Type type, const char *name) {
+    Local *l = NEW(arena, Local, 1);
+    *l = (Local){type, name, m->count++, NULL};
+    if (m->last) {
+        m->last->next = l;
+    } else {
+        m->locals = l;
+    }
+    m->last = l;
+    return l->slot;
+}
+void append_block(Mir *mir, BasicBlock *block) {
+    block->id = mir->block_count++;
+    block->next = NULL;
+    if (mir->end) {
+        mir->end->next = block;
+    } else {
+        mir->blocks = block;
+    }
+    mir->end = block;
+}
+void append_instruction(BasicBlock *block, Instruction *i) {
+    i->next = NULL;
+    if (block->last) {
+        block->last->next = i;
+    } else {
+        block->first = i;
+    }
+    block->last = i;
+}
+size_t stride_of(const Projection *field) {
+    const Type sequence = field->container;
+    return sequence.kind == STR_TYPE ? 1 : layout_of(*sequence.element).size;
+}
+size_t field_start(const Expr *e) {
+    return e->kind == VARIANT ? e->value.variant->start : 0;
+}
+size_t field_count(const Expr *e) {
+    if (e->kind == VARIANT) {
+        return e->value.variant->count;
+    }
+    const Type type = e->type;
+    if (type.kind == ARRAY_TYPE) {
+        return type.count;
+    }
+    assert(type.record);
+    return type.record->count;
+}
+size_t field_offset(Type type, size_t index) {
+    return type.kind == ARRAY_TYPE ? index * layout_of(*type.element).size
+                                   : type.record->members[index].offset;
+}
+size_t input_count(const Instruction *i) {
+    switch (i->kind) {
+    case ASSEMBLE:
+        return field_count(i->at);
+    case INVOKE:
+        return i->arity;
+    case INTRINSIC:
+        return 1 + method_arity(i->at->value.operation.op);
+    case OFFSET:
+        return 2;
+    case QUERY_LAYOUT:
+        return 0;
+    case CALCULATE:
+        return i->op == V_NEG || i->op == V_NOT ? 1 : 2;
+    case COPY:
+    case REPEAT_VALUE:
+    case DISCRIMINANT:
+    case ADDRESS:
+    case CAST:
+    case LENGTH:
+    case TO_SLICE:
+    case ASSERT_VALUE:
+    case SWITCH:
+        return 1;
+    case LIVE:
+    case DEAD:
+    case DEINIT:
+    case DESTROY:
+    case GOTO:
+    case RET:
+        return 0;
+    }
+    return 0;
+}
+Operand input_at(const Instruction *i, size_t index) {
+    assert(index < input_count(i));
+    if (i->kind == ASSEMBLE || i->kind == INVOKE) {
+        return i->args[index];
+    }
+    return index == 0 ? i->left : index == 1 ? i->right : i->third;
+}
+
+Type written_type(const Instruction *i) {
+    if (i->kind == INVOKE) {
+        return i->callee->result;
+    }
+    if (i->kind == DISCRIMINANT) {
+        return tag_type(i->left.type.record);
+    }
+    if (i->kind == LENGTH) {
+        return primitive("usize");
+    }
+    if (i->kind == COPY) {
+        return i->left.type;
+    }
+    if (i->kind == CALCULATE) {
+        if (i->op >= V_EQ && i->op <= V_GE) {
+            return primitive("bool");
+        }
+        return i->left.type;
+    }
+    return i->at->type;
+}
+size_t offset_of(const Mir *mir, size_t slot_index, const Projection *field) {
+    return slot_index == SIZE_MAX ? SIZE_MAX
+                                  : mir->offsets[slot_index] + (field ? field->offset : 0);
+}
+static void slot(Buffer *out, size_t index, const Projection *field) {
+    if (field) {
+        const bool parens = field->parent && field->parent->kind == DEREF_PATH;
+        const Variant *variant = field->kind == FIELD_PATH ? field->member->variant : NULL;
+        if (variant) {
+            repeat(out, '(', 1);
+        }
+        if (field->kind == DEREF_PATH) {
+            repeat(out, '*', 1);
+        }
+        if (parens) {
+            repeat(out, '(', 1);
+        }
+        slot(out, index, field->parent);
+        if (parens) {
+            repeat(out, ')', 1);
+        }
+        if (variant) {
+            write_string(out, " as ");
+            write_string(out, variant->name);
+            repeat(out, ')', 1);
+        }
+        if (field->kind == FIELD_PATH) {
+            repeat(out, '.', 1);
+            write_string(out, field->member->name);
+        } else if (field->kind == INDEX_PATH || field->kind == RANGE_PATH) {
+            write_string(out, "[");
+            slot(out, field->start, NULL);
+            if (field->kind == RANGE_PATH) {
+                write_string(out, "..");
+                slot(out, field->end, NULL);
+            }
+            write_string(out, "]");
+        }
+        return;
+    }
+    write_string(out, "_");
+    decimal(out, index);
+}
+static void label(Buffer *out, const BasicBlock *block) {
+    write_string(out, "bb");
+    decimal(out, block->id);
+}
+static void value(Buffer *out, Operand op) {
+    if (op.moving) {
+        write_string(out, "move ");
+    }
+    if (op.slot != SIZE_MAX) {
+        slot(out, op.slot, op.field);
+        return;
+    }
+    if (op.parameter) {
+        write_string(out, op.parameter->name);
+        return;
+    }
+    if (op.literal) {
+        show_text(out, op.literal->value.text);
+        return;
+    }
+    show_literal(out, op.type, op.value);
+    if (op.type.kind == FLOAT || op.type.kind == SIGNED || op.type.kind == UNSIGNED) {
+        write_string(out, "_");
+        write_string(out, op.type.name);
+    }
+}
+const char *trap_message(Trap trap) {
+    static const char *const messages[] = {[INDEX_BOUNDS] = "index out of bounds",
+                                           [ALLOC_FAILED] = "memory allocation failed",
+                                           [UNIMPLEMENTED] = "not implemented",
+                                           [REACHED_UNREACHABLE] = "reached unreachable code",
+                                           [ASSERT_FAILED] = "assertion failed",
+                                           [SLICE_BOUNDS] = "slice bounds out of range",
+                                           [CHAR_EDGE] = "not at a character's edge",
+                                           [OVERFLOW] = "integer overflow",
+                                           [ZERO_DIVISION] = "division by zero",
+                                           [NOT_CHAR] = "number is not a character",
+                                           [STACK_FULL] = "the interpreter's stack is full: 8 MiB"};
+    return messages[trap];
+}
+static const char *callee_name(Arena *arena, const Function *f) {
+    if (!f->implementation) {
+        return f->qualified;
+    }
+    const Bound *bound = &f->implementation->header;
+    const Checked *checked = bound->trait->checked;
+    const Item *item = bound->trait->item;
+    const Type owner = bound->args.args[0].type;
+    const char *self = owner.name;
+    if (owner.record && owner.record->item) {
+        self = qualified_name(arena, checked, owner.record->item->module, self);
+    }
+    const char *trait = qualified_name(arena, checked, item->module, bound_name(arena, bound));
+    const char *prefix = combine(arena, combine(arena, "<", self, " as "), trait, ">.");
+    const char *name = copy_text(arena, spelling(&f->module->syntax, token_of(f->node, R_NAME)));
+    const char *full = qualified_name(arena, checked, f->module, combine(arena, prefix, name, ""));
+    return f->origin ? instance_name(arena, full, f->generics) : full;
+}
+
+static void show_constant(Buffer *out, const Checked *checked, const Expr *e, size_t start) {
+    if (e->kind == LITERAL && reference(e->type)) {
+        show_text(out, e->value.text);
+        return;
+    }
+    write_string(out, "const ");
+    if (e->kind == GLOBAL) {
+        write_string(out, e->named->function->qualified);
+        return;
+    }
+    write_string(out, e->type.name);
+    write_string(out, " \"");
+    const char *digits = "0123456789abcdef";
+    const size_t bytes = layout_of(e->type).size;
+    for (size_t j = 0; j < bytes; ++j) {
+        const unsigned byte = (unsigned char)checked->constants.data[start + j];
+        repeat(out, digits[byte >> 4U], 1);
+        repeat(out, digits[byte & 15U], 1);
+    }
+    repeat(out, '"', 1);
+    if (!holds_reference(e->type)) {
+        return;
+    }
+    size_t from = start;
+    for (;;) {
+        const Relocation *found = NULL;
+        for (const Relocation *r = checked->relocations; r; r = r->next) {
+            if (r->offset >= from && r->offset - start < bytes &&
+                (!found || r->offset < found->offset)) {
+                found = r;
+            }
+        }
+        if (!found) {
+            break;
+        }
+        write_string(out, from == start ? " (" : ", ");
+        decimal(out, found->offset - start);
+        write_string(out, ": ");
+        if (found->referent) {
+            show_constant(out, checked, found->referent, found->target);
+        } else {
+            decimal(out, found->target);
+        }
+        from = found->offset + 8;
+    }
+    if (from != start) {
+        repeat(out, ')', 1);
+    }
+}
+static void instruction(Buffer *out, const Instruction *i, const Checked *checked) {
+    if (i->kind >= COPY && i->kind <= INVOKE && i->dest != SIZE_MAX) {
+        slot(out, i->dest, i->field);
+        write_string(out, " = ");
+    }
+    switch (i->kind) {
+    case LIVE:
+    case DEAD:
+    case DEINIT:
+        write_string(out, i->kind == LIVE   ? "StorageLive("
+                          : i->kind == DEAD ? "StorageDead("
+                                            : "Deinit(");
+        slot(out, i->dest, i->field);
+        write_string(out, ")");
+        break;
+    case COPY:
+        value(out, i->left);
+        break;
+    case ADDRESS:
+        write_string(out, i->at->type.kind == MUT_REF ? "&mut " : "&");
+        if (i->left.slot == SIZE_MAX) {
+            const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
+            show_constant(out, checked, value, i->constant);
+        } else {
+            slot(out, i->left.slot, i->left.field);
+        }
+        break;
+    case TO_SLICE:
+    case CAST:
+    case LENGTH:
+    case DISCRIMINANT:
+        write_string(out, i->kind == DISCRIMINANT                        ? "discriminant("
+                          : i->kind == LENGTH                            ? "Len("
+                          : i->kind == CAST && i->at->kind == TO_POINTER ? "Pointer("
+                          : i->kind == CAST                              ? "Cast("
+                                                                         : "Unsize(");
+        value(out, i->left);
+        repeat(out, ')', 1);
+        break;
+    case ASSEMBLE: {
+        const Record *tuple = i->at->type.record;
+        if (i->at->type.kind == STRUCT_TYPE || i->at->kind == VARIANT) {
+            write_string(out, i->at->type.name);
+        }
+        if (i->at->kind == VARIANT) {
+            repeat(out, '.', 1);
+            write_string(out, i->at->value.variant->name);
+            if (!input_count(i)) {
+                break;
+            }
+        }
+        repeat(out, tuple ? '(' : '[', 1);
+        for (size_t j = 0; j < input_count(i); j++) {
+            if (j) {
+                write_string(out, ", ");
+            }
+            if (tuple) {
+                write_string(out, tuple->members[field_start(i->at) + j].name);
+                write_string(out, ": ");
+            }
+            value(out, i->args[j]);
+        }
+        repeat(out, tuple ? ')' : ']', 1);
+        break;
+    }
+    case REPEAT_VALUE:
+        write_string(out, "Repeat(");
+        value(out, i->left);
+        write_string(out, " as ");
+        write_string(out, i->at->type.name);
+        repeat(out, ')', 1);
+        break;
+    case QUERY_LAYOUT:
+        write_string(out, i->at->value.callee->intrinsic == SIZE_OF ? "SizeOf(" : "AlignOf(");
+        write_string(out, i->left.type.name);
+        repeat(out, ')', 1);
+        break;
+    case OFFSET: {
+        const Intrinsic op = i->at->value.callee->intrinsic;
+        write_string(out, op == PTR_DISTANCE ? "OffsetFrom(" : "Offset(");
+        value(out, i->left);
+        write_string(out, op == PTR_DISTANCE ? ", " : op == PTR_ADD ? " + " : " - ");
+        value(out, i->right);
+        repeat(out, ')', 1);
+        break;
+    }
+    case CALCULATE:
+        write_string(out, op_name(i->op));
+        write_string(out, "(");
+        value(out, i->left);
+        if (i->op != V_NEG && i->op != V_NOT) {
+            write_string(out, ", ");
+            value(out, i->right);
+        }
+        write_string(out, ")");
+        break;
+    case INTRINSIC: {
+        const Builtin op = i->at->value.operation.op;
+        write_string(out, builtin_name(op));
+        repeat(out, '(', 1);
+        value(out, i->left);
+        if (op == EXACT || op == WRAPPING || op == FITS) {
+            write_string(out, " to ");
+            write_string(out, converted_type(i->at).name);
+        } else if (method_arity(op)) {
+            write_string(out, ", ");
+            value(out, i->right);
+            if (method_arity(op) == 2) {
+                write_string(out, ", ");
+                value(out, i->third);
+            }
+        }
+        repeat(out, ')', 1);
+        break;
+    }
+    case INVOKE:
+        write_string(out, "call ");
+        write_string(out, callee_name(out->arena, i->callee));
+        write_string(out, "(");
+        for (size_t a = 0; a < i->arity; a++) {
+            if (a) {
+                write_string(out, ", ");
+            }
+            value(out, i->args[a]);
+        }
+        write_string(out, ") -> ");
+        label(out, i->target);
+        break;
+    case DESTROY:
+        write_string(out, "drop ");
+        slot(out, i->dest, i->field);
+        write_string(out, " -> ");
+        label(out, i->target);
+        break;
+    case GOTO:
+        write_string(out, "goto ");
+        label(out, i->target);
+        break;
+    case ASSERT_VALUE:
+        write_string(out, "assert(");
+        value(out, i->left);
+        write_string(out, ", \"");
+        write_string(out, trap_message(i->trap));
+        write_string(out, "\") -> ");
+        label(out, i->target);
+        break;
+    case SWITCH:
+        write_string(out, "switch ");
+        value(out, i->left);
+        write_string(out, " [");
+        if (i->left.type.kind == SIGNED) {
+            show_literal(out, i->left.type, i->case_value);
+        } else {
+            decimal(out, i->case_value);
+        }
+        write_string(out, ": ");
+        label(out, i->target);
+        write_string(out, ", else: ");
+        label(out, i->other);
+        write_string(out, "]");
+        break;
+    case RET:
+        write_string(out, "return");
+        break;
+    }
+    write_string(out, "\n");
+}
+void dump_mir(const Checked *checked, Buffer *out) {
+    for (const Function *f = checked->bodies; f; f = f->next_body) {
+        if (!f->mir || (!f->package->built && f->package == checked->program->core)) {
+            continue;
+        }
+        write_string(out, f->qualified);
+        write_string(out, "\n");
+        for (const Local *l = f->mir->locals; l; l = l->next) {
+            write_string(out, "    ");
+            slot(out, l->slot, NULL);
+            write_string(out, ": ");
+            write_string(out, l->type.name);
+            if (l->name) {
+                write_string(out, " ");
+                write_string(out, l->name);
+            }
+            write_string(out, "\n");
+        }
+        for (const BasicBlock *block = f->mir->blocks; block; block = block->next) {
+            label(out, block);
+            write_string(out, ":\n");
+            for (const Instruction *i = block->first; i; i = i->next) {
+                write_string(out, "    ");
+                instruction(out, i, checked);
+            }
+        }
+    }
+}
+
+void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap) {
+    const Source *file = &f->module->syntax.file;
+    const size_t offset = at->node->first->span.start;
+    size_t line = 0;
+    while (line + 1 < file->count && file->lines[line + 1] <= offset) {
+        line++;
+    }
+    size_t col = 1;
+    for (size_t i = file->lines[line]; i < offset; col++) {
+        (void)scalar(file->text.data, &i);
+    }
+    if (!f->package->built) {
+        write_string(out, f->package->manifest.name);
+        write_string(out, "/");
+    }
+    write_string(out, "src/");
+    write_string(out, f->module->name);
+    write_string(out, ".hype:");
+    decimal(out, line + 1);
+    write_string(out, ":");
+    decimal(out, col);
+    write_string(out, trap == STACK_FULL ? ": error: " : ": panic: ");
+    write_string(out, trap_message(trap));
+    write_string(out, "\n");
+}

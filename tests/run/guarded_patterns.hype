@@ -1,0 +1,42 @@
+enum Slot[T] { Full(value: T), Half(value: T), Bare }
+struct Pair[A, B] { first: A, second: B }
+
+fn second[A, B](pair: Pair[A, B]) -> B {
+    let Pair(first:, second:) = pair.move()
+    first.drop()
+    second
+}
+fn number(slot: Slot[i32], up: bool) -> i32 {
+    match slot, up {
+        .Full(n) | .Half(n), true if n > 1 => n,
+        .Bare, _ => 0,
+        _, c if c => 1,
+        _, _ => 2,
+    }
+}
+fn find(s: &Str) -> u8 {
+    match s {
+        "7" => 10,
+        "x\0y" | "" => 11,
+        _ => 12,
+    }
+}
+fn main() -> u8 {
+    if number(Slot.Full(17), true) != 17 || number(Slot.Half(0), true) != 1 {
+        return 1
+    }
+    if number(Slot.Half(7), false) != 2 || number(Slot.Bare, true) != 0 {
+        return 2
+    }
+    mut item = Slot.Full(5_i32)
+    if &mut item is .Full(n) && *n > 0 {
+        *n = -1
+    }
+    if item is .Full(-1 | -2) { } else {
+        return 3
+    }
+    if find("x\0y") != 11 || find("x\0z") != 12 || find("") != 11 || find("7") != 10 {
+        return 4
+    }
+    second(Pair(first: item.move(), second: 27_u8))
+}

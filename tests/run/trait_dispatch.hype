@@ -1,0 +1,134 @@
+use core.cmp.{Ord, Ordering}
+use core.iter.{IntoIterator, Iterator}
+use core.marker.Copy
+use core.ops.{Add, AddAssign, Neg}
+
+trait Read {
+    type Value
+
+    fn read(self: &Self) -> Self.Value
+}
+
+trait Count: Read {
+    fn count(self: &Self) -> u8
+
+    fn twice(self: &Self) -> u8 {
+        self.count() * 2
+    }
+}
+
+@derive(Copy)
+struct Number[T] { value: T }
+
+impl[T: Copy] Read for Number[T] {
+    type Value = T
+
+    fn read(self: &Self) -> T {
+        self.value
+    }
+}
+
+impl Count for Number[u8] {
+    fn count(self: &Self) -> u8 {
+        self.read()
+    }
+}
+
+fn read_number[N: Read](n: &N) -> N.Value {
+    n.read()
+}
+
+fn doubled[T: Count](n: &T) -> u8 {
+    n.twice()
+}
+
+struct Counter { left: u8 }
+
+impl Iterator for Counter {
+    type Item = u8
+
+    fn next(self: &mut Self) -> Option[u8] {
+        if self.left == 0 {
+            return None
+        }
+        self.left -= 1
+        self.left
+    }
+}
+
+struct Span { count: u8 }
+
+impl IntoIterator for Span {
+    type IntoIter = Counter
+
+    fn into_iter(self: Self) -> Counter {
+        Counter(left: self.count)
+    }
+}
+
+fn length[I: Iterator](it: I) -> u8 {
+    mut n = 0_u8
+    for _ in it.move() {
+        n += 1
+    }
+    n
+}
+
+fn sum[T: Add[T] + Copy](a: T, b: T) -> T.Output {
+    a + b
+}
+
+fn opposite[T: Neg + Copy](x: T) -> T.Output {
+    -x
+}
+
+fn increase[T: AddAssign[T]](slot: &mut T, by: T) {
+    *slot += by.move()
+}
+
+fn compare[T: Ord](left: &T, right: &T) -> i32 {
+    let greater = *left >= *right && *left != *right
+    match left.cmp(right) {
+        Ordering.Less => -1,
+        Ordering.Equal => 0,
+        Ordering.Greater => if greater { 1 } else { 2 },
+    }
+}
+
+comptime NEGATIVE = opposite(7_i32)
+
+fn main() -> u8 {
+    let n = Number(value: 21_u8)
+    let another = n
+    if doubled(&n) != 42 || read_number(&another) != 21 {
+        return 1
+    }
+    let other = Number(value: 300_u16)
+    if Read.read(&other) != 300 {
+        return 2
+    }
+    mut total = 0_u8
+    for i in Span(count: 5) {
+        total += i
+    }
+    if total != 10 || length(Counter(left: 7)) != 7 {
+        return 3
+    }
+    if length(Counter(left: 0)) != 0 {
+        return 4
+    }
+    mut value = sum(1_i32, NEGATIVE)
+    if value != -6 {
+        return 5
+    }
+    increase(&mut value, 8_i32)
+    if value != 2 {
+        return 6
+    }
+    if compare(&value, &3_i32) != -1 ||
+            compare(&value, &2_i32) != 0 ||
+            compare(&value, &-1_i32) != 1 {
+        return 7
+    }
+    0
+}

@@ -22,6 +22,24 @@ cargo run --bin bootstrap -- build ../hype/driver --output ../../build/first.exe
 writes `hype` to `build/<arch>-<os>/`. `rust-toolchain.toml` pins the Rust
 compiler; rustup installs it on first use.
 
+### Experimental C bootstrap
+
+Development of the [C bootstrap](compiler/c/AGENTS.md) happens on the `bootstrap-c` branch.
+The copy on `master` can lag behind the language and its library.
+It checks and interprets a subset of Hype and writes
+standalone executables for Linux on x86-64 and AArch64, macOS on AArch64 and Windows on
+x86-64. It cannot build the compiler in Hype yet. Rust still builds the first `hype`.
+To build and test it with TinyCC, CMake 4.5 or newer and Make, run these commands from the
+repository root.
+
+```sh
+cd compiler/c
+cmake --workflow tcc
+build/tcc/bootstrap-c help
+build/tcc/bootstrap-c check ../../tests/packages/clean
+build/tcc/bootstrap-c interpret ../../tests/packages/clean
+```
+
 ## Use
 
 `hype help` lists the commands: they check, build, run, test and format a package, add and update what it depends on, and

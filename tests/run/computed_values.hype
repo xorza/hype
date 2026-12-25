@@ -1,0 +1,51 @@
+use core.marker.Copy
+
+comptime Half = u16
+comptime SIZE = WIDTH + 1
+comptime WIDTH = 2_usize
+comptime ROW: Array[Half, SIZE] = [0, 11, 257]
+comptime OFFSETS = [row_sum(&ROW), row_sum(&[9, 7, 5])]
+comptime WORDS = ["", "ab", "xyz"]
+comptime FIRST = keep(ROW[1])
+
+fn keep[T: Copy](value: T) -> T {
+    value
+}
+
+fn row_sum(row: &[Half]) -> Half {
+    mut total = 0_u16
+    for item in row {
+        total += *item
+    }
+    total
+}
+
+@derive(Copy)
+struct Table { row: &[Half], name: &Str }
+
+comptime TABLE = Table(name: WORDS[1], row: &ROW)
+
+fn borrowed() -> &Table {
+    &Table(name: "abc", row: &[7, 8])
+}
+
+fn main() -> u8 {
+    comptime LAST = SIZE - 1
+    if ROW[LAST] != 257 || FIRST != 11 {
+        return 1
+    }
+    if OFFSETS[0] != 268 || OFFSETS[1] != 21 {
+        return 2
+    }
+    if WORDS[0] != "" || WORDS[LAST] != "xyz" {
+        return 3
+    }
+    if TABLE.name != "ab" || TABLE.row[1] != 11 {
+        return 4
+    }
+    let view = borrowed()
+    if view.row.len() != 2 || view.row[0] != 7 || view.name != "abc" {
+        return 5
+    }
+    0
+}

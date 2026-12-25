@@ -1,0 +1,296 @@
+#include "paths.h"
+#include <assert.h>
+#include <string.h>
+
+// Only reads before the first write or move depend on how a block was reached.
+typedef struct Read Read;
+struct Read {
+    const Expr *use;
+    Holding *drop;
+    Read *next;
+};
+struct Effect {
+    const BasicBlock *block;
+    Read *reads;
+    Holding final;
+    const Expr *moved;
+    Effect *previous;
+};
+typedef struct {
+    Flow *flow;
+    Syntax *syntax;
+    const BasicBlock *block;
+} Scan;
+typedef struct {
+    const BasicBlock *block;
+    const Expr *moved;
+} Edge;
+typedef struct {
+    const Effect *effect;
+    size_t visited;
+} BlockState;
+
+static const Expr *place(const Expr *use) {
+    return use->kind == TAKE ? use->first : use;
+}
+static void place_name(Buffer *message, const Expr *binding) {
+    if (binding->kind == PROJECT) {
+        place_name(message, binding->first);
+        repeat(message, '.', 1);
+        write_string(message, binding->value.member->name);
+    } else {
+        write_string(message, binding->value.binding->name);
+    }
+}
+static void report_move(Syntax *syntax, const Expr *use, const Expr *moved) {
+    const Expr *binding = place(use);
+    const Span at = span_of(binding->node);
+    const Span source = span_of(place(moved)->node);
+    for (size_t j = 0; j < syntax->problem_count; j++) {
+        const Problem *earlier = &syntax->problems[j];
+        if (earlier->span.start == at.start && earlier->span.end == at.end) {
+            return;
+        }
+    }
+    Buffer message = {.arena = syntax->arena};
+    write_string(&message, "`");
+    place_name(&message, place(moved));
+    write_string(&message, "` was moved, and holds no value here");
+    repeat(&message, 0, 1);
+    diagnose(syntax, (Problem){.span = at,
+                               .text = message.data,
+                               .note_file = &syntax->file,
+                               .note_span = source,
+                               .note = source.start < at.start ||
+                                               (source.start > at.start && source.end <= at.end)
+                                           ? "moved here"
+                                           : "moved here, in an earlier turn of the loop"});
+}
+static Effect *effect(Scan *scan, Path *path) {
+    Effect *old = path->effects;
+    if (old && old->block == scan->block) {
+        return old;
+    }
+    Effect *current = NEW(scan->flow->arena, Effect, 1);
+    *current = (Effect){.block = scan->block, .previous = old};
+    path->effects = current;
+    return current;
+}
+static void apply(Syntax *syntax, const Read *read, Holding state, const Expr *moved) {
+    if (read->drop) {
+        *read->drop = (Holding)(*read->drop | state);
+    } else if (moved) {
+        report_move(syntax, read->use, moved);
+    }
+}
+static void observe(Scan *scan, Effect *state, Read read) {
+    if (state->final) {
+        apply(scan->syntax, &read, state->final, state->moved);
+    } else {
+        Read *r = NEW(scan->flow->arena, Read, 1);
+        *r = read;
+        r->next = state->reads;
+        state->reads = r;
+    }
+}
+static void use_operand(Scan *scan, Operand arg) {
+    if (!arg.use && !arg.moving) {
+        return;
+    }
+    Flow *flow = scan->flow;
+    const Found found = find_path(&flow->locals[arg.slot], arg.field);
+    const Path *p = found.path;
+    const size_t end = found.exact ? p->end : p->index + 1;
+    for (size_t j = p->index; j < end; j++) {
+        Effect *state = effect(scan, flow->paths[j]);
+        if (arg.use) {
+            observe(scan, state, (Read){.use = arg.use});
+        }
+        if (arg.moving) {
+            assert(found.exact);
+            state->final = EMPTY;
+            state->moved = arg.use;
+        }
+    }
+}
+static void write_place(Scan *scan, const Instruction *i) {
+    Flow *flow = scan->flow;
+    Path *local = &flow->locals[i->dest];
+    if (i->field && i->at && i->at->kind == BINARY) {
+        Path *parent = find_path(local, i->field->parent).path;
+        observe(scan, effect(scan, parent), (Read){.use = i->at});
+    }
+    const Found found = find_path(local, i->field);
+    if (!found.exact) {
+        return;
+    }
+    Path *p = found.path;
+    Holding *states = NULL;
+    if (i->kind == DESTROY) {
+        const size_t count = p->end - p->index;
+        states = NEW(flow->arena, Holding, count);
+        memset(states, 0, count * sizeof(Holding));
+        flow->drops[scan->block->id] = (Drop){p, states};
+    }
+    for (size_t j = p->index; j < p->end; j++) {
+        Effect *state = effect(scan, flow->paths[j]);
+        if (i->at && (states || (i->kind == DEINIT && j == p->index))) {
+            observe(scan, state, (Read){.use = i->at});
+        }
+        if (states) {
+            observe(scan, state, (Read){.drop = &states[j - p->index]});
+        }
+        state->final = states || i->kind < COPY ? EMPTY : FULL;
+        state->moved = i->kind == DEINIT || i->kind == DESTROY ? i->at : NULL;
+    }
+}
+static void scan_block(Scan *scan) {
+    for (const Instruction *i = scan->block->first; i; i = i->next) {
+        for (size_t j = 0; j < input_count(i); j++) {
+            use_operand(scan, input_at(i, j));
+        }
+        if (i->kind <= DESTROY && i->dest != SIZE_MAX) {
+            write_place(scan, i);
+        }
+    }
+}
+typedef struct {
+    Edge *queue;
+    size_t count, stamp;
+    BlockState *entries;
+} Work;
+static void enqueue(Work *work, Edge edge) {
+    BlockState *entry = &work->entries[edge.block->id];
+    if (entry->visited != work->stamp) {
+        entry->visited = work->stamp;
+        work->queue[work->count++] = edge;
+    }
+}
+static void successors(Work *work, Edge edge) {
+    const Instruction *end = edge.block->last;
+    if (end->target) {
+        enqueue(work, (Edge){end->target, edge.moved});
+    }
+    if (end->other) {
+        enqueue(work, (Edge){end->other, edge.moved});
+    }
+}
+// The two possible states of a path each reach a block at most once.
+static void propagate(Scan *scan) {
+    Flow *flow = scan->flow;
+    const Mir *mir = flow->function->mir;
+    Work work = {.entries = NEW(flow->arena, BlockState, mir->block_count),
+                 .queue = NEW(flow->arena, Edge, mir->block_count)};
+    memset(work.entries, 0, mir->block_count * sizeof(BlockState));
+    const size_t param_end = flow->locals[flow->function->arity].end;
+    for (size_t index = flow->locals[0].end; index < flow->count; index++) {
+        const Effect *effects = flow->paths[index]->effects;
+        bool needs_input = false;
+        for (const Effect *s = effects; s; s = s->previous) {
+            if (s->reads) {
+                needs_input = true;
+                break;
+            }
+        }
+        if (!needs_input) {
+            continue;
+        }
+        for (const Effect *s = effects; s; s = s->previous) {
+            work.entries[s->block->id].effect = s;
+        }
+        const Holding initial = index < param_end ? FULL : EMPTY;
+        for (unsigned pass = 0; pass < 2; pass++) {
+            const Holding state = pass ? FULL : EMPTY;
+            work.count = 0;
+            work.stamp++;
+            if (initial == state) {
+                enqueue(&work, (Edge){mir->blocks, NULL});
+            }
+            for (const Effect *s = effects; s; s = s->previous) {
+                if (s->final == state) {
+                    successors(&work, (Edge){s->block, s->moved});
+                }
+            }
+            for (size_t j = 0; j < work.count; j++) {
+                assert(work.count <= mir->block_count);
+                const Edge edge = work.queue[j];
+                const Effect *s = work.entries[edge.block->id].effect;
+                if (s) {
+                    for (const Read *r = s->reads; r; r = r->next) {
+                        apply(scan->syntax, r, state, edge.moved);
+                    }
+                    if (s->final) {
+                        continue;
+                    }
+                }
+                successors(&work, edge);
+            }
+        }
+        for (const Effect *s = effects; s; s = s->previous) {
+            work.entries[s->block->id].effect = NULL;
+        }
+    }
+}
+static void prepare_frame(Function *f, Arena *arena) {
+    Mir *mir = f->mir;
+    mir->frame_size = 0;
+    mir->offsets = NEW(arena, size_t, mir->count + 1);
+    for (const Local *l = mir->locals; l; l = l->next) {
+        const Layout layout = layout_of(l->type);
+        if (layout.size > INT64_MAX) {
+            bool reported = l->type.record != NULL;
+            for (const Local *p = mir->locals; p != l; p = p->next) {
+                if (same_type(p->type, l->type)) {
+                    reported = true;
+                    break;
+                }
+            }
+            if (!reported) {
+                diagnose(&f->module->syntax,
+                         (Problem){.span = token_of(f->node, R_NAME)->span,
+                                   .text = combine(
+                                       arena, "this function holds a value of `", l->type.name,
+                                       "`, which is too large: a value has less than 2^63 bytes")});
+            }
+            f->invalid = true;
+        }
+        if (mir->frame_size <= INT64_MAX) {
+            mir->frame_size = align_up(mir->frame_size, layout.alignment);
+        }
+        mir->offsets[l->slot] = mir->frame_size;
+        if (mir->frame_size > INT64_MAX || layout.size > INT64_MAX - mir->frame_size) {
+            mir->frame_size = SIZE_MAX;
+        } else {
+            mir->frame_size += layout.size;
+        }
+    }
+    if (mir->frame_size <= INT64_MAX) {
+        mir->frame_size = align_up(mir->frame_size, 16);
+    }
+    mir->offsets[mir->count] = mir->frame_size;
+}
+void check_flow(Function *f, Arena *arena) {
+    Mir *mir = f->mir;
+    if (!mir || f->invalid || mir->offsets) {
+        return;
+    }
+    if (mir->has_moves) {
+        Flow flow = {.arena = arena, .function = f};
+        const size_t before = f->module->syntax.problem_count;
+        collect_paths(&flow);
+        Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
+        for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
+            scan_block(&scan);
+        }
+        propagate(&scan);
+        if (scan.syntax->problem_count != before) {
+            f->invalid = true;
+        } else {
+            elaborate_drops(&flow);
+        }
+    }
+    check_loans(f, arena);
+    if (!f->invalid) {
+        prepare_frame(f, arena);
+    }
+}

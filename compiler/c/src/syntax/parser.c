@@ -1,0 +1,399 @@
+#include "parser.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+
+Kind nth(const Parser *p, size_t n) {
+    return p->at < p->limit && n < (size_t)(p->limit - p->at) ? p->at[n].kind : T_EOF;
+}
+Kind peek(const Parser *p) {
+    return nth(p, 0);
+}
+const Token *bump(Parser *p) {
+    const Token *at = p->at;
+    if (at < p->limit) {
+        ++p->at;
+    }
+    return at;
+}
+bool eat(Parser *p, Kind kind) {
+    if (peek(p) != kind) {
+        return false;
+    }
+    bump(p);
+    return true;
+}
+static void syntax_problem(Parser *p, const Token *at, Problem issue) {
+    if (p->abandoned || p->last_error == at || at >= p->sure_end || at->kind == T_INVALID) {
+        return;
+    }
+    p->last_error = at;
+    issue.span = at->span;
+    diagnose(p->s, issue);
+}
+void problem(Parser *p, const Token *at, SyntaxError error) {
+    syntax_problem(p, at, (Problem){.error = error});
+}
+void expected(Parser *p, Expected what, Kind kind) {
+    if (peek(p) == T_DOC && what != EXPECT_KEY) {
+        problem(p, p->at, ERR_STRAY_DOC);
+    } else {
+        syntax_problem(
+            p, p->at,
+            (Problem){.error = ERR_EXPECTED, .expected = what, .want = kind, .found = peek(p)});
+    }
+}
+bool expect(Parser *p, Kind kind) {
+    if (eat(p, kind)) {
+        return true;
+    }
+    expected(p, EXPECT_TOKEN, kind);
+    return false;
+}
+const Token *name(Parser *p) {
+    if (peek(p) == T_IDENT) {
+        return bump(p);
+    }
+    expected(p, EXPECT_TOKEN, T_IDENT);
+    return NULL;
+}
+bool at_word(const Parser *p, const char *word) {
+    return peek(p) == T_IDENT && equals(spelling(p->s, p->at), word);
+}
+void newlines(Parser *p) {
+    while (eat(p, T_NL)) {
+    }
+}
+
+static void abandon(Parser *p) {
+    p->sure_end = p->s->tokens + p->s->count;
+    problem(p, p->at, ERR_TOO_DEEP);
+    p->abandoned = true;
+    p->at = p->sure_end - 1;
+}
+bool enter(Parser *p) {
+    if (p->depth == DEPTH_MAX) {
+        abandon(p);
+        return false;
+    }
+    ++p->depth;
+    return true;
+}
+
+Span span_of(const Node *node) {
+    return (Span){node->first->span.start, node->last->span.end};
+}
+static const Field *lookup(const Node *node, Role role, FieldKind kind) {
+    size_t i = 0;
+    while (i < node->count && (node->fields[i].role != role || node->fields[i].kind != kind)) {
+        ++i;
+    }
+    if (i == node->count) {
+        abort();
+    }
+    return &node->fields[i];
+}
+const Token *token_of(const Node *node, Role role) {
+    return lookup(node, role, TOKEN)->value.token;
+}
+Tag tag_of(const Node *node, Role role) {
+    return lookup(node, role, TAG)->value.tag;
+}
+
+const Node *child(const Node *node, Role role) {
+    for (size_t i = 0; i < node->count; i++) {
+        const Field *const f = &node->fields[i];
+        if (f->role == role) {
+            assert(f->kind == CHILD || f->kind == LIST);
+            return f->value.node;
+        }
+    }
+    return NULL;
+}
+const Node *required(const Node *node, Role role) {
+    const Node *value = child(node, role);
+    if (!value) {
+        abort();
+    }
+    return value;
+}
+
+Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields) {
+    const Token *last = p->at > start ? p->at - 1 : start;
+    unsigned height = 1;
+    size_t count = 0;
+    while (fields && count < FIELD_LIMIT && fields[count].kind != END_FIELDS) {
+        const Field *field = &fields[count++];
+        if (field->kind != CHILD && field->kind != LIST) {
+            continue;
+        }
+        for (const Node *n = field->value.node; n; n = n->next) {
+            if (n->height >= height) {
+                height = n->height + 1;
+            }
+        }
+    }
+    if (height > DEPTH_MAX && kind != N_FILE && kind != N_MANIFEST) {
+        abandon(p);
+        kind = N_ERROR;
+        height = 1;
+        count = 0;
+    }
+    Node *node = arena_take(p->s->arena, 1, sizeof(Node) + count * sizeof(Field));
+    *node = (Node){kind, height, start, last, NULL, count};
+    if (count) {
+        memcpy(node->fields, fields, count * sizeof(Field));
+    }
+    return node;
+}
+Node *leaf(Parser *p, const Token *start, NodeKind kind) {
+    return finish(p, start, kind, NULL);
+}
+
+void add(List *list, Node *node) {
+    assert(node);
+    assert(!node->next);
+    if (list->tail) {
+        list->tail->next = node;
+    } else {
+        list->head = node;
+    }
+    list->tail = node;
+}
+
+static bool statement_start(Kind k) {
+    switch (k) {
+    case T_LET:
+    case T_DEFER:
+    case T_FN:
+    case T_STRUCT:
+    case T_ENUM:
+    case T_TRAIT:
+    case T_EFFECT:
+    case T_IMPL:
+    case T_USE:
+    case T_PUB:
+    case T_EXPORT:
+    case T_EXTERN:
+    case T_AT:
+        return true;
+    default:
+        return false;
+    }
+}
+static void skip_string(Parser *p) {
+    const bool block_text = peek(p) == T_BLOCK_START;
+    size_t open = 0;
+    do {
+        const Kind k = peek(p);
+        if (k == T_NL || k == T_EOF || (!block_text && (k == T_BLOCK_LINE || k == T_BLOCK_END))) {
+            return;
+        }
+        if (k == T_BLOCK_LINE) {
+            open = 1;
+        }
+        if (k == T_BLOCK_END) {
+            open = 0;
+        }
+        if (k == T_STR_START || k == T_BLOCK_START || k == T_OPEN) {
+            open++;
+        }
+        if (k == T_STR_END || k == T_CLOSE) {
+            --open;
+        }
+        bump(p);
+    } while (open);
+}
+void recover(Parser *p, Recovery mode) {
+    size_t depth = 0;
+    for (;;) {
+        const Kind k = peek(p);
+        if (k == T_EOF || k == T_BLOCK_LINE || k == T_BLOCK_END) {
+            return;
+        }
+        if (!depth && (k == T_NL || (mode == SKIP_STATEMENT && statement_start(k)) ||
+                       (mode == SKIP_BRACE && k == T_COMMA) ||
+                       (mode == SKIP_COMMA && (k == T_COMMA || k == T_LC)) ||
+                       (mode == SKIP_SUBST && (k == T_CLOSE || k == T_STR_END)))) {
+            return;
+        }
+        if (k == T_STR_START || k == T_BLOCK_START) {
+            skip_string(p);
+            continue;
+        }
+        if (k == T_LP || k == T_LB || k == T_LC) {
+            ++depth;
+        }
+        if (k == T_RP || k == T_RB || k == T_RC) {
+            if (!depth) {
+                return;
+            }
+            --depth;
+        }
+        bump(p);
+    }
+}
+Node *error_line(Parser *p, const Token *start) {
+    recover(p, SKIP_LINE);
+    return leaf(p, start, N_ERROR);
+}
+static void progress(Parser *p, const Token *before) {
+    if (p->at == before) {
+        expected(p, EXPECT_LINE_END, T_NL);
+        bump(p);
+    }
+}
+void end_line(Parser *p, const Token *before) {
+    const Kind k = peek(p);
+    if (p->at != p->cut_at && k != T_NL && k != T_RC && k != T_EOF) {
+        expected(p, EXPECT_LINE_END, T_NL);
+        recover(p, SKIP_STATEMENT);
+    }
+    progress(p, before);
+}
+Node *docs(Parser *p, Kind kind) {
+    List list = {0};
+    while (peek(p) == kind) {
+        const Token *at = bump(p);
+        add(&list, leaf(p, at, N_DOC));
+    }
+    return list.head;
+}
+void stray(Parser *p, const Node *doc) {
+    if (doc) {
+        problem(p, doc->first, ERR_STRAY_DOC);
+    }
+}
+static bool last_entry(const Parser *p) {
+    size_t n = 0;
+    while (nth(p, n) == T_NL || nth(p, n) == T_DOC) {
+        ++n;
+    }
+    return nth(p, n) == T_RC || nth(p, n) == T_EOF;
+}
+bool at_entry(Parser *p) {
+    newlines(p);
+    if (last_entry(p)) {
+        stray(p, docs(p, T_DOC));
+    }
+    return peek(p) != T_RC && peek(p) != T_EOF;
+}
+static bool ends_block(const Node *node) {
+    if (!node || node->kind != N_COMPTIME) {
+        return false;
+    }
+    const Node *const inner = required(node, R_INNER);
+    if (inner->kind != N_IF && inner->kind != N_FOR) {
+        return false;
+    }
+    const Node *const body = required(inner, inner->kind == N_IF ? R_THEN : R_BODY);
+    return body->kind == N_MEMBERS || body->kind == N_FIELDS || body->kind == N_ARMS;
+}
+
+Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token **variadic) {
+    List list = {0};
+    while (mode == BRACE_LIST ? at_entry(p) : (peek(p) != close && peek(p) != T_EOF)) {
+        const Token *before = p->at;
+        if (variadic && peek(p) == T_ELLIPSIS) {
+            if (nth(p, 1) == close || (nth(p, 1) == T_COMMA && nth(p, 2) == close)) {
+                *variadic = before;
+            } else {
+                problem(p, before, ERR_VARIADIC_NOT_LAST);
+            }
+            bump(p);
+        } else {
+            add(&list, one(p));
+        }
+        if (mode == BRACE_LIST) {
+            if (!eat(p, T_COMMA) && !ends_block(list.tail) && !last_entry(p)) {
+                if (peek(p) == T_FAT_ARROW && list.tail && list.tail->kind == N_ARM) {
+                    problem(p, p->at, ERR_ARM_GOES_ON);
+                } else {
+                    expected(p, EXPECT_COMMA_OR, close);
+                }
+                recover(p, SKIP_BRACE);
+                eat(p, T_COMMA);
+            }
+            progress(p, before);
+        } else if (!eat(p, T_COMMA)) {
+            if (ends_block(list.tail) && p->at > before) {
+                newlines(p);
+                continue;
+            }
+            if (peek(p) != close) {
+                expected(p, EXPECT_COMMA_OR, close);
+                recover(p, SKIP_COMMA);
+                if (eat(p, T_COMMA)) {
+                    continue;
+                }
+            }
+            break;
+        }
+    }
+    expect(p, close);
+    return list.head;
+}
+Node *commas(Parser *p, Kind close, ParseOne one) {
+    return sequence(p, COMMA_LIST, close, one, NULL);
+}
+Node *braces(Parser *p, ParseOne one) {
+    return expect(p, T_LC) ? sequence(p, BRACE_LIST, T_RC, one, NULL) : NULL;
+}
+
+static Node *manifest(Parser *p) {
+    List entries = {0};
+    for (;;) {
+        newlines(p);
+        const Token *before = p->at;
+        const Kind k = peek(p);
+        if (k == T_EOF) {
+            break;
+        }
+        if (k == T_DOC || k == T_MODULE_DOC) {
+            expected(p, EXPECT_KEY, T_IDENT);
+            bump(p);
+            continue;
+        }
+        if (k == T_IDENT || (k >= T_ASYNC && k <= T_WITH)) {
+            bump(p);
+            expect(p, T_EQ);
+            Node *value = expression(p);
+            add(&entries, MAKE(p, before, ENTRY, TOKEN_OF(KEY, before), CHILD_OF(VALUE, value)));
+        } else {
+            expected(p, EXPECT_KEY, T_IDENT);
+            add(&entries, leaf(p, before, N_ERROR));
+        }
+        end_line(p, before);
+    }
+    return MAKE(p, p->s->tokens, MANIFEST, LIST_OF(ENTRIES, entries.head));
+}
+
+Node *parse(Syntax *s, Grammar grammar) {
+    if (!s->tokens) {
+        lex(s);
+    }
+    const Token *end = s->tokens + s->count;
+    Parser state = {.s = s, .at = s->tokens, .limit = end - 1, .sure_end = end};
+    Parser *p = &state;
+    if (grammar == MANIFEST) {
+        return manifest(p);
+    }
+    find_unclosed(p);
+    Node *doc = docs(p, T_MODULE_DOC);
+    Node *when = module_when(p);
+    List items = {0};
+    for (;;) {
+        while (at_entry(p)) {
+            const Token *before = p->at;
+            add(&items, item(p));
+            end_line(p, before);
+        }
+        if (peek(p) == T_EOF) {
+            break;
+        }
+        expected(p, EXPECT_ITEM, T_EOF);
+        bump(p);
+    }
+    return MAKE(p, s->tokens, FILE, LIST_OF(DOCS, doc), CHILD_OF(WHEN, when),
+                LIST_OF(ITEMS, items.head));
+}

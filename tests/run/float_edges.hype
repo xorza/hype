@@ -1,0 +1,32 @@
+fn neg(x: f64) -> f64 {
+    -x
+}
+fn main() -> u8 {
+    let zero = -0.0_f64
+    if 1.0_f64 / zero >= 0.0 {
+        return 1
+    }
+    let nan = 0.0_f32 / 0.0
+    if nan == nan || nan < 0.0 || nan >= 0.0 || 1.0_f32 <= nan || 1.0_f32 > nan {
+        return 2
+    }
+    if !(nan != nan) {
+        return 3
+    }
+    if 16777216_f32 + 1.0 - 16777216.0 != 0.0 {
+        return 4
+    }
+    if 16777216_f64 + 1.0 - 16777216.0 != 1.0 {
+        return 5
+    }
+    if 0.5_f32 * 4.0 != 2.0 || neg(1.25) != -1.25 {
+        return 6
+    }
+    if '\u{1f63a}' != '😺' || 'a' != '\x61' || '\'' >= 'a' || '\0' > '\n' {
+        return 7
+    }
+    let a = 3_u8
+    let b = if true { (1 + 2) * a } else { a }
+    let c: u8 = -0
+    b + c
+}
