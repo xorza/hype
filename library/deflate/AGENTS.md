@@ -14,7 +14,7 @@ all, and with room that slides. `pack.hype` goes over the bytes, `matches.hype` 
 - **The format is a value and has the methods**, `Format.Gzip.unpack(heap, bytes, 10_000_000)`. Refused: a function in a module of the same name, `unpack.unpack`.
 - **`unpack` takes the most it may give**, with no default: 1 KiB can unpack to 1 MiB. `Unpacker` has no bound, as its caller sees each piece.
 - **Three efforts and no number.** One search with three depths: the first match, a look at the next byte too, and long chains. Refused: zlib's nine, of which people use three; libdeflate's search for the least size, until a program needs it.
-- **A copy is taken for the bits that it saves**, by what a literal of these bytes takes, and of several the one that saves the most. Refused: the longest, as zlib and libdeflate take it, by which a copy of four bytes from far away costs
+- **A copy is taken for the bits that it saves**, by what each of its bytes would take as a literal, and of several the one that saves the most. Refused: the longest, as zlib and libdeflate take it, by which a copy of four bytes from far away costs
   more than the four in a picture: ours is [7 to 16% smaller than libdeflate's there](../../docs/research/2026-12-26-args-math-images-desktop.md#packing-measured), and as small elsewhere.
 - **In a long run of literals it looks at fewer places**, as what is like this has seldom been there: a photo is packed in half the time, and no larger.
 - **Codes are the shortest that 15 bits allow**, by package-merge. Refused: Huffman's with its longest cut to fit, which is quicker and gives a little more.

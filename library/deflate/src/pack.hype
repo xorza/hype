@@ -8,11 +8,13 @@ use core.marker.Copy
 use core.vec.Vec
 use crc32.Crc32
 use format.{Effort, Format}
-use matches.{Matches, Search}
+use matches.{Matches, Prices, Search}
 
 /// How many literals and copies a block has at the most: more have one code for what differs, and fewer more codes than they are worth. As zlib has it.
 comptime STEPS_MAX = 16_384_usize
-/// How many bytes ahead say how many bits a literal takes.
+/// How many bits a literal takes that is not among the bytes that are looked at for it.
+comptime UNSEEN = 12_u8
+/// How many bytes ahead say how many bits each literal takes.
 comptime SAMPLE = 4_096_usize
 
 /// After each so many literals in a row it looks at half as many places, as what is like this has seldom been there.
@@ -91,8 +93,8 @@ fn deflate(heap: Heap, writer: &mut BitWriter, bytes: &[u8], way: Way) {
     mut at = 0_usize
     // How many literals stand in a row.
     mut alone = 0_usize
-    mut literal = literal_cost(&mut lengths, &bytes[..min(SAMPLE, bytes.len())])
-    mut found = matches.find(bytes, at, way.search, literal, 0)
+    mut prices = prices_of(&mut lengths, &bytes[..min(SAMPLE, bytes.len())])
+    mut found = matches.find(bytes, at, way.search, &prices, 0)
     loop {
         let start = at
         while at < bytes.len() && block.len() < STEPS_MAX {
@@ -108,13 +110,13 @@ fn deflate(heap: Heap, writer: &mut BitWriter, bytes: &[u8], way: Way) {
                     bytes,
                     at,
                     Search(depth:, len_enough: way.search.len_enough),
-                    literal,
+                    &prices,
                     0,
                 )
                 continue
             }
             if now.len < way.len_lazy {
-                let next = matches.find(bytes, at + 1, way.search, literal, now.gain)
+                let next = matches.find(bytes, at + 1, way.search, &prices, now.gain)
                 if next is Some(next) {
                     block.literal(bytes[at])
                     at += 1
@@ -126,27 +128,29 @@ fn deflate(heap: Heap, writer: &mut BitWriter, bytes: &[u8], way: Way) {
             block.copy(now.len, now.distance)
             at += now.len
             matches.learn_to(bytes, at)
-            found = matches.find(bytes, at, way.search, literal, 0)
+            found = matches.find(bytes, at, way.search, &prices, 0)
         }
         block.end(writer, &bytes[start..at], at == bytes.len())
         if at == bytes.len() {
             return
         }
-        literal = literal_cost(&mut lengths, &bytes[at..min(at + SAMPLE, bytes.len())])
+        prices = prices_of(&mut lengths, &bytes[at..min(at + SAMPLE, bytes.len())])
     }
 }
 
-/// How many bits a literal takes, in sixteenths, if these are all of them.
-fn literal_cost(lengths: &mut CodeLengths, bytes: &[u8]) -> i64 {
+/// What literals take, if these bytes are all of them. One that is not among them takes what the rarest may.
+fn prices_of(lengths: &mut CodeLengths, bytes: &[u8]) -> Prices {
     mut counts: Array[u32, 256] = Array.filled(0)
     for byte in bytes {
         counts[usize.from(*byte)] += 1
     }
     mut lens: Array[u8, 256] = Array.filled(0)
-    lengths.find(&counts, 15, &mut lens)
-    mut bits = 0_u32
+    lengths.find(&counts, UNSEEN, &mut lens)
+    mut prices: Prices = Array.filled(i64.from(UNSEEN))
     for symbol in 0..256_usize {
-        bits += counts[symbol] * u32.from(lens[symbol])
+        if lens[symbol] > 0 {
+            prices[symbol] = i64.from(lens[symbol])
+        }
     }
-    i64.from(bits) * 16 / max(i64.from(bytes.len()), 1)
+    prices
 }

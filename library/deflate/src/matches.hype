@@ -22,9 +22,12 @@ pub struct Matches {
 pub struct Match {
     pub len: usize,
     pub distance: usize,
-    /// How many bits it saves beside its literals, in sixteenths.
+    /// How many bits it saves beside its literals.
     pub gain: i64,
 }
+
+/// How many bits a literal takes, by its byte.
+pub comptime Prices = Array[i64, 256]
 
 pub comptime LEN_MAX = 258_usize
 /// How far back a copy may reach.
@@ -70,14 +73,14 @@ impl Matches {
         head
     }
 
-    /// What saves the most of the bytes at `at`, by how many bits a literal takes, in sixteenths. None where nothing saves more than `gain`. Each
+    /// What saves the most of the bytes at `at`, by how many bits each literal takes. None where nothing saves more than `gain`. Each
     /// place before it is known, and it is from then on.
     pub fn find(
         self: &mut Self,
         bytes: &[u8],
         at: usize,
         search: Search,
-        literal: i64,
+        prices: &Prices,
         gain: i64,
     ) -> Option[Match] {
         if bytes.len() - at < HASHED {
@@ -88,8 +91,15 @@ impl Matches {
         mut place = self.learn(bytes, four)
         let len_max = min(bytes.len() - at, LEN_MAX)
         // One no longer than this saves too little, however near it is.
-        mut len_past = max(HASHED - 1, usize.from((gain + cost_of(0, 1)) / literal))
-        if len_past >= len_max {
+        mut len_past = 0_usize
+        mut literals = 0_i64
+        while len_past < len_max &&
+                (len_past < HASHED - 1 ||
+                    literals + prices[usize.from(bytes[at + len_past])] <= gain + cost_of(0, 1)) {
+            literals += prices[usize.from(bytes[at + len_past])]
+            len_past += 1
+        }
+        if len_past == len_max {
             return None
         }
         let before = &self.before.as_slice()[..HISTORY]
@@ -108,7 +118,10 @@ impl Matches {
             if four_at(bytes, from + len_past - 3) == end && four_at(bytes, from) == four {
                 let len = same_len(bytes, from, at, len_max)
                 if len > len_past {
-                    let gain = i64.from(len) * literal - cost_of(len, distance)
+                    for byte in &bytes[at + len_past..at + len] {
+                        literals += prices[usize.from(*byte)]
+                    }
+                    let gain = literals - cost_of(len, distance)
                     if gain > best.gain {
                         best = Match(len:, distance:, gain:)
                     }
@@ -126,7 +139,7 @@ impl Matches {
     }
 }
 
-/// About how many bits a copy takes, in sixteenths: seven for its length and five for its distance, and those that follow the two codes.
+/// About how many bits a copy takes: seven for its length and five for its distance, and those that follow the two codes.
 fn cost_of(len: usize, distance: usize) -> i64 {
     let more_of_len = if len < 11 { 0_i64 } else { 61 - i64.from((len - 3).leading_zeros()) }
     let more_of_distance = if distance < 5 {
@@ -134,7 +147,7 @@ fn cost_of(len: usize, distance: usize) -> i64 {
     } else {
         62 - i64.from((distance - 1).leading_zeros())
     }
-    (12 + more_of_len + more_of_distance) * 16
+    12 + more_of_len + more_of_distance
 }
 
 fn four_at(bytes: &[u8], at: usize) -> u32 {
@@ -184,6 +197,6 @@ test "what a copy costs has the bits after both codes" {
         (len: 34, distance: 9, bits: 16),
         (len: 35, distance: 32_768, bits: 28),
     ] {
-        assert(cost_of(*len, *distance) == *bits * 16)
+        assert(cost_of(*len, *distance) == *bits)
     }
 }
