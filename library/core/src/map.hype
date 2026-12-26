@@ -99,7 +99,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
     /// Hashes every key anew with a key of the map's own.
     fn take_key(self: &mut Self) {
         self.taken = Vec.new(self.alloc)
-        self.key = Some(HashKey(first: random_word(), second: random_word()))
+        self.key = Some(unsafe { HashKey(first: random_word(), second: random_word()) })
         let places = self.places.as_mut_slice()
         for place in &mut *places {
             *place = 0

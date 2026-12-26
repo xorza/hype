@@ -36,6 +36,6 @@ fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, right: &dyn 
 /// What a call of `panic` runs: `place` says where it is, as far as the message.
 @lang(panic_at)
 fn panic_at(place: &Str, message: Fmt) -> Never {
-    show_buffered("${place}${message}", |text| panic_text(text))
+    show_buffered("${place}${message}", |text| unsafe { panic_text(text) })
     panic_end()
 }

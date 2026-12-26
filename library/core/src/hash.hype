@@ -111,7 +111,9 @@ fn left(word: u64, by: u64) -> u64 {
 }
 
 /// A value a `Map` is searched by. Values that are equal add the same. By `@derive(Hash)`, a struct
-/// adds each field in turn, and an enum its variant's place and then its fields.
+/// adds each field in turn, and an enum its variant's place and then its fields. An
+/// integer, a `bool` and a `char` have it with no `impl`; a float has none, as a NaN is not equal to itself.
+@lang(hash)
 @unsized
 export trait Hash {
     fn hash(self: &Self, into: &mut Hasher) {
@@ -140,6 +142,18 @@ impl[@unsized T: Hash] Hash for &T {
     }
 }
 
+/// What the language gives each integer, a `bool` and a `char` as its `hash`.
+@lang(hash_number)
+fn hash_number[T](value: &T, into: &mut Hasher) {
+    comptime if T.name == "bool" {
+        into.add(if *value { 1 } else { 0 })
+    } else if T.name == "char" {
+        into.add(u64.from(u32.from(*value)))
+    } else {
+        into.add(u64.wrapping_from(*value))
+    }
+}
+
 /// There is one value, which tells nothing apart.
 impl Hash for () {
     fn hash(self: &Self, into: &mut Hasher) { }
@@ -165,78 +179,6 @@ impl[T: Hash] Hash for [T] {
 impl[T: Hash, comptime N: usize] Hash for Array[T, N] {
     fn hash(self: &Self, into: &mut Hasher) {
         self.as_slice().hash(into)
-    }
-}
-
-impl Hash for bool {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(if *self { 1 } else { 0 })
-    }
-}
-
-impl Hash for char {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.from(u32.from(*self)))
-    }
-}
-
-impl Hash for u8 {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
-    }
-}
-
-impl Hash for u16 {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
-    }
-}
-
-impl Hash for u32 {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
-    }
-}
-
-impl Hash for u64 {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
-    }
-}
-
-impl Hash for usize {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
-    }
-}
-
-impl Hash for i8 {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
-    }
-}
-
-impl Hash for i16 {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
-    }
-}
-
-impl Hash for i32 {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
-    }
-}
-
-impl Hash for i64 {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
-    }
-}
-
-impl Hash for isize {
-    fn hash(self: &Self, into: &mut Hasher) {
-        into.add(u64.wrapping_from(*self))
     }
 }
 

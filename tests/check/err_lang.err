@@ -37,7 +37,13 @@ trait Parse {
 src/fourth.hype:31:7: error: a number is read by the item marked `@lang(parse_error)`, which no package of the program declares
 trait Parse {
       ^^^^^
-src/fourth.hype:36:11: error: a number is shown by the item marked `@lang(show_piece)`, which no package of the program declares
+src/fourth.hype:37:4: error: `@lang(hash_number)` marks an item of another shape: `hash_number` is the function `fn hash_number[T](value: &T, into: &mut Hasher)`
+fn hash_number[T](value: &T, into: &mut Sink) { }
+   ^^^^^^^^^^^
+src/fourth.hype:40:7: error: `@lang(hash)` marks an item of another shape: `Hash` is a trait with the function `hash(self: &Self, into: &mut Hasher)`, and any other item is a function with a default
+trait Hash { fn hash(self: &Self, into: &mut Sink) -> u64 }
+      ^^^^
+src/fourth.hype:42:11: error: a number is shown by the item marked `@lang(show_piece)`, which no package of the program declares
 pub trait Show { fn show(self: &Self, out: &mut Writer) }
           ^^^^
 src/main.hype:6:7: error: `@lang(result)` marks an enum

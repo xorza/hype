@@ -1,12 +1,12 @@
 //! How tightly each operator holds what is on its sides.
 
-use core.cmp.{Eq, Ord, Ordering}
+use core.cmp.{Eq, Ord}
 use core.marker.Copy
 use node.BinaryOp
 
 /// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
 /// assignment and the ranges.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Ord)
 export struct Power { level: u8 }
 
 pub comptime ASSIGNMENT = Power(level: 0)
@@ -23,12 +23,6 @@ comptime SUM = Power(level: 10)
 comptime PRODUCT = Power(level: 11)
 /// Above every operator: only a prefix or a postfix expression.
 pub comptime PREFIX = Power(level: 12)
-
-impl Ord for Power {
-    fn cmp(self: &Self, other: &Self) -> Ordering {
-        self.level.cmp(&other.level)
-    }
-}
 
 impl Power {
     /// That of an operator between two operands.

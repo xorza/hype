@@ -30,6 +30,9 @@ pub enum LangOperator {
     /// `Parse.parse`, which no operator writes: a number's text read, as the library's
     /// `parse_number` does.
     Parse,
+    /// `Hash.hash`, which no operator writes: what a value adds to a hash, as the library's
+    /// `hash_number` does.
+    Hash,
     /// `IntoIterator.into_iter` of what is an `Iterator`: itself.
     IntoIter,
 }
@@ -38,7 +41,7 @@ pub enum LangOperator {
 @derive(Copy, Eq)
 pub struct OperatorMethod { pub item: LangItem, pub name: &Str }
 
-comptime LANG_OPERATORS: Array[LangOperator, 32] = [
+comptime LANG_OPERATORS: Array[LangOperator, 33] = [
     LangOperator.Binary(BinOp.Add),
     LangOperator.Binary(BinOp.Sub),
     LangOperator.Binary(BinOp.Mul),
@@ -70,6 +73,7 @@ comptime LANG_OPERATORS: Array[LangOperator, 32] = [
     LangOperator.Cmp,
     LangOperator.Show,
     LangOperator.Parse,
+    LangOperator.Hash,
     LangOperator.IntoIter,
 ]
 
@@ -108,9 +112,19 @@ impl LangOperator {
             .Cmp => OperatorMethod(item: LangItem.Ord, name: "cmp"),
             .Show => OperatorMethod(item: LangItem.Show, name: "show"),
             .Parse => OperatorMethod(item: LangItem.Parse, name: "parse"),
+            .Hash => OperatorMethod(item: LangItem.Hash, name: "hash"),
             .IntoIter => OperatorMethod(item: LangItem.IntoIterator, name: "into_iter"),
             .Binary(.AddWrapping | .SubWrapping | .MulWrapping) | .Assign(..) => return None,
         })
+    }
+
+    /// The library's function that a call of it on such a type runs, of that type alone, where one does.
+    pub fn runs(self: Self) -> Option[LangItem] {
+        match self {
+            .Parse => Some(LangItem.ParseNumber),
+            .Hash => Some(LangItem.HashNumber),
+            _ => None,
+        }
     }
 
     /// The operator whose function is `name` of the trait `item`.
@@ -150,6 +164,7 @@ impl LangOperator {
             .Show => PieceKind.of(ty) is Some(_),
             .Cmp => is_int || ty == TyKind.Char,
             .Parse => is_int || is_float,
+            .Hash => is_int || ty == TyKind.Char || ty == TyKind.Bool,
             // Which types are iterators, impls say: `is_iterator`.
             .IntoIter => false,
             .Neg => match ty {
@@ -193,6 +208,8 @@ test "a type has the traits of its operators" {
         (item: LangItem.Ord, has: [true, true, false, true, false]),
         (item: LangItem.Show, has: [true, true, true, true, true]),
         (item: LangItem.Parse, has: [true, true, true, false, false]),
+        // A NaN is not equal to itself, so nothing finds it.
+        (item: LangItem.Hash, has: [true, true, false, true, true]),
         (item: LangItem.Copy, has: [false, false, false, false, false]),
     ]
     let tys = [signed, unsigned, float, TyKind.Char, TyKind.Bool]

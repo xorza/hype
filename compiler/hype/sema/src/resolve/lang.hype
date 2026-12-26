@@ -130,6 +130,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
                     },
                     .IsTest => { is_plain_fn(resolver, def, signature, &[text], LangTy.Bool) },
                     .ParseNumber => is_parse_number(resolver, def, signature),
+                    .HashNumber => is_hash_number(resolver, def, signature),
                     .NoTest => is_plain_fn(resolver, def, signature, &[], LangTy.Int(U8)),
                     .BenchOf => is_bench_of(resolver, def, signature),
                     .RuntimePanic => {
@@ -186,11 +187,12 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
             Err(reported) => shapes = Err(reported),
         }
     }
-    // What a number is shown and read by, which has the traits with no impl.
+    // What a number is shown, read and hashed by, which has the traits with no impl.
     let listed = [
         (given: LangItem.Show, needed: LangItem.ShowPiece, by: LangUse.Show),
         (given: LangItem.Parse, needed: LangItem.ParseError, by: LangUse.Parse),
         (given: LangItem.Parse, needed: LangItem.ParseNumber, by: LangUse.Parse),
+        (given: LangItem.Hash, needed: LangItem.HashNumber, by: LangUse.Hash),
     ]
     for (given:, needed:, by:) in &listed {
         if resolver.program.lang.get(*given) is Some(given) {
@@ -385,6 +387,38 @@ fn is_parse_number(resolver: &Resolver, def: DefId, signature: Signature) -> boo
         params.len() == 1 &&
         program.is_lang_ty(item, params[0], known.text) &&
         program.is_lang_ty(item, signature.ret, known.parsed)
+}
+
+/// Whether `def`, of `signature`, is a function of one type that takes a reference to a value of it and
+/// what `Hash.hash` adds to.
+fn is_hash_number(resolver: &mut Resolver, def: DefId, signature: Signature) -> bool {
+    let into = hashed_into(resolver)
+    let program = &*resolver.program
+    let params = program.types.lists.get(signature.params)
+    program.generics[def].len() == 1 &&
+        params.len() == 2 &&
+        (match lent_as(program, params[0], Mutability.Shared) {
+            Some(ty) => is_param_arg(program, Arg.Ty(ty), 0),
+            None => false,
+        }) &&
+        program.is_lang_ty(LangItem.HashNumber, params[1], program.lang_shapes.known().hasher) &&
+        (into is None || into == Some(params[1])) &&
+        program.types[signature.ret] == TyKind.Unit
+}
+
+/// The `&mut Hasher` that `Hash.hash` of the library takes. That of a trait that takes something else is told of there.
+fn hashed_into(resolver: &mut Resolver) -> Option[TyId] {
+    let def = resolver.program.lang.get(LangItem.Hash)?
+    let name = resolver.program.symbols.find("hash")?
+    let hash = *resolver.program.trait_items.get(&MemberKey(def:, name:))?
+    let signature = signature(resolver, hash) catch _ { return None }
+    let params = resolver.program.types.lists.get(signature.params)
+    if params.len() != 2 {
+        return None
+    }
+    let program = &*resolver.program
+    let known = program.lang_shapes.known()
+    program.is_lang_ty(LangItem.Hash, params[1], known.hasher).then(|| params[1])
 }
 
 /// Whether `def`, of `signature`, is a function of no generic parameter that takes

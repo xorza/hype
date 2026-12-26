@@ -1,6 +1,6 @@
 //! Time that passes, and the world's.
 
-use core.cmp.{Eq, Ord, Ordering}
+use core.cmp.{Eq, Ord}
 use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.marker.Copy
@@ -31,16 +31,10 @@ impl Clock for SystemClock {
 }
 
 /// A moment of one run of a program: nanoseconds from a start the system chose.
-@derive(Eq, Hash, Show)
+@derive(Eq, Hash, Ord, Show)
 export struct Instant { export ns: i64 }
 
 impl Copy for Instant { }
-
-impl Ord for Instant {
-    fn cmp(self: &Self, other: &Self) -> Ordering {
-        self.ns.cmp(&other.ns)
-    }
-}
 
 impl Sub[Instant] for Instant {
     type Output = Duration
@@ -59,7 +53,7 @@ impl Add[Duration] for Instant {
 }
 
 /// A length of time in nanoseconds, below zero where it runs back: 292 years either way.
-@derive(Eq, Hash)
+@derive(Eq, Hash, Ord)
 export struct Duration { export ns: i64 }
 
 impl Copy for Duration { }
@@ -92,12 +86,6 @@ impl Sub[Duration] for Duration {
 
     fn sub(self: Self, rhs: Duration) -> Duration {
         Duration(ns: self.ns - rhs.ns)
-    }
-}
-
-impl Ord for Duration {
-    fn cmp(self: &Self, other: &Self) -> Ordering {
-        self.ns.cmp(&other.ns)
     }
 }
 

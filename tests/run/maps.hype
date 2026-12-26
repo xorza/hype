@@ -22,6 +22,10 @@ struct Place { x: i32, y: i32 }
 @derive(Eq, Hash)
 enum Key { Nothing, At(place: Place), Named(name: String) }
 
+// A width no other type here has.
+@derive(Copy, Eq, Hash)
+struct Marked { bits: u3, mark: char, is_set: bool }
+
 struct Counted { ended: &Atomic[i64], by: i64 }
 
 impl Destroy for Counted {
@@ -38,6 +42,12 @@ impl Hash for Same {
     fn hash(self: &Self, into: &mut Hasher) {
         into.add(0xffff_ffff_ffff_ffff)
     }
+}
+
+fn hash_of(value: &dyn Hash) -> u64 {
+    mut into = Hasher.new()
+    value.hash(&mut into)
+    into.finish()
 }
 
 fn agrees[K: Hash + Eq + Copy](heap: Heap, key_of: &fn(u32) -> K) -> bool {
@@ -180,6 +190,25 @@ fn main(heap: Heap)
         next += if *value == next { 1 } else { 0 }
     }
     Out.print("${attacked.len()} ${sum} ${next}")
+
+    // An integer of any width is a key, alone and in a struct.
+    mut odd: Map[u24, u8] = Map.new(heap)
+    for n in 0..200_u24 {
+        odd.insert(n * 70_000, u8.wrapping_from(n)).drop()
+    }
+    Out.print("${odd.len()} ${odd.get(&70_000_u24)} ${odd.get(&13_930_000_u24)} ${odd.get(&1_u24)}")
+    let marked = |bits: u3, is_set: bool| Marked(bits:, mark: 'x', is_set:)
+    mut few: Map[Marked, u32] = Map.new(heap)
+    few.insert(marked(5, true), 1).drop()
+    few.insert(marked(5, false), 2).drop()
+    Out.print(
+        "${few.get(&marked(5, true))} ${few.get(&marked(5, false))} ${few.get(&marked(4, true))}",
+    )
+    // Numbers that are equal hash alike in every width, through `dyn` too.
+    Out.print(
+        "${hash_of(&7_u32)} ${hash_of(&7_u3)} ${hash_of(&(0 - 1_i5)) == hash_of(&0xffff_ffff_ffff_ffff_u64)}",
+    )
+    Out.print("${hash_of(&true) == hash_of(&1_u8)} ${hash_of(&'a') == hash_of(&97_u32)}")
 
     // Each value ends once: the one taken over, the one taken out, and with the map the last.
     let ended = Atomic.new(0_i64)

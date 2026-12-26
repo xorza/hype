@@ -200,5 +200,11 @@ trait Parse {
     type Error
     fn parse(text: &Str) -> Option[Self]
 }
+// What the number adds to is another than the trait's, and the trait gives a value back.
+@lang(hash_number)
+fn hash_number[T](value: &T, into: &mut Sink) { }
+pub struct Sink { sum: u64 }
+@lang(hash)
+trait Hash { fn hash(self: &Self, into: &mut Sink) -> u64 }
 @lang(show)
 pub trait Show { fn show(self: &Self, out: &mut Writer) }

@@ -463,16 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-16. What the language gives: `Hash`, `Ord`, and two intrinsics
-Files: `core/{hash,cmp,intrinsics,map,panic}.hype`, `compiler/hype/sema/src/program/intrinsic.hype`, `compiler/c/src/sema/intrinsic.c` and the solvers of both, `docs/DESIGN.md`, the files with an `Ord` by hand
-Needs: nothing      Waits for the owner: nothing
-- [ ] `core/hash.hype:183`: no integer but ten can be a key. Target: `@lang(hash)` on the trait and `@lang(hash_number) fn hash_number[T](value: &T, into: &mut Hasher)`, met by the solver for an integer, a `bool` and a `char`; the ten impls go.
-      Test: `tests/run/maps.hype`: `Map[u24, u8]` and a derived `Hash` of a struct with a `u3` find their keys; the hash of a `u32` is what it was.
-- [ ] `core/cmp.hype:99`: `Ord` alone has no body, so nothing derives it. Target: `cmp` by the fields in order, an enum by its variant's place first; `Option` and `Result` get the empty impl; `Date`, `Time`, `Instant`, `Duration`, `http`'s `Status`, the compiler's `Version` and `Power` derive it.
-      Test: the order of `(1, 2) < (1, 3) < (2, 0)` as a struct, `None < Some(0) < Some(1)`, and the variants of an enum in the order they are written.
-- [ ] `core/intrinsics.hype:25`, `:33`: `random_word` and `panic_text` ask the system and are not `unsafe`, against `DESIGN.md:118`. Target: `unsafe fn` in `core`, in the tables of both compilers (`compiler/hype/sema/src/program/intrinsic.hype:295`, `:305`; `RANDOM_WORD` and `PANIC_TEXT` in `compiler/c/src/sema/intrinsic.c`), and `unsafe` at their callers.
-      Test: the shared case that declares them.
-
 #### core-std-17. The containers of `core` have one interface
 Files: `core/{option,vec,deque,map,set,ordered_map}.hype`, the 95 matches in `library` and `compiler/hype`, `tests/run/{maps,rows,ordered_containers}.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -579,6 +569,9 @@ Needs: core-std-23      Waits for the owner: nothing
 
 ## Changed
 
+- **core-std-16.** `Option` writes its `cmp`, as `Some` is declared first and `None` is to be the lowest, as in Rust, OCaml and Haskell; declaring it the other way round would move the layout of every `Option`.
+  There is no `@lang(hasher)`: the trait and `hash_number` are held to the one `Hasher` of the library by its name. Found with it and fixed in the bootstrap: an operand whose type a later one states, as in `None < Some(0_i32)`,
+  was refused, and a `&dyn` stated the type of a number in what it lends; Hype takes a number behind a `&dyn` as one that needs a type.
 - **core-std-2.** `read_names` gives every name of a folder and lets the caller fail in between, instead of one buffer at a time with a flag for more: the caller had nothing to do between two
   buffers. The place of an open folder on Windows is asked by its drive's letter, `VOLUME_NAME_DOS`, and not by `VOLUME_NAME_NT`, as a path of the first kind opens the file too. Where the folder moved meanwhile it is asked again,
   50 times at most. `Removal` counts no open folders: which are open follows from the depth.

@@ -83,6 +83,8 @@ static const Spec specs[LI_COUNT] = {
     [LI_PARSE] = {"parse", "Parse", N_TRAIT},
     [LI_PARSE_ERROR] = {"parse_error", "ParseError", N_ENUM},
     [LI_PARSE_NUMBER] = {"parse_number", NULL, N_FN},
+    [LI_HASH] = {"hash", "Hash", N_TRAIT},
+    [LI_HASH_NUMBER] = {"hash_number", NULL, N_FN},
     [LI_SIMD] = {"simd", "Simd", N_STRUCT},
 };
 const char *lang_label(Lang kind) {

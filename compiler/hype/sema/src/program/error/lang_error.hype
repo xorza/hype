@@ -105,6 +105,7 @@ impl LangError {
                     .Literal => "a literal with a substitution is the item",
                     .Show => "a number is shown by the item",
                     .Parse => "a number is read by the item",
+                    .Hash => "a number is hashed by the item",
                     .EntryError(.Main) => { "the error `main` returns is printed by the item" },
                     .EntryError(.Test) => { "the error a test returns is printed by the item" },
                     .EntryError(.Bench) => "the error a bench returns is printed by the item",
@@ -191,6 +192,8 @@ pub enum LangUse {
     Show,
     /// A number is read by it.
     Parse,
+    /// What a number adds to a hash is by it.
+    Hash,
     /// The error a `main` or a test returns is printed by it.
     EntryError(entry: Entry),
     /// A `main` or a test that may wait is run by it.

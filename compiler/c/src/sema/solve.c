@@ -50,6 +50,8 @@ static bool provided(Lang lang, Type type) {
         return number || type.kind == BOOLEAN || type.kind == CHARACTER;
     case LI_PARSE:
         return number;
+    case LI_HASH:
+        return integer || type.kind == BOOLEAN || type.kind == CHARACTER;
     default:
         return false;
     }

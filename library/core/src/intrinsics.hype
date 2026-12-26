@@ -24,7 +24,7 @@ pub unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)
 
 /// A number nobody can guess, which the system gives. A run of the interpreter gives one and the same.
 @intrinsic
-pub fn random_word() -> u64
+pub unsafe fn random_word() -> u64
 
 /// Panics: the heap has no more memory to give.
 @intrinsic
@@ -32,7 +32,7 @@ pub fn out_of_memory() -> Never
 
 /// Prints `text` on the standard error.
 @intrinsic
-pub fn panic_text(text: &Str)
+pub unsafe fn panic_text(text: &Str)
 
 /// Ends the program with the status 101.
 @intrinsic

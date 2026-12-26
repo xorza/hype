@@ -60,12 +60,12 @@ impl Operators {
             let node = written.node
             let called = Instance(def:, args: generics)
             let operator = builtin_operator(operators.program, called) else { continue }
-            if operator == LangOperator.Parse {
-                let def = operators.program.lang.get(LangItem.ParseNumber)
+            if operator.runs() is Some(item) {
+                let def = operators.program.lang.get(item)
                 operators.mir.blocks[block].terminator = Terminator.Call(
                     callee: Callee.Item(
                         def: def else {
-                            panic("a library with `Parse` has what a number is read by")
+                            panic("a library with the trait has what the compiler gives it by")
                         },
                         args: generics,
                     ),
@@ -125,7 +125,9 @@ impl Operators {
                 let rhs = Operand.Copy(self.lent(heap, rhs))
                 self.cmp(lhs, rhs, written)
             },
-            .Neg | .Not | .Show | .Parse | .IntoIter => { panic("it is no binary operator") },
+            .Neg | .Not | .Show | .Parse | .Hash | .IntoIter => {
+                panic("it is no binary operator")
+            },
         }
     }
 

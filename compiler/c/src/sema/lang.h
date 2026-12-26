@@ -77,6 +77,8 @@ typedef enum {
     LI_PARSE,
     LI_PARSE_ERROR,
     LI_PARSE_NUMBER,
+    LI_HASH,
+    LI_HASH_NUMBER,
     LI_SIMD,
     LI_COUNT
 } Lang;

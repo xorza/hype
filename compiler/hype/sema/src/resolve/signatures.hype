@@ -543,7 +543,7 @@ pub(parent) fn intrinsic(
                 safety == Safety.Unsafe
         },
         .RandomWord, None => {
-            generics.is_empty() && params.is_empty() && ret == word && safety == Safety.Safe
+            generics.is_empty() && params.is_empty() && ret == word && safety == Safety.Unsafe
         },
         .HeapAlloc, None => {
             generics.is_empty() &&
@@ -609,7 +609,7 @@ pub(parent) fn intrinsic(
             generics.is_empty() &&
                 params == &[text] &&
                 program.types[ret] == TyKind.Unit &&
-                safety == Safety.Safe
+                safety == Safety.Unsafe
         },
         .OutOfMemory | .Unreachable | .NotImplemented | .PanicEnd, None => {
             generics.is_empty() &&

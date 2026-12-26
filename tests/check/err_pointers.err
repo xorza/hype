@@ -46,7 +46,7 @@ fn lock(word: *mut u64)
 src/main.hype:58:11: error: the compiler supplies `copy_bytes` as `unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)`
 unsafe fn copy_bytes(from: *u8, to: *u8, size: usize)
           ^^^^^^^^^^
-src/main.hype:61:4: error: the compiler supplies `random_word` as `fn random_word() -> u64`
+src/main.hype:61:4: error: the compiler supplies `random_word` as `unsafe fn random_word() -> u64`
 fn random_word() -> u32
    ^^^^^^^^^^^
 src/main.hype:64:11: error: the compiler supplies `unlock` as `unsafe fn unlock(word: *mut u64)`
@@ -79,7 +79,7 @@ fn panic(message: Fmt) -> Never
 src/main.hype:89:4: error: the compiler supplies `assert` as `fn assert(holds: bool)`
 fn assert(holds: bool) -> bool
    ^^^^^^
-src/main.hype:99:4: error: the compiler supplies `panic_text` as `fn panic_text(text: &Str)`
+src/main.hype:99:4: error: the compiler supplies `panic_text` as `unsafe fn panic_text(text: &Str)`
 fn panic_text(text: Str)
    ^^^^^^^^^^
 src/main.hype:99:21: error: `Str` has no size of its own, so it is held behind a reference or a pointer

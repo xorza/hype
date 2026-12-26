@@ -52,6 +52,12 @@ trait Parse {
 @lang(parse_number)
 fn parse_number[T](text: &Str) -> Result[T, ParseError] { fail ParseError.Empty }
 
+struct Hasher { sum: u64 }
+@lang(hash)
+trait Hash { fn hash(self: &Self, into: &mut Hasher) }
+@lang(hash_number)
+fn hash_number[T](value: &T, into: &mut Hasher) { }
+
 struct Vec2 { x: f32, y: f32 }
 
 // Refused: a number has these.
@@ -64,6 +70,8 @@ impl Parse for f64 {
     type Error = ParseError
     fn parse(text: &Str) -> Result[f64, ParseError] { Ok(0.0) }
 }
+impl Hash for u7 { fn hash(self: &Self, into: &mut Hasher) { } }
+impl Hash for bool { fn hash(self: &Self, into: &mut Hasher) { } }
 
 // Taken: none is of an operator's two operands of one type, or the type has no operator.
 impl Mul[Vec2] for f32 {
@@ -83,12 +91,19 @@ impl Rem[f64] for f64 {
     fn rem(self: f64, rhs: f64) -> f64 { rhs }
 }
 
+impl Hash for f32 { fn hash(self: &Self, into: &mut Hasher) { } }
+
+fn hashed[T: Hash](x: T) { }
 fn ordered[T: Ord](x: T) { }
 fn negated[T: Neg](x: T) { }
 fn multiplied[T: Mul[U], U](x: T, y: U) { }
 fn divided[T: Rem[T]](x: T) { }
 
 fn main() {
+    hashed(1_i3)
+    hashed('a')
+    hashed(1.0_f32)
+    hashed(1.0_f64)
     ordered(1_i32)
     ordered(1.0_f32)
     ordered(true)

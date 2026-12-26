@@ -1,7 +1,7 @@
 //! Days of the calendar.
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, Ordering}
+use core.cmp.{Eq, Ord}
 use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.iter.Iterator
@@ -19,7 +19,7 @@ use time.Time
 /// digits of a part of a second that are no zeros at its end, `18:30:00.25Z`. A year before 0 or after 9999 has
 /// its sign and six digits or more, as
 /// [ECMAScript](https://tc39.es/ecma262/#sec-expanded-years) writes it: `+012026-01-01T00:00:00Z`.
-@derive(Copy, Eq, Hash)
+@derive(Copy, Eq, Hash, Ord)
 export struct Date { year: i64, month: u8, day: u8, hour: u8, minute: u8, second: u8, ns: u32 }
 
 comptime S_PER_DAY = 86_400_i64
@@ -264,13 +264,6 @@ fn parse_part(text: &Str) -> Option[u32] {
     }
     let value = parse_digits(text, 10) catch _ { return None }
     Some(u32.from(value * 10_u64.pow(u32.from(9 - text.len()))))
-}
-
-/// As the `Time` of each.
-impl Ord for Date {
-    fn cmp(self: &Self, other: &Self) -> Ordering {
-        self.time().cmp(&other.time())
-    }
 }
 
 impl Show for Date {

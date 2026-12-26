@@ -1721,6 +1721,11 @@ impl Program {
             .Item(named), .Adt(def:, args:) => {
                 self.lang.get(named) == Some(def) && args == NO_ARGS
             },
+            .Named(name), .Adt(def:, args:) => {
+                self.defs[def].kind == DefKind.Struct &&
+                    args == NO_ARGS &&
+                    self.symbols.text(self.defs[def].name) == self.lang_shapes.text(name)
+            },
             .Dyn(named), .Dyn(DynTy(def:, args:, ..)) => {
                 self.lang.get(named) == Some(def) && args == NO_ARGS
             },

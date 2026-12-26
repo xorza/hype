@@ -23,6 +23,10 @@ false
 true
 true
 3000 4498500 3000
+200 Some(1) Some(199) None
+Some(1) Some(2) None
+4208978898528913939 4208978898528913939 true
+true true
 1
 101
 111

@@ -1,6 +1,6 @@
 //! A value that may be absent.
 
-use cmp.Eq
+use cmp.{Eq, Ord, Ordering}
 use fmt.Show
 use hash.Hash
 use marker.Copy
@@ -14,6 +14,18 @@ impl[T: Copy] Copy for Option[T] { }
 
 /// `Some(a)` is equal to `Some(b)` where `a` is to `b`, and `None` to `None`.
 impl[T: Eq] Eq for Option[T] { }
+
+/// `None` is below each `Some`, and those stand as their values do.
+impl[T: Ord] Ord for Option[T] {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        match self, other {
+            Some(one), Some(to) => Ord.cmp(one, to),
+            Some(_), None => Ordering.Greater,
+            None, Some(_) => Ordering.Less,
+            None, None => Ordering.Equal,
+        }
+    }
+}
 
 /// `Some(3)` or `None`, as a derived `Show` writes an enum.
 impl[T: Show] Show for Option[T] { }

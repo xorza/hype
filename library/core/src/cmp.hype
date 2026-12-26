@@ -2,6 +2,7 @@
 
 use fmt.Show
 use marker.Copy
+use panic.unreachable
 
 /// Values that are equal or not: `==` and `!=`. By `@derive(Eq)`, a struct is equal to one whose
 /// every field is, and a value of an enum to one of the same variant whose every field is.
@@ -93,11 +94,43 @@ impl[T: Eq, comptime N: usize] Eq for Array[T, N] {
 export enum Ordering { Less, Equal, Greater }
 
 /// Values in one order, each of which is equal to itself: `<`, `<=`, `>` and `>=`. A float has
-/// none, as a NaN is not equal to itself.
+/// none, as a NaN is not equal to itself. By `@derive(Ord)`, a struct stands where its first field that
+/// differs has it, and a value of an enum where its variant is written, and then where its fields have it.
 @lang(ord)
 @unsized
 export trait Ord: Eq {
-    fn cmp(self: &Self, other: &Self) -> Ordering
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        comptime if Self.is_enum {
+            let order = variant_of(self).cmp(&variant_of(other))
+            if order != Ordering.Equal {
+                return order
+            }
+            match self {
+                comptime for v in Self.variants {
+                    v(a) => match other {
+                        v(b) => {
+                            comptime for f in v.fields {
+                                let order = Ord.cmp(&a.get(f), &b.get(f))
+                                if order != Ordering.Equal {
+                                    return order
+                                }
+                            }
+                            Ordering.Equal
+                        },
+                        _ => unreachable(),
+                    },
+                }
+            }
+        } else {
+            comptime for f in Self.fields {
+                let order = Ord.cmp(&self.get(f), &other.get(f))
+                if order != Ordering.Equal {
+                    return order
+                }
+            }
+            Ordering.Equal
+        }
+    }
 
     fn lt(self: &Self, other: &Self) -> bool {
         self.cmp(other) == Ordering.Less
@@ -113,6 +146,15 @@ export trait Ord: Eq {
 
     fn ge(self: &Self, other: &Self) -> bool {
         !self.lt(other)
+    }
+}
+
+/// The place of the value's variant among those of its enum.
+fn variant_of[T](value: &T) -> usize {
+    match value {
+        comptime for v in T.variants {
+            v(_) => v.index,
+        }
     }
 }
 
