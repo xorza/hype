@@ -1,0 +1,268 @@
+//! One window, by its objects of Wayland.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.target
+use core.target.Os
+use event.Event
+use linux.globals.Globals
+use linux.listener.Listener
+use linux.shape.{Extent, Pace, Shape}
+use linux.shared_surface.{SharedDisplay, SharedSurface}
+use platform.linux.wayland_protocol
+use platform.linux.wayland_protocol.{
+    Object, WlCallback, WlSurface, WpFractionalScaleV1, WpViewport, XDG_TOPLEVEL_STATE_ACTIVATED,
+    XDG_TOPLEVEL_STATE_RESIZING, XDG_TOPLEVEL_STATE_SUSPENDED, XdgSurface, XdgToplevel,
+    ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE, ZxdgToplevelDecorationV1,
+}
+use platform.surface.{Pixels, Surface}
+use window.{WindowId, WindowOptions}
+
+pub struct Toplevel {
+    pub id: WindowId,
+    heap: Heap,
+    listener: Listener,
+    shared: *mut SharedSurface,
+    surface: WlSurface,
+    xdg_surface: XdgSurface,
+    toplevel: XdgToplevel,
+    decoration: Option[ZxdgToplevelDecorationV1],
+    /// Without it a point is a whole number of pixels.
+    fractional: Option[Fractional],
+    shape: Shape,
+    pace: Pace,
+    /// The size and the scale the program knows of.
+    told: (pixels: Pixels, scale: f64),
+    is_close_asked: bool,
+    /// Whether its size is nobody's but its own, by the last that the compositor asked for.
+    is_free: bool,
+    /// The compositor waits for an answer to this `xdg_surface.configure`.
+    serial: Option[u32],
+    /// The compositor asked for a first size, before which nothing may be presented.
+    pub is_configured: bool,
+    /// The compositor says by it that it wants the next picture.
+    frame: Option[WlCallback],
+}
+
+@derive(Copy)
+struct Fractional { viewport: WpViewport, scale: WpFractionalScaleV1 }
+
+impl Toplevel {
+    /// Asks for a window, which is there once it `is_configured`.
+    pub unsafe fn open(
+        heap: Heap,
+        id: WindowId,
+        listener: Listener,
+        globals: &Globals,
+        display: *mut SharedDisplay,
+        options: &WindowOptions,
+    ) -> Toplevel {
+        unsafe {
+            let surface = globals.compositor().create_surface()
+            listener.listen(surface)
+            let xdg_surface = globals.wm_base().get_xdg_surface(surface)
+            listener.listen(xdg_surface)
+            let toplevel = xdg_surface.get_toplevel()
+            listener.listen(toplevel)
+            let decoration = match globals.decorations {
+                Some(decorations) => {
+                    let decoration = decorations.get_toplevel_decoration(toplevel)
+                    decoration.set_mode(ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE)
+                    Some(decoration)
+                },
+                None => None,
+            }
+            let fractional = match globals.viewporter, globals.fractional_scales {
+                Some(viewporter), Some(scales) => {
+                    let scale = scales.get_fractional_scale(surface)
+                    listener.listen(scale)
+                    Some(Fractional(viewport: viewporter.get_viewport(surface), scale:))
+                },
+                _, _ => None,
+            }
+            let shape = Shape.new(Extent.of(options.size))
+            let told = (pixels: shape.pixels(), scale: shape.scale())
+            let window = Toplevel(
+                id:,
+                heap:,
+                listener:,
+                shared: SharedSurface.new(display, surface),
+                surface:,
+                xdg_surface:,
+                toplevel:,
+                decoration:,
+                fractional:,
+                shape: shape.move(),
+                pace: Pace.new(),
+                told:,
+                is_close_asked: false,
+                is_free: true,
+                serial: None,
+                is_configured: false,
+                frame: None,
+            )
+            window.set_title(options.title)
+            let least = Extent.of(options.size_min)
+            toplevel.set_min_size(least.width, least.height)
+            // With no picture yet it asks for a first size.
+            surface.commit()
+            window.move()
+        }
+    }
+
+    /// Takes the window away. Its surface stays while somebody presents to it.
+    pub unsafe fn close(self: Self) {
+        unsafe {
+            if self.frame is Some(frame) {
+                frame.destroy()
+            }
+            if self.fractional is Some(fractional) {
+                fractional.scale.destroy()
+                fractional.viewport.destroy()
+            }
+            if self.decoration is Some(decoration) {
+                decoration.destroy()
+            }
+            self.toplevel.destroy()
+            self.xdg_surface.destroy()
+            SharedSurface.release(self.shared)
+        }
+    }
+
+    pub fn pixels(self: &Self) -> Pixels {
+        self.shape.pixels()
+    }
+
+    pub fn scale(self: &Self) -> f64 {
+        self.shape.scale()
+    }
+
+    pub unsafe fn surface(self: &Self) -> Surface {
+        unsafe { SharedSurface.lent(self.shared) }
+    }
+
+    pub fn set_title(self: &Self, title: &Str) {
+        let title = String.from(self.heap, "${title}\0")
+        unsafe { self.toplevel.set_title(title.as_str().as_bytes().as_ptr()) }
+    }
+
+    pub fn ask_redraw(self: &mut Self) {
+        self.pace.ask()
+    }
+
+    /// Whether the event is of an object of this window.
+    pub fn is_of(self: &Self, event: &wayland_protocol.Event) -> bool {
+        match *event {
+            .WlCallback(object:, ..) => self.frame is Some(frame) && frame.is_same(object),
+            .WlSurface(object:, ..) => self.surface.is_same(object),
+            .WpFractionalScaleV1(object:, ..) => {
+                self.fractional is Some(fractional) && fractional.scale.is_same(object)
+            },
+            .XdgSurface(object:, ..) => self.xdg_surface.is_same(object),
+            .XdgToplevel(object:, ..) => self.toplevel.is_same(object),
+            _ => false,
+        }
+    }
+
+    pub unsafe fn take(self: &mut Self, event: &wayland_protocol.Event) {
+        unsafe {
+            match *event {
+                .WlCallback(object:, event: .Done(_)) => {
+                    object.destroy()
+                    self.frame = None
+                    self.pace.show()
+                },
+                // The scale of a surface with no fraction. It is of the picture after this one.
+                .WlSurface(event: .PreferredBufferScale(factor), ..) => {
+                    if self.fractional is None {
+                        self.set_scale(u32.from(factor) * 120)
+                    }
+                },
+                .WpFractionalScaleV1(event: .PreferredScale(scale), ..) => self.set_scale(scale),
+                .XdgToplevel(event: .Configure(width:, height:, states:), ..) => {
+                    self.shape.ask(width, height)
+                    self.is_free = (*states).numbers().iter().all(|state| {
+                        *state == XDG_TOPLEVEL_STATE_ACTIVATED ||
+                            *state == XDG_TOPLEVEL_STATE_RESIZING ||
+                            *state == XDG_TOPLEVEL_STATE_SUSPENDED
+                    })
+                },
+                .XdgToplevel(event: .Close, ..) => self.is_close_asked = true,
+                .XdgSurface(event: .Configure(serial), ..) => {
+                    self.shape.settle(self.is_free)
+                    self.serial = Some(serial)
+                    self.is_configured = true
+                    self.pace.demand()
+                },
+                _ => { },
+            }
+        }
+    }
+
+    fn set_scale(self: &mut Self, scale_120ths: u32) {
+        if self.shape.set_scale(scale_120ths) {
+            self.pace.demand()
+        }
+    }
+
+    /// What the program is to be told next. At a `Redraw` the compositor was told of all that the next picture brings.
+    pub fn next_event(self: &mut Self) -> Option[Event] {
+        if self.is_close_asked {
+            self.is_close_asked = false
+            return Some(Event.CloseAsked(self.id))
+        }
+        let now = (pixels: self.shape.pixels(), scale: self.shape.scale())
+        if now.pixels != self.told.pixels || now.scale != self.told.scale {
+            self.told = now
+            return Some(Event.Resized(window: self.id, size: now.pixels, scale: now.scale))
+        }
+        if !self.pace.is_now() {
+            return None
+        }
+        self.pace.draw()
+        unsafe { self.prepare() }
+        Some(Event.Redraw(self.id))
+    }
+
+    pub fn has_event(self: &Self) -> bool {
+        self.is_close_asked ||
+            self.pace.is_now() ||
+            self.shape.pixels() != self.told.pixels ||
+            self.shape.scale() != self.told.scale
+    }
+
+    /// Asks what holds from the next `wl_surface.commit` on, which who presents does.
+    unsafe fn prepare(self: &mut Self) {
+        unsafe {
+            if self.serial is Some(serial) {
+                self.xdg_surface.ack_configure(serial)
+                self.serial = None
+            }
+            let extent = self.shape.extent()
+            match self.fractional {
+                Some(fractional) => {
+                    fractional.viewport.set_destination(extent.width, extent.height)
+                },
+                None => self.surface.set_buffer_scale(i32.from(self.shape.scale())),
+            }
+            if self.frame is None {
+                let frame = self.surface.frame()
+                self.listener.listen(frame)
+                self.frame = Some(frame)
+            }
+        }
+    }
+
+    /// The program was told to draw. Where it presented nothing, what `prepare` asked goes out here.
+    pub unsafe fn end_draw(self: &mut Self) {
+        unsafe {
+            if !self.pace.end_draw((*self.shared).pictures) {
+                self.surface.commit()
+            }
+        }
+    }
+}

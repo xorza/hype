@@ -1,0 +1,6 @@
+// The GPU, by the system's own driver.
+name = "hype.gpu"
+version = "0.1.0"
+// Calls the systems' libraries.
+unsafe = true
+dependencies = (std: workspace, platform: workspace)

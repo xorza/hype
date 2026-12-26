@@ -85,13 +85,34 @@ only computes names no window.
 
 The first four go through every layer with little in each, so the API meets three event loops and two GPU APIs before it grows.
 
-1. **`hype.platform` with Vulkan and Wayland**, the generator and the check of layouts.
-2. **A window and a triangle on Linux**, resized without a flaw, as a program in `examples/`.
+The first two are done.
+
 3. **The same on Windows**, with the manifest's key.
 4. **The same on macOS**, with Metal 4. After it the API of both packages is looked at again, and may change.
 5. **`hype.window` in full**: text input, clipboard, cursors, monitors, and the title bar that GNOME has a program draw.
 6. **`hype.gpu` in full**: textures, compute, indirect draws, HDR, and later mesh shaders and ray queries.
 7. **Shaders in Hype**, by a proposal of its own, which may start beside the fifth.
 
-**How it is tested** is settled in the first batch: on Linux by a compositor with no screen and Mesa's software driver. Whether CI's machines for macOS have
-Metal 4, and those for Windows any Vulkan, is not known yet.
+**How it is tested** on Linux: a compositor with no screen that the repository has itself, `tests/window/compositor.py`, and Mesa's software driver with the
+validation layer in CI. Whether CI's machines for macOS have Metal 4, and those for Windows any Vulkan, is not known yet.
+
+## Changed
+
+- **`Desktop.run(|session, event| …)` is two calls**, `Desktop.run(heap, |session| …)` and `session.run(|session, event| …)`: a window and a swapchain are
+  `@must_close`, and between the two is the block that closes them. The library runs the loop still.
+
+## Decisions
+
+Taken as the batches were done. Each is in the `AGENTS.md` of its package with what was refused: [`platform`](../library/platform/AGENTS.md),
+[`window`](../library/window/AGENTS.md), [`gpu`](../library/gpu/AGENTS.md). Those that a reader of this plan would ask about:
+
+- **A `Surface` is counted, and outlives its window**, so a swapchain that is closed late calls nothing that is gone.
+- **The window has the pace, and the swapchain waits for nothing**: `MAILBOX`, and a draw for each
+  [`wl_surface.frame`](https://wayland.app/protocols/wayland#wl_surface:request:frame).
+- **An earlier swapchain ends by its present fences**, of
+  [`VK_KHR_swapchain_maintenance1`](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html), with which no resize waits for the GPU. A device
+  without the extension does not present.
+- **Shaders are arrays in a `.hype` file** that a script writes by `glslc`, until the language can put a file into a program.
+- **On macOS and Windows both packages are there and say `NotSupported`**, until the third and the fourth batch.
+- **Proposed, as nothing is installed by a batch**: `vulkan-validation-layers`, `vulkan-swrast` and `weston` on a developer's machine, with which it runs what CI
+  runs.

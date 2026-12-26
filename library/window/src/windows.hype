@@ -1,0 +1,31 @@
+//! What each system does for a session: the one thing that tells them apart.
+
+use desktop_error.DesktopError
+use event.Event
+use platform.surface.{Pixels, Surface}
+use waker.Waker
+use window.{WindowId, WindowOptions}
+
+/// The windows of a system, or of a test that puts its own in their place. One that is not there is a panic, as its number is of another session.
+export trait Windows {
+    /// Tells `turn` of each event, until `stop` was called.
+    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result[(), DesktopError]
+
+    fn stop(self: &mut Self)
+
+    fn waker(self: &Self) -> Waker
+
+    fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError]
+
+    fn close(self: &mut Self, window: WindowId)
+
+    fn size(self: &Self, window: WindowId) -> Pixels
+
+    fn scale(self: &Self, window: WindowId) -> f64
+
+    fn set_title(self: &mut Self, window: WindowId, title: &Str)
+
+    fn ask_redraw(self: &mut Self, window: WindowId)
+
+    fn surface(self: &mut Self, window: WindowId) -> Surface
+}

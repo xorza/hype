@@ -4,7 +4,8 @@ Packages kept beside the compiler, as the items the compiler finds in `core` and
 theirs. `core` asks the system for nothing, and its text is in the compiler. The others are ordinary packages, which a program
 elsewhere names by this repository and their folder: `std`, in `library/std`, asks the system, 
 [`crypto`](crypto/README.md) is cryptography translated from Go's, [`tls`](tls/README.md) is rustls and webpki, translated,
-[`http`](http/README.md) is written from the RFCs, and [`platform`](platform/AGENTS.md) declares what the systems have for windows and the GPU. What of `core` and `std` a program sees is in
+[`http`](http/README.md) is written from the RFCs, [`platform`](platform/AGENTS.md) declares what the systems have for windows
+and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are what a program uses of them. What of `core` and `std` a program sees is in
 [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 
 - **An intrinsic that a program names stands in the module it is named by**, as `size_of` in `mem` and `panic` in `panic`,

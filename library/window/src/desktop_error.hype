@@ -1,0 +1,54 @@
+//! Why there are no windows.
+
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+
+@derive(Copy, Eq)
+@non_exhaustive
+export enum DesktopError {
+    /// The program was not started where windows can be shown.
+    NoDesktop,
+    /// The desktop lacks something that every window needs.
+    Lacks(need: Need),
+    /// The desktop ended, or ended the connection to the program, for the reason of this number.
+    Lost(code: i32),
+    /// The system refused what the library asked of it, for the reason of this number.
+    Refused(code: i32),
+    /// This library opens no windows on this system yet.
+    NotSupported,
+}
+
+/// What every window needs of a desktop, by its name there.
+@derive(Copy, Eq)
+@non_exhaustive
+export enum Need { WlCompositor, XdgWmBase }
+
+impl Show for Need {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write(match self {
+            .WlCompositor => "wl_compositor",
+            .XdgWmBase => "xdg_wm_base",
+        })
+    }
+}
+
+impl Show for DesktopError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .NoDesktop => out.write("there is no desktop to show a window on"),
+            .Lacks(need) => out.write("the desktop has no `${need}`"),
+            .Lost(code) => out.write("the connection to the desktop was lost (${code})"),
+            .Refused(code) => out.write("the system refused what windows need (${code})"),
+            .NotSupported => out.write("windows are not opened on this system yet"),
+        }
+    }
+}
+
+// For a program with no error but this one, as `Desktop.run` gives it by the program's own.
+impl From[DesktopError] for DesktopError {
+    fn from(error: DesktopError) -> DesktopError {
+        error
+    }
+}

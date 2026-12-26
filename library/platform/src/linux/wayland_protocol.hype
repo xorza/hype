@@ -259,6 +259,11 @@ impl WlCompositor {
             )
         }
     }
+
+    /// Ends it here alone, as the protocol has no word for it.
+    export unsafe fn destroy(self: Self) {
+        unsafe { wl_proxy_destroy(self.proxy) }
+    }
 }
 
 comptime NEW_WL_DATA_OFFER: Array[Option[*wl_interface], 1] = [some(&WL_DATA_OFFER)]
@@ -480,6 +485,11 @@ impl WlDataDeviceManager {
                 ),
             )
         }
+    }
+
+    /// Ends it here alone, as the protocol has no word for it.
+    export unsafe fn destroy(self: Self) {
+        unsafe { wl_proxy_destroy(self.proxy) }
     }
 }
 

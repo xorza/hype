@@ -1,0 +1,3 @@
+// Tells what a window is told, for `tests/window/compositor.py`.
+name = "tests.window_events"
+dependencies = (std: workspace, window: workspace)

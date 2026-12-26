@@ -1,0 +1,207 @@
+//! What the program and a shader both read: numbers, arrays and structs, each byte where the shader looks for it.
+
+use core.cmp.max
+use core.iter.Iterator
+use core.mem.size_of
+use core.panic.{assert, panic}
+use core.slice
+
+/// A type whose values a shader reads as its own struct of the same fields. Each stands at the next multiple of its largest
+/// number's size, as GLSL's `scalar` layout and C have it, wherever Hype keeps it. `@derive(GpuData)` gives a struct all of it.
+export trait GpuData {
+    /// How many bytes one takes, and at a multiple of how many it stands.
+    fn layout() -> Layout {
+        mut size = 0_usize
+        mut align = 1_usize
+        comptime for f in Self.fields {
+            let field = layout_of[f.type]()
+            size = next_multiple(size, field.align) + field.size
+            align = max(align, field.align)
+        }
+        // With bytes at its end that belong to no field, GLSL and C put what follows in different places.
+        if size % align != 0 {
+            panic("a `GpuData` ends with bytes of no field: a field is to be there")
+        }
+        Layout(size:, align:)
+    }
+
+    /// Writes the bytes that a shader reads, of which there are as many as `layout` says.
+    fn write(self: &Self, to: &mut [u8]) {
+        mut at = 0_usize
+        comptime for f in Self.fields {
+            let field = layout_of[f.type]()
+            let start = next_multiple(at, field.align)
+            // What is between two fields is 0, so equal values are equal bytes.
+            for gap in &mut to[at..start] {
+                *gap = 0
+            }
+            at = start + field.size
+            self.get(f).write(&mut to[start..at])
+        }
+    }
+}
+
+export struct Layout { export size: usize, export align: usize }
+
+fn layout_of[T: GpuData]() -> Layout {
+    T.layout()
+}
+
+fn next_multiple(of: usize, step: usize) -> usize {
+    (of + step - 1) / step * step
+}
+
+/// Of a number, whose bytes the machine and the GPU have in one order.
+fn write_number[T](number: &T, to: &mut [u8]) {
+    let at: *T = number
+    to.copy_from(unsafe { slice.from_parts(at.cast(), size_of[T]()) })
+}
+
+impl GpuData for u8 {
+    fn layout() -> Layout {
+        Layout(size: size_of[u8](), align: size_of[u8]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl GpuData for u16 {
+    fn layout() -> Layout {
+        Layout(size: size_of[u16](), align: size_of[u16]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl GpuData for u32 {
+    fn layout() -> Layout {
+        Layout(size: size_of[u32](), align: size_of[u32]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl GpuData for u64 {
+    fn layout() -> Layout {
+        Layout(size: size_of[u64](), align: size_of[u64]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl GpuData for i8 {
+    fn layout() -> Layout {
+        Layout(size: size_of[i8](), align: size_of[i8]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl GpuData for i16 {
+    fn layout() -> Layout {
+        Layout(size: size_of[i16](), align: size_of[i16]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl GpuData for i32 {
+    fn layout() -> Layout {
+        Layout(size: size_of[i32](), align: size_of[i32]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl GpuData for i64 {
+    fn layout() -> Layout {
+        Layout(size: size_of[i64](), align: size_of[i64]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl GpuData for f32 {
+    fn layout() -> Layout {
+        Layout(size: size_of[f32](), align: size_of[f32]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl GpuData for f64 {
+    fn layout() -> Layout {
+        Layout(size: size_of[f64](), align: size_of[f64]())
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        write_number(self, to)
+    }
+}
+
+impl[T: GpuData, comptime N: usize] GpuData for Array[T, N] {
+    fn layout() -> Layout {
+        let item = T.layout()
+        Layout(size: item.size * N, align: item.align)
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        let size = T.layout().size
+        for (at:, item:) in self.iter().enumerate() {
+            item.write(&mut to[at * size..(at + 1) * size])
+        }
+    }
+}
+
+@when(test)
+@derive(GpuData)
+struct Inner { a: u8, b: u8, c: u16 }
+
+@when(test)
+@derive(GpuData)
+struct Outer { small: u8, inner: Array[Inner, 2], address: u64, sides: Array[f32, 2] }
+
+test "a struct has its fields where C has them" {
+    let inner = Inner.layout()
+    assert(inner.size == 4)
+    assert(inner.align == 2)
+    // small 0, inner 2 to 10, address 16 to 24, sides 24 to 32.
+    let outer = Outer.layout()
+    assert(outer.size == 32)
+    assert(outer.align == 8)
+}
+
+test "a struct is written as its fields are and 0 between them" {
+    let outer = Outer(
+        small: 1,
+        inner: [Inner(a: 2, b: 3, c: 0x0504), Inner(a: 6, b: 7, c: 0x0908)],
+        address: 0x1817_1615_1413_1211,
+        // 1.0 is 0x3f80_0000 and -2.0 is 0xc000_0000.
+        sides: [1.0, -2.0],
+    )
+    mut bytes: Array[u8, 32] = Array.filled(0xff)
+    outer.write(bytes.as_mut_slice())
+    let expected: Array[u8, 32] = [
+        1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 0, 0, 0, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
+        0x18, 0, 0, 0x80, 0x3f, 0, 0, 0, 0xc0,
+    ]
+    assert(bytes == expected)
+}

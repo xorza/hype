@@ -49,14 +49,14 @@ TABLES = {
         " vkCmdDrawIndexedIndirectCount vkCmdDrawIndirectCount vkCmdEndRendering vkCmdFillBuffer"
         " vkCmdPipelineBarrier2 vkCmdPushConstants vkCmdSetScissor vkCmdSetViewport"
         " vkCreateBuffer vkCreateCommandPool vkCreateComputePipelines vkCreateDescriptorPool"
-        " vkCreateDescriptorSetLayout vkCreateGraphicsPipelines vkCreateImage vkCreateImageView"
+        " vkCreateDescriptorSetLayout vkCreateFence vkCreateGraphicsPipelines vkCreateImage vkCreateImageView"
         " vkCreatePipelineLayout vkCreateSampler vkCreateSemaphore vkDestroyBuffer vkDestroyCommandPool"
-        " vkDestroyDescriptorPool vkDestroyDescriptorSetLayout vkDestroyDevice vkDestroyImage"
+        " vkDestroyDescriptorPool vkDestroyDescriptorSetLayout vkDestroyDevice vkDestroyFence vkDestroyImage"
         " vkDestroyImageView vkDestroyPipeline vkDestroyPipelineLayout vkDestroySampler vkDestroySemaphore"
         " vkDeviceWaitIdle vkEndCommandBuffer vkFreeMemory vkGetBufferDeviceAddress"
-        " vkGetBufferMemoryRequirements vkGetDeviceQueue vkGetImageMemoryRequirements"
-        " vkGetSemaphoreCounterValue vkMapMemory vkQueueSubmit2 vkResetCommandPool vkUpdateDescriptorSets"
-        " vkWaitSemaphores",
+        " vkGetBufferMemoryRequirements vkGetDeviceQueue vkGetFenceStatus vkGetImageMemoryRequirements"
+        " vkGetSemaphoreCounterValue vkMapMemory vkQueueSubmit2 vkResetCommandPool vkResetFences vkUpdateDescriptorSets"
+        " vkWaitForFences vkWaitSemaphores",
     ),
     "SwapchainCommands": (
         "What a device with `VK_KHR_swapchain` is asked.",
@@ -68,8 +68,10 @@ TABLES = {
 # The structs that no command names, as they hang on another by its `pNext`.
 STRUCTS = """
 VkDescriptorSetLayoutBindingFlagsCreateInfo VkMemoryAllocateFlagsInfo VkPhysicalDeviceDescriptorIndexingProperties
+VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR
 VkPhysicalDeviceVulkan11Features VkPhysicalDeviceVulkan12Features VkPhysicalDeviceVulkan13Features
 VkPhysicalDeviceVulkan14Features VkPipelineRenderingCreateInfo VkSemaphoreTypeCreateInfo VkShaderModuleCreateInfo
+VkSwapchainPresentFenceInfoKHR
 """
 
 CONSTANTS = """
@@ -81,6 +83,7 @@ VK_BLEND_OP_ADD
 VK_BUFFER_USAGE_INDEX_BUFFER_BIT VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
 VK_BUFFER_USAGE_STORAGE_BUFFER_BIT VK_BUFFER_USAGE_TRANSFER_DST_BIT VK_BUFFER_USAGE_TRANSFER_SRC_BIT
 VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT VK_COLOR_SPACE_HDR10_ST2084_EXT VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+VK_COLOR_COMPONENT_A_BIT VK_COLOR_COMPONENT_B_BIT VK_COLOR_COMPONENT_G_BIT VK_COLOR_COMPONENT_R_BIT
 VK_COMMAND_BUFFER_LEVEL_PRIMARY VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT
 VK_COMPARE_OP_ALWAYS VK_COMPARE_OP_EQUAL VK_COMPARE_OP_GREATER VK_COMPARE_OP_GREATER_OR_EQUAL VK_COMPARE_OP_LESS
 VK_COMPARE_OP_LESS_OR_EQUAL VK_COMPARE_OP_NEVER VK_COMPARE_OP_NOT_EQUAL
@@ -120,6 +123,7 @@ VK_INDEX_TYPE_UINT16 VK_INDEX_TYPE_UINT32
 VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT
 VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT VK_MEMORY_PROPERTY_HOST_CACHED_BIT VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
+VK_NOT_READY
 VK_PHYSICAL_DEVICE_TYPE_CPU VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
 VK_PIPELINE_BIND_POINT_COMPUTE VK_PIPELINE_BIND_POINT_GRAPHICS
 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT VK_PIPELINE_STAGE_2_NONE

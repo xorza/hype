@@ -1,0 +1,23 @@
+//! What a pixel is made of.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use platform.vulkan
+
+/// The channels of a pixel, in the order they have in memory. One in `Srgb` is encoded: a shader reads and writes the
+/// linear value of it.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum Format { Rgba8, Rgba8Srgb, Bgra8, Bgra8Srgb }
+
+impl Format {
+    pub fn to_vulkan(self: Self) -> i32 {
+        match self {
+            .Rgba8 => vulkan.VK_FORMAT_R8G8B8A8_UNORM,
+            .Rgba8Srgb => vulkan.VK_FORMAT_R8G8B8A8_SRGB,
+            .Bgra8 => vulkan.VK_FORMAT_B8G8R8A8_UNORM,
+            .Bgra8Srgb => vulkan.VK_FORMAT_B8G8R8A8_SRGB,
+        }
+    }
+}

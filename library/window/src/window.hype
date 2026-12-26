@@ -1,0 +1,65 @@
+//! A window, as the program holds it.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use geometry.Points
+use platform.surface.{Pixels, Surface}
+use session.Session
+
+/// Which window an event is of.
+@derive(Copy, Eq, Show)
+export struct WindowId { export number: u64 }
+
+/// A window that is open until `close`. Each of its functions is given the session that opened it, and panics with another.
+@must_close
+export struct Window { id: WindowId }
+
+/// What a window is opened with.
+export struct WindowOptions {
+    export title: &Str,
+    /// How large the part is that the program draws. A system that lays windows out itself gives another size.
+    export size: Points = Points(width: 800.0, height: 600.0),
+    /// The least the person can make of it.
+    export size_min: Points = Points(width: 1.0, height: 1.0),
+}
+
+impl Window {
+    pub fn new(id: WindowId) -> Window {
+        Window(id:)
+    }
+
+    export fn id(self: &Self) -> WindowId {
+        self.id
+    }
+
+    /// How many pixels it has, which is what a picture for it is to have.
+    export fn size(self: &Self, session: &Session) -> Pixels {
+        session.windows.size(self.id)
+    }
+
+    /// How many pixels a point is.
+    export fn scale(self: &Self, session: &Session) -> f64 {
+        session.windows.scale(self.id)
+    }
+
+    export fn set_title(self: &Self, session: &mut Session, title: &Str) {
+        session.windows.set_title(self.id, title)
+    }
+
+    /// Has the program told to draw it, by one `Event.Redraw`, when the system next wants a picture. A program that
+    /// draws without a pause asks again at each.
+    export fn ask_redraw(self: &Self, session: &mut Session) {
+        session.windows.ask_redraw(self.id)
+    }
+
+    /// What `hype.gpu` presents to.
+    export fn surface(self: &Self, session: &mut Session) -> Surface {
+        session.windows.surface(self.id)
+    }
+
+    export fn close(self: Self, session: &mut Session) {
+        let Window(id:) = self
+        session.windows.close(id)
+    }
+}

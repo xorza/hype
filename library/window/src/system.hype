@@ -1,0 +1,41 @@
+//! The desktop of the system the program is compiled for: the one place that tells the systems apart.
+
+use core.alloc.Heap
+use core.box.Box
+use core.ops.Destroy
+use core.panic.unreachable
+use core.target
+use desktop_error.DesktopError
+use linux.{alarm, desktop}
+use windows.Windows
+
+pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
+    comptime match target.os {
+        .Linux => desktop.connect(heap),
+        .Macos => fail DesktopError.NotSupported,
+        .Windows => fail DesktopError.NotSupported,
+    }
+}
+
+/// What another thread raises to end a wait of the loop, by the number the system has for it.
+pub struct Alarm { pub number: i32 }
+
+impl Alarm {
+    pub fn raise(self: &Self) {
+        comptime match target.os {
+            .Linux => alarm.raise(self.number),
+            .Macos => unreachable(),
+            .Windows => unreachable(),
+        }
+    }
+}
+
+impl Destroy for Alarm {
+    fn destroy(self: &mut Self) {
+        comptime match target.os {
+            .Linux => alarm.close(self.number),
+            .Macos => unreachable(),
+            .Windows => unreachable(),
+        }
+    }
+}

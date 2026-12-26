@@ -184,13 +184,19 @@ jobs:
           repository: KhronosGroup/Vulkan-Headers
           ref: v1.4.370
           path: build/vulkan-headers
-      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev
+      # Mesa's software driver, as no machine here has a GPU.
+      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev mesa-vulkan-drivers vulkan-validationlayers
       - name: the compiler
         run: |
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
           compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
       - run: tests/platform/layouts.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+      - name: a window and a triangle
+        run: |
+          "$RUNNER_TEMP/hype" build examples/triangle --output "$RUNNER_TEMP/triangle"
+          "$RUNNER_TEMP/hype" build tests/window/events --output "$RUNNER_TEMP/events"
+          XDG_RUNTIME_DIR="$RUNNER_TEMP" tests/window/compositor.py --validated "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/events"
 
   workflows:
     name: workflow checks

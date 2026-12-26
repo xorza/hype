@@ -1,0 +1,26 @@
+//! What the GPU runs for a pipeline.
+
+use core.marker.Copy
+use core.panic.panic
+
+comptime SPIRV_MAGIC = 0x0723_0203_u32
+/// The words before the first instruction.
+comptime HEADER_LEN = 5_usize
+
+/// A program of the GPU, whose function `main` starts it.
+@derive(Copy)
+export struct Shader { pub words: &[u32] }
+
+impl Shader {
+    /// One in SPIR-V, as a compiler of shaders writes it. The driver checks none of it: the caller answers for that it is
+    /// valid, that its `main` is of the stage it is used for, and that it takes no more than its draw or dispatch gives it.
+    export unsafe fn spirv(words: &[u32]) -> Shader {
+        if words.len() <= HEADER_LEN {
+            panic("the shader is no SPIR-V")
+        }
+        if words[0] != SPIRV_MAGIC {
+            panic("the shader is no SPIR-V")
+        }
+        Shader(words:)
+    }
+}

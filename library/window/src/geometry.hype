@@ -1,0 +1,9 @@
+//! Sizes in points. One in pixels is `platform.surface.Pixels`, as the GPU has them too.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+
+/// How large something is in points, the unit a person reads it by: as large on every monitor, whatever its pixels are.
+@derive(Copy, Eq, Show)
+export struct Points { export width: f64, export height: f64 }

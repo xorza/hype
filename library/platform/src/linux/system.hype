@@ -1,0 +1,44 @@
+//! What is asked of Linux itself, by the C library, as whoever calls these has loaded it already.
+
+@when(target.os == Os.Linux) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+
+/// Waits until one of the files is ready, or `timeout_ms` are over where that is not below 0.
+export unsafe extern "libc.so.6" fn poll(files: *mut pollfd, count: usize, timeout_ms: i32) -> i32
+export unsafe extern "libc.so.6" fn eventfd(start: u32, flags: i32) -> i32
+export unsafe extern "libc.so.6" fn read(file: i32, to: *mut u8, len: usize) -> isize
+export unsafe extern "libc.so.6" fn write(file: i32, from: *u8, len: usize) -> isize
+export unsafe extern "libc.so.6" fn close(file: i32) -> i32
+unsafe extern "libc.so.6" fn clock_gettime(clock: i32, now: *mut timespec) -> i32
+unsafe extern "libc.so.6" fn __errno_location() -> *mut i32
+
+@layout(c)
+@derive(Copy)
+export struct pollfd { export fd: i32, export events: u16, export revents: u16 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct timespec { export tv_sec: i64, export tv_nsec: i64 }
+
+export comptime POLLIN = 1_u16
+export comptime POLLOUT = 4_u16
+export comptime EINTR = 4_i32
+export comptime EAGAIN = 11_i32
+export comptime EFD_CLOEXEC = 0o2_000_000_i32
+export comptime EFD_NONBLOCK = 0o4_000_i32
+comptime CLOCK_MONOTONIC = 1_i32
+
+/// Why the last call of this thread failed.
+export unsafe fn errno() -> i32 {
+    unsafe { __errno_location().read() }
+}
+
+/// The time since the machine started.
+export unsafe fn monotonic_ns() -> u64 {
+    mut now = timespec(tv_sec: 0, tv_nsec: 0)
+    unsafe { clock_gettime(CLOCK_MONOTONIC, &mut now) }.drop()
+    u64.from(now.tv_sec) * 1_000_000_000 + u64.from(now.tv_nsec)
+}

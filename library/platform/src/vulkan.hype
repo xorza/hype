@@ -27,6 +27,10 @@ export comptime VK_BUFFER_USAGE_TRANSFER_SRC_BIT: u32 = 1
 export comptime VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT: i32 = 1000104002
 export comptime VK_COLOR_SPACE_HDR10_ST2084_EXT: i32 = 1000104008
 export comptime VK_COLOR_SPACE_SRGB_NONLINEAR_KHR: i32 = 0
+export comptime VK_COLOR_COMPONENT_A_BIT: u32 = 8
+export comptime VK_COLOR_COMPONENT_B_BIT: u32 = 4
+export comptime VK_COLOR_COMPONENT_G_BIT: u32 = 2
+export comptime VK_COLOR_COMPONENT_R_BIT: u32 = 1
 export comptime VK_COMMAND_BUFFER_LEVEL_PRIMARY: i32 = 0
 export comptime VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT: u32 = 1
 export comptime VK_COMPARE_OP_ALWAYS: i32 = 7
@@ -124,6 +128,7 @@ export comptime VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT: u32 = 1
 export comptime VK_MEMORY_PROPERTY_HOST_CACHED_BIT: u32 = 8
 export comptime VK_MEMORY_PROPERTY_HOST_COHERENT_BIT: u32 = 4
 export comptime VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT: u32 = 2
+export comptime VK_NOT_READY: i32 = 1
 export comptime VK_PHYSICAL_DEVICE_TYPE_CPU: i32 = 4
 export comptime VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: i32 = 2
 export comptime VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: i32 = 1
@@ -547,6 +552,14 @@ export struct VkExtent2D { export width: u32, export height: u32 }
 @layout(c)
 @derive(Copy)
 export struct VkExtent3D { export width: u32, export height: u32, export depth: u32 }
+
+@layout(c)
+@derive(Copy)
+export struct VkFenceCreateInfo {
+    export sType: i32 = 8,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+}
 
 @layout(c)
 @derive(Copy)
@@ -980,6 +993,14 @@ export struct VkPhysicalDeviceSparseProperties {
     export residencyStandard3DBlockShape: u32 = 0,
     export residencyAlignedMipSize: u32 = 0,
     export residencyNonResidentStrict: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR {
+    export sType: i32 = 1000275000,
+    export pNext: Option[*mut u8] = None,
+    export swapchainMaintenance1: u32 = 0,
 }
 
 @layout(c)
@@ -1488,6 +1509,15 @@ export struct VkSwapchainCreateInfoKHR {
 
 @layout(c)
 @derive(Copy)
+export struct VkSwapchainPresentFenceInfoKHR {
+    export sType: i32 = 1000275001,
+    export pNext: Option[*u8] = None,
+    export swapchainCount: u32,
+    export pFences: *VkFence,
+}
+
+@layout(c)
+@derive(Copy)
 export struct VkVertexInputAttributeDescription {
     export location: u32,
     export binding: u32,
@@ -1759,6 +1789,7 @@ export struct DeviceCommands {
         Option[*u8],
         *mut VkDescriptorSetLayout,
     ) -> i32,
+    export vkCreateFence: extern fn(VkDevice, *VkFenceCreateInfo, Option[*u8], *mut VkFence) -> i32,
     export vkCreateGraphicsPipelines: extern fn(
         VkDevice,
         VkPipelineCache,
@@ -1797,6 +1828,7 @@ export struct DeviceCommands {
     export vkDestroyDescriptorPool: extern fn(VkDevice, VkDescriptorPool, Option[*u8]),
     export vkDestroyDescriptorSetLayout: extern fn(VkDevice, VkDescriptorSetLayout, Option[*u8]),
     export vkDestroyDevice: extern fn(VkDevice, Option[*u8]),
+    export vkDestroyFence: extern fn(VkDevice, VkFence, Option[*u8]),
     export vkDestroyImage: extern fn(VkDevice, VkImage, Option[*u8]),
     export vkDestroyImageView: extern fn(VkDevice, VkImageView, Option[*u8]),
     export vkDestroyPipeline: extern fn(VkDevice, VkPipeline, Option[*u8]),
@@ -1809,11 +1841,13 @@ export struct DeviceCommands {
     export vkGetBufferDeviceAddress: extern fn(VkDevice, *VkBufferDeviceAddressInfo) -> u64,
     export vkGetBufferMemoryRequirements: extern fn(VkDevice, VkBuffer, *mut VkMemoryRequirements),
     export vkGetDeviceQueue: extern fn(VkDevice, u32, u32, *mut VkQueue),
+    export vkGetFenceStatus: extern fn(VkDevice, VkFence) -> i32,
     export vkGetImageMemoryRequirements: extern fn(VkDevice, VkImage, *mut VkMemoryRequirements),
     export vkGetSemaphoreCounterValue: extern fn(VkDevice, VkSemaphore, *mut u64) -> i32,
     export vkMapMemory: extern fn(VkDevice, VkDeviceMemory, u64, u64, u32, *mut *mut u8) -> i32,
     export vkQueueSubmit2: extern fn(VkQueue, u32, Option[*VkSubmitInfo2], VkFence) -> i32,
     export vkResetCommandPool: extern fn(VkDevice, VkCommandPool, u32) -> i32,
+    export vkResetFences: extern fn(VkDevice, u32, *VkFence) -> i32,
     export vkUpdateDescriptorSets: extern fn(
         VkDevice,
         u32,
@@ -1821,6 +1855,7 @@ export struct DeviceCommands {
         u32,
         Option[*VkCopyDescriptorSet],
     ),
+    export vkWaitForFences: extern fn(VkDevice, u32, *VkFence, u32, u64) -> i32,
     export vkWaitSemaphores: extern fn(VkDevice, *VkSemaphoreWaitInfo, u64) -> i32,
 }
 

@@ -1,0 +1,22 @@
+//! What a program is told of.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use platform.surface.Pixels
+use window.WindowId
+
+/// Something that happened to a window or to the program.
+@derive(Eq, Show)
+@non_exhaustive
+export enum Event {
+    /// Now is the time to draw the window and to present what was drawn: it is to be seen soon, and either
+    /// `Window.ask_redraw` was called, or the system needs the window drawn, as after a change of its size.
+    Redraw(window: WindowId),
+    /// The window has another size in pixels, or a point has another number of them. A `Redraw` follows.
+    Resized(window: WindowId, size: Pixels, scale: f64),
+    /// The person asks that the window be closed, which is up to the program.
+    CloseAsked(window: WindowId),
+    /// A `Waker` of the session was called, once or more often.
+    Woken,
+}

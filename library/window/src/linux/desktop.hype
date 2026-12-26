@@ -1,0 +1,318 @@
+//! The windows of a Wayland compositor.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.box.Box
+use core.deque.Deque
+use core.iter.Iterator
+use core.ops.Destroy
+use core.panic.{assert, panic}
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use desktop_error.DesktopError
+use event.Event
+use linux.alarm
+use linux.globals.Globals
+use linux.listener.Listener
+use linux.shared_surface.{SharedDisplay, SharedSurface}
+use linux.toplevel.Toplevel
+use placed.{end_placed, room}
+use platform.linux.{system, wayland, wayland_protocol}
+use platform.linux.wayland.{wl_argument, wl_message}
+use platform.linux.wayland_protocol.{Object, WlDisplay, WlRegistry, WlRegistryEvent}
+use platform.surface.{Pixels, Surface}
+use system.Alarm
+use waker.Waker
+use window.{WindowId, WindowOptions}
+use windows.Windows
+
+/// A session with the compositor. It is behind a pointer, as libwayland calls `dispatch` in the middle of a function that was
+/// called here: no reference to it is held where one of libwayland's is called that dispatches.
+struct State {
+    heap: Heap,
+    display: *mut u8,
+    shared_display: *mut SharedDisplay,
+    listener: Listener,
+    registry: WlRegistry,
+    globals: Globals,
+    windows: Vec[Toplevel],
+    events: Deque[Event],
+    waker: Waker,
+    window_next: u64,
+    is_stopped: bool,
+}
+
+/// A session with the compositor that the environment names.
+pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
+    unsafe {
+        let display = wayland.wl_display_connect(None) else { fail DesktopError.NoDesktop }
+        let alarm_file = alarm.open() catch code {
+            wayland.wl_display_disconnect(display)
+            fail DesktopError.Refused(code)
+        }
+        let windows = LinuxWindows(state: State.new(heap, display, Alarm(number: alarm_file)))
+        // The first gives the globals, and the second what these say of themselves.
+        roundtrip(windows.state)?
+        roundtrip(windows.state)?
+        (*windows.state).globals.check()?
+        let windows: Box[dyn Windows] = Box.new(heap, windows.move())
+        windows.move()
+    }
+}
+
+/// Dispatches until the compositor has done all that it was asked.
+unsafe fn roundtrip(state: *mut State) -> Result[(), DesktopError] {
+    unsafe {
+        let display = (*state).display
+        if wayland.wl_display_roundtrip(display) < 0 {
+            fail lost(display)
+        }
+    }
+}
+
+unsafe fn lost(display: *mut u8) -> DesktopError {
+    DesktopError.Lost(unsafe { wayland.wl_display_get_error(display) })
+}
+
+/// Sends what is to be sent, and dispatches what came. It waits for an event of the compositor or a `Waker`, but not where
+/// `is_done` holds.
+unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), DesktopError] {
+    unsafe {
+        let display = (*state).display
+        // Who reads has dispatched all that was read before.
+        while wayland.wl_display_prepare_read(display) != 0 {
+            if wayland.wl_display_dispatch_pending(display) < 0 {
+                fail lost(display)
+            }
+        }
+        // What was dispatched there may be all that there was to wait for.
+        let timeout_ms = if is_done(&*state) { 0 } else { -1_i32 }
+        let is_full = wayland.wl_display_flush(display) < 0 && system.errno() == system.EAGAIN
+        let of_display = if is_full { system.POLLIN | system.POLLOUT } else { system.POLLIN }
+        let alarm_file = (*state).waker.alarm().number
+        mut files = [
+            system.pollfd(fd: wayland.wl_display_get_fd(display), events: of_display),
+            system.pollfd(fd: alarm_file, events: system.POLLIN),
+        ]
+        // A signal ends it early, and the caller waits again.
+        let ready = system.poll(files.as_mut_slice().as_mut_ptr(), 2, timeout_ms)
+        // An end of the connection is read too, which tells why.
+        if ready > 0 && files[0].revents & !system.POLLOUT != 0 {
+            if wayland.wl_display_read_events(display) < 0 {
+                fail lost(display)
+            }
+        } else {
+            wayland.wl_display_cancel_read(display)
+        }
+        if wayland.wl_display_dispatch_pending(display) < 0 {
+            fail lost(display)
+        }
+        if alarm.take(alarm_file) {
+            (*state).events.push_back(Event.Woken)
+        }
+    }
+}
+
+/// What libwayland calls with each event of each object.
+extern fn dispatch(
+    kind: Option[*mut u8],
+    object: *mut u8,
+    opcode: u32,
+    _message: *wl_message,
+    arguments: *wl_argument,
+) -> i32 {
+    unsafe {
+        let event = wayland_protocol.Event.read(wayland.kind_of(kind), object, opcode, arguments)
+        let state = wayland.data_of(object) else { panic("an object of no session") }
+        let state: *mut State = state.cast()
+        (*state).take(event)
+    }
+    0
+}
+
+impl State {
+    unsafe fn new(heap: Heap, display: *mut u8, raised: Alarm) -> *mut State {
+        unsafe {
+            let state: *mut State = room(heap)
+            let listener = Listener(dispatcher: dispatch, session: state.cast())
+            let registry = WlDisplay(proxy: display).get_registry()
+            listener.listen(registry)
+            state.write(
+                State(
+                    heap:,
+                    display:,
+                    shared_display: SharedDisplay.new(heap, display),
+                    listener:,
+                    registry:,
+                    globals: Globals.new(),
+                    windows: Vec.new(heap),
+                    events: Deque.new(heap),
+                    waker: Waker.new(heap, raised.move()),
+                    // So no window of an earlier session has the number of one of this.
+                    window_next: system.monotonic_ns(),
+                    is_stopped: false,
+                ),
+            )
+            state
+        }
+    }
+
+    unsafe fn end(state: *mut State) {
+        unsafe {
+            (*state).globals.end()
+            (*state).registry.destroy()
+            let display = (*state).shared_display
+            end_placed((*state).heap, state)
+            SharedDisplay.release(display)
+        }
+    }
+
+    unsafe fn take(self: &mut Self, event: wayland_protocol.Event) {
+        unsafe {
+            match event {
+                .WlRegistry(object:, event: .Global(name:, interface:, version:)) => {
+                    self.globals.add(&self.listener, object, name, interface, version)
+                },
+                .XdgWmBase(object:, event: .Ping(serial)) => object.pong(serial),
+                _ => match self.windows.iter_mut().find(|it| it.is_of(&event)) {
+                    Some(window) => window.take(&event),
+                    // Of a window that was closed meanwhile.
+                    None => { },
+                },
+            }
+        }
+    }
+
+    /// What is to be told next.
+    fn next_event(self: &mut Self) -> Option[Event] {
+        if self.events.pop_front() is Some(event) {
+            return Some(event.move())
+        }
+        for window in &mut *self.windows.as_mut_slice() {
+            if window.next_event() is Some(event) {
+                return Some(event.move())
+            }
+        }
+        None
+    }
+
+    fn has_event(self: &Self) -> bool {
+        !self.events.is_empty() || self.windows.iter().any(|it| it.has_event())
+    }
+
+    fn window(self: &Self, id: WindowId) -> &Toplevel {
+        self.windows.iter().find(|it| it.id == id) else { panic("${FOREIGN}") }
+    }
+
+    fn window_mut(self: &mut Self, id: WindowId) -> &mut Toplevel {
+        self.windows.iter_mut().find(|it| it.id == id) else { panic("${FOREIGN}") }
+    }
+}
+
+comptime FOREIGN = "a window is asked for with a session that did not open it"
+
+/// Who has the state, and ends it.
+struct LinuxWindows { state: *mut State }
+
+impl Destroy for LinuxWindows {
+    fn destroy(self: &mut Self) {
+        unsafe {
+            // A `Window` is closed before it ends, or the program does not compile.
+            assert((*self.state).windows.is_empty())
+            State.end(self.state)
+        }
+    }
+}
+
+impl Windows for LinuxWindows {
+    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result[(), DesktopError] {
+        unsafe {
+            (*self.state).is_stopped = false
+            loop {
+                loop {
+                    if (*self.state).is_stopped {
+                        return Ok(())
+                    }
+                    let event = (*self.state).next_event() else { break }
+                    turn(self, &event)
+                    if event is .Redraw(id) {
+                        match (*self.state).windows.iter_mut().find(|it| it.id == id) {
+                            Some(window) => window.end_draw(),
+                            None => { },
+                        }
+                    }
+                }
+                wait(self.state, |state| state.has_event())?
+            }
+        }
+    }
+
+    fn stop(self: &mut Self) {
+        unsafe { (*self.state).is_stopped = true }
+    }
+
+    fn waker(self: &Self) -> Waker {
+        unsafe { (*self.state).waker.clone() }
+    }
+
+    fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError] {
+        unsafe {
+            let state = &mut *self.state
+            let id = WindowId(number: state.window_next)
+            state.window_next += 1
+            state.windows.push(
+                Toplevel.open(
+                    state.heap,
+                    id,
+                    state.listener,
+                    &state.globals,
+                    state.shared_display,
+                    options,
+                ),
+            )
+            while !(*self.state).window(id).is_configured {
+                match wait(self.state, |state| state.window(id).is_configured) {
+                    Ok(_) => { },
+                    Err(error) => {
+                        self.close(id)
+                        fail error
+                    },
+                }
+            }
+            id
+        }
+    }
+
+    fn close(self: &mut Self, window: WindowId) {
+        unsafe {
+            let state = &mut *self.state
+            let at = state.windows.iter().position(|it| it.id == window) else {
+                panic("${FOREIGN}")
+            }
+            state.windows.remove(at).close()
+        }
+    }
+
+    fn size(self: &Self, window: WindowId) -> Pixels {
+        unsafe { (*self.state).window(window).pixels() }
+    }
+
+    fn scale(self: &Self, window: WindowId) -> f64 {
+        unsafe { (*self.state).window(window).scale() }
+    }
+
+    fn set_title(self: &mut Self, window: WindowId, title: &Str) {
+        unsafe { (*self.state).window(window).set_title(title) }
+    }
+
+    fn ask_redraw(self: &mut Self, window: WindowId) {
+        unsafe { (*self.state).window_mut(window).ask_redraw() }
+    }
+
+    fn surface(self: &mut Self, window: WindowId) -> Surface {
+        unsafe { (*self.state).window(window).surface() }
+    }
+}

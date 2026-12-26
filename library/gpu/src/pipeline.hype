@@ -1,0 +1,197 @@
+//! How the GPU draws.
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.ops.Destroy
+use core.panic.panic
+use core.slice
+use device.{Device, Garbage}
+use format.Format
+use gpu_error.{GpuError, check}
+use platform.vulkan
+use platform.vulkan.{
+    VkPipeline, VkPipelineShaderStageCreateInfo, VkShaderModuleCreateInfo, VkStencilOpState,
+}
+use pointer.{at, link}
+use shader.Shader
+
+/// To how many pictures a pass draws at once, as many as each device of Vulkan 1.4 takes.
+export comptime COLORS_MAX = 8_usize
+
+/// Two shaders, and what the GPU does between and after them.
+export struct DrawPipeline {
+    device: &Device,
+    pub handle: VkPipeline,
+    pub label: &Str,
+    pub formats: Formats,
+}
+
+export struct DrawPipelineOptions {
+    /// What a message names it by.
+    export label: &Str,
+    /// It is called for each corner, and gives a place in which x goes from -1 to 1 to the right, y from -1 to 1 up, and z
+    /// from 0 to 1 away.
+    export vertex: Shader,
+    export fragment: Shader,
+    /// Of the pictures it draws to, in the order of the shader's outputs.
+    export colors: &[Format],
+}
+
+/// Of the pictures that a pass or a pipeline draws to.
+@derive(Copy, Eq)
+pub struct Formats { count: usize, formats: Array[Format, COLORS_MAX] }
+
+impl Formats {
+    pub fn none() -> Formats {
+        Formats(count: 0, formats: Array.filled(Format.Rgba8))
+    }
+
+    pub fn push(self: &mut Self, format: Format) {
+        if self.count == COLORS_MAX {
+            panic("a pass draws to ${COLORS_MAX} pictures at most")
+        }
+        self.formats[self.count] = format
+        self.count += 1
+    }
+
+    pub fn as_slice(self: &Self) -> &[Format] {
+        &self.formats[..self.count]
+    }
+}
+
+impl DrawPipeline {
+    /// Has the driver compile the shaders, which may take long: it is done before the first frame that needs it, or on a
+    /// thread of its own.
+    export fn new(
+        device: &Device,
+        options: &DrawPipelineOptions,
+    ) -> Result[DrawPipeline, GpuError] from (device, options) {
+        mut formats = Formats.none()
+        for format in options.colors {
+            formats.push(*format)
+        }
+        let handle = unsafe { build(device, options, &formats) }?
+        DrawPipeline(device:, handle:, label: options.label, formats:)
+    }
+}
+
+impl Destroy for DrawPipeline {
+    fn destroy(self: &mut Self) {
+        self.device.retire(Garbage.Pipeline(self.handle))
+    }
+}
+
+unsafe fn build(
+    device: &Device,
+    options: &DrawPipelineOptions,
+    formats: &Formats,
+) -> Result[VkPipeline, GpuError] {
+    let vertex_code = code_of(options.vertex)
+    let fragment_code = code_of(options.fragment)
+    let stages = [
+        stage(vulkan.VK_SHADER_STAGE_VERTEX_BIT, &vertex_code),
+        stage(vulkan.VK_SHADER_STAGE_FRAGMENT_BIT, &fragment_code),
+    ]
+    mut color_formats: Array[i32, COLORS_MAX] = Array.filled(vulkan.VK_FORMAT_UNDEFINED)
+    mut count = 0_u32
+    for format in formats.as_slice() {
+        color_formats[usize.from(count)] = format.to_vulkan()
+        count += 1
+    }
+    let rendering = vulkan.VkPipelineRenderingCreateInfo(
+        viewMask: 0,
+        colorAttachmentCount: count,
+        pColorAttachmentFormats: Some(color_formats.as_slice().as_ptr()),
+        depthAttachmentFormat: vulkan.VK_FORMAT_UNDEFINED,
+        stencilAttachmentFormat: vulkan.VK_FORMAT_UNDEFINED,
+    )
+    // Shaders read their vertices from buffers.
+    let vertex_input = vulkan.VkPipelineVertexInputStateCreateInfo()
+    let assembly = vulkan.VkPipelineInputAssemblyStateCreateInfo(
+        topology: vulkan.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+        primitiveRestartEnable: 0,
+    )
+    let viewport = vulkan.VkPipelineViewportStateCreateInfo(viewportCount: 1, scissorCount: 1)
+    let raster = vulkan.VkPipelineRasterizationStateCreateInfo(
+        depthClampEnable: 0,
+        rasterizerDiscardEnable: 0,
+        polygonMode: vulkan.VK_POLYGON_MODE_FILL,
+        cullMode: vulkan.VK_CULL_MODE_NONE,
+        frontFace: vulkan.VK_FRONT_FACE_COUNTER_CLOCKWISE,
+        depthBiasEnable: 0,
+        depthBiasConstantFactor: 0.0,
+        depthBiasClamp: 0.0,
+        depthBiasSlopeFactor: 0.0,
+        lineWidth: 1.0,
+    )
+    let samples = vulkan.VkPipelineMultisampleStateCreateInfo(
+        rasterizationSamples: vulkan.VK_SAMPLE_COUNT_1_BIT,
+        sampleShadingEnable: 0,
+        minSampleShading: 0.0,
+        alphaToCoverageEnable: 0,
+        alphaToOneEnable: 0,
+    )
+    let blend: Array[vulkan.VkPipelineColorBlendAttachmentState, COLORS_MAX] = Array.filled(
+        vulkan.VkPipelineColorBlendAttachmentState(
+            blendEnable: 0,
+            srcColorBlendFactor: vulkan.VK_BLEND_FACTOR_ONE,
+            dstColorBlendFactor: vulkan.VK_BLEND_FACTOR_ZERO,
+            colorBlendOp: vulkan.VK_BLEND_OP_ADD,
+            srcAlphaBlendFactor: vulkan.VK_BLEND_FACTOR_ONE,
+            dstAlphaBlendFactor: vulkan.VK_BLEND_FACTOR_ZERO,
+            alphaBlendOp: vulkan.VK_BLEND_OP_ADD,
+            colorWriteMask: vulkan.VK_COLOR_COMPONENT_R_BIT |
+                vulkan.VK_COLOR_COMPONENT_G_BIT |
+                vulkan.VK_COLOR_COMPONENT_B_BIT |
+                vulkan.VK_COLOR_COMPONENT_A_BIT,
+        ),
+    )
+    let blending = vulkan.VkPipelineColorBlendStateCreateInfo(
+        logicOpEnable: 0,
+        logicOp: 0,
+        attachmentCount: count,
+        pAttachments: Some(blend.as_slice().as_ptr()),
+        blendConstants: [0.0, 0.0, 0.0, 0.0],
+    )
+    let set_later = [vulkan.VK_DYNAMIC_STATE_VIEWPORT, vulkan.VK_DYNAMIC_STATE_SCISSOR]
+    let dynamic = vulkan.VkPipelineDynamicStateCreateInfo(
+        dynamicStateCount: u32.from(set_later.len()),
+        pDynamicStates: Some(set_later.as_slice().as_ptr()),
+    )
+    let info = vulkan.VkGraphicsPipelineCreateInfo(
+        pNext: link(&rendering),
+        stageCount: u32.from(stages.len()),
+        pStages: Some(stages.as_slice().as_ptr()),
+        pVertexInputState: at(&vertex_input),
+        pInputAssemblyState: at(&assembly),
+        pViewportState: at(&viewport),
+        pRasterizationState: at(&raster),
+        pMultisampleState: at(&samples),
+        pColorBlendState: at(&blending),
+        pDynamicState: at(&dynamic),
+        layout: device.layout,
+        subpass: 0,
+        basePipelineIndex: -1,
+    )
+    mut handle = VkPipeline()
+    check(unsafe {
+        (device.commands.vkCreateGraphicsPipelines)(
+            device.handle,
+            vulkan.VkPipelineCache(),
+            1,
+            &info,
+            None,
+            &mut handle,
+        )
+    })?
+    handle
+}
+
+fn code_of(shader: Shader) -> VkShaderModuleCreateInfo {
+    VkShaderModuleCreateInfo(codeSize: shader.words.len() * 4, pCode: shader.words.as_ptr())
+}
+
+/// Vulkan 1.4 takes the code where a module of it was asked for before.
+fn stage(stage: u32, code: &VkShaderModuleCreateInfo) -> VkPipelineShaderStageCreateInfo {
+    VkPipelineShaderStageCreateInfo(pNext: link(code), stage:, pName: "main\0".as_bytes().as_ptr())
+}

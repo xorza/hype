@@ -1,0 +1,104 @@
+//! Why the GPU does not do what it was asked.
+
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use platform.vulkan
+use platform.vulkan_loader.LoadError
+
+/// What a program cannot know before. A wrong use of the API is a panic that names the object.
+@derive(Copy)
+@non_exhaustive
+export enum GpuError {
+    /// The machine has no Vulkan.
+    NoVulkan,
+    /// Its Vulkan has not every command of the version that it says it has.
+    NoCommand,
+    /// This library uses no GPU on this system yet.
+    NotSupported,
+    /// No device of the machine has what every program needs.
+    NoDevice,
+    /// The device, or the system, cannot show pictures on this surface.
+    CannotPresent(lacks: Lack),
+    /// The memory of the GPU or of the machine is full.
+    OutOfMemory,
+    /// The device was reset or taken away. Nothing that was made of it works any more.
+    Lost,
+    /// The window's surface is no more, and its swapchain neither.
+    SurfaceLost,
+    /// The driver refused for another reason, a `VkResult`.
+    Refused(code: i32),
+}
+
+/// What a surface needs and does not have.
+@derive(Copy)
+@non_exhaustive
+export enum Lack {
+    /// `VK_KHR_swapchain_maintenance1`, or what it stands on.
+    Swapchain,
+    /// A way from this device to the kind of surface.
+    Surface,
+    /// A format of 8 bits a channel, encoded as sRGB.
+    Format,
+    /// A picture with nothing seen through it.
+    Opaque,
+}
+
+impl GpuError {
+    pub fn of_load(error: LoadError) -> GpuError {
+        match error {
+            .NoVulkan => GpuError.NoVulkan,
+            .NoCommand(_) => GpuError.NoCommand,
+            .NotSupported => GpuError.NotSupported,
+        }
+    }
+
+    pub fn of(code: i32) -> GpuError {
+        if code == vulkan.VK_ERROR_OUT_OF_DEVICE_MEMORY ||
+                code == vulkan.VK_ERROR_OUT_OF_HOST_MEMORY {
+            GpuError.OutOfMemory
+        } else if code == vulkan.VK_ERROR_DEVICE_LOST {
+            GpuError.Lost
+        } else if code == vulkan.VK_ERROR_SURFACE_LOST_KHR {
+            GpuError.SurfaceLost
+        } else {
+            GpuError.Refused(code)
+        }
+    }
+}
+
+/// Whether the call did what it was asked. `VK_INCOMPLETE` and the like, above 0, are for its caller to tell apart.
+pub fn check(code: i32) -> Result[(), GpuError] {
+    if code < 0 {
+        fail GpuError.of(code)
+    }
+}
+
+impl Show for GpuError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .NoVulkan => out.write("the system has no Vulkan"),
+            .NoCommand => out.write("the system's Vulkan lacks commands of its own version"),
+            .NotSupported => out.write("no GPU is used on this system yet"),
+            .NoDevice => out.write("no device of this machine has Vulkan 1.4 and draws"),
+            .CannotPresent(lacks) => out.write(
+                "the device cannot present to this surface: ${lacks}",
+            ),
+            .OutOfMemory => out.write("the memory for the GPU is full"),
+            .Lost => out.write("the GPU was reset or taken away"),
+            .SurfaceLost => out.write("the surface of the window is no more"),
+            .Refused(code) => out.write("the GPU's driver refused (VkResult ${code})"),
+        }
+    }
+}
+
+impl Show for Lack {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write(match self {
+            .Swapchain => "there is no `VK_KHR_swapchain_maintenance1`",
+            .Surface => "it takes no surface of this kind",
+            .Format => "it has no format of 8 bits encoded as sRGB",
+            .Opaque => "what is behind it would be seen",
+        })
+    }
+}

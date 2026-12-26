@@ -1,0 +1,112 @@
+//! What the compositor has of what is used here.
+
+@when(target.os == Os.Linux) module
+
+use core.panic.panic
+use core.{slice, target}
+use core.target.Os
+use desktop_error.{DesktopError, Need}
+use linux.listener.Listener
+use platform.linux.wayland.bind
+use platform.linux.wayland_protocol.{
+    WlCompositor, WlRegistry, WpFractionalScaleManagerV1, WpViewporter, XdgWmBase,
+    ZxdgDecorationManagerV1,
+}
+
+pub struct Globals {
+    compositor: Option[WlCompositor],
+    wm_base: Option[XdgWmBase],
+    pub decorations: Option[ZxdgDecorationManagerV1],
+    pub viewporter: Option[WpViewporter],
+    pub fractional_scales: Option[WpFractionalScaleManagerV1],
+}
+
+impl Globals {
+    pub fn new() -> Globals {
+        Globals(
+            compositor: None,
+            wm_base: None,
+            decorations: None,
+            viewporter: None,
+            fractional_scales: None,
+        )
+    }
+
+    /// Takes what the registry lists, where it is used and not there yet. `interface` ends with a zero.
+    pub unsafe fn add(
+        self: &mut Self,
+        listener: &Listener,
+        registry: WlRegistry,
+        name: u32,
+        interface: *u8,
+        version: u32,
+    ) {
+        unsafe {
+            match text(interface) {
+                "wl_compositor" => self.compositor = Some(bind(registry, name, version)),
+                "xdg_wm_base" => {
+                    let wm_base: XdgWmBase = bind(registry, name, version)
+                    listener.listen(wm_base)
+                    self.wm_base = Some(wm_base)
+                },
+                "zxdg_decoration_manager_v1" => {
+                    self.decorations = Some(bind(registry, name, version))
+                },
+                "wp_viewporter" => self.viewporter = Some(bind(registry, name, version)),
+                "wp_fractional_scale_manager_v1" => {
+                    self.fractional_scales = Some(bind(registry, name, version))
+                },
+                _ => { },
+            }
+        }
+    }
+
+    /// Whether all is there that a window needs.
+    pub fn check(self: &Self) -> Result[(), DesktopError] {
+        if self.compositor is None {
+            fail DesktopError.Lacks(Need.WlCompositor)
+        }
+        if self.wm_base is None {
+            fail DesktopError.Lacks(Need.XdgWmBase)
+        }
+    }
+
+    pub unsafe fn end(self: &Self) {
+        unsafe {
+            if self.compositor is Some(compositor) {
+                compositor.destroy()
+            }
+            if self.wm_base is Some(wm_base) {
+                wm_base.destroy()
+            }
+            if self.decorations is Some(decorations) {
+                decorations.destroy()
+            }
+            if self.viewporter is Some(viewporter) {
+                viewporter.destroy()
+            }
+            if self.fractional_scales is Some(scales) {
+                scales.destroy()
+            }
+        }
+    }
+
+    pub fn compositor(self: &Self) -> WlCompositor {
+        self.compositor else { panic("`check` was not asked") }
+    }
+
+    pub fn wm_base(self: &Self) -> XdgWmBase {
+        self.wm_base else { panic("`check` was not asked") }
+    }
+}
+
+/// The text that a zero ends, or nothing where it is no UTF-8, as no name used here is.
+unsafe fn text(from: *u8) -> &Str {
+    unsafe {
+        mut len = 0_usize
+        while from.add(len).read() != 0 {
+            len += 1
+        }
+        Str.from_bytes(slice.from_parts(from, len)) else ""
+    }
+}

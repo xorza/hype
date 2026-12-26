@@ -193,9 +193,9 @@ export unsafe fn listen[T: Object](object: T, dispatcher: Dispatcher, data: *mut
     assert(is_first)
 }
 
-/// What `listen` keeps with `object`.
-export unsafe fn data_of[T: Object](object: T) -> Option[*mut u8] {
-    unsafe { wl_proxy_get_user_data(object.proxy()) }
+/// What `listen` keeps with the object of `proxy`.
+export unsafe fn data_of(proxy: *mut u8) -> Option[*mut u8] {
+    unsafe { wl_proxy_get_user_data(proxy) }
 }
 
 /// An object for the global `name` of the registry, of the newest version that both ends know, where it has `version`.

@@ -1,0 +1,41 @@
+// Presents nothing, and prints each event. It draws once more as it is woken, which two threads do at once.
+use core.alloc.Heap
+use std.out.Out
+use std.threads.Threads
+use window.desktop.Desktop
+use window.desktop_error.DesktopError
+use window.window.WindowOptions
+
+fn main(heap: Heap) -> Result[(), DesktopError]
+        uses Desktop, Out, Threads {
+    Desktop.run(heap, |session| {
+        let window = session.open(&WindowOptions(title: "Events"))?
+        defer window.close(session)
+        let waker = session.waker()
+        mut is_woken = false
+        session.run(|session, event| {
+            match event {
+                .Redraw(_) => {
+                    Out.print("Redraw")
+                    if !is_woken {
+                        is_woken = true
+                        Threads.run(2, &|_thread: usize| waker.wake())
+                    }
+                },
+                .Woken => {
+                    Out.print("Woken")
+                    window.ask_redraw(session)
+                },
+                .Resized(size:, scale:, ..) => {
+                    Out.print("Resized ${size.width} ${size.height} ${scale}")
+                },
+                .CloseAsked(_) => {
+                    Out.print("CloseAsked")
+                    session.stop()
+                },
+                _ => Out.print("another"),
+            }
+            Ok(())
+        })
+    })
+}

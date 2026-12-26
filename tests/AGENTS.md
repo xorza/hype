@@ -45,6 +45,10 @@ Valgrind runs, with each secret marked as undefined.
 `platform/` holds [`hype.platform`](../library/platform/AGENTS.md) to the systems' own headers, in the job `graphics`: **`layouts.py`** has a C program say how large
 each struct is and where its fields are, and `layouts` print what is declared.
 
+`window/` holds [`hype.window`](../library/window/AGENTS.md) and [`hype.gpu`](../library/gpu/AGENTS.md) to what is seen, in the same job: **`compositor.py`** is a
+compositor with no screen that runs `examples/triangle`, resizes it as it draws, and reads each picture, and compares what `events` prints of what it is told. It speaks the protocol itself, as a real one tells nobody
+which picture was for which size.
+
 `bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.
 
 A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that

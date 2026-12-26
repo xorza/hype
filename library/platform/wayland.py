@@ -271,7 +271,7 @@ def main():
         text += f"    fn kind() -> usize {{ {nth} }}\n\n"
         text += f"    fn version_max() -> u32 {{ {version} }}\n}}\n\n"
         methods = [request(it, name, listed) for it in requests if it.since <= version]
-        if not any(it.is_destructor for it in requests) and name != "wl_display":
+        if not any(it.is_destructor and it.since <= version for it in requests) and name != "wl_display":
             methods.append("    /// Ends it here alone, as the protocol has no word for it.\n"
                            "    export unsafe fn destroy(self: Self) {\n        unsafe { wl_proxy_destroy(self.proxy) }\n    }\n")
         text += f"impl {type_} {{\n" + "\n".join(filter(None, methods)) + "}\n\n"

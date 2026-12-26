@@ -1,0 +1,249 @@
+//! What the GPU is to do, recorded before it is submitted.
+
+use core.float.f32_bits
+use core.iter.Iterator
+use core.marker.Copy
+use core.ops.Destroy
+use core.panic.panic
+use data.GpuData
+use device.{Device, Garbage, ROOT_SIZE_MAX, Recorder}
+use format.Format
+use gpu_error.{GpuError, check}
+use picture.Picture
+use pipeline.{COLORS_MAX, DrawPipeline, Formats}
+use platform.vulkan
+use pointer.at
+
+/// Passes that run one after another, each once the one before it is done. One thread records them, and several threads record
+/// `Commands` of their own at once. Without a submission they do nothing.
+export struct Commands {
+    device: &Device,
+    recorder: Recorder,
+    ticket: u64,
+    is_submitted: bool,
+    /// The frame of a swapchain that a pass here draws to, by its number, with which alone they are submitted.
+    frame: Option[u64],
+}
+
+/// What a pass draws to, and what is there before.
+@derive(Copy)
+export struct ColorTarget { export picture: &Picture, export load: Load }
+
+/// What a picture holds as a pass starts.
+@derive(Copy)
+@non_exhaustive
+export enum Load {
+    /// This color in each pixel, of red, green, blue and alpha, linear also where the format is encoded.
+    Clear(color: Array[f32, 4]),
+    /// What it held before.
+    Keep,
+    /// Anything, for a pass that draws to each pixel.
+    Ignore,
+}
+
+impl Commands {
+    export fn new(device: &Device) -> Result[Commands, GpuError] {
+        let (recorder:, ticket:) = device.take_recorder()?
+        let info = vulkan.VkCommandBufferBeginInfo(
+            flags: vulkan.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+        )
+        let code = unsafe { (device.commands.vkBeginCommandBuffer)(recorder.buffer, &info) }
+        if code < 0 {
+            device.give_up(recorder, ticket)
+            fail GpuError.of(code)
+        }
+        Commands(device:, recorder:, ticket:, is_submitted: false, frame: None)
+    }
+
+    /// Draws to pictures of one size: `draw` says what.
+    export fn draw_pass(self: &mut Self, colors: &[ColorTarget], draw: fn(&mut DrawPass)) {
+        if colors.is_empty() {
+            panic("a pass draws to one picture at least")
+        }
+        let size = colors[0].picture.size
+        mut formats = Formats.none()
+        mut attachments: Array[vulkan.VkRenderingAttachmentInfo, COLORS_MAX] = Array.filled(
+            vulkan.VkRenderingAttachmentInfo(
+                imageLayout: vulkan.VK_IMAGE_LAYOUT_GENERAL,
+                resolveImageLayout: vulkan.VK_IMAGE_LAYOUT_UNDEFINED,
+                loadOp: vulkan.VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                storeOp: vulkan.VK_ATTACHMENT_STORE_OP_STORE,
+                clearValue: vulkan.VkClearValue(words: Array.filled(0)),
+            ),
+        )
+        for (at:, item: color) in colors.iter().enumerate() {
+            let picture = color.picture
+            if picture.size != size {
+                panic("the pictures of a pass are of several sizes")
+            }
+            formats.push(picture.format)
+            attachments[at].imageView = picture.view
+            match color.load {
+                .Clear(color) => {
+                    attachments[at].loadOp = vulkan.VK_ATTACHMENT_LOAD_OP_CLEAR
+                    for (at: channel, item: value) in color.iter().enumerate() {
+                        attachments[at].clearValue.words[channel] = f32_bits(*value)
+                    }
+                },
+                .Keep => attachments[at].loadOp = vulkan.VK_ATTACHMENT_LOAD_OP_LOAD,
+                .Ignore => { },
+            }
+            if picture.frame is Some(frame) {
+                if self.frame is Some(other) && other != frame {
+                    panic("the commands draw to two frames")
+                }
+                self.frame = Some(frame)
+            }
+        }
+        self.wait_for_all_before()
+        let area = vulkan.VkRect2D(
+            offset: vulkan.VkOffset2D(x: 0, y: 0),
+            extent: vulkan.VkExtent2D(width: size.width, height: size.height),
+        )
+        let info = vulkan.VkRenderingInfo(
+            renderArea: area,
+            layerCount: 1,
+            viewMask: 0,
+            colorAttachmentCount: u32.from(colors.len()),
+            pColorAttachments: Some(attachments.as_slice().as_ptr()),
+        )
+        // From the bottom up, so that y goes up on every GPU as it does on Metal's.
+        let viewport = vulkan.VkViewport(
+            x: 0.0,
+            y: f32.from(size.height),
+            width: f32.from(size.width),
+            height: -f32.from(size.height),
+            minDepth: 0.0,
+            maxDepth: 1.0,
+        )
+        let buffer = self.recorder.buffer
+        let commands = &self.device.commands
+        unsafe {
+            (commands.vkCmdBeginRendering)(buffer, &info)
+            (commands.vkCmdSetViewport)(buffer, 0, 1, &viewport)
+            (commands.vkCmdSetScissor)(buffer, 0, 1, &area)
+        }
+        mut pass = DrawPass(device: self.device, buffer:, formats:, has_pipeline: false)
+        draw(&mut pass)
+        unsafe { (commands.vkCmdEndRendering)(buffer) }
+    }
+
+    /// Has what comes next wait until all that came before is done, and see all it wrote.
+    fn wait_for_all_before(self: &Self) {
+        let barrier = vulkan.VkMemoryBarrier2(
+            srcStageMask: vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            srcAccessMask: vulkan.VK_ACCESS_2_MEMORY_WRITE_BIT,
+            dstStageMask: vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            dstAccessMask: vulkan.VK_ACCESS_2_MEMORY_READ_BIT | vulkan.VK_ACCESS_2_MEMORY_WRITE_BIT,
+        )
+        let info = vulkan.VkDependencyInfo(memoryBarrierCount: 1, pMemoryBarriers: at(&barrier))
+        unsafe { (self.device.commands.vkCmdPipelineBarrier2)(self.recorder.buffer, &info) }
+    }
+
+    pub fn submit(self: Self) -> Result[(), GpuError] {
+        if self.frame is Some(_) {
+            panic("the commands draw to a frame, whose `present` submits them")
+        }
+        let device = self.device
+        self
+            .submit_by(|buffer, ticket| unsafe {
+                device.submit(&[buffer], Some(ticket), None, None)
+            })?
+            .drop()
+    }
+
+    pub fn frame(self: &Self) -> Option[u64] {
+        self.frame
+    }
+
+    /// Ends the recording, and calls `submit` with what the device is to run and the ticket of it.
+    pub fn submit_by(
+        self: Self,
+        submit: fn(vulkan.VkCommandBuffer, u64) -> Result[u64, GpuError],
+    ) -> Result[u64, GpuError] {
+        mut commands = self.move()
+        let recorder = commands.recorder
+        check(unsafe { (commands.device.commands.vkEndCommandBuffer)(recorder.buffer) })?
+        let number = submit(recorder.buffer, commands.ticket)?
+        commands.is_submitted = true
+        commands.device.retire(Garbage.Recorder(recorder))
+        number
+    }
+}
+
+impl Destroy for Commands {
+    fn destroy(self: &mut Self) {
+        if !self.is_submitted {
+            self.device.give_up(self.recorder, self.ticket)
+        }
+    }
+}
+
+/// How many bytes a root has, asked as the program is compiled, which is when one that is too large is refused.
+fn root_size[R: GpuData]() -> usize {
+    let size = R.layout().size
+    if size > ROOT_SIZE_MAX {
+        panic("a draw is given ${ROOT_SIZE_MAX} bytes at most, and the rest by an address")
+    }
+    size
+}
+
+/// Gives the shaders of what comes next the bytes of `root`.
+fn set_root[R: GpuData](device: &Device, buffer: vulkan.VkCommandBuffer, root: &R) {
+    comptime SIZE = root_size[R]()
+    mut bytes: Array[u8, ROOT_SIZE_MAX] = Array.filled(0)
+    root.write(&mut bytes[..SIZE])
+    // Whole words, the rest of the last of them 0.
+    push(device, buffer, &bytes[..(SIZE + 3) / 4 * 4])
+}
+
+fn push(device: &Device, buffer: vulkan.VkCommandBuffer, words: &[u8]) {
+    if words.is_empty() {
+        return
+    }
+    unsafe {
+        (device.commands.vkCmdPushConstants)(
+            buffer,
+            device.layout,
+            vulkan.VK_SHADER_STAGE_ALL,
+            0,
+            u32.from(words.len()),
+            words.as_ptr(),
+        )
+    }
+}
+
+/// A pass that is being recorded, in which one draw follows another: where they cover each other, the later one is on top.
+export struct DrawPass {
+    device: &Device,
+    buffer: vulkan.VkCommandBuffer,
+    formats: Formats,
+    has_pipeline: bool,
+}
+
+impl DrawPass {
+    export fn set_pipeline(self: &mut Self, pipeline: &DrawPipeline) {
+        if pipeline.formats != self.formats {
+            panic(
+                "the pipeline `${pipeline.label}` draws to pictures of other formats than the pass has",
+            )
+        }
+        self.has_pipeline = true
+        unsafe {
+            (self.device.commands.vkCmdBindPipeline)(
+                self.buffer,
+                vulkan.VK_PIPELINE_BIND_POINT_GRAPHICS,
+                pipeline.handle,
+            )
+        }
+    }
+
+    /// Draws a triangle for each three of `vertices`, whose shaders read `root` as their push constants.
+    export fn draw[R: GpuData](self: &mut Self, root: &R, vertices: u32) {
+        if !self.has_pipeline {
+            panic("a draw needs a pipeline, which `set_pipeline` sets")
+        }
+        set_root(self.device, self.buffer, root)
+        unsafe { (self.device.commands.vkCmdDraw)(self.buffer, vertices, 1, 0, 0) }
+    }
+}

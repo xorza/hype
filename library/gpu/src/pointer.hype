@@ -1,0 +1,17 @@
+//! How C is given what is here: by its address, which is good for as long as the value is.
+
+pub fn at[T](value: &T) -> Option[*T] {
+    let pointer: *T = value
+    Some(pointer)
+}
+
+/// As the next one in a chain of structs, each of which says what it is.
+pub fn link[T](value: &T) -> Option[*u8] {
+    let pointer: *T = value
+    Some(pointer.cast())
+}
+
+pub fn link_mut[T](value: &mut T) -> Option[*mut u8] {
+    let pointer: *mut T = value
+    Some(pointer.cast())
+}

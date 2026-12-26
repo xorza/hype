@@ -5,6 +5,8 @@ members = [
     "library/tls",
     "library/http",
     "library/platform",
+    "library/window",
+    "library/gpu",
     "compiler/hype/collections",
     "compiler/hype/source",
     "compiler/hype/target",
@@ -21,6 +23,7 @@ members = [
     "examples/tour",
     "examples/overflow",
     "examples/echo",
+    "examples/triangle",
     "tests/crypto/harness",
     "tests/crypto/timing",
     "tests/tls/connect/client",
@@ -29,6 +32,7 @@ members = [
     "tests/http/client",
     "tests/http/server",
     "tests/platform/layouts",
+    "tests/window/events",
 ]
 dependencies = (
     std: (path: "library/std"),
@@ -36,6 +40,8 @@ dependencies = (
     tls: (path: "library/tls"),
     http: (path: "library/http"),
     platform: (path: "library/platform"),
+    window: (path: "library/window"),
+    gpu: (path: "library/gpu"),
     collections: (path: "compiler/hype/collections"),
     source: (path: "compiler/hype/source"),
     target: (path: "compiler/hype/target"),
