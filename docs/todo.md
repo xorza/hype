@@ -3,15 +3,7 @@
 ## Language
 
 - destructor actions
-- `errdefer`
-- `let if x is mut a`
 - `#[track_caller]`
-- `@include_bytes`, `@include_text`
-
-## Packages
-
-- ignored files
-- are `package.hype` and `workspace.hype` data, or run?
 
 ## Tests
 
@@ -38,4 +30,3 @@
 
 
 more image formats support
-pub (parent)

@@ -11,6 +11,13 @@
   of the test now prints the signal, the address and the stack.
 - **A file whose name is not UTF-8 is told of at its folder, in the words for a text**: `src: error: not UTF-8` of `hype check`, where the bootstrap says `src/a\u{FFFD}.hype: error: the name is not UTF-8`.
   The bootstrap passes over one that is no `.hype`, and `hype` does not.
+- **`events` ended once in CI on a Mac as the test chose a file to save**, in `play_dialogs` of `mac_desktop.py` and with no word of its own
+  ([run](https://github.com/xorza/hype/actions/runs/51980919608)). The same commit passed beside it, and 65 rounds of the dialogs on a Mac, six at a time, did not show it again.
+- **A manifest's texts are taken with their escapes unread.** `name = "mona.\u{6d}"` is an error that shows the rule for names, and `dependencies = (std: (path: "..\u{2f}none"))` looks for a folder called `..\u{2f}none`. `Reader.string` of
+  `compiler/hype/manifest/src/entries.hype` gives what stands between the quotes. Read off `hype check`; the bootstrap was not tried.
+- **Two packages that each add a method of one name to a built-in type do not build together.** A block `@lang impl bool { export fn twice(self: Self) -> i32 { 1 } }` is taken in any package, and its method is seen in every
+  package with no `use`. Where a second package has the same, a program with both among its dependencies is refused with "`twice` is already declared", at a place in a dependency. [`DESIGN.md`](DESIGN.md) says that a built-in type takes a method
+  through a trait alone. Read off `hype check`; the bootstrap was not tried.
 
 ## Decide
 
