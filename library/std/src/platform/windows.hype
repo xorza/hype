@@ -7,7 +7,6 @@
 use core.alloc.Heap
 use core.cmp.{Eq, Ordering, max}
 use core.io_error.IoError
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.path.{is_absolute, parent}
@@ -16,16 +15,13 @@ use core.string.String
 use core.target.Os
 use fs.{File, FileInfo, FileKind, Fs, OpenMode}
 use fs.tests.make_empty
-use intrinsics.{
-    atomic_compare_swap, atomic_load, atomic_store, heap_alloc, heap_free, out_of_memory,
-    thread_entry,
-}
+use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.console_text.{CTRL_Z, give_units, read_console_text}
 use platform.{kernel32, system, windows_folder, windows_start}
 use platform.system.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted}
 use platform.utf16.{Units, Utf8Writer}
-use platform.windows_command.is_batch
+use platform.windows_command.{WideText, is_batch}
 use platform.windows_path.{
     Marked, is_given_as_it_is, is_marked, is_separator, mark_of, start_of_names, without_mark,
 }
@@ -135,41 +131,15 @@ pub(parent) fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
 
 /// The order the system has two names in, of a byte or more each: whatever case their letters are in.
 pub(parent) fn variable_order(a: &[u8], b: &[u8]) -> Ordering {
-    let a = new_wide(a)
-    let b = new_wide(b)
+    let a = WideText.of(a)
+    let b = WideText.of(b)
     let order = unsafe {
         kernel32.CompareStringOrdinal(a.start, i32.from(a.len), b.start, i32.from(b.len), 1)
     }
-    a.free()
-    b.free()
     match order {
         1 => Ordering.Less,
         2 => Ordering.Equal,
         _ => Ordering.Greater,
-    }
-}
-
-/// A text as UTF-16, on the heap.
-struct Wide { start: *mut u16, len: usize, size: usize }
-
-fn new_wide(bytes: &[u8]) -> Wide {
-    // A unit is of one byte or more.
-    let size = bytes.len() * 2
-    let start: *mut u16 = match unsafe { heap_alloc(size, 2) } {
-        Some(start) => start.cast(),
-        None => out_of_memory(),
-    }
-    mut len = 0_usize
-    for unit in Units.new(bytes) {
-        unsafe { start.add(len).write(unit) }
-        len += 1
-    }
-    Wide(start:, len:, size:)
-}
-
-impl Wide {
-    fn free(self: Self) {
-        unsafe { heap_free(self.start.cast(), self.size, 2) }
     }
 }
 

@@ -1,6 +1,7 @@
 //! The children of the system. `platform` names what `process` has, so what asks it stands here.
 
 use clock.Instant
+use core.cmp.min
 use core.io_error.IoError
 use core.panic.assert
 use platform.system
@@ -126,10 +127,6 @@ fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[Chil
         return Ok(ChildRead.Error(count))
     }
     Ok(ChildRead.Ended)
-}
-
-fn min(a: usize, b: usize) -> usize {
-    if a < b { a } else { b }
 }
 
 /// How many bytes a pipe holds: none where it was closed.

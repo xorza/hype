@@ -463,19 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-18. `fs`, `process` and `env` stand apart from `platform`
-Files: `std/{fs,process,env}.hype`, `std/{fs,process,env}/system.hype` (new), `std/platform/{child,variables}.hype` (new), `std/platform/*`
-Needs: core-std-2 to core-std-5      Waits for the owner: nothing
-- [ ] `std/fs.hype:12`, `std/process.hype:15`, `std/env.hype:11`: each is in a ring with `platform`. Target: the modules of 2.4, moved with no other change. The bootstrap in C compiles all of them.
-      Test: the suites as they are.
-- [ ] `std/platform/linux_child.hype:65`, `macos_child.hype:31`: the first lines of `start` are written twice. Target: `posix.Prepared.new(command)` alone, which holds the program, the arguments, the variables and the folder.
-- [ ] `std/platform/windows.hype:131`: `Wide` and `WideText` are both UTF-16 on the heap, one freed by hand. Target: `WideText.of(bytes)`, and `Wide` goes.
-- [ ] Small: `min` at `std/process.hype:340` and `std/platform/windows.hype:679` is `core.cmp.min`; the comparison at `system.hype:234` is `==`; `Ok(())` at `windows.hype:570` is never reached; the comment at `macos.hype:43` stands twice; constants repeated at `linux_child.hype:23`, `:41` and
-      `macos_child.hype:21`; dead imports in three files.
-- [ ] `std/platform/macos_child.hype:115`, `std/tasks/poller/macos.hype:14`: the constants of `kqueue` and how a `struct kevent` is packed stand twice. Target: `platform/kqueue.hype` with `kevent(of, filter, flags, note, data)`. `SPACE`, `QUOTE` and `BACKSLASH` of `windows_start.hype:10`,
-      `windows_command.hype:15` and `windows_path.hype:10` go to `platform/utf16.hype`; `FCNTL` and `CLOSE` of `linux_child.hype:23` and `net/calls/linux.hype:16` are those of `platform/linux.hype`, made `pub`.
-- [ ] `std/runtime.hype:15`: `runtime` and `threads` name each other for `ThreadStart`. Target: `ThreadStart`, `ThreadWork`, `Placed` and `PlacedWork` in `std/thread_start.hype`, which `runtime`, `threads`, `tasks.pool`, `tasks.worker`, `tasks.scheduler` and `net.names.system` name. [Z1, the ring of two files]
-
 #### core-std-20. The idle workers as a type that is tested
 Files: `std/tasks/idle.hype` (new), `std/tasks/{scheduler,worker,poller,pool,waiters,requests,source}.hype`, `std/{given (new),tasks,threads,channel,monitor}.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -582,3 +569,4 @@ Needs: core-std-23      Waits for the owner: nothing
   is read by a closure that is handed in, so the file of servers is tested with no link.
 - **core-std-8.** A block that has a run of its own doubles the size of the next run too, so blocks that are each a little larger than a run come to share one: else each asked the allocator. `Escaper` holds
   the function a `Writer` writes to, as no value may hold a `&mut Writer`, and `remainder` is a module of `elementary`.
+- **core-std-18**: `clock` and `terminal` are parted as `fs` is, as `Time` and `Size` had `platform` in the ring with them; `is_same_variable` stays in `platform/system.hype`, the one place that tells the systems apart, and `name_of` with the one that calls it; what `find_program` asks of the system is in `platform/child.hype`.

@@ -12,11 +12,9 @@ use net.failure.Failure
 use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use platform.linux.number
+use platform.linux.{CLOSE, IOCTL, READ, number}
 
 comptime SHUTDOWN = number(210, 48)
-comptime CLOSE = number(57, 3)
-comptime READ = number(63, 0)
 comptime SENDTO = number(206, 44)
 comptime RECVFROM = number(207, 45)
 comptime SOCKET = number(198, 41)
@@ -28,7 +26,6 @@ comptime GETPEERNAME = number(205, 52)
 comptime SETSOCKOPT = number(208, 54)
 comptime GETSOCKOPT = number(209, 55)
 comptime ACCEPT4 = number(242, 288)
-comptime IOCTL = number(29, 16)
 
 comptime ECONNABORTED = 103_isize
 

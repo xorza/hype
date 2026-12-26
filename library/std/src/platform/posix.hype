@@ -9,6 +9,7 @@ use core.target.Os
 use fs.FileKind
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.child.Ready
+use platform.text_list.TextList
 use process.{ChildFiles, Command, Ended}
 use terminal.Size
 
@@ -124,9 +125,34 @@ pub(parent) fn is_said(asked: u64) -> bool {
     asked >> 48 != 0
 }
 
+/// What a child is started with, as the system reads it.
+pub(parent) struct Prepared {
+    pub program: Buffer,
+    pub args: TextList,
+    pub vars: TextList,
+    pub folder: Option[Buffer],
+}
+
+impl Prepared {
+    /// `current_folder` gives this program's, with a zero after it.
+    pub(parent) fn new(
+        command: &Command,
+        current_folder: &fn() -> Result[Buffer, IoError],
+    ) -> Result[Prepared, IoError] {
+        Ok(
+            Prepared(
+                program: program_path(command, current_folder)?,
+                args: TextList.args(command),
+                vars: TextList.vars(command),
+                folder: command.folder.map(|folder| zero_ended(folder.as_bytes())),
+            ),
+        )
+    }
+}
+
 /// The path of a command's program, with a zero after it: from the root where the child is to have
-/// another folder, as the system looks for it from there. `current_folder` gives this program's.
-pub(parent) fn program_path(
+/// another folder, as the system looks for it from there.
+fn program_path(
     command: &Command,
     current_folder: &fn() -> Result[Buffer, IoError],
 ) -> Result[Buffer, IoError] {

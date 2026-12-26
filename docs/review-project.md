@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5 |
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | - |
 | core-std-21 | `float.hype` is three modules | Floats in three modules | - |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
@@ -560,7 +559,7 @@ Each has its number before and after, measured on the final shape.
 | front-22 | Less waiting in the editor | The editor waits for one file and not for all | front-19 |
 | core-std-22 | The scheduler with less in common | A wake without a second thread | core-std-20 |
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
-| core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | core-std-18 |
+| core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | - |
 | net-libs-20 | Speed | Ciphers, headers and buffers | net-libs-16 |
 | driver-22 | The search runs nothing twice | A tenth to a third of the tries are repeated | - |
 
@@ -596,7 +595,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8 |
 | net-libs-22 | What nothing uses | What nothing uses in the libraries | net-libs-16 |
-| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | backend-37, front-25, driver-24, core-std-18, net-libs-22 |
+| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | backend-37, front-25, driver-24, net-libs-22 |
 
 ## 5. Decisions of the owner
 

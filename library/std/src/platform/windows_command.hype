@@ -8,14 +8,10 @@ use core.ops.Destroy
 use core.panic.assert
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use platform.system.bytes_at
-use platform.utf16.Units
+use platform.utf16.{BACKSLASH, QUOTE, SPACE, Units}
 use platform.variables.each_kept
 use platform.windows_start.args_of
 use process.{Command, Variable}
-
-comptime SPACE = 0x20_u16
-comptime QUOTE = 0x22_u16
-comptime BACKSLASH = 0x5c_u16
 
 /// Text as UTF-16, in a block of its own.
 pub(parent) struct WideText { pub start: *mut u16, pub len: usize, room: usize }
@@ -28,6 +24,13 @@ impl WideText {
             None => out_of_memory(),
         }
         WideText(start:, len: 0, room:)
+    }
+
+    pub(parent) fn of(bytes: &[u8]) -> WideText {
+        // A byte is a unit at most.
+        mut text = WideText.new(bytes.len())
+        text.push_text(bytes)
+        text.move()
     }
 
     /// The command line of a program, with a zero at its end, by the

@@ -5,6 +5,10 @@
 use core.iter.Iterator
 use core.panic.assert
 
+pub(parent) comptime SPACE = 0x20_u16
+pub(parent) comptime QUOTE = 0x22_u16
+pub(parent) comptime BACKSLASH = 0x5c_u16
+
 /// The units of a text, in turn.
 pub(parent) struct Units {
     bytes: &[u8],

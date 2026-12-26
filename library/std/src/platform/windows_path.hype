@@ -4,10 +4,9 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.panic.assert
 use core.vec.Vec
-use platform.utf16.Units
+use platform.utf16.{BACKSLASH, Units}
 
 comptime COLON = 0x3a_u16
-comptime BACKSLASH = 0x5c_u16
 
 /// `\\?\`, after which the system takes a path of any length, and each unit as it is written.
 comptime MARK = [0x5c_u16, 0x5c, 0x3f, 0x5c]

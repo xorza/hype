@@ -12,16 +12,15 @@ use intrinsics.{clone_child, syscall}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.child.{Pipe, Ready, Started}
 use platform.linux.{
-    CLONE, KILL, LSEEK, SIGPIPE, SIG_DFL, SIG_IGN, STOPS, action_of, close, hold_stops, let_through,
-    map, number, on_signal, poll, result, unmap,
+    CLONE, IOCTL, KILL, LSEEK, O_CLOEXEC, SIGPIPE, SIG_DFL, SIG_IGN, STOPS, action_of, close,
+    hold_stops, let_through, map, number, on_signal, poll, result, unmap,
 }
 use platform.{posix, system}
-use platform.text_list.TextList
+use platform.posix.Prepared
 use process.{ChildFiles, Command, Ended}
 
 comptime GETCWD = number(17, 79)
 comptime DUP3 = number(24, 292)
-comptime IOCTL = number(29, 16)
 comptime CHDIR = number(49, 80)
 comptime PIPE2 = number(59, 293)
 comptime EXECVE = number(221, 59)
@@ -38,7 +37,6 @@ comptime CLONE_FLAGS = 0x5111_usize
 /// What the child has to run on: a few system calls.
 comptime STACK = 0x10000_usize
 
-comptime O_CLOEXEC = 0x80000_usize
 comptime FIONREAD = 0x541b_usize
 comptime SIGKILL = 9_usize
 
@@ -62,20 +60,17 @@ pub(parent) unsafe fn start(
     command: &Command,
     streams: Option[Array[i32, 3]],
 ) -> Result[Started, IoError] {
-    let program = posix.program_path(command, current_folder)?
-    let args = TextList.args(command)
-    let vars = TextList.vars(command)
-    let folder = command.folder.map(|folder| posix.zero_ended(folder.as_bytes()))
+    let prepared = Prepared.new(command, current_folder)?
     if &streams is Some(streams) {
         for stream in streams {
             assert(*stream > 2)
         }
     }
     mut task = Task(
-        program: program.as_slice().as_ptr().address(),
-        args: args.start.address(),
-        vars: vars.start.address(),
-        folder: match &folder {
+        program: prepared.program.as_slice().as_ptr().address(),
+        args: prepared.args.start.address(),
+        vars: prepared.vars.start.address(),
+        folder: match &prepared.folder {
             Some(folder) => folder.as_slice().as_ptr().address(),
             None => 0,
         },

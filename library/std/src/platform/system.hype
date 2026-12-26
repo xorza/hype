@@ -244,19 +244,7 @@ pub unsafe fn bytes_at(start: *mut u8) -> &[u8] {
 
 /// Whether two names of variables of the environment are one.
 pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
-    comptime if target.os == Os.Windows {
-        windows.is_same_variable(a, b)
-    } else {
-        if a.len() != b.len() {
-            return false
-        }
-        for at in 0..a.len() {
-            if a[at] != b[at] {
-                return false
-            }
-        }
-        true
-    }
+    comptime if target.os == Os.Windows { windows.is_same_variable(a, b) } else { a == b }
 }
 
 pub unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {

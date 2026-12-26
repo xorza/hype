@@ -33,13 +33,13 @@ comptime FACCESSAT = number(48, 269)
 comptime FCHMOD = number(52, 91)
 comptime FSYNC = number(82, 74)
 comptime UTIMENSAT = number(88, 280)
-comptime CLOSE = number(57, 3)
+pub comptime CLOSE = number(57, 3)
 comptime GETDENTS64 = number(61, 217)
 pub(parent) comptime LSEEK = number(62, 8)
 comptime PPOLL = number(73, 271)
-comptime READ = number(63, 0)
+pub comptime READ = number(63, 0)
 comptime WRITE = number(64, 1)
-comptime IOCTL = number(29, 16)
+pub comptime IOCTL = number(29, 16)
 comptime READLINKAT = number(78, 267)
 comptime FUTEX = number(98, 202)
 comptime SCHED_GETAFFINITY = number(123, 204)
@@ -83,7 +83,7 @@ comptime O_EXCL = 0x80_usize
 comptime O_TRUNC = 0x200_usize
 comptime O_APPEND = 0x400_usize
 /// A program this one starts does not get the file.
-comptime O_CLOEXEC = 0x80000_usize
+pub(parent) comptime O_CLOEXEC = 0x80000_usize
 /// Of a folder alone.
 comptime O_DIRECTORY = number(0x4000, 0x10000)
 /// Of what is no link.

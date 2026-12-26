@@ -9,7 +9,9 @@ use core.target.Os
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{c, macos, posix, system}
 use platform.child.{Pipe, Ready, Started, whole_ms}
-use platform.text_list.TextList
+use platform.kqueue.{EVFILT_PROC, EVFILT_USER, EV_ADD, NOTE_EXIT, NOTE_TRIGGER, kevent}
+use platform.macos.F_GETFD
+use platform.posix.Prepared
 use process.{ChildFiles, Command, Ended}
 
 /// The child has the files the actions name and no other.
@@ -18,7 +20,6 @@ comptime POSIX_SPAWN_CLOEXEC_DEFAULT = 0x4000_i16
 comptime POSIX_SPAWN_SETSIGDEF = 0x4_i16
 /// A `sigset_t`, where a signal is the bit of its number less one: `SIGPIPE` is 13.
 comptime SIGPIPE_ALONE = 0x1000_u32
-comptime F_GETFD = 1_i32
 comptime F_SETFL = 4_i32
 comptime O_NONBLOCK = 4_i32
 comptime FIONREAD = 0x4004667f_u64
@@ -31,10 +32,7 @@ pub(parent) unsafe fn start(
     command: &Command,
     streams: Option[Array[i32, 3]],
 ) -> Result[Started, IoError] {
-    let program = posix.program_path(command, current_folder)?
-    let args = TextList.args(command)
-    let vars = TextList.vars(command)
-    let folder = command.folder.map(|folder| posix.zero_ended(folder.as_bytes()))
+    let prepared = Prepared.new(command, current_folder)?
     // Each a pointer to what the system keeps of it.
     mut actions = 0_usize
     mut attributes = 0_usize
@@ -57,18 +55,18 @@ pub(parent) unsafe fn start(
                 done(c.posix_spawn_file_actions_addinherit_np(&mut actions, to))?
             }
         }
-        if &folder is Some(folder) {
+        if &prepared.folder is Some(folder) {
             let path = folder.as_slice().as_ptr()
             done(c.posix_spawn_file_actions_addchdir_np(&mut actions, path))?
         }
         done(
             c.posix_spawn(
                 &mut process,
-                program.as_slice().as_ptr(),
+                prepared.program.as_slice().as_ptr(),
                 &mut actions,
                 &mut attributes,
-                args.start,
-                vars.start,
+                prepared.args.start,
+                prepared.vars.start,
             ),
         )?
     }
@@ -93,30 +91,18 @@ fn end_of(process: i32) -> Result[i32, IoError] {
     if queue < 0 {
         fail unsafe { macos.error() }
     }
-    if add(queue, kevent(u64.from(process), EVFILT_PROC, NOTE_EXIT)) is Ok(_) {
+    if add(queue, kevent(u64.from(process), EVFILT_PROC, EV_ADD, NOTE_EXIT, 0)) is Ok(_) {
         return Ok(queue)
     }
     // One that has ended is not found any more, so the queue is made readable by hand.
     let is_ended = unsafe { macos.error() } == IoError.Other(ESRCH)
-    let added = add(queue, kevent(0, EVFILT_USER, NOTE_TRIGGER))
+    let added = add(queue, kevent(0, EVFILT_USER, EV_ADD, NOTE_TRIGGER, 0))
     if is_ended && added is Ok(_) {
         return Ok(queue)
     }
     let why = unsafe { macos.error() }
     unsafe { macos.close(queue) }
     fail why
-}
-
-comptime EVFILT_PROC = 0xfffb_u64
-comptime EVFILT_USER = 0xfff6_u64
-comptime EV_ADD = 1_u64
-comptime NOTE_EXIT = 0x80000000_u64
-comptime NOTE_TRIGGER = 0x1000000_u64
-
-/// A `struct kevent`: whom it is of, its filter in 2 bytes, its flags in 2 and the filter's in 4, and
-/// two numbers that are not used.
-fn kevent(of: u64, filter: u64, note: u64) -> Array[u64, 4] {
-    [of, filter | EV_ADD << 16 | note << 32, 0, 0]
 }
 
 fn add(queue: i32, event: Array[u64, 4]) -> Result[(), IoError] {

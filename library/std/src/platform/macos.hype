@@ -69,7 +69,7 @@ comptime FAULT_FLAGS = 0x41_u64 << 32
 pub comptime STOPS = [1_i32, 2, 15]
 /// Of a `stack_t`: there is none.
 comptime SS_DISABLE = 4_usize
-comptime F_GETFD = 1_i32
+pub(parent) comptime F_GETFD = 1_i32
 /// Has all that is written before be on the disk before what is written after.
 comptime F_BARRIERFSYNC = 85_i32
 

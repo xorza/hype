@@ -1,0 +1,28 @@
+//! What a `kqueue` of macOS is asked of.
+
+@when(target.os == Os.Macos) module
+
+use core.target
+use core.target.Os
+
+pub comptime EVFILT_READ = 0xffff_u64
+pub comptime EVFILT_WRITE = 0xfffe_u64
+pub(parent) comptime EVFILT_PROC = 0xfffb_u64
+pub comptime EVFILT_SIGNAL = 0xfffa_u64
+/// An event of the program's own.
+pub comptime EVFILT_USER = 0xfff6_u64
+
+pub comptime EV_ADD = 1_u64
+pub comptime EV_DELETE = 2_u64
+/// It is told once, and again as something new comes.
+pub comptime EV_CLEAR = 0x20_u64
+pub comptime EV_EOF = 0x8000_u64
+
+pub comptime NOTE_TRIGGER = 0x100_0000_u64
+pub(parent) comptime NOTE_EXIT = 0x8000_0000_u64
+
+/// A `struct kevent`: whom it is of, its filter in 2 bytes, its flags in 2 and the filter's in 4, a number,
+/// and `data`, which is given back.
+pub fn kevent(of: u64, filter: u64, flags: u64, note: u64, data: u64) -> Array[u64, 4] {
+    [of, filter | flags << 16 | note << 32, 0, data]
+}

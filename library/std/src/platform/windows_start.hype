@@ -5,12 +5,9 @@ use core.mem.{align_of, size_of}
 use core.panic.assert
 use core.slice.from_parts
 use intrinsics.{heap_alloc, out_of_memory}
-use platform.utf16.{Units, Utf8Writer}
+use platform.utf16.{BACKSLASH, QUOTE, SPACE, Units, Utf8Writer}
 
-comptime SPACE = 0x20_u16
 comptime TAB = 0x9_u16
-comptime QUOTE = 0x22_u16
-comptime BACKSLASH = 0x5c_u16
 
 /// Texts one after another, each ended by a zero, and where each starts. They are never given
 /// back.
