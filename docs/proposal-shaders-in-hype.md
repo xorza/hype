@@ -1,7 +1,7 @@
 # Shaders in Hype
 
 `hype` compiles functions of a program to what a GPU runs, SPIR-V for Vulkan and text for Metal. That this is to be was
-[decided](proposal-windows-and-gpu.md#decided-one-by-one) with `hype.gpu`. What stands under "To be decided" waits for the user, and nothing is built
+[decided](../library/gpu/AGENTS.md) with `hype.gpu`. What stands under "To be decided" waits for the user, and nothing is built
 before it. The facts are [measured](research/2026-12-26-shaders-in-hype.md).
 
 ## Why

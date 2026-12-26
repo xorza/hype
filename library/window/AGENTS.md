@@ -17,6 +17,9 @@ person has at hand, and `win32/clock.hype` says when the screen takes the next p
 `macos/mac_windows.hype` has the loop, `macos/view.hype` the methods that AppKit calls, and `macos/session_state.hype` what both work on. `macos/frame.hype` is one
 window, and a file stands beside them for each thing that a person has at hand.
 
+- **Wayland, Windows 11 and macOS 26, and nothing older.** Refused: X11 and Windows 10.
+- **The library runs the loop and calls the program**, so a window is drawn while it is resized. Refused: the program asks for events, by which it stands still on
+  Windows and macOS until the button is up; the windows on a thread of the library's, which macOS has only as the first one, where `main` runs.
 - **Two calls, `Desktop.run` for what is there and `Session.run` for the loop**: windows and what is drawn to them are opened between the
   two and closed after the loop, by `defer`. Refused: one that has the loop too and keeps what the program opened in a value it hands from
   event to event, by which a `@must_close` value has no block to be closed in.

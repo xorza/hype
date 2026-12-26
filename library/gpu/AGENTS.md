@@ -6,6 +6,13 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 `driver.hype` is what the driver of a system is asked, a trait, and `system.hype` alone picks one. `vulkan/` has the one of Linux and Windows, and
 `metal/` that of macOS. All else is the same everywhere: what a program sees, what it may not do, which memory is free, and when a thing ends.
 
+- **Vulkan 1.4 on Linux and Windows and Metal 4 on macOS 26, each by the system's own driver**, and nothing older. Refused: Direct3D; Vulkan everywhere by
+  [KosmicKrisp](https://docs.mesa3d.org/drivers/kosmickrisp.html), by which each program for macOS ships Mesa's driver, with no mesh shaders and no ray queries; that at first
+  and Metal later, by which the API is shaped by one of the two. Cost: a second backend and a second form of shaders.
+- **The GPU is asked by addresses and indices**: a buffer by its address and length, a texture by its index in one table, and a draw is given one struct, as in
+  [No Graphics API](https://www.sebastianaaltonen.com/blog/no-graphics-api). Refused: WebGPU's bind groups and its tracking of each resource, 55,000 lines in `wgpu-core`
+  with the validation; each barrier written by hand, where one that is missing shows on some GPUs only. Cost: a wrong `overlap` is a wrong picture that no check
+  promises to find.
 - **A driver is asked by `dyn Driver`, and what it has made is a number of a type of its own**, a `ViewHandle` or a `PipelineHandle`. What goes by the
   system can't be a field's type, as a name is declared once, whatever its condition. A call goes through one more table, some nanoseconds beside the
   driver's own. Refused: `Device[D]`, by which each signature of a program names the system; a second `Commands` and `DrawPass` for each driver, by which
@@ -24,6 +31,7 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **An image is in the layout `GENERAL` all its life**, but for the moment it is shown, so no use of a texture has to say what the last one was. A new one
   is made so by a *prelude*, commands of the device's own that go before all that is submitted next: a texture is made on any thread, with no
   commands at hand.
+- **A `Device` is `@must_close`, and a buffer and a texture end by themselves**: they give their memory back to the device, so they need no effect as they end.
 - **What is let go of waits by tickets** (`tickets.hype`): a buffer is reached by its address, so nobody knows which commands name it, but only
   those begun before it was let go of can. Refused: a count on each thing that commands use, which an address has none of.
 - **Memory is taken from the driver in blocks of 64 MiB**, by the kind of memory and apart for buffers and images, and what is larger than half of one has
@@ -32,10 +40,13 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
   [VMA](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator), a library in C++; an allocation for each thing, of which a driver may have 4,096 only.
 - **One table names every texture and sampler**, by descriptor indexing: set 0 with sampled images at binding 0, those that shaders write at 1, and samplers at 2.
   It is bound once for each buffer of commands, and a texture's place is written while the GPU reads others. Samplers are kept for good, one for all that ask alike.
+  Refused for now: `VK_EXT_descriptor_heap`, which DXVK turned off on AMD's Windows driver and on NVIDIA's RTX 50. A change to it is none of the API.
 - **What a draw needs beside its root is given as it is recorded**, `pass.give(&[…])`, in memory of the commands that ends with them. Refused: a buffer that the
   program fills in turn for each frame, whose size it has to guess.
 - **What fails as commands are recorded is told by their submission**, as in [WebGPU](https://www.w3.org/TR/webgpu/#errors-and-debugging) and Metal:
   memory that is full is all that can, and a `?` at each draw would say nothing more. Once the device refuses a submission it takes no other, as the later ones count on it.
+- **Several threads work with one `Device`, and each records `Commands` of its own.** They run on the GPU in the order of the list that is submitted, whichever
+  thread was done first. Refused: one recorder that threads share, a lock at every draw.
 - **One large pass is recorded by several threads into secondary command buffers**, `commands.draw_pass_in_parts`, and what they draw is in the order of their numbers.
   Refused for Vulkan: a pass that is suspended and goes on in other commands, all of which have to be submitted in one call with nothing between them.
   Metal has only that.
@@ -56,6 +67,8 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **The program is 64 submissions ahead at most**, and waits in `submit` past that, so what is recorded and what waits to be freed is bounded.
 - **A wrong use is a panic that names the object, and what a program cannot know is an error.** A pipeline of another format than its pass is a
   bug, and a device that is gone is none.
+- **Shaders are to be written in Hype**, by [a proposal of its own](../../docs/proposal-shaders-in-hype.md), so a struct is declared once for both sides. Until then a tool from
+  outside makes them. Refused: WGSL, a second language to keep for good; compiled shaders alone, by which nothing holds the two sides to one layout.
 - **A `Shader` is one program in the form of each driver**, `ShaderForms`: SPIR-V, and text in Metal's language. A program names it once and never asks which
   system it is on, as with [wgpu](https://docs.rs/wgpu/latest/wgpu/struct.ShaderModuleDescriptorPassthrough.html). `compile_shaders.py` writes both, from the GLSL
   and the Metal file beside it, until `hype` compiles shaders itself. Refused: one form for a system, which each program picks by `target.os`; a library that
@@ -98,6 +111,8 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
   at each new size, as [wgpu](https://github.com/gfx-rs/wgpu/blob/trunk/wgpu-hal/src/vulkan/swapchain/native.rs) does, by which the frame that has the new
   size waits for the one before;
   a guess that some frames later nobody uses it, which nothing [promises](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html).
+- **On Windows a new size and its picture are not held together**, as neither the desktop nor the driver does it. Refused: a swapchain of Direct3D in a visual of
+  DirectComposition, which does, and by which Vulkan's own is given up.
 - **A window with no size gives a picture that nobody sees.** On Windows one that is minimized has none, and may lose it between the size that the program was
   told and the picture, so each program would have to know of it. Refused: an error, or an `Option` from `next`, for a case that a program on Linux never
   meets and so is not tested with, as [wgpu's `SurfaceError`](https://docs.rs/wgpu/latest/wgpu/enum.SurfaceError.html) is.
