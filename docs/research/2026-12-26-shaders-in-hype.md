@@ -42,7 +42,12 @@ SPIR-V by `spirv-val --target-env vulkan1.4`, and Metal's language 3.2 by the sy
 
 [Vulkan asks](https://docs.vulkan.org/spec/latest/appendices/spirvenv.html) of an `f32` that `+`, `*` and conversions are "Correctly rounded", of `/`
 2.5 units in the last place, and of `sqrt` what 1 divided by its inverse gives, an inverse within 2 units. `exp`, `log` and `sin` have wider bounds,
-and `pow` is `exp2(y × log2(x))`. So of what [Hype has exact](../DESIGN.md#numbers) on each system, a GPU has `+`, `-`, `*` and the conversions alone.
+and `pow` is `exp2(y × log2(x))`. `fma` may round twice.
+
+[Metal](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf) (8.4) with fast math off has `/`, `sqrt` and `fma` "Correctly rounded" too, `sin`, `exp` and `log` within 4 units, and `pow` within 16.
+
+Both may take a number nearer to zero than the smallest normal one for 0. So of what [Hype has exact](../DESIGN.md#numbers) on each system, every GPU has `+`, `-`, `*` and the conversions alone, and those but for such
+numbers.
 
 ## How others do it
 
