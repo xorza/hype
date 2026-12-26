@@ -2,13 +2,11 @@
 
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, Ordering}
-use core.fmt.Show
 use core.iter.Iterator
-use core.marker.Copy
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use names.has_letters
+use fit.{Fit, fit}
 use outline.{SymbolKind, outline}
 use sema.program.Program
 use source.source_file.SourceFile
@@ -27,29 +25,6 @@ export struct Found {
     export source: &SourceFile,
     export name_at: Span,
     fit: Fit,
-}
-
-/// How a name has the letters asked for, the best first.
-@derive(Copy, Eq, Show)
-enum Fit {
-    /// They are all of it.
-    Whole,
-    Start,
-    /// They start a word in it.
-    Word,
-    /// They are in it, others between them.
-    Apart,
-}
-
-impl Fit {
-    fn place(self: Self) -> u8 {
-        match self {
-            .Whole => 0,
-            .Start => 1,
-            .Word => 2,
-            .Apart => 3,
-        }
-    }
 }
 
 /// What `programs` declare whose names have the letters of `asked` in their order, the best of them first. Of what
@@ -98,73 +73,6 @@ impl Found {
         } else {
             self.name_at.start().cmp(&other.name_at.start())
         }
-    }
-}
-
-/// How `name` has the letters of `asked`, the case of each aside. `None` where it has not.
-fn fit(name: &Str, asked: &Str) -> Option[Fit] {
-    if !has_letters(name, asked) {
-        return None
-    }
-    if starts_with(name, asked) {
-        return Some(if name.len() == asked.len() { Fit.Whole } else { Fit.Start })
-    }
-    let bytes = name.as_bytes()
-    for at in 1..bytes.len() {
-        if is_word_start(bytes, at) && starts_with(&name[at..], asked) {
-            return Some(Fit.Word)
-        }
-    }
-    Some(Fit.Apart)
-}
-
-fn starts_with(name: &Str, asked: &Str) -> bool {
-    mut rest = name.chars()
-    asked.chars().all(|letter| if rest.next() is Some(c) {
-        c.eq_ignoring_ascii_case(letter)
-    } else {
-        false
-    })
-}
-
-/// Whether a word starts at `at`, after 0: `b` of `a_b`, `B` of `aB` and of `ABc`.
-fn is_word_start(name: &[u8], at: usize) -> bool {
-    let before = char.from(name[at - 1])
-    let c = char.from(name[at])
-    if is_large(c) {
-        return !is_large(before) || at + 1 < name.len() && is_small(char.from(name[at + 1]))
-    }
-    is_small(c) && !before.is_ascii_letter() && !before.is_ascii_digit()
-}
-
-fn is_large(c: char) -> bool {
-    c >= 'A' && c <= 'Z'
-}
-
-fn is_small(c: char) -> bool {
-    c >= 'a' && c <= 'z'
-}
-
-test "a name has the letters of a word before those that lie apart" fn() {
-    let cases = [
-        (name: "find", fit: Some(Fit.Whole)),
-        (name: "Find", fit: Some(Fit.Whole)),
-        (name: "finding", fit: Some(Fit.Start)),
-        (name: "re_find", fit: Some(Fit.Word)),
-        (name: "ReFind", fit: Some(Fit.Word)),
-        (name: "IDFinder", fit: Some(Fit.Word)),
-        (name: "a test finds", fit: Some(Fit.Word)),
-        // No word starts at its `f`.
-        (name: "REFIND", fit: Some(Fit.Apart)),
-        (name: "refind", fit: Some(Fit.Apart)),
-        (name: "file_and", fit: Some(Fit.Apart)),
-        (name: "fin", fit: None),
-        (name: "dnif", fit: None),
-    ]
-    for case in &cases {
-        assert(fit(case.name, "find") == case.fit)
-        assert(fit(case.name, "FIND") == case.fit)
-        assert(fit(case.name, "") == Some(Fit.Start))
     }
 }
 

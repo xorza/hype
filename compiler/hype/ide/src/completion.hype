@@ -9,8 +9,8 @@ use core.panic.{assert, panic}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
+use fit.has_letters
 use hover.{declaration, docs_of, docs_text}
-use names.has_letters
 use sema.program.{Program, builtin}
 use sema.program.adt.variants
 use sema.program.audience.sees
