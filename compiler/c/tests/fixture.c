@@ -192,14 +192,83 @@ static int count_skipped(Arena *arena, const char *expected, const char *folder)
     return 1;
 }
 
+static size_t digits(Text text, size_t at) {
+    const size_t start = at;
+    while (at < text.length && text.data[at] >= '0' && text.data[at] <= '9') {
+        at++;
+    }
+    return at - start;
+}
+
+// Where the line and the column of a place in the library start, or the line's length where it
+// names none.
+static size_t place(Text line) {
+    static const char extension[] = ".hype:";
+    const size_t length = sizeof extension - 1;
+    bool library = line.length > 5 && !memcmp(line.data, "hype.", 5);
+    size_t folder = 0;
+    for (size_t at = 0; at + length <= line.length; at++) {
+        if (!memcmp(line.data + at, extension, length)) {
+            return library ? at + length : line.length;
+        }
+        if (line.data[at] == '/') {
+            library = library || (at - folder == 7 && !memcmp(line.data + folder, "library", 7));
+            folder = at + 1;
+        }
+    }
+    return line.length;
+}
+
+// Writes `LL:COL` for each place in the library in what a compiler or a program said, as
+// `without_library_lines` in tests/harness/tests/hype/run.rs does.
+static int leave_out_places(Arena *arena, const char *path) {
+    Buffer said = {.arena = arena};
+    if (read_text(path, &said) != INPUT_OK) {
+        return BROKEN;
+    }
+    Buffer kept = {.arena = arena};
+    for (size_t start = 0; start < said.length;) {
+        size_t end = start;
+        while (end < said.length && said.data[end] != '\n') {
+            end++;
+        }
+        end += end < said.length ? 1U : 0U;
+        const Text line = {said.data + start, end - start};
+        size_t at = place(line);
+        const size_t row = digits(line, at);
+        const size_t colon = at + row;
+        if (row && colon < line.length && line.data[colon] == ':') {
+            const size_t column = digits(line, colon + 1);
+            const size_t rest = colon + 1 + column;
+            if (column && rest < line.length && line.data[rest] == ':') {
+                append(&kept, (Text){line.data, at});
+                write_string(&kept, "LL:COL");
+                at = rest;
+            } else {
+                at = 0;
+            }
+        } else {
+            at = 0;
+        }
+        append(&kept, (Text){line.data + at, line.length - at});
+        start = end;
+    }
+    return write_file(arena, path, (Text){kept.data, kept.length}, SOURCE_FILE) ? 0 : BROKEN;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 3 && argc != 4) {
+    if (argc < 2 || argc > 4) {
         return BROKEN;
     }
     jmp_buf exhausted;
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         return BROKEN;
+    }
+    if (argc == 2) {
+        const int left = leave_out_places(&arena, argv[1]);
+        arena_clear(&arena);
+        return left;
     }
     if (argc == 3) {
         const int counted = count_skipped(&arena, argv[1], argv[2]);

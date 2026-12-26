@@ -9,5 +9,13 @@
   picture was there 36 ms after the size, the median of 32, where one that Windows itself paints was there after 65. A screen of the machine's own was not looked at.
 - **A program with a window ended with signal 11 in CI on a Mac, after its pace was measured**, in `mac_desktop.py` ([run](https://github.com/xorza/hype/actions/runs/51990816007)). A `BrokenPipeError` of an earlier run of the same job may be the same. 32 rounds on a Mac did not show it again. The hand
   of the test now prints the signal, the address and the stack.
-- **`events` ended once in CI on a Mac as the test chose a file to save**, in `play_dialogs` of `mac_desktop.py` and with no word of its own
-  ([run](https://github.com/xorza/hype/actions/runs/51980919608)). The same commit passed beside it, and 65 rounds of the dialogs on a Mac, six at a time, did not show it again.
+
+## Decide
+
+- **Is a raw pointer to a copy that ends with its statement an error?** `&NAME` of a `comptime` value whose type is not `Copy` is of a copy, as `DESIGN.md` has it, so
+  `descriptor: &NAME` of a `*T` field points into a stack that is gone, with no word of the compiler. It ended a program on a Mac twice in CI, as AppKit read the
+  copy a second later, and one `@derive(Copy)` was the fix. A search of the MIR of the library finds no other.
+  - As it is: `unsafe` code sees to it. Rust is so, but has the pointer to a constant without a destructor [last](https://doc.rust-lang.org/reference/destructors.html#constant-promotion).
+  - **An error where a `*T` made of a `&` to a value with no name is kept past its statement (my pick)**, as rustc [warns](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#dangling-pointers-from-temporaries)
+    of what some methods give. Cost: a rule in both compilers; a call that is given such a pointer and lets go of it before it returns stays valid.
+  - `&NAME` lasts wherever the type has no destructor and no `Atomic` in it, as in Rust. Cost: whether it lasts changes with a field that is added deep in a type, for which the rule of `Copy` was taken.

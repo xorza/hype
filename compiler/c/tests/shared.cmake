@@ -26,7 +26,8 @@ macro(add_text name text)
     string(APPEND ${name} "${text}")
     string(APPEND ${name}_hex "${digits}")
 endmacro()
-# Runs a command in a folder with nothing to read and reads what it gave into `out` and `err`.
+# Runs a command in a folder with nothing to read and reads what it gave into `out` and `err`, which
+# has `LL:COL` for a place in the library, as an expectation does.
 macro(given folder)
     file(WRITE "${scratch}/given.in" "")
     execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${folder}" RESULT_VARIABLE status
@@ -34,6 +35,10 @@ macro(given folder)
         OUTPUT_FILE "${scratch}/given.out" ERROR_FILE "${scratch}/given.err" TIMEOUT 30)
     read_bytes("${scratch}/given.out" out)
     read_bytes("${scratch}/given.err" err)
+    if(NOT err_hex STREQUAL "")
+        execute_process(COMMAND "${fixture}" "${scratch}/given.err" COMMAND_ERROR_IS_FATAL ANY)
+        read_bytes("${scratch}/given.err" err)
+    endif()
 endmacro()
 
 function(packages)

@@ -28,7 +28,6 @@ comptime HANDLER_SIZE = 48_usize
 
 /// Shows one before `window`, whose `view` finds the session once the person is done with it.
 pub unsafe fn show(methods: &AppKitMethods, window: Id, view: Id, dialog: &FileDialog) -> Panel {
-    assert(size_of[PanelHandler]() == HANDLER_SIZE)
     let ask = PanelMethods.load()
     unsafe {
         let panel = match dialog.kind {
@@ -70,17 +69,29 @@ pub unsafe fn show(methods: &AppKitMethods, window: Id, view: Id, dialog: &FileD
             objc_release(folder)
         }
         set_types(methods, &ask, panel, dialog)
-        let handler = PanelHandler(
-            isa: &_NSConcreteStackBlock,
-            invoke: closed,
-            descriptor: &DESCRIPTOR,
-            view: objc_retain(view),
-            panel: objc_retain(panel),
-        )
+        let handler = handler(objc_retain(view), objc_retain(panel))
         let begin = ask.beginSheetModalForWindow_completionHandler_
         (begin.call)(panel, begin.name, window, &handler)
         Panel(id: panel, is_save: dialog.kind is .Save(_))
     }
+}
+
+/// What is called once, and lets go of both.
+fn handler(view: Id, panel: Id) -> PanelHandler {
+    assert(size_of[PanelHandler]() == HANDLER_SIZE)
+    PanelHandler(
+        isa: unsafe { &_NSConcreteStackBlock },
+        invoke: closed,
+        descriptor: &DESCRIPTOR,
+        view:,
+        panel:,
+    )
+}
+
+test "what describes a handler is there for as long as the program" {
+    let one = handler(Id(), Id())
+    let described: *BlockDescriptor = &DESCRIPTOR
+    assert(one.descriptor.address() == described.address())
 }
 
 /// A panel shows the files of all filters, as it has no place to pick one of them.

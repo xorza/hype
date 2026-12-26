@@ -82,7 +82,10 @@ export struct CommitHandler {
     export context: *u8,
 }
 
+/// What is known of a block beside its fields. The system reads it as it lets go of the block too, so it lies in the data of the
+/// program or beside what outlives the block.
 @layout(c)
+@derive(Copy)
 export struct BlockDescriptor { export reserved: usize = 0, export size: usize }
 
 export comptime BLOCK_IS_GLOBAL = 0x1000_0000_i32
