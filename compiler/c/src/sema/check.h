@@ -173,3 +173,46 @@ Expr *box_get(Checker *c, const Node *n, Expr *box);
 Expr *through_boxes(Checker *c, Expr *value);
 Expr *auto_deref(Checker *c, Expr *value);
 Expr *given(Checker *c, Expr *value, Type want, Expect expect);
+
+const char *token_text(Checker *c, const Token *at);
+void name_error(Checker *c, const Token *at, const char *reason);
+Expr *check_expr(Checker *c, const Node *n, Type want);
+void mismatch(Checker *c, const Node *n, Type want, const char *found);
+Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect);
+// Holds what is inferred of an expression to what its place takes, or tells of it.
+Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect);
+
+typedef enum { POSITIVE, NEGATIVE } Sign;
+Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign sign);
+Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op);
+Builtin builtin_method(Text name);
+// Whether `op` is a method that every number of the kind of `type` has.
+bool number_method(Builtin op, Type type);
+
+Expr *check_argument(Checker *c, const Node *n, Type type, Expect expect);
+Expr *failed_call(Checker *c, const Node *n);
+Expr *check_call(Checker *c, const Node *n, Type want);
+
+Type type_of_tuple(Checker *c, const Node *n, Expr *value, Type want);
+bool known_fields(Checker *c, const Node *at, Type type);
+Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want);
+// The value of a type or of a variant that is written so, or null where it is none.
+Expr *constructed_value(Checker *c, const Node *n, Type want);
+
+Expr *binary_expr(Checker *c, const Node *n, Type want, Expect expect);
+Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect);
+
+Expr *check_block(Checker *c, const Node *n, Type want, Expect expect);
+Expr *no_value(Checker *c, const Node *n);
+Expr *let_statement(Checker *c, const Node *n);
+Expr *if_expr(Checker *c, const Node *n, Type want, Expect expect);
+Expr *while_loop(Checker *c, const Node *n);
+Expr *leave_loop(Checker *c, const Node *n);
+Expr *return_expr(Checker *c, const Node *n);
+Expr *defer_call(Checker *c, const Node *n);
+// What a type given to an attribute makes, or null where none is.
+Expr *attribute_value(Checker *c, const Node *n, Type want);
+
+bool c_pointer(Type type);
+Checker signature_context(Checked *checked, Function *f);
+void function_bounds(Checker *c, Function *f);

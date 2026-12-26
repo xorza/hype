@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | - |
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | - |
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | - |
 | harness-18 | What an executable states of itself | What an executable says of itself | - |
@@ -567,7 +566,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | backend-35 | Small things of the linker | Small things | - |
 | backend-36 | Small things of the assemblers | Small things | backend-30, backend-31 |
 | c-18 | Windows, by reading | By reading, on Windows | - |
-| c-24 | Small repetition | Small repetition | c-20 |
+| c-24 | Small repetition | Small repetition | - |
 | core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | core-std-23 |
 | harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | - |
 | harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | - |

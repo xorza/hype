@@ -113,6 +113,14 @@ add_library(compiler OBJECT
     src/sema/variant.c
     src/sema/specialize.c
     src/sema/check.c
+    src/sema/declare.c
+    src/sema/statement.c
+    src/sema/expr.c
+    src/sema/call.c
+    src/sema/construct.c
+    src/sema/number.c
+    src/sema/operator.c
+    src/sema/type_read.c
     src/sema/names.c
     src/sema/callable.c
     src/sema/closure.c

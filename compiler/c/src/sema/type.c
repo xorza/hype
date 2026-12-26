@@ -177,6 +177,12 @@ void write_type_part(Buffer *out, Type type, TypePosition position) {
 bool unbound_number(Type type) {
     return type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
 }
+bool integer(Type type) {
+    return type.kind == UNSIGNED || type.kind == SIGNED;
+}
+bool numeric(Type type) {
+    return integer(type) || type.kind == FLOAT || unbound_number(type);
+}
 bool same_given(const Function *a, const Function *b) {
     return a->given_count == b->given_count &&
            (!a->given_count || !memcmp(a->given, b->given, a->given_count * sizeof(*a->given)));

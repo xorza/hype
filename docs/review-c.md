@@ -397,14 +397,6 @@ Needs: nothing      Waits for the owner: nothing
       where `GetConsoleMode` takes the handle.
       Test: `interpret` of `Out.print("é")` in a console of code page 437. By reading, needs Windows.
 
-#### c-20. `check.c` in nine files, a move without a change
-Files: `sema/check.c`, `sema/check.h`, `compiler/c/CMakeLists.txt`
-Needs: c-19      Waits for the owner: nothing
-
-- [ ] `sema/check.c`: 3,035 lines. Target: the files of *Module layout*. No header for each. The six equal walks over all
-      items in `check()` become `each_item(Checked *, void (*)(Checker *, Item *))`.
-      Test: `check --dump mir` of `compiler/hype/driver` is the same before and after.
-
 ### Speed
 
 #### c-21. Instances are found by hash
@@ -485,6 +477,7 @@ Needs: c-20      Waits for the owner: nothing
 - **c-17**: CI states no number of tests at once: `cmake --workflow` hands none on, and the preset's hides `CTEST_PARALLEL_LEVEL`, so it is the processors' count there too.
   Outputs are compared as the hexadecimal of their files by CMake itself, and not by `fixture`.
 - **c-19**: `Externals.start` cannot fail and `interpret` gives the status, as the driver starts the runtime before it and ends it after. `check_field_visibility` is beside `find_member`, where the traits are known. `tests/layers.cmake` holds the order of the folders.
+- **c-20**: `integer` and `numeric` went to `type.c`, beside the other questions of a type. What `check.h` shows of the nine files has a name of its own, such as `check_call` and `number_literal`, as `call` and `text` are names of other files too.
 
 ## Declined
 

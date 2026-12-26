@@ -170,7 +170,8 @@ static void order_layout(Arena *arena, const Item *root, LayoutOrder *order) {
 }
 // Each concrete layout follows those held by value.
 // A generic's own field constants wait until the first instance needs them.
-void concrete_layouts(Checker *c, size_t records) {
+void concrete_layouts(Checker *c) {
+    const size_t records = c->checked->declared_records;
     LayoutOrder order = {.records = (Record **)NEW(c->arena, Record *, records),
                          .capacity = records};
     const ArenaMark mark = arena_mark(c->arena);
