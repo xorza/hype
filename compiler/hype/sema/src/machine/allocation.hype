@@ -3,7 +3,6 @@
 use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use machine.pointer.Pointer
@@ -20,7 +19,7 @@ pub(parent) comptime POINTER_SIZE: u64 = POINTER.size
 /// pointers at most.
 comptime LIST_KEPT_BYTES: u64 = 16 * POINTER_SIZE
 
-/// A block of the heap or one of the data, in a buffer of its own.
+/// A block of the heap, in a buffer of its own.
 pub(parent) struct Allocation { pub(parent) buffer: Buffer, pub(parent) slot: Slot }
 
 /// Bytes, and which of them are set.
@@ -75,11 +74,6 @@ impl Buffer {
         self.is_set.resize(len, false)
     }
 
-    /// Whether every byte of `run` is set.
-    pub(parent) fn is_set(self: &Self, run: Run) -> bool {
-        self.is_set[run.start()..run.end()].iter().all(|is_set| *is_set)
-    }
-
     pub(parent) fn unset(self: &mut Self, run: Run) {
         for is_set in &mut self.is_set[run.start()..run.end()] {
             *is_set = false
@@ -103,12 +97,16 @@ impl Buffer {
         self.is_set.as_mut_slice().copy_within(start..end, dest)
     }
 
-    /// [`copy_within`](Self::copy_within) of the bytes of another buffer.
-    pub(parent) fn copy_from(self: &mut Self, from: &Buffer, source: Run, dest: usize) {
-        let (start:, end:) = (start: source.start(), end: source.end())
-        let dest_end = dest + source.len()
-        self.bytes[dest..dest_end].copy_from(&from.bytes[start..end])
-        self.is_set[dest..dest_end].copy_from(&from.is_set[start..end])
+    /// Copies `bytes`, all of them set or as `is_set` says, to `dest`.
+    pub(parent) fn copy_from(self: &mut Self, bytes: &[u8], is_set: Option[&[bool]], dest: Run) {
+        self.bytes[dest.start()..dest.end()].copy_from(bytes)
+        let to = &mut self.is_set[dest.start()..dest.end()]
+        match is_set {
+            Some(is_set) => to.copy_from(is_set),
+            None => for is_set in to {
+                *is_set = true
+            },
+        }
     }
 }
 

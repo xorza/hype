@@ -584,19 +584,6 @@ Order against the area `soundness`:
   `state_contract` in `borrowck/contract.hype`, which soundness-9 makes and which stays there.
 - The rest has no order against it.
 
-#### sema-bodies-20. The machine holds the program it runs
-Files: `machine.hype`, `machine/memory.hype`, `machine/kept.hype`, `machine/tests.hype`, `check/comptime_value.hype`, `program/comptime_value.hype`
-Needs: sema-bodies-9      Waits for the owner: nothing
-
-- [ ] `machine.hype:198-219`, `machine/kept.hype:268`, `machine/memory.hype:596-611`: the loop over the parameters of `call`, the entry `None` of `held`, the arm that reads it and `write_bytes` serve nobody. `Located`, `Machine.place` and `Pointer` are `pub` for no user, and three doc links name nothing. Target: they go, or narrow to `pub(parent)`.
-      Test: `machine/tests.hype` as it is.
-- [ ] `machine.hype:478-1290`: eleven methods take `program, mir, locals`, and eleven matches open an operand to its place. Target: `Machine.program`, `Body`, `Operand.place` and `held_pointer`. `compute` runs the machine in a block and takes an `Ended` out of it, as the program is changed after.
-      Test: `tests/check/err_comptime*`, `tests/run/comptime*`, unchanged.
-- [ ] `machine.hype:637-689`, `machine/memory.hype:277-311`: each value that reads a table copies it, with a mark for each byte, into a machine that lives for that value. Target: `Base.Data(LinkTarget)`. `texts`, `globals`, `held` and `Kept.held` go. A copy out of data writes the offset of each link into its 8 bytes.
-      Test: `machine/memory.hype`: a write through a pointer to data is `ReadOnly`, a read of a link as a number `PointerRead`, and a copy of a `&Str` out of a global gives a pointer to that text.
-- [ ] `machine/kept.hype:157-162`: an array of structs puts an entry for each of its values on the list at once. Target: one entry stays with `count - 1`, so the list is as long as the type is deep.
-      Test: the order of the links does not matter, as they are sorted; `tests/run/comptime.out` unchanged.
-
 #### sema-bodies-21. The buffers of a body are kept for the next
 Files: `check/body_room.hype` (new), `check.hype`, `mir/lower.hype`, `mir/body_builder.hype`, `borrowck.hype`
 Needs: sema-bodies-15, sema-bodies-19      Waits for the owner: nothing
@@ -626,6 +613,7 @@ Needs: nothing      Waits for the owner: nothing
 - **sema-bodies-18**: a field of `Borrowck` that a module under it reads is `pub`, and with it the type it has, as the module is at the top of `sema`. sema-bodies-19 puts the most of them behind types of their own.
 - **sema-bodies-19**: a place read after the regions were solved could still add constraints, where two regions of what it is a part of are one of its own, and `sources` went by them. So the gathering reads each place that is asked for later, a call's arguments and what the body is given among them, and keeps the regions of each by the place: `Solved` has no way to add one, and a place not read is a panic. The constraints by the region that is outlived are a value, `Sources`, which the check of effects and that of `with`s make where they have something to ask, in place of an `Option` filled at the first ask. The reader of statements is `borrowck/gather.hype`, apart from `Constraints`.
 - **sema-bodies-9**: a slot is the same type for a local and for a block of the heap, `Slot`, with the bytes it is of in a `Buffer`, so each read and write is one path. A slot is named by a `SlotId` of 32 bits: by a `usize`, each `Pointer` was wider and a run took 8 % longer. A list of pointers goes with a slot of over 128 bytes, as no smaller one holds more than 16. A local of 4,000,000 bytes at 100 depths took 774 MiB and takes 22.
+- **sema-bodies-20**: a pointer into data has a base of its own for a text and for a global, `Base.Text` and `Base.Global`, in place of one around a `LinkTarget`, as an enum in an enum takes a word more. The machine's steps stay counted by `take_step`. The bound of the stack was stated twice and is `limits.STACK_BYTES_MAX` alone.
 
 ## Decisions
 

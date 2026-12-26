@@ -2,7 +2,6 @@
 
 use core.cmp.{Eq, Ord}
 use core.hash.Hash
-use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
@@ -14,7 +13,7 @@ use machine.pointer.Pointer
 use program.Program
 use program.adt.{field_count, is_enum, variants_of}
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use syntax.node.Mutability
 use syntax.number_type.IntType
 use types.layouts.{array_len, elem, field_slot, known_layout, variant_field_slot}
@@ -28,8 +27,6 @@ comptime ALIGN_MAX = 8_u64
 /// much of one as the references to it say.
 pub(parent) struct Kept {
     memory: &Memory,
-    /// What each of the memory's data is in the program.
-    held: &[Option[LinkTarget]],
     program: &Program,
     /// The result, and then the blocks as they were found.
     parts: Vec[Part],
@@ -68,17 +65,15 @@ impl Kept {
     /// Finds what the value of the type `ty` at `at` refers to.
     pub(parent) fn new(
         memory: &Memory,
-        held: &[Option[LinkTarget]],
         program: &Program,
         at: Pointer,
         ty: TyId,
-    ) -> Result[Kept, Unkept] from (memory, held, program) {
+    ) -> Result[Kept, Unkept] from (memory, program) {
         let heap = program.heap
         let size = known_layout(program, ty).size
         let result = Part(start: at.start(), size:, links: Vec.new(heap))
         mut kept = Kept(
             memory:,
-            held:,
             program:,
             parts: Vec.from(heap, [result.move()]),
             places: Map.new(heap),
@@ -164,13 +159,15 @@ impl Kept {
                 return Ok(None)
             },
             .Adt(..) | .Tuple(..) | .Ref(..) | .Ptr(..) if count != 1 => {
-                for nth in 0..count {
-                    open.push(Reached(of:, at: at.along(nth, size)?, ty:, count: 1))
+                // Those before the last wait as one, so what waits is no longer than the type is deep.
+                if count > 0 {
+                    open.push(Reached(of:, at:, ty:, count: count - 1))
+                    open.push(Reached(of:, at: at.along(count - 1, size)?, ty:, count: 1))
                 }
                 return Ok(None)
             },
             .Adt(..) if is_enum(program, ty) => {
-                let variant = memory.variant(at, program, ty)?
+                let variant = memory.variant(at, ty)?
                 for field in 0..variants_of(program, ty)[variant].fields.len() {
                     let slot = variant_field_slot(program, ty, variant, field)
                     open.push(Reached(of:, at: at.moved(slot.offset)?, ty: slot.ty, count: 1))
@@ -280,10 +277,7 @@ impl Kept {
         mut links = Vec.new(self.program.heap)
         for link in &part.links {
             let target = match self.memory.data_at(link.to)? {
-                Some(nth) => match self.held[nth] {
-                    Some(target) => target,
-                    None => { fail Unkept.Reference },
-                },
+                Some(target) => target,
                 None => {
                     let place = self.places.get(&link.to.start()) else { panic("it was reached") }
                     let nth = self.nths[*place]

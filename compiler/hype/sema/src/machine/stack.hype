@@ -7,11 +7,8 @@ use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use machine.allocation.{Buffer, Slot, SlotId}
+use program.limits.STACK_BYTES_MAX
 use value.layout.Layout
-
-/// The bytes the calls that run take together: the stack of a thread on Linux, so a
-/// program that fits there fits here. Past it a call is refused.
-pub(parent) comptime BYTES_MAX: u64 = 8 * 1024 * 1024
 
 /// What a call takes beside its locals: the two registers an aarch64 frame saves at the
 /// least. So calls that hold no local are bounded too, and a program recurses about as
@@ -49,7 +46,7 @@ impl Stack {
 
     /// The bytes there is room for yet.
     fn room(self: &Self) -> u64 {
-        BYTES_MAX - (u64.from(self.buffer.len()) + self.call_count * CALL_BYTES)
+        STACK_BYTES_MAX - (u64.from(self.buffer.len()) + self.call_count * CALL_BYTES)
     }
 
     /// Begins a call, which has no local yet, and gives the first slot it will have.
@@ -154,7 +151,7 @@ test "a call ends its own locals, and one that has none ends nothing" fn(heap: H
 test "a stack is full by its bytes and by its calls" fn(heap: Heap) {
     mut stack = Stack.new(heap)
     assert(stack.enter() == Ok(0))
-    assert(stack.push(of_bytes(BYTES_MAX - 2 * CALL_BYTES), 0) == Ok(SlotId.new(0)))
+    assert(stack.push(of_bytes(STACK_BYTES_MAX - 2 * CALL_BYTES), 0) == Ok(SlotId.new(0)))
     // Exactly one call more, or as many bytes.
     assert(stack.push(of_bytes(CALL_BYTES + 1), 0) == Err(Full()))
     assert(stack.push(of_bytes(!0), 0) == Err(Full()))

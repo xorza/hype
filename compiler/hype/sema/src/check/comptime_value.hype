@@ -17,7 +17,7 @@ use core.string.String
 use core.vec.Vec
 use drive.instances.{RunBy, reach_instances}
 use hir.{Expr, ExprId}
-use machine.Machine
+use machine.{Machine, Outcome}
 use mir.{Mir, keep_mir}
 use program.Program
 use program.audience.{Audience, audience_of_member}
@@ -107,10 +107,21 @@ pub fn compute(
 ) -> Result[Comptime, Reported] {
     let def = program.instances[instance].def
     reach_instances(program, Vec.from(program.heap, [(instance:, depth: 0)]), RunBy.Compiler)?
-    mut machine = Machine.new(program.heap, program.limits.fuel, COMPTIME_CALLS_MAX)
-    let error = match machine.call(program, instance) {
+    // The program is added to once the machine, which reads it, is gone.
+    let (outcome:, returned:, panic_text:) = {
+        mut machine = Machine.new(program, program.limits.fuel, COMPTIME_CALLS_MAX)
+        let outcome = machine.call(instance)
+        let returned = if outcome == Outcome.Returned { Some(machine.result(ty)) } else { None }
+        (
+            outcome:,
+            returned: returned.move(),
+            panic_text: readable(program.heap, machine.panic_text()),
+        )
+    }
+    let error = match outcome {
         .Returned => {
-            match machine.result(program, ty) {
+            let returned = returned.move() else { panic("what returned has a result") }
+            match returned.move() {
                 Ok(.Value(value)) => {
                     let value = ComptimeValue.Value(program.types.values.intern(value))
                     return Comptime(ty:, value:)
@@ -137,13 +148,12 @@ pub fn compute(
             }
         },
         .Panicked(kind:, at:) => {
-            let written = readable(program.heap, machine.panic_text())
             let place = run_place(program, at).panicked(program.heap)
             let what = match kind {
                 // After the place it starts with. A panic that wrote the start of its
                 // message before this one, which showing a value of it met, wrote more.
                 .Message => {
-                    let written = written.as_str()
+                    let written = panic_text.as_str()
                     let start = match written.rfind(place.as_str()) {
                         Some(at) => at + place.len(),
                         None => 0,
