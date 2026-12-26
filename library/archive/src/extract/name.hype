@@ -1,0 +1,169 @@
+//! Which names of an archive stay in its folder, by their text alone.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.assert
+use core.string.String
+use core.target.Os
+
+/// Where in the folder an entry of this name is, with a `/` between names: nothing for the folder itself, and `None` where it leads out or
+/// `os` takes it for something else than a name. Nothing is mended but a `.`, which says no more.
+pub fn place(heap: Heap, name: &Str, os: Os) -> Option[String] {
+    if name.is_empty() || name.starts_with("/") {
+        return None
+    }
+    mut place = String.new(heap)
+    for part in name.split('/') {
+        if part.is_empty() || part == "." {
+            continue
+        }
+        if part == ".." || !is_name(part, os) {
+            return None
+        }
+        if !place.is_empty() {
+            place.append("/")
+        }
+        place.append(part)
+    }
+    Some(place.move())
+}
+
+/// Whether a link at this place that says `to` leads to what is in the folder. No `..` may stand behind a name: that name may be a link, and
+/// then `..` is not the folder before it.
+pub fn is_inside(place: &Str, to: &Str, os: Os) -> bool {
+    if to.is_empty() || to.starts_with("/") {
+        return false
+    }
+    mut above = place.split('/').count() - 1
+    mut has_name = false
+    for part in to.split('/') {
+        if part.is_empty() || part == "." {
+            continue
+        }
+        if part == ".." {
+            if has_name || above == 0 {
+                return false
+            }
+            above -= 1
+            continue
+        }
+        if !is_name(part, os) {
+            return false
+        }
+        has_name = true
+    }
+    true
+}
+
+/// Whether the system takes a part of a path for the name of a file, and for this one. Windows has
+/// [several that it does not](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file).
+fn is_name(part: &Str, os: Os) -> bool {
+    if os != Os.Windows {
+        return true
+    }
+    if part.contains(':') || part.contains('\\') || part.ends_with(".") || part.ends_with(" ") {
+        return false
+    }
+    // Some versions take `nul.txt` and `nul .txt` for the device too.
+    let stem = match part.find('.') {
+        Some(at) => &part[..at],
+        None => part,
+    }
+    let stem = stem.trim_end()
+    if DEVICES.iter().any(|device| stem.eq_ignoring_ascii_case(*device)) {
+        return false
+    }
+    !DIGITS.chars().any(|digit| {
+        let kind = stem.strip_suffix(digit) else { return false }
+        NUMBERED.iter().any(|name| kind.eq_ignoring_ascii_case(*name))
+    })
+}
+
+comptime DEVICES: &[&Str] = &["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
+/// Each with a digit behind it.
+comptime NUMBERED: &[&Str] = &["COM", "LPT"]
+comptime DIGITS = "123456789¹²³"
+
+test "a name is a place in the folder or none" fn(heap: Heap) {
+    for (name:, expected:) in &[
+        (name: "a", expected: Some("a")),
+        (name: "a/b", expected: Some("a/b")),
+        (name: "./a//b/./c", expected: Some("a/b/c")),
+        (name: ".", expected: Some("")),
+        (name: "./", expected: Some("")),
+        (name: "a..", expected: Some("a..")),
+        (name: "..a/...", expected: Some("..a/...")),
+        (name: "", expected: None),
+        (name: "/", expected: None),
+        (name: "/a", expected: None),
+        (name: "..", expected: None),
+        (name: "../a", expected: None),
+        (name: "a/..", expected: None),
+        (name: "a/../b", expected: None),
+        (name: "./../a", expected: None),
+    ] {
+        let found = place(heap, *name, Os.Linux)
+        assert(found == expected.map(|place| String.from(heap, place)))
+    }
+}
+
+test "what Windows takes for something else is no name there" fn(heap: Heap) {
+    for name in &[
+        "C:a",
+        "a:b",
+        "C:/a",
+        "a\\b",
+        "..\\a",
+        "a.",
+        "a ",
+        "a./b",
+        "a /b",
+        "...",
+        "nul",
+        "NUL.txt",
+        "nul .txt",
+        "Con",
+        "a/aux/b",
+        "COM1",
+        "lpt9.a",
+        "com¹",
+        "CONIN$",
+        "conout$",
+        "prn",
+    ] {
+        assert(place(heap, *name, Os.Windows) is None)
+        assert(place(heap, *name, Os.Linux) is Some(_))
+        assert(place(heap, *name, Os.Macos) is Some(_))
+    }
+    for name in &["a.b", " a", "nul1", "com", "com0", "com10", "console", "a.nul", "lpt", "comé"] {
+        assert(place(heap, *name, Os.Windows) is Some(_))
+    }
+}
+
+test "a link leads to what is in the folder or is none" fn() {
+    for (place:, to:, expected:) in &[
+        (place: "l", to: "a", expected: true),
+        (place: "l", to: "a/b", expected: true),
+        (place: "l", to: ".", expected: true),
+        (place: "l", to: "none/", expected: true),
+        (place: "l", to: "..", expected: false),
+        (place: "d/l", to: "..", expected: true),
+        (place: "d/l", to: "../a", expected: true),
+        (place: "d/l", to: "./.././a", expected: true),
+        (place: "d/l", to: "../..", expected: false),
+        (place: "d/e/l", to: "../../a", expected: true),
+        (place: "d/e/l", to: "../../../a", expected: false),
+        (place: "d/l", to: "a/..", expected: false),
+        (place: "d/l", to: "a/../b", expected: false),
+        (place: "l", to: "", expected: false),
+        (place: "l", to: "/", expected: false),
+        (place: "l", to: "/etc", expected: false),
+    ] {
+        assert(is_inside(*place, *to, Os.Linux) == *expected)
+        assert(is_inside(*place, *to, Os.Windows) == *expected)
+    }
+    for to in &["C:a", "a\\b", "..\\a", "nul"] {
+        assert(is_inside("d/l", *to, Os.Linux))
+        assert(!is_inside("d/l", *to, Os.Windows))
+    }
+}

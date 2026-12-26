@@ -1,0 +1,438 @@
+//! What is made on the disk, and what is not.
+@when(test) module
+
+use archive_error.{ArchiveError, Unsupported}
+use compress.deflate.Format
+use compress.effort.Effort
+use compress.unpack_error.UnpackError
+use compress.{xz, zstd}
+use core.alloc.Heap
+use core.cmp.min
+use core.io_error.IoError
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.{path, target}
+use core.string.String
+use core.target.Os
+use core.vec.Vec
+use entry.{Entry, EntryKind}
+use extract.{ExtractLimits, extract}
+use extract.test_data.TAR_XZ
+use extract_error.ExtractError
+use extractor.Extractor
+use std.base64
+use std.base64.Alphabet
+use std.fs.{File, FileKind, Fs, OpenMode}
+use std.time.Time
+use tar_writer.TarWriter
+use zip_writer.{ZipMethod, ZipWriter}
+
+comptime LIMITS: ExtractLimits = ExtractLimits(files_max: 100, bytes_max: 1 << 20)
+
+fn sample(heap: Heap) -> Vec[u8] {
+    base64.read(heap, TAR_XZ, Alphabet.Standard) catch _ { panic("it is in base 64") }
+}
+
+/// A folder of this name that is not there.
+fn fresh(heap: Heap, name: &Str) -> String
+        uses Fs {
+    let folder = path.join(heap, "build/extract", name)
+    Fs.remove_all(heap, folder.as_str()).drop()
+    folder.move()
+}
+
+fn text(heap: Heap, folder: &Str, name: &Str) -> Result[String, IoError]
+        uses Fs {
+    let file = File.open(path.join(heap, folder, name).as_str(), OpenMode.Read)?
+    defer file.close()
+    file.read_text(heap)
+}
+
+/// A line for each entry, by its kind and name: `d` for a folder, `f` for a file of `text`, `l` for a link and `s` for the same file, which
+/// have what they lead to behind a `>`.
+fn tar(heap: Heap, lines: &Str) -> Vec[u8] {
+    mut writer = TarWriter.new(heap)
+    for line in lines.lines() {
+        let (before:, after:) = (&line[2..]).split_once('>') else (before: &line[2..], after: "")
+        let to = String.from(heap, after)
+        let (kind:, bytes:) = match line.as_bytes()[0] {
+            0x64 => (kind: EntryKind.Folder, bytes: ""),
+            0x66 => (kind: EntryKind.File, bytes: "text"),
+            0x6c => (kind: EntryKind.Link(to.move()), bytes: ""),
+            _ => (kind: EntryKind.SameAs(to.move()), bytes: ""),
+        }
+        writer.add(&Entry(name: String.from(heap, before), kind: kind.move()), bytes.as_bytes())
+    }
+    writer.move().end()
+}
+
+/// What stands in the way, in a line.
+fn told(heap: Heap, done: &Result[(), ExtractError]) -> String {
+    match done {
+        Ok(_) => String.from(heap, "done"),
+        Err(.BadName(name)) => String.from(heap, "name ${*name}"),
+        Err(.BadLink(name:, to:)) => String.from(heap, "link ${*name}>${*to}"),
+        Err(.NameTaken(name)) => String.from(heap, "taken ${*name}"),
+        Err(why) => String.from(heap, "${*why}"),
+    }
+}
+
+/// Whether this account may make links, which few of Windows may.
+fn may_link(heap: Heap, name: &Str) -> bool
+        uses Fs {
+    let folder = fresh(heap, name)
+    assert(Fs.make_folders(folder.as_str()) == Ok(()))
+    match Fs.make_link(path.join(heap, folder.as_str(), "link").as_str(), "none") {
+        Ok(_) => true,
+        Err(why) => {
+            assert(target.os == Os.Windows)
+            assert(why == IoError.NoPermission)
+            false
+        },
+    }
+}
+
+test "a tar is unpacked in each of its four ways, whole and in pieces" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs {
+    let in_xz = sample(heap)
+    let plain = xz.unpack(heap, in_xz.as_slice(), 1 << 20) catch _ { panic("it is right") }
+    let in_gzip = Format.Gzip.pack(heap, plain.as_slice(), Effort.Default)
+    let in_zstd = zstd.pack(heap, plain.as_slice(), Effort.Default)
+    for (bytes:, len:) in &[
+        (bytes: plain.as_slice(), len: 511_usize),
+        (bytes: in_gzip.as_slice(), len: 1),
+        (bytes: in_zstd.as_slice(), len: 1),
+        (bytes: in_xz.as_slice(), len: 1),
+        (bytes: plain.as_slice(), len: 1 << 20),
+        (bytes: in_gzip.as_slice(), len: 1 << 20),
+        (bytes: in_zstd.as_slice(), len: 1 << 20),
+        (bytes: in_xz.as_slice(), len: 1 << 20),
+    ] {
+        let folder = fresh(heap, "ways")
+        let folder = folder.as_str()
+        let done = if *len > bytes.len() {
+            extract(heap, *bytes, folder, LIMITS)
+        } else {
+            in_pieces(heap, *bytes, *len, folder)
+        }
+        assert(done == Ok(()))
+        assert(names(heap, folder)?.as_str() == "d e none same")
+        assert(names(heap, "build/extract/ways/d")?.as_str() == "a run")
+        assert(names(heap, "build/extract/ways/e")?.as_str() == "f")
+        assert(names(heap, "build/extract/ways/e/f")?.as_str() == "large")
+        assert(text(heap, folder, "d/a")?.as_str() == "text")
+        assert(text(heap, folder, "d/run")?.as_str() == "#!")
+        for name in &["e/f/large", "same"] {
+            let file = File.open(path.join(heap, folder, *name).as_str(), OpenMode.Read)?
+            defer file.close()
+            let bytes = file.read_all(heap)?
+            assert(bytes.len() == 200_000)
+            for at in 0..bytes.len() {
+                if bytes[at] != u8.wrapping_from(at >> 3) {
+                    panic("${*name} differs at ${at}")
+                }
+            }
+        }
+        for (name:, second:) in &[
+            (name: "d/a", second: 0_i64),
+            (name: "d/run", second: 1),
+            (name: "e/f/large", second: 2),
+            (name: "none", second: 3),
+            (name: "same", second: 4),
+        ] {
+            let whole = path.join(heap, folder, *name)
+            let info = Fs.info(whole.as_str())?
+            assert(info.modified == Time.from_unix(1_000_000_000 + *second, 0))
+            let is_program = *name == "d/run" || target.os == Os.Windows
+            assert(Fs.is_program(whole.as_str())? == is_program)
+        }
+    }
+    Fs.remove_all(heap, "build/extract/ways")
+}
+
+fn in_pieces(heap: Heap, bytes: &[u8], len: usize, folder: &Str) -> Result[(), ExtractError]
+        uses Fs {
+    mut extractor = Extractor.new(heap, folder, LIMITS)?
+    mut rest = bytes
+    while !rest.is_empty() {
+        let len = min(len, rest.len())
+        extractor = extractor.add(&rest[..len])?
+        rest = &rest[len..]
+    }
+    extractor.end()
+}
+
+fn names(heap: Heap, folder: &Str) -> Result[String, IoError]
+        uses Fs {
+    mut all = String.new(heap)
+    for name in &Fs.list(heap, folder)? {
+        if !all.is_empty() {
+            all.append(" ")
+        }
+        all.append(name.as_str())
+    }
+    Ok(all.move())
+}
+
+test "a zip is unpacked by each of its methods" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    for method in &[
+        ZipMethod.Stored,
+        ZipMethod.Deflate(Effort.Default),
+        ZipMethod.Zstd(Effort.Default),
+    ] {
+        mut writer = ZipWriter.new(heap, *method)
+        let folder = EntryKind.Folder
+        writer.add(&Entry(name: String.from(heap, "d"), kind: folder.move()), &[])
+        writer.add(
+            &Entry(name: String.from(heap, "d/a"), modified: Time.from_unix(1_000_000_001, 0)),
+            "text text text text text text".as_bytes(),
+        )
+        writer.add(&Entry(name: String.from(heap, "b/run"), is_program: true), &[])
+        let bytes = writer.move().end()
+        let folder = fresh(heap, "zip")
+        let folder = folder.as_str()
+        assert(extract(heap, bytes.as_slice(), folder, LIMITS) == Ok(()))
+        assert(names(heap, folder)?.as_str() == "b d")
+        assert(text(heap, folder, "d/a")?.as_str() == "text text text text text text")
+        assert(text(heap, folder, "b/run")?.as_str() == "")
+        assert(Fs.is_program("build/extract/zip/b/run")?)
+        assert(Fs.is_program("build/extract/zip/d/a")? == (target.os == Os.Windows))
+        let info = Fs.info("build/extract/zip/d/a")?
+        assert(info.modified == Time.from_unix(1_000_000_001, 0))
+        // Four files and folders, with `b`, and 29 bytes.
+        for (files_max:, bytes_max:, expected:) in &[
+            (files_max: 4_usize, bytes_max: 29_u64, expected: Ok(())),
+            (files_max: 3, bytes_max: 29, expected: Err(ExtractError.TooManyFiles)),
+            (files_max: 4, bytes_max: 28, expected: Err(ExtractError.TooManyBytes)),
+        ] {
+            let folder = fresh(heap, "zip")
+            let limits = ExtractLimits(files_max: *files_max, bytes_max: *bytes_max)
+            assert(&extract(heap, bytes.as_slice(), folder.as_str(), limits) == expected)
+        }
+        // Nothing of one that is too large.
+        assert(names(heap, "build/extract/zip")?.as_str() == "")
+    }
+    Fs.remove_all(heap, "build/extract/zip")
+}
+
+test "a tar makes no more than it may" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    let bytes = tar(heap, "f a/b/c\nd a/b\ns d>a/b/c")
+    // Three entries and two folders, and 4 bytes more than the tar for the copy.
+    let len = u64.from(bytes.len()) + 4
+    for (files_max:, bytes_max:, expected:) in &[
+        (files_max: 5_usize, bytes_max: len, expected: Ok(())),
+        (files_max: 4, bytes_max: len, expected: Err(ExtractError.TooManyFiles)),
+        (files_max: 5, bytes_max: len - 1, expected: Err(ExtractError.TooManyBytes)),
+        (files_max: 5, bytes_max: 100, expected: Err(ExtractError.TooManyBytes)),
+    ] {
+        let folder = fresh(heap, "limits")
+        let limits = ExtractLimits(files_max: *files_max, bytes_max: *bytes_max)
+        assert(&extract(heap, bytes.as_slice(), folder.as_str(), limits) == expected)
+    }
+    // As many zeros as one likes may stand behind a tar, and what they are packed in is small.
+    mut zeros = Vec.filled(heap, 1 << 21, 0_u8)
+    let packed = zstd.pack(heap, zeros.as_slice(), Effort.Default)
+    let folder = fresh(heap, "limits")
+    let done = extract(heap, packed.as_slice(), folder.as_str(), LIMITS)
+    assert(done == Err(ExtractError.TooManyBytes))
+    Fs.remove_all(heap, "build/extract/limits")
+}
+
+test "a window past the limit is refused" fn(heap: Heap)
+        uses Fs {
+    let in_xz = sample(heap)
+    let plain = xz.unpack(heap, in_xz.as_slice(), 1 << 20) catch _ { panic("it is right") }
+    let in_zstd = zstd.pack(heap, plain.as_slice(), Effort.Default)
+    for (bytes:, window:) in &[
+        (bytes: in_zstd.as_slice(), window: u64.from(plain.len())),
+        (bytes: in_xz.as_slice(), window: 8 << 20),
+    ] {
+        for (window_max:, expected:) in &[
+            (window_max: usize.from(*window), expected: Ok(())),
+            (
+                window_max: usize.from(*window) - 1,
+                expected: Err(ExtractError.Packing(UnpackError.WindowTooLarge(*window))),
+            ),
+        ] {
+            let folder = fresh(heap, "window")
+            let limits = ExtractLimits(files_max: 100, bytes_max: 1 << 20, window_max: *window_max)
+            assert(&extract(heap, *bytes, folder.as_str(), limits) == expected)
+        }
+    }
+    Fs.remove_all(heap, "build/extract/window").drop()
+}
+
+test "what is no archive, or not all of one, is an error" fn(heap: Heap)
+        uses Fs {
+    let in_xz = sample(heap)
+    let in_xz = in_xz.as_slice()
+    let plain = xz.unpack(heap, in_xz, 1 << 20) catch _ { panic("it is right") }
+    let plain = plain.as_slice()
+    let words = Vec.filled(heap, 1000, 0x61_u8)
+    let words_in_gzip = Format.Gzip.pack(heap, words.as_slice(), Effort.Default)
+    let half_in_gzip = Format.Gzip.pack(heap, &plain[..100_000], Effort.Default)
+    let device = {
+        mut bytes = tar(heap, "d a")
+        // Its kind, and the sum of its head.
+        bytes[156] = 0x33
+        bytes[153] -= 2
+        bytes.move()
+    }
+    for (bytes:, expected:) in &[
+        (bytes: "".as_bytes(), expected: ExtractError.UnknownFormat),
+        (bytes: &words.as_slice()[..5], expected: ExtractError.UnknownFormat),
+        (bytes: &words.as_slice()[..100], expected: ExtractError.UnknownFormat),
+        (bytes: words.as_slice(), expected: ExtractError.UnknownFormat),
+        (bytes: words_in_gzip.as_slice(), expected: ExtractError.UnknownFormat),
+        (bytes: &plain[..100_000], expected: ExtractError.Archive(ArchiveError.CutShort)),
+        (bytes: half_in_gzip.as_slice(), expected: ExtractError.Archive(ArchiveError.CutShort)),
+        (bytes: &in_xz[..in_xz.len() - 1], expected: ExtractError.Packing(UnpackError.CutShort)),
+        (bytes: &in_xz[..7], expected: ExtractError.Packing(UnpackError.CutShort)),
+        (
+            bytes: device.as_slice(),
+            expected: ExtractError.Archive(ArchiveError.Unsupported(Unsupported.EntryKind)),
+        ),
+    ] {
+        let folder = fresh(heap, "broken")
+        match extract(heap, *bytes, folder.as_str(), LIMITS) {
+            Ok(_) => panic("it is no archive"),
+            Err(why) => assert(&why == expected),
+        }
+    }
+    Fs.remove_all(heap, "build/extract/broken").drop()
+}
+
+test "a folder that holds something is left alone" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    let folder = fresh(heap, "full")
+    let bytes = tar(heap, "f a")
+    Fs.make_folders("build/extract/full")?
+    assert(extract(heap, bytes.as_slice(), folder.as_str(), LIMITS) == Ok(()))
+    let again = extract(heap, bytes.as_slice(), folder.as_str(), LIMITS)
+    assert(again == Err(ExtractError.FolderNotEmpty(String.from(heap, "build/extract/full"))))
+    let below = extract(heap, bytes.as_slice(), "build/extract/full/a", LIMITS)
+    assert(
+        below ==
+            Err(
+                ExtractError.File(
+                    path: String.from(heap, "build/extract/full/a"),
+                    why: IoError.NotAFolder,
+                ),
+            ),
+    )
+    Fs.remove_all(heap, folder.as_str())
+}
+
+// The ways out that Python had, by CVE-2025-4138, CVE-2025-4330 and CVE-2025-4517, are those by a link behind which a `..` stands, by a file that is the
+// same as what a link leads to, and by an entry below a link.
+test "nothing leads out of the folder" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    for (lines:, expected:) in &[
+        (lines: "f ../out", expected: "name ../out"),
+        (lines: "f a/../../out", expected: "name a/../../out"),
+        (lines: "d a/..", expected: "name a/.."),
+        (lines: "f /tmp/hype-out", expected: "name /tmp/hype-out"),
+        (lines: "f a/.", expected: "name a/."),
+        (lines: "f .", expected: "name ."),
+        (lines: "l .>a", expected: "name ."),
+        (lines: "l l>../out", expected: "link l>../out"),
+        (lines: "l l>/tmp", expected: "link l>/tmp"),
+        (lines: "d d\nl a>d\nl b>a/..", expected: "link b>a/.."),
+        (lines: "d d\nl a>d\nl b>a/../../out", expected: "link b>a/../../out"),
+        (lines: "l a>.\nl a/b>../../out", expected: "link a/b>../../out"),
+        (lines: "l a>b\ns c>a", expected: "link c>a"),
+        (lines: "l a>.\ns c>a/x", expected: "link c>a/x"),
+        (lines: "s a>../out", expected: "link a>../out"),
+        (lines: "s a>/etc/hosts", expected: "link a>/etc/hosts"),
+        (lines: "s a>b\nf b", expected: "link a>b"),
+        (lines: "d b\ns a>b", expected: "link a>b"),
+        (lines: "s a>a", expected: "link a>a"),
+        (lines: "f a\nf a", expected: "taken a"),
+        (lines: "f a\nf ./a", expected: "taken ./a"),
+        (lines: "f a\nd a", expected: "taken a"),
+        (lines: "f a\nf a/b", expected: "taken a/b"),
+        (lines: "d a\nf a", expected: "taken a"),
+        (lines: "f a\ns a>a", expected: "taken a"),
+        (lines: "d a\nd a\nd ./a/", expected: "done"),
+        (lines: "d .\nf ./a", expected: "done"),
+    ] {
+        expect(heap, "out", *lines, *expected)?
+    }
+    Ok(())
+}
+
+test "a link is made last, in no other's place and through none" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs {
+    if !may_link(heap, "links") {
+        return Fs.remove_all(heap, "build/extract/links")
+    }
+    for (lines:, expected:) in &[
+        (lines: "l a>.\nl a/b>../out", expected: "taken a"),
+        (lines: "l a>.\nf a/b", expected: "taken a"),
+        (lines: "l a>.\nl a/b>c", expected: "taken a"),
+        (lines: "d a\nl a>b", expected: "taken a"),
+        (lines: "f a\nl a>b", expected: "taken a"),
+        (lines: "l a>b\nl a>c", expected: "taken a"),
+    ] {
+        expect(heap, "links", *lines, *expected)?
+    }
+    // One that leads to a link comes before it, and what that one leads to last.
+    let folder = fresh(heap, "links")
+    let folder = folder.as_str()
+    let bytes = tar(heap, "l one>two/a\nl two>x/three\nl x/three>../d\nl none>gone\nf d/a")
+    let done = extract(heap, bytes.as_slice(), folder, LIMITS)
+    assert(told(heap, &done).as_str() == "done")
+    assert(names(heap, folder)?.as_str() == "d none one two x")
+    assert(text(heap, folder, "one")?.as_str() == "text")
+    assert(text(heap, folder, "two/a")?.as_str() == "text")
+    assert(names(heap, "build/extract/links/two")?.as_str() == "a")
+    assert(Fs.info("build/extract/links/none") == Err(IoError.NotFound))
+    Fs.remove_all(heap, folder)
+}
+
+/// Unpacks a tar of these lines, and looks for anything beside the folder it was to go to.
+fn expect(heap: Heap, name: &Str, lines: &Str, expected: &Str) -> Result[(), IoError]
+        uses Fs {
+    let above = fresh(heap, name)
+    let above = above.as_str()
+    let folder = path.join(heap, above, "in")
+    let bytes = tar(heap, lines)
+    let done = extract(heap, bytes.as_slice(), folder.as_str(), LIMITS)
+    assert(told(heap, &done).as_str() == expected)
+    assert(names(heap, above)?.as_str() == "in")
+    Fs.remove_all(heap, above)
+}
+
+test "of two names that a disk sees no difference between the second is taken" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs {
+    let folder = fresh(heap, "case")
+    let folder = folder.as_str()
+    Fs.make_folders(folder)?
+    Fs.make_folder("build/extract/case/Probe")?
+    let is_one = Fs.info("build/extract/case/probe") is Ok(_)
+    for (lines:, expected:, names: there) in &[
+        (lines: "f a\nf A", expected: "taken A", names: "A a"),
+        (lines: "d a\nf A", expected: "taken A", names: "A a"),
+        (lines: "f b/a\nf B/A", expected: "taken B/A", names: "B b"),
+        (lines: "f b/a\nf B/b", expected: "done", names: "B b"),
+    ] {
+        Fs.remove_all(heap, folder)?
+        let bytes = tar(heap, *lines)
+        let done = extract(heap, bytes.as_slice(), folder, LIMITS)
+        if is_one {
+            assert(told(heap, &done).as_str() == *expected)
+        } else {
+            assert(done == Ok(()))
+            assert(names(heap, folder)?.as_str() == *there)
+        }
+    }
+    Fs.remove_all(heap, folder)
+}

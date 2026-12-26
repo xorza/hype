@@ -128,11 +128,9 @@ impl Zip {
             match why {
                 .Malformed(at) => fail ArchiveError.Malformed(u64.from(data) + at),
                 .WrongChecksum => fail ArchiveError.WrongChecksum,
-                .Unsupported => fail ArchiveError.Unsupported(Unsupported.Method),
                 // It ends before its bytes do, or gives more than was said.
-                .CutShort | .TooLarge | .WindowTooLarge(_) => fail ArchiveError.Malformed(
-                    u64.from(data),
-                ),
+                .CutShort | .TooLarge => fail ArchiveError.Malformed(u64.from(data)),
+                _ => fail ArchiveError.Unsupported(Unsupported.Method),
             }
         }
         if unpacked.len() != len {

@@ -51,3 +51,8 @@ Each of 2,640 packs was read back by `libzstd`: of noise, few symbols, words, ru
 
 Of 6,000 files of up to 30 KB, broken by chance at one to five places, `libzstd` 1.6 takes 160 that ours refuses, and none the other way. Each has a stream of literals that is not used up to its first bit, which [the RFC](https://www.rfc-editor.org/rfc/rfc8878#section-4.2.2) calls faulty.
 Of 403 files that are right, by each level from -20 to 22 and of 0 to 2 MiB, all come out as they were, whole and in pieces of 1,000 and of 1,000,000 bytes.
+
+## Extract
+
+- Of 1,830 packages of a Linux system, by zstd and 120 of them again by gzip and by xz, whole and in pieces of 64 KiB, 1,762 give the same names, bytes, links, times and rights to run as GNU `tar`. The other 68 have a link to an absolute path, and are refused.
+- One of 63 MB, which gives 178 MB, takes 0.37 to 0.45 s, and `tar` with the tool `zstd` 0.26 s, which unpacks beside the writing.

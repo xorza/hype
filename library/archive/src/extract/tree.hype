@@ -1,0 +1,275 @@
+use core.alloc.Heap
+use core.io_error.IoError
+use core.iter.Iterator
+use core.{path, target}
+use core.set.Set
+use core.string.String
+use core.vec.Vec
+use entry.{Entry, EntryKind}
+use extract.ExtractLimits
+use extract.name.{is_inside, place}
+use extract.new_file.NewFile
+use extract_error.ExtractError
+use std.fs.{File, FileKind, Fs, OpenMode}
+
+/// The folder that an archive is unpacked in. Nothing was there before, and no link is there before all else is.
+pub struct Tree {
+    heap: Heap,
+    folder: String,
+    /// How many more files and bytes there may be.
+    files_left: usize,
+    bytes_left: u64,
+    /// The places of the folders that were made.
+    folders: Set[String],
+    links: Vec[Link],
+}
+
+struct Link { name: String, place: String, to: String }
+
+/// How many links behind one another are followed by some system. None can be opened that lies behind more.
+comptime LINKS_MAX = 64_usize
+
+impl Tree {
+    pub fn new(heap: Heap, folder: &Str, limits: ExtractLimits) -> Result[Tree, ExtractError]
+            uses Fs {
+        let is_free = match Fs.list(heap, folder) {
+            Ok(names) => names.is_empty(),
+            Err(.NotFound) => {
+                Fs.make_folders(folder) catch why { fail ExtractError.of_file(heap, folder, why) }
+                true
+            },
+            Err(why) => fail ExtractError.of_file(heap, folder, why),
+        }
+        if !is_free {
+            fail ExtractError.FolderNotEmpty(String.from(heap, folder))
+        }
+        Ok(
+            Tree(
+                heap:,
+                folder: String.from(heap, folder),
+                files_left: limits.files_max,
+                bytes_left: limits.bytes_max,
+                folders: Set.new(heap),
+                links: Vec.new(heap),
+            ),
+        )
+    }
+
+    /// Counts what the archive gives.
+    pub fn spend(self: &mut Self, count: u64) -> Result[(), ExtractError] {
+        if count > self.bytes_left {
+            fail ExtractError.TooManyBytes
+        }
+        self.bytes_left -= count
+        Ok(())
+    }
+
+    /// Makes what an entry is of, and gives a file that has bytes to come.
+    pub fn add(self: &mut Self, entry: &Entry) -> Result[Option[NewFile], ExtractError] from Fs
+            uses Fs {
+        self.count()?
+        let name = entry.name.as_str()
+        let at = place(self.heap, name, target.os) else {
+            fail ExtractError.BadName(String.from(self.heap, name))
+        }
+        if entry.kind is .Folder {
+            self.make_folder(name, at.as_str(), false)?
+            return Ok(None)
+        }
+        // `a/.` is a folder.
+        if at.is_empty() || !name.ends_with(path.name(at.as_str()) else "/") {
+            fail ExtractError.BadName(String.from(self.heap, name))
+        }
+        if path.parent(at.as_str()) is Some(above) && !above.is_empty() {
+            self.make_folder(name, above, true)?
+        }
+        match &entry.kind {
+            .File => self.make_file(entry, at.as_str(), entry.size)?.write(&[]),
+            .SameAs(from) => {
+                self.copy(entry, at.as_str(), from.as_str())?
+                Ok(None)
+            },
+            .Link(to) => {
+                if !is_inside(at.as_str(), to.as_str(), target.os) {
+                    fail self.bad_link(name, to.as_str())
+                }
+                self.links.push(
+                    Link(
+                        name: String.from(self.heap, name),
+                        place: at.move(),
+                        to: String.from(self.heap, to.as_str()),
+                    ),
+                )
+                Ok(None)
+            },
+            .Folder => Ok(None),
+        }
+    }
+
+    /// Makes the links, as all else is there. Windows has one kind for a file and another for a folder, so one that leads to another link comes
+    /// after that one.
+    pub fn end(self: Self) -> Result[(), ExtractError]
+            uses Fs {
+        mut waiting: Vec[usize] = (0..self.links.len()).collect(self.heap)
+        for _ in 0..LINKS_MAX {
+            let count = waiting.len()
+            mut later: Vec[usize] = Vec.new(self.heap)
+            for nth in &waiting {
+                let link = &self.links[*nth]
+                let from = path.parent(link.place.as_str()) else ""
+                let to = path.join(self.heap, from, link.to.as_str())
+                if Fs.info(self.path(to.as_str()).as_str()) is Ok(_) {
+                    self.make_link(link)?
+                } else {
+                    later.push(*nth)
+                }
+            }
+            waiting = later.move()
+            if waiting.is_empty() || waiting.len() == count {
+                break
+            }
+        }
+        for nth in &waiting {
+            self.make_link(&self.links[*nth])?
+        }
+        Ok(())
+    }
+
+    fn count(self: &mut Self) -> Result[(), ExtractError] {
+        if self.files_left == 0 {
+            fail ExtractError.TooManyFiles
+        }
+        self.files_left -= 1
+        Ok(())
+    }
+
+    fn path(self: &Self, place: &Str) -> String {
+        if place.is_empty() {
+            return String.from(self.heap, self.folder.as_str())
+        }
+        path.join(self.heap, self.folder.as_str(), place)
+    }
+
+    /// Makes the folder at a place, for the entry `name`, and those above it. Each counts that no entry is of.
+    fn make_folder(
+        self: &mut Self,
+        name: &Str,
+        place: &Str,
+        is_implied: bool,
+    ) -> Result[(), ExtractError]
+            uses Fs {
+        if place.is_empty() || self.folders.contains(place) {
+            return Ok(())
+        }
+        mut end = 0_usize
+        while end < place.len() {
+            end = match (&place[end + 1..]).find('/') {
+                Some(more) => end + 1 + more,
+                None => place.len(),
+            }
+            let folder = &place[..end]
+            if self.folders.contains(folder) {
+                continue
+            }
+            if is_implied || end < place.len() {
+                self.count()?
+            }
+            let path = self.path(folder)
+            match Fs.make_folder(path.as_str()) {
+                Ok(_) => { },
+                // By a name that the disk sees no difference to.
+                Err(.AlreadyExists) => {
+                    let info = Fs.info(path.as_str()) catch why {
+                        fail ExtractError.of_file(self.heap, path.as_str(), why)
+                    }
+                    if info.kind != FileKind.Folder {
+                        fail ExtractError.NameTaken(String.from(self.heap, name))
+                    }
+                },
+                Err(why) => fail ExtractError.of_file(self.heap, path.as_str(), why),
+            }
+            self.folders.insert(String.from(self.heap, folder)).drop()
+        }
+        Ok(())
+    }
+
+    fn make_file(
+        self: &Self,
+        entry: &Entry,
+        place: &Str,
+        size: u64,
+    ) -> Result[NewFile, ExtractError] from Fs
+            uses Fs {
+        let path = self.path(place)
+        let mode = if entry.is_program { OpenMode.WriteNewProgram } else { OpenMode.WriteNew }
+        let file = File.open(path.as_str(), mode) catch why {
+            if why == IoError.AlreadyExists {
+                fail ExtractError.NameTaken(String.from(self.heap, entry.name.as_str()))
+            }
+            fail ExtractError.of_file(self.heap, path.as_str(), why)
+        }
+        Ok(
+            NewFile(
+                heap: self.heap,
+                file: file.move(),
+                path: path.move(),
+                modified: entry.modified,
+                left: size,
+            ),
+        )
+    }
+
+    /// Writes the bytes of the file that an earlier entry `from` made.
+    fn copy(self: &mut Self, entry: &Entry, at: &Str, from: &Str) -> Result[(), ExtractError]
+            uses Fs {
+        let earlier = place(self.heap, from, target.os) else {
+            fail self.bad_link(entry.name.as_str(), from)
+        }
+        let path = self.path(earlier.as_str())
+        let source = File.open(path.as_str(), OpenMode.Read) catch why {
+            match why {
+                .NotFound | .NotAFolder | .IsAFolder => {
+                    fail self.bad_link(entry.name.as_str(), from)
+                },
+                _ => fail ExtractError.of_file(self.heap, path.as_str(), why),
+            }
+        }
+        defer source.close()
+        let size = match Fs.info(path.as_str()) {
+            Ok(info) => info.size,
+            Err(why) => fail ExtractError.of_file(self.heap, path.as_str(), why),
+        }
+        self.spend(size)?
+        mut file = self.make_file(entry, at, size)?.write(&[])?
+        mut room = Vec.filled(self.heap, 65_536, 0_u8)
+        while file is Some(to) {
+            let len = source.read(room.as_mut_slice()) catch why {
+                to.close()
+                fail ExtractError.of_file(self.heap, path.as_str(), why)
+            }
+            // It is as long as it was made, unless another program is at it.
+            if len == 0 || u64.from(len) > to.left {
+                to.close()
+                fail self.bad_link(entry.name.as_str(), from)
+            }
+            file = to.write(&room.as_slice()[..len])?
+        }
+        Ok(())
+    }
+
+    fn make_link(self: &Self, link: &Link) -> Result[(), ExtractError]
+            uses Fs {
+        let path = self.path(link.place.as_str())
+        Fs.make_link(path.as_str(), link.to.as_str()) catch why {
+            if why == IoError.AlreadyExists {
+                fail ExtractError.NameTaken(String.from(self.heap, link.name.as_str()))
+            }
+            fail ExtractError.of_file(self.heap, path.as_str(), why)
+        }
+        Ok(())
+    }
+
+    fn bad_link(self: &Self, name: &Str, to: &Str) -> ExtractError {
+        ExtractError.BadLink(name: String.from(self.heap, name), to: String.from(self.heap, to))
+    }
+}
