@@ -179,6 +179,53 @@ fn closures() {
         f(1)
     })
 }
+fn chains_and_comments() {
+    let count = names // all of them
+        .len()
+    let done = fetch(url) // the first
+        .await()
+    let first = names.first // not a call
+        .last
+    names
+        .iter() // each
+        .map(f)
+        .sum()
+    let made = Compiler[A64].new(a).compile(b)
+    let made = Compiler[A64].new(a)
+        .compile(b)
+        .link(c)
+        .and_run_it_with_these_arguments(d)
+        .and_wait(e)
+    let one = m.Table[i32].new(a_value_with_a_long_name)
+        .insert(another_value_with_a_long_name)
+        .freeze(1)
+    let kept = tables[at]
+        .rows(a_value_with_a_long_name)
+        .insert(another_value_with_a_long_name)
+        .freeze(1)
+}
+fn last_arguments() {
+    // 100 columns with the line's end, then 101: an empty block has no line end to take.
+    the_name_of_a_function_that_is_long(the_first_argument, the_second_argument_yyyy, |a_value| { })
+    the_name_of_a_function_that_is_long(
+        the_first_argument,
+        the_second_argument_yyyyy,
+        |a_value| { },
+    )
+    the_name_of_a_function_that_is_long(the_first_argument, the_second_argument_yyyyy, |a_value| {
+        a
+    })
+}
+fn short(of: Size) {
+    draw(
+        width:, // in cells
+        height:, // in cells
+    )
+    let (
+        width:, // in cells
+        height:, // too
+    ) = of
+}
 fn texts() {
     say("a ${player.name:>4 } b ${if a { 1 } else { 2 }} \${x} ${match x { A => 1, B => 2 }}")
     say("${f("a", "${b + 1}")} ${"":4}")

@@ -512,8 +512,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-13 | The formatter's lines and comments | The one style must not change after the release | - |
-| front-21 | One file, one module | Whether a module may be a link | - |
 | core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | - |
 | core-std-12 | `Out` writes bytes | The signature of `Out` | - |
 | core-std-13 | Errors, open enums and what an implementation is handed | Open enums and errors of waits; no word helps later | core-std-12 |
@@ -594,7 +592,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | core-std-21 | `float.hype` is three modules | Floats in three modules | - |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
-| front-14 | The formatter's check of itself | The formatter's check compares trees | front-13 |
+| front-14 | The formatter's check of itself | The formatter's check compares trees | - |
 | front-17 | The files of `lsp`, moved | The files of `lsp`, moves alone | - |
 | front-18 | Two kinds of question | Two kinds of question | front-17 |
 | front-19 | `server.hype` by its parts | The server by its parts | front-18 |

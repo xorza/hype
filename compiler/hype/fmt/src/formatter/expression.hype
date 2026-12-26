@@ -255,8 +255,8 @@ pub(parent) fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
                 f.space()
                 f.take(TokenKind.Ident)
                 f.take(TokenKind.Colon)
-                f.skip(word)
-                f.skip(TokenKind.Ident)
+                f.pass()
+                f.pass()
                 return None
             }
             f.take(TokenKind.Ident)
@@ -311,7 +311,7 @@ fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option[Mark] 
         return assigned(f, TokenKind.Colon, value)
     }
     f.take(TokenKind.Colon)
-    f.skip(TokenKind.Ident)
+    f.pass()
     None
 }
 
@@ -544,8 +544,8 @@ fn level_of(f: &Formatter, id: NodeId) -> Option[Level] {
 }
 
 /// Calls, brackets, fields, `.await()` and `?` after what they are of. Where two calls or more
-/// follow a dot, each dot after the first name may start a line, and all of them do or none;
-/// `.await()` stays with its call.
+/// follow a dot, each dot after the first name may start a line, and all of them do or none, as from a dot on
+/// that a comment stands before; `.await()` stays with its call.
 fn postfix(f: &mut Formatter, id: NodeId) {
     let start = f.links.len()
     mut base = id
@@ -605,10 +605,22 @@ fn postfix(f: &mut Formatter, id: NodeId) {
     f.links.truncate(start)
 }
 
+/// The first of the links from `start` on whose dot starts a line, or may: one after a comment, or the first
+/// of a chain of calls.
+fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
+    let first = first_call_dot(f, start, base)
+    for at in start..(first else f.links.len()) {
+        if dot(f, at) is Some(dot) && f.is_after_comment(dot) {
+            return Some(at)
+        }
+    }
+    first
+}
+
 /// The first of the links from `start` on whose dot may start a line, where the chain is
 /// one of calls. The names before the first call stay together, and a type's name stays
-/// with the call of its function: `Vec.new(heap)`.
-fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
+/// with the call of its function: `Vec.new(heap)`, `Array[u8, 4].filled(0)`.
+fn first_call_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
     let end = f.links.len()
     mut first: Option[usize] = None
     mut count = 0_usize
@@ -624,8 +636,14 @@ fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
     if count < 2 {
         return None
     }
-    let name = if first > start {
-        dot_name(f, first - 1)
+    // The type's own arguments are of its name.
+    let of = if first > start && f.node(f.links[first - 1]) is .Bracket(..) {
+        first - 1
+    } else {
+        first
+    }
+    let name = if of > start {
+        dot_name(f, of - 1)
     } else if f.node(base) == Node.Name {
         Some(f.ast.first_token(base))
     } else {
@@ -649,6 +667,17 @@ fn dot_name(f: &Formatter, at: usize) -> Option[TokenId] {
         .Field(name:, ..) => Some(name),
         _ => None,
     }
+}
+
+/// The dot of a link that has one.
+fn dot(f: &Formatter, at: usize) -> Option[TokenId] {
+    let word = match f.node(f.links[at]) {
+        .Field(name:, ..) => name,
+        // `.await()`
+        .Await(_) => TokenId.new(f.ast.last_token(f.links[at]).index() - 2),
+        _ => return None,
+    }
+    Some(TokenId.new(word.index() - 1))
 }
 
 fn is_call(f: &Formatter, at: usize) -> bool {

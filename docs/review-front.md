@@ -540,25 +540,9 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-13. The formatter's lines and comments
-Files: `compiler/hype/fmt/src/formatter.hype`, `printer.hype`, `formatter/expression.hype`, `formatter/item.hype`, `tests/fmt/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/fmt/src/printer.hype:286`: a last argument that ends in an empty block is measured up to the wrong line end, so the line stays at 101 columns for good. Target: `Until.Tail(at, end)`, taken where `at < next && next < end`.
-      Test: a line of 100 columns stays, the same with one letter more breaks into a line for each argument.
-- [ ] `compiler/hype/fmt/src/formatter.hype:143`: `skip` leaves the end of the last token behind, so a comment after `width:` / `width, // in cells` moves to the next field. Target: `pass`; `skip` goes.
-      Test: that text gives `width:, // in cells`.
-- [ ] `compiler/hype/fmt/src/formatter.hype:57`: a comment at the end of a file loses the blank line before it. Target: `last_comments()`.
-      Test: `fn a() { }\n\n// end\n` stays; a file of comments alone stays; the same in a manifest.
-- [ ] `compiler/hype/fmt/src/formatter/expression.hype:609`: a comment before the dot of a single call puts the call in the column of the statement. Target: `first_dot` also gives the first dot with a comment before it.
-      Test: `let count = names // all of them` / `.len()` has `.len()` one level in.
-- [ ] `compiler/hype/fmt/src/formatter/expression.hype:626`: `Type[A].new(…)` is split before `.new`, `Type.new(…)` is not. Target: one link of brackets is stepped over.
-      Test: `Compiler[A64].new(a).compile(b)` breaks only before `.compile`. The repository is formatted again in the same change (`compiler/hype/codegen/src/compile.hype:42-48`).
-- [ ] `compiler/hype/fmt/src/formatter/item.hype:65`: blanks at the end of a line of documentation stay. Target: they are trimmed, always; `same` compares the lines as they are written.
-      Test: `/// Doc   ` gives `/// Doc`.
-
 #### front-14. The formatter's check of itself
 Files: `compiler/hype/fmt/src/same.hype`, `format_tree.hype`, `used_names.hype` (new), `formatter/used_names.hype`, `syntax/src/node.hype`, `driver/src/format_run.hype`, `ide/src/text_edit.hype`, `tests/harness/tests/hype/formatter.rs`
-Needs: front-13      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/fmt/src/same.hype:71-157`: two trees are compared as printed text, and a `@derive` is found by the words of that print. A change of the print changes what the check lets pass. Target: `Node.pairs`; runs of `use` in the file and of `@derive` as sorted lists; `used_names` moves to the root of `fmt`.
       Test: the two tests of `same.hype` stay; a changed operator, a dropped `mut` and a moved `use` of a body each differ.
 - [ ] `compiler/hype/fmt/src/same.hype:14`: the panic says neither the file nor the line. Target: `Difference`, and `format` takes the name.

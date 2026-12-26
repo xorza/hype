@@ -75,7 +75,7 @@ fn write_items(f: &mut Formatter, items: NodeList) {
 /// before what they are of.
 fn write_docs(f: &mut Formatter, docs: NodeList) {
     for _ in f.ast.list(docs) {
-        f.take_any()
+        f.doc()
         f.layout.push(Op.Hard(false))
     }
 }

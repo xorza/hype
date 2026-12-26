@@ -35,8 +35,8 @@ enum Pending { Nothing, Space, LineEnd, BlankLine }
 enum Until {
     /// To the group's end and on to the first line end that may be taken after it.
     End,
-    /// To the first line end inside the group that opens at the position.
-    Tail(at: usize),
+    /// To the first line end inside the group between the two, or as `End` where it has none.
+    Tail(at: usize, end: usize),
     /// To the first line end that may be taken after the group's own.
     First,
 }
@@ -233,8 +233,14 @@ impl Printer {
             return Mode.Flat
         }
         let tail = at + group.tail
-        if group.fit != Fit.Broken && tail != at && self.fits(at, Until.Tail(tail)) {
-            return Mode.UpTo(tail)
+        if group.fit != Fit.Broken && tail != at {
+            let len = match self.ops[tail] {
+                .Open(last) => last.len,
+                _ => { panic("a tail is a group") },
+            }
+            if self.fits(at, Until.Tail(at: tail, end: tail + len)) {
+                return Mode.UpTo(tail)
+            }
         }
         Mode.Broken
     }
@@ -283,7 +289,7 @@ impl Printer {
                     } else {
                         match until {
                             .End => false,
-                            .Tail(tail) => next > tail,
+                            .Tail(at: tail, end:) => tail < next && next < end,
                             .First => {
                                 let is_own = is_first
                                 is_first = false

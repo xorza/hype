@@ -25,6 +25,8 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
   Refused: a line of its own only for two effects or more, a second place to look; one level in, where it lines up with
   the body; the `{` on the next line, as rustfmt lays out
   [`where`](https://doc.rust-lang.org/nightly/style-guide/items.html), a line more for each function.
+- A line of documentation has no blanks at its end, where two of them would end a line in Markdown: `\` [does that
+  too](https://spec.commonmark.org/0.31.2/#hard-line-breaks), and is seen. Refused: blanks that no reader sees and that say something.
 - An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.
 - Neighbouring `@derive` lines become one, its traits in order, as rustfmt [merges
   them](https://doc.rust-lang.org/nightly/nightly-rustc/rustfmt_nightly/config/struct.MergeDerives.html) and leaves the
@@ -42,10 +44,10 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
   `=`, `=>`, `:` or `else` only where not even its start fits. Refused: a search for the best breaks, whose result no
   one can tell by hand.
 - A last argument that ends in a block keeps the call on its line: `each(|p| {`.
-- A chain of two calls or more breaks before every `.` after its first name, or after `Type.function(…)`, and a chain of
+- A chain of two calls or more breaks before every `.` after its first name, or after `Type.function(…)` and `Type[A].function(…)`, and a chain of
   operators after every operator of its level. In the head of an `if` or a loop its lines stand two levels in, apart
   from the body.
-- A comment is never rewrapped, and one inside a list breaks it. What does not fit after every break, as a long text,
+- A comment is never rewrapped, and one inside a list breaks it. One before a `.` breaks the chain from there on. What does not fit after every break, as a long text,
   stays past the 100 columns.
 
 ## The formatter

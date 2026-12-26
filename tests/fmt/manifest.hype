@@ -5,5 +5,11 @@ unsafe   = true
 
 
 dependencies = ( std: ( path : "../library/std" ), http: (git: "https://example.org/mona/http", tag: "v1.4.0") )
+
+
+
+// What ends it.
 //- main
-fn main() {}
+// Only this.
+
+// And this.
