@@ -1,0 +1,267 @@
+//! A server that a test talks to, with a disk.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.map.Map
+use core.mem.replace
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use document.Homed
+use ide.file_kind.FileKind
+use messages.start
+use position.Range
+use sema.program.Program
+use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
+use serial.decode.Decode
+use serial.json
+use serial.name.{JsonNames, Spelling}
+use server.{Next, Server, Work}
+use source.source_file.SourceFile
+use target.platform.Target
+use uri
+
+/// What the paths and the names of the files that a test has are written without: on Windows no path is absolute that
+/// has no drive.
+pub comptime DRIVE: &Str = if target.os == Os.Windows { "C:" } else { "" }
+
+/// The path from the root that a test has as `path`.
+pub fn real_path(heap: Heap, path: &Str) -> String {
+    String.from(heap, "${DRIVE}${path}")
+}
+
+/// The first file of a disk: the manifest of a package, whose modules come after it. Those of other packages follow
+/// in the same way, each in a folder there, and the first may name them.
+pub comptime MANIFEST: (path: &Str, text: &Str) = (
+    path: "/w/package.hype",
+    text: "name = \"a.w\"\n",
+)
+
+pub struct Talk {
+    heap: Heap,
+    pub server: Server,
+    pub files: Vec[(path: &Str, text: &Str)],
+    /// What the server said that nobody heard yet.
+    pub out: String,
+}
+
+impl Talk {
+    /// With a server that nobody sent anything, where `files` are on the disk.
+    pub fn new(heap: Heap, files: &[(path: &Str, text: &Str)]) -> Talk {
+        Talk(
+            heap:,
+            server: Server.new(heap),
+            files: Vec.from_slice(heap, files),
+            out: String.new(heap),
+        )
+    }
+
+    /// With one that has started, of an editor with `abilities`.
+    pub fn started(
+        heap: Heap,
+        abilities: &Str,
+        files: &[(path: &Str, text: &Str)],
+    ) -> Talk from files {
+        mut talk = Talk.new(heap, files)
+        let introduced = talk.say(start(heap, abilities).as_str())
+        assert(introduced.as_str().contains("\"result\":{\"capabilities\""))
+        talk
+    }
+
+    /// Has the server receive a message, and do nothing about it yet.
+    pub fn send(self: &mut Self, message: &Str) -> Next {
+        let message = message.replace(self.heap, "file:///", root(self.heap).as_str())
+        self.server.receive(message.as_str().as_bytes(), &mut self.out)
+    }
+
+    /// What the server needs done next.
+    pub fn work(self: &mut Self) -> Option[Work] {
+        self.server.work(&mut self.out)
+    }
+
+    /// Does what the server needs done. A file is of the package whose manifest is on the disk in the first folder of its path.
+    pub fn does(self: &mut Self, work: Work) {
+        let heap = self.heap
+        let out = &mut self.out
+        match work.move() {
+            .Place(name:, path:) => self.server.placed(name.as_str(), Some(path.move()), out),
+            .House(name:, path:) => {
+                let (folder:, inside:) = in_folder(path.as_str())
+                let is_here = self.files
+                    .iter()
+                    .any(|file| file.path.strip_prefix(folder) == Some("/package.hype"))
+                let homed = is_here.then(
+                    || Homed(folder: real_path(heap, folder), kind: FileKind.of_name(inside)),
+                )
+                self.server.housed(name.as_str(), homed.move(), out)
+            },
+            .Read(folder:, texts:, reason:, ..) => {
+                let home = folder.as_str().strip_prefix(DRIVE) else {
+                    panic("a folder of the disk")
+                }
+                let program = program(heap, self.files.as_slice(), home, &texts)
+                self.server.read(folder.as_str(), reason.move(), Ok(program.move()), out)
+            },
+            .Check => self.server.check(|| false, out),
+        }
+    }
+
+    /// Does all that the server needs done.
+    pub fn until_idle(self: &mut Self) {
+        while self.work() is Some(work) {
+            self.does(work.move())
+        }
+    }
+
+    /// Whether the server said nothing since it was heard last.
+    pub fn is_silent(self: &Self) -> bool {
+        self.out.is_empty()
+    }
+
+    /// What the server said since it was heard last, a line for each message and with no header.
+    pub fn heard(self: &mut Self) -> String {
+        messages(self.heap, replace(&mut self.out, String.new(self.heap)).as_str())
+    }
+
+    /// Sends a message, and hears what the server says to it once it has nothing left to do.
+    pub fn say(self: &mut Self, message: &Str) -> String {
+        assert(self.send(message) == Next.Message)
+        self.until_idle()
+        self.heard()
+    }
+
+    /// Sends a message that is answered by nothing but errors, and gives them as [`told`] does.
+    pub fn errors(self: &mut Self, message: &Str) -> String {
+        told(self.heap, self.say(message).as_str())
+    }
+}
+
+/// What `publishDiagnostics` tells, with the parts each has alike left out: `name version: errors`, an
+/// error as its first line, its last and its message, and a line for each file.
+pub fn told(heap: Heap, said: &Str) -> String {
+    mut told = String.new(heap)
+    for line in said.lines() {
+        let notice: ToldNotice = json.read(heap, line) catch error { panic("${error}: ${line}") }
+        let params = &notice.params
+        told.append(params.uri.as_str())
+        if params.version is Some(version) {
+            told.append(" ${version}")
+        }
+        told.append(":")
+        for error in &params.diagnostics {
+            told.append(" ${error.range.start.line}-${error.range.end.line} ${error.message};")
+            if &error.related_information is Some(related) {
+                for one in related {
+                    told.append(" ${one.location.uri}: ${one.message};")
+                }
+            }
+        }
+        told.append("\n")
+    }
+    told
+}
+
+@derive(Decode)
+struct ToldNotice { params: ToldParams }
+
+@derive(Decode)
+struct ToldParams { uri: String, version: Option[i32], diagnostics: Vec[ToldError] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct ToldError { range: Range, message: String, related_information: Option[Vec[ToldRelated]] }
+
+@derive(Decode)
+struct ToldRelated { location: ToldLocation, message: String }
+
+@derive(Decode)
+struct ToldLocation { uri: String }
+
+/// The first folder of the path of a file, as `/w`, and what is after it.
+fn in_folder(path: &Str) -> (folder: &Str, inside: &Str) {
+    let path = path.strip_prefix(DRIVE) else { panic("a file of the disk") }
+    let inside = path[1..].split_once("/") else { return (folder: path, inside: "") }
+    (folder: &path[..1 + inside.before.len()], inside: inside.after)
+}
+
+/// The name of the root's folder, before the names of all files.
+fn root(heap: Heap) -> String {
+    uri.of_path(heap, real_path(heap, "/").as_str())
+}
+
+/// The messages of a stream with no header, a line each.
+fn messages(heap: Heap, out: &Str) -> String {
+    mut said = String.new(heap)
+    mut rest = out
+    while rest.split_once("\r\n\r\n") is Some((before:, after:)) {
+        let len = before.strip_prefix("Content-Length: ") else { panic("a header") }
+        let len = usize.parse(len) catch _ { panic("a length") }
+        if !said.is_empty() {
+            said.append("\n")
+        }
+        said.append(&after[..len])
+        rest = &after[len..]
+    }
+    said.as_str().replace(heap, root(heap).as_str(), "file:///")
+}
+
+/// A program of what is on the disk, an open file's text in the place of what is there. A path that is not from
+/// the root is of a file that lies in no folder, as those of `core` do with no cache.
+fn program(
+    heap: Heap,
+    files: &[(path: &Str, text: &Str)],
+    home: &Str,
+    texts: &Map[String, String],
+) -> Program {
+    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+    mut program = Program.for_editor(heap, target, None)
+    mut packages: Vec[PackageId] = Vec.new(heap)
+    for (path:, text:) in files {
+        // Another package's, which this one has no part of.
+        if path.starts_with('/') && !path.starts_with(home) {
+            continue
+        }
+        let real = if path.starts_with('/') {
+            real_path(heap, *path)
+        } else {
+            String.from(heap, *path)
+        }
+        let text = match texts.get(uri.of_path(heap, real.as_str()).as_str()) {
+            Some(open) => open.as_str(),
+            None => *text,
+        }
+        let source = SourceFile.new(heap, real.move(), String.from(heap, text))
+        let source = source.move() catch _ { panic("a short text") }
+        let inside = match path.strip_prefix(home) {
+            Some(inside) => &inside[1..],
+            None => *path,
+        }
+        if inside.strip_suffix("package.hype") is Some(folder) {
+            let place = PackagePlace(
+                workspace: None,
+                role: if packages.is_empty() { Role.Built } else { Role.Dependency },
+                chooser: Chooser.Root,
+                release: None,
+            )
+            let added = program.add_package(source.move(), place)
+            if folder.strip_suffix("/") is Some(name) {
+                let name = program.symbols.intern(name)
+                for from in &packages {
+                    program.add_dependency(*from, name, added)
+                }
+            }
+            packages.push(added)
+            continue
+        }
+        let package = packages.last() else { panic("a manifest is the first") }
+        let (before: _, after: name) = inside.split_once("src/") else { panic("a module's") }
+        let name = name.strip_suffix(".hype") else { panic("a module's") }
+        program.add_module(*package, &[name], source.move()).drop()
+    }
+    program
+}

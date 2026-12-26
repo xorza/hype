@@ -545,7 +545,7 @@ fn a_module_named_as_a_manifest_is_a_module() {
 fn no_text_of_a_file_ends_the_server() {
     const MUTANTS_PER_CASE: usize = 2;
     const QUESTIONS_PER_MUTANT: usize = 40;
-    const KINDS: [&str; 11] = [
+    const KINDS: [&str; 14] = [
         "hover",
         "definition",
         "typeDefinition",
@@ -557,6 +557,9 @@ fn no_text_of_a_file_ends_the_server() {
         "rename",
         "semanticTokens/full",
         "inlayHint",
+        "documentSymbol",
+        "foldingRange",
+        "formatting",
     ];
     const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
     // The packages of these are not found, so none of their modules is read.
@@ -607,6 +610,7 @@ fn no_text_of_a_file_ends_the_server() {
             }
             // All that its every place lacks.
             server.send(&asked("codeAction", &uri(&main), mutant.lines().count(), 0));
+            server.send(r#"{"id":3,"method":"workspace/symbol","params":{"query":""}}"#);
             let line = format!(
                 r#"{{"uri":"{}","diagnostics":[{{"range":{{"start":{{"line":{line},"#,
                 uri(&beside)

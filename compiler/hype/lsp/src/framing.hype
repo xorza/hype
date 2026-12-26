@@ -33,12 +33,12 @@ impl Frames {
     /// Takes the bytes of the next message, where all of it is there.
     export fn next(self: &mut Self) -> Result[Option[Vec[u8]], FrameError] {
         let bytes = self.bytes.as_slice()
-        let start = header_end(bytes) else {
-            if bytes.len() > HEADER_BYTES_MAX {
-                fail FrameError.NoLength
-            }
-            return Ok(None)
+        let end = header_end(bytes)
+        // One that is too long is so however the stream is cut.
+        if (end else bytes.len()) > HEADER_BYTES_MAX {
+            fail FrameError.NoLength
         }
+        let start = end else { return Ok(None) }
         let len = length(&bytes[..start])?
         if bytes.len() - start < len {
             return Ok(None)
@@ -131,6 +131,35 @@ test "a stream that says no length ends" fn(heap: Heap) {
     frames.push(&[0xff])
     frames.push(": 1\r\n\r\n".as_bytes())
     assert(frames.next() is Err(.NotUtf8))
+}
+
+test "a header has a bound, with an end and without one" fn(heap: Heap) {
+    let line = "Content-Length: 0\r\nX: "
+    let end = "\r\n\r\n"
+    for (len:, has_end:, is_well:) in &[
+        (len: HEADER_BYTES_MAX, has_end: true, is_well: true),
+        (len: HEADER_BYTES_MAX + 1, has_end: true, is_well: false),
+        (len: HEADER_BYTES_MAX, has_end: false, is_well: true),
+        (len: HEADER_BYTES_MAX + 1, has_end: false, is_well: false),
+    ] {
+        let end = if *has_end { end } else { "" }
+        mut frames = Frames.new(heap)
+        frames.push(line.as_bytes())
+        for _ in 0..*len - line.len() - end.len() {
+            frames.push("x".as_bytes())
+        }
+        frames.push(end.as_bytes())
+        match frames.next() {
+            Ok(message) => {
+                assert(*is_well)
+                assert((message is Some(_)) == *has_end)
+            },
+            Err(error) => {
+                assert(!*is_well)
+                assert(error == FrameError.NoLength)
+            },
+        }
+    }
 }
 
 test "a message is written with its bytes counted" fn(heap: Heap) {

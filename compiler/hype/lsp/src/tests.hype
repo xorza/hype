@@ -4,188 +4,30 @@
 
 use core.alloc.Heap
 use core.iter.Iterator
-use core.map.Map
-use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
-use core.target
-use core.target.Os
 use core.vec.Vec
 use document.Homed
 use ide.file_kind.FileKind
-use position.Range
+use messages.{ask, ask_as, ask_at, change, open, result, search, start, tell}
 use queue.QUESTION_COUNT_MAX
-use sema.program.Program
-use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
 use serial.decode.Decode
 use serial.json
 use serial.json.value.Json
-use serial.name.{JsonNames, Spelling}
-use server.{Next, Reason, Server, Work}
+use server.{Next, Reason}
 use source.report.Report
-use source.source_file.SourceFile
-use target.platform.Target
+use talk.{DRIVE, MANIFEST, Talk, real_path, told}
 use uri
 
-comptime START: &Str = "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{}}}"
-comptime START_UTF8: &Str =
-    "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"general\":{\"positionEncodings\":[\"utf-16\",\"utf-8\"]}}}}"
-
-/// What the paths and the names of the files that a test has are written without: on Windows no path is absolute that
-/// has no drive.
-comptime DRIVE: &Str = if target.os == Os.Windows { "C:" } else { "" }
-
-/// The path from the root that a test has as `path`.
-fn real_path(heap: Heap, path: &Str) -> String {
-    String.from(heap, "${DRIVE}${path}")
-}
-
-/// The files of a disk with one package, in `/w`, and others in a folder there each. A manifest is before the
-/// modules of its package, that of `/w` the first, and a package may name those after it.
-struct Disk { files: Vec[(path: &Str, text: &Str)] }
-
-/// A program of what is on the disk, an open file's text in the place of what is there. A path that is not from
-/// the root is of a file that lies in no folder, as those of `core` do with no cache.
-fn program(heap: Heap, disk: &Disk, texts: &Map[String, String]) -> Program {
-    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
-    mut program = Program.for_editor(heap, target, None)
-    mut packages: Vec[PackageId] = Vec.new(heap)
-    for (path:, text:) in &disk.files {
-        let real = if path.starts_with('/') {
-            real_path(heap, *path)
-        } else {
-            String.from(heap, *path)
-        }
-        let text = match texts.get(uri.of_path(heap, real.as_str()).as_str()) {
-            Some(open) => open.as_str(),
-            None => *text,
-        }
-        let source = SourceFile.new(heap, real.move(), String.from(heap, text))
-        let source = source.move() catch _ { panic("a short text") }
-        let inside = path.strip_prefix("/w/") else *path
-        if inside.strip_suffix("package.hype") is Some(folder) {
-            let place = PackagePlace(
-                workspace: None,
-                role: if packages.is_empty() { Role.Built } else { Role.Dependency },
-                chooser: Chooser.Root,
-                release: None,
-            )
-            let added = program.add_package(source.move(), place)
-            if folder.strip_suffix("/") is Some(name) {
-                let name = program.symbols.intern(name)
-                for from in &packages {
-                    program.add_dependency(*from, name, added)
-                }
-            }
-            packages.push(added)
-            continue
-        }
-        let package = packages.last() else { panic("a manifest is the first") }
-        let (before: _, after: name) = inside.split_once("src/") else { panic("a module's") }
-        let name = name.strip_suffix(".hype") else { panic("a module's") }
-        program.add_module(*package, &[name], source.move()).drop()
-    }
-    program
-}
-
-/// Does what the server needs done. What is under `/w` is checked with the package there.
-fn done(heap: Heap, server: &mut Server, disk: &Disk, work: Work, out: &mut String) {
-    match work.move() {
-        .Place(name:, path:) => server.placed(name.as_str(), Some(path.move()), out),
-        .House(name:, path:) => {
-            let path = path.as_str().strip_prefix(DRIVE) else { panic("a file of the disk") }
-            let is_here = path.starts_with("/w/") && !disk.files.is_empty()
-            let homed = is_here.then(
-                || Homed(folder: real_path(heap, "/w"), kind: FileKind.of_name(&path[3..])),
-            )
-            server.housed(name.as_str(), homed.move(), out)
-        },
-        .Read(folder:, texts:, reason:, ..) => {
-            let program = program(heap, disk, &texts)
-            server.read(folder.as_str(), reason.move(), Ok(program.move()), out)
-        },
-        .Check => server.check(|| false, out),
-    }
-}
-
-/// Sends a message where no file is on the disk, and gives what the server says to it, with no header.
-fn said(heap: Heap, server: &mut Server, message: &Str) -> String {
-    said_of(heap, server, &Disk(files: Vec.new(heap)), message)
-}
-
-/// Sends a message, and gives what the server says to it, with no header.
-fn said_of(heap: Heap, server: &mut Server, disk: &Disk, message: &Str) -> String {
-    mut out = String.new(heap)
-    assert(receive(heap, server, message, &mut out) == Next.Message)
-    while server.work(&mut out) is Some(work) {
-        done(heap, server, disk, work.move(), &mut out)
-    }
-    messages(heap, out.as_str())
-}
-
-/// The name of the root's folder, before the names of all files.
-fn root(heap: Heap) -> String {
-    uri.of_path(heap, real_path(heap, "/").as_str())
-}
-
-/// Has the server receive a message.
-fn receive(heap: Heap, server: &mut Server, message: &Str, out: &mut String) -> Next {
-    let message = message.replace(heap, "file:///", root(heap).as_str())
-    server.receive(message.as_str().as_bytes(), out)
-}
-
-/// The messages of a stream with no header, a line each.
-fn messages(heap: Heap, out: &Str) -> String {
-    mut said = String.new(heap)
-    mut rest = out
-    while rest.split_once("\r\n\r\n") is Some((before:, after:)) {
-        let len = before.strip_prefix("Content-Length: ") else { panic("a header") }
-        let len = usize.parse(len) catch _ { panic("a length") }
-        if !said.is_empty() {
-            said.append("\n")
-        }
-        said.append(&after[..len])
-        rest = &after[len..]
-    }
-    said.as_str().replace(heap, root(heap).as_str(), "file:///")
-}
-
-/// A server that has started.
-fn started(heap: Heap, start: &Str) -> Server {
-    mut server = Server.new(heap)
-    assert(said(heap, &mut server, start).as_str().contains("\"result\":{\"capabilities\""))
-    server
-}
-
-fn opened(heap: Heap, server: &mut Server, uri: &Str, text: &Str) -> String {
-    let message = String.from(
-        heap,
-        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"version\":3,\"text\":\"${text}\"}}}",
-    )
-    said(heap, server, message.as_str())
-}
-
-/// Asks `method` of the file `uri`, and gives the result, or the error's code.
-fn asked(heap: Heap, server: &mut Server, method: &Str, uri: &Str) -> String {
-    let message = String.from(
-        heap,
-        "{\"id\":7,\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}",
-    )
-    let answer = said(heap, server, message.as_str())
-    let result = answer.as_str().strip_prefix("{\"jsonrpc\":\"2.0\",\"id\":7,") else {
-        panic("an answer to 7")
-    }
-    String.from(heap, result.strip_suffix('}') else "")
-}
-
 test "a request out of its time is an error" fn(heap: Heap) {
-    mut server = Server.new(heap)
+    let opening = start(heap, "")
+    mut talk = Talk.new(heap, &[])
     let cases = [
         (message: "{", error: "null,\"error\":{\"code\":-32700"),
         (message: "{\"id\":1,\"method\":\"shutdown\"}", error: "1,\"error\":{\"code\":-32002"),
         (message: "{\"id\":1}", error: "1,\"error\":{\"code\":-32600"),
-        (message: START, error: "0,\"result\""),
-        (message: START, error: "0,\"error\":{\"code\":-32600"),
+        (message: opening.as_str(), error: "0,\"result\""),
+        (message: opening.as_str(), error: "0,\"error\":{\"code\":-32600"),
         (message: "{\"id\":\"a\",\"method\":\"x\"}", error: "\"a\",\"error\":{\"code\":-32601"),
         (
             message: "{\"id\":2,\"method\":\"textDocument/formatting\"}",
@@ -196,15 +38,14 @@ test "a request out of its time is an error" fn(heap: Heap) {
     ]
     for one in &cases {
         let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":${one.error}")
-        assert(said(heap, &mut server, one.message).as_str().starts_with(expected.as_str()))
+        assert(talk.say(one.message).as_str().starts_with(expected.as_str()))
     }
     // Of a message that is no text no id can be read.
-    mut out = String.new(heap)
-    assert(server.receive(&[0xff], &mut out) == Next.Message)
-    assert(out.as_str().contains("\"id\":null,\"error\":{\"code\":-32700"))
+    assert(talk.server.receive(&[0xff], &mut talk.out) == Next.Message)
+    assert(talk.heard().as_str().contains("\"id\":null,\"error\":{\"code\":-32700"))
     // What asks for no answer gets none, known or not.
     for message in &["{\"method\":\"initialized\",\"params\":{}}", "{\"id\":1,\"result\":null}"] {
-        assert(said(heap, &mut server, *message).is_empty())
+        assert(talk.say(*message).is_empty())
     }
 }
 
@@ -216,28 +57,25 @@ test "only an editor that asks if a name may be changed is told that it can" fn(
             provider: "\"renameProvider\":{\"prepareProvider\":true},",
         ),
     ] {
-        let start = String.from(
-            heap,
-            "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{${abilities}}}}",
-        )
-        let answer = said(heap, &mut Server.new(heap), start.as_str())
+        let answer = Talk.new(heap, &[]).say(start(heap, *abilities).as_str())
         assert(answer.as_str().contains(*provider))
     }
 }
 
 test "an end with no shutdown is a failure" fn(heap: Heap) {
     let exit = "{\"method\":\"exit\"}"
-    mut server = started(heap, START)
-    assert(receive(heap, &mut server, exit, &mut String.new(heap)) == Next.Exit(1))
-    said(heap, &mut server, "{\"id\":3,\"method\":\"shutdown\"}").drop()
-    assert(receive(heap, &mut server, exit, &mut String.new(heap)) == Next.Exit(0))
+    mut talk = Talk.started(heap, "", &[])
+    assert(talk.send(exit) == Next.Exit(1))
+    talk.say("{\"id\":3,\"method\":\"shutdown\"}").drop()
+    assert(talk.send(exit) == Next.Exit(0))
 }
 
 test "the errors of a text are told until it is right" fn(heap: Heap) {
     // The `'é'` that is wrong starts at 3 and is 3 units of UTF-16, or 4 bytes.
-    for (start:, at:) in &[(start: START, at: 6_usize), (start: START_UTF8, at: 7)] {
-        mut server = started(heap, *start)
-        let told = opened(heap, &mut server, "file:///a.hype", "// é\\nfn 'é'() { }")
+    let utf8 = "\"general\":{\"positionEncodings\":[\"utf-16\",\"utf-8\"]}"
+    for (abilities:, at:) in &[(abilities: "", at: 6_usize), (abilities: utf8, at: 7)] {
+        mut talk = Talk.started(heap, *abilities, &[])
+        let told = talk.say(open(heap, "file:///a.hype", 3, "// é\nfn 'é'() { }").as_str())
         assert(
             told
                 .as_str()
@@ -247,11 +85,7 @@ test "the errors of a text are told until it is right" fn(heap: Heap) {
         assert(told.as_str().contains(place.as_str()))
         let change =
             "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///a.hype\",\"version\":4},\"contentChanges\":[{\"text\":\"fn\"},{\"text\":\"\"}]}}"
-        assert(
-            said(heap, &mut server, change)
-                .as_str()
-                .ends_with("\"version\":4,\"diagnostics\":[]}}"),
-        )
+        assert(talk.say(change).as_str().ends_with("\"version\":4,\"diagnostics\":[]}}"))
         // One with no number has a new text all the same.
         for (version:, text:, end:) in &[
             (version: "null", text: "fn", end: "}]}}"),
@@ -261,159 +95,81 @@ test "the errors of a text are told until it is right" fn(heap: Heap) {
                 heap,
                 "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///a.hype\",\"version\":${*version}},\"contentChanges\":[{\"text\":\"${*text}\"}]}}",
             )
-            let told = said(heap, &mut server, change.as_str())
+            let told = talk.say(change.as_str())
             assert(told.as_str().ends_with(*end))
             assert(told.as_str().contains("\"version\"") == (*version == "5"))
         }
-        let close =
-            "{\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///a.hype\"}}}"
+        let closing = tell(heap, "didClose", "/a.hype")
         assert(
-            said(heap, &mut server, close)
+            talk
+                .say(closing.as_str())
                 .as_str()
                 .ends_with("\"file:///a.hype\",\"diagnostics\":[]}}"),
         )
-        assert(asked(heap, &mut server, "formatting", "file:///a.hype").as_str().contains("-32602"))
+        assert(
+            talk
+                .say(ask(heap, "formatting", "file:///a.hype", "").as_str())
+                .as_str()
+                .contains("-32602"),
+        )
     }
 }
 
 test "a file is what its name says" fn(heap: Heap) {
-    mut server = started(heap, START)
+    mut talk = Talk.started(heap, "", &[])
     let cases = [
         // A manifest's line, which no module has.
-        (uri: "file:///p/package.hype", text: "name = \\\"a.b\\\"\\n", is_well: true),
-        (uri: "file:///p/workspace.hype", text: "members = []\\n", is_well: true),
-        (uri: "file:///p/src/a.hype", text: "name = \\\"a.b\\\"\\n", is_well: false),
-        (uri: "untitled:Untitled-1", text: "fn a() { }\\n", is_well: true),
+        (uri: "file:///p/package.hype", text: "name = \"a.b\"\n", is_well: true),
+        (uri: "file:///p/workspace.hype", text: "members = []\n", is_well: true),
+        (uri: "file:///p/src/a.hype", text: "name = \"a.b\"\n", is_well: false),
+        (uri: "untitled:Untitled-1", text: "fn a() { }\n", is_well: true),
     ]
     for one in &cases {
-        let told = opened(heap, &mut server, one.uri, one.text)
+        let told = talk.say(open(heap, one.uri, 3, one.text).as_str())
         assert(told.as_str().ends_with("\"diagnostics\":[]}}") == one.is_well)
         // One with an error is not formatted.
-        let result = if one.is_well { "\"result\":[]" } else { "\"result\":null" }
-        assert(asked(heap, &mut server, "formatting", one.uri).as_str() == result)
+        let edits = result(heap, if one.is_well { "[]" } else { "null" })
+        assert(talk.say(ask(heap, "formatting", one.uri, "").as_str()) == edits)
     }
 }
 
 test "symbols and folds are written inside each other" fn(heap: Heap) {
-    mut server = started(heap, START)
-    opened(
-        heap,
-        &mut server,
-        "a",
-        "struct S {\\n    b: u8,\\n    c: u8,\\n}\\nfn f() { }\\n",
-    ).drop()
-    let symbols = asked(heap, &mut server, "documentSymbol", "a")
+    mut talk = Talk.started(heap, "", &[])
+    talk
+        .say(open(heap, "a", 3, "struct S {\n    b: u8,\n    c: u8,\n}\nfn f() { }\n").as_str())
+        .drop()
+    let symbols = talk.say(ask(heap, "documentSymbol", "a", "").as_str())
     assert(
-        symbols.as_str() ==
-            "\"result\":[{\"name\":\"S\",\"kind\":23,\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":3,\"character\":1}},\"selectionRange\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":8}},\"children\":[{\"name\":\"b\",\"kind\":8,\"range\":{\"start\":{\"line\":1,\"character\":4},\"end\":{\"line\":1,\"character\":9}},\"selectionRange\":{\"start\":{\"line\":1,\"character\":4},\"end\":{\"line\":1,\"character\":5}}},{\"name\":\"c\",\"kind\":8,\"range\":{\"start\":{\"line\":2,\"character\":4},\"end\":{\"line\":2,\"character\":9}},\"selectionRange\":{\"start\":{\"line\":2,\"character\":4},\"end\":{\"line\":2,\"character\":5}}}]},{\"name\":\"f\",\"kind\":12,\"range\":{\"start\":{\"line\":4,\"character\":0},\"end\":{\"line\":4,\"character\":10}},\"selectionRange\":{\"start\":{\"line\":4,\"character\":3},\"end\":{\"line\":4,\"character\":4}}}]",
+        symbols ==
+            result(
+                heap,
+                "[{\"name\":\"S\",\"kind\":23,\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":3,\"character\":1}},\"selectionRange\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":8}},\"children\":[{\"name\":\"b\",\"kind\":8,\"range\":{\"start\":{\"line\":1,\"character\":4},\"end\":{\"line\":1,\"character\":9}},\"selectionRange\":{\"start\":{\"line\":1,\"character\":4},\"end\":{\"line\":1,\"character\":5}}},{\"name\":\"c\",\"kind\":8,\"range\":{\"start\":{\"line\":2,\"character\":4},\"end\":{\"line\":2,\"character\":9}},\"selectionRange\":{\"start\":{\"line\":2,\"character\":4},\"end\":{\"line\":2,\"character\":5}}}]},{\"name\":\"f\",\"kind\":12,\"range\":{\"start\":{\"line\":4,\"character\":0},\"end\":{\"line\":4,\"character\":10}},\"selectionRange\":{\"start\":{\"line\":4,\"character\":3},\"end\":{\"line\":4,\"character\":4}}}]",
+            ),
     )
-    let folds = asked(heap, &mut server, "foldingRange", "a")
-    assert(folds.as_str() == "\"result\":[{\"startLine\":0,\"endLine\":2}]")
-}
-
-@derive(Decode)
-struct ToldNotice { params: ToldParams }
-
-@derive(Decode)
-struct ToldParams { uri: String, version: Option[i32], diagnostics: Vec[ToldError] }
-
-@derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
-struct ToldError { range: Range, message: String, related_information: Option[Vec[ToldRelated]] }
-
-@derive(Decode)
-struct ToldRelated { location: ToldLocation, message: String }
-
-@derive(Decode)
-struct ToldLocation { uri: String }
-
-/// What `publishDiagnostics` tells, with the parts each has alike left out: `name version: errors`, an
-/// error as its first line, its last and its message, and a line for each file.
-fn told(heap: Heap, said: &Str) -> String {
-    mut told = String.new(heap)
-    for line in said.lines() {
-        let notice: ToldNotice = json.read(heap, line) catch error { panic("${error}: ${line}") }
-        let params = &notice.params
-        told.append(params.uri.as_str())
-        if params.version is Some(version) {
-            told.append(" ${version}")
-        }
-        told.append(":")
-        for error in &params.diagnostics {
-            told.append(" ${error.range.start.line}-${error.range.end.line} ${error.message};")
-            if &error.related_information is Some(related) {
-                for one in related {
-                    told.append(" ${one.location.uri}: ${one.message};")
-                }
-            }
-        }
-        told.append("\n")
-    }
-    told
-}
-
-fn disk_of(heap: Heap, files: &[(path: &Str, text: &Str)]) -> Disk {
-    Disk(files: Vec.from_slice(heap, files))
-}
-
-comptime MANIFEST: &Str = "name = \"a.w\"\n"
-
-/// Opens, or changes, the file `path` of the disk, and gives what is told.
-fn told_of(
-    heap: Heap,
-    server: &mut Server,
-    disk: &Disk,
-    method: &Str,
-    path: &Str,
-    version: usize,
-    text: &Str,
-) -> String {
-    let message = String.from(
-        heap,
-        "{\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\",\"version\":${version},\"text\":\"${text}\"},\"contentChanges\":[{\"text\":\"${text}\"}]}}",
-    )
-    told(heap, said_of(heap, server, disk, message.as_str()).as_str())
+    let folds = talk.say(ask(heap, "foldingRange", "a", "").as_str())
+    assert(folds == result(heap, "[{\"startLine\":0,\"endLine\":2}]"))
 }
 
 test "a program is checked from its open files on" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: "fn a() { }\n"),
-            (path: "/w/src/b.hype", text: "pub fn b() -> u8 { true }\n"),
-        ],
-    )
-    mut server = started(heap, START)
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: "fn a() { }\n"),
+        (path: "/w/src/b.hype", text: "pub fn b() -> u8 { true }\n"),
+    ]
+    mut talk = Talk.started(heap, "", &files)
     // The open file is told of first, and by its own text; then what is closed.
-    let open = told_of(
-        heap,
-        &mut server,
-        &disk,
-        "didOpen",
-        "/w/src/a.hype",
-        1,
-        "fn a() -> u8 { true }",
-    )
+    let told = talk.errors(open(heap, "/w/src/a.hype", 1, "fn a() -> u8 { true }").as_str())
     assert(
-        open.as_str() ==
+        told.as_str() ==
             "file:///w/src/a.hype 1: 0-0 expected `u8`, found `bool`;\nfile:///w/src/b.hype: 0-0 expected `u8`, found `bool`;\n",
     )
     // What the editor knows of `b` stays so, and is not told again.
-    let right = told_of(
-        heap,
-        &mut server,
-        &disk,
-        "didChange",
-        "/w/src/a.hype",
-        2,
-        "\\n\\nfn a() { }",
-    )
+    let right = talk.errors(change(heap, "/w/src/a.hype", 2, "\n\nfn a() { }").as_str())
     assert(right.as_str() == "file:///w/src/a.hype 2:\n")
-    let open = told_of(heap, &mut server, &disk, "didOpen", "/w/src/b.hype", 1, "pub fn b() { }")
-    assert(open.as_str() == "file:///w/src/b.hype 1:\n")
+    let told = talk.errors(open(heap, "/w/src/b.hype", 1, "pub fn b() { }").as_str())
+    assert(told.as_str() == "file:///w/src/b.hype 1:\n")
     // A file that is in no program has the errors of its syntax.
-    let other = told_of(heap, &mut server, &disk, "didOpen", "/w/build/c.hype", 1, "fn")
+    let other = talk.errors(open(heap, "/w/build/c.hype", 1, "fn").as_str())
     assert(other.as_str().starts_with("file:///w/build/c.hype 1: 0-0 expected"))
 
     // Closed, `b` is again what is on the disk, and with the last file the program is gone.
@@ -426,62 +182,48 @@ test "a program is checked from its open files on" fn(heap: Heap) {
         (path: "/w/build/c.hype", told: "file:///w/build/c.hype:\nfile:///w/src/b.hype:\n"),
     ]
     for one in &closes {
-        let close = told_of(heap, &mut server, &disk, "didClose", one.path, 1, "")
-        assert(close.as_str() == one.told)
+        let told = talk.errors(tell(heap, "didClose", one.path).as_str())
+        assert(told.as_str() == one.told)
     }
-    mut out = String.new(heap)
-    assert(server.work(&mut out) is None)
-    assert(out.is_empty())
+    assert(talk.work() is None)
+    assert(talk.is_silent())
 }
 
 test "a check stops where a message waits" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: "fn a() -> u8 { true }\n"),
-        ],
-    )
-    mut server = started(heap, START)
-    let open =
-        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn a() -> u8 { true }\"}}}"
-    mut out = String.new(heap)
-    assert(receive(heap, &mut server, open, &mut out) == Next.Message)
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: "fn a() -> u8 { true }\n")]
+    mut talk = Talk.started(heap, "", &files)
+    let opening = open(heap, "/w/src/a.hype", 1, "fn a() -> u8 { true }")
+    assert(talk.send(opening.as_str()) == Next.Message)
     loop {
-        let work = server.work(&mut out) else { panic("the check is not done") }
+        let work = talk.work() else { panic("the check is not done") }
         if work is .Check {
             break
         }
-        done(heap, &mut server, &disk, work.move(), &mut out)
+        talk.does(work.move())
     }
-    server.check(|| true, &mut out)
-    assert(out.is_empty())
-    assert(server.work(&mut out) is Some(.Check))
+    talk.server.check(|| true, &mut talk.out)
+    assert(talk.is_silent())
+    assert(talk.work() is Some(.Check))
     // Once for the open file and once for all.
-    server.check(|| false, &mut out)
-    assert(!out.is_empty())
-    out.clear()
-    assert(server.work(&mut out) is Some(.Check))
-    server.check(|| false, &mut out)
-    assert(out.is_empty())
-    assert(server.work(&mut out) is None)
+    talk.server.check(|| false, &mut talk.out)
+    assert(!talk.heard().is_empty())
+    assert(talk.work() is Some(.Check))
+    talk.server.check(|| false, &mut talk.out)
+    assert(talk.is_silent())
+    assert(talk.work() is None)
 }
 
 test "a place beside an error is told as the editor takes it" fn(heap: Heap) {
-    let text = "fn a() { }\\nfn a() { }"
-    let disk = disk_of(
-        heap,
-        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
-    )
-    let related =
-        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"textDocument\":{\"publishDiagnostics\":{\"relatedInformation\":true}}}}}"
+    let text = "fn a() { }\nfn a() { }"
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: "")]
+    let related = "\"textDocument\":{\"publishDiagnostics\":{\"relatedInformation\":true}}"
     let cases = [
-        (start: START, note: "\nnote: declared here;"),
-        (start: related, note: "; file:///w/src/a.hype: declared here;"),
+        (abilities: "", note: "\nnote: declared here;"),
+        (abilities: related, note: "; file:///w/src/a.hype: declared here;"),
     ]
     for one in &cases {
-        mut server = started(heap, one.start)
-        let said = told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, text)
+        mut talk = Talk.started(heap, one.abilities, &files)
+        let said = talk.errors(open(heap, "/w/src/a.hype", 1, text).as_str())
         assert(
             said ==
                 String.from(
@@ -495,37 +237,26 @@ test "a place beside an error is told as the editor takes it" fn(heap: Heap) {
 test "what a dependency uses is told at the list of the manifest" fn(heap: Heap) {
     let manifest = |allowed: &Str| String.from(
         heap,
-        "name = \\\"a.w\\\"\\ndependencies = (lib: (path: \\\"lib\\\"), net: (path: \\\"net\\\"))\\nallow_effects = ${allowed}",
+        "name = \"a.w\"\ndependencies = (lib: (path: \"lib\"), net: (path: \"net\"))\nallow_effects = ${allowed}",
     )
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: "fn a() { }\n"),
-            (path: "/w/lib/package.hype", text: "name = \"a.lib\"\n"),
-            (
-                path: "/w/lib/src/b.hype",
-                text: "use net.c.Net\nexport fn b() uses Net { Net.send() }\n",
-            ),
-            (path: "/w/net/package.hype", text: "name = \"a.net\"\n"),
-            (
-                path: "/w/net/src/c.hype",
-                text: "export effect Net { export fn send(self: &Self) }\n",
-            ),
-        ],
-    )
-    mut server = started(heap, START)
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: "fn a() { }\n"),
+        (path: "/w/lib/package.hype", text: "name = \"a.lib\"\n"),
+        (path: "/w/lib/src/b.hype", text: "use net.c.Net\nexport fn b() uses Net { Net.send() }\n"),
+        (path: "/w/net/package.hype", text: "name = \"a.net\"\n"),
+        (path: "/w/net/src/c.hype", text: "export effect Net { export fn send(self: &Self) }\n"),
+    ]
+    mut talk = Talk.started(heap, "", &files)
     let cases = [
         (
-            method: "didOpen",
             allowed: "(Net: [])",
             told:
                 " 2-2 `a.lib` uses `Net`, which this file allows only to the packages it lists, as `Net: [\"a.lib\"]`\nnote: it is used here;",
         ),
-        (method: "didChange", allowed: "(Net: [\\\"a.lib\\\"])", told: ""),
+        (allowed: "(Net: [\"a.lib\"])", told: ""),
         (
-            method: "didChange",
-            allowed: "(Net: [\\\"a.lib\\\"], Own: [\\\"a.lib\\\"])",
+            allowed: "(Net: [\"a.lib\"], Own: [\"a.lib\"])",
             told:
                 " 2-2 `a.lib` does not use `Own`: while it is listed, nothing tells of a version that starts to;",
         ),
@@ -534,15 +265,12 @@ test "what a dependency uses is told at the list of the manifest" fn(heap: Heap)
     for one in &cases {
         version += 1
         let text = manifest(one.allowed)
-        let said = told_of(
-            heap,
-            &mut server,
-            &disk,
-            one.method,
-            "/w/package.hype",
-            version,
-            text.as_str(),
-        )
+        let message = if version == 1 {
+            open(heap, "/w/package.hype", version, text.as_str())
+        } else {
+            change(heap, "/w/package.hype", version, text.as_str())
+        }
+        let said = talk.errors(message.as_str())
         // The open files are told of first, before each use is known.
         mut expected = String.from(heap, "file:///w/package.hype ${version}:\n")
         if !one.told.is_empty() {
@@ -553,21 +281,19 @@ test "what a dependency uses is told at the list of the manifest" fn(heap: Heap)
 }
 
 test "a workspace that cannot be read says why at its manifest" fn(heap: Heap) {
-    mut server = started(heap, START)
-    mut out = String.new(heap)
-    let open =
-        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn\"}}}"
-    assert(receive(heap, &mut server, open, &mut out) == Next.Message)
+    mut talk = Talk.started(heap, "", &[])
+    let opening = open(heap, "/w/src/a.hype", 1, "fn")
+    assert(talk.send(opening.as_str()) == Next.Message)
     let path = real_path(heap, "/w/src/a.hype")
     let name = uri.of_path(heap, path.as_str())
-    server.placed(name.as_str(), Some(path.move()), &mut out)
+    talk.server.placed(name.as_str(), Some(path.move()), &mut talk.out)
     let homed = Homed(folder: real_path(heap, "/w"), kind: FileKind.Module)
-    server.housed(name.as_str(), Some(homed.move()), &mut out)
-    assert(server.work(&mut out) is Some(.Read(..)))
+    talk.server.housed(name.as_str(), Some(homed.move()), &mut talk.out)
+    assert(talk.work() is Some(.Read(..)))
     let path = real_path(heap, "/w/package.hype")
     let why = Report.of_path(heap, path.move(), String.from(heap, "no such folder"))
-    server.read(real_path(heap, "/w").as_str(), Reason.Check, Err(why.move()), &mut out)
-    let said = told(heap, messages(heap, out.as_str()).as_str())
+    talk.server.read(real_path(heap, "/w").as_str(), Reason.Check, Err(why.move()), &mut talk.out)
+    let said = told(heap, talk.heard().as_str())
     // The syntax of an open file is told still.
     assert(
         said
@@ -576,84 +302,56 @@ test "a workspace that cannot be read says why at its manifest" fn(heap: Heap) {
                 "file:///w/package.hype: 0-0 no such folder;\nfile:///w/src/a.hype 1: 0-0 expected",
             ),
     )
-    assert(server.work(&mut out) is None)
+    assert(talk.work() is None)
 }
 
 test "a change on the disk is read" fn(heap: Heap) {
-    let start =
-        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}}}}"
-    mut server = started(heap, start)
-    let asked = said(heap, &mut server, "{\"method\":\"initialized\",\"params\":{}}")
+    let abilities = "\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}"
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: "fn a() { }"),
+        (path: "/w/src/b.hype", text: "fn b() { }"),
+    ]
+    mut talk = Talk.started(heap, abilities, &files)
+    let asked = talk.say("{\"method\":\"initialized\",\"params\":{}}")
     assert(asked.as_str().contains("\"client/registerCapability\""))
     assert(asked.as_str().contains("{\"globPattern\":\"**/*.hype\"}"))
-    mut disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: "fn a() { }"),
-            (path: "/w/src/b.hype", text: "fn b() { }"),
-        ],
-    )
-    let open = told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a() { }")
-    assert(open.as_str() == "file:///w/src/a.hype 1:\n")
-    disk.files[2] = (path: "/w/src/b.hype", text: "fn b() -> u8 { true }")
+    let told = talk.errors(open(heap, "/w/src/a.hype", 1, "fn a() { }").as_str())
+    assert(told.as_str() == "file:///w/src/a.hype 1:\n")
+    talk.files[2] = (path: "/w/src/b.hype", text: "fn b() -> u8 { true }")
     // The text of an open file is the editor's, whatever is on the disk.
     let mine =
         "{\"method\":\"workspace/didChangeWatchedFiles\",\"params\":{\"changes\":[{\"uri\":\"file:///w/src/a.hype\",\"type\":2}]}}"
-    assert(said_of(heap, &mut server, &disk, mine).is_empty())
+    assert(talk.say(mine).is_empty())
     let other =
         "{\"method\":\"workspace/didChangeWatchedFiles\",\"params\":{\"changes\":[{\"uri\":\"file:///w/src/b.hype\",\"type\":2}]}}"
     assert(
-        told(heap, said_of(heap, &mut server, &disk, other).as_str()).as_str() ==
-            "file:///w/src/b.hype: 0-0 expected `u8`, found `bool`;\n",
+        talk.errors(other).as_str() == "file:///w/src/b.hype: 0-0 expected `u8`, found `bool`;\n",
     )
 }
 
 /// The parts of a package, of which an editor tells nothing as it has no folder open.
 test "a file that is saved may say what is read" fn(heap: Heap) {
-    let start =
-        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}}}}"
-    mut server = started(heap, start)
-    let nothing = disk_of(heap, &[])
+    let abilities = "\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}"
+    mut talk = Talk.started(heap, abilities, &[])
     let text = "fn a() -> u8 { true }"
-    let alone = told_of(heap, &mut server, &nothing, "didOpen", "/w/src/a.hype", 1, text)
+    let alone = talk.errors(open(heap, "/w/src/a.hype", 1, text).as_str())
     assert(alone.as_str() == "file:///w/src/a.hype 1:\n")
-    let files = [(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text:)]
-    let disk = Disk(files: Vec.from(heap, files))
-    told_of(heap, &mut server, &nothing, "didOpen", "/w/package.hype", 1, "").drop()
-    let saved = |path: &Str| String.from(
-        heap,
-        "{\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\"}}}",
-    )
-    let said = said_of(heap, &mut server, &disk, saved("/w/package.hype").as_str())
+    talk.errors(open(heap, "/w/package.hype", 1, "").as_str()).drop()
+    let saved = |path: &Str| tell(heap, "didSave", path)
+    talk.files = Vec.from(heap, [MANIFEST, (path: "/w/src/a.hype", text:)])
+    let said = talk.say(saved("/w/package.hype").as_str())
     assert(said.as_str().contains("expected `u8`, found `bool`"))
     // Of a file that the program has, nothing is new.
-    mut out = String.new(heap)
-    receive(heap, &mut server, saved("/w/src/a.hype").as_str(), &mut out).drop()
-    assert(server.work(&mut out) is None)
-    receive(heap, &mut server, saved("/w/package.hype").as_str(), &mut out).drop()
-    assert(server.work(&mut out) is Some(_))
-}
-
-/// The message that asks `method` of a place in a file of the disk.
-fn question(
-    heap: Heap,
-    id: usize,
-    method: &Str,
-    path: &Str,
-    line: usize,
-    character: usize,
-) -> String {
-    String.from(
-        heap,
-        "{\"id\":${id},\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\"},\"position\":{\"line\":${line},\"character\":${character}}}}",
-    )
+    talk.send(saved("/w/src/a.hype").as_str()).drop()
+    assert(talk.work() is None)
+    talk.send(saved("/w/package.hype").as_str()).drop()
+    assert(talk.work() is Some(_))
 }
 
 test "nobody is led to a file that lies in no folder" fn(heap: Heap) {
-    let start =
-        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"textDocument\":{\"publishDiagnostics\":{\"relatedInformation\":true}}}}}"
-    let a = "use lib.b.{S, N}\\nfn a(s: S) { if s.n is N { } }"
+    let abilities = "\"textDocument\":{\"publishDiagnostics\":{\"relatedInformation\":true}}"
+    let a = "use lib.b.{S, N}\nfn a(s: S) { if s.n is N { } }"
     // The same of a file that has a folder and of one that has none.
     let cases = [
         (
@@ -668,7 +366,7 @@ test "nobody is led to a file that lies in no folder" fn(heap: Heap) {
         let manifest = String.from(heap, "${one.folder}/package.hype")
         let module = String.from(heap, "${one.folder}/src/b.hype")
         let files = [
-            (path: "/w/package.hype", text: MANIFEST),
+            MANIFEST,
             (path: "/w/src/a.hype", text: ""),
             (path: manifest.as_str(), text: "name = \"a.lib\"\n"),
             (
@@ -676,33 +374,29 @@ test "nobody is led to a file that lies in no folder" fn(heap: Heap) {
                 text: "export struct S { export n: u8 }\nexport comptime N: u8 = 1\n",
             ),
         ]
-        let disk = disk_of(heap, &files)
-        mut server = started(heap, start)
-        let said = told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, a)
+        mut talk = Talk.started(heap, abilities, &files)
+        let said = talk.errors(open(heap, "/w/src/a.hype", 1, a).as_str())
         let expected = String.from(
             heap,
             "file:///w/src/a.hype 1: 1-1 `N` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == N` does, or give what is bound another name;${one.note}\n",
         )
         assert(said == expected)
-        let asked = question(heap, 7, "definition", "/w/src/a.hype", 0, 11)
-        let answer = said_of(heap, &mut server, &disk, asked.as_str())
-        let found = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${one.found}}")
+        let asked = ask_at(heap, "definition", "/w/src/a.hype", 0, 11, "")
+        let answer = talk.say(asked.as_str())
+        let found = result(heap, one.found)
         assert(answer == found)
     }
 }
 
 test "a question is answered of the checked file" fn(heap: Heap) {
-    let a = "use b.S\\nfn a(s: S) { s.drop() }\\nfn b(n: u8) { b(n) }"
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: ""),
-            (path: "/w/src/b.hype", text: "/// \"One\".\npub struct S { }\n"),
-        ],
-    )
-    mut server = started(heap, START)
-    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, a).drop()
+    let a = "use b.S\nfn a(s: S) { s.drop() }\nfn b(n: u8) { b(n) }"
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: ""),
+        (path: "/w/src/b.hype", text: "/// \"One\".\npub struct S { }\n"),
+    ]
+    mut talk = Talk.started(heap, "", &files)
+    talk.errors(open(heap, "/w/src/a.hype", 1, a).as_str()).drop()
     let of_struct =
         "[{\"uri\":\"file:///w/src/b.hype\",\"range\":{\"start\":{\"line\":1,\"character\":11},\"end\":{\"line\":1,\"character\":12}}}]"
     let cases = [
@@ -735,44 +429,41 @@ test "a question is answered of the checked file" fn(heap: Heap) {
         ),
     ]
     for one in &cases {
-        let asked = question(heap, 7, one.method, "/w/src/a.hype", one.line, one.character)
-        let said = said_of(heap, &mut server, &disk, asked.as_str())
-        let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${one.result}}")
+        let asked = ask_at(heap, one.method, "/w/src/a.hype", one.line, one.character, "")
+        let said = talk.say(asked.as_str())
+        let expected = result(heap, one.result)
         assert(said == expected)
     }
 }
 
-comptime START_SNIPPETS: &Str =
-    "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"textDocument\":{\"completion\":{\"completionItem\":{\"snippetSupport\":true}}}}}}"
+comptime SNIPPETS: &Str =
+    "\"textDocument\":{\"completion\":{\"completionItem\":{\"snippetSupport\":true}}}"
 
 test "what may be written is answered of another text" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: ""),
-            (
-                path: "/w/src/b.hype",
-                text:
-                    "/// One.\npub struct S { pub n: u8 }\npub trait Go { fn go(self: &Self, by: u8) }\nimpl Go for S { fn go(self: &Self, by: u8) { } }\n",
-            ),
-        ],
-    )
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: ""),
+        (
+            path: "/w/src/b.hype",
+            text:
+                "/// One.\npub struct S { pub n: u8 }\npub trait Go { fn go(self: &Self, by: u8) }\nimpl Go for S { fn go(self: &Self, by: u8) { } }\n",
+        ),
+    ]
     let field =
         "{\"label\":\"n\",\"kind\":5,\"detail\":\"u8\",\"sortText\":\"0n\",\"textEdit\":{\"range\":{\"start\":{\"line\":1,\"character\":15},\"end\":{\"line\":1,\"character\":16}},\"newText\":\"n\"}}"
     let used =
         "\"additionalTextEdits\":[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":1,\"character\":0}},\"newText\":\"use b.{Go, S}\\n\"}]"
     // Where the editor knows no snippets, the name alone is written.
-    for (start:, format:, call:) in &[
-        (start: START, format: "", call: "go"),
-        (start: START_SNIPPETS, format: "\"insertTextFormat\":2,", call: "go($0)"),
+    for (abilities:, format:, call:) in &[
+        (abilities: "", format: "", call: "go"),
+        (abilities: SNIPPETS, format: "\"insertTextFormat\":2,", call: "go($0)"),
     ] {
-        mut server = started(heap, *start)
-        let text = "use b.S\\nfn a(s: S) { s.g }"
+        mut talk = Talk.started(heap, *abilities, &files)
+        let text = "use b.S\nfn a(s: S) { s.g }"
         // The rest of the text has an error, which is told of the text as it is.
         let errors = String.from(heap, "file:///w/src/a.hype 1: 1-1 `S` has no field `g`;\n")
-        assert(told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, text) == errors)
-        let asked = question(heap, 7, "completion", "/w/src/a.hype", 1, 16)
+        assert(talk.errors(open(heap, "/w/src/a.hype", 1, text).as_str()) == errors)
+        let asked = ask_at(heap, "completion", "/w/src/a.hype", 1, 16, "")
         let method = String.from(
             heap,
             "{\"label\":\"go\",\"labelDetails\":{\"description\":\"b.Go\"},\"kind\":2,\"detail\":\"fn go(self: &Self, by: u8)\",\"sortText\":\"3go\",${*format}\"textEdit\":{\"range\":{\"start\":{\"line\":1,\"character\":15},\"end\":{\"line\":1,\"character\":16}},\"newText\":\"${*call}\"},${used}}",
@@ -781,42 +472,43 @@ test "what may be written is answered of another text" fn(heap: Heap) {
             heap,
             "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"isIncomplete\":false,\"items\":[${field},${method}]}}",
         )
-        let said = said_of(heap, &mut server, &disk, asked.as_str())
+        let said = talk.say(asked.as_str())
         assert(said.as_str() == expected.as_str())
         // The program is of the text as it is again.
-        let after = question(heap, 7, "hover", "/w/src/a.hype", 1, 8)
-        let said = said_of(heap, &mut server, &disk, after.as_str())
+        let after = ask_at(heap, "hover", "/w/src/a.hype", 1, 8, "")
+        let said = talk.say(after.as_str())
         assert(said.as_str().contains("One."))
         // Before the text's first line, and in a file that no program has.
-        let nothing = question(heap, 7, "completion", "/w/package.hype", 0, 0)
-        told_of(heap, &mut server, &disk, "didOpen", "/w/package.hype", 1, "").drop()
-        let said = said_of(heap, &mut server, &disk, nothing.as_str())
+        let nothing = ask_at(heap, "completion", "/w/package.hype", 0, 0, "")
+        talk.errors(open(heap, "/w/package.hype", 1, "").as_str()).drop()
+        let said = talk.say(nothing.as_str())
         assert(said.as_str() == "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":null}")
     }
 }
 
 test "the colors and the hints are drawn" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: ""),
-            (path: "/w/src/b.hype", text: "@deprecated(\"no\")\npub comptime N = 2_u8\n"),
-        ],
-    )
-    let start =
-        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"workspace\":{\"semanticTokens\":{\"refreshSupport\":true},\"inlayHint\":{\"refreshSupport\":true}}}}}"
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: ""),
+        (path: "/w/src/b.hype", text: "@deprecated(\"no\")\npub comptime N = 2_u8\n"),
+    ]
+    let abilities =
+        "\"workspace\":{\"semanticTokens\":{\"refreshSupport\":true},\"inlayHint\":{\"refreshSupport\":true}}"
     // `é` is one unit of UTF-16 and two bytes.
-    let open =
-        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"use b.N\\nfn a() -> u8 { f('é', N)\\n let n = 1_u8\\n n }\\nfn f(c: char, n: u8) { }\"}}}"
+    let opening = open(
+        heap,
+        "/w/src/a.hype",
+        1,
+        "use b.N\nfn a() -> u8 { f('é', N)\n let n = 1_u8\n n }\nfn f(c: char, n: u8) { }",
+    )
     let refreshes =
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"workspace/semanticTokens/refresh\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"workspace/inlayHint/refresh\"}"
     // Asked for once all is checked, of an editor that knows it.
-    mut plain = started(heap, START)
-    let said = said_of(heap, &mut plain, &disk, open)
+    mut plain = Talk.started(heap, "", &files)
+    let said = plain.say(opening.as_str())
     assert(!said.as_str().contains("refresh"))
-    mut server = started(heap, start)
-    let said = said_of(heap, &mut server, &disk, open)
+    mut talk = Talk.started(heap, abilities, &files)
+    let said = talk.say(opening.as_str())
     assert(said.as_str().ends_with(refreshes))
     let cases = [
         // `b` and `N` of the first line, and so on: 2 is `readonly` and 4 `deprecated`.
@@ -851,32 +543,21 @@ test "the colors and the hints are drawn" fn(heap: Heap) {
             heap,
             "{\"id\":7,\"method\":\"textDocument/${one.method}\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\"}${one.range}}}",
         )
-        let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${one.result}}")
-        assert(said_of(heap, &mut server, &disk, asked.as_str()) == expected)
+        let expected = result(heap, one.result)
+        assert(talk.say(asked.as_str()) == expected)
     }
 }
 
-/// The message that asks `method` of a place in `/w/src/a.hype`, with one more parameter.
-fn question_with(heap: Heap, method: &Str, line: usize, character: usize, more: &Str) -> String {
-    String.from(
-        heap,
-        "{\"id\":7,\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\"},\"position\":{\"line\":${line},\"character\":${character}},${more}}}",
-    )
-}
-
 test "a name is changed in every file" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: ""),
-            (path: "/w/src/b.hype", text: "pub struct S { pub n: u8 }\npub fn t() { }\n"),
-        ],
-    )
-    mut server = started(heap, START)
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: ""),
+        (path: "/w/src/b.hype", text: "pub struct S { pub n: u8 }\npub fn t() { }\n"),
+    ]
+    mut talk = Talk.started(heap, "", &files)
     // The text of an open file is the editor's.
-    let text = "use b.{S, t}\\nfn a(s: S) -> u8 { t()\\n s.n }"
-    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, text).drop()
+    let text = "use b.{S, t}\nfn a(s: S) -> u8 { t()\n s.n }"
+    talk.errors(open(heap, "/w/src/a.hype", 1, text).as_str()).drop()
     let of_a =
         "{\"uri\":\"file:///w/src/a.hype\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":8}}},{\"uri\":\"file:///w/src/a.hype\",\"range\":{\"start\":{\"line\":1,\"character\":8},\"end\":{\"line\":1,\"character\":9}}}"
     let of_b =
@@ -960,30 +641,33 @@ test "a name is changed in every file" fn(heap: Heap) {
         ),
     ]
     for one in &cases {
-        let asked = question_with(heap, one.method, 1, one.character, one.more)
-        let said = said_of(heap, &mut server, &disk, asked.as_str())
+        let asked = ask_at(
+            heap,
+            one.method,
+            "/w/src/a.hype",
+            1,
+            one.character,
+            String.from(heap, ",${one.more}").as_str(),
+        )
+        let said = talk.say(asked.as_str())
         assert(said == String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,${one.said}}"))
     }
     // The program is of the texts as they are again.
-    let after = question(heap, 7, "hover", "/w/src/a.hype", 1, 8)
-    let said = said_of(heap, &mut server, &disk, after.as_str())
+    let after = ask_at(heap, "hover", "/w/src/a.hype", 1, 8, "")
+    let said = talk.say(after.as_str())
     assert(said.as_str().contains("pub struct S "))
 }
 
-comptime START_VERSIONS: &Str =
-    "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"workspace\":{\"workspaceEdit\":{\"documentChanges\":true}}}}}"
+comptime VERSIONS: &Str = "\"workspace\":{\"workspaceEdit\":{\"documentChanges\":true}}"
 
 test "a change has the version of the text that it is of" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: ""),
-            (path: "/w/src/b.hype", text: "pub fn t() { }\n"),
-        ],
-    )
-    let text = "use b.t\\nfn a() { t() }"
-    let asked = question_with(heap, "rename", 1, 9, "\"newName\":\"u\"")
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: ""),
+        (path: "/w/src/b.hype", text: "pub fn t() { }\n"),
+    ]
+    let text = "use b.t\nfn a() { t() }"
+    let asked = ask_at(heap, "rename", "/w/src/a.hype", 1, 9, ",\"newName\":\"u\"")
     let edit = |line: usize, start: usize| String.from(
         heap,
         "{\"range\":{\"start\":{\"line\":${line},\"character\":${start}},\"end\":{\"line\":${line},\"character\":${start + 1}}},\"newText\":\"u\"}",
@@ -1000,104 +684,90 @@ test "a change has the version of the text that it is of" fn(heap: Heap) {
         heap,
         "{\"changes\":{\"file:///w/src/a.hype\":${of_a},\"file:///w/src/b.hype\":${of_b}}}",
     )
-    for (start:, changes:) in &[
-        (start: START_VERSIONS, changes: versioned.as_str()),
-        (start: START, changes: plain.as_str()),
+    for (abilities:, changes:) in &[
+        (abilities: VERSIONS, changes: versioned.as_str()),
+        (abilities: "", changes: plain.as_str()),
     ] {
-        mut server = started(heap, *start)
-        told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 3, text).drop()
-        assert(
-            said_of(heap, &mut server, &disk, asked.as_str()) ==
-                String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${*changes}}"),
-        )
+        mut talk = Talk.started(heap, *abilities, &files)
+        talk.errors(open(heap, "/w/src/a.hype", 3, text).as_str()).drop()
+        assert(talk.say(asked.as_str()) == result(heap, *changes))
     }
 }
 
-/// As [`said_of`], where a trial finds the files of its program changed, which has them be those of the next of `disks`
-/// as long as there is one.
-fn said_outdated(heap: Heap, server: &mut Server, disks: &[Disk], message: &Str) -> String {
-    mut out = String.new(heap)
-    assert(receive(heap, server, message, &mut out) == Next.Message)
+/// What is said to `message` after `/w/src/a.hype` was opened with `text`, of a disk that is the first of `disks` until a trial, which finds the
+/// files of its program changed as long as there is a next one, and has it be that.
+fn said_outdated(
+    heap: Heap,
+    disks: &[Array[(path: &Str, text: &Str), 3]],
+    text: &Str,
+    message: &Str,
+) -> String {
+    mut talk = Talk.started(heap, "", &disks[0])
+    talk.say(open(heap, "/w/src/a.hype", 1, text).as_str()).drop()
+    assert(talk.send(message) == Next.Message)
     mut nth = 0_usize
-    while server.work(&mut out) is Some(work) {
+    while talk.work() is Some(work) {
         match work.move() {
             .Read(folder:, before: Some(before), reason: .Trial(id:, changes:, ..), ..) if nth + 1 <
                     disks.len() => {
                 nth += 1
-                server.outdated(folder.as_str(), before.move(), id.move(), changes.move(), &mut out)
+                talk.files = Vec.from_slice(heap, &disks[nth])
+                let (folder:, before:) = (folder: folder.as_str(), before: before.move())
+                talk.server.outdated(
+                    folder,
+                    before.move(),
+                    id.move(),
+                    changes.move(),
+                    &mut talk.out,
+                )
             },
-            work => done(heap, server, &disks[nth], work.move(), &mut out),
+            work => talk.does(work.move()),
         }
     }
-    messages(heap, out.as_str())
+    talk.heard()
 }
 
 test "a change is of the files as they are on the disk" fn(heap: Heap) {
-    let disk = |b: &Str, more: &Str| {
-        mut files = Vec.new(heap)
-        files.push((path: "/w/package.hype", text: MANIFEST))
-        files.push((path: "/w/src/a.hype", text: ""))
-        files.push((path: "/w/src/b.hype", text: b))
-        if more != "" {
-            files.push((path: "/w/src/c.hype", text: more))
-        }
-        Disk(files: files.move())
+    let disk = |b: &Str| {
+        [MANIFEST, (path: "/w/src/a.hype", text: ""), (path: "/w/src/b.hype", text: b)]
     }
     let (before:, after:) = (before: "use a.t\nfn b() { t() }\n", after: "// One.\nfn b() { }\n")
-    let asked = question_with(heap, "rename", 0, 7, "\"newName\":\"u\"")
-    let opened = |disk: &Disk| {
-        mut server = started(heap, START)
-        told_of(heap, &mut server, disk, "didOpen", "/w/src/a.hype", 1, "pub fn t() { }").drop()
-        server
-    }
-    let first = disk(before, "")
+    let asked = ask_at(heap, "rename", "/w/src/a.hype", 0, 7, ",\"newName\":\"u\"")
+    let text = "pub fn t() { }"
     // Read again, the other file names it no more.
-    let disks = [disk(before, ""), disk(after, "")]
-    let said = said_outdated(heap, &mut opened(&first), &disks, asked.as_str())
+    let disks = [disk(before), disk(after)]
     assert(
-        said.as_str() ==
+        said_outdated(heap, &disks, text, asked.as_str()).as_str() ==
             "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"changes\":{\"file:///w/src/a.hype\":[{\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":8}},\"newText\":\"u\"}]}}}",
     )
     // One that goes on changing.
-    let disks = [
-        disk(before, ""),
-        disk(after, ""),
-        disk(before, ""),
-        disk(after, ""),
-        disk(before, ""),
-    ]
+    let disks = [disk(before), disk(after), disk(before), disk(after), disk(before)]
     let refused =
         "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32803,\"message\":\"the files of the program changed\"}}"
-    assert(said_outdated(heap, &mut opened(&first), &disks, asked.as_str()).as_str() == refused)
-    let said = said_outdated(heap, &mut opened(&first), &disks[..4], asked.as_str())
+    assert(said_outdated(heap, &disks, text, asked.as_str()).as_str() == refused)
+    let said = said_outdated(heap, &disks[..4], text, asked.as_str())
     assert(said.as_str().contains("\"result\":{\"changes\""))
     // A file that is new names it too.
-    mut server = opened(&first)
-    let said = said_of(
-        heap,
-        &mut server,
-        &disk(before, "use a.t\nfn c() { t() }\n"),
-        asked.as_str(),
-    )
-    assert(said.as_str().contains("file:///w/src/c.hype"))
+    let first = disk(before)
+    mut talk = Talk.started(heap, "", &first)
+    talk.say(open(heap, "/w/src/a.hype", 1, text).as_str()).drop()
+    talk.files.push((path: "/w/src/c.hype", text: "use a.t\nfn c() { t() }\n"))
+    assert(talk.say(asked.as_str()).as_str().contains("file:///w/src/c.hype"))
 }
 
 test "an action is written once it is picked" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: ""),
-            (path: "/w/src/b.hype", text: "pub struct Spot { }\n"),
-        ],
-    )
-    let start =
-        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"textDocument\":{\"codeAction\":{\"codeActionLiteralSupport\":{\"codeActionKind\":{\"valueSet\":[]}},\"dataSupport\":true,\"resolveSupport\":{\"properties\":[\"edit\"]}}}}}}"
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: ""),
+        (path: "/w/src/b.hype", text: "pub struct Spot { }\n"),
+    ]
+    let abilities =
+        "\"textDocument\":{\"codeAction\":{\"codeActionLiteralSupport\":{\"codeActionKind\":{\"valueSet\":[]}},\"dataSupport\":true,\"resolveSupport\":{\"properties\":[\"edit\"]}}}"
     // One that would need the changes at once is offered none.
-    let plain = said(heap, &mut Server.new(heap), START)
+    let plain = Talk.new(heap, &[]).say(start(heap, "").as_str())
     assert(!plain.as_str().contains("codeActionProvider"))
-    mut server = Server.new(heap)
-    let said = said(heap, &mut server, start)
+    mut talk = Talk.new(heap, &files)
+    let said = talk.say(start(heap, abilities).as_str())
     assert(
         said
             .as_str()
@@ -1105,7 +775,7 @@ test "an action is written once it is picked" fn(heap: Heap) {
                 "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\",\"refactor.extract\",\"refactor.inline\",\"refactor.rewrite\"],\"resolveProvider\":true}",
             ),
     )
-    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a(s: Spot) { }").drop()
+    talk.errors(open(heap, "/w/src/a.hype", 1, "fn a(s: Spot) { }").as_str()).drop()
     let range =
         "\"range\":{\"start\":{\"line\":0,\"character\":9},\"end\":{\"line\":0,\"character\":10}}"
     let head = "\"title\":\"Add `use b.Spot`\",\"kind\":\"quickfix\",\"isPreferred\":true"
@@ -1122,8 +792,8 @@ test "an action is written once it is picked" fn(heap: Heap) {
             heap,
             "{\"id\":7,\"method\":\"textDocument/codeAction\",\"params\":{${of_text}},${range},\"context\":{${one.context}}}}",
         )
-        let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${one.result}}")
-        assert(said_of(heap, &mut server, &disk, asked.as_str()) == expected)
+        let expected = result(heap, one.result.as_str())
+        assert(talk.say(asked.as_str()) == expected)
     }
     let edit =
         "\"edit\":{\"changes\":{\"file:///w/src/a.hype\":[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}},\"newText\":\"use b.Spot\\n\\n\"}]}}"
@@ -1131,69 +801,51 @@ test "an action is written once it is picked" fn(heap: Heap) {
         heap,
         "{\"id\":7,\"method\":\"codeAction/resolve\",\"params\":${action}}",
     )
-    let given = said_of(heap, &mut server, &disk, pick.as_str())
+    let given = talk.say(pick.as_str())
     assert(
         given == String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{${head},${edit}}}"),
     )
     // The text is another since.
-    told_of(heap, &mut server, &disk, "didChange", "/w/src/a.hype", 2, "fn a(s: Spot) { }").drop()
-    let late = said_of(heap, &mut server, &disk, pick.as_str())
+    talk.errors(change(heap, "/w/src/a.hype", 2, "fn a(s: Spot) { }").as_str()).drop()
+    let late = talk.say(pick.as_str())
     assert(late.as_str().contains("\"code\":-32801"))
     let gone = String.from(
         heap,
         "{\"id\":7,\"method\":\"codeAction/resolve\",\"params\":{\"title\":\"x\",\"data\":{${of_text},\"version\":2},${range}}}}",
     )
-    let gone = said_of(heap, &mut server, &disk, gone.as_str())
+    let gone = talk.say(gone.as_str())
     assert(gone.as_str().contains("this is offered no more"))
-    let bad = said_of(
-        heap,
-        &mut server,
-        &disk,
-        "{\"id\":7,\"method\":\"codeAction/resolve\",\"params\":{\"title\":\"x\"}}",
-    )
+    let bad = talk.say("{\"id\":7,\"method\":\"codeAction/resolve\",\"params\":{\"title\":\"x\"}}")
     assert(bad.as_str().contains("\"code\":-32602"))
 }
 
 test "what is asked of all waits for all" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
-    )
-    let more = "\"newName\":\"b\",\"context\":{\"includeDeclaration\":true}"
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: "")]
+    let more = ",\"newName\":\"b\",\"context\":{\"includeDeclaration\":true}"
     for method in &["references", "rename"] {
-        mut server = started(heap, START)
-        mut out = String.new(heap)
-        let open =
-            "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn a() { }\"}}}"
-        receive(heap, &mut server, open, &mut out).drop()
-        receive(
-            heap,
-            &mut server,
-            question_with(heap, *method, 0, 3, more).as_str(),
-            &mut out,
-        ).drop()
+        mut talk = Talk.started(heap, "", &files)
+        let opening = open(heap, "/w/src/a.hype", 1, "fn a() { }")
+        talk.send(opening.as_str()).drop()
+        talk.send(ask_at(heap, *method, "/w/src/a.hype", 0, 3, more).as_str()).drop()
         // The place, the home, the program and the open file's bodies come first.
         for nth in 0..4_usize {
-            let work = server.work(&mut out) else { panic("the check is not done") }
+            let work = talk.work() else { panic("the check is not done") }
             assert((work is .Check) == (nth == 3))
-            done(heap, &mut server, &disk, work.move(), &mut out)
-            assert(!out.as_str().contains("\"id\":7"))
+            talk.does(work.move())
+            assert(!talk.heard().as_str().contains("\"id\":7"))
         }
-        while server.work(&mut out) is Some(work) {
-            done(heap, &mut server, &disk, work.move(), &mut out)
-        }
-        assert(out.as_str().contains("\"id\":7,\"result\":"))
+        talk.until_idle()
+        assert(talk.heard().as_str().contains("\"id\":7,\"result\":"))
     }
     // A change ends it, as its place was in the text before.
-    mut server = started(heap, START)
-    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a() { }").drop()
-    mut out = String.new(heap)
-    receive(heap, &mut server, question_with(heap, "rename", 0, 3, more).as_str(), &mut out).drop()
-    let change =
-        "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"\"}]}}"
-    receive(heap, &mut server, change, &mut out).drop()
+    mut talk = Talk.started(heap, "", &files)
+    talk.errors(open(heap, "/w/src/a.hype", 1, "fn a() { }").as_str()).drop()
+    talk.send(ask_at(heap, "rename", "/w/src/a.hype", 0, 3, more).as_str()).drop()
+    let changing = change(heap, "/w/src/a.hype", 2, "")
+    talk.send(changing.as_str()).drop()
     assert(
-        messages(heap, out.as_str())
+        talk
+            .heard()
             .as_str()
             .starts_with("{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32801"),
     )
@@ -1204,51 +856,39 @@ test "what is asked of all waits for all" fn(heap: Heap) {
 struct Answer { id: Option[u32], result: Json }
 
 test "a question waits for its program" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: ""),
-            (path: "/w/src/b.hype", text: ""),
-        ],
-    )
-    mut server = started(heap, START)
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: ""), (path: "/w/src/b.hype", text: "")]
+    mut talk = Talk.started(heap, "", &files)
     for path in &["/w/src/a.hype", "/w/src/b.hype", "/x/c.hype"] {
-        mut out = String.new(heap)
-        let open = String.from(
-            heap,
-            "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://${*path}\",\"version\":1,\"text\":\"fn a() { }\"}}}",
-        )
-        receive(heap, &mut server, open.as_str(), &mut out).drop()
+        talk.send(open(heap, *path, 1, "fn a() { }").as_str()).drop()
     }
     // None is answered while nothing is read, but for one of a text that is there no more.
-    mut out = String.new(heap)
     for (id:, path:) in &[
         (id: 1_usize, path: "/w/src/a.hype"),
         (id: 2, path: "/w/src/b.hype"),
         (id: 3, path: "/x/c.hype"),
         (id: 4, path: "/w/src/a.hype"),
     ] {
-        receive(
-            heap,
-            &mut server,
-            question(heap, *id, "hover", *path, 0, 3).as_str(),
-            &mut out,
-        ).drop()
+        talk
+            .send(
+                ask_as(
+                    heap,
+                    *id,
+                    "hover",
+                    *path,
+                    ",\"position\":{\"line\":0,\"character\":3}",
+                ).as_str(),
+            )
+            .drop()
     }
-    assert(out.is_empty())
-    let change =
-        "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/b.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"\"}]}}"
-    receive(heap, &mut server, change, &mut out).drop()
-    let changed = messages(heap, out.as_str())
+    assert(talk.is_silent())
+    let changing = change(heap, "/w/src/b.hype", 2, "")
+    talk.send(changing.as_str()).drop()
+    let changed = talk.heard()
     assert(changed.as_str().starts_with("{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32801"))
     assert(changed.as_str().lines().count() == 1)
-    out.clear()
-    while server.work(&mut out) is Some(work) {
-        done(heap, &mut server, &disk, work.move(), &mut out)
-    }
+    talk.until_idle()
     mut answers = String.new(heap)
-    for line in messages(heap, out.as_str()).as_str().lines() {
+    for line in talk.heard().as_str().lines() {
         let answer: Answer = json.read(heap, line) catch error { panic("${error}: ${line}") }
         if answer.id is Some(id) {
             let is_there = answer.result.get("contents") is Some(_)
@@ -1260,74 +900,63 @@ test "a question waits for its program" fn(heap: Heap) {
 }
 
 test "a name is found in the workspace" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[
-            (path: "/w/package.hype", text: MANIFEST),
-            (path: "/w/src/a.hype", text: ""),
-            (path: "/w/src/b.hype", text: "\npub struct Spot { }\n"),
-        ],
-    )
-    let asked = "{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{\"query\":\"spot\"}}"
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: ""),
+        (path: "/w/src/b.hype", text: "\npub struct Spot { }\n"),
+    ]
+    let asked = search(heap, "spot")
     let of_b =
         "{\"name\":\"Spot\",\"kind\":23,\"containerName\":\"b\",\"location\":{\"uri\":\"file:///w/src/b.hype\",\"range\":{\"start\":{\"line\":1,\"character\":11},\"end\":{\"line\":1,\"character\":15}}}}"
-    mut server = started(heap, START)
+    mut talk = Talk.started(heap, "", &files)
     // No file is open, so no workspace is.
-    let none = said(heap, &mut server, asked)
+    let none = talk.say(asked.as_str())
     assert(none.as_str() == "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":[]}")
-    mut out = String.new(heap)
-    let open =
-        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn spots() { }\"}}}"
-    receive(heap, &mut server, open, &mut out).drop()
-    receive(heap, &mut server, asked, &mut out).drop()
+    let opening = open(heap, "/w/src/a.hype", 1, "fn spots() { }")
+    talk.send(opening.as_str()).drop()
+    talk.send(asked.as_str()).drop()
     // A change does not end it.
-    let change =
-        "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"fn a_spot( {\"}]}}"
-    receive(heap, &mut server, change, &mut out).drop()
-    assert(out.is_empty())
+    let changing = change(heap, "/w/src/a.hype", 2, "fn a_spot( {")
+    talk.send(changing.as_str()).drop()
+    assert(talk.is_silent())
     // It is answered once the files are read, after the place and the home, before any check.
     for _ in 0..3_usize {
-        let work = server.work(&mut out) else { panic("nothing is read yet") }
+        let work = talk.work() else { panic("nothing is read yet") }
         assert(!(work is .Check))
-        done(heap, &mut server, &disk, work.move(), &mut out)
+        talk.does(work.move())
     }
     let expected = String.from(
         heap,
         "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":[${of_b},{\"name\":\"a_spot\",\"kind\":12,\"containerName\":\"a\",\"location\":{\"uri\":\"file:///w/src/a.hype\",\"range\":{\"start\":{\"line\":0,\"character\":3},\"end\":{\"line\":0,\"character\":9}}}}]}",
     )
-    assert(messages(heap, out.as_str()).as_str().starts_with(expected.as_str()))
-    let bad = said(heap, &mut server, "{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{}}")
+    assert(talk.heard().as_str().starts_with(expected.as_str()))
+    let bad = talk.say("{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{}}")
     assert(bad.as_str().contains("-32602"))
 }
 
 test "a search that waits is answered as the last file closes" fn(heap: Heap) {
-    let open =
-        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"\"}}}"
-    let change =
-        "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"fn\"}]}}"
-    let search = "{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{\"query\":\"a\"}}"
-    let close =
-        "{\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\"}}}"
+    let opening = open(heap, "/w/src/a.hype", 1, "")
+    let changing = change(heap, "/w/src/a.hype", 2, "fn")
+    let searching = search(heap, "a")
+    let closing = tell(heap, "didClose", "/w/src/a.hype")
     for has_change in &[false, true] {
-        mut server = started(heap, START)
-        mut out = String.new(heap)
-        receive(heap, &mut server, open, &mut out).drop()
+        mut talk = Talk.started(heap, "", &[])
+        talk.send(opening.as_str()).drop()
         if *has_change {
-            receive(heap, &mut server, change, &mut out).drop()
+            talk.send(changing.as_str()).drop()
         }
-        receive(heap, &mut server, search, &mut out).drop()
-        assert(out.is_empty())
-        receive(heap, &mut server, close, &mut out).drop()
-        let said = messages(heap, out.as_str())
+        talk.send(searching.as_str()).drop()
+        assert(talk.is_silent())
+        talk.send(closing.as_str()).drop()
+        let said = talk.heard()
         assert(said.as_str() == "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":[]}")
     }
 }
 
 /// The names of the documents whose home is asked for next, and of what is read, until nothing is left to do.
-fn asked_for(heap: Heap, server: &mut Server, disk: &Disk) -> String {
+fn asked_for(heap: Heap, talk: &mut Talk) -> String {
     mut asked = String.new(heap)
-    mut out = String.new(heap)
-    while server.work(&mut out) is Some(work) {
+    while talk.work() is Some(work) {
         match &work {
             .House(path:, ..) => {
                 let path = path.as_str().strip_prefix(DRIVE) else { panic("a file of the disk") }
@@ -1340,67 +969,55 @@ fn asked_for(heap: Heap, server: &mut Server, disk: &Disk) -> String {
             },
             _ => { },
         }
-        done(heap, server, disk, work.move(), &mut out)
+        talk.does(work.move())
     }
     asked
 }
 
 test "a manifest that opens or closes says anew what each file belongs to" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
-    )
-    let open = |path: &Str| String.from(
-        heap,
-        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\",\"version\":1,\"text\":\"\"}}}",
-    )
-    let close = |path: &Str| String.from(
-        heap,
-        "{\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\"}}}",
-    )
-    mut server = started(heap, START)
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: "")]
+    let close = |path: &Str| tell(heap, "didClose", path)
+    mut talk = Talk.started(heap, "", &files)
     let steps = [
-        (message: open("/w/src/a.hype"), asked: "/w/src/a.hype disk"),
-        (message: open("/w/package.hype"), asked: "/w/src/a.hype /w/package.hype open"),
+        (message: open(heap, "/w/src/a.hype", 1, ""), asked: "/w/src/a.hype disk"),
+        (
+            message: open(heap, "/w/package.hype", 1, ""),
+            asked: "/w/src/a.hype /w/package.hype open",
+        ),
         (message: close("/w/package.hype"), asked: "/w/src/a.hype disk"),
         // A module says nothing of the others.
-        (message: open("/w/src/b.hype"), asked: "/w/src/b.hype disk"),
+        (message: open(heap, "/w/src/b.hype", 1, ""), asked: "/w/src/b.hype disk"),
         (message: close("/w/src/b.hype"), asked: "disk"),
     ]
     for step in &steps {
-        mut out = String.new(heap)
-        receive(heap, &mut server, step.message.as_str(), &mut out).drop()
-        assert(asked_for(heap, &mut server, &disk).as_str() == step.asked)
+        talk.send(step.message.as_str()).drop()
+        assert(asked_for(heap, &mut talk).as_str() == step.asked)
     }
 }
 
 test "of two documents of one file the last one stands for it" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
-    )
-    mut server = started(heap, START)
-    mut out = String.new(heap)
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: "")]
+    mut talk = Talk.started(heap, "", &files)
     // `link` leads to `a.hype`, which has a line more there.
     for (path:, text:) in &[
         (path: "/w/src/a.hype", text: "fn a() -> u8 { true }"),
-        (path: "/w/src/link", text: "\\nfn a() -> u8 { true }"),
+        (path: "/w/src/link", text: "\nfn a() -> u8 { true }"),
     ] {
-        let message = String.from(
-            heap,
-            "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://${*path}\",\"version\":1,\"text\":\"${*text}\"}}}",
-        )
-        receive(heap, &mut server, message.as_str(), &mut out).drop()
+        talk.send(open(heap, *path, 1, *text).as_str()).drop()
     }
-    while server.work(&mut out) is Some(work) {
+    while talk.work() is Some(work) {
         match work.move() {
             .Place(name:, ..) => {
-                server.placed(name.as_str(), Some(real_path(heap, "/w/src/a.hype")), &mut out)
+                talk.server.placed(
+                    name.as_str(),
+                    Some(real_path(heap, "/w/src/a.hype")),
+                    &mut talk.out,
+                )
             },
-            work => done(heap, &mut server, &disk, work.move(), &mut out),
+            work => talk.does(work.move()),
         }
     }
-    let said = told(heap, messages(heap, out.as_str()).as_str())
+    let said = told(heap, talk.heard().as_str())
     assert(
         said.as_str() ==
             "file:///w/src/link 1: 1-1 expected `u8`, found `bool`;\nfile:///w/src/a.hype 1:\n",
@@ -1411,71 +1028,165 @@ test "of two documents of one file the last one stands for it" fn(heap: Heap) {
         (path: "/w/src/link", is_there: true),
     ] {
         let line = if *is_there { 1_usize } else { 0 }
-        let asked = question(heap, 7, "hover", *path, line, 3)
-        let answer = said_of(heap, &mut server, &disk, asked.as_str())
+        let asked = ask_at(heap, "hover", *path, line, 3, "")
+        let answer = talk.say(asked.as_str())
         assert(answer.as_str().contains("\"contents\"") == *is_there)
     }
 }
 
 test "a request that is given up ends where it waits" fn(heap: Heap) {
-    let disk = disk_of(
-        heap,
-        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
-    )
-    mut server = started(heap, START)
-    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a() { }").drop()
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: "")]
+    mut talk = Talk.started(heap, "", &files)
+    talk.errors(open(heap, "/w/src/a.hype", 1, "fn a() { }").as_str()).drop()
     let cancel = "{\"method\":\"$/cancelRequest\",\"params\":{\"id\":7}}"
-    let search = "{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{\"query\":\"a\"}}"
+    let searching = search(heap, "a")
     let given_up =
         "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32800,\"message\":\"the request was given up\"}}"
-    mut out = String.new(heap)
-    let rename = question_with(heap, "rename", 0, 3, "\"newName\":\"b\"")
-    receive(heap, &mut server, rename.as_str(), &mut out).drop()
-    assert(out.is_empty())
-    receive(heap, &mut server, cancel, &mut out).drop()
-    assert(messages(heap, out.as_str()).as_str() == given_up)
-    assert(server.work(&mut out) is None)
+    let rename = ask_at(heap, "rename", "/w/src/a.hype", 0, 3, ",\"newName\":\"b\"")
+    talk.send(rename.as_str()).drop()
+    assert(talk.is_silent())
+    talk.send(cancel).drop()
+    assert(talk.heard().as_str() == given_up)
+    assert(talk.work() is None)
     // It has its answer, and one that is asked again has another.
-    out.clear()
-    receive(heap, &mut server, cancel, &mut out).drop()
-    assert(out.is_empty())
-    receive(heap, &mut server, rename.as_str(), &mut out).drop()
-    assert(server.work(&mut out) is Some(.Read(..)))
+    talk.send(cancel).drop()
+    assert(talk.is_silent())
+    talk.send(rename.as_str()).drop()
+    assert(talk.work() is Some(.Read(..)))
     // A search, which waits for the programs.
-    mut server = started(heap, START)
-    let open =
-        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"\"}}}"
-    out.clear()
-    for message in &[open, search, cancel] {
-        receive(heap, &mut server, *message, &mut out).drop()
+    mut talk = Talk.started(heap, "", &files)
+    let opening = open(heap, "/w/src/a.hype", 1, "")
+    for message in &[opening.as_str(), searching.as_str(), cancel] {
+        talk.send(*message).drop()
     }
-    assert(messages(heap, out.as_str()).as_str() == given_up)
+    assert(talk.heard().as_str() == given_up)
 }
 
 test "no more questions wait than are kept" fn(heap: Heap) {
-    mut server = started(heap, START)
-    mut out = String.new(heap)
-    let open =
-        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.hype\",\"version\":1,\"text\":\"\"}}}"
-    receive(heap, &mut server, open, &mut out).drop()
+    mut talk = Talk.started(heap, "", &[])
+    let opening = open(heap, "/w/a.hype", 1, "")
+    talk.send(opening.as_str()).drop()
     for id in 0..QUESTION_COUNT_MAX {
-        receive(
-            heap,
-            &mut server,
-            question(heap, id, "hover", "/w/a.hype", 0, 0).as_str(),
-            &mut out,
-        ).drop()
+        talk
+            .send(
+                ask_as(
+                    heap,
+                    id,
+                    "hover",
+                    "/w/a.hype",
+                    ",\"position\":{\"line\":0,\"character\":0}",
+                ).as_str(),
+            )
+            .drop()
     }
-    assert(out.is_empty())
-    receive(
-        heap,
-        &mut server,
-        question(heap, 999, "hover", "/w/a.hype", 0, 0).as_str(),
-        &mut out,
-    ).drop()
-    let said = messages(heap, out.as_str())
+    assert(talk.is_silent())
+    talk
+        .send(
+            ask_as(
+                heap,
+                999,
+                "hover",
+                "/w/a.hype",
+                ",\"position\":{\"line\":0,\"character\":0}",
+            ).as_str(),
+        )
+        .drop()
+    let said = talk.heard()
     assert(said.as_str().starts_with("{\"jsonrpc\":\"2.0\",\"id\":999,\"error\":{\"code\":-32803"))
     // One with no place is no question.
-    let bad = asked(heap, &mut server, "hover", "file:///w/a.hype")
+    let bad = talk.say(ask(heap, "hover", "file:///w/a.hype", "").as_str())
     assert(bad.as_str().contains("-32602"))
+}
+
+test "a workspace goes with its last file, and no other does" fn(heap: Heap) {
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: "fn at_w() { }\n"),
+        (path: "/v/package.hype", text: "name = \"a.v\"\n"),
+        (path: "/v/src/b.hype", text: "fn at_v() -> u8 { true }\n"),
+    ]
+    mut talk = Talk.started(heap, "", &files)
+    let of_w = talk.errors(open(heap, "/w/src/a.hype", 1, "fn at_w() { }").as_str())
+    assert(of_w.as_str() == "file:///w/src/a.hype 1:\n")
+    let of_v = talk.errors(open(heap, "/v/src/b.hype", 1, "fn at_v() -> u8 { true }").as_str())
+    assert(of_v.as_str() == "file:///v/src/b.hype 1: 0-0 expected `u8`, found `bool`;\n")
+    let places = |talk: &mut Talk| {
+        let found = talk.say(search(heap, "at_").as_str())
+        (w: found.as_str().contains("/w/src/a.hype"), v: found.as_str().contains("/v/src/b.hype"))
+    }
+    let (w:, v:) = places(&mut talk)
+    assert(w)
+    assert(v)
+    let closed = talk.errors(tell(heap, "didClose", "/v/src/b.hype").as_str())
+    assert(closed.as_str() == "file:///v/src/b.hype:\n")
+    let (w:, v:) = places(&mut talk)
+    assert(w)
+    assert(!v)
+}
+
+test "a document whose file is in no place is checked alone" fn(heap: Heap) {
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: "")]
+    mut talk = Talk.started(heap, "", &files)
+    talk.send(open(heap, "/w/src/a.hype", 1, "fn a() -> u8 { true }").as_str()).drop()
+    talk.send(ask_at(heap, "hover", "/w/src/a.hype", 0, 3, "").as_str()).drop()
+    assert(talk.is_silent())
+    let place = talk.work() else { panic("a place to look for") }
+    match &place {
+        .Place(name:, ..) => talk.server.placed(name.as_str(), None, &mut talk.out),
+        _ => panic("nothing is known of its place"),
+    }
+    // Of its text alone no type is wrong, and nothing can be said of a name.
+    let said = talk.heard()
+    let said = said.as_str()
+    assert(said.contains(result(heap, "null").as_str()))
+    assert(said.contains("\"version\":1,\"diagnostics\":[]"))
+    assert(talk.work() is None)
+    assert(
+        talk.say(ask(heap, "formatting", "/w/src/a.hype", "").as_str()).as_str().contains("result"),
+    )
+}
+
+test "a question of a workspace that cannot be read has no answer" fn(heap: Heap) {
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: "")]
+    mut talk = Talk.started(heap, "", &files)
+    talk.send(open(heap, "/w/src/a.hype", 1, "fn a() { }").as_str()).drop()
+    let hover = ask_at(heap, "hover", "/w/src/a.hype", 0, 3, "")
+    let rename = ask_at(heap, "rename", "/w/src/a.hype", 0, 3, ",\"newName\":\"b\"")
+    talk.send(hover.as_str()).drop()
+    loop {
+        let work = talk.work() else { panic("it is not read") }
+        match work.move() {
+            .Read(folder:, reason:, ..) => {
+                assert(talk.is_silent())
+                let path = real_path(heap, "/w/package.hype")
+                let why = Report.of_path(heap, path.move(), String.from(heap, "no such folder"))
+                talk.server.read(folder.as_str(), reason.move(), Err(why.move()), &mut talk.out)
+                break
+            },
+            work => talk.does(work.move()),
+        }
+    }
+    assert(talk.heard().as_str().contains(result(heap, "null").as_str()))
+    // One that is asked later does not wait, and a person hears why nothing is changed.
+    assert(talk.say(hover.as_str()) == result(heap, "null"))
+    assert(
+        talk.say(rename.as_str()).as_str().contains("the file is in no package that can be read"),
+    )
+}
+
+test "a place is counted as the editor counts it" fn(heap: Heap) {
+    let utf8 = "\"general\":{\"positionEncodings\":[\"utf-8\"]}"
+    let files = [MANIFEST, (path: "/w/src/a.hype", text: "")]
+    // `é` is one unit of UTF-16 and two bytes, so `n` is at 28 or at 29.
+    let text = "fn a(n: u8) { let _ = ('é', n) }"
+    for (abilities:, at:) in &[(abilities: "", at: 28_usize), (abilities: utf8, at: 29)] {
+        mut talk = Talk.started(heap, *abilities, &files)
+        talk.say(open(heap, "/w/src/a.hype", 1, text).as_str()).drop()
+        let said = talk.say(ask_at(heap, "hover", "/w/src/a.hype", 0, *at, "").as_str())
+        let range = String.from(
+            heap,
+            "\"range\":{\"start\":{\"line\":0,\"character\":${*at}},\"end\":{\"line\":0,\"character\":${*at + 1}}}",
+        )
+        assert(said.as_str().contains(range.as_str()))
+    }
 }

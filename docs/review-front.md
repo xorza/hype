@@ -539,14 +539,6 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-20. Conversations with the server
-Files: `compiler/hype/lsp/src/messages.hype` (new, for tests), `tests.hype`, `tests/harness/tests/hype/lsp.rs`
-Needs: front-19      Waits for the owner: nothing
-- [ ] `compiler/hype/lsp/src/tests.hype:133`: `didOpen` is written out nine times in escaped JSON. Target: `messages.hype` with `open`, `change`, `close`, `ask`, and `Talk` with `send`, `step` and `until_idle`.
-      Test: the tests that exist, and new rows: two workspaces of which one closes, `placed` with no path, a question while its workspace cannot be read, a hover counted in UTF-8, a header of 4,097 bytes.
-- [ ] `tests/harness/tests/hype/lsp.rs:479`: the texts that nobody wrote are asked 11 kinds of question and never for the outline, the folds, the formatted text or a symbol of the workspace, all of which work on broken texts. Target: the four in `KINDS`, each with its own parameters.
-      Test: the server answers all of them over every changed case.
-
 #### front-22. Less waiting in the editor
 Files: `compiler/hype/lsp/src/workspaces.hype`, `documents.hype`, `document.hype`, `server.hype`, `compiler/hype/sema/src/check.hype`, `docs/research/`
 Needs: front-19. `Defs.bodies` has the rows for the third item      Waits for the owner: nothing
@@ -554,6 +546,8 @@ Needs: front-19. `Defs.bodies` has the rows for the third item      Waits for th
       Test: two open files, the second typed in: its errors come after one step of `check`, those of the first after two. Measured again with 1 and 21 files.
 - [ ] `compiler/hype/lsp/src/server.hype:815`: opening or closing a file with the text of the disk throws the checked program away: 2.9 s of checking for no change. Target: `TextOf`; `housed` compares by `Workspaces.holds(uri, text)`; a close keeps the program only for `Disk`; a program without the file stays, but for the document's own home.
       Test: an open with the disk's text gives no `Work.Read` and tells the file once by its version; a close after a change and no save gives a `Read`; a close after a save gives none.
+- [ ] `compiler/hype/lsp/src/workspaces.hype`, `change`: a change of a file has the program of every open workspace read and checked again, also of those that have no part of it. Target: only those that hold the file, or that miss one of its path.
+      Test: two open workspaces, a change in one gives a `Read` of that one alone, and of both where the one depends on the other.
 - [ ] `compiler/hype/sema/src/check.hype:330`: the check of an associated type is run again for each question and pushes its error again. Target: a `Lazy` for each associated type of an `impl`, kept as those of functions are, in the table `bodies` that sema-tables-17 makes.
       Test: `check_file` twice leaves the number of `program.errors` as it was.
 - [ ] `compiler/hype/ide/src/used_lines.hype:64`: each of 100 offered names parses and formats all `use` lines: 19 ms of 125, and 33 of 152 in a file with many. Target: the parsed `use` tree is kept, and each name is put into it. Only where front-16 leaves the share above a tenth.
@@ -640,3 +634,4 @@ Needs: sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: nothing
 - **front-17**: `text_of` stays shared, as three modules ask an `Option[String]` for its text; a version is an `i32` and a changed file a `FileChange` since the messages are read by `hype.serial`.
 - **front-18**: `Asked` has `Completion` and `Changes` beside `Here` and `Symbols`, and no `Trial` around the two. `AskedChanges` go to the reader of the program and back without their question, so nothing that has them asks which kind it is.
 - **front-19**: no `message.hype`, as `said.hype` has the head of every message since `hype.serial` came; `Client.read` in place of `Client.of`, and what the server can do stays a struct in `abilities.hype`. `search.hype` stays, as it answers of the workspaces and not of a text, with no type of its own.
+- **front-20**: `Talk.say` and `errors` beside `send`, `work`, `does` and `until_idle` in place of `step`, as a test looks at the work before it does it. A header that is too long is refused also where its end came with it.
