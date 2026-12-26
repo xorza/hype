@@ -11,11 +11,15 @@ use hir.{
     PatId, Role,
 }
 use mir.{
-    BlockId, Callee, Captured, Case, Local, LocalId, LocalName, Measure, Mir, Operand, Place,
-    Projection, RESULT, Rvalue, Step, Terminator, WHOLE,
+    BlockId, Callee, Captured, Case, Local, LocalId, LocalName, Measure, Operand, Place, Projection,
+    RESULT, Rvalue, Step, Terminator, WHOLE,
 }
 use mir.body_builder.BodyBuilder
 use mir.constant_writer.constant_data
+use mir.lower.scopes.{
+    Loop, Scopes, begin, close_scope, drop_place, end_above, end_params, exit_to, forget,
+    leave_scopes, temp,
+}
 use mir.lowered.{Given, GivenAs, Implementation, Lowered, Root}
 use program.Program
 use program.adt_region.region_count
@@ -65,71 +69,36 @@ pub struct Lowerer {
     pub(parent) program: &mut Program,
     /// Where the body's nodes are.
     pub(parent) file: FileId,
-    hir: &Hir,
+    pub(parent) hir: &Hir,
     /// The bounds that hold in the body, a run of the program's `predicates`: a value of a
     /// parameter bounded by `Copy` is copied.
     pub(parent) env: Run,
     pub(parent) builder: BodyBuilder,
-    /// The locals whose storage is live where the lowering stands, in the order begun: the
-    /// innermost scope's last.
-    live: Vec[LocalId],
+    pub(parent) scopes: Scopes,
     /// The local of each binding declared so far, by the binding's index from the first that the body
     /// has: a closure's lie together, and a function with many has none of them.
-    binding_locals: Vec[Option[LocalId]],
-    first_binding: usize,
-    /// The loops around the place being lowered, the innermost last.
-    loops: Vec[Loop],
-    /// The blocks and the arms of a `match` around the place being lowered, the innermost
-    /// last.
-    scopes: Vec[Scope],
-    /// The calls deferred by the blocks of `scopes`, each one's a run in the order written.
-    defers: Vec[ExprId],
+    pub(parent) binding_locals: Vec[Option[LocalId]],
+    pub(parent) first_binding: usize,
     /// The choice of a side of each `|` of the case of a pattern being lowered: the `|`
     /// and the side.
-    choices: Vec[(pat: PatId, side: PatId)],
+    pub(parent) choices: Vec[(pat: PatId, side: PatId)],
     /// The bindings of the pattern being lowered.
-    pat_bindings: Vec[BindingId],
+    pub(parent) pat_bindings: Vec[BindingId],
     /// The operands of the lists being built, the innermost last.
-    operand_stack: Vec[Operand],
+    pub(parent) operand_stack: Vec[Operand],
     /// How many parameters the body has, a closure's captures among them.
-    param_count: usize,
+    pub(parent) param_count: usize,
     /// Where each binding is that is in no local of its own: one of its function that a closure
     /// being lowered captures, in the captures its first parameter holds or refers to, and one of
     /// an arm whose guard is being lowered, in the scrutinee.
-    elsewhere: Vec[(binding: BindingId, place: Place)],
-    captured: Vec[Captured],
+    pub(parent) elsewhere: Vec[(binding: BindingId, place: Place)],
+    pub(parent) captured: Vec[Captured],
     /// Each place a binding was given, one of a `defer` at each exit it is lowered at.
-    given: Vec[Given],
-    implementations: Vec[Implementation],
-    uncopied: Vec[LocalId],
-    branches: Branches,
-    has_unchosen: bool,
-}
-
-@derive(Copy)
-struct Loop {
-    /// Where `continue` goes.
-    next: BlockId,
-    /// Where `break` goes.
-    exit: BlockId,
-    /// How many locals are live around the loop: a `break` and a `continue` end the rest.
-    live: usize,
-    /// How many scopes are around the loop: a `break` and a `continue` leave the rest.
-    scopes: usize,
-}
-
-/// A block, or an arm of a `match`, whose locals end together where it is left.
-@derive(Copy)
-struct Scope {
-    /// Where its locals start in `live`.
-    live: usize,
-    /// Where the temporaries of its statement being lowered start in `live`: its bindings
-    /// are below them.
-    temps: usize,
-    /// Where its deferred calls start in `defers`.
-    defers: usize,
-    /// Where it is written.
-    node: NodeId,
+    pub(parent) given: Vec[Given],
+    pub(parent) implementations: Vec[Implementation],
+    pub(parent) uncopied: Vec[LocalId],
+    pub(parent) branches: Branches,
+    pub(parent) has_unchosen: bool,
 }
 
 /// The comparison an `assert` holds, and its two sides.
@@ -181,7 +150,7 @@ struct Held { lent: Place, subject: Subject }
 
 /// Where the value of an expression goes.
 @derive(Copy)
-enum Dest {
+pub(parent) enum Dest {
     /// Nowhere: the expression runs for what it does.
     Discard,
     /// To a place nothing in the expression reads, as it holds no value yet, or that an
@@ -215,15 +184,12 @@ impl Lowerer {
             hir:,
             env:,
             builder: BodyBuilder.new(heap),
-            live: Vec.new(heap),
+            scopes: Scopes.new(heap),
             binding_locals: Vec.new(heap),
             first_binding: match root {
                 .Function(_) => 0,
                 .Closure(nth) => hir.tables.closures[nth].params.start(),
             },
-            loops: Vec.new(heap),
-            scopes: Vec.new(heap),
-            defers: Vec.new(heap),
             choices: Vec.new(heap),
             pat_bindings: Vec.new(heap),
             operand_stack: Vec.new(heap),
@@ -257,12 +223,10 @@ impl Lowerer {
         lowerer.lower(heap, body, Dest.Init(result))
         // A function's body is a block, which ends its own; a comptime value's expression
         // ends the temporaries it is made with here.
-        lowerer.exit(0, node)
-        lowerer.end_params(node)
+        exit_to(&mut lowerer, 0, node)
+        end_params(&mut lowerer, node)
         lowerer.builder.end(Terminator.Return, node)
-        assert(lowerer.loops.is_empty())
-        assert(lowerer.scopes.is_empty())
-        assert(lowerer.defers.is_empty())
+        lowerer.scopes.assert_closed()
         assert(lowerer.operand_stack.is_empty())
         let Lowerer(
             builder:,
@@ -414,146 +378,12 @@ impl Lowerer {
         self.given.push(Given(place:, given:))
     }
 
-    /// A local of its own for a value in between, which lives to the end of the scope the
-    /// lowering stands in. `node` is what needs it.
-    fn temp(self: &mut Self, ty: TyId, node: NodeId) -> Place {
-        let local = self.builder.locals.push(Local(ty:, name: None, known: None))
-        self.begin(local, node)
-        Place.whole(local)
-    }
-
     /// Where the value of `expr` goes: the place of `dest`, or a local of its own for a
     /// value that is discarded and still has to be made.
     fn place_of(self: &mut Self, dest: Dest, expr: ExprId) -> Place {
         match dest.place() {
             Some(place) => place,
-            None => self.temp(self.ty(expr), self.hir.tables.nodes[expr]),
-        }
-    }
-
-    /// The storage of a local begins, to end with the scope the lowering stands in.
-    fn begin(self: &mut Self, local: LocalId, node: NodeId) {
-        self.builder.begin_storage(local, node)
-        self.live.push(local)
-    }
-
-    /// Moves `value`, of the type `ty`, to a local whose storage ends and whose value does not.
-    fn forget(self: &mut Self, ty: TyId, value: Operand, node: NodeId) {
-        let local = self.builder.locals.push(Local(ty:, name: None, known: None))
-        self.builder.begin_storage(local, node)
-        self.builder.push(Place.whole(local), Rvalue.Use(value), node)
-        self.builder.end_storage(local, node)
-    }
-
-    /// A local ends: the value it holds, then its storage. `node` is what ends it.
-    fn end_local(self: &mut Self, local: LocalId, node: NodeId) {
-        assert(self.builder.is_settled())
-        self.drop_local(local, node)
-        self.builder.end_storage(local, node)
-    }
-
-    /// The value a local holds ends, where its type has one that does.
-    fn drop_local(self: &mut Self, local: LocalId, node: NodeId) {
-        if needs_drop(self.program, self.builder.locals[local].ty) {
-            self.drop_place(Place.whole(local), node)
-        }
-    }
-
-    /// The value a place holds ends. Whether it holds one there is decided later, by
-    /// [`Elaborator`](crate::mir::elaborate::Elaborator), which counts on the block entered
-    /// here following the drop with no other way to it.
-    fn drop_place(self: &mut Self, place: Place, node: NodeId) {
-        let next = self.builder.block()
-        self.builder.end(Terminator.Drop(place:, next:), node)
-        self.builder.enter(next)
-    }
-
-    /// Ends the locals that began after the first `mark` did, the last first, on a way out
-    /// of their scopes that leaves what is written after it to them.
-    fn end_above(self: &mut Self, mark: usize, node: NodeId) {
-        self.end_run(Run.new(mark, self.live.len()), node)
-    }
-
-    /// Ends a run of `live`, the last first.
-    fn end_run(self: &mut Self, run: Run, node: NodeId) {
-        for nth in (run.start()..run.end()).rev() {
-            self.end_local(self.live[nth], node)
-        }
-    }
-
-    /// Leaves the scopes from the `depth`th in, and ends the locals from the first `mark`
-    /// on, on a way out that leaves what is written after it to them: in each scope, the
-    /// innermost first, what its statement is made with, then its deferred calls, the last
-    /// first, then its bindings.
-    fn leave_scopes(self: &mut Self, heap: Heap, depth: usize, mark: usize, node: NodeId) {
-        for nth in (depth..self.scopes.len()).rev() {
-            let scope = self.scopes[nth]
-            let (live_end:, defers_end:) = match self.scopes.as_slice().get(nth + 1) {
-                Some(inner) => (live_end: inner.live, defers_end: inner.defers),
-                None => (live_end: self.live.len(), defers_end: self.defers.len()),
-            }
-            self.end_run(Run.new(scope.temps, live_end), node)
-            for defer_ in (scope.defers..defers_end).rev() {
-                self.lower_deferred(heap, self.defers[defer_])
-            }
-            self.end_run(Run.new(scope.live, scope.temps), node)
-        }
-        let end = match self.scopes.as_slice().get(depth) {
-            Some(scope) => scope.live,
-            None => self.live.len(),
-        }
-        self.end_run(Run.new(mark, end), node)
-    }
-
-    /// A deferred call, run where its block is left.
-    fn lower_deferred(self: &mut Self, heap: Heap, call: ExprId) {
-        let mark = self.live.len()
-        self.lower(heap, call, Dest.Discard)
-        self.exit(mark, self.hir.tables.nodes[call])
-    }
-
-    /// The scope of what is written at `node` begins, its locals from here on.
-    fn open_scope(self: &mut Self, node: NodeId) {
-        let live = self.live.len()
-        self.scopes.push(Scope(live:, temps: live, defers: self.defers.len(), node:))
-    }
-
-    /// The statement lowered next in the innermost scope makes its temporaries from here.
-    fn start_statement(self: &mut Self) -> usize {
-        let mark = self.live.len()
-        let innermost = self.scopes.len() - 1
-        self.scopes[innermost].temps = mark
-        mark
-    }
-
-    fn innermost(self: &Self) -> Scope {
-        *(self.scopes.last() else { panic("a scope is open") })
-    }
-
-    /// The innermost scope ends where its last statement did: its deferred calls, then its
-    /// bindings.
-    fn close_scope(self: &mut Self, heap: Heap) {
-        let scope = self.innermost()
-        assert(scope.temps == self.live.len())
-        for defer_ in (scope.defers..self.defers.len()).rev() {
-            self.lower_deferred(heap, self.defers[defer_])
-        }
-        self.defers.truncate(scope.defers)
-        self.exit(scope.live, scope.node)
-        self.scopes.pop().drop()
-    }
-
-    /// Ends the scope of the locals that began after the first `mark` did.
-    fn exit(self: &mut Self, mark: usize, node: NodeId) {
-        self.end_above(mark, node)
-        self.live.truncate(mark)
-    }
-
-    /// The parameters end, the last first, where the function returns: their values, as
-    /// their storage is the call's.
-    fn end_params(self: &mut Self, node: NodeId) {
-        for nth in (0..self.param_count).rev() {
-            self.drop_local(Mir.param(nth), node)
+            None => temp(self, self.ty(expr), self.hir.tables.nodes[expr]),
         }
     }
 
@@ -594,7 +424,7 @@ impl Lowerer {
     /// The place of the program's data of the type `ty` that `lent` refers to.
     fn data(self: &mut Self, lent: Rvalue, ty: TyId, node: NodeId) -> Place {
         let ty = self.lent_ty(ty)
-        let place = self.temp(ty, node)
+        let place = temp(self, ty, node)
         self.builder.push(place, lent, node)
         self.builder.part(place, Projection.Deref)
     }
@@ -725,7 +555,7 @@ impl Lowerer {
     }
 
     /// Lowers an expression, its value going to `dest`.
-    fn lower(self: &mut Self, heap: Heap, expr: ExprId, dest: Dest) {
+    pub(parent) fn lower(self: &mut Self, heap: Heap, expr: ExprId, dest: Dest) {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
         match hir.tables.exprs[expr] {
@@ -900,21 +730,21 @@ impl Lowerer {
             .While(cond:, body:) => self.lower_while(heap, expr, cond, body, dest),
             .Loop(body) => self.lower_loop(heap, expr, body, dest),
             .Break => {
-                let around = *(self.loops.last() else { panic("a `break` is inside a loop") })
-                self.leave_scopes(heap, around.scopes, around.live, node)
+                let around = self.scopes.innermost_loop()
+                leave_scopes(self, heap, around.scopes, around.live, node)
                 self.builder.leave(Terminator.Goto(around.exit), node)
             },
             .Continue => {
-                let around = *(self.loops.last() else { panic("a `continue` is inside a loop") })
-                self.leave_scopes(heap, around.scopes, around.live, node)
+                let around = self.scopes.innermost_loop()
+                leave_scopes(self, heap, around.scopes, around.live, node)
                 self.builder.leave(Terminator.Goto(around.next), node)
             },
             .Return(value) => {
                 if value is Some(value) {
                     self.lower(heap, value, Dest.Init(Place.whole(RESULT)))
                 }
-                self.leave_scopes(heap, 0, 0, node)
-                self.end_params(node)
+                leave_scopes(self, heap, 0, 0, node)
+                end_params(self, node)
                 self.builder.leave(Terminator.Return, node)
             },
             .Error => panic("a body with an error is not lowered"),
@@ -991,12 +821,12 @@ impl Lowerer {
                     .Ty(ty) => ty,
                     _ => { panic("what is forgotten is of a type") },
                 }
-                self.forget(ty, value, node)
+                forget(self, ty, value, node)
             } else if intrinsic == Some(Intrinsic.DropInPlace) {
                 let pointer = self.operand_stack[mark]
                 self.operand_stack.truncate(mark)
                 let ended = self.behind(pointer, node)
-                self.drop_place(ended, node)
+                drop_place(self, ended, node)
             } else if intrinsic is Some(intrinsic) && !intrinsic.is_call() {
                 let value = self.intrinsic(intrinsic, generics, mark, expr)
                 self.operand_stack.truncate(mark)
@@ -1059,7 +889,7 @@ impl Lowerer {
                 let ty = self.program.types.intern(
                     TyKind.Ref(mutability: Mutability.Mutable, pointee: self.ty(closure)),
                 )
-                let reference = self.temp(ty, node)
+                let reference = temp(self, ty, node)
                 self.builder.push(reference, Rvalue.Lend(global), node)
                 self.builder.part(reference, Projection.Deref)
             },
@@ -1100,7 +930,7 @@ impl Lowerer {
             if made is Some(_) {
                 self.check_again(place, node)
             }
-            self.drop_place(place, node)
+            drop_place(self, place, node)
             let value = made else self.operand(heap, value)
             self.builder.push(place, Rvalue.Use(value), node)
         } else if place.projection == WHOLE &&
@@ -1142,7 +972,7 @@ impl Lowerer {
         self.builder.note_read(place, place_node)
         mut lhs = self.read(place, ty)
         if !self.is_inert(value) {
-            let before = self.temp(ty, place_node)
+            let before = temp(self, ty, place_node)
             self.builder.push(before, Rvalue.Use(lhs), place_node)
             lhs = self.read(before, ty)
         }
@@ -1204,28 +1034,28 @@ impl Lowerer {
     ) {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
-        self.open_scope(node)
+        self.scopes.open(node)
         for statement in stmts {
             let node = hir.tables.nodes[*statement]
             // A binding lives to the block's end, and what its value is made with
             // to the statement's.
             match hir.tables.exprs[*statement] {
                 .Let(pat:, value:) => self.lower_let(heap, pat, value, node),
-                .Defer(call) => self.defers.push(call),
+                .Defer(call) => self.scopes.put_off(call),
                 _ => {
-                    let mark = self.start_statement()
+                    let mark = self.scopes.start_statement()
                     self.lower(heap, *statement, Dest.Discard)
-                    self.exit(mark, node)
+                    exit_to(self, mark, node)
                 },
             }
         }
         // What the last expression is made with ends before the block's bindings.
         if tail is Some(tail) {
-            let mark = self.start_statement()
+            let mark = self.scopes.start_statement()
             self.lower(heap, tail, dest)
-            self.exit(mark, hir.tables.nodes[tail])
+            exit_to(self, mark, hir.tables.nodes[tail])
         }
-        self.close_scope(heap)
+        close_scope(self, heap)
         if tail is None {
             self.write_unit(dest, expr)
         }
@@ -1243,19 +1073,19 @@ impl Lowerer {
     ) {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
-        let mark = self.live.len()
+        let mark = self.scopes.mark()
         let join = self.builder.block()
         let else_block = (otherwise is Some(_)).then(|| self.builder.block())
         let end = self.span(hir.tables.nodes[then]).end()
         self.condition(heap, cond, mark, else_block else join, end)
         // With no `else` the block gives no value.
         self.lower(heap, then, if otherwise is Some(_) { dest } else { Dest.Discard })
-        self.exit(mark, node)
+        exit_to(self, mark, node)
         self.builder.end(Terminator.Goto(join), node)
         if else_block is Some(else_block) && otherwise is Some(otherwise) {
             self.builder.enter(else_block)
             self.lower(heap, otherwise, dest)
-            self.exit(mark, node)
+            exit_to(self, mark, node)
             self.builder.end(Terminator.Goto(join), node)
         }
         self.builder.enter(join)
@@ -1279,11 +1109,10 @@ impl Lowerer {
         let exit = self.builder.block()
         self.builder.end(Terminator.Goto(head), node)
         self.builder.enter(head)
-        let live = self.live.len()
+        let live = self.scopes.mark()
         // Outside the loop: a `break` in the condition leaves the loop around this one.
         self.condition(heap, cond, live, exit, self.span(hir.tables.nodes[body]).end())
-        let around = Loop(next: head, exit:, live:, scopes: self.scopes.len())
-        self.lower_loop_body(heap, body, around, node)
+        self.lower_loop_body(heap, body, self.scopes.around(head, exit, live), node)
         self.write_unit(dest, expr)
     }
 
@@ -1294,7 +1123,7 @@ impl Lowerer {
         let exit = self.builder.block()
         self.builder.end(Terminator.Goto(body_block), node)
         self.builder.enter(body_block)
-        let around = Loop(next: body_block, exit:, live: self.live.len(), scopes: self.scopes.len())
+        let around = self.scopes.around(body_block, exit, self.scopes.mark())
         self.lower_loop_body(heap, body, around, node)
         self.write_unit(dest, expr)
     }
@@ -1302,10 +1131,10 @@ impl Lowerer {
     /// The body of a loop, in the block entered: it runs, then goes to `around.next`, and
     /// what follows the loop goes to `around.exit`.
     fn lower_loop_body(self: &mut Self, heap: Heap, body: ExprId, around: Loop, node: NodeId) {
-        self.loops.push(around)
+        self.scopes.enter_loop(around)
         self.lower(heap, body, Dest.Discard)
-        self.loops.pop().drop()
-        self.exit(around.live, node)
+        self.scopes.leave_loop()
+        exit_to(self, around.live, node)
         self.builder.end(Terminator.Goto(around.next), node)
         self.builder.enter(around.exit)
     }
@@ -1341,16 +1170,16 @@ impl Lowerer {
         let pointee = ty_arg(items[0])
         let alloc_ty = ty_arg(items[1])
         let whole = self.operand(heap, of)
-        let held = self.temp(self.ty(of), node)
+        let held = temp(self, self.ty(of), node)
         self.builder.push(held, Rvalue.Use(whole), node)
         let pointer_ty = self.program.types.intern(
             TyKind.Ptr(mutability: Mutability.Mutable, pointee:),
         )
-        let pointer = self.temp(pointer_ty, node)
+        let pointer = temp(self, pointer_ty, node)
         let from = self.builder.part(held, Projection.Field(0))
         let value = self.unsized_as(Operand.Copy(from), pointee)
         self.builder.push(pointer, value, node)
-        let alloc = self.temp(alloc_ty, node)
+        let alloc = temp(self, alloc_ty, node)
         let from = self.builder.part(held, Projection.Field(1))
         self.builder.push(alloc, Rvalue.Use(Operand.Copy(from)), node)
         self.builder.deinit(held, node)
@@ -1394,25 +1223,25 @@ impl Lowerer {
                     self.lower_cases(&[rest], &[subject], binds, ended, true).drop()
                     self.builder.enter(ended)
                 }
-                self.end_above(mark, node)
+                end_above(self, mark, node)
                 self.builder.end(Terminator.Goto(fail_), node)
                 self.builder.enter(matched)
-                self.live.push_all(locals.as_slice())
+                self.scopes.hold(locals.as_slice())
             },
             _ => {
-                let made = self.live.len()
+                let made = self.scopes.mark()
                 let value = self.operand(heap, cond)
                 let next = self.builder.block()
-                let out = if self.live.len() > mark { self.builder.block() } else { fail_ }
+                let out = if self.scopes.mark() > mark { self.builder.block() } else { fail_ }
                 let cases = self.builder.cases.intern(&[Case(value: 0, target: out)])
                 self.builder.end(Terminator.Switch(value:, cases:, otherwise: next), node)
                 if out != fail_ {
                     self.builder.enter(out)
-                    self.end_above(mark, node)
+                    end_above(self, mark, node)
                     self.builder.end(Terminator.Goto(fail_), node)
                 }
                 self.builder.enter(next)
-                self.exit(made, node)
+                exit_to(self, made, node)
             },
         }
     }
@@ -1430,11 +1259,11 @@ impl Lowerer {
     fn lower_condition(self: &mut Self, heap: Heap, cond: ExprId, dest: Dest) {
         let node = self.hir.tables.nodes[cond]
         let place = self.place_of(dest, cond)
-        let mark = self.live.len()
+        let mark = self.scopes.mark()
         let fail_ = self.builder.block()
         let join = self.builder.block()
         self.condition(heap, cond, mark, fail_, self.span(node).end())
-        self.exit(mark, node)
+        exit_to(self, mark, node)
         for holds in &[true, false] {
             let value = self.program.types.values.intern(Value.Bool(*holds))
             self.builder.push(place, Rvalue.Use(Operand.Const(value)), node)
@@ -1454,9 +1283,9 @@ impl Lowerer {
         place: Place,
         node: NodeId,
     ) {
-        let mark = self.live.len()
+        let mark = self.scopes.mark()
         self.lower(heap, lhs, Dest.Init(place))
-        self.exit(mark, self.hir.tables.nodes[lhs])
+        exit_to(self, mark, self.hir.tables.nodes[lhs])
         let rhs_block = self.builder.block()
         let join = self.builder.block()
         // `false` decides an `&&`, and `true` an `||`.
@@ -1469,7 +1298,7 @@ impl Lowerer {
         self.builder.end(switch, node)
         self.builder.enter(rhs_block)
         self.lower(heap, rhs, Dest.Init(place))
-        self.exit(mark, self.hir.tables.nodes[rhs])
+        exit_to(self, mark, self.hir.tables.nodes[rhs])
         self.builder.end(Terminator.Goto(join), node)
         self.builder.enter(join)
     }
@@ -1507,7 +1336,7 @@ impl Lowerer {
             return
         }
         let bool_ty = self.program.types.intern(TyKind.Bool)
-        let holds = self.temp(bool_ty, cond_node)
+        let holds = temp(self, bool_ty, cond_node)
         let mark = self.operand_stack.len()
         // One given away is read again where the comparison does not hold.
         if sides.iter().any(|side| hir.tables.exprs[*side] is .Move(..)) {
@@ -1535,7 +1364,7 @@ impl Lowerer {
         let switch = Terminator.Switch(value: Operand.Copy(holds), cases:, otherwise: next)
         self.builder.end(switch, node)
         self.builder.enter(failed)
-        let made = self.live.len()
+        let made = self.scopes.mark()
         let place = self.panic_place(heap, call)
         let text = op.comparison() else { panic("the operator compares") }
         let comparison = Value.Text(self.program.symbols.intern(text))
@@ -1548,9 +1377,9 @@ impl Lowerer {
             panic("a library's `assert` is declared with it")
         }
         let never = self.program.types.intern(TyKind.NeverTy)
-        let dest = self.temp(never, node)
+        let dest = temp(self, never, node)
         self.call_item(failed_at, NO_ARGS, mark, dest, node)
-        self.exit(made, node)
+        exit_to(self, made, node)
         self.builder.end(Terminator.Goto(next), node)
         self.builder.enter(next)
     }
@@ -1611,17 +1440,17 @@ impl Lowerer {
             TyKind.Dyn(DynTy(def: show, args: NO_ARGS, stated: NO_ITEMS, threads: NO_THREADS)),
         )
         let reference_ty = self.lent_ty(shown_ty)
-        let shown = self.temp(reference_ty, node)
+        let shown = temp(self, reference_ty, node)
         self.builder.push(shown, Rvalue.Erase(operand: reference, ty: shown_ty), node)
         Operand.Copy(shown)
     }
 
     /// A reference to a local of its own that holds `value`, of the type `ty`, which is copied.
     fn lent_copy(self: &mut Self, value: Operand, ty: TyId, node: NodeId) -> Operand {
-        let copy = self.temp(ty, node)
+        let copy = temp(self, ty, node)
         self.builder.push(copy, Rvalue.Use(value), node)
         let lent_ty = self.lent_ty(ty)
-        let lent = self.temp(lent_ty, node)
+        let lent = temp(self, lent_ty, node)
         self.lend_to(lent, copy, node, node)
         Operand.Copy(lent)
     }
@@ -1782,7 +1611,7 @@ impl Lowerer {
                 }
                 let pointee = self.program.types.intern(TyKind.StrTy)
                 let ty = self.lent_ty(pointee)
-                let place = self.temp(ty, node)
+                let place = temp(self, ty, node)
                 self.builder.push(place, Rvalue.Use(operand), node)
                 place
             },
@@ -1865,15 +1694,15 @@ impl Lowerer {
     /// `let pattern = value` in the block being lowered: what the pattern binds lives to the
     /// block's end, and what the value is made with to the statement's.
     fn lower_let(self: &mut Self, heap: Heap, pat: PatId, value: ExprId, node: NodeId) {
-        let end = self.span(self.innermost().node).end()
+        let end = self.span(self.scopes.innermost().node).end()
         match self.hir.tables.pats[pat] {
             .Binding(binding) => {
                 let known = self.known_after_let(&[binding], node, end)
                 let local = self.declare(binding, known)
-                self.begin(local, node)
-                let mark = self.start_statement()
+                begin(self, local, node)
+                let mark = self.scopes.start_statement()
                 self.lower(heap, value, Dest.Init(Place.whole(local)))
-                self.exit(mark, node)
+                exit_to(self, mark, node)
                 return
             },
             _ => { },
@@ -1882,16 +1711,16 @@ impl Lowerer {
         let known = self.known_after_let(self.pat_bindings.as_slice(), node, end)
         for nth in 0..self.pat_bindings.len() {
             let local = self.declare(self.pat_bindings[nth], known)
-            self.begin(local, node)
+            begin(self, local, node)
         }
         self.pat_bindings.clear()
-        let mark = self.start_statement()
+        let mark = self.scopes.start_statement()
         let subject = self.scrutinee(heap, value)
         let next = self.builder.block()
         let untested = self.lower_cases(&[pat], &[subject], Binds.Begun, next, true)
         assert(untested == None)
         self.builder.enter(next)
-        self.exit(mark, node)
+        exit_to(self, mark, node)
     }
 
     /// The place the patterns of a `let` or a `match` match, and what they do to it: a place
@@ -1929,7 +1758,7 @@ impl Lowerer {
             let is_left = has_guard || scrutinees.len() > 1
             if self.hir.tables.exprs[scrutinee] is .Move(..) && is_left {
                 let node = self.hir.tables.nodes[scrutinee]
-                let moved = self.temp(subject.ty, node)
+                let moved = temp(self, subject.ty, node)
                 self.builder.note_read(subject.place, subject.read_node)
                 let value = match subject.taking {
                     .Read => Operand.Copy(subject.place),
@@ -2011,21 +1840,21 @@ impl Lowerer {
             }
             let body = self.builder.block()
             let untested = if guard is Some(guard) {
-                self.open_scope(arm_node)
+                self.scopes.open(arm_node)
                 Some(self.lower_guard(heap, guard, pats, subjects.as_slice(), body, end))
             } else {
                 let is_last = last == Some(nth)
                 let of = subjects.as_slice()
                 let untested = self.lower_cases(pats, of, Binds.PerCase, body, is_last)
                 self.builder.enter(body)
-                self.open_scope(arm_node)
+                self.scopes.open(arm_node)
                 untested
             }
-            self.live.push_all(locals.as_slice())
-            let mark = self.start_statement()
+            self.scopes.hold(locals.as_slice())
+            let mark = self.scopes.start_statement()
             self.lower(heap, value, dest)
-            self.exit(mark, hir.tables.nodes[value])
-            self.close_scope(heap)
+            exit_to(self, mark, hir.tables.nodes[value])
+            close_scope(self, heap)
             self.builder.end(Terminator.Goto(join), arm_node)
             // The next arm is tested where this one's cases do not match.
             if untested is Some(untested) {
@@ -2079,11 +1908,11 @@ impl Lowerer {
 
     fn lower_in_braces(self: &mut Self, heap: Heap, value: ExprId, dest: Dest) {
         let node = self.hir.tables.nodes[value]
-        self.open_scope(node)
-        let mark = self.start_statement()
+        self.scopes.open(node)
+        let mark = self.scopes.start_statement()
         self.lower(heap, value, dest)
-        self.exit(mark, node)
-        self.close_scope(heap)
+        exit_to(self, mark, node)
+        close_scope(self, heap)
     }
 
     /// Goes on in `body` where the patterns of an arm match and its `guard` holds, with what the
@@ -2127,7 +1956,7 @@ impl Lowerer {
         self.builder.enter(asked)
         mut held = Vec.new(heap)
         self.hold(subjects, &mut held)
-        self.condition(heap, guard, self.live.len(), refused, end)
+        self.condition(heap, guard, self.scopes.mark(), refused, end)
         self.elsewhere.truncate(elsewhere)
         self.release(held.as_slice())
         self.lower_cases(pats, subjects, Binds.PerCase, body, true).drop()
@@ -2539,7 +2368,7 @@ impl Lowerer {
             .Wild | .Literal(..) | .Text(..) => {
                 if hir.tables.pats[pat] == Pat.Wild && needs_drop(self.program, ty) {
                     self.builder.note_read(place, read_node)
-                    self.drop_place(place, node)
+                    drop_place(self, place, node)
                 } else if is_top {
                     self.builder.note_read(place, read_node)
                     self.builder.deinit(place, node)
@@ -2581,7 +2410,7 @@ impl Lowerer {
 
     fn operand_in_temp(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
         let ty = self.ty(expr)
-        let value = self.temp(ty, self.hir.tables.nodes[expr])
+        let value = temp(self, ty, self.hir.tables.nodes[expr])
         self.lower(heap, expr, Dest.Init(value))
         self.read(value, ty)
     }
@@ -2790,7 +2619,7 @@ impl Lowerer {
                         self.is_read(expr) {
                     return self.named_data(expr)
                 }
-                let value = self.temp(self.ty(expr), self.hir.tables.nodes[expr])
+                let value = temp(self, self.ty(expr), self.hir.tables.nodes[expr])
                 self.lower(heap, expr, Dest.Init(value))
                 value
             },
@@ -2800,7 +2629,7 @@ impl Lowerer {
     /// A local of its own that holds the value of a position of an array, a `usize`: what an
     /// index reads, which nothing assigns to after it.
     fn position(self: &mut Self, heap: Heap, position: ExprId) -> LocalId {
-        let place = self.temp(self.ty(position), self.hir.tables.nodes[position])
+        let place = temp(self, self.ty(position), self.hir.tables.nodes[position])
         self.lower(heap, position, Dest.Init(place))
         place.local
     }
@@ -2872,7 +2701,7 @@ impl Lowerer {
 
     /// A local of its own that holds `value`, a `usize`.
     fn usize_local(self: &mut Self, value: Rvalue, node: NodeId) -> LocalId {
-        let place = self.temp(self.interned(TyKind.Int(IntType.Usize)), node)
+        let place = temp(self, self.interned(TyKind.Int(IntType.Usize)), node)
         self.builder.push(place, value, node)
         place.local
     }
@@ -2913,9 +2742,9 @@ impl Lowerer {
         let position_place = Operand.Copy(Place.whole(position))
         let len = Operand.Copy(Place.whole(len))
         // Each starts before the paths part, as each ends where they are one again.
-        let is_end = self.temp(bool_ty, node)
-        let high = self.temp(byte_ty, node)
-        let cond = self.temp(bool_ty, node)
+        let is_end = temp(self, bool_ty, node)
+        let high = temp(self, byte_ty, node)
+        let cond = temp(self, bool_ty, node)
         let value = Rvalue.Binary(op: BinOp.Eq, lhs: position_place, rhs: len)
         self.builder.push(is_end, value, node)
         let inside = self.builder.block()
@@ -2986,7 +2815,7 @@ impl Lowerer {
         node: NodeId,
     ) {
         let bool_ty = self.interned(TyKind.Bool)
-        let cond = self.temp(bool_ty, node)
+        let cond = temp(self, bool_ty, node)
         let lhs = Place.whole(lhs)
         let rhs = Place.whole(rhs)
         let value = Rvalue.Binary(op:, lhs: Operand.Copy(lhs), rhs: Operand.Copy(rhs))
