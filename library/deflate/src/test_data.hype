@@ -191,3 +191,9 @@ pub comptime RAW: &[(hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[
         gives: Some((len: 23737, sum: 0x5cb90001)),
     ),
 ]
+
+/// How long zlib's levels 1, 6 and 9 make 2,000 lines of a log, and 40,000 grains.
+pub comptime LOG: Array[usize, 3] = [19492, 12644, 12259]
+pub comptime LOG_SUM = 0x77e66fd1_u32
+pub comptime GRAIN: Array[usize, 3] = [30725, 19387, 19774]
+pub comptime GRAIN_SUM = 0xee964e32_u32

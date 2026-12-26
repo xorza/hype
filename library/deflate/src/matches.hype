@@ -1,0 +1,189 @@
+//! Where the bytes ahead stood before.
+
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.marker.Copy
+use core.panic.assert
+use core.simd.Simd
+use core.vec.Vec
+
+/// The places where each four bytes were, by a hash of them, the last one first.
+pub struct Matches {
+    /// The last place of each hash. A place is its low 32 bits.
+    heads: Vec[u32],
+    /// The place before each with its hash, by its low 15 bits.
+    before: Vec[u32],
+    /// Up to where the places are known.
+    known: usize,
+}
+
+/// Bytes ahead that stood before.
+@derive(Copy)
+pub struct Match {
+    pub len: usize,
+    pub distance: usize,
+    /// How many bits it saves beside its literals, in sixteenths.
+    pub gain: i64,
+}
+
+pub comptime LEN_MAX = 258_usize
+/// How far back a copy may reach.
+pub comptime HISTORY = 32_768_usize
+
+/// How many bytes are hashed, and the least that are found.
+comptime HASHED = 4_usize
+comptime HASH_BITS = 16_u32
+
+/// How hard to look.
+@derive(Copy)
+pub struct Search {
+    /// How many places are looked at.
+    pub depth: u32,
+    /// One of so many bytes is good enough to look no more.
+    pub len_enough: usize,
+}
+
+impl Matches {
+    pub fn new(heap: Heap) -> Matches {
+        Matches(
+            heads: Vec.filled(heap, 1 << usize.from(HASH_BITS), 0),
+            before: Vec.filled(heap, HISTORY, 0),
+            known: 0,
+        )
+    }
+
+    /// Knows each place before `at`.
+    pub fn learn_to(self: &mut Self, bytes: &[u8], at: usize) {
+        let end = min(at, bytes.len() - min(bytes.len(), HASHED - 1))
+        while self.known < end {
+            self.learn(bytes, four_at(bytes, self.known)).drop()
+        }
+    }
+
+    /// Puts the next place, which has these four bytes, at the front of its list, and gives the one that was.
+    fn learn(self: &mut Self, bytes: &[u8], four: u32) -> u32 {
+        let hash = usize.from(four.wrapping_mul(0x9e37_79b1) >> 32 - HASH_BITS)
+        let head = self.heads[hash]
+        self.before[self.known % HISTORY] = head
+        self.heads[hash] = u32.wrapping_from(self.known)
+        self.known += 1
+        head
+    }
+
+    /// What saves the most of the bytes at `at`, by how many bits a literal takes, in sixteenths. None where nothing saves more than `gain`. Each
+    /// place before it is known, and it is from then on.
+    pub fn find(
+        self: &mut Self,
+        bytes: &[u8],
+        at: usize,
+        search: Search,
+        literal: i64,
+        gain: i64,
+    ) -> Option[Match] {
+        if bytes.len() - at < HASHED {
+            return None
+        }
+        assert(self.known == at)
+        let four = four_at(bytes, at)
+        mut place = self.learn(bytes, four)
+        let len_max = min(bytes.len() - at, LEN_MAX)
+        // One no longer than this saves too little, however near it is.
+        mut len_past = max(HASHED - 1, usize.from((gain + cost_of(0, 1)) / literal))
+        if len_past >= len_max {
+            return None
+        }
+        let before = &self.before.as_slice()[..HISTORY]
+        mut end = four_at(bytes, at + len_past - 3)
+        mut best = Match(len: 0, distance: 0, gain:)
+        mut nearer = 0_usize
+        for _ in 0..search.depth {
+            // Each is farther than the one before it, or it is of a list that was written over.
+            let distance = usize.from(u32.wrapping_from(at).wrapping_sub(place))
+            if distance <= nearer || distance > HISTORY || distance > at {
+                break
+            }
+            nearer = distance
+            let from = at - distance
+            // It is looked at whole only where it has the bytes that would make it the longest.
+            if four_at(bytes, from + len_past - 3) == end && four_at(bytes, from) == four {
+                let len = same_len(bytes, from, at, len_max)
+                if len > len_past {
+                    let gain = i64.from(len) * literal - cost_of(len, distance)
+                    if gain > best.gain {
+                        best = Match(len:, distance:, gain:)
+                    }
+                    // What is farther and no longer saves less.
+                    len_past = len
+                    if len >= search.len_enough || len == len_max {
+                        break
+                    }
+                    end = four_at(bytes, at + len - 3)
+                }
+            }
+            place = before[from % HISTORY]
+        }
+        if best.distance > 0 { Some(best) } else { None }
+    }
+}
+
+/// About how many bits a copy takes, in sixteenths: seven for its length and five for its distance, and those that follow the two codes.
+fn cost_of(len: usize, distance: usize) -> i64 {
+    let more_of_len = if len < 11 { 0_i64 } else { 61 - i64.from((len - 3).leading_zeros()) }
+    let more_of_distance = if distance < 5 {
+        0_i64
+    } else {
+        62 - i64.from((distance - 1).leading_zeros())
+    }
+    (12 + more_of_len + more_of_distance) * 16
+}
+
+fn four_at(bytes: &[u8], at: usize) -> u32 {
+    if bytes.len() - at >= 8 {
+        return Simd[u32, 2].from_bits(Simd[u8, 8].load(&bytes[at..])).to_array()[0]
+    }
+    let four = &bytes[at..at + 4]
+    u32.from(four[0]) | u32.from(four[1]) << 8 | u32.from(four[2]) << 16 | u32.from(four[3]) << 24
+}
+
+/// How many bytes are the same at both, up to `len_max`, which are there.
+fn same_len(bytes: &[u8], a: usize, b: usize, len_max: usize) -> usize {
+    mut len = 0_usize
+    while len + 32 <= len_max {
+        let same = Simd[u8, 32].load(&bytes[a + len..])
+            .eq_each(Simd.load(&bytes[b + len..]))
+            .to_bits()
+        if same != 0xffff_ffff {
+            return len + usize.from((!same).trailing_zeros())
+        }
+        len += 32
+    }
+    while len < len_max && bytes[a + len] == bytes[b + len] {
+        len += 1
+    }
+    len
+}
+
+test "the bytes that are the same are counted up to a length" {
+    mut bytes: Array[u8, 200] = Array.filled(7)
+    for differs in 0..100_usize {
+        bytes[100 + differs] = 8
+        for len_max in &[0_usize, 1, 31, 32, 33, 64, 100] {
+            assert(same_len(&bytes, 0, 100, *len_max) == min(differs, *len_max))
+        }
+        bytes[100 + differs] = 7
+    }
+}
+
+test "what a copy costs has the bits after both codes" {
+    for (len:, distance:, bits:) in &[
+        (len: 3_usize, distance: 1_usize, bits: 12_i64),
+        (len: 10, distance: 4, bits: 12),
+        // 265 has the first length with a bit after it, and 284 and before have five. Distances from 5 on have one, and from 16385 on 13.
+        (len: 11, distance: 5, bits: 14),
+        (len: 257, distance: 8, bits: 18),
+        (len: 34, distance: 9, bits: 16),
+        (len: 35, distance: 32_768, bits: 28),
+    ] {
+        assert(cost_of(*len, *distance) == *bits * 16)
+    }
+}

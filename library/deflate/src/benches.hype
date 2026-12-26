@@ -1,0 +1,44 @@
+//! How long a megabyte takes, of a log as text is and of grain as a picture is.
+@when(bench) module
+
+use core.alloc.Heap
+use core.panic.panic
+use core.vec.Vec
+use format.{Effort, Format}
+use samples.{grain_of, log_of}
+use std.bench.Bench
+
+fn pack(heap: Heap, bench: Bench, bytes: &Vec[u8], effort: Effort) {
+    bench.run(|| Format.Zlib.pack(heap, bytes.as_slice(), effort))
+}
+
+fn unpack(heap: Heap, bench: Bench, bytes: &Vec[u8]) {
+    let packed = Format.Zlib.pack(heap, bytes.as_slice(), Effort.Default)
+    bench.run(|| Format.Zlib.unpack(heap, packed.as_slice(), bytes.len()) catch _ {
+        panic("it was packed")
+    })
+}
+
+bench "1 MB of a log is unpacked" fn(heap: Heap, bench: Bench) {
+    unpack(heap, bench.move(), &log_of(heap, 23_000))
+}
+
+bench "1 MB of grain is unpacked" fn(heap: Heap, bench: Bench) {
+    unpack(heap, bench.move(), &grain_of(heap, 1_000_000))
+}
+
+bench "1 MB of a log is packed, fast" fn(heap: Heap, bench: Bench) {
+    pack(heap, bench.move(), &log_of(heap, 23_000), Effort.Fast)
+}
+
+bench "1 MB of a log is packed" fn(heap: Heap, bench: Bench) {
+    pack(heap, bench.move(), &log_of(heap, 23_000), Effort.Default)
+}
+
+bench "1 MB of a log is packed, the best" fn(heap: Heap, bench: Bench) {
+    pack(heap, bench.move(), &log_of(heap, 23_000), Effort.Best)
+}
+
+bench "1 MB of grain is packed" fn(heap: Heap, bench: Bench) {
+    pack(heap, bench.move(), &grain_of(heap, 1_000_000), Effort.Default)
+}

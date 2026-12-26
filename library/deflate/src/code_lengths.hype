@@ -1,0 +1,135 @@
+//! How long the code of each symbol is, so that all of them together are the shortest.
+
+use core.alloc.Heap
+use core.cmp.{Ord, Ordering}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+
+/// What finds them, over and over.
+pub struct CodeLengths {
+    /// The symbols that are used, the rarest first.
+    used: Vec[Used],
+    /// How often what a level holds comes, each a symbol or two of the level before, the rarest first.
+    counts: Vec[u32],
+    last: Vec[u32],
+    /// Of every level, whether each is a symbol.
+    is_symbol: Vec[bool],
+    /// Where each level starts there.
+    starts: Vec[usize],
+}
+
+@derive(Copy)
+struct Used { symbol: u32, count: u32 }
+
+impl CodeLengths {
+    pub fn new(heap: Heap) -> CodeLengths {
+        CodeLengths(
+            used: Vec.new(heap),
+            counts: Vec.new(heap),
+            last: Vec.new(heap),
+            is_symbol: Vec.new(heap),
+            starts: Vec.new(heap),
+        )
+    }
+
+    /// Sets `lens` to the length of each symbol's code, by how often each comes: none is over `len_max`, and one that never comes has none. By
+    /// [package-merge](https://en.wikipedia.org/wiki/Package-merge_algorithm), which gives the least there is. A lone symbol has a code of one bit.
+    pub fn find(self: &mut Self, counts: &[u32], len_max: u8, lens: &mut [u8]) {
+        assert(counts.len() == lens.len())
+        self.used.clear()
+        for (at: symbol, item: count) in counts.iter().enumerate() {
+            lens[symbol] = 0
+            if *count > 0 {
+                self.used.push(Used(symbol: u32.from(symbol), count: *count))
+            }
+        }
+        let used = self.used.as_mut_slice()
+        assert(used.len() <= 1 << usize.from(len_max))
+        if used.len() < 2 {
+            for one in &*used {
+                lens[usize.from(one.symbol)] = 1
+            }
+            return
+        }
+        used.sort_by(|a, b| match a.count.cmp(&b.count) {
+            .Equal => a.symbol.cmp(&b.symbol),
+            order => order,
+        })
+        self.last.clear()
+        self.is_symbol.clear()
+        self.starts.clear()
+        for _ in 0..len_max {
+            self.starts.push(self.is_symbol.len())
+            self.counts.clear()
+            mut symbol = 0_usize
+            mut pair = 0_usize
+            loop {
+                let of_pair = if pair + 1 < self.last.len() {
+                    Some(self.last[pair] + self.last[pair + 1])
+                } else {
+                    None
+                }
+                let of_symbol = if symbol < self.used.len() {
+                    Some(self.used[symbol].count)
+                } else {
+                    None
+                }
+                let is_symbol = match of_symbol, of_pair {
+                    Some(one), Some(two) => one <= two,
+                    Some(_), None => true,
+                    None, Some(_) => false,
+                    None, None => break,
+                }
+                self.is_symbol.push(is_symbol)
+                if is_symbol {
+                    self.counts.push(self.used[symbol].count)
+                    symbol += 1
+                } else {
+                    self.counts.push(self.last[pair] + self.last[pair + 1])
+                    pair += 2
+                }
+            }
+            self.last.clear()
+            self.last.push_all(self.counts.as_slice())
+        }
+        // Of the last level the first `2 * n - 2` are taken, and of each before it both that each pair is of.
+        mut taken = 2 * self.used.len() - 2
+        while self.starts.pop() is Some(start) {
+            mut symbols = 0_usize
+            for nth in start..start + taken {
+                if self.is_symbol[nth] {
+                    lens[usize.from(self.used[symbols].symbol)] += 1
+                    symbols += 1
+                }
+            }
+            taken = 2 * (taken - symbols)
+        }
+    }
+}
+
+test "the codes are the shortest, up to a length" fn(heap: Heap) {
+    mut finder = CodeLengths.new(heap)
+    mut lens: Array[u8, 6] = Array.filled(9)
+    // How many bits they take in all is the least of every choice of lengths that leaves a code for each, tried one by one.
+    for (counts:, len_max:, lens: wanted, bits:) in &[
+        (counts: [1_u32, 1, 2, 3, 5, 8], len_max: 15_u8, lens: [5_u8, 5, 4, 3, 2, 1], bits: 45_u32),
+        (counts: [1, 1, 2, 3, 5, 8], len_max: 4, lens: [4, 4, 3, 2, 2, 2], bits: 46),
+        (counts: [1, 1, 2, 3, 5, 8], len_max: 3, lens: [3, 3, 3, 3, 2, 2], bits: 47),
+    ] {
+        finder.find(counts, *len_max, &mut lens)
+        assert(lens == *wanted)
+        mut sum = 0_u32
+        for symbol in 0..6_usize {
+            sum += counts[symbol] * u32.from(lens[symbol])
+        }
+        assert(sum == *bits)
+    }
+    finder.find(&[0, 7, 0, 0, 0, 0], 15, &mut lens)
+    assert(lens == [0, 1, 0, 0, 0, 0])
+    finder.find(&[0, 7, 0, 1, 0, 0], 15, &mut lens)
+    assert(lens == [0, 1, 0, 1, 0, 0])
+    finder.find(&[0, 0, 0, 0, 0, 0], 15, &mut lens)
+    assert(lens == [0, 0, 0, 0, 0, 0])
+}

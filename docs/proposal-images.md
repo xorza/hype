@@ -1,6 +1,6 @@
-# Deflate, PNG and JPEG
+# PNG and JPEG
 
-Two packages: `hype.deflate`, which packs and unpacks bytes, and `hype.image`, which reads and writes PNG and JPEG by it. The facts are [here](research/2026-12-26-args-math-images-desktop.md).
+`hype.image`, which reads and writes PNG and JPEG by [`hype.deflate`](../library/deflate/AGENTS.md), which is there. The facts are [here](research/2026-12-26-args-math-images-desktop.md).
 
 ## Why
 
@@ -10,36 +10,17 @@ to be looked at.
 ## What it looks like
 
 ```
-use deflate
+use deflate.format.Effort
 use image.{jpeg, png}
 
 let picture = png.read(heap, bytes, &ReadLimits())?          // as the file has it: gray or color, 8 bits or 16
 let texture = picture.into_rgba8()                           // four bytes a pixel, for a GPU
 file.write(png.write(heap, &texture, Effort.Default).as_slice())?
-
-let page = deflate.unpack(heap, Format.Gzip, body, bytes_max: 10_000_000)?
 ```
 
 ## The libraries
 
 ```
-// hype.deflate
-export enum Format { Raw, Zlib, Gzip }
-export enum Effort { Fast, Default, Best }
-export fn unpack(heap: Heap, format: Format, bytes: &[u8], bytes_max: usize) -> Result[Vec[u8], UnpackError]
-export fn pack(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> Vec[u8]
-
-/// Unpacks what comes piece by piece, and keeps the last 32 KiB of it.
-export struct Unpacker { ... }
-impl Unpacker {
-    export fn new(heap: Heap, format: Format) -> Unpacker
-    /// What the next of `input` gives, and how many of its bytes that took.
-    export fn step(self: &mut Self, input: &[u8]) -> Result[Step, UnpackError]
-}
-export struct Step { export read: usize, export bytes: &[u8], export is_done: bool }
-export enum UnpackError { Malformed(at: u64), WrongChecksum, CutShort, TooLarge }
-export struct Crc32 { ... }          // new, add, get; Adler32 alike
-
 // hype.image
 export struct Image { export width: u32, export height: u32, export channels: Channels, export samples: Samples, export color: Color }
 export enum Channels { Gray, GrayAlpha, Rgb, Rgba }
@@ -53,17 +34,6 @@ export enum ImageError { NotThisFormat, Malformed(at: usize), CutShort, TooLarge
 ```
 
 ## Decided
-
-### Deflate
-
-- **Written from the RFCs and in safe code**, as [`hype.http`](../library/http/README.md) is. What is taken from others is how, with the source named: tables that give two symbols at once, 64 bits read at a time, whole words copied. Refused: a translation of zlib, whose speed is of
-  another time; `unsafe` for the inner loop, before a measurement asks for it, as [fdeflate](https://github.com/image-rs/fdeflate) has none and says it keeps up with zlib-ng.
-- **One loop, that stops and goes on.** It writes into a buffer whose last 32 KiB are the history, as fdeflate's. `unpack` gives it the whole result to write to, and `Unpacker` a buffer that slides. Refused: a second for whole buffers, as libdeflate is, for a gain nobody measured here.
-- **`unpack` takes the most it may give**, with no default: 1 KiB can unpack to 1 MiB. `Unpacker` has no bound, as its caller sees each piece.
-- **Every checksum is checked.** `Crc32` goes by `mul_carryless` and `Adler32` by `Simd`, so it costs little.
-- **Three efforts and no number.** One search with three depths: the first match, a look at the next byte too, and long chains. Refused: zlib's nine, of which people use three; libdeflate's search for the least size, until a program needs it.
-- **Several members of a gzip file are one text**, as RFC 1952 has it.
-- **Packing piece by piece waits** for a server that packs what it sends.
 
 ### Images
 
@@ -81,12 +51,10 @@ export enum ImageError { NotThisFormat, Malformed(at: usize), CutShort, TooLarge
 
 ## What is not known
 
-- **How fast it is.** Nothing here was tried. The first batch measures against zlib, libdeflate and zlib-rs, and the third against libpng. Checked sums and bounds are what may cost: less than zlib's speed stops the plan, for a look at what the compiler makes of the loop.
+- **How fast PNG is read**, beside libpng. [Unpacking](research/2026-12-26-args-math-images-desktop.md#unpacking-measured) goes at three quarters of zlib-ng's speed, and what a row's filter takes is not known.
 
 ## The plan
 
-1. **Unpacking**, with the checksums, `Unpacker` and the measurement. Held to Python's `zlib` over texts, noise, runs and each kind of block, whole and cut at every byte. By `@cases`, broken bytes give an error and never a panic.
-2. **Packing**, read back by Python's `zlib` too, with sizes held to zlib's levels 1, 6 and 9 within a bound the test states.
 3. **PNG read**, held to [PngSuite](http://www.schaik.com/pngsuite/), which is kept in the repository, and to what Python makes of its numbers.
 4. **PNG written**, and `tests/window` and `tests/gpu` save the picture of a case that fails.
 5. **JPEG read**, baseline and then progressive, to the bit of `djpeg`.

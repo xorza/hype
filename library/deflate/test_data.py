@@ -95,6 +95,22 @@ def skewed():
     return bytes(text[at] for at in order)[:6000] + bytes(range(65, 86)) * 3
 
 
+
+def log(count):
+    """Lines of a server's log, as `log_of` of the tests makes them."""
+    pages = [b"index.html", b"style.css", b"about/team.html", b"images/logo.png", b"feed"]
+    text = b""
+    for nth, at in enumerate(noise(count, 7)):
+        text += b"10.0.%d.%d GET /%s %d %d\n" % (at % 4, at, pages[at % 5], 200 if at % 9 else 404, nth * at)
+    return text
+
+
+def grain(count):
+    """Small numbers around zero, as a filter leaves them of a picture, as `grain_of` makes them."""
+    sums = noise(count * 4, 9)
+    return bytes((sum(sums[at * 4 : at * 4 + 4]) // 64 - 8) & 255 for at in range(count))
+
+
 WORDS = b"the quick brown fox jumps over the lazy dog, and the dog does not mind at all. " * 9
 
 WHOLE = {
@@ -169,7 +185,12 @@ def main():
     for line in RAW.strip().splitlines():
         raw = bytes(int(part, 16) for part in line.split())
         print(f'    (hex: "{raw.hex()}", gives: {told(raw)}),')
-    print("]")
+    print("]\n")
+    print("/// How long zlib's levels 1, 6 and 9 make 2,000 lines of a log, and 40,000 grains.")
+    for name, text in (("LOG", log(2000)), ("GRAIN", grain(40000))):
+        lens = ", ".join(str(len(packed(text, level))) for level in (1, 6, 9))
+        print(f"pub comptime {name}: Array[usize, 3] = [{lens}]")
+        print(f"pub comptime {name}_SUM = {zlib.adler32(text):#010x}_u32")
 
 
 if __name__ == "__main__":

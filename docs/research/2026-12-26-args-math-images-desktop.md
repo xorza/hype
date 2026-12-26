@@ -73,6 +73,18 @@ What it took from a first 110 MB/s: the sum of Adler-32 by columns of 16 bits, a
 compiler, by which a load of the first part of a vector is a move between registers, and a loop that only counts is left out, as was run for each byte of a `Vec[u8]` that ended. With those two the compiler checks itself with 2.0% fewer
 instructions, in 3% less time, and is 6.6% smaller.
 
+### Packing, measured
+
+2026-12-26, on the same core and of the same three files: how many bytes of a hundred are left, and how many MB go in a second, by `Effort.Fast`, `Default` and `Best` and by the others' levels 1, 6 and 9.
+
+| | text, 1 | text, 6 | text, 9 | program, 1 | program, 6 | program, 9 | photo, 1 | photo, 6 | photo, 9 |
+|-|-|-|-|-|-|-|-|-|-|
+| `hype.deflate` | 26.3, 92 | 23.9, 49 | 23.5, 19 | 38.0, 78 | 35.3, 41 | 35.0, 17 | 36.9, 38 | 37.1, 20 | 37.2, 8 |
+| zlib-ng 2 | 35.7, 326 | 23.6, 91 | 23.5, 43 | 47.0, 264 | 35.4, 71 | 34.5, 24 | 68.8, 252 | 42.5, 39 | 42.3, 7 |
+| libdeflate | 26.3, 239 | 23.5, 113 | 23.1, 37 | 38.0, 201 | 34.7, 91 | 34.3, 26 | 43.8, 275 | 39.8, 39 | 39.5, 14 |
+
+Half of zlib-ng's speed by `Default`, most of it spent where the chain of places goes through memory. The photo is smaller, as a copy is taken there only if it saves bits.
+
 ## The desktop
 
 - **Files that are dropped**: Wayland by `wl_data_device`, which is bound already, and `text/uri-list`. Windows by
