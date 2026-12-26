@@ -475,14 +475,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `std/threads.hype:26`: `Threads.join` takes no must-close value and keeps its result by a second type. Target: `Given` of 2.1 for both, and `@must_close` on its parameters. The bootstrap in C reads both files.
       Test: `Threads.join` gives two open files, closed after.
 
-#### core-std-21. `float.hype` is three modules
-Files: `core/{float,float_functions,float_text,big,number}.hype`, `core/elementary/*`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `core/float.hype:1`: twelve files need four functions of bits and get printing with them, in a ring. Target: the split of 2.4. `ParseError` stays in `core.number`. Moves alone.
-      Test: `hype` built before and after is the same but for places.
-- [ ] `core/float.hype:12`: `Parts` holds a mantissa where a float is no number. Target: `Parts` and `Binary` of 2.1; `is_number` goes, `show_sign` takes a `bool`.
-- [ ] `core/big.hype:42`, `core/float.hype:339`: bits counted by a loop. Target: `leading_zeros`; `estimate(1, 0)` stays 0.
-
 #### core-std-22. The scheduler with less in common
 Files: `std/tasks/{scheduler,worker,queue,timers,pool,source,requests,operation}.hype`, `std/tasks.hype`, `library/AGENTS.md`, `docs/DESIGN.md`
 Needs: core-std-20      Waits for the owner: nothing

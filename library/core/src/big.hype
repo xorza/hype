@@ -38,13 +38,7 @@ impl[comptime N: usize] Big[N] {
         if self.is_zero() {
             return 0
         }
-        mut len = i64.from(self.len - 1) * 32
-        mut highest = self.words[self.len - 1]
-        while highest > 0 {
-            len += 1
-            highest = highest >> 1
-        }
-        len
+        i64.from(self.len) * 32 - i64.from(self.words[self.len - 1].leading_zeros())
     }
 
     pub fn multiply(self: &mut Self, by: u32) {

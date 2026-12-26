@@ -516,7 +516,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | - |
-| core-std-21 | `float.hype` is three modules | Floats in three modules | - |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
 | front-14 | The formatter's check of itself | The formatter's check compares trees | - |

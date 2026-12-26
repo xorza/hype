@@ -6,29 +6,30 @@ use big.Big
 use cmp.max
 use float.{f32_bits, f64_bits}
 use fmt.{Fill, Writer}
-use panic.assert
+use marker.Copy
+use panic.{assert, panic}
 
-/// A float taken apart: `mantissa * 2^exponent`, or no number.
-pub struct Parts {
-    is_negative: bool,
-    kind: Kind,
+/// A float taken apart.
+pub enum Parts { Number(is_negative: bool, of: Binary), Infinite(is_negative: bool), NotANumber }
+
+/// `mantissa * 2^exponent`.
+@derive(Copy)
+pub struct Binary {
     mantissa: u64,
     exponent: i64,
     /// Whether the float below is half as far as the one above.
     is_near_below: bool,
 }
 
-enum Kind { Number, Infinite, NotANumber }
-
 /// Of an `f16`, given as the `f32` that has its number.
 pub fn of_f16(value: f32) -> Parts {
     mut parts = of_f32(value)
-    if parts.mantissa != 0 {
+    if &mut parts is .Number(of:, ..) && of.mantissa != 0 {
         // It has 11 bits, and fewer where the smallest there is, 2^-24, is the unit of the last.
-        let shift = max(13, -24 - parts.exponent)
-        parts.mantissa = parts.mantissa >> u64.from(shift)
-        parts.exponent += shift
-        parts.is_near_below = parts.is_near_below && parts.exponent > -24
+        let shift = max(13, -24 - of.exponent)
+        of.mantissa = of.mantissa >> u64.from(shift)
+        of.exponent += shift
+        of.is_near_below = of.is_near_below && of.exponent > -24
     }
     parts
 }
@@ -53,19 +54,18 @@ fn parts(bits: u64, fraction_bits: u64, exponent_bits: u64) -> Parts {
     let exponent_max = (1_u64 << exponent_bits) - 1
     let biased = bits >> fraction_bits & exponent_max
     let bias = i64.from(exponent_max / 2 + fraction_bits)
-    Parts(
-        is_negative: bits >> (fraction_bits + exponent_bits) == 1,
-        kind: if biased < exponent_max {
-            Kind.Number
-        } else if fraction == 0 {
-            Kind.Infinite
-        } else {
-            Kind.NotANumber
-        },
-        // The smallest have no bit before their fraction, and the exponent of those after.
-        mantissa: if biased == 0 { fraction } else { unit | fraction },
-        exponent: if biased == 0 { 1 - bias } else { i64.from(biased) - bias },
-        is_near_below: fraction == 0 && biased > 1,
+    let is_negative = bits >> (fraction_bits + exponent_bits) == 1
+    if biased == exponent_max {
+        return if fraction == 0 { Parts.Infinite(is_negative) } else { Parts.NotANumber }
+    }
+    Parts.Number(
+        is_negative:,
+        of: Binary(
+            // The smallest have no bit before their fraction, and the exponent of those after.
+            mantissa: if biased == 0 { fraction } else { unit | fraction },
+            exponent: if biased == 0 { 1 - bias } else { i64.from(biased) - bias },
+            is_near_below: fraction == 0 && biased > 1,
+        ),
     )
 }
 
@@ -82,7 +82,7 @@ impl Digits {
     /// The fewest digits that read back as `of`, which is above zero, the nearest to it of
     /// those, and of two as near the one whose last digit is even: every number nearer to it than
     /// to the floats beside it reads as it, and one halfway where its mantissa is even.
-    fn shortest(of: &Parts) -> Digits {
+    fn shortest(of: &Binary) -> Digits {
         // In quarters, the half ways to the floats beside it are whole.
         let exponent = of.exponent - 2
         let is_even = of.mantissa & 1 == 0
@@ -165,25 +165,17 @@ fn reaches(value: &Big[40], above: &Big[40], unit: &Big[40], is_even: bool) -> b
 
 /// The power of ten just past `mantissa * 2^exponent`, or the one before it.
 fn estimate(mantissa: u64, exponent: i64) -> i64 {
-    mut bits = 0_i64
-    mut rest = mantissa - 1
-    while rest > 0 {
-        bits += 1
-        rest = rest >> 1
-    }
+    let bits = i64.from(64 - (mantissa - 1).leading_zeros())
     // `2^32 * log10(2)`, rounded down.
     (bits + exponent) * 1_292_913_986 >> 32
 }
 
 /// Writes the fewest digits that read back as `of`, at the right of `width`: with a point, or
 /// with an exponent where it is below `1e-5` or from `1e16` on.
-pub fn show_shortest(of: Parts, width: usize, fill: Fill, out: &mut Writer) {
-    if !of.is_number() {
-        of.show_name(width, out)
-        return
-    }
+pub fn show_shortest(parts: Parts, width: usize, fill: Fill, out: &mut Writer) {
+    let (is_negative:, of:) = parts.or_name(width, out) else { return }
     if of.mantissa == 0 {
-        of.show_sign(width, 3, fill, out)
+        show_sign(is_negative, width, 3, fill, out)
         out.put("0.0")
         return
     }
@@ -203,7 +195,7 @@ pub fn show_shortest(of: Parts, width: usize, fill: Fill, out: &mut Writer) {
         if magnitude >= 100 {
             len += 1
         }
-        of.show_sign(width, len, fill, out)
+        show_sign(is_negative, width, len, fill, out)
         put_ascii(&digits.bytes[..1], out)
         if digits.len > 1 {
             out.put(".")
@@ -212,19 +204,19 @@ pub fn show_shortest(of: Parts, width: usize, fill: Fill, out: &mut Writer) {
         out.write("e${exponent}")
     } else if point <= 0 {
         let zeros = usize.from(-point)
-        of.show_sign(width, 2 + zeros + digits.len, fill, out)
+        show_sign(is_negative, width, 2 + zeros + digits.len, fill, out)
         out.put("0.")
         put_zeros(zeros, out)
         put_ascii(&digits.bytes[..digits.len], out)
     } else {
         let whole = usize.from(point)
         if whole < digits.len {
-            of.show_sign(width, digits.len + 1, fill, out)
+            show_sign(is_negative, width, digits.len + 1, fill, out)
             put_ascii(&digits.bytes[..whole], out)
             out.put(".")
             put_ascii(&digits.bytes[whole..digits.len], out)
         } else {
-            of.show_sign(width, whole + 2, fill, out)
+            show_sign(is_negative, width, whole + 2, fill, out)
             put_ascii(&digits.bytes[..digits.len], out)
             put_zeros(whole - digits.len, out)
             out.put(".0")
@@ -234,11 +226,8 @@ pub fn show_shortest(of: Parts, width: usize, fill: Fill, out: &mut Writer) {
 
 /// Writes `of` with `precision` digits after its point, at the right of `width`: the nearest
 /// such number to exactly what it is, and of two as near the one whose last digit is even.
-pub fn show_fixed(of: Parts, precision: usize, width: usize, fill: Fill, out: &mut Writer) {
-    if !of.is_number() {
-        of.show_name(width, out)
-        return
-    }
+pub fn show_fixed(parts: Parts, precision: usize, width: usize, fill: Fill, out: &mut Writer) {
+    let (is_negative:, of:) = parts.or_name(width, out) else { return }
     mut split = Split.new(&of)
     let rounding = split.rounding(precision)
     match rounding {
@@ -259,7 +248,7 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, fill: Fill, out: &m
     let highest = groups[group_count - 1]
     let highest_len = count_digits(highest)
     let point_len = if precision > 0 { precision + 1 } else { 0 }
-    of.show_sign(width, highest_len + (group_count - 1) * 9 + point_len, fill, out)
+    show_sign(is_negative, width, highest_len + (group_count - 1) * 9 + point_len, fill, out)
     put_group(highest, highest_len, out)
     mut at = group_count - 1
     while at > 0 {
@@ -294,7 +283,7 @@ enum Rounding {
 struct Split { whole: Big[40], rest: Big[40], unit: Big[40] }
 
 impl Split {
-    fn new(of: &Parts) -> Split {
+    fn new(of: &Binary) -> Split {
         mut whole = wide(of.mantissa)
         mut rest = wide(0)
         mut unit = wide(1)
@@ -347,32 +336,32 @@ impl Split {
 }
 
 impl Parts {
-    fn is_number(self: &Self) -> bool {
-        match self.kind {
-            .Number => true,
-            .Infinite | .NotANumber => false,
-        }
-    }
-
-    /// Writes `inf`, `-inf` or `NaN`, whose sign says nothing. No zeros stand before a name.
-    fn show_name(self: &Self, width: usize, out: &mut Writer) {
-        match self.kind {
+    /// The number, or `None` once it has written `inf`, `-inf` or `NaN`, whose sign says nothing. No zeros stand before a
+    /// name.
+    fn or_name(
+        self: Self,
+        width: usize,
+        out: &mut Writer,
+    ) -> Option[(is_negative: bool, of: Binary)] {
+        match self {
+            .Number(is_negative:, of:) => return Some((is_negative:, of:)),
+            .Infinite(is_negative) => {
+                show_sign(is_negative, width, 3, Fill.Spaces, out)
+                out.put("inf")
+            },
             .NotANumber => {
                 out.pad(width, 3)
                 out.put("NaN")
             },
-            .Infinite | .Number => {
-                self.show_sign(width, 3, Fill.Spaces, out)
-                out.put("inf")
-            },
         }
+        None
     }
+}
 
-    /// Writes what stands before a number's `len` characters.
-    fn show_sign(self: &Self, width: usize, len: usize, fill: Fill, out: &mut Writer) {
-        let len = if self.is_negative { len + 1 } else { len }
-        out.begin_number(self.is_negative, width, len, fill)
-    }
+/// Writes what stands before a number's `len` characters.
+fn show_sign(is_negative: bool, width: usize, len: usize, fill: Fill, out: &mut Writer) {
+    let len = if is_negative { len + 1 } else { len }
+    out.begin_number(is_negative, width, len, fill)
 }
 
 fn count_digits(value: u32) -> usize {
@@ -410,37 +399,41 @@ fn put_zeros(count: usize, out: &mut Writer) {
 }
 
 test "a float is taken apart" {
+    let check = |
+        parts: Parts,
+        is_negative: bool,
+        mantissa: u64,
+        exponent: i64,
+        is_near_below: bool,
+    | {
+        match parts {
+            .Number(is_negative: sign, of:) => {
+                assert(sign == is_negative)
+                assert(of.mantissa == mantissa)
+                assert(of.exponent == exponent)
+                assert(of.is_near_below == is_near_below)
+            },
+            .Infinite(_) | .NotANumber => panic("a number is one"),
+        }
+    }
     // 1.5 is 1.1 in twos: its 23 and its 52 bits after the point.
-    let single = of_f32(1.5)
-    assert(single.mantissa == 0xc00000)
-    assert(single.exponent == -23)
-    assert(!single.is_near_below)
-    let double = of_f64(-1.5)
-    assert(double.mantissa == 0x18000000000000)
-    assert(double.exponent == -52)
-    assert(double.is_negative)
+    check(of_f32(1.5), false, 0xc00000, -23, false)
+    check(of_f64(-1.5), true, 0x18000000000000, -52, false)
     // A power of two has the float below at half the distance, but for the smallest that has
     // its first bit, which those with none follow at the same.
-    assert(of_f64(1.0).is_near_below)
-    assert(!of_f64(2.2250738585072014e-308).is_near_below)
+    check(of_f64(1.0), false, 0x10000000000000, -52, true)
+    check(of_f64(2.2250738585072014e-308), false, 0x10000000000000, -1074, false)
+    // The smallest of all, and none.
+    check(of_f64(5e-324), false, 1, -1074, false)
+    check(of_f64(-0.0), true, 0, -1074, false)
     // 1.5 is 0x600 of an `f16`, whose smallest with its first bit is 2^-14, and the smallest of all 2^-24.
-    let half = of_f16(-1.5)
-    assert(half.mantissa == 0x600)
-    assert(half.exponent == -10)
-    assert(half.is_negative)
-    assert(of_f16(1.0).is_near_below)
-    let usual = of_f16(0.00006103515625)
-    assert(usual.mantissa == 0x400)
-    assert(usual.exponent == -24)
-    assert(!usual.is_near_below)
-    let tiny = of_f16(0.000000059604644775390625)
-    assert(tiny.mantissa == 1)
-    assert(tiny.exponent == -24)
-    assert(!tiny.is_near_below)
-    // The smallest of all.
-    let least = of_f64(5e-324)
-    assert(least.mantissa == 1)
-    assert(least.exponent == -1074)
+    check(of_f16(-1.5), true, 0x600, -10, false)
+    check(of_f16(1.0), false, 0x400, -10, true)
+    check(of_f16(0.00006103515625), false, 0x400, -24, false)
+    check(of_f16(0.000000059604644775390625), false, 1, -24, false)
+    assert(of_f64(-1.0 / 0.0) is .Infinite(true))
+    assert(of_f16(1.0 / 0.0) is .Infinite(false))
+    assert(of_f32(0.0 / 0.0) is .NotANumber)
 }
 
 test "an estimate is the power of ten or the one below" {
