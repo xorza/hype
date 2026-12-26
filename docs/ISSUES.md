@@ -28,3 +28,7 @@
     [LunarG](https://vulkan.lunarg.com/doc/sdk/latest/windows/runtime_installer.html), each held to a hash. It takes some 70 MB a run and trust in who builds it, and covers all: the GPU's results,
     the triangle and the events. **My pick**, as the machine it runs on is thrown away after.
   - `events` alone, as now. It covers the window and none of Vulkan's half of Windows, of which a change is tried by hand.
+- **Does CI try gamepads on Windows?** `library/window/src/win32/pad_devices.hype` was compiled and never run: it needs GameInput 4, which is no part of Windows, and no machine that the tests ran on is known to have it.
+  - CI takes `GameInputRedist.dll` from Microsoft's [package](https://www.nuget.org/packages/Microsoft.GameInput), held to a hash, and a test makes a gamepad by `IGameInputAutomation`, which version 4.1 has for this. It takes 6 MB a run and Microsoft's terms for
+    whoever runs it. **My pick**, as nothing else holds the declarations to the library.
+  - By hand with a real gamepad, on a machine with GameInput 4 from Microsoft's installer. It costs nothing and holds one change, not the next.

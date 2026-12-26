@@ -6,6 +6,7 @@ use core.alloc.Heap
 use core.box.Box
 use core.deque.Deque
 use core.iter.Iterator
+use core.mem.replace
 use core.ops.Destroy
 use core.panic.{assert, panic}
 use core.target
@@ -18,12 +19,14 @@ use feature.Feature
 use macos.{clipboard, cursors, drag, loop_alarm, menu, monitors, view}
 use macos.frame.{Frame, Wish}
 use macos.keyboard.Keyboard
+use macos.pad_devices.PadDevices
 use macos.session_state.{FOREIGN, Listener, State}
 use macos.shared_window.SharedWindow
 use macos.text_input.{Composition, KeptArea}
 use monitor.{Monitor, MonitorId}
 use mouse.Mouse
 use news.News
+use pads.Pads
 use placed.{end_placed, room}
 use platform.macos.{app_kit, core_foundation}
 use platform.macos.app_kit.{AppKitMethods, NSDefaultRunLoopMode, NSRunLoopCommonModes}
@@ -90,6 +93,8 @@ unsafe fn new_session(heap: Heap) -> MacWindows {
                 mouse: Mouse.new(),
                 dragged: None,
                 composition: Composition.new(heap),
+                pads: Pads.new(heap),
+                pad_devices: None,
                 hidden: cursors.new_hidden(&methods),
                 // So no window of an earlier session has the number of one of this.
                 window_next: mach_absolute_time(),
@@ -155,6 +160,9 @@ impl Destroy for MacWindows {
         unsafe {
             // A `Window` is closed before it ends, or the program does not compile.
             assert((*state).windows.is_empty())
+            if replace(&mut (*state).pad_devices, None) is Some(devices) {
+                devices.move().end()
+            }
             loop_alarm.mute((*state).waker.alarm().number)
             CFRunLoopObserverInvalidate((*state).observer)
             CFRelease((*state).observer)
@@ -388,6 +396,20 @@ impl Windows for MacWindows {
         })
     }
 
+    fn listen_to_pads(self: &mut Self) {
+        let state = self.state
+        in_pool(|| unsafe {
+            if (*state).pad_devices is None {
+                let devices = PadDevices.new((*state).heap, state, (*state).delegate)
+                (*state).pad_devices = Some(devices.move())
+                let State(methods:, pads:, pad_devices:, events:, ..) = &mut *state
+                if pad_devices is Some(devices) {
+                    devices.find_all(methods, pads, events)
+                }
+            }
+        })
+    }
+
     fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError] {
         let id = in_pool(|| unsafe { self.new_window(options) })
         self.set_title(id, options.title)
@@ -404,6 +426,7 @@ impl Windows for MacWindows {
                 at,
             )
             (*state).mouse.forget(window)
+            (*state).pads.forget(window)
             // The keys were its own, or go to another that says so.
             (*state).composition.end(window, &mut (*state).events)
             (*state).keyboard.leave()

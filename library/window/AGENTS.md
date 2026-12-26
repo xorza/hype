@@ -56,6 +56,18 @@ window, and a file stands beside them for each thing that a person has at hand.
 - **A path that is no UTF-8, or of a file that is not on this machine, is left out**, as a path is a `Str` everywhere. Where none is left, `FilesLeft` is told, so each
   `FilesOver` has an end.
 - **To drag something out of a window waits** for a program.
+- **Gamepads are in this package**, so a program waits for one thing. Refused: a package of their own, as [gilrs](https://gitlab.com/gilrs-project/gilrs) beside winit, a second loop to wait for.
+- **They are told of once `Session.listen_to_pads` was called**, as this opens devices, and on Windows a library that is no part of it and may send data on its use. Refused: from the start, by
+  which a program for texts does so too.
+- **A button is told by its place**, as the [kernel](https://docs.kernel.org/input/gamepad.html) and SDL have it: A is at the south on an Xbox's and at the east on a Nintendo's.
+- **By events, as keys are.** Refused: a state that is asked for, beside them or alone, by which a press shorter than a picture is lost.
+- **Only while a window of the program has the keys**, on every system. At `Focused` a program takes each button to be up and each axis to be at 0, and is told where an axis is
+  elsewhere. A button that is down by then is told of once it is pressed anew. `pads.hype` decides it from how a gamepad stands, which is all that a system says.
+- **Nothing is taken off a stick near its middle.** How much is the game's.
+- **Rumble, lights, motion and the buttons at the back wait** for a program.
+- **On Linux gamepads come from the kernel, by evdev**, and `inotify` tells what is plugged in, as Wayland has nothing for them. `pad_layout.hype` goes by the kernel's rules, and by what older drivers do as SDL
+  knows it: but for Sony's and Nintendo's they say North of the button of an Xbox's X, which is at the west. Refused for now: [SDL's list](https://github.com/mdqinc/SDL_GameControllerDB) of 1,600 gamepads that say their
+  buttons in another order. Cost: an old or a cheap one is told of with its buttons in another order, or not at all.
 - **Cursors are the system's own, by [`cursor-shape`](https://wayland.app/protocols/cursor-shape-v1)**, which every compositor in the
   [table](../../docs/research/2026-12-26-windows-and-gpu.md#wayland) has. Refused: to load the person's theme where one lacks it.
 - **`Session.has` says what a desktop lacks, and a call for it does nothing**, so a program asks only where it shows something else instead.
@@ -91,6 +103,12 @@ window, and a file stands beside them for each thing that a person has at hand.
 - **What another thread raises is a message to a window that nobody sees**, as the loop that resizes a window takes nothing but messages.
 - **AltGr is no Alt and no Control.** Windows says that both are held. The Control that comes with it is told apart by the time of its message, as
   [GLFW](https://github.com/glfw/glfw/blob/master/src/win32_window.c) does.
+- **Gamepads come by [GameInput](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/input/overviews/input-faq), of version 4.** The user's choice. It knows Xbox's, DualSense, Switch Pro
+  and Steam's. Refused: XInput, which is part of Windows and knows Xbox's kind alone, four at most. It is opened by the rules of [Microsoft's own loader](https://www.nuget.org/packages/Microsoft.GameInput):
+  the newest of what Windows has, what Microsoft's installer brought and what lies beside the program. Where that is older than 4, `Feature.Gamepads` is not there. So a program that wants
+  gamepads everywhere brings `GameInputRedist.dll`, 1.3 MB, or its installer, and whoever gives it out takes on Microsoft's terms, by which it may send data on its use. This
+  repository does not hold it.
+- **GameInput calls on threads of its own, where no more is done than to post a message.** Refused: its dispatcher, whose handle the loop that resizes a window does not wait for.
 - **What the keys of a layout give is read once, when it is taken**, at each of its levels, as to ask Windows for a character after a dead key
   loses the accent. What is typed comes from `WM_CHAR`, by which Windows puts the characters together itself.
 - **Text is composed by `imm32`**, which each method of input answers to. Refused for now: the Text Services Framework, some thirty interfaces of
@@ -135,6 +153,8 @@ window, and a file stands beside them for each thing that a person has at hand.
 - **A cursor that a Mac lacks is the arrow.** Refused: those that AppKit has and does not declare, as
   [winit](https://github.com/rust-windowing/winit) takes them.
 - **Files are dropped by the view's own [`NSDraggingDestination`](https://developer.apple.com/documentation/appkit/nsdraggingdestination)**, and AppKit tells no view of them that did not ask.
+- **Gamepads come by [`GCController`](https://developer.apple.com/documentation/gamecontroller/gccontroller)**, which calls on the first thread. It says nothing to a program that is not at the front, so each is
+  read anew as a window gets the keys.
 - **There is no touch**, as no Mac has a screen that is touched.
 - **`tests/window/mac_desktop.py` gives the program its events from inside**, by a library that is loaded into it, as macOS lets nobody post them from outside without the
   person's leave. It reads the window as the system shows it, or, on a screen that is off, the picture that was presented.

@@ -1,0 +1,67 @@
+//! Gamepads, by what is where on them.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.target
+
+/// Which gamepad, as long as it is plugged in.
+@derive(Copy, Eq, Show)
+export struct PadId { export number: u32 }
+
+/// A button by its place, whatever is written on it: that at the south is A of an Xbox's, B of a Nintendo's and the cross of a
+/// PlayStation's.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum PadButton {
+    South,
+    East,
+    West,
+    North,
+    Up,
+    Down,
+    Left,
+    Right,
+    LeftShoulder,
+    RightShoulder,
+    /// The left stick, pressed.
+    LeftStick,
+    RightStick,
+    /// The one to the left of the middle: View, Share, Create or Minus.
+    Back,
+    /// The one to the right of the middle: Menu, Options or Plus.
+    Start,
+    /// The one with the maker's sign, which many systems keep to themselves.
+    Guide,
+}
+
+/// A stick goes from -1 to 1, right and up, and is seldom at 0 as it rests. A trigger goes from 0 to 1.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum PadAxis { LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger }
+
+pub comptime BUTTONS = [
+    PadButton.South,
+    PadButton.East,
+    PadButton.West,
+    PadButton.North,
+    PadButton.Up,
+    PadButton.Down,
+    PadButton.Left,
+    PadButton.Right,
+    PadButton.LeftShoulder,
+    PadButton.RightShoulder,
+    PadButton.LeftStick,
+    PadButton.RightStick,
+    PadButton.Back,
+    PadButton.Start,
+    PadButton.Guide,
+]
+pub comptime AXES = [
+    PadAxis.LeftX,
+    PadAxis.LeftY,
+    PadAxis.RightX,
+    PadAxis.RightY,
+    PadAxis.LeftTrigger,
+    PadAxis.RightTrigger,
+]

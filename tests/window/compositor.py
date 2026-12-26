@@ -32,6 +32,7 @@ import tempfile
 import time
 
 import picture
+import virtual_pad
 
 # What the program is offered, each in the version that is spoken here.
 GLOBALS = {
@@ -770,8 +771,8 @@ def check_validation(program):
 class Said:
     """What the program printed, line by line."""
 
-    def __init__(self, compositor, program, file):
-        self.compositor, self.program, self.file = compositor, program, file
+    def __init__(self, compositor, program, file, pads):
+        self.compositor, self.program, self.file, self.pads = compositor, program, file, pads
         self.at = 0
 
     def rest(self):
@@ -1125,6 +1126,51 @@ def play_no_files(compositor, program, said):
     compositor.send(compositor.seat["wl_data_device"], 2)
     close(compositor, program)
     said.expect("CloseAsked")
+
+
+def play_pads(compositor, program, said):
+    """Gamepads that are plugged in before the program starts and later, one as `xpad` has it and one by the kernel's rules."""
+    first = said.pads[0]
+    plugged = "PadPlugged 1 a pad of old"
+    started = [said.line() for _ in range(10)]
+    # It is told as the loop starts, and the draws may come before it.
+    expect(sorted(started[5:]) == sorted(["Gamepads true", plugged, "Redraw", "Woken", "Redraw"]), f"it says as it starts {started}")
+    # No window has the keys yet.
+    first.say((virtual_pad.KEY, 0x130, 1), (virtual_pad.ABS, 0, 32767))
+    first.say((virtual_pad.KEY, 0x130, 0))
+    first.say((virtual_pad.KEY, 0x131, 1))
+    # It took them once it has them all, and no event is lost by the time that this waits.
+    time.sleep(0.2)
+    expect(said.rest() == "", f"it says with no keys:\n{said.rest()}")
+    start_keyboard(compositor, said)
+    said.expect("PadMoved 1 LeftX 1.0")
+    first.say((virtual_pad.KEY, 0x131, 0), (virtual_pad.KEY, 0x133, 1))
+    said.expect("PadPressed 1 West true")
+    first.say((virtual_pad.KEY, 0x133, 0), (virtual_pad.ABS, 1, 32767), (virtual_pad.ABS, 2, 255), (virtual_pad.ABS, 0x11, -1))
+    said.expect("PadPressed 1 West false", "PadPressed 1 Up true", "PadMoved 1 LeftY -1.0", "PadMoved 1 LeftTrigger 1.0")
+    # One that comes while the program runs, whose file is the system's alone for a moment.
+    second = virtual_pad.Pad("a pad of rules", 0x54C, [*PAD_KEYS, 0x220, 0x221, 0x222, 0x223], {0x15: (0, 100)})
+    said.pads.append(second)
+    said.expect("PadPlugged 2 a pad of rules")
+    second.say((virtual_pad.KEY, 0x133, 1), (virtual_pad.KEY, 0x223, 1), (virtual_pad.ABS, 0x15, 25))
+    said.expect("PadPressed 2 North true", "PadPressed 2 Right true", "PadMoved 2 LeftTrigger 0.25")
+    second.end()
+    said.pads.remove(second)
+    said.expect("PadUnplugged 2")
+    # The keys go, and with them the gamepads.
+    compositor.send(compositor.seat["wl_keyboard"], 2, struct.pack("=II", 9, compositor.surface))
+    said.expect("Focused false")
+    first.say((virtual_pad.ABS, 0, -32768))
+    time.sleep(0.2)
+    expect(said.rest() == "", f"it says once the keys are gone:\n{said.rest()}")
+    close(compositor, program)
+    said.expect("CloseAsked")
+
+
+PAD_KEYS = [0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13A, 0x13B, 0x13C, 0x13D, 0x13E]
+STICK, TRIGGER, CROSS = (-32768, 32767), (0, 255), (-1, 1)
+# An Xbox 360's.
+OLD_AXES = {0: STICK, 1: STICK, 2: TRIGGER, 3: STICK, 4: STICK, 5: TRIGGER, 0x10: CROSS, 0x11: CROSS}
 
 
 def play_text_input(compositor, program, said):
@@ -1510,7 +1556,7 @@ def ended(compositor, program):
     expect(left == [], f"the program left {left}")
 
 
-def run(program_path, script, lacks, is_validated, arguments=()):
+def run(program_path, script, lacks, is_validated, arguments=(), pads=()):
     with tempfile.TemporaryDirectory() as folder, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         path = os.path.join(folder, "wayland")
         listener.bind(path)
@@ -1535,7 +1581,7 @@ def run(program_path, script, lacks, is_validated, arguments=()):
                     break
             if is_validated:
                 check_validation(program)
-            script(compositor, program, Said(compositor, program, said))
+            script(compositor, program, Said(compositor, program, said, pads))
             return compositor.pictures
         finally:
             program.kill()
@@ -1562,6 +1608,16 @@ def main():
         run(events, play_bar, OWN_BAR, False)
         run(events, play_bar, OWN_WHOLE_BAR, False)
         print("each event is told")
+        if virtual_pad.can_make():
+            pads = [virtual_pad.Pad("a pad of old", 0x45E, PAD_KEYS, OLD_AXES)]
+            try:
+                run(events, play_pads, set(), False, ["--pads"], pads)
+            finally:
+                for pad in pads:
+                    pad.end()
+            print("a gamepad is told")
+        else:
+            print(f"no gamepad is played, as {virtual_pad.PATH} is not there for this person")
     except (Failure, TimeoutError) as failure:
         sys.exit(f"failed: {failure}")
 

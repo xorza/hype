@@ -6,7 +6,10 @@ use core.target
 use core.target.Os
 
 export comptime HKEY_CURRENT_USER = -0x7fff_ffff_isize
+export comptime HKEY_LOCAL_MACHINE = -0x7fff_fffe_isize
+export comptime RRF_RT_REG_SZ = 2_u32
 export comptime RRF_RT_REG_DWORD = 0x10_u32
+export comptime RRF_SUBKEY_WOW6432KEY = 0x2_0000_u32
 
 export unsafe extern "advapi32.dll" fn RegGetValueW(
     key: isize,

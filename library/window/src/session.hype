@@ -70,6 +70,12 @@ impl Session {
         self.windows.ask_clipboard()
     }
 
+    /// Has the program told of the gamepads that are plugged in, now and later, and of what is done with them. A program that never
+    /// calls it opens no device.
+    export fn listen_to_pads(self: &mut Self) {
+        self.windows.listen_to_pads()
+    }
+
     /// What wakes `run` from another thread.
     export fn waker(self: &Self) -> Waker {
         self.windows.waker()
@@ -112,6 +118,10 @@ impl Windows for Told {
     }
 
     fn ask_clipboard(self: &mut Self) {
+        unreachable()
+    }
+
+    fn listen_to_pads(self: &mut Self) {
         unreachable()
     }
 

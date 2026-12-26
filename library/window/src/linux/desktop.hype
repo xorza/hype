@@ -21,11 +21,13 @@ use linux.alarm
 use linux.globals.Globals
 use linux.listener.Listener
 use linux.monitors.{Monitors, OUTPUT_VERSION_MIN}
+use linux.pad_devices.PadDevices
 use linux.seat.{SEAT_VERSION_MIN, Seat}
 use linux.shared_surface.{SharedDisplay, SharedSurface}
 use linux.text_input.KeptArea
 use linux.toplevel.Toplevel
 use monitor.{Monitor, MonitorId}
+use pads.Pads
 use placed.{end_placed, room}
 use platform.linux.{system, wayland, wayland_protocol}
 use platform.linux.system.text
@@ -51,6 +53,9 @@ struct State {
     /// The first there is: a second one is for a second person at the same screen.
     seat: Option[Seat],
     monitors: Monitors,
+    pads: Pads,
+    /// Once the program asked for them.
+    pad_devices: Option[PadDevices],
     windows: Vec[Toplevel],
     events: Deque[Event],
     waker: Waker,
@@ -119,10 +124,13 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         if &(*state).seat is Some(seat) && &seat.data is Some(data) {
             data.watch(files)
         }
+        if &(*state).pad_devices is Some(devices) {
+            devices.watch(files)
+        }
         // A signal ends it early, and the caller waits again.
         let ready = system.poll(files.as_mut_slice().as_mut_ptr(), files.len(), timeout_ms)
         let has_display = ready > 0 && files[0].revents & !system.POLLOUT != 0
-        let has_pipe = ready > 0 && files.as_slice()[2..].iter().any(|it| it.revents != 0)
+        let has_other = ready > 0 && files.as_slice()[2..].iter().any(|it| it.revents != 0)
         // An end of the connection is read too, which tells why.
         if has_display {
             if wayland.wl_display_read_events(display) < 0 {
@@ -137,8 +145,14 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         // After what was read: the key may be up.
         if &mut (*state).seat is Some(seat) {
             seat.repeat(system.monotonic_ns(), &mut (*state).events)
-            if has_pipe && &mut seat.data is Some(data) {
+            if has_other && &mut seat.data is Some(data) {
                 data.go_on(&mut (*state).events)
+            }
+        }
+        if has_other {
+            let State(pads:, pad_devices:, events:, ..) = &mut *state
+            if pad_devices is Some(devices) {
+                devices.go_on(pads, events)
             }
         }
         if alarm.take(alarm_file) {
@@ -181,6 +195,8 @@ impl State {
                     globals: Globals.new(),
                     seat: None,
                     monitors: Monitors.new(heap),
+                    pads: Pads.new(heap),
+                    pad_devices: None,
                     windows: Vec.new(heap),
                     events: Deque.new(heap),
                     waker: Waker.new(heap, raised.move()),
@@ -303,7 +319,7 @@ impl State {
                 Some(id) => self.windows.iter().any(|it| it.id == id),
                 None => true,
             }
-            if is_told {
+            if is_told && self.pads.hear(&event, &mut self.events) {
                 return Some(event.move())
             }
         }
@@ -386,6 +402,7 @@ impl Windows for LinuxWindows {
             .Clipboard => globals.data_devices is Some(_),
             .TextInput => globals.text_inputs is Some(_),
             .DroppedFiles => globals.data_devices is Some(_),
+            .Gamepads => PadDevices.are_there(),
         }
     }
 
@@ -409,6 +426,13 @@ impl Windows for LinuxWindows {
             } else {
                 state.events.push_back(Event.ClipboardRead(None))
             }
+        }
+    }
+
+    fn listen_to_pads(self: &mut Self) {
+        let State(heap:, pads:, pad_devices:, events:, ..) = unsafe { &mut *self.state }
+        if pad_devices is None {
+            *pad_devices = PadDevices.new(*heap, pads, events)
         }
     }
 
@@ -447,6 +471,7 @@ impl Windows for LinuxWindows {
                 panic("${FOREIGN}")
             }
             state.windows.remove(at).close()
+            state.pads.forget(window)
         }
     }
 

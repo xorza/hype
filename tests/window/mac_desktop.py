@@ -96,9 +96,9 @@ OPTION_KEY = ("Named(Alt)", "Named(Alt)", "AltLeft")
 COMMAND_KEY = ("Named(Logo)", "Named(Logo)", "LogoLeft")
 
 
-def play_start(program):
+def play_start(program, *more):
     said = program.start(("PointerMoved", "PointerLeft", "Focused"))
-    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput", "DroppedFiles")] + ["Redraw", "Woken"]
+    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput", "DroppedFiles")] + [*more, "Redraw", "Woken"]
     # Both threads may have come before the first was told of.
     ends = (["Redraw"], ["Woken", "Redraw"], ["Redraw", "Woken", "Redraw"])
     check(said in [start + end for end in ends], f"told {said} as it started")
@@ -243,6 +243,29 @@ def play_files(program):
     # There is nothing left to drop.
     check(program.ask("drag", "drop", 12, 22) == "drag 0", "files are dropped twice")
     quiet()
+
+
+def play_pads(program):
+    """One that is there and moved by nobody but the hand, which macOS makes for tests."""
+    name = program.ask("pad", "make").removeprefix("pad '").removesuffix("'")
+    program.act("pad", "come", says=[f"PadPlugged 1 {name}"])
+    # It is told of again, and is there already.
+    program.act("pad", "come")
+    program.act("pad", "buttonA", 1, says=["PadPressed 1 South true"])
+    program.act("pad", "buttonA", 0, says=["PadPressed 1 South false"])
+    program.act("pad", "buttonY", 1, says=["PadPressed 1 North true"])
+    program.act("pad", "leftShoulder", 1, says=["PadPressed 1 LeftShoulder true"])
+    program.act("pad", "leftThumbstick.yAxis", 0.5, says=["PadMoved 1 LeftY 0.5"])
+    program.act("pad", "rightThumbstick.xAxis", -1, says=["PadMoved 1 RightX -1.0"])
+    program.act("focus", 0, says=["Focused false"])
+    program.act("pad", "buttonB", 1)
+    # What is down already is not told as pressed, and each axis is.
+    program.act("focus", 1, says=["Focused true", "PadMoved 1 LeftY 0.5", "PadMoved 1 RightX -1.0"])
+    program.act("pad", "buttonB", 0)
+    program.act("pad", "go", says=["PadUnplugged 1"])
+    program.act("pad", "buttonX", 1)
+    said = [told for told in program.rest() if told != "= done"]
+    check(said == [], f"told {said} after the gamepad")
 
 
 def play_text(program):
@@ -395,12 +418,12 @@ def main():
     hand = folder / "hand.dylib"
     # Of a function that was given up there is no other that takes the picture of a window without the person's leave.
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
-                    "-framework", "Carbon", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", HERE / "mac_hand.m", "-o", hand], check=True)
+                    "-framework", "Carbon", "-framework", "GameController", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", HERE / "mac_hand.m", "-o", hand], check=True)
     parts = [play_keyboard, play_pointer, play_clipboard, play_files, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
-    for played in (parts, *([[play_drag]] if has_ticks else []), [play_edge], [play_menu]):
-        program = Program(hand, events, "--shown", has_ticks=has_ticks)
+    for played in (parts, [play_pads], *([[play_drag]] if has_ticks else []), [play_edge], [play_menu]):
+        program = Program(hand, events, "--shown", *(["--pads"] if played == [play_pads] else []), has_ticks=has_ticks)
         try:
-            play_start(program)
+            play_start(program, *(["Gamepads true"] if played == [play_pads] else []))
             for play in played:
                 play(program)
         finally:

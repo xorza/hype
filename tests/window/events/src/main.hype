@@ -25,6 +25,7 @@ use window.window.{Window, WindowOptions}
 struct Asked {
     @Arg(help: "Say that it presented") shown: bool,
     @Arg(help: "Take no files") no_files: bool,
+    @Arg(help: "Listen to gamepads") pads: bool,
 }
 
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
@@ -46,6 +47,10 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
         Out.print("Clipboard ${session.has(Feature.Clipboard)}")
         Out.print("TextInput ${session.has(Feature.TextInput)}")
         Out.print("DroppedFiles ${session.has(Feature.DroppedFiles)}")
+        if asked.pads {
+            Out.print("Gamepads ${session.has(Feature.Gamepads)}")
+            session.listen_to_pads()
+        }
         let waker = session.waker()
         mut is_woken = false
         // Draws without a pause and says nothing of it, from one F4 to the next.
@@ -105,6 +110,12 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
                 .FilesDropped(place:, paths:, ..) => {
                     Out.print("FilesDropped ${place.x} ${place.y} ${paths}")
                 },
+                .PadPlugged(pad:, name:) => Out.print("PadPlugged ${pad.number} ${name}"),
+                .PadUnplugged(pad) => Out.print("PadUnplugged ${pad.number}"),
+                .PadPressed(pad:, button:, is_down:) => {
+                    Out.print("PadPressed ${pad.number} ${button} ${is_down}")
+                },
+                .PadMoved(pad:, axis:, to:) => Out.print("PadMoved ${pad.number} ${axis} ${to}"),
                 .MonitorsChanged => Out.print("MonitorsChanged"),
                 _ => Out.print("another"),
             }

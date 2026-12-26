@@ -3,6 +3,7 @@
 // person's Mac has for a keyboard, a layout, a pointer and a pace of its screen is put in the place of its own, so it is the same on each.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
+#import <GameController/GameController.h>
 #import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
@@ -209,6 +210,28 @@ static void drag(NSView *view, NSString *how, NSPoint place, NSUInteger allowed)
     else printf("= drag %d\n", [view performDragOperation:info]);
 }
 
+static GCController *controller;
+
+static void play_pad(NSArray<NSString *> *word) {
+    NSString *does = word[1];
+    if ([does isEqual:@"make"]) {
+        controller = [GCController controllerWithExtendedGamepad];
+        printf("= pad '%s'\n", controller.vendorName.UTF8String ?: "");
+        return;
+    }
+    if ([does isEqual:@"come"] || [does isEqual:@"go"]) {
+        NSNotificationName name = [does isEqual:@"come"] ? GCControllerDidConnectNotification : GCControllerDidDisconnectNotification;
+        [NSNotificationCenter.defaultCenter postNotificationName:name object:controller];
+        return;
+    }
+    GCExtendedGamepad *gamepad = controller.extendedGamepad;
+    id part = [gamepad valueForKeyPath:does];
+    // A button and an axis have it alike.
+    [(GCControllerAxisInput *)part setValue:word[2].floatValue];
+    // Of one that no hardware moves nobody may be told, and to be told twice is no news.
+    if (gamepad.valueChangedHandler) gamepad.valueChangedHandler(gamepad, part);
+}
+
 static NSRange range(int location, int length) { return NSMakeRange(location < 0 ? NSNotFound : location, length); }
 
 static BOOL is_edge;
@@ -251,6 +274,7 @@ static void obey(NSString *line) {
         [view setMarkedText:word[1] selectedRange:range(n(2), n(3)) replacementRange:range(-1, 0)];
     else if ([does isEqual:@"board"]) fill_board(word);
     else if ([does isEqual:@"drag"]) drag(view, word[1], at(of, n(2), n(3)), n(4));
+    else if ([does isEqual:@"pad"]) play_pad(word);
     else if ([does isEqual:@"unmark"]) [view unmarkText];
     else if ([does isEqual:@"text"]) {
         NSRange selected = view.selectedRange, marked = view.markedRange;

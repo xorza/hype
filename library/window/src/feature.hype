@@ -18,4 +18,6 @@ export enum Feature {
     TextInput,
     /// `WindowOptions.takes_files`.
     DroppedFiles,
+    /// `Session.listen_to_pads`.
+    Gamepads,
 }

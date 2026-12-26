@@ -1,0 +1,66 @@
+//! What is used of GameController, by the names of its headers, and of what tells of a gamepad that is plugged in.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use macos.metal.BlockDescriptor
+use macos.objective_c.{Id, Method, MethodTable, Selector}
+
+/// What is called as something of a gamepad changes, a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html). As one that is
+/// `BLOCK_IS_GLOBAL` it is not copied, and has to stay where it is.
+@layout(c)
+export struct PadHandler {
+    export isa: *u8,
+    export flags: i32,
+    export reserved: i32 = 0,
+    /// It is given the block, the `GCExtendedGamepad` and what of it changed.
+    export invoke: extern fn(*PadHandler, Id, Id),
+    export descriptor: *BlockDescriptor,
+    /// The program's own.
+    export context: *mut u8,
+}
+
+/// What a `GCController`, its gamepad and a part of that are asked, and the center of notifications.
+@derive(Copy)
+export struct PadMethods {
+    export controllers: Method[extern fn(Id, Selector) -> Id],
+    export vendorName: Method[extern fn(Id, Selector) -> Id],
+    export extendedGamepad: Method[extern fn(Id, Selector) -> Id],
+    export setValueChangedHandler_: Method[extern fn(Id, Selector, Option[*PadHandler])],
+    export buttonA: Method[extern fn(Id, Selector) -> Id],
+    export buttonB: Method[extern fn(Id, Selector) -> Id],
+    export buttonX: Method[extern fn(Id, Selector) -> Id],
+    export buttonY: Method[extern fn(Id, Selector) -> Id],
+    export dpad: Method[extern fn(Id, Selector) -> Id],
+    export up: Method[extern fn(Id, Selector) -> Id],
+    export down: Method[extern fn(Id, Selector) -> Id],
+    export left: Method[extern fn(Id, Selector) -> Id],
+    export right: Method[extern fn(Id, Selector) -> Id],
+    export leftShoulder: Method[extern fn(Id, Selector) -> Id],
+    export rightShoulder: Method[extern fn(Id, Selector) -> Id],
+    export leftThumbstickButton: Method[extern fn(Id, Selector) -> Id],
+    export rightThumbstickButton: Method[extern fn(Id, Selector) -> Id],
+    export buttonOptions: Method[extern fn(Id, Selector) -> Id],
+    export buttonMenu: Method[extern fn(Id, Selector) -> Id],
+    export buttonHome: Method[extern fn(Id, Selector) -> Id],
+    export leftThumbstick: Method[extern fn(Id, Selector) -> Id],
+    export rightThumbstick: Method[extern fn(Id, Selector) -> Id],
+    export leftTrigger: Method[extern fn(Id, Selector) -> Id],
+    export rightTrigger: Method[extern fn(Id, Selector) -> Id],
+    export xAxis: Method[extern fn(Id, Selector) -> Id],
+    export yAxis: Method[extern fn(Id, Selector) -> Id],
+    export isPressed: Method[extern fn(Id, Selector) -> bool],
+    export value: Method[extern fn(Id, Selector) -> f32],
+    export defaultCenter: Method[extern fn(Id, Selector) -> Id],
+    export addObserver_selector_name_object_: Method[extern fn(Id, Selector, Id, Selector, Id, Id)],
+    export removeObserver_: Method[extern fn(Id, Selector, Id)],
+    /// What a notification is of.
+    export object: Method[extern fn(Id, Selector) -> Id],
+}
+
+impl MethodTable for PadMethods { }
+
+export unsafe extern "/System/Library/Frameworks/GameController.framework/GameController" let GCControllerDidConnectNotification: Id
+export unsafe extern "/System/Library/Frameworks/GameController.framework/GameController" let GCControllerDidDisconnectNotification: Id

@@ -1,35 +1,8 @@
 # What `hype.window` lacks
 
-Gamepads, the menu bar of macOS, and the system's dialogs for files. Each is of its own, and the plan has them in the order they are worth taking. The facts are [here](research/2026-12-26-args-math-images-desktop.md).
+The menu bar of macOS, and the system's dialogs for files. Each is of its own, and the plan has them in the order they are worth taking. The facts are [here](research/2026-12-26-args-math-images-desktop.md).
 
 What [`AGENTS.md`](../library/window/AGENTS.md) decides holds for all: the program is told by an `Event`, asks by a call that does not wait, and `Session.has` says what a desktop lacks, where the call does nothing.
-
-## Gamepads
-
-```
-enum Feature { ..., Gamepads }
-enum Event { ...,
-    PadPlugged(pad: PadId, name: String), PadUnplugged(pad: PadId),
-    PadPressed(pad: PadId, button: PadButton, is_down: bool),
-    PadMoved(pad: PadId, axis: PadAxis, to: f32),
-}
-export enum PadButton { South, East, West, North, Up, Down, Left, Right, LeftShoulder, RightShoulder, LeftStick, RightStick, Back, Start, Guide }
-/// A stick goes from -1 to 1, right and up, and a trigger from 0 to 1.
-export enum PadAxis { LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger }
-```
-
-- **They are in this package**, so a program waits for one thing. Refused: one of their own, as [gilrs](https://gitlab.com/gilrs-project/gilrs) beside winit, a second loop to wait for.
-- **A button is told by its place**, as the [kernel](https://github.com/torvalds/linux/blob/master/Documentation/input/gamepad.rst) and SDL have it: A is at the south on an Xbox's and at the east on a Nintendo's.
-- **By events, as keys are.** Refused: a state that is asked for, beside them or alone, by which a press shorter than a picture is lost.
-- **Only while a window of the program has the keys**, on every system, as GameInput has it unless told. At `Focused` a program forgets what was down, as with keys.
-- **Nothing is taken off a stick near its middle.** How much is the game's, and the documentation says that a stick at rest is not at 0.
-- **Linux by evdev**, for what follows the kernel's rules, and `inotify` for what is plugged in. **macOS by `GCController`.** On both, a pad with a driver of the system's is right with no list of ours.
-- **Windows by [GameInput](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/input/overviews/input-faq), of version 4.** The user's choice. It knows Xbox's, DualSense, Switch Pro and Steam's, and sticks and triggers come in the numbers above. Refused: XInput, which is part of Windows and knows Xbox's kind alone, four at most.
-- **It is opened as the program runs, by the rules of [Microsoft's own loader](https://www.nuget.org/packages/Microsoft.GameInput)**: the newest of what the system has and what lies beside the program. Where there is none of version 4, `Feature.Gamepads` is not there and no pad is told of. A program that wants them everywhere brings
-  `GameInputRedist.dll`, 1.3 MB, or its installer. Cost: a game for Windows is then two files, and whoever gives out the DLL takes on Microsoft's terms, among them that it may send data on its use. So this repository does not hold it, and the package's documentation says all this.
-- **Its declarations are written from the header, which is under the MIT license** since 3.5, with its notice.
-- **Refused for now: [SDL's list](https://github.com/mdqinc/SDL_GameControllerDB)** of 1,600 pads that say their buttons in another order. Cost: an old or a cheap one is not told of on Linux, rather than told wrong.
-- **Rumble, lights and motion wait** for a program.
 
 ## Dialogs for files
 
@@ -80,6 +53,5 @@ enum Event { ..., /// A choice of `macos.menu_bar`. No other system tells it.
 
 Each ends with its cases in `tests/window` on the three systems, and what is decided goes to `library/window/AGENTS.md`.
 
-2. **Gamepads.** On Linux a test makes one by `uinput`, where the machine lets it, and what turns events into `Event`s is a test of the package that needs none. On Windows one is made by GameInput's `IGameInputAutomation`, of 4.1. macOS is tried by hand with a real one.
 3. **The menu bar of macOS.** `mac_desktop.py` chooses an item from inside, and a case of `tests/check` names the module with no condition.
 4. **D-Bus and dialogs.** `linux/bus/` with its own tests by bytes, and a portal of the test's own on a bus of its own. Then Windows and macOS.

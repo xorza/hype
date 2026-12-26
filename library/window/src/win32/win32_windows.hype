@@ -22,6 +22,7 @@ use feature.Feature
 use monitor.{Monitor, MonitorId}
 use mouse.Mouse
 use news.News
+use pads.Pads
 use placed.{end_placed, place}
 use platform.surface.{Pixels, Surface}
 use platform.windows.imm32.ISC_SHOWUICOMPOSITIONWINDOW
@@ -43,12 +44,13 @@ use pointer.{Button, Place, TouchPhase}
 use system.Alarm
 use text_area.TextArea
 use waker.Waker
-use win32.{clipboard, cursors, message_alarm, monitors, text_input, theme}
+use win32.{clipboard, cursors, message_alarm, monitors, pad_devices, text_input, theme}
 use win32.clipboard.Clipboard
 use win32.clock.Clock
 use win32.drop_target.DropTarget
 use win32.frame.{Before, Frame, outer_size, scale_of}
 use win32.keyboard.{KeyMessage, Keyboard, is_of_alt_graph}
+use win32.pad_devices.PadDevices
 use win32.shared_window.SharedWindow
 use win32.text_input.{Composition, KeptArea}
 use win32.touch.Touch
@@ -74,6 +76,9 @@ struct State {
     keyboard: Keyboard,
     mouse: Mouse,
     touch: Touch,
+    pads: Pads,
+    /// Once the program asked for them.
+    pad_devices: Option[PadDevices],
     composition: Composition,
     clipboard: Clipboard,
     window_next: u64,
@@ -134,10 +139,15 @@ fn new_session(heap: Heap) -> Result[Win32Windows, DesktopError] {
                 clock: clock.move(),
                 windows: Vec.new(heap),
                 events: Deque.new(heap),
-                waker: Waker.new(heap, Alarm(number: message_alarm.open(heap, own))),
+                waker: Waker.new(
+                    heap,
+                    Alarm(number: message_alarm.open(heap, own, message_alarm.WM_ALARM)),
+                ),
                 keyboard: Keyboard.new(heap),
                 mouse: Mouse.new(),
                 touch: Touch.new(heap),
+                pads: Pads.new(heap),
+                pad_devices: None,
                 composition: Composition.new(heap),
                 clipboard: Clipboard.new(heap),
                 // So no window of an earlier session has the number of one of this.
@@ -251,6 +261,9 @@ impl State {
         unsafe {
             let own = (*state).own
             message_alarm.mute((*state).waker.alarm().number)
+            if replace(&mut (*state).pad_devices, None) is Some(devices) {
+                devices.move().end()
+            }
             set_state(own, None)
             DestroyWindow(own).drop()
             (*state).clock.end()
@@ -277,6 +290,13 @@ impl State {
             if of.says(message_alarm.WM_ALARM) {
                 message_alarm.take((*state).waker.alarm().number)
                 (*state).events.push_back(Event.Woken)
+                return 0
+            }
+            if of.says(message_alarm.WM_PADS) {
+                let State(pads:, pad_devices:, events:, ..) = &mut *state
+                if pad_devices is Some(devices) {
+                    devices.go_on(pads, events)
+                }
                 return 0
             }
             if of.says(user32.WM_TIMER) && of.wparam == clipboard.TIMER {
@@ -459,6 +479,10 @@ impl State {
             if of.says(user32.WM_SETFOCUS) {
                 (*state).keyboard.read_layout()
                 (*state).events.push_back(Event.Focused(window: id, is_focused: true))
+                let State(pads:, pad_devices:, events:, ..) = &mut *state
+                if pad_devices is Some(devices) {
+                    devices.renew(pads, events)
+                }
                 return Some(0)
             }
             if of.says(user32.WM_KILLFOCUS) {
@@ -600,7 +624,7 @@ impl State {
                 Some(id) => self.windows.iter().any(|it| it.news.id == id),
                 None => true,
             }
-            if is_told {
+            if is_told && self.pads.hear(&event, &mut self.events) {
                 return Some(event.move())
             }
         }
@@ -734,8 +758,11 @@ impl Windows for Win32Windows {
         unsafe { (*self.state).waker.clone() }
     }
 
-    fn has(self: &Self, _feature: Feature) -> bool {
-        true
+    fn has(self: &Self, feature: Feature) -> bool {
+        match feature {
+            .Gamepads => pad_devices.are_there(unsafe { (*self.state).heap }),
+            _ => true,
+        }
     }
 
     fn monitors(self: &Self, heap: Heap) -> Vec[Monitor] {
@@ -750,6 +777,15 @@ impl Windows for Win32Windows {
     fn ask_clipboard(self: &mut Self) {
         let state = self.state
         unsafe { State.tell_clipboard(state, (*state).clipboard.ask((*state).own)) }
+    }
+
+    fn listen_to_pads(self: &mut Self) {
+        let state = self.state
+        unsafe {
+            if (*state).pad_devices is None {
+                (*state).pad_devices = PadDevices.new((*state).heap, (*state).own)
+            }
+        }
     }
 
     fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError] {
@@ -827,6 +863,7 @@ impl Windows for Win32Windows {
             }
             (*state).mouse.forget(window)
             (*state).touch.forget(window)
+            (*state).pads.forget(window)
             set_state(handle, None)
             SharedWindow.release(shared)
         }

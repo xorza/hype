@@ -32,6 +32,10 @@ HAVE = {
         "@NSObject", "@NSPasteboard", "@NSProcessInfo", "@NSRunLoop", "@NSScreen",
     ],
     "DragMethods": ["NSDraggingInfo", "@NSDictionary", "@NSNumber", "@NSPasteboard", "@NSURL", "@NSView"],
+    "PadMethods": [
+        "@GCController", "@GCExtendedGamepad", "@GCControllerButtonInput", "@GCControllerDirectionPad", "@GCControllerAxisInput",
+        "@NSNotificationCenter", "@NSNotification",
+    ],
     # Those that the library has and AppKit calls.
     "called": ["@NSView", "NSTextInputClient", "NSWindowDelegate", "NSApplicationDelegate", "NSDraggingDestination"],
     "QueueMethods": ["MTL4CommandQueue", "MTLSharedEvent", "MTLResidencySet", "MTL4CommitFeedback", "@MTL4CommitOptions"],
@@ -52,7 +56,7 @@ HAVE = {
 # As the runtime writes a type down, https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/.
 CODES = {
     "Id": "@", "Selector": ":", "u16": "S", "i16": "s", "usize": "Q", "u64": "Q", "isize": "q", "i32": "i", "u32": "I", "bool": "B", "f64": "d", "f32": "f",
-    "*u8": "*", "*mut u8": "^", "*Id": "^", "*mut Id": "^", "*CommitHandler": "@?",
+    "*u8": "*", "*mut u8": "^", "*Id": "^", "*mut Id": "^", "*CommitHandler": "@?", "Option[*PadHandler]": "@?",
     "*mut NSRange": "^",
 }
 # Of these each object may be of another class, which the class itself makes.
@@ -63,6 +67,7 @@ NAMELESS = {"MTLResourceID", "CommitHandler", "BlockDescriptor"}
 PROGRAM = """
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
+#import <GameController/GameController.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -179,7 +184,7 @@ def main():
     source = folder / "methods.m"
     source.write_text(PROGRAM.replace("@ASKED@\n", "".join(lines)))
     program = folder / "methods"
-    frameworks = [part for it in ("AppKit", "Carbon", "Metal", "QuartzCore") for part in ("-framework", it)]
+    frameworks = [part for it in ("AppKit", "Carbon", "GameController", "Metal", "QuartzCore") for part in ("-framework", it)]
     subprocess.run(["clang", "-fobjc-arc", "-Wno-objc-method-access", *frameworks, source, "-o", program], check=True)
     said = subprocess.run([program.resolve()], check=True, capture_output=True, text=True).stdout.splitlines()
 

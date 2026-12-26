@@ -67,4 +67,4 @@ at your option. What is translated of other projects has their licenses, beside 
 [Go's](library/crypto/LICENSE), and [`library/tls`](library/tls) is [rustls' and webpki's](library/tls/LICENSE).
 
 The widths of characters in `library/std/src/terminal/width/table.hype` are derived from the Unicode
-Character Database, under the [Unicode License v3](LICENSE-UNICODE).
+Character Database, under the [Unicode License v3](LICENSE-UNICODE). What `library/platform` declares of GameInput is from Microsoft's header, under [its license](library/platform/LICENSE-GameInput).

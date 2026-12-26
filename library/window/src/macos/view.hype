@@ -9,7 +9,7 @@ use core.target
 use core.target.Os
 use event.Event
 use macos.cursors.cursor_of
-use macos.drag
+use macos.{drag, pad_devices}
 use macos.drag.Over
 use macos.frame.Frame
 use macos.keyboard.KeyMessage
@@ -44,6 +44,8 @@ pub unsafe fn make_classes() {
         if NewClass.new(DELEGATE, class("NSObject\0")) is Some(delegate) {
             delegate.add("applicationShouldTerminate:\0", "Q@:@\0", should_end)
             delegate.add("applicationDidChangeScreenParameters:\0", "v@:@\0", screens_changed)
+            delegate.add(pad_devices.CAME, "v@:@\0", pad_came)
+            delegate.add(pad_devices.WENT, "v@:@\0", pad_went)
             delegate.finish()
         }
     }
@@ -572,6 +574,10 @@ extern fn keys_came(view: Id, _name: Selector, _note: Id) {
         let state = state_of(view) else { return }
         let id = id_of(state, view) else { return }
         (*state).events.push_back(Event.Focused(window: id, is_focused: true))
+        let State(pads:, pad_devices:, events:, ..) = &mut *state
+        if pad_devices is Some(devices) {
+            devices.renew(pads, events)
+        }
     }
 }
 
@@ -708,6 +714,26 @@ extern fn should_end(delegate: Id, _name: Selector, _application: Id) -> usize {
         }
     }
     app_kit.NSTerminateCancel
+}
+
+extern fn pad_came(delegate: Id, _name: Selector, note: Id) {
+    unsafe {
+        let state = state_of(delegate) else { return }
+        let State(methods:, pads:, pad_devices:, events:, ..) = &mut *state
+        if pad_devices is Some(devices) {
+            devices.come(methods, note, pads, events)
+        }
+    }
+}
+
+extern fn pad_went(delegate: Id, _name: Selector, note: Id) {
+    unsafe {
+        let state = state_of(delegate) else { return }
+        let State(pads:, pad_devices:, events:, ..) = &mut *state
+        if pad_devices is Some(devices) {
+            devices.go(note, pads, events)
+        }
+    }
 }
 
 extern fn screens_changed(delegate: Id, _name: Selector, _note: Id) {

@@ -17,8 +17,10 @@ use macos.frame.Frame
 use macos.keyboard.Keyboard
 use macos.mac_windows.MacWindows
 use macos.monitors
+use macos.pad_devices.PadDevices
 use macos.text_input.Composition
 use mouse.Mouse
+use pads.Pads
 use platform.macos.app_kit
 use platform.macos.app_kit.AppKitMethods
 use platform.macos.core_foundation.{CFRunLoopGetMain, CFRunLoopWakeUp}
@@ -49,6 +51,9 @@ pub struct State {
     pub mouse: Mouse,
     pub dragged: Option[Over],
     pub composition: Composition,
+    pub pads: Pads,
+    /// Once the program asked for them.
+    pub pad_devices: Option[PadDevices],
     /// The pointer that is not seen, an `NSCursor`.
     pub hidden: Id,
     pub window_next: u64,
@@ -276,7 +281,7 @@ impl State {
                 Some(id) => self.windows.iter().any(|it| it.news.id == id),
                 None => true,
             }
-            if is_told {
+            if is_told && self.pads.hear(&event, &mut self.events) {
                 return Some(Next(event: event.move(), demanded: None))
             }
         }
