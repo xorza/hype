@@ -78,10 +78,15 @@ impl Shower {
                 return paths.move()
             }
             if self.is_open {
-                // It was made of the class that has this table, whose first functions are those of the other.
-                let open: *mut IFileOpenDialog = dialog.cast()
+                // The dialog has another table for it, though the class is one that opens files.
+                mut made: Option[*mut u8] = None
+                let kind = shobjidl.IID_IFileOpenDialog
+                ((*table).QueryInterface)(dialog, &kind, &mut made).drop()
+                let made = made else { return paths.move() }
+                let open: *mut IFileOpenDialog = made.cast()
                 mut items: Option[*mut IShellItemArray] = None
                 ((*(*open).lpVtbl).GetResults)(open, &mut items).drop()
+                ((*(*open).lpVtbl).Release)(open).drop()
                 let items = items else { return paths.move() }
                 let of = (*items).lpVtbl
                 mut count = 0_u32

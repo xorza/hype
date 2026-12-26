@@ -2,6 +2,7 @@
 
 @when(target.os == Os.Macos) module
 
+use core.marker.Copy
 use core.target
 use core.target.Os
 use cursor.Cursor
@@ -45,7 +46,17 @@ pub struct Wish {
     pub is_moving: bool = false,
     /// Once it is not fullscreen.
     pub is_maximized: Option[bool] = None,
-    pub is_minimized: bool = false,
+    pub minimized: Minimizing = Minimizing.No,
+}
+
+/// Whether the window is still to be minimized.
+@derive(Copy)
+pub enum Minimizing {
+    No,
+    /// As soon as the window can be, for which it was looked at so often.
+    Asked(look_count: u32),
+    /// A timer has it looked at again.
+    Waiting(look_count: u32),
 }
 
 impl Frame {

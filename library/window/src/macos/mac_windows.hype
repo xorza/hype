@@ -18,7 +18,7 @@ use event.Event
 use feature.Feature
 use file_dialog.{ASKED, FileDialog}
 use macos.{clipboard, cursors, drag, file_panel, loop_alarm, menu, monitors, view}
-use macos.frame.{Frame, Wish}
+use macos.frame.{Frame, Minimizing, Wish}
 use macos.keyboard.Keyboard
 use macos.pad_devices.PadDevices
 use macos.session_state.{FOREIGN, Listener, State}
@@ -542,7 +542,12 @@ impl Windows for MacWindows {
 
     fn minimize(self: &mut Self, window: WindowId) {
         let state = self.state
-        unsafe { (*state).window_mut(window).wish.is_minimized = true }
+        unsafe {
+            let wish = &mut (*state).window_mut(window).wish
+            if !(wish.minimized is .Waiting(_)) {
+                wish.minimized = Minimizing.Asked(0)
+            }
+        }
         in_pool(|| unsafe { State.grant(state, window) })
     }
 

@@ -24,7 +24,7 @@ HAVE = {
     "LayerMethods": ["@CAMetalLayer", "CAMetalDrawable", "MTLDrawable"],
     "ApplicationMethods": ["@NSApplication", "@NSMenu"],
     "EventMethods": ["@NSEvent"],
-    "WindowMethods": ["@NSWindow", "@NSScreen"],
+    "WindowMethods": ["@NSWindow", "@NSScreen", "@NSButton"],
     "ViewMethods": ["@NSView", "@NSTrackingArea", "@NSTextInputContext", "@CADisplayLink"],
     "CursorMethods": ["@NSCursor", "@NSImage"],
     "FoundationMethods": [
@@ -140,8 +140,8 @@ def called():
             assert [plain(it) for it in said[:1] + said[3:]] == [plain(it) for it in own], (name, said, own)
             methods["called", name.removesuffix("\\0")] = own
     assert len(methods) > 40, len(methods)
-    # The library's own, by the name that it gives the screen's pace.
-    del methods["called", "tick:"]
+    # The library's own, by the names that it gives the screen's pace and a timer.
+    del methods["called", "tick:"], methods["called", "minimizeAgain:"]
     return methods
 
 
