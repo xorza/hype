@@ -23,10 +23,10 @@ path = "editors/tree-sitter-hype-ast"
 
 [grammars.hype_mir]
 repository = "https://github.com/xorza/hype"
-rev = "32d049d6f11a8a95a3feae955d4e1c2e593705b9"
+rev = "e4b758dc9e491b8ca3c8f7ec6d2e89721d4d6a22"
 path = "editors/tree-sitter-hype-mir"
 
 [grammars.hype_hir]
 repository = "https://github.com/xorza/hype"
-rev = "32d049d6f11a8a95a3feae955d4e1c2e593705b9"
+rev = "e4b758dc9e491b8ca3c8f7ec6d2e89721d4d6a22"
 path = "editors/tree-sitter-hype-hir"
