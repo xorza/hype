@@ -1,8 +1,8 @@
 //! What of a body waits for its end, when the types in it are known: what is asked again, and what is held to what.
 
-use check.{Checker, Expect, Marks, Use}
+use check.{Checker, Expect, Marks, Reach, Use}
 use check.call.{check_variadic, forget_args, forget_ty}
-use check.closure.{refuse_fn_of_closure, settle_closures}
+use check.closure.{env_refusal, refuse_fn_of_closure, settle_called, settle_closures, settle_env}
 use check.comptime_value.settle_constant
 use check.fallible.{converted_by_from, fallible, wrapped, wrapped_in}
 use check.fit.{fits, held_to, is_open, refusal}
@@ -10,6 +10,7 @@ use check.literal.settle
 use check.traits.{bound_unmet, goal_of, hides_other, infer_stated}
 use check.usefulness.{Arm, Finding, Side, Usefulness, Wanted}
 use check.written_names.note_bindings
+use collections.id.Run
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
@@ -18,7 +19,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
-use hir.{Expr, ExprId, Pat, PatId}
+use hir.{Env, Expr, ExprId, Pat, PatId}
 use program.def.{Def, DefId}
 use program.error.SemaError
 use program.error.check_error.CheckError
@@ -53,6 +54,8 @@ pub struct Pending {
     pub held: Vec[MarkedArg],
     /// What was asked of a type of the body that a later statement may state.
     pub asked: Vec[Asked],
+    /// The closures, by their positions in the body, of which it is asked how each is given its captures.
+    pub open_envs: Vec[usize],
     /// The types taken as one that an argument not known yet decides.
     pub put_off: Vec[PutOff],
     /// The bounds of the body's calls.
@@ -70,6 +73,7 @@ impl Pending {
             inferred: Vec.new(heap),
             held: Vec.new(heap),
             asked: Vec.new(heap),
+            open_envs: Vec.new(heap),
             put_off: Vec.new(heap),
             obligations: Vec.new(heap),
             crossings: Vec.new(heap),
@@ -122,6 +126,15 @@ pub enum Question {
     /// Whether this error, which a `?` of the body returns, is of the type of the function's: where
     /// it is not, `into`, taken to be it, is what `From.from` makes of it.
     Converted(error: ExprId, into: ExprId),
+    /// How the closure at `closure` is given its captures: by value where a move of one among `exprs`
+    /// stays one, and else as its `env` says. Asked after each of those moves, and before what is asked
+    /// of its uses.
+    Env(closure: usize, exprs: Run),
+    /// Whether that closure is one that is given its captures as `env` says.
+    EnvTaken(closure: usize, env: Env),
+    /// Whether that closure, which a call finds in `place`, is given away as `moved` or lent: `into`, taken
+    /// to be the one, is what is called. `held` is how a place is reached that nothing may be moved out of.
+    EnvUsed(closure: usize, place: ExprId, moved: ExprId, held: Option[Reach], into: ExprId),
 }
 
 /// A bound of a function called, the `bound` of the program's `predicates`, which its
@@ -300,6 +313,17 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
                 let expr = checker.body.exprs[held]
                 checker.body.exprs[into] = expr
                 continue
+            },
+            .Env(closure:, exprs:) => {
+                settle_env(checker, closure, exprs)
+                continue
+            },
+            .EnvUsed(closure:, place:, moved:, held:, into:) => {
+                settle_called(checker, closure, place, moved, held, into)
+                continue
+            },
+            .EnvTaken(closure:, env:) => {
+                env_refusal(checker, closure, env, at) else { continue }
             },
             .Allowed(of) => { refusal(checker, ty, at, of) else { continue } },
             .Discarded => if !(checker.kind(ty) is .Unit | .NeverTy) {

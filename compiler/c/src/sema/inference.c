@@ -526,6 +526,17 @@ void delay_use(Checker *c, LateUse use, Expr *value, Type want) {
                              .want = want,
                              .use = use});
 }
+bool gives_capture_later(const Function *f) {
+    for (const Obligation *p = f->obligations; p; p = p->next) {
+        if (p->kind == VALUE_USE && (p->use == GIVE_RESULT || p->use == CAPTURE_VALUE)) {
+            const Binding *given = base_binding(p->input.value);
+            if (given && given->function != f) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 void delay_type(Checker *c, const Node *n, Type want, Type found) {
     remember(c, (Obligation){.kind = TYPE_EQUALITY, .node = n, .input.found = found, .want = want});
 }
@@ -892,5 +903,6 @@ void settle_body(Checker *c) {
             f->invalid = true;
         }
     }
+    settle_environments(c);
     check_coverage(c);
 }

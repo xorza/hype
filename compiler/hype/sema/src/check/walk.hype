@@ -81,6 +81,7 @@ impl Walk {
         self.unsafe_depth == 0 &&
             self.stack.is_empty() &&
             self.set_fields.is_empty() &&
+            self.called is None &&
             self.pat_stack.is_empty() &&
             self.pat_slots.is_empty() &&
             self.pat_names.is_empty() &&

@@ -593,13 +593,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `machine/memory.hype:578-596`, `:728-740`: `write_pointer` takes the old pointer out by `write` and puts the new one in, so the list moves twice. Target: `put(at, size, bits)` writes the bytes, and `write` and `write_pointer` each call `replace_pointers` once.
       Test: `stand_at(d, &[0, 8, 24, 32])` and the rest of that test stay as they are.
 
-#### sema-bodies-14. How a closure is given its captures is asked at the end
-Files: `check/closure.hype`, `check/pending.hype`, `check/fit.hype`, `tests/check/closure_values.hype`, `err_closure_values.hype`
-Needs: sema-bodies-13      Waits for the owner: nothing
-
-- [ ] `check/closure.hype:253-273`: `env_found` reads an `Expr.Move` that `settle_asked` may take back. `let x = v.pop()`, `let g = move || x`, `g()`, `g()`, `v.push(1_i32)` is refused as a use after a move, and is taken with the `push` first. Target: where a move of a capture is still asked, the closure's `env` is provisional and `Question.Env(closure)` waits. Its uses push an expression `into` and ask `Question.EnvUsed`: `closure_called` (`:954`) and `closure_as` (`:851`), which tells `ClosureLentChanges` and `ClosureLentOnce`. `settle` writes the final `Ref` or `Own` into `into`, as `Returned` does.
-      Test: `tests/check/closure_values.hype`: the five lines with `g().drop()` twice, in both orders of `v.push`, with the same `Expr` for each call. `tests/check/err_closure_values.hype`: the same with `v.push` of a `Box`, which is not copied: the second call is a use after a move.
-
 #### sema-bodies-15. `mir/lower.hype` is split around `BodyBuilder`
 Files: `mir/lower.hype`, `mir/lowered.hype`, `mir/body_builder.hype`, `mir/lower/*.hype` (new), `mir/dataflow.hype`, `borrowck.hype`, `borrowck/effects.hype`, `check.hype`
 Needs: which change the same file      Waits for the owner: nothing
@@ -699,6 +692,8 @@ Needs: nothing      Waits for the owner: nothing
   argument that states it. A range takes a `Never` for either bound too, by the type of the other.
 - **sema-bodies-3**: `through` tells an error by `Reported()` where a literal of no type is told of as the body ends. The bootstrap says that a type is not known yet wherever `hype` does: at a `for`, an index, a call, a substitution, a field, a tuple's pattern and `.Name`. Of two types
   not known that are one, both now tell of the first.
+- **sema-bodies-14**: what each use of an open closure asks is one of two, `EnvTaken` where it is taken as a `fn` and `EnvUsed` where it is called, as a closure that calls an open one is open itself. The bootstrap had the same guess and died of it on an assertion, and is settled alike.
+  It also gave a closure away through a `&` to it, so one that ends what it captured ran twice: a call of one is now held to what any other move out of a place is.
 
 ## Decisions
 

@@ -4,6 +4,7 @@
 // that its body does not make one is held by another, which calls it.
 use core.alloc.Heap
 use core.box.Box
+use core.vec.Vec
 
 struct Player { hp: i32 }
 
@@ -65,4 +66,53 @@ fn sources(values: &[i32], a: &i32) -> i32 {
     let at = |n: usize| &values[n]
     let larger = |a: &i32, b: &i32| if *a > *b { a } else { b }
     *at(0) + *larger(a, at(1))
+}
+
+fn lent(f: &fn() -> Option[i32]) -> Option[i32] { f() }
+
+fn owned(f: fn() -> Option[i32]) -> Option[i32] { f() }
+
+// What it gives of a capture whose type a later statement states is copied, or an earlier one.
+fn stated_later(heap: Heap) {
+    mut v = Vec.new(heap)
+    let x = v.pop()
+    let g = move || x
+    g().drop()
+    g().drop()
+    v.push(1_i32)
+}
+
+fn stated_before(heap: Heap) {
+    mut v = Vec.new(heap)
+    v.push(1_i32)
+    let x = v.pop()
+    let g = move || x
+    g().drop()
+    g().drop()
+}
+
+// Each that uses one is as it turns out to be: lent, changed, held by another and given as a `fn`.
+fn used_later(heap: Heap) {
+    mut v = Vec.new(heap)
+    let x = v.pop()
+    let g = move || x
+    let h = || g()
+    h().drop()
+    h().drop()
+    lent(&g).drop()
+    lent(&h).drop()
+    let held = move || g()
+    held().drop()
+    held().drop()
+    owned(held.move()).drop()
+    mut n = 0_i32
+    mut c = || {
+        n += 1
+        x
+    }
+    c().drop()
+    mut d = || c()
+    d().drop()
+    d().drop()
+    v.push(1_i32)
 }

@@ -41,6 +41,8 @@ typedef enum {
 } LateUse;
 void delay_use(Checker *c, LateUse use, Expr *value, Type want);
 void delay_type(Checker *c, const Node *n, Type want, Type found);
+// Whether the closure `f` gives away what it captured, of a type that is not known yet.
+bool gives_capture_later(const Function *f);
 void settle_numbers(Checker *c, const Variable *mark);
 void cannot_infer(Checker *c, const Node *site, const char *name);
 void settle_body(Checker *c);

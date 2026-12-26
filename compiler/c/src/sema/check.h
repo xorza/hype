@@ -164,6 +164,8 @@ void check_receiver(Checker *c, Function *f, const Node *param, size_t index);
 bool behind_reference(const Expr *value);
 void moved_part(Checker *c, const Node *site, Type owner);
 bool cannot_take(Checker *c, const Expr *place);
+// The binding that `place` is, or is a part of.
+const Binding *base_binding(const Expr *place);
 void changeable(Checker *c, Expr *place, Change change);
 Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind);
 Expr *deref(Checker *c, const Node *n, Expr *value);

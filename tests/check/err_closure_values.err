@@ -1,216 +1,261 @@
-src/main.hype:32:13: error: `fixed` is not declared `mut`
+src/main.hype:33:13: error: `fixed` is not declared `mut`
     let a = fixed(1)
             ^^^^^
-src/main.hype:28:9: note: declared here
+src/main.hype:29:9: note: declared here
     let fixed = |x: i32| {
         ^^^^^
-src/main.hype:33:19: error: this closure changes what it captured, and is taken as one that changes nothing: `&mut` lends it, as a `&mut fn`
+src/main.hype:34:19: error: this closure changes what it captured, and is taken as one that changes nothing: `&mut` lends it, as a `&mut fn`
     let b = apply(&fixed)
                   ^^^^^^
-src/main.hype:38:19: error: this closure changes what it captured, and is taken as one that changes nothing: `&mut` lends it, as a `&mut fn`
+src/main.hype:39:19: error: this closure changes what it captured, and is taken as one that changes nothing: `&mut` lends it, as a `&mut fn`
     let c = apply(&count)
                   ^^^^^^
-src/main.hype:41:13: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:42:13: error: this is behind a `&`, and only a `&mut` changes what it refers to
     let e = shared(1)
             ^^^^^^
-src/main.hype:47:19: error: this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`
+src/main.hype:48:19: error: this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`
     let a = apply(&give)
                   ^^^^^
-src/main.hype:48:34: error: this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`
+src/main.hype:49:34: error: this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`
     let b: Box[fn(i32) -> i32] = Box.new(heap, give.move())
                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:50:37: error: the closure captures `r` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:51:37: error: the closure captures `r` by reference, and nothing is moved out of one: `move` captures it by value
     let by_reference = |x: i32| eat(r.move())
                                     ^
-src/main.hype:55:19: error: a closure is not copyable: `&` lends it, and `.move()` gives it away
+src/main.hype:56:19: error: a closure is not copyable: `&` lends it, and `.move()` gives it away
     let a = apply(f)
                   ^
-src/main.hype:56:13: error: a closure is not copyable: `&` lends it, and `.move()` gives it away
+src/main.hype:57:13: error: a closure is not copyable: `&` lends it, and `.move()` gives it away
     let b = f
             ^
-src/main.hype:63:13: error: `give` was moved, and holds no value here
+src/main.hype:64:13: error: `give` was moved, and holds no value here
     let b = give(1)
             ^^^^
-src/main.hype:62:13: note: moved here
+src/main.hype:63:13: note: moved here
     let a = give(1)
             ^^^^
-src/main.hype:66:13: error: `f` was moved, and holds no value here
+src/main.hype:67:13: error: `f` was moved, and holds no value here
     let d = f(1)
             ^
-src/main.hype:65:18: note: moved here
+src/main.hype:66:18: note: moved here
     let c = once(f.move())
                  ^
-src/main.hype:70:14: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+src/main.hype:71:14: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     let a = |x| x
              ^
-src/main.hype:72:14: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+src/main.hype:73:14: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     let c = |(a:, b:), _| a
              ^^^^^^^^
-src/main.hype:72:24: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+src/main.hype:73:24: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     let c = |(a:, b:), _| a
                        ^
-src/main.hype:73:31: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
+src/main.hype:74:31: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
     let d = |x: Option[i32]| x? + 1
                               ^
-src/main.hype:74:22: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
+src/main.hype:75:22: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`
     let e = |x: i32| fail x
                      ^^^^
-src/main.hype:76:30: error: expected `fn(i64) -> i64`, found `fn(i32) -> i32`
+src/main.hype:77:30: error: expected `fn(i64) -> i64`, found `fn(i32) -> i32`
     let g: &fn(i64) -> i64 = &f
                              ^^
-src/main.hype:77:13: error: expected 1 argument, found 2
+src/main.hype:78:13: error: expected 1 argument, found 2
     let h = f(1, 2)
             ^^^^^^^
-src/main.hype:78:18: error: expected `i32`, found a closure
+src/main.hype:79:18: error: expected `i32`, found a closure
     let i: i32 = |x: i32| x
                  ^^^^^^^^^^
-src/main.hype:79:18: error: expected `i32`, found a closure
+src/main.hype:80:18: error: expected `i32`, found a closure
     let j: i32 = apply
                  ^^^^^
-src/main.hype:80:24: error: this closure is not the one the other values are, and each is of a type of its own: a place of the type `&fn` holds any
+src/main.hype:81:24: error: this closure is not the one the other values are, and each is of a type of its own: a place of the type `&fn` holds any
     let k = [f.move(), |x: i32| x]
                        ^^^^^^^^^^
-src/main.hype:81:25: error: a closure does not implement `Shape`
+src/main.hype:82:25: error: a closure does not implement `Shape`
     let l: &dyn Shape = &|x: i32| x
                         ^^^^^^^^^^^
-src/main.hype:82:5: error: this value is not used: `.drop()` discards it
+src/main.hype:83:5: error: this value is not used: `.drop()` discards it
     |x: i32| x
     ^^^^^^^^^^
-src/main.hype:91:10: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
+src/main.hype:92:10: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
     sent(&say)
          ^^^^
-src/main.hype:92:5: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
+src/main.hype:93:5: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
     need(&say)
     ^^^^^^^^^^
-src/main.hype:21:12: note: required by this bound
+src/main.hype:22:12: note: required by this bound
 fn need[T: Send](x: &T) { }
            ^^^^
-src/main.hype:97:5: error: the result refers to `f`, which ends with the call
+src/main.hype:98:5: error: the result refers to `f`, which ends with the call
     &f
     ^^
-src/main.hype:98:1: note: it ends here
+src/main.hype:99:1: note: it ends here
 }
 ^
-src/main.hype:100:42: error: the result refers to `|x| x`, which ends with the call
+src/main.hype:101:42: error: the result refers to `|x| x`, which ends with the call
 fn generic[T](x: T) -> &fn(i32) -> i32 { |x| x }
                                          ^^^^^
-src/main.hype:100:42: note: a value in no place ends with its statement
+src/main.hype:101:42: note: a value in no place ends with its statement
 fn generic[T](x: T) -> &fn(i32) -> i32 { |x| x }
                                          ^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
-src/main.hype:104:34: error: `|x| x + n` ends while a reference to it is still used
+src/main.hype:105:34: error: `|x| x + n` ends while a reference to it is still used
     let bound: &fn(i32) -> i32 = |x| x + n
                                  ^^^^^^^^^
-src/main.hype:104:5: note: a value in no place ends with its statement
+src/main.hype:105:5: note: a value in no place ends with its statement
     let bound: &fn(i32) -> i32 = |x| x + n
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
-src/main.hype:105:30: error: this value ends while a reference to it is still used
+src/main.hype:106:30: error: this value ends while a reference to it is still used
     let owned: fn() -> i32 = || n
                              ^^^^
-src/main.hype:105:5: note: a value in no place ends with its statement
+src/main.hype:106:5: note: a value in no place ends with its statement
     let owned: fn() -> i32 = || n
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
-src/main.hype:108:22: error: `m` ends while a reference to it is still used
+src/main.hype:109:22: error: `m` ends while a reference to it is still used
         |x: i32| x + m
                      ^
-src/main.hype:109:5: note: it ends here
+src/main.hype:110:5: note: it ends here
     }
     ^
-src/main.hype:117:19: error: `near` ends while a reference to it is still used
+src/main.hype:118:19: error: `near` ends while a reference to it is still used
         larger(a, &near)
                   ^^^^^
-src/main.hype:118:5: note: it ends here
+src/main.hype:119:5: note: it ends here
     }
     ^
-src/main.hype:126:16: error: `total` is lent as `&mut`, and the loan is still used: this reads it
+src/main.hype:127:16: error: `total` is lent as `&mut`, and the loan is still used: this reads it
     let seen = total
                ^^^^^
-src/main.hype:124:26: note: lent here
+src/main.hype:125:26: note: lent here
     mut count = |x: i32| total += x
                          ^^^^^
-src/main.hype:132:26: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:133:26: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
     let outer = |x: i32| |y: i32| x + y
                          ^^^^^^^^^^^^^^
-src/main.hype:136:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:137:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
     let made = call(|| |y: i32| y)
                     ^^^^^^^^^^^^^
-src/main.hype:142:14: error: `NEXT` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
+src/main.hype:143:14: error: `NEXT` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
     comptime NEXT = |x: i32| x + 1
              ^^^^
-src/main.hype:150:19: error: a closure has no field `count`
+src/main.hype:151:19: error: a closure has no field `count`
     let a = apply.count
                   ^^^^^
-src/main.hype:157:12: error: `Button` has no method `id`
+src/main.hype:158:12: error: `Button` has no method `id`
     button.id()
            ^^
-src/main.hype:158:12: error: `on_click` is a field, which is called as `(value.on_click)()`
+src/main.hype:159:12: error: `on_click` is a field, which is called as `(value.on_click)()`
     button.on_click(1) + (button.on_click)(2) + held()
            ^^^^^^^^
-src/main.hype:162:8: error: a closure does not implement `Ord`
+src/main.hype:163:8: error: a closure does not implement `Ord`
     if compared < 1 { }
        ^^^^^^^^^^^^
-src/main.hype:162:8: error: a closure does not implement `Eq`
+src/main.hype:163:8: error: a closure does not implement `Eq`
     if compared < 1 { }
        ^^^^^^^^^^^^
 hype.core/src/cmp.hype:101:19: note: required by this bound
 export trait Ord: Eq {
                   ^^
-src/main.hype:162:19: error: expected a closure, found an integer
+src/main.hype:163:19: error: expected a closure, found an integer
     if compared < 1 { }
                   ^
-src/main.hype:165:14: error: `Missing` is not declared
+src/main.hype:166:14: error: `Missing` is not declared
 fn broken(n: Missing) -> i32 { n }
              ^^^^^^^
-src/main.hype:168:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+src/main.hype:169:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
     let made = call(|| |y: i32| absent)
                     ^^^^^^^^^^^^^^^^^^
-src/main.hype:168:33: error: `absent` is not declared
+src/main.hype:169:33: error: `absent` is not declared
     let made = call(|| |y: i32| absent)
                                 ^^^^^^
-src/main.hype:171:9: error: this value is not used: `.drop()` discards it
+src/main.hype:172:9: error: this value is not used: `.drop()` discards it
         x
         ^
-src/main.hype:174:10: error: expected `fn(i32) -> i32 + Send`, found `fn(i32)`
+src/main.hype:175:10: error: expected `fn(i32) -> i32 + Send`, found `fn(i32)`
     sent(&say)
          ^^^^
-src/main.hype:174:10: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
+src/main.hype:175:10: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
     sent(&say)
          ^^^^
-src/main.hype:175:5: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
+src/main.hype:176:5: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
     need(&say)
     ^^^^^^^^^^
-src/main.hype:21:12: note: required by this bound
+src/main.hype:22:12: note: required by this bound
 fn need[T: Send](x: &T) { }
            ^^^^
-src/main.hype:176:11: error: expected `fn(i32) -> i32`, found `fn({error}) -> i32`
+src/main.hype:177:11: error: expected `fn(i32) -> i32`, found `fn({error}) -> i32`
     apply(broken).drop()
           ^^^^^^
-src/main.hype:180:18: error: `Missing` is not declared
+src/main.hype:181:18: error: `Missing` is not declared
     let a = |hp: Missing| hp
                  ^^^^^^^
-src/main.hype:183:32: error: `absent` is not declared
+src/main.hype:184:32: error: `absent` is not declared
     let wrong = move |n: bool| absent
                                ^^^^^^
-src/main.hype:189:19: error: the closure captures `n` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:190:19: error: the closure captures `n` by reference, and nothing is moved out of one: `move` captures it by value
     apply(|x| x + n.move()).drop()
                   ^
-src/main.hype:190:20: error: the closure captures `n` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:191:20: error: the closure captures `n` by reference, and nothing is moved out of one: `move` captures it by value
     change(|x| x + n.move()).drop()
                    ^
-src/main.hype:191:18: error: the closure captures `n` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:192:18: error: the closure captures `n` by reference, and nothing is moved out of one: `move` captures it by value
     once(|x| x + n.move()).drop()
                  ^
-src/main.hype:192:24: error: the closure moves `n` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+src/main.hype:193:24: error: the closure moves `n` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
     apply(move |x| x + n.move()).drop()
                        ^
-src/main.hype:193:25: error: the closure moves `n` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+src/main.hype:194:25: error: the closure moves `n` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
     change(move |x| x + n.move()).drop()
                         ^
-src/main.hype:197:35: error: the closure captures `x` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:198:35: error: the closure captures `x` by reference, and nothing is moved out of one: `move` captures it by value
     let lends = |x: i32| once(|y| x.move() + y)
                                   ^
-src/main.hype:199:29: error: the closure captures `pair` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:200:29: error: the closure captures `pair` by reference, and nothing is moved out of one: `move` captures it by value
     let part = |x: i32| x + pair.a.move()
                             ^^^^^^
+src/main.hype:211:14: error: this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`
+    lent_box(&g)
+             ^^
+src/main.hype:212:21: error: the closure captures `g` by reference, and nothing is moved out of one: `move` captures it by value
+    let by_ref = || g()
+                    ^
+src/main.hype:216:14: error: this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`
+    lent_box(&held)
+             ^^^^^
+src/main.hype:224:52: error: the closure moves `x` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+    let again: &fn() -> Option[Box[i32]] = move || x
+                                                   ^
+src/main.hype:225:48: error: the closure captures `x` by reference, and nothing is moved out of one: `move` captures it by value
+    let by_ref: &fn() -> Option[Box[i32]] = || x
+                                               ^
+src/main.hype:227:29: error: the closure moves `x` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+        let inner = move || x
+                            ^
+src/main.hype:231:56: error: the closure moves `g` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+    let calls: &mut fn() -> Option[Box[i32]] = move || g()
+                                                       ^
+src/main.hype:233:5: error: this is behind a reference, and what is not copyable is not moved out of one
+    through().drop()
+    ^^^^^^^
+src/main.hype:241:17: error: this is behind a reference, and what is not copyable is not moved out of one
+    let first = shared()
+                ^^^^^^
+src/main.hype:242:26: error: this is behind a reference, and what is not copyable is not moved out of one
+    let inside = move || shared()
+                         ^^^^^^
+src/main.hype:244:18: error: this is behind a reference, and what is not copyable is not moved out of one
+    let second = changing()
+                 ^^^^^^^^
+src/main.hype:259:5: error: `g` is not declared `mut`
+    g().drop()
+    ^
+src/main.hype:255:9: note: declared here
+    let g = move || {
+        ^
+src/main.hype:269:5: error: `g` was moved, and holds no value here
+    g().drop()
+    ^
+src/main.hype:268:5: note: moved here
+    g().drop()
+    ^

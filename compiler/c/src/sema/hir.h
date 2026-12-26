@@ -202,6 +202,8 @@ struct Function {
     size_t turn_count;
     struct Matched *matched;
     struct Obligation *obligations;
+    // Of a function, what is asked of the closures in it once each type is known, the last first.
+    struct EnvQuestion *env_questions;
     size_t arity, index, impl_count;
     Binding *params;
     Expr *body;
@@ -212,6 +214,8 @@ struct Function {
     Effects effects;
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
+    // Of a closure that is lent its captures: whether what it gives away of them may be no copy.
+    bool open_env;
     bool invalid, invalid_signature, invalid_value, unread_signature, invalid_fn_type, missing_body,
         checking, reflecting;
     Constant *constant;
