@@ -1,5 +1,6 @@
 //- package
 name = "corpus.err_executable_of_nothing"
+options = (size: 300_u8)
 executable = "game"
 dependencies = (tool: (path: "tool"), text: (path: "text"))
 //- main

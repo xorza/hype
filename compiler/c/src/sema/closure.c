@@ -373,7 +373,7 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
         *b = (Binding){
             .function = f,
             .name = simple ? copy_text(inner->arena,
-                                       spelling(named ? &named->module->syntax : inner->syntax, id))
+                                       spelling(named ? named->module->syntax : inner->syntax, id))
                            : "_",
             .at = named ? f->node->first : id,
             .type = type,

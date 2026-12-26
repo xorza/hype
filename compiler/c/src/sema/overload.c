@@ -356,7 +356,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
     if (lang == LI_SHOW) {
         return lower_show(checked, mir, call);
     }
-    const Text name = spelling(&f->module->syntax, token_of(f->node, R_NAME));
+    const Text name = spelling(f->module->syntax, token_of(f->node, R_NAME));
     Builder builder = {.arena = arena, .mir = mir, .checked = checked};
     if (lang == LI_INTO_ITERATOR) {
         if (call->data.call->arity != 1 || !equals(name, "into_iter")) {

@@ -21,6 +21,15 @@ fn constants() -> f32 {
     -1.5
 }
 
+// A `()` that a call gives is written where it goes.
+fn units() {
+    mut x = ()
+    x = nothing()
+    x = ()
+    let y = x
+    x = y
+}
+
 fn of_no_element(xs: &[Never], i: usize) -> Never { xs[i] }
 
 fn behind_none(a: &Never) -> Never { *a }

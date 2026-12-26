@@ -25,9 +25,9 @@ void redeclared(Syntax *s, const Token *at, const char *name, const Token *previ
 }
 void check_unsafe(Module *module, Span at) {
     if (unsafe_refused(&module->scope->package->manifest)) {
-        diagnose(&module->syntax, (Problem){.span = at,
-                                            .text = "this package does not allow unsafe code: its "
-                                                    "manifest has no `unsafe = true`"});
+        diagnose(module->syntax, (Problem){.span = at,
+                                           .text = "this package does not allow unsafe code: its "
+                                                   "manifest has no `unsafe = true`"});
     }
 }
 bool reserved_name(const char *name) {
@@ -84,7 +84,7 @@ const Item *item_named(const Module *module, const char *name) {
     return item->name ? item : NULL;
 }
 static Item *insert(Module *m, const Token *at, const char *name) {
-    Syntax *s = &m->syntax;
+    Syntax *s = m->syntax;
     Item *item = slot(m->scope, name);
     if (item->name) {
         redeclared(s, at, name, item->at);
@@ -174,7 +174,7 @@ Tag exposed_by(Module *module, const Node *item, Tag outer) {
         while (keyword < item->last && keyword->kind != T_PUB) {
             keyword++;
         }
-        diagnose(&module->syntax,
+        diagnose(module->syntax,
                  (Problem){
                      .span = keyword->span,
                      .text = "no module is above this one, so `pub(parent)` is `pub`: write that"});
@@ -196,7 +196,7 @@ void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item
             return;
         }
     }
-    Syntax *s = &from->syntax;
+    Syntax *s = from->syntax;
     const char *name = exposed == V_EXPORTED  ? "export"
                        : exposed == V_PACKAGE ? "pub"
                                               : "pub(parent)";
@@ -204,7 +204,7 @@ void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item
     diagnose(s, (Problem){.span = at->span,
                           .text = combine(s->arena, start, ", and what is `",
                                           combine(s->arena, name, "` names it", "")),
-                          .note_file = &item->module->syntax.file,
+                          .note_file = &item->module->syntax->file,
                           .note_span = token_of(item->node, R_NAME)->span,
                           .note = "declared here"});
 }
@@ -235,7 +235,7 @@ bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
         diagnose(s, (Problem){.span = at,
                               .text = combine(s->arena, prefix, field->name,
                                               privacy(s->arena, owner, visible)),
-                              .note_file = &owner->syntax.file,
+                              .note_file = &owner->syntax->file,
                               .note_span = field->at->span,
                               .note = "declared here"});
         return false;
@@ -248,17 +248,17 @@ bool check_visibility(Module *from, const Token *at, const Module *owner, const 
         return true;
     }
     const Tag visible = tag_of(item, R_VISIBILITY);
-    Syntax *s = &from->syntax;
+    Syntax *s = from->syntax;
     diagnose(
         s, (Problem){.span = at->span,
                      .text = combine(s->arena, "`", text(s, at), privacy(s->arena, owner, visible)),
-                     .note_file = &owner->syntax.file,
+                     .note_file = &owner->syntax->file,
                      .note_span = declared->span,
                      .note = "declared here"});
     return false;
 }
 static const Item *item_of(Module *from, Module *module, const Token *at) {
-    Syntax *s = &from->syntax;
+    Syntax *s = from->syntax;
     const char *name = text(s, at);
     const Item *item = item_named(module, name);
     if (!item || item->module != module || !item->node || item->node == module->root) {
@@ -270,7 +270,7 @@ static const Item *item_of(Module *from, Module *module, const Token *at) {
     return before == s->error_count ? item : NULL;
 }
 const Item *lookup_item(Module *here, const Node *path) {
-    Syntax *s = &here->syntax;
+    Syntax *s = here->syntax;
     const char *name = text(s, path->first);
     const Item *item = item_named(here, name);
     if (!item && implicit_type(name) != LI_NONE) {
@@ -304,7 +304,7 @@ const Item *lookup_item(Module *here, const Node *path) {
     return NULL;
 }
 static void use_path(Program *program, Module *m, const char *full, const Token *at, Span span) {
-    Syntax *s = &m->syntax;
+    Syntax *s = m->syntax;
     Package *p = m->scope->package;
     const char *slash = strchr(full, '/');
     const char *name = full;
@@ -360,7 +360,7 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
     }
 }
 static void imports(Program *program, Module *m) {
-    Syntax *s = &m->syntax;
+    Syntax *s = m->syntax;
     const char *last = last_part(m->name);
     if (last != m->name) {
         const char *path = copy_text(s->arena, (Text){m->name, (size_t)(last - m->name) - 1});
@@ -368,7 +368,7 @@ static void imports(Program *program, Module *m) {
         const Item *other = parent ? item_named(parent, last) : NULL;
         if (other && other->module == parent && other->node) {
             const char *start = combine(s->arena, "`", last, "` is also the module in `");
-            diagnose(&parent->syntax,
+            diagnose(parent->syntax,
                      (Problem){.span = other->at->span,
                                .text = combine(s->arena, start, s->file.path, "`")});
         }
@@ -404,7 +404,7 @@ static void imports(Program *program, Module *m) {
     }
 }
 static void collect(LangItems *lang, Package *package, Module *m) {
-    Syntax *s = &m->syntax;
+    Syntax *s = m->syntax;
     Arena *arena = s->arena;
     size_t names = 0;
     const Node *nodes = child(m->root, R_ITEMS);
@@ -452,7 +452,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         if (kind != LI_NONE) {
             const Item *first = lang->items[kind];
             if (first) {
-                redeclared_in(s, at, name, &first->module->syntax, first->at);
+                redeclared_in(s, at, name, first->module->syntax, first->at);
                 continue;
             }
         } else if (before == s->error_count && !check_name(s, at, name)) {

@@ -29,7 +29,7 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
                           .op = V_LT,
                           .dest = more.slot,
                           .args = (Operand[2]){index, limit},
-                          .at = b->scope});
+                          .at = b->body});
     Instruction *branch =
         emit(b, (Instruction){.kind = SWITCH,
                               .args = (Operand[1]){more},
@@ -39,7 +39,7 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
                           .op = V_ADD,
                           .dest = index.slot,
                           .args = (Operand[2]){index, count(1)},
-                          .at = b->scope});
+                          .at = b->body});
     jump(b, test);
     Projection *at = NEW(b->arena, Projection, 1);
     *at = (Projection){
@@ -100,7 +100,7 @@ static BasicBlock *end_variant(Builder *b, Operand value, BasicBlock *next) {
     end.args = &tag;
     emit(b,
          (Instruction){
-             .kind = DISCRIMINANT, .args = (Operand[1]){value}, .dest = tag.slot, .at = b->scope});
+             .kind = DISCRIMINANT, .args = (Operand[1]){value}, .dest = tag.slot, .at = b->body});
     emit(b, end);
     return first;
 }
@@ -156,7 +156,7 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
                               .args = arg,
                               .dest = dest.slot,
                               .target = next,
-                              .at = b->scope,
+                              .at = b->body,
                               .data.call = &(Invocation){
                                   .callee = method, .method_slot = TABLE_DROP, .arity = 1}});
         return first;
@@ -179,7 +179,7 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
     *arg = temporary(b, ref);
     arg->moving = true;
     Expr *borrow = NEW(b->arena, Expr, 1);
-    *borrow = (Expr){.node = b->scope->node, .kind = BORROW, .type = ref};
+    *borrow = (Expr){.node = b->body->node, .kind = BORROW, .type = ref};
     emit(b, (Instruction){
                 .kind = ADDRESS, .args = (Operand[1]){value}, .at = borrow, .dest = arg->slot});
     const Operand dest = temporary(b, method->result);
@@ -194,11 +194,11 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
 void expand_destructors(Checked *checked, Function *f) {
     Mir *mir = f->mir;
     Builder b = {.arena = checked->program->arena, .checked = checked, .function = f, .mir = mir};
-    b.scope = f->body;
-    if (!b.scope) {
+    b.body = f->body;
+    if (!b.body) {
         Expr *source = NEW(b.arena, Expr, 1);
         *source = (Expr){.kind = BLOCK, .node = f->node, .type = f->result};
-        b.scope = source;
+        b.body = source;
     }
     BasicBlock *last = mir->end;
     for (BasicBlock *block = mir->blocks; block; block = block->next) {

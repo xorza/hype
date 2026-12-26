@@ -129,7 +129,7 @@ bool implies(const BuildCondition *known, const BuildCondition *needed) {
 }
 
 static const BuildCondition *make(Module *m, BuildCondition value) {
-    BuildCondition *term = NEW(m->syntax.arena, BuildCondition, 1);
+    BuildCondition *term = NEW(m->syntax->arena, BuildCondition, 1);
     *term = value;
     return term;
 }
@@ -145,8 +145,8 @@ static const BuildCondition *pair(Module *m, Form form, const BuildCondition *a,
     assert(b);
     const size_t depth = a->depth > b->depth ? a->depth : b->depth;
     if (depth >= 512) {
-        diagnose(&m->syntax, (Problem){.span = span_of(m->root),
-                                       .text = "a condition has more than 512 nested parts"});
+        diagnose(m->syntax, (Problem){.span = span_of(m->root),
+                                      .text = "a condition has more than 512 nested parts"});
         return NULL;
     }
     return make(m, (BuildCondition){.form = form, .depth = depth + 1, .value.pair = {a, b}});
@@ -243,7 +243,7 @@ const BuildCondition *test_condition(Module *m) {
     return platform(m, BUILT_FOR, TESTED);
 }
 static const Item *named_token(const Module *from, const Module *m, const Token *at) {
-    return item_named(m, copy_text(from->syntax.arena, spelling(&from->syntax, at)));
+    return item_named(m, copy_text(from->syntax->arena, spelling(from->syntax, at)));
 }
 const Item *path_item(const Module *m, const Node *n) {
     if (!n || (n->kind != N_NAME && (n->kind != N_FIELD || required(n, R_BASE)->kind != N_NAME))) {
@@ -285,7 +285,7 @@ static const Item *item_at(const Checker *c, const Node *n) {
     return head->kind == N_NAME && !of_body(c, head) ? path_item(c->module, n) : NULL;
 }
 static Checker in_module(const Checker *c, Module *m) {
-    return (Checker){.module = m, .syntax = &m->syntax, .arena = c->arena};
+    return (Checker){.module = m, .syntax = m->syntax, .arena = c->arena};
 }
 
 static BuildFacts asked(const Checker *c, const Node *n) {
@@ -293,7 +293,7 @@ static BuildFacts asked(const Checker *c, const Node *n) {
         return (BuildFacts){0};
     }
     Module *m = c->module;
-    const Syntax *s = &m->syntax;
+    const Syntax *s = m->syntax;
     Buffer key = {.arena = s->arena};
     for (const Token *t = n->first; t <= n->last; ++t) {
         if (t->kind == T_NL) {
@@ -374,7 +374,7 @@ static BuildFacts variant(const Checker *c, Lang which, const Node *n) {
     } else if (n->kind != N_VARIANT_NAME) {
         return nothing;
     }
-    const Text name = spelling(&m->syntax, n->last);
+    const Text name = spelling(m->syntax, n->last);
     if (which == LI_OS) {
         for (unsigned i = 0; i <= OS_WINDOWS; ++i) {
             if (equals(name, os_variant((Os)i))) {

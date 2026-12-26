@@ -139,7 +139,7 @@ static bool materialize(const Fixture *fixture, const char *folder) {
             return false;
         }
         for (const Module *m = p->modules; m; m = m->next) {
-            const Source *file = &m->syntax.file;
+            const Source *file = &m->syntax->file;
             if (!write_file(arena, join(arena, folder, file->path), file->text, SOURCE_FILE)) {
                 return false;
             }

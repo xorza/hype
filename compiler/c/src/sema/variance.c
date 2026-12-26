@@ -199,7 +199,7 @@ static size_t visit_records(Program *program, Round round) {
                     } else if (param->exact) {
                         if (param->invariant) {
                             diagnose(
-                                &m->syntax,
+                                m->syntax,
                                 (Problem){.span = span_of(param->exact),
                                           .text =
                                               "the parameter is exact with no `@exact`: a field "

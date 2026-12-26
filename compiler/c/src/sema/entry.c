@@ -150,7 +150,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
     if (!test && !entry->arity && !result) {
         return entry;
     }
-    if (entry->invalid || entry->module->syntax.error_count || !entry->body ||
+    if (entry->invalid || entry->module->syntax->error_count || !entry->body ||
         entry->generics.count != entry->effects.direct) {
         return NULL;
     }
@@ -212,7 +212,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
     return start;
 }
 static Operand *test_name(Builder *b, const Function *test, Type type) {
-    const Text name = spelling(&test->module->syntax, token_of(test->node, R_NAME));
+    const Text name = spelling(test->module->syntax, token_of(test->node, R_NAME));
     const char *module = qualified_module(b->arena, b->checked, test->module);
     const char *text = combine(b->arena, module, ": ", copy_text(b->arena, name));
     Expr *literal = source(b, LITERAL, type);
@@ -232,7 +232,7 @@ static void start_tests(Checked *checked, Function *const *runs, size_t count) {
     for (size_t i = 0; i < sizeof(needed) / sizeof(*needed); ++i) {
         if (!checked->lang.items[needed[i]]) {
             if (first->package != checked->program->core) {
-                (void)require_lang(&first->module->syntax, &checked->lang, needed[i], span,
+                (void)require_lang(first->module->syntax, &checked->lang, needed[i], span,
                                    "a run of the tests calls");
             }
             return;
@@ -285,7 +285,7 @@ void start_entries(Checked *checked) {
             return;
         }
         for (const Module *m = p->modules; m; m = m->next) {
-            if (m->syntax.error_count) {
+            if (m->syntax->error_count) {
                 return;
             }
         }

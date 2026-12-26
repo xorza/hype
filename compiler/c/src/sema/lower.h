@@ -4,7 +4,7 @@
 typedef struct Cleanup Cleanup;
 struct Cleanup {
     const Local *storage;
-    const Expr *deferred, *end;
+    const Expr *deferred;
     Cleanup *outer;
 };
 typedef struct LoopTargets LoopTargets;
@@ -21,7 +21,8 @@ typedef struct {
     Cleanup *cleanup;
     LoopTargets *loop;
     size_t parameter_count;
-    const Expr *scope, *statement;
+    // What an instruction that ends a value stands at.
+    const Expr *body;
     Checked *checked;
     enum { ALL_BRANCHES, ONE_BRANCH } branches;
     bool saw_choice, may_skip;
@@ -34,7 +35,8 @@ void stop_after_never(Builder *b);
 void cleanup(Builder *b, const Local *storage, const Expr *defer);
 void destroy(Builder *b, Operand target, const Expr *end);
 void into(Builder *b, const Expr *expr, size_t dest);
-void unwind(Builder *b, Cleanup *mark);
+// Ends what is above `mark`, the last first: `end` is what ends it.
+void unwind(Builder *b, Cleanup *mark, const Expr *end);
 void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer);
 void lower_match(Builder *b, const Expr *expr, size_t dest);
 void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer);

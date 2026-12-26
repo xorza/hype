@@ -19,7 +19,7 @@ static Head name_head(const Item *item) {
 }
 
 static Head head(Module *module, const Node *n, const Checker *scope) {
-    const Syntax *s = &module->syntax;
+    const Syntax *s = module->syntax;
     for (;;) {
         switch (n->kind) {
         case N_DYN:
@@ -125,10 +125,9 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         return (Type){.name = "?"};
     }
     if (name->state == EVALUATING) {
-        diagnose(
-            &item->module->syntax,
-            (Problem){.span = item->at->span,
-                      .text = combine(c->arena, "the type `", item->name, "` names needs itself")});
+        diagnose(item->module->syntax, (Problem){.span = item->at->span,
+                                                 .text = combine(c->arena, "the type `", item->name,
+                                                                 "` names needs itself")});
         return (Type){.name = "?"};
     }
     if (name->state == PENDING) {
@@ -140,7 +139,7 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         Checker inner = {.checked = c->checked,
                          .arena = c->arena,
                          .module = item->module,
-                         .syntax = &item->module->syntax,
+                         .syntax = item->module->syntax,
                          .type_depth = c->type_depth + 1,
                          .exposure = tag_of(item->node, R_VISIBILITY),
                          .alias = name,

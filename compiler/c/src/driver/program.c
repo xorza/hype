@@ -293,8 +293,9 @@ bool module_omitted(const Package *package, const char *name) {
 
 Module **module_add(Module **tail, Syntax syntax, const char *name, Text source) {
     Module *module = NEW(syntax.arena, Module, 1);
-    *module = (Module){.syntax = syntax, .name = name, .source = source};
-    module->root = parse(&module->syntax, MODULE);
+    *module = (Module){.syntax = NEW(syntax.arena, Syntax, 1), .name = name, .source = source};
+    *module->syntax = syntax;
+    module->root = parse(module->syntax, MODULE);
     *tail = module;
     return &module->next;
 }
@@ -688,7 +689,7 @@ bool load_packages(Program *program, const Request *requests) {
 
 static void module_name(const Module *m, Buffer *out) {
     if (!strcmp(m->name, "core") || !strncmp(m->name, "core/", 5)) {
-        prefix(out, m->syntax.file.path);
+        prefix(out, m->syntax->file.path);
         write_string(out, "`core` starts a path in the package that every other one sees, so no "
                           "module of a package's own is named so\n");
         return;
@@ -705,7 +706,7 @@ static void module_name(const Module *m, Buffer *out) {
             }
         }
         if (!valid) {
-            prefix(out, m->syntax.file.path);
+            prefix(out, m->syntax->file.path);
             write_string(out, "`");
             append(out, part);
             write_string(out, "` names no module: a file or a folder under `src` is named as a "
@@ -730,8 +731,10 @@ bool report_errors(Program *program) {
         for (Module *m = p->modules; m; m = m->next) {
             before = out->length;
             module_name(m, out);
-            wrong = wrong || out->length != before || m->syntax.error_count != 0;
-            report(&m->syntax, out);
+            wrong = wrong || out->length != before || m->syntax->error_count != 0;
+            if (m->syntax != &p->manifest.syntax) {
+                report(m->syntax, out);
+            }
         }
     }
     return wrong;

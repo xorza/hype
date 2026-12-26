@@ -121,7 +121,7 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
                           .target = after,
                           .data.call = &(Invocation){.callee = fail, .arity = 4}});
     place(b, after);
-    unwind(b, mark);
+    unwind(b, mark, call);
     jump(b, next);
     place(b, next);
     return true;

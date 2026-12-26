@@ -267,7 +267,7 @@ void check_argument_uses(Checker *c) {
     Checker use = {.arena = c->arena, .checked = c->checked};
     for (const ArgumentUse *a = c->checked->arguments; a; a = a->next) {
         use.module = a->module;
-        use.syntax = &a->module->syntax;
+        use.syntax = a->module->syntax;
         (void)accepts_argument(&use, a->at, a->name, a->param, a->type);
     }
     c->checked->arguments = NULL;
@@ -312,7 +312,7 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
     Checker inner = {.checked = c->checked,
                      .arena = c->arena,
                      .module = item->module,
-                     .syntax = &item->module->syntax,
+                     .syntax = item->module->syntax,
                      .generics = item->value.record->generics,
                      .indirect = p->indirect,
                      .type_depth = c->type_depth + 1};

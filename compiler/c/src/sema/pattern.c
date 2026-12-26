@@ -33,7 +33,7 @@ static void constant_pattern(Checker *c, Span span, const Module *module, Span d
     diagnose(c->syntax, (Problem){.span = span,
                                   .text = combine(c->arena, start, name,
                                                   "` does, or give what is bound another name"),
-                                  .note_file = &module->syntax.file,
+                                  .note_file = &module->syntax->file,
                                   .note_span = declared,
                                   .note = "declared here"});
 }

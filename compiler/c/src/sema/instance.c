@@ -82,8 +82,7 @@ static const char *symbol_path(Arena *arena, const Function *f, const Checked *p
             arena, program, qualified_name(arena, program, item->module, item->name),
             trait_arguments(bound), TYPE_SYMBOL);
         const char *prefix = combine(arena, combine(arena, "<", self, " as "), trait, ">.");
-        const char *name =
-            copy_text(arena, spelling(&f->module->syntax, token_of(f->node, R_NAME)));
+        const char *name = copy_text(arena, spelling(f->module->syntax, token_of(f->node, R_NAME)));
         full = qualified_name(arena, program, f->module, combine(arena, prefix, name, ""));
     }
     return full;
@@ -407,8 +406,7 @@ static bool holds_itself(Arena *arena, Record *master, Record *record, size_t in
         const char *message =
             combine(arena, "this field makes `", record->name,
                     "` hold itself, by what an `impl` gives for its associated type");
-        diagnose(&master->item->module->syntax,
-                 (Problem){.span = field->at->span, .text = message});
+        diagnose(master->item->module->syntax, (Problem){.span = field->at->span, .text = message});
     }
     return true;
 }
@@ -424,7 +422,7 @@ static void find_members(Arena *arena, Record *master, Record *record) {
         // One that holds itself has no end, so nothing asks for the rest of its fields.
         m->type = record->recursive ? unknown : substitute(arena, record->generics, m->type);
         if (m->type.nested >= TYPE_LIMIT) {
-            diagnose(&master->item->module->syntax,
+            diagnose(master->item->module->syntax,
                      (Problem){.span = m->at->span,
                                .text = "the type of this is written with more than 65536 types"});
             m->type = unknown;
@@ -475,7 +473,7 @@ void fill(Record *record) {
         record->state = COMPLETE;
         return;
     }
-    Arena *arena = master->item->module->syntax.arena;
+    Arena *arena = master->item->module->syntax->arena;
     arena_keep(arena);
     ++master->expanding;
     record->unfilled = false;

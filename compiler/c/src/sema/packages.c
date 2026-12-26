@@ -29,7 +29,7 @@ static void check_module_names(const Program *program, Package *p) {
                                             "` has the name the module in `");
                 diagnose(&m->syntax,
                          (Problem){.span = d->at,
-                                   .text = combine(program->arena, start, module->syntax.file.path,
+                                   .text = combine(program->arena, start, module->syntax->file.path,
                                                    "` starts with")});
                 break;
             }
@@ -108,7 +108,7 @@ static bool parsed(const Program *program) {
             return false;
         }
         for (const Module *m = p->modules; m; m = m->next) {
-            if (m->syntax.error_count) {
+            if (m->syntax->error_count) {
                 return false;
             }
         }

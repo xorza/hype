@@ -103,3 +103,21 @@ struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Kee
 src/main.hype:194:78: error: `Keeps` is must-close, and `T` of `Wraps` takes no must-close type: a parameter marked `@must_close` does
 struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
                                                                              ^^^^^
+src/main.hype:201:8: error: this value is must-close, and is neither closed nor passed on here
+    if is_open(&File.open(5)) { }
+       ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:202:11: error: this value is must-close, and is neither closed nor passed on here
+    while is_open(&File.open(6)) { }
+          ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:203:20: error: this value is must-close, and is neither closed nor passed on here
+    if is_first && is_open(&File.open(7)) { }
+                   ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:204:11: error: this value is must-close, and is neither closed nor passed on here
+    defer is_open(&File.open(8)).drop()
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:206:14: error: this value is must-close, and is neither closed nor passed on here
+        0 => is_open(&File.open(9)),
+             ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:207:26: error: this value is must-close, and is neither closed nor passed on here
+        _ => is_first && is_open(&File.open(10)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^

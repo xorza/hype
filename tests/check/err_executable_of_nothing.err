@@ -1,4 +1,7 @@
-package.hype:2:14: error: this names the executable of a program, and the package has no `fn main`
+package.hype:2:18: error: this number does not fit `u8`
+options = (size: 300_u8)
+                 ^^^^^^
+package.hype:3:14: error: this names the executable of a program, and the package has no `fn main`
 executable = "game"
              ^^^^^^
 text/package.hype:2:14: error: this names the executable of a program, and the package has no `fn main`

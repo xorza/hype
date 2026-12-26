@@ -5,7 +5,8 @@
 typedef struct Module Module;
 typedef struct Scope Scope;
 struct Module {
-    Syntax syntax;
+    // The one of the file that is read, with the errors in it: `options` has the manifest's.
+    Syntax *syntax;
     Text source;
     const char *name;
     const Node *root;

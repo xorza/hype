@@ -9,7 +9,7 @@ struct Deprecation {
 };
 
 static void remember(Module *m, const Node *n, const Token *name, Text message) {
-    Deprecation *d = NEW(m->syntax.arena, Deprecation, 1);
+    Deprecation *d = NEW(m->syntax->arena, Deprecation, 1);
     *d = (Deprecation){
         .name = name, .message = message, .extent = span_of(n), .next = m->scope->deprecated};
     m->scope->deprecated = d;
@@ -62,7 +62,7 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
     if (n->kind == N_TEST) {
         return;
     }
-    Syntax *s = &m->syntax;
+    Syntax *s = m->syntax;
     const Node *first = NULL;
     if (n->kind != N_FN) {
         check_hints(s, n);
@@ -148,7 +148,7 @@ static void warn(Module *m, Span at, Text text) {
             return;
         }
     }
-    Syntax *s = &m->syntax;
+    Syntax *s = m->syntax;
     for (size_t i = 0; i < s->problem_count; ++i) {
         const Problem *prior = &s->problems[i];
         if (prior->warning.length && prior->span.start == at.start && prior->span.end == at.end &&
@@ -162,9 +162,9 @@ static void warn(Module *m, Span at, Text text) {
 void note_use(Module *from, const Token *at, const Module *owner, const Token *name) {
     const Deprecation *d = lookup(owner, name);
     if (d) {
-        Buffer text = {.arena = from->syntax.arena};
+        Buffer text = {.arena = from->syntax->arena};
         write_string(&text, "`");
-        append(&text, spelling(&owner->syntax, name));
+        append(&text, spelling(owner->syntax, name));
         write_string(&text, "` is deprecated: ");
         append(&text, d->message);
         warn(from, at->span, (Text){text.data, text.length});

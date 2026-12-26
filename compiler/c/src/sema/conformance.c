@@ -13,7 +13,7 @@ static void trait_error(Checker *c, const Trait *trait, Span at, const char *mes
     const Item *item = trait->item;
     diagnose(c->syntax, (Problem){.span = at,
                                   .text = message,
-                                  .note_file = &item->module->syntax.file,
+                                  .note_file = &item->module->syntax->file,
                                   .note_span = item->at->span,
                                   .note = is_effect(trait) ? "the effect is declared here"
                                                            : "the trait is declared here"});
@@ -55,7 +55,7 @@ static void check_copy(Checker *c, const Implementation *impl) {
                          .text = combine(c->arena,
                                          "`Copy` is implemented where every field is copied, and `",
                                          held.name, "` is not"),
-                         .note_file = &record->item->module->syntax.file,
+                         .note_file = &record->item->module->syntax->file,
                          .note_span = span_of(required(field->declaration, R_NAME)),
                          .note = "this field"});
         }
@@ -125,7 +125,7 @@ static void check_overlap(Checker *c, const Implementation *impl) {
                 (Problem){.span = span_of(header->at),
                           .text = combine(c->arena, "this impl of `", bound_name(c->arena, header),
                                           "` overlaps another: some type fits both"),
-                          .note_file = &other->module->syntax.file,
+                          .note_file = &other->module->syntax->file,
                           .note_span = span_of(other->header.at),
                           .note = "the other impl"});
             break;
@@ -146,7 +146,7 @@ static bool already_iterates(Checker *c, const Implementation *impl) {
                         .span = span_of(at),
                         .text = "this impl of `IntoIterator` fits an iterator, which is made one "
                                 "by itself: another way through its values is a method with a name",
-                        .note_file = &it->module->syntax.file,
+                        .note_file = &it->module->syntax->file,
                         .note_span = span_of(it->header.at),
                         .note = "it is an iterator by this"});
                 return true;
@@ -183,7 +183,7 @@ void resolve_impls(Checker *c) {
     while (*link) {
         Implementation *impl = *link;
         c->module = impl->module;
-        c->syntax = &impl->module->syntax;
+        c->syntax = impl->module->syntax;
         if (!impl->module->scope->package->embedded && !allowed(c, impl)) {
             reject_impl(link);
             continue;
@@ -200,7 +200,7 @@ void resolve_impls(Checker *c) {
         Implementation *impl = *link;
         if (impl->header.trait->lang == LI_INTO_ITERATOR) {
             c->module = impl->module;
-            c->syntax = &impl->module->syntax;
+            c->syntax = impl->module->syntax;
             if (!impl->module->scope->package->embedded && already_iterates(c, impl)) {
                 reject_impl(link);
                 continue;
@@ -220,7 +220,7 @@ static const Parameter *header_parameter(Generics own, const Argument *arg) {
 static void destructor_error(Checker *c, const Node *at, const Item *owner, const char *text) {
     diagnose(c->syntax, (Problem){.span = span_of(at),
                                   .text = text,
-                                  .note_file = &owner->module->syntax.file,
+                                  .note_file = &owner->module->syntax->file,
                                   .note_span = token_of(owner->node, R_NAME)->span,
                                   .note = "declared here"});
 }
@@ -457,7 +457,7 @@ static void check_method(Checker *c, Function *f) {
     if (message) {
         diagnose(c->syntax, (Problem){.span = token->span,
                                       .text = message,
-                                      .note_file = &decl->module->syntax.file,
+                                      .note_file = &decl->module->syntax->file,
                                       .note_span = token_of(decl->node, R_NAME)->span,
                                       .note = "declared here"});
         f->invalid = true;
@@ -473,7 +473,7 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
             continue;
         }
         const Token *at = token_of(n, R_NAME);
-        const char *name = copy_text(c->arena, spelling(&item->module->syntax, at));
+        const char *name = copy_text(c->arena, spelling(item->module->syntax, at));
         if (reserved_member_name(name)) {
             continue;
         }
@@ -504,7 +504,7 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
                                                is_effect(trait)
                                                    ? "`, which the effect declares"
                                                    : "`, which the trait declares with no default"),
-                               .note_file = &item->module->syntax.file,
+                               .note_file = &item->module->syntax->file,
                                .note_span = at->span,
                                .note = "declared here"});
         }
@@ -541,7 +541,7 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
 void verify_traits(Checker *c) {
     for (Implementation *impl = c->checked->blocks; impl; impl = impl->next_block) {
         c->module = impl->module;
-        c->syntax = &impl->module->syntax;
+        c->syntax = impl->module->syntax;
         if (impl->node->kind == N_IMPL) {
             check_default(c, impl);
         }

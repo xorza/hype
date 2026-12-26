@@ -133,6 +133,13 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
         }
     }
 }
+// Whether evaluating the expression runs nothing: it is a value that has a name, or a part of one.
+static bool is_path(const Expr *e) {
+    while (e->kind == PROJECT || e->kind == DEREF || e->kind == TAKE) {
+        e = e->first;
+    }
+    return e->kind == LITERAL || e->kind == PARAM_VALUE || e->kind == BINDING || e->kind == GLOBAL;
+}
 static void protect(Builder *b, Subject *s) {
     const Type ty = reference_to(b->arena, SHARED_REF, s->value.type);
     s->loan = (Operand){.slot = add_local(b->arena, b->mir, ty, NULL), .type = ty};
@@ -248,11 +255,10 @@ static void choose(Builder *b, const Expr *arm, Subjects values, const Name *nam
         }
     }
 }
-static void activate(Builder *b, const Name *names, BasicBlock *body, const Expr *end) {
+static void activate(Builder *b, const Name *names, BasicBlock *body) {
     place(b, body);
     for (const Name *p = names; p; p = p->next) {
         cleanup(b, p->storage, NULL);
-        b->cleanup->end = end;
     }
 }
 
@@ -370,10 +376,10 @@ void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
         }
         place(b, after);
     }
-    unwind(b, outer);
+    unwind(b, outer, expr);
     jump(b, no);
     b->cleanup = temps;
-    activate(b, names, body, expr);
+    activate(b, names, body);
 }
 static bool lends_binding(const Shape *row, size_t count, const Binding *name) {
     for (size_t j = 0; j < count; j++) {
@@ -444,8 +450,12 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         // Any pattern is taken as one that matches, so nothing reaches a later arm.
         b->may_skip = b->may_skip || without_reference(source->type).kind == NEVER;
         if (source->kind == TAKE && (has_guard || count > 1)) {
-            item->value = in_temp(b, source);
-            item->value.moving = true;
+            // What leads to it is made before its own local, so it ends after it.
+            const Operand taken = operand(b, source);
+            const size_t slot = local(b, source->type, NULL);
+            emit(b, (Instruction){
+                        .kind = COPY, .dest = slot, .args = (Operand[1]){taken}, .at = source});
+            item->value = (Operand){.type = source->type, .slot = slot, .moving = true};
         } else {
             item->value = subject(b, source);
         }
@@ -454,7 +464,7 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         }
         if (!item->value.moving) {
             for (const Expr *later = source->next; later; later = later->next) {
-                if (!inert(later)) {
+                if (!is_path(later)) {
                     protect(b, item);
                     break;
                 }
@@ -480,9 +490,11 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         } else {
             choose(b, arm, sources, names, FINAL, next, body);
         }
-        activate(b, names, body, arm);
+        activate(b, names, body);
+        Cleanup *bound = b->cleanup;
         into(b, value, dest);
-        unwind(b, mark);
+        unwind(b, bound, value);
+        unwind(b, mark, arm);
         if (b->block) {
             through = true;
             jump(b, join);

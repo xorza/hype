@@ -466,7 +466,7 @@ static void check_cases(Checker *c, Expr *expr) {
         repeat(&text, 0, 1);
         Problem problem = {.span = span, .text = text.data};
         if (growth) {
-            problem.note_file = &growth->module->syntax.file;
+            problem.note_file = &growth->module->syntax->file;
             problem.note_span = growth->at->span;
             problem.note = "this enum is `@non_exhaustive`: another package covers the variants it "
                            "may gain by `_`";

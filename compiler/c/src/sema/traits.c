@@ -158,7 +158,7 @@ static void bounds_of_associated(Checker *c, Type type, Parameter *found) {
             if (n->kind != N_ASSOC_TYPE) {
                 continue;
             }
-            const Text name = spelling(&item->module->syntax, token_of(n, R_NAME));
+            const Text name = spelling(item->module->syntax, token_of(n, R_NAME));
             const Type projected = project_type(goal, copy_text(c->arena, name), n);
             for (const Bound *b = type_parameter(projected)->bounds; b; b = b->next) {
                 Bound bound = *b;
@@ -310,7 +310,7 @@ static void find_circles(Checker *c, const Item *item) {
         circular = circular || b->circular;
     }
     if (circular) {
-        diagnose(&item->module->syntax,
+        diagnose(item->module->syntax,
                  (Problem){.span = item->at->span,
                            .text = combine(c->arena, "`", item->name,
                                            "` is bounded by itself, through its own bounds")});
@@ -382,7 +382,7 @@ const Node *trait_item(const Trait *trait, const char *name) {
     const Item *item = trait->item;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
         if ((n->kind == N_FN || n->kind == N_ASSOC_TYPE) &&
-            equals(spelling(&item->module->syntax, token_of(n, R_NAME)), name)) {
+            equals(spelling(item->module->syntax, token_of(n, R_NAME)), name)) {
             return n;
         }
     }

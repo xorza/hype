@@ -735,7 +735,7 @@ static Checker signature_context(Checked *checked, Function *f) {
     return (Checker){.checked = checked,
                      .arena = checked->program->arena,
                      .module = f->module,
-                     .syntax = &f->module->syntax,
+                     .syntax = f->module->syntax,
                      .generics = f->generics,
                      .function = f};
 }
@@ -1069,7 +1069,7 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
                                .text = combine(
                                    c->arena, "`", text(c, at),
                                    "` takes no `self`: it is called on the type, and on no value"),
-                               .note_file = &f->module->syntax.file,
+                               .note_file = &f->module->syntax->file,
                                .note_span = token_of(f->node, R_NAME)->span,
                                .note = "declared here"});
             return make_expr(c, n, CALL, unknown, NULL);
@@ -1417,7 +1417,7 @@ static bool known_fields(Checker *c, const Node *at, Type type) {
         return false;
     }
     if (record->state == READING) {
-        diagnose(&record->item->module->syntax,
+        diagnose(record->item->module->syntax,
                  (Problem){.span = record->item->at->span,
                            .text = combine(c->arena, "which fields `", type.name,
                                            "` has hangs on its own fields")});
@@ -2649,7 +2649,7 @@ bool check(Checked *checked) {
     size_t records = 0;
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             c->module = m;
             for (Item *item = m->scope->first; item; item = item->next) {
                 if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
@@ -2665,7 +2665,7 @@ bool check(Checked *checked) {
     }
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             c->module = m;
             for (Item *item = m->scope->first; item; item = item->next) {
                 if (item->node->kind == N_TRAIT) {
@@ -2677,7 +2677,7 @@ bool check(Checked *checked) {
     settle_supertraits(c);
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             c->module = m;
             for (Item *item = m->scope->first; item; item = item->next) {
                 if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
@@ -2701,7 +2701,7 @@ bool check(Checked *checked) {
     concrete_layouts(c, records);
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             c->module = m;
             for (Item *item = m->scope->first; item; item = item->next) {
                 if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
@@ -2738,7 +2738,7 @@ bool check(Checked *checked) {
         }
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             for (Item *item = m->scope->first; item; item = item->next) {
                 if (item->node->kind != N_COMPTIME_LET) {
                     continue;
@@ -2814,7 +2814,7 @@ void check_body(Checked *checked, Function *f) {
     Checker context = {.checked = checked,
                        .arena = checked->program->arena,
                        .module = f->module,
-                       .syntax = &f->module->syntax};
+                       .syntax = f->module->syntax};
     Checker *c = &context;
     if (f->constant) {
         compute_item(c, f->constant->item, f->node);
@@ -2838,7 +2838,7 @@ void check_body(Checked *checked, Function *f) {
     f->checking = true;
     c->function = f;
     c->generics = f->generics;
-    c->syntax = &f->module->syntax;
+    c->syntax = f->module->syntax;
     c->module = f->module;
     if (f->generics.count && !f->origin && reflects(c, body)) {
         f->checking = false;

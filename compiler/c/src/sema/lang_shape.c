@@ -590,7 +590,7 @@ static ShapeCheck trait_shape(const Trait *trait, const LangShape *shape) {
         if (count && n->kind == N_FN && child(n, R_BODY)) {
             continue;
         }
-        const Text name = spelling(&item->module->syntax, token_of(n, R_NAME));
+        const Text name = spelling(item->module->syntax, token_of(n, R_NAME));
         size_t i = 0;
         while (i < count && !equals(name, shape->parts[i].name)) {
             ++i;
@@ -636,7 +636,7 @@ bool check_lang_shapes(Checked *checked) {
         if (!item || item->module->scope->package->embedded) {
             continue;
         }
-        Syntax *s = &item->module->syntax;
+        Syntax *s = item->module->syntax;
         const size_t before = s->error_count;
         const ShapeCheck shape = check_shape(checked, item, which);
         if (shape == SHAPE_UNREAD) {

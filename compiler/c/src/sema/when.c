@@ -19,7 +19,7 @@ static void insert(Module *m, Span span, const BuildCondition *known) {
     if (!known) {
         return;
     }
-    Guard *g = NEW(m->syntax.arena, Guard, 1);
+    Guard *g = NEW(m->syntax->arena, Guard, 1);
     *g = (Guard){.region = span, .known = known, .outer = m->scope->guards};
     m->scope->guards = g;
 }
@@ -42,20 +42,21 @@ void check_available(Module *from, const Token *at, const Module *owner, const N
     if (!needed || implies(known_at(from, at), needed)) {
         return;
     }
-    Syntax *s = &from->syntax;
+    Syntax *s = from->syntax;
     for (size_t i = s->problem_count; i; --i) {
         const Problem *prior = &s->problems[i - 1];
         if (prior->unavailable && prior->span.start == at->span.start &&
-            prior->note_file == &owner->syntax.file && prior->note_span.start == name->span.start) {
+            prior->note_file == &owner->syntax->file &&
+            prior->note_span.start == name->span.start) {
             return;
         }
     }
-    const char *start = combine(s->arena, "`", copy_text(s->arena, spelling(&owner->syntax, name)),
+    const char *start = combine(s->arena, "`", copy_text(s->arena, spelling(owner->syntax, name)),
                                 "` is there only where `");
     diagnose(s, (Problem){.span = at->span,
                           .text = combine(s->arena, start, condition_text(s->arena, needed),
                                           "` holds, which is not known here"),
-                          .note_file = &owner->syntax.file,
+                          .note_file = &owner->syntax->file,
                           .note_span = name->span,
                           .note = "declared here",
                           .unavailable = true});
@@ -65,7 +66,7 @@ bool require_unconditional(Module *m, const Token *at) {
     if (!known_at(m, at)) {
         return true;
     }
-    Syntax *s = &m->syntax;
+    Syntax *s = m->syntax;
     diagnose(s, (Problem){.span = at->span,
                           .text = combine(s->arena, "`", copy_text(s->arena, spelling(s, at)),
                                           "` is there in every build, as the language names "
@@ -73,7 +74,7 @@ bool require_unconditional(Module *m, const Token *at) {
     return false;
 }
 static void forbidden(Module *m, const Node *when) {
-    diagnose(&m->syntax,
+    diagnose(m->syntax,
              (Problem){.span = span_of(when),
                        .text = "an impl of a trait is there where the trait and the type are, and "
                                "an item of a trait where the trait is: none takes a condition"});
@@ -83,7 +84,7 @@ static void annotated(Module *m, const Node *n) {
     const BuildCondition *outer = known_at(m, n->first);
     const BuildCondition *needs = outer;
     if (when) {
-        const Checker of_module = {.module = m, .syntax = &m->syntax, .arena = m->syntax.arena};
+        const Checker of_module = {.module = m, .syntax = m->syntax, .arena = m->syntax->arena};
         needs = both(m, outer, condition(&of_module, required(when, R_CONDITION)).taken);
     }
     if (n->kind == N_TEST) {
@@ -206,7 +207,7 @@ void compute_conditions(Checker *c) {
         }
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             compute(c, m->root);
         }
     }
@@ -216,7 +217,7 @@ void compute_conditions(Checker *c) {
         }
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
                 if (n->kind == N_IMPL && !child(n, R_IMPLEMENTED)) {
                     compute(c, n);
@@ -230,7 +231,7 @@ void compute_conditions(Checker *c) {
         }
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
                 if (n->kind != N_IMPL) {
                     compute(c, n);

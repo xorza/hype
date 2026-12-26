@@ -371,31 +371,6 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Hangs, aborts and other verdicts
 
-#### c-15. Places and forms
-Files: `sema/liveness.c`, `sema/lower.c`, `sema/lower.h`, `sema/arms.c`, `sema/options.c`, `tests/check/err_borrows.hype`, `tests/check/err_must_close.hype`, `tests/check/err_options.hype`, `tests/mir/straight.hype`, `tests/mir/matches.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/liveness.c:31`: a write to a field counts as a use of the whole local. Target: only where a step of the field is a
-      `DEREF_PATH`.
-      Test: `mut p = Pair(a: &n, b: &m)`, then `n = 3`, then `p.b = &m`: taken. `mut list = [&n, &m]`, then `n = 3`, then
-      `list[0] = &m`: one error at `n = 3`.
-- [ ] `sema/lower.c:69`: what ends a value is the whole statement, so a condition gives two errors for one value. Target:
-      `unwind(b, mark, end)` with the arm, the condition, the side of `&&` or the deferred call.
-      Test: `if peek(&open(1)) { }`: one error at the call. `b && peek(&open(1))`: one at the call. `0 => id(&make())`: the
-      note stands at the arm's value.
-- [ ] `sema/lower.c:423`: `x = unit()` goes through a local of its own, as an assignment of type `()` is kept out of the
-      short way. `hype` writes `x` by the call. Target: `into(b, rhs, dest)` for a call of type `()` too; the other values of that
-      type stay out of it.
-      Test: `x = unit()` in `tests/mir/straight.hype`: one call that writes `x`, and no `StorageLive` before it.
-- [ ] `sema/arms.c:434`, `:443`: two forms of a `match` over two values, by reading. A value that is given away is put in
-      a temporary though nothing after it runs, and `inert` stops at a `TAKE`. The two programs tried are refused by both
-      compilers, so a right program has to be found first. Target: the question at `:443` looks through a `TAKE`, and no other
-      user of `inert` changes, as an assignment would lose its `recheck`.
-      Test: the dump of that program is equal in both.
-- [ ] `sema/options.c:36`: the options hold a copy of the manifest's `Syntax`, so its errors stand in two lists, each sorted
-      by itself. Target: `Module.syntax` is a pointer to the one owner.
-      Test: an option `300_u8` at line 2 and a bad `executable` at line 3: line 2 first.
-
 #### c-16. One text for one error
 Files: `sema/solve.c`, `sema/dispatch.c`, `sema/condition.c`, `sema/record.c`, `sema/reflection.c`, `codegen/image.c`, `driver/main.c`, `compiler/c/tests/driver.cmake`, `compiler/c/tests/programs.cmake`, `tests/check/err_type_bounds.hype`, `tests/check/err_method_names.hype`, `tests/check/err_when.hype`, `tests/check/err_layout.hype`, `tests/check/err_hints.hype`, `tests/check/err_traits.hype`, `tests/check/err_reflection.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -478,7 +453,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### c-19. Layers, a move without a change
 Files: `sema/program.h` (new), `sema/hir.h`, `sema/mir.h`, `sema/interpret.h`, `sema/interpret.c`, `driver/system.c`, `sema/type.c`, `sema/callable.c`, `sema/scope.c`, `sema/record.c`, `sema/overload.c`, `sema/lower_operator.c` (new), `base/sha256.h`, `driver/program.h`
-Needs: c-15      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `sema/hir.h:2`, `sema/mir.h:2`, `base/sha256.h:2`: lower layers include higher ones. Target: `sema/program.h` as in
       section 2; `sha256(const unsigned char *, size_t, unsigned char[32])`.

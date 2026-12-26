@@ -29,7 +29,7 @@ void attach_marker(Module *m, const Node *declaration, const Node *attribute) {
     const Token *id = marker_name(attribute);
     const Token *owner = declaration->kind == N_FIELD_DECL ? required(declaration, R_NAME)->first
                                                            : token_of(declaration, R_NAME);
-    Checker c = {.module = m, .syntax = &m->syntax, .arena = m->syntax.arena};
+    Checker c = {.module = m, .syntax = m->syntax, .arena = m->syntax->arena};
     Marker *entry = NEW(c.arena, Marker, 1);
     *entry = (Marker){.owner = owner,
                       .value = constant_definition(&c, attribute, id,
@@ -52,7 +52,7 @@ void validate_markers(Checker *c) {
     for (const Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             for (const Marker *a = m->scope->markers; a; a = a->next) {
                 const Item *item = a->value->item;
                 const Node *value = required(item->node, R_VALUE);
@@ -77,7 +77,7 @@ void validate_markers(Checker *c) {
                              (Problem){.span = item->at->span,
                                        .text = combine(c->arena, "two markers of the type `",
                                                        type.name, "`"),
-                                       .note_file = &m->syntax.file,
+                                       .note_file = &m->syntax->file,
                                        .note_span = first->span,
                                        .note = "the first is here"});
                 }

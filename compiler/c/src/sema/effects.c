@@ -37,7 +37,7 @@ void check_default(Checker *c, Implementation *impl) {
     if (trait->initial) {
         diagnose(c->syntax, (Problem){.span = span_of(attr),
                                       .text = "the effect already has a default implementation",
-                                      .note_file = &trait->initial->module->syntax.file,
+                                      .note_file = &trait->initial->module->syntax->file,
                                       .note_span = span_of(trait->initial->header.at),
                                       .note = "the first is here"});
         return;

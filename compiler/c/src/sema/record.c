@@ -313,7 +313,7 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
                        .generics = record->generics,
                        .layout = record,
                        .module = item->module,
-                       .syntax = &item->module->syntax,
+                       .syntax = item->module->syntax,
                        .type_depth = c->type_depth + 1};
     const size_t before = inner->syntax->error_count;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
@@ -515,7 +515,7 @@ void derived_fields(Record *record) {
     if (depends_on_arguments(type)) {
         return;
     }
-    Function *context = NEW(m->syntax.arena, Function, 1);
+    Function *context = NEW(m->syntax->arena, Function, 1);
     *context = (Function){.module = m,
                           .name = type.name,
                           .node = item->node,
@@ -523,13 +523,13 @@ void derived_fields(Record *record) {
                           .owner = type,
                           .generics = record->generics,
                           .reflecting = true};
-    Checker c = {.arena = m->syntax.arena,
+    Checker c = {.arena = m->syntax->arena,
                  .checked = m->scope->checked,
-                 .syntax = &m->syntax,
+                 .syntax = m->syntax,
                  .module = m,
                  .generics = record->generics,
                  .function = context};
-    const size_t first = m->syntax.problem_count;
+    const size_t first = m->syntax->problem_count;
     Declaration declaration = {.checker = c,
                                .record = record,
                                .type = type,

@@ -39,8 +39,7 @@ void stop_after_never(Builder *b) {
 }
 void cleanup(Builder *b, const Local *storage, const Expr *defer) {
     Cleanup *action = NEW(&b->scratch, Cleanup, 1);
-    *action =
-        (Cleanup){storage, defer, storage && storage->name ? b->scope : b->statement, b->cleanup};
+    *action = (Cleanup){storage, defer, b->cleanup};
     b->cleanup = action;
 }
 size_t local(Builder *b, Type type, const char *name) {
@@ -66,7 +65,7 @@ void destroy(Builder *b, Operand target, const Expr *end) {
         place(b, next);
     }
 }
-static void leave(Builder *b, Cleanup *mark, const Expr *exit_site) {
+void unwind(Builder *b, Cleanup *mark, const Expr *end) {
     while (b->block && b->cleanup != mark) {
         Cleanup *action = b->cleanup;
         if (!action) {
@@ -75,21 +74,18 @@ static void leave(Builder *b, Cleanup *mark, const Expr *exit_site) {
         b->cleanup = action->outer;
         if (action->deferred) {
             into(b, action->deferred, SIZE_MAX);
+            unwind(b, action->outer, action->deferred);
         } else {
             const Local *l = action->storage;
             if (needs_drop(l->type)) {
-                destroy(b, (Operand){.slot = l->slot, .type = l->type},
-                        exit_site ? exit_site : action->end);
+                destroy(b, (Operand){.slot = l->slot, .type = l->type}, end);
             }
             if (l->slot > b->parameter_count) {
-                emit(b, (Instruction){.kind = DEAD, .dest = l->slot, .at = action->end});
+                emit(b, (Instruction){.kind = DEAD, .dest = l->slot, .at = end});
             }
         }
     }
     b->cleanup = mark;
-}
-void unwind(Builder *b, Cleanup *mark) {
-    leave(b, mark, NULL);
 }
 Operand in_temp(Builder *b, const Expr *e) {
     const size_t slot = local(b, e->type, NULL);
@@ -427,12 +423,12 @@ void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer) {
                           .data.branch = &(Branch){.other = yes}});
     if (clean != no) {
         place(b, clean);
-        leave(b, outer, test);
+        unwind(b, outer, test);
         jump(b, no);
     }
     place(b, yes);
     b->cleanup = temps;
-    unwind(b, mark);
+    unwind(b, mark, test);
 }
 
 static void branch(Builder *b, const Expr *expr, size_t dest) {
@@ -445,7 +441,7 @@ static void branch(Builder *b, const Expr *expr, size_t dest) {
         return;
     }
     into(b, then, otherwise ? dest : SIZE_MAX);
-    unwind(b, mark);
+    unwind(b, mark, expr);
     BasicBlock *join = otherwise ? fresh(b) : no;
     const bool through = b->block != NULL;
     jump(b, join);
@@ -453,7 +449,7 @@ static void branch(Builder *b, const Expr *expr, size_t dest) {
     place(b, no);
     if (otherwise) {
         into(b, otherwise, dest);
-        unwind(b, mark);
+        unwind(b, mark, expr);
         const bool falls = b->block != NULL;
         jump(b, join);
         if (through || falls) {
@@ -480,7 +476,7 @@ static void loop_body(Builder *b, const Expr *expr) {
         b->loop = &loop;
         into(b, body, SIZE_MAX);
     }
-    unwind(b, loop.mark);
+    unwind(b, loop.mark, expr);
     jump(b, loop.head);
     b->loop = outer;
     b->cleanup = loop.mark;
@@ -496,7 +492,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
         }
         Cleanup *mark = b->cleanup;
         into(b, lhs, dest);
-        unwind(b, mark);
+        unwind(b, mark, lhs);
         if (!b->block) {
             return;
         }
@@ -507,7 +503,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                               .data.branch = &(Branch){.other = op == V_OR ? end : right}});
         place(b, right);
         into(b, rhs, dest);
-        unwind(b, mark);
+        unwind(b, mark, rhs);
         jump(b, end);
         place(b, end);
         return;
@@ -528,8 +524,10 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                 rhs->kind == PROJECT || rhs->kind == DEREF || rhs->kind == BORROW ||
                 rhs->kind == UNARY || rhs->kind == BUILTIN ||
                 (rhs->kind == BINARY && rhs->value.op != V_AND && rhs->value.op != V_OR);
-            if (!field && !needs_drop(lhs->type) && single && rhs->type.kind != UNIT &&
-                !reads_loan(b, rhs)) {
+            // A `()` is written by nothing but a call.
+            const bool written =
+                rhs->type.kind != UNIT || rhs->kind == CALL || rhs->kind == CALL_FN;
+            if (!field && !needs_drop(lhs->type) && single && written && !reads_loan(b, rhs)) {
                 into(b, rhs, dest);
                 return;
             }
@@ -604,14 +602,8 @@ static void bind_storage(Builder *b, const Expr *shape, Cleanup *oldest_defer) {
 }
 static void chosen_value(Builder *b, const Expr *e, size_t dest) {
     Cleanup *mark = b->cleanup;
-    const Expr *before = b->statement;
-    b->statement = e;
     into(b, e, dest);
-    if (b->block) {
-        unwind(b, mark);
-    }
-    b->cleanup = mark;
-    b->statement = before;
+    unwind(b, mark, e);
 }
 static void lower_choice(Builder *b, const Expr *expr, size_t dest) {
     const Expr *first = expr->first;
@@ -709,13 +701,10 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         lower_choice(b, expr, dest);
         break;
     case BLOCK: {
-        const Expr *saved_scope = b->scope, *saved_statement = b->statement;
-        b->scope = expr;
         Cleanup *outer = b->cleanup;
         Cleanup *oldest_defer = NULL;
         bool has_tail = false;
         for (const Expr *stmt = arg; stmt && b->block; stmt = stmt->next) {
-            b->statement = stmt;
             has_tail = !expr->value.statements_only && stmt->kind != LET && stmt->kind != UNPACK &&
                        stmt->kind != DEFER;
             if (stmt->kind == DEFER) {
@@ -738,16 +727,14 @@ void into(Builder *b, const Expr *expr, size_t dest) {
                 into(b, stmt, stmt->next || expr->value.statements_only ? SIZE_MAX : dest);
             }
             if (b->block) {
-                unwind(b, mark);
+                unwind(b, mark, stmt);
             }
         }
         if (b->block) {
-            unwind(b, outer);
+            unwind(b, outer, expr);
         } else {
             b->cleanup = outer;
         }
-        b->scope = saved_scope;
-        b->statement = saved_statement;
         if (!has_tail) {
             write_unit(b, expr, dest);
         }
@@ -836,7 +823,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         Cleanup *mark = b->cleanup;
         BasicBlock *no = fresh(b), *join = fresh(b);
         conditional(b, expr, no, mark);
-        unwind(b, mark);
+        unwind(b, mark, expr);
         emit(b, (Instruction){
                     .kind = COPY,
                     .dest = dest,
@@ -967,7 +954,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
             abort();
         }
         Cleanup *saved = b->cleanup;
-        leave(b, loop->mark, expr);
+        unwind(b, loop->mark, expr);
         jump(b, expr->kind == BREAK ? loop->exit : loop->head);
         b->cleanup = saved;
         dead_block(b);
@@ -978,7 +965,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
             into(b, arg, 0);
         }
         Cleanup *saved = b->cleanup;
-        leave(b, NULL, expr);
+        unwind(b, NULL, expr);
         emit(b, (Instruction){.kind = RET});
         b->cleanup = saved;
         dead_block(b);
@@ -1048,7 +1035,7 @@ static bool build_body(Checked *checked, Function *f, Builder b) {
     }
     place(&b, fresh(&b));
     into(&b, f->body, 0);
-    unwind(&b, NULL);
+    unwind(&b, NULL, f->body);
     emit(&b, (Instruction){.kind = RET});
 
     arena_clear(&b.scratch);
@@ -1064,12 +1051,7 @@ void lower_body(Checked *checked, Function *f) {
     Arena *arena = checked->program->arena;
     const size_t start = checked->constants.length;
     Relocation *references = checked->relocations;
-    Builder b = {.arena = arena,
-                 .function = f,
-                 .parameter_count = f->arity,
-                 .checked = checked,
-                 .scope = f->body,
-                 .statement = f->body};
+    Builder b = {.arena = arena, .function = f, .parameter_count = f->arity, .checked = checked};
     if (build_body(checked, f, b)) {
         Mir *all = f->mir;
         checked->constants.length = start;

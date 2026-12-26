@@ -33,7 +33,7 @@ static Module *options_module(Package *p) {
         }
     }
     Module *module = NEW(s->arena, Module, 1);
-    *module = (Module){.name = "options", .root = root, .syntax = *s, .next = p->modules};
+    *module = (Module){.name = "options", .root = root, .syntax = s, .next = p->modules};
     return module;
 }
 
@@ -44,7 +44,7 @@ void declare_options(Program *program) {
         }
         for (Module *m = p->modules; m; m = m->next) {
             if (!strcmp(m->name, "options")) {
-                diagnose(&m->syntax,
+                diagnose(m->syntax,
                          (Problem){.place = AT_FILE,
                                    .text = "the module `options` is the options that "
                                            "`package.hype` declares, so no file is it too"});
@@ -97,7 +97,7 @@ static bool built_workspace(const Program *program, const Workspace *workspace) 
 
 void set_options(Program *program) {
     for (Package *p = program->packages; p; p = p->next) {
-        Syntax *s = p->manifest.options ? &p->modules->syntax : &p->manifest.syntax;
+        Syntax *s = &p->manifest.syntax;
         for (const Import *edge = p->imports; edge; edge = edge->next) {
             const Dependency *d = edge->dependency;
             if (d->shared || !d->options) {

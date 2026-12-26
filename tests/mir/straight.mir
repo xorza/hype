@@ -51,6 +51,22 @@ bb0:
     StorageDead(_2)
     StorageDead(_1)
     return
+main.units
+    _0: ()
+    _1: () x
+    _2: () y
+bb0:
+    StorageLive(_1)
+    _1 = ()
+    _1 = call main.nothing() -> bb1
+bb1:
+    _1 = ()
+    StorageLive(_2)
+    _2 = _1
+    _1 = _2
+    StorageDead(_2)
+    StorageDead(_1)
+    return
 main.of_no_element
     _0: Never
     _1: &[Never] xs
