@@ -9,7 +9,8 @@ use core.panic.panic
 use core.set.Set
 use core.vec.Vec
 use machine.{BlockData, Unkept}
-use machine.memory.{Memory, Pointer}
+use machine.memory.Memory
+use machine.pointer.Pointer
 use program.Program
 use program.adt.{field_count, is_enum, variants_of}
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}

@@ -1,24 +1,26 @@
-use collections.id.{Id, Run}
+//! The memory of a run: the program's data, the locals of the calls that run, and the heap.
+
+use collections.id.Run
 use collections.table.Table
 use core.alloc.Heap
-use core.cmp.{Eq, max, min}
+use core.cmp.Eq
 use core.hash.Hash
 use core.iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
+use machine.allocation.{Allocation, AllocationId, POINTER_SIZE, Written}
+use machine.pointer.{Base, Pointer}
 use mir.{Local, Step}
 use program.Program
 use program.adt.variants_of
 use program.ty.TyId
 use types.layouts.{layout, tag}
-use value.layout.{Layout, POINTER}
+use value.layout.Layout
 use value.scalar.Scalar
 use value.tag.{Tag, TagValue}
 use value.undefined.Undefined
-
-pub(parent) comptime AllocationId = Id[Allocation]
 
 /// The interpreter's memory: the program's data, then the bytes of every local of the calls
 /// that run, the innermost call's last, and apart from them the blocks of the heap, which of
@@ -55,163 +57,9 @@ pub(parent) struct Memory {
     nowhere: Allocation,
 }
 
-/// The bytes of one local.
-pub(parent) struct Allocation {
-    bytes: Vec[u8],
-    /// What its start is aligned to: its type's alignment, which a value at an offset in it
-    /// has where the offset is a multiple of the value's. As Miri's symbolic alignment
-    /// check, so whether a read is aligned does not depend on where the run put the local.
-    align: u64,
-    /// Whether each byte is set. A byte a byte, so a run of them is filled, tested and copied
-    /// as a slice.
-    is_set: Vec[bool],
-    /// The life it is in. A slot holds one local after another, and a local's storage may end
-    /// and begin again, so a pointer names the life it points into, and one whose life ended
-    /// reaches nothing, though the slot holds another.
-    life: u64,
-    /// Each pointer written to it, at its offset: its 8 bytes hold the offset, and what it
-    /// points into stands here. Sorted by `at`, and no two overlap, so those of a range are
-    /// found by binary search, as rustc's `ProvenanceMap`.
-    pointers: Vec[Written],
-}
-
-/// A pointer written to an allocation, and the offset it is at.
-@derive(Copy, Eq)
-pub(parent) struct Written { pub at: u64, pub to: Pointer }
-
-/// A place in memory: in an allocation, during one of its lives.
-///
-/// The offset may be past the allocation's end, which a read or a write then finds. It changes by
-/// [`moved`](Self::moved) and [`along`](Self::along) alone.
-@derive(Copy, Eq, Hash)
-pub struct Pointer { base: Base, life: u64, offset: u64 }
-
-impl Pointer {
-    /// Where the allocation it points into starts, in the same life.
-    pub(parent) fn start(self: Self) -> Self {
-        Pointer(base: self.base, life: self.life, offset: 0)
-    }
-
-    /// The place `size` bytes further on in a value that lies here: a number points to none of any
-    /// byte.
-    pub(parent) fn moved(self: Self, size: u64) -> Result[Self, Undefined] {
-        self.along(1, size)
-    }
-
-    /// The place of the value after `count` of `stride` bytes, the first of which lies here.
-    pub(parent) fn along(self: Self, count: u64, stride: u64) -> Result[Self, Undefined] {
-        if count == 0 || stride == 0 {
-            return Ok(self)
-        }
-        if self.is_number() {
-            fail Undefined.NoPointer
-        }
-        let size = product(count, stride) else { fail Undefined.OutOfBounds }
-        if size > !0 - self.offset {
-            fail Undefined.OutOfBounds
-        }
-        Ok(Pointer(base: self.base, life: self.life, offset: self.offset + size))
-    }
-
-    /// How far it is into its allocation, or its number.
-    pub(parent) fn offset(self: Self) -> u64 {
-        self.offset
-    }
-
-    /// Whether the `size` bytes from it on share one with those from `other` on.
-    pub(parent) fn overlaps(self: Self, other: Pointer, size: u64) -> bool {
-        let apart = max(self.offset, other.offset) - min(self.offset, other.offset)
-        self.base == other.base && apart < size
-    }
-
-    /// Whether it is made of a number, and so points into nothing.
-    pub(parent) fn is_number(self: Self) -> bool {
-        self.base == Base.Number
-    }
-}
-
-/// `a * b`, or `None` where it is past 64 bits.
-pub(parent) fn product(a: u64, b: u64) -> Option[u64] {
-    if b != 0 && a > !0 / b { None } else { Some(a * b) }
-}
-
-/// The allocation a pointer points into.
-@derive(Copy, Eq, Hash)
-enum Base {
-    /// The program's data, which is not written to.
-    Data(value: AllocationId),
-    /// A call's local.
-    Stack(value: AllocationId),
-    /// A block of the heap.
-    Heap(value: AllocationId),
-    /// None: a number read as a pointer, its offset the number, which points to values of no
-    /// byte alone, as Rust's
-    /// [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html).
-    Number,
-}
-
 /// More bytes than the memory holds: [`Memory::BYTES_MAX`].
 @derive(Copy, Eq)
 pub(parent) struct Full { }
-
-impl Allocation {
-    /// How many bytes it has: no more than the memory's bound.
-    fn size(self: &Self) -> u64 {
-        u64.from(self.bytes.len())
-    }
-
-    /// Copies the bytes `source` of `from` to `dest` of `to`, and whether each is set.
-    fn copy_between(from: &Self, source: Run, to: &mut Self, dest: Run) {
-        let (start:, end:) = (start: dest.start(), end: dest.end())
-        to.bytes[start..end].copy_from(&from.bytes[source.start()..source.end()])
-        to.is_set[start..end].copy_from(&from.is_set[source.start()..source.end()])
-    }
-
-    /// One of no bytes, in no life yet.
-    fn new(heap: Heap) -> Self {
-        Allocation(
-            bytes: Vec.new(heap),
-            align: 0,
-            is_set: Vec.new(heap),
-            life: 0,
-            pointers: Vec.new(heap),
-        )
-    }
-
-    /// The pointers of which a byte is among the `size` bytes from `start` on.
-    fn pointers_in(self: &Self, start: u64, size: u64) -> Run {
-        let pointers = self.pointers.as_slice()
-        let first = pointers.count_before(|pointer| pointer.at + POINTER_SIZE <= start)
-        if size == 0 {
-            return Run.new(first, first)
-        }
-        Run.new(first, pointers.count_before(|pointer| pointer.at < start + size))
-    }
-
-    /// Has `carried` stand among the `size` bytes from `start` on, sorted and whole among
-    /// them, instead of each pointer that had a byte there.
-    fn replace_pointers(self: &mut Self, start: u64, size: u64, carried: &[Written]) {
-        let gone = self.pointers_in(start, size)
-        let count = self.pointers.len()
-        let after = count - gone.end()
-        let dest = gone.start() + carried.len()
-        if carried.len() > gone.len() {
-            // Room at the end, of any value: each is written over below.
-            self.pointers.push_all(&carried[..carried.len() - gone.len()])
-            for nth in 0..after {
-                let moved = self.pointers[count - 1 - nth]
-                self.pointers[dest + after - 1 - nth] = moved
-            }
-        } else if carried.len() < gone.len() {
-            for nth in 0..after {
-                let moved = self.pointers[gone.end() + nth]
-                self.pointers[dest + nth] = moved
-            }
-            self.pointers.truncate(dest + after)
-        }
-        self.pointers[gone.start()..dest].copy_from(carried)
-    }
-}
 
 /// The bytes the calls that run take together: the stack of a thread on Linux, so a
 /// program that fits there fits here. Past it a call is refused.
@@ -224,8 +72,6 @@ pub(parent) comptime CALL_BYTES: u64 = 16
 
 /// How many bytes written cost as much as a step: about as long as one takes.
 comptime STEP_BYTES: u64 = 64
-
-comptime POINTER_SIZE: u64 = POINTER.size
 
 /// The bytes the heap's blocks take together. An executable's heap may take as many
 /// more as the system gives; here each byte is a byte of the host, and one more that

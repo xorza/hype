@@ -6,8 +6,10 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
+use machine.allocation.{AllocationId, Written}
 use machine.kept.Kept
-use machine.memory.{AllocationId, Full, Memory, Pointer, Written, product}
+use machine.memory.{Full, Memory}
+use machine.pointer.{Pointer, product}
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.option_variants
