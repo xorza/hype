@@ -1,4 +1,5 @@
 use check.{Checker, Expect, Marks}
+use check.branches.Branches
 use check.flow.LoopFrame
 use check.literal.{constant, settle}
 use check.marker.marker_value
@@ -579,8 +580,7 @@ fn chosen_of(
     let last = branches.len() - 1
     let chosen = if chosen is None && has_else { Some(last) } else { chosen }
     let is_alone = is_chosen_alone(checker)
-    mut expect = if has_else { expect } else { Expect.Discard }
-    mut ty = None
+    mut given = Branches.new(if has_else { expect } else { Expect.Discard })
     let mark = checker.walk.stack.len()
     let around = checker.names.scope.known
     for nth in 0..branches.len() {
@@ -589,20 +589,12 @@ fn chosen_of(
         }
         let (node: branch, known:) = branches[nth]
         checker.names.scope.known = known
-        let value = checker.expr(branch, expect)
+        let value = checker.expr(branch, given.expect)
         checker.names.scope.known = around
-        let value_ty = checker.ty(value)
-        if has_else && !(checker.kind(value_ty) is .NeverTy | .Error) {
-            if ty is None {
-                ty = Some(value_ty)
-            }
-            if expect == Expect.Anything {
-                expect = Expect.Ty(value_ty)
-            }
-        }
         // With no `else` there is no value where no condition holds, so a branch's is
         // dropped, as an `if`'s is.
         let value = if has_else {
+            given.add(checker, value)
             value
         } else {
             let stmts = checker.body.lists.push(&[value])
@@ -616,10 +608,7 @@ fn chosen_of(
     }
     let nth = if is_alone { 0 } else { chosen else branches.len() }
     let branches = checker.take_list(mark)
-    let ty = match ty {
-        Some(ty) => checker.resolved(ty),
-        None => if has_else { checker.never } else { checker.unit },
-    }
+    let ty = if has_else { given.ty(checker) } else { checker.unit }
     checker.push(Expr.Chosen(branches:, nth:), ty, node)
 }
 

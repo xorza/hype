@@ -2301,14 +2301,12 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         cond->next = then;
         Type result = unit;
         if (other) {
-            const Type expected =
-                want.kind != UNKNOWN || then->type.kind == NEVER ? want : then->type;
-            Expr *alt = check_as(c, other, expected, expect);
+            BranchType given = {.type = primitive("Never"), .want = want};
+            take_branch(c, &given, then);
+            Expr *alt = check_as(c, other, given.want, expect);
+            take_branch(c, &given, alt);
             then->next = alt;
-            if (then->type.kind == UNKNOWN) {
-                abandon_inference(alt->type);
-            }
-            result = then->type.kind == NEVER ? alt->type : then->type;
+            result = given.type;
         }
         return make_expr(c, n, IF, result, cond);
     }

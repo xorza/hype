@@ -1,5 +1,6 @@
 #include "comptime.h"
 #include "condition.h"
+#include "inference.h"
 #include "reflection.h"
 #include <assert.h>
 
@@ -23,28 +24,25 @@ static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect
         }
         return make_expr(c, n, CHOSEN, value->type, value);
     }
-    const Type never = primitive("Never");
-    Expr *e = make_expr(c, n, CHOSEN, cases.has_else ? never : unit, NULL);
+    BranchType given = {.type = primitive("Never"), .want = want};
+    Expr *e = make_expr(c, n, CHOSEN, unit, NULL);
     e->value.chosen = cases.picked;
     Expr **tail = &e->first;
     for (size_t i = 0; i < cases.count; ++i) {
         const Node *branch = cases.values[i];
         const Expect use = cases.has_else ? expect : DISCARD;
-        Expr *value = check_as(c, branch, cases.has_else ? want : unit, use);
+        Expr *value = check_as(c, branch, cases.has_else ? given.want : unit, use);
         if (!cases.has_else) {
             value = statements(c, n, value);
-        } else if (value->type.kind != NEVER && value->type.kind != UNKNOWN) {
-            if (e->type.kind == NEVER) {
-                e->type = value->type;
-            }
-            if (want.kind == UNKNOWN) {
-                want = e->type;
-            }
+        } else {
+            take_branch(c, &given, value);
         }
         *tail = value;
         tail = &value->next;
     }
-    if (!cases.has_else) {
+    if (cases.has_else) {
+        e->type = given.type;
+    } else {
         *tail = make_expr(c, n, LITERAL, unit, NULL);
     }
     return e;

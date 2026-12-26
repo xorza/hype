@@ -734,6 +734,22 @@ static void abandon(Type type, size_t depth) {
 void abandon_inference(Type type) {
     abandon(type, 0);
 }
+void take_branch(Checker *c, BranchType *of, const Expr *value) {
+    if (value->type.kind == NEVER) {
+        return;
+    }
+    Type type = value->type;
+    if (of->type.kind == UNKNOWN) {
+        abandon_inference(type);
+        type = resolve_type(c->arena, type);
+    }
+    if (of->type.kind == NEVER || of->type.kind == UNKNOWN) {
+        of->type = type;
+    }
+    if (of->want.kind == UNKNOWN) {
+        of->want = of->type;
+    }
+}
 void settle_numbers(Checker *c, const Variable *mark) {
     const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
     for (Variable *v = owner->variables; v != mark; v = v->next) {

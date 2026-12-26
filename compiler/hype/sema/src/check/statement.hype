@@ -2,6 +2,7 @@
 
 use check.{Checker, Expect, Names, pattern}
 use check.body_tables.Matched
+use check.branches.Branches
 use check.comptime_value.{Picked, comptime_let, picked}
 use check.fallible.fallible
 use check.fit.fits
@@ -51,10 +52,7 @@ struct Arms {
     mark: usize,
     /// The types of what each matches.
     scrutinees: Vec[TyId],
-    /// What the place of the `match` takes, or else the first arm's type that has one.
-    expect: Expect,
-    /// The type of the first arm that has one, or else the error's where an arm has an error.
-    pub(parent) ty: Option[TyId],
+    given: Branches,
     /// Where, on the stack, those start that the type may leave no value: after the first arm of
     /// a loop's variant, `v(a)`, or the first loop.
     looped: Option[usize],
@@ -241,12 +239,11 @@ pub(parent) fn match_(
         values: arm_values,
         mark:,
         scrutinees: tys.move(),
-        expect:,
-        ty: None,
+        given: Branches.new(expect),
         looped: None,
     )
     let is_known = arm_list(checker, &mut run, arms) is Ok(_)
-    let Arms(ty:, looped:, ..) = run.move()
+    let Arms(given:, looped:, ..) = run.move()
     mut pats: Vec[PatId] = Vec.new(checker.heap)
     for nth in 0..values.len() {
         pats.clear()
@@ -268,11 +265,7 @@ pub(parent) fn match_(
     if !is_known {
         return checker.push(Expr.Match(scrutinees:, arms:), checker.error, node)
     }
-    let ty = match ty {
-        Some(ty) => checker.resolved(ty),
-        // No arm gives a value: each leaves, or there is none.
-        None => checker.never,
-    }
+    let ty = given.ty(checker)
     let expr = checker.push(Expr.Match(scrutinees:, arms:), ty, node)
     checker.body.matched.push(Matched.Match(expr:, looped:))
     expr
@@ -419,7 +412,7 @@ fn arm(
         None => None,
     }
     let value = match run.values {
-        .Written => checker.expr(value, run.expect),
+        .Written => checker.expr(value, run.given.expect),
         .Places => {
             let place = u64.from(checker.walk.stack.len() - run.mark)
             let ty = checker.names.intern(TyKind.Int(IntType.Usize))
@@ -427,19 +420,8 @@ fn arm(
         },
     }
     checker.names.scope.leave(scope)
+    run.given.add(checker, value)
     let value_ty = checker.ty(value)
-    match checker.kind(value_ty) {
-        .NeverTy => { },
-        .Error => if run.ty is None { run.ty = Some(value_ty) },
-        _ => {
-            if run.ty is None || run.ty == Some(checker.error) {
-                run.ty = Some(value_ty)
-            }
-            if run.expect == Expect.Anything {
-                run.expect = Expect.Ty(value_ty)
-            }
-        },
-    }
     let arm = checker.push(Expr.Arm(pats:, guard:, value:), value_ty, node)
     checker.walk.stack.push(arm)
     if is_of_loop {
@@ -508,14 +490,18 @@ pub(parent) fn if_else(
     let scope = checker.names.scope.locals_mark()
     let cond = condition_of(checker, condition, Names.Read)
     // With no `else` there is no value where the condition does not hold.
-    let then = checker.expr(then, if last is Some(_) { expect } else { Expect.Discard })
+    mut given = Branches.new(if last is Some(_) { expect } else { Expect.Discard })
+    let then = checker.expr(then, given.expect)
     checker.names.scope.leave(scope)
     let other = last else {
         let expr = Expr.If(cond:, then:, otherwise: None)
         return checker.push(expr, checker.unit, node)
     }
-    let (expr: after, ty:) = otherwise(checker, then, other, expect)
+    given.add(checker, then)
+    let after = checker.expr(other, given.expect)
+    given.add(checker, after)
     let expr = Expr.If(cond:, then:, otherwise: Some(after))
+    let ty = given.ty(checker)
     checker.push(expr, ty, node)
 }
 
@@ -570,29 +556,6 @@ fn is_(
     let expr = checker.push(Expr.Is(scrutinee:, pat:, rest:), checker.bool_ty, node)
     checker.body.matched.push(Matched.Is(expr:, is_of_loop:))
     expr
-}
-
-/// The `else` branch at `otherwise` of an `if` whose first branch is `then`, and the
-/// type of the two: with nothing stated, the first branch that has a type states it.
-pub(parent) fn otherwise(
-    checker: &mut Checker,
-    then: ExprId,
-    otherwise: NodeId,
-    expect: Expect,
-) -> (expr: ExprId, ty: TyId) {
-    let then_ty = checker.ty(then)
-    let is_typed = !(checker.kind(then_ty) is .NeverTy | .Error)
-    let expect = match expect {
-        .Anything if is_typed => { Expect.Ty(then_ty) },
-        _ => expect,
-    }
-    let otherwise = checker.expr(otherwise, expect)
-    let ty = if checker.kind(then_ty) == TyKind.NeverTy {
-        checker.ty(otherwise)
-    } else {
-        checker.resolved(then_ty)
-    }
-    (expr: otherwise, ty:)
 }
 
 /// The body of a loop, and whether a `break` leaves the loop.

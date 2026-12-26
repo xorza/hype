@@ -1,0 +1,45 @@
+src/main.hype:8:20: error: `missing` is not declared
+    let a = if c { missing } else { 0 }
+                   ^^^^^^^
+src/main.hype:9:31: error: `missing` is not declared
+    let b = if c { 0 } else { missing }
+                              ^^^^^^^
+src/main.hype:12:14: error: `missing` is not declared
+        2 => missing,
+             ^^^^^^^
+src/main.hype:16:32: error: `missing` is not declared
+    let e = comptime if true { missing } else { 0 }
+                               ^^^^^^^
+src/main.hype:17:43: error: `missing` is not declared
+    let f = comptime match OS { .Linux => missing, .Windows => None }
+                                          ^^^^^^^
+src/main.hype:21:20: error: `missing` is not declared
+    let a = if c { missing } else { 1_u8 }
+                   ^^^^^^^
+src/main.hype:22:18: error: expected `i64`, found `u8`
+    let b: i64 = a
+                 ^
+src/main.hype:24:14: error: `missing` is not declared
+        1 => missing,
+             ^^^^^^^
+src/main.hype:26:14: error: expected `u8`, found `i32`
+        _ => 2_i32,
+             ^^^^^
+src/main.hype:28:18: error: expected `i64`, found `u8`
+    let e: i64 = d
+                 ^
+src/main.hype:29:32: error: `missing` is not declared
+    let f = comptime if true { missing } else if false { 1_u8 } else { 2_i32 }
+                               ^^^^^^^
+src/main.hype:29:72: error: expected `u8`, found `i32`
+    let f = comptime if true { missing } else if false { 1_u8 } else { 2_i32 }
+                                                                       ^^^^^
+src/main.hype:30:18: error: expected `i64`, found `u8`
+    let g: i64 = f
+                 ^
+src/main.hype:35:20: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let a = if c { 1 } else { 0 }
+                   ^
+src/main.hype:36:20: error: nothing here states the argument of `T`: a call states it in `[]`
+    let b = if c { None } else { return }
+                   ^^^^
