@@ -363,13 +363,13 @@ impl Checker {
             _ => return,
         }
         let header = program.impls[block].header() else { return }
-        let ty = match program.assoc_values.get(&def) {
+        let ty = match program.traits.assoc_values.get(&def) {
             Some(.Done(Ok(ty))) => *ty,
             _ => return,
         }
         let env = program.impl_bounds[block]
-        for nth in 0..program.bounded_assocs.len() {
-            let BoundedAssoc(trait_def:, item:) = program.bounded_assocs[nth]
+        for nth in 0..program.traits.bounded_assocs.len() {
+            let BoundedAssoc(trait_def:, item:) = program.traits.bounded_assocs[nth]
             if trait_def != header.def || program.defs[item].name != name {
                 continue
             }
@@ -404,7 +404,7 @@ impl Checker {
         }
         self.names.program.bodies[def] = Lazy.Running
         self.body.function = Some(def)
-        let dyn_count = self.names.program.dyns_written.len()
+        let dyn_count = self.names.program.traits.dyns_written.len()
         let Def(kind:, node:, ..) = self.names.program.defs[def]
         self.names.scope = Scope.of_def(self.names.program, def)
         // What is reported from here on is wrong with this function: a comptime value it

@@ -123,7 +123,7 @@ pub(parent) fn read_uses(
     mut effects = match effects.move() {
         Ok(effects) => effects.move(),
         Err(reported) => {
-            resolver.program.used_effects.insert(def, Err(reported)).drop()
+            resolver.program.traits.used_effects.insert(def, Err(reported)).drop()
             return
         },
     }
@@ -141,7 +141,7 @@ pub(parent) fn read_uses(
     }
     effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
     let read = resolver.program.types.effects.intern(effects.as_slice())
-    resolver.program.used_effects.insert(def, Ok(read)).drop()
+    resolver.program.traits.used_effects.insert(def, Ok(read)).drop()
     mut nth_next = first
     for used in &effects {
         if used.passing == Passing.Direct {
@@ -179,7 +179,7 @@ pub(parent) fn effect_bounds(resolver: &mut Resolver) {
         resolver.scope = Scope.of_def(resolver.program, def)
         let bound = effect_bound(resolver, def, 0, resolver.program.defs[def].node)
         let run = resolver.program.keep_bounds(&[bound])
-        resolver.program.effect_bounds.insert(def, run.start()).drop()
+        resolver.program.traits.effect_bounds.insert(def, run.start()).drop()
     }
 }
 
@@ -269,7 +269,7 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         resolver.error(SemaError.Effect(EffectError.DefaultForm(at))).drop()
         return
     }
-    if resolver.program.effect_defaults.get(&header.def) is Some(first) {
+    if resolver.program.traits.effect_defaults.get(&header.def) is Some(first) {
         let first = resolver.program.header_location(*first)
         resolver.error(SemaError.Effect(EffectError.DefaultTwice(at:, first:))).drop()
         return
@@ -280,5 +280,5 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         resolver.error(SemaError.Effect(EffectError.WhenOfDefault(at))).drop()
         return
     }
-    resolver.program.effect_defaults.insert(header.def, block).drop()
+    resolver.program.traits.effect_defaults.insert(header.def, block).drop()
 }

@@ -425,7 +425,7 @@ pub(parent) fn field_visible_ty(
 fn field_index(checker: &mut Checker, owner: DefId, name: FieldName) -> Result[usize, Reported] {
     adts.struct_fields(&mut checker.names, owner)?.drop()
     let FieldName(symbol:, at:, ..) = name
-    if checker.names.program.field_indices.get(&MemberKey(def: owner, name: symbol)) is
+    if checker.names.program.adts.field_indices.get(&MemberKey(def: owner, name: symbol)) is
             Some(field) {
         return *field
     }

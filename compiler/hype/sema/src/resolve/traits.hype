@@ -4,7 +4,6 @@
 use collections.id.Run
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
-use core.map.Map
 use core.marker.Copy
 use core.panic.{panic, unreachable}
 use core.vec.Vec
@@ -249,7 +248,7 @@ pub fn assoc_values(resolver: &mut Resolver) {
 /// The type that the associated type `def` of the impl `block` of `header` states, read once: one
 /// that needs itself is reported, and is the error.
 fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: TraitRef) -> TyId {
-    let known = match resolver.program.assoc_values.get(&def) {
+    let known = match resolver.program.traits.assoc_values.get(&def) {
         Some(known) => *known,
         None => Lazy.Pending,
     }
@@ -260,7 +259,7 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
             Err(resolver.error(SemaError.Resolve(ResolveError.TypeNameCycle(def:, at:))))
         },
         .Pending => {
-            resolver.program.assoc_values.insert(def, Lazy.Running).drop()
+            resolver.program.traits.assoc_values.insert(def, Lazy.Running).drop()
             let audience = audience_of_impl(resolver.program, block, header)
             let scope = Scope.of_def(resolver.program, def)
             let value = resolver.away(scope.move(), |resolver| {
@@ -280,7 +279,7 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
                     Err(resolver.error(SemaError.Trait(TraitError.AssocTypeUnset(at))))
                 }
             })
-            resolver.program.assoc_values.insert(def, Lazy.Done(value)).drop()
+            resolver.program.traits.assoc_values.insert(def, Lazy.Done(value)).drop()
             value
         },
     }
@@ -323,12 +322,12 @@ pub fn bounds(resolver: &mut Resolver) {
                 resolver.program,
                 def,
             ).is_empty() => {
-                resolver.program.bounded_assocs.push(BoundedAssoc(trait_def:, item: def))
+                resolver.program.traits.bounded_assocs.push(BoundedAssoc(trait_def:, item: def))
             },
             _ => { },
         }
     }
-    if !resolver.program.unread_bounds.is_empty() {
+    if !resolver.program.traits.unread_bounds.is_empty() {
         for block in resolver.program.impls.ids() {
             assume_copied(resolver, BoundsOf.Impl(block))
         }
@@ -358,8 +357,8 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
         }
         let bounds = stated_bounds(resolver, ty)
         for bound in with_supertraits(resolver.program, bounds.move()) {
-            for nth in 0..resolver.program.unread_bounds.len() {
-                match resolver.program.unread_bounds[nth].of {
+            for nth in 0..resolver.program.traits.unread_bounds.len() {
+                match resolver.program.traits.unread_bounds[nth].of {
                     .Def(item) if resolver.program.defs[item].kind == DefKind.AssocType &&
                             resolver.program.defs[item].parent == Parent.Trait(bound.def) => {
                         copied.push(resolver.intern(TyKind.Assoc(AssocTy(item:, args: bound.args))))
@@ -384,7 +383,7 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
         bounds.push(Bound(trait_ref:, stated: NO_STATED, node:))
     }
     let run = resolver.program.keep_bounds(bounds.as_slice())
-    resolver.program.assumed_bounds.insert(of, run).drop()
+    resolver.program.traits.assumed_bounds.insert(of, run).drop()
 }
 
 fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec[Bound]) {
@@ -451,7 +450,7 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec[Bound]) {
                 bounds.push(Bound(trait_ref:, stated: NO_STATED, node: owner_node))
             } else {
                 let ty = trait_self(resolver)
-                resolver.program.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:))
+                resolver.program.traits.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:))
             }
             resolver.program.bounds[owner]
         },
@@ -537,7 +536,7 @@ fn bounds_of(
             Ok(Asked(trait_ref:, stated:)) => {
                 bounds.push(Bound(trait_ref:, stated:, node: written))
             },
-            Err(_) => resolver.program.unread_bounds.push(UnreadBound(of:, ty:)),
+            Err(_) => resolver.program.traits.unread_bounds.push(UnreadBound(of:, ty:)),
         }
     }
 }
@@ -560,8 +559,8 @@ fn asked(
     }
     let tys = resolver.program.types.lists.intern(tys.as_slice())
     let asked = Asked(trait_ref:, stated: Stated(items:, tys:))
-    resolver.program.has_stated = true
-    resolver.program.stated_written.push(StatedWritten(of:, asked:, at: at.move()))
+    resolver.program.traits.has_stated = true
+    resolver.program.traits.stated_written.push(StatedWritten(of:, asked:, at: at.move()))
     asked
 }
 
@@ -674,7 +673,9 @@ fn cut_supertraits(resolver: &mut Resolver, def: DefId, cut: &[usize]) {
     let run = resolver.program.keep_bounds(left.as_slice())
     resolver.program.bounds[def] = run
     match param_arg(resolver.program, resolver.program.generics[def], 0) {
-        Ok(.Ty(ty)) => resolver.program.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:)),
+        Ok(.Ty(ty)) => resolver.program.traits.unread_bounds.push(
+            UnreadBound(of: BoundsOf.Def(def), ty:),
+        ),
         _ => panic("a trait's first parameter is its type, `Self`"),
     }
 }
@@ -734,10 +735,8 @@ pub fn coherence(resolver: &mut Resolver) {
         }
         first = end
     }
-    resolver.program.trait_impls = found.move()
+    resolver.program.solver.set_impls(resolver.program.heap, found.move())
     converted_iterators(resolver)
-    // A search before this one saw no impl.
-    resolver.program.solutions = Map.new(resolver.program.heap)
 }
 
 /// Reports each impl of `IntoIterator` that fits a type with an impl of `Iterator`, which the
@@ -766,12 +765,12 @@ fn converted_iterators(resolver: &mut Resolver) {
         return
     }
     mut kept: Vec[(def: DefId, block: ImplId)] = Vec.new(resolver.program.heap)
-    for row in &resolver.program.trait_impls {
+    for row in resolver.program.solver.impls() {
         if !refused.as_slice().contains(&row.block) {
             kept.push(*row)
         }
     }
-    resolver.program.trait_impls = kept.move()
+    resolver.program.solver.set_impls(resolver.program.heap, kept.move())
 }
 
 /// The impls of the trait `def`, each with its header.
@@ -899,8 +898,8 @@ pub fn trait_impls(resolver: &mut Resolver) {
 /// Holds the types that an impl of a trait states, and those of the fields that one of `Copy`
 /// copies, to their traits, once each value they name is computed.
 pub fn impl_types(resolver: &mut Resolver) {
-    for nth in 0..resolver.program.trait_impls.len() {
-        let (def:, block:) = resolver.program.trait_impls[nth]
+    for nth in 0..resolver.program.solver.impls().len() {
+        let (def:, block:) = resolver.program.solver.impls()[nth]
         let header = resolver.program.impls[block].header() else {
             panic("a block found by its trait has its header")
         }
@@ -928,7 +927,7 @@ fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         resolver.error(SemaError.Trait(TraitError.DestroyOfMustClose(ty: self_ty, at:))).drop()
         return
     }
-    resolver.program.destroys.insert(def, Destroys.Own).drop()
+    resolver.program.adts.destroys.insert(def, Destroys.Own).drop()
     destroys_every(resolver, block, def, args)
 }
 
@@ -1043,7 +1042,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             let declared = item
             resolver.error(SemaError.Trait(TraitError.ImplItemMissing(at:, declared:))).drop()
             if resolver.program.defs[item].kind == DefKind.AssocType {
-                resolver.program.lacked_assocs.insert(ImplItemKey(block:, name:)).drop()
+                resolver.program.traits.lacked_assocs.insert(ImplItemKey(block:, name:)).drop()
             } else {
                 lacked.push(item)
             }
@@ -1080,9 +1079,9 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         if declared == def || resolver.program.defs[declared].kind != kind {
             let trait_def = header.def
             resolver.error(SemaError.Trait(TraitError.ImplItemNotInTrait(at:, trait_def:))).drop()
-            resolver.program.misfits.insert(def).drop()
+            resolver.program.traits.misfits.insert(def).drop()
         } else if kind == DefKind.Fn && !is_fn_of_trait(resolver, def, declared, block, header) {
-            resolver.program.misfits.insert(def).drop()
+            resolver.program.traits.misfits.insert(def).drop()
         }
     }
 }
@@ -1383,7 +1382,7 @@ pub(parent) fn hold_assoc(
     ty: TyId,
     at: Location,
 ) {
-    if is_unsized(resolver.program, ty) && !resolver.program.unsized_assocs.contains(&item) {
+    if is_unsized(resolver.program, ty) && !resolver.program.traits.unsized_assocs.contains(&item) {
         let declared = resolver.program.def_location(item)
         resolver.error(SemaError.Trait(TraitError.AssocUnsized(ty:, at:, declared:))).drop()
     }
@@ -1399,7 +1398,7 @@ fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec[(def: DefId, ty: TyId)
     mut values: Vec[(def: DefId, ty: TyId)] = Vec.new(resolver.program.heap)
     for (key:, value: def) in &resolver.program.impl_items {
         if key.block == block {
-            match resolver.program.assoc_values.get(def) {
+            match resolver.program.traits.assoc_values.get(def) {
                 Some(.Done(Ok(ty))) => values.push((def: *def, ty: *ty)),
                 _ => { },
             }
@@ -1455,7 +1454,7 @@ fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     }
     let fields = adt_fields(resolver.program, def) else { return }
     for nth in fields {
-        let field = resolver.program.fields[nth]
+        let field = resolver.program.adts.fields[nth]
         let field_ty = subst(resolver.program, field.ty, args)
         if !is_copy(resolver.program, field_ty, resolver.scope.env) {
             let field_at = resolver.program.field_location(def, &field)
@@ -1562,7 +1561,7 @@ fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec[TraitRef] {
 /// the item being read, of its block or of its trait, or one of a trait that a bound of `ty` leads
 /// to.
 pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
-    if resolver.program.unread_bounds.is_empty() {
+    if resolver.program.traits.unread_bounds.is_empty() {
         return false
     }
     if resolver.scope.reading is Some(reading) {
@@ -1581,8 +1580,8 @@ pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
             },
             .Impl(..) => (own: reading, around: None),
         }
-        for nth in 0..resolver.program.unread_bounds.len() {
-            let UnreadBound(of:, ty: bounded) = resolver.program.unread_bounds[nth]
+        for nth in 0..resolver.program.traits.unread_bounds.len() {
+            let UnreadBound(of:, ty: bounded) = resolver.program.traits.unread_bounds[nth]
             let is_around = of == own || Some(of) == around
             if is_around && resolver.in_instance(bounded) == ty {
                 return true
@@ -1591,14 +1590,14 @@ pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
     }
     if resolver.program.types[ty] is .Assoc(assoc) {
         let of = BoundsOf.Def(assoc.item)
-        if resolver.program.unread_bounds.iter().any(|unread| unread.of == of) {
+        if resolver.program.traits.unread_bounds.iter().any(|unread| unread.of == of) {
             return true
         }
     }
     let bounds = stated_bounds(resolver, ty)
     let held = with_supertraits(resolver.program, bounds.move())
     let program = &*resolver.program
-    program.unread_bounds.iter().any(|unread| {
+    program.traits.unread_bounds.iter().any(|unread| {
         is_self(program, unread.ty) && held.iter().any(|held| unread.of == BoundsOf.Def(held.def))
     })
 }

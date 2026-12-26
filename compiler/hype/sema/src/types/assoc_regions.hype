@@ -156,7 +156,7 @@ fn through_dyn[R: Copy](
         return Some(Vec.from_slice(program.heap, &own[regions.start()..regions.end()]))
     }
     let key = TraitItem(trait_def: dyn_ty.def, item: assocty.item)
-    let declared = (*program.stated_by_traits.get(&key)?)?
+    let declared = (*program.traits.stated_by_traits.get(&key)?)?
     mut regions = Vec.new(program.heap)
     declared_regions(program, declared, ty, |region, _| match region {
         // The trait's first is its `Self`, which a trait with a `dyn` states for nothing.
@@ -198,7 +198,7 @@ fn through_impl[R: Copy](
     let (block:, args: bindings) = match_impl(program, trait_def, target.as_slice())?
     let name = program.defs[assocty.item].name
     let item = program.impl_items.get(&ImplItemKey(block:, name:))?
-    let value = match *program.assoc_values.get(item)? {
+    let value = match *program.traits.assoc_values.get(item)? {
         .Done(Ok(value)) => value,
         _ => return None,
     }

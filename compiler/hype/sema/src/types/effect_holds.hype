@@ -77,7 +77,7 @@ impl EffectHolds {
             },
             .Closure(..) => self.walk(captures(program, ty), first, found),
             .Adt(def:, args:) => {
-                if !program.adt_regions.contains(&def) {
+                if !program.adts.regions.contains(&def) {
                     return self.walk_args(args, first, found)
                 }
                 if fields_may_ask(program, def, self.effect_def, &mut Vec.new(program.heap)) {

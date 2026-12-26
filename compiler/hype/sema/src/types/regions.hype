@@ -41,8 +41,8 @@ pub fn find_adt_regions(program: &mut Program) {
                     None => region,
                 })
             }
-            if found is Some(found) && program.adt_regions.get(&def) != Some(&found) {
-                program.adt_regions.insert(def, found).drop()
+            if found is Some(found) && program.adts.regions.get(&def) != Some(&found) {
+                program.adts.regions.insert(def, found).drop()
                 is_changed = true
             }
         }
@@ -122,7 +122,7 @@ fn hold_all_params(program: &mut Program) {
             }
             let fields = adt_fields(program, def) else { continue }
             for field in fields {
-                let ty = program.fields[field].ty
+                let ty = program.adts.fields[field].ty
                 let start = program.generics[def].start()
                 if hold_params(program, start, ty, BY_VALUE) {
                     is_changed = true
@@ -341,7 +341,7 @@ fn hides(program: &Program, ty: TyId) -> bool {
         .Fn(..) | .Dyn(..) => true,
         .Closure(..) => hides(program, captures(program, ty)),
         .Adt(def:, args:) => {
-            (match program.adt_regions.get(&def) {
+            (match program.adts.regions.get(&def) {
                 Some(region) => region.hides,
                 None => false,
             }) ||
@@ -395,7 +395,7 @@ pub fn declared_regions(
         },
         .Slice(outer), .Slice(inner) => { declared_regions(program, outer, inner, each) },
         .Adt(def:, args: outer), .Adt(args:, ..) => {
-            if program.adt_regions.get(&def) is Some(region) {
+            if program.adts.regions.get(&def) is Some(region) {
                 each(DeclaredRegion.Written(region.hides), 1)
             }
             for nth in 0..program.types.args.get(outer).len() {
@@ -538,7 +538,7 @@ pub fn field_regions(
         }
         return
     }
-    if program.shapes.get(&ty) is Some(shape) {
+    if program.adts.shapes.get(&ty) is Some(shape) {
         found.push_all(shape.regions.field(field))
         return
     }
@@ -655,7 +655,7 @@ pub fn arg_regions(program: &Program, ty: TyId, param: usize) -> usize {
         }
         sum
     }
-    (if program.adt_regions.contains(&def) { 1 } else { 0 }) + before
+    (if program.adts.regions.contains(&def) { 1 } else { 0 }) + before
 }
 
 /// Each pair of regions of a type, by their positions from `first` on, of which the second
@@ -678,7 +678,7 @@ pub fn nested_regions(
         },
         .Closure(..) => nested_regions(program, captures(program, ty), first, each),
         .Adt(def:, args:) => {
-            let has_own = program.adt_regions.contains(&def)
+            let has_own = program.adts.regions.contains(&def)
             let start = program.generics[def].start()
             mut next = first + (if has_own { 1 } else { 0 })
             for nth in 0..program.types.args.get(args).len() {

@@ -116,7 +116,7 @@ pub(parent) fn step_note(program: &Program, step: Step) -> Note {
         ),
         .Field(owner:, field:) => (
             message: String.from(program.heap, "held by this field"),
-            location: program.field_location(owner, &program.fields[field]),
+            location: program.field_location(owner, &program.adts.fields[field]),
         ),
         .Captured(closure:, name:) => (
             message: String.from(

@@ -580,7 +580,7 @@ fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[Asked] {
 /// either: `T` of `[T, I: Iterator[Item = T]]` is what `I`, which an argument has told, gives. What
 /// differs is told of once the call is whole. Gives whether it made a type known.
 pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) -> bool {
-    if !checker.names.program.has_stated {
+    if !checker.names.program.traits.has_stated {
         return false
     }
     mut is_told = false
@@ -606,7 +606,7 @@ pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, nod
 /// [`infer_stated`] of each call of the body, for as long as one tells of another. Each round makes a type
 /// known, of which there are as many as the body has.
 pub(parent) fn settle_stated(checker: &mut Checker) {
-    if !checker.names.program.has_stated {
+    if !checker.names.program.traits.has_stated {
         return
     }
     mut is_told = true

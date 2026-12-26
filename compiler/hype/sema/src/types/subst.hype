@@ -209,7 +209,7 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec[TyId]) -> 
             mut substituted = Vec.new(program.heap)
             let are_concrete = program.types.args_facts(args).is_concrete()
             for field in fields {
-                let declared = program.fields[field]
+                let declared = program.adts.fields[field]
                 let ty_of_field = subst_in(program, declared.ty, args, Some(env))
                 let facts = program.types.facts(ty_of_field)
                 let is_too_large = facts.is_too_large()
@@ -293,7 +293,7 @@ fn holds_itself(program: &mut Program, open: &[TyId]) -> bool {
         }
         let run = adt_fields(program, def) else { panic("its fields are filled in") }
         for nth in run {
-            let field = program.fields[nth]
+            let field = program.adts.fields[nth]
             if !program.types.facts(field.ty).holds_assoc {
                 continue
             }

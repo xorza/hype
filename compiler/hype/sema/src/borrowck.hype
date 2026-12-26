@@ -421,7 +421,7 @@ impl Borrowck {
                         }
                         if made_by(program, each) is Some(Instance(def:, args:)) {
                             // The type's own region stands before those of its arguments.
-                            let own = if program.adt_regions.contains(&def) { 1_usize } else { 0 }
+                            let own = if program.adts.regions.contains(&def) { 1_usize } else { 0 }
                             mut regions = Vec.new(heap)
                             for nth in own..dest.len() {
                                 regions.push(self.regions.nth(dest, nth))

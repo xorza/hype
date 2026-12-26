@@ -132,10 +132,10 @@ pub fn shape(
     each_member(resolver, members, |resolver, member| {
         read_member(resolver, &mut reading, member)
     })?
-    let start = resolver.program.fields.len()
-    resolver.program.fields.push_all(resolver.fields.as_slice())
+    let start = resolver.program.adts.fields.len()
+    resolver.program.adts.fields.push_all(resolver.fields.as_slice())
     resolver.fields.clear()
-    let end = resolver.program.fields.len()
+    let end = resolver.program.adts.fields.len()
     Ok((fields: Run.new(start, end), regions: reading.regions.move()))
 }
 
@@ -245,7 +245,8 @@ fn derived_field(
     let symbol = written_name(resolver, name)?
     let position = resolver.fields.len()
     let shape = reading.shape
-    if resolver.program.field_indices.get(&MemberKey(def: shape, name: symbol)) is Some(first) {
+    if resolver.program.adts.field_indices.get(&MemberKey(def: shape, name: symbol)) is
+            Some(first) {
         let first = resolver.fields[*first]
         let first = resolver.program.field_location(shape, &first)
         fail resolver.error(SemaError.Trait(TraitError.DerivedTwice(name: symbol, at:, first:)))
@@ -255,7 +256,7 @@ fn derived_field(
     if resolver.program.types[ty] == TyKind.Error {
         fail resolver.assert_reported()
     }
-    resolver.program.field_indices.insert(MemberKey(def: shape, name: symbol), position).drop()
+    resolver.program.adts.field_indices.insert(MemberKey(def: shape, name: symbol), position).drop()
     resolver.fields.push(Field(name: symbol, ty:, visibility:, node: member))
     member_regions(resolver, reading, written, ty)
     let end = reading.regions.positions.len()

@@ -1039,7 +1039,7 @@ impl Check {
     fn may_grow(self: &Self, def: DefId) -> bool {
         let program = self.of.program
         self.is_growing &&
-            program.non_exhaustive.contains(def) &&
+            program.adts.non_exhaustive.contains(def) &&
             program.sources.modules[program.defs[def].module].package != self.of.package
     }
 

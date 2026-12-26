@@ -18,7 +18,7 @@ use types.vtable.{dyn_refusal, dyn_trait_ref, dyn_traits, stated_ty}
 /// a type that it states.
 pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
     loop {
-        let written = &mut resolver.program.dyns_written
+        let written = &mut resolver.program.traits.dyns_written
         if written.len() <= start {
             return
         }

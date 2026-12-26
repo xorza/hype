@@ -45,7 +45,7 @@ fn hold_unsure_fns(program: &mut Program) {
         if program.signatures[def] is .Done(Ok(signature)) {
             program.signatures[def] = Lazy.Done(Ok(signature.of_types(written)))
         }
-        program.misfits.insert(def).drop()
+        program.traits.misfits.insert(def).drop()
         let at = program.def_location(def)
         program.report(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
     }

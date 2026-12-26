@@ -1,0 +1,80 @@
+//! What traits, impls and effects state beside their bounds.
+
+use collections.id.Run
+use core.alloc.Heap
+use core.map.Map
+use core.set.Set
+use core.vec.Vec
+use program.def.DefId
+use program.error.trait_error.NoDyn
+use program.held_later.{DynWritten, StatedWritten}
+use program.impl_block.ImplId
+use program.lazy.Lazy
+use program.member_key.{ImplItemKey, TraitItem}
+use program.reported.Reported
+use program.trait_ref.{BoundedAssoc, BoundsOf, UnreadBound}
+use program.ty.{DynTy, TyId}
+use program.used_effect.EffectsId
+
+/// All is found once the declarations are read, but for each `dyn` that a body writes and what is wrong
+/// with it.
+pub struct Traits {
+    /// Whether some bound states an associated type: where none does, none is looked for.
+    pub has_stated: bool,
+    /// What each trait, or one that it builds on, states for an associated type, of the trait's own
+    /// parameters: `None` where two state another.
+    pub stated_by_traits: Map[TraitItem, Option[TyId]],
+    /// The bounds that hold inside an item or a block with an unread one: its own, and that each
+    /// type so bounded is copied, as the one unread may have said.
+    pub assumed_bounds: Map[BoundsOf, Run],
+    /// The bounds that name no trait, which are reported.
+    pub unread_bounds: Vec[UnreadBound],
+    /// Each associated type with a bound of its own.
+    pub bounded_assocs: Vec[BoundedAssoc],
+    /// The type each associated type of an impl of a trait is, read with the impl's header.
+    pub assoc_values: Map[DefId, Lazy[TyId]],
+    /// The associated types that an impl lacks, by name, which is reported.
+    pub lacked_assocs: Set[ImplItemKey],
+    /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
+    /// its own.
+    pub unsized_assocs: Set[DefId],
+    /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
+    pub misfits: Set[DefId],
+    /// The effects of each function that declares any, read with the bounds.
+    pub used_effects: Map[DefId, Result[EffectsId, Reported]],
+    /// The bound of each effect's implementation by the effect, in `predicates`: what the
+    /// value of a `with` is held to.
+    pub effect_bounds: Map[DefId, usize],
+    /// The impl of each effect marked `@default`, on a type with no fields: what a program
+    /// starts with.
+    pub effect_defaults: Map[DefId, ImplId],
+    /// Each bound that states an associated type, until what it states is held to its trait.
+    pub stated_written: Vec[StatedWritten],
+    /// Each `dyn` written whose trait is not asked yet whether it has one.
+    pub dyns_written: Vec[DynWritten],
+    /// Whether each trait a `dyn` is written of is one a table holds every function of, and
+    /// where not, the first function it cannot hold and why.
+    pub dyn_refusals: Map[DynTy, Option[NoDyn]],
+}
+
+impl Traits {
+    pub fn new(heap: Heap) -> Traits {
+        Traits(
+            has_stated: false,
+            stated_by_traits: Map.new(heap),
+            assumed_bounds: Map.new(heap),
+            unread_bounds: Vec.new(heap),
+            bounded_assocs: Vec.new(heap),
+            assoc_values: Map.new(heap),
+            lacked_assocs: Set.new(heap),
+            unsized_assocs: Set.new(heap),
+            misfits: Set.new(heap),
+            used_effects: Map.new(heap),
+            effect_bounds: Map.new(heap),
+            effect_defaults: Map.new(heap),
+            stated_written: Vec.new(heap),
+            dyns_written: Vec.new(heap),
+            dyn_refusals: Map.new(heap),
+        )
+    }
+}

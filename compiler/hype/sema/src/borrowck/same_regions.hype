@@ -721,8 +721,8 @@ impl Classes {
             // What the trait asks of its `Self` and of its arguments, those it builds on among them.
             let bounds = program.bounds[trait_ref.def]
             self.goals(program, bounds, told, trait_ref.args, args.as_slice(), goals)
-            for nth in 0..program.bounded_assocs.len() {
-                let BoundedAssoc(trait_def:, item:) = program.bounded_assocs[nth]
+            for nth in 0..program.traits.bounded_assocs.len() {
+                let BoundedAssoc(trait_def:, item:) = program.traits.bounded_assocs[nth]
                 if trait_def == trait_ref.def {
                     let bounds = own_assoc_bounds(program, item)
                     let env = args.as_slice()

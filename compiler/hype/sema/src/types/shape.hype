@@ -22,7 +22,7 @@ use types.subst.is_concrete
 
 /// Whether `def` has the fields of `ty`, a type of a derived struct.
 pub fn is_shape_of(program: &Program, def: DefId, ty: TyId) -> bool {
-    match program.shapes.get(&ty) {
+    match program.adts.shapes.get(&ty) {
         Some(shape) => shape.def == def,
         None => false,
     }
@@ -37,7 +37,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
         .Adt(def:, args:) => (def:, args:),
         _ => { panic("a derived struct is a struct") },
     }
-    if program.shapes.get(&ty) is Some(Shape(def: shape, ..)) {
+    if program.adts.shapes.get(&ty) is Some(Shape(def: shape, ..)) {
         return match &program.struct_fields[*shape] {
             .Done(fields) => match fields {
                 Ok(_) => Ok(*shape),
@@ -65,13 +65,13 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
     program.specialized.insert(shape, instance).drop()
     program.struct_fields[shape] = Lazy.Running
     let regions = ShapeRegions(positions: Vec.new(program.heap), of_field: Vec.new(program.heap))
-    program.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
+    program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
     let start = program.told.errors().len()
     let module = program.defs[def].module
     let read = derived.shape(&mut Resolver.new(program, module), ty, shape)
     let fields = match read.move() {
         Ok((fields:, regions:)) => {
-            program.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
+            program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
             Ok(fields)
         },
         Err(reported) => Err(reported),
@@ -108,5 +108,5 @@ pub(parent) fn held_fields(program: &mut Program, ty: TyId) -> Option[Run] {
 
 /// Whether the members of the struct `def` say which fields it has by its arguments.
 pub fn is_derived(program: &Program, def: DefId) -> bool {
-    program.derived.contains(def)
+    program.adts.derived.contains(def)
 }

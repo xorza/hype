@@ -110,7 +110,7 @@ pub fn settle_fields(program: &mut Program, def: DefId) {
     }
     let fields = adt_fields(program, def) else { panic("its fields are read") }
     for nth in fields {
-        let field = program.fields[nth]
+        let field = program.adts.fields[nth]
         if !program.types.facts(field.ty).names_value {
             continue
         }
@@ -121,7 +121,7 @@ pub fn settle_fields(program: &mut Program, def: DefId) {
         }
         let within = program.node_location(file, node)
         let settled = with_values(program, field.ty, within)
-        program.fields[nth].ty = settled
+        program.adts.fields[nth].ty = settled
     }
 }
 
@@ -162,7 +162,7 @@ pub fn assoc_with_values(program: &mut Program, def: DefId, ty: TyId) -> TyId {
     let within = def_text(program, def)
     let settled = with_values(program, ty, within)
     if settled != ty {
-        program.assoc_values.insert(def, Lazy.Done(Ok(settled))).drop()
+        program.traits.assoc_values.insert(def, Lazy.Done(Ok(settled))).drop()
     }
     settled
 }

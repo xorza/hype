@@ -117,11 +117,11 @@ fn takes_value(program: &Program, signature: Signature) -> bool {
 /// called through a `dyn`, and is no obstacle.
 pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
     let dyn_ty = dyn_ty.unmarked()
-    if program.dyn_refusals.get(&dyn_ty) is Some(found) {
+    if program.traits.dyn_refusals.get(&dyn_ty) is Some(found) {
         return *found
     }
     let found = find_dyn_refusal(program, dyn_ty)
-    program.dyn_refusals.insert(dyn_ty, found).drop()
+    program.traits.dyn_refusals.insert(dyn_ty, found).drop()
     found
 }
 

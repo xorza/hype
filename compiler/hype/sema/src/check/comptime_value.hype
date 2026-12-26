@@ -207,7 +207,7 @@ fn comptime_body(
     }
     let audience = audience_of_member(checker.names.program, def)
     let error_count = checker.names.program.told.errors().len()
-    let dyn_count = checker.names.program.dyns_written.len()
+    let dyn_count = checker.names.program.traits.dyns_written.len()
     mut params: Vec[TyId] = Vec.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
         .ComptimeLet(ty:, value:, ..) if checker.names.node(value) is

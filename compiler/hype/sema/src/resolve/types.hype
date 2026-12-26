@@ -297,7 +297,7 @@ fn dyn_ty(
     let dyn_ty = DynTy(def:, args:, stated:, threads:)
     let at = resolver.at(node)
     let of = resolver.scope.reading
-    resolver.program.dyns_written.push(
+    resolver.program.traits.dyns_written.push(
         DynWritten(ty: dyn_ty, of:, at:, stated_at: stated_at.move()),
     )
     let ty = resolver.intern(TyKind.Dyn(dyn_ty))

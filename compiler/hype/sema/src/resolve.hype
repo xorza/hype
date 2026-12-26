@@ -751,7 +751,7 @@ impl Resolver {
                 let def = lang_def(self, item, LangUse.Name, at)?
                 enum_variants(self, def)?.drop()
                 // A lang enum of another shape is reported.
-                let variant = self.program.variant_indices.get(&MemberKey(def:, name:))
+                let variant = self.program.adts.variant_indices.get(&MemberKey(def:, name:))
                 match variant {
                     Some(variant) => Ok(Named.Variant(def:, variant: *variant)),
                     None => fail self.assert_reported(),

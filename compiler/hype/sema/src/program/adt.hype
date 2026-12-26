@@ -7,7 +7,7 @@ use program.def.{DefId, DefKind}
 use program.field.Field
 use program.filled.{Filled, NO_BOUNDS}
 use program.lang.LangItem
-use program.ty.{Arg, TyId}
+use program.ty.TyId
 use program.variant.Variant
 use value.symbol.Symbol
 
@@ -36,7 +36,7 @@ pub fn adt_fields(program: &Program, def: DefId) -> Option[Run] {
         },
         .Enum => match &program.enum_variants[def] {
             .Done(Ok(run)) => {
-                let variants = items_of(program.variants.as_slice(), *run)
+                let variants = items_of(program.adts.variants.as_slice(), *run)
                 Some(match variants.first(), variants.last() {
                     Some(first), Some(last) => Run.new(first.fields.start(), last.fields.end()),
                     _, _ => Run.new(0, 0),
@@ -122,7 +122,7 @@ pub fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
         _ => { panic("a field is a struct's, an enum's or a tuple's") },
     }
     let fields = adt_fields(program, def) else { panic("a field of a type whose fields are read") }
-    program.fields[fields.start() + field].ty
+    program.adts.fields[fields.start() + field].ty
 }
 
 /// The run of `fields` of a struct, `ty`, whose fields are read.
@@ -131,7 +131,7 @@ fn struct_run(program: &Program, ty: TyId) -> Run {
         .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's or a tuple's") },
     }
-    let def = match program.shapes.get(&ty) {
+    let def = match program.adts.shapes.get(&ty) {
         Some(shape) => shape.def,
         None => def,
     }
@@ -156,14 +156,14 @@ export fn variants(program: &Program, def: DefId) -> &[Variant] {
         .Done(Ok(variants)) => variants,
         _ => panic("a variant is of an enum whose variants are read"),
     }
-    items_of(program.variants.as_slice(), run)
+    items_of(program.adts.variants.as_slice(), run)
 }
 
 /// The fields of a variant of an enum, `ty`, whose variants are read, as declared: their
 /// types are [`variant_field_ty`](Self::variant_field_ty)'s.
 export fn variant_fields(program: &Program, ty: TyId, variant: usize) -> &[Field] {
     let fields = variants_of(program, ty)[variant].fields
-    items_of(program.fields.as_slice(), fields)
+    items_of(program.adts.fields.as_slice(), fields)
 }
 
 pub fn variant_name(program: &Program, ty: TyId, variant: usize) -> &Str {
@@ -196,7 +196,7 @@ pub fn option_inner(program: &Program, ty: TyId) -> Option[TyId] {
 
 /// The fields of a struct whose fields are read.
 pub fn fields(program: &Program, fields: Run) -> &[Field] {
-    &program.fields[fields.start()..fields.end()]
+    &program.adts.fields[fields.start()..fields.end()]
 }
 
 /// The field at a position in a struct, `ty`, whose fields are read.

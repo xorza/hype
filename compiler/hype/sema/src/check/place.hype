@@ -251,7 +251,7 @@ pub(parent) fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> bool
     let name = checker.names.symbol(name)
     let program = &*checker.names.program
     match checker.kind(ty) {
-        .Adt(def:, ..) => program.field_indices.contains(&MemberKey(def:, name:)),
+        .Adt(def:, ..) => program.adts.field_indices.contains(&MemberKey(def:, name:)),
         .Tuple(fields) => program.types.tuples.get(fields).iter().any(|field| field.name == name),
         _ => false,
     }
@@ -285,7 +285,7 @@ pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> O
         _ => { panic("a struct's fields are a struct's") },
     }
     let name = checker.field_name(name)
-    let field = *checker.names.program.field_indices.get(&MemberKey(def:, name: name.symbol))?
+    let field = *checker.names.program.adts.field_indices.get(&MemberKey(def:, name: name.symbol))?
     let fields = adt_fields(checker.names.program, def)?
     let declared = adt.fields(checker.names.program, fields)[field].ty
     mut ty = call.declared(checker, declared, args)

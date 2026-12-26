@@ -15,7 +15,7 @@ use program.Program
 use program.adt.{field_count, field_ty_in}
 use program.def.DefKind
 use program.must_close.MustClose
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use syntax.node.NodeId
 use types.ownership.{is_must_close, may_destroy}
 use value.symbol.Symbol
@@ -262,7 +262,7 @@ impl Dataflow {
         let is_by_field = match program.types[ty] {
             // A struct that holds one, by a field or by an argument, is open where a field is.
             .Adt(def:, ..) => program.defs[def].kind == DefKind.Struct &&
-                match program.must_close.get(&def) {
+                match program.adts.must_close.get(&def) {
                     Some(found) => *found != MustClose.Marked,
                     None => true,
                 },

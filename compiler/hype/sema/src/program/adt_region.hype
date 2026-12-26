@@ -110,7 +110,7 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
         },
         .Closure(..) => regions_of_type(program, captures(program, ty), outer, each),
         .Adt(def:, args:) => {
-            if program.adt_regions.get(&def) is Some(region) {
+            if program.adts.regions.get(&def) is Some(region) {
                 each(TypeRegion(variance: outer.or(region.variance), of: ty))
             }
             let start = program.generics[def].start()

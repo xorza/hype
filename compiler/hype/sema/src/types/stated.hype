@@ -83,7 +83,7 @@ pub fn stated_other(program: &mut Program, asked: Asked, env: &Run) -> Option[St
 
 /// What the bounds `env` state `assoc` as, or its own trait's, where it is one of an associated type.
 pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option[TyId] {
-    if !program.has_stated {
+    if !program.traits.has_stated {
         return None
     }
     mut held: Vec[Asked] = Vec.new(program.heap)
@@ -104,7 +104,7 @@ pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option[TyI
 
 /// What `held`, or the bounds of a trait of theirs, state `assoc` as.
 pub fn stated_of(program: &mut Program, mut held: Vec[Asked], assoc: AssocTy) -> Option[TyId] {
-    if !program.has_stated {
+    if !program.traits.has_stated {
         return None
     }
     let trait_def = match program.defs[assoc.item].parent {

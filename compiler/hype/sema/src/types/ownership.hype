@@ -49,7 +49,7 @@ export fn is_unsized(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) => true,
         .Param(param) => param.marks.sizing == Sizing.Unsized,
-        .Assoc(assoc) => program.unsized_assocs.contains(&assoc.item),
+        .Assoc(assoc) => program.traits.unsized_assocs.contains(&assoc.item),
         _ => false,
     }
 }
@@ -123,7 +123,7 @@ pub fn needs_drop(program: &Program, ty: TyId) -> bool {
 /// Whether a struct or an enum, `def`, has a destructor of its own: an impl of `Destroy`
 /// for some arguments at the least.
 pub fn has_destructor(program: &Program, def: DefId) -> bool {
-    program.destroys.get(&def) == Some(&Destroys.Own)
+    program.adts.destroys.get(&def) == Some(&Destroys.Own)
 }
 
 /// Whether ending a value of the type may run a destructor: a struct's or an enum's that
@@ -139,7 +139,7 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
             let start = program.generics[def].start()
-            program.destroys.contains(&def) || {
+            program.adts.destroys.contains(&def) || {
                 mut is_found = false
                 for nth in 0..program.types.args.get(args).len() {
                     let arg = program.types.args.get(args)[nth]
@@ -189,7 +189,7 @@ pub fn acts_at_end(program: &Program, ty: TyId) -> bool {
 fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set[DefId]) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
-            let own = program.destroys.get(&def) == Some(&Destroys.Own)
+            let own = program.adts.destroys.get(&def) == Some(&Destroys.Own)
             let is_of_core = program.sources.core ==
                 Some(program.sources.modules[program.defs[def].module].package)
             if own && !is_of_core {
@@ -199,13 +199,13 @@ fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set[DefId])
             let args = program.types.args.get(args)
             for nth in 0..args.len() {
                 // What it holds behind a pointer ends with it, as the elements of a `Vec` do.
-                let is_held = program.destroys.contains(&def) ||
+                let is_held = program.adts.destroys.contains(&def) ||
                     program.generic_params[start + nth].held.by_value
                 if args[nth] is .Ty(arg) && is_held && acts_with(program, arg, params, seen) {
                     return true
                 }
             }
-            if !program.destroys.contains(&def) || !seen.insert(def) {
+            if !program.adts.destroys.contains(&def) || !seen.insert(def) {
                 return false
             }
             let fields = adt_fields(program, def) else { return false }
@@ -237,7 +237,7 @@ fn closes(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
             let start = program.generics[def].start()
-            program.must_close.contains(&def) || {
+            program.adts.must_close.contains(&def) || {
                 mut is_found = false
                 for nth in 0..program.types.args.get(args).len() {
                     let arg = program.types.args.get(args)[nth]
@@ -270,7 +270,7 @@ pub fn find_must_close(program: &mut Program) {
     for _ in 0..=program.defs.len() {
         mut is_changed = false
         for def in program.defs.ids() {
-            if program.must_close.contains(&def) {
+            if program.adts.must_close.contains(&def) {
                 continue
             }
             let fields = adt_fields(program, def) else { continue }
@@ -279,7 +279,7 @@ pub fn find_must_close(program: &mut Program) {
                 .fields(program, fields)
                 .iter()
                 .any(|field| closes(program, field.ty, Params.Dropped)) {
-                program.must_close.insert(def, MustClose.Holds).drop()
+                program.adts.must_close.insert(def, MustClose.Holds).drop()
                 is_changed = true
             }
         }
@@ -296,7 +296,7 @@ pub fn find_destroys(program: &mut Program) {
     for _ in 0..=program.defs.len() {
         mut is_changed = false
         for def in program.defs.ids() {
-            if program.destroys.contains(&def) {
+            if program.adts.destroys.contains(&def) {
                 continue
             }
             let fields = adt_fields(program, def) else { continue }
@@ -305,7 +305,7 @@ pub fn find_destroys(program: &mut Program) {
                 .fields(program, fields)
                 .iter()
                 .any(|field| destroys_with(program, field.ty, Params.Dropped)) {
-                program.destroys.insert(def, Destroys.Holds).drop()
+                program.adts.destroys.insert(def, Destroys.Holds).drop()
                 is_changed = true
             }
         }

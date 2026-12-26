@@ -2,11 +2,11 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 99 batches with 299 items in nine areas. No question for the owner is open.
+There are 98 batches with 298 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 16 | 38 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 15 | 37 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 11 | 29 |
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
@@ -515,12 +515,11 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-14 | Sources, types, and what declarations state | The large parts; the loader gives a tree | - |
-| sema-tables-15 | The items of a trait and of an impl | Thirteen loops become two lists | sema-tables-14 |
+| sema-tables-15 | The items of a trait and of an impl | Thirteen loops become two lists | - |
 | sema-tables-16 | A definition has all its rows | A definition is made in one place | sema-tables-15 |
 | sema-tables-17 | An instance has one state | Six maps become one state | sema-tables-16 |
-| sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | sema-tables-14 |
-| sema-tables-20 | The state of a type is one row | Five maps become one row | sema-tables-14 |
+| sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | - |
+| sema-tables-20 | The state of a type is one row | Five maps become one row | - |
 | sema-tables-21 | The shape of an intrinsic and the list of lang items stand once | The intrinsics stand in one table | - |
 | sema-bodies-13 | What is put off has one file | What is put off has one file, a move | - |
 | sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | sema-bodies-13 |
@@ -587,7 +586,7 @@ Each has its number before and after, measured on the final shape.
 | backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | - |
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |
 | backend-31 | Hold the sequences of the aarch64 assembler, and end a copy in one chunk | Shorter copies on aarch64 | - |
-| front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | sema-tables-14 |
+| front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | - |
 | front-22 | Less waiting in the editor | The editor waits for one file and not for all | sema-tables-17, front-19 |
 | core-std-22 | The scheduler with less in common | A wake without a second thread | core-std-20 |
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |

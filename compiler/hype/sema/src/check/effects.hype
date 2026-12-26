@@ -377,7 +377,7 @@ pub(parent) fn with_(
         _, _ => { return checker.error_expr(node) },
     }
     let args = checker.names.program.types.args.intern(&[Arg.Ty(ty)])
-    let bound = checker.names.program.effect_bounds.get(&effect_def)
+    let bound = checker.names.program.traits.effect_bounds.get(&effect_def)
     checker.body.obligations.push(
         Obligation(
             bound: *(bound else { panic("an effect has its bound") }),

@@ -72,7 +72,7 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, 
 pub fn defaulted_ty(resolver: &mut Resolver, owner: DefId, def: DefId) -> Result[TyId, Reported] {
     let fields = struct_fields(resolver, owner)?
     let name = resolver.program.defs[def].name
-    let field = resolver.program.field_indices.get(&MemberKey(def: owner, name:)) else {
+    let field = resolver.program.adts.field_indices.get(&MemberKey(def: owner, name:)) else {
         panic("a field's default has its name")
     }
     Ok(adt.fields(resolver.program, fields)[*field].ty)

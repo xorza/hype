@@ -2,6 +2,7 @@
 //! and its stack.
 
 use std::ffi::OsStr;
+#[cfg(unix)]
 use std::fs;
 use std::path::Path;
 use std::process::Command;

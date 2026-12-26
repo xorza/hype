@@ -1,4 +1,3 @@
-use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.interner.{Interner, SliceInterner, StrInterner}
 use collections.table.{SideTable, Table}
@@ -18,7 +17,7 @@ use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, UnsafeCode}
 use manifest.standing.Standing
 use manifest.workspace.Workspace
 use mir.Mir
-use program.adt_region.AdtRegion
+use program.adts.Adts
 use program.bodied_intrinsic.BodiedIntrinsic
 use program.closures.Closures
 use program.comptime_value.{Comptime, ComptimeOf}
@@ -27,19 +26,15 @@ use program.condition.{ConditionId, Conditions}
 use program.cursor.{Cursor, Slot}
 use program.data.Data
 use program.def.{Def, DefId, DefKind, Parent}
-use program.destroys.Destroys
 use program.editor.Editor
 use program.entry.Tests
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.package_error.PackageError
-use program.error.trait_error.NoDyn
 use program.field.Field
 use program.filled.Filled
 use program.frames.Frames
 use program.generic_param.GenericParam
-use program.goal.{AssocWalk, Goal, Source, Unmet}
-use program.held_later.{DynWritten, StatedWritten}
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.intrinsic.Intrinsic
@@ -50,9 +45,8 @@ use program.lang_shapes.{LangShapes, LangTy}
 use program.lazy.Lazy
 use program.limits.{COMPTIME_DEPTH_MAX, COMPTIME_LEVELS_MAX, Limits, RUN}
 use program.markers.Markers
-use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName, TraitItem}
+use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
-use program.must_close.MustClose
 use program.named_values.NamedValues
 use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
 use program.options.{OPTIONS, Options, Shared}
@@ -60,16 +54,15 @@ use program.package.{Package, PackageId, PackagePlace}
 use program.progress.{Progress, Read}
 use program.record.Meaning
 use program.reported.Reported
-use program.shape.Shape
 use program.signature.{Arity, Signature}
+use program.solver.Solver
 use program.sources.Sources
 use program.told.Told
-use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
+use program.trait_ref.{Bound, BoundsOf, TraitRef}
+use program.traits.Traits
 use program.trees.Trees
 use program.ty.{ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind}
 use program.types.{NO_ARGS, Types}
-use program.used_effect.EffectsId
-use program.variant.Variant
 use program.vtable.Tables
 use program.warning.warning_diagnostics
 use source.diagnostic.{Diagnostic, Note, Place}
@@ -108,53 +101,21 @@ export struct Program {
     pub trait_functions: Vec[(name: Symbol, of: DefId)],
     /// The function or associated type of each name an impl of a trait declares.
     pub impl_items: Map[ImplItemKey, DefId],
-    /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
-    pub misfits: Set[DefId],
-    /// The associated types that an impl lacks, by name, which is reported.
-    pub lacked_assocs: Set[ImplItemKey],
-    /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
-    /// its own.
-    pub unsized_assocs: Set[DefId],
-    /// The type each associated type of an impl of a trait is, read with the impl's header.
-    pub assoc_values: Map[DefId, Lazy[TyId]],
-    /// Every impl of a trait whose header is read without an error, by its trait, in order.
-    pub trait_impls: Vec[(def: DefId, block: ImplId)],
     /// The bounds of every definition and `impl` block, each one's a run: a definition's
     /// has its block's or its trait's first.
     pub predicates: Vec[Bound],
-    /// Whether some bound states an associated type: where none does, none is looked for.
-    pub has_stated: bool,
-    /// What each trait, or one that it builds on, states for an associated type, of the trait's own
-    /// parameters: `None` where two state another.
-    pub stated_by_traits: Map[TraitItem, Option[TyId]],
-    /// The bounds that name no trait, which are reported.
-    pub unread_bounds: Vec[UnreadBound],
-    /// The bounds that hold inside an item or a block with an unread one: its own, and that each
-    /// type so bounded is copied, as the one unread may have said.
-    pub assumed_bounds: Map[BoundsOf, Run],
-    /// Each associated type with a bound of its own.
-    pub bounded_assocs: Vec[BoundedAssoc],
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
     pub bounds: SideTable[Def, Run],
     /// Each `impl` block's run of `predicates`.
     pub impl_bounds: SideTable[ImplBlock, Run],
-    pub assoc_walk: AssocWalk,
-    /// What [`solve`](Self::solve) found of each goal that holds nothing being inferred, by
-    /// the goal and the run of `predicates` that held: found once every impl is listed.
-    pub solutions: Map[Goal, Result[Source, Unmet]],
     /// The library items the compiler must find, each where a package declares it.
     pub lang: LangItems,
     pub lang_shapes: LangShapes,
-    /// The effects of each function that declares any, read with the bounds.
-    pub used_effects: Map[DefId, Result[EffectsId, Reported]],
-    /// The bound of each effect's implementation by the effect, in `predicates`: what the
-    /// value of a `with` is held to.
-    pub effect_bounds: Map[DefId, usize],
-    /// The impl of each effect marked `@default`, on a type with no fields: what a program
-    /// starts with.
-    pub effect_defaults: Map[DefId, ImplId],
     pub options: Options,
     export types: Types,
+    pub adts: Adts,
+    pub traits: Traits,
+    pub solver: Solver,
     /// The generic parameters of every definition and `impl` block, each one's a run.
     pub generic_params: Vec[GenericParam],
     /// Each definition's run of `generic_params`: a function of an `impl` block has the
@@ -164,29 +125,10 @@ export struct Program {
     pub impl_generics: SideTable[ImplBlock, Run],
     /// What each function's declaration states, read when first asked for.
     export signatures: SideTable[Def, Lazy[Signature]],
-    /// The fields of every struct read so far, each struct's a run in the order declared.
-    pub fields: Vec[Field],
     /// Each struct's run of `fields`, read when first asked for.
     pub struct_fields: SideTable[Def, Lazy[Run]],
-    /// Where each struct's field of a name is in the struct.
-    pub field_indices: Map[MemberKey, usize],
-    /// The variants of every enum read so far, each enum's a run in the order declared.
-    pub variants: Vec[Variant],
     /// Each enum's run of `variants`, read when first asked for.
     export enum_variants: SideTable[Def, Lazy[Run]],
-    /// Where each enum's variant of a name is in the enum.
-    pub variant_indices: Map[MemberKey, usize],
-    /// Each struct and enum that is must-close, found once every one's fields are read.
-    pub must_close: Map[DefId, MustClose],
-    /// The enums marked `@non_exhaustive`: outside their package a `match` covers the variants
-    /// they may gain.
-    pub non_exhaustive: BitSet[Def],
-    /// The structs and enums whose value may run a destructor where it ends, for some
-    /// arguments at the least.
-    pub destroys: Map[DefId, Destroys],
-    /// The region of each struct and enum that holds a reference, found once every one's
-    /// fields are read.
-    pub adt_regions: Map[DefId, AdtRegion],
     /// The type of each field of a struct or an enum with arguments, its arguments put in
     /// for its parameters, as a run of `substituted`, in the order of its fields' run: a type
     /// a body holds, and every one it holds by value.
@@ -220,13 +162,6 @@ export struct Program {
     pub specialized: Map[DefId, InstanceId],
     /// The table of each type a body that runs makes a `dyn` or a `fn` of.
     export tables: Tables,
-    /// Each `dyn` written whose trait is not asked yet whether it has one.
-    pub dyns_written: Vec[DynWritten],
-    /// Each bound that states an associated type, until what it states is held to its trait.
-    pub stated_written: Vec[StatedWritten],
-    /// Whether each trait a `dyn` is written of is one a table holds every function of, and
-    /// where not, the first function it cannot hold and why.
-    pub dyn_refusals: Map[DynTy, Option[NoDyn]],
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
     pub trait_fns: Map[DefId, Instance],
@@ -242,12 +177,6 @@ export struct Program {
     pub named_values: NamedValues,
     pub limits: Limits,
     pub told: Told,
-    /// Each struct with a `comptime if` or a `comptime for` among its members. Its own fields
-    /// are those of every branch and of one turn of every loop, where a type a loop's field has
-    /// stands as the parameter it is a field of: what any type of it may hold. Those of one type
-    /// are its shape's.
-    pub derived: BitSet[Def],
-    pub shapes: Map[TyId, Shape],
     export markers: Markers,
     /// Where each thing is there.
     pub conditions: Conditions,
@@ -276,43 +205,22 @@ impl Program {
             trait_items: Map.new(heap),
             trait_functions: Vec.new(heap),
             impl_items: Map.new(heap),
-            misfits: Set.new(heap),
-            lacked_assocs: Set.new(heap),
-            unsized_assocs: Set.new(heap),
-            assoc_values: Map.new(heap),
-            trait_impls: Vec.new(heap),
             predicates: Vec.new(heap),
-            has_stated: false,
-            stated_by_traits: Map.new(heap),
-            stated_written: Vec.new(heap),
-            unread_bounds: Vec.new(heap),
-            assumed_bounds: Map.new(heap),
-            bounded_assocs: Vec.new(heap),
             bounds: SideTable.new(heap),
             impl_bounds: SideTable.new(heap),
-            assoc_walk: AssocWalk(depth: 0, is_endless: false),
-            solutions: Map.new(heap),
             lang: LangItems.new(heap),
             lang_shapes: LangShapes.new(heap),
-            used_effects: Map.new(heap),
-            effect_bounds: Map.new(heap),
-            effect_defaults: Map.new(heap),
             options: Options.new(heap),
             types: Types.new(heap),
+            adts: Adts.new(heap),
+            traits: Traits.new(heap),
+            solver: Solver.new(heap),
             generic_params: Vec.new(heap),
             generics: SideTable.new(heap),
             impl_generics: SideTable.new(heap),
             signatures: SideTable.new(heap),
-            fields: Vec.new(heap),
             struct_fields: SideTable.new(heap),
-            field_indices: Map.new(heap),
-            variants: Vec.new(heap),
             enum_variants: SideTable.new(heap),
-            variant_indices: Map.new(heap),
-            must_close: Map.new(heap),
-            non_exhaustive: BitSet.new(heap, 0),
-            destroys: Map.new(heap),
-            adt_regions: Map.new(heap),
             field_tys: Map.new(heap),
             broken_tys: Set.new(heap),
             substituted: Vec.new(heap),
@@ -328,8 +236,6 @@ impl Program {
             specializations: Map.new(heap),
             specialized: Map.new(heap),
             tables: Tables.new(heap),
-            dyns_written: Vec.new(heap),
-            dyn_refusals: Map.new(heap),
             trait_fns: Map.new(heap),
             closures: Closures.new(heap),
             intrinsics: Intrinsics.new(heap),
@@ -340,8 +246,6 @@ impl Program {
             named_values: NamedValues.new(heap),
             limits: RUN,
             told: Told.new(heap),
-            derived: BitSet.new(heap, 0),
-            shapes: Map.new(heap),
             markers: Markers.new(heap),
             conditions: Conditions.new(heap),
             builds: None,
@@ -579,7 +483,7 @@ impl Program {
 
     /// The bounds that hold inside what `of` says, where its own are the run `stated`.
     pub fn env_of(self: &Self, of: BoundsOf, stated: Run) -> Run {
-        match self.assumed_bounds.get(&of) {
+        match self.traits.assumed_bounds.get(&of) {
             Some(assumed) => *assumed,
             None => stated,
         }

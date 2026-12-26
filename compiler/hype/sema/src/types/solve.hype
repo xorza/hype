@@ -107,7 +107,7 @@ pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
 /// one impl at most fits, as no two overlap. `goal` holds nothing being inferred.
 pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, Unmet] {
     let key = Goal(trait_ref: goal, env:)
-    if program.solutions.get(&key) is Some(found) {
+    if program.solver.solution(&key) is Some(found) {
         return kept(program.heap, found)
     }
     mut search = Search(env:, chain: Vec.new(program.heap), held: Set.new(program.heap))
@@ -115,7 +115,7 @@ pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, 
     // What a variable stands for changes as its body is checked.
     if !program.types.args_facts(goal.args).holds_infer {
         let kept = kept(program.heap, &found)
-        program.solutions.insert(key, kept.move()).drop()
+        program.solver.keep(key, kept.move())
     }
     found.move()
 }
@@ -342,7 +342,7 @@ fn solve_thread(
             // The fields of one with an error are reported.
             mut parts = Vec.new(program.heap)
             for field in (held_fields(program, ty) else Run.new(0, 0)) {
-                let ty = program.fields[field].ty
+                let ty = program.adts.fields[field].ty
                 let ty = subst(program, ty, args)
                 let step = Some(Step.Field(owner: def, field:))
                 parts.push(Part(step:, which:, ty:))
@@ -441,7 +441,7 @@ pub fn is_given(program: &Program, trait_def: DefId, ty: TyId) -> bool {
 
 /// The impls of the trait `trait_def`, each with its header.
 pub fn impls_of(program: &Program, trait_def: DefId) -> ImplsOf {
-    let first = program.trait_impls.as_slice().count_before(|row| row.def < trait_def)
+    let first = program.solver.impls().count_before(|row| row.def < trait_def)
     ImplsOf(program:, trait_def:, next: first)
 }
 
@@ -452,7 +452,7 @@ impl Iterator for ImplsOf {
 
     fn next(self: &mut Self) -> Option[(block: ImplId, header: TraitRef)] {
         loop {
-            let row = *self.program.trait_impls.as_slice().get(self.next)?
+            let row = *self.program.solver.impls().get(self.next)?
             if row.def != self.trait_def {
                 return None
             }
@@ -775,7 +775,8 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
     let name = program.defs[def].name
     Ok(
         Called.Instance(match program.impl_items.get(&ImplItemKey(block:, name:)) {
-            Some(written) if program.misfits.contains(written) => fail program.assert_reported(),
+            Some(written) if program.traits.misfits.contains(written) =>
+                fail program.assert_reported(),
             Some(written) => {
                 mut all = Vec.from_slice(program.heap, program.types.args.get(impl_args))
                 all.push_all(&program.types.args.get(args)[count..])
@@ -1211,9 +1212,9 @@ fn assoc_value(
 ) -> Option[Result[TyId, Reported]] {
     let key = ImplItemKey(block:, name: program.defs[item].name)
     let def = *(program.impl_items.get(&key) else {
-        return program.lacked_assocs.contains(&key).then(|| Err(program.assert_reported()))
+        return program.traits.lacked_assocs.contains(&key).then(|| Err(program.assert_reported()))
     })
-    match *program.assoc_values.get(&def)? {
+    match *program.traits.assoc_values.get(&def)? {
         .Done(Ok(ty)) => Some(Ok(assoc_with_values(program, def, ty))),
         .Done(Err(reported)) => Some(Err(reported)),
         .Pending | .Running => None,
@@ -1229,20 +1230,21 @@ fn assoc_in(program: &mut Program, assoc: AssocTy, value: TyId, args: ArgsId) ->
     }
     // One no end was found of is left at once by all it is in, or each part of a tuple would look
     // for its own.
-    if program.assoc_walk.depth > SOLVE_DEPTH_MAX || program.types.args_facts(args).is_too_large() {
-        program.assoc_walk.is_endless = true
+    if program.solver.walk.depth > SOLVE_DEPTH_MAX ||
+            program.types.args_facts(args).is_too_large() {
+        program.solver.walk.is_endless = true
     }
-    if program.assoc_walk.is_endless {
-        if program.assoc_walk.depth == 0 {
-            program.assoc_walk.is_endless = false
+    if program.solver.walk.is_endless {
+        if program.solver.walk.depth == 0 {
+            program.solver.walk.is_endless = false
         }
         return program.types.intern(TyKind.Assoc(assoc))
     }
-    program.assoc_walk.depth += 1
+    program.solver.walk.depth += 1
     let ty = subst(program, value, args)
-    program.assoc_walk.depth -= 1
-    if program.assoc_walk.depth == 0 && program.assoc_walk.is_endless {
-        program.assoc_walk.is_endless = false
+    program.solver.walk.depth -= 1
+    if program.solver.walk.depth == 0 && program.solver.walk.is_endless {
+        program.solver.walk.is_endless = false
         return program.types.intern(TyKind.Assoc(assoc))
     }
     ty

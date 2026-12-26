@@ -4,10 +4,8 @@ use code.{Code, is_place}
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.vec.Vec
-use hir.{Expr, ExprId, Pat, PatId}
+use hir.{ExprId, Pat, PatId}
 use program.adt.variants_of
-use program.lang.LangItem
 use program.variant.Variant
 use syntax.node.NodeId
 use types.ownership.acts_at_end
@@ -156,7 +154,7 @@ fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option[Var
         .Adt(def:, ..) => def,
         _ => return None,
     }
-    let is_open = program.non_exhaustive.contains(def) && !code.is_of_package(def)
+    let is_open = program.adts.non_exhaustive.contains(def) && !code.is_of_package(def)
     let variants = variants_of(program, ty)
     (variants.len() == 2 && !is_open).then(|| variants[1 - nth])
 }

@@ -542,7 +542,7 @@ pub(parent) fn variant_named(
     enum_variants(&mut checker.names, def)?.drop()
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let found = checker.names.program.variant_indices
+    let found = checker.names.program.adts.variant_indices
         .get(&MemberKey(def:, name: symbol))
         .map(|found| *found)
     if found is Some(variant) {

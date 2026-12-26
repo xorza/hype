@@ -151,7 +151,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         }
     }
     unsupported?
-    let effects = resolver.program.used_effects.get(&def).map(|found| *found)
+    let effects = resolver.program.traits.used_effects.get(&def).map(|found| *found)
     let effects = effects else Ok(NO_EFFECTS)
     let operation_of = operation_of(resolver.program, def)
     if operation_of is Some(_) && !used_effects.is_empty() {

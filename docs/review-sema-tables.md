@@ -812,13 +812,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-14. Sources, types, and what declarations state
-Files: `program.hype`, new `program/{sources,adts,traits,solver}.hype`, `program/types.hype`, their readers
-Needs: nothing      Waits for the owner: nothing
-No change in behaviour. Two commits: `Sources` and `Types` first, the readers of `asts` and `files` are many and mechanical.
-- [ ] `program.hype:102`: target `Adts`, `Traits` and `Solver`. `Solver.set_impls` clears the solutions, in place of `resolve/traits.hype:597`.
-      Test: the suites as they are.
-
 #### sema-tables-15. The items of a trait and of an impl
 Files: new `program/members.hype`, `resolve/{collect,traits,lang,dyn_types}.hype`, `program/{vtable,effect_holds,used_effect}.hype`, `check/{traits,offered,effects}.hype`
 Needs: sema-tables-14; soundness-8, which mends two of the loops      Waits for the owner: nothing
@@ -849,7 +842,7 @@ Needs: sema-tables-16      Waits for the owner: nothing
 
 #### sema-tables-18. The solver and the traits in files by what they do
 Files: `types/solve.hype`, new `types/{impls,unify,normalize}.hype`; `resolve/traits.hype`, new `resolve/traits/{bounds,coherence,conformance,assoc}.hype`
-Needs: sema-tables-14      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 Moves alone.
 - [ ] `program/solve.hype:827`: search, table of impls, unification and normalizing in 1,302 lines, which share only `TraitRef`. Target: four files. `match_args` stays apart from `unify`.
       Test: the suites as they are.
@@ -868,7 +861,7 @@ Needs: sema-tables-18      Waits for the owner: nothing
 
 #### sema-tables-20. The state of a type is one row
 Files: `program/layouts.hype`, `types/{subst,layouts}.hype`, `program/adt.hype`, `drive/frame.hype`
-Needs: sema-tables-14      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `program/subst.hype:172`: what `fill` finds of a type is in five maps and lists by `TyId`, a dense number. Target: `Layouts` with `Filled`; `is_broken` reads the row and does not walk.
       Test: in `layouts.hype`, a table over types and their `Filled`: a struct before it is asked for is `Not`, `Option[u8]` is `Held` with a layout of 2 bytes, a struct with a parameter in it `Held` with none, one with an unknown field `Broken`.
 - [ ] `program/layouts.hype:174`, `program/layouts.hype:88`: the layout of a tuple or a closure is worked out again at each question, and at each of its fields. Target: `fill` keeps it in the same row, with its offsets; `layout` still works out one that no body holds.

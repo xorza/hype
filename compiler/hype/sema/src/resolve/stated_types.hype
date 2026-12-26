@@ -38,12 +38,15 @@ struct StatedType { item: DefId, ty: TyId, at: Location }
 /// beside it and those of its trait state. One that holds a reference is refused: which value's it would
 /// be, a caller could not tell, where a type parameter in its place says it.
 pub fn hold_stated_bounds(resolver: &mut Resolver) {
-    let written = replace(&mut resolver.program.stated_written, Vec.new(resolver.program.heap))
+    let written = replace(
+        &mut resolver.program.traits.stated_written,
+        Vec.new(resolver.program.heap),
+    )
     for StatedWritten(of:, asked:, at:) in written.move() {
         let scope = Scope.of_bounds(resolver.program, of)
         resolver.away(scope.move(), |resolver| hold_stated(resolver, asked, at.as_slice()))
     }
-    if resolver.program.has_stated {
+    if resolver.program.traits.has_stated {
         for def in resolver.program.defs.ids() {
             if resolver.program.defs[def].kind == DefKind.Trait {
                 state_by_trait(resolver.program, def)
@@ -66,9 +69,11 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
             for at in 0..program.types.items.get(items).len() {
                 let key = TraitItem(trait_def:, item: program.types.items.get(items)[at])
                 let ty = program.types.lists.get(tys)[at]
-                let is_other = program.stated_by_traits.get(&key) is Some(found) &&
+                let is_other = program.traits.stated_by_traits.get(&key) is Some(found) &&
                     *found != Some(ty)
-                program.stated_by_traits.insert(key, if is_other { None } else { Some(ty) }).drop()
+                program.traits.stated_by_traits
+                    .insert(key, if is_other { None } else { Some(ty) })
+                    .drop()
             }
         }
     }

@@ -295,7 +295,7 @@ fn default_implementations(
             }
         }
         has_effects = true
-        if program.effect_defaults.get(&effect_def) is Some(block) {
+        if program.traits.effect_defaults.get(&effect_def) is Some(block) {
             let header = program.impls[*block].header()
             let header = header else { panic("a default's header was read") }
             args.push(Arg.Ty(self_arg(program, header)))
