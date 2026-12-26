@@ -20,7 +20,8 @@ use desktop_error.DesktopError
 use event.Event
 use feature.Feature
 use monitor.{Monitor, MonitorId}
-use pace.Pace
+use mouse.Mouse
+use news.News
 use placed.{end_placed, place}
 use platform.surface.{Pixels, Surface}
 use platform.windows.imm32.ISC_SHOWUICOMPOSITIONWINDOW
@@ -41,12 +42,11 @@ use pointer.{Button, Place, TouchPhase}
 use system.Alarm
 use text_area.TextArea
 use waker.Waker
-use win32.{clipboard, message_alarm, monitors, mouse, text_input, theme}
+use win32.{clipboard, cursors, message_alarm, monitors, text_input, theme}
 use win32.clipboard.Clipboard
 use win32.clock.Clock
-use win32.frame.{Before, Frame, outer_size}
+use win32.frame.{Before, Frame, outer_size, scale_of}
 use win32.keyboard.{KeyMessage, Keyboard, is_of_alt_graph}
-use win32.mouse.Mouse
 use win32.shared_window.SharedWindow
 use win32.text_input.{Composition, KeptArea}
 use win32.touch.Touch
@@ -300,7 +300,7 @@ impl State {
                 return State.by_default(state, of)
             }
             let window = &mut (*state).windows[at]
-            let id = window.id
+            let id = window.news.id
             State.take_frame(state, window, of) else State.take_pointer(state, window, of) else
                 State.take_keys(state, id, of) else State.by_default(state, of)
         }
@@ -310,12 +310,12 @@ impl State {
     unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Option[isize] {
         unsafe {
             if of.says(user32.WM_CLOSE) {
-                window.is_close_asked = true
+                window.news.is_close_asked = true
                 return Some(0)
             }
             if of.says(user32.WM_SIZE) {
                 if of.wparam == user32.SIZE_MINIMIZED {
-                    window.is_minimized = true
+                    window.news.is_minimized = true
                 } else {
                     let width = u32.from(u16.wrapping_from(of.low()))
                     let height = u32.from(u16.wrapping_from(of.high()))
@@ -332,7 +332,7 @@ impl State {
                     (*state).clock.wait()
                     (*state).show()
                 } else {
-                    window.pace.demand()
+                    window.news.pace.demand()
                 }
                 return Some(0)
             }
@@ -343,7 +343,8 @@ impl State {
             }
             if of.says(user32.WM_DPICHANGED) {
                 window.dpi = u32.from(of.wparam & 0xffff)
-                window.pace.demand()
+                window.news.scale = scale_of(window.dpi)
+                window.news.pace.demand()
                 let rect: *mut RECT = of.at()
                 move_to(of.window, *rect, user32.SWP_NOZORDER | user32.SWP_NOACTIVATE)
                 return Some(0)
@@ -363,7 +364,7 @@ impl State {
     }
 
     unsafe fn take_pointer(state: *mut State, window: &mut Frame, of: Message) -> Option[isize] {
-        let id = window.id
+        let id = window.news.id
         let events = unsafe { &mut (*state).events }
         let pointer = unsafe { &mut (*state).mouse }
         unsafe {
@@ -399,13 +400,13 @@ impl State {
             }
             let is_sideways = of.says(user32.WM_MOUSEHWHEEL)
             if of.says(user32.WM_MOUSEWHEEL) || is_sideways {
-                let by = mouse.scroll_of(of.given_high(), is_sideways)
+                let by = cursors.scroll_of(of.given_high(), is_sideways)
                 events.push_back(Event.Scrolled(window: id, by:))
                 return Some(0)
             }
             if of.says(user32.WM_SETCURSOR) &&
                     u32.from(u16.wrapping_from(of.lparam)) == user32.HTCLIENT {
-                mouse.show(window.cursor)
+                cursors.show(window.cursor)
                 return Some(1)
             }
             if touch_of(of) is Some((number:, phase:, at:)) {
@@ -510,13 +511,13 @@ impl State {
                 (*turn)(&mut *listener.windows, &event)
                 (*state).is_told = false
                 if event is .Redraw(id) {
-                    if (*state).windows.iter_mut().find(|it| it.id == id) is Some(window) {
-                        window.pace.end_draw((*window.shared).pictures).drop()
+                    if (*state).windows.iter_mut().find(|it| it.news.id == id) is Some(window) {
+                        window.news.pace.end_draw((*window.shared).pictures).drop()
                     }
                     break
                 }
             }
-            if (*state).windows.iter().any(|it| it.pace.is_waiting()) {
+            if (*state).windows.iter().any(|it| it.news.pace.is_waiting()) {
                 (*state).clock.set()
             }
         }
@@ -539,7 +540,7 @@ impl State {
                 return
             }
             for window in &(*state).windows {
-                if window.wants_draw() {
+                if window.news.wants_draw() {
                     InvalidateRect(window.handle, 0, 0).drop()
                 }
             }
@@ -579,7 +580,7 @@ impl State {
     /// The screen takes the next picture of each window.
     fn show(self: &mut Self) {
         for window in &mut *self.windows.as_mut_slice() {
-            window.pace.show()
+            window.news.pace.show()
         }
     }
 
@@ -588,7 +589,7 @@ impl State {
         while self.events.pop_front() is Some(event) {
             // Not of a window that was closed since.
             let is_told = match event.window() {
-                Some(id) => self.windows.iter().any(|it| it.id == id),
+                Some(id) => self.windows.iter().any(|it| it.news.id == id),
                 None => true,
             }
             if is_told {
@@ -596,7 +597,7 @@ impl State {
             }
         }
         for window in &mut *self.windows.as_mut_slice() {
-            if window.next_event() is Some(event) {
+            if window.news.next_event() is Some(event) {
                 return Some(event.move())
             }
         }
@@ -604,15 +605,15 @@ impl State {
     }
 
     fn has_event(self: &Self) -> bool {
-        !self.events.is_empty() || self.windows.iter().any(|it| it.has_event())
+        !self.events.is_empty() || self.windows.iter().any(|it| it.news.has_event())
     }
 
     fn window(self: &Self, id: WindowId) -> &Frame {
-        self.windows.iter().find(|it| it.id == id) else { panic("${FOREIGN}") }
+        self.windows.iter().find(|it| it.news.id == id) else { panic("${FOREIGN}") }
     }
 
     fn window_mut(self: &mut Self, id: WindowId) -> &mut Frame {
-        self.windows.iter_mut().find(|it| it.id == id) else { panic("${FOREIGN}") }
+        self.windows.iter_mut().find(|it| it.news.id == id) else { panic("${FOREIGN}") }
     }
 }
 
@@ -758,22 +759,16 @@ impl Windows for Win32Windows {
             let id = WindowId(number: (*state).window_next)
             (*state).window_next += 1
             let dpi = GetDpiForWindow(handle)
-            let none = Pixels(width: 0, height: 0)
             let window = Frame(
-                id:,
+                news: News.new(id, scale_of(dpi)),
                 handle:,
                 shared: SharedWindow.new(heap, handle),
-                pixels: none,
                 dpi:,
                 least: options.size_min,
                 cursor: Cursor.Default,
                 text_area: None,
                 state: WindowState(),
                 before: None,
-                pace: Pace.new(),
-                told: (pixels: none, scale: 1.0),
-                is_close_asked: false,
-                is_minimized: false,
             )
             (*state).windows.push(window.move())
             theme.set_dark(handle, theme.is_dark(heap))
@@ -786,10 +781,9 @@ impl Windows for Win32Windows {
             ValidateRect(handle, 0).drop()
             mut content = RECT()
             GetClientRect(handle, &mut content).drop()
+            let pixels = Pixels(width: u32.from(content.right), height: u32.from(content.bottom))
             let window = (*state).window_mut(id)
-            window.pixels = Pixels(width: u32.from(content.right), height: u32.from(content.bottom))
-            window.told = (pixels: window.pixels, scale: window.scale())
-            window.pace.demand()
+            window.news.open(pixels, scale_of(window.dpi))
             id
         }
     }
@@ -799,7 +793,7 @@ impl Windows for Win32Windows {
         unsafe {
             // Windows says by it that the keys go elsewhere, which is taken as of any window.
             ShowWindow((*state).window(window).handle, user32.SW_HIDE).drop()
-            let at = (*state).windows.iter().position(|it| it.id == window) else {
+            let at = (*state).windows.iter().position(|it| it.news.id == window) else {
                 panic("${FOREIGN}")
             }
             let Frame(handle:, shared:, ..) = (*state).windows.remove(at)
@@ -811,11 +805,11 @@ impl Windows for Win32Windows {
     }
 
     fn size(self: &Self, window: WindowId) -> Pixels {
-        unsafe { (*self.state).window(window).pixels }
+        unsafe { (*self.state).window(window).news.pixels }
     }
 
     fn scale(self: &Self, window: WindowId) -> f64 {
-        unsafe { (*self.state).window(window).scale() }
+        unsafe { (*self.state).window(window).news.scale }
     }
 
     fn set_title(self: &mut Self, window: WindowId, title: &Str) {
@@ -829,7 +823,7 @@ impl Windows for Win32Windows {
         unsafe {
             (*self.state).window_mut(window).cursor = cursor
             if (*self.state).mouse.is_over(window) {
-                mouse.show(cursor)
+                cursors.show(cursor)
             }
         }
     }
@@ -862,7 +856,7 @@ impl Windows for Win32Windows {
             if &mut frame.before is Some(before) {
                 before.placement.showCmd = how
                 frame.state.is_maximized = is_maximized
-                frame.pace.demand()
+                frame.news.pace.demand()
                 return
             }
             if frame.state.is_maximized != is_maximized {
@@ -889,7 +883,7 @@ impl Windows for Win32Windows {
                 frame.before = Some(Before(style:, placement:))
             }
             frame.state.is_fullscreen = true
-            frame.pace.demand()
+            frame.news.pace.demand()
             let bare = style & !isize.from(user32.WS_OVERLAPPEDWINDOW) | isize.from(user32.WS_POPUP)
             SetWindowLongPtrW(handle, user32.GWL_STYLE, bare).drop()
             move_to(handle, info.rcMonitor, user32.SWP_FRAMECHANGED)
@@ -902,7 +896,7 @@ impl Windows for Win32Windows {
             let before = replace(&mut frame.before, None) else { return }
             let handle = frame.handle
             frame.state = WindowState(is_maximized: frame.state.is_maximized)
-            frame.pace.demand()
+            frame.news.pace.demand()
             SetWindowLongPtrW(handle, user32.GWL_STYLE, before.style).drop()
             SetWindowPlacement(handle, &before.placement).drop()
             let flags = user32.SWP_NOMOVE |
@@ -924,7 +918,7 @@ impl Windows for Win32Windows {
         unsafe {
             let frame = (*self.state).window_mut(window)
             let kept = match area {
-                Some(area) => Some(KeptArea.new(area, frame.scale())),
+                Some(area) => Some(KeptArea.new(area, frame.news.scale)),
                 None => None,
             }
             // Many programs say it with each picture.
@@ -943,7 +937,7 @@ impl Windows for Win32Windows {
     }
 
     fn ask_redraw(self: &mut Self, window: WindowId) {
-        unsafe { (*self.state).window_mut(window).pace.ask() }
+        unsafe { (*self.state).window_mut(window).news.pace.ask() }
     }
 
     fn surface(self: &mut Self, window: WindowId) -> Surface {
