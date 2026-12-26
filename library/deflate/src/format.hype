@@ -1,0 +1,30 @@
+//! What stands around the bytes that Deflate packed.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
+use unpack.unpack
+use unpack_error.UnpackError
+
+@derive(Copy, Eq)
+export enum Format {
+    /// Nothing, by [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951).
+    Raw,
+    /// Two bytes and an Adler-32, by [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950), as in PNG and in what HTTP calls `deflate`.
+    Zlib,
+    /// Ten bytes or more, a CRC-32 and the length, by [RFC 1952](https://www.rfc-editor.org/rfc/rfc1952), as in a file `.gz`.
+    Gzip,
+}
+
+impl Format {
+    /// What `bytes` were before they were packed. An error where that is more than `bytes_max`: 1 KiB may give 1 MiB. Of several gzip files behind one another it is all they have.
+    export fn unpack(
+        self: Self,
+        heap: Heap,
+        bytes: &[u8],
+        bytes_max: usize,
+    ) -> Result[Vec[u8], UnpackError] {
+        unpack(heap, self, bytes, bytes_max)
+    }
+}

@@ -1,0 +1,193 @@
+//! Made by `test_data.py`: what other programs packed.
+@when(test) module
+
+use core.marker.Copy
+
+/// What was packed as zlib has it, in base64, how many bytes it was and the sum of those.
+@derive(Copy)
+pub struct Packed { pub name: &Str, pub lines: &[&Str], pub len: usize, pub sum: u32 }
+
+pub comptime WHOLE: &[Packed] = &[
+    Packed(name: "nothing", lines: &["eNoDAAAAAAE="], len: 0, sum: 0x00000001),
+    Packed(name: "one byte", lines: &["eNpLBAAAYgBi"], len: 1, sum: 0x00620062),
+    Packed(
+        name: "stored",
+        lines: &[
+            "eAEBLAHT/sZ+gWtL++L7VPa933wc4YcBvzHeVnIPR2dmh1mqiDxZ6lYTe9KFodg8VFUvN65lW9oCeZjM4xp2jl/ZmY8fPzbuQ3hN",
+            "Dfq+ptrkho7cKW1O/1bhcCD7j7FYBZDFCdxTzao7SJlS01KdBp/qtcIGE5hJsgEerDKIMZxSRpVxNo9X9jkdFvqIdPWYfBdcQbtt",
+            "cY4PcFnHARsvMz2RwB2lDQ2rM41+Xo8+5mh0pjqxw5MRqGTH28rgYOHzvwkAZ6LjJaAhMYfVYsWoT34uCWuUn7BtqZ5aC0ZwgLbP",
+            "RwympSrYrPug67d5JHIjkkiAxaanhbfXjJDkq2NEUmbjnDMl+V6qunNgXUtxfr6pjFcZccPKXuUqM6yIUWahe3VnZJpp729WQqAd",
+            "UcUC97uSRYHikvs=",
+        ],
+        len: 300,
+        sum: 0x81e292fb,
+    ),
+    Packed(
+        name: "the fixed code",
+        lines: &[
+            "eAEryUhVKCzNTM5WSCrKL89TSMuvUMgqzS0oVsgvSy1SKAFK5yRWVSqk5KfrKCTmpYBFgBwgTi1WyMsvUcjNBIomligk5uTogWVH",
+            "jRs1jt7GAQCGafps",
+        ],
+        len: 711,
+        sum: 0x8669fa6c,
+    ),
+    Packed(
+        name: "codes of its own",
+        lines: &[
+            "eNoryUhVKCzNTM5WSCrKL89TSMuvUMgqzS0oVsgvSy1SKAFK5yRWVSqk5KfrKCTmpYBFgBwgTi1WyMsvUcjNBIomligk5uTogWVH",
+            "jRs1jt7GHatrzPb+/eh3yLe992tkHrYz7je8F1bE756e1h65qsMm8lWYcPWl1oU3bEJC9c3XpUbfYqqcceaxVFlf/M2Z/fL2Zu+c",
+            "K3x5f+1bdutJW98dzVy//2EPCxR+92+MYJ1wlPNO8NlV1h4zgy4HzWWb/2rrITbhGZ6bGOXWGHUYzglym1po1h/+zVJW7FdHydcZ",
+            "NeIxjrtzC/v4CyKPM0rrG9tOPCC7lJd3tXFvXVy/3bOMkmVWGw9PFlyRcvz2qQcJDz/v52RIX/RYdYGiYfvVpKMrFPRychIVShIV",
+            "UvIycxVK8vMUilPzUxTSgTg1owQomqigA+JUViXmgEWKUsvyFYoLckuzFCry0xTyyvOLkhSykzNLC8HSo8aNGjcAxgEAGj1V6g==",
+        ],
+        len: 1622,
+        sum: 0x1a3d55ea,
+    ),
+    Packed(
+        name: "no copies",
+        lines: &[
+            "eAEFwYkVhDAIQMFWfgG+7SkKJmoCHnhWvzNRlO2choV+99sY/WE+23rgl+5EUWr6XsRzRzIhiiKeEdcD86BNJqQg1fojirKd07DQ",
+            "734boz/MZ1sP/NKdKEpN34t47kgmRFHEM+J6YB60yYQUpFp/RFG2cxoW+t1vY/SH+WzrgV+6E0Wp6XsRzx3JhCiKeEZcD8yDNpmQ",
+            "glTrjyjKdk7DQr/7bYz+MJ9tPfBLd6IoNX0v4rkjmRBFEc+I64F50CYTUpBq/RFF2c5pWOh3v43RH+azrQd+6U4UpabvRTx3JBOi",
+            "KOIZcT0wD9pkQgpSrT+iKNs5DQv97rcx+sN8tvXAL92JotT0vYjnjmRCFEU8I64H5kGbTEhBqvVHFGU7p2Gh3/02Rn+Yz7Ye+KU7",
+            "UZSavhfx3JFMiKKIZ8T1wDxokwkpSLX+iKJs5zQs9LvfxugP89nWA790J4pS0/cinjuSCVEU8Yy4HpgHbTIhBanWH1GU7ZyGhX73",
+            "2xj9YT7beuCX7kRRavpexHNHMiGKIp4R1wPzoE0mpCDV+uMPhmn6bA==",
+        ],
+        len: 711,
+        sum: 0x8669fa6c,
+    ),
+    Packed(
+        name: "long codes",
+        lines: &[
+            "eAEFwYmBHDkQxEDbpNO3O91kVSbgvysX8YPIS+QYuVbGylgZK2tlrayVWImViES+iLxGjpVrZayMlbWyVtbKWomVWIlI5EPkNXKt",
+            "XCtjZayslbWyVtZKrMRKRCIfIsfItXKtjJWxslbWylpZK7ESKxGJPESOkWvlWhkrY2WtrJW1slZiJVYiEnmJHCPXylgZK2NlrayV",
+            "tRIrsRKRyF8ir5Fj5VoZK2NlrayVtbJWYiVWIhL5JvIaOVaulbEyVtbKWlkrayVWYiUikQ+R18i1cq2MlbGyVtbKWlkrsRIrEYk8",
+            "RI6Ra+VaGStjZa2slbWyVmIlViISeYgcI9fKWBkrY2WtrJW1slZiJVYiEnmJHCPXylgZK2NlrayVtRIrsRKRyBeR18ixcq2MlbGy",
+            "VtbKWlkrsRIrEYl8E3mNXCvXylgZK2tlrayVtRIrsRKRyIfIMXKtXCtjZayslbWyVtZKrMRKRCIPkWPkWrlWxspYWStrZa2slViJ",
+            "lYhEHiLHyLUyVsbKWFkra2WtxEqsRCTym8hr5Fi5VsbKWBkra2WtrJVYiZWIRL6IvEaOlWtlrIyVtbJW1spaiZVYiUjkQ+Q1cq1c",
+            "K2NlrKyVtbJW1kqsxEpEIg+RY+RauVbGylhZK2tlrayVWImViEQeIsfItTJWxspYWStrZa2slViJlYhEXiLHyLUyVsbKWFkra2Wt",
+            "xEqsRCTyj8hr5Fi5VsbKWFkra2WtrJVYiZWIRL6JvEaOlWtlrIyVtbJW1spaiZVYiUjkQ+QYuVaulbEyVtbKWlkrayVWYiUikYfI",
+            "MXKtXCtjZayslbWyVtZKrMRKRCIPkWPkWhkrY2WsrJW1slZiJVZiJSKRl8gxcq2MlbEyVtbKWlkrsRIrEYl8EXmNHCvXylgZK2tl",
+            "rayVtRIrsRKRyIfIa+RauVbGylhZK2tlrayVWImViEQ+RI6Ra+VaGStjZa2slbWyVmIlViISeYgcI9fKtTJWxspaWStrZa3ESqxE",
+            "JPIQOUaulbEyVsbKWlkrayVWYiUikb9EXiPHyrUyVsbKWlkra2WtxEqsRCTyTeQ1cqxcK2NlrKyVtbJW1kqsxEpEIh8ir5Fr5VoZ",
+            "K2NlrayVtbJWYiVWIhJ5iBwj18q1MlbGylpZK2tlrcRKrEQk8hA5Rq6VsTJWxspaWStrZa3ESqxEJPISOUaulbEyVsbKWlkrayVW",
+            "YiUikX9EXiPHyrUyVsbKWlkra2WtxEqsRCTyTeQ1cqxcK2NlrKyVtbJW1kqsxEpEIh8ix8i1cq2MlbGyVtbKWlkrsRIrEYk8RI6R",
+            "a+VaGStjZa2slbWyVmIlViISeYgcI9fKWBkrY2WtrJW1EiuxEpHILyKvkWPkWhkrY2WsrJW1slZiJVYiEvki8ho5Vq6VsTJW1spa",
+            "WStrJVZiJSKRD5HXyLVyrYyVsbJW1spaWSuxEisRiTxEjpFr5VoZK2NlrayVtbJWYiVWIhJ5iBwj18q1MlbGylpZK2tlrcRKrEQk",
+            "8hI5Rq6VsTJWxspaWStrJVZiJSKRf0ReI8fKtTJWxspaWStrZa3ESqxEJPJN5DVyrFwrY2WsrJW1slbWSqzESkQiHyLHyLVyrYyV",
+            "sbJW1spaWSuxEisRiTxEjpFr5VoZK2NlrayVtbJWYiVWIhJ5iBwj18pYGStjZa2slbUSK7ESKxGJvESOkWtlrIyVsbJW1spaiZVY",
+            "iUjki8hr5Fi5VsbKWFkra2WtrJVYiZWIRL6JvEaulWtlrIyVtbJW1spaiZVYiUjkQ+QYuVaulbEyVtbKWlkrayVWYiUikYfIMXKt",
+            "XCtjZayslbWyVtZKrMRKRCIPkWPkWhkrY2WsrJW1slZiJVYiEvlD5DVyrFwrY2WsjJW1slbWSqzESkQi30ReI8fKtTJWxspaWStr",
+            "Za3ESqxEJPIh8hq5Vq6VsTJW1spaWStrJVZiJSKRh8gxcq1cK2NlrKyVtbJW1kqsxEpEIg+RY+RaGStjZayslbWyVtZKrMRKRCIv",
+            "kWPkWhkrY2WsrJW1slZiJVYiEvlH5DVyrFwrY2WsrJW1slbWSqzESkQi30ReI8fKtTJWxspaWStrZa3ESqxEJPIhcoxcK9fKWBkr",
+            "a2WtrJW1EiuxEpHIQ+QYuVaulbEyVtbKWlkrayVWYiUikYfIMXKtjJWxMlbWylpZK7ESKxGJSOQlcoxcK2NlrIyVtbJW1kqsxEpE",
+            "Il9EXiPHyrUyVsbKWlkra2WtxEqsRCTyIfIauVaulbEyVtbKWlkrayVWYiUikQ+RY+RauVbGylhZK2tlrayVWImViEQeIsfItXKt",
+            "jJWxslbWylpZK7ESKxGJvESOkWtlrIyVsbJW1spaiZVYiUjkL5HXyLFyrYyVsbJW1spaWSuxEisRiXwTeY0cK9fKWBkra2WtrJW1",
+            "EiuxEpHIh8hr5Fq5VsbKWFkra2WtrJVYiZWIRB4ix8i1cq2MlbGyVtbKWlkrsRIrEYk8RI6Ra2WsjJWxslbWylpZK7ESKxGJvESO",
+            "kWtlrIyVsbJW1spaiZVYiUjki8hr5Fi5VsbKWFkra2WtrJVYiZWIRL6JvEaOlWtlrIyVtbJW1spaiZVYiUjkQ+QYuVaulbEyVtbK",
+            "WlkrayVWYiUikYfIMXKtXCtjZayslbWyVtZKrMRKRCIPkWPkWhkrY3/8/O/X7z9//319f5733NkUf/z879fvP3//fX1/nvfc2RR/",
+            "/Pzv1+8/f/99fX+e99zZFP8HFWS1Fw==",
+        ],
+        len: 6063,
+        sum: 0x1564b517,
+    ),
+    Packed(
+        name: "copies of what is just before",
+        lines: &[
+            "eAHtwTEBADAQA6Fa5fyLeBXdAm9mZmZmZmZmZma+kyRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJ",
+            "kiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJ",
+            "kiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJ",
+            "kiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkqQDcekVUw==",
+        ],
+        len: 6400,
+        sum: 0x71e91553,
+    ),
+    Packed(
+        name: "blocks that end between",
+        lines: &[
+            "eNoqyUhVKCzNTM5WSCrKL89TSMuvUMgqzS0oVsgvSy1SKAFK5yRWVSqk5KfrKCTmpYBFgBwgTi1WyMsvUcjNBIomligk5uTogWVH",
+            "jUM1DgAAAP//U0jJT9dRSMxLUSjJSFUAcoA4tVghL79EITcTKJpYopCYk6MHli0szUzOVkgqyi/PU0jLr1DIKs0tKFbIL0stAkvn",
+            "JFZVKowah2kcAIZp+mw=",
+        ],
+        len: 711,
+        sum: 0x8669fa6c,
+    ),
+    Packed(
+        name: "blocks behind an empty one",
+        lines: &[
+            "eNoqyUhVKCzNTM5WSCrKL89TSMuvUMgqzS0oVsgvSy1SKAFK5yRWVSqk5KfrKCTmpYBFgBwgTi1WyMsvUcjNBIomligk5uTogWVH",
+            "jUM1DgAAAP//GzWO9sYBAIZp+mw=",
+        ],
+        len: 711,
+        sum: 0x8669fa6c,
+    ),
+    Packed(
+        name: "each short distance",
+        lines: &[
+            "eJw7VteY7f370e+Qb3vv18g8bGfcb3gvrIjfPT2tPXJVh03kqzDh6kutC28AARpABxiAIBgFQIgG0SEGJAhHIRChIXSEgQiiUQTE",
+            "aBgdY2CCeBQDCTQCncAgCBKjBJBEI9FJDJIgOUoCKTQKncKgCFKjFJBGo9FpDJogPUoDGWgMdAYGgyBjlAFkobHQWRgsgqxRFpCJ",
+            "xkRnYjAJMkeZQDYaG52NwSbIHmUDOWgcdA4GhyBnlAPkofHQeRg8grxRHpCLxkXnYnAJcke5QD4aH52PwSfIH+UDBdAE0AUwBAgK",
+            "jAoARdBE0EUwRAiKjIoAhdCE0IUwhAgKjQoBxdDE0MUwxAiKjYoBBdEE0QUxBAkKjgoCRdFE0UUxRAmKjooChdGE0YUxhAkKjwoD",
+            "xdHE0cUxxAmKj4oDJdAk0CUwJAhKjEoAZdBk0GUwZAjKjMoApdCk0KUwpAhKjUoB5dDk0OUw5AjKjcoBJdEk0SUxJAlKjkoCZdFk",
+            "0WUxZAnKjsoCpdGk0aUxpAlKj0oD5dHk0eUx5AnKj8oDFaApQFeAoYCgglEFQBVoKtBVYKggqGJUBQD/7mqT",
+        ],
+        len: 11668,
+        sum: 0xffee6a93,
+    ),
+    Packed(
+        name: "each length",
+        lines: &[
+            "eJw7VteY7f370e+Qb3vv18g8bGfcb3gPKAQSAgtBhKBCMCG4EEIISQhZCEUIVQhNCF0IQwhTCIsQNiGsQtiFcAjhEsIphFsIjxA+",
+            "IbxC+IUICBESIihEWIgIIWKEiBIiTohIIWKFiBYiXogEIVKESBIiTYhEIVKFSBYiXYgMIXKEyBIiT4hMIXKFyBYiX4gCIUqEKBKi",
+            "TIhCIUqFKBaiXIgKQtQQoooQdYSoJEQtIaoJUU+IikLUFKKqEHWFqCxEbSGqC1FfiAZCtBCiiRBthGgkRCshmgnRToiGQrQUoqkQ",
+            "bYVoLERrIZoL0V6IDkL0EKKLEH2E6CRELyG6CdFPiI5C9BSiqxB9hegsRG8hugvRX2gAhAZCaECEBkZogIQGSmjAhAZOaACFBlJo",
+            "QIUGVmiAhQZaaMCFBl5oEAgNBqFBITQ4hAaJ0GARGjRCg0doEAkNJqFBJTS4hAaZ0GATGnRCg09oEAoNRqFBKTQ4hQap0GAVGrRC",
+            "g1doEAsNZqFBLTS4hQa50GAXGvRCg19oCAgNBaEhITQ0hIaI0FARGjJCQ0doCAkNJaEhJTS0hIaY0FATGnJCQ09oCAoNRaEhKTQ0",
+            "hYao0FAVGrJCQ1doCAsNZaEhLTS0hYa40FAXGvJCQ19oGAgNB6FhITQ8hIaJ0HARGjZCw0doGAkNJ6FhJTS8hIaZ0HATGnZCw09o",
+            "GAoNR6FhKTQ8hYap0HAVGrZCw1doGAsNZ6FhLTS8hYa50HAXGvZCw19oBAiNBKERITQyhEaI0EgRGjFCI0doBAmNJKERJTSyhEaY",
+            "0EgTGnFCI09oBAqNRKERKTQyhUao0EgVGrFCI1doBAuNZKERLTSyhUa40EgXGvFCo0IADFJjWg==",
+        ],
+        len: 33428,
+        sum: 0x0c52635a,
+    ),
+    Packed(
+        name: "the farthest copy",
+        lines: &[
+            "eJxLSywqyUgtLhkFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEo",
+            "GAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAK",
+            "RsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGMoDd/z96/z/w",
+            "AgAA58d8zQ==",
+        ],
+        len: 33037,
+        sum: 0xe7c77ccd,
+    ),
+]
+
+/// Streams with nothing around them, in base 16, and what they give where they are right.
+pub comptime RAW: &[(hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[
+    (hex: "0000000000", gives: None),
+    (hex: "0300", gives: Some((len: 0, sum: 0x00000001))),
+    (hex: "06", gives: None),
+    (hex: "010100feff00", gives: Some((len: 1, sum: 0x00010001))),
+    (hex: "fc0000", gives: None),
+    (hex: "0400feff", gives: None),
+    (hex: "0400244900", gives: None),
+    (hex: "040024e9ffff", gives: None),
+    (hex: "040024e9ff6d", gives: None),
+    (hex: "048049922449922471ffff931100", gives: None),
+    (hex: "04804992244992240fb4ffffc384", gives: None),
+    (hex: "04c0810800000000207feb0b0000", gives: None),
+    (hex: "027effff", gives: None),
+    (hex: "0cc081000000000090ff6b0400", gives: None),
+    (hex: "05c0210d00000080b0fe6d2f916c", gives: Some((len: 0, sum: 0x00000001))),
+    (hex: "05e0819124cbb22c49e20f2e8b9a47569ffbfeecd2ff1f", gives: Some((len: 0, sum: 0x00000001))),
+    (hex: "edc001010000004020ff571b422c4f", gives: Some((len: 516, sum: 0x02040001))),
+    (
+        hex: "edcfc1b12c4710c430fa6f351d0182593dfbbe2e2afc0f0c",
+        gives: Some((len: 518, sum: 0x02060001)),
+    ),
+    (
+        hex: "edc0810000000080a0fda917a9000000000000000000000000000000000000000000000006",
+        gives: Some((len: 23737, sum: 0x5cb90001)),
+    ),
+]

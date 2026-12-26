@@ -1,0 +1,4 @@
+// Bytes packed and unpacked by Deflate, as zlib and gzip have it.
+name = "hype.deflate"
+version = "0.1.0"
+dependencies = (std: workspace)

@@ -58,6 +58,21 @@ So a matrix is worth holding as `Simd`, and a vector is not.
 - [PngSuite](http://www.schaik.com/pngsuite/PngSuite.LICENSE) may be copied "for any purpose and without fee".
 - A browser turns a picture as its metadata says, by [default](https://www.w3.org/TR/css-images-3/#the-image-orientation).
 
+### Unpacking, measured
+
+2026-12-26, the best of 27 runs on one fast core of a high-end laptop processor, in MB of what comes out a second. Ours makes its room anew each time, and the other two write to one that is there. The streams are zlib's, by its levels 1 and 6: 6 MB
+of source text, 11.7 MB of a program for x86-64, and 9 MB of small noise as a filter of PNG leaves of a photo.
+
+| | text, 1 | text, 6 | program, 1 | program, 6 | photo, 1 | photo, 6 |
+|-|-|-|-|-|-|-|
+| `hype.deflate` | 700 | 727 | 477 | 527 | 405 | 578 |
+| zlib-ng 2, with vectors | 866 | 1,055 | 606 | 687 | 505 | 673 |
+| libdeflate | 1,258 | 1,544 | 823 | 951 | 768 | 1,074 |
+
+What it took from a first 110 MB/s: the sum of Adler-32 by columns of 16 bits, as to widen a byte to 32 bits is no instruction here; sums and shifts that wrap in the inner loop, as each place is checked where it is used; and two rules of the
+compiler, by which a load of the first part of a vector is a move between registers, and a loop that only counts is left out, as was run for each byte of a `Vec[u8]` that ended. With those two the compiler checks itself with 2.0% fewer
+instructions, in 3% less time, and is 6.6% smaller.
+
 ## The desktop
 
 - **Files that are dropped**: Wayland by `wl_data_device`, which is bound already, and `text/uri-list`. Windows by

@@ -1,0 +1,65 @@
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.vec.Vec
+use format.Format
+use stream.Stream
+use unpack_error.UnpackError
+
+/// Unpacks what comes piece by piece, and keeps the last 32 KiB of it.
+export struct Unpacker {
+    format: Format,
+    stream: Stream,
+    room: Vec[u8],
+    /// Up to where the room is written.
+    at: usize,
+    /// Where what it unpacks now begins in the room.
+    begin: usize,
+}
+
+export struct Step {
+    /// How many bytes of the input it took.
+    export read: usize,
+    /// What they gave, up to the next call.
+    export bytes: &[u8],
+    /// Whether what was packed may end here. Of several gzip files behind one another it is said at the end of each.
+    export is_done: bool,
+}
+
+/// How far back a copy may reach.
+comptime HISTORY = 32_768_usize
+comptime ROOM = 131_072_usize
+
+impl Unpacker {
+    export fn new(heap: Heap, format: Format) -> Unpacker {
+        Unpacker(
+            format:,
+            stream: Stream.new(heap, format),
+            room: Vec.filled(heap, ROOM, 0),
+            at: 0,
+            begin: 0,
+        )
+    }
+
+    /// What the next of `input` gives. Where that is nothing and it is not done, it took all of the input and needs more: a program whose input ends there was given
+    /// something that is cut short. Else what is left of the input is for the next call, also where nothing is left.
+    export fn step(self: &mut Self, input: &[u8]) -> Result[Step, UnpackError] {
+        if self.stream.is_at_end() && self.format == Format.Gzip && !input.is_empty() {
+            self.stream.restart()
+            self.begin = self.at
+        }
+        if self.at > ROOM - HISTORY {
+            let gone = self.at - HISTORY
+            self.room.as_mut_slice().copy_within(gone..self.at, 0)
+            self.at = HISTORY
+            self.begin = self.begin - min(self.begin, gone)
+        }
+        let from = self.at
+        let run = self.stream.run(input, self.room.as_mut_slice(), from, self.begin)?
+        self.at = run.at
+        Step(
+            read: run.read,
+            bytes: &self.room.as_slice()[from..run.at],
+            is_done: self.stream.is_at_end(),
+        )
+    }
+}
