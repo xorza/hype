@@ -511,12 +511,32 @@ void fill(Record *record) {
     record->state = COMPLETE;
     --master->expanding;
 }
+static uint64_t arguments_hash(Generics g) {
+    uint64_t hash = g.count;
+    for (size_t i = 0; i < g.count; i++) {
+        const Argument *const arg = &g.args[i];
+        hash = hashed(hashed(hash, arg->bits), (uint64_t)(uintptr_t)arg->symbol);
+        hash = hashed(hash, type_hash(arg->type));
+    }
+    return hash;
+}
+static Interner *instances(Arena *arena, Interner **table) {
+    if (!*table) {
+        *table = NEW(arena, Interner, 1);
+        **table = (Interner){0};
+    }
+    return *table;
+}
+static bool record_has(const void *record, const void *args) {
+    return same_arguments(((const Record *)record)->generics, *(const Generics *)args);
+}
 static Record *intern_record(Arena *arena, Record *master, Generics args) {
     assert(master);
-    Record *r = master;
-    while (r && !same_arguments(r->generics, args)) {
-        r = r->instances;
+    if (same_arguments(master->generics, args)) {
+        return master;
     }
+    const uint64_t hash = arguments_hash(args);
+    Record *r = master->instances ? interned(master->instances, hash, record_has, &args) : NULL;
     if (!r) {
         arena_keep(arena);
         r = NEW(arena, Record, 1);
@@ -525,9 +545,8 @@ static Record *intern_record(Arena *arena, Record *master, Generics args) {
                       .name = instance_name(arena, master->item->name, args),
                       .derived = master->derived,
                       .closure = master->closure,
-                      .unfilled = true,
-                      .instances = master->instances};
-        master->instances = r;
+                      .unfilled = true};
+        intern(arena, instances(arena, &master->instances), hash, r);
     }
     return r;
 }
@@ -539,17 +558,20 @@ Type record_instance(Arena *arena, Record *master, Generics args) {
                   .nested = argument_types(r->generics),
                   .variable = open_argument(r->generics)};
 }
+static bool function_has(const void *function, const void *args) {
+    return same_arguments(((const Function *)function)->generics, *(const Generics *)args);
+}
 Function *function_instance(Arena *arena, Function *master, Generics args) {
     assert(!master->origin);
     if (!args.count) {
         return master;
     }
-    for (Function *f = master->instances; f; f = f->instances) {
-        if (same_arguments(f->generics, args)) {
-            return f;
-        }
+    const uint64_t hash = arguments_hash(args);
+    Function *f = master->instances ? interned(master->instances, hash, function_has, &args) : NULL;
+    if (f) {
+        return f;
     }
-    Function *f = NEW(arena, Function, 1);
+    f = NEW(arena, Function, 1);
     *f = *master;
     f->name = instance_name(arena, master->name, args);
     f->qualified = instance_name(arena, master->qualified, args);
@@ -572,11 +594,11 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     }
     f->index = SIZE_MAX;
     f->origin = master;
-    f->instances = master->instances;
+    f->instances = NULL;
     f->next = NULL;
     f->next_body = NULL;
     f->checking = false;
     f->mir = NULL;
-    master->instances = f;
+    intern(arena, instances(arena, &master->instances), hash, f);
     return f;
 }

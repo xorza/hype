@@ -233,6 +233,20 @@ src/main.hype:3:13: note: declared here
     let t = (a: t, b: t)
             ^^^^^^^^^^^^
 ]=] "${compiler}" check)
+    # Each instance makes two more.
+    file(WRITE "${work}/src/main.hype" [=[
+struct A[T] { }
+struct B[T] { }
+fn f[T]() {
+    f[A[T]]()
+    f[B[T]]()
+}
+fn main() { f[u8]() }
+]=])
+    expect(1 "" [=[src/main.hype:4:5: error: this call makes an instance of a generic function past the 262144 a program may have
+    f[A[T]]()
+    ^^^^^^^^^
+]=] "${compiler}" check)
 elseif(name STREQUAL "structs")
     file(WRITE "${work}/src/main.hype" [=[
 struct Point { x: u8 }

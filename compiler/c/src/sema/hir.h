@@ -183,7 +183,9 @@ struct Function {
     const Node *node;
     Type result, owner;
     Generics generics;
-    Function *origin, *instances;
+    Function *origin;
+    // Of one that is no instance: those with other arguments than its own parameters.
+    Interner *instances;
     const Contract *contract;
     size_t depth;
     const Node *called_at;
@@ -301,7 +303,9 @@ typedef struct {
     Machine *machine;
     Buffer constants;
     Relocation *relocations;
+    // The tables of objects, the last made first, and each by what it is of.
     VTable *tables;
+    Interner tables_of;
     size_t count;
 } Checked;
 Type converted_type(const Expr *expr);

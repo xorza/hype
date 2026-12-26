@@ -189,7 +189,7 @@ main                                            one thread; [I/O: files, git, ou
 └─ dispatch
    ├─ Program ─ Workspace ─ Package ─ Module    all in the arena, pointers down and up
    ├─ Checked                                   borrows Program; Function, Type, Trait, Constant in the arena
-   │  └─ owns a table of records, functions, dyn tables    handle: hash → node of the arena (c-21)
+   │  └─ owns a table of records, functions, dyn tables    one for each generic: hash → node of the arena
    ├─ Mir of each Function                      in the arena; Instruction.at → Expr, read only
    ├─ Machine                                   owns stack pages, Storage, and System by value
    │  └─ System owns FileSlot[1024]             `driver` hands `sema` a table of calls (c-19)
@@ -522,8 +522,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-21 | Instances are found by hash | Half of the time of the bootstrap | - |
-| c-22 | A type with nothing to put in stays as it is | The rest of the same walk | c-21 |
 | c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | - |
 | sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | - |
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |

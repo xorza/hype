@@ -335,13 +335,16 @@ Layout table_layout(Type object) {
     }
     return laid_out(words * 8, 8);
 }
+static uint64_t table_hash(Type object, Type owner) {
+    return hashed(type_hash(object), type_hash(owner));
+}
+static bool table_has(const void *table, const void *key) {
+    const VTable *const made = table, *const asked = key;
+    return same_type(made->object, asked->object) && same_type(made->owner, asked->owner);
+}
 static VTable *find_table(const Checked *checked, Type object, Type owner) {
-    for (VTable *t = checked->tables; t; t = t->next) {
-        if (same_type(t->object, object) && same_type(t->owner, owner)) {
-            return t;
-        }
-    }
-    return NULL;
+    const VTable asked = {.object = object, .owner = owner};
+    return interned(&checked->tables_of, table_hash(object, owner), table_has, &asked);
 }
 static VTable *table_for(Checked *checked, Type object, Type owner) {
     VTable *known = find_table(checked, object, owner);
@@ -371,6 +374,7 @@ static VTable *table_for(Checked *checked, Type object, Type owner) {
         t->methods[TABLE_DROP] = function_instance(arena, checked->drop_in_place, g);
     }
     checked->tables = t;
+    intern(arena, &checked->tables_of, table_hash(object, owner), t);
     if (object.kind == FUNCTION_TYPE) {
         assert(is_closure(owner));
         t->methods[TABLE_METHODS] =

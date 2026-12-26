@@ -399,36 +399,6 @@ Needs: nothing      Waits for the owner: nothing
 
 ### Speed
 
-#### c-21. Instances are found by hash
-Files: `sema/intern.c` (new), `sema/intern.h` (new), `sema/type.c`, `sema/instance.c`, `sema/dynamic.c`, `sema/hir.h`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/instance.c:485`, `:526`: `intern_record` and `function_instance` walk a list, 51 to 53 % and 4 % of a check of
-      the driver, with 13 % in the comparisons. Target: `Checked.records` and `Checked.functions`, reached from
-      `master->item->module->scope->checked`. An instance of a `Record` is still put on `Record.instances`, for
-      `fill_instances`. The four functions take some 70 % of the time, which is the most this can gain.
-      Test: `intern_test`: 10,000 keys go in and are found, one that was never added is not; two types that `same_type` holds
-      equal have one hash, for a tuple built twice, a `fn` type built twice and an array with a parameter as its length. The
-      bytes of `hype` built by C are the same before and after. Measure: `bootstrap-c check compiler/hype/driver`, 5.7 s
-      before; under 2.5 s is what the profile lets one expect.
-- [ ] `sema/dynamic.c:216`: `find_table` walks all tables. Target: `Checked.tables`, with `(object, owner)` as the key.
-      Its share is 0.9 %, so it goes with the item above or not at all.
-- [ ] `tests/programs.cmake`: the limit of 262,144 instances (c-8) has no test, as so many take minutes while each is looked for in a list.
-      Test: `f[T]` that calls `f[A[T]]` and `f[B[T]]`: one error, "this call makes an instance of a generic function past the 262144 a
-      program may have", status 1, in under a second. Else the limit is a number the test can lower.
-
-#### c-22. A type with nothing to put in stays as it is
-Files: `sema/type.h`, `sema/type.c`, `sema/instance.c`
-Needs: c-21      Waits for the owner: nothing
-
-- [ ] `sema/instance.c:298`: `Option[usize]` in a generic body is built and interned again for each operand of each instance.
-      Target: `Type` gets `bool open`, set where `nested` is counted: true when a parameter stands in it. `substitute` gives
-      back a type that is not open and has no variable. For a record only when its `state` is `COMPLETE`, as
-      `record_instance` also fills it. Tuples and `fn` types are asked part by part as today. Do it only if c-21 leaves
-      `substitute` and `intern_find` above 10 % together.
-      Test: `tests/check/err_later_types.hype` and `tests/run/later_types.hype`, whose types are filled late, pass. The bytes
-      of `hype` are the same.
-
 #### c-23. Literals, copies and memory
 Files: `sema/comptime.c`, `sema/storage.c`, `codegen/arm.c`, `driver/main.c`
 Needs: nothing      Waits for the owner: nothing
@@ -478,7 +448,10 @@ Needs: c-20      Waits for the owner: nothing
   Outputs are compared as the hexadecimal of their files by CMake itself, and not by `fixture`.
 - **c-19**: `Externals.start` cannot fail and `interpret` gives the status, as the driver starts the runtime before it and ends it after. `check_field_visibility` is beside `find_member`, where the traits are known. `tests/layers.cmake` holds the order of the folders.
 - **c-20**: `integer` and `numeric` went to `type.c`, beside the other questions of a type. What `check.h` shows of the nine files has a name of its own, such as `check_call` and `number_literal`, as `call` and `text` are names of other files too.
+- **c-21**: each `Record` and each generic `Function` holds the table of its own instances, made with the first one, where the target had one table for the program: the generic is known where an instance is asked for, so nothing leads up to `Checked`. The other half of the time was not in the lists but in `reset_storage`, of c-23. A limit that is reached is told once, and what is asked for after it is passed over.
 
 ## Declined
+
+- **c-22, a type with nothing to put in stays as it is**: `substitute` with all it calls is 5.3 % of a check of the compiler, and the tables of instances 1.1 %, below the 10 % the item asks for. It would save 0.1 s of 1.7.
 
 - **c-13, a `///` after `${` on the same line**: the start of the line that is asked is stale there, and it is always that of a line with the opening quote, so what stands before the comment is never blank and the answer is right. Both compilers tell the same of it, in a block of text too.

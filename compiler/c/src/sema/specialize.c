@@ -280,7 +280,8 @@ static void schedule(Work *work, Function *f) {
 }
 
 static void request(Work *work, Function *caller, Function *callee, const Instruction *at) {
-    if (!callee) {
+    // The one that is past the limit is told, and those after it are for the same cause.
+    if (!callee || work->full) {
         return;
     }
     if (!callee->origin || callee->index != SIZE_MAX) {

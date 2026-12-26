@@ -103,6 +103,7 @@ add_library(compiler OBJECT
     src/sema/type_name.c
     src/sema/generics.c
     src/sema/instance.c
+    src/sema/intern.c
     src/sema/inference.c
     src/sema/fallible.c
     src/sema/iteration.c
@@ -200,10 +201,14 @@ if(BUILD_TESTING)
     target_link_libraries(texts PRIVATE compiler encoders host_io frontend checks)
     add_executable(encoding_test tests/encoding_test.c tests/encoding_arm.c tests/encoding_x86.c)
     target_link_libraries(encoding_test PRIVATE compiler host_io frontend checks)
+    add_executable(intern_test tests/intern_test.c)
+    target_link_libraries(intern_test PRIVATE compiler encoders host_io frontend checks)
     add_test(NAME layers COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/layers.cmake")
     set_tests_properties(layers PROPERTIES TIMEOUT 5)
     add_test(NAME encoding COMMAND encoding_test BUILD_DEPENDS encoding_test)
     set_tests_properties(encoding PROPERTIES TIMEOUT 5)
+    add_test(NAME intern COMMAND intern_test BUILD_DEPENDS intern_test)
+    set_tests_properties(intern PROPERTIES TIMEOUT 5)
     if(HYPE_SANITIZER STREQUAL "address")
         add_executable(arena_test tests/arena_test.c)
         target_link_libraries(arena_test PRIVATE frontend checks)

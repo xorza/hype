@@ -251,6 +251,52 @@ bool same_type(Type a, Type b) {
     return !strcmp(a.name, b.name);
 }
 
+static uint64_t pointer_hash(uint64_t hash, const void *to) {
+    return hashed(hash, (uint64_t)(uintptr_t)to);
+}
+uint64_t type_hash(Type type) {
+    uint64_t hash = 0;
+    while (element_if_any(type)) {
+        hash = hashed(hash, (uint64_t)type.kind);
+        if (type.kind == ARRAY_TYPE) {
+            hash = pointer_hash(hashed(hash, array_length(type)), parameter_if_any(type));
+        }
+        type = *element_of(type);
+    }
+    hash = hashed(hash, (uint64_t)type.kind);
+    hash = hashed(hash, (uint64_t)type.nested << 32U | (uint64_t)type.threads);
+    switch (type.kind) {
+    case UNKNOWN:
+        return hash;
+    case INFER_TYPE:
+    case UNBOUND_INT:
+    case UNBOUND_FLOAT:
+        return pointer_hash(hash, type.variable);
+    case FUNCTION_TYPE: {
+        const Function *const f = signature_of(type);
+        for (size_t i = 0; i < f->arity; i++) {
+            hash = hashed(hash, type_hash(f->params[i].type));
+        }
+        return hashed(hash, type_hash(f->result));
+    }
+    case DYN_TYPE:
+        return pointer_hash(hash, bound_if_any(type));
+    case TYPE_PARAM:
+        return pointer_hash(hash, parameter_if_any(type));
+    case STRUCT_TYPE:
+    case ENUM_TYPE:
+        return pointer_hash(hash, record_if_any(type));
+    case TUPLE_TYPE:
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            const Member *const member = &record_of(type)->members[i];
+            hash = hashed(hashed(hash, name_hash(member->name)), type_hash(member->type));
+        }
+        return hash;
+    default:
+        return hashed(hash, name_hash(type.name));
+    }
+}
+
 static int by_name(const void *a, const void *b) {
     const Member *lhs = a, *rhs = b;
     return strcmp(lhs->name, rhs->name);

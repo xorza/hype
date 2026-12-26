@@ -1,4 +1,5 @@
 #pragma once
+#include "intern.h"
 #include "syntax/node.h"
 #include <stdlib.h>
 
@@ -282,7 +283,8 @@ struct Record {
     Function *methods, *closure;
     const char *name;
     Generics generics;
-    Record *instances;
+    // Those of a declaration with other arguments than its own parameters.
+    Interner *instances;
     enum { UNREAD, ORDERING_LAYOUT, LAYOUT_ORDERED, READING, COMPLETE } state;
     // As the walk of what holds what by value has it.
     enum { UNSEEN_NEST, OPEN_NEST, NESTED } nesting;
@@ -341,6 +343,8 @@ const char *nested_type_name(Type type);
 typedef enum { TYPE_ARGUMENT, FUNCTION_RESULT } TypePosition;
 void write_type_part(Buffer *out, Type type, TypePosition position);
 bool same_type(Type a, Type b);
+// One for all types that `same_type` holds equal.
+uint64_t type_hash(Type type);
 // Whether the same references of two signatures of one shape are given, and the same are of each
 // call alone.
 bool same_given(const Function *a, const Function *b);
