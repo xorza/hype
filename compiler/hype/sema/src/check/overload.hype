@@ -4,7 +4,7 @@
 use check.{Change, Checker, Expect}
 use check.body_tables.Lending
 use check.call.declared
-use check.fit.{given, held_to, stands_for}
+use check.fit.{could_be, given, held_to, is_same}
 use check.iteration.{range_index, range_item, range_of}
 use check.place.{changeable, place}
 use check.traits.oblige
@@ -60,8 +60,9 @@ pub(parent) fn binary_trait(
         let operands = [borrowed(checker, left), borrowed(checker, right)]
         return lang_call(checker, def, &[Arg.Ty(left_ty)], &operands, node)
     }
-    let hint = rhs_hint(checker, def, left_ty, rhs, |_| true)
+    let hint = rhs_hint(checker, def, left_ty, |_| true)
     let right = place(checker, rhs, hint)
+    settle_operand(checker, def, left_ty, right)
     binary_call(checker, def, left, right, node)
 }
 
@@ -145,8 +146,9 @@ pub(parent) fn assign_trait(
         place(checker, rhs, Expect.Anything).drop()
         return checker.error_expr(node)
     }
-    let hint = rhs_hint(checker, def, ty, rhs, |_| true)
+    let hint = rhs_hint(checker, def, ty, |_| true)
     let value = checker.argument(rhs, hint)
+    settle_operand(checker, def, ty, value)
     assign_call(checker, def, target, value, node)
 }
 
@@ -202,12 +204,13 @@ pub(parent) fn index_trait(
 fn index_value(checker: &mut Checker, method: DefId, ty: TyId, arg: NodeId) -> ExprId {
     if checker.names.node(arg) is .Range(start:, end:, limits:) {
         let item = range_item(if end is Some(_) { Some(limits) } else { None })
-        let hint = rhs_hint(checker, method, ty, arg, |found| found == Some(item))
+        let hint = rhs_hint(checker, method, ty, |found| found == Some(item))
         return range_index(checker, start, end, limits, arg, hint)
     }
-    let hint = rhs_hint(checker, method, ty, arg, |found| found is None)
+    let hint = rhs_hint(checker, method, ty, |found| found is None)
     let index = checker.infer_expr(arg, hint)
     let index = given(checker, index, hint, Borrow.TwoPhase)
+    settle_operand(checker, method, ty, index)
     // A range that has a name is one still.
     let found = checker.ty(index)
     if range_of(checker, found) is Some(_) { index } else { held_to(checker, index, hint) }
@@ -255,56 +258,76 @@ pub(parent) fn lent_mut(
     Some(lending)
 }
 
-/// What the operand `rhs` after `Self` takes where the program has one impl for `ty` of the trait of
+/// What the operand after `Self` takes where the program has one impl for `ty` of the trait of
 /// `method` whose type for that parameter `fits`, by which of the library's ranges it is: so
 /// `grid[0]` indexes by the `usize` of `Index[usize]`, as Rust infers a trait's parameter from its one
-/// impl. Beside a number literal the impls that take a number of its kind count alone, where there are any,
-/// so `v * 2.0` is of the `Mul[f32]` of a vector that has a `Mul[Vec3]` too. Else nothing: a literal
-/// is told its type by something else.
+/// impl. Else nothing: a literal is told its type by something else.
 fn rhs_hint(
     checker: &mut Checker,
     method: DefId,
     ty: TyId,
-    rhs: NodeId,
     fits: &fn(Option[LangItem]) -> bool,
 ) -> Expect {
-    if checker.kind(ty) is .Param(..) | .Assoc(..) {
-        return Expect.Anything
+    mut hint: Option[Expect] = None
+    for stated in stated_operands(checker, method, ty).iter() {
+        let own = match *stated {
+            Some(stated) => if fits(range_of(checker, stated)) {
+                Expect.Ty(stated)
+            } else {
+                continue
+            },
+            None => Expect.Anything,
+        }
+        if hint is Some(_) {
+            return Expect.Anything
+        }
+        hint = Some(own)
     }
-    let literal = literal_kind(checker, rhs)
-    if literal is Some(_) && stated_rhs(checker, method, ty, literal, fits) is Some(hint) {
-        return hint
-    }
-    stated_rhs(checker, method, ty, None, fits) else Expect.Anything
+    hint else Expect.Anything
 }
 
-/// What the parameter after `Self` is in the impls for `ty` of the trait of `method`, those alone that may
-/// take a `literal`: `None` where there is no such impl, and anything where there are several or the impl
-/// does not say.
-fn stated_rhs(
-    checker: &mut Checker,
-    method: DefId,
-    ty: TyId,
-    literal: Option[VarKind],
-    fits: &fn(Option[LangItem]) -> bool,
-) -> Option[Expect] {
+/// Has `operand`, given after a value of `ty`, be of what the one impl takes that takes what it could be: so
+/// `v * 2.0` is of the `Mul[f32]` of a vector that has a `Mul[Vec3]` too.
+fn settle_operand(checker: &mut Checker, method: DefId, ty: TyId, operand: ExprId) {
+    let found = checker.ty(operand)
+    mut only: Option[TyId] = None
+    for stated in stated_operands(checker, method, ty).iter() {
+        let stated = *stated else { return }
+        if could_be(checker, found, stated) {
+            if only is Some(_) {
+                return
+            }
+            only = Some(stated)
+        }
+    }
+    if only is Some(only) {
+        let at = checker.names.at(checker.node(operand))
+        is_same(checker, found, only, at).drop()
+    }
+}
+
+/// The type of the parameter after `Self` in each impl for `ty` of the trait of `method`: `None` where
+/// `Self` leaves an argument of the impl to it. None at all for a type parameter's `ty`.
+fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec[Option[TyId]] {
     let trait_def = match checker.names.program.defs[method].parent {
         .Trait(trait_def) => trait_def,
         _ => { panic("an operator calls a trait's function") },
     }
-    mut blocks = Vec.new(checker.heap)
+    mut found = Vec.new(checker.heap)
+    if checker.kind(ty) is .Param(..) | .Assoc(..) {
+        return found
+    }
+    mut fitting = Vec.new(checker.heap)
     for (block:, header:) in impls_of(checker.names.program, trait_def) {
         if self_bindings(checker.names.program, block, ty) is Some(bindings) {
-            blocks.push((header:, bindings: bindings.move()))
+            fitting.push((header:, bindings: bindings.move()))
         }
     }
-    mut hint: Option[Expect] = None
-    for (header:, bindings:) in blocks.move() {
+    for (header:, bindings:) in fitting.move() {
         let stated = match checker.names.program.types.args.get(header.args).get(1) {
             Some(.Ty(stated)) => *stated,
-            _ => return Some(Expect.Anything),
+            _ => panic("an operand has a type"),
         }
-        // Where `Self` leaves an argument open, so is what the operand is of.
         mut args = Vec.new(checker.heap)
         for binding in &bindings {
             if binding is Some(arg) {
@@ -312,35 +335,16 @@ fn stated_rhs(
             }
         }
         let is_open = args.len() < bindings.len()
-        let stated = if is_open {
-            stated
-        } else {
-            let args = checker.names.program.types.args.intern(args.as_slice())
-            subst(checker.names.program, stated, args)
-        }
-        if !fits(range_of(checker, stated)) {
-            continue
-        }
-        let kind = checker.kind(stated)
-        if literal is Some(literal) && !(kind is .Param(..)) && !stands_for(literal, kind) {
-            continue
-        }
-        if hint is Some(_) {
-            return Some(Expect.Anything)
-        }
-        hint = Some(if is_open { Expect.Anything } else { Expect.Ty(stated) })
+        found.push(
+            if is_open {
+                None
+            } else {
+                let args = checker.names.program.types.args.intern(args.as_slice())
+                Some(subst(checker.names.program, stated, args))
+            },
+        )
     }
-    hint
-}
-
-/// The kind of number that `node` is a literal of, with or without a `-` and parentheses.
-fn literal_kind(checker: &Checker, node: NodeId) -> Option[VarKind] {
-    match checker.names.node(node) {
-        .Int => Some(VarKind.Int),
-        .Float => Some(VarKind.Float),
-        .Paren(inner) | .Unary(op: .Neg, operand: inner) => literal_kind(checker, inner),
-        _ => None,
-    }
+    found
 }
 
 /// `&place`, as an operator lends it.
