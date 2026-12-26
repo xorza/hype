@@ -6,3 +6,8 @@ harness to hype
 errdefer
 package ignored files
 @includebytes includetext
+ #[track_caller]
+linear algebra
+deflate
+png jpg
+clap
