@@ -1,0 +1,93 @@
+//! When a window is told to draw.
+
+use core.panic.assert
+
+/// When a window is drawn: once somebody wants a picture and the compositor has shown the last one, and at once where
+/// the compositor waits for one of another size.
+pub struct Pace { is_asked: bool, is_due: bool, is_shown: bool, pictures: u64 }
+
+impl Pace {
+    pub fn new() -> Pace {
+        Pace(is_asked: false, is_due: false, is_shown: true, pictures: 0)
+    }
+
+    /// The program wants to draw.
+    pub fn ask(self: &mut Self) {
+        self.is_asked = true
+    }
+
+    /// The compositor waits for a picture.
+    pub fn demand(self: &mut Self) {
+        self.is_due = true
+    }
+
+    /// The compositor wants the next picture.
+    pub fn show(self: &mut Self) {
+        self.is_shown = true
+    }
+
+    pub fn is_now(self: &Self) -> bool {
+        self.is_due || self.is_asked && self.is_shown
+    }
+
+    /// Whether the program that was told to draw presented a picture, of which there were `pictures` by now. The compositor says
+    /// nothing of a window that never had one, so one that has none yet is told to draw whenever it asks.
+    pub fn end_draw(self: &mut Self, pictures: u64) -> bool {
+        let is_new = pictures != self.pictures
+        self.pictures = pictures
+        if pictures == 0 {
+            self.is_shown = true
+        }
+        is_new
+    }
+
+    /// The program is told to draw. What it asks for from here on is the picture after this one.
+    pub fn draw(self: &mut Self) {
+        self.is_asked = false
+        self.is_due = false
+        self.is_shown = false
+    }
+}
+
+test "a window that has no picture yet draws whenever it asks" {
+    mut pace = Pace.new()
+    pace.demand()
+    pace.draw()
+    assert(!pace.end_draw(0))
+    assert(!pace.is_now())
+    pace.ask()
+    assert(pace.is_now())
+    pace.draw()
+    assert(pace.end_draw(1))
+    pace.ask()
+    assert(!pace.is_now())
+    pace.show()
+    pace.draw()
+    // It had one, so the compositor says when it wants the next, though this time none was presented.
+    assert(!pace.end_draw(1))
+    pace.ask()
+    assert(!pace.is_now())
+}
+
+test "a picture waits for the last one, but not where the size is another" {
+    mut pace = Pace.new()
+    assert(!pace.is_now())
+    pace.ask()
+    assert(pace.is_now())
+    pace.draw()
+    assert(!pace.is_now())
+    // Asked for while the last one is not shown yet.
+    pace.ask()
+    assert(!pace.is_now())
+    pace.show()
+    assert(pace.is_now())
+    pace.draw()
+    pace.show()
+    // Nobody wants one.
+    assert(!pace.is_now())
+    pace.draw()
+    pace.demand()
+    assert(pace.is_now())
+    pace.draw()
+    assert(!pace.is_now())
+}
