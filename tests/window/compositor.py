@@ -1281,6 +1281,9 @@ def play_pads(compositor, program, said):
     said.expect("PadPlugged 2 a pad of rules")
     second.say((virtual_pad.KEY, 0x133, 1), (virtual_pad.KEY, 0x223, 1), (virtual_pad.ABS, 0x15, 25))
     said.expect("PadPressed 2 North true", "PadPressed 2 Right true", "PadMoved 2 LeftTrigger 0.25")
+    # What is held then the kernel lets go of, and whether that is still read is a matter of moments.
+    second.say((virtual_pad.KEY, 0x133, 0), (virtual_pad.KEY, 0x223, 0), (virtual_pad.ABS, 0x15, 0))
+    said.expect("PadPressed 2 North false", "PadPressed 2 Right false", "PadMoved 2 LeftTrigger 0.0")
     second.end()
     said.pads.remove(second)
     said.expect("PadUnplugged 2")

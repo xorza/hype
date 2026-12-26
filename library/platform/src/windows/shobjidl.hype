@@ -99,7 +99,7 @@ export struct IFileOpenDialogVtbl {
     export AddRef: usize,
     export Release: extern fn(*mut IFileOpenDialog) -> u32,
     /// Those of an `IFileDialog`.
-    unused: Array[usize, 24],
+    export unused: Array[usize, 24],
     export GetResults: extern fn(*mut IFileOpenDialog, *mut Option[*mut IShellItemArray]) -> i32,
     export GetSelectedItems: usize,
 }
