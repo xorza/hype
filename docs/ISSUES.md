@@ -7,5 +7,7 @@
   program that uses `std`, three quarters are the bodies of `std`, which are checked anew each time, whether the program reaches them or not.
 - **On Windows a window that is resized shows its last picture in the new size for a moment**, unstretched. Read off a remote session with AMD's driver at 32 pictures a second, the right
   picture was there 36 ms after the size, the median of 32, where one that Windows itself paints was there after 65. A screen of the machine's own was not looked at.
+- **A program with a window ended with signal 11 in CI on a Mac, after its pace was measured**, in `mac_desktop.py` ([run](https://github.com/xorza/hype/actions/runs/51990816007)). A `BrokenPipeError` of an earlier run of the same job may be the same. 32 rounds on a Mac did not show it again. The hand
+  of the test now prints the signal, the address and the stack.
 - **`events` ended once in CI on a Mac as the test chose a file to save**, in `play_dialogs` of `mac_desktop.py` and with no word of its own
   ([run](https://github.com/xorza/hype/actions/runs/51980919608)). The same commit passed beside it, and 65 rounds of the dialogs on a Mac, six at a time, did not show it again.

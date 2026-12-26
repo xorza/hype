@@ -410,7 +410,8 @@ def play_menus(program):
 
 def play_dialogs(program):
     folder = program.folder
-    aside = ("Focused", "Key Released", "Redraw")
+    # A real pointer that rests above the window leaves it as a dialog comes, and is back once that is gone.
+    aside = ("Focused", "Key Released", "Redraw", "Pointer")
 
     def dialog(number, state):
         code, of = function_key(number)
@@ -526,10 +527,14 @@ def main():
         }.get(played[0], ([], []))
         program = Program(hand, events, "--shown", *more, has_ticks=has_ticks)
         program.folder = files
+        play = play_start
         try:
             play_start(program, *says)
             for play in played:
                 play(program)
+        except SystemExit:
+            print(f"in {play.__name__}")
+            raise
         finally:
             program.process.kill()
     print("each event is told")

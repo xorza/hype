@@ -10,7 +10,7 @@ use std.clock.Clock
 use std.net.Net
 use std.random.Random
 use std.tasks.Tasks
-use unpacking.Unpacking
+use unpacking.{PackedBy, Unpacking}
 use way.Way
 
 /// What the other end sends behind its headers, read as it comes. One task may read it as another writes.
@@ -32,9 +32,9 @@ impl Body {
     }
 
     /// The same, unpacked as it is read.
-    pub fn unpacked(self: Self, heap: Heap) -> Body {
+    pub fn unpacked(self: Self, heap: Heap, by: PackedBy) -> Body {
         let Body(of:, ..) = self.move()
-        Body(of: of.move(), unpacking: Some(Unpacking.new(heap)))
+        Body(of: of.move(), unpacking: Some(Unpacking.new(heap, by)))
     }
 
     pub fn way(self: &Self) -> Way {

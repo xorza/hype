@@ -3,7 +3,7 @@ name = "tests.http_server"
 dependencies = (
     std: workspace,
     args: workspace,
-    deflate: workspace,
+    compress: workspace,
     tls: workspace,
     http: workspace,
 )

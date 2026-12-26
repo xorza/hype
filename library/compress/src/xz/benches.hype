@@ -1,0 +1,33 @@
+//! How long a megabyte takes, of what Python packed.
+@when(bench) module
+
+use core.alloc.Heap
+use core.panic.panic
+use std.bench.Bench
+use xz
+use xz.test_data.WHOLE
+
+bench "1 MB of one byte is unpacked" fn(heap: Heap, bench: Bench) {
+    unpack(heap, bench.move(), "a byte over and over")
+}
+
+bench "18 KB of a log are unpacked" fn(heap: Heap, bench: Bench) {
+    unpack(heap, bench.move(), "a log at the last")
+}
+
+bench "3 KB of grain are unpacked" fn(heap: Heap, bench: Bench) {
+    unpack(heap, bench.move(), "grain")
+}
+
+fn unpack(heap: Heap, bench: Bench, name: &Str) {
+    for packed in WHOLE {
+        if packed.name == name {
+            let bytes = packed.bytes(heap)
+            bench.run(|| xz.unpack(heap, bytes.as_slice(), packed.len) catch _ {
+                panic("it was packed")
+            })
+            return
+        }
+    }
+    panic("there is none by this name")
+}

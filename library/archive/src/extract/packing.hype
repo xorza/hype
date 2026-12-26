@@ -1,0 +1,44 @@
+use compress.{deflate, xz, zstd}
+use compress.deflate.Format
+use compress.step.Step
+use compress.unpack_error.UnpackError
+use core.alloc.Heap
+
+/// What a tar is packed in, as its first bytes tell.
+pub enum Packing {
+    Plain,
+    Gzip(unpacker: deflate.Unpacker),
+    Zstd(unpacker: zstd.Unpacker),
+    Xz(unpacker: xz.Unpacker),
+}
+
+/// How many bytes tell every format.
+pub comptime TOLD_BY = 6_usize
+
+impl Packing {
+    pub fn of(heap: Heap, start: &[u8], window_max: usize) -> Packing {
+        if start.starts_with(&[0x1f, 0x8b]) {
+            Packing.Gzip(deflate.Unpacker.new(heap, Format.Gzip))
+        } else if start.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) || is_passed_over(start) {
+            Packing.Zstd(zstd.Unpacker.new(heap, window_max))
+        } else if start.starts_with(&[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0]) {
+            Packing.Xz(xz.Unpacker.new(heap, window_max))
+        } else {
+            Packing.Plain
+        }
+    }
+
+    pub fn step(self: &mut Self, input: &[u8]) -> Result[Step, UnpackError] from (self, input) {
+        match self {
+            .Plain => Ok(Step(read: input.len(), bytes: input, is_done: true)),
+            .Gzip(unpacker) => unpacker.step(input),
+            .Zstd(unpacker) => unpacker.step(input),
+            .Xz(unpacker) => unpacker.step(input),
+        }
+    }
+}
+
+/// Whether it starts with a frame of zstd that holds what other programs put there.
+fn is_passed_over(start: &[u8]) -> bool {
+    start.len() >= 4 && start[0] & 0xf0 == 0x50 && (&start[1..]).starts_with(&[0x2a, 0x4d, 0x18])
+}

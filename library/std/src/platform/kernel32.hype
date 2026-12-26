@@ -69,6 +69,7 @@ pub(parent) unsafe extern fn CreateProcessW(
     startup: *mut u64,
     created: *mut u64,
 ) -> i32
+pub(parent) unsafe extern fn CreateSymbolicLinkW(path: *u16, to: *u16, flags: u32) -> u8
 pub(parent) unsafe extern fn CreateThread(
     security: usize,
     stack: usize,
@@ -215,6 +216,12 @@ pub(parent) unsafe extern fn SetFileInformationByHandle(
     class: u32,
     from: *u8,
     size: u32,
+) -> i32
+pub(parent) unsafe extern fn SetFileTime(
+    file: isize,
+    made: usize,
+    read: usize,
+    changed: *u64,
 ) -> i32
 pub(parent) unsafe extern fn SetStdHandle(stream: u32, file: isize) -> i32
 pub(parent) unsafe extern fn SetThreadStackGuarantee(size: *mut u32) -> i32

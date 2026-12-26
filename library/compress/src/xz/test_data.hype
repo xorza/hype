@@ -1,0 +1,1122 @@
+//! Made by `test_data/xz.py`: what other programs packed.
+@when(test || bench) module
+
+use packed.Packed
+
+pub comptime WHOLE: &[Packed] = &[
+    Packed(
+        name: "nothing",
+        lines: &["/Td6WFoAAATm1rRGAAAAABzfRCEftvN9AQAAAAAEWVo="],
+        len: 0,
+        sum: 0x00000001,
+    ),
+    Packed(
+        name: "one byte",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhARYAAAB0L+WjAQAAYQAAAAAFK2Uud4QCMwABGQGlLIHMH7bzfQEAAAAABFla",
+        ],
+        len: 1,
+        sum: 0x00620062,
+    ),
+    Packed(
+        name: "stored",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhARYAAAB0L+WjAQErxn6Ba0v74vtU9r3ffBzhhwG/Md5Wcg9HZ2aHWaqIPFnqVhN70oWh2DxUVS83rmVb",
+            "2gJ5mMzjGnaOX9mZjx8/Nu5DeE0N+r6m2uSGjtwpbU7/VuFwIPuPsVgFkMUJ3FPNqjtImVLTUp0Gn+q1wgYTmEmyAR6sMogxnFJG",
+            "lXE2j1f2OR0W+oh09Zh8F1xBu21xjg9wWccBGy8zPZHAHaUNDaszjX5ejz7maHSmOrHDkxGoZMfbyuBg4fO/CQBnouMloCExh9Vi",
+            "xahPfi4Ja5SfsG2pnloLRnCAts9HDKalKtis+6Drt3kkciOSSIDFpqeFt9eMkOSrY0RSZuOcMyX5Xqq6c2BdS3F+vqmMVxlxw8pe",
+            "5SozrIhRZqF7dWdkmmnvb1ZCoB1RxQL3u5JFAMhBz2JZ59dOAAHEAqwCAADMqdU3scRn+wIAAAAABFla",
+        ],
+        len: 300,
+        sum: 0x81e292fb,
+    ),
+    Packed(
+        name: "a byte over and over",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj70I/ANFdAABv/f//o7f/Rz5IFXI5YVG4kijmo4YH+e7kHoLTL8U6PAFLsX7JiopNL6MN",
+            "2X+m44wjEVPgWRjFdYrid/i2lH8MasDedElk4ulcU7IE2PdEDKtfDW1G6eXDdoi3llestk3haR1v+0uIEGxCy4g/XACP0E6vJiiU",
+            "cR89jyThcJ6nI1/sKMuF0ZWYin4qkfIndfcZwAaYTZj92K/VkA/EJVP49ZE2MQWlsO5vwXBNRwzRkRGqrWAdus6xJxhcWYbpZlJY",
+            "vul2rFnk5VsFCPmTwz82AAAAADKzVZfu0uHjAAHtAcCEPQDV4HauscRn+wIAAAAABFla",
+        ],
+        len: 1000000,
+        sum: 0x43210001,
+    ),
+    Packed(
+        name: "words, with a sum of 4 bytes",
+        lines: &[
+            "/Td6WFoAAAFpIt42AgAhARYAAAB0L+Wj4ALGAE9dADoaCM52x+Xp1gc0w9EOv85V4aq94OSPmAHdjeUHVJ5lJV8nOmp+tNNJAzgz",
+            "aaLc3NuL40jEXWQQwnSV8Tcf0AC8JmkOizjenu35mCVwAAAAAB76ockAAWfHBQAAAMYvT7o+MA2LAgAAAAABWVo=",
+        ],
+        len: 711,
+        sum: 0x8669fa6c,
+    ),
+    Packed(
+        name: "words, with no sum",
+        lines: &[
+            "/Td6WFoAAAD/EtlBAgAhARYAAAB0L+Wj4ALGAE9dADoaCM52x+Xp1gc0w9EOv85V4aq94OSPmAHdjeUHVJ5lJV8nOmp+tNNJAzgz",
+            "aaLc3NuL40jEXWQQwnSV8Tcf0AC8JmkOizjenu35mCVwAAAAAAABY8cFAAAA0G3eIagACvwCAAAAAABZWg==",
+        ],
+        len: 711,
+        sum: 0x8669fa6c,
+    ),
+    Packed(
+        name: "few literals",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4ADHAFldACDoDOAEhmp9nH+P5Ma9jXV3y1ns/oW7Zypg6oCgOW6GOutgrzm1lKp7/MOZ",
+            "K+6y4vXT6HbwY029XRQm1tNi6Z3Nut/k43rNWiL7CSsA480yw6rs87Rz8UEQAAAAAIOmUOhVOJSsAAF1yAEAAADQjGP5scRn+wIA",
+            "AAAABFla",
+        ],
+        len: 200,
+        sum: 0x3c703388,
+    ),
+    Packed(
+        name: "grain",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4Au3BVFaAAFj+ftaDDxwjCafx9Kq1X/nRfuFH0cVCaHrtTW0XZ4uMAzNzmisdJVyMcFH",
+            "G7uABpb+3M2XimBcUnXMyLzTtGnFLc63Xn5l0vFCE36+mfIM8ssrtub2y2Rm3LJnTekpjDenSojPuT/oESvDZ0JN9Cy0+DtgVyJ3",
+            "td6qUEcD+JROnVunnNtrzFlLeQAF6WciY9ogWF6wCW1ND0KxWL9usqvlD4THMcac33z5eb0OxP6uhvQoRDxA3khulQYHxsVQGQzV",
+            "XCHMqOe2B8U7XQuUyJpkgiRyQffZSP1AehCZdWJkk2nBkvl6i+59orChQ6g2R9kwrGoCzYH2ZSVO4eAdwNcxz5hJ5TDksR5MOMpz",
+            "Se4XIR5vkUI8cPso00t1NaoqghQygDdWtapZTTDGFnS73R4sEV7+k76G02iqytqOn/o83RYNd7kNOkgIVxg3wpiGPYrJbgpcVZwN",
+            "/n7q8xdPUft2khbx+xcfuljTJFVFVXdtJosv3++PTK7uQ9xhAot+lHZp0lXN+U+Sb3p4zj6fW/gKy1435TiBVHD4X1pH9vS6DpLw",
+            "OdC0itN4xASh8Ns2mhcSpZ2ok3JEIGSQvFFUf3nQvnRiW3K/wQShVAsBB0BwGufPWBnGYIDtEvHzf8Ax9yezl4FGHPVN/YJXOsaR",
+            "dvgIOceZsvpHZ4UkZ6sStoU0SqXWZapULYlNf9ml9KmTMdkqFe7K6uqe6oTZ/kbUhdAIXocnbFsqTq0Y8tGz9TcSERAZG+BgV0up",
+            "FZbe3GXjuAfbe3ULrMu2iTNUl+E7opEtVbx3XysnHOan9Edxo0axGlQLJfS+vwYOxQb4Z302OoTsmcqmbYv5csGcANSl8/0MCe6o",
+            "7C0DCWIGiihh/XOClBkshyPB/ObNt+m+e1z+vIYtgLM7rJ6zSnMIz9iEstD7a/KIPluUX5uRi4YW4q0BRxFiv++iCtI+OrCScDee",
+            "9OatmVMsZPqJ0Mlc4KDXLZw8NDcQiWIpryG/vhzY/0Rr3Il6xcHFpYO5Ypy+jIafHmSCYTuZVWONOzNrByJpLzPMr+Uv0wioEdP8",
+            "bk+df2yd/f7FbCELoTYdJghvA+ouSoZBgFv9ngK8ciTQj12shtTc/W2et2svQUixAETjQ6apOamUow+nolDTk1txt9iUPmoqT4YW",
+            "Yi4lI5JUPXrwD13RDOx+rLH4HBHmLXvlspm8EllqGh+iMbXEQuDUaBLGoimShNj2uMcwmNy962/H1EiLy2hp72cWjmcTaHMRTPfL",
+            "howaKurWbSi+9f/8SzuLUTAGkMBcqd+QICI1rmQ4E+x1q2TB9GFiV9e9TEpeeiX1F3FmyOC+GjeYv1AduVEQs8X33vJccC7oqdw3",
+            "5ELP1in6Kdl7qfummhE9S/aDw/OTuoGAhsblFXymd0nyKG4F9m4cVoeXbVsWp7kf/6U2tdi5AzpRNEoJs6UqnzZWGFyX8t8Q1alD",
+            "UFgGypFK7sd8wcfGoYQ2V4wvKs7vqw8qXDkg22P+TtSpSUmU6AaBe7O2/+TtvJsGdP8yMT+OuT0RSszj4+TwC+jQnTJSwiFzosnm",
+            "b/1L1N5Ys1+aX3pF8BSldtz9hmBoTwYC3zprSz7RY4RVQoqh81MgSOYjuxaty2sTItCPXzaHA/ks1z1btzXDElZwQyVrQbJCV/8q",
+            "jizFKoGbrchypAW14i6bS+3MgCF5rGvzSgEg12p11XaFD5PTAjYpYy/OC0arbE6lqGHqwkG7+VF//LH9wfVR7HHDbBeiAa8Tgzwk",
+            "GMI9s5TmVNbMOX3Xp5hbvpNETtAqniYzyHsrXXuwUYHgGRLL2vSZEU8AAAAAAMUPPTB11HUSAAHtCrgXAACgF5DiscRn+wIAAAAA",
+            "BFla",
+        ],
+        len: 3000,
+        sum: 0xf8cab3af,
+    ),
+    Packed(
+        name: "a log at the first preset",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhAQwAAACPmEGc4EfZDXtdABiMAg0BoMkVMNfBnlPLjc4D9nkt8LY0wpqxjJASrIIZkAaTMcCSXtXJy3ke",
+            "KVCN+P7eh4e62lCSCq6iJxgYqet+leqiorotxrRgmuob5XgwE9EmhP0G8rCH+9uuELPo3wQ6E/Jqa7JUE7dq/C4aN8SiRgf/3lRU",
+            "isoaD0hPXIm4snsShQ76Px3Ysu2hUSUhi/N6GM74opfC1niYr2FhB1S9M1CnxtuEQoswOwRmIIx0nkFx6JVEsrPQBNdNF+7j1izp",
+            "ZjY+4uEGFuxhrM8jdBi+8PTKeV5LG97D/uuqU8Vx332feix/1JUbgV8ZmbMiKAHLaSyp3YNsxONJ3/BaM3KjLX65FCK+cXzYXCE+",
+            "ENhl0zjeWi80TpyimdxDCjmu/i3zseDaRR/qXWhtCJJ6CKLfmnPquIDuuFFdh92zcS7YHov+EGKMLniu2bOVv0OvZl/9qJQ4NUNr",
+            "2BQgo0e+7/NZ5lo/HmfyPpKArnmw68aw/yW5tgmmLbze2zjJ4BpfLfXULeZ/m5TbZ5u8IcQIH2t8NI8yjeP+Nk4BX1pSkKd+S4tm",
+            "0sscD33td5SDP3gHUt7fs6og/A/Q1UVhnG1zXorpxSDNkfn/5ZUV5f8XZpg//bCYgb6VZtEjxq2KrBPTrYFcSS/fA6VBetHWaNeV",
+            "iJpEpCkn9MFkjhXx13HNpEIIUKQMc9muGrU2M2PzSBgu7wfDtsTS2v/AKl9j7B3LAkXrGFtfMpI9gff51o2C6oEQ3AdMGI8JT9HW",
+            "F01ZS5mhQg5YmjAfnHwrRcHv1mUZGwMQRrsUofD4s+Vyk2enRP/IZKwZPH30Amjk6u9IrW8h+TXHz1VtLg6VU+K5l2JTZMAN7ie1",
+            "JXZoW5YtB5NeYZkf9T4F22a2XIysjxS9Zsah1O5Gkk5CJP3Tr+jY2UrA+D3ks03HIsZh4l2gpqrxYxZcDSm3XvgsT0VCxiLvCPmj",
+            "2FGlhtX4e9n2LsIfzVLG7GtmMdndqTsh39EdO9DgDi+TPKst7fp4GNqFTX6kfhDahi2j2x0DKz3bQiUPvivMtcpEk75xDFNijs7t",
+            "QoMlSaw1NKsY875ir+V3byBzEyzb8SdwmQ/5wjILG4qrApvmHBK7biA0N3HYp+TEv4WzmO9rzwkY+H/c5iNbcL0W0ZYatu+sZEAp",
+            "vH3mqbEzi4NCqwkzdGG8y3D01LDt7feEW92YTR+0fqPdzJi17hlmbL/j+3CfYRdZmI3zO+9XqEnEO1PEoFviGP07aoC6a1Slsa3Z",
+            "dpI9bnYPGPdPHFQ6Fj10xiyUg4oF31ealEJZQQpMEuDLvZCy7VxFJMAcrEgynybT4cFJu3+tKfLJoiTI9s/FXQoMhJ2UhZwMBeU0",
+            "xrwc6u8WAgSZWPQBB+VHue5xFhKyua1/kaPyxphMK40MxpTyArfqQT/skWJdSngMlIFY75HsbOt9fTGCrObEU27b8QLQJ8vVpUmK",
+            "F4Yy9+kiDKCvHztAvf845VYEQq81xFyDTUG0Bz9Ow6mEDr0Sb9W5QZzL7HIu0T86iq1CzMlY5JLymkpcLnyiM13+9Ufk7VLKMxEv",
+            "PJMSI9ErYp1HFR7TV8d8v9AGMjgM/yN20C2VhngjwF3tjOBHPQNsI8lSR7ssaB4RXZisdO7I759x9/3A631hP+FzBIf+kNfEDzJf",
+            "fBnoKPCwAPCj8UzXV+h4RIlkD6i58hdu1lhjX1S3EVfxLcfDMfrg0MmIGx9GC08dah2V7nVoI4vuQsk8g1CLPE5fl7WFkaLmbXMD",
+            "XGKNNAqrAEk+MCuPFAW5SY2ALgytLewzsIeakXPxe0fl6fjP9PL+/Yora3/BKarC0zxUzxbVMdL6XpC3kbL/HPSuQxlG4guX2T8+",
+            "r5l3QN7XVTneRU7/fWZvozr3cH7tTxoOQiuZpazEECbOwcb9tRI3D5/ZCl9eJytWahhQ4vA+YWCQCvIBW1i9oMkOiDiJgLjgB+oo",
+            "ymRWXPBhQ4AhkmtJc1HRkfGu3TwANmyuAH4UHi3emweg7Ok8fTzvp34f5PkT9DYub3BvZIRa8P6RAlmR83RuOOVEEiMnuZt6kiWu",
+            "PX13iVlG5lPRQpw7ykyGnDcuoucxarScJIHbRwARgB4NBdY1iyDDeOVQNrOXYeLZdAHRvxrq0pK8JkXBBjVT79mCiySYN+giRhsi",
+            "IqtJT350Nt5c07tqIPDIRoiEnt3y14WqKVulbs0PjqCorPEfMP+EA5TxSJb8txhQC5C1/d5VKQZgmqoWdNdWJs4M9lK7GpK3BdSC",
+            "Im6dY6di4rqIC7/pyeBYb+t+SgqTiySyc3u5UXWzzpxiDrDW/sF8ZQX6l01hd0dmHguHlgzTIaou25j6t8W/9JzGFcAU6O3ofjAu",
+            "eWQ7/i4TH80ZRiBxORizmFFPZuU5yJ3DUixJCxFufae8VFK+VEw8EU18c7Pdwo14xzxwfFnrhPR2rz+x9asG06uEULzuQcnucWDk",
+            "FLegVkeFvtsixUGOfKMmOJd60lz+jNfCh/8skKksxpU0yjkdMN2Gu2Lmftf/DDkwIp6wYcCSaMNtC+rqYwX5l/NciOHs5S3UVne8",
+            "rcUTbNP2gBThQhvfRts/xk1Z7LtHjUSLrUuruezX1/iHIfvsPdWbmfGambUzcT9su5Cq4RUHao84u2ZY5pULzcGZeZaVgmHbkm8w",
+            "8hco8ju13ZVcIjXR/6K0dnYkYU3XjDtdLL6lTcHP+rb3TF4gai2ZYryk9gRY1pIjsobprCWUOIpv8Y3lS1WLe1KATUj28PAE81i5",
+            "CHDfRTc2jQsdB9vhOnLZoWodjaC6pz/l3cI9/ksyM/u2rzeSO7uHVE7uhgEPBD6m7XELT0DtCvYA3uWSa/R6a6ecKnk12WEebkZR",
+            "gCcpklkAImFm9Pku0UILS6vgNJsfDyEV4vRBiBA+QwcSCAtFw9TOcB6ng4+UYpgSW61gki9MdD8NAuQysiUbxnI1OZ7jOumhxmYw",
+            "gBKiuMhGEMUS/wbsDxn6gp+RLD4t0FnEfeOGbaWo8gkT8BbTKGP61Ez6/cbhTGeldzG7xbXxyFB/rH9o0T4PqH2seTqyDS6RcTTN",
+            "gkiJvVZ7iapGcpzskj59rpyVmAOTODc4QwO6fK4F9jHpVW2XI9OaHcybl4oFFgUUEsC1/EUcZvRCBFtppMGeK14vl9tmPzEFPWH1",
+            "fXBsZZB4JCe0YhycwyuawfufGYz/DeiQ4u/QpMiRKwbWhc+mhzIlUwovVI3Y8aMe7IBj20f3S2jaszw11J3+iAlzid1vfgVjAOTR",
+            "FSf44KNv/8OLbhxMAzlWT+JzPVrTnULggTZmhELnnIdR7LTUvadJtrff2YJiEBR9gvQ/IO4C9xrLe1hxKPMeOiatkX+RlFGvTJ5Y",
+            "Jz5PVWTGMQqf8UJk94dLObfC2md/IK3EXsOo+dcEXRYI2aABNKyPlJ7Njn73Ox9vErZmNzz5k14KSJbDEs103KukfK6191YTH6lh",
+            "d7vwmfwVZKgmLE5nMr9u3bO4JMT0WcPNzqKJOdZjh9v3yXVJ5sDdCMZme5RTT5vHhYHKGFQWMdKvQRPgIvS4ClU+/1iqH1TImkzM",
+            "d3tLIfjEvVuFJxnNTbr0lwuU7yhATfylt2HaKlYWnjF+HQneN/QYw4V/7hiFTdRXjpA0sia8V6NPJR6iFCVDNvekJRxZdTki5szw",
+            "14yzWdq5T1byRDjddsmSARcAlY38Tl7TECh0oXC0/aWqRnsKhqRSMGqqoBH2qw1qUPlMWovyYZ7Cc0+kp/rW6uGeb4XkJhTEMU2o",
+            "hnVermm2FykVbaanVfUThvRsY65kpcKFSxMvCLRckysI1zvupncC0rEdQK/8iAiHoWYEynUIjiGthWl5nh+HkDLm/PK61aA/PMsb",
+            "DS9diHyNZ8OsYO6ey4JvATUwkc2936O7StWT102WKJ6+lKYpecoI5ePG0tNAlLamTt1IZguo7H2FFDlNpSXqJ22x7R+cKlzPjZxn",
+            "DLtfEoM9go59wt1nHkRzmzJmVt9nvXcXezvXPxBR64NpavUJ8lmXBZ3RElfCrxdU/T57AbgfP1zH68TUCqKw2n6Ouu6jV9ufk/kn",
+            "UbZqB0d8dhVOK+hH9Jf0YfcXV5VgCLDUTvOzcdHSADsyPatTbQHoZH6jkLt1yvNIVBQ8GWybD2UoqTkUnPsi69oECEyXcP3YHElf",
+            "IjCOkdoYJEpFoG3TRqqN8ZpI0yz7Q1KZNXAVAgf/ELV/+l1RUbl6eAcOOvZLxKHjP1Jhv2wrWNQC1w+oBxtm4eth8GP8OZ3QEuJR",
+            "bCNt/Ii/ChXVkUg0YnC6v9h+6NDPnozSqMaRuMtq6HXUUjxSnZ4xJ3ku/YqEsksRUEGkULTtIKskPglf7gB3+iiMf5wBSh2jpjGt",
+            "rxv+SoTZufdkSzY9CvseMSFiezF2mEtctHIH8OUvdAxrdUIFUOi8kNjughjyCl4NeroEZR6NWRXGMk5w621dDEONgFpsjZgcDZf3",
+            "rPGLjc9GU+zzCSfUMOkaYiqZqFNQi4DiqqgWrQoLartSkXN7rv++pVusEQG1OhT/CEtZndU0nC5cxyDgp+KL+0C5hRyxWc/6fSyL",
+            "zoei780tfNT4j33c5iXPcRZAdUSKPq0qauSZHLYb8pAAANIKOkZA6VCxAAGXG9qPAQC0YJ1uscRn+wIAAAAABFla",
+        ],
+        len: 18394,
+        sum: 0x0785b697,
+    ),
+    Packed(
+        name: "a log at the last",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhARwAAAAQz1jM4EfZCw1dABiMAg0BoMkVMNfBnlPLjc4D9nkt8u6gTP/CedpZ1mWir6pLTorZv2bcjoXs",
+            "4s60As15zPOJhO2gJQoFs36hhbPZ9CZr9lpjI+tAUa0hxrPqPInqdWl5mbg+bjW7AiEvCvrvsPGi6ifrhR85wwEdpnesaonY4PLI",
+            "kfI7Tvr7rbcFFIESoX9RFIdaQ8d5hQqN3ORp6WrvNePL8MuyG2xg4oR+mWBBQjTRlDjAAK9FwaLhCptK/Qt4R9ltIkZbpo3ijpN5",
+            "AarO8v6zo0eNdDJyI3QIuxwlNG6aKMyGlaq8qmQWgDW35ZoBENLVZwM3SqBAl6pm5zKE3vKFBYJfEsyrxe9tuxVuxK6RlzMa0KkR",
+            "33ASr+TjGwdwuBWfY8EbZCFmlh5j6ruYV5eFHC6hKW9bxeNzsx8V2mT5H+WGJWdi780E8DVYxvZo5qmmIOsrk9LqoSWX3SUjiC1e",
+            "BK9IDqVP6Nle069TVrdPs2Me0fcy1v+PoMiw8IlOUiT0l0XlM5XYiCxqX7t5NNu2plFhyoL1CTqdz1tTNo9RlEfY/KxiBWETy7CI",
+            "mcycLD042hPqvaUNm/6dCyj0Hes4fZdgy2gc9h7vwrY9jFcdAVfytcQ3FEicObuk1awt4jjDiKF9BJ9As/X0YhuvHaTQSV4XtBft",
+            "zMo60oAHxB0k7+bBvMaCxbnWaKks1dYSIOMvwyPWGLQyhVK5LAPsbbGsmZN1J76Haagw7/2vjTQ/547T1vD+ttH6c+gnk72257cz",
+            "DwsBkBNVoSRNtGDGkONpc9AxLjwLjOz4F+brtkqEqpNF1Xzah7gpRDWVI8YlxUYfaD/vUg2i8HIscc2HGA5lrFBO7m2AVATriSG6",
+            "dlqm7OKs0y/95QspE1CT2cQvlxm2CcDVxCM/WGU+fBVDiXPptEP4iRpxwzo1YNPPeyP8AHPdk0QSel6oOJet26/IrS/OVXoqI9s+",
+            "C8a1oE41LS2n1ndUYHSqaDRvoEQDgKl0ObSXgIQb3YZvy+ECNjwx/UIWIG1TtHgwHmlKKVY2BmPAPjtfAGCPPw4XIRITbf4l4+9i",
+            "oPhd80mYKEx0HdCnZWRB2jjlurewqPCE0IALg78MCBUOFkaeC9rr0I401u+EoyaMbYQrkGdbpYj/VE0aPz3BHbm4+o1jSoWuVQbX",
+            "Xy3nubgS3kyJZqQsct/FVBxeW9qbunWWBaEM6WgRnsc5iPr8lkfNt/XrH4oSnrzIuovj3FH8ZX3Lx17QxLLMpH0nDuEbB5VYG3mG",
+            "apne4MYtsPqDXGzH2v9VYnoVzk50+gN7IPBJ70DrbrJjAj5bGjeGEffYwwipT+Hkoc3BeOLYS7UXSbCu6HlLytoQL5MOjn7xIsTT",
+            "oZM78Qak8kdns12zSpOU7XchdNom8Ov3jtqbeW0XFO6Fu6kmMGCsUlQibgOW7aw4efWGHf1Uu+0HUMvypLhvydXVuPYCdCpx3blf",
+            "vVbTQIYgDBHmhCFmJaT+ogOWvyDDq2fCgGrsQhOgImcCn1dNcQacX4B3K4yGl0f8DxRGQ6rjz7iNXcd9TJ9brog987y6EuHrDDJO",
+            "3Vs6n3bjiEPJMpKn0BIkcEmiU3tNQR4cYB4Cm2lgtItNaAX0kPl7cUlPKH//09wP9PQEwoqOi1sF9OD7OkWATEI2xma0T2sUfDiZ",
+            "8hJnexsgT/fdw5h3AKPtYPqKuxZUo0M7qHxV+QYeRX2mbRkReftsJ4wwPCeJLiPNWX7X1eBU8GA0/lZfm6LGetsQ69LPg9Aj/gNZ",
+            "7jxjYPh30WrxkDKZhtEPgFLhkdKekiruNU9eZLDxyK2rAcAbFROeIx/OCupJFwYCpe2OK5qy6Yeg+V998zNEW/9S1YUe++jNk9GX",
+            "uENJtUERgfEm8zWuIfRpm/FULikpqAH6YIIzj+UddjNFb6kj+qPAaCW6ZME96PY4jzUXJLE60lBbRhJQ/xFmCkpSD5VjxXZP0hZE",
+            "ar+YaXtaGRdsM6ONTm42VDKPe1ZatDiRKf+cYFYD4CZ57+9a+TWjIbY64Tx62PqHc6iYTwUFRhESkd78nght0aPIks16PzN4F8OB",
+            "3HqBwBdMYlgayQrv15AgthFS/YtMfg+lCMFOehthiz8a3lKa2vD98XFkA5A6YVjDVmqW8mgqPx7s4lq/XgOVrlns4FQd5B0DtFdw",
+            "xXyL5DgWW+xVk1U1Obx52TYPQPBlLaEK4i0lxF22tp6is9AVfjg92gPMbAA3/85hORi5bnxIO0TROtgVYwt4ARmN8qF3Yt2xbBCx",
+            "oBQjmazAPx6o14U/EH4rtZlqsuubZB0/eMcCwArjTKpiBFhsZf1P0ELBQWbnTA9L46Ska/psPSFhq6DSFE6HR9Hu4SpQ67BWOZ0+",
+            "hS0JZYzaxCzfc42n8tpq/mq+z/yQaw0uCHjYh4/6NmjAQt5nC30hqiESBHJLKE8Vu7VjrRDngtNSFaqjIBKUTgYeKZB3sJvbzhQG",
+            "1Ajc/1RjJfC7IhmCAgmganckQEHpDdkUwql7jfAssZn0RLaBmV6Jc4gaUXtkuUAfD1o+jItBCpU9Vccx37kTru6O03GBgPTTtPJA",
+            "sVFamWbsS/BYnWfsCvuazTxnFyTgPbjb4+Rm8wsHND9GEaNZO2zs0EwI7GFlHdRX0qVnlCe3ZmZBHxH/0FFG+aRfKUOrjTh0qvbx",
+            "/MWFD5JstK1b3o81g0aBpI2k4WxqRN6uCzVRckSVi/DqhJy0vLHWSzJX5IgFVcZyRT3ggEDFxmurDGZPLEtu2o56w08DdDK5IEiG",
+            "cIREyihN5qaHaJuzMtmyarrAhtR5N7q57Td79A9MGpW9ybIoXNIgifDINiCKXKBv6jj3zgWp9Ph+H8HRgbUmKQWb4IL88CKtQ+Gt",
+            "7qlrsbUIXZ3jXTJNzHlphYUrhpST5ZY+3+bR+K8b8ZV1VpS65Hy6hVsqTnaFabcwP1Rlo+GnXGo97X11aKrtL05xAp58B7XF5jok",
+            "VJbiCvfo8/rPreu95jn+blNMEwHW/wBoj1CzXmDsUkygtT9n3Cbpie+54e7Vj9Rgd5PtNiDLx9QZ6mfN46kYwlbG05A2vejrhGsW",
+            "f8owPnqEYAhu0kSkbgH58PCWAUm3SbxgnozHQiUZygGTWtt2sWykTXb2eO0UtwLNUhAoVf3vM8cGMbquTLemP5kAJk1FZfpUUrDg",
+            "gfaNWH6LIcd82r+XBL2mRVja48E2mv1ZjVFh0KMOeOkc1dzVeN7MlUddUuNevJ4nT7An4FpWKm4BiVtuoT+1R3o4xXNG/6VCvilc",
+            "blZEKbh2G8zdK1pdUKNL8n1YQ4mxGrpNOkswva2BxuYvLPaC8kAYabB7qjAlpHP2kuCwQvq4HEWLeeNFGo5lzNahMVzdx1vMdHXp",
+            "cyqFzPyVPcF/fBQgS1ek1ZdwYy4dFGsy9zhSIIk5sMiRgEne7fM+43xFppwhwDEm1I9F0zerjJg2wzV1qNV2ZXj7XWFKf/wJx7uv",
+            "M9RmMzaxJs/F+bVcl4o1hN2YEB3vPiAnrqxLtjOY5qCUT++FrEKN/cD0LxFwQlt2AQpUecYoXA+tAdh+M11B7FJzLPvg9if8XaYC",
+            "lXN7jwad0xvbrHBWf+EQEnQjIExn2YkpAK4rByKjhKPMnup8ZI4C6uHIfErGex0cEibGILR266QmKYUZ1do/nzGzf2+P90FF/DUR",
+            "oo3TiIvpXsaHnxTFH3XUp3PSYuGXmSHhvBcyiMbxxGGvkXtVLtySTAY2BH3Gdu6ZOKqer8YbgR8UI3xNQTnkPHT2vkTt5pig3G59",
+            "URx47Io6PSow6AAAAADSCjpGQOlQsQABqRbajwEA2MJ9qLHEZ/sCAAAAAARZWg==",
+        ],
+        len: 18394,
+        sum: 0x0785b697,
+    ),
+    Packed(
+        name: "a log by where each byte is",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4CsiCCHQABiMAdEDAKbQlFfWxRn4Nf4khnfsvatcIBFLo+YiwMKi2Qh2pVRRTSTtR/8E",
+            "+tze0NIM9zXvFL+EOlbVp+xMD+V3GFot1FlXmxgjiHbiQ7Spuuzmq76v5ofoyF29JqYbMW4SMlvtrUVuj8SlUJ8rQYPdWba8p6xU",
+            "S6Gsu2JnZRo88GHG9L9QKBLh0KoGw4lHWNj+saG81tJmV3FGyg0acQu9QaGC01su0NQ86cEYif1QVyTyJXh5MQo9wAQmIuAsueDB",
+            "aa/UbRhA7sPwELA8Fj0gJAK9ca15xNB6RCho6tdYVe6a/wHweQjgS+mF2IxTma/gw8gcvu+WNDy4zkBaEAL9YDYw/USDLVGIoTY5",
+            "8msz8esmovT3oIa6mi+XOV72IVX37RXzAY+iZZ1OHqFgJCnhduLUtBQDmDSvuTQwVpSrpTzALR83L7u46WmVmH7JWqyk5JoSeHaZ",
+            "8pPEJzKlYcicRbtbKjHBe3kEZdZY3B7Ws+hmH1y2KbdOqNp8e4WDEJjgIW++pBqcVv3Cya7Mbgxjo1qDLu5YDDB6vrjHho9Xcy97",
+            "KNjQoIiqhTcoRWWP4xYgYIF7Q/7ALPiihegbVdWQXNu1hsRpfYfrym0WhT/9Bgfkl/qRxoIQHOR6v5XpmwTqDOyU8tV+6yNbBitq",
+            "tIaU2N678KIMpC912S6zoxZ+Zk2Ga/W1dw8YZO/Yf0ZkIXweeC64/JKOBoFCvzv7O/3s2HZoLGIof3R+M+kPRioTyH10K35E7e4T",
+            "YZ7kUq+egWBtn+LpeEjZMc4QKhqH8N5n9/Pbc/I3TFpfrMJRXb4pi7zebwg5P/7iQeTwKNtiCMjq5ZlZo7WFNH9CnBplZjx+M8jN",
+            "O7boWCqGWN96aP21NSGkvDuOTlitAjdXLYc5eW4B2/DlpNsOvmXuUEMIpPzlArjAXemYN4/nFKNW+NsX2iJ8ttB0tWtfq8U+oSC5",
+            "mBxayrV0ErRc0EUszNtJsZ7sSCRYTdqtiYKuKzEm7IH9OkO6/4Z81X+kAZGY3gresrNMh8TinZY9+mgWe1ilsa+hS4k5HCb8/DU+",
+            "4a45tchPSDszTwsrgmaUqwZUAaT/y6+E6Orts+HX+mqIO+KpmlEpX+a/SAMJUDw9NA2GO3zYjxDLL4RO2LO4AG69zV8F8FbMBWz4",
+            "CrAjoPpt8tyj+8c8K6sztgEsXufKbdvDyk/o/z9/KFtf1YKSTqfmTEh5don/L2ov+kEMk0YcEeQxj465v9AM7dFkHKDktbPh9DUA",
+            "unzZ85RVYTjjYGTMrNn5K5ygB4Jg2rqBhMaQKcfdjOq4GPGLRMF5RDUE8Q9QMCjXHWYM36e3cfiGuq5zgtO2FywjHy3/LXB5HNRJ",
+            "dm1zpdlOkYaWx3nGsYElW/uqXo7UlqJw/j3be69gDgYsJ52eacwPfcGw2KNzPXxZQBq2ngzf0NR8bkgwz3kSK0QFgmsBrOz/CGXz",
+            "mxSxyS7KaEJBO2zSnKhwZHal25YiknsdePHizg5yEiFcWBy1xQAvwEOKlQfDNOYGrDwDNEWLc9ODJBJ0fswUUZuv6vmfjJX7wcwQ",
+            "FiuR0UcRGczQB2fU022dpjL3ekdAaYf4sEpH7oWePQDixqsyVXa7kZ9Ai6oYxgsZw+JmpRsSS67UnOfGkDjIu6pBUrY10Zt4eek7",
+            "A6b8bjItUdorxojXrySSY++o3KTmaRDTJ9LNeDNhNzb8JtqeAJsNhUZsSCDCdIFiiK26lxppxANOTXeLO1nrpJzOEZ1oltiiH4Aq",
+            "JgNozxBcZjjWie+ze0aAa8gzkZcymBgfKHa+1jEZKL5yQBLDOls9QPX66xESau9GcIhoWdePSNEx3put/2OMhJGBeTapqRQ3Z0c7",
+            "V2uc7vHAi5LDepFd/dkE3mianciXlQ41qaTYOQSuUKMzex8XuTnLE3LtyHhruZPeF055KKt3b4YhAONZBOwSKC14x1wcgAHG4zTE",
+            "j4nXQFK8cBNjz89jORefPutAc7aZW/nTuRYrSSTI+S3EzxSIdcUZJvQWxyxtDWDeX7PVcNFH1lGFsno8L4YoeCLZr2X5l7uarDTW",
+            "zxybfrD+AjgbjZ8VUg39E6wU7N2VjMSy+l9RYkzpW1C5doBxrQ/oT1AEep8kcqDleNL51ZC9Jk+erWPRa+nLzrxXzW/DleAEzI3t",
+            "zqCNE4MZ/0woPMmkd7m3enEL7W+NS3Sro/QUZE7q8bdadNnxdeYSavQva+e+R+qJ+cpM0X6WgCfSJz5FhuN0YfeVNucYgJdebRIA",
+            "X+gd6v/FcD2IjpIrLez3YLjgebFF5R79SxquHg4gUnJOj6zR8NDXQb5ll3J2Lglq6w088t18ug3U5Ww3DvSE2BaONoHYMaTiqUPZ",
+            "Fp9DaBHtzUOWUgRFvdBGZRQuLwvtztKTnBsPjtJ8u9iRjvJc1v/mCKpM8TaWwhtLr++X/YdzJCIZ+bxX3EX3/uMAJd3E67gYyOoJ",
+            "z+1Ppi/NgTPeOzk6/s1pz3smzutxeRNim9ABvcIqF5+sdR3Jcr7fpheuW68d2Wtev3JCl2Tpji3F9LEjUk1ClspnaMNdlTQEVWvW",
+            "6aQovbUtm63B1S+vi0UYi8j5zmWkZELsDuLlQZBX+rmaDrjP53JALYSAE5bsb4in/NjWqMDlfom0xs80vQ6DmPyZhRqjzIs8VXy4",
+            "miKzO6eeyjrpURhseczwwtTUc7/k9WAqlq195DGnClQH736uJaNP0bKGBDTzTJKbUN7PugwPjL9ov9hgGOrWT0RPKa/YgQN+MaFj",
+            "rWG7bD4Az2rVc9lYAAAAAC4dkgFpzZWWAAG9EKNWAAAdpw4yscRn+wIAAAAABFla",
+        ],
+        len: 11043,
+        sum: 0x4ce5ae0a,
+    ),
+    Packed(
+        name: "a log with nothing of the byte before",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhARYAAAB0L+Wj4CsiBv8AABiM5g9UsDa3wuuAqiCOmqpRZPBIXWMMkbJxbO00L48Bm+OOi/EweaRBx6ij",
+            "NXqobzuGJVQg4vCNdH46XO3ckjcVQI+6NaSizK6D0BnCTM33oBktnTJ/TprSE/176HyQ02pFJSRAxWpfJyRqTVNMQnT6Ta5MJUlI",
+            "sWRxA7PR0+yRiHmpUVKtSgxY34yPJUmClfTekcYXNncoQBteGl+uqhYPzJyNPGZZOWQFzabJcjP+MlPqHmRUpxCcUciCk0NpDzLp",
+            "PYRx5lGUaQr7Q6R3JPT+xZIF3GpCtsS3pkhqHt59gPrJaycxwfkbroKJYK7ivhffdKdBgkYRl41BbsMFqfYQ22woh40ijOVsl8lE",
+            "cjZMMy8FBuNcQNURFq6LBRZIfiExJ4h6e4n775nKkZvfX2MvxSJbenCFrwVlJRlS1hOHYOQIE2G9LWvBB3+Yd97SDDNpoV9QU2G/",
+            "JytTKVZI8sxxOCYm8H4TWWnoajQgafopBf66RHPmPr7NZOmGYPkFjTYTk7hxS9XoYAzqJsi9G4Tf517WSfGWAeR+289pkq6ghmov",
+            "ehhIiqFZJYplOoNaHs58JeHZZj/hljZCctT0816fS1R6wh8jiFPai7XmZ8Ma0uH6ZQXmsU4GAkdqthVuA8jpQv18vGJg782k1FSK",
+            "b3yRADvxbKMzIbyNf7ferYYvnXCqlVCtjcIIaprlektoEZaNM+wSOJaE3q08fUSki/Nmsjz8phbKuUOihqzs5sskoi32Hyt3IHxC",
+            "FAuvYk1LHza8OX/Cj43vvVW9OTsAi3mwTr9RgFdibHacr9alV/SJMmajLg7GCaHEoUL9UC0N+Q7RCFpl9b/HY4K19OW0PjmDaBwp",
+            "ampzGbSk3Vyg9BGJwA8/SeYHtkEhClMWjOCt3yNEOARSGIiQBX1IwFMUhrEXy5G6GHisNcvKLmZGF3pVJbYcUt4lC/sBcIF9Ei7G",
+            "ApCLxdO+xaG3YVxyE7P8jsbtfhiJ8cCbu4Pevvu3SshFx6XgsSXsytDqAI3Gry59kFHBoaJjwveuunP5MJ7imqeysBVyyeg5cZyI",
+            "jGCjwzSTebvBXACF8taeL6DaDJcU6mWbOVbPgIcsnc8t/QXPD+6R3n6zre4bEcCgUHA7nAsDKTkaJV5hN8oiroD/cpH3rPGbMJag",
+            "O42ebDYSKubsf3IjdcVCfXSoVED1OzHehnOLGAVD4Ir2UZUAKZ5jpBUS00pnZ2x00gN5m0mEZgvO8FD05Xv+LRPkgii9LlbOZM97",
+            "RmF/mrC/jlPLx06cBtCzdoZWLeIC2QFYITtOdSO47O/S8NseIRlB7Q62b7DiCS38t7H1zTKV2FcwTsk7+mMbQLQDji1XVZuD5WL9",
+            "k8xYczvqr8KNA1NDMuYNWiBf7AGQyEF3H5H+0fpd3gi7JDXxGuVAfUT9hMuF871YMKSa4i9fn9hpBxNVoqhd633fSQ3qtQDPLagU",
+            "S5UXfInwSXEndrSYyf+OjTBH5DFb84QU3O8nWCkXaVhbhV1iVMuvJw/6w5Dv4bxO4yyv4i27I+ZMe8rE3PgLNBKPJBQLanMiI3Ps",
+            "sKVzWUARoQN4uhZBEg2v+tYZTCGn2kyKx1MOuoUGazVE6COwqa3829dkaujwNcuovUIrY3U0FPUeDtr4BNS95lVSMq0oindSIBI0",
+            "ClXNVEXmyDZUyMkQSm0+X9IGUDM3uD9rWnJCQQrb2ivxTMsHx6X7vc8SqHuWqe1q+lfwCJ0r0AR7rpfF0mZ2WZIQ0xjb7Vam0nKi",
+            "7ar0EIka1CvzP5XdA9P33M/Vaf9huZtfAszamqQv5XyefRXxdqCu+MviIdUBG9CK4iPhI59WEFpdLJy0fXfA5WmhUGm7AudtDEb3",
+            "fEOx+YqMdLg/qZ6PTobGO8bObbrMqMPKDBoUs7Q93UsEYc1UtD1ncGT+OlfK0jCX+lazLyEAAd/paVLnYcG+N6sItqQbmC/eM7A8",
+            "Xqp7w5r5QuIqRZriT3xF0ke3I22At1+H/rsZx1pNkEiEwbiAFWkAHtry/OhiSljY+E+aDSy6AB8975aKc3D1KNu3UQCns4XehxzY",
+            "GdVuo0T23Gfht4tMneYFxsqDGyb4GSoe0Z0yBmSPFgB6Xc+ToH87wDbod4syl0459xd7NRueQJTnl8dE5G1WNZOZE2LSvbo9SAkw",
+            "NNr78mcQNT1S6N3BL2ERiCV5K3lnvy4iW/O1se9cqii4irkl1f1xIIgTOeIm3EdLKJdrzySCcaeEKKYlNxD1dSbru7VHo9mrmv2W",
+            "J5BqQ/gcvwzaGunuIPG8Tl+TCJ+i6vTiEjIG1bfz+H9PFrp5s7e15XH+Wh4MdbpmRxR42QpabZpSzkZ/eRic3a9h75v2KAoKYqo4",
+            "1rDOCYYc3TUJm+WtNCO3yBFv6HQuAAAALh2SAWnNlZYAAZsOo1YAANVoKzyxxGf7AgAAAAAEWVo=",
+        ],
+        len: 11043,
+        sum: 0x4ce5ae0a,
+    ),
+    Packed(
+        name: "a small window",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhAQgAAADYDyMT8m4zFw9dABgOgCKSsmk/0KRsTSbeyLX0lJLAZ8xF4aEcjMeWJhJP7BVjbSslrKldZbb4",
+            "0qA/IxIz/zMTEm9OaHpi2eNqHrRR11mFTM1PKRSRRYQUQ/AVFhr/Ak408uD4lxEhmSfSIpPvGuJqMxpgcUeUxbGlzZfqzKpmdAFk",
+            "17PcbiARmZ0wIGPIr5lPPjSHGK7uYHN8dFWfE2iAW3fUAbxJZeHaG5EKIfSp6LKPFrgkLfnVtrGxvhJxWUoN6ymtW7/gv5f1JAJU",
+            "mcPrP4B9GFwSTBWexeuZqhq21hNwqO6vwy1IyDnXgRHVH/N7kK1GaK1y6JgvOw5YOA2CYKMqSBZSJlR9yrQGmbl+PquS4PrbraYJ",
+            "i+AgsOulpJpabN8QenkZilDVXIzHTQaw8ey/ZXQOEiuynX9Vvmmt6+nQhlFVRBVKdFfdAFHgB6IYSpuvblXn095AR4y5iwaUh0fR",
+            "kvk4PNUWzDo2vOYJtc5gRxWn7StlLWC2tJqw+w6aQWEvSzSPQXy0VwnQOIfk+1d1SJocl65f5WnL96bzSFezlu8ElOWIE5c1ESZy",
+            "UXKKyM2JDgty2/ANdMP6xqHYiytHvBjU+JMMpnxlVO741h5EDc9QCyCcYuuRrjNM5ZnMSpdLXvI9jBubWG73EPda/4iDoaUm86r0",
+            "bZ4HDn7Wn8uFjoEQkaxrtrrqguOksZiYSm1VJ/9KMT7JmcLMAqRNwhk7VhghpCplePs6YDeGU+qSbza1xjxTE4my/gn+bVX09wWc",
+            "fZu0zV0HDjV2VuK70c2zmvsZ/ZFsWZ4GjWt+kjQ3rPPvFnl2OyKtqkaDWVjRSyBVfkstSVutxLn0HsKpIpYKfehc7rnAcR2n8dCz",
+            "zH6oEV6dGWbGlK81gXI/0lsv+qXKi/Rou0zoGRBmM9OpxU4h+m+w4FNnVg1lleCbTEErGZ0G2zSezGYtDu8k25Pwv4wu1nmsGjVJ",
+            "cpH7n6FOxlx5nJybwkrsQEWaDGn2OU3rtQ2utnHc8EywjWjib0Xr5dMGmV8DYl1jPPygm+vyD5O/kAibX7MBcOFZTk+qIYIThwP3",
+            "EYhmBlwbU9zZIlDG4xfOGMf32UY0pu+xCCXRCBwwt7UGXvqQyKr8MzQhlT0hTMuxqhCaCROhXzX9RPvkKlUFbex4wzkFp+9T7EQy",
+            "LKtURRPDCu6d2mS9I1le3bCzqHAa1Nsvu7Hy5nohb3m93824ih5ln3dCgaEsC0TPiJU6j+z9GnODBW6DIGAWvE/7Ln0xJ7QlpToQ",
+            "xYInQb/vCZmsH0+NltqMvTO5T/70xhfRqi8eLm2TlVOFa2hnKfhnK+9JfDMqhnBPWy4lMunaEkYCLB0nhhWA8sQH7bI/4Sg4I+8n",
+            "rGL82Gu2GdCNWVJ7nighZrzRLowfd4QN/DY0ro2oxPEhaqwZmM8BsKjuiM4Q887h1LYs3dwXNva+gat/eGyzWlu56Dd+wezBIUsf",
+            "TKLDs8DbgS1ejogJCcfWyVzdcK2AOlWNJu0M5yO+AtVc1DeEQ3V+X5zsyBkWYIQCYpqzZk0XlYZo9sExjcBXSJ2/B3pVd8sODdLe",
+            "4Ku4i5dfRaGff8fLJmk6wcuoe9N8D8vbhHCz1sycSZheQmDm8tj1XMcne11cHTvFwCkmNcrmbbODoQLjc3Hi4JBcSiGYc10To9/w",
+            "W0NJiP3yKTmiosyL9s2Khho9kOwpgEYFr9X6Lir7CW4dBkuJdjfck4y1WC82VoN/3dYVDsfo4vVxz4klTzRJETbWJDBPLsHGyt+9",
+            "oDpmmLSgaIZKMi59TNLAvC0IEBdCEiEK5Q8QJd7Tw9S+pNMMNbt7VTk7KlQ+HBo7TMjQ/G4j27sEIRMlIk8+aj7eT8cASMp1z3XK",
+            "jRb+MBrxTsng/HRLRDjeTM/+qQoYlQD7qKPkSJjTEf4tk8IRwQKtyAr8P3aWRPd79bSym0NlaOqpEXSQPZXld+/MokXPqlCjkP2i",
+            "8ZbhmqucuFfZhgyAxEEcIMOVhy2LqkPtBtSY2tjNzRCuZVJfNXrPUqb2KksiUF8fwCLz5hNeEP7/DrPsR8yYGeAvRLqzT3QP1t2l",
+            "xlcn8M/k9qWOaP5PmoigQxgq1miypwO2+t4LwANBw4amCtOBASb4gJqQy+AzMl/FsIXhJek+jXCDCwbl3U0vw/dj5arbgkYSdvZs",
+            "b9Fg6HSQs6utBUBsita1dbmBxbvCVw7gbXRRTvx6fNbrsY8fyd6dO69+PykAOnm6yYpsq8NwVdolmB8Tmwi/HlgVo76rcw8hBi0r",
+            "FK6FoNTCFZ7UcPP2Jo6Eu+bxmqML01aeSCqcbdHWVzqZmCErshoHRp5DLFJtV20RU/tkdSSen4vh82taIAbsRclyrvBvwNaCyc7C",
+            "j7RHwsQgYDoLahWG6z0n7A98Sk/WgmyBNCFktAHMhcUL8mWKzMrnDpttsjB5EUuM0hM5hkyowVSht7KcXt1WwHVIdS0bQx3tAaAR",
+            "4tXjNohu7p3ckD6HJhebBO/vnPrpup9gP0BnVGVidgi3Y68C6E5h0bRrrbi9yg7wnU5lbh56Wq2acMo1y545GraDlnVqPYiOvg6t",
+            "YTTETD1zyhGyuaCZ5SxUWL9rqYFEZHAwkeY7vcrhKS+PcA6l6NRVv1yTTgJOc1ElkPdDRsjxp9tj2uYeiNMQ9U35BzbTu5v+jljz",
+            "6Aw6eGRAzlH3AYfDmRTkb+1c5oepXMDJ7KEHxjFeVX178GRr6/zvUV5hk0qtlYcShqSXyESoyp1jdwFLwNa28/d1ryMTcRweTR1k",
+            "31wZKsQ2+/Rv+v9T3o1nHCBVJ3mIPx+HZ2UvhIbMC7/CuLklWDB2sb559J8OTEdLhvtByK5kf0xh3TlK81xTBuBRMhjSZa5L8IWN",
+            "rYc0oJ/WKBZAcOoKn5GUXUSIwXbR+SA7mPjKa75BhF+WQXpPbiliMb1GvykiFAj7WO/yxxxw5K5nwsZ0cqX3uaIwB5NAGV6x0ZDM",
+            "3FVefKUPyTZJw2g4IF2NyMFb6da3hmZ/qwtlldLlFxCNm5pJM5nJp6wCZOdWmHhNYYY1maYwoMiXWWj+3l6BtbizUCIIb2xRrwY4",
+            "Sg3+bfRRaXhmWK6ppPsTXhufSsi/ME6DsQMGnTb/EL1qpJNXnHYl0fN2LBkyufM95F1Gj500icJj2rJ8MiXxiwq9B+kr2AP84epr",
+            "T5OV2frda69jhPuujMiMke4u3LmZgbNV/FH1mdUKSPRxSNtcm9FuVR4CTLt8U+V/waztnbd5h6igqMISHR+wyISLi5t1KYWBzGeB",
+            "6wG5CKYmUKaB1CCbleMlH9cDWHzuN6GRjrJdfUG8ephKoirJvTmF2wrNkPH7ZR+SNKL1zus67BnCNvXIrknvkESV94RAQ5qmDeOe",
+            "8JKfkIvamyHyZdAYgR9XURFEAo67lH/e+E6Xm7Nf7blszwL+cS/XD3tC8MPbLONETyl6qKWELntGAGSkwd8g0CiKpQKfmHr//w2l",
+            "IYfGJrraDObB1cKw09VRZltLh5X0VohD33IGLdUpu+8ZzlV8DoVs0P83FXKfV5eG+pEFimjRsM0cukrVaSzUekcTAzJ1liFC6InI",
+            "X4wgb8tzH5NPoM4Q79KZ00G9t/DI9P4U56TnRiKioLRI5iK1jQ4hI4DlPFaGgFhxNbKsqg6/1XPEWpCTWeK4vc+h4UQVU+/t2tSN",
+            "QQZvUZu3ExS1cBlmRJj4F2cGbF9/P3Vhqel+Sdt3ItiFEUbqGDAuHlsFp3Obe1xJyDKA0SFue/TPRPr2bv6dxDB/mBFgzmY/NXeh",
+            "SE8EzfNa4tDJ6t7W1tRTAm8CqLz7fIxIsoKAoZsxiM+vQt8DtVn9NstM/QoooBWqBwHQ6EVoqum41LgiFc6mCkSQY/j+cHqgWEPE",
+            "+oKF6Sc990lvbww6plgE/QcChFGA+Iw2mICvzG8z+LwSFdn1F0dk9CERtxDB1qNgAoXof6V04y4l+3VTF9mP9f7YilQcE2oW1OoR",
+            "iL0JN2xgaomrhqMbel0v2JPwhm5YTvVYapNeQGn4mVxpkSZDgpmfiYICSNvWL3epxH33OqJuE75Qdf1HGZ3iUrLmEPleCkdO5CZm",
+            "Ayxs8Ma+W655pJ4h9qSQIkioWiRTgf8I0RyosAtNgRvJcxpho5EX4hnxeFius7eb/Y+qzS6m5SC3ucE6YZPTA4EuVS2Gfg9h/cjV",
+            "eH+X3XidE63dkXJWA704WQgPXEbev33UZ0Ei6hXDQlfL7VxYvK8hZGf7RGCms7IhEv64zvtpfGmFL0rKMg8hsSbf1t/azedjnuiD",
+            "OeWn+zQ5z8fA9Rf6oGqQKrKxYm7H3jhecVSj7dETC4cfA9nEyo7K8LEnU7cPjuJxWOfcwVBw8yYTPOsfkQ2WA4sG5lOXWoauhj+q",
+            "gH5T4MQ+CnUZPAgQX+EpYeUulGXP6uliWemVSSIKh8F+/ZRjWXPAtR1J61DYGJOSyw/UztugahtUDS1cAeVkcuw0hcD4buFTNvXc",
+            "9Ka7Z3/i/bDa2Wh6KUq/VrENgQUK8ljKw3b+ad2lWyS49e1w9GguoaMVOCvEPYju91lmOHzi5NuHrmgDvFlm4GFHxjfuYRf+wqEv",
+            "JKkbtPkNSFvI8dFvwFfPHVMzWwlAfKqKpKn3lsDnPYZbjDQ0Fbhj3OiY6ImA2WekGiUMpfeMgFLziFNA66sbVWFhFtlcHaU+liCM",
+            "eVThcGStopGJu04O5bHX9xX3u+OSEwVFJfMaoM8afkbM99QHhhijrGD72gZzvYaQspmdg6Y/Gk9ZPpdtZz4p1Eu8AXYQDdMXnjoL",
+            "xkTF6jlPI7fculAAk8YS8AmDfC3qXtbPA8UXeLoCEmKav98GObSZNe+NTv/EK5bX20t320VHJMihEJaweLLYz6Hb6yQfOXZ31QlN",
+            "ZDVLCk1hMKbW9gLYb213vmjodLpE3/r3QNw/I5bu/cp3aEGXEmB0/5PRJiHywrgOZAWM9wpCuPqVh3zCWuic3xQO25MMrdJQwyOH",
+            "1e+iVmwovu9DHSorg9WnD0NG6T/p+AKikjvsgWXwU5KtssnpJJ+pRGaj1ziCSQkxXqOrANCh2XVrJktaoa39Xo1k1ryjn6h/Jyxw",
+            "pLHQUCodlUV7pDQf5LvqHeC27i8qnU2Sx+5iUwO57Fx1vHzbPaySOy58emY45HNLbrsAreOF7tD+/aQkFBPryz1bGFXq2JtJcl08",
+            "65XjRJNSlhj5WRdeAaQeEwmNM2UI0d7Nd9xzO5SoSpMdcHWEJeoPHOsjZczFmJuJnSL/+y7ZGKNL4QpoWpCP25Obco9eiYn1Y2T/",
+            "AX6rpLZCKK4VHs8HaouS0BcCw8SJbh93LezNJjdaDPVooDkILRQtw+2hOw2XsQ+uErHfoMo6xWnaAY9knTesmFZNCgHYshfviweQ",
+            "rKtek/zxlpVoJSgIvqEWlmRMG2QCSKdtrL+/wBUeHDnIxgwulmEtKPdXYOjZJtQEOqKzjVX9DGd4xdmLrB4As5TsoTvoiy8sf1lV",
+            "HeOJl3E9xtv2e/NzfnhnAcVMz27cn9mhfAcEPz0pmvuuOkt4ijOj96vt9EUZJiz0BBTCljBZA1H4jyyilBkyxchvTHpUSryUSMor",
+            "BCODd8bxlHjj6OBmNWEiPh5C5kMazMHFfnNwkRdoI5Cm2pkvxeMA8EGJU9djVqgLr4P+5ptrscutiMsbYdz6J3Of4ZGtFvfO0kWD",
+            "JldFryWpwBsjIPO41S/BsrgnwwNQEuAFjAMmVh4/jD+71tMO6R4EcZwvgrIS19wThmOyXrKSA1YtFyHcBEoG1OAA3SPsTxJkCBpx",
+            "1jUds8x3LycN7Iw8g6A5fgyZC4TUIf4z83SaN+uTCd2e1BzOMGBAdAgE/eBw4tee3oqftqtbE5xhumYMwx4F4UUi2df7JszQPLFi",
+            "lOfdfIK51PKBXed8sJa7KMEJPAB9kqWKf/iF8/qWNlQFKayp7oELV//MAQ16hJKcp8yCBi3wZa6vRi47PGU4MS2RwOWxbHIb5djh",
+            "yYT1kN2D4bI3ix/y/Pj2vHrmOPAVhOv51k4fSltYONcpvIMV10u0NSzhp85ZH+V4TROpEQHlmqa1D4EkhT5IUGaXFVVByjmaB8Vo",
+            "Ei4BzoKyYbLKMbNFP5r5tbfFiecBahLCabUX+/jDXrx5vsA5GLSrFzqbk7mDJOao7kgGOttlVv+zm9Fr1C9dHsfhLSEOiAUFKijU",
+            "xjjAV/e6XitrJmhYlz1+TWjW2nA+H4RwoCTm8pBtT40BSepySEIpKHA5NFLoZQSdc05BmGBrtmvHtfDcT2qOwqis8JYpb9+WkkMS",
+            "1tgTbd6TKEubaqkb/WSy8xqphfX4cNIiSeFk3RKP4LcTc+RD7/2ENsETV1joTDpTcMCpbFTeq8mK+KuCYmA0SoW28E0oS5mp8J52",
+            "mnE1XgyuSshm0HgO59HKL1akKCAEW85lf8LehOPlJp5UJMoERoXAfxu160gCVoeHSEXeV/IG1OsqM5NqECNE0vPk1Yx/aDHRAEE8",
+            "jPGsBx8D/2yD2TgbXLuwtNcLs0dYp5CmuU4+MjwuSN8CPm1UptRxBwVqoJF7s1PhIXPuw2UBTKZ+TjcUL+hzfGV9R38qzocL29Du",
+            "dbJ0EvyFS8kAOEGoIL8drNwgeYFoQ3mN4urj1stwOnHp1MjGo8eRvSVzdm/w+G7hR71SbNttdL+UDOGM/T8/3YUZonjrRZfBA3IY",
+            "vmtNZTFX5GIR9sRw+CxIZa/Ba4Dlsm+Spv2Zy9pxxAr1sd9va4E8uJ3q9xu1cvWV3RICbNhIV0hrT7/9aZvgdmsbMyrXi+FrMVxQ",
+            "GfWwO7DdrLKAS6dwAXMXUC4haBzm5Wh7hYmMnEsZMqen6eKHqPrH0tOVcZnNbj124uqzgB4zk7vqoY9NBddzklhF+DEXe5OCRcIu",
+            "RfUVrENG+zvfLUE99hhvHF+w2afnttpeMdCsUhrXSHFAve9JFxeccP9pt8Oq6IJ6BddnrOB8gOijRXCw/RjVOFAuJXjdBGt6M44u",
+            "iK71G48L7AjP6oS/C8RkHJk2Re8Bkhs4YuxvI1SYXZOhEF0c8WJLoqgnRaF/sDcnJO45wqYGmZcEFP/j+jNHves6eVG4zfv202tp",
+            "ABzhkbIo1hsgpTC3lsG++oK5EOGXn0sdeodS0LGKSTbNq71iV3NHxOEQEedAgMha70emJ4ta241Q7cSXmVfgoGe1A5v4vfnlztRp",
+            "pHLiZKNxjLP7r8GscZM1m8bOxuWjp15NgjN8rFNMOTVJm0rmvkLAp4QvO7bL877qpmdympyOBF8l7RyoEgLjPDbcPhk9w3N0Ulh3",
+            "MJ6rB9Ln45EJV4nnqk8mSwYA3MPo8cgwQVHzhSvBAIWMcIwcxgCjThTvzUan0WT01mBZ4zuuKUu8C0WrQnxbv2KE6Muu4kgXznCT",
+            "tLrxohVJW8BzjEVrfz6xu5wtbkK5gzqpZU0B68ZQm5EfX+qh3KZXed7kJLDmvqbCHmwsiJtuhqcB2cBUwTRA8ovgAqnyjDIu4+GD",
+            "uL1UANddmHgenicTYRVcYUbqkrDolXDOu26X4GmKAJv/W7W2WWOqp7w35lCLwUhyIeGIDVKO3bmK+M1t9jaxpGFBJeKFARsbtpRJ",
+            "24JUvkQHTVc/t2GVJVidYl0osqDYd6rOkWJvNHzzf9VB73U73qA7KsGkExeL44PQ8HgVxmMVw2PNgYPHa4CMV+a6g2GIIuUR3yMx",
+            "cDAtYCghokyD4WPlRgR90XzOb9sWYw7U5NiHPXGY1JHAziLujV9SVDH7+9r6w78bBlaPTPrkx3ZWLiAAP+CGNmEG1PnmE3xPzJeA",
+            "JPb4o5Dw1xb9j4KhY3qrG1nEc0EyiXmwOYdxbmWZH9rz3k2btmM6pTg+l02jUhiSXQT+xfJHseqY+7yoExiZQEfJSp424yJeuLrx",
+            "v4aCglkLX4QAAAB149idg0MCYAABqy603EkAQEVH+bHEZ/sCAAAAAARZWg==",
+        ],
+        len: 1207860,
+        sum: 0x2eeead31,
+    ),
+    Packed(
+        name: "a window of 4 KiB",
+        lines: &[
+            "/Td6WFoAAATm1rRGAgAhAQAAAAA3J5fW4FZFDZZdABiMAg0BoMkVMNfBnlPLjc4D9nkt8u6gTP/CedpZ1mWir6pLTorZv2bcjoXs",
+            "4s60As15zPOJhO2gJQoFs36hhbPZ9CZr9lpjI+tAUa0hxrPqPInqdWl5mbg+bjW7AiEvCvrvsPGi6ifrhR85wwEdpnesaonY4PLI",
+            "kfI7Tvr7rbcFFIESoX9RFIdaQ8d5hQqN3ORp6WrvNePL8MuyG2xg4oR+mWBBQjTRlDjAAK9FwaLhCptK/Qt4R9ltIkZbpo3ijpN5",
+            "AarO8v6zo0eNdDJyI3QIuxwlNG6aKMyGlaq8qmQWgDW35ZoBENLVZwM3SqBAl6pm5zKE3vKFBYJfEsyrxe9tuxVuxK6RlzMa0KkR",
+            "33ASr+TjGwdwuBWfY8EbZCFmlh5j6ruYV5eFHC6hKW9bxeNzsx8V2mT5H+WGJWdi780E8DVYxvZo5qmmIOsrk9LqoSWX3SUjiC1e",
+            "BK9IDqVP6Nle069TVrdPs2Me0fcy1v+PoMiw8IlOUiT0l0XlM5XYiCxqX7t5NNu2plFhyoL1CTqdz1tTNo9RlEfY/KxiBWETy7CI",
+            "mcycLD042hPqvaUNm/6dCyj0Hes4fZdgy2gc9h7vwrY9jFcdAVfytcQ3FEicObuk1awt4jjDiKF9BJ9As/X0YhuvHaTQSV4XtBft",
+            "zMo60oAHxB0k7+bBvMaCxbnWaKks1dYSIOMvwyPWGLQyhVK5LAPsbbGsmZN1J76Haagw7/2vjTQ/547T1vD+ttH6c+gnk72257cz",
+            "DwsBj9q56DCB0V7b8FceiEiN1Eey3peFfWT2nTbiyl9Ot1qf6EsNjAK9NfveU2wjb8XotuZNPZptnqK2U9HGqq6/EoOgelaEOZ4P",
+            "20SwX/9KjCC25YO+72JDw1vUnU9HYWdkQXmMt5fZcGRqmrUTWwGeqxgnzY+7yxQ93/oUFdN9IW+82EiXjXMt5PEVn+qnv8ebTb66",
+            "L6EH4fqE+LRJykyBkbK8haGoKMcxGFnD6o+KSloOG+R878SsvPYie40dkMt6UtqRdz7Rgc7XJ1aGI8UN8uO6FQ5MRou3jJJXhRbV",
+            "DzS1MsySaeRc/bATGJkceD5oDulxYYgyLv7QSJcLU/68Bx5ajm6ZsUliibkrsHB3Bh0XkXAjmYFQ5t7x+WoFmOPBxUwaK+D96liA",
+            "vAu8M0syeSIB1qr5jvQvByMESjdPoOljV5NHstJdXCd4t5Sp97An2ZIxAil0RLcUY9cnzEi+8ZdflyUhlMScTHwQWMBqUTYnM1T9",
+            "LxnHXfAZUrkcNiNRxLNGnHVRW4JgvodiMWNb037lVevD5v+po1Ep36g6MljwP713SG1FnM0p+FJskfcwgGPmG065o+rtH3hU9Qvp",
+            "EH/ZE4K26humyalh3orGqtgNRS24h3fVJJzRS8L/EBlP5URb8T2sclu6wj9Gymg5mNvh2d34NxjwBbrR/7PVCVuo/fDBkfUf6czk",
+            "s2E5WKkJ7fTOa7gz701V1Tco4HTtqrYN/EF4DN+TIBB4vqnL9MzIG+NaoKAUVCCa9BAK8KCENefYFVwBgW+l7k57br5ILf+drIMl",
+            "PcBVpwkRCWs4gclgqVznjvlhFhzg6K4ybVqxRQ6SGRFfQSI6z462R83RYwUbSuDHljjr22H/hb69v4Rka02nHSMjxzdCDhJu/o9o",
+            "of43BNU2nUHkWfqQRm97eXDt5OkOw4ECX96BTkYFw90QbrQL7Ely5LQ8NKtEy4zKLwleORFFyyyV4SNFHR/DGLqzpoNAZpbJPiN4",
+            "fC9ujOnsZBnntb/8ooYw+CeShYFqWlCyMgOsIhkstnLJ93KXePX8FRnL7FxN3xwRyb74kbmOL2o1mg7QZXqinRtx7YOcHOn2Hezl",
+            "8rDrK+DiL4VCfECF1NoOP82QXGXbEvxAWXhsw40u6dTr1YBRK2LHuxCDXkGTqj2wZboiKFDxB4MLNy0pC7iZssnYPhgJaoNnnstE",
+            "aXVUeJyCHuxYgXRX5SV2wASBqhI2gC32j/Vn6MBaOfT2fCnuDyy7Wfpwg53lKg+WpU8/NXCu4D5GdkUBF1Dum9lcUb0YyWrslubW",
+            "GXCdD9AhynncB2515645DnHMRivogHD7DvyIxvGBfndyagmjLQ7hH9xkWTr+pt8QLBi9xDS0SJk4GQAAVGLM8UqDhGhnXgpS5wlS",
+            "lc8PDEHykmfow2BM1RtOCjG/OvnxdEnFfeFxQQrsy2k762zobJiPkGw7S8nfLPoSu/vTSiniIJZ6YmW9nivyfkjBwnBJ//5RTRzY",
+            "nRPBFPRFYhBXjkR5SiATrYRrShL2IfhCtn5/wuThO7r0Ftp/8BIbnnFEReV1FL0JqtCDXw724EtCnxLKn9JY9GIIMu3+X9DZM0br",
+            "Ej4ZxFaRzVesLXOkeFuTEzQdRWEPwqo88quYkIG8An3J0o6GvFZuA/A6UhmQVE0iaQl9u+irePY2NqTRBcS46S88HLPiZKOB/DNQ",
+            "q6qY1BMEA8i2Ua9SSGrzuUZcGUG7nMY18GtOUZZ/Uur7BtfEYWvnBW6HloWgLR+SiqNem0auHT95kflULd4YPRTG699Sdde6b/D0",
+            "dhXWreq6bHoDWpEFqcbASC5/96BBlmP33jaEM6hXbzUiJTLRGFdka41w7ddeWSgMINwzUjViLozMrP4gufGodViIJfefurv5T4DI",
+            "KUi7B8r056RhfOfJDYNZcCVhaMpl2FRmYm42S7lViak98ELeoAsNVgXMucmnbRQlkwnuVDmRh8d6BKQG5VzTEi7EIee7JOjIjY3+",
+            "GUgzFpDnBV8gnTEd0KYA2ipaeknsYtfTdxoUMJnYXh46KtTZhY+USbmMJcuQPxcdYD6kifCJDkwZRqAWIIzBP6TlD6Cttr8eAR60",
+            "JBhB6ToNvpl7jdo+uIKRrOyTZAOxaP+9NjSy3tcFFpQniLrf5gpXqL+g/UlEFF9xpMf+jMUgA6zcHvPDtmnjXnfQVHM4MHLlRsa2",
+            "RwFeKv4uB4VXQWvw9zOPJyW4XP4W3r4RUbDrDj/YSQHAEVnJljXBuANIe9jbfnIxUCX+ksoaPeEGUAdxgBPhf+cUfo0VOMRstB2u",
+            "5LD14bcoinXyqXrO763gqBv1e8MbiiBOuTTXIgjxaZYteV9WMCWr40MyS9ENynaSUxYLSsfCbD9P6hkyy8VAuOVDt0M+jkh27nOQ",
+            "Snj4fH3VyK95y9WUdYgWxW+6tRS7XX/F38cy1MAnP2meUtmIYmMezCmQnRemuRuqu+v3GzgIlOEz4r4VsUAsP9f7LpYj7ZBwnbhy",
+            "GCLO7nZvK+x1+FQJrsOUv3kaQHog7a/a2kKaCd7knTkeO695QhU4BskuVX2Gyls27PDUeuwoUsd3ET9k7VNuCEvh65iCP46HLppC",
+            "4Iwl1/OpeuyDYpnISUtBkf8sWFscITtAzkGXakHRmjw7CC29I/6F2AY4yGybENQORiCNGiKOZ8LWOh5TQCsCG3t5/kZDD64C2NTj",
+            "nOahpCT+o/ToxgK5vrepQCTUHstEfWO1InXBnohwcZ7bWF4bjvejdkbjsBrDSZf3zybwqjLG98Hk0es7MIMIpFKsuRN4l/G2nREf",
+            "Anwh9F1I6698q2hdUo7puZaHQ5kxvbOZsTmLHn2NWqDlysKP/7cEinTndsMxUuwkUXG0K3Dv7wJKKA5wi5aEg+dCg5l+NFUbgtDL",
+            "D7pdjyKT8vHJDUpqgS2/OIPbALhl2FSO8fVShkFVpnWj//iqDFd1DX1Cn5FjVkC93FJBGKh+nshX/UhUot7m9rAjVZx+1M3dQYh/",
+            "ABp/22BwIzwlu0XVyNQ3SVdMrc0IOqtvp6s0CAjW0Zq44al/G7nKCVR80EuWaD8fMmpmdU7Cp8hJNa4X3X1mQfB0v5EEXiVE83CH",
+            "r5Nw/AjGwIfWF2HuvHMwh2CBqxkyKomE1SNwJ0LuZIWhJJ4wZUKaEJTpg1mMgjOekvRMTbHjoPyvrvqR5YlwUIEgywMam9D1Ly6i",
+            "YZJdXq4QnVtEEgM1WtJciNctOD0NMR/1l2enf7HjDWVCjIPzTgI7h7rUVSzaeFtFat6WfN0CKTFW3c57bS07IhFAQfXGRGGWFJ2J",
+            "/PeazvGvnvvGjsF5+DZIsfNo+ozNMqT5kGI7+2tbYr1d9DVMeo0gYGzOqxBUYGUVwJH/D3Y9d3m08ew9famJwCAoZ1X2dt8WfALx",
+            "7HMXqlCxTFIefx8Vu9EVdmZTuu0GAZzr7WkNFzr6Uif1LHlnaJL2DsNOd490AUklCyR8kNLT4lpv+QSVQHsT5hT1CJmd7DJRR/dk",
+            "hS7PJHy3he1zBSA59sChTE1SF4pteKmeUTCxZ5Dymigbew2OZvjeGjwh9lJUOFraBG5n+rTw5Zxq7bEhH47d8lDeet8Z/V47qA5i",
+            "4to63c8bwcqKqGfnj2UUjspndSfWb1EiS/Ac1YkZRv0E5iCrCbMZCDZn/HQKHYqtcVmqYlf+WMbPgHNNF290FZHEfxwMJk115zGP",
+            "772m55ZzRXzL8SQsev2t0c1C32sI1VDNsGnzgApasiY4pNH9AxLWx49dN1iC/Vks61W+KRt7PMUTpX1HgPYolsU+qI6ydF6fuOeb",
+            "gtLerRXBwhn6aCNwRba8i03zlNd2fg+bn4Kh4ZZelAzWF3bU3EWQSUtplEcfwtapo4hvwI7YzE//YQAAAACiVyYn+/Q9lgABshvG",
+            "rAEAr+Q4GbHEZ/sCAAAAAARZWg==",
+        ],
+        len: 22086,
+        sum: 0xa0005c22,
+    ),
+]
+
+/// Files put together by hand, and samples of XZ Utils, in base 16, and what they give where they are right.
+pub comptime MADE: &[(name: &Str, hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[
+    (
+        name: "a block",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: Some((len: 72, sum: 0x06bc1c45)),
+    ),
+    (
+        name: "two blocks",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c910200210108000000d80f2313e002c6004f5d003a1a08ce76c7e5e9d60734c3d10ebfce55e1aabde0e48f9801dd8de507549e65255f273a6a7eb4d34903383369a2dcdcdb8be348c45d6410c27495f1371fd000bc26690e8b38de9eedf9982570000000001efaa1c90002264867c70500d980ad043e300d8b020000000001595a",
+        gives: Some((len: 783, sum: 0x12a216bf)),
+    ),
+    (
+        name: "a block of nothing",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f23130000000000000000000111003b965f739042990d010000000001595a",
+        gives: Some((len: 0, sum: 0x00000001)),
+    ),
+    (
+        name: "three blocks of which one is of nothing",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c910200210108000000d80f231300000000000000000200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100032648110026482b4ac0be3e300d8b020000000001595a",
+        gives: Some((len: 144, sum: 0x01103889)),
+    ),
+    (
+        name: "sizes that are right",
+        hex:
+            "fd377a585a0000016922de3602c0164821010800f59d8387e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: Some((len: 72, sum: 0x06bc1c45)),
+    ),
+    (
+        name: "a packed size that is too large",
+        hex:
+            "fd377a585a0000016922de36024017210108000027afd137e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a packed size that is too small",
+        hex:
+            "fd377a585a0000016922de3602401521010800002c0e197ae00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a packed size of none",
+        hex:
+            "fd377a585a0000016922de360240002101080000049d02290000000000000000000111003b965f739042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a size that is too large",
+        hex:
+            "fd377a585a0000016922de3602804921010800002b5948cde00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a size that is too small",
+        hex:
+            "fd377a585a0000016922de3602804721010800005b3842f7e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "two parts that begin anew",
+        hex:
+            "fd377a585a0000016922de3602809001210108007125825ee00047000e5d00309888983ecbe26f3ab43e58a800e00047000e5d00309888983ecbe26f3ab43e58a8000000790a486900013b9001000000c66352c43e300d8b020000000001595a",
+        gives: Some((len: 144, sum: 0x01103889)),
+    ),
+    (
+        name: "two parts that begin anew and less than is said",
+        hex:
+            "fd377a585a0000016922de360280910121010800d4f6de95e00047000e5d00309888983ecbe26f3ab43e58a800e00047000e5d00309888983ecbe26f3ab43e58a8000000790a486900013b9001000000c66352c43e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "two parts that begin anew and more than is said",
+        hex:
+            "fd377a585a0000016922de3602804821010800008e8a1406e00047000e5d00309888983ecbe26f3ab43e58a800e00047000e5d00309888983ecbe26f3ab43e58a8000000790a486900013b9001000000c66352c43e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "stored",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313010007616263646566676800502aefae00011c0844602ac89042990d010000000001595a",
+        gives: Some((len: 8, sum: 0x0e000325)),
+    ),
+    (
+        name: "stored twice",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313010007616263646566676802000761626364656667680000e43701b8000127102a17f4e79042990d010000000001595a",
+        gives: Some((len: 16, sum: 0x35200649)),
+    ),
+    (
+        name: "stored, anew twice",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313010007616263646566676801000761626364656667680000e43701b8000127102a17f4e79042990d010000000001595a",
+        gives: Some((len: 16, sum: 0x35200649)),
+    ),
+    (
+        name: "stored and first not anew",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313020007616263646566676800502aefae00011c0844602ac89042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "stored and then packed anew",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f23130100076162636465666768e00047000e5d00309888983ecbe26f3ab43e58a80000000000043ae397000131506de3b08d9042990d010000000001595a",
+        gives: Some((len: 80, sum: 0xf6dc1f69)),
+    ),
+    (
+        name: "stored and then packed with no window anew",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f23130100076162636465666768c00047000e5a003098e396f232db78c7fb2526000000000000043ae397000131506de3b08d9042990d010000000001595a",
+        gives: Some((len: 80, sum: 0xf6dc1f69)),
+    ),
+    (
+        name: "stored and then packed by odds that there are not",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f23130100076162636465666768a00047000e00309888983ecbe26f3ab43e58a80000043ae397000130502cd2ab949042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "packed twice, the second by odds of its own",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5a003098e396f232db78c7fb25260000a00047000e003098e396f232db78c7fb25260000000000790a486900013a900100000063b00e0f3e300d8b020000000001595a",
+        gives: Some((len: 144, sum: 0x01103889)),
+    ),
+    (
+        name: "packed twice, the second by odds and in a way of its own",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5a003098e396f232db78c7fb25260000c00047000e5a003098e396f232db78c7fb252600000000790a486900013b9001000000c66352c43e300d8b020000000001595a",
+        gives: Some((len: 144, sum: 0x01103889)),
+    ),
+    (
+        name: "packed twice, the second by the odds of the first",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5a003098e396f232db78c7fb25260000800047000e003098e396f232db78c7fb25260000000000790a486900013a900100000063b00e0f3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "packed first with no window",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313c00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a chunk that gives less than its copy",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00046000e5d00309888983ecbe26f3ab43e58a80000000000f8ca37000126473ce2e00b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a chunk that gives more",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00048000e5d00309888983ecbe26f3ab43e58a8000000007aef2e65000126493bcf58ec9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a chunk of a byte more",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000f5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012748ecce44829042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a chunk that begins with no 0",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d01309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a kind of chunk that is none",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313030047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "the largest kind that is none",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f23137f0047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "a window of 4 KiB and half as much",
+        hex:
+            "fd377a585a0000016922de36020021010100000052402b6ee00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: Some((len: 72, sum: 0x06bc1c45)),
+    ),
+    (
+        name: "a head with zeros",
+        hex:
+            "fd377a585a0000016922de3603002101080000000000000087734a68e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012a48a1b0ea379042990d010000000001595a",
+        gives: Some((len: 72, sum: 0x06bc1c45)),
+    ),
+    (
+        name: "no blocks",
+        hex: "fd377a585a0000016922de36000000001cdf44219042990d010000000001595a",
+        gives: Some((len: 0, sum: 0x00000001)),
+    ),
+    (
+        name: "an index of more blocks",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c91000226482648000079171bb03e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "an index of fewer blocks",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c910200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "an index with another size",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012748ecce44829042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "an index with another length",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c91000126493bcf58ec9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "an index of blocks in another order",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c910200210108000000d80f2313e002c6004f5d003a1a08ce76c7e5e9d60734c3d10ebfce55e1aabde0e48f9801dd8de507549e65255f273a6a7eb4d34903383369a2dcdcdb8be348c45d6410c27495f1371fd000bc26690e8b38de9eedf9982570000000001efaa1c9000267c70526480004cac78f3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "an end that says another index",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "an end of another kind",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b1fb6f37d010000000004595a",
+        gives: None,
+    ),
+    (
+        name: "two streams",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595afd377a585a0000016922de360200210108000000d80f2313e002c6004f5d003a1a08ce76c7e5e9d60734c3d10ebfce55e1aabde0e48f9801dd8de507549e65255f273a6a7eb4d34903383369a2dcdcdb8be348c45d6410c27495f1371fd000bc26690e8b38de9eedf9982570000000001efaa1c9000167c705000000c62f4fba3e300d8b020000000001595a",
+        gives: Some((len: 783, sum: 0x12a216bf)),
+    ),
+    (
+        name: "two streams with zeros between and behind",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a0000000000000000fd377a585a0000016922de360200210108000000d80f2313e002c6004f5d003a1a08ce76c7e5e9d60734c3d10ebfce55e1aabde0e48f9801dd8de507549e65255f273a6a7eb4d34903383369a2dcdcdb8be348c45d6410c27495f1371fd000bc26690e8b38de9eedf9982570000000001efaa1c9000167c705000000c62f4fba3e300d8b020000000001595a00000000",
+        gives: Some((len: 783, sum: 0x12a216bf)),
+    ),
+    (
+        name: "two streams with three zeros between",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a000000fd377a585a0000016922de360200210108000000d80f2313e002c6004f5d003a1a08ce76c7e5e9d60734c3d10ebfce55e1aabde0e48f9801dd8de507549e65255f273a6a7eb4d34903383369a2dcdcdb8be348c45d6410c27495f1371fd000bc26690e8b38de9eedf9982570000000001efaa1c9000167c705000000c62f4fba3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "two zeros behind",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a0000",
+        gives: None,
+    ),
+    (
+        name: "zeros first",
+        hex:
+            "00000000fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "something else behind",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a6162636465666768696a6b6c",
+        gives: None,
+    ),
+    (
+        name: "bad-0-backward_size",
+        hex: "fd377a585a0000016922de36000000001cdf44213591c5c6000000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-0-empty-truncated",
+        hex: "fd377a585a0000016922de36000000001cdf44219042990d01000000000159",
+        gives: None,
+    ),
+    (
+        name: "bad-0-footer_magic",
+        hex: "fd377a585a0000016922de36000000001cdf44219042990d0100000000015958",
+        gives: None,
+    ),
+    (
+        name: "bad-0-header_magic",
+        hex: "fd377a58590000016922de36000000001cdf44219042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-0-index-1",
+        hex: "fd377a585a0000016922de3600ffffffff1e11229042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-0-nonempty_index",
+        hex: "fd377a585a0000016922de36000100002bb586209042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-0cat-alone",
+        hex:
+            "fd377a585a0000016922de36000000001cdf44219042990d010000000001595a5d00000100ffffffffffffffff0083fffbffffc0000000",
+        gives: None,
+    ),
+    (
+        name: "bad-0cat-header_magic",
+        hex:
+            "fd377a585a0000016922de36000000001cdf44219042990d010000000001595afd377a58590000016922de36000000001cdf44219042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-0catpad-empty",
+        hex:
+            "fd377a585a0000016922de36000000001cdf44219042990d010000000001595a0000000000fd377a585a0000016922de36000000001cdf44219042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-0pad-empty",
+        hex: "fd377a585a0000016922de36000000001cdf44219042990d010000000001595a0000000000",
+        gives: None,
+    ),
+    (
+        name: "bad-1-block_header-1",
+        hex:
+            "fd377a585a0000016922de36010021010c9d606201000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-block_header-2",
+        hex:
+            "fd377a585a0000016922de3601c0040d80978a1201000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-block_header-3",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f233301000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-block_header-4",
+        hex:
+            "fd377a585a0000016922de360440ffffffffffffffff7f210108000063e23a7001000c48656c6c6f0a576f726c64210a0000000043a3a2150001290d7d56711a9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-block_header-5",
+        hex:
+            "fd377a585a0000016922de3603c0000d2101080000000000a934552301000c48656c6c6f0a576f726c64210a0000000043a3a2150001250d7119c4b69042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-block_header-6",
+        hex:
+            "fd377a585a0000016922de3600c0110d21010800000000007fde39eb01000c48656c6c6f0a576f726c64210a0000000043a3a2150001250d7119c4b69042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-check-crc32-2",
+        hex:
+            "fd377a585a0000016922de3603c0110d21010800000000007fde39eb01000c48656c6c6f0a576f726c64210a0000000043a3a2ff0001250d7119c4b69042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-check-crc32",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a020006576f726c64210a0043a3a2140001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-check-crc64",
+        hex:
+            "fd377a585a000004e6d6b4460200210108000000d80f231301000548656c6c6f0a020006576f726c64210a00ef2e88119d3f96cb0001280d3c676a031fb6f37d010000000004595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-check-sha256",
+        hex:
+            "fd377a585a00000ae1fb0ca10200210108000000d80f231301000548656c6c6f0a020006576f726c64210a008e5935e7e13368cd9688fe8f48a0955293676a021562582c7e848dafe13fb0470001400d93864eae189b4b9a01000000000a595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-index-huge-uncomp",
+        hex:
+            "fd377a585a000000ff12d9410200210108000000d80f231301000548656c6c6f0a020006576f726c64210a00000120d6aad5aad5aad5aa5569c8824f0dd35637030000000000595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-1",
+        hex:
+            "fd377a585a000000ff12d9410200210108000000d80f231302000548656c6c6f0a020006576f726c64210a000001200d34edb3cb06729e7a010000000000595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-10",
+        hex:
+            "fd377a585a000000ff12d94102c0103021010800e6d5789801ffff48656c6c6f0a576f726c64210a00011c30dad828e006729e7a010000000000595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-11",
+        hex:
+            "fd377a585a000000ff12d94103c0100d21010c000000000057f76a9f01000c48656c6c6f20576f726c64210a0001200d34edb3cb06729e7a010000000000595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-2",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e000e200b65d00261bca46675af277b87d86d841db0535cd83a57c12a505db90bd2f14d3717296a88a7d8456718d6a2298ab9e3d90802dc75e0c1252d33f07087b1ca477f313b817c0ee918139b387f0ff00b36a5241ed2eb0f26497a49a9e63a1ae19740da9d55b6ceeb1e02cdc61dccb9d86cfe1dc0a7a81145fd040c87e0d9744ceb5c2fc2c5908bf0380dcd7448eb3d42ddee516216e4782ac0859d8e4662961d5d1fa496390113e20d0a9e2d51481d923d08f43ae45553669aa00e000e500ad0b008cf19d402bd07d1d99eee4dc63746446a4a04a6465b2f64ec1c8689f2754adbba6343c77ec0f2e1b8e4227e568bf60f40b3af09b31ebdf3fd8afa5559246055822098fa860080ba3e93ebcb416dbc7a3a2c016d514a722e82fe8b4d07717c58be4f2bb6bd6ef9a81344e1ddcec36e64472bf29b53c05316066ba2c030fd647c67d85d4c55e4e5773c34169be0d8c9cb515a9e7d278514bd529d0f9351ac55df48c7a70d55ea8315780c8a5d8e0000000fb4748db00018203c90300000b048ede3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-3",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e000e200b65d00261bca46675af277b87d86d841db0535cd83a57c12a505db90bd2f14d3717296a88a7d8456718d6a2298ab9e3d90802dc75e0c1252d33f07087b1ca477f313b817c0ee918139b387f0ff00b36a5241ed2eb0f26497a49a9e63a1ae19740da9d55b6ceeb1e02cdc61dccb9d86cfe1dc0a7a81145fd040c87e0d9744ceb5c2fc2c5908bf0380dcd7448eb3d42ddee516216e4782ac0859d8e4662961d5d1fa496390113e20d0a9e2d51481d923d08f43ae45553669aa00c000e500ad08008cf19d402bd07d1d99eee4dc63746446a4a04a6465b2f64ec1c8689f2754adbba6343c77ec0f2e1b8e4227e568bf60f40b3af09b31ebdf3fd8afa5559246055822098fa860080ba3e93ebcb416dbc7a3a2c016d514a722e82fe8b4d07717c58be4f2bb6bd6ef9a81344e1ddcec36e64472bf29b53c05316066ba2c030fd647c67d85d4c55e4e5773c34169be0d8c9cb515a9e7d278514bd529d0f9351ac55df48c7a70d55ea8315780c8a5d8e0000000fb4748db00018203c90300000b048ede3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-4",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f23130100344c6f72656d20697073756d20646f6c6f722073697420616d65742c20636f6e7365637465747572206164697069736963696e67200aa00193012400329b096c54d72e956cf9f737d51ce246028275fb49768d7353b6fd6ddbcadbd9440bb12ebe13b6baa8e2f3ed7554dc4120ccbf365b20995d0f21a106a3962db7979cf07bfee2128c2d51f0db76777da47bd395e9fb05e6f5978f62e9db30bbb4703d167803773a8b7ad5b8f84a2725f58eaa2414a629286b2f73e0a171b47ba4805040caefdbb495fdbbc18c8e6097dbcb7f21edc010711a7dcbcd09d0d9ff6d80c0677d3fc694cf5bdd5111d1cbd420d72b844ea845bb42781a68405f245e893a367ddb9828ccf983ec32063147473b6c1cf4623440b328bb5436dd7a0e1c3625385806f815a3ce18c8fd961e692903c3bd27f3e78fdb73b42b4f385824bf8314397e73eefecfcabdf3216a2880c88e5d81c7bc17d02c93b50895ba0e928266aeffb8030000fb4748db0001f302c9030000dff390233e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-5",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f23130100344c6f72656d20697073756d20646f6c6f722073697420616d65742c20636f6e7365637465747572206164697069736963696e67200a800193012400329b096c54d72e956cf9f737d51ce246028275fb49768d7353b6fd6ddbcadbd9440bb12ebe13b6baa8e2f3ed7554dc4120ccbf365b20995d0f21a106a3962db7979cf07bfee2128c2d51f0db76777da47bd395e9fb05e6f5978f62e9db30bbb4703d167803773a8b7ad5b8f84a2725f58eaa2414a629286b2f73e0a171b47ba4805040caefdbb495fdbbc18c8e6097dbcb7f21edc010711a7dcbcd09d0d9ff6d80c0677d3fc694cf5bdd5111d1cbd420d72b844ea845bb42781a68405f245e893a367ddb9828ccf983ec32063147473b6c1cf4623440b328bb5436dd7a0e1c3625385806f815a3ce18c8fd961e692903c3bd27f3e78fdb73b42b4f385824bf8314397e73eefecfcabdf3216a2880c88e5d81c7bc17d02c93b50895ba0e928266aeffb8030000fb4748db0001f302c9030000dff390233e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-6",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a030006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-7",
+        hex:
+            "fd377a585a000004e6d6b4460200210108000000d80f2313e001c801575d00261bca46675af277b87d86d841db0535cd83a57c12a505db90bd2f14d371127c4dcd11a9e365012e86498692423252942e105fb78e8ffdf51bc62601f0b3bbbb6ec57a96e1dfc834c3f54f830628518164f9806a7147d0e2a6d60d6431cf8a3062fb73354a1005c4ceefb4fed38536e0e967c0f0b5a11e525854dd4056f89bf359f1d6e07a06563c3dbd1581bb3aeb850e12aab160596cbe408e8dae0196287a13713c53873593bae225eab535ae504ebee0dd0cba8ac3f02417f6f0e4ccdbbd272bb7abc19562b0bf8095a808027fd1d62b778d1c6ecea5d9da5dd3e68bb5e77941a6d39e7d27bc4999850bf10e451efb2af7d70e7ccff0f45248187b114bf1b9a981e9270a37c355bdb455dbadb7df799f46b5954b797b11d92d13e308d5a184a0413b6e11d336f97a555410df06e14cd75749bd66697d1ba0e18368081da0fd34869e0dc1201b6575dd3b5f73cac283ffffe86a51d80000b20744e917334b840001f302c9030000dff39023b1c467fb020000000004595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-8",
+        hex:
+            "fd377a585a000004e6d6b4460200210108000000d80f2313e000bb00a15d00261bca46675af277b87d86d841db0535cd83a57c12a505db90bd2f14d3717296a88a7d8456718d6a2298ab9e3d90802dc75e0c1252d33f07087b1ca477f313b817c0ee9173cabccfeb3466ac489b69d99307aece50af68092f5b881fc208a22c5845b0ff6209ebeedb634f6fe0f31fcf123798964ef6f2b2fb6eaf4402e222ded5e6349739a3452fae992f79698fe9378948fecc7eeaa928adc3e6dcb9daaa167e0100266c61626f726973206e69736920757420616c697175697020657820656120636f6d6d6f646f200aa000e500bd00319bca19c554ecb654e7b17dc4579e6c89ad4a6d16d83c05941016993821a3b9c580fffceed4d53fdd8cd73d8f76ec88aa32ab65d438eff7f98abff7f8a556d76dd73f850b9e3fe2476822080535b84172f9dbbeb78e86bf434b8e0d432f4169df610cc4e837084adec27616b8484e9eb953501f3383e829a067c8663a7f221262fb47e4bcf4510f158849d8ca0b258b5ee8dafd38c0ce4c731bffd09be84cb713f83799e2da9c2fb5eab8a58dea57829b25cafbf6880a9bdf41036e00000000b20744e917334b840001aa03c903000050837135b1c467fb020000000004595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-lzma2-9",
+        hex:
+            "fd377a585a0000016922de3603c0140d21010800000000003b15100d01000c48656c6c6f0a576f726c64210a02ffff7843a3a2150001280d3c676a039042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-powerpc-1",
+        hex:
+            "fd377a585a0000016922de360301050415000000210108003c46ce93010003485555150012da58a500011c046f2c9cc19042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-stream_flags-1",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf2a139094010000000002595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-stream_flags-2",
+        hex:
+            "fd377a585a0000016922de760200210108000000d80f231301000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-stream_flags-3",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042980d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-vli-1",
+        hex:
+            "fd377a585a0000016922de3603808d002101080000000000a048a91701000c48656c6c6f0a576f726c64210a0000000043a3a2150001250d7119c4b69042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-1-vli-2",
+        hex:
+            "fd377a585a0000016922de3604808d80808080808080800121010800d264f05c01000c48656c6c6f0a576f726c64210a0000000043a3a2150001290d7d56711a9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-2-compressed_data_padding",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a000001163596310200210108000000d80f2313010006576f726c64210a0000ddd1ca5300021a061b07000006dce75d3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-2-index-1",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a000000163596310200210108000000d80f2313010006576f726c64210a0000ddd1ca5300021b061a070000c668072e3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-2-index-2",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a000000163596310200210108000000d80f2313010006576f726c64210a0000ddd1ca5300021a0d1b00000092fb782f3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-2-index-3",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a000000163596310200210108000000d80f2313010006576f726c64210a0000ddd1ca5300021a061b07000190ece02a3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-2-index-4",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a000000163596310200210108000000d80f2313010006576f726c64210a0000ddd1ca5300021a061b07000006dce75c3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-2-index-5",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a000000163596310200210108000000d80f2313010006576f726c64210a0000ddd1ca5300023506000700007bbb052c3e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "bad-3-index-uncomp-overflow",
+        hex:
+            "fd377a585a0000016922de36020021010c0000008f98419c01000548656c6c6f0a00000016359631020021010c0000008f98419c010004576f726c6400000000473eb6fb020021010c0000008f98419c010001210a00000002ee932d00031affffffffffffffff7f19ffffffffffffffff7f16023289ce3428729c10060000000001595a",
+        gives: None,
+    ),
+    (
+        name: "good-0-empty",
+        hex: "fd377a585a0000016922de36000000001cdf44219042990d010000000001595a",
+        gives: Some((len: 0, sum: 0x00000001)),
+    ),
+    (
+        name: "good-0cat-empty",
+        hex:
+            "fd377a585a0000016922de36000000001cdf44219042990d010000000001595afd377a585a0000016922de36000000001cdf44219042990d010000000001595a",
+        gives: Some((len: 0, sum: 0x00000001)),
+    ),
+    (
+        name: "good-0catpad-empty",
+        hex:
+            "fd377a585a0000016922de36000000001cdf44219042990d010000000001595a00000000fd377a585a0000016922de36000000001cdf44219042990d010000000001595a",
+        gives: Some((len: 0, sum: 0x00000001)),
+    ),
+    (
+        name: "good-0pad-empty",
+        hex: "fd377a585a0000016922de36000000001cdf44219042990d010000000001595a00000000",
+        gives: Some((len: 0, sum: 0x00000001)),
+    ),
+    (
+        name: "good-1-3delta-lzma2",
+        hex:
+            "fd377a585a000004e6d6b44604030301000301010301022101080000bc1565c60101c84c23b784e209714ffabaa1f7516308acaef258420d66eea801cd602e8858d76edb3d260005f1fbaf346717c09f3ff9fc0d0e03a4e6af69b1629e479743c32f47a3a3f5045ac09b3d01cc5b3afab3c24c9d4f57fdbbaf53ff06fff5a7515ea49c63b4b462f747a0506eafe30b52c3a737c0544901b9b4ff3b5f04afbb28ccff846471be303fd55b30a9617fa62753b5bf00533dfbbab35ebbf98149bb74a9a14efdbca64cf1bf5466efa4ad5120e30fee0c02a4633bffa8c75602afddb150c167f74befb45a4706b75fa34daae31765bba83006b55260a7f4f11715f941adb73a15b8ea9f66c751d16119ed08bcff5b71f16f7a678e05a6559a71fe9ca2045d60fba7b6f24e51be07ea50c2a748fb1ef8ee11fd069ee9b566749e2c54bfb754e21109b6563009a9d0fe2c5e0caa59966705a9bb38b046600facae37c04c65ae885cbfbc42e17bc1354af5bea316623402abb55b03039fec7f86d166df3c17ec0ab84a3c14ba5f97380ac1bc4ff011ae36510ab79a4c31f0fca7e7b858c4f93ab5fca7ae5a1607a8e0965fb869a59d55b6fb074bb49a076e4be853169dfeb1ba52f2bfef9d5ec256e85dfb04a25b53fdb7aa5bb136560bc1578b51bb050a4954f98d17cdb941ddbc043400000000b20744e917334b840001e903c903000092fbbdbcb1c467fb020000000004595a",
+        gives: None,
+    ),
+    (
+        name: "good-1-arm64-lzma2-1",
+        hex:
+            "fd377a585a0000016922de3602010a0021010800a2d87ef1e0217f01c36e00006823887163c28f530ae6b1dfd08aae1ba1b078ab2843135e7fe497c569cfc10acdda892e3a9ef2ac4f83dc79b50bc3fbf1f81414baa1f6c311979e53717a6b4dde7fabb58119d287b38e59ccad32f5739a900d997d465552a01503e71cf0974fafc18bca2b7663c6d3dc68d9bf04201a1d802528833032a364e426ddc016d68bb0113788bde2d9bc2db7453cca5a0faa26989db9f818a355cdae023027f262a80d0d204db180aa48927c98995a8e0f5ff8587e5f7936f3d83cef03d4502ab7c93a3ca6eb338ad7fb8cbe31d376722e6b891f2774e102f75d1e59e06fe1ddccf990cb2759a0a36f967382cf4d71211e4ebfcfd029b2cf566e218fc87795eb6aef3cdc0076b09463708c945f7f1f83f91fce644f45bdf8135a780c1adfe40bdcba0733ec53a9fb31e5ccc3879590f5938e02eee356a6f9d3a378a50824bc1e2aa999784be8bb7347ce080c5a01cee1c59d85dcd41959b53daff5a4cf6612fd5bfe0a7aeef761810a06095dcb10c56f684feded97c7371fde6d2dc226a0e6941806c3a8c00f4ce31c0a9b03f710b681ab8a5dae0caaa8abb165557f3352f6230fac21a4c5f1449de0b7396d2d48208c81515060efa10071d9e3b54ffd57b60efc4048d30000a07ce1d40001db038043000043c789633e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "good-1-arm64-lzma2-2",
+        hex:
+            "fd377a585a0000016922de3603010a0400f0ffff210108006774401ce0217f01a66e00003f1eecfac98be0e3d4e5ec758b6201d1b9ae17b3e10182b18836967cd35e601452e3d7990d4e26372eaaf2ae4993f8cf4800af88fe0557e75cb885aa3818496d35c764c5d519ab99058f64295b39e30ac01ce669f47acc0a06dde52653c9a9af2f44223de5963b4050e500e1f38e0210a7a73f43222dc1aa2f3adae7bd72d486d6162235e32d4f05f3e63616b5986d566547660f3593a2fee02f34ade93405794d8a10f1daf3a7c8d724ec29d77bdc39e5ac30e73d8fc2336a63530ad6f045ba92ff31cc3f556fe8c7f0fc9ca2ef4b6ccf67d9af7c1db839fb48c60d7d9773b95818205186f170d67e3baafb2b0e9a992658718ae669f379dede74ed864da1fedf894898dff95d4b071b232051c179c289709da65932f4a6b461bbb49ea4d76b847372033f87e31767c3f99bda4ccb6a1cac85f493be6a766cb10eda3c757197e8222bb01f3289101958f8f8c26d9b7407e54f5f0cf006487758d53ed4d158bd18e6cf22d794a9d220d506e21b57f90da5025c418e0cbf1d78e368a18636ce0ecb26bd48732da89d2aa74029cae7c7c4578baae38fc65481b41a044f6e22779c5adf13d000000000a07ce1d40001c20380430000109450473e300d8b020000000001595a",
+        gives: None,
+    ),
+    (
+        name: "good-1-block_header-1",
+        hex:
+            "fd377a585a0000016922de3603c0110d21010800000000007fde39eb01000c48656c6c6f0a576f726c64210a0000000043a3a2150001250d7119c4b69042990d010000000001595a",
+        gives: Some((len: 13, sum: 0x1fe10432)),
+    ),
+    (
+        name: "good-1-block_header-2",
+        hex:
+            "fd377a585a0000016922de3602401121010800003a4c88e101000c48656c6c6f0a576f726c64210a0000000043a3a2150001210d75dca8d29042990d010000000001595a",
+        gives: Some((len: 13, sum: 0x1fe10432)),
+    ),
+    (
+        name: "good-1-block_header-3",
+        hex:
+            "fd377a585a0000016922de3602800d21010800005111815901000c48656c6c6f0a576f726c64210a0000000043a3a2150001210d75dca8d29042990d010000000001595a",
+        gives: Some((len: 13, sum: 0x1fe10432)),
+    ),
+    (
+        name: "good-1-check-crc32",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: Some((len: 13, sum: 0x1fe10432)),
+    ),
+    (
+        name: "good-1-check-crc64",
+        hex:
+            "fd377a585a000004e6d6b4460200210108000000d80f231301000548656c6c6f0a020006576f726c64210a00ef2e88119d3f96ca0001280d3c676a031fb6f37d010000000004595a",
+        gives: Some((len: 13, sum: 0x1fe10432)),
+    ),
+    (
+        name: "good-1-check-none",
+        hex:
+            "fd377a585a000000ff12d9410200210108000000d80f231301000548656c6c6f0a020006576f726c64210a000001200d34edb3cb06729e7a010000000000595a",
+        gives: Some((len: 13, sum: 0x1fe10432)),
+    ),
+    (
+        name: "good-1-check-sha256",
+        hex:
+            "fd377a585a00000ae1fb0ca10200210108000000d80f231301000548656c6c6f0a020006576f726c64210a008e5935e7e13368cd9688fe8f48a0955293676a021562582c7e848dafe13fb0460001400d93864eae189b4b9a01000000000a595a",
+        gives: None,
+    ),
+    (
+        name: "good-1-empty-bcj-lzma2",
+        hex:
+            "fd377a585a0000016922de3602010500210100007fe0f1c80000000000000000000111003b965f739042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "good-1-lzma2-1",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e000e200b65d00261bca46675af277b87d86d841db0535cd83a57c12a505db90bd2f14d3717296a88a7d8456718d6a2298ab9e3d90802dc75e0c1252d33f07087b1ca477f313b817c0ee918139b387f0ff00b36a5241ed2eb0f26497a49a9e63a1ae19740da9d55b6ceeb1e02cdc61dccb9d86cfe1dc0a7a81145fd040c87e0d9744ceb5c2fc2c5908bf0380dcd7448eb3d42ddee516216e4782ac0859d8e4662961d5d1fa496390113e20d0a9e2d51481d923d08f43ae45553669aa00c000e500ad0b008cf19d402bd07d1d99eee4dc63746446a4a04a6465b2f64ec1c8689f2754adbba6343c77ec0f2e1b8e4227e568bf60f40b3af09b31ebdf3fd8afa5559246055822098fa860080ba3e93ebcb416dbc7a3a2c016d514a722e82fe8b4d07717c58be4f2bb6bd6ef9a81344e1ddcec36e64472bf29b53c05316066ba2c030fd647c67d85d4c55e4e5773c34169be0d8c9cb515a9e7d278514bd529d0f9351ac55df48c7a70d55ea8315780c8a5d8e0000000fb4748db00018203c90300000b048ede3e300d8b020000000001595a",
+        gives: Some((len: 457, sum: 0xe76fa5f6)),
+    ),
+    (
+        name: "good-1-lzma2-2",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f2313e000e200b65d00261bca46675af277b87d86d841db0535cd83a57c12a505db90bd2f14d3717296a88a7d8456718d6a2298ab9e3d90802dc75e0c1252d33f07087b1ca477f313b817c0ee918139b387f0ff00b36a5241ed2eb0f26497a49a9e63a1ae19740da9d55b6ceeb1e02cdc61dccb9d86cfe1dc0a7a81145fd040c87e0d9744ceb5c2fc2c5908bf0380dcd7448eb3d42ddee516216e4782ac0859d8e4662961d5d1fa496390113e20d0a9e2d51481d923d08f43ae45553669aa00a000e500af008cf19d407d824f247214f19d84cb5a326c976a40838bf0af31c2b4656f89fdfbd88b544182165412d14dd586c5c05afa49639111fefff58f1402856179384a4b4f4163f8872f2ce6e2e9318f8b14d3a17e81e85502ef2131a27b05cc1fa460e781aaa7d97882e618b2ab1caa192fc28714c5d9cb3fd018a6cd2a4b5da8c75f0167284c2ce4ccd5529e93027e105df503b1982f26ed867b567f1379588f4410d9d90f96e93bbfb5b8da2be1d681f1c90000fb4748db00018303c9030000aed7d2153e300d8b020000000001595a",
+        gives: Some((len: 457, sum: 0xe76fa5f6)),
+    ),
+    (
+        name: "good-1-lzma2-3",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f23130100344c6f72656d20697073756d20646f6c6f722073697420616d65742c20636f6e7365637465747572206164697069736963696e67200ac0019301245d00329b096c54d72e956cf9f737d51ce246028275fb49768d7353b6fd6ddbcadbd9440bb12ebe13b6baa8e2f3ed7554dc4120ccbf365b20995d0f21a106a3962db7979cf07bfee2128c2d51f0db76777da47bd395e9fb05e6f5978f62e9db30bbb4703d167803773a8b7ad5b8f84a2725f58eaa2414a629286b2f73e0a171b47ba4805040caefdbb495fdbbc18c8e6097dbcb7f21edc010711a7dcbcd09d0d9ff6d80c0677d3fc694cf5bdd5111d1cbd420d72b844ea845bb42781a68405f245e893a367ddb9828ccf983ec32063147473b6c1cf4623440b328bb5436dd7a0e1c3625385806f815a3ce18c8fd961e692903c3bd27f3e78fdb73b42b4f385824bf8314397e73eefecfcabdf3216a2880c88e5d81c7bc17d02c93b50895ba0e928266aeffb80300fb4748db0001f402c903000067c3953e3e300d8b020000000001595a",
+        gives: Some((len: 457, sum: 0xe76fa5f6)),
+    ),
+    (
+        name: "good-1-lzma2-4",
+        hex:
+            "fd377a585a000004e6d6b4460200210108000000d80f2313e000bb00a15d00261bca46675af277b87d86d841db0535cd83a57c12a505db90bd2f14d3717296a88a7d8456718d6a2298ab9e3d90802dc75e0c1252d33f07087b1ca477f313b817c0ee9173cabccfeb3466ac489b69d99307aece50af68092f5b881fc208a22c5845b0ff6209ebeedb634f6fe0f31fcf123798964ef6f2b2fb6eaf4402e222ded5e6349739a3452fae992f79698fe9378948fecc7eeaa928adc3e6dcb9daaa167e0100266c61626f726973206e69736920757420616c697175697020657820656120636f6d6d6f646f200ac000e500bd5d00319bca19c554ecb654e7b17dc4579e6c89ad4a6d16d83c05941016993821a3b9c580fffceed4d53fdd8cd73d8f76ec88aa32ab65d438eff7f98abff7f8a556d76dd73f850b9e3fe2476822080535b84172f9dbbeb78e86bf434b8e0d432f4169df610cc4e837084adec27616b8484e9eb953501f3383e829a067c8663a7f221262fb47e4bcf4510f158849d8ca0b258b5ee8dafd38c0ce4c731bffd09be84cb713f83799e2da9c2fb5eab8a58dea57829b25cafbf6880a9bdf41036e000000b20744e917334b840001ab03c9030000f5502dfeb1c467fb020000000004595a",
+        gives: Some((len: 457, sum: 0xe76fa5f6)),
+    ),
+    (
+        name: "good-1-lzma2-5",
+        hex:
+            "fd377a585a0000016922de360200210110000000a8708e860000000000000000000111003b965f739042990d010000000001595a",
+        gives: Some((len: 0, sum: 0x00000001)),
+    ),
+    (
+        name: "good-2-lzma2",
+        hex:
+            "fd377a585a0000016922de360200210108000000d80f231301000548656c6c6f0a000000163596310200210108000000d80f2313010006576f726c64210a0000ddd1ca5300021a061b07000006dce75d3e300d8b020000000001595a",
+        gives: Some((len: 13, sum: 0x1fe10432)),
+    ),
+    (
+        name: "unsupported-block_header",
+        hex:
+            "fd377a585a0000016922de3602002101080000014e3f246401000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "unsupported-check",
+        hex:
+            "fd377a585a000002d373d7af0200210108000000d80f231301000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf2a139094010000000002595a",
+        gives: None,
+    ),
+    (
+        name: "unsupported-filter_flags-1",
+        hex:
+            "fd377a585a0000016922de3602007f0000000000006773dd01000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "unsupported-filter_flags-2",
+        hex:
+            "fd377a585a0000016922de3602000301ff000000fb85f64201000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+    (
+        name: "unsupported-filter_flags-3",
+        hex:
+            "fd377a585a0000016922de360201210108210108c8911b9b01000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+        gives: None,
+    ),
+]
+
+/// Those that are `Unsupported`.
+pub comptime UNSUPPORTED: &[&Str] = &[
+    "fd377a585a0000016922de36020021012900000083c7ad0be00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+    "fd377a585a0000016922de360200220108000000767db795e00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+    "fd377a585a0000016922de360200210108000100993e380ae00047000e5d00309888983ecbe26f3ab43e58a8000000001fcc5c9100012648adff5f9b9042990d010000000001595a",
+    "fd377a585a000004e6d6b44604030301000301010301022101080000bc1565c60101c84c23b784e209714ffabaa1f7516308acaef258420d66eea801cd602e8858d76edb3d260005f1fbaf346717c09f3ff9fc0d0e03a4e6af69b1629e479743c32f47a3a3f5045ac09b3d01cc5b3afab3c24c9d4f57fdbbaf53ff06fff5a7515ea49c63b4b462f747a0506eafe30b52c3a737c0544901b9b4ff3b5f04afbb28ccff846471be303fd55b30a9617fa62753b5bf00533dfbbab35ebbf98149bb74a9a14efdbca64cf1bf5466efa4ad5120e30fee0c02a4633bffa8c75602afddb150c167f74befb45a4706b75fa34daae31765bba83006b55260a7f4f11715f941adb73a15b8ea9f66c751d16119ed08bcff5b71f16f7a678e05a6559a71fe9ca2045d60fba7b6f24e51be07ea50c2a748fb1ef8ee11fd069ee9b566749e2c54bfb754e21109b6563009a9d0fe2c5e0caa59966705a9bb38b046600facae37c04c65ae885cbfbc42e17bc1354af5bea316623402abb55b03039fec7f86d166df3c17ec0ab84a3c14ba5f97380ac1bc4ff011ae36510ab79a4c31f0fca7e7b858c4f93ab5fca7ae5a1607a8e0965fb869a59d55b6fb074bb49a076e4be853169dfeb1ba52f2bfef9d5ec256e85dfb04a25b53fdb7aa5bb136560bc1578b51bb050a4954f98d17cdb941ddbc043400000000b20744e917334b840001e903c903000092fbbdbcb1c467fb020000000004595a",
+    "fd377a585a0000016922de3602010a0021010800a2d87ef1e0217f01c36e00006823887163c28f530ae6b1dfd08aae1ba1b078ab2843135e7fe497c569cfc10acdda892e3a9ef2ac4f83dc79b50bc3fbf1f81414baa1f6c311979e53717a6b4dde7fabb58119d287b38e59ccad32f5739a900d997d465552a01503e71cf0974fafc18bca2b7663c6d3dc68d9bf04201a1d802528833032a364e426ddc016d68bb0113788bde2d9bc2db7453cca5a0faa26989db9f818a355cdae023027f262a80d0d204db180aa48927c98995a8e0f5ff8587e5f7936f3d83cef03d4502ab7c93a3ca6eb338ad7fb8cbe31d376722e6b891f2774e102f75d1e59e06fe1ddccf990cb2759a0a36f967382cf4d71211e4ebfcfd029b2cf566e218fc87795eb6aef3cdc0076b09463708c945f7f1f83f91fce644f45bdf8135a780c1adfe40bdcba0733ec53a9fb31e5ccc3879590f5938e02eee356a6f9d3a378a50824bc1e2aa999784be8bb7347ce080c5a01cee1c59d85dcd41959b53daff5a4cf6612fd5bfe0a7aeef761810a06095dcb10c56f684feded97c7371fde6d2dc226a0e6941806c3a8c00f4ce31c0a9b03f710b681ab8a5dae0caaa8abb165557f3352f6230fac21a4c5f1449de0b7396d2d48208c81515060efa10071d9e3b54ffd57b60efc4048d30000a07ce1d40001db038043000043c789633e300d8b020000000001595a",
+    "fd377a585a0000016922de3603010a0400f0ffff210108006774401ce0217f01a66e00003f1eecfac98be0e3d4e5ec758b6201d1b9ae17b3e10182b18836967cd35e601452e3d7990d4e26372eaaf2ae4993f8cf4800af88fe0557e75cb885aa3818496d35c764c5d519ab99058f64295b39e30ac01ce669f47acc0a06dde52653c9a9af2f44223de5963b4050e500e1f38e0210a7a73f43222dc1aa2f3adae7bd72d486d6162235e32d4f05f3e63616b5986d566547660f3593a2fee02f34ade93405794d8a10f1daf3a7c8d724ec29d77bdc39e5ac30e73d8fc2336a63530ad6f045ba92ff31cc3f556fe8c7f0fc9ca2ef4b6ccf67d9af7c1db839fb48c60d7d9773b95818205186f170d67e3baafb2b0e9a992658718ae669f379dede74ed864da1fedf894898dff95d4b071b232051c179c289709da65932f4a6b461bbb49ea4d76b847372033f87e31767c3f99bda4ccb6a1cac85f493be6a766cb10eda3c757197e8222bb01f3289101958f8f8c26d9b7407e54f5f0cf006487758d53ed4d158bd18e6cf22d794a9d220d506e21b57f90da5025c418e0cbf1d78e368a18636ce0ecb26bd48732da89d2aa74029cae7c7c4578baae38fc65481b41a044f6e22779c5adf13d000000000a07ce1d40001c20380430000109450473e300d8b020000000001595a",
+    "fd377a585a00000ae1fb0ca10200210108000000d80f231301000548656c6c6f0a020006576f726c64210a008e5935e7e13368cd9688fe8f48a0955293676a021562582c7e848dafe13fb0460001400d93864eae189b4b9a01000000000a595a",
+    "fd377a585a0000016922de3602010500210100007fe0f1c80000000000000000000111003b965f739042990d010000000001595a",
+    "fd377a585a0000016922de3602002101080000014e3f246401000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+    "fd377a585a000002d373d7af0200210108000000d80f231301000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf2a139094010000000002595a",
+    "fd377a585a0000016922de3602007f0000000000006773dd01000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+    "fd377a585a0000016922de3602000301ff000000fb85f64201000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+    "fd377a585a0000016922de360201210108210108c8911b9b01000548656c6c6f0a020006576f726c64210a0043a3a2150001240d3028dfaf9042990d010000000001595a",
+]

@@ -1,0 +1,206 @@
+use archive_error.ArchiveError
+use compress.unpack_error.UnpackError
+use core.alloc.Heap
+use core.cmp.min
+use core.mem
+use core.vec.Vec
+use extract.ExtractLimits
+use extract.new_file.NewFile
+use extract.packing.{Packing, TOLD_BY}
+use extract.tree.Tree
+use extract_error.ExtractError
+use std.fs.Fs
+use tar_reader.{TarPart, TarReader}
+
+/// Unpacks a tar that comes piece by piece into a folder, as it is or in gzip, zstd or xz, by the rules of `extract`.
+export struct Extractor {
+    stream: Stream,
+    /// The file that the next bytes of the tar are of.
+    file: Option[NewFile],
+}
+
+struct Stream {
+    heap: Heap,
+    window_max: usize,
+    /// The first bytes, while they are too few to tell what it is.
+    start: Vec[u8],
+    packing: Option[Packing],
+    /// Whether what was packed may end here.
+    is_done: bool,
+    tar: Tar,
+}
+
+struct Tar {
+    reader: TarReader,
+    tree: Tree,
+    /// Whether its first head is one.
+    is_known: bool,
+    is_at_end: bool,
+}
+
+impl Extractor {
+    /// `folder` is empty or not there.
+    export fn new(
+        heap: Heap,
+        folder: &Str,
+        limits: ExtractLimits,
+    ) -> Result[Extractor, ExtractError] from Fs
+            uses Fs {
+        Ok(
+            Extractor(
+                stream: Stream(
+                    heap:,
+                    window_max: limits.window_max,
+                    start: Vec.new(heap),
+                    packing: None,
+                    is_done: false,
+                    tar: Tar(
+                        reader: TarReader.new(heap),
+                        tree: Tree.new(heap, folder, limits)?,
+                        is_known: false,
+                        is_at_end: false,
+                    ),
+                ),
+                file: None,
+            ),
+        )
+    }
+
+    /// Takes the next bytes, and gives itself back for those after them. An error ends it.
+    export fn add(self: Self, bytes: &[u8]) -> Result[Extractor, ExtractError] from (self, Fs)
+            uses Fs {
+        let Extractor(stream:, file:) = self
+        mut stream = stream.move()
+        let file = stream.take(file.move(), bytes)?
+        Ok(Extractor(stream: stream.move(), file: file.move()))
+    }
+
+    /// All was given. Only this makes the links, and tells whether anything is missing.
+    export fn end(self: Self) -> Result[(), ExtractError]
+            uses Fs {
+        let Extractor(stream:, file:) = self
+        close(file.move())
+        let Stream(packing:, is_done:, tar:, ..) = stream.move()
+        let Tar(tree:, is_known:, is_at_end:, ..) = tar.move()
+        if packing is None {
+            fail ExtractError.UnknownFormat
+        }
+        if !is_done {
+            fail ExtractError.Packing(UnpackError.CutShort)
+        }
+        if !is_known {
+            fail ExtractError.UnknownFormat
+        }
+        if !is_at_end {
+            fail ExtractError.Archive(ArchiveError.CutShort)
+        }
+        tree.move().end()
+    }
+
+    /// Gives up, and leaves what was made. No link was.
+    export fn close(self: Self)
+            uses Fs {
+        let Extractor(file:, ..) = self
+        close(file.move())
+    }
+}
+
+fn close(file: Option[NewFile])
+        uses Fs {
+    if file is Some(file) {
+        file.close()
+    }
+}
+
+impl Stream {
+    /// `file` is the one that is not whole yet, and so is what it gives.
+    fn take(
+        self: &mut Self,
+        file: Option[NewFile],
+        bytes: &[u8],
+    ) -> Result[Option[NewFile], ExtractError] from (file, Fs)
+            uses Fs {
+        if self.packing is Some(_) {
+            return self.unpack(file.move(), bytes)
+        }
+        let len = min(bytes.len(), TOLD_BY - self.start.len())
+        self.start.push_all(&bytes[..len])
+        if self.start.len() < TOLD_BY {
+            return Ok(file.move())
+        }
+        let start = mem.replace(&mut self.start, Vec.new(self.heap))
+        self.packing = Some(Packing.of(self.heap, start.as_slice(), self.window_max))
+        let file = self.unpack(file.move(), start.as_slice())?
+        self.unpack(file.move(), &bytes[len..])
+    }
+
+    fn unpack(
+        self: &mut Self,
+        file: Option[NewFile],
+        bytes: &[u8],
+    ) -> Result[Option[NewFile], ExtractError] from (file, Fs)
+            uses Fs {
+        mut file = file.move()
+        mut rest = bytes
+        let packing = self.packing.as_mut() else { return Ok(file.move()) }
+        // What it took may give more than one step has room for.
+        mut is_all = rest.is_empty()
+        while !is_all {
+            let step = packing.step(rest) catch why {
+                close(file.move())
+                fail ExtractError.Packing(why)
+            }
+            rest = &rest[step.read..]
+            self.is_done = step.is_done
+            is_all = rest.is_empty() && step.bytes.is_empty()
+            file = self.tar.take(file.move(), step.bytes)?
+        }
+        Ok(file.move())
+    }
+}
+
+impl Tar {
+    fn take(
+        self: &mut Self,
+        file: Option[NewFile],
+        bytes: &[u8],
+    ) -> Result[Option[NewFile], ExtractError] from (file, Fs)
+            uses Fs {
+        mut file = file.move()
+        self.tree.spend(u64.from(bytes.len())) catch why {
+            close(file.move())
+            fail why.move()
+        }
+        mut rest = bytes
+        loop {
+            let step = self.reader.step(rest) catch why {
+                close(file.move())
+                // What is wrong from its first byte is something else.
+                fail if why == ArchiveError.Malformed(0) {
+                    ExtractError.UnknownFormat
+                } else {
+                    ExtractError.Archive(why)
+                }
+            }
+            rest = &rest[step.read..]
+            match &step.part {
+                .MoreInput => return Ok(file.move()),
+                .End => {
+                    self.is_known = true
+                    self.is_at_end = true
+                    return Ok(file.move())
+                },
+                .Entry(entry) => {
+                    self.is_known = true
+                    // The one before it is whole, and closed.
+                    close(file.move())
+                    file = self.tree.add(entry)?
+                },
+                .Bytes(bytes) => file = match file.move() {
+                    Some(file) => file.write(*bytes)?,
+                    None => None,
+                },
+            }
+        }
+    }
+}

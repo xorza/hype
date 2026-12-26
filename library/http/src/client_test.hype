@@ -4,6 +4,8 @@
 
 use answer_head.AnswerHead
 use client.{Answer, Client, Exchange}
+use compress.deflate.Format
+use compress.effort.Effort
 use core.alloc.Heap
 use core.cmp.min
 use core.iter.Iterator
@@ -11,7 +13,6 @@ use core.marker.{Copy, Send}
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use deflate.format.{Effort, Format}
 use error.{HttpError, Malformed, Part}
 use headers.Headers
 use length.Length
@@ -20,6 +21,7 @@ use method.Method
 use script.{Step, follow, mixed}
 use status.Status
 use std.clock.{Clock, Duration}
+use std.hex
 use std.net.{Net, TcpStream}
 use std.net.address.{Address, Ip}
 use std.net.net_error.NetError
@@ -1153,15 +1155,19 @@ test "the headers of an answer go on with another request, and say nothing of th
     assert(done == Ok(()))
 }
 
-comptime UNPACKS: ClientLimits = ClientLimits(packing: Packing.Gzip)
-comptime ASKED_GZIP = "GET / HTTP/1.1\r\nhost: a\r\naccept-encoding: gzip\r\n\r\n"
+comptime UNPACKS: ClientLimits = ClientLimits(packing: Packing.Any)
+comptime ASKED_PACKED = "GET / HTTP/1.1\r\nhost: a\r\naccept-encoding: zstd, gzip\r\n\r\n"
+
+fn read_hex(heap: Heap, text: &Str) -> Vec[u8] {
+    hex.read(heap, text) catch _ { panic("it is base 16") }
+}
 
 /// What a client that unpacks makes of an answer with `headers` and `body`.
 fn unpacked(heap: Heap, headers: &Str, body: &[u8]) -> Result[Read, HttpError]
         uses Random, Tasks {
     let head = String.from(heap, "HTTP/1.1 200 OK\r\n${headers}\r\n")
     let steps = [
-        Step.Hear(ASKED_GZIP),
+        Step.Hear(ASKED_PACKED),
         Step.Say(head.as_str()),
         Step.Send(body),
         Step.Finish,
@@ -1184,7 +1190,10 @@ test "a client that unpacks gives what was packed" fn(heap: Heap)
     let none = Format.Gzip.pack(heap, "".as_bytes(), Effort.Fast)
     // It gives more than is read of it at once, and less than `read` takes.
     let long = Format.Gzip.pack(heap, Vec.filled(heap, 1000, 120_u8).as_slice(), Effort.Fast)
+    let hello_by_zstd = read_hex(heap, "28b52ffd200529000068656c6c6f")
+    let long_by_zstd = read_hex(heap, "28b52ffd60e802431f0078")
     let gzip = "content-encoding: gzip\r\nx: y\r\n"
+    let zstd = "content-encoding: zstd\r\nx: y\r\n"
     for (headers:, body:, gives:, length:) in &[
         (headers: gzip, body: hello.as_slice(), gives: "hello", length: 5_usize),
         (
@@ -1197,6 +1206,15 @@ test "a client that unpacks gives what was packed" fn(heap: Heap)
         (headers: gzip, body: none.as_slice(), gives: "", length: 0),
         (headers: gzip, body: "".as_bytes(), gives: "", length: 0),
         (headers: gzip, body: long.as_slice(), gives: "xxxx", length: 1000),
+        (headers: zstd, body: hello_by_zstd.as_slice(), gives: "hello", length: 5),
+        (
+            headers: "Content-Encoding: ZSTD\r\nx: y\r\n",
+            body: hello_by_zstd.as_slice(),
+            gives: "hello",
+            length: 5,
+        ),
+        (headers: zstd, body: "".as_bytes(), gives: "", length: 0),
+        (headers: zstd, body: long_by_zstd.as_slice(), gives: "xxxx", length: 1000),
         (headers: "x: y\r\n", body: "hello".as_bytes(), gives: "hello", length: 5),
     ] {
         let read = unpacked(heap, *headers, *body) catch error { panic("${error}") }
@@ -1210,6 +1228,7 @@ test "a client that unpacks gives what was packed" fn(heap: Heap)
         "content-encoding: br\r\n",
         "content-encoding: gzip\r\ncontent-encoding: gzip\r\n",
         "content-encoding: gzip, gzip\r\n",
+        "content-encoding: zstd\r\ncontent-encoding: gzip\r\n",
     ] {
         let read = unpacked(heap, *headers, hello.as_slice()) catch error { panic("${error}") }
         assert(read.body.as_slice() == hello.as_slice())
@@ -1226,14 +1245,26 @@ test "what is packed wrongly, cut short, or longer than it may be is an error" f
     more.push(0_u8)
     let long = Format.Gzip.pack(heap, Vec.filled(heap, 1001, 120_u8).as_slice(), Effort.Fast)
     let bad = HttpError.Malformed(Malformed.BadPacking)
-    for (body:, error:) in &[
-        (body: "hello".as_bytes(), error: bad),
-        (body: cut, error: bad),
-        (body: &cut[..1], error: bad),
-        (body: more.as_slice(), error: bad),
-        (body: long.as_slice(), error: HttpError.TooLong(Part.Body)),
+    let gzip = "content-encoding: gzip\r\n"
+    let zstd = "content-encoding: zstd\r\n"
+    let hello_by_zstd = read_hex(heap, "28b52ffd200529000068656c6c6f")
+    let long_by_zstd = read_hex(heap, "28b52ffd60e9024b1f0078")
+    // It asks for 9 MiB to be kept, of the 8 that it may.
+    let far_by_zstd = read_hex(heap, "28b52ffd006929000068656c6c6f")
+    for (headers:, body:, error:) in &[
+        (headers: gzip, body: "hello".as_bytes(), error: bad),
+        (headers: gzip, body: cut, error: bad),
+        (headers: gzip, body: &cut[..1], error: bad),
+        (headers: gzip, body: more.as_slice(), error: bad),
+        (headers: gzip, body: long.as_slice(), error: HttpError.TooLong(Part.Body)),
+        (headers: gzip, body: hello_by_zstd.as_slice(), error: bad),
+        (headers: zstd, body: hello.as_slice(), error: bad),
+        (headers: zstd, body: &hello_by_zstd.as_slice()[..13], error: bad),
+        (headers: zstd, body: &hello_by_zstd.as_slice()[..1], error: bad),
+        (headers: zstd, body: long_by_zstd.as_slice(), error: HttpError.TooLong(Part.Body)),
+        (headers: zstd, body: far_by_zstd.as_slice(), error: bad),
     ] {
-        match unpacked(heap, "content-encoding: gzip\r\n", *body) {
+        match unpacked(heap, *headers, *body) {
             Ok(_) => panic("${body.len()} bytes are read"),
             Err(refused) => assert(refused == *error),
         }
@@ -1275,12 +1306,12 @@ test "a packed body is read as it comes, and its connection used again" fn(heap:
         "HTTP/1.1 200 OK\r\ncontent-encoding: gzip\r\ncontent-length: ${hello.len()}\r\n\r\n",
     )
     let steps = [
-        Step.Hear(ASKED_GZIP),
+        Step.Hear(ASKED_PACKED),
         Step.Say(head.as_str()),
         Step.Send(&hello.as_slice()[..half]),
         Step.Pause(3),
         Step.Send(&hello.as_slice()[half..]),
-        Step.Hear(ASKED_GZIP),
+        Step.Hear(ASKED_PACKED),
         Step.Say(ONE),
         Step.Wait,
     ]
@@ -1294,7 +1325,7 @@ test "a packed body is read as it comes, and its connection used again" fn(heap:
     assert(done == Ok(()))
 }
 
-test "a client asks for gzip where the program leaves that to it" fn(heap: Heap)
+test "a client asks for what is packed where the program leaves that to it" fn(heap: Heap)
         uses Random, Tasks {
     let hello = Format.Gzip.pack(heap, "hello".as_bytes(), Effort.Fast)
     let head = String.from(

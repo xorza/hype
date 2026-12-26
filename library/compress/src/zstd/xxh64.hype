@@ -1,0 +1,120 @@
+//! The checksum of zstd, the lower half of [XXH64](https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md#xxh64-algorithm-description).
+
+use core.cmp.min
+use core.marker.Copy
+use core.simd.Simd
+
+pub struct Xxh64 {
+    lanes: Lanes,
+    /// What came since the last whole 32 bytes.
+    held: Array[u8, 32],
+    len: u64,
+}
+
+@derive(Copy)
+struct Lanes { a: u64, b: u64, c: u64, d: u64 }
+
+comptime P1 = 0x9e37_79b1_85eb_ca87_u64
+comptime P2 = 0xc2b2_ae3d_27d4_eb4f_u64
+comptime P3 = 0x1656_67b1_9e37_79f9_u64
+comptime P4 = 0x85eb_ca77_c2b2_ae63_u64
+comptime P5 = 0x27d4_eb2f_1656_67c5_u64
+
+impl Xxh64 {
+    pub fn new() -> Xxh64 {
+        let lanes = Lanes(a: P1.wrapping_add(P2), b: P2, c: 0, d: 0_u64.wrapping_sub(P1))
+        Xxh64(lanes:, held: Array.filled(0), len: 0)
+    }
+
+    pub fn add(self: &mut Self, bytes: &[u8]) {
+        mut rest = bytes
+        let held = usize.from(self.len % 32)
+        self.len += u64.from(bytes.len())
+        if held > 0 {
+            let count = min(32 - held, rest.len())
+            (&mut self.held[held..held + count]).copy_from(&rest[..count])
+            rest = &rest[count..]
+            if held + count < 32 {
+                return
+            }
+            let held = self.held
+            self.lanes = self.lanes.after(&held)
+        }
+        let whole = rest.len() / 32 * 32
+        self.lanes = self.lanes.after(&rest[..whole])
+        let left = &rest[whole..]
+        (&mut self.held[..left.len()]).copy_from(left)
+    }
+
+    pub fn get(self: &Self) -> u64 {
+        let lanes = self.lanes
+        mut sum = if self.len < 32 {
+            P5
+        } else {
+            mut sum = turned(lanes.a, 1)
+                .wrapping_add(turned(lanes.b, 7))
+                .wrapping_add(turned(lanes.c, 12))
+                .wrapping_add(turned(lanes.d, 18))
+            for lane in &[lanes.a, lanes.b, lanes.c, lanes.d] {
+                sum = (sum ^ round(0, *lane)).wrapping_mul(P1).wrapping_add(P4)
+            }
+            sum
+        }
+        sum = sum.wrapping_add(self.len)
+        mut rest = &self.held[..usize.from(self.len % 32)]
+        while rest.len() >= 8 {
+            sum = turned(
+                sum ^ round(0, u64.from(four(rest)) | u64.from(four(&rest[4..])) << 32),
+                27,
+            )
+                .wrapping_mul(P1)
+                .wrapping_add(P4)
+            rest = &rest[8..]
+        }
+        if rest.len() >= 4 {
+            sum = turned(sum ^ u64.from(four(rest)).wrapping_mul(P1), 23)
+                .wrapping_mul(P2)
+                .wrapping_add(P3)
+            rest = &rest[4..]
+        }
+        for byte in rest {
+            sum = turned(sum ^ u64.from(*byte).wrapping_mul(P5), 11).wrapping_mul(P1)
+        }
+        sum = (sum ^ sum >> 33).wrapping_mul(P2)
+        sum = (sum ^ sum >> 29).wrapping_mul(P3)
+        sum ^ sum >> 32
+    }
+}
+
+impl Lanes {
+    /// Those after more bytes, of which there are whole 32.
+    fn after(self: Self, bytes: &[u8]) -> Lanes {
+        let Lanes(a:, b:, c:, d:) = self
+        mut (a:, b:, c:, d:) = (a:, b:, c:, d:)
+        mut rest = bytes
+        while rest.len() >= 32 {
+            let words = Simd[u64, 4].from_bits(Simd[u8, 32].load(rest)).to_array()
+            a = round(a, words[0])
+            b = round(b, words[1])
+            c = round(c, words[2])
+            d = round(d, words[3])
+            rest = &rest[32..]
+        }
+        Lanes(a:, b:, c:, d:)
+    }
+}
+
+fn round(lane: u64, word: u64) -> u64 {
+    turned(lane.wrapping_add(word.wrapping_mul(P2)), 31).wrapping_mul(P1)
+}
+
+fn turned(word: u64, by: u64) -> u64 {
+    word << by | word >> 64 - by
+}
+
+fn four(bytes: &[u8]) -> u32 {
+    u32.from(bytes[0]) |
+        u32.from(bytes[1]) << 8 |
+        u32.from(bytes[2]) << 16 |
+        u32.from(bytes[3]) << 24
+}

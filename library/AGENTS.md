@@ -6,7 +6,7 @@ elsewhere names by this repository and their folder: `std`, in `library/std`, as
 [`crypto`](crypto/README.md) is cryptography translated from Go's, [`tls`](tls/README.md) is rustls and webpki, translated,
 [`http`](http/README.md) is written from the RFCs, [`platform`](platform/AGENTS.md) declares what the systems have for windows
 and the GPU, [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are what a program uses of them, [`linear`](linear/AGENTS.md)
-has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`serial`](serial/AGENTS.md) writes values as text and bytes and reads them, [`deflate`](deflate/AGENTS.md) packs and unpacks bytes, and [`image`](image/AGENTS.md) reads and writes pictures. What of `core` and `std` a program sees is in
+has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`serial`](serial/AGENTS.md) writes values as text and bytes and reads them, [`compress`](compress/AGENTS.md) packs and unpacks bytes, [`archive`](archive/AGENTS.md) reads and writes tar and zip, and [`image`](image/AGENTS.md) reads and writes pictures. What of `core` and `std` a program sees is in
 [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 
 - **An intrinsic that a program names stands in the module it is named by**, as `size_of` in `mem` and `panic` in `panic`,
@@ -225,6 +225,11 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **`Fs.info(path)` gives the kind, the size and the time of the last change by one question to the system**, of what a link leads to. Refused: a
   function for each, as `is_folder`, between which the file may change. What is no file has the size 0, as each system has another number
   for a folder.
+- **`Fs.make_link(path, to)` makes a link, its own path first as in every operation, and `File.set_modified(time)` sets the time by the open file**, as [Rust's](https://doc.rust-lang.org/std/fs/struct.File.html#method.set_modified) does.
+  What unpacks an archive is a package of its own, so both are there for any program. Refused: private operations, which no other package may ask; the time by a path, which another
+  program can have turned into a link by then; a function for a link to a file and another for one to a folder, as [Rust has for Windows](https://doc.rust-lang.org/std/os/windows/fs/fn.symlink_dir.html), by which a
+  program is of one system. On Windows the folder that a link leads to is to be there first, as [Go's](https://pkg.go.dev/os#Symlink) has it, and the account may lack the right, which is `NoPermission`.
+- **A mode both new and of a program, `OpenMode.WriteNewProgram`, beside `WriteNew` and `WriteProgram`.** Refused: a permission set on a file that is there, which Windows has none of.
 - **`Out.print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it
   returns.** Refused: a buffer kept between calls, global state to flush at every way a program ends.
 - **`Out.write` takes bytes**, as Rust's `Write` and Go's `io.Writer` do, so an archive or a picture goes to a pipe; a text is
@@ -849,6 +854,7 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
   names of the old file keep the old text on every system.
 - **One that the program may not write is not replaced**, though its folder may be written, so a file that a person marked to be read alone stays, as with `OpenMode.Write`. Refused: to replace it, as Go's [`renameio`](https://pkg.go.dev/github.com/google/renameio/v2) does. What is no file is `AlreadyExists`, as in `rename`, or a
   link to `/dev/null` would cost the device; and a link to nothing is `NotFound`.
+- **A file that is about to go is none**, though Windows says that there is no right to it, or that it is there and leads to nothing. One that is refused is held and asked for again: where it stays all the same, there is no right to it, and else it is waited for, up to 50 ms. Where a link leads to is asked of links alone. Refused: to ask `RtlGetLastNtStatus` for the reason, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Support/ErrorHandling.cpp) does, as the bootstrap knows no library but the system's own.
 - **`Fs.real_path` opens the file again where the path that the system tells does not lead to it.** Linux and Windows are asked by an open file, and one that was replaced meanwhile is said to be at `a (deleted)` or in a folder of the disk's own.
 - **Left out**: a file with no name, `O_TMPFILE`, which is of use once a file is read back from a place in it; a buffer that moves to the disk when it grows.
 

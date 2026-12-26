@@ -79,5 +79,4 @@ class Spoken:
 
     def wait(self):
         code = self.process.wait(PATIENCE_S)
-        if code != 0:
-            fail(f"the program ended with {code}, and said {self.rest()}")
+        check(code == 0, f"the program ended with {code}, and said {self.rest()}")

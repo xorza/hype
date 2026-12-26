@@ -1,0 +1,84 @@
+//! The checksum of gzip and PNG, [CRC-32](https://www.w3.org/TR/png-3/#D-CRCAppendix).
+
+use core.panic.assert
+use folding.{Moves, folded}
+
+export struct Crc32 { state: u32 }
+
+/// `0x04c1_1db7` with its bits the other way around, as the sum takes the lowest bit of each byte first.
+comptime POLYNOMIAL = 0xedb8_8320_u32
+
+/// What a byte does to the sum.
+comptime TABLE: Array[u32, 256] = table()
+
+fn table() -> Array[u32, 256] {
+    mut table: Array[u32, 256] = Array.filled(0)
+    for byte in 0..256_u32 {
+        mut value = byte
+        for _ in 0..8_u32 {
+            value = value >> 1 ^ if value & 1 == 1 { POLYNOMIAL } else { 0 }
+        }
+        table[usize.from(byte)] = value
+    }
+    table
+}
+
+comptime MOVES: Moves = Moves(
+    by_64: [0x1_5444_2bd4, 0x1_c6e4_1596],
+    by_16: [0x1_7519_97d0, 0xccaa_009e],
+)
+
+impl Crc32 {
+    export fn new() -> Crc32 {
+        Crc32(state: 0xffff_ffff)
+    }
+
+    export fn add(self: &mut Self, bytes: &[u8]) {
+        if bytes.len() < 64 {
+            self.add_each(bytes)
+            return
+        }
+        let (whole:, len:) = folded(u64.from(self.state), bytes, &MOVES)
+        self.state = 0
+        self.add_each(&whole)
+        self.add_each(&bytes[len..])
+    }
+
+    fn add_each(self: &mut Self, bytes: &[u8]) {
+        mut state = self.state
+        for byte in bytes {
+            state = state >> 8 ^ TABLE[usize.from(state & 0xff ^ u32.from(*byte))]
+        }
+        self.state = state
+    }
+
+    /// The sum of what was added so far.
+    export fn get(self: &Self) -> u32 {
+        !self.state
+    }
+}
+
+test "a sum is that of every other tool, in whatever parts it is made" {
+    mut bytes: Array[u8, 300] = Array.filled(0)
+    for at in 0..300_usize {
+        bytes[at] = u8.wrapping_from(at * at)
+    }
+    // By Python's `zlib.crc32`: of bytes that are each their place squared.
+    for (len:, sum:) in &[
+        (len: 0_usize, sum: 0_u32),
+        (len: 1, sum: 0xd202_ef8d),
+        (len: 63, sum: 0x0dfc_6ede),
+        (len: 64, sum: 0x29db_5f86),
+        (len: 79, sum: 0x5bcb_5485),
+        (len: 80, sum: 0x753e_02b8),
+        (len: 128, sum: 0xd647_62f6),
+        (len: 300, sum: 0x355d_fadf),
+    ] {
+        for cut in 0..*len + 1 {
+            mut crc = Crc32.new()
+            crc.add(&bytes[..cut])
+            crc.add(&bytes[cut..*len])
+            assert(crc.get() == *sum)
+        }
+    }
+}

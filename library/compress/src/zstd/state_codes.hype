@@ -1,0 +1,213 @@
+//! Numbers packed by states, [FSE](https://www.rfc-editor.org/rfc/rfc8878#section-4.1): what `states` reads.
+
+use bit_writer.BitWriter
+use core.cmp.{max, min}
+use core.iter.Iterator
+use core.panic.assert
+use zstd.states.{Shares, State, spread}
+
+/// The most symbols that are packed so, and the most states.
+comptime SYMBOLS = 53_usize
+comptime STATES = 512_usize
+
+/// By which state each symbol is packed. A state is counted from as many on as there are.
+pub struct StateCodes {
+    pub shares: Shares,
+    /// By the symbol: added to the state it gives how many bits of that are written, from bit 16 on. It wraps around.
+    bits: Array[u32, SYMBOLS],
+    /// By the symbol: where its states begin in `follows`, less the least that is left of a state once its bits are written.
+    starts: Array[u32, SYMBOLS],
+    follows: Array[u16, STATES],
+}
+
+impl StateCodes {
+    pub fn new() -> StateCodes {
+        StateCodes(
+            shares: Shares.none(),
+            bits: Array.filled(0),
+            starts: Array.filled(0),
+            follows: Array.filled(0),
+        )
+    }
+
+    /// Makes them of its shares.
+    pub fn set(self: &mut Self) {
+        let log = self.shares.log
+        let len = 1_u32 << log
+        mut order: Array[State, STATES] = Array.filled(0)
+        let order = &mut order[..usize.from(len)]
+        spread(order, &self.shares)
+        mut places: Array[u32, SYMBOLS] = Array.filled(0)
+        mut past = 0_u32
+        for symbol in 0..self.shares.count {
+            let count = self.shares.states_of(symbol)
+            places[symbol] = past
+            if count > 0 {
+                let most = if count == 1 { log } else { log + (count - 1).leading_zeros() - 31 }
+                self.bits[symbol] = (most << 16).wrapping_sub(count << most)
+                self.starts[symbol] = past.wrapping_sub(count)
+            }
+            past += count
+        }
+        for nth in 0..len {
+            let symbol = usize.wrapping_from(order[usize.from(nth)])
+            self.follows[usize.from(places[symbol])] = u16.wrapping_from(len + nth)
+            places[symbol] += 1
+        }
+    }
+
+    /// The state that begins with a symbol, the last one, as they are packed from there to the first. The reader takes a bit at the least after it.
+    pub fn begin(self: &Self, symbol: usize) -> u32 {
+        let bits = self.bits[symbol]
+        let count = bits.wrapping_add(1 << 15) >> 16
+        self.follow((count << 16).wrapping_sub(bits), count, symbol)
+    }
+
+    /// How many bits of the state are written before the symbol follows.
+    @inline
+    pub fn bits_before(self: &Self, state: u32, symbol: usize) -> u32 {
+        state.wrapping_add(self.bits[symbol]) >> 16
+    }
+
+    @inline
+    pub fn follow(self: &Self, state: u32, bits: u32, symbol: usize) -> u32 {
+        let place = (state >> (bits & 31)).wrapping_add(self.starts[symbol])
+        u32.from(self.follows[usize.wrapping_from(place)])
+    }
+}
+
+/// How many bits a symbol takes by its share of a power of two, less those of the power, in parts of `1 << 16`.
+comptime LOGS: Array[u32, 513] = logs()
+
+fn logs() -> Array[u32, 513] {
+    mut logs: Array[u32, 513] = Array.filled(0)
+    for number in 1..513_u64 {
+        // Each square doubles the logarithm, whose next bit is whether it is 2 or more.
+        mut part = number << u64.from(number.leading_zeros() - 33)
+        mut log = 63 - u64.from(number.leading_zeros())
+        for _ in 0..16_u32 {
+            part = part * part >> 30
+            log = log << 1 | part >> 31
+            part >>= part >> 31
+        }
+        logs[usize.from(number)] = u32.wrapping_from(log)
+    }
+    logs
+}
+
+/// How many bits symbols take that come so often, in parts of `1 << 16`. None where one has no share.
+pub fn cost_of(counts: &[u32], shares: &Shares) -> Option[u64] {
+    mut cost = 0_u64
+    for (at: symbol, item: count) in counts.iter().enumerate() {
+        if *count == 0 {
+            continue
+        }
+        if symbol >= shares.count || shares.of[symbol] == 0 {
+            return None
+        }
+        let share = usize.from(shares.states_of(symbol))
+        cost += u64.from(*count) * u64.from((shares.log << 16) - LOGS[share])
+    }
+    Some(cost)
+}
+
+/// How many states are worth it for so many symbols, of which `count` differ at the most, by a power of two.
+fn log_for(total: u32, count: usize, log_max: u32) -> u32 {
+    let few = 29 - min((total - 1).leading_zeros(), 29)
+    let least = min(32 - total.leading_zeros(), 65 - u32.from((count - 1).leading_zeros()))
+    min(max(max(min(few, log_max), least), 5), log_max)
+}
+
+/// The shares that take the fewest bits for symbols that come so often. Two at the least have to come.
+pub fn share_out(counts: &[u32], log_max: u32, shares: &mut Shares) {
+    mut total = 0_u32
+    mut count = 0_usize
+    for (at: symbol, item: times) in counts.iter().enumerate() {
+        if *times > 0 {
+            total += *times
+            count = symbol + 1
+        }
+    }
+    let log = log_for(total, count, log_max)
+    let states = 1_u32 << log
+    mut given = 0_u32
+    for symbol in 0..count {
+        let times = counts[symbol]
+        assert(times < total)
+        let share = if times == 0 {
+            0_u32
+        } else {
+            max(u32.wrapping_from(u64.from(times) * u64.from(states) / u64.from(total)), 1)
+        }
+        shares.of[symbol] = i16.wrapping_from(share)
+        given += share
+    }
+    // One state more or less at a time, where that is worth the most or costs the least.
+    while given != states {
+        let is_over = given > states
+        mut best = 0_usize
+        mut best_worth = if is_over { 0xffff_ffff_ffff_ffff_u64 } else { 0 }
+        for symbol in 0..count {
+            let share = usize.from(shares.states_of(symbol))
+            if share == 0 || is_over && share == 1 {
+                continue
+            }
+            let near = if is_over { share - 1 } else { share }
+            let worth = u64.from(counts[symbol]) * u64.from(LOGS[near + 1] - LOGS[near])
+            if if is_over { worth < best_worth } else { worth > best_worth } {
+                best = symbol
+                best_worth = worth
+            }
+        }
+        shares.of[best] += if is_over { -1 } else { 1 }
+        given = if is_over { given - 1 } else { given + 1 }
+    }
+    // One state takes all bits, of which the mark of the fewest says the same in fewer bits.
+    for symbol in 0..count {
+        if shares.of[symbol] == 1 {
+            shares.of[symbol] = -1
+        }
+    }
+    shares.count = count
+    shares.log = log
+}
+
+/// Writes shares as `read_shares` reads them, from a whole byte to a whole byte.
+pub fn put_shares(writer: &mut BitWriter, shares: &Shares) {
+    writer.reserve(16 * u64.from(shares.count) + 16)
+    writer.put(u64.from(shares.log - 5), 4)
+    mut half = 1_u32 << shares.log
+    mut left = half + 1
+    mut width = shares.log + 1
+    mut symbol = 0_usize
+    while left > 1 {
+        let share = shares.of[symbol]
+        symbol += 1
+        let number = u32.wrapping_from(share + 1)
+        let short = 2 * half - 1 - left
+        left -= shares.states_of(symbol - 1)
+        if number < short {
+            writer.put(u64.from(number), width - 1)
+        } else {
+            writer.put(u64.from(if number >= half { number + short } else { number }), width)
+        }
+        if share == 0 {
+            // Two bits say how many more have none, and 3 that two more bits do.
+            mut more = 0_u64
+            while shares.of[symbol] == 0 {
+                symbol += 1
+                more += 1
+                if more == 3 {
+                    writer.put(3, 2)
+                    more = 0
+                }
+            }
+            writer.put(more, 2)
+        }
+        while left < half {
+            half >>= 1
+            width -= 1
+        }
+    }
+    writer.end_byte()
+}

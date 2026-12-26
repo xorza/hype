@@ -72,6 +72,9 @@ comptime SS_DISABLE = 4_usize
 comptime F_GETFD = 1_i32
 /// Has all that is written before be on the disk before what is written after.
 comptime F_BARRIERFSYNC = 85_i32
+
+/// In place of the nanoseconds of a time that is to stay as it is.
+comptime UTIME_OMIT = -2_i64
 /// Of `confstr`: the folder that is this user's alone for what a program makes for a while.
 comptime CS_DARWIN_USER_TEMP_DIR = 65537_i32
 
@@ -107,6 +110,7 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
         .Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
         .WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
         .WriteNew => open_by(path, O_WRONLY | O_CREAT | O_EXCL, MODE),
+        .WriteNewProgram => open_by(path, O_WRONLY | O_CREAT | O_EXCL, MODE_RUN),
     }
 }
 
@@ -147,6 +151,13 @@ pub(parent) unsafe fn flush(file: i32) -> Result[(), IoError] {
         return Ok(())
     }
     posix.whole(|| result(unsafe { isize.from(c.fsync(file)) }))?.drop()
+}
+
+pub(parent) unsafe fn set_modified(file: i32, time: Time) -> Result[(), IoError] {
+    // When it was last read stays.
+    let times = [0, UTIME_OMIT, time.unix_s(), i64.from(time.ns())]
+    let times: *Array[i64, 4] = &times
+    unsafe { done(c.futimens(file, times.cast())) }
 }
 
 /// The folder for what is made for a while, of this user alone.
@@ -317,7 +328,7 @@ pub(parent) unsafe fn read_names(
 /// Whether what has a name in an open folder is a folder, and no link to one.
 unsafe fn is_folder_below(folder: usize, name: &[u8]) -> Result[bool, IoError] {
     match itself_below(unsafe { c.dirfd(folder) }, name) {
-        Ok(there) => Ok(there.is_folder),
+        Ok(there) => Ok(there.is_folder()),
         Err(.NotFound) => Ok(false),
         Err(why) => fail why,
     }
@@ -340,8 +351,7 @@ pub(parent) unsafe fn remove_below(
     removed.move()
 }
 
-@when(test)
-pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn make_link(path: &Str, to: &Str) -> Result[(), IoError] {
     let to = posix.zero_ended(to.as_bytes())
     let path = posix.zero_ended(path.as_bytes())
     unsafe { done(c.symlink(to.as_slice().as_ptr(), path.as_slice().as_ptr())) }
@@ -365,7 +375,7 @@ pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
     let ended = posix.zero_ended(path.as_bytes())
     let removed = unsafe { done(c.unlink(ended.as_slice().as_ptr())) }
     // One error is of a folder too, which Linux tells apart.
-    if removed == Err(IoError.NoPermission) && unsafe { itself(path) }?.is_folder {
+    if removed == Err(IoError.NoPermission) && unsafe { itself(path) }?.is_folder() {
         fail IoError.IsAFolder
     }
     removed.move()

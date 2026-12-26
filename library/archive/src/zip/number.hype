@@ -1,0 +1,28 @@
+//! Numbers of a zip, of which the lowest byte stands first.
+
+use core.vec.Vec
+
+/// That of the `len` bytes at `at`, which are there, up to 8.
+pub fn number(bytes: &[u8], at: usize, len: usize) -> u64 {
+    mut number = 0_u64
+    for nth in 0..len {
+        number |= u64.from(bytes[at + nth]) << u64.from(nth) * 8
+    }
+    number
+}
+
+/// Whether these four bytes begin at `at`.
+pub fn is_at(bytes: &[u8], at: usize, mark: u64) -> bool {
+    at + 4 <= bytes.len() && number(bytes, at, 4) == mark
+}
+
+/// Puts `value` behind `out` in `len` bytes, which it fits.
+pub fn put(out: &mut Vec[u8], value: u64, len: usize) {
+    for nth in 0..len {
+        out.push(u8.from(value >> u64.from(nth) * 8 & 0xff))
+    }
+}
+
+/// What two and four bytes say of a number that stands elsewhere, in eight.
+pub comptime ALL_OF_2: u64 = 0xffff
+pub comptime ALL_OF_4: u64 = 0xffff_ffff

@@ -1,0 +1,224 @@
+//! The 512 bytes before each file, as [POSIX](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/pax.html#tag_20_94_13_06) and
+//! [GNU](https://www.gnu.org/software/tar/manual/html_node/Standard.html) have them.
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+
+pub comptime BLOCK: usize = 512
+
+/// A place in the head, of so many bytes.
+@derive(Copy)
+struct Field { at: usize, len: usize }
+
+comptime NAME: Field = Field(at: 0, len: 100)
+comptime MODE: Field = Field(at: 100, len: 8)
+comptime OWNER: Field = Field(at: 108, len: 8)
+comptime GROUP: Field = Field(at: 116, len: 8)
+comptime SIZE: Field = Field(at: 124, len: 12)
+comptime MODIFIED: Field = Field(at: 136, len: 12)
+comptime SUM: Field = Field(at: 148, len: 8)
+comptime KIND: usize = 156
+comptime LINK: Field = Field(at: 157, len: 100)
+comptime MAGIC: Field = Field(at: 257, len: 8)
+comptime PREFIX: Field = Field(at: 345, len: 155)
+
+/// What a head is of, by its letter.
+@derive(Copy)
+pub enum Kind {
+    File,
+    /// A file, or a folder where its name ends with a `/`, from before folders had a kind.
+    Old,
+    Folder,
+    Link,
+    SameAs,
+    More(more: More),
+    Sparse,
+    /// A device, or what one program alone knows.
+    Other,
+}
+
+/// What is behind a head that is of no file, and is said of the next.
+@derive(Copy)
+pub enum More {
+    /// POSIX's lines.
+    Lines,
+    /// Lines that are said of all files from there on.
+    LinesOfAll,
+    /// GNU's name of a file.
+    Name,
+    /// GNU's name of where a link leads.
+    Link,
+}
+
+/// What a head says by itself, whatever another one says of the same file.
+pub struct Head {
+    pub kind: Kind,
+    pub name: Vec[u8],
+    pub link: Vec[u8],
+    /// Below 2^63.
+    pub size: u64,
+    pub modified_s: i64,
+    pub is_program: bool,
+}
+
+impl Head {
+    /// The one that `block` is, or `None` where it is none.
+    pub fn read(heap: Heap, block: &[u8]) -> Option[Head] {
+        let sum = number_of(block, SUM)?
+        // Old ones took each byte for a number from -128 on.
+        let (plain:, signed:) = sums(block)
+        if sum != plain && sum != signed {
+            return None
+        }
+        let size = number_of(block, SIZE)?
+        if size < 0 {
+            return None
+        }
+        mut name: Vec[u8] = Vec.new(heap)
+        // GNU's has times where the start of a long name is in that of POSIX, and one from before both has neither.
+        if of(block, MAGIC).starts_with("ustar\0".as_bytes()) {
+            let start = text_of(block, PREFIX)
+            if !start.is_empty() {
+                name.push_all(start)
+                name.push(0x2f)
+            }
+        }
+        name.push_all(text_of(block, NAME))
+        Some(
+            Head(
+                kind: match block[KIND] {
+                    0x30 | 0x37 => Kind.File,
+                    0 => Kind.Old,
+                    0x35 => Kind.Folder,
+                    0x32 => Kind.Link,
+                    0x31 => Kind.SameAs,
+                    0x78 => Kind.More(More.Lines),
+                    0x67 => Kind.More(More.LinesOfAll),
+                    0x4c => Kind.More(More.Name),
+                    0x4b => Kind.More(More.Link),
+                    0x53 => Kind.Sparse,
+                    _ => Kind.Other,
+                },
+                name: name.move(),
+                link: Vec.from_slice(heap, text_of(block, LINK)),
+                size: u64.from(size),
+                modified_s: number_of(block, MODIFIED)?,
+                is_program: number_of(block, MODE)? & 0o100 != 0,
+            ),
+        )
+    }
+
+    /// Puts it behind `out`, with no name of who it belongs to. A name and a link are of 100 bytes at the most, and a size and a time of 33 bits.
+    pub fn write(self: &Self, out: &mut Vec[u8]) {
+        let from = out.len()
+        out.resize(from + BLOCK, 0)
+        let block = &mut out.as_mut_slice()[from..]
+        put(block, NAME, self.name.as_slice())
+        put(block, LINK, self.link.as_slice())
+        let mode = match self.kind {
+            .More(_) => 0_u64,
+            _ => if self.is_program { 0o755 } else { 0o644 },
+        }
+        put_number(block, MODE, mode)
+        put_number(block, OWNER, 0)
+        put_number(block, GROUP, 0)
+        put_number(block, SIZE, self.size)
+        put_number(block, MODIFIED, u64.from(self.modified_s))
+        block[KIND] = match self.kind {
+            .File => 0x30,
+            .Folder => 0x35,
+            .Link => 0x32,
+            .SameAs => 0x31,
+            .More(.Lines) => 0x78,
+            _ => panic("no such head is written"),
+        }
+        put(block, MAGIC, "ustar\0".as_bytes())
+        put(block, Field(at: MAGIC.at + 6, len: 2), "00".as_bytes())
+        let sum = u64.from(sums(block).plain)
+        // Of six digits, a zero and a space, by all that write one.
+        put_number(block, Field(at: SUM.at, len: 7), sum)
+        block[SUM.at + 7] = 0x20
+    }
+}
+
+fn of(block: &[u8], field: Field) -> &[u8] {
+    &block[field.at..field.at + field.len]
+}
+
+/// What is there before the first zero.
+fn text_of(block: &[u8], field: Field) -> &[u8] {
+    let bytes = of(block, field)
+    let end = bytes.position(&0) else bytes.len()
+    &bytes[..end]
+}
+
+/// The number in base 8, with spaces before it and spaces or zeros behind, or GNU's in base 256, which its first bit tells.
+fn number_of(block: &[u8], field: Field) -> Option[i64] {
+    let bytes = of(block, field)
+    if bytes[0] >= 0x80 {
+        // Its next bit is the sign.
+        mut number = i64.from(bytes[0] & 0x7f)
+        if number >= 0x40 {
+            number -= 0x80
+        }
+        for byte in &bytes[1..] {
+            if number >= 1 << 55 || number < -(1 << 55) {
+                return None
+            }
+            number = number * 256 + i64.from(*byte)
+        }
+        return Some(number)
+    }
+    mut at = 0_usize
+    while at < bytes.len() && bytes[at] == 0x20 {
+        at += 1
+    }
+    mut number = 0_i64
+    // Of 12 digits at the most, so it fits.
+    while at < bytes.len() && bytes[at] >= 0x30 && bytes[at] < 0x38 {
+        number = number * 8 + i64.from(bytes[at] - 0x30)
+        at += 1
+    }
+    for byte in &bytes[at..] {
+        if *byte != 0 && *byte != 0x20 {
+            return None
+        }
+    }
+    Some(number)
+}
+
+/// All bytes together, as if there were spaces in place of the sum.
+fn sums(block: &[u8]) -> (plain: i64, signed: i64) {
+    mut plain = 0x20_i64 * 8
+    mut high = 0_i64
+    for at in 0..BLOCK {
+        if at < SUM.at || at >= SUM.at + SUM.len {
+            plain += i64.from(block[at])
+            high += i64.from(block[at] >> 7)
+        }
+    }
+    (plain:, signed: plain - high * 256)
+}
+
+fn put(block: &mut [u8], field: Field, bytes: &[u8]) {
+    (&mut block[field.at..field.at + bytes.len()]).copy_from(bytes)
+}
+
+/// In base 8 and a zero behind it.
+fn put_number(block: &mut [u8], field: Field, number: u64) {
+    mut rest = number
+    mut at = field.at + field.len - 1
+    while at > field.at {
+        at -= 1
+        block[at] = 0x30 + u8.from(rest & 7)
+        rest >>= 3
+    }
+}
+
+/// How many bytes are behind so many of a file until the next head.
+pub fn filling_of(size: u64) -> u64 {
+    let block = u64.from(BLOCK)
+    (block - size % block) % block
+}

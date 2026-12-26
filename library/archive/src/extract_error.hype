@@ -1,0 +1,52 @@
+use archive_error.ArchiveError
+use compress.unpack_error.UnpackError
+use core.alloc.Heap
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.Show
+use core.io_error.IoError
+use core.string.String
+
+/// Why an archive was not unpacked to its end. The folder holds what came before.
+@derive(Eq, Show)
+@non_exhaustive
+export enum ExtractError {
+    /// It starts as no format that is read here, or is a zip in pieces, of which the end is read first.
+    UnknownFormat,
+    /// Of a tar that was packed as a whole, a place is one in what it was before that.
+    Archive(why: ArchiveError),
+    /// The gzip, zstd or xz that a tar is in. A place is one of its bytes.
+    Packing(why: UnpackError),
+    /// There are more than `files_max`.
+    TooManyFiles,
+    /// It gives more than `bytes_max`.
+    TooManyBytes,
+    /// The folder at this path holds something already.
+    FolderNotEmpty(path: String),
+    /// It leads out of the folder, or is none that the system has.
+    BadName(name: String),
+    /// A link leads out of the folder, or a file is to be the same as one that did not come before it.
+    BadLink(name: String, to: String),
+    /// Two entries have one name, or two that the disk sees no difference between.
+    NameTaken(name: String),
+    /// The system refuses what is at this path.
+    File(path: String, why: IoError),
+}
+
+impl ExtractError {
+    pub fn of_file(heap: Heap, path: &Str, why: IoError) -> ExtractError {
+        ExtractError.File(path: String.from(heap, path), why:)
+    }
+}
+
+impl From[ArchiveError] for ExtractError {
+    fn from(why: ArchiveError) -> ExtractError {
+        ExtractError.Archive(why)
+    }
+}
+
+impl From[UnpackError] for ExtractError {
+    fn from(why: UnpackError) -> ExtractError {
+        ExtractError.Packing(why)
+    }
+}

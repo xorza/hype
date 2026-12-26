@@ -21,7 +21,7 @@ use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_NO_MORE_FILES, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
     FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
     GENERIC_WRITE, OPEN_EXISTING, PATH_MAX, SHARE_ALL, WidePath, error, give_bytes, last_error,
-    new_wide_path, time_of,
+    new_wide_path, open_at_last, time_of,
 }
 
 /// Rights to an open file.
@@ -122,10 +122,12 @@ impl Place {
 struct Kind { attributes: u32, tag: u32 }
 
 impl Kind {
+    fn is_link(self: &Self) -> bool {
+        self.attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 && self.tag & NAME_SURROGATE != 0
+    }
+
     fn is_folder(self: &Self) -> bool {
-        let is_link = self.attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 &&
-            self.tag & NAME_SURROGATE != 0
-        self.attributes & FILE_ATTRIBUTE_DIRECTORY != 0 && !is_link
+        self.attributes & FILE_ATTRIBUTE_DIRECTORY != 0 && !self.is_link()
     }
 
     /// Whether it is only to be read.
@@ -144,19 +146,19 @@ unsafe fn kind_of(file: isize) -> Result[Kind, IoError] {
     Ok(Kind(attributes: words[0], tag: words[1]))
 }
 
-/// Opens what is at a path, and no link as what it leads to: `None` where `last_error` tells why.
-unsafe fn open_itself(path: *u16, access: u32) -> Option[isize] {
+/// Opens what is at a path, and no link as what it leads to, or gives the system's error.
+unsafe fn open_itself(path: *u16, access: u32) -> Result[isize, u32] {
     let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
-    let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, flags, 0) }
-    (file != -1).then(|| file)
+    let (file:, code:) = unsafe { open_at_last(path, access, OPEN_EXISTING, flags) }
+    if file == -1 { fail code } else { Ok(file) }
 }
 
 /// As `open_itself`, of a path of the program's, where an error is told as each system has it.
 unsafe fn open_at(path: &Str, access: u32, wanted: Wanted) -> Result[isize, IoError] {
     mut path = new_wide_path(path)?
     match unsafe { open_itself(path.start(), access) } {
-        Some(file) => Ok(file),
-        None => fail path.error(unsafe { last_error() }, wanted),
+        Ok(file) => Ok(file),
+        Err(code) => fail path.error(code, wanted),
     }
 }
 
@@ -170,18 +172,16 @@ unsafe fn open_in(folder: isize, name: &[u8], access: u32) -> Result[isize, IoEr
             let folder_len = wanted.len
             wanted.push_name(name)?
             let path = wanted.units.as_slice().as_ptr()
-            if open_itself(path, access) is Some(file) {
-                let is_there = is_in(folder, folder_len, file, &wanted)
-                if is_there == Ok(true) {
-                    return Ok(file)
-                }
-                kernel32.CloseHandle(file).drop()
-                is_there?.drop()
-            } else {
-                let code = last_error()
-                if code != ERROR_SHARING_VIOLATION {
-                    fail error(code)
-                }
+            match open_itself(path, access) {
+                Ok(file) => {
+                    let is_there = is_in(folder, folder_len, file, &wanted)
+                    if is_there == Ok(true) {
+                        return Ok(file)
+                    }
+                    kernel32.CloseHandle(file).drop()
+                    is_there?.drop()
+                },
+                Err(code) => if code != ERROR_SHARING_VIOLATION { fail error(code) },
             }
             kernel32.Sleep(1)
         }
@@ -414,7 +414,7 @@ pub(parent) unsafe fn remove_marked_at(path: &Str) -> Result[(), IoError] {
 /// goes too.
 pub(parent) unsafe fn rename_opened(from: &mut WidePath, to: &WidePath) -> u32 {
     unsafe {
-        let file = open_itself(from.start(), DELETE) else { return last_error() }
+        let file = open_itself(from.start(), DELETE) catch code { return code }
         defer kernel32.CloseHandle(file).drop()
         // A `FILE_RENAME_INFO`: how, a folder to start at, none, the bytes of the path, and the path from the 20th on.
         mut info: Array[u64, RENAME_WORDS] = Array.filled(0)
@@ -486,7 +486,7 @@ unsafe fn is_named(file: isize, name: &Str) -> bool {
 /// Whether an open file, or what is no file of a disk and has no number, is what is at `path`.
 pub(parent) unsafe fn is_at(file: isize, path: *u16) -> bool {
     unsafe {
-        let there = open_itself(path, FILE_READ_ATTRIBUTES) else { return false }
+        let there = open_itself(path, FILE_READ_ATTRIBUTES) catch _ { return false }
         defer kernel32.CloseHandle(there).drop()
         itself_of(there) == itself_of(file)
     }
@@ -500,7 +500,13 @@ fn info_of(kind: &Kind, size: u64, filetime: u64) -> FileInfo {
     // Of a folder one way of asking tells some size and the other none.
     let is_folder = kind.is_folder()
     FileInfo(
-        kind: if is_folder { FileKind.Folder } else { FileKind.File },
+        kind: if is_folder {
+            FileKind.Folder
+        } else if kind.is_link() {
+            FileKind.Other
+        } else {
+            FileKind.File
+        },
         size: if is_folder { 0 } else { size },
         modified: time_of(filetime),
     )
@@ -579,7 +585,7 @@ unsafe fn set_link(path: &Str, data: &[u32]) -> Result[(), IoError] {
 
 /// A junction, which every account may make, where a link takes a right.
 @when(test)
-pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn make_junction(path: &Str, to: &Str) -> Result[(), IoError] {
     unsafe {
         system.make_folder(path)?
         // A `REPARSE_DATA_BUFFER` of a mount point: the tag, the length from the 8th byte on, where the path starts and

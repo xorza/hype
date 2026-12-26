@@ -6,12 +6,13 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.convert.From
 use core.io_error.IoError
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.path.join
 use core.string.String
-use core.sync.Atomic
+use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
+use core.vec.Vec
 use fs.{File, FileKind, Fs, OpenMode, make_empty, read_whole, write_text}
 use platform.system
 use random.{Random, SeededRandom}
@@ -21,6 +22,23 @@ use threads.Threads
 fn put(heap: Heap, path: &Str, text: &Str) -> Result[(), IoError]
         uses Fs, Random {
     Fs.replace(heap, path, |file| file.write(text.as_bytes()))
+}
+
+/// What went wrong in several threads.
+struct Errors { all: Mutex[Vec[IoError]] }
+
+impl Errors {
+    fn new(heap: Heap) -> Errors {
+        Errors(all: Mutex.new(Vec.new(heap)))
+    }
+
+    fn add(self: &Self, why: IoError) {
+        self.all.lock(|all| all.push(why))
+    }
+
+    fn check(self: &Self) {
+        self.all.lock(|all| if !all.is_empty() { panic("${all.len()} times, first: ${all[0]}") })
+    }
 }
 
 /// What a closure of a program's own fails with.
@@ -100,7 +118,7 @@ test "a link stays one, and what it leads to is replaced" fn(heap: Heap) -> Resu
         let real = Fs.real_path(heap, "build/fs-replace-link/inner")?
         let target = join(heap, real.as_str(), "a")
         let link = "build/fs-replace-link/link"
-        unsafe { system.make_link(target.as_str(), link) }?
+        unsafe { system.make_folder_link(link, target.as_str()) }?
         // As yet it leads to nothing.
         assert(put(heap, link, "new") == Err(IoError.NotFound))
         write_text(target.as_str(), "old")?
@@ -121,7 +139,7 @@ test "below a link to a folder a file is replaced" fn(heap: Heap) -> Result[(), 
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-below/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-below/inner")?
-        unsafe { system.make_link(real.as_str(), "build/fs-replace-below/link") }?
+        unsafe { system.make_folder_link("build/fs-replace-below/link", real.as_str()) }?
         for text in &["one", "two"] {
             put(heap, "build/fs-replace-below/link/a", *text)?
             assert(read_whole(heap, "build/fs-replace-below/inner/a")?.as_str() == *text)
@@ -168,25 +186,58 @@ test "the real path of a file that is replaced meanwhile is its own" fn(
         let at = "build/fs-replace-real/a"
         write_text(at, "")?
         let real = Fs.real_path(heap, at)?
-        let wrong = Atomic.new(0_usize)
-        let failed = Atomic.new(0_usize)
+        let wrong = Errors.new(heap)
+        let elsewhere = Atomic.new(0_usize)
         Threads.run(4, |nth| {
             for _ in 0..300_u32 {
                 if nth < 2 {
-                    if put(heap, at, "") is Err(_) {
-                        failed.add(1).drop()
+                    put(heap, at, "") catch why { wrong.add(why) }
+                } else {
+                    match Fs.real_path(heap, at) {
+                        Ok(path) => if path != real { elsewhere.add(1).drop() },
+                        Err(why) => wrong.add(why),
                     }
-                } else if Fs.real_path(heap, at) != Ok(String.from(heap, &real)) {
-                    wrong.add(1).drop()
                 }
             }
         })
-        assert(wrong.load() == 0)
-        assert(failed.load() == 0)
+        wrong.check()
+        assert(elsewhere.load() == 0)
         // Nothing is beside it that took its place.
         assert(Fs.list(heap, "build/fs-replace-real")?.len() == 1)
         Fs.remove_all(heap, "build/fs-replace-real")
     }
+}
+
+test "what takes the place of a file that comes and goes is made" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs, Threads {
+    make_empty(heap, "build/fs-replace-gone")?
+    let at = "build/fs-replace-gone/a"
+    let new = "build/fs-replace-gone/new"
+    let wrong = Errors.new(heap)
+    let is_done = Atomic.new(false)
+    Threads.run(2, |nth| {
+        if nth == 0 {
+            for _ in 0..2_000_u32 {
+                match unsafe { system.open_for(new, at) } {
+                    Ok(file) => {
+                        unsafe { system.close(file) }
+                        Fs.remove(new) catch why { wrong.add(why) }
+                    },
+                    Err(why) => wrong.add(why),
+                }
+            }
+            is_done.store(true)
+        } else {
+            while !is_done.load() {
+                write_text(at, "") catch why { wrong.add(why) }
+                Fs.remove(at) catch why { wrong.add(why) }
+            }
+        }
+    })
+    wrong.check()
+    Fs.remove_all(heap, "build/fs-replace-gone")
 }
 
 test "a folder that many replace files in has each whole and nothing else" fn(

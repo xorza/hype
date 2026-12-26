@@ -1,0 +1,147 @@
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use entry.{Entry, is_ascii}
+use std.time.Time
+use tar.extended.write_line
+use tar.head.{BLOCK, Head, Kind, More, filling_of}
+
+/// Writes a tar as POSIX has it, which every program reads. The same entries give the same bytes, as nothing is said of who made it, where or when.
+export struct TarWriter { heap: Heap, out: Vec[u8] }
+
+/// What a head has no room for is told in lines before it.
+comptime NAME_MAX: usize = 100
+comptime NUMBER_MAX: u64 = (1 << 33) - 1
+
+impl TarWriter {
+    export fn new(heap: Heap) -> TarWriter {
+        TarWriter(heap:, out: Vec.new(heap))
+    }
+
+    /// Puts a file of these bytes behind the others. A folder and a link have none. A name is of one byte or more, with no zero, and only a folder's may end
+    /// with a `/`. Nothing else is asked of it, though a program that unpacks may well refuse one that leads out of its folder.
+    export fn add(self: &mut Self, entry: &Entry, bytes: &[u8]) {
+        assert(entry.kind is .File || bytes.is_empty())
+        let (kind:, link:) = match &entry.kind {
+            .File => (kind: Kind.File, link: ""),
+            .Folder => (kind: Kind.Folder, link: ""),
+            .Link(to) => (kind: Kind.Link, link: to.as_str()),
+            .SameAs(name) => (kind: Kind.SameAs, link: name.as_str()),
+        }
+        mut name = String.from(self.heap, entry.name.as_str())
+        assert(!name.is_empty())
+        assert(!name.as_str().contains('\0'))
+        assert(!link.contains('\0'))
+        assert(!(kind is .Link | .SameAs) || !link.is_empty())
+        if !name.as_str().ends_with("/") {
+            if kind is .Folder {
+                name.append("/")
+            }
+        } else {
+            assert(kind is .Folder)
+        }
+        let size = u64.from(bytes.len())
+        let lines = lines_of(self.heap, name.as_str(), link, size, entry.modified)
+        if !lines.is_empty() {
+            self.put(
+                Head(
+                    kind: Kind.More(More.Lines),
+                    name: cut(self.heap, "././@PaxHeader"),
+                    link: Vec.new(self.heap),
+                    size: u64.from(lines.len()),
+                    modified_s: 0,
+                    is_program: false,
+                ),
+                lines.as_slice(),
+            )
+        }
+        self.put(
+            Head(
+                kind:,
+                name: cut(self.heap, name.as_str()),
+                link: cut(self.heap, link),
+                size: if size > NUMBER_MAX { 0 } else { size },
+                modified_s: if has_room(entry.modified) { entry.modified.unix_s() } else { 0 },
+                is_program: entry.is_program || kind is .Folder | .Link,
+            ),
+            bytes,
+        )
+    }
+
+    /// The whole, with its end.
+    export fn end(self: Self) -> Vec[u8] {
+        mut out = self.out.move()
+        out.resize(out.len() + 2 * BLOCK, 0)
+        out.move()
+    }
+
+    fn put(self: &mut Self, head: Head, bytes: &[u8]) {
+        let filling = usize.from(filling_of(u64.from(bytes.len())))
+        self.out.reserve(BLOCK + bytes.len() + filling)
+        head.write(&mut self.out)
+        self.out.push_all(bytes)
+        self.out.resize(self.out.len() + filling, 0)
+    }
+}
+
+/// What a head has no room for, in the order that Python has.
+pub fn lines_of(heap: Heap, name: &Str, link: &Str, size: u64, modified: Time) -> Vec[u8] {
+    mut lines: Vec[u8] = Vec.new(heap)
+    if !fits(name) {
+        write_line(&mut lines, heap, "path", name)
+    }
+    if !fits(link) {
+        write_line(&mut lines, heap, "linkpath", link)
+    }
+    if size > NUMBER_MAX {
+        write_line(&mut lines, heap, "size", String.from(heap, size).as_str())
+    }
+    if !has_room(modified) || modified.ns() > 0 {
+        write_line(&mut lines, heap, "mtime", seconds(heap, modified).as_str())
+    }
+    lines.move()
+}
+
+fn has_room(modified: Time) -> bool {
+    modified.unix_s() >= 0 && modified.unix_s() <= i64.from(NUMBER_MAX)
+}
+
+/// Whether a head says this name as it is, which it has no coding for but ASCII.
+fn fits(name: &Str) -> bool {
+    name.len() <= NAME_MAX && is_ascii(name)
+}
+
+/// As much of a name as a head has room for, for who does not read the lines before it.
+fn cut(heap: Heap, name: &Str) -> Vec[u8] {
+    mut out: Vec[u8] = Vec.new(heap)
+    for each in name.chars() {
+        if out.len() == NAME_MAX {
+            break
+        }
+        out.push(if each <= '\x7f' { u8.from(u32.from(each)) } else { 0x3f })
+    }
+    out.move()
+}
+
+/// Since 1970, with as many digits behind the `.` as say something.
+fn seconds(heap: Heap, time: Time) -> String {
+    // A part of a second counts away from zero on both sides.
+    let is_before = time.unix_s() < 0
+    let has_part = time.ns() > 0
+    let whole = if is_before && has_part { time.unix_s() + 1 } else { time.unix_s() }
+    mut part = if is_before && has_part { 1_000_000_000 - time.ns() } else { time.ns() }
+    mut out = String.new(heap)
+    out.append(if is_before && whole == 0 { "-" } else { "" })
+    out.append(whole)
+    if has_part {
+        out.append(".")
+        mut unit = 100_000_000_u32
+        while part > 0 {
+            out.append(part / unit)
+            part %= unit
+            unit /= 10
+        }
+    }
+    out.move()
+}

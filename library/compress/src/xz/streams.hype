@@ -1,0 +1,605 @@
+//! [Files of `xz`](https://tukaani.org/xz/xz-file-format.txt), read piece by piece: streams of blocks, each of the chunks of LZMA2.
+
+use copy.PAD
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use crc32.Crc32
+use held.Held
+use place.Place
+use unpack_error.UnpackError
+use unpacking.{MALFORMED, Stages, Stop}
+use xz.crc64.Crc64
+use xz.lzma.{COPY_MAX, Lzma}
+use xz.number.Number
+
+pub struct Streams {
+    phase: Phase,
+    /// The bytes of a head or of a packed chunk.
+    held: Held,
+    lzma: Lzma,
+    /// How many bytes were read of this stream before this call, and where that began in its input.
+    read: u64,
+    from: usize,
+    window_max: u64,
+    sum_kind: SumKind,
+    block: Block,
+    /// What the blocks were, and what the index says that they are.
+    were: Records,
+    said: Records,
+    index: Index,
+}
+
+/// A block, from the first byte of its head on.
+struct Block {
+    begin: u64,
+    /// Where what is packed begins, behind the head.
+    data: u64,
+    packed_len: Option[u64],
+    len: Option[u64],
+    /// How many bytes it gave before the last chunk that began anew.
+    given: u64,
+    window: usize,
+    /// What the next chunk has to begin anew.
+    needs: Needs,
+    crc32: Crc32,
+    crc64: Crc64,
+}
+
+@derive(Copy)
+enum Needs { Nothing, Odds, All }
+
+/// The sizes of blocks: how many there are, and a sum of all, so that they take no more memory the more there are.
+struct Records { count: u64, sizes: Crc64 }
+
+/// Up to where the index is read.
+struct Index {
+    begin: u64,
+    left: u64,
+    packed_len: u64,
+    is_len: bool,
+    number: Number,
+    sum: Crc32,
+    len: u64,
+}
+
+/// What stands behind a block, by the number that the format has for it.
+@derive(Copy)
+enum SumKind { Nothing, Crc32, Crc64 }
+
+impl SumKind {
+    fn len(self: Self) -> usize {
+        match self {
+            .Nothing => 0,
+            .Crc32 => 4,
+            .Crc64 => 8,
+        }
+    }
+}
+
+/// What is met next.
+@derive(Copy)
+enum Phase {
+    /// Zeros by fours, or another stream.
+    Padding(count: usize),
+    Head,
+    /// The first byte of a block's head says how long that is, and one of 0 begins the index.
+    BlockStart,
+    BlockHead(len: usize),
+    ChunkStart,
+    /// The rest of the head of a chunk that begins with `kind`.
+    ChunkHead(kind: u8, len: usize),
+    Stored(left: usize),
+    Packed(len: usize, gives: usize),
+    /// A packed chunk that is there, of which `left` bytes are still to be given.
+    Unpacked(len: usize, left: usize),
+    /// Up to three zeros, and the sum.
+    BlockEnd(zeros: usize),
+    IndexCount,
+    IndexSizes,
+    IndexEnd(zeros: usize),
+    Foot,
+}
+
+comptime HEAD_LEN = 12_usize
+/// How much is unpacked at once.
+comptime PART = 65_536_usize
+comptime LZMA2 = 0x21_u64
+
+impl Streams {
+    /// Blocks that need a larger window than `window_max` are an error.
+    pub fn new(heap: Heap, window_max: u64) -> Streams {
+        Streams(
+            phase: Phase.Head,
+            held: Held.new(heap),
+            lzma: Lzma.new(heap),
+            read: 0,
+            from: 0,
+            window_max:,
+            sum_kind: SumKind.Nothing,
+            block: Block(
+                begin: 0,
+                data: 0,
+                packed_len: None,
+                len: None,
+                given: 0,
+                window: 0,
+                needs: Needs.All,
+                crc32: Crc32.new(),
+                crc64: Crc64.new(),
+            ),
+            were: Records.new(),
+            said: Records.new(),
+            index: Index.new(0),
+        )
+    }
+
+    /// How many bytes of the stream were read.
+    fn position(self: &Self, read: usize) -> u64 {
+        self.read + u64.from(read - self.from)
+    }
+
+    fn run_on(
+        self: &mut Self,
+        input: &[u8],
+        read: &mut usize,
+        room: &mut [u8],
+        place: &mut Place,
+    ) -> Result[Stop, UnpackError] {
+        loop {
+            match self.phase {
+                .Padding(count) => {
+                    mut count = count
+                    while *read < input.len() && input[*read] == 0 {
+                        *read += 1
+                        count += 1
+                    }
+                    self.phase = Phase.Padding(count % 4)
+                    if *read == input.len() {
+                        return if count % 4 == 0 { Stop.End } else { Stop.MoreInput }
+                    }
+                    if count % 4 != 0 {
+                        fail MALFORMED
+                    }
+                    self.from = *read
+                    self.read = 0
+                    self.phase = Phase.Head
+                },
+                .Head => {
+                    if !self.held.hold(input, read, HEAD_LEN) {
+                        return Stop.MoreInput
+                    }
+                    self.set_stream()?
+                    self.phase = Phase.BlockStart
+                },
+                .BlockStart => {
+                    if *read == input.len() {
+                        return Stop.MoreInput
+                    }
+                    let first = input[*read]
+                    let begin = self.position(*read)
+                    self.phase = if first == 0 {
+                        *read += 1
+                        self.index = Index.new(begin)
+                        self.index.sum.add(&[0])
+                        Phase.IndexCount
+                    } else {
+                        self.block.begin = begin
+                        Phase.BlockHead(usize.from(first) * 4 + 4)
+                    }
+                },
+                .BlockHead(len) => {
+                    if !self.held.hold(input, read, len) {
+                        return Stop.MoreInput
+                    }
+                    self.set_block(len, self.position(*read))?
+                    self.phase = Phase.ChunkStart
+                },
+                .ChunkStart => {
+                    if *read == input.len() {
+                        return Stop.MoreInput
+                    }
+                    let kind = input[*read]
+                    *read += 1
+                    self.phase = if kind == 0 {
+                        self.end_data(self.position(*read), place)?
+                    } else {
+                        self.begin_chunk(kind, place)?
+                    }
+                },
+                .ChunkHead(kind:, len:) => {
+                    if !self.held.hold(input, read, len) {
+                        return Stop.MoreInput
+                    }
+                    let count = usize.from(self.held.byte(0)) << 8 | usize.from(self.held.byte(1))
+                    self.phase = if kind < 0x80 {
+                        Phase.Stored(count + 1)
+                    } else {
+                        if len == 5 && !self.lzma.set(self.held.byte(4)) {
+                            fail MALFORMED
+                        }
+                        let packed = usize.from(self.held.byte(2)) << 8 |
+                            usize.from(self.held.byte(3))
+                        Phase.Packed(
+                            len: packed + 1,
+                            gives: (usize.from(kind & 0x1f) << 16 | count) + 1,
+                        )
+                    }
+                },
+                .Stored(left) => {
+                    if room.len() - place.at < self.room_min() {
+                        return Stop.MoreRoom
+                    }
+                    let len = min(min(left, PART), input.len() - *read)
+                    let to = place.at + len
+                    (&mut room[place.at..to]).copy_from(&input[*read..*read + len])
+                    *read += len
+                    self.give(room, place, place.moved(to))
+                    self.phase = if len < left {
+                        Phase.Stored(left - len)
+                    } else {
+                        Phase.ChunkStart
+                    }
+                    if len == 0 {
+                        return Stop.MoreInput
+                    }
+                },
+                .Packed(len:, gives:) => {
+                    if !self.held.hold(input, read, len) {
+                        return Stop.MoreInput
+                    }
+                    if !self.lzma.begin(self.held.padded(len)) {
+                        fail MALFORMED
+                    }
+                    self.phase = Phase.Unpacked(len:, left: gives)
+                },
+                .Unpacked(len:, left:) => {
+                    if room.len() - place.at < self.room_min() {
+                        return Stop.MoreRoom
+                    }
+                    let bytes = self.held.padded(len)
+                    let until = place.at + min(left, PART)
+                    let next = self.lzma.run(bytes, room, *place, until, place.at + left) else {
+                        fail MALFORMED
+                    }
+                    let left = left - (next.at - place.at)
+                    if left == 0 && !self.lzma.is_at_end(bytes) {
+                        fail MALFORMED
+                    }
+                    self.give(room, place, next)
+                    self.phase = if left == 0 {
+                        Phase.ChunkStart
+                    } else {
+                        Phase.Unpacked(len:, left:)
+                    }
+                },
+                .BlockEnd(zeros) => {
+                    if !self.held.hold(input, read, zeros + self.sum_kind.len()) {
+                        return Stop.MoreInput
+                    }
+                    self.end_block(zeros, place)?
+                    self.phase = Phase.BlockStart
+                },
+                .IndexCount => {
+                    let count = self.index.next(input, read)? else { return Stop.MoreInput }
+                    if count != self.were.count {
+                        fail MALFORMED
+                    }
+                    self.index.left = count
+                    self.phase = if count == 0 {
+                        Phase.IndexEnd(self.index.zeros(self.position(*read)))
+                    } else {
+                        Phase.IndexSizes
+                    }
+                },
+                .IndexSizes => {
+                    let size = self.index.next(input, read)? else { return Stop.MoreInput }
+                    if self.index.is_len {
+                        self.said.add(self.index.packed_len, size)
+                        self.index.left -= 1
+                    } else {
+                        self.index.packed_len = size
+                    }
+                    self.index.is_len = !self.index.is_len
+                    if self.index.left == 0 {
+                        self.phase = Phase.IndexEnd(self.index.zeros(self.position(*read)))
+                    }
+                },
+                .IndexEnd(zeros) => {
+                    if !self.held.hold(input, read, zeros + 4) {
+                        return Stop.MoreInput
+                    }
+                    if self.held.number_at(0, zeros) != 0 ||
+                            self.said.sizes.get() != self.were.sizes.get() {
+                        fail MALFORMED
+                    }
+                    for _ in 0..zeros {
+                        self.index.sum.add(&[0])
+                    }
+                    if self.held.number_at(zeros, 4) != u64.from(self.index.sum.get()) {
+                        fail UnpackError.WrongChecksum
+                    }
+                    self.index.len = self.position(*read) - self.index.begin
+                    self.phase = Phase.Foot
+                },
+                .Foot => {
+                    if !self.held.hold(input, read, HEAD_LEN) {
+                        return Stop.MoreInput
+                    }
+                    self.check_foot()?
+                    self.phase = Phase.Padding(0)
+                    return Stop.End
+                },
+            }
+        }
+    }
+
+    fn set_stream(self: &mut Self) -> Result[(), UnpackError] {
+        if self.held.number_at(0, 6) != 0x005a_587a_37fd {
+            fail MALFORMED
+        }
+        mut sum = Crc32.new()
+        sum.add(&[self.held.byte(6), self.held.byte(7)])
+        if self.held.number_at(8, 4) != u64.from(sum.get()) {
+            fail UnpackError.WrongChecksum
+        }
+        if self.held.byte(6) != 0 {
+            fail UnpackError.Unsupported
+        }
+        self.sum_kind = match self.held.byte(7) {
+            0 => SumKind.Nothing,
+            1 => SumKind.Crc32,
+            4 => SumKind.Crc64,
+            _ => fail UnpackError.Unsupported,
+        }
+        self.were = Records.new()
+        self.said = Records.new()
+        Ok(())
+    }
+
+    /// Goes by the head of a block, of `len` bytes, which ends at `data`.
+    fn set_block(self: &mut Self, len: usize, data: u64) -> Result[(), UnpackError] {
+        let head = self.held.padded(len)
+        let head = &head[PAD..PAD + len]
+        mut sum = Crc32.new()
+        sum.add(&head[..len - 4])
+        if self.held.number_at(len - 4, 4) != u64.from(sum.get()) {
+            fail UnpackError.WrongChecksum
+        }
+        let head = &head[..len - 4]
+        let flags = head[1]
+        // Those that say nothing yet, and more filters than one.
+        if flags & 0x3f != 0 {
+            fail UnpackError.Unsupported
+        }
+        mut at = 2_usize
+        self.block.packed_len = if flags & 0x40 != 0 {
+            Some(number_in(head, &mut at)?)
+        } else {
+            None
+        }
+        self.block.len = if flags & 0x80 != 0 { Some(number_in(head, &mut at)?) } else { None }
+        if self.block.packed_len == Some(0) {
+            fail MALFORMED
+        }
+        let filter = number_in(head, &mut at)?
+        let filter_len = number_in(head, &mut at)?
+        if filter != LZMA2 || filter_len != 1 {
+            fail UnpackError.Unsupported
+        }
+        if at == head.len() {
+            fail MALFORMED
+        }
+        let size = u32.from(head[at])
+        for byte in &head[at + 1..] {
+            if *byte != 0 {
+                fail UnpackError.Unsupported
+            }
+        }
+        if size > 40 {
+            fail UnpackError.Unsupported
+        }
+        // 4 KiB and half as much again, by turns the double of the one before, and one byte less than 4 GiB.
+        let window = if size == 40 {
+            0xffff_ffff_u64
+        } else {
+            u64.from(2 | size & 1) << u64.from(size / 2 + 11)
+        }
+        // No more than the block gives is asked for, whatever it says.
+        let window = min(window, self.block.len else window)
+        if window > self.window_max {
+            fail UnpackError.WindowTooLarge(window)
+        }
+        self.block.data = data
+        self.block.given = 0
+        self.block.window = usize.from(window)
+        self.block.needs = Needs.All
+        self.block.crc32 = Crc32.new()
+        self.block.crc64 = Crc64.new()
+        Ok(())
+    }
+
+    /// Goes by the first byte of a chunk.
+    fn begin_chunk(self: &mut Self, kind: u8, place: &mut Place) -> Result[Phase, UnpackError] {
+        // 1 is stored and begins anew, 2 is stored, and from 128 on it is packed: bits 5 and 6 say what begins anew.
+        if kind > 2 && kind < 0x80 {
+            fail MALFORMED
+        }
+        if kind == 1 || kind >= 0xe0 {
+            self.block.given += if self.block.needs is Needs.All { 0 } else { place.given }
+            *place = Place(
+                at: place.at,
+                begin: place.at,
+                past: 0,
+                given: 0,
+                window: self.block.window,
+            )
+            self.block.needs = Needs.Odds
+        } else if self.block.needs is Needs.All {
+            fail MALFORMED
+        }
+        if kind < 0x80 {
+            return Phase.ChunkHead(kind:, len: 2)
+        }
+        if kind >= 0xc0 {
+            self.block.needs = Needs.Nothing
+        } else if self.block.needs is Needs.Odds {
+            fail MALFORMED
+        }
+        if kind >= 0xa0 {
+            self.lzma.restart()
+        }
+        Phase.ChunkHead(kind:, len: if kind >= 0xc0 { 5 } else { 4 })
+    }
+
+    /// Moves to the place after what was written.
+    fn give(self: &mut Self, room: &[u8], place: &mut Place, next: Place) {
+        let bytes = &room[place.at..next.at]
+        match self.sum_kind {
+            .Nothing => { },
+            .Crc32 => self.block.crc32.add(bytes),
+            .Crc64 => self.block.crc64.add(bytes),
+        }
+        *place = next
+    }
+
+    /// Behind the last chunk, which ends at `end`.
+    fn end_data(self: &mut Self, end: u64, place: &Place) -> Result[Phase, UnpackError] {
+        let len = if self.block.needs is Needs.All { 0 } else { self.block.given + place.given }
+        let packed_len = end - self.block.data
+        if self.block.len is Some(said) && said != len {
+            fail MALFORMED
+        }
+        if self.block.packed_len is Some(said) && said != packed_len {
+            fail MALFORMED
+        }
+        let size = end - self.block.begin + u64.from(self.sum_kind.len())
+        self.were.add(size, len)
+        Phase.BlockEnd(zeros_after(packed_len))
+    }
+
+    fn end_block(self: &Self, zeros: usize, place: &Place) -> Result[(), UnpackError] {
+        if self.held.number_at(0, zeros) != 0 {
+            fail MALFORMED
+        }
+        let sum = match self.sum_kind {
+            .Nothing => 0,
+            .Crc32 => u64.from(self.block.crc32.get()),
+            .Crc64 => self.block.crc64.get(),
+        }
+        if self.held.number_at(zeros, self.sum_kind.len()) != sum {
+            fail UnpackError.WrongChecksum
+        }
+        Ok(())
+    }
+
+    fn check_foot(self: &Self) -> Result[(), UnpackError] {
+        if self.held.number_at(10, 2) != 0x5a59 {
+            fail MALFORMED
+        }
+        let foot = self.held.padded(HEAD_LEN)
+        mut sum = Crc32.new()
+        sum.add(&foot[PAD + 4..PAD + 10])
+        if self.held.number_at(0, 4) != u64.from(sum.get()) {
+            fail UnpackError.WrongChecksum
+        }
+        let kind = match self.sum_kind {
+            .Nothing => 0_u8,
+            .Crc32 => 1,
+            .Crc64 => 4,
+        }
+        if self.held.byte(8) != 0 ||
+                self.held.byte(9) != kind ||
+                self.held.number_at(4, 4) * 4 + 4 != self.index.len {
+            fail MALFORMED
+        }
+        Ok(())
+    }
+}
+
+impl Stages for Streams {
+    fn room_min(self: &Self) -> usize {
+        PART + COPY_MAX + PAD
+    }
+
+    fn len_stated(self: &Self) -> Option[u64] {
+        self.block.len.map(|len| len - min(len, self.block.given))
+    }
+
+    fn run(
+        self: &mut Self,
+        input: &[u8],
+        read: &mut usize,
+        room: &mut [u8],
+        place: &mut Place,
+    ) -> Result[Stop, UnpackError] {
+        self.from = *read
+        let stop = self.run_on(input, read, room, place)
+        self.read = self.position(*read)
+        stop.move()
+    }
+}
+
+impl Records {
+    fn new() -> Records {
+        Records(count: 0, sizes: Crc64.new())
+    }
+
+    fn add(self: &mut Self, size: u64, len: u64) {
+        self.count += 1
+        for number in &[size, len] {
+            mut bytes: Array[u8, 8] = Array.filled(0)
+            for nth in 0..8_usize {
+                bytes[nth] = u8.wrapping_from(*number >> u64.from(nth) * 8)
+            }
+            self.sizes.add(&bytes)
+        }
+    }
+}
+
+impl Index {
+    fn new(begin: u64) -> Index {
+        Index(
+            begin:,
+            left: 0,
+            packed_len: 0,
+            is_len: false,
+            number: Number.new(),
+            sum: Crc32.new(),
+            len: 0,
+        )
+    }
+
+    /// The next number, or none where the input ends within it.
+    fn next(self: &mut Self, input: &[u8], read: &mut usize) -> Result[Option[u64], UnpackError] {
+        while *read < input.len() {
+            let byte = input[*read]
+            *read += 1
+            self.sum.add(&[byte])
+            if self.number.add(byte)? is Some(number) {
+                return Some(number)
+            }
+        }
+        None
+    }
+
+    fn zeros(self: &Self, end: u64) -> usize {
+        zeros_after(end - self.begin)
+    }
+}
+
+/// How many zeros stand behind `len` bytes, for them to be fours.
+fn zeros_after(len: u64) -> usize {
+    usize.from((4 - len % 4) % 4)
+}
+
+fn number_in(bytes: &[u8], at: &mut usize) -> Result[u64, UnpackError] {
+    mut number = Number.new()
+    while *at < bytes.len() {
+        *at += 1
+        if number.add(bytes[*at - 1])? is Some(number) {
+            return number
+        }
+    }
+    fail MALFORMED
+}

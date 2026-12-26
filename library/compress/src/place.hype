@@ -1,0 +1,61 @@
+//! Where bytes are unpacked to, and what of them a copy may reach.
+
+use copy.repeat
+use core.cmp.min
+use core.marker.Copy
+
+/// Where the room is written, and what of it was before.
+@derive(Copy)
+pub struct Place {
+    /// Up to where it is written.
+    pub at: usize,
+    /// Where what may be copied begins, or began again at the front of the room.
+    pub begin: usize,
+    /// Up to where the end of the room was written before it began again, or 0.
+    pub past: usize,
+    /// How many bytes were given that may be copied.
+    pub given: u64,
+    /// How far back a copy may reach.
+    pub window: usize,
+}
+
+impl Place {
+    /// The one after bytes were given up to `at`.
+    pub fn moved(self: Self, at: usize) -> Place {
+        mut place = self
+        place.given += u64.from(at - place.at)
+        place.at = at
+        place
+    }
+
+    /// Where the byte is that stands `distance` before `at`, of those that may be copied.
+    @inline
+    pub fn back(self: &Self, at: usize, distance: usize) -> usize {
+        let there = at - self.begin
+        if distance <= there { at - distance } else { self.past - (distance - there) }
+    }
+
+    /// Copies what begins before the front of the room, at its end. False where that is farther back than the window or what was given.
+    @cold
+    pub fn repeat_past(
+        self: &Self,
+        room: &mut [u8],
+        at: usize,
+        start: usize,
+        len: usize,
+        distance: usize,
+    ) -> bool {
+        let given = self.given + u64.from(at - start)
+        if distance == 0 || distance > self.window || u64.from(distance) > given {
+            return false
+        }
+        let before = distance - (at - self.begin)
+        let from = self.past - before
+        let count = min(len, before)
+        room.copy_within(from..from + count, at)
+        if count < len {
+            repeat(room, at + count, len - count, distance)
+        }
+        true
+    }
+}

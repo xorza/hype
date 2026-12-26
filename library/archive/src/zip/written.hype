@@ -1,0 +1,165 @@
+//! What a zip says of a file, before its bytes and in the directory, and its end.
+
+use core.marker.Copy
+use core.vec.Vec
+use entry.is_ascii
+use std.time.Time
+use zip.end.{END, WIDE_END, WIDE_PLACE}
+use zip.listed.{HEAD, LISTED}
+use zip.number.{ALL_OF_2, ALL_OF_4, put}
+
+@derive(Copy)
+pub struct Written {
+    pub name: &Str,
+    /// By the format's numbers.
+    pub method: u64,
+    pub sum: u32,
+    pub packed_len: u64,
+    pub len: u64,
+    /// Its kind and rights, as Unix has them.
+    pub mode: u64,
+    pub modified: Time,
+    /// Where its head is.
+    pub from: u64,
+}
+
+impl Written {
+    /// Puts what stands before its bytes behind `out`.
+    pub fn write_head(self: Self, out: &mut Vec[u8]) {
+        // Here both have to be wide, or none.
+        let is_wide = self.packed_len >= ALL_OF_4 || self.len >= ALL_OF_4
+        put(out, HEAD, 4)
+        self.write_both(
+            out,
+            is_wide,
+            if is_wide { ALL_OF_4 } else { self.packed_len },
+            if is_wide { ALL_OF_4 } else { self.len },
+        )
+        put(out, self.time_len() + if is_wide { 20 } else { 0 }, 2)
+        out.push_all(self.name.as_bytes())
+        if is_wide {
+            put(out, 1, 2)
+            put(out, 16, 2)
+            put(out, self.len, 8)
+            put(out, self.packed_len, 8)
+        }
+        self.write_time(out)
+    }
+
+    /// Puts what the directory says of it behind `out`.
+    pub fn write_listed(self: Self, out: &mut Vec[u8]) {
+        mut wide_len = 0_u64
+        for number in &[self.len, self.packed_len, self.from] {
+            if *number >= ALL_OF_4 {
+                wide_len += 8
+            }
+        }
+        put(out, LISTED, 4)
+        // By Unix, so that the mode counts.
+        put(out, 3 << 8 | self.version(wide_len > 0), 2)
+        self.write_both(out, wide_len > 0, least(self.packed_len), least(self.len))
+        put(out, self.time_len() + if wide_len > 0 { 4 + wide_len } else { 0 }, 2)
+        // No comment, on the first disk, and nothing that a program keeps of it.
+        put(out, 0, 6)
+        // And as DOS has it, that it is a folder.
+        put(out, if self.name.ends_with("/") { 0x10 } else { 0 }, 2)
+        put(out, self.mode, 2)
+        put(out, least(self.from), 4)
+        out.push_all(self.name.as_bytes())
+        if wide_len > 0 {
+            put(out, 1, 2)
+            put(out, wide_len, 2)
+            for number in &[self.len, self.packed_len, self.from] {
+                if *number >= ALL_OF_4 {
+                    put(out, *number, 8)
+                }
+            }
+        }
+        self.write_time(out)
+    }
+
+    /// What is the same in both, up to how long the name is.
+    fn write_both(self: Self, out: &mut Vec[u8], is_wide: bool, packed_len: u64, len: u64) {
+        put(out, self.version(is_wide), 2)
+        // That the name is UTF-8, which is said only where it matters.
+        put(out, if is_ascii(self.name) { 0 } else { 0x800 }, 2)
+        put(out, self.method, 2)
+        put(out, dos_time(self.modified), 4)
+        put(out, u64.from(self.sum), 4)
+        put(out, packed_len, 4)
+        put(out, len, 4)
+        put(out, u64.from(self.name.len()), 2)
+    }
+
+    /// What a program needs to be of to read it: of 2.0 for folders and Deflate, 4.5 for wide numbers and 6.3 for zstd.
+    fn version(self: Self, is_wide: bool) -> u64 {
+        if self.method == 93 { 63 } else if is_wide { 45 } else { 20 }
+    }
+
+    /// The time in UTC, where it is one of 32 bits.
+    fn unix_s(self: Self) -> Option[i64] {
+        let s = self.modified.unix_s()
+        if s >= -(1 << 31) && s < 1 << 31 { Some(s) } else { None }
+    }
+
+    fn time_len(self: Self) -> u64 {
+        if self.unix_s() is Some(_) { 9 } else { 0 }
+    }
+
+    fn write_time(self: Self, out: &mut Vec[u8]) {
+        if self.unix_s() is Some(s) {
+            put(out, 0x5455, 2)
+            put(out, 5, 2)
+            put(out, 1, 1)
+            put(out, u64.from(u32.wrapping_from(s)), 4)
+        }
+    }
+}
+
+/// Puts the end behind `out`, with the directory that is there from `from` on.
+pub fn write_end(out: &mut Vec[u8], from: u64, count: u64) {
+    let to = u64.from(out.len())
+    if count >= ALL_OF_2 || to - from >= ALL_OF_4 || from >= ALL_OF_4 {
+        put(out, WIDE_END, 4)
+        put(out, 44, 8)
+        put(out, 3 << 8 | 45, 2)
+        put(out, 45, 2)
+        put(out, 0, 8)
+        put(out, count, 8)
+        put(out, count, 8)
+        put(out, to - from, 8)
+        put(out, from, 8)
+        put(out, WIDE_PLACE, 4)
+        put(out, 0, 4)
+        put(out, to, 8)
+        put(out, 1, 4)
+    }
+    let few = if count >= ALL_OF_2 { ALL_OF_2 } else { count }
+    put(out, END, 4)
+    put(out, 0, 4)
+    put(out, few, 2)
+    put(out, few, 2)
+    put(out, least(to - from), 4)
+    put(out, least(from), 4)
+    put(out, 0, 2)
+}
+
+/// As four bytes say it, which is all ones for what they have no room for.
+fn least(number: u64) -> u64 {
+    if number >= ALL_OF_4 { ALL_OF_4 } else { number }
+}
+
+/// A time and a day in two bytes each, in UTC, where the format has the clock of where it was written. The nearest there is, for one before 1980 or after 2107.
+fn dos_time(time: Time) -> u64 {
+    let date = time.date()
+    if date.year() < 1980 {
+        return 1 << 21 | 1 << 16
+    }
+    if date.year() > 2107 {
+        return 0xff9f_bf7d
+    }
+    let day = u64.from(date.year() - 1980) << 25 |
+        u64.from(date.month()) << 21 |
+        u64.from(date.day()) << 16
+    day | u64.from(date.hour()) << 11 | u64.from(date.minute()) << 5 | u64.from(date.second() / 2)
+}

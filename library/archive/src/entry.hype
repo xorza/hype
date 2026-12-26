@@ -1,0 +1,43 @@
+use core.fmt.Show
+use core.iter.Iterator
+use core.string.String
+use std.time.Time
+
+/// One file of an archive, or what else has a name there.
+@derive(Show)
+export struct Entry {
+    /// As the archive has it, but with no `/` at the end of a folder's. It may lead anywhere.
+    export name: String,
+    export kind: EntryKind = EntryKind.File,
+    /// Whether it is a file that who owns it may run.
+    export is_program: bool = false,
+    export modified: Time = EARLIEST,
+    /// How many bytes it holds, which who writes it is told by the bytes themselves.
+    export size: u64 = 0,
+}
+
+@derive(Show)
+export enum EntryKind {
+    File,
+    Folder,
+    /// What leads to where `to` says, from the folder that it lies in. It may lead anywhere.
+    Link(to: String),
+    /// The same file as the earlier one of this name.
+    SameAs(name: String),
+}
+
+/// A folder's name without the `/` at its end, but for that of the root.
+pub fn without_end(name: &Str) -> &Str {
+    mut name = name
+    while name.len() > 1 && name.ends_with("/") {
+        name = &name[..name.len() - 1]
+    }
+    name
+}
+
+pub fn is_ascii(name: &Str) -> bool {
+    name.as_bytes().iter().all(|byte| *byte < 0x80)
+}
+
+/// 1980 begins, before which a zip has no time.
+pub comptime EARLIEST: Time = Time.from_unix(315_532_800, 0)

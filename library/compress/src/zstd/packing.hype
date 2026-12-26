@@ -1,0 +1,96 @@
+//! A frame, block after block.
+
+use copy.same_len
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use core.vec.Vec
+use effort.Effort
+use zstd.block.BLOCK_MAX
+use zstd.block_writer.{BlockWriter, put_head}
+use zstd.deep_finder.DeepFinder
+use zstd.quick_finder.QuickFinder
+use zstd.steps.Steps
+use zstd.xxh64.Xxh64
+
+/// What finds copies.
+enum Finder { Quick(finder: QuickFinder), Deep(finder: DeepFinder) }
+
+/// How far back a copy reaches, by the effort, as a power of two.
+fn window_bits_of(effort: Effort) -> u32 {
+    match effort {
+        .Fast => 19,
+        .Default => 21,
+        .Best => 22,
+    }
+}
+
+pub fn pack_frame(heap: Heap, bytes: &[u8], effort: Effort) -> Vec[u8] {
+    let window_bits = window_bits_of(effort)
+    let window = 1_usize << usize.from(window_bits)
+    mut packed: Vec[u8] = Vec.new(heap)
+    put_frame_head(&mut packed, bytes.len(), window_bits)
+    // Tables no larger than what stands in them.
+    let bits = 64 - (u64.from(bytes.len()) | 63).leading_zeros()
+    mut finder = match effort {
+        .Fast => Finder.Quick(QuickFinder.new(heap, 0, min(bits, 15), window)),
+        .Default => Finder.Quick(QuickFinder.new(heap, min(bits, 17), min(bits, 16), window)),
+        .Best => Finder.Deep(
+            DeepFinder.new(heap, bytes.len(), min(bits, 20), min(window, 1 << usize.from(bits))),
+        ),
+    }
+    mut steps = Steps.new(heap)
+    mut writer = BlockWriter.new(heap)
+    mut at = 0_usize
+    loop {
+        let end = min(at + BLOCK_MAX, bytes.len())
+        let is_last = end == bytes.len()
+        let len = end - at
+        if len > 1 && same_len(bytes, at, at + 1, len - 1) == len - 1 {
+            put_head(&mut packed, 1, len, is_last)
+            packed.push(bytes[at])
+        } else {
+            match &mut finder {
+                .Quick(finder) => finder.find(bytes, at, end, &mut steps),
+                .Deep(finder) => finder.find(bytes, at, end, &mut steps),
+            }
+            writer.write(&mut packed, &bytes[at..end], &mut steps, is_last)
+        }
+        at = end
+        if is_last {
+            break
+        }
+    }
+    mut sum = Xxh64.new()
+    sum.add(bytes)
+    put_number(&mut packed, sum.get(), 4)
+    packed.move()
+}
+
+/// With how long it is, and a checksum behind it. One that is no longer than the window is its own.
+fn put_frame_head(packed: &mut Vec[u8], len: usize, window_bits: u32) {
+    put_number(packed, 0xfd2f_b528, 4)
+    let is_single = len <= 1 << usize.from(window_bits)
+    let (size:, width:) = if is_single && len < 256 {
+        (size: 0_u64, width: 1_usize)
+    } else if len < 65_536 + 256 {
+        (size: 1, width: 2)
+    } else if u64.from(len) < 1 << 32 {
+        (size: 2, width: 4)
+    } else {
+        (size: 3, width: 8)
+    }
+    let single = if is_single { 32_u64 } else { 0 }
+    put_number(packed, size << 6 | single | 4, 1)
+    if !is_single {
+        put_number(packed, u64.from(window_bits - 10) << 3, 1)
+    }
+    put_number(packed, u64.from(len) - if width == 2 { 256 } else { 0 }, width)
+}
+
+/// The lowest `len` bytes of it, the lowest first.
+fn put_number(packed: &mut Vec[u8], number: u64, len: usize) {
+    for nth in 0..len {
+        packed.push(u8.wrapping_from(number >> u64.from(nth) * 8))
+    }
+}

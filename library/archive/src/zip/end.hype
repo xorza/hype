@@ -1,0 +1,108 @@
+//! The end of a zip, which says where its directory is.
+
+use archive_error.{ArchiveError, Unsupported}
+use core.marker.Copy
+use zip.number.{ALL_OF_2, ALL_OF_4, is_at, number}
+
+pub comptime END: u64 = 0x0605_4b50
+pub comptime WIDE_END: u64 = 0x0606_4b50
+pub comptime WIDE_PLACE: u64 = 0x0706_4b50
+
+comptime END_LEN: usize = 22
+comptime WIDE_END_LEN: usize = 56
+comptime WIDE_PLACE_LEN: usize = 20
+
+/// Where the directory is, up to `to`, and how many files it has.
+pub struct End { pub from: usize, pub to: usize, pub count: u64 }
+
+impl End {
+    pub fn find(bytes: &[u8]) -> Result[End, ArchiveError] {
+        if bytes.len() < END_LEN {
+            fail ArchiveError.CutShort
+        }
+        // Behind it is a comment of up to 65,535 bytes.
+        let last = bytes.len() - END_LEN
+        let first = last - if last > 0xffff { 0xffff } else { last }
+        mut at = last
+        while !is_at(bytes, at, END) {
+            if at == first {
+                fail ArchiveError.CutShort
+            }
+            at -= 1
+        }
+        if !reaches_end(bytes, at) {
+            fail ArchiveError.Malformed(u64.from(at))
+        }
+        // Who looks from the front finds another one, of which this one is a comment.
+        for other in first..at {
+            if is_at(bytes, other, END) && reaches_end(bytes, other) {
+                fail ArchiveError.Malformed(u64.from(other))
+            }
+        }
+
+        let ends = Ends(bytes:, at:, wide: wide_end(bytes, at)?)
+        let to = ends.wide else at
+        let disk = ends.number(4, 2, 16, 4)?
+        let disk_of_directory = ends.number(6, 2, 20, 4)?
+        let count_here = ends.number(8, 2, 24, 8)?
+        let count = ends.number(10, 2, 32, 8)?
+        let len = ends.number(12, 4, 40, 8)?
+        let from = ends.number(16, 4, 48, 8)?
+        if disk != 0 || disk_of_directory != 0 || count_here != count {
+            fail ArchiveError.Unsupported(Unsupported.SeveralDisks)
+        }
+        if len > u64.from(to) || from != u64.from(to) - len {
+            fail ArchiveError.Malformed(u64.from(at))
+        }
+        Ok(End(from: usize.from(from), to:, count:))
+    }
+}
+
+/// The end at `at`, and the one with wide numbers that it may have before it.
+@derive(Copy)
+struct Ends { bytes: &[u8], at: usize, wide: Option[usize] }
+
+impl Ends {
+    /// The number that has `len` bytes at `narrow` of the one, and `wide_len` at `wide` of the other. The first may be all ones, and else says the same.
+    fn number(
+        self: Self,
+        narrow: usize,
+        len: usize,
+        wide: usize,
+        wide_len: usize,
+    ) -> Result[u64, ArchiveError] {
+        let here = number(self.bytes, self.at + narrow, len)
+        let from = self.wide else { return Ok(here) }
+        let there = number(self.bytes, from + wide, wide_len)
+        let all = if len == 2 { ALL_OF_2 } else { ALL_OF_4 }
+        if here != there && here != all {
+            fail ArchiveError.Malformed(u64.from(self.at))
+        }
+        Ok(there)
+    }
+}
+
+/// Where the wide end stands that the one at `at` has before it, or `None` where it has none.
+fn wide_end(bytes: &[u8], at: usize) -> Result[Option[usize], ArchiveError] {
+    if at < WIDE_PLACE_LEN || !is_at(bytes, at - WIDE_PLACE_LEN, WIDE_PLACE) {
+        return Ok(None)
+    }
+    let place = at - WIDE_PLACE_LEN
+    let from = number(bytes, place + 8, 8)
+    if place < WIDE_END_LEN || from != u64.from(place - WIDE_END_LEN) {
+        fail ArchiveError.Malformed(u64.from(place))
+    }
+    let from = usize.from(from)
+    // How long it is behind this number itself, with nothing more in it than all have.
+    if !is_at(bytes, from, WIDE_END) || number(bytes, from + 4, 8) != u64.from(WIDE_END_LEN - 12) {
+        fail ArchiveError.Malformed(u64.from(from))
+    }
+    if number(bytes, place + 4, 4) != 0 || number(bytes, place + 16, 4) != 1 {
+        fail ArchiveError.Unsupported(Unsupported.SeveralDisks)
+    }
+    Ok(Some(from))
+}
+
+fn reaches_end(bytes: &[u8], at: usize) -> bool {
+    at + END_LEN + usize.from(number(bytes, at + 20, 2)) == bytes.len()
+}

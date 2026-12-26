@@ -49,7 +49,7 @@ struct Line {
     @Arg(help: "The file of a certificate to show", value: "file") certificate: Option[String],
     @Arg(help: "The file of its key", value: "file") key: Option[String],
     @Arg(help: "How the body goes out", value: "way") body: Way = Way.Whole,
-    @Arg(help: "Ask for gzip, and unpack it") unpack: bool,
+    @Arg(help: "Ask for what is packed, and unpack it") unpack: bool,
     @Arg(help: "How many requests there are") count: u32 = 1,
     @Arg(help: "How many of them at once", value: "count") at_once: usize = 1,
 }
@@ -110,7 +110,7 @@ async fn main(heap: Heap) -> u8
     let client = Client.new(
         heap,
         &config,
-        ClientLimits(packing: if line.unpack { Packing.Gzip } else { Packing.AsSent }),
+        ClientLimits(packing: if line.unpack { Packing.Any } else { Packing.AsSent }),
     )
     let has_failed = Atomic.new(false)
     mut left = line.count

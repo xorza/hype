@@ -1,0 +1,178 @@
+//! Copies found by one look at each place: where the same bytes were last.
+
+use copy.{same_len, word_at}
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.vec.Vec
+use zstd.steps.Steps
+
+/// Two tables of where bytes stood last, one by 8 of them, which may have nothing, and one by 5, or by 6 where it is alone. A place is its low 32 bits.
+pub struct QuickFinder {
+    eights: Vec[u32],
+    fives: Vec[u32],
+    eight_bits: u32,
+    five_bits: u32,
+    window: usize,
+}
+
+/// How many bytes have to be ahead for a look.
+pub comptime AHEAD = 16_usize
+/// After so many bytes with no copy it passes over one place more each time, as what is like this has seldom been there.
+comptime ALONE = 256_usize
+
+impl QuickFinder {
+    /// Tables of so many places, by a power of two. With 0 there is none of 8 bytes.
+    pub fn new(heap: Heap, eight_bits: u32, five_bits: u32, window: usize) -> QuickFinder {
+        QuickFinder(
+            eights: if eight_bits == 0 {
+                Vec.new(heap)
+            } else {
+                Vec.filled(heap, 1 << usize.from(eight_bits), 0)
+            },
+            fives: Vec.filled(heap, 1 << usize.from(five_bits), 0),
+            eight_bits:,
+            five_bits:,
+            window:,
+        )
+    }
+
+    /// Gives `steps` what `bytes[start..end]` is made of.
+    pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps) {
+        if self.eights.is_empty() {
+            self.look[1](bytes, start, end, steps)
+        } else {
+            self.look[2](bytes, start, end, steps)
+        }
+    }
+
+    fn look[comptime TABLES: usize](
+        self: &mut Self,
+        bytes: &[u8],
+        start: usize,
+        end: usize,
+        steps: &mut Steps,
+    ) {
+        let window = self.window
+        // Alone it is of six bytes, as a copy of five has to be near to be worth it.
+        let five_past = if TABLES == 2 { 24_u64 } else { 16 }
+        let eight_shift = u64.from(64 - self.eight_bits) & 63
+        let five_shift = u64.from(64 - self.five_bits)
+        let eights = self.eights.as_mut_slice()
+        let fives = self.fives.as_mut_slice()
+        // Behind this no place is looked at.
+        let limit = min(end, max(bytes.len(), AHEAD) - AHEAD)
+        mut from = start
+        mut at = max(start, 1)
+        mut last = steps.last[0]
+        while at < limit {
+            let word = word_at(bytes, at)
+            let four = u32.wrapping_from(word)
+            let five = usize.wrapping_from(
+                (word << five_past).wrapping_mul(MULTIPLIER) >> (five_shift & 63),
+            )
+            let near = usize.from(u32.wrapping_from(at).wrapping_sub(fives[five]))
+            fives[five] = u32.wrapping_from(at)
+            mut far = 0_usize
+            if TABLES == 2 {
+                let eight = usize.wrapping_from(word.wrapping_mul(MULTIPLIER) >> (eight_shift & 63))
+                far = usize.from(u32.wrapping_from(at).wrapping_sub(eights[eight]))
+                eights[eight] = u32.wrapping_from(at)
+            }
+            mut distance = 0_usize
+            mut len = 0_usize
+            // The last distance costs nothing, so it is looked at from the next byte on, where a literal is before it.
+            if last <= at &&
+                    four_of(bytes, at.wrapping_add(1).wrapping_sub(last)) ==
+                        u32.wrapping_from(word >> 8) {
+                at = at.wrapping_add(1)
+                distance = last
+                len = same_len(bytes, at.wrapping_sub(last), at, end - at)
+            } else if TABLES == 2 &&
+                    far.wrapping_sub(1) < min(at, window) &&
+                    word_at(bytes, at.wrapping_sub(far)) == word {
+                distance = far
+                len = same_len(bytes, at.wrapping_sub(far), at, end - at)
+            } else if near.wrapping_sub(1) < min(at, window) &&
+                    four_of(bytes, at.wrapping_sub(near)) == four {
+                distance = near
+                len = same_len(bytes, at.wrapping_sub(near), at, end - at)
+                if TABLES == 2 {
+                    // One of eight bytes may begin with the next, and be longer.
+                    let next = at.wrapping_add(1)
+                    let word = word_at(bytes, next)
+                    let eight = usize.wrapping_from(
+                        word.wrapping_mul(MULTIPLIER) >> (eight_shift & 63),
+                    )
+                    let far = usize.from(u32.wrapping_from(next).wrapping_sub(eights[eight]))
+                    eights[eight] = u32.wrapping_from(next)
+                    if far.wrapping_sub(1) < min(at, window) &&
+                            word_at(bytes, next.wrapping_sub(far)) == word {
+                        let longer = same_len(bytes, next.wrapping_sub(far), next, end - next)
+                        if longer > len {
+                            at = next
+                            distance = far
+                            len = longer
+                        }
+                    }
+                }
+            }
+            if len < 4 {
+                at = at.wrapping_add((at - from) / ALONE).wrapping_add(1)
+                continue
+            }
+            while at > from && at > distance && bytes[at - 1] == bytes[at - 1 - distance] {
+                at -= 1
+                len += 1
+            }
+            steps.push(bytes, from, at, distance, len)
+            let was = at
+            at += len
+            from = at
+            if at < limit {
+                // Three places of what was copied are known from then on.
+                for known in &[was + 2, at - 2, at - 1] {
+                    let word = word_at(bytes, *known)
+                    fives[
+                        usize.wrapping_from(
+                            (word << five_past).wrapping_mul(MULTIPLIER) >> five_shift,
+                        ),
+                    ] = u32.wrapping_from(*known)
+                    if TABLES == 2 {
+                        eights[usize.wrapping_from(word.wrapping_mul(MULTIPLIER) >> eight_shift)] =
+                            u32.wrapping_from(*known)
+                    }
+                }
+                // The distance before the last costs nothing where a copy follows a copy.
+                loop {
+                    let distance = steps.last[1]
+                    if at >= limit || at + 4 > end || distance > at {
+                        break
+                    }
+                    let word = word_at(bytes, at)
+                    if four_of(bytes, at - distance) != u32.wrapping_from(word) {
+                        break
+                    }
+                    let len = same_len(bytes, at - distance, at, end - at)
+                    fives[
+                        usize.wrapping_from(
+                            (word << five_past).wrapping_mul(MULTIPLIER) >> five_shift,
+                        ),
+                    ] = u32.wrapping_from(at)
+                    steps.push(bytes, at, at, distance, len)
+                    at += len
+                    from = at
+                }
+            }
+            last = steps.last[0]
+        }
+        steps.push_literals(bytes, from, end)
+    }
+}
+
+@inline
+pub fn four_of(bytes: &[u8], at: usize) -> u32 {
+    u32.wrapping_from(word_at(bytes, at))
+}
+
+/// The bytes stand highest in what it multiplies, so that the highest bits of the product are of all of them.
+pub comptime MULTIPLIER = 0xcf1b_bcdc_b7a5_6463_u64

@@ -1,0 +1,65 @@
+//! What another program packed, and how a test unpacks it.
+@when(test || bench) module
+
+use adler32.Adler32
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use std.base64
+use std.base64.Alphabet
+use step.Step
+use unpack_error.UnpackError
+
+/// It in base64, how many bytes it was and the sum of those.
+@derive(Copy)
+pub struct Packed { pub name: &Str, pub lines: &[&Str], pub len: usize, pub sum: u32 }
+
+impl Packed {
+    pub fn bytes(self: &Self, heap: Heap) -> Vec[u8] {
+        mut text = String.new(heap)
+        for line in self.lines {
+            text.append(*line)
+        }
+        base64.read(heap, text.as_str(), Alphabet.Standard) catch _ { panic("it is base64") }
+    }
+}
+
+pub fn adler_of(bytes: &[u8]) -> u32 {
+    mut adler = Adler32.new()
+    adler.add(bytes)
+    adler.get()
+}
+
+/// What `step` gives that is given at most `len` of the bytes at once.
+pub fn fed(
+    heap: Heap,
+    bytes: &[u8],
+    len: usize,
+    step: &mut fn(&[u8], &mut Vec[u8]) -> Result[Stepped, UnpackError],
+) -> Result[Vec[u8], UnpackError] {
+    mut whole: Vec[u8] = Vec.new(heap)
+    mut read = 0_usize
+    loop {
+        let had = whole.len()
+        let stepped = step(&bytes[read..min(read + len, bytes.len())], &mut whole)?
+        read += stepped.read
+        if read == bytes.len() && (stepped.is_done || whole.len() == had) {
+            if stepped.is_done {
+                return whole.move()
+            }
+            fail UnpackError.CutShort
+        }
+    }
+}
+
+/// A `Step` whose bytes were taken.
+@derive(Copy)
+pub struct Stepped { read: usize, is_done: bool }
+
+pub fn taken(step: Step, whole: &mut Vec[u8]) -> Stepped {
+    whole.push_all(step.bytes)
+    Stepped(read: step.read, is_done: step.is_done)
+}

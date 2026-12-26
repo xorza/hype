@@ -99,7 +99,7 @@ Each step leaves the gate green and is measured by the rule above when it lands,
 4. **Less waiting.** `Once`, then the list in place of the layers. Then `backend-24`. Before the loops, which add to the backend's work.
 5. **`Holds`.**
 6. **Loops.** `Loops` moves to `ir`, by itself. Then `Hoister` with the loops it turns.
-7. **Counted, each on a copy**: slots that share memory; ranges through a product, by the benches of `linear`, `deflate` and `crypto`; how two values compare, by how many checks of the compiler go; and what makes `fib`, the heap sort and the hash slow. What pays gets a proposal of its own.
+7. **Counted, each on a copy**: slots that share memory; ranges through a product, by the benches of `linear`, `compress` and `crypto`; how two values compare, by how many checks of the compiler go; and what makes `fib`, the heap sort and the hash slow. What pays gets a proposal of its own.
 
 Of the [review of the backend](review-backend.md), `backend-14` lands before step 4 and `backend-9`, which runs the form, before step 6. The [compiler's cache](proposal-compiler-cache.md) keeps functions by what they are written from: its steps 6 and 7 come after steps 3 and 4 here, as both change the same files.
 

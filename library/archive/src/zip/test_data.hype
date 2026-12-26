@@ -1,0 +1,675 @@
+//! Made by `test_data/zip.py`: zips, and what is in each.
+@when(test) module
+
+use suite.Case
+
+/// Of other programs, a whole tree.
+pub comptime PROGRAMS: &[Case] = &[
+    Case(
+        name: "Python, stored",
+        packed:
+            "H4sIAAAAAAAC/3XXvW/TQACGcZfQqkSiWYJgNOpO/PrrfBNizhKxdAbkkkBIkGNQO1YMDOxsCCF1gomFGakTOysrG/8DNihf91xcuXJPPvmnU5rHNxp2rveD9vj8dXYSbBz7zVlXZTkY7bylu7ylfPGyPt++792P6s2zoyBoz9V908msXLS/wiicn4aPwtPJtOz+G5A7ELsDiTuQugOZO5C7A8YdKNwBCxipsApYQStwBa8AFsQCWTDHMMdcX5hjmGOYY5hjmGOYY5hjmBOYE5gTfihgTmBOYE5gTmBOYE5gTmFOYU5hTvlJhjmFOYU5hTmFOYU5gzmDOYM5gznjvx/MGcwZzBnMGcw5zDnMOcw5zDnMOb8zYM5hzmHOYTYwG5gNzAZmA7OB2fCLDmYDs4G5gLmAuYC5gLmAuYC5gLngtzPMBcwWZguzhdnCbGG2MFuYLcyWSfE0hVGJWJWIWYnYlYhhiViWiGmJ2JaIcYmo9yWRek8UPVX0ZNHTRU8YPWX0pJFtFOOo2FN06tlHMZBiIcVEio0UIylWUsyk2EklnhcS6plKsZViLMVairkUeykGUyymmEylnvcp6llNMZtiN8VwiuUU0ym2U4ynWE9lntdB6hlQsaBiQsWGihEVKypmVOyoGFLlnrdZ6tlSMaZiTcWcij0VgyoWVUyq2FQZz8s49cyq2FUxrGJZxbSKbRXjKtZVzKsKz16CehZWTKzYWDGyYmXFzIqdFUMrllbWsxXa1G/vSM9/3r99q7luz8PljrR6NTu+O3g8mQ0W4275ZDwPx+V0Ol9OPfw/9Ys9+3CzmdKe/eXUp9XVt6uPZfj7/dt79Vk9r8dlFU7Lui6rxfaTv1++HnWa6/a8sbEXft48fTTcu9bv7N6CL48/D4L1hnz3lO7G9eXFsbNB357nbtHX84ZbG3Z3nruQK+LFr6P1sq5m7VjD9dPu9Pwr6j7XXcbVcz+d9DYWdTTcP2iHD5qfh3tBcNFr//oLzprEPOkQAAA=",
+        told:
+            "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "Python, Deflate",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4GBYtTEvHMhgYGKAAFYgLilKTdVnZgjAqYgLpig1t6CkEl1l98mi5vWMDAxZfEgqczLzUotzr+7OfeIg4upYv3iGQMWPl2qHI52ZWHi2/Kzmnpl0ce81xos1X//9+lehu75+/vr968+v/358/vfzF2oj3h8uk//2u+BOe6H8s1qL94ddZ6zc4pZzxS3vi1uBiHuRyXqT9XXxs8JRoDkIyrOelUaC1mC4W3/ms7lw2AyFh+/3w9mOnxdUXrDJkDPhz2c7C+FessmcZ+I/S/3s5GcvFy4Gce1Q4d5zJvNN4tHhpE8JXSt0Vm06cWqRdvcGnVObPE4v0u3eoXPNfmLGX+Yufi27DT8ePGLu4Teyu7CitzP51QybZf2cKVwzXZZN7EzRmumzbDJnqtfMkGVTO1OzZsYsm86Z1jUzZdnMzrRVM3OWzeZMPzWzZNnczvRXM2uWzefM4JrVsmxhZ4bWrJ5lizkzvWZNWba0MzNr1pxlyzmzumYtWbayM2vVrDXLVnNmn5q1ZdnazuxXs/YsW8+ZwzX7yLKNnTlas88s28yZ6zX7yrfTt/6jRmvlFXtxcSBPFCwCjdai0rzgsCv+p85c1j/3wMv33InwEx5nT558zgRLExwQzastK+byAzXxArEITHN60eFth+enKjyb1q5XUlFyWv+kh27QCU9dTU9dLTa0RHVgSVkAKG0yAzEnUqLK1tY6C0qAjEwizLhTNAy8dWSA6cWnhQtJy5JGVZTUjq4PPbUj9PmjpH10fejBCXdioxoTInDhunCEI8K2ZCbsoYpuL3pAwu1duIQJKVgDvFnZQMJsQBgE9N4FcNgAABivkn44BAAA",
+        told:
+            "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "Python, zstd",
+        packed:
+            "H4sIAAAAAAAC/wvwZmaxZ2BgiGVYtTEvHMhg4GSAAFYgLilKTdXX2Kr/lyGCkYEhAKdaLpja1NyCkkocGrpPFjW/AfKy+JA05GTmpRZDNMiyMxzylRfeoPrybUzbxQ1CQaemBHlN3c4kyRIKAi4gYAwC////3597e9vdbbm3J6l4Trq9LXd2BxD0GB6TSO5RJE6xyNlYv5ZEB5HGhQosTA0KHAJtBjwdSg3HVyj++GbPfGBxlqngHieFiz8NV9zefffs3Xdv896XlZfv3l699WCszrRELoOn0y95X1x6ZOmdoCzNTVP0pi3Vzf80rbzy9PY9p6P3PbXN8769LvfWPN2bfbk3XsWdntq+NlF7w8LM3FDUMKm8Yi8uB+SJAjEHLEyKSvMgIbKSgUFZUT8pM0+/OIMrNTkjXyEjNScnnwtqBgfEjNWWFXPFgHp5gVgEZkZ60eFth+enKjyb1q5XUlECMS+TgSG/JCO1SCEntaQktagY1S0HlpQF8AB5zNCIhcVPNkSzJAMD0GEB3oxM9sy4UwwMvHVkgBmBTwsXkpYljTooyQhdH3r6QeiLRUlN6PrQwxjuxMZCRkSIw3XhCFWEbVsZsYcxur3o4Qm3d+FfRqTQDfBmZQMJswFhEFDCgAnEAwAw69xCmAMAAA==",
+        told:
+            "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "Python, forward",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeAAwlUb88IZkAArEJcUpabqMzMEeLNzgISYoFIBODVxwTSl5haUVJKlMyczL7U49+ru3CcOIq6O9YtnCFT8eKl2ONKZiYVny89q7plJF/deY7xY8/Xfr38Vuuvr56/fv/78+u/H538/f6E24v3hMvlvvwvutBfKP6u1eH/YdcbKLW45V9zyvrgViLgXmaw3WV8XPyscBZqDoDzrWWkkaA2Gu/VnPpsLh81QePh+P5zt+HlB5QWbDDkT/ny2sxDuJZvMeSb+s9TPTn72cuFiENcOFe49ZzLfJB4dTvqU0LVCZ9WmE6cWaXdv0Dm1yeP0It3uHTrX7Cdm/GXu4tey2/DjwSPmHn4juwsrejuTX82wWdbPmcI102XZxM4UrZk+yyZzpnrNDFk2tTM1a2bMsumcaV0zU5bN7ExbNTNn2WzO9FMzS5bN7Ux/NbNm2XzODK5ZLcsWdmZozepZtpgz02vWlGVLOzOzZs1Ztpwzq2vWkmUrO7NWzVqzbDVn9qlZW5at7cx+NWvPsvWcOVyzjyzb2JmjNfvMss2cuV6zr3w7fes/KJq7TxY1r2dkYMjiwxfNHLBoLirNCw674n/qzGX9cw+8fM+dCD/hcfbkyedM4DRTecVeXByoVBSRZjgwDROBGZZedHjb4fmpCs+mteuVVJSc1j/poRt0wlNX01NXiw1s4GrLirn8QOW8eBMhJ1IizNbWOgtJwAeWlAWAcgMzWC8jkwgzqm4mpBwDA28dGWBm4dPChaRlSaMpSu5B14ccwKj68lHyDro+5LDkQHZiYxgTIjLguqDhjBxgIii2LWbCHuro9iIHGyeyvQu/MCEFc4A3KxtImA0Ig4DeMwCpZwAAs+sYWJgEAAA=",
+        told:
+            "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "Python, wide",
+        packed:
+            "H4sIAAAAAAAC/wvwZmbRZWBg4GBYtTEvHMhg+A8FrAwiDCVFqan6jAwCDDDABKWZGQJwauSCaUzNLSipJEZ398miZgzdOZl5qcUg3Vl8EF3rGSF07tXduU8cRFwd6xfPEKj48VLtcKQzEwvPlp/V3DOTLu69xnix5uu/X/8qdNfXz1+/f/359d+Pz/9+/kJtxPvDZfLffhfcaS+Uf1Zr8f6w64yVW9xyrrjlfXErEHEvMllvsr4uflY4CjQHQXnWs9JI0BoMd+vPfDYXDpuh8PD9fjjb8fOCygs2GXIm/PlsZyHcSzaZ80z8Z6mfnfzs5cLFIK4dKtx7zmS+STw6nPQpoWuFzqpNJ04t0u7eoHNqk8fpRbrdO3Su2U/M+Mvcxa9lt+HHg0fMPfxGdhdW9HYmv5phs6yfM4VrpsuyiZ0pWjN9lk3mTPWaGbJsamdq1syYZdM507pmpiyb2Zm2ambOstmc6admliyb25n+ambNsvmcGVyzWpYt7MzQmtWzbDFnptesKcuWdmZmzZqzbDlnVtesJctWdmatmrVm2WrO7FOztixb25n9ataeZes5c7hmH1m2sTNHa/aZZZs5c71mX/l2+tZ/1KiuvGIvDotqDlhUF5XmgSJaFJo8xKF0cNgV/1NnLuufe+Dle+5E+AmPsydPPmeCpR0OiIGrLSvmwgwUgRmYXnR42+H5qQrPprXrlVSUgAznhRrKD6VP65/00A064amr6amrxYaWIA8sKQuAGcqJlCCzQSYxQ01ghdLaWmdBCZqRSZcZNUMwoSkEgbeOIBJsHj4tXEhaljRawrSAcxS6PlDuAeUNUD5B1VcO0wfOS+j6QFEBCmpRsAiSExuTmBjgEQPXhRTeoDAEhacIim2bYbrQQh/dXlDgsoJLAQYGTmR7F3IwI9ybHeDNygYSZgPCIKD3PMDhDgCzYmeNsAQAAA==",
+        told:
+            "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "Python, forward and wide",
+        packed:
+            "H4sIAAAAAAAC/wvwZmbRZeAAwlUb88IZgOA/FLAyiDCUFKWm6jMyCDCgA2aGAG92DhCLCU0mAKeBXDADU3MLSiqpbmpOZl5qMTZTc6/uzn3iIOLqWL94hkDFj5dqhyOdmVh4tvys5p6ZdHHvNcaLNV///fpXobu+fv76/evPr/9+fP738xdqI94fLpP/9rvgTnuh/LNai/eHXWes3OKWc8Ut74tbgYh7kcl6k/V18bPCUaA5CMqznpVGgtZguFt/5rO5cNgMhYfv98PZjp8XVF6wyZAz4c9nOwvhXrLJnGfiP0v97ORnLxcuBnHtUOHecybzTeLR4aRPCV0rdFZtOnFqkXb3Bp1TmzxOL9Lt3qFzzX5ixl/mLn4tuw0/Hjxi7uE3sruworcz+dUMm2X9nClcM12WTexM0Zrps2wyZ6rXzJBlUztTs2bGLJvOmdY1M2XZzM60VTNzls3mTD81s2TZ3M70VzNrls3nzOCa1bJsYWeG1qyeZYs5M71mTVm2tDMza9acZcs5s7pmLVm2sjNr1aw1y1ZzZp+atWXZ2s7sV7P2LFvPmcM1+8iyjZ05WrPPLNvMmes1+8q307f+g5JA98mi5vWMkOjL4iOUBDhgSaCoNA9bAggOu+J/6sxl/XMPvHzPnQg/4XH25MnnTOC0VnnFXlwcqkwUNa1xYFokArMovejwtsPzUxWeTWvXK6kowWbpaf2THrpBJzx1NT11tdjAlq22rJjLD5XmJZiwOZESdjY2G7S1zkIyzIElZQGs8CwEM5eRSZcZ1WRYpmJFMuStI4gE24NPCxeSliWNgTAt4JyMrg8WeaCIQ9W3HKYPnFfR9cHiAhQPHMhObFzFxACPYLguaPzAAhUUoCIotgkzM2CNLXR7YcEHCjpOZHsXNjAj3Jsd4M3KBhJmA8IgoPdugIMaAAsHRItABQAA",
+        told:
+            "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "bsdtar",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYQCBVYz54QxIgJVBgaGkKDVVv7SCm4GRBSQEJkJDeBnYGT4Gp4Jwp5JBdgDYCA4gRDeCC2ZEam5BSSUhc5gZArzZOUBSTFD9RJick5mXWkzI5Nyru3OfOIi4OtYvniFQ8eOl2uFIZyYWni0/q7lnJl3ce43xYs3Xf7/+Veiur5+/fv/68+u/H5///fyF2oj3h8vkv/0uuNNeKP+s1uL9YdcZK7e45Vxxy/viViDiXmSy3mR9XfyscBRoDoLyrGelkaA1GO7Wn/lsLhw2Q+Hh+/1wtuPnBZUXbDLkTPjz2c5CuJdsMueZ+M9SPzv52cuFi0FcO1S495zJfJN4dDjpU0LXCp1Vm06cWqTdvUHn1CaP04t0u3foXLOfmPGXuYtfy27DjwePmHv4jewurOjtTH41w2ZZP2cK10yXZRM7U7Rm+iybzJnqNTNk2dTO1KyZMcumc6Z1zUxZNrMzbdXMnGWzOdNPzSxZNrcz/dXMmmXzOTO4ZrUsW9iZoTWrZ9lizkyvWVOWLe3MzJo1Z9lyzqyuWUuWrezMWjVrzbLVnNmnZm1ZtrYz+9WsPcvWc+ZwzT6ybGNnjtbsM8s2c+Z6zb7y7fSt/6Bk0H2yqHk9IwNDFh++ZMABSwZFpXmEEkFw2BX/U2cu65974OV77kT4CY+zJ08+ZwKnucor9uLiQD2iiDTHgWmZCMyy9KLD2w7PT1V4Nq1dr6SihJDFp/VPeugGnfDU1fTU1WIDW7jasmIuP1AtL9xCWA48sKQsgBnIBmFOpESeTcgWYAgEeDMyiTDjys0ScPZbRxCJPW+zMjCCTIQZhRzoTPC8hzBqSaMzzCjseRyHecjRi2reXJh52HM2DvOQY5AD2auNS5gYcCcRdNOgsY4cPSIorhNkZiAuDaCZjD16ESb/X9jEzIAnsuHGsbKBBNiA8BEw+M6AzGEAAMHK42bEBQAA",
+        told:
+            "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "bsdtar, stored",
+        packed:
+            "H4sIAAAAAAAC/43Yv08TYRzH8aeWH7UGZSjR8dRd7nO/bzLGkaWJGicHNYdFKjXlIDASB2PcXYwxJky6O5uw6O5f4ODm4F+gfQilx72fWiFt4En53gvu6PvuumvNuY6xHx8bg/um8jFvPFMOi2J1Z++CaczZpeOne3eXzKL5faewj1fX/M3uaETbtBwj2uMRxbPn5f7sOYut6k//x9z+xlaxPWuufZHne4N176G3vtEv2scLqi8E9YWwvhDVF+L6QlJfSOsLWX0hB4xUWAWsoBW4glcAC2KBLJgDmAP+fWEOYA5gDmAOYA5gDmAOYA5hDmEOeVDAHMIcwhzCHMIcwhzCHMEcwRzBHPFIhjmCOYI5gjmCOYI5hjmGOYY5hjnmvx/MMcwxzDHMMcwJzAnMCcwJzAnMCd8zYE5gTmBOYE5hTmFOYU5hTmFOYU75RgdzCnMKcwZzBnMGcwZzBnMGcwZzxndnmDOYc5hzmHOYc5hzmHOYc5hzmHMmxdEURsVnVXxmxWdXfIbFZ1l8psVnW3zGxafelUTqHVF0VNGRRUcXHWF0lNGRRrZRjKMCR9GpZx/FQIqFFBMpNlKMpFhJMZNiJxU6TkioZyrFVoqxFGsp5lLspRhMsZhiMhU5zqeoZzXFbIrdFMMpllNMp9hOMZ5iPRU7TgepZ0DFgooJFRsqRlSsqJhRsaNiSJU4zmapZ0vFmIo1FXMq9lQMqlhUMaliU5U6TsapZ1bFrophFcsqplVsqxhXsa5iXpU5riWoZ2HFxIqNFSMrVlbMrNhZMbRiaZU7LoWqensF+/rb8MXTi8bYx/Qr2Nb4Cna4szXr+vX61dVHG1ur27128bg38HpFvz843tT+95uXV0Y/sTK5WG5xU53xpp4Mjz4fvS+8n29e3ij3ylmbHZS9Yuj1i7Ishtt2c5/yvXdLo1cunWxuctvgy+Futzn62j7OV67NN2dtY/Tbd9ca5zrNabcgrpx+/euWfXbfkJg3DTvRjmo3p90ymIw6PLg9HuW+MTFlXnXXnp33djzPfUNiyrzq/mtVf9WDB5fM9MOjPu1kn1d3T+eM7ut42qwjoDK5ukvO7t7J5D8f0mXzj519Om5+wS4sjD5/NIw5WLbf/QXXoeP3eRIAAA==",
+        told:
+            "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "git",
+        packed:
+            "H4sIAAAAAAAC/wvwZmbhYgCBVRvzwhmQACsDJ0NJUWqqfmgIKwMjw8fg1ACcarlgalNzC0oq0TVwQDSstqyYywtUDMIiMA3pRYe3HZ6fqvBsWrteSUUJXGt+SUZqkUJOaklJalExzGIOsDndJ4ua1zMyMGTxIVmck5mXWgzXnXt1d+4TBxFXx/rFMwQqfrxUOxzpzMTCs+VnNffMpIt7rzFerPn679e/Ct319fPX719/fv334/O/n79QG/H+cJn8t98Fd9oL5Z/VWrw/7Dpj5Ra3nCtueV/cCkTci0zWm6yvi58VjgLNQVCe9aw0ErQGw936M5/NhcNmKDx8vx/Odvy8oPKCTYacCX8+21kI95JN5jwT/1nqZyc/e7lwMYhrhwr3njOZbxKPDid9SuhaobNq04lTi7S7N+ic2uRxepFu9w6da/YTM/4yd/Fr2W348eARcw+/kd2FFb2dya9m2Czr50zhmumybGJnitZMn2WTOVO9ZoYsm9qZmjUzZtl0zrSumSnLZnamrZqZs2w2Z/qpmSXL5namv5pZs2w+ZwbXrJZlCzsztGb1LFvMmek1a8qypZ2ZWbPmLFvOmdU1a8mylZ1Zq2atWbaaM/vUrC3L1nZmv5q1Z9l6zhyu2UeWbezM0Zp9Ztlmzlyv2Ve+nb71HzVhHVhSFsAMZIMwJ1L8ZsOjt6g0D1VL5RV7cVEgWxScSKBagKrgOpQV9ZMy8/SLM7hSkzPyFTJSc3LyuQK8GZlASQhX6ocAASiNnhdw6+WC6mUEkzowveh5A2oAjtyBMCAWZgCuvIJwC/YMgjBqKcwo1OwCMkCcGXcMwAz4v7CViQFLfKDrR48OmP63jTtg+pEjJ8CblQ2khA0IO4Dq/gAVaTAYmJimWSQbpRinmFuYpZlYGpmZW5qZJxsbmCcbWSQlJgIlDI3MDFMBOkSr8MIEAAA=",
+        told:
+            "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nF- tree/lines 1700000000.000000000 3690 c80151c9\nL- tree/link -> run 1700000000.000000000 0 00000001\nFx tree/run 1700000000.000000000 21 4507069e\nend",
+    ),
+]
+
+/// Put together by hand.
+pub comptime MADE: &[Case] = &[
+    Case(
+        name: "one file",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTLoA2llsCQAMN5T6GgAAAA=",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(name: "nothing", packed: "H4sIAAAAAAAC/wvwZmVjwAAADsXL1xYAAAA=", told: "end"),
+    Case(name: "no byte", packed: "H4sIAAAAAAAC/wMAAAAAAAAAAAA=", told: "CutShort"),
+    Case(
+        name: "a comment",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTLoA2llIGZlyEjNyckHAAAW3/ttAAAA",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a comment that is cut",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTLoA2llIGZlyEjNyQEAFhUwBGwAAAA=",
+        told: "Malformed 82",
+    ),
+    Case(
+        name: "a comment with an end in it",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTLoA2llIBZjgImiAgD/5yflfgAAAA==",
+        told: "Malformed 82",
+    ),
+    Case(
+        name: "something behind the end",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTLoA2lliCwA/4wz9GkAAAA=",
+        told: "Malformed 82",
+    ),
+    Case(
+        name: "something before the first",
+        packed:
+            "H4sIAAAAAAAC/1NWDPBmZhFhgABFhuPLu61ZgCwQZgTixJLUipIAb0Yme2bcimBgSSMTSEuANysbA1iKkUEfSKuCJQHITezcagAAAA==",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "something before the first, that is not counted",
+        packed:
+            "H4sIAAAAAAAC/1NWDPBmZhFhgABFhuPLu61ZgCwQZgTixJLUipIAb0Yme2bcimBgSSOITAzwZmVjAEsxMugDaWWwJABXmK3XagAAAA==",
+        told: "Malformed 84",
+    ),
+    Case(
+        name: "something between two",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IoShgC8apKgahiZ7Jlxq4KBJY0gMpF45SogKwK8WdlAXCYgjAPSHmBJACOkCt28AAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "something before the directory",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IoShgBvRiZ7ZtyqYGBJI4hMDPBmZWMASzEy6ANpFbAkAMvdr2lpAAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "something and no file",
+        packed: "H4sIAAAAAAAC/2MI8GZlY0ACjGASAA+DHsYXAAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "something in the directory",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiExkCPBmZWMAyzEyGABpZbAsAN7XIaxpAAAA",
+        told: "Malformed 82",
+    ),
+    Case(
+        name: "a file more than is said",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSALxKkiBKGJnsmXErgoEljSAykXjlyiAbArxZ2RjAUowMcUDaDSwJAM38AaC6AAAA",
+        told: "Malformed 164",
+    ),
+    Case(
+        name: "a file less than is said",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlAzGYgFAfSCuDJQEbKazjaAAAAA==",
+        told: "Malformed 82",
+    ),
+    Case(
+        name: "a directory in another order",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSALxKkiBKGJnsmXErgoEljcogLcQrB5GJAd6sbCAGExDGAWk3sCQAkm3wTroAAAA=",
+        told: "F- b 315532800.000000000 4 046701c6\nF- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a directory elsewhere",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTLoA2klsCQAlQ0PI2gAAAA=",
+        told: "Malformed 82",
+    ),
+    Case(
+        name: "a directory longer than all",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTJMAtLKYEkAud5bk2gAAAA=",
+        told: "Malformed 82",
+    ),
+    Case(
+        name: "two files of one name",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAGKUMDLZM+NWBANLGkFkIvHKlSHKWdlAXCYgjAPSbmBJAMIxfTO6AAAA",
+        told: "Malformed 35",
+    ),
+    Case(
+        name: "a file and a folder of one name",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSABQlyIAJpEQ/wJuRyZ4ZtyEwsKQRRCaiK0c3EAGUocazskHkmBjigbQzWA4A8QcSa7gAAAA=",
+        told: "Malformed 35",
+    ),
+    Case(
+        name: "two files of the same bytes",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwkWTkrG4jBBIRxQFoZLAkAOK38RZcAAAA=",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a file in the bytes of another",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYZKn0kyykAWCDMCcWIAivTx5d3WLEAWC1Q6qSS1oiTAm5HJnhm3GTCwpJEBYiKqcnQzEcrlQTYEeLOygbhMQBgHpJ3AkgCAwW5DtgAAAA==",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a file that is not listed",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSALxKkiBKGJnsmXErgoEljSAyMcCblY0BLMXIoA+k3cCSALBQ00yLAAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a head with another name",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4qSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTLoA2llsCQAnPvyGmgAAAA=",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a head with another way to pack",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRYbjy7utWYAsEGYE4sSS1IqSAG9GJntmkCIGrIpgYEkjiEwM8GZlYwBLMTLoA2llsCQAZa/SpmgAAAA=",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a head with another size",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsViBmBOLEktSKkgBvRiZ7ZkxFLFBFMLCkEUQmBnizsjGApRgZ9IG0MlgSAHU/MiFoAAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a head with another packed size",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utmYEsFiBmBOLEktSKkgBvRiZ7ZlRFLEiKYGBJI4hMDPBmZWMASzEy6ANpZbAkAKRNvZtoAAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a head with another sum",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARQZGIMkCxSB2YklqRUmANyOTPTNC0fHl3dbIimBgSSOITAzwZmVjAEsxMugDaWWwJAD6e/xxaAAAAA==",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a head with a lock",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBkAAFFhuPLu61ZgCwQBokllqRWlAR4MzLZM4swMOBQBANLGkFkYoA3KxsDWIqRQR9IK4MlAWdLloJoAAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a listed size that is too large",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntmVEWsQBYrVBEMLGkEkYkB3qxsDGApRgZ9IK0MlgQAb9mdxGgAAAA=",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a listed place past the directory",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEljMkhLgDcrGwNYipFBH0grgyUBTA6NRWgAAAA=",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "sizes behind the bytes",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHe7BzHl3dbswAFQDjAm5HJnhmhCVmOEcmAJY0gMjHAm5UNYh4jgz6QNgZLAgB/7klOeAAAAA==",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "sizes behind the bytes with no mark",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJceXd1uzADkgHODNyGTPjNCALMeIpHlJI4hMDPBmZYOYxcigD6T1wZIACwXubXQAAAA=",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "wide sizes behind the bytes",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHe7BzHl3dbs0AlYHSANyOTPTNCM0wNC1QzDCxpBJGJAd6sbBBzGRn0gbQ1WBIA0Jy/hoAAAAA=",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "wide sizes behind the bytes with no mark",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJceXd1uzQAVhdIA3I5M9M0IjTA0LVCMMLGkEkYkB3qxsEDMZGfSBtDlYEgDv6P8WfAAAAA==",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "sizes behind the bytes and before",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFhuPLu61ZgCwQZgTixJLUipIAb3YOZIkAb0Yme2bcmmBgSSOITAzwZmVjAEsxMugDaWOwJABfFiQAeAAAAA==",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "sizes behind the bytes and others before",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFhuPLu61ZgCxOIGYE4sSS1IqSAG92DpgECAd4MzLZM2NqYoFqgoEljSAyMcCblY0BLMXIoA+kjcGSAC92SPp4AAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "another sum behind the bytes",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHe7BwgDgsUB3gzMtkzIzQdX95tDZNjRDJgSSOITAzwZmWDmMfIoA+kjcGSAIg8OlF4AAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "another size behind the bytes",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHe7BzHl3dbgwRYgDjAm5HJnhmhCSTHApVjRDJgSSOITAzwZmWDmMfIoA+kjcGSAI/B+T54AAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "another mark behind the bytes",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHe7OzHl3dbswAFQDjAm5HJnhmhCVmOEcmAJY0gMjHAm5UNYh4jgz6QNgZLAgAKV0WgeAAAAA==",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "sizes behind the bytes that are not there",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHejEz2zAhFx5d3W7MAWSxQRTCwpBFEJgZ4s7JB9DMy6ANpZbAkADjFm75oAAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "wide numbers",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7ut/0MBI4MIQyIjgwADC1QaRpekVpQEeDMy2TPj0ijDAANLGkEiQGMkMIyBgQBvVjYQzQiE3kDaHCwKAN+9ZMaYAAAA",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a wide number that is not needed",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntmXIp4GGBgSSOITGRk4GDghAoFeLOyMYCVMTJYA2llsCgAGC8PRXQAAAA=",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a wide number that is missing",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntmVEX/oYCRgYcBBpY0gshERgYOsH4QCPBmZWMAm8XIYA2klcGiADaOef90AAAA",
+        told: "Malformed 35",
+    ),
+    Case(
+        name: "no wide numbers",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntmTEX/gYCRAQGWNILIxABvVjYGsH5GBn0grQyWBACYHecyaAAAAA==",
+        told: "Malformed 35",
+    ),
+    Case(
+        name: "wide numbers twice",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntmTEX/gYCRQYIBBpY0gshERgYOsH4GsBkcDKxQdoA3KxtEjJHBHUgrg0UBhQlGuIAAAAA=",
+        told: "Malformed 35",
+    ),
+    Case(
+        name: "a wide end",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZj04EK6QIhDDCi0fpQWhlKA/Wxg+ggJHUB3qxsIPZ/JMDAAAC7lghttAAAAA==",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a wide end that says the same",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZj04EK6QIhDDCi0fpQWhlKA/Wxg+ggJHUB3qxsEDYjWD1ELQCKW8AotAAAAA==",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a wide end that says something else",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZj04EK6QIhDDCi0fpQWhlKA/Wxg+ggJHUB3qxsIDYTEOrD1QIAoaw/I7QAAAA=",
+        told: "Malformed 158",
+    ),
+    Case(
+        name: "a wide end with more in it",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZjM4AK6QIhDDCi0fpQWhlKJyYlpwD1soPYQUhqA7xZ2UDs/0iAgQEAy16ov7gAAAA=",
+        told: "Malformed 142",
+    ),
+    Case(
+        name: "a wide end elsewhere",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZj04EK6QIhDDCi0fpQWhlKA/WxI5kGVhfgzcoGYv9HAgwMAPhLYpe0AAAA",
+        told: "Malformed 138",
+    ),
+    Case(
+        name: "a wide end that is none",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZj1YEK6QIhDDCi0fpQWhlKA/Wxg+ggJHUB3qxsIPZ/JMDAAABPlK7HtAAAAA==",
+        told: "Malformed 82",
+    ),
+    Case(
+        name: "a wide end on two disks",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZj04EK6QIhDDCi0fpQWhlKA/Wxg+ggKJ8JLMbKBmL/RwIMDABDe1+ftAAAAA==",
+        told: "SeveralDisks",
+    ),
+    Case(
+        name: "a second disk",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwRLMTLoA2llsCQA0WgBB2gAAAA=",
+        told: "SeveralDisks",
+    ),
+    Case(
+        name: "files on another disk",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlgwgwMugDSWUwGwBGP1x1aAAAAA==",
+        told: "SeveralDisks",
+    ),
+    Case(
+        name: "a file on another disk",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3Ipg5JJGEJkY4M3KBhFkZNAH0spgSQD4yc0naAAAAA==",
+        told: "SeveralDisks",
+    ),
+    Case(
+        name: "a second file listed past the directory",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSALxKkiBKGJnsmXErgoEljSAykXjlz5mBNgR4s7KBuExAGAek3cCSACV2fQS6AAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a file with a password",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBkAAFFhuPLu61ZgCwQBokllqRWlAR4MzLZM+NWBANLGkFkYoA3KxsDWIqRQR9IK4MlAVgGW/9oAAAA",
+        told: "Encrypted",
+    ),
+    Case(
+        name: "a directory with a password",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBQYAACRYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTLoA2llsCQAbu4os2gAAAA=",
+        told: "Encrypted",
+    ),
+    Case(
+        name: "a file by bzip2",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4AFiRYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYEkjiEwM8GZlYwBLMTLoA2llsCQAYKbp7mgAAAA=",
+        told: "Method",
+    ),
+    Case(
+        name: "Deflate",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRYbuk0XN2xkZGLL4GBiAFENi7nXrLFVDEdeLe9w/ti1YvL/tciNvW3v1v8jHZ64EVS12XXhpX1V9bf2eU6/vP3/9/vXn138/Pv9rfKI4YH7zN5kvzxNs2D9bRpw/WMfHZ7Aygtksg9m8gtmig9lyhvazV9+PxhiGnxEthlKH7xiY87M+a9uZmDdDGkS9m2H9rG9n9STD8jOyxcfvACnmzwdsDPjPHL7PD2Ewfz5iY+h/RhhI7TU2ADP2GOif4f58CESd7uYDMfLPSH8+tscQQu2dC2Swfz5YYyAPo44viZmVFNIVqpm29MbUpIiuVM1lS29MS4rp+hUtdDV+UcXKR6rd0/XiDlVoPlbt3WZ4zPBrUMnXb4ZsRmJGakZmRm5GYUZpRmVGbzdNWGE+deNUw2kbpxlO3zjdcMbGGYYzX06v9dp7tedmz92ehz1Pe172vO352PP1zI41za94M3QyfDJyMnoy1mScyXiTwZP5LHV2aL53sk+yb7Jfsn9yQHJgclBy8Ga90zuqNkvtljosdVrqstRtqcdSr6U+z6qt9F6xfYPhxo0bDTdt3GS4eeNmwy0bt1hOX34h/299gDcjkz0z7niFgSWNIDIxwJuVDcRgBEJ9IH0NrAYAIlQhOxsCAAA=",
+        told: "F- a 315532800.000000000 3690 c80151c9\nend",
+    ),
+    Case(
+        name: "zstd",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBgiAViRYbuk0XNb4CsLD4GBkYgnaixVf9vQhavKDtDka+c8AHVw4xnL2z9YR7qNTPIq/Nq9RzzUBBwAQFjEPj////+3Nvb7m7LvT1JxXPS7W25szuAAKzAA6RUVBAILp4BAaDafKCC7UD1QKVPgFrUlIDAtXi6MINjo4EEU9vBAwLNDg0BHA0nVij++Hb+wOIsU0EVFm0WobvizNK9vlPbjgX5Lt648tKViKzMktsPvMROG7DO+OT9cumdpQ+C8jS3iER66U3r3Xu1rMr//ZvovcvLf52bt/3qtuzZ29K8tx01yylf/1ZKR4c7WSkijylKNMCbkcmeGXdgwMCSRhCZGODNygZiMAKhPpDmBqsBAMcSGjVQAQAA",
+        told: "F- a 315532800.000000000 3690 c80151c9\nend",
+    ),
+    Case(
+        name: "Deflate that is none",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRYbjy7utGYEsFiAG0YnsAd6MTPbMuFXAwJJGEJkY4M3KxgCWYmTQB9IKYEkA0N+tOGUAAAA=",
+        told: "F- a 315532800.000000000 Malformed 32",
+    ),
+    Case(
+        name: "Deflate that is cut",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRYbjy7utWYEsFiBmBOJEbc+1GowB3oxM9sy4VcHAkkYQmRjgzcrGAJZiZNAH0ipgSQDeA998aQAAAA==",
+        told: "F- a 315532800.000000000 Malformed 31",
+    ),
+    Case(
+        name: "Deflate with something behind",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRYbjy7ut2YEsFiBmBOJEbc+1GkBGgDcjkz0zbnUwsKQRRCYGeLOyMYClGBn0gbQaWBIAwGGhFWsAAAA=",
+        told: "F- a 315532800.000000000 Malformed 37",
+    ),
+    Case(
+        name: "Deflate that gives more",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRYbjy7ut2YEsFiBmBOJEbc+1GoEsDAHejEz2zLjVwcCSRhCZGODNysYAlmJk0AfSamBJAJZ/MR1rAAAA",
+        told: "F- a 315532800.000000000 Malformed 31",
+    ),
+    Case(
+        name: "Deflate that gives less",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRYbjy7utWYEsFiBmBOJEbc+1DAwB3oxM9sy4VcHAkkYQmRjgzcrGAJZiZNAH0ipgSQDldVwEaQAAAA==",
+        told: "F- a 315532800.000000000 Malformed 31",
+    ),
+    Case(
+        name: "Deflate of something else",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRYbjy7ut2YAsFiBmBOJEbU9dPUaGAG9GJntm3MpgYEkjiEwM8GYFyQKlGBn0gbQqWBIA+O66gGoAAAA=",
+        told: "F- a 315532800.000000000 WrongChecksum",
+    ),
+    Case(
+        name: "a sum that is wrong",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARQZGIMkCxSB2YklqRUmANyOTPTNuRTCwpBFEJgZ4s7IxgKUYGfSBtDJYEgBjVsMRaAAAAA==",
+        told: "F- a 315532800.000000000 WrongChecksum",
+    ),
+    Case(
+        name: "a size of 5 GiB",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRYbjy7ut/0MBI4MIQyIjgwBQgsGBEUiwMUCAtudaDUaGAG9GJntmVK0gFRCtPAwwsKQRRAIN4oAbFODNCjaLEQitgbQlWCEAihfpLIoAAAA=",
+        told: "F- a 315532800.000000000 TooLarge",
+    ),
+    Case(
+        name: "stored, and shorter than it is",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utmYEsFiBmBOLEktSKAG9GJntm3GpgYEkjiEwM8GZlYwBLMTLoA2klsCQAqSKTqmcAAAA=",
+        told: "Malformed 34",
+    ),
+    Case(
+        name: "a name that is no UTF-8",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4paS1IqSAG9GJntm3IpgYEkjiGwJ8GZlYwBLMTLoA2llsCQAHyllnWgAAAA=",
+        told: "NameCoding",
+    ),
+    Case(
+        name: "a name that is marked",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWDgYAACRYbjy7utWYAsEGYC4sNLSlIrSgK8GZnsmXGrgoEljQxgPQHerGwgFiMQGgBpFbAsALqR/txqAAAA",
+        told: "F- ä 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a name that is not marked",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYC4sNLSlIrSgK8GZnsmXGrgoEljQxgPQHerGwgFiMQGgBpFbAsANTjmkJqAAAA",
+        told: "F- ä 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a second name in UTF-8",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZk4GZoKS1gZ2DcsuK6xeElJakVJQHejEz2zLjVw8CSRhCJrDvAm5WNAayKkcEKSOuB1QEAiNnCKX4AAAA=",
+        told: "F- ä 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a second name in the head alone",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZk4GJILC1gY2B03rf9RVJJakVJgDcjkz0zLuUIsKQRRCYGeLOyMYClGBn0gbQuWBIABz3tzHIAAAA=",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a second name of another name",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZk4GZoKS1gBzKA4PCSktSKkgBvRiZ7ZtzqYWBJI4hE1h3gzcrGAFbFyGAFpPXA6gDk/1s/fgAAAA==",
+        told: "Malformed 46",
+    ),
+    Case(
+        name: "a second name that is the first",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZk4GJILC1gY2B03rf9RWJJakVJgDcjkz0zbuUwsKQRRCJpDvBmZWMAK2JksATSumBlAHbctEB8AAAA",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a second name where the first will do",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZk4GJILC1gY2B03rf9RVJJakVJgDcjkz0zbuUwsKQRRCJpDvBmZWMAK2JksATSumBlABoEVdh8AAAA",
+        told: "Malformed 45",
+    ),
+    Case(
+        name: "no name",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsFqhISWpFSYA3I5M9M241MLCkEUQGeLOygWhGINQD0kpgOQDtOxW7ZgAAAA==",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a name with a zero",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYG4kSGpJLUipIAb0Yme2bcymBgSSMDRFOANysbiMkIhIZAWhUsDQC2DrlAbAAAAA==",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "more that fills up with zeros",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZkYGZIBNIlqRUlAd6MTPbMuNQhwJJGEJkY4M3KxgCWYmTQB9JqYEkAy4VfFWsAAAA=",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "more that is cut",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntmXIo4GGBgSSOITJw5k5UhMSk5JcCblY0BrISRwRxIK4MVAQCSIaKUcAAAAA==",
+        told: "Malformed 35",
+    ),
+    Case(
+        name: "more that is not known",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZkYGdInDmTmSExKbkktaIkwJuRyZ4Zt1oYWNIIImE6A7xZ2RjAKhgZzIC0FlgNAE1gRYJ2AAAA",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a comment of a file",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpYoTJLGkFkYkZqTk5+gDcrGwNYnpHBBEgrg1UAAEGhK/5tAAAA",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a program",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3Ipg4G0jiEwM8GZlYwBLMTLoA2llsCQAYfw5U2gAAAA=",
+        told: "Fx a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "rights of a system that has none",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJnsG3Ipg4G0jiEwM8GZlYwBLMTLoA2llsCQAn4wXGWgAAAA=",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a folder",
+        packed: "H4sIAAAAAAAC/wvwZmYRYYAARQZkwAzESfr6Ad6MTPbMuJWgArAGVjYQkxEIDeFaAA/D9u9oAAAA",
+        told: "D- b 315532800.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "a folder that is packed",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYWBg4ABiRQYQYGJggNNJ+swMAd6MTPbMuNXAwFtHBrCOAG9WNhCLEQgNgLQSWBYAg//JW2gAAAA=",
+        told: "D- b 315532800.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "a folder that holds bytes",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYC4iT9ktSKkgBvRiZ7ZtyqUEGSfoA3KxuIxQiEBkBaBSwOAOhLkrhqAAAA",
+        told: "Malformed 36",
+    ),
+    Case(
+        name: "a folder by a file's name",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARQZkwAjEiQHejEz2zLgVwMBbRwaIclY2iBQjgz6QlgdLAgAbGMfbZAAAAA==",
+        told: "Malformed 31",
+    ),
+    Case(
+        name: "a file by a folder's name",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARQZkwATESfoB3oxM9sy4VcDAkkYGqHpWNhCLEQgNgLQCWBYAvk5vhGYAAAA=",
+        told: "D- b 315532800.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "a link",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYZHIbcesQBZIMwIxIl6evpJAd6MTPbMuBXBwP+FIDIxwJuVjQEsxcigD6SVwZIAYHtnYWgAAAA=",
+        told: "L- a -> ../b 315532800.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "a link that is long",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYb7H+evZhRgYABjoEhi0igYBaNgFIyCUTAKRsEoGAWjYBSMglEwCoY/CPBmZLJnxj1CAAP/F4LIxABvVjYQgxEI9YG0ggCIBwDoamuTZRAAAA==",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a link that is no text",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARRDxnxFIwHDi/wBvRiZ7ZtwqYOD/QhCZGODNysYAlmJk0AfSCmBJAGGqyC9lAAAA",
+        told: "NameCoding",
+    ),
+    Case(
+        name: "a device",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSAG9GJntm3IpgYIkiiEwM8GZlYwBLMTLoA2llsCQAEPMSBGgAAAA=",
+        told: "EntryKind",
+    ),
+    Case(
+        name: "a time of the clock",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYQCBVRvzwo8v77ZmAbJBmBGIE0tSK0oCvBmZ7JlxK4KBJY0gMjHAm5WNASzFyKAPpJXBkgDCm3DCaAAAAA==",
+        told: "F- a 1700000000.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a day that is none",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYCB48u7rVmANAgzAnFiSWpFSYA3I5M9M25FMLCkEUQmBnizsjGApRgZ9IG0MlgSAHRVzS9oAAAA",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "an hour that is none",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYQCDH4oMx5d3W7MAmSDMCMSJJakVJQHejEz2zLgVwcCSRhCZGODNysYAlmJk0AfSymBJAIFvTUpoAAAA",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a time by Unix",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZk4GRIDA1hZWD8+f///5LUipIAb0Yme2bcqmFgSSOIROgN8GZlYwCrYWSwANI6YFUAsTmIhHoAAAA=",
+        told: "F- a -7.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a time by Unix that is not there",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZk4GRIDA1hZWD6+f///5LUipIAb0Yme2bcqmFgSSOIROgN8GZlYwCrYWSwANI6YFUAr1ZqGnoAAAA=",
+        told: "F- a 315532800.000000000 4 046701c6\nend",
+    ),
+    Case(
+        name: "a time by Windows",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZkUGFI5GJQAEsxMkgwtF+rP+YufouRAQ2UpFaUBHgzMtkz4zYIBpY0gkiijA3wZmWDqGFkCAbS7mBRAM29qj6wAAAA",
+        told: "F- a 1700000000.123456700 4 046701c6\nend",
+    ),
+]

@@ -1,10 +1,13 @@
 //! What a body was before the server packed it.
 
+use compress.{deflate, zstd}
+use compress.deflate.Format
+use compress.step.Step
+use compress.unpack_error.UnpackError
 use core.alloc.Heap
 use core.cmp.min
+use core.marker.Copy
 use core.vec.Vec
-use deflate.format.Format
-use deflate.unpacker.Unpacker
 use error.{HttpError, Malformed}
 use message.PIECE_MAX
 use std.channel.Channel
@@ -13,6 +16,31 @@ use std.net.Net
 use std.random.Random
 use std.tasks.Tasks
 use way.Way
+
+/// What a server packs by, of what can be unpacked here.
+@derive(Copy)
+pub enum PackedBy { Gzip, Zstd }
+
+/// The most that a server may have a client keep of a body packed by zstd, by [RFC 9659](https://www.rfc-editor.org/rfc/rfc9659#section-3).
+comptime ZSTD_WINDOW_MAX = 8_388_608_usize
+
+enum Unpacker { Gzip(unpacker: deflate.Unpacker), Zstd(unpacker: zstd.Unpacker) }
+
+impl Unpacker {
+    fn new(heap: Heap, by: PackedBy) -> Unpacker {
+        match by {
+            .Gzip => Unpacker.Gzip(deflate.Unpacker.new(heap, Format.Gzip)),
+            .Zstd => Unpacker.Zstd(zstd.Unpacker.new(heap, ZSTD_WINDOW_MAX)),
+        }
+    }
+
+    fn step(self: &mut Self, input: &[u8]) -> Result[Step, UnpackError] {
+        match self {
+            .Gzip(unpacker) => unpacker.step(input),
+            .Zstd(unpacker) => unpacker.step(input),
+        }
+    }
+}
 
 /// Unpacks a body as it is read.
 pub struct Unpacking {
@@ -35,12 +63,12 @@ struct Packed {
 }
 
 impl Unpacking {
-    pub fn new(heap: Heap) -> Unpacking {
+    pub fn new(heap: Heap, by: PackedBy) -> Unpacking {
         let turn = Channel.new(heap, 1)
         turn
             .try_send(
                 Packed(
-                    unpacker: Unpacker.new(heap, Format.Gzip),
+                    unpacker: Unpacker.new(heap, by),
                     came: Vec.filled(heap, PIECE_MAX, 0),
                     came_at: 0,
                     came_end: 0,
@@ -100,7 +128,7 @@ impl Packed {
         self.given.clear()
         self.given.push_all(step.bytes)
         self.given_at = 0
-        // Nothing of a gzip file is not yet the end of one.
+        // Nothing of a packed file is not yet the end of one.
         self.may_end = step.is_done || self.may_end && step.read == 0
         Ok(!step.bytes.is_empty() || self.came_at < self.came_end)
     }

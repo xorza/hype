@@ -1,0 +1,91 @@
+//! Bits read from the last one back to the first, as zstd has all that its codes give.
+
+use copy.word_at
+use core.marker.Copy
+
+/// The next bit is the highest of `word` below the `used` ones. What is computed here wraps around: `is_right` tells what was read past the first bit.
+@derive(Copy)
+pub struct BackBits {
+    word: u64,
+    used: u64,
+    /// Where the word was read.
+    at: usize,
+    /// Where the first bit stands.
+    start: usize,
+}
+
+impl BackBits {
+    /// Those of `bytes[start..end]`, whose last byte has a one above the last bit. None where it has not.
+    pub fn new(bytes: &[u8], start: usize, end: usize) -> Option[BackBits] {
+        if start >= end || bytes[end - 1] == 0 {
+            return None
+        }
+        let used = u64.from(bytes[end - 1].leading_zeros()) + 1
+        Some(BackBits(word: word_at(bytes, end - 8), used:, at: end - 8, start:))
+    }
+
+    pub fn none() -> BackBits {
+        BackBits(word: 0, used: 0, at: 0, start: 0)
+    }
+
+    /// Has 57 bits and more ready. False where more were taken than there are.
+    pub fn refill(self: &mut Self, bytes: &[u8]) -> bool {
+        self.at = self.at.wrapping_sub(usize.wrapping_from(self.used >> 3))
+        if self.at.wrapping_add(8) < self.start {
+            return false
+        }
+        self.used &= 7
+        self.word = word_at(bytes, self.at)
+        true
+    }
+
+    /// The next bits, 32 at the most and none too, of which a refill made so many ready.
+    pub fn take(self: &mut Self, count: u64) -> u64 {
+        let bits = self.word << (self.used & 63) >> 1 >> (63_u64.wrapping_sub(count) & 63)
+        self.used = self.used.wrapping_add(count)
+        bits
+    }
+
+    /// The next 11, which are not taken.
+    pub fn next_11(self: &Self) -> u64 {
+        self.word << (self.used & 63) >> 53
+    }
+
+    pub fn skip(self: &mut Self, count: u64) {
+        self.used = self.used.wrapping_add(count)
+    }
+
+    /// Reads five literals of up to 11 bits each, for which a refill was made.
+    @inline
+    pub fn read_five(self: &mut Self, table: &Array[u16, 2_048], into: &mut [u8]) {
+        // One by one and by no loop, whose steps would take as long as what is in it.
+        mut ahead = Ahead(word: self.word << (self.used & 63), used: self.used)
+        into[0] = ahead.literal(table)
+        into[1] = ahead.literal(table)
+        into[2] = ahead.literal(table)
+        into[3] = ahead.literal(table)
+        into[4] = ahead.literal(table)
+        self.used = ahead.used
+    }
+
+    /// How many bits are left, less than none where more were taken than there are.
+    pub fn left(self: &Self) -> i64 {
+        i64
+            .wrapping_from(self.at.wrapping_add(8).wrapping_sub(self.start) * 8)
+            .wrapping_sub(i64.wrapping_from(self.used))
+    }
+}
+
+/// Bits of which the next one is the highest of the word.
+struct Ahead { word: u64, used: u64 }
+
+impl Ahead {
+    /// What the next bits are the code of. An entry has the literal above the 8 bits that say how many bits its code has.
+    @inline
+    fn literal(self: &mut Self, table: &Array[u16, 2_048]) -> u8 {
+        let entry = u64.from(table[usize.wrapping_from(self.word >> 53)])
+        self.word <<= entry & 15
+        self.used = self.used.wrapping_add(entry & 15)
+        u8.wrapping_from(entry >> 8)
+    }
+}

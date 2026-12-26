@@ -2,11 +2,11 @@
 @when(test) module
 
 use color.Color
+use compress.adler32.Adler32
 use core.alloc.Heap
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
-use deflate.adler32.Adler32
 use image.{Channels, Image, Samples}
 use image_error.UnwritableError
 use jpeg.code_maker.MadeCodes

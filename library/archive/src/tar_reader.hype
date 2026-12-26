@@ -1,0 +1,290 @@
+use archive_error.{ArchiveError, Unsupported}
+use core.alloc.Heap
+use core.cmp.min
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem
+use core.string.String
+use core.vec.Vec
+use entry.{Entry, EntryKind, without_end}
+use std.time.Time
+use tar.extended.{Extended, text_of}
+use tar.head.{BLOCK, Head, More, filling_of}
+
+/// Reads a tar that comes piece by piece, as it is and not packed. It takes the ways of POSIX, of GNU and what was before both.
+export struct TarReader {
+    heap: Heap,
+    doing: Doing,
+    /// What has to be there as a whole, and is not yet.
+    held: Vec[u8],
+    /// How many bytes were read, and how many before the head that is read or was last.
+    read: u64,
+    at: u64,
+    /// Of the data behind the head, and then of what fills its last block.
+    left: u64,
+    filling: u64,
+    /// What is said of all files from there on, and of the next one alone.
+    all: Extended,
+    next: Option[Extended],
+}
+
+@derive(Copy)
+enum Doing {
+    Head,
+    /// What is behind a head of this kind, which is of the next file.
+    Extended(more: More),
+    Bytes,
+    Filling,
+    /// The first of two blocks of zeros was there.
+    HalfEnd,
+    End,
+}
+
+/// What a `TarReader` made of the next bytes.
+export struct TarStep {
+    /// How many bytes of the input it took. What is left is for the next call.
+    export read: usize,
+    export part: TarPart,
+}
+
+export enum TarPart {
+    /// It took all of the input. A program whose input ends there was given something that is cut short.
+    MoreInput,
+    Entry(entry: Entry),
+    /// The next bytes of the last entry, up to as many as it holds.
+    Bytes(bytes: &[u8]),
+    /// All was read. What may follow are zeros, which it takes.
+    End,
+}
+
+/// How long what stands before a head may be, as Go's reader has it.
+comptime EXTENDED_MAX: u64 = 1 << 20
+
+impl TarReader {
+    export fn new(heap: Heap) -> TarReader {
+        TarReader(
+            heap:,
+            doing: Doing.Head,
+            held: Vec.new(heap),
+            read: 0,
+            at: 0,
+            left: 0,
+            filling: 0,
+            all: Extended.new(),
+            next: None,
+        )
+    }
+
+    /// What is next in `input`. After an error there is nothing more.
+    export fn step(self: &mut Self, input: &[u8]) -> Result[TarStep, ArchiveError] from input {
+        mut read = 0_usize
+        let part = match self.part(input, &mut read) {
+            Err(.Malformed(_)) => fail ArchiveError.Malformed(self.at),
+            Err(why) => fail why,
+            Ok(part) => part.move(),
+        }
+        Ok(TarStep(read:, part: part.move()))
+    }
+
+    fn part(
+        self: &mut Self,
+        input: &[u8],
+        read: &mut usize,
+    ) -> Result[TarPart, ArchiveError] from input {
+        loop {
+            match self.doing {
+                .Head => {
+                    if self.held.is_empty() {
+                        self.at = self.read
+                    }
+                    if !self.hold(input, read, BLOCK) {
+                        return Ok(TarPart.MoreInput)
+                    }
+                    let is_empty = is_zeros(self.held.as_slice())
+                    if is_empty && self.next is Some(_) {
+                        fail ArchiveError.Malformed(0)
+                    }
+                    if is_empty {
+                        self.held.clear()
+                        self.doing = Doing.HalfEnd
+                        continue
+                    }
+                    let head = Head.read(self.heap, self.held.as_slice()) else {
+                        fail ArchiveError.Malformed(0)
+                    }
+                    self.held.clear()
+                    self.left = head.size
+                    self.filling = filling_of(head.size)
+                    if head.kind is .More(more) {
+                        if head.size > EXTENDED_MAX {
+                            fail ArchiveError.TooLarge
+                        }
+                        self.doing = Doing.Extended(more)
+                        continue
+                    }
+                    return Ok(TarPart.Entry(self.entry(head.move())?))
+                },
+                .Extended(more) => {
+                    if !self.hold(input, read, usize.from(self.left + self.filling)) {
+                        return Ok(TarPart.MoreInput)
+                    }
+                    self.extend(more)?
+                    self.held.clear()
+                    self.doing = Doing.Head
+                },
+                .Bytes => {
+                    if self.left == 0 {
+                        self.doing = Doing.Filling
+                        continue
+                    }
+                    let bytes = self.pass(input, read, self.left)
+                    if bytes.is_empty() {
+                        return Ok(TarPart.MoreInput)
+                    }
+                    self.left -= u64.from(bytes.len())
+                    return Ok(TarPart.Bytes(bytes))
+                },
+                .Filling => {
+                    self.filling -= u64.from(self.pass(input, read, self.filling).len())
+                    if self.filling > 0 {
+                        return Ok(TarPart.MoreInput)
+                    }
+                    self.doing = Doing.Head
+                },
+                .HalfEnd => {
+                    if !self.hold(input, read, BLOCK) {
+                        return Ok(TarPart.MoreInput)
+                    }
+                    if !is_zeros(self.held.as_slice()) {
+                        fail ArchiveError.Malformed(0)
+                    }
+                    self.doing = Doing.End
+                },
+                .End => {
+                    self.at = self.read
+                    for byte in self.pass(input, read, u64.from(input.len())) {
+                        if *byte != 0 {
+                            fail ArchiveError.Malformed(0)
+                        }
+                        self.at += 1
+                    }
+                    return Ok(TarPart.End)
+                },
+            }
+        }
+    }
+
+    /// The next bytes of the input, up to `max` of them.
+    fn pass(self: &mut Self, input: &[u8], read: &mut usize, max: u64) -> &[u8] from input {
+        let from = *read
+        *read += usize.from(min(max, u64.from(input.len() - from)))
+        self.read += u64.from(*read - from)
+        &input[from..*read]
+    }
+
+    /// Whether `len` bytes are held by now.
+    fn hold(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> bool {
+        let bytes = self.pass(input, read, u64.from(len - self.held.len()))
+        self.held.push_all(bytes)
+        self.held.len() == len
+    }
+
+    /// Takes what is held for what is said of the next file, or of all.
+    fn extend(self: &mut Self, more: More) -> Result[(), ArchiveError] {
+        let bytes = &self.held.as_slice()[..usize.from(self.left)]
+        if more is .LinesOfAll {
+            if self.next is Some(_) {
+                fail ArchiveError.Malformed(0)
+            }
+            self.all.replace(Extended.read(self.heap, bytes)?)
+            return Ok(())
+        }
+        let said = if more is .Lines {
+            Extended.read(self.heap, bytes)?
+        } else {
+            mut said = Extended.new()
+            // Without a zero at its end some go on past it, and some take what is behind one for a part of the name.
+            let end = bytes.position(&0) else { fail ArchiveError.Malformed(0) }
+            if !is_zeros(&bytes[end..]) {
+                fail ArchiveError.Malformed(0)
+            }
+            let text = Some(text_of(self.heap, &bytes[..end])?)
+            if more is .Name {
+                said.name = text.move()
+            } else {
+                said.link = text.move()
+            }
+            said.move()
+        }
+        match self.next.as_mut() {
+            Some(next) => {
+                if next.is_at_odds(&said) {
+                    fail ArchiveError.Malformed(0)
+                }
+                next.replace(said.move())
+            },
+            None => self.next = Some(said.move()),
+        }
+        Ok(())
+    }
+
+    /// The file that a head is of, by all that was said of it. The one place that tells its name and how long it is.
+    fn entry(self: &mut Self, head: Head) -> Result[Entry, ArchiveError] {
+        mut said = Extended.new()
+        said.name = self.all.name.as_ref().map(|name| String.from(self.heap, name.as_str()))
+        said.link = self.all.link.as_ref().map(|link| String.from(self.heap, link.as_str()))
+        said.size = self.all.size
+        said.modified = self.all.modified
+        if mem.replace(&mut self.next, None) is Some(next) {
+            said.replace(next.move())
+        }
+        let Extended(name:, link:, size:, modified:) = said.move()
+        let size = size else head.size
+        mut name = match name.move() {
+            Some(name) => name.move(),
+            None => text_of(self.heap, head.name.as_slice())?,
+        }
+        let kind: EntryKind = match head.kind {
+            .Folder => EntryKind.Folder,
+            .Old if size == 0 && name.as_str().ends_with("/") => EntryKind.Folder,
+            .File | .Old => EntryKind.File,
+            .Link | .SameAs => {
+                let to = match link.move() {
+                    Some(link) => link.move(),
+                    None => text_of(self.heap, head.link.as_slice())?,
+                }
+                if head.kind is .Link {
+                    EntryKind.Link(to.move())
+                } else {
+                    EntryKind.SameAs(to.move())
+                }
+            },
+            .Sparse => fail ArchiveError.Unsupported(Unsupported.SparseFile),
+            .Other | .More(_) => fail ArchiveError.Unsupported(Unsupported.EntryKind),
+        }
+        if kind is .Folder {
+            name = String.from(self.heap, without_end(name.as_str()))
+        }
+        // Of a folder or a link that says how long it is, some skip as much and some read a head there.
+        let is_wrong = if kind is .File { name.as_str().ends_with("/") } else { size > 0 }
+        if is_wrong {
+            fail ArchiveError.Malformed(0)
+        }
+        self.left = size
+        self.filling = filling_of(size)
+        self.doing = Doing.Bytes
+        Ok(
+            Entry(
+                name: name.move(),
+                kind: kind.move(),
+                is_program: head.is_program && head.kind is .File | .Old | .SameAs,
+                modified: modified else Time.from_unix(head.modified_s, 0),
+                size:,
+            ),
+        )
+    }
+}
+
+fn is_zeros(bytes: &[u8]) -> bool {
+    bytes.iter().all(|byte| *byte == 0)
+}

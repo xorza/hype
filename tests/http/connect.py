@@ -123,7 +123,7 @@ class Case:
     at_once: int = 1
     # curl is told beside what is below.
     options: tuple[str, ...] = ()
-    # Whether the client asks for gzip and unpacks it, as Go's does unasked.
+    # Whether the client asks for what is packed and unpacks it, as Go's does unasked.
     unpacks: bool = False
     # The clients that can ask it, if not all.
     clients: tuple[str, ...] = ("hype", "go", "curl")

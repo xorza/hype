@@ -39,9 +39,9 @@ export struct ClientLimits {
 export enum Packing {
     /// The program, by its own headers. It is given each body as it was sent.
     AsSent,
-    /// The client. `send` and `get` ask for gzip and give what was packed: then the answer has neither a `content-encoding` nor a
+    /// The client. `send` and `get` ask for zstd and gzip, of which the server picks, and give what was packed: then the answer has neither a `content-encoding` nor a
     /// `length`, as both told of what was sent. A request with an `accept-encoding` or a `range`, and a `Head`, is left as it is.
-    Gzip,
+    Any,
 }
 
 /// What a server holds for those who ask.

@@ -1,0 +1,54 @@
+//! Bytes to pack, which the scripts of `test_data` make too.
+@when(test || bench) module
+
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
+
+/// Numbers that look like chance, by the rule of `noise` of those scripts.
+struct Noise { seed: u32 }
+
+impl Noise {
+    fn next(self: &mut Self) -> u8 {
+        self.seed = self.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345) & 0x7fff_ffff
+        u8.wrapping_from(self.seed >> 16)
+    }
+}
+
+pub fn noise_of(heap: Heap, count: usize) -> Vec[u8] {
+    mut noise = Noise(seed: 1)
+    mut bytes: Vec[u8] = Vec.new(heap)
+    for _ in 0..count {
+        bytes.push(noise.next())
+    }
+    bytes.move()
+}
+
+/// Lines of a server's log.
+pub fn log_of(heap: Heap, count: u32) -> Vec[u8] {
+    let pages = ["index.html", "style.css", "about/team.html", "images/logo.png", "feed"]
+    mut noise = Noise(seed: 7)
+    mut bytes: Vec[u8] = Vec.new(heap)
+    for nth in 0..count {
+        let at = u32.from(noise.next())
+        let status = if at % 9 > 0 { 200_u32 } else { 404 }
+        let page = pages[usize.from(at % 5)]
+        let line = String.from(heap, "10.0.${at % 4}.${at} GET /${page} ${status} ${nth * at}\n")
+        bytes.push_all(line.as_str().as_bytes())
+    }
+    bytes.move()
+}
+
+/// Small numbers around zero, as a filter leaves them of a picture.
+pub fn grain_of(heap: Heap, count: usize) -> Vec[u8] {
+    mut noise = Noise(seed: 9)
+    mut bytes: Vec[u8] = Vec.new(heap)
+    for _ in 0..count {
+        mut sum = 0_u32
+        for _ in 0_u32..4 {
+            sum += u32.from(noise.next())
+        }
+        bytes.push(u8.wrapping_from((sum / 64).wrapping_sub(8)))
+    }
+    bytes.move()
+}

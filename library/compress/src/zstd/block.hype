@@ -1,0 +1,418 @@
+//! A packed [block](https://www.rfc-editor.org/rfc/rfc8878#section-3.1.1.3), read into the room behind what came before.
+
+use copy.{PAD, put, repeat, word_at}
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.min
+use core.marker.Copy
+use core.vec.Vec
+use place.Place
+use zstd.back_bits.BackBits
+use zstd.huffman.Codes
+use zstd.states.{Shares, State, fill, meaning, read_shares}
+
+/// The most bytes that a block may give, and the most that it may have.
+pub comptime BLOCK_MAX = 131_072_usize
+
+/// What a block leaves for the next one of the same frame.
+pub struct Memory {
+    codes: Box[Codes],
+    tables: Box[Tables],
+    /// The last three distances.
+    distances: Array[usize, 3],
+    literals: Vec[u8],
+}
+
+struct Tables { runs: Table, distances: Table, lens: Table, shares: Shares }
+
+/// The states of one of the three numbers that a sequence has.
+struct Table { states: Array[State, 512], log: u64, is_there: bool }
+
+/// How a number of a sequence is packed: which states it has where the block states none, how many a block may state, and what each symbol means.
+struct Kind { log_max: u32, usual: &Shares, meanings: &[State] }
+
+/// The run of literals before a copy.
+comptime RUNS: Kind = Kind(log_max: 9, usual: &USUAL_RUNS, meanings: &RUN_MEANINGS)
+/// How many bytes it copies.
+comptime LENS: Kind = Kind(log_max: 9, usual: &USUAL_LENS, meanings: &LEN_MEANINGS)
+/// From where: up to 3 is one of the last distances, and else the distance and 3, which is taken away here.
+comptime DISTANCES: Kind = Kind(log_max: 8, usual: &USUAL_DISTANCES, meanings: &DISTANCE_MEANINGS)
+
+pub comptime RUN_MEANINGS: Array[State, 36] = with_more(
+    0,
+    &[
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10,
+        11, 12, 13, 14, 15, 16,
+    ],
+)
+pub comptime LEN_MEANINGS: Array[State, 53] = with_more(
+    3,
+    &[
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+    ],
+)
+comptime DISTANCE_MEANINGS: Array[State, 32] = distance_meanings()
+
+/// Numbers that follow one another from `first` on, each symbol for as many as its bits tell apart.
+fn with_more[comptime N: usize](first: u32, bits: &Array[u32, N]) -> Array[State, N] {
+    mut meanings: Array[State, N] = Array.filled(0)
+    mut number = first
+    for symbol in 0..N {
+        meanings[symbol] = meaning(number, bits[symbol])
+        number += 1_u32 << bits[symbol]
+    }
+    meanings
+}
+
+fn distance_meanings() -> Array[State, 32] {
+    mut meanings: Array[State, 32] = Array.filled(0)
+    for bits in 0..32_u32 {
+        let number = 1_u32 << bits
+        meanings[usize.from(bits)] = meaning(if bits < 2 { number } else { number - 3 }, bits)
+    }
+    meanings
+}
+
+pub comptime USUAL_RUNS: Shares = shares(
+    6,
+    &[
+        4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1,
+        1, -1, -1, -1, -1,
+    ],
+)
+pub comptime USUAL_LENS: Shares = shares(
+    6,
+    &[
+        1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1,
+    ],
+)
+pub comptime USUAL_DISTANCES: Shares = shares(
+    5,
+    &[1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1],
+)
+
+fn shares[comptime N: usize](log: u32, few: &Array[i16, N]) -> Shares {
+    mut of: Array[i16, 256] = Array.filled(0)
+    for symbol in 0..N {
+        of[symbol] = few[symbol]
+    }
+    Shares(of:, count: N, log:)
+}
+
+impl Table {
+    fn new() -> Table {
+        Table(states: Array.filled(0), log: 0, is_there: false)
+    }
+
+    /// Makes the table that a block says by its two bits, and gives where what it says ends.
+    fn read(
+        self: &mut Self,
+        kind: &Kind,
+        shares: &mut Shares,
+        way: u8,
+        bytes: &[u8],
+        at: usize,
+        end: usize,
+    ) -> Option[usize] {
+        mut past = at
+        match way & 3 {
+            0 => {
+                fill(&mut self.states, kind.usual, kind.meanings)
+                self.log = u64.from(kind.usual.log)
+            },
+            1 => {
+                if at >= end || usize.from(bytes[at]) >= kind.meanings.len() {
+                    return None
+                }
+                self.states[0] = kind.meanings[usize.from(bytes[at])]
+                self.log = 0
+                past = at + 1
+            },
+            2 => {
+                past = read_shares(bytes, at, end, kind.log_max, kind.meanings.len(), shares)?
+                fill(&mut self.states, shares, kind.meanings)
+                self.log = u64.from(shares.log)
+            },
+            _ => if !self.is_there { return None },
+        }
+        self.is_there = true
+        Some(past)
+    }
+}
+
+/// Where the literals of a block stand: among its own bytes, or in `Memory.literals`.
+@derive(Copy)
+struct Literals { is_own: bool, start: usize, len: usize, past: usize }
+
+impl Memory {
+    pub fn new(heap: Heap) -> Memory {
+        Memory(
+            codes: Codes.new(heap),
+            tables: Box.new(
+                heap,
+                Tables(
+                    runs: Table.new(),
+                    distances: Table.new(),
+                    lens: Table.new(),
+                    shares: Shares.none(),
+                ),
+            ),
+            distances: [1, 4, 8],
+            literals: Vec.new(heap),
+        )
+    }
+
+    /// Forgets what the frame before had.
+    pub fn restart(self: &mut Self) {
+        self.codes.is_there = false
+        self.tables.runs.is_there = false
+        self.tables.distances.is_there = false
+        self.tables.lens.is_there = false
+        self.distances = [1, 4, 8]
+    }
+
+    /// Reads the block that stands in `bytes` between `PAD` bytes before and after it. It gives `len_max` bytes at the most, and the room
+    /// has `PAD` more. None where it is malformed.
+    pub fn read(
+        self: &mut Self,
+        bytes: &[u8],
+        len_max: usize,
+        room: &mut [u8],
+        place: Place,
+    ) -> Option[Place] {
+        let end = bytes.len() - PAD
+        let literals = self.read_literals(bytes, PAD, end, len_max)?
+        mut at = literals.past
+        if at >= end {
+            return None
+        }
+        mut count = usize.from(bytes[at])
+        at += 1
+        if count == 255 {
+            count = usize.from(bytes[at]) + usize.from(bytes[at + 1]) * 256 + 0x7f00
+            at += 2
+        } else if count >= 128 {
+            count = (count - 128) * 256 + usize.from(bytes[at])
+            at += 1
+        }
+        let from = if literals.is_own { bytes } else { self.literals.as_slice() }
+        if count == 0 {
+            if at != end {
+                return None
+            }
+            let to = place.at + literals.len
+            (&mut room[place.at..to]).copy_from(
+                &from[literals.start..literals.start + literals.len],
+            )
+            return Some(place.moved(to))
+        }
+        if at >= end {
+            return None
+        }
+        let ways = bytes[at]
+        if ways & 3 != 0 {
+            return None
+        }
+        let tables = &mut *self.tables
+        at = tables.runs.read(&RUNS, &mut tables.shares, ways >> 6, bytes, at + 1, end)?
+        at = tables.distances.read(&DISTANCES, &mut tables.shares, ways >> 4, bytes, at, end)?
+        at = tables.lens.read(&LENS, &mut tables.shares, ways >> 2, bytes, at, end)?
+        let bits = BackBits.new(bytes, at, end)?
+        let from = &from[..literals.start + literals.len + PAD]
+        run(
+            tables,
+            &mut self.distances,
+            bytes,
+            bits,
+            count,
+            from,
+            literals.start,
+            len_max,
+            room,
+            place,
+        )
+    }
+
+    fn read_literals(
+        self: &mut Self,
+        bytes: &[u8],
+        at: usize,
+        end: usize,
+        len_max: usize,
+    ) -> Option[Literals] {
+        // Two bytes at the least are any block, and the head is up to five, of which those past the end are `PAD`.
+        if end < at + 2 {
+            return None
+        }
+        let head = word_at(bytes, at)
+        let way = head & 3
+        let size = head >> 2 & 3
+        if way < 2 {
+            let (len:, past:) = match size {
+                1 => (len: head >> 4 & 0xfff, past: at + 2),
+                3 => (len: head >> 4 & 0xf_ffff, past: at + 3),
+                _ => (len: head >> 3 & 31, past: at + 1),
+            }
+            let len = usize.from(len)
+            if len > len_max {
+                return None
+            }
+            if way == 0 {
+                return if past + len > end {
+                    None
+                } else {
+                    Some(Literals(is_own: true, start: past, len:, past: past + len))
+                }
+            }
+            if past >= end {
+                return None
+            }
+            self.literals.refill(len + PAD, bytes[past])
+            return Some(Literals(is_own: false, start: 0, len:, past: past + 1))
+        }
+        let (width:, past:) = match size {
+            0 | 1 => (width: 10_u64, past: at + 3),
+            2 => (width: 14, past: at + 4),
+            _ => (width: 18, past: at + 5),
+        }
+        let len = usize.from(head >> 4 & (1 << width) - 1)
+        let packed = usize.from(head >> 4 + width & (1 << width) - 1)
+        if len > len_max || len == 0 || past + packed > end {
+            return None
+        }
+        let stream_end = past + packed
+        let start = if way == 2 {
+            self.codes.read(bytes, past, stream_end)?
+        } else if self.codes.is_there {
+            past
+        } else {
+            return None
+        }
+        if self.literals.len() < len + PAD {
+            self.literals.resize(len + PAD, 0)
+        }
+        let into = &mut self.literals.as_mut_slice()[..len]
+        let is_right = if size == 0 {
+            self.codes.read_one(bytes, start, stream_end, into)
+        } else {
+            // Fewer would leave the last stream none.
+            if len < 6 || stream_end < start + 6 {
+                return None
+            }
+            let lens = word_at(bytes, start)
+            let (a:, b:, c:) = (
+                a: usize.from(lens & 0xffff),
+                b: usize.from(lens >> 16 & 0xffff),
+                c: usize.from(lens >> 32 & 0xffff),
+            )
+            let start = start + 6
+            if start + a + b + c > stream_end {
+                return None
+            }
+            let lens = [a, b, c, stream_end - start - a - b - c]
+            self.codes.read_four(bytes, start, &lens, into)
+        }
+        if is_right {
+            Some(Literals(is_own: false, start: 0, len:, past: stream_end))
+        } else {
+            None
+        }
+    }
+}
+
+/// Runs of literals and copies, `count` of them, and the literals that are left.
+fn run(
+    tables: &Tables,
+    distances: &mut Array[usize, 3],
+    bytes: &[u8],
+    bits: BackBits,
+    count: usize,
+    literals: &[u8],
+    literals_at: usize,
+    len_max: usize,
+    room: &mut [u8],
+    place: Place,
+) -> Option[Place] {
+    mut bits = bits
+    if !bits.refill(bytes) {
+        return None
+    }
+    mut run_state = usize.wrapping_from(bits.take(tables.runs.log))
+    mut distance_state = usize.wrapping_from(bits.take(tables.distances.log))
+    mut len_state = usize.wrapping_from(bits.take(tables.lens.log))
+    mut last = *distances
+    let literals_end = literals.len() - PAD
+    let start = place.at
+    let end = start + len_max
+    mut from = literals_at
+    mut at = start
+    for nth in 1..count + 1 {
+        if !bits.refill(bytes) {
+            return None
+        }
+        let runs = tables.runs.states[run_state]
+        let lens = tables.lens.states[len_state]
+        let nears = tables.distances.states[distance_state]
+        let distance_more = nears >> 8 & 0xff
+        mut distance = usize.wrapping_from((nears >> 32).wrapping_add(bits.take(distance_more)))
+        if distance_more > 1 {
+            last = [distance, last[0], last[1]]
+        } else {
+            // One of the last three, or where no literal is before it one of the next two and the last less one.
+            if runs >> 32 == 0 {
+                distance += 1
+            }
+            if distance == 1 {
+                distance = last[0]
+            } else {
+                let nth = distance - 1
+                distance = if nth == 3 { last[0].wrapping_sub(1) } else { last[nth] }
+                last = [distance, last[0], if nth == 1 { last[2] } else { last[1] }]
+            }
+        }
+        let len_more = lens >> 8 & 0xff
+        let run_more = runs >> 8 & 0xff
+        let len = usize.wrapping_from((lens >> 32).wrapping_add(bits.take(len_more)))
+        // 57 bits were there, of which a distance takes 31, a length and a run 16 each, and the next states 26.
+        if distance_more + len_more + run_more > 31 && !bits.refill(bytes) {
+            return None
+        }
+        let run = usize.wrapping_from((runs >> 32).wrapping_add(bits.take(run_more)))
+        if nth < count {
+            run_state = usize.wrapping_from(
+                (runs >> 16 & 0xffff).wrapping_add(bits.take(runs & 0xff)),
+            )
+            len_state = usize.wrapping_from(
+                (lens >> 16 & 0xffff).wrapping_add(bits.take(lens & 0xff)),
+            )
+            distance_state = usize.wrapping_from(
+                (nears >> 16 & 0xffff).wrapping_add(bits.take(nears & 0xff)),
+            )
+        }
+        if run > literals_end.wrapping_sub(from) || run.wrapping_add(len) > end.wrapping_sub(at) {
+            return None
+        }
+        put(room, at, literals, from, run)
+        from = from.wrapping_add(run)
+        at = at.wrapping_add(run)
+        if distance.wrapping_sub(1) < at.wrapping_sub(place.begin) && distance <= place.window {
+            repeat(room, at, len, distance)
+        } else if !place.repeat_past(room, at, start, len, distance) {
+            return None
+        }
+        at = at.wrapping_add(len)
+    }
+    if bits.left() != 0 {
+        return None
+    }
+    let rest = literals_end - from
+    if rest > end - at {
+        return None
+    }
+    (&mut room[at..at + rest]).copy_from(&literals[from..from + rest])
+    at += rest
+    *distances = last
+    Some(place.moved(at))
+}

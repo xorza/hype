@@ -1,0 +1,54 @@
+//! [Numbers of one byte and up to nine](https://tukaani.org/xz/xz-file-format.txt), of 7 bits each, the lowest first.
+
+use core.panic.assert
+use unpack_error.UnpackError
+use unpacking.MALFORMED
+
+pub struct Number { number: u64, bits: u64 }
+
+impl Number {
+    pub fn new() -> Number {
+        Number(number: 0, bits: 0)
+    }
+
+    /// The number, where this is its last byte, and then the next is of another.
+    pub fn add(self: &mut Self, byte: u8) -> Result[Option[u64], UnpackError] {
+        // None ends with a zero that says nothing.
+        if byte == 0 && self.bits > 0 || byte >= 0x80 && self.bits == 56 {
+            fail MALFORMED
+        }
+        self.number |= u64.from(byte & 0x7f) << self.bits
+        self.bits += 7
+        if byte >= 0x80 {
+            return None
+        }
+        let number = self.number
+        *self = Number.new()
+        Some(number)
+    }
+}
+
+/// The number that ends with the last of `bytes`.
+@when(test)
+fn read(bytes: &[u8]) -> Option[u64] {
+    mut number = Number.new()
+    for nth in 0..bytes.len() {
+        let told = number.add(bytes[nth]) catch _ { return None }
+        if nth == bytes.len() - 1 {
+            return told
+        }
+        assert(told is None)
+    }
+    None
+}
+
+test "a number is its bytes, and no longer than it has to be" {
+    assert(read(&[0]) == Some(0))
+    assert(read(&[0x7f]) == Some(127))
+    assert(read(&[0x80, 1]) == Some(128))
+    assert(read(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]) is None)
+    let most = [0xff_u8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f]
+    assert(read(&most) == Some(0x7fff_ffff_ffff_ffff))
+    assert(read(&[0x80, 0]) is None)
+    assert(read(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x80]) is None)
+}

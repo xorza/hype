@@ -1,0 +1,47 @@
+//! Archives, and what is to be read of each.
+@when(test) module
+
+use compress.deflate.Format
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use entry.Entry
+use std.base64
+use std.base64.Alphabet
+
+@derive(Copy)
+pub struct Case {
+    pub name: &Str,
+    /// By gzip, in base 64.
+    pub packed: &Str,
+    /// A line for each entry, and how it ends.
+    pub told: &Str,
+}
+
+impl Case {
+    pub fn bytes(self: &Self, heap: Heap) -> Vec[u8] {
+        let packed = base64.read(heap, self.packed, Alphabet.Standard) catch _ {
+            panic("the suite is in base 64")
+        }
+        Format.Gzip.unpack(heap, packed.as_slice(), 1 << 22) catch _ { panic("it was packed") }
+    }
+}
+
+/// The start of the line of an entry, up to its time.
+pub fn show(out: &mut String, entry: &Entry) {
+    let kind = match entry.kind {
+        .File => "F",
+        .Folder => "D",
+        .Link(_) => "L",
+        .SameAs(_) => "S",
+    }
+    out.append("${kind}${if entry.is_program { "x" } else { "-" }} ${entry.name}")
+    match &entry.kind {
+        .Link(to) => out.append(" -> ${*to}"),
+        .SameAs(name) => out.append(" -> ${*name}"),
+        _ => (),
+    }
+    out.append(" ${entry.modified.unix_s()}.${entry.modified.ns():09}")
+}

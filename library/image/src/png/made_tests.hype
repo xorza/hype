@@ -2,12 +2,13 @@
 @when(test) module
 
 use color.{Cicp, Color}
+use compress.crc32.Crc32
+use compress.deflate.Format
+use compress.effort.Effort
 use core.alloc.Heap
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
-use deflate.crc32.Crc32
-use deflate.format.{Effort, Format}
 use image.{Channels, Image, Samples}
 use image_error.{ImageError, Unsupported}
 use png.chunk.{Chunk, put_chunk}

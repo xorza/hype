@@ -1,0 +1,179 @@
+//! Packing, held to what reading gives and to the sizes that zstd has.
+@when(test) module
+
+use bit_writer.BitWriter
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use effort.Effort
+use packed.{fed, taken}
+use samples.{grain_of, log_of, noise_of}
+use std.hex
+use zstd.{Unpacker, pack, unpack}
+use zstd.block.{USUAL_DISTANCES, USUAL_LENS, USUAL_RUNS}
+use zstd.block_writer.BlockWriter
+use zstd.state_codes.{cost_of, put_shares, share_out}
+use zstd.states.{Shares, read_shares}
+use zstd.steps.Steps
+use zstd.test_data.{GRAIN, LOG}
+
+comptime EFFORTS: Array[Effort, 3] = [Effort.Fast, Effort.Default, Effort.Best]
+
+/// How long it is once it is packed, and read back whole and piece by piece.
+fn kept(heap: Heap, bytes: &[u8], effort: Effort) -> usize {
+    let packed = pack(heap, bytes, effort)
+    let back = unpack(heap, packed.as_slice(), bytes.len()) catch _ { panic("it is not read back") }
+    assert(back.as_slice() == bytes)
+    mut unpacker = Unpacker.new(heap, 1 << 22)
+    let parts = fed(
+        heap,
+        packed.as_slice(),
+        10_000,
+        |part, whole| Ok(taken(unpacker.step(part)?, whole)),
+    ) catch _ { panic("it is not read back in parts") }
+    assert(parts.as_slice() == bytes)
+    packed.len()
+}
+
+test "what is packed is what is read, however long it is" fn(heap: Heap) {
+    let noise = noise_of(heap, 300)
+    let log = log_of(heap, 10)
+    for effort in &EFFORTS {
+        for len in 0..300_usize {
+            // The frame, 4 bytes of a sum and 3 before the block, whose bytes are as they were.
+            let head = if len < 256 { 6_usize } else { 7 }
+            assert(kept(heap, &noise.as_slice()[..len], *effort) == head + 3 + len + 4)
+            assert(kept(heap, &log.as_slice()[..len], *effort) <= head + 3 + len + 4)
+        }
+    }
+}
+
+test "a file is these bytes" fn(heap: Heap) {
+    for (bytes:, hex: wanted) in &[
+        // `zstd` makes the same of nothing, and of a byte.
+        (bytes: "".as_bytes(), hex: "28b52ffd240001000099e9d851"),
+        (bytes: "a".as_bytes(), hex: "28b52ffd2401090000615b6e8ca9"),
+        (bytes: "aaaaa".as_bytes(), hex: "28b52ffd24052b00006168414513"),
+    ] {
+        let packed = pack(heap, *bytes, Effort.Default)
+        assert(String.from(heap, &hex.of(packed.as_slice())).as_str() == *wanted)
+    }
+}
+
+test "blocks and frames of every kind are read back" fn(heap: Heap) {
+    let noise = noise_of(heap, 131_072)
+    let noise = noise.as_slice()
+    // A block of one byte over and over, and one of noise, between those of a log.
+    let log = log_of(heap, 8_000)
+    let log = log.as_slice()
+    mut mixed: Vec[u8] = Vec.new(heap)
+    mixed.push_all(&log[..131_072])
+    mixed.push_all(noise)
+    mixed.resize(3 * 131_072, 7)
+    mixed.push_all(&log[..150_000])
+    for (bytes:, len_max:) in &[
+        (bytes: mixed.as_slice(), len_max: 131_072 + 60_000_usize),
+        (bytes: &log[..131_072], len_max: 30_000),
+        (bytes: &log[..131_073], len_max: 30_000),
+    ] {
+        for effort in &EFFORTS {
+            assert(kept(heap, *bytes, *effort) < *len_max)
+        }
+    }
+}
+
+test "the number of copies takes one byte, two or three" fn(heap: Heap) {
+    for (count:, len:) in &[
+        (count: 127_usize, len: 3_usize),
+        (count: 128, len: 3),
+        (count: 0x7eff, len: 3),
+        (count: 0x7f00, len: 3),
+        // As many as a block has room for.
+        (count: 43_690, len: 3),
+    ] {
+        let bytes: Vec[u8] = Vec.filled(heap, 2 + *count * *len, 0)
+        let bytes = bytes.as_slice()
+        mut steps = Steps.new(heap)
+        for nth in 0..*count {
+            let at = if nth == 0 { 0_usize } else { 2 + nth * *len }
+            steps.push(bytes, at, 2 + nth * *len, 1 + nth % 2, *len)
+        }
+        // A frame with a window of 128 KiB and no sum.
+        mut packed: Vec[u8] = Vec.from_slice(heap, &[0x28, 0xb5, 0x2f, 0xfd, 0, 7 << 3])
+        BlockWriter.new(heap).write(&mut packed, bytes, &mut steps, true)
+        assert(packed[6] >> 1 & 3 == 2)
+        assert(unpack(heap, packed.as_slice(), bytes.len()) is Ok(back) && back.as_slice() == bytes)
+    }
+}
+
+test "a copy comes from as far as the window reaches and not from one byte more" fn(heap: Heap) {
+    // What is between is of noise, or `Best` would find less of it.
+    let word = noise_of(heap, 200)
+    for (effort:, window:) in &[
+        (effort: Effort.Fast, window: 1_usize << 19),
+        (effort: Effort.Default, window: 1 << 21),
+        (effort: Effort.Best, window: 1 << 22),
+    ] {
+        mut lens: Array[usize, 2] = [0, 0]
+        for nth in 0..2_usize {
+            mut bytes: Vec[u8] = Vec.new(heap)
+            bytes.resize(20, 0)
+            bytes.push_all(word.as_slice())
+            bytes.resize(20 + *window + nth, 0)
+            bytes.push_all(word.as_slice())
+            bytes.resize(bytes.len() + 20, 0)
+            let packed = pack(heap, bytes.as_slice(), *effort)
+            assert(unpack(heap, packed.as_slice(), bytes.len()) is Ok(back) && back == bytes)
+            lens[nth] = packed.len()
+        }
+        // The word is written twice where it is one too far.
+        assert(lens[1] > lens[0] + 150)
+    }
+}
+
+test "it is as small as what zstd makes, and smaller the more effort it takes" fn(heap: Heap) {
+    for (bytes:, lens:) in &[
+        (bytes: log_of(heap, 2_000), lens: LOG),
+        (bytes: grain_of(heap, 40_000), lens: GRAIN),
+    ] {
+        for nth in 0..3_usize {
+            // Within two in a hundred of its size.
+            let len = kept(heap, bytes.as_slice(), EFFORTS[nth])
+            assert(len * 100 <= lens[nth] * 102)
+        }
+    }
+}
+
+test "shares are the best there are, and read as they were written" fn(heap: Heap) {
+    mut own = Shares.none()
+    // Of 32 states 60 symbols have 1.6, 0.53, 1.07, 21.3 and 7.47. That is 1, 1, 1, 21 and 7, and the one that is left saves the most, 3 bits, where 3 come.
+    share_out(&[0, 3, 0, 0, 0, 0, 1, 2, 0, 40, 14], 9, &mut own)
+    assert(own.log == 5)
+    assert(own.count == 11)
+    assert(&own.of[..11] == &[0, 2, 0, 0, 0, 0, -1, -1, 0, 21, 7])
+    for shares in &[own, USUAL_RUNS, USUAL_LENS, USUAL_DISTANCES] {
+        mut writer = BitWriter.new(heap)
+        put_shares(&mut writer, shares)
+        let len = writer.as_slice().len()
+        writer.reserve(64)
+        writer.put(0, 56)
+        mut back = Shares.none()
+        assert(read_shares(writer.as_slice(), 0, len, 9, 53, &mut back) == Some(len))
+        assert(back.log == shares.log)
+        assert(back.count == shares.count)
+        assert(&back.of[..back.count] == &shares.of[..shares.count])
+    }
+}
+
+test "what symbols take is told by their shares" {
+    mut shares = Shares.none()
+    shares.log = 5
+    shares.count = 4
+    (&mut shares.of[..4]).copy_from(&[16, 8, 7, -1])
+    // A half is a bit, a quarter two and one of 32 five: 4 + 2 * 2 + 5.
+    assert(cost_of(&[4, 2, 0, 1], &shares) == Some(13 << 16))
+    assert(cost_of(&[4, 2, 0, 0, 1], &shares) is None)
+    shares.of[2] = 0
+    assert(cost_of(&[4, 2, 1, 1], &shares) is None)
+}

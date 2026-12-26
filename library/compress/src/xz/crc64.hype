@@ -1,0 +1,83 @@
+//! The checksum of `xz`, [CRC-64](https://tukaani.org/xz/xz-file-format.txt), as ECMA-182 has it, its bits the other way around.
+
+use core.panic.assert
+use folding.{Moves, folded}
+
+pub struct Crc64 { state: u64 }
+
+comptime POLYNOMIAL = 0xc96c_5795_d787_0f42_u64
+
+/// What a byte does to the sum.
+comptime TABLE: Array[u64, 256] = table()
+
+fn table() -> Array[u64, 256] {
+    mut table: Array[u64, 256] = Array.filled(0)
+    for byte in 0..256_u64 {
+        mut value = byte
+        for _ in 0..8_u64 {
+            value = value >> 1 ^ if value & 1 == 1 { POLYNOMIAL } else { 0 }
+        }
+        table[usize.from(byte)] = value
+    }
+    table
+}
+
+comptime MOVES: Moves = Moves(
+    by_64: [0x6ae3_efbb_9dd4_41f3, 0x081f_6054_a784_2df4],
+    by_16: [0xe05d_d497_ca39_3ae4, 0xdabe_95af_c787_5f40],
+)
+
+impl Crc64 {
+    pub fn new() -> Crc64 {
+        Crc64(state: 0xffff_ffff_ffff_ffff)
+    }
+
+    pub fn add(self: &mut Self, bytes: &[u8]) {
+        if bytes.len() < 64 {
+            self.add_each(bytes)
+            return
+        }
+        let (whole:, len:) = folded(self.state, bytes, &MOVES)
+        self.state = 0
+        self.add_each(&whole)
+        self.add_each(&bytes[len..])
+    }
+
+    fn add_each(self: &mut Self, bytes: &[u8]) {
+        mut state = self.state
+        for byte in bytes {
+            state = state >> 8 ^ TABLE[usize.from(state & 0xff ^ u64.from(*byte))]
+        }
+        self.state = state
+    }
+
+    /// The sum of what was added so far.
+    pub fn get(self: &Self) -> u64 {
+        !self.state
+    }
+}
+
+test "a sum is that of `xz`, in whatever parts it is made" {
+    mut bytes: Array[u8, 300] = Array.filled(0)
+    for at in 0..300_usize {
+        bytes[at] = u8.wrapping_from(at * at)
+    }
+    // By the bits one after another, which is 0x995d_c9bb_df19_39fa of "123456789".
+    for (len:, sum:) in &[
+        (len: 0_usize, sum: 0x0000000000000000_u64),
+        (len: 1, sum: 0x1fada17364673f59),
+        (len: 63, sum: 0x519fa4ed4c5b1ded),
+        (len: 64, sum: 0x0c0c13e0c01fcd22),
+        (len: 79, sum: 0x51df0dd574e6e920),
+        (len: 80, sum: 0xc864190a5977017e),
+        (len: 128, sum: 0x402dfa0c1122b28c),
+        (len: 300, sum: 0xc650e81867f85df4),
+    ] {
+        for cut in 0..*len + 1 {
+            mut crc = Crc64.new()
+            crc.add(&bytes[..cut])
+            crc.add(&bytes[cut..*len])
+            assert(crc.get() == *sum)
+        }
+    }
+}

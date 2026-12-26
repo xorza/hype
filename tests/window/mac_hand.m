@@ -11,6 +11,8 @@
 #include <dlfcn.h>
 #include <execinfo.h>
 #include <objc/runtime.h>
+#include <signal.h>
+#include <sys/ucontext.h>
 
 static NSString *layout = @"com.apple.keylayout.US";
 static NSUInteger held;
@@ -397,14 +399,17 @@ static void obey(NSString *line) {
 
 static void keep_cursor(id self, SEL name, NSRect rect, NSCursor *cursor) { shown = cursor; }
 
-// The machines of CI write no report of a crash.
+// Tells where the program was, as the system writes down no crash of a program that a runner's machine ran, and has the signal end it.
 static void tell_fault(int number, siginfo_t *info, void *context) {
-    void *calls[64];
-    dprintf(STDOUT_FILENO, "= signal %d at %p\n", number, info->si_addr);
-    backtrace_symbols_fd(calls, backtrace(calls, 64), STDOUT_FILENO);
+    dprintf(STDOUT_FILENO, "signal %d at %p\n", number, info->si_addr);
+    // The first that `backtrace` finds is who called the function that the signal came in.
+    ucontext_t *was = context;
+    void *calls[64] = {(void *)__darwin_arm_thread_state64_get_pc(was->uc_mcontext->__ss), (void *)__darwin_arm_thread_state64_get_lr(was->uc_mcontext->__ss)};
+    backtrace_symbols_fd(calls, 2 + backtrace(calls + 2, 62), STDOUT_FILENO);
     raise(number);
 }
 
+// The program puts none in the place of one that is there.
 static void hear_faults(void) {
     static char room[1 << 16];
     stack_t stack = {.ss_sp = room, .ss_size = sizeof room};

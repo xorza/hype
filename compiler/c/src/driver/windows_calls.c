@@ -141,15 +141,28 @@ static void file_information(System *io, uint64_t file, Word dest) {
     write_bits(bytes + 36, 4, info.size);
     fill_bytes(io, dest, (Text){(const char *)bytes, sizeof(bytes)});
 }
-/* A `FILE_ATTRIBUTE_TAG_INFO`, whose tag is 0, as the interpreter sees what a link leads to. */
-static void attribute_information(System *io, const Word *args) {
+/* A `FILE_STANDARD_INFO`, of a file with one name that is not about to go, or a
+ * `FILE_ATTRIBUTE_TAG_INFO`, whose tag is 0, as the interpreter sees what a link leads to. */
+static void asked_information(System *io, const Word *args) {
+    const uint64_t what = number(io, args[1]), length = number(io, args[3]);
+    const bool standard = what == 1 && length == 24;
     HostInfo info;
-    if (number(io, args[1]) != 9 || number(io, args[3]) != 8) {
+    if (!standard && (what != 9 || length != 8)) {
         fail_call(io, IO_UNKNOWN);
     }
-    if (file_info(io, number(io, args[0]), &info)) {
-        fill_number(io, args[2], 8, attributes(info));
+    if (!file_info(io, number(io, args[0]), &info)) {
+        return;
     }
+    if (!standard) {
+        fill_number(io, args[2], 8, attributes(info));
+        return;
+    }
+    unsigned char bytes[24] = {0};
+    write_bits(bytes, 8, info.size);
+    write_bits(bytes + 8, 8, info.size);
+    write_bits(bytes + 16, 4, 1);
+    write_bits(bytes + 21, 1, info.mode == MODE_DIRECTORY);
+    fill_bytes(io, args[2], (Text){(const char *)bytes, sizeof(bytes)});
 }
 /* What `std` changes by an open file: `FILE_END_OF_FILE_INFO`, whose end is 0, and
  * `FILE_DISPOSITION_INFO_EX`. */
@@ -254,7 +267,7 @@ static bool windows_bool(System *io, External call, Word *result) {
     } else if (named(call, "GetFileInformationByHandle", 2)) {
         file_information(io, number(io, a[0]), a[1]);
     } else if (named(call, "GetFileInformationByHandleEx", 4)) {
-        attribute_information(io, a);
+        asked_information(io, a);
     } else if (named(call, "SetFileInformationByHandle", 4)) {
         change_information(io, a);
     } else if (named(call, "QueryPerformanceCounter", 1)) {

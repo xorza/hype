@@ -1,0 +1,4 @@
+// Bytes packed and unpacked.
+name = "hype.compress"
+version = "0.1.0"
+dependencies = (std: workspace)

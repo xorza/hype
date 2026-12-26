@@ -1,0 +1,44 @@
+use core.alloc.Heap
+use core.io_error.IoError
+use core.string.String
+use extract_error.ExtractError
+use std.fs.{File, Fs}
+use std.time.Time
+
+/// A file that was not there before, and is not whole yet.
+pub struct NewFile {
+    pub heap: Heap,
+    pub file: File,
+    pub path: String,
+    pub modified: Time,
+    /// How many bytes are to come.
+    pub left: u64,
+}
+
+impl NewFile {
+    /// Writes the next of its bytes. It is closed with the last, or by an error.
+    pub fn write(self: Self, bytes: &[u8]) -> Result[Option[NewFile], ExtractError] from (self, Fs)
+            uses Fs {
+        mut file = self.move()
+        let written = if bytes.is_empty() { Ok(()) } else { file.file.write(bytes) }
+        file.left -= u64.from(bytes.len())
+        if written is Ok(_) && file.left > 0 {
+            return Ok(Some(file.move()))
+        }
+        let done = if written is Ok(_) {
+            file.file.set_modified(file.modified)
+        } else {
+            written.move()
+        }
+        let NewFile(heap:, file:, path:, ..) = file.move()
+        file.close()
+        done.move() catch why { fail ExtractError.of_file(heap, path.as_str(), why) }
+        Ok(None)
+    }
+
+    pub fn close(self: Self)
+            uses Fs {
+        let NewFile(file:, ..) = self
+        file.close()
+    }
+}

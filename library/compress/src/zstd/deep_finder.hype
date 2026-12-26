@@ -1,0 +1,184 @@
+//! Copies found by a look at several places, and at those from the next two bytes on.
+
+use copy.{four_at, same_len, word_at}
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.marker.Copy
+use core.vec.Vec
+use zstd.quick_finder.{AHEAD, MULTIPLIER, four_of}
+use zstd.steps.Steps
+
+/// The places where each four or five bytes were, by a hash of them, the last one first. A place is its low 32 bits.
+pub struct DeepFinder {
+    heads: Vec[u32],
+    head_bits: u32,
+    /// How many bits of eight bytes are not hashed.
+    past: u64,
+    /// The place before each with its hash, by as many of its low bits as the window has.
+    before: Vec[u32],
+    window: usize,
+    /// Up to where the places are known.
+    known: usize,
+}
+
+@derive(Copy)
+struct Found { at: usize, len: usize, distance: usize, worth: i64 }
+
+/// Of up to so many bytes a copy of four is worth it, as it is from near.
+comptime FEW = 262_144_usize
+/// How many places are looked at.
+comptime DEPTH = 16_u32
+/// After each so many literals in a row it looks at half as many places, as what is like this has seldom been there.
+comptime ALONE = 16_usize
+/// One of so many bytes is good enough to look no more.
+comptime LEN_ENOUGH = 256_usize
+
+impl DeepFinder {
+    /// The window is a power of two.
+    pub fn new(heap: Heap, len: usize, head_bits: u32, window: usize) -> DeepFinder {
+        DeepFinder(
+            heads: Vec.filled(heap, 1 << usize.from(head_bits), 0),
+            head_bits:,
+            past: if len <= FEW { 32 } else { 24 },
+            before: Vec.filled(heap, window, 0),
+            window:,
+            known: 0,
+        )
+    }
+
+    /// Gives `steps` what `bytes[start..end]` is made of.
+    pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps) {
+        // Behind this no place is looked at.
+        let limit = min(end, max(bytes.len(), AHEAD) - AHEAD)
+        self.known = max(self.known, start)
+        mut from = start
+        mut at = max(start, 1)
+        while at < limit {
+            let depth = max(DEPTH >> u32.from(min((at - from) / ALONE, 31)), 3)
+            mut best = self.look(
+                bytes,
+                at,
+                end,
+                steps,
+                Found(at:, len: 0, distance: 0, worth: 4),
+                depth,
+            )
+            if best.len == 0 {
+                at += (at - from) / 256 + 1
+                continue
+            }
+            // What begins a byte or two later may be worth more, by more than the literals before it.
+            mut late = 0_usize
+            while late < 2 && at + 1 < limit && best.len < LEN_ENOUGH {
+                at += 1
+                late += 1
+                let next = self.look(bytes, at, end, steps, best, depth)
+                if next.at == at {
+                    best = next
+                    late = 0
+                }
+            }
+            at = best.at
+            mut len = best.len
+            while at > from &&
+                    at > best.distance &&
+                    bytes[at - 1] == bytes[at - 1 - best.distance] {
+                at -= 1
+                len += 1
+            }
+            steps.push(bytes, from, at, best.distance, len)
+            at += len
+            from = at
+            // The distance before the last costs nothing where a copy follows a copy.
+            while at < limit && at + 4 <= end {
+                let distance = steps.last[1]
+                if distance > at || four_of(bytes, at - distance) != four_of(bytes, at) {
+                    break
+                }
+                let len = same_len(bytes, at - distance, at, end - at)
+                steps.push(bytes, at, at, distance, len)
+                at += len
+                from = at
+            }
+        }
+        steps.push_literals(bytes, from, end)
+    }
+
+    /// What is worth more than `best` from `at` on, or `best`.
+    fn look(
+        self: &mut Self,
+        bytes: &[u8],
+        at: usize,
+        end: usize,
+        steps: &Steps,
+        best: Found,
+        depth: u32,
+    ) -> Found {
+        mut best = best
+        // Each byte that a copy begins later is a literal more, which takes about as much as a bit and a half beyond what its bytes are worth.
+        let late = i64.from(at - best.at) * 4
+        let len_max = end - at
+        let four = four_of(bytes, at)
+        for distance in &steps.last {
+            if *distance <= at && four_of(bytes, at - *distance) == four {
+                let len = same_len(bytes, at - *distance, at, len_max)
+                let worth = i64.from(len) * 4 - late
+                if len >= 4 && worth > best.worth {
+                    best = Found(at:, len:, distance: *distance, worth:)
+                }
+            }
+        }
+        while self.known < at {
+            self.learn(bytes, self.known).drop()
+        }
+        mut place = self.learn(bytes, at)
+        let mask = self.before.len() - 1
+        let before = self.before.as_slice()
+        mut nearer = 0_usize
+        mut len_past = 3_usize
+        for _ in 0..depth {
+            // Each is farther than the one before it, or it is of a list that was written over.
+            let distance = usize.from(u32.wrapping_from(at).wrapping_sub(place))
+            if distance <= nearer || distance > self.window || distance > at {
+                break
+            }
+            nearer = distance
+            let from = at - distance
+            // It is looked at whole only where it has the bytes that would make it the longest.
+            if len_past < len_max &&
+                    four_at(bytes, from + len_past - 3) == four_at(bytes, at + len_past - 3) &&
+                    four_of(bytes, from) == four {
+                let len = same_len(bytes, from, at, len_max)
+                if len > len_past {
+                    len_past = len
+                    let worth = i64.from(len) * 4 -
+                        late -
+                        63 +
+                        i64.from(u64.from(distance).leading_zeros())
+                    if worth > best.worth {
+                        best = Found(at:, len:, distance:, worth:)
+                    }
+                    if len >= LEN_ENOUGH {
+                        break
+                    }
+                }
+            }
+            place = before[from & mask]
+        }
+        best
+    }
+
+    /// Puts the place at the front of its list, and gives the one that was.
+    fn learn(self: &mut Self, bytes: &[u8], at: usize) -> u32 {
+        let hash = usize.wrapping_from(
+            (word_at(bytes, at) << self.past).wrapping_mul(MULTIPLIER) >>
+                u64.from(64 - self.head_bits),
+        )
+        let head = self.heads[hash]
+        let mask = self.before.len() - 1
+        self.before[at & mask] = head
+        self.heads[hash] = u32.wrapping_from(at)
+        self.known = at + 1
+        head
+    }
+}

@@ -1,0 +1,214 @@
+//! Reading, held to what other programs write, and writing, held to what is read.
+@when(test) module
+
+use archive_error.{ArchiveError, Unsupported}
+use compress.adler32.Adler32
+use compress.effort.Effort
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use entry.{Entry, EntryKind}
+use std.time.Time
+use suite.{Case, show}
+use zip.Zip
+use zip.listed.Listed
+use zip.test_data.{MADE, PROGRAMS}
+use zip.written.Written
+use zip_writer.{ZipMethod, ZipWriter}
+
+/// A line for each entry, with the sum of what it holds, and `end`, or what is wrong.
+fn told(heap: Heap, bytes: &[u8]) -> String {
+    mut out = String.new(heap)
+    let zip = Zip.open(heap, bytes) catch why {
+        tell(&mut out, why)
+        return out.move()
+    }
+    for nth in 0..zip.entries().len() {
+        let entry = &zip.entries()[nth]
+        assert(zip.find(entry.name.as_str()) == Some(nth))
+        show(&mut out, entry)
+        out.append(" ")
+        let held = zip.read(heap, nth, 1 << 20) catch why {
+            tell(&mut out, why)
+            return out.move()
+        }
+        // Where a link leads is a part of its line.
+        let held = if entry.kind is .File { held.as_slice() } else { "".as_bytes() }
+        assert(u64.from(held.len()) == entry.size)
+        mut sum = Adler32.new()
+        sum.add(held)
+        out.append("${held.len()} ${sum.get():08x}\n")
+    }
+    out.append("end")
+    out.move()
+}
+
+fn tell(out: &mut String, why: ArchiveError) {
+    match why {
+        .Malformed(at) => out.append("Malformed ${at}"),
+        .WrongChecksum => out.append("WrongChecksum"),
+        .CutShort => out.append("CutShort"),
+        .TooLarge => out.append("TooLarge"),
+        .Unsupported(.NameCoding) => out.append("NameCoding"),
+        .Unsupported(.EntryKind) => out.append("EntryKind"),
+        .Unsupported(.SparseFile) => out.append("SparseFile"),
+        .Unsupported(.Encrypted) => out.append("Encrypted"),
+        .Unsupported(.Method) => out.append("Method"),
+        .Unsupported(.SeveralDisks) => out.append("SeveralDisks"),
+    }
+}
+
+test "what other programs write is read" fn(heap: Heap) {
+    for case in PROGRAMS {
+        let told = told(heap, case.bytes(heap).as_slice())
+        if told.as_str() != case.told {
+            panic("${case.name}:\n${told}")
+        }
+    }
+}
+
+test "each part of the format says what it is to say" fn(heap: Heap) {
+    mut wrong = String.new(heap)
+    for case in MADE {
+        let told = told(heap, case.bytes(heap).as_slice())
+        if told.as_str() != case.told {
+            wrong.append("${case.name}: ${told} and not ${case.told}\n")
+        }
+    }
+    if !wrong.is_empty() {
+        panic("${wrong}")
+    }
+}
+
+test "what is cut anywhere is an error" fn(heap: Heap) {
+    for case in MADE {
+        if case.name != "wide sizes behind the bytes" && case.name != "a wide end" {
+            continue
+        }
+        let bytes = case.bytes(heap)
+        for len in 0..bytes.len() {
+            assert(Zip.open(heap, &bytes.as_slice()[..len]) is Err(.CutShort))
+        }
+    }
+}
+
+test "what is written is what was read" fn(heap: Heap) {
+    for case in PROGRAMS {
+        let bytes = case.bytes(heap)
+        let zip = Zip.open(heap, bytes.as_slice()) catch _ { panic("it is right") }
+        for method in &[
+            ZipMethod.Stored,
+            ZipMethod.Deflate(Effort.Default),
+            ZipMethod.Zstd(Effort.Default),
+        ] {
+            mut writer = ZipWriter.new(heap, *method)
+            for nth in 0..zip.entries().len() {
+                let entry = &zip.entries()[nth]
+                let held = zip.read(heap, nth, 1 << 20) catch _ { panic("it is right") }
+                writer.add(entry, if entry.kind is .File { held.as_slice() } else { "".as_bytes() })
+            }
+            let told = told(heap, writer.end().as_slice())
+            assert(told.as_str() == case.told)
+        }
+    }
+}
+
+test "what is written with nothing said of it" fn(heap: Heap) {
+    let text = "text text text text text text text text"
+    let entry = Entry(name: String.from(heap, "a"))
+    mut lens: Vec[usize] = Vec.new(heap)
+    for method in &[
+        ZipMethod.Stored,
+        ZipMethod.Deflate(Effort.Default),
+        ZipMethod.Zstd(Effort.Default),
+    ] {
+        mut writer = ZipWriter.new(heap, *method)
+        writer.add(&entry, text.as_bytes())
+        let whole = writer.end()
+        // Two names, two times of 9 bytes, and the three heads.
+        lens.push(whole.len() - 2 - 18 - 30 - 46 - 22)
+        assert(told(heap, whole.as_slice()).as_str() == "F- a 315532800.000000000 39 2c8a0f09\nend")
+    }
+    assert(lens[0] == 39)
+    assert(lens[1] == 9)
+    // With a sum of its own.
+    assert(lens[2] == 24)
+    // One that is not shorter when it is packed is stored.
+    mut writer = ZipWriter.new(heap, ZipMethod.Deflate(Effort.Best))
+    writer.add(&entry, "text".as_bytes())
+    assert(writer.end().len() == 4 + 2 + 18 + 30 + 46 + 22)
+    // And one with no files is its end alone.
+    assert(ZipWriter.new(heap, ZipMethod.Stored).end().len() == 22)
+}
+
+test "a time is as near as a zip has it" fn(heap: Heap) {
+    for (s:, ns:, kept:) in &[
+        (s: 1_700_000_001_i64, ns: 999_999_999_u32, kept: 1_700_000_001_i64),
+        (s: -1, ns: 0, kept: -1),
+        // The last and the first that 32 bits have, and the next ones, in two seconds from 1980 to 2107.
+        (s: (1 << 31) - 1, ns: 0, kept: (1 << 31) - 1),
+        (s: (1 << 31) + 1, ns: 0, kept: 1 << 31),
+        (s: -(1 << 31), ns: 0, kept: -(1 << 31)),
+        (s: -(1 << 31) - 1, ns: 0, kept: 315_532_800),
+        (s: 1 << 33, ns: 0, kept: 4_354_819_198),
+    ] {
+        let modified = Time.from_unix(*s, *ns)
+        mut writer = ZipWriter.new(heap, ZipMethod.Stored)
+        writer.add(&Entry(name: String.from(heap, "a"), modified:), "".as_bytes())
+        let bytes = writer.end()
+        let zip = Zip.open(heap, bytes.as_slice()) catch _ { panic("it is right") }
+        assert(zip.entries()[0].modified == Time.from_unix(*kept, 0))
+    }
+}
+
+test "more files than two bytes count" fn(heap: Heap) {
+    for (count:, end_len:) in &[
+        (count: 65_534_usize, end_len: 22_usize),
+        (count: 65_535, end_len: 98),
+    ] {
+        mut writer = ZipWriter.new(heap, ZipMethod.Stored)
+        for nth in 0..*count {
+            writer.add(&Entry(name: String.from(heap, "${nth:05}")), "".as_bytes())
+        }
+        let bytes = writer.end()
+        assert(bytes.len() == *count * (30 + 46 + 2 * (5 + 9)) + *end_len)
+        let zip = Zip.open(heap, bytes.as_slice()) catch _ { panic("it is right") }
+        assert(zip.entries().len() == *count)
+        assert(zip.find("65533") == Some(65_533))
+        assert(zip.find("70000") is None)
+    }
+}
+
+test "a number that four bytes have no room for stands in eight" fn(heap: Heap) {
+    let all = 0xffff_ffff_u64
+    // By how many bytes both are longer, in all.
+    for (packed_len:, len:, from:, head:, listed:) in &[
+        (packed_len: 5_u64, len: all - 1, from: all - 1, head: 0_usize, listed: 0_usize),
+        (packed_len: 5, len: all, from: 7, head: 20, listed: 12),
+        (packed_len: 5 << 32, len: 6 << 32, from: 7, head: 20, listed: 20),
+        (packed_len: 5, len: 6, from: 7 << 32, head: 0, listed: 12),
+        (packed_len: 5 << 32, len: 6 << 32, from: 7 << 32, head: 20, listed: 28),
+    ] {
+        let written = Written(
+            name: "a",
+            method: 8,
+            sum: 1,
+            packed_len: *packed_len,
+            len: *len,
+            mode: 0o100644,
+            modified: Time.from_unix(0, 0),
+            from: *from,
+        )
+        mut out: Vec[u8] = Vec.new(heap)
+        written.write_head(&mut out)
+        assert(out.len() == 30 + 1 + 9 + *head)
+        out.clear()
+        written.write_listed(&mut out)
+        assert(out.len() == 46 + 1 + 9 + *listed)
+        let read = Listed.read(out.as_slice(), 0, out.len()) catch _ { panic("it is right") }
+        assert(read.packed_len == *packed_len)
+        assert(read.len == *len)
+        assert(u64.from(read.from) == *from)
+    }
+}

@@ -1,0 +1,72 @@
+//! Unpacks an archive into a folder.
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+use entry.EntryKind
+use extract.tree.Tree
+use extract_error.ExtractError
+use extractor.Extractor
+use std.fs.Fs
+use zip.Zip
+
+/// How much an archive may make of itself.
+@derive(Copy)
+export struct ExtractLimits {
+    /// How many files, folders and links, with the folders that only a name says.
+    export files_max: usize,
+    /// How many bytes, of all files together and of a tar with what stands between them, which is some 1 KiB for each.
+    export bytes_max: u64,
+    /// How many of the last bytes may have to be kept to unpack zstd or xz. More are asked for only by who packs with the longest reach there is.
+    export window_max: usize = 128 << 20,
+}
+
+/// Unpacks a zip, or a tar as it is or in gzip, zstd or xz: the first bytes tell which. `folder` is empty or not there yet.
+///
+/// Each file is made new, with its time and whether it is a program. A name or a link that leads out of the folder is an error, on Windows also a name
+/// that is none there. After an error the folder holds what came before it, so who wants all or nothing gives a folder beside the one that is wanted, and
+/// moves it.
+export fn extract(
+    heap: Heap,
+    bytes: &[u8],
+    folder: &Str,
+    limits: ExtractLimits,
+) -> Result[(), ExtractError]
+        uses Fs {
+    // The head of a file, or the end where there is none.
+    if bytes.starts_with(&[0x50, 0x4b, 3, 4]) || bytes.starts_with(&[0x50, 0x4b, 5, 6]) {
+        return extract_zip(&Zip.open(heap, bytes)?, heap, folder, limits)
+    }
+    Extractor.new(heap, folder, limits)?.add(bytes)?.end()
+}
+
+fn extract_zip(
+    zip: &Zip,
+    heap: Heap,
+    folder: &Str,
+    limits: ExtractLimits,
+) -> Result[(), ExtractError]
+        uses Fs {
+    mut tree = Tree.new(heap, folder, limits)?
+    // The zip says it of all files before the first is made.
+    for entry in zip.entries() {
+        if entry.kind is .File {
+            tree.spend(entry.size)?
+        }
+    }
+    for nth in 0..zip.entries().len() {
+        let entry = &zip.entries()[nth]
+        // Its bytes come first, as one that holds nothing is whole at once.
+        let bytes = if entry.kind is .File {
+            zip.read(heap, nth, usize.from(entry.size))?
+        } else {
+            Vec.new(heap)
+        }
+        if tree.add(entry)? is Some(file) {
+            if file.write(bytes.as_slice())? is Some(file) {
+                file.close()
+            }
+        }
+    }
+    tree.move().end()
+}

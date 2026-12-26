@@ -1,0 +1,358 @@
+//! [LZMA](https://www.7-zip.org/sdk.html), as the chunks of LZMA2 have it: bits by how likely each is, which are learned on the way.
+
+use copy.{PAD, repeat}
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+use place.Place
+
+/// The longest copy.
+pub comptime COPY_MAX = 273_usize
+
+pub struct Lzma {
+    /// How likely the next bit is a 0, of 2048, by what is asked and what was before it.
+    odds: Vec[u16],
+    bits: Bits,
+    /// What the last steps were, of `STATES`: below 7 the last was a literal.
+    state: usize,
+    /// The last four distances, the latest first.
+    distances: Array[u32, 4],
+    /// How many of the highest bits of the byte before choose the odds of a literal.
+    before_bits: u32,
+    /// Masks of where it is, by which the odds of a literal are chosen, and those of the other steps.
+    literal_mask: usize,
+    step_mask: usize,
+}
+
+/// Where a run of steps is in what was packed.
+@derive(Copy)
+struct Bits { range: u32, code: u32, at: usize }
+
+// Where in `odds` each has its own.
+comptime STATES = 12_usize
+comptime PLACES = 16_usize
+comptime IS_COPY = 0_usize
+comptime IS_AGAIN = IS_COPY + STATES * PLACES
+comptime IS_NOT_LAST = IS_AGAIN + STATES
+comptime IS_NOT_SECOND = IS_NOT_LAST + STATES
+comptime IS_FOURTH = IS_NOT_SECOND + STATES
+comptime IS_LONG = IS_FOURTH + STATES
+/// The highest bits of a distance, 64 by each of four lengths.
+comptime SLOTS = IS_LONG + STATES * PLACES
+/// The bits below those, of the distances below 128, and the lowest four of the others.
+comptime LOW_BITS = SLOTS + 4 * 64
+comptime LOWEST_BITS = LOW_BITS + 128
+comptime LEN = LOWEST_BITS + 16
+comptime LEN_AGAIN = LEN + LEN_COUNT
+comptime LITERALS = LEN_AGAIN + LEN_COUNT
+/// Two that choose a kind, 8 lengths and 8 more by each place, and 256.
+comptime LEN_COUNT = 2 + 2 * 8 * PLACES + 256
+/// By each of the up to 16 kinds of what is before a literal.
+comptime LITERAL_COUNT = 0x300_usize
+
+comptime EVEN = 1024_u16
+
+impl Bits {
+    /// The next bit, 1 where it is the less likely by the odds at `nth`.
+    @inline
+    fn bit(self: &mut Self, bytes: &[u8], odds: &mut [u16], nth: usize) -> bool {
+        self.widen(bytes)
+        let odd = u32.from(odds[nth])
+        let bound = (self.range >> 11).wrapping_mul(odd)
+        if self.code < bound {
+            self.range = bound
+            odds[nth] = u16.wrapping_from(odd.wrapping_add(2048_u32.wrapping_sub(odd) >> 5))
+            false
+        } else {
+            self.range = self.range.wrapping_sub(bound)
+            self.code = self.code.wrapping_sub(bound)
+            odds[nth] = u16.wrapping_from(odd.wrapping_sub(odd >> 5))
+            true
+        }
+    }
+
+    @inline
+    fn widen(self: &mut Self, bytes: &[u8]) {
+        if self.range < 1 << 24 {
+            self.range = self.range << 8
+            self.code = self.code << 8 | u32.from(bytes[self.at])
+            self.at = self.at.wrapping_add(1)
+        }
+    }
+
+    /// `node` and the next bit below it.
+    @inline
+    fn below(self: &mut Self, bytes: &[u8], odds: &mut [u16], from: usize, node: usize) -> usize {
+        let bit = self.bit(bytes, odds, from.wrapping_add(node))
+        node << 1 | if bit { 1 } else { 0 }
+    }
+
+    /// The same with no branch, for bits that are hard to foresee.
+    @inline
+    fn below_evenly(
+        self: &mut Self,
+        bytes: &[u8],
+        odds: &mut [u16],
+        from: usize,
+        node: usize,
+    ) -> usize {
+        self.widen(bytes)
+        let nth = from.wrapping_add(node)
+        let odd = u32.from(odds[nth])
+        let bound = (self.range >> 11).wrapping_mul(odd)
+        let past = u64.from(self.code).wrapping_sub(u64.from(bound))
+        // All ones where the bit is 0.
+        let is_zero = u32.wrapping_from(past >> 32)
+        let rest = self.range.wrapping_sub(bound)
+        self.range = rest ^ (rest ^ bound) & is_zero
+        self.code = u32.wrapping_from(past).wrapping_add(bound & is_zero)
+        // A 32nd of the way to 0, or to 2048, where 31 more rounds as the other has it.
+        let way = i32.wrapping_from(odd.wrapping_sub(2017 & is_zero)) >> 5
+        odds[nth] = u16.wrapping_from(odd.wrapping_sub(u32.wrapping_from(way)))
+        (node << 1 | 1).wrapping_sub(usize.wrapping_from(past >> 63))
+    }
+
+    /// A number of `count` bits, the highest first, by odds from `from` on.
+    @inline
+    fn number(self: &mut Self, bytes: &[u8], odds: &mut [u16], from: usize, count: u32) -> usize {
+        mut node = 1_usize
+        for _ in 0..count {
+            node = self.below_evenly(bytes, odds, from, node)
+        }
+        node.wrapping_sub(1_usize << usize.from(count))
+    }
+
+    /// The same, the lowest first.
+    @inline
+    fn turned(self: &mut Self, bytes: &[u8], odds: &mut [u16], from: usize, count: u32) -> u32 {
+        mut node = 1_usize
+        mut number = 0_u32
+        for nth in 0..count {
+            let next = self.below_evenly(bytes, odds, from, node)
+            number |= u32.wrapping_from(next & 1) << nth
+            node = next
+        }
+        number
+    }
+
+    /// `count` bits below `number`, each as likely as the other.
+    @inline
+    fn even(self: &mut Self, bytes: &[u8], number: u32, count: u32) -> u32 {
+        mut number = number
+        for _ in 0..count {
+            self.widen(bytes)
+            self.range = self.range >> 1
+            // The code is below twice the range, which is below 2^31.
+            let past = self.code.wrapping_sub(self.range)
+            let is_zero = past >> 31
+            self.code = past.wrapping_add(self.range & 0_u32.wrapping_sub(is_zero))
+            number = (number << 1 | 1) ^ is_zero
+        }
+        number
+    }
+
+    /// How much longer than two bytes a copy is, and where it is then.
+    fn len(
+        self: Self,
+        bytes: &[u8],
+        odds: &mut [u16],
+        from: usize,
+        place: usize,
+    ) -> (len: usize, bits: Bits) {
+        mut bits = self
+        let len = if !bits.bit(bytes, odds, from) {
+            bits.number(bytes, odds, from + 2 + place * 8, 3)
+        } else if !bits.bit(bytes, odds, from + 1) {
+            8 + bits.number(bytes, odds, from + 2 + PLACES * 8 + place * 8, 3)
+        } else {
+            16 + bits.number(bytes, odds, from + 2 + 2 * PLACES * 8, 8)
+        }
+        (len:, bits:)
+    }
+
+    /// One less than a distance, and where it is then.
+    fn distance(
+        self: Self,
+        bytes: &[u8],
+        odds: &mut [u16],
+        len: usize,
+    ) -> (distance: u32, bits: Bits) {
+        mut bits = self
+        let slot = bits.number(bytes, odds, SLOTS + (if len < 3 { len } else { 3 }) * 64, 6)
+        if slot < 4 {
+            return (distance: u32.wrapping_from(slot), bits:)
+        }
+        let count = u32.wrapping_from(slot >> 1) - 1
+        let high = u32.wrapping_from(2 | slot & 1)
+        let distance = if slot < 14 {
+            let base = high << count
+            base + bits.turned(bytes, odds, LOW_BITS + usize.from(base) - slot, count)
+        } else {
+            let high = bits.even(bytes, high, count - 4) << 4
+            high | bits.turned(bytes, odds, LOWEST_BITS, 4)
+        }
+        (distance:, bits:)
+    }
+}
+
+impl Lzma {
+    pub fn new(heap: Heap) -> Lzma {
+        Lzma(
+            odds: Vec.filled(heap, LITERALS + 16 * LITERAL_COUNT, EVEN),
+            bits: Bits(range: 0, code: 0, at: 0),
+            state: 0,
+            distances: [0, 0, 0, 0],
+            before_bits: 0,
+            literal_mask: 0,
+            step_mask: 0,
+        )
+    }
+
+    /// Goes by what the byte says that a chunk begins with. False where it is none.
+    pub fn set(self: &mut Self, byte: u8) -> bool {
+        let before_bits = byte % 9
+        let literal_bits = byte / 9 % 5
+        let step_bits = byte / 45
+        if step_bits > 4 || before_bits + literal_bits > 4 {
+            return false
+        }
+        self.before_bits = u32.from(before_bits)
+        self.literal_mask = (1_usize << usize.from(literal_bits)) - 1
+        self.step_mask = (1_usize << usize.from(step_bits)) - 1
+        true
+    }
+
+    /// Forgets what was learned.
+    pub fn restart(self: &mut Self) {
+        for odd in self.odds.as_mut_slice().iter_mut() {
+            *odd = EVEN
+        }
+        self.state = 0
+        self.distances = [0, 0, 0, 0]
+    }
+
+    /// Begins a chunk, which stands in `bytes` between `PAD` others before and after it. False where it is malformed.
+    pub fn begin(self: &mut Self, bytes: &[u8]) -> bool {
+        if bytes.len() < 2 * PAD + 5 || bytes[PAD] != 0 {
+            return false
+        }
+        mut code = 0_u32
+        for nth in 1..5_usize {
+            code = code << 8 | u32.from(bytes[PAD + nth])
+        }
+        self.bits = Bits(range: 0xffff_ffff, code:, at: PAD + 5)
+        true
+    }
+
+    /// Whether the chunk ends where it was read up to.
+    pub fn is_at_end(self: &mut Self, bytes: &[u8]) -> bool {
+        self.bits.widen(bytes)
+        self.bits.code == 0 && self.bits.at == bytes.len() - PAD
+    }
+
+    /// Unpacks up to `until` or up to `COPY_MAX` more bytes, but no more than up to `end`. The room has `PAD` more. None where it is malformed.
+    pub fn run(
+        self: &mut Self,
+        bytes: &[u8],
+        room: &mut [u8],
+        place: Place,
+        until: usize,
+        end: usize,
+    ) -> Option[Place] {
+        let odds = self.odds.as_mut_slice()
+        let (before_bits:, literal_mask:, step_mask:) = (
+            before_bits: usize.from(self.before_bits),
+            literal_mask: self.literal_mask,
+            step_mask: self.step_mask,
+        )
+        mut bits = self.bits
+        mut state = self.state
+        mut distances = self.distances
+        mut at = place.at
+        // Where it is from where what may be copied begins, but for multiples of 16.
+        let shift = usize.wrapping_from(place.given).wrapping_sub(at)
+        mut before = if place.given == 0 { 0_u8 } else { room[place.back(at, 1)] }
+        let input_end = bytes.len() - PAD
+        while at < until {
+            // A step takes up to 20 bytes.
+            if bits.at > input_end {
+                return None
+            }
+            let where = at.wrapping_add(shift)
+            let step_place = where & step_mask
+            if !bits.bit(bytes, odds, IS_COPY + state * PLACES + step_place) {
+                let kind = (where & literal_mask) << before_bits |
+                    usize.from(before) >> 8 - before_bits
+                let from = LITERALS + kind * LITERAL_COUNT
+                mut node = 1_usize
+                if state < 7 {
+                    while node < 0x100 {
+                        node = bits.below_evenly(bytes, odds, from, node)
+                    }
+                } else {
+                    // By the byte that the last copy would have gone on with, as long as they are the same: until then `same` is 0x100.
+                    mut other = usize.from(room[place.back(at, usize.from(distances[0]) + 1)])
+                    mut same = 0x100_usize
+                    while node < 0x100 {
+                        other = other << 1
+                        let other_bit = other & same
+                        node = bits.below_evenly(bytes, odds, from + same + other_bit, node)
+                        let is_one = 0_usize.wrapping_sub(node & 1)
+                        same = same & (other ^ !is_one)
+                    }
+                }
+                before = u8.wrapping_from(node)
+                room[at] = before
+                at += 1
+                state = if state < 4 { 0 } else if state < 10 { state - 3 } else { state - 6 }
+                continue
+            }
+            mut len = 1_usize
+            if !bits.bit(bytes, odds, IS_AGAIN + state) {
+                let told = bits.len(bytes, odds, LEN, step_place)
+                len = 2 + told.len
+                let told = told.bits.distance(bytes, odds, told.len)
+                bits = told.bits
+                distances = [told.distance, distances[0], distances[1], distances[2]]
+                state = if state < 7 { 7 } else { 10 }
+            } else {
+                mut is_short = false
+                if !bits.bit(bytes, odds, IS_NOT_LAST + state) {
+                    is_short = !bits.bit(bytes, odds, IS_LONG + state * PLACES + step_place)
+                } else if !bits.bit(bytes, odds, IS_NOT_SECOND + state) {
+                    distances = [distances[1], distances[0], distances[2], distances[3]]
+                } else if !bits.bit(bytes, odds, IS_FOURTH + state) {
+                    distances = [distances[2], distances[0], distances[1], distances[3]]
+                } else {
+                    distances = [distances[3], distances[0], distances[1], distances[2]]
+                }
+                if is_short {
+                    state = if state < 7 { 9 } else { 11 }
+                } else {
+                    let told = bits.len(bytes, odds, LEN_AGAIN, step_place)
+                    len = 2 + told.len
+                    bits = told.bits
+                    state = if state < 7 { 8 } else { 11 }
+                }
+            }
+            if len > end - at {
+                return None
+            }
+            let distance = usize.from(distances[0]) + 1
+            if distance <= at - place.begin && distance <= place.window {
+                repeat(room, at, len, distance)
+            } else if !place.repeat_past(room, at, place.at, len, distance) {
+                return None
+            }
+            at += len
+            before = room[at - 1]
+        }
+        if bits.at > input_end {
+            return None
+        }
+        self.bits = bits
+        self.state = state
+        self.distances = distances
+        Some(place.moved(at))
+    }
+}
