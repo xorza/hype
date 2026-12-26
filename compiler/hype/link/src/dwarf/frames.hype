@@ -6,7 +6,8 @@ use core.alloc.Heap
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use file.{File, put_u32_at}
+use error.LinkError
+use file.File
 use frame.{Caller, RegKind, SavedReg}
 use object.Object
 use parts.Function
@@ -114,7 +115,12 @@ pub(parent) fn number(arch: Arch, kind: RegKind, reg: u8) -> usize {
 }
 
 /// The section's bytes, for an object whose code is at `text` in memory.
-pub(parent) fn section(heap: Heap, object: &Object, arch: Arch, text: usize) -> Vec[u8] {
+pub(parent) fn section(
+    heap: Heap,
+    object: &Object,
+    arch: Arch,
+    text: usize,
+) -> Result[Vec[u8], LinkError] {
     let frames = Frames.of(arch)
     mut file = File.new(heap)
     let start = begin(&mut file, SHARED)
@@ -132,7 +138,7 @@ pub(parent) fn section(heap: Heap, object: &Object, arch: Arch, text: usize) -> 
     if frames.call_len > 0 {
         saved_at(&mut file, frames.return_address, frames.call_len)
     }
-    end(&mut file, start)
+    end(&mut file, start)?
     for function in &object.functions {
         // The system's own frame, whose layout is the system's to change, is left out.
         if function.caller == Caller.Interrupted {
@@ -148,9 +154,9 @@ pub(parent) fn section(heap: Heap, object: &Object, arch: Arch, text: usize) -> 
         } else {
             of_record(&mut file, object, arch, frames, function)
         }
-        end(&mut file, start)
+        end(&mut file, start)?
     }
-    file.bytes.move()
+    Ok(file.bytes.move())
 }
 
 /// Of a function that starts with a frame record.
@@ -186,19 +192,17 @@ fn of_record(file: &mut File, object: &Object, arch: Arch, frames: Frames, funct
 
 /// Begins an entry, which goes on from the one at `of`, and says where it starts.
 fn begin(file: &mut File, of: usize) -> usize {
-    let start = file.len()
-    file.put_u32(0)
+    let start = file.begin_counted()
     file.put_u32(of)
     start
 }
 
 /// Ends the entry at `start` at a multiple of an address's bytes, and states how long it is.
-fn end(file: &mut File, start: usize) {
+fn end(file: &mut File, start: usize) -> Result[(), LinkError] {
     while file.len() % 8 != 0 {
         file.put_u8(DW_CFA_NOP)
     }
-    let len = file.len() - start - 4
-    put_u32_at(file.bytes.as_mut_slice(), start, u32.from(len))
+    file.end_counted(start)
 }
 
 /// What comes next holds from the byte `to` of the function on.
@@ -239,7 +243,9 @@ fn saved(at: usize, kind: RegKind, number: u8, below: usize) -> SavedReg {
     SavedReg(at:, kind:, number:, below:)
 }
 
-test "a function's entry says where its caller's registers are" fn(heap: Heap) {
+test "a function's entry says where its caller's registers are" fn(
+    heap: Heap,
+) -> Result[(), LinkError] {
     mut object = Object.new(heap)
     object.add_function("start", &[0, 0, 0, 0, 0, 0, 0, 0], Caller.Nobody).drop()
     object.add_function("handled", &[0, 0, 0, 0], Caller.Interrupted).drop()
@@ -249,7 +255,7 @@ test "a function's entry says where its caller's registers are" fn(heap: Heap) {
     object.add_return(272)
     object.add_function("last", &[0, 0, 0, 0], Caller.OfRecord).drop()
 
-    let x64 = section(heap, &object, Arch.X86_64, 0x1000)
+    let x64 = section(heap, &object, Arch.X86_64, 0x1000)?
     let expected = [
         // 20 bytes. The caller's stack pointer is 8 above `rsp`, 7, and the address to return to, 16, one word
         // below that.
@@ -269,7 +275,7 @@ test "a function's entry says where its caller's registers are" fn(heap: Heap) {
     ]
     assert(x64.as_slice() == expected.as_slice())
 
-    let a64 = section(heap, &object, Arch.Aarch64, 0x1000)
+    let a64 = section(heap, &object, Arch.Aarch64, 0x1000)?
     let expected = [
         // Each instruction is of 4 bytes, and the address to return to is in `x30`.
         0x14_u8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 4, 0, 8, 0, 4, 0x78, 30, 0x0c, 31, 0, 0, 0, 0, 0,
@@ -282,4 +288,5 @@ test "a function's entry says where its caller's registers are" fn(heap: Heap) {
         0x87, 3, 0x41, 0x8c, 4, 2, 64, 5, 72, 6, 0x41, 0x0a, 0x0c, 31, 0, 0x41, 0x0b, 0, 0, 0, 0, 0,
     ]
     assert(a64.as_slice() == expected.as_slice())
+    Ok(())
 }

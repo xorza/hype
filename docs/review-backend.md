@@ -564,13 +564,6 @@ Needs: driver-26, for `Table.fitted`      Waits for the owner: nothing
 
 ### Other bugs
 
-#### backend-18. Say that debug info is too large, and leave room for its length
-Files: `link/src/dwarf.hype`, `link/src/dwarf/functions.hype`, `link/src/dwarf/types.hype`, `link/src/dwarf/frames.hype`, `link/src/file.hype`
-Needs: backend-7      Waits for the owner: nothing
-- [ ] `link/src/dwarf/functions.hype:133`: where the parts of `.debug_info`, `.debug_rnglists` or `.debug_loclists` pass 4 GiB together, an addition stops the compiler, and the message "the program is too large for one executable" never comes. By reading; it needs a program some 340 times the compiler. Target: `functions.put` returns `Result[(), LinkError]` and compares the three sums of the parts' lengths with 0xffff_fff0 before it joins them.
-      `types.put` checks its own length at its end. Test: the sum is a function of its own, `fn joined_len(lens: &[usize]) -> Result[usize, LinkError]`: of 0xffff_ffef `Ok`, of 0xffff_0000 and 0xfff0 `TooLarge`.
-- [ ] `link/src/dwarf.hype:182`: `with_len` copies each section, some 21 MB for the compiler, to put four bytes before it. Six places add those four bytes to each offset ahead of time. Target: `File.begin_section` and `File.end_section`; `with_len`, `LEN_LEN` in the offsets and the parameter `before` go, and `link/src/dwarf/frames.hype:187` uses the same two. Test: the bytes of the debug file do not change; `end_section` after 5 bytes writes 5 low byte first.
-
 ### Structure
 
 #### backend-21. Hold the bytes that the three writers make

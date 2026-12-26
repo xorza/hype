@@ -5,9 +5,10 @@ use core.alloc.Heap
 use core.vec.Vec
 use dwarf.numbers.{
     DW_AT_NAME, DW_AT_TYPE, DW_FORM_DATA1, DW_FORM_FLAG_PRESENT, DW_FORM_REF4, DW_FORM_STRING,
-    DW_FORM_UDATA, LEN_LEN, abbreviation,
+    DW_FORM_UDATA, abbreviation,
 }
-use file.{File, put_u32_at}
+use error.LinkError
+use file.{File, joined_len, put_u32_at}
 use object.Object
 use types.{Field, Type, Variant}
 
@@ -121,18 +122,20 @@ struct Types {
 }
 
 /// Writes the types, and gives where each starts in the unit, by its index.
-pub(parent) fn put(heap: Heap, object: &Object, file: &mut File) -> Vec[usize] {
+pub(parent) fn put(heap: Heap, object: &Object, file: &mut File) -> Result[Vec[usize], LinkError] {
     mut starts = Vec.new(heap)
     mut types = Types(object:, file: &mut *file, waiting: Vec.new(heap), held: Vec.new(heap))
     for ty in &object.types {
-        starts.push(LEN_LEN + types.file.len())
+        starts.push(types.file.len())
         types.put(ty)
     }
+    // Where this fails, an offset that is put above has lost its high bits.
+    joined_len(&[types.file.len()])?.drop()
     for wait in &types.waiting {
         let start = u32.from(starts[wait.ty.index()])
         put_u32_at(types.file.bytes.as_mut_slice(), wait.at, start)
     }
-    starts
+    Ok(starts.move())
 }
 
 impl Types {
@@ -185,8 +188,8 @@ impl Types {
                 if tag is Some(tag) {
                     file.put_uleb(VARIANTS)
                     // The entry right after this one.
-                    let start = LEN_LEN + file.len() + 4
-                    file.put_u32(start)
+                    let start = file.len() + 4
+                    file.put_u32(usize.from(u32.wrapping_from(start)))
                     file.put_uleb(TAG)
                     self.refer(tag.ty)
                     self.file.put_uleb(tag.offset)
@@ -227,7 +230,7 @@ impl Types {
     /// variant.
     fn put_variant_types(self: &mut Self, variants: &[Variant], size: usize) {
         for nth in 0..variants.len() {
-            let start = u32.wrapping_from(LEN_LEN + self.file.len())
+            let start = u32.wrapping_from(self.file.len())
             put_u32_at(self.file.bytes.as_mut_slice(), self.held[nth], start)
             let Variant(name:, fields:, ..) = variants[nth]
             let object = self.object

@@ -67,6 +67,3 @@ pub fn abbreviation(
     file.put_uleb(0)
     file.put_uleb(0)
 }
-
-/// The bytes of a section's length.
-pub comptime LEN_LEN: usize = 4

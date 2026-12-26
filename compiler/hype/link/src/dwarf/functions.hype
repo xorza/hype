@@ -15,7 +15,8 @@ use dwarf.numbers.{
 }
 use dwarf.variables.Variables
 use dwarf.written.{List, Written}
-use file.{File, put_u32_at, u32_at}
+use error.LinkError
+use file.{File, joined_len, put_u32_at, u32_at}
 use parts.Function
 use placed.Placed
 use row.{Row, Scope}
@@ -84,9 +85,13 @@ pub(parent) struct Named { pub(parent) types: &[usize], pub(parent) inlinees: &[
 
 struct Part { functions: Run, written: Written }
 
-/// Adds every function of the object to the sections. In that of the entries an offset counts what is put before
-/// it, so `before` is how long that is in each.
-pub(parent) fn put(heap: Heap, placed: Placed, named: Named, before: usize, unit: &mut Written)
+/// Adds every function of the object to the sections, or says that one is too long for an offset in it.
+pub(parent) fn put(
+    heap: Heap,
+    placed: Placed,
+    named: Named,
+    unit: &mut Written,
+) -> Result[(), LinkError]
         uses Threads {
     let count = placed.object.functions.len()
     mut parts = Vec.new(heap)
@@ -108,12 +113,15 @@ pub(parent) fn put(heap: Heap, placed: Placed, named: Named, before: usize, unit
             writer.function(function, rows)
         }
     })
+    fit_joined(heap, unit, parts.as_slice(), |written| written.entries.len())?
+    fit_joined(heap, unit, parts.as_slice(), |written| written.ranges.len())?
+    fit_joined(heap, unit, parts.as_slice(), |written| written.places.len())?
     for part in &parts {
         let written = &part.written
         let entries = unit.entries.len()
         unit.entries.put_bytes(written.entries.bytes.as_slice())
         for link in &written.links {
-            let first = before + match link.to {
+            let first = match link.to {
                 .Ranges => unit.ranges.len(),
                 .Places => unit.places.len(),
             }
@@ -124,6 +132,23 @@ pub(parent) fn put(heap: Heap, placed: Placed, named: Named, before: usize, unit
         unit.ranges.put_bytes(written.ranges.bytes.as_slice())
         unit.places.put_bytes(written.places.bytes.as_slice())
     }
+    Ok(())
+}
+
+/// Whether what `unit` and the parts have of a section, `len_of` each, fits an offset once it is joined.
+fn fit_joined(
+    heap: Heap,
+    unit: &Written,
+    parts: &[Part],
+    len_of: &fn(&Written) -> usize,
+) -> Result[(), LinkError] {
+    mut lens = Vec.new(heap)
+    lens.push(len_of(unit))
+    for part in parts {
+        lens.push(len_of(&part.written))
+    }
+    joined_len(lens.as_slice())?.drop()
+    Ok(())
 }
 
 struct Writer {

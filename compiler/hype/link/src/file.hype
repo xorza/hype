@@ -3,6 +3,7 @@ use core.cmp.Eq
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.panic.assert
 use core.vec.Vec
+use error.LinkError
 
 /// The bytes of a file, written from its start. Its numbers are `usize`s, which hold every
 /// address of a target, and one that does not fit the bytes the format has for it is a bug:
@@ -59,6 +60,21 @@ pub fn u64_at(bytes: &[u8], at: usize) -> usize {
         value |= usize.from(bytes[at + nth]) << 8 * nth
     }
     value
+}
+
+/// From here on a length of 32 bits has a meaning of its own in DWARF, which nothing else that states one here comes near.
+comptime LEN_END: usize = 0xffff_fff0
+
+/// How long parts are together, which is to fit a length of 32 bits.
+pub fn joined_len(lens: &[usize]) -> Result[usize, LinkError] {
+    mut sum = 0_usize
+    for len in lens {
+        sum += *len
+    }
+    if sum >= LEN_END {
+        fail LinkError.TooLarge
+    }
+    Ok(sum)
 }
 
 impl File {
@@ -139,6 +155,20 @@ impl File {
         self.bytes.push_all(bytes)
     }
 
+    /// Begins what has its length in four bytes before it, and says where those are.
+    pub fn begin_counted(self: &mut Self) -> usize {
+        let start = self.len()
+        self.put_u32(0)
+        start
+    }
+
+    /// Ends what was begun at `start`, whose length does not count its own bytes.
+    pub fn end_counted(self: &mut Self, start: usize) -> Result[(), LinkError] {
+        let len = joined_len(&[self.len() - start - 4])?
+        put_u32_at(self.bytes.as_mut_slice(), start, u32.from(len))
+        Ok(())
+    }
+
     /// Zeros up to an offset, which is not before the end.
     export fn pad_to(self: &mut Self, offset: usize) {
         assert(self.len() <= offset)
@@ -166,6 +196,23 @@ test "a number is written in its bytes" fn(heap: Heap) {
     assert(file.bytes[13] == 1)
     put_u32_at(file.bytes.as_mut_slice(), 2, 0xa1b2_c3d4)
     assert(u32_at(file.bytes.as_slice(), 2) == 0xa1b2_c3d4)
+}
+
+test "what is counted has its length before it" fn(heap: Heap) {
+    mut file = File.new(heap)
+    file.put_u8(9)
+    let start = file.begin_counted()
+    file.put_bytes(&[1, 2, 3, 4, 5])
+    assert(file.end_counted(start) == Ok(()))
+    assert(file.bytes == Vec.from(heap, [9_u8, 5, 0, 0, 0, 1, 2, 3, 4, 5]))
+}
+
+test "a length is under 0xffff_fff0" fn() {
+    assert(joined_len(&[]) == Ok(0))
+    assert(joined_len(&[0xffff_ffef]) == Ok(0xffff_ffef))
+    assert(joined_len(&[0xffff_0000, 0xffef]) == Ok(0xffff_ffef))
+    assert(joined_len(&[0xffff_0000, 0xfff0]) == Err(LinkError.TooLarge))
+    assert(joined_len(&[0xffff_ffff_ffff, 1]) == Err(LinkError.TooLarge))
 }
 
 /// The examples of the DWARF 5 standard, its tables 7.7 and 7.8, and the ends of 64 bits.
