@@ -179,6 +179,8 @@ export struct Program {
     /// The impl of each effect marked `@default`, on a type with no fields: what a program
     /// starts with.
     pub effect_defaults: Map[DefId, ImplId],
+    /// What `T.id` is of each type it was asked of: its place among them, as in the bootstrap.
+    pub type_ids: Map[TyId, u64],
     pub options: Options,
     export types: Types,
     /// The generic parameters of every definition and `impl` block, each one's a run.
@@ -432,6 +434,7 @@ impl Program {
             used_effects: Map.new(heap),
             effect_bounds: Map.new(heap),
             effect_defaults: Map.new(heap),
+            type_ids: Map.new(heap),
             options: Options.new(heap),
             types: Types.new(heap),
             generic_params: Vec.new(heap),

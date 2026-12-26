@@ -250,6 +250,12 @@ struct DefaultTaken {
     DefaultTaken *next;
 };
 
+typedef struct IdentifiedType IdentifiedType;
+struct IdentifiedType {
+    Type type;
+    IdentifiedType *next;
+};
+
 typedef struct Solution Solution;
 // A search for what gives a type a trait: how many goals are open, and what was proven that rests
 // on one of them.
@@ -261,6 +267,8 @@ typedef struct {
 typedef struct {
     Program *program;
     DefaultTaken *defaults, **default_tail;
+    // The types whose `id` was asked, each by its place.
+    IdentifiedType *identified;
     Implementation *blocks, **block_tail;
     struct TypeUse *uses;
     struct ArgumentUse *arguments;

@@ -1,4 +1,6 @@
 #include "reflection.h"
+#include "comptime.h"
+#include "instance.h"
 #include "traits.h"
 #include <string.h>
 
@@ -54,7 +56,8 @@ static bool chooses_instance(Checker *c, const Node *inner) {
 }
 bool type_property(Text name) {
     return equals(name, "fields") || equals(name, "variants") || equals(name, "name") ||
-           equals(name, "is_number") || equals(name, "is_enum") || equals(name, "is_copy");
+           equals(name, "is_number") || equals(name, "is_enum") || equals(name, "is_copy") ||
+           equals(name, "id");
 }
 static bool bound_function(Checker *c, Text method) {
     const char *name = copy_text(c->arena, method);
@@ -144,6 +147,29 @@ static Reflected no_property(Checker *c, const Node *n, const char *subject, con
     diagnose(c->syntax, (Problem){.span = at->span, .text = combine(c->arena, prefix, "`: ", why)});
     return (Reflected){.kind = INVALID_REFLECTION};
 }
+static size_t type_id(Checker *c, Type type) {
+    IdentifiedType **at = &c->checked->identified;
+    size_t id = 0;
+    while (*at && !same_type((*at)->type, type)) {
+        at = &(*at)->next;
+        ++id;
+    }
+    if (!*at) {
+        *at = NEW(c->arena, IdentifiedType, 1);
+        **at = (IdentifiedType){.type = type};
+    }
+    return id;
+}
+static Expr *field_default(Checker *c, const Node *n, Reflected of) {
+    Function *f = of.part.field->fallback->function;
+    if (!f) {
+        collect_defaults(c->checked, named_record(of.owner)->item->value.record);
+        f = of.part.field->fallback->function;
+    }
+    const Generics g = fresh_arguments(c->arena, f->generics);
+    infer(g, f->owner, of.owner);
+    return constant_instance(c, n, f, g);
+}
 Reflected read_reflected(Checker *c, const Node *n) {
     while (n->kind == N_PAREN) {
         n = required(n, R_INNER);
@@ -192,12 +218,16 @@ Reflected read_reflected(Checker *c, const Node *n) {
         if (property(c, n, "is_enum")) {
             return (Reflected){.kind = REFLECT_BOOL, .part.number = type.kind == ENUM_TYPE};
         }
+        if (property(c, n, "id")) {
+            return (Reflected){.kind = REFLECT_ID, .part.number = type_id(c, type)};
+        }
         if (ident(c, base, "Self") && c->function && !c->function->trait) {
             return (Reflected){0};
         }
         return no_property(
             c, n, "a type",
-            "`name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are read of one");
+            "`name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read "
+            "of one");
     case REFLECT_FIELD:
         if (property(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT, .part.text = of.part.field->name};
@@ -205,7 +235,21 @@ Reflected read_reflected(Checker *c, const Node *n) {
         if (property(c, n, "type")) {
             return (Reflected){.kind = REFLECT_TYPE, .owner = of.part.field->type};
         }
-        return no_property(c, n, "a field of a type", "`name` and `type` are read of one");
+        if (property(c, n, "has_default")) {
+            return (Reflected){.kind = REFLECT_BOOL,
+                               .part.number = of.part.field->fallback != NULL};
+        }
+        if (property(c, n, "default")) {
+            if (of.part.field->fallback) {
+                return (Reflected){.kind = REFLECT_DEFAULT, .owner = type, .part = of.part};
+            }
+            const char *start = combine(c->arena, "the field `", of.part.field->name,
+                                        "` has no default: `has_default` asks whether there is");
+            diagnose(c->syntax, (Problem){.span = token_of(n, R_NAME)->span, .text = start});
+            return (Reflected){.kind = INVALID_REFLECTION};
+        }
+        return no_property(c, n, "a field of a type",
+                           "`name`, `type`, `has_default` and `default` are read of one");
     case REFLECT_VARIANT:
         if (property(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT, .part.text = of.part.variant->name};
@@ -226,7 +270,10 @@ Reflected read_reflected(Checker *c, const Node *n) {
     case REFLECT_TEXT:
     case REFLECT_BOOL:
     case REFLECT_INDEX:
-        return no_property(c, n, "what is read of a type", "it is a text, a `bool` or a number");
+    case REFLECT_ID:
+    case REFLECT_DEFAULT:
+        return no_property(c, n, "what is read of a type",
+                           "it is a text, a `bool`, a number or the default of a field");
     }
     return (Reflected){0};
 }
@@ -352,6 +399,13 @@ Expr *reflected_value(Checker *c, const Node *n) {
     }
     case REFLECT_INDEX:
         return counted(c, n, value.part.number);
+    case REFLECT_ID: {
+        Expr *e = make_expr(c, n, LITERAL, primitive("u64"), NULL);
+        e->value.bits = value.part.number;
+        return e;
+    }
+    case REFLECT_DEFAULT:
+        return field_default(c, n, value);
     case INVALID_REFLECTION:
         break;
     default:

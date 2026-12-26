@@ -199,7 +199,7 @@ struct ByVariant[T] { comptime for v in T.variants { a: v.name, comptime for f i
 src/main.hype:118:97: error: expected a type
 struct ByVariant[T] { comptime for v in T.variants { a: v.name, comptime for f in v.fields { b: f.name } } }
                                                                                                 ^^^^^^
-src/main.hype:123:44: error: a type has no `f`: `name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are read of one
+src/main.hype:123:44: error: a type has no `f`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
 struct OfNoMember[T] { comptime for f in T.f { f.name: &f.type } }
                                            ^
 src/main.hype:125:38: error: a `comptime for` goes through the `fields` or the `variants` of a type

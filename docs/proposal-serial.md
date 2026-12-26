@@ -189,7 +189,6 @@ export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, R
 
 ## The plan
 
-1. **The language**: `f.has_default` and `f.default`, as in [arguments](proposal-args.md#the-plan), whichever lands first, and `T.id`, in both compilers and `DESIGN.md`.
 2. **The traits and JSON**: `Encode`, `Decode`, `Sink`, `Source`, errors, `json` in both layouts and both ways to read, `Json`. Held to [JSONTestSuite](https://github.com/nst/JSONTestSuite), and each type of `core` there and back by `Made` values.
 3. **JSON of others**: `@JsonNames`, `@JsonName`, `@JsonTag`, maps. The language server goes by it, and its `json.hype` and `json_writer.hype` go. So the bootstrap in C compiles the package too.
 4. **`packed`**, by rows and by columns, with the copy of whole lists. Its bytes are written down in the documentation and held by tests. Bytes cut short and changed at random give an error or a value, never a panic.

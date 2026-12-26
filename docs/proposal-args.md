@@ -96,7 +96,6 @@ export enum UsageError { NoCommand, UnknownCommand(...), UnknownOption(...), NoV
 
 ## The plan
 
-1. **`f.has_default` and `f.default`**, in both compilers and `DESIGN.md`, with cases in `tests/run` and `tests/check`.
 2. **One struct**: `Arg`, `Place`, `Value`, `Field`, `Args`, `Stop`, the errors. Tests by tables of command lines, each with what it gives or its exact error.
 3. **Commands**, and options above a command. The checks as the program is compiled, each a case in `tests/check`.
 4. **Help**, held to its exact text, and the nearest name.

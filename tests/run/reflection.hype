@@ -163,6 +163,10 @@ fn name_of[T]() -> &Str {
 fn counts[T]() -> bool {
     (T).is_number
 }
+// Of a type's number nothing is known but which others have it.
+fn are_one[A, B]() -> bool {
+    A.id == B.id
+}
 fn is_skipped[T]() -> bool {
     (T).has(Skipped)
 }
@@ -175,6 +179,9 @@ fn main()
     Out.print(counts[i64]())
     Out.print(counts[bool]())
     Out.print(is_skipped[i64]())
+    Out.print("${are_one[i64, i64]()} ${are_one[i64, u64]()}")
+    Out.print("${are_one[Listed[Vec2], Listed[Vec2]]()} ${are_one[Listed[Vec2], Listed[Sums]]()}")
+    Out.print("${are_one[&Str, &Str]()} ${are_one[(a: u8), (b: u8)]()}")
     let p = Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann")
     show(&p)
     show(&5_i64)
