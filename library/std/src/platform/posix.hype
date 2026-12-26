@@ -8,7 +8,8 @@ use core.target
 use core.target.Os
 use fs.FileKind
 use platform.buffer.{Buffer, SIZE, new_buffer}
-use process.{ChildFiles, Command, Ended, Ready}
+use platform.child.Ready
+use process.{ChildFiles, Command, Ended}
 use terminal.Size
 
 /// `ENOTEMPTY`.

@@ -9,7 +9,7 @@ use tasks.run.resume
 use tasks.scheduler.Scheduler
 use tasks.task.{BUDGET, Task, TaskState}
 use tasks.timers.{NEVER, Timers}
-use threads.{Placed, PlacedWork, ThreadStart}
+use thread_start.{Placed, PlacedWork, ThreadStart}
 
 /// After how many turns in a row a worker looks whether a timer's time is up.
 comptime TURNS_PER_LOOK = 64_u32

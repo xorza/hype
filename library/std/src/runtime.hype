@@ -12,7 +12,7 @@ use platform.{linux_child, system}
 use pool.{PAGE, SystemPages, pages_of}
 use pools
 use pools.Pools
-use threads.ThreadStart
+use thread_start.ThreadStart
 
 /// Where the pools are, 0 until a call maps their pages: the runtime's block, every byte zero as the
 /// program starts.

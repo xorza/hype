@@ -20,7 +20,7 @@ use net.net_error.NetError
 use net.raw_address.RawAddress
 use tasks.pool.{Block, Request}
 use tasks.task.{Task, this_task}
-use threads.{Placed, PlacedWork}
+use thread_start.{Placed, PlacedWork}
 
 comptime NONE: Ip = Ip.V4([0, 0, 0, 0])
 

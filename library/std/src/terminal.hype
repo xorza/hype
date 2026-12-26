@@ -3,9 +3,7 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
-use env.{Env, SystemEnv}
-use platform.system
-use terminal.colors.{Colors, UNTOLD}
+use terminal.colors.Colors
 use terminal.paint.Paint
 
 /// The terminal of the program's streams.
@@ -36,27 +34,10 @@ export enum Stream { Output, Error }
 export struct Size { export columns: usize, export rows: usize }
 
 impl Stream {
-    fn number(self: Self) -> i32 {
+    pub fn number(self: Self) -> i32 {
         match self {
             .Output => 1,
             .Error => 2,
-        }
-    }
-}
-
-pub struct SystemTerminal { }
-
-@default
-impl Terminal for SystemTerminal {
-    fn size(self: &Self, stream: Stream) -> Option[Size] {
-        let size = unsafe { system.terminal_size(stream.number()) }?
-        // A pseudo-terminal that nobody gave a size.
-        (size.columns > 0 && size.rows > 0).then(|| size)
-    }
-
-    fn colors(self: &Self, stream: Stream) -> Colors {
-        with Env = SystemEnv() {
-            Colors.of(unsafe { system.has_sequences(stream.number()) }, UNTOLD)
         }
     }
 }

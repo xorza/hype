@@ -10,7 +10,8 @@ use core.path.join
 use core.string.String
 use core.target
 use core.target.Os
-use fs.{Fs, make_empty, write_text}
+use fs.Fs
+use fs.tests.{make_empty, write_text}
 use platform.system
 use tasks.{Tasks, WaitError}
 use watch.{Watch, WatchError, WatchOptions, Watches}

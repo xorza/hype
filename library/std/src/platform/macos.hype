@@ -8,11 +8,11 @@ use core.path.name
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use fs.{FileInfo, FileKind, OpenMode, Seen}
+use fs.{FileInfo, FileKind, Itself, OpenMode, Seen}
 use intrinsics.thread_entry
 use platform.buffer.{SIZE, new_buffer}
 use platform.{c, posix, system}
-use platform.system.{FAULT_STACK, Itself, Tried, Wanted}
+use platform.system.{FAULT_STACK, Tried, Wanted}
 use terminal.Size
 use time.Time
 

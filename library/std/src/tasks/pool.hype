@@ -10,7 +10,7 @@ use platform.system
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
 use tasks.task.Task
-use threads.{Placed, PlacedWork, ThreadStart, ThreadWork}
+use thread_start.{Placed, PlacedWork, ThreadStart, ThreadWork}
 
 /// The most threads. What is asked for past them waits its turn.
 comptime THREADS_MAX = 512_usize

@@ -1,0 +1,106 @@
+//! What the system started the program with.
+
+use core.mem.{align_of, size_of}
+use core.panic.assert
+use core.{ptr, slice}
+use core.sync.Atomic
+use env.{ArgsError, Env, VarError}
+use intrinsics.{heap_alloc, lock, out_of_memory, unlock}
+use platform.system
+use platform.variables.value_of
+use threads.Threads
+
+pub struct SystemEnv { }
+
+@default
+impl Env for SystemEnv {
+    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+        unsafe {
+            let start = system.start_words()
+            let count = start.read()
+            for at in 0..count {
+                if Str.from_bytes(system.arg(at)) is None {
+                    fail ArgsError(index: at)
+                }
+            }
+            Ok(slice.from_parts(kept_list(count), count))
+        }
+    }
+
+    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+        unsafe {
+            let texts: *mut *mut Option[*mut u8] = system.start_words().add(system.VARS).cast()
+            mut next = texts.read()
+            while next.read() is Some(text) {
+                let text = system.bytes_at(text)
+                if value_of(text, name.as_bytes()) is Some(value) {
+                    return match Str.from_bytes(value) {
+                        Some(value) => Ok(Some(value)),
+                        None => fail VarError(),
+                    }
+                }
+                next = next.add(1)
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// The `count` arguments, which are UTF-8, as the list that the first call makes, which the program never
+/// gives back.
+unsafe fn kept_list(count: usize) -> *mut &Str {
+    unsafe {
+        let word = system.shared_word(system.LIST)
+        let kept: *mut Option[*mut &Str] = word.add(1).cast()
+        lock(word)
+        defer unlock(word)
+        if kept.read() is Some(list) {
+            return list
+        }
+        let list = list_of(count)
+        kept.write(Some(list))
+        list
+    }
+}
+
+/// The `count` arguments, as a list of its own.
+unsafe fn list_of(count: usize) -> *mut &Str {
+    if count == 0 {
+        return ptr.dangling()
+    }
+    let list: *mut &Str = match unsafe { heap_alloc(count * size_of[&Str](), align_of[&Str]()) } {
+        Some(list) => list.cast(),
+        None => out_of_memory(),
+    }
+    for at in 0..count {
+        unsafe { list.add(at).write(Str.from_bytes_unchecked(system.arg(at))) }
+    }
+    list
+}
+
+test "every thread is given one list of the arguments" fn()
+        uses Env, Threads {
+    let list = || match Env.args() {
+        Ok(args) => args.as_ptr().address(),
+        Err(_) => 0,
+    }
+    let first = Atomic.new(0_usize)
+    let others = Atomic.new(0_usize)
+    // Each waits for the rest, so the eight ask at once where there are processors for them.
+    let came = Atomic.new(0_usize)
+    Threads.run(8, |_| {
+        came.add(1).drop()
+        for _ in 0..10_000_u32 {
+            if came.load() == 8 {
+                break
+            }
+        }
+        let found = list()
+        if first.compare_swap(0, found) is Err(kept) && kept != found {
+            others.add(1).drop()
+        }
+    })
+    assert(first.load() != 0)
+    assert(first.load() == list())
+    assert(others.load() == 0)
+}

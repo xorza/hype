@@ -10,13 +10,14 @@ use core.target
 use core.target.Os
 use intrinsics.{clone_child, syscall}
 use platform.buffer.{Buffer, SIZE, new_buffer}
+use platform.child.{Pipe, Ready, Started}
 use platform.linux.{
     CLONE, KILL, LSEEK, SIGPIPE, SIG_DFL, SIG_IGN, STOPS, action_of, close, hold_stops, let_through,
     map, number, on_signal, poll, result, unmap,
 }
 use platform.{posix, system}
 use platform.text_list.TextList
-use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
+use process.{ChildFiles, Command, Ended}
 
 comptime GETCWD = number(17, 79)
 comptime DUP3 = number(24, 292)

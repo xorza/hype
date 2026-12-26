@@ -8,8 +8,8 @@ use core.ops.Destroy
 use core.panic.assert
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use platform.system.bytes_at
-use platform.text_list.each_kept
 use platform.utf16.Units
+use platform.variables.each_kept
 use platform.windows_start.args_of
 use process.{Command, Variable}
 

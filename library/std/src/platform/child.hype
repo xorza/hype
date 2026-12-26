@@ -1,0 +1,29 @@
+//! What each system says of a child, and of the files of programs.
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+
+/// A child as the system starts it: its number, and the file that says that it ended, where there is one.
+@derive(Copy)
+pub struct Started { export process: i64, export end: Option[i32] }
+
+/// A pipe: what is written to `to`, which a child may be given, is read from `from`.
+@derive(Copy)
+pub struct Pipe { export from: i32, export to: i32 }
+
+/// The milliseconds a wait of `ns` takes, `max` at most: not one less, or it would end too soon and
+/// be asked for again.
+pub fn whole_ms(ns: i64, max: i64) -> i64 {
+    let ms = (ns - 1) / 1_000_000 + 1
+    if ms > max { max } else { ms }
+}
+
+/// Which of a child's files have something to say.
+@derive(Copy)
+pub struct Ready { export is_ended: bool, export is_output: bool, export is_error: bool }
+
+/// What the name of a program's file ends with.
+pub comptime PROGRAM_END: &Str = if target.os == Os.Windows { ".exe" } else { "" }
+/// What parts the folders of `PATH`.
+pub comptime FOLDERS_PART: u8 = if target.os == Os.Windows { 0x3b } else { 0x3a }

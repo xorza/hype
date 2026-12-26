@@ -47,6 +47,9 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **A file that asks one system for something is under that system's condition**, and `platform/system.hype` alone tells
   them apart. What asks nothing of it is a file of its own with none, as `windows_command.hype`, so its tests run on any.
   `linked.hype` has none either, as the compiler names what is in it.
+- **An effect and its types are in one file and what asks the system for them in another**, `fs.hype` and `fs/system.hype`, so
+  `platform` names the types of the first and is named by the second alone. Refused: both in one file, by which each effect and the
+  whole of `platform` name each other, and to read one is to read all.
 - **A pool cuts blocks up to 4 KiB from aligned 64 KiB runs**, as
   [mimalloc](https://www.microsoft.com/en-us/research/blog/mimalloc-a-high-performance-scalable-memory-allocator-for-the-modern-era/)
   groups blocks of one size. On the last free the pool detaches the run without scanning the others.

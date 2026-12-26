@@ -3,9 +3,8 @@
 use core.mem.{align_of, size_of}
 use core.ops.Destroy
 use core.panic.assert
-use env.value_of
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
-use platform.system
+use platform.variables.each_kept
 use process.Command
 
 /// A list of pointers, `None` after them, each to a text that a zero ends.
@@ -98,26 +97,6 @@ impl TextList {
 
     fn end(self: &mut Self) {
         unsafe { self.start.add(self.count).write(None) }
-    }
-}
-
-/// Gives each variable of this program that a command's child gets too.
-pub(parent) fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
-    unsafe {
-        let texts: *mut *mut Option[*mut u8] = system.start_words().add(system.VARS).cast()
-        mut next = texts.read()
-        while next.read() is Some(text) {
-            mut is_kept = true
-            for one in command.vars {
-                if value_of(system.bytes_at(text), one.name.as_bytes()) is Some(_) {
-                    is_kept = false
-                }
-            }
-            if is_kept {
-                give(text)
-            }
-            next = next.add(1)
-        }
     }
 }
 

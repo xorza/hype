@@ -13,7 +13,8 @@ use core.string.String
 use core.target
 use core.target.Os
 use core.vec.Vec
-use fs.{Seen, real_path_of}
+use fs.Seen
+use fs.system.real_path_of
 use platform.system
 use tasks.{Stopped, Tasks, TimedOut}
 use tasks.task.{Task, begin, this_task}

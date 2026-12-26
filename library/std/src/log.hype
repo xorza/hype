@@ -10,9 +10,10 @@ use log.log_form.{FormedLine, LogForm, TextForm}
 use log.log_line.LINE_LEN
 use log.logged.{Fields, LogValue, Named}
 use platform.system
-use terminal.{Stream, SystemTerminal, Terminal}
+use terminal.{Stream, Terminal}
 use terminal.colors.Colors
 use terminal.paint.Paint
+use terminal.system.SystemTerminal
 
 /// How much a record matters, the most first, so that `level <= Level.Info` is all that `Info` lets through.
 @derive(Copy, Eq)

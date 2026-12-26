@@ -1,0 +1,18 @@
+//! The clocks of the system.
+
+use clock.{Clock, Instant}
+use platform.system
+use time.Time
+
+pub struct SystemClock { }
+
+@default
+impl Clock for SystemClock {
+    fn now(self: &Self) -> Instant {
+        Instant(ns: unsafe { system.now_ns() })
+    }
+
+    fn time(self: &Self) -> Time {
+        unsafe { system.time() }
+    }
+}

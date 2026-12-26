@@ -1,0 +1,37 @@
+//! The variables of the environment, each a `NAME=value`.
+
+use platform.system
+use process.Command
+
+/// The value of `text`, a `NAME=value`, where its name is `name`.
+pub fn value_of(text: &[u8], name: &[u8]) -> Option[&[u8]] from text {
+    // A name holds no `=`: what stands before the first is the whole of it.
+    mut end = 0_usize
+    while end < text.len() && text[end] != 0x3d {
+        end += 1
+    }
+    if end == 0 || end == text.len() || !system.is_same_variable(&text[..end], name) {
+        return None
+    }
+    Some(&text[end + 1..])
+}
+
+/// Gives each variable of this program that a command's child gets too.
+pub(parent) fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
+    unsafe {
+        let texts: *mut *mut Option[*mut u8] = system.start_words().add(system.VARS).cast()
+        mut next = texts.read()
+        while next.read() is Some(text) {
+            mut is_kept = true
+            for one in command.vars {
+                if value_of(system.bytes_at(text), one.name.as_bytes()) is Some(_) {
+                    is_kept = false
+                }
+            }
+            if is_kept {
+                give(text)
+            }
+            next = next.add(1)
+        }
+    }
+}

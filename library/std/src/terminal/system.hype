@@ -1,0 +1,24 @@
+//! The terminal of the system.
+
+use env.Env
+use env.system.SystemEnv
+use platform.system
+use terminal.{Size, Stream, Terminal}
+use terminal.colors.{Colors, UNTOLD}
+
+pub struct SystemTerminal { }
+
+@default
+impl Terminal for SystemTerminal {
+    fn size(self: &Self, stream: Stream) -> Option[Size] {
+        let size = unsafe { system.terminal_size(stream.number()) }?
+        // A pseudo-terminal that nobody gave a size.
+        (size.columns > 0 && size.rows > 0).then(|| size)
+    }
+
+    fn colors(self: &Self, stream: Stream) -> Colors {
+        with Env = SystemEnv() {
+            Colors.of(unsafe { system.has_sequences(stream.number()) }, UNTOLD)
+        }
+    }
+}

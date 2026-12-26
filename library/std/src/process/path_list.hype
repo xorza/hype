@@ -9,7 +9,8 @@ use core.{path, target}
 use core.string.String
 use core.target.Os
 use env.{ArgsError, Env, VarError}
-use fs.{File, Fs, OpenMode, make_empty}
+use fs.{File, Fs, OpenMode}
+use fs.tests.make_empty
 use process.find_program
 
 /// A `PATH` of the test's own.

@@ -8,8 +8,9 @@ use core.target
 use core.target.Os
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{c, macos, posix, system}
+use platform.child.{Pipe, Ready, Started, whole_ms}
 use platform.text_list.TextList
-use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
+use process.{ChildFiles, Command, Ended}
 
 /// The child has the files the actions name and no other.
 comptime POSIX_SPAWN_CLOEXEC_DEFAULT = 0x4000_i16

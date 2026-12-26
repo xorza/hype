@@ -14,7 +14,8 @@ use core.path.{is_absolute, parent}
 use core.{slice, target}
 use core.string.String
 use core.target.Os
-use fs.{File, FileInfo, FileKind, Fs, OpenMode, make_empty}
+use fs.{File, FileInfo, FileKind, Fs, OpenMode}
+use fs.tests.make_empty
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, heap_alloc, heap_free, out_of_memory,
     thread_entry,

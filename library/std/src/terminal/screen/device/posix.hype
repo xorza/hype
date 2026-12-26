@@ -5,7 +5,8 @@
 use core.io_error.IoError
 use core.target
 use core.target.Os
-use env.{Env, SystemEnv}
+use env.Env
+use env.system.SystemEnv
 use platform.{linux, macos, system}
 use process.ChildFiles
 use terminal.screen.{OpenError, ScreenOptions}

@@ -1,0 +1,153 @@
+//! The files of the system. `platform` names what `fs` has, so what asks it stands here.
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.path
+use core.string.String
+use core.vec.Vec
+use fs.{FileInfo, Fs, OpenMode}
+use platform.remove_tree.remove_tree
+use platform.system
+use time.Time
+
+struct SystemFs { }
+
+@default
+impl Fs for SystemFs {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+        unsafe { system.open(path, mode) }
+    }
+
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+        unsafe { system.read(file, into) }
+    }
+
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+        unsafe { system.write(file, bytes) }
+    }
+
+    fn close(self: &Self, file: i32) {
+        unsafe { system.close(file) }
+    }
+
+    fn flush(self: &Self, file: i32) -> Result[(), IoError] {
+        unsafe { system.flush(file) }
+    }
+
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError] {
+        unsafe { system.set_modified(file, time) }
+    }
+
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
+        unsafe { system.open_for(path, old) }
+    }
+
+    fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        unsafe { system.make_own_folder(path) }
+    }
+
+    fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
+        mut folder: Option[String] = None
+        unsafe { system.temp_folder(|path| folder = text_of(heap, path)) }?
+        match folder.move() {
+            Some(folder) => Ok(folder.move()),
+            None => fail IoError.NotUtf8,
+        }
+    }
+
+    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
+        unsafe { system.info(path) }
+    }
+
+    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+        unsafe { system.is_program(path) }
+    }
+
+    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
+        mut names: Vec[String] = Vec.new(heap)
+        mut is_text = true
+        unsafe {
+            system.list(path, |name| {
+                match text_of(heap, name) {
+                    Some(name) => {
+                        // The folder itself, and the one above it.
+                        if name.as_str() != "." && name.as_str() != ".." {
+                            names.push(name.move())
+                        }
+                    },
+                    None => is_text = false,
+                }
+            })?
+        }
+        if !is_text {
+            fail IoError.NotUtf8
+        }
+        // Each system has an order of its own.
+        names.as_mut_slice().sort()
+        Ok(names.move())
+    }
+
+    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        unsafe { system.make_folder(path) }
+    }
+
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError] {
+        unsafe { system.make_link(path, to) }
+    }
+
+    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+        unsafe { system.remove(path) }
+    }
+
+    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        unsafe { system.remove_folder(path) }
+    }
+
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError] {
+        let path = without_separators(path)
+        unsafe {
+            match system.remove(path) {
+                Err(.IsAFolder) => { },
+                removed => return removed,
+            }
+            match system.remove_folder(path) {
+                Err(.NotEmpty) => remove_tree(heap, path),
+                removed => removed,
+            }
+        }
+    }
+
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+        unsafe { system.rename(from, to) }
+    }
+
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+        real_path_of(heap, path)
+    }
+}
+
+/// As `Fs.real_path` of the system.
+pub fn real_path_of(heap: Heap, path: &Str) -> Result[String, IoError] {
+    mut real: Option[String] = None
+    unsafe { system.real_path(path, |path| real = text_of(heap, path)) }?
+    match real.move() {
+        Some(real) => Ok(real.move()),
+        None => fail IoError.NotUtf8,
+    }
+}
+
+/// A path without those after its last name, as with one a link is what it leads to.
+fn without_separators(whole: &Str) -> &Str {
+    if path.name(whole) is None {
+        return whole
+    }
+    mut len = whole.len()
+    while system.is_separator(whole.as_bytes()[len - 1]) {
+        len -= 1
+    }
+    &whole[..len]
+}
+
+fn text_of(heap: Heap, bytes: &[u8]) -> Option[String] {
+    Some(String.from(heap, Str.from_bytes(bytes)?))
+}

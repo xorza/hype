@@ -1,6 +1,7 @@
 //! How long the calls of a bench take, as `hype bench` tells it.
 
-use clock.{Clock, Duration, Instant, SystemClock}
+use clock.{Clock, Duration, Instant}
+use clock.system.SystemClock
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy

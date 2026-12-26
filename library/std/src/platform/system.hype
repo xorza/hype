@@ -11,10 +11,11 @@ use core.panic.{assert, panic}
 use core.{slice, target}
 use core.target.Os
 use core.vec.Vec
-use fs.{FileInfo, FileKind, OpenMode, Seen}
+use fs.{FileInfo, FileKind, Itself, OpenMode, Seen}
 use intrinsics.{atomic_compare_swap, atomic_load, fault_entry, start_data}
+use platform.child.{Pipe, Ready, Started}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
-use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX, Pipe, Ready, Started}
+use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX}
 use terminal.Size
 use time.Time
 
@@ -368,11 +369,6 @@ pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     Ok(unsafe { info(path) }?.kind == FileKind.Folder)
 }
 
-/// What the name of a program's file ends with.
-pub comptime PROGRAM_END: &Str = if target.os == Os.Windows { ".exe" } else { "" }
-/// What parts the folders of `PATH`.
-pub comptime FOLDERS_PART: u8 = if target.os == Os.Windows { 0x3b } else { 0x3a }
-
 pub unsafe fn is_program(path: &Str) -> Result[bool, IoError] {
     unsafe {
         comptime match target.os {
@@ -429,17 +425,6 @@ pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
             .Macos => macos.remove(path),
             .Windows => windows.remove(path),
         }
-    }
-}
-
-/// What is at a path itself, a link and not what it leads to, which is `Other`. Two that are equal are one: `disk` and `file` are the
-/// numbers the system has it by.
-@derive(Copy, Eq)
-pub struct Itself { pub kind: FileKind, pub disk: u64, pub file: u64 }
-
-impl Itself {
-    pub fn is_folder(self: &Self) -> bool {
-        self.kind == FileKind.Folder
     }
 }
 

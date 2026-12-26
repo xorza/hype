@@ -13,7 +13,8 @@ use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
 use core.vec.Vec
-use fs.{File, FileKind, Fs, OpenMode, make_empty, read_whole, write_text}
+use fs.{File, FileKind, Fs, OpenMode}
+use fs.tests.{make_empty, read_whole, write_text}
 use platform.system
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom

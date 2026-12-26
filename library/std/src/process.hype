@@ -6,14 +6,12 @@ use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.io_error.IoError
 use core.marker.Copy
-use core.panic.assert
-use core.{path, target}
+use core.path
 use core.string.String
-use core.target.Os
 use env.{Env, VarError}
 use fs.Fs
 use platform.buffer.new_buffer
-use platform.system
+use platform.child.{FOLDERS_PART, PROGRAM_END}
 use process.folders.folders_of
 
 /// A program to start.
@@ -185,9 +183,9 @@ export enum StopError {
 /// over, or a file of the current one would be taken for a program.
 export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarError]
         uses Env, Fs {
-    let file = String.from(heap, "${name}${system.PROGRAM_END}")
+    let file = String.from(heap, "${name}${PROGRAM_END}")
     let list = Env.var("PATH")? else { return Ok(None) }
-    for folder in &folders_of(heap, list, system.FOLDERS_PART) {
+    for folder in &folders_of(heap, list, FOLDERS_PART) {
         if path.is_absolute(folder.as_str()) {
             let whole = path.join(heap, folder.as_str(), file.as_str())
             if Fs.is_program(whole.as_str()) == Ok(true) {
@@ -196,165 +194,4 @@ export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarErro
         }
     }
     Ok(None)
-}
-
-/// A child as the system starts it: its number, and the file that says that it ended, where there is one.
-@derive(Copy)
-pub struct Started { export process: i64, export end: Option[i32] }
-
-/// A pipe: what is written to `to`, which a child may be given, is read from `from`.
-@derive(Copy)
-pub struct Pipe { export from: i32, export to: i32 }
-
-/// The milliseconds a wait of `ns` takes, `max` at most: not one less, or it would end too soon and
-/// be asked for again.
-pub fn whole_ms(ns: i64, max: i64) -> i64 {
-    let ms = (ns - 1) / 1_000_000 + 1
-    if ms > max { max } else { ms }
-}
-
-/// Which of a child's files have something to say.
-@derive(Copy)
-pub struct Ready { export is_ended: bool, export is_output: bool, export is_error: bool }
-
-struct SystemProcesses { }
-
-@default
-impl Processes for SystemProcesses {
-    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
-        unsafe {
-            let input = match command.streams {
-                .Shared => {
-                    let started = system.start_child(command, None)?
-                    return Ok(ChildFiles(process: started.process, end: started.end))
-                },
-                .Read(input) => {
-                    if input.len() > INPUT_BYTES_MAX {
-                        fail IoError.InvalidArgument
-                    }
-                    system.input_of(input)?
-                },
-            }
-            defer system.close(input)
-            let output = system.new_pipe()?
-            defer system.close(output.to)
-            let error = match system.new_pipe() {
-                Ok(error) => error.move(),
-                Err(why) => {
-                    system.close(output.from)
-                    fail why
-                },
-            }
-            defer system.close(error.to)
-            match system.start_child(command, Some([input, output.to, error.to])) {
-                Ok(started) => Ok(
-                    ChildFiles(
-                        process: started.process,
-                        end: started.end,
-                        output: Some(output.from),
-                        error: Some(error.from),
-                    ),
-                ),
-                Err(why) => {
-                    system.close(output.from)
-                    system.close(error.from)
-                    fail why
-                },
-            }
-        }
-    }
-
-    fn read(
-        self: &Self,
-        child: &mut ChildFiles,
-        into: &mut [u8],
-        until: Option[Instant],
-    ) -> Result[ChildRead, IoError] {
-        assert(into.len() > 0)
-        unsafe {
-            loop {
-                mut left_ns: Option[i64] = None
-                if until is Some(until) {
-                    let left = until.ns - system.now_ns()
-                    if left <= 0 {
-                        return Ok(ChildRead.Late)
-                    }
-                    left_ns = Some(left)
-                }
-                if child.rest is Some(rest) {
-                    return read_rest(child, rest, into)
-                }
-                let ready = system.wait_ready(child, left_ns)?
-                if ready.is_ended {
-                    // All the child wrote is in its pipes by now, and what comes later is not its own.
-                    child.rest = Some(
-                        Rest(output: left_in(child.output)?, error: left_in(child.error)?),
-                    )
-                } else if ready.is_output && child.output is Some(output) {
-                    let count = system.read_pipe(output, into)?
-                    if count > 0 {
-                        return Ok(ChildRead.Output(count))
-                    }
-                    system.close(output)
-                    child.output = None
-                } else if ready.is_error && child.error is Some(error) {
-                    let count = system.read_pipe(error, into)?
-                    if count > 0 {
-                        return Ok(ChildRead.Error(count))
-                    }
-                    system.close(error)
-                    child.error = None
-                }
-            }
-        }
-    }
-
-    fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
-        close_all(&child)
-        unsafe { system.wait_child(child.process) }
-    }
-
-    fn kill(self: &Self, child: &ChildFiles) -> Result[(), IoError] {
-        unsafe { system.kill_child(child.process) }
-    }
-}
-
-/// The next piece of a child that has ended.
-fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[ChildRead, IoError] {
-    if rest.output > 0 && child.output is Some(output) {
-        let wanted = min(rest.output, into.len())
-        let count = unsafe { system.read_pipe(output, &mut into[..wanted]) }?
-        // They are in the pipe, and nobody else reads it.
-        assert(count > 0)
-        child.rest = Some(Rest(output: rest.output - count, error: rest.error))
-        return Ok(ChildRead.Output(count))
-    }
-    if rest.error > 0 && child.error is Some(error) {
-        let wanted = min(rest.error, into.len())
-        let count = unsafe { system.read_pipe(error, &mut into[..wanted]) }?
-        assert(count > 0)
-        child.rest = Some(Rest(output: 0, error: rest.error - count))
-        return Ok(ChildRead.Error(count))
-    }
-    Ok(ChildRead.Ended)
-}
-
-fn min(a: usize, b: usize) -> usize {
-    if a < b { a } else { b }
-}
-
-/// How many bytes a pipe holds: none where it was closed.
-fn left_in(file: Option[i32]) -> Result[usize, IoError] {
-    match file {
-        Some(file) => unsafe { system.unread(file) },
-        None => Ok(0),
-    }
-}
-
-fn close_all(child: &ChildFiles) {
-    for file in &[child.end, child.output, child.error] {
-        if *file is Some(file) {
-            unsafe { system.close(file) }
-        }
-    }
 }

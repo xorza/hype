@@ -12,7 +12,7 @@ use core.vec.Vec
 use intrinsics.start_thread
 use platform.{linux, macos, system}
 use process.ChildFiles
-use threads.{ThreadStart, ThreadWork}
+use thread_start.{ThreadStart, ThreadWork}
 
 extern fn nothing(_signal: i32) { }
 

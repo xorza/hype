@@ -1,0 +1,50 @@
+//! What a thread is started with.
+
+use core.marker.Sync
+use erased.Erased
+
+/// What a thread of the program does.
+pub trait ThreadWork {
+    fn work(self: &Self)
+}
+
+/// The work of a thread that changes the value it is for, through the pointer it is given: the thread itself
+/// is started with a `&`, through which nothing is written. What other threads reach of the value meanwhile
+/// is behind its locks.
+pub unsafe trait PlacedWork {
+    unsafe fn run(at: *mut Self)
+}
+
+/// The work of the value at a place, kept beside it.
+pub struct Placed[T: PlacedWork] { at: *mut T }
+
+// Of a type that is `PlacedWork`, one thread runs it.
+unsafe impl[T: PlacedWork] Sync for Placed[T] { }
+
+impl[T: PlacedWork] Placed[T] {
+    /// The value is there from the start of its thread to its end, which is started once.
+    pub unsafe fn new(at: *mut T) -> Placed[T] {
+        Placed(at:)
+    }
+}
+
+impl[T: PlacedWork] ThreadWork for Placed[T] {
+    fn work(self: &Self) {
+        unsafe { T.run(self.at) }
+    }
+}
+
+/// What a thread is started with. It and the work stay where they are until the thread has done it.
+pub struct ThreadStart { work: Erased }
+
+impl ThreadStart {
+    /// `work` is there until a thread has done it.
+    pub unsafe fn new(work: &dyn ThreadWork + Sync) -> ThreadStart {
+        ThreadStart(work: unsafe { Erased.new(work) })
+    }
+
+    pub unsafe fn run(self: &Self) {
+        let work: &dyn ThreadWork + Sync = unsafe { self.work.get() }
+        work.work()
+    }
+}
