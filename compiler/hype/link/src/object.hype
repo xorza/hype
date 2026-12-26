@@ -472,14 +472,14 @@ impl Object {
     export fn link(self: &Self, heap: Heap, output: &Output) -> Result[Linked, LinkError]
             uses Threads {
         assert(self.functions.len() != 0)
-        let Output(target:, name:, is_windowed:) = *output
+        let Output(target:, name:, is_windowed:, macos:) = *output
         match target.os {
             .Linux => elf.link(heap, self, target, name),
             .Macos => {
                 if target.arch != Arch.Aarch64 {
                     fail LinkError.Unsupported(target)
                 }
-                macho.link(heap, self, name)
+                macho.link(heap, self, name, macos)
             },
             .Windows => {
                 if target.arch != Arch.X86_64 {
@@ -583,6 +583,8 @@ export struct Output {
     export name: &Str,
     /// Whether the program opens windows, for which no console is opened where it is started from none.
     export is_windowed: bool,
+    /// The first macOS it runs on, where that is a later one than each program asks for.
+    export macos: Option[u16],
 }
 
 fn appended[T: Copy](buffer: &mut Vec[T], bytes: &[T]) -> Run {
@@ -613,7 +615,7 @@ test "an executable is of the format of its target" fn(heap: Heap)
     ]
     for (target:, start:, debug:) in &starts {
         let target = Target.from_name(*target) else { panic("it is a target") }
-        match object.link(heap, &Output(target:, name: "a.exe", is_windowed: false)) {
+        match object.link(heap, &Output(target:, name: "a.exe", is_windowed: false, macos: None)) {
             Ok(linked) => {
                 assert(linked.debug_path.as_str() == *debug)
                 assert(Some(true) == match start.as_ref() {

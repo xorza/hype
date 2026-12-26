@@ -4,7 +4,7 @@ use collections.id.{Id, Run, items_of}
 use collections.interner.{Interner, SliceInterner, StrInterner}
 use collections.table.{SideTable, Table}
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
+use core.cmp.{Eq, Ord, max}
 use core.fmt.Writer
 use core.iter.Iterator
 use core.map.Map
@@ -1750,6 +1750,17 @@ impl Program {
             }
         }
         false
+    }
+
+    /// The first macOS that it runs on, where a package of it says one: the latest of them.
+    export fn macos(self: &Self) -> Option[u16] {
+        mut latest = None
+        for package in &self.packages {
+            if package.manifest() is Ok(manifest) && manifest.macos() is Some(version) {
+                latest = Some(max(version, latest else 0))
+            }
+        }
+        latest
     }
 
     /// Whether the package of `module` does not allow unsafe code.

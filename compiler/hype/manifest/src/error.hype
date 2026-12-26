@@ -78,6 +78,8 @@ export enum Form {
     Effects,
     /// Three numbers, `1.4.0`.
     Version,
+    /// The first number of a version of macOS, `26`.
+    MacosVersion,
     /// The address of a repository.
     Repository,
     /// The name a package declares.
@@ -189,6 +191,8 @@ impl Form {
     fn expected(self: Self) -> &Str {
         match self {
             .Bool => "expected `true` or `false`",
+            .MacosVersion =>
+                "expected a version of macOS from 13 on, as `26`: each program needs 12",
             .Text => "expected a string with no substitution",
             .Dependencies => {
                 "expected a named tuple of dependencies, as `(std: (path: \"../std\"))`"

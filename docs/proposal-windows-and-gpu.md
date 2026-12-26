@@ -78,8 +78,6 @@ only computes names no window.
 
 ## What the compiler lacks
 
-- **An executable for macOS says it was built for macOS 12**, `MACOS_VERSION` in `compiler/hype/link/src/macho.hype`, by which AppKit picks old behavior, and it
-  runs on systems with no Metal 4. A program needs to say 26.
 - **No file can be put into a program as it is compiled**, so shaders are arrays that `library/gpu/compile_shaders.py` writes.
 - **Shaders in Hype** need a target of their own.
 
@@ -115,7 +113,6 @@ The numbers are those of the first plan, by which its commits and reports name t
 - **`hype.gpu` over Metal 4 is a second `Driver`**, a folder beside `library/gpu/src/vulkan/`, which `system.hype` picks.
 - **`Shader` takes Metal's own form too**, beside `Shader.spirv`. The shaders of `examples/triangle` and `tests/gpu` are GLSL, and need that form as
   well.
-- **The executable says macOS 26**, by the manifest.
 - **After it the API of both packages is looked at again**, against both drivers, and may change.
 
 ### 6. What is left of `hype.gpu`
@@ -157,6 +154,7 @@ Taken as the batches were done. Each is in the `AGENTS.md` of its package with w
   Services Framework, some thirty interfaces of COM. It is not tried with a method of input yet, as the machine at hand has none.
 - **`windowed = true` in the manifest of `hype.window`** has Windows open no console for any program with that package, by its
   [console allocation policy](https://learn.microsoft.com/en-us/windows/console/console-allocation-policy).
+- **`macos = 26` in the manifest of both packages** has an executable say that system and its SDK, and `macos` of all packages of a program is the latest.
 - **A minimized window gives a picture that nobody sees**, and no error.
 - **On Windows the last picture is seen in a new size for a moment**, unstretched, as the desktop and the driver do not hold the two together. Read off the
   screen of a remote session with AMD's driver, the right one was there 30 to 95 ms after the size, at 32 pictures a second; a screen of the machine's own

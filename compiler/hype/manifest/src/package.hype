@@ -5,6 +5,7 @@ use collections.interner.StrInterner
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
+use core.number.parse_digits
 use core.string.String
 use core.vec.Vec
 use dependency.Dependency
@@ -25,6 +26,11 @@ export comptime MANIFEST_FILE: &Str = "package.hype"
 /// The name of the package that every other one sees and no manifest names.
 export comptime CORE_PACKAGE: &Str = "hype.core"
 
+/// The macOS that each program needs, which the linker states where nothing else does.
+comptime MACOS_OF_ALL = 12_u64
+/// As high as the number may be, by the 16 bits that an executable has for it.
+comptime MACOS_MAX = 0xffff_u64
+
 /// What a `package.hype` states.
 @derive(Eq)
 export struct Manifest {
@@ -35,6 +41,7 @@ export struct Manifest {
     executable: Option[Executable],
     unsafe_code: UnsafeCode,
     is_windowed: bool,
+    macos: Option[u16],
     allow_unsafe: Option[PackageList],
     allow_effects: Option[EffectLists],
     dependencies: Vec[Dependency],
@@ -74,6 +81,7 @@ enum Key {
     Executable,
     Unsafe,
     Windowed,
+    Macos,
     AllowUnsafe,
     AllowEffects,
     Dependencies,
@@ -89,6 +97,7 @@ impl Key {
             "executable" => Key.Executable,
             "unsafe" => Key.Unsafe,
             "windowed" => Key.Windowed,
+            "macos" => Key.Macos,
             "allow_unsafe" => Key.AllowUnsafe,
             "allow_effects" => Key.AllowEffects,
             "dependencies" => Key.Dependencies,
@@ -157,6 +166,14 @@ impl Manifest {
         }
         let is_unsafe = is_true(&mut reader, Key.Unsafe)
         let is_windowed = is_true(&mut reader, Key.Windowed)
+        mut macos = None
+        if find(entries, Key.Macos) is Some(entry) {
+            let at = ast.span(text, entry.value)
+            macos = macos_version(&text[at.start()..at.end()])
+            if macos is None {
+                reader.expected(Form.MacosVersion, entry.value)
+            }
+        }
         let allow_unsafe = match find(entries, Key.AllowUnsafe) {
             Some(entry) => Some(PackageList.read(&mut reader, entry.value)),
             None => None,
@@ -199,6 +216,7 @@ impl Manifest {
                 executable: executable.move(),
                 unsafe_code: if is_unsafe { UnsafeCode.Allowed } else { UnsafeCode.Refused },
                 is_windowed:,
+                macos:,
                 allow_unsafe: allow_unsafe.move(),
                 allow_effects: allow_effects.move(),
                 dependencies: dependencies.move(),
@@ -246,6 +264,11 @@ impl Manifest {
         self.is_windowed
     }
 
+    /// The first macOS that a program with this package in it runs on, where the package says one.
+    export fn macos(self: &Self) -> Option[u16] {
+        self.macos
+    }
+
     /// The packages that may have `unsafe` code where this one is built.
     export fn allow_unsafe(self: &Self) -> Option[&PackageList] {
         self.allow_unsafe.as_ref()
@@ -271,4 +294,13 @@ impl Manifest {
     export fn options(self: &Self) -> &[PackageOption] {
         self.options.as_slice()
     }
+}
+
+/// The first number of a version of macOS, digits alone. One that each program runs on is none to state.
+fn macos_version(text: &Str) -> Option[u16] {
+    let number = parse_digits(text, 10) catch _ { return None }
+    if number <= MACOS_OF_ALL || number > MACOS_MAX {
+        return None
+    }
+    Some(u16.from(number))
 }

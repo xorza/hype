@@ -53,7 +53,12 @@ fn written(
     let linked = match compile(heap, program, entry, verify) {
         Ok(object) => match object.link(
             heap,
-            &Output(target: program.target, name:, is_windowed: program.is_windowed()),
+            &Output(
+                target: program.target,
+                name:,
+                is_windowed: program.is_windowed(),
+                macos: program.macos(),
+            ),
         ) {
             Ok(linked) => linked.move(),
             Err(cause) => fail BuildError.Link(cause),
