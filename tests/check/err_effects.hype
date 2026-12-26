@@ -182,3 +182,8 @@ fn uncalled() uses Fs {
     let read = Fs.read
     Fs.read
 }
+
+// What is no implementation is told of once, and not again by what the body calls.
+fn unprovided() {
+    with Fs = 1_i32 { load("a.toml").drop() }
+}

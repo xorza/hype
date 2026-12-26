@@ -67,3 +67,45 @@ src/main.hype:74:13: note: an instance of `between` is made here
 src/main.hype:73:5: error: this call makes an instance of `paired` that holds a type written with more than 65536 types
     paired(&o)
     ^^^^^^^^^^
+src/main.hype:82:5: error: `Kept` does not implement `Copy`
+    copy_of(pair)
+    ^^^^^^^^^^^^^
+src/main.hype:80:15: note: required by this bound
+fn copy_of[T: Copy](value: &T) { }
+              ^^^^
+src/main.hype:83:5: error: `Kept` does not implement `Copy`
+    copy_of(row)
+    ^^^^^^^^^^^^
+src/main.hype:80:15: note: required by this bound
+fn copy_of[T: Copy](value: &T) { }
+              ^^^^
+src/main.hype:90:34: error: finding whether `First[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[Second[i32]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]` implements `Copy` follows more than 128 impls
+fn follows(first: &First[i32]) { copy_of(first) }
+                                 ^^^^^^^^^^^^^^
+src/main.hype:80:15: note: required by this bound
+fn copy_of[T: Copy](value: &T) { }
+              ^^^^
+src/main.hype:88:49: note: required by this impl
+impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
+                                                ^^^^
+src/main.hype:89:18: note: required by this impl
+impl[T, U: Copy] Follows[U] for T { }
+                 ^^^^^^^^^^
+src/main.hype:88:49: note: required by this impl
+impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
+                                                ^^^^
+src/main.hype:89:18: note: required by this impl
+impl[T, U: Copy] Follows[U] for T { }
+                 ^^^^^^^^^^
+src/main.hype:88:49: note: required by this impl
+impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
+                                                ^^^^
+src/main.hype:89:18: note: required by this impl
+impl[T, U: Copy] Follows[U] for T { }
+                 ^^^^^^^^^^
+src/main.hype:88:49: note: required by this impl
+impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
+                                                ^^^^
+src/main.hype:89:18: note: required by this impl
+impl[T, U: Copy] Follows[U] for T { }
+                 ^^^^^^^^^^

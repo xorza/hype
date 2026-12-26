@@ -2594,7 +2594,7 @@ static Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expec
         check_error(c, n, "the type of this is written with more than 65536 types");
         e->type = unknown;
     }
-    if (e->type.kind == UNKNOWN) {
+    if (incomplete_layout(e->type)) {
         c->function->invalid = true;
     }
     return e;

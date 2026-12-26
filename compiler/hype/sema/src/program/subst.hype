@@ -243,7 +243,9 @@ fn fill_in(program: &mut Program, ty: TyId, open: &mut Vec[TyId]) -> FillEnd {
                 } else {
                     fill_in(program, field, open)
                 }
-                if end == FillEnd.Endless || is_broken(program, field) {
+                if end == FillEnd.Endless ||
+                        program.types.facts(field).holds_error ||
+                        is_broken(program, field) {
                     program.broken_tys.insert(ty).drop()
                 }
                 if end == FillEnd.Endless {

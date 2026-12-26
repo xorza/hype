@@ -179,3 +179,34 @@ fn key_of(row: &Row) -> i32 {
     let (key:, value: _) = row.slot() else { return 0 }
     key
 }
+
+// In the body of one instance, as of a function that reads its type's fields, an associated type has what
+// its trait bounds it by, though `Named` is not in scope here.
+use bounded.{Box, Holds}
+
+fn show[T: Holds](value: &T) -> i32 {
+    comptime for f in T.fields { }
+    value.item().name()
+}
+
+fn shows(box: &Box) -> i32 { show(box) }
+//- bounded
+pub trait Named { fn name(self: &Self) -> i32 }
+
+pub trait Holds {
+    type Item: Named
+
+    fn item(self: &Self) -> &Self.Item
+}
+
+pub struct Item { n: i32 }
+
+impl Named for Item { fn name(self: &Self) -> i32 { self.n } }
+
+pub struct Box { item: Item }
+
+impl Holds for Box {
+    type Item = Item
+
+    fn item(self: &Self) -> &Item { &self.item }
+}

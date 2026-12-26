@@ -73,3 +73,18 @@ fn wide() {
     paired(&o)
     let _ = between(&o)
 }
+
+// A tuple and an array are copied where all they hold is: what is not is named, and an impl that asks
+// it of a growing tuple is followed no further than any other.
+struct Kept { x: i32 }
+fn copy_of[T: Copy](value: &T) { }
+fn copies(pair: &(a: i32, b: Kept), row: &Array[Kept, 2]) {
+    copy_of(pair)
+    copy_of(row)
+}
+trait Follows[T] { }
+struct First[T] { value: *mut T }
+struct Second[T] { value: *mut T }
+impl[T: Follows[(a: First[Second[T]], b: i32)]] Copy for First[T] { }
+impl[T, U: Copy] Follows[U] for T { }
+fn follows(first: &First[i32]) { copy_of(first) }

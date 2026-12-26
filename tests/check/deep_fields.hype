@@ -1,0 +1,64 @@
+//- package
+name = "hype.core"
+//- main
+// Each struct holds the next one twice, and the last the first: what is asked of a type is asked of each
+// type in it once, not once for each of the 2^40 ways to it.
+@lang(send)
+trait Send { }
+@lang(sync)
+trait Sync { }
+
+struct Link0[T] { a: &Link1[T], b: &Link1[T] }
+struct Link1[T] { a: &Link2[T], b: &Link2[T] }
+struct Link2[T] { a: &Link3[T], b: &Link3[T] }
+struct Link3[T] { a: &Link4[T], b: &Link4[T] }
+struct Link4[T] { a: &Link5[T], b: &Link5[T] }
+struct Link5[T] { a: &Link6[T], b: &Link6[T] }
+struct Link6[T] { a: &Link7[T], b: &Link7[T] }
+struct Link7[T] { a: &Link8[T], b: &Link8[T] }
+struct Link8[T] { a: &Link9[T], b: &Link9[T] }
+struct Link9[T] { a: &Link10[T], b: &Link10[T] }
+struct Link10[T] { a: &Link11[T], b: &Link11[T] }
+struct Link11[T] { a: &Link12[T], b: &Link12[T] }
+struct Link12[T] { a: &Link13[T], b: &Link13[T] }
+struct Link13[T] { a: &Link14[T], b: &Link14[T] }
+struct Link14[T] { a: &Link15[T], b: &Link15[T] }
+struct Link15[T] { a: &Link16[T], b: &Link16[T] }
+struct Link16[T] { a: &Link17[T], b: &Link17[T] }
+struct Link17[T] { a: &Link18[T], b: &Link18[T] }
+struct Link18[T] { a: &Link19[T], b: &Link19[T] }
+struct Link19[T] { a: &Link20[T], b: &Link20[T] }
+struct Link20[T] { a: &Link21[T], b: &Link21[T] }
+struct Link21[T] { a: &Link22[T], b: &Link22[T] }
+struct Link22[T] { a: &Link23[T], b: &Link23[T] }
+struct Link23[T] { a: &Link24[T], b: &Link24[T] }
+struct Link24[T] { a: &Link25[T], b: &Link25[T] }
+struct Link25[T] { a: &Link26[T], b: &Link26[T] }
+struct Link26[T] { a: &Link27[T], b: &Link27[T] }
+struct Link27[T] { a: &Link28[T], b: &Link28[T] }
+struct Link28[T] { a: &Link29[T], b: &Link29[T] }
+struct Link29[T] { a: &Link30[T], b: &Link30[T] }
+struct Link30[T] { a: &Link31[T], b: &Link31[T] }
+struct Link31[T] { a: &Link32[T], b: &Link32[T] }
+struct Link32[T] { a: &Link33[T], b: &Link33[T] }
+struct Link33[T] { a: &Link34[T], b: &Link34[T] }
+struct Link34[T] { a: &Link35[T], b: &Link35[T] }
+struct Link35[T] { a: &Link36[T], b: &Link36[T] }
+struct Link36[T] { a: &Link37[T], b: &Link37[T] }
+struct Link37[T] { a: &Link38[T], b: &Link38[T] }
+struct Link38[T] { a: &Link39[T], b: &Link39[T] }
+struct Link39[T] { a: &Link40[T], b: &Link40[T] }
+struct Link40[T] { first: &Link0[T], value: &T }
+
+fn sent[T: Send](value: &T) { }
+
+fn sends(link: &Link0[i32]) { sent(link) }
+
+effect Log { fn say(self: &Self) }
+
+fn run[T](link: &Link0[T], f: &fn(&Link0[T])) { f(link) }
+
+fn logs(link: &Link0[i32])
+        uses Log {
+    run(link, |_| Log.say())
+}

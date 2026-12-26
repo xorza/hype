@@ -239,6 +239,14 @@ struct DefaultTaken {
     DefaultTaken *next;
 };
 
+typedef struct Solution Solution;
+// A search for what gives a type a trait: how many goals are open, and what was proven that rests
+// on one of them.
+typedef struct {
+    size_t open;
+    Solution *held;
+} Proofs;
+
 typedef struct {
     Program *program;
     DefaultTaken *defaults, **default_tail;
@@ -249,7 +257,8 @@ typedef struct {
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail;
-    size_t built, constant_depth, effect_count;
+    size_t built, constant_depth, effect_count, effect_queries;
+    Proofs proofs;
     size_t projection_depth;
     bool endless_projection;
     const struct FieldValue *reading;

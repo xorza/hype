@@ -30,7 +30,7 @@ static const Node *declaration(const Trait *trait, const char *name) {
     }
     return NULL;
 }
-static Type project_type(const Bound *goal, const char *name, const Node *node) {
+Type project_type(const Bound *goal, const char *name, const Node *node) {
     Trait *trait = goal->trait;
     Module *m = trait->item->module;
     Arena *arena = m->syntax.arena;

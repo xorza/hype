@@ -340,8 +340,12 @@ static Span name_span(const Function *f) {
     return token_of(f->node, R_NAME)->span;
 }
 // Tells once for a type and a function where a value of the type is too large. What a struct of no
-// arguments holds is told of where the struct is.
+// arguments holds is told of where the struct is, and so is a type with an error in it.
 static void require_layout(Function *f, Type type) {
+    if (incomplete_layout(type)) {
+        f->invalid = true;
+        return;
+    }
     if (layout_of(type).state != TOO_LARGE) {
         return;
     }

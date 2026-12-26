@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 187 batches with 567 items in ten areas. No question for the owner is open.
+There are 186 batches with 562 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 19 | 43 |
-| `c` | the bootstrap, `compiler/c` | 17 | 62 |
+| `c` | the bootstrap, `compiler/c` | 16 | 57 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
@@ -506,7 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-8 | Every walk has a bound | C takes exponential time, overflows its stack, or fills the memory | - |
 | sema-bodies-1 | `Never` and `extern fn` leave a type variable behind | A right program ends the compiler | - |
 | sema-bodies-3 | A `for` over a range nobody typed yet panics | The same | - |
 | sema-bodies-8 | A comptime run pays for what it moves | A comptime value of a few lines takes hours | - |
@@ -529,7 +528,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | c-13 | The lexer | C takes a wrong number | - |
 | c-14 | The driver | What a program prints lands in its file, and warnings are lost | - |
 | c-15 | Places and forms | C refuses a right write, and tells one value twice | - |
-| c-16 | One text for one error | One text for one error, after the checks above are right | c-8 |
+| c-16 | One text for one error | One text for one error, after the checks above are right | - |
 | front-7 | What is printed cannot drive a terminal | A name of a file drives the terminal, in both compilers | - |
 | front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | front-7 |
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |

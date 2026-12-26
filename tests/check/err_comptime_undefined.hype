@@ -166,4 +166,12 @@ comptime OTHER_TABLE = fn(heap: Heap) -> i32 {
     unsafe { *taken }.area() + shape.area()
 }
 
+// What reads a value of a struct with an error in it is not run, and told of no more than the error.
+struct Broken { a: Undeclared, b: u64 }
+
+comptime BROKEN_FIELD = fn(heap: Heap) -> u64 {
+    let p: *mut Broken = from_address(8) else { return 0 }
+    unsafe { (*p).b }
+}
+
 fn main() { }
