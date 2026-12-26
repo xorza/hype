@@ -49,270 +49,9 @@ fn copied[T: Copy](value: T, other: T, sum_of: &fn(&T) -> u64)
     )
 }
 
-fn of_1()
+fn of[comptime N: usize]()
         uses Out {
-    mut value = [0_u8]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_2()
-        uses Out {
-    mut value = [0_u8, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_3()
-        uses Out {
-    mut value = [0_u8, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_4()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_5()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_7()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_8()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0, 0, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_9()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_12()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_15()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_16()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_17()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_23()
-        uses Out {
-    mut value = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_31()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_32()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_33()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_48()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_63()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_127()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_128()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_129()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_143()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_144()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    ]
-    mut other = value
-    fill(&mut value, 7, 1)
-    fill(&mut other, 5, 3)
-    copied(value, other, |bytes| sum(bytes))
-}
-
-fn of_200()
-        uses Out {
-    mut value = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    ]
+    mut value: Array[u8, N] = Array.filled(0)
     mut other = value
     fill(&mut value, 7, 1)
     fill(&mut other, 5, 3)
@@ -332,40 +71,7 @@ struct Long { rows: Array[Array[u8, 40], 25], tail: Array[u8, 3] }
 
 // 1003 bytes: by a loop, and three past its last step.
 fn long(by: usize) -> Long {
-    let row = [
-        0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    ]
-    mut long = Long(
-        rows: [
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-            row,
-        ],
-        tail: [201, 202, 203],
-    )
+    mut long = Long(rows: Array.filled(Array.filled(0)), tail: [201, 202, 203])
     for nth in 0..25_usize {
         fill(&mut long.rows[nth], by, nth)
     }
@@ -375,29 +81,91 @@ fn long(by: usize) -> Long {
 
 fn main()
         uses Out {
-    of_1()
-    of_2()
-    of_3()
-    of_4()
-    of_5()
-    of_7()
-    of_8()
-    of_9()
-    of_12()
-    of_15()
-    of_16()
-    of_17()
-    of_23()
-    of_31()
-    of_32()
-    of_33()
-    of_48()
-    of_63()
-    of_127()
-    of_128()
-    of_129()
-    of_143()
-    of_144()
-    of_200()
+    of[1]()
+    of[2]()
+    of[3]()
+    of[4]()
+    of[5]()
+    of[6]()
+    of[7]()
+    of[8]()
+    of[9]()
+    of[10]()
+    of[11]()
+    of[12]()
+    of[13]()
+    of[14]()
+    of[15]()
+    of[16]()
+    of[17]()
+    of[18]()
+    of[19]()
+    of[20]()
+    of[21]()
+    of[22]()
+    of[23]()
+    of[24]()
+    of[25]()
+    of[26]()
+    of[27]()
+    of[28]()
+    of[29]()
+    of[30]()
+    of[31]()
+    of[32]()
+    of[33]()
+    of[34]()
+    of[35]()
+    of[36]()
+    of[37]()
+    of[38]()
+    of[39]()
+    of[40]()
+    of[41]()
+    of[42]()
+    of[43]()
+    of[44]()
+    of[45]()
+    of[46]()
+    of[47]()
+    of[48]()
+    of[49]()
+    of[50]()
+    of[51]()
+    of[52]()
+    of[53]()
+    of[54]()
+    of[55]()
+    of[56]()
+    of[57]()
+    of[58]()
+    of[59]()
+    of[60]()
+    of[61]()
+    of[62]()
+    of[63]()
+    of[64]()
+    of[65]()
+    of[66]()
+    of[67]()
+    of[68]()
+    of[69]()
+    of[70]()
+    of[71]()
+    of[72]()
+    of[73]()
+    of[74]()
+    of[75]()
+    of[76]()
+    of[77]()
+    of[78]()
+    of[79]()
+    of[80]()
+    of[127]()
+    of[128]()
+    of[129]()
+    of[143]()
+    of[144]()
+    of[200]()
     copied(long(3), long(11), |long| sum_rows(&long.rows) * 7 + sum(&long.tail))
 }

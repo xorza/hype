@@ -42,8 +42,16 @@ typedef struct {
     size_t constant_capacity, constant_length, heap_bytes;
     // The bytes written that no step was taken for yet.
     uint64_t work;
-    Allocation **buckets, *available, *heap_free[31], **literals;
+    // The blocks of a run by their identity, which counts up from 1, and how many there are.
+    Allocation **buckets, *available, *heap_free[31];
+    size_t live;
     uint32_t identity;
+    // The parts of the program's data that are borrowed, by their identity, which counts down from
+    // the greatest, and by where they start. The data only grows, so they are there for every run,
+    // as what is laid out of it is: up to `constant_length`, and the references from `laid` on.
+    Allocation **data, **data_at;
+    size_t data_count, data_room;
+    const Relocation *laid;
     Word start;
 } Storage;
 

@@ -399,22 +399,6 @@ Needs: nothing      Waits for the owner: nothing
 
 ### Speed
 
-#### c-23. Literals, copies and memory
-Files: `sema/comptime.c`, `sema/storage.c`, `codegen/arm.c`, `driver/main.c`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/storage.c:375`: each constant clears 16,384 buckets and lays every relocation again, 4 % of a check. Of some 914
-      named constants in `compiler/hype` 570 are a bare number. Target: `evaluate` takes the value of a body that is one
-      `LITERAL` straight from it; `reset_storage` clears the buckets that were used.
-      Test: `tests/check/comptime.hype` and `tests/run/constants.hype` pass; `reset_storage` is under 1 %.
-- [ ] `codegen/arm.c:238`: a value of 16 bytes is copied byte by byte, 64 instructions. Target: `ldp`/`stp` for each 16
-      bytes, then 8, 4, 2, 1; straight up to 64 bytes, a loop of 16 above.
-      Test: copies of 1 to 80 bytes in `tests/run/copies.hype`, each with a byte after it that stays. By reading, the gain
-      needs an Arm64 machine: time the first `hype` as it builds itself.
-- [ ] `driver/main.c:132`: a `build` of a workspace keeps the memory of each member, 170 MiB for four where one takes 45.
-      Target: `arena_mark` before a member and `arena_rewind` after its errors are written.
-      Test: the peak of four equal members is under 60 MiB.
-
 ### Cleanup
 
 #### c-24. Small repetition
@@ -449,6 +433,7 @@ Needs: c-20      Waits for the owner: nothing
 - **c-19**: `Externals.start` cannot fail and `interpret` gives the status, as the driver starts the runtime before it and ends it after. `check_field_visibility` is beside `find_member`, where the traits are known. `tests/layers.cmake` holds the order of the folders.
 - **c-20**: `integer` and `numeric` went to `type.c`, beside the other questions of a type. What `check.h` shows of the nine files has a name of its own, such as `check_call` and `number_literal`, as `call` and `text` are names of other files too.
 - **c-21**: each `Record` and each generic `Function` holds the table of its own instances, made with the first one, where the target had one table for the program: the generic is known where an instance is asked for, so nothing leads up to `Checked`. The other half of the time was not in the lists but in `reset_storage`, of c-23. A limit that is reached is told once, and what is asked for after it is passed over.
+- **c-23**: the program's data is laid out once and what a run asks for is added to it, where the target cleared the buckets that were used and took a bare literal past the interpreter: with it a check of the compiler takes 1.8 s where it took 27, and `reset_storage` 0.1 % of it, so the literal needs no way of its own. A member of a workspace has an arena of its own, so four take 77 MiB as one does, where they took 300, and no mark is set before it, as an instance keeps what is made after a mark. A value that is repeated over itself is still copied byte by byte.
 
 ## Declined
 

@@ -151,13 +151,15 @@ static int run(Arena *arena, const Command *command) {
     if (packages_for(&program, command, &requests)) {
         if (command->kind == COMMAND_BUILD) {
             for (const Request *r = requests; r; r = r->next) {
+                Arena own = {.exhausted = arena->exhausted};
                 const Request one = {.folder = r->folder};
                 Program current = {
-                    .arena = arena, .target = command->target, .diagnostics = {.arena = arena}};
+                    .arena = &own, .target = command->target, .diagnostics = {.arena = &own}};
                 status = compile(&current, command, &one);
                 if (!flush(&current.diagnostics)) {
                     status = EXIT_FAILURE;
                 }
+                arena_clear(&own);
                 if (status != EXIT_SUCCESS) {
                     break;
                 }

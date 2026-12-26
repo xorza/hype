@@ -166,23 +166,71 @@ static void places(Arm *a) {
        "\x0c\x01\x80\xd2"   // mov x12, #8
        "\x29\x01\x0c\x8b"   // add x9, x9, x12
        "\x20\x01\x00\xf9"); // str x0, [x9]
+    copy_bytes(a, 0);
+    IS(a->code, "");
     copy_bytes(a, 1);
     IS(a->code,
-       "\x40\x01\x40\x39"   // ldrb w0, [x10]
-       "\x20\x01\x00\x39"); // strb w0, [x9]
+       "\x4d\x01\x40\x39"   // ldrb w13, [x10]
+       "\x2d\x01\x00\x39"); // strb w13, [x9]
     copy_bytes(a, 2);
     IS(a->code,
-       "\x40\x01\x40\x79"   // ldrh w0, [x10]
-       "\x20\x01\x00\x79"); // strh w0, [x9]
+       "\x4d\x01\x40\x79"   // ldrh w13, [x10]
+       "\x2d\x01\x00\x79"); // strh w13, [x9]
     copy_bytes(a, 4);
     IS(a->code,
-       "\x40\x01\x40\xb9"   // ldr w0, [x10]
-       "\x20\x01\x00\xb9"); // str w0, [x9]
+       "\x4d\x01\x40\xb9"   // ldr w13, [x10]
+       "\x2d\x01\x00\xb9"); // str w13, [x9]
     copy_bytes(a, 8);
     IS(a->code,
-       "\x40\x01\x40\xf9"   // ldr x0, [x10]
-       "\x20\x01\x00\xf9"); // str x0, [x9]
-    copy_bytes(a, 24);
+       "\x4d\x01\x40\xf9"   // ldr x13, [x10]
+       "\x2d\x01\x00\xf9"); // str x13, [x9]
+    copy_bytes(a, 31);
+    IS(a->code,
+       "\x4d\x39\x40\xa9"   // ldp x13, x14, [x10]
+       "\x2d\x39\x00\xa9"   // stp x13, x14, [x9]
+       "\x4d\x09\x40\xf9"   // ldr x13, [x10, #16]
+       "\x2d\x09\x00\xf9"   // str x13, [x9, #16]
+       "\x4d\x19\x40\xb9"   // ldr w13, [x10, #24]
+       "\x2d\x19\x00\xb9"   // str w13, [x9, #24]
+       "\x4d\x39\x40\x79"   // ldrh w13, [x10, #28]
+       "\x2d\x39\x00\x79"   // strh w13, [x9, #28]
+       "\x4d\x79\x40\x39"   // ldrb w13, [x10, #30]
+       "\x2d\x79\x00\x39"); // strb w13, [x9, #30]
+    copy_bytes(a, 64);
+    IS(a->code,
+       "\x4d\x39\x40\xa9"   // ldp x13, x14, [x10]
+       "\x2d\x39\x00\xa9"   // stp x13, x14, [x9]
+       "\x4d\x39\x41\xa9"   // ldp x13, x14, [x10, #16]
+       "\x2d\x39\x01\xa9"   // stp x13, x14, [x9, #16]
+       "\x4d\x39\x42\xa9"   // ldp x13, x14, [x10, #32]
+       "\x2d\x39\x02\xa9"   // stp x13, x14, [x9, #32]
+       "\x4d\x39\x43\xa9"   // ldp x13, x14, [x10, #48]
+       "\x2d\x39\x03\xa9"); // stp x13, x14, [x9, #48]
+    copy_bytes(a, 65);
+    IS(a->code,
+       "\x8c\x00\x80\xd2"   // mov x12, #4
+       "\x4d\x39\xc1\xa8"   // ldp x13, x14, [x10], #16
+       "\x2d\x39\x81\xa8"   // stp x13, x14, [x9], #16
+       "\x8c\x05\x00\xf1"   // subs x12, x12, #1
+       "\xa1\xff\xff\x54"   // b.ne .-12
+       "\x4d\x01\x40\x39"   // ldrb w13, [x10]
+       "\x2d\x01\x00\x39"); // strb w13, [x9]
+    copy_bytes(a, 95);
+    IS(a->code,
+       "\xac\x00\x80\xd2"   // mov x12, #5
+       "\x4d\x39\xc1\xa8"   // ldp x13, x14, [x10], #16
+       "\x2d\x39\x81\xa8"   // stp x13, x14, [x9], #16
+       "\x8c\x05\x00\xf1"   // subs x12, x12, #1
+       "\xa1\xff\xff\x54"   // b.ne .-12
+       "\x4d\x01\x40\xf9"   // ldr x13, [x10]
+       "\x2d\x01\x00\xf9"   // str x13, [x9]
+       "\x4d\x09\x40\xb9"   // ldr w13, [x10, #8]
+       "\x2d\x09\x00\xb9"   // str w13, [x9, #8]
+       "\x4d\x19\x40\x79"   // ldrh w13, [x10, #12]
+       "\x2d\x19\x00\x79"   // strh w13, [x9, #12]
+       "\x4d\x39\x40\x39"   // ldrb w13, [x10, #14]
+       "\x2d\x39\x00\x39"); // strb w13, [x9, #14]
+    repeat_forward(a, 24);
     IS(a->code,
        "\x0c\x03\x80\xd2"   // mov x12, #24
        "\x4d\x15\x40\x38"   // ldrb w13, [x10], #1
@@ -811,9 +859,9 @@ static void instructions(Arm *a, const Samples *samples) {
        "\xea\x03\x09\xaa"   // mov x10, x9
        "\x0c\x00\x82\xd2"   // mov x12, #4096
        "\xa9\x03\x0c\xcb"   // sub x9, x29, x12
-       "\x0c\x80\x80\xd2"   // mov x12, #1024
-       "\x4d\x15\x40\x38"   // ldrb w13, [x10], #1
-       "\x2d\x15\x00\x38"   // strb w13, [x9], #1
+       "\x0c\x08\x80\xd2"   // mov x12, #64
+       "\x4d\x39\xc1\xa8"   // ldp x13, x14, [x10], #16
+       "\x2d\x39\x81\xa8"   // stp x13, x14, [x9], #16
        "\x8c\x05\x00\xf1"   // subs x12, x12, #1
        "\xa1\xff\xff\x54"); // b.ne .-12
     emit(a, &samples->same_text);

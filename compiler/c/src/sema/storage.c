@@ -19,6 +19,7 @@ struct Allocation {
     enum { STACK_STORAGE, HEAP_STORAGE, DATA_STORAGE } kind;
     Layout layout;
     Cells cells;
+    // Of a part of the data where it starts, and else the local it is of.
     size_t slot;
     uint32_t id;
     KeptBlock *saved;
@@ -131,6 +132,9 @@ static Word beginning(const Allocation *block) {
 static Allocation *find_block(const Storage *s, Word at) {
     if (at.address) {
         const uint32_t id = identity(at);
+        if (UINT32_MAX - id < s->data_count) {
+            return s->data[UINT32_MAX - id];
+        }
         for (Allocation *a = s->buckets[id % BUCKETS]; a; a = a->next) {
             if (a->id == id) {
                 return a;
@@ -146,6 +150,17 @@ static Allocation *block_at(Storage *s, Word at) {
     }
     return block;
 }
+static Cells cells_of(const Storage *s, const Allocation *block) {
+    return block->kind == DATA_STORAGE ? cells_at(s->constants, block->slot) : block->cells;
+}
+// Whether there is one more identity.
+static bool has_identity(Storage *s) {
+    if (s->data_count + s->identity == UINT32_MAX) {
+        storage_error(s, ADDRESS_LIMIT);
+        return false;
+    }
+    return true;
+}
 static Allocation *take_block(Storage *s, Allocation **list) {
     Allocation *block = *list;
     if (block) {
@@ -154,8 +169,7 @@ static Allocation *take_block(Storage *s, Allocation **list) {
         block = NEW(s->arena, Allocation, 1);
         *block = (Allocation){0};
     }
-    if (s->identity == UINT32_MAX) {
-        storage_error(s, ADDRESS_LIMIT);
+    if (!has_identity(s)) {
         return NULL;
     }
     block->id = ++s->identity;
@@ -163,6 +177,7 @@ static Allocation *take_block(Storage *s, Allocation **list) {
     Allocation **bucket = &s->buckets[block->id % BUCKETS];
     block->next = *bucket;
     *bucket = block;
+    ++s->live;
     return block;
 }
 static Allocation **heap_pool(Storage *s, size_t bytes) {
@@ -183,6 +198,7 @@ static void forget_block(Storage *s, Allocation *block) {
         bucket = &(*bucket)->next;
     }
     *bucket = block->next;
+    --s->live;
     recycle(s, block);
 }
 Word borrow_local(Storage *s, Allocation **locals, size_t slot, Cells from, Layout layout) {
@@ -226,23 +242,32 @@ Word borrow_data(Storage *s, size_t offset, Layout layout, DataSource source) {
         storage_error(s, PAST_END);
         return (Word){0};
     }
-    Allocation **list = &s->literals[(offset >> 2U) % BUCKETS];
+    Allocation **list = &s->data_at[(offset >> 2U) % BUCKETS];
     for (Allocation *a = *list; a; a = a->local) {
         if (a->slot == offset && a->layout.size == layout.size &&
             a->layout.alignment == layout.alignment) {
             return beginning(a);
         }
     }
-    Allocation *a = take_block(s, &s->available);
-    if (!a) {
+    if (!has_identity(s)) {
         return (Word){0};
     }
-    a->kind = DATA_STORAGE;
-    a->source = source;
-    a->layout = layout;
-    a->cells = cells_at(s->constants, offset);
-    a->slot = offset;
-    a->local = *list;
+    if (s->data_count == s->data_room) {
+        Allocation **const old = s->data;
+        s->data_room = s->data_room ? s->data_room * 2 : 256;
+        s->data = (Allocation **)NEW(s->arena, Allocation *, s->data_room);
+        if (old) {
+            memcpy((void *)s->data, (const void *)old, s->data_count * sizeof(*old));
+        }
+    }
+    Allocation *a = NEW(s->arena, Allocation, 1);
+    *a = (Allocation){.kind = DATA_STORAGE,
+                      .source = source,
+                      .layout = layout,
+                      .slot = offset,
+                      .id = UINT32_MAX - (uint32_t)s->data_count,
+                      .local = *list};
+    s->data[s->data_count++] = a;
     *list = a;
     return beginning(a);
 }
@@ -301,7 +326,7 @@ Cells access_memory(Storage *s, Word address, Layout layout, AccessMode mode) {
         storage_error(s, READ_ONLY_DATA);
         return (Cells){0};
     }
-    return cells_at(a->cells, offset);
+    return cells_at(cells_of(s, a), offset);
 }
 Text terminated_text(Storage *s, Word at, size_t unit) {
     assert(unit == 1 || unit == 2);
@@ -309,13 +334,14 @@ Text terminated_text(Storage *s, Word at, size_t unit) {
     if (!a) {
         return (Text){0};
     }
+    const Cells cells = cells_of(s, a);
     const size_t start = (uint32_t)at.bits;
     for (size_t offset = start; offset + unit <= a->layout.size; offset += unit) {
-        if (!get_number(s, cells_at(a->cells, offset), unit)) {
+        if (!get_number(s, cells_at(cells, offset), unit)) {
             if (s->fault) {
                 return (Text){0};
             }
-            return (Text){(const char *)a->cells.bytes + start, offset - start};
+            return (Text){(const char *)cells.bytes + start, offset - start};
         }
     }
     storage_error(s, PAST_END);
@@ -328,7 +354,7 @@ StoredBlock stored_block(Storage *s, Word at) {
         return (StoredBlock){0};
     }
     return (StoredBlock){
-        a->cells,          a->layout,
+        cells_of(s, a),    a->layout,
         (uint32_t)at.bits, a->kind == DATA_STORAGE ? a->slot : SIZE_MAX,
         &a->saved,         a->kind == DATA_STORAGE ? a->source : (DataSource){.kind = HEAP_BYTES}};
 }
@@ -374,42 +400,29 @@ uint64_t pointer_distance(Storage *s, Word a, Word b, size_t stride) {
     }
     return a.bits >= b.bits ? distance / stride : 0 - distance / stride;
 }
-void reset_storage(Storage *s, const Checked *checked) {
-    s->fault = NO_FAULT;
-    if (!s->arena) {
-        s->arena = checked->program->arena;
-        s->buckets = (Allocation **)NEW(s->arena, Allocation *, BUCKETS);
-        s->literals = (Allocation **)NEW(s->arena, Allocation *, BUCKETS);
-        memset((void *)s->buckets, 0, BUCKETS * sizeof(*s->buckets));
-    } else {
-        for (size_t i = 0; i < BUCKETS; i++) {
-            Allocation *a = s->buckets[i];
-            while (a) {
-                Allocation *next = a->next;
-                recycle(s, a);
-                a = next;
-            }
-            s->buckets[i] = NULL;
-        }
-    }
-    s->identity = 0;
-    s->heap_bytes = 0;
-    s->work = 0;
-    memset((void *)s->literals, 0, BUCKETS * sizeof(*s->literals));
-    s->constant_length = checked->constants.length;
-    if (s->constant_length > UINT32_MAX) {
+// Lays out what the program's data has more of since the run before.
+static void lay_out_data(Storage *s, const Checked *checked) {
+    const size_t before = s->constant_length, length = checked->constants.length;
+    assert(before <= length);
+    if (length > UINT32_MAX) {
         storage_error(s, ADDRESS_LIMIT);
         return;
     }
-    if (s->constant_capacity <= s->constant_length) {
-        s->constant_capacity = align_up(s->constant_length + 1, 65536);
+    if (s->constant_capacity <= length) {
+        const Cells old = s->constants;
+        s->constant_capacity = align_up(length * 2 + 1, 65536);
         s->constants = new_cells(s->arena, s->constant_capacity);
+        if (before) {
+            memcpy(s->constants.bytes, old.bytes, before);
+            memcpy(s->constants.marks, old.marks, before);
+        }
     }
-    if (s->constant_length) {
-        memcpy(s->constants.bytes, checked->constants.data, s->constant_length);
-        memset(s->constants.marks, NUMBER_MARK, s->constant_length);
+    if (length > before) {
+        memcpy(s->constants.bytes + before, checked->constants.data + before, length - before);
+        memset(s->constants.marks + before, NUMBER_MARK, length - before);
     }
-    for (const Relocation *r = checked->relocations; r; r = r->next) {
+    s->constant_length = length;
+    for (const Relocation *r = checked->relocations; r != s->laid; r = r->next) {
         Word p = borrow_data(s, r->target - r->addend, r->layout, r->source);
         if (s->fault) {
             return;
@@ -417,4 +430,28 @@ void reset_storage(Storage *s, const Checked *checked) {
         p.bits += r->addend;
         put_word(cells_at(s->constants, r->offset), p);
     }
+    s->laid = checked->relocations;
+}
+void reset_storage(Storage *s, const Checked *checked) {
+    s->fault = NO_FAULT;
+    if (!s->arena) {
+        s->arena = checked->program->arena;
+        s->buckets = (Allocation **)NEW(s->arena, Allocation *, BUCKETS);
+        s->data_at = (Allocation **)NEW(s->arena, Allocation *, BUCKETS);
+        memset((void *)s->buckets, 0, BUCKETS * sizeof(*s->buckets));
+        memset((void *)s->data_at, 0, BUCKETS * sizeof(*s->data_at));
+    }
+    for (size_t i = 0; s->live; i++) {
+        assert(i < BUCKETS);
+        while (s->buckets[i]) {
+            Allocation *a = s->buckets[i];
+            s->buckets[i] = a->next;
+            --s->live;
+            recycle(s, a);
+        }
+    }
+    s->identity = 0;
+    s->heap_bytes = 0;
+    s->work = 0;
+    lay_out_data(s, checked);
 }

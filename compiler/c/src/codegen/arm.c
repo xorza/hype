@@ -234,8 +234,9 @@ static bool indirect(Type type) {
     return record_if_any(type) || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
 }
 
-// X9 holds the destination and X10 the source. No alignment is required.
-static void copy_forward(Arm *a, size_t size) {
+// X9 holds the destination and X10 the source, which are read again as they are written where the
+// one begins inside the other. No alignment is required.
+static void repeat_forward(Arm *a, size_t size) {
     assert(size);
     immediate(a, 12, size);
     inst(a, 0x3840154d);
@@ -244,15 +245,29 @@ static void copy_forward(Arm *a, size_t size) {
     inst(a, 0x54ffffa1);
 }
 static void copy_bytes(Arm *a, size_t size) {
-    if (!size) {
-        return;
+    // X9 holds the destination and X10 the source, and the bytes go through X13 and X14.
+    enum { PAIR = 16, STRAIGHT = 64 };
+    size_t left = size;
+    if (size > STRAIGHT) {
+        immediate(a, 12, size / PAIR);
+        inst(a, 0xa8c1394d);
+        inst(a, 0xa881392d);
+        inst(a, 0xf100058c);
+        inst(a, 0x54ffffa1);
+        left = size % PAIR;
     }
-    if (size == 1 || size == 2 || size == 4 || size == 8) {
-        inst(a, 0x39400140U | size_code(size));
-        inst(a, 0x39000120U | size_code(size));
-        return;
+    uint32_t offset = 0;
+    for (; left - offset >= PAIR; offset += PAIR) {
+        inst(a, 0xa940394dU | offset / 8 << 15U);
+        inst(a, 0xa900392dU | offset / 8 << 15U);
     }
-    copy_forward(a, size);
+    for (uint32_t part = 8; part; part /= 2) {
+        if (left - offset >= part) {
+            inst(a, 0x3940014dU | size_code(part) | offset / part << 10U);
+            inst(a, 0x3900012dU | size_code(part) | offset / part << 10U);
+            offset += part;
+        }
+    }
 }
 static void copy_value(Arm *a, const Instruction *i, size_t offset, Operand arg) {
     const size_t bytes = layout_of(arg.type).size;
@@ -454,7 +469,7 @@ static void emit(Arm *a, const Instruction *i) {
                 inst(a, 0xaa0903ea);
                 immediate(a, 12, size);
                 inst(a, 0x8b0c0129);
-                copy_forward(a, total - size);
+                repeat_forward(a, total - size);
             }
         }
         break;
