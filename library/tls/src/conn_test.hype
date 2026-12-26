@@ -11,10 +11,11 @@ use core.cmp.min
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
-use enums.AlertDescription
+use enums.{AlertDescription, ContentType, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerMisbehaved}
 use msgs.codec.{Codec, Reader}
 use msgs.handshake.{ClientHelloPayload, HELLO_RETRY_REQUEST_RANDOM}
+use msgs.message.PlainMessage
 use msgs.persist.{session, session_of_tls12}
 use pki_types.server_name.ServerName
 use provider.kx.{KX_GROUPS, KxGroup}
@@ -206,4 +207,54 @@ test "a server that echoes another session ID is refused" fn(heap: Heap)
     let other = kept(heap, &mut |bytes: &mut Vec[u8]| bytes[5 + 4 + 2 + 32 + 1] ^= 1)
     assert(other.ends.client == Err(Error.PeerMisbehaved(PeerMisbehaved.WrongSessionIdEcho)))
     assert(other.ends.server == Err(Error.AlertReceived(AlertDescription.IllegalParameter)))
+}
+
+test "a new key for sending waits for nothing that is received" fn(heap: Heap)
+        uses Random {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let name = some(ServerName.parse("example.com"))
+    with Clock = NOW {
+        let by_client = ClientConfig.new(heap, &trust)
+        let by_server = cast.server("example.com", 2)
+        mut client = Connection.client(heap, &by_client, name, &[])
+        mut server = Connection.server(heap, &by_server, &[])
+        let carried = |client: &mut Connection, server: &mut Connection| {
+            let ends = joined(heap, client, server, &mut |_: &mut Vec[u8]| ())
+            assert(ends.client == Ok(()))
+            assert(ends.server == Ok(()))
+        }
+        carried(&mut client, &mut server)
+
+        // A ticket for a second, with a nonce of none and one byte of its own, in two halves.
+        let ticket = message(heap, 4, &[0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 9, 0, 0])
+        let send_part = |server: &mut Connection, part: &[u8]| {
+            let payload = Vec.from_slice(heap, part)
+            let version = ProtocolVersion.Tls12
+            server.core.common_state.send_msg(
+                &PlainMessage(typ: ContentType.Handshake, version:, payload: payload.move()),
+            )
+        }
+        send_part(&mut server, &ticket[..7])
+        carried(&mut client, &mut server)
+
+        client.core.common_state.record_layer.lower_write_seq_max(1)
+        assert(client.write(&[1]) == Ok(1))
+        // A record has a header, what it is of, its type, and 16 bytes to tell a change by.
+        assert(client.sendable().len() == 5 + 1 + 1 + 16)
+        assert(client.write(&[2]) == Ok(1))
+        // A `key_update` of 5 bytes before it.
+        assert(client.sendable().len() == 23 + (5 + 5 + 1 + 16) + 23)
+        // It is on its way before the server hears of the new key, and answers by one of its own.
+        send_part(&mut server, &ticket[7..])
+        carried(&mut client, &mut server)
+        mut room = [0_u8, 0, 0]
+        assert(server.read(&mut room) == 2)
+        assert(&room[..2] == &[1, 2])
+
+        assert(server.write(&[3]) == Ok(1))
+        carried(&mut client, &mut server)
+        assert(client.read(&mut room) == 1)
+        assert(room[0] == 3)
+    }
 }

@@ -415,3 +415,56 @@ test "a handshake takes no longer than it may, whoever says nothing" fn(heap: He
         }
     }
 }
+
+/// Writes as an end that has no other key does, by a key that seals one record more.
+async fn wear_out(heap: Heap, tcp: TcpStream, config: &ClientConfig) -> Result[(), TlsError]
+        uses Clock, Net, Random, Tasks {
+    let name = some(ServerName.parse("example.com"))
+    let tls = TlsStream.connect(heap, tcp.move(), config, name, &[], TIME).await()?
+    defer tls.close()
+    // An end that is gone with something unread takes its last word with it.
+    mut word = [0_u8]
+    assert(tls.read(&mut word).await()? == 1)
+    tls.write("all".as_bytes()).await()?
+    tls.wear_out_after(1)
+    tls.write("more".as_bytes()).await()
+}
+
+async fn read_whole(heap: Heap, tcp: TcpStream, config: &ServerConfig) -> Result[String, TlsError]
+        uses Clock, Net, Random, Tasks {
+    let tls = TlsStream.accept(heap, tcp.move(), config, &[], TIME).await()?
+    defer tls.close()
+    tls.write(&[1]).await()?
+    read_all(heap, &tls).await()
+}
+
+test "the other end is told that a connection closes as its key wore out" fn(heap: Heap)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let world = World.new(heap, Weather.USUAL)
+    with Clock = NOW {
+        let client = ClientConfig.new(heap, &trust)
+        let server = cast.server("example.com", 2)
+        with Net = world.net() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                defer listener.close()
+                let both = Tasks.join(
+                    async || {
+                        let tcp = listener.accept().await() catch why { panic("${why}") }
+                        read_whole(heap, tcp.move(), &server).await()
+                    },
+                    async || {
+                        let at = Address(ip: Ip.V4([192, 0, 2, 7]), port: 443)
+                        let tcp = Net.connect_to(at).await() catch why { panic("${why}") }
+                        wear_out(heap, tcp.move(), &client).await()
+                    },
+                ).await()
+                assert(both.right == Err(TlsError.Tls(Error.EncryptError)))
+                let text = both.left.move() catch why { panic("${why}") }
+                assert(text.as_str() == "all")
+            })
+        }
+    }
+}
