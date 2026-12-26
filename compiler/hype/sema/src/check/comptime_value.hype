@@ -271,7 +271,7 @@ fn comptime_body(
         None => root,
     }
     settle_body(checker)
-    let ty = stated else checker.body.tys[root]
+    let ty = stated else checker.body.hir.tys[root]
     let program = &mut *checker.names.program
     mut signature = signature_of_constant(program, ty)
     signature.params = program.types.lists.intern(params.as_slice())
@@ -382,7 +382,7 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
     let root = checker.expr(value, Expect.Ty(ty))
     settle(checker, all)
     checker.names.scope.file = own
-    match checker.body.exprs[root] {
+    match checker.body.hir.exprs[root] {
         .Literal(value) => {
             let value = checker.names.program.types.values[value]
             constant(checker, value, ty, node)
@@ -459,10 +459,10 @@ pub(parent) fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, 
     let at = checker.names.at(checker.node(expr))
     let instance = checker.names.program.instances.name(Instance(def:, args: generics))
     match impl_constant.constant(checker.names.program, instance, at) {
-        Ok(Comptime(value:, ..)) => checker.body.exprs[expr] = expr_of(value),
+        Ok(Comptime(value:, ..)) => checker.body.hir.exprs[expr] = expr_of(value),
         Err(_) => {
-            checker.body.exprs[expr] = Expr.Error
-            checker.body.tys[expr] = checker.error
+            checker.body.hir.exprs[expr] = Expr.Error
+            checker.body.hir.tys[expr] = checker.error
         },
     }
 }
@@ -616,7 +616,7 @@ fn chosen_of(
             given.add(checker, value)
             value
         } else {
-            let stmts = checker.body.lists.push(&[value])
+            let stmts = checker.body.hir.lists.push(&[value])
             checker.push(Expr.Block(stmts:, tail: None), checker.unit, branch)
         }
         checker.walk.stack.push(value)

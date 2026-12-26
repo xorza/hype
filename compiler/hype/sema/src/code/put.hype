@@ -17,14 +17,14 @@ export struct Put { export statement: NodeId, export value: NodeId, export reads
 export fn put(code: &Code, token: TokenId) -> Option[Put] {
     let hir = &code.body.hir
     let binding = bound_at(code, token)?
-    if hir.bindings[binding].mutability == Mutability.Mutable {
+    if hir.tables.bindings[binding].mutability == Mutability.Mutable {
         return None
     }
-    let declared = hir.exprs.ids().find(|one| match hir.exprs[*one] {
-        .Let(pat:, ..) => hir.pats[pat] == Pat.Binding(binding),
+    let declared = hir.tables.exprs.ids().find(|one| match hir.tables.exprs[*one] {
+        .Let(pat:, ..) => hir.tables.pats[pat] == Pat.Binding(binding),
         _ => false,
     })?
-    let of = match hir.exprs[declared] {
+    let of = match hir.tables.exprs[declared] {
         .Let(value:, ..) => value,
         _ => return None,
     }
@@ -32,7 +32,7 @@ export fn put(code: &Code, token: TokenId) -> Option[Put] {
     if is_taken_for_another(hir, of) || !code.may_leave(of) {
         return None
     }
-    let statement = hir.nodes[declared]
+    let statement = hir.tables.nodes[declared]
     let value = match code.ast().node(statement) {
         .Let(value:, ..) => value,
         _ => return None,
@@ -56,9 +56,9 @@ export fn put(code: &Code, token: TokenId) -> Option[Put] {
 fn bound_at(code: &Code, token: TokenId) -> Option[BindingId] {
     let hir = &code.body.hir
     mut found: Option[BindingId] = None
-    for binding in hir.bindings.ids() {
-        if hir.binding_tokens[binding.index()] != token ||
-                hir.bindings[binding].role != Role.Named {
+    for binding in hir.tables.bindings.ids() {
+        if hir.tables.binding_tokens[binding.index()] != token ||
+                hir.tables.bindings[binding].role != Role.Named {
             continue
         }
         if found is Some(_) {

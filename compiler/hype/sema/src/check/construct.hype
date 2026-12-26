@@ -135,8 +135,8 @@ pub(parent) fn array_value(
 }
 
 fn items_are_never(checker: &mut Checker, items: IdList[Expr]) -> bool {
-    for nth in 0..checker.body.lists.get(items).len() {
-        let item = checker.body.lists.get(items)[nth]
+    for nth in 0..checker.body.hir.lists.get(items).len() {
+        let item = checker.body.hir.lists.get(items)[nth]
         if checker.ty(item) != checker.never {
             return false
         }
@@ -665,7 +665,7 @@ fn missing_fields(
         }
         let given = match checker.names.scope.local(name) {
             Some(.Binding(binding)) => {
-                let Binding(ty: held, ..) = checker.body.bindings[binding]
+                let Binding(ty: held, ..) = checker.body.hir.bindings[binding]
                 let held = resolved(checker, held)
                 if !could_be(checker, held, ty) {
                     FieldGiven.Nothing

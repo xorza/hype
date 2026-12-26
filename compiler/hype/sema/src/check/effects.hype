@@ -73,7 +73,7 @@ fn hidden(
     ty: TyId,
     token: TokenId,
 ) -> BindingId {
-    let binding = checker.body.bindings.push(
+    let binding = checker.body.hir.bindings.push(
         Binding(
             name: checker.names.program.defs[effect_def].name,
             ty:,
@@ -81,14 +81,14 @@ fn hidden(
             role:,
         ),
     )
-    checker.body.binding_tokens.push(token)
+    checker.body.hir.binding_tokens.push(token)
     binding
 }
 
 /// What a closure's field that holds `binding` is named: as the binding, and for an effect's
 /// its path, whose dot no binding's name has.
 pub(parent) fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol {
-    let Binding(name:, role:, ..) = checker.body.bindings[binding]
+    let Binding(name:, role:, ..) = checker.body.hir.bindings[binding]
     match role {
         .Named => name,
         .Effect(effect_def) => {
@@ -161,7 +161,7 @@ fn effect_value(
     let user = match in_force(checker, effect_def, callee, node)?.source {
         .Passed(binding) => {
             capture(checker, binding, node)
-            return checker.push(Expr.Binding(binding), checker.body.bindings[binding].ty, node)
+            return checker.push(Expr.Binding(binding), checker.body.hir.bindings[binding].ty, node)
         },
         .Kept(_) => UnpassedUser.Implementation,
         .Nothing => UnpassedUser.OfC,
@@ -380,7 +380,7 @@ pub(parent) fn with_(
     let effect_def = effect_named(&mut checker.names, effect_def, Audience.Module)
     let value_node = value
     let value = checker.expr(value, Expect.Anything)
-    let ty = known_or_assoc(checker, checker.body.tys[value], value_node)
+    let ty = known_or_assoc(checker, checker.body.hir.tys[value], value_node)
     // A block that has no implementation would say so at each call in it.
     let effect_def = match effect_def, ty != checker.error {
         Ok(effect_def), true => effect_def,
@@ -477,7 +477,7 @@ fn holds_what_it_asks(
 
 /// Pushes the statement that gives `binding`, which no name reaches, its value.
 fn let_hidden(checker: &mut Checker, binding: BindingId, value: ExprId, node: NodeId) {
-    let ty = checker.body.bindings[binding].ty
+    let ty = checker.body.hir.bindings[binding].ty
     let pat = push_pat(checker, Pat.Binding(binding), ty, node)
     let statement = checker.push(Expr.Let(pat:, value:), checker.unit, node)
     checker.walk.stack.push(statement)

@@ -64,16 +64,16 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
     let hir = &code.body.hir
     let program = code.program
     mut found: Option[ExprId] = None
-    for expr in hir.exprs.ids() {
-        if hir.nodes[expr] == node && hir.exprs[expr] is .Call(..) {
+    for expr in hir.tables.exprs.ids() {
+        if hir.tables.nodes[expr] == node && hir.tables.exprs[expr] is .Call(..) {
             if found is Some(_) {
                 return None
             }
             found = Some(expr)
         }
     }
-    let (def:, given:) = match hir.exprs[found?] {
-        .Call(callee:, args:, ..) => (def: callee, given: hir.lists.get(args)),
+    let (def:, given:) = match hir.tables.exprs[found?] {
+        .Call(callee:, args:, ..) => (def: callee, given: hir.tables.lists.get(args)),
         _ => return None,
     }
     // Another's names what is its own, and may be another with its next release.
@@ -101,13 +101,13 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
     }
     mut moved = Vec.new(program.heap)
     for end in &ends {
-        if of.body.hir.exprs[*end] is .Move(_) {
-            moved.push(of.body.hir.nodes[*end])
+        if of.body.hir.tables.exprs[*end] is .Move(_) {
+            moved.push(of.body.hir.tables.nodes[*end])
         }
     }
     // Those for its effects come after what is written.
     let count = (0..of.body.hir.param_count)
-        .filter(|nth| of.body.hir.bindings[BindingId.new(*nth)].role == Role.Named)
+        .filter(|nth| of.body.hir.tables.bindings[BindingId.new(*nth)].role == Role.Named)
         .count()
     let written = written(code, node, count)?
     mut args = Vec.new(program.heap)
@@ -122,7 +122,7 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
             args: args.move(),
             moved: moved.move(),
             numbers: open_numbers(&of, body),
-            bound: of.body.hir.binding_tokens.as_slice(),
+            bound: of.body.hir.tables.binding_tokens.as_slice(),
             is_of_one_type:,
         ),
     )
@@ -156,7 +156,7 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
         return None
     }
     let binding = BindingId.new(nth)
-    let param = of.body.hir.bindings[binding]
+    let param = of.body.hir.tables.bindings[binding]
     let read_at = Uses.new(of, binding)
     let is_taken_for_another = is_taken_for_another(hir, given)
     let moved = code.motion(given)
@@ -173,8 +173,8 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
     }
     Some(
         Argument(
-            token: of.body.hir.binding_tokens[nth],
-            ty: hir.tys[given],
+            token: of.body.hir.tables.binding_tokens[nth],
+            ty: hir.tables.tys[given],
             mutability: param.mutability,
             node:,
             meant: meant(code, node, given),
@@ -189,16 +189,16 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
 /// How `given`, which is written at `node`, is given.
 fn meant(code: &Code, node: NodeId, given: ExprId) -> Meant {
     let hir = &code.body.hir
-    if hir.nodes[given] != node {
+    if hir.tables.nodes[given] != node {
         return Meant.AsWritten
     }
-    match hir.exprs[given] {
+    match hir.tables.exprs[given] {
         .Move(_) => Meant.Moved,
         .Ref(place:, borrow:) if !(code.ast().node(node) is .Unary(op: .Ref | .RefMut, ..)) => {
             // Of a reference it is that again.
-            let is_again = hir.exprs[place] is .Deref(value) &&
-                hir.nodes[value] == node &&
-                hir.tys[value] == hir.tys[given]
+            let is_again = hir.tables.exprs[place] is .Deref(value) &&
+                hir.tables.nodes[value] == node &&
+                hir.tables.tys[value] == hir.tables.tys[given]
             if is_again { Meant.AsWritten } else { Meant.Lent(borrow.mutability()) }
         },
         _ => Meant.AsWritten,
@@ -208,8 +208,8 @@ fn meant(code: &Code, node: NodeId, given: ExprId) -> Meant {
 /// Whether a body is left before its end, and not only a closure in it.
 fn leaves(code: &Code) -> bool {
     let hir = &code.body.hir
-    hir.exprs.ids().any(|expr| {
-        if !(hir.exprs[expr] is .Return(_)) {
+    hir.tables.exprs.ids().any(|expr| {
+        if !(hir.tables.exprs[expr] is .Return(_)) {
             return false
         }
         mut child = expr
@@ -234,7 +234,7 @@ fn asks_a_bound(code: &Code) -> bool {
     if !is_generic(program, code.def) {
         return false
     }
-    hir.exprs.ids().any(|expr| match hir.exprs[expr] {
+    hir.tables.exprs.ids().any(|expr| match hir.tables.exprs[expr] {
         .Call(callee:, ..) => match program.defs[callee].parent {
             .Trait(of) => program.defs[of].kind != DefKind.Effect,
             _ => false,
@@ -245,7 +245,7 @@ fn asks_a_bound(code: &Code) -> bool {
 
 /// Whether something ends by a destructor once a body has its value, which would live on where that is a part of another.
 fn is_kept(code: &Code) -> bool {
-    match code.body.hir.exprs[code.body.hir.root] {
+    match code.body.hir.tables.exprs[code.body.hir.root] {
         .Block(tail: Some(tail), ..) => code.lends_ended(tail),
         _ => false,
     }
@@ -254,13 +254,13 @@ fn is_kept(code: &Code) -> bool {
 /// Pushes the expressions that `expr` has the value of one of.
 fn push_ends(code: &Code, expr: ExprId, out: &mut Vec[ExprId]) {
     let hir = &code.body.hir
-    match hir.exprs[expr] {
+    match hir.tables.exprs[expr] {
         .Block(tail: Some(tail), ..) => push_ends(code, tail, out),
         .If(then:, otherwise: Some(otherwise), ..) => {
             push_ends(code, then, out)
             push_ends(code, otherwise, out)
         },
-        .Match(arms:, ..) => for arm in hir.lists.get(arms) {
+        .Match(arms:, ..) => for arm in hir.tables.lists.get(arms) {
             push_ends(code, *arm, out)
         },
         .Arm(value:, ..) => push_ends(code, value, out),
@@ -271,14 +271,14 @@ fn push_ends(code: &Code, expr: ExprId, out: &mut Vec[ExprId]) {
 /// Whether `expr`, which a body ends with, is made of the value written there because it is returned.
 fn is_wrapped(code: &Code, expr: ExprId) -> bool {
     let hir = &code.body.hir
-    match hir.exprs[expr] {
+    match hir.tables.exprs[expr] {
         .Chosen(..) => true,
         .Variant(inits:, ..) => {
             mut parts = Vec.new(code.program.heap)
-            for init in hir.lists.get(inits) {
+            for init in hir.tables.lists.get(inits) {
                 parts_of(hir, *init, &mut parts)
             }
-            parts.iter().any(|one| hir.nodes[one.part] == hir.nodes[expr])
+            parts.iter().any(|one| hir.tables.nodes[one.part] == hir.tables.nodes[expr])
         },
         _ => is_taken_for_another(hir, expr),
     }

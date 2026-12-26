@@ -73,8 +73,8 @@ use value.symbol.Symbol
 /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw
 /// pointer or an `Option` of one.
 pub(parent) fn check_variadic(checker: &mut Checker) {
-    for expr in checker.body.exprs.ids() {
-        let (callee:, args:) = match checker.body.exprs[expr] {
+    for expr in checker.body.hir.exprs.ids() {
+        let (callee:, args:) = match checker.body.hir.exprs[expr] {
             .Call(callee:, args:, ..) => (callee:, args:),
             _ => { continue },
         }
@@ -83,9 +83,9 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
             continue
         }
         let named = checker.names.program.types.lists.get(signature.params).len()
-        for nth in named..checker.body.lists.get(args).len() {
-            let arg = checker.body.lists.get(args)[nth]
-            let ty = checker.body.tys[arg]
+        for nth in named..checker.body.hir.lists.get(args).len() {
+            let arg = checker.body.hir.lists.get(args)[nth]
+            let ty = checker.body.hir.tys[arg]
             let is_taken = match checker.kind(ty) {
                 // `isize` and `usize` are 64 bits.
                 .Int(int) => int.bits() is 32 | 64,
@@ -1339,7 +1339,7 @@ fn ended(checker: &mut Checker, place: ExprId, reach: Reach) -> ExprId {
                     .Owned => unreachable(),
                 })
                 .drop()
-            checker.body.tys[place] = checker.error
+            checker.body.hir.tys[place] = checker.error
             place
         },
     }

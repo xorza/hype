@@ -25,9 +25,9 @@ impl Uses {
     pub(parent) fn new(code: &Code, binding: BindingId) -> Uses {
         let hir = &code.body.hir
         mut exprs: Vec[ExprId] = Vec.new(code.program.heap)
-        for expr in hir.exprs.ids() {
+        for expr in hir.tables.exprs.ids() {
             // A closure names what it captures in its body too.
-            if hir.exprs[expr] == Expr.Binding(binding) && !is_capture(code, expr) {
+            if hir.tables.exprs[expr] == Expr.Binding(binding) && !is_capture(code, expr) {
                 exprs.push(expr)
             }
         }
@@ -38,7 +38,7 @@ impl Uses {
         mut reads: Vec[Read] = Vec.new(self.code.program.heap)
         for expr in &self.exprs {
             let read = Read(
-                node: self.code.body.hir.nodes[*expr],
+                node: self.code.body.hir.tables.nodes[*expr],
                 is_given: self.code.use_of(*expr) == Use.Gives,
             )
             // One node is here for each turn of a `comptime for`.
@@ -52,7 +52,7 @@ impl Uses {
     /// Whether a value may stand for the binding as often as it is read, wherever that is.
     pub(parent) fn may_be(self: &Self, moved: Motion) -> bool {
         let code = self.code
-        let ty = code.body.hir.bindings[self.binding].ty
+        let ty = code.body.hir.tables.bindings[self.binding].ty
         let is_part = self.exprs.iter().any(|one| code.use_of(*one) == Use.GivesPart)
         if is_part || code.program.types[ty] == TyKind.Unit {
             return false
@@ -68,14 +68,15 @@ impl Uses {
 
 /// Whether a value is taken for one of another type, which the place it is written in alone states.
 pub(parent) fn is_taken_for_another(hir: &Hir, value: ExprId) -> bool {
-    hir.exprs[value] is .Unsize(_) | .Own(_) | .Unmark(_) | .Pointer(_) | .Implementation(_)
+    hir.tables.exprs[value] is .Unsize(_) | .Own(_) | .Unmark(_) | .Pointer(_) | .Implementation(_)
 }
 
 fn is_capture(code: &Code, expr: ExprId) -> bool {
     let hir = &code.body.hir
     mut child = expr
     while code.parents[child] is Some(parent) {
-        if hir.exprs[parent] is .Struct(_) && code.program.types[hir.tys[parent]] is .Closure(_) {
+        if hir.tables.exprs[parent] is .Struct(_) &&
+                code.program.types[hir.tables.tys[parent]] is .Closure(_) {
             return true
         }
         child = parent

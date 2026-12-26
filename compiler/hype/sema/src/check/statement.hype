@@ -165,12 +165,12 @@ fn let_(
                 return let_apart(checker, pattern, value, checker.error, node)
             }
             let value = place(checker, value, expect)
-            let ty = stated else checker.body.tys[value]
+            let ty = stated else checker.body.hir.tys[value]
             return let_apart(checker, pattern, value, ty, node)
         },
     }
     let value = checker.expr(value, expect)
-    let ty = stated else checker.body.tys[value]
+    let ty = stated else checker.body.hir.tys[value]
     let binding = checker.declare(name, ty, mutability)
     let pat = push_pat(checker, Pat.Binding(binding), ty, pattern)
     checker.push(Expr.Let(pat:, value:), checker.unit, node)
@@ -278,8 +278,8 @@ pub(parent) fn match_(
     for nth in 0..values.len() {
         pats.clear()
         for arm in &checker.walk.stack[mark..] {
-            pats.push(match checker.body.exprs[*arm] {
-                .Arm(pats: of_arm, ..) => checker.body.pat_lists.get(of_arm)[nth],
+            pats.push(match checker.body.hir.exprs[*arm] {
+                .Arm(pats: of_arm, ..) => checker.body.hir.pat_lists.get(of_arm)[nth],
                 _ => panic("pushed as arms"),
             })
         }
@@ -288,7 +288,7 @@ pub(parent) fn match_(
     }
     let looped = looped.map(|looped| looped - mark)
     let arms = checker.take_list(mark)
-    let scrutinees = checker.body.lists.push(values.as_slice())
+    let scrutinees = checker.body.hir.lists.push(values.as_slice())
     if !is_known {
         return checker.push(Expr.Match(scrutinees:, arms:), checker.error, node)
     }
@@ -300,7 +300,7 @@ pub(parent) fn match_(
 
 /// An arm of a `match` that the compiler writes: `pat => value`.
 pub(parent) fn arm_of(checker: &mut Checker, pat: PatId, value: ExprId, node: NodeId) -> ExprId {
-    let pats = checker.body.pat_lists.push(&[pat])
+    let pats = checker.body.hir.pat_lists.push(&[pat])
     let ty = checker.ty(value)
     checker.push(Expr.Arm(pats:, guard: None, value:), ty, node)
 }
@@ -313,8 +313,8 @@ pub(parent) fn match_of(
     ty: TyId,
     node: NodeId,
 ) -> ExprId {
-    let scrutinees = checker.body.lists.push(&[scrutinee])
-    let arms = checker.body.lists.push(arms)
+    let scrutinees = checker.body.hir.lists.push(&[scrutinee])
+    let arms = checker.body.hir.lists.push(arms)
     checker.push(Expr.Match(scrutinees:, arms:), ty, node)
 }
 
@@ -346,20 +346,20 @@ fn arm(
 ) {
     let scope = checker.names.scope.locals_mark()
     let variants = checker.body.loop_variants
-    let bindings = checker.body.bindings.len()
+    let bindings = checker.body.hir.bindings.len()
     let pats = arm_patterns(checker, run.scrutinees.as_slice(), patterns, node)
     let is_of_loop = checker.body.loop_variants > variants
     let names_read = match run.values {
         .Written => Names.Read,
         .Places => Names.Unread,
     }
-    if names_read == Names.Unread && checker.body.bindings.len() > bindings {
-        let at = checker.names.at_token(checker.body.binding_tokens[bindings])
+    if names_read == Names.Unread && checker.body.hir.bindings.len() > bindings {
+        let at = checker.names.at_token(checker.body.hir.binding_tokens[bindings])
         checker.names.error(SemaError.Comptime(ComptimeError.ComptimeArmBinds(at))).drop()
     }
     let guard = match guard {
         Some(guard) => {
-            checker.walk.guards.push(Run.new(bindings, checker.body.bindings.len()))
+            checker.walk.guards.push(Run.new(bindings, checker.body.hir.bindings.len()))
             let guard = condition_of(checker, guard, names_read)
             checker.walk.guards.pop().drop()
             Some(guard)
@@ -413,7 +413,7 @@ fn arm_patterns(
         checker.walk.pat_stack.push(pat)
     }
     checker.walk.pat_names.truncate(names)
-    let pats = checker.body.pat_lists.push(&checker.walk.pat_stack[mark..])
+    let pats = checker.body.hir.pat_lists.push(&checker.walk.pat_stack[mark..])
     checker.walk.pat_stack.truncate(mark)
     pats
 }
@@ -502,7 +502,7 @@ fn is_(
     }
     if !bound.is_empty() {
         let binding = bound[0].binding
-        let token = checker.body.binding_tokens[binding.index()]
+        let token = checker.body.hir.binding_tokens[binding.index()]
         let at = checker.names.at_token(token)
         checker.names.error(SemaError.Pattern(PatternError.BoundUnread(at))).drop()
     }

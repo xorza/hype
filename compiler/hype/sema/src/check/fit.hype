@@ -77,7 +77,7 @@ pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: 
         return taken(checker, expr)
     }
     if !allowed(checker, ty, checker.names.at(node), Use.Given(reach)) {
-        checker.body.tys[expr] = checker.error
+        checker.body.hir.tys[expr] = checker.error
     }
     expr
 }
@@ -100,7 +100,7 @@ pub(parent) fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
         return expr
     }
     if !allowed(checker, ty, checker.names.at(node), Use.Given(from)) {
-        checker.body.tys[expr] = checker.error
+        checker.body.hir.tys[expr] = checker.error
     }
     expr
 }
@@ -254,7 +254,7 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
         },
     }
     checker.names.error(error).drop()
-    checker.body.tys[expr] = checker.error
+    checker.body.hir.tys[expr] = checker.error
     expr
 }
 
@@ -268,7 +268,7 @@ pub(parent) fn coerced(checker: &mut Checker, expr: ExprId, expected: TyId) -> O
         let is_put_off = checker.body.pending.put_off.len() > mark
         if is_put_off && !checker.names.program.types.facts(expected).holds_infer {
             // What holds the value is not told of too, where it differs.
-            checker.body.tys[expr] = expected
+            checker.body.hir.tys[expr] = expected
         }
         return Some(expr)
     }

@@ -143,41 +143,41 @@ pub(parent) fn settle_body(checker: &mut Checker) {
     settle_put_off(checker)
     settle_asked(checker)
     assert(checker.body.pending.put_off.is_empty())
-    for expr in checker.body.exprs.ids() {
-        let ty = settled(checker, checker.body.tys[expr])
-        let ty = checker.bounded(ty, checker.body.nodes[expr])
-        checker.body.tys[expr] = ty
-        match checker.body.exprs[expr] {
+    for expr in checker.body.hir.exprs.ids() {
+        let ty = settled(checker, checker.body.hir.tys[expr])
+        let ty = checker.bounded(ty, checker.body.hir.nodes[expr])
+        checker.body.hir.tys[expr] = ty
+        match checker.body.hir.exprs[expr] {
             .Call(generics:, ..) => {
                 match settled_args(checker, generics) {
                     Ok(resolved) => {
-                        let generics = match &mut checker.body.exprs[expr] {
+                        let generics = match &mut checker.body.hir.exprs[expr] {
                             .Call(generics:, ..) => generics,
                             _ => unreachable(),
                         }
                         *generics = resolved
                     },
-                    Err(_) => checker.body.tys[expr] = checker.error,
+                    Err(_) => checker.body.hir.tys[expr] = checker.error,
                 }
             },
             .Constant(def:, generics:) => match settled_args(checker, generics) {
                 Ok(generics) => {
-                    checker.body.exprs[expr] = Expr.Constant(def:, generics:)
+                    checker.body.hir.exprs[expr] = Expr.Constant(def:, generics:)
                     settle_constant(checker, expr, def, generics)
                 },
-                Err(_) => checker.body.tys[expr] = checker.error,
+                Err(_) => checker.body.hir.tys[expr] = checker.error,
             },
             _ => { },
         }
     }
     check_variadic(checker)
-    for binding in checker.body.bindings.ids() {
-        let ty = settled(checker, checker.body.bindings[binding].ty)
-        checker.body.bindings[binding].ty = ty
+    for binding in checker.body.hir.bindings.ids() {
+        let ty = settled(checker, checker.body.hir.bindings[binding].ty)
+        checker.body.hir.bindings[binding].ty = ty
     }
-    for pat in checker.body.pats.ids() {
-        let ty = settled(checker, checker.body.pat_tys[pat])
-        checker.body.pat_tys[pat] = ty
+    for pat in checker.body.hir.pats.ids() {
+        let ty = settled(checker, checker.body.hir.pat_tys[pat])
+        checker.body.hir.pat_tys[pat] = ty
     }
     settle_closures(checker)
     refuse_fn_of_closure(checker)
@@ -186,10 +186,10 @@ pub(parent) fn settle_body(checker: &mut Checker) {
     // What is read of the fields of a type with arguments, from here on, is found once.
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
-    for ty in &checker.body.tys {
+    for ty in &checker.body.hir.tys {
         fill(program, *ty, &env)
     }
-    for ty in &checker.body.pat_tys {
+    for ty in &checker.body.hir.pat_tys {
         fill(program, *ty, &env)
     }
     settle_matched(checker)
@@ -261,10 +261,10 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
         let error = match what {
             .Moved(moved) => {
                 if is_copy(checker.names.program, ty, checker.names.scope.env) {
-                    match checker.body.exprs[moved] {
+                    match checker.body.hir.exprs[moved] {
                         .Move(place) => {
-                            let taken = checker.body.exprs[place]
-                            checker.body.exprs[moved] = taken
+                            let taken = checker.body.hir.exprs[place]
+                            checker.body.hir.exprs[moved] = taken
                         },
                         _ => { },
                     }
@@ -278,10 +278,10 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
                     Some(wrapped) => wrapped,
                     None => held_to(checker, value, Expect.Ty(ret)),
                 }
-                let expr = checker.body.exprs[held]
-                let ty = checker.body.tys[held]
-                checker.body.exprs[into] = expr
-                checker.body.tys[into] = ty
+                let expr = checker.body.hir.exprs[held]
+                let ty = checker.body.hir.tys[held]
+                checker.body.hir.exprs[into] = expr
+                checker.body.hir.tys[into] = ty
                 continue
             },
             .Converted(error:, into:) => {
@@ -291,8 +291,8 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
                 } else {
                     converted_by_from(checker, error, made, checker.node(into))
                 }
-                let expr = checker.body.exprs[held]
-                checker.body.exprs[into] = expr
+                let expr = checker.body.hir.exprs[held]
+                checker.body.hir.exprs[into] = expr
                 continue
             },
             .Env(closure:, exprs:) => {

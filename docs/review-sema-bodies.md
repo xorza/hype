@@ -624,23 +624,6 @@ Needs: sema-bodies-15      Waits for the owner: nothing
 - [ ] `mir/lower.hype:103-110`: `find_read` scans every read of the body, for each `Deinit`. Target: `reads.count_before(|read| read.at < at)` and then the run of that point; `Point` implements `Ord`, by its block and then its statement, and `finish` asserts the order.
       Test: a `test` in `mir/lowered.hype`: reads at the points 0, 2, 2 and 5; the second of point 2 is found by its place, point 3 gives `None`.
 
-#### sema-bodies-17. `check.hype` holds the checker alone
-Files: `check.hype`, `check/expect.hype`, `check/resolved.hype`, `check/matched.hype` (new), `check/body_tables.hype`, `hir.hype`, `check/iteration.hype`
-Needs: sema-bodies-14      Waits for the owner: nothing
-
-No change in behaviour.
-
-- [ ] `check.hype:788-905`: `check_matched`, `at_side` and `is_never_made` are used by nothing else there. Target: `check/matched.hype`, with `check_matched` split by what is matched: a `let`, a `match`, an `is`, a loop's pattern.
-      Test: `tests/check/err_matches.err`, `err_patterns.err`, unchanged.
-- [ ] `check.hype:115-215`, `:959-1110`: the types of a place and the walk that puts variables in stand in the file of the checker. Target: `check/expect.hype` and `check/resolved.hype`. They do not go to `check/infer.hype`, which needs no program and is tested so.
-      Test: `tests/check`, unchanged.
-- [ ] `check.hype:406-541`: `body` is 136 lines of three steps. Target: `body_head`, `body_params` and `body_block`.
-      Test: `tests/check`, unchanged.
-- [ ] `check/body_tables.hype:21-33`, `hir.hype:34-57`: twelve tables stand in two structs and are moved one by one. Target: `HirTables`.
-      Test: `tests/check`, unchanged.
-- [ ] `check/iteration.hype:15`, `:484`: `held` is imported by name and written `statement.held`, as a local has its name. Target: the local is `item`.
-      Test: none.
-
 #### sema-bodies-18. The borrow check is split into files
 Files: `borrowck.hype`, `borrowck/constraints.hype`, `signature.hype`, `loans.hype`, `blame.hype` (new)
 Needs: sema-bodies-16, which change the same file      Waits for the owner: nothing

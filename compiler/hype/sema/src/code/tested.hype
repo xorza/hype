@@ -61,10 +61,10 @@ export struct Tested {
 /// The `match` at `node`. `None` where it is another, has a guard, or tests what ends at another time where an `if` does.
 export fn two_arms(code: &Code, node: NodeId) -> Option[TwoArms] {
     let hir = &code.body.hir
-    let (scrutinees:, arms:) = match hir.exprs[one_at(code, node)?] {
+    let (scrutinees:, arms:) = match hir.tables.exprs[one_at(code, node)?] {
         .Match(scrutinees:, arms:) => (
-            scrutinees: hir.lists.get(scrutinees),
-            arms: hir.lists.get(arms),
+            scrutinees: hir.tables.lists.get(scrutinees),
+            arms: hir.tables.lists.get(arms),
         ),
         _ => return None,
     }
@@ -78,7 +78,7 @@ export fn two_arms(code: &Code, node: NodeId) -> Option[TwoArms] {
 
 /// The `is` at `node`. `None` where what it tests ends at another time where a `match` does.
 export fn tested(code: &Code, node: NodeId) -> Option[Tested] {
-    match code.body.hir.exprs[one_at(code, node)?] {
+    match code.body.hir.tables.exprs[one_at(code, node)?] {
         .Is(scrutinee:, pat:, ..) if ends_alike(code, scrutinee) => {
             let other = other_variant(code, scrutinee, test(code, pat).matched)
             Some(Tested(fallible: fallible(code, scrutinee), other:))
@@ -90,11 +90,11 @@ export fn tested(code: &Code, node: NodeId) -> Option[Tested] {
 /// Whether the value that the `else` or the `catch` at `node` has where there is one is given away by its name.
 export fn gives_away(code: &Code, node: NodeId) -> Option[bool] {
     let hir = &code.body.hir
-    for expr in hir.exprs.ids() {
-        if hir.nodes[expr] == node &&
-                hir.exprs[expr] is .Arm(value:, ..) &&
-                hir.nodes[value] == node {
-            return Some(hir.exprs[value] is .Move(_))
+    for expr in hir.tables.exprs.ids() {
+        if hir.tables.nodes[expr] == node &&
+                hir.tables.exprs[expr] is .Arm(value:, ..) &&
+                hir.tables.nodes[value] == node {
+            return Some(hir.tables.exprs[value] is .Move(_))
         }
     }
     None
@@ -104,8 +104,8 @@ export fn gives_away(code: &Code, node: NodeId) -> Option[bool] {
 /// `may_bind` is false, and nothing it tests acts as it ends.
 export fn guards_alike(code: &Code, node: NodeId, may_bind: bool) -> bool {
     let hir = &code.body.hir
-    hir.exprs.ids().all(|expr| match hir.exprs[expr] {
-        .Is(scrutinee:, pat:, ..) if code.is_in(hir.nodes[expr], node) => {
+    hir.tables.exprs.ids().all(|expr| match hir.tables.exprs[expr] {
+        .Is(scrutinee:, pat:, ..) if code.is_in(hir.tables.nodes[expr], node) => {
             !ends_there(code, scrutinee) && (may_bind || !test(code, pat).binds)
         },
         _ => true,
@@ -116,8 +116,8 @@ export fn guards_alike(code: &Code, node: NodeId, may_bind: bool) -> bool {
 fn one_at(code: &Code, node: NodeId) -> Option[ExprId] {
     let hir = &code.body.hir
     mut found: Option[ExprId] = None
-    for expr in hir.exprs.ids() {
-        if hir.nodes[expr] == node && hir.exprs[expr] is .Match(..) | .Is(..) {
+    for expr in hir.tables.exprs.ids() {
+        if hir.tables.nodes[expr] == node && hir.tables.exprs[expr] is .Match(..) | .Is(..) {
             if found is Some(_) {
                 return None
             }
@@ -130,7 +130,7 @@ fn one_at(code: &Code, node: NodeId) -> Option[ExprId] {
 /// Whether something acts as it ends once what `scrutinee` is has been tested, which an `is` and a `match` have at two times.
 fn ends_there(code: &Code, scrutinee: ExprId) -> bool {
     let hir = &code.body.hir
-    !is_place(hir, scrutinee) && acts_at_end(code.program, hir.tys[scrutinee]) ||
+    !is_place(hir, scrutinee) && acts_at_end(code.program, hir.tables.tys[scrutinee]) ||
         code.lends_ended(scrutinee)
 }
 
@@ -146,7 +146,7 @@ fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option[Var
         _ => return None,
     }
     let program = code.program
-    mut ty = code.body.hir.tys[scrutinee]
+    mut ty = code.body.hir.tables.tys[scrutinee]
     while program.types[ty] is .Ref(pointee:, ..) {
         ty = pointee
     }
@@ -161,7 +161,7 @@ fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option[Var
 
 fn fallible(code: &Code, scrutinee: ExprId) -> Option[Fallible] {
     let program = code.program
-    match program.types[code.body.hir.tys[scrutinee]] {
+    match program.types[code.body.hir.tables.tys[scrutinee]] {
         .Adt(def:, ..) => match program.lang.item_of(def) {
             Some(.OptionTy) => Some(Fallible.OptionTy),
             Some(.ResultTy) => Some(Fallible.ResultTy),
@@ -173,15 +173,15 @@ fn fallible(code: &Code, scrutinee: ExprId) -> Option[Fallible] {
 
 fn tested_arm(code: &Code, arm: ExprId) -> Option[TestedArm] {
     let hir = &code.body.hir
-    let (pat:, value:) = match hir.exprs[arm] {
-        .Arm(pats:, guard: None, value:) => (pat: hir.pat_lists.get(pats)[0], value:),
+    let (pat:, value:) = match hir.tables.exprs[arm] {
+        .Arm(pats:, guard: None, value:) => (pat: hir.tables.pat_lists.get(pats)[0], value:),
         _ => return None,
     }
-    let given = if hir.exprs[value] is .Move(place) { place } else { value }
-    let gives_bound = match hir.exprs[given], hir.pats[pat] {
+    let given = if hir.tables.exprs[value] is .Move(place) { place } else { value }
+    let gives_bound = match hir.tables.exprs[given], hir.tables.pats[pat] {
         .Binding(binding), .Variant(fields:, ..) => {
-            let fields = hir.pat_lists.get(fields)
-            fields.len() == 1 && hir.pats[fields[0]] == Pat.Binding(binding)
+            let fields = hir.tables.pat_lists.get(fields)
+            fields.len() == 1 && hir.tables.pats[fields[0]] == Pat.Binding(binding)
         },
         _, _ => false,
     }
@@ -190,11 +190,11 @@ fn tested_arm(code: &Code, arm: ExprId) -> Option[TestedArm] {
 
 fn test(code: &Code, pat: PatId) -> Test {
     let hir = &code.body.hir
-    let of = if hir.pats[pat] is .Deref(inner) { inner } else { pat }
-    let matched = match hir.pats[of] {
+    let of = if hir.tables.pats[pat] is .Deref(inner) { inner } else { pat }
+    let matched = match hir.tables.pats[of] {
         .Variant(variant:, fields:) => Matched.Variant(
             nth: variant,
-            is_whole: hir.pat_lists.get(fields).iter().all(|one| is_any(code, *one)),
+            is_whole: hir.tables.pat_lists.get(fields).iter().all(|one| is_any(code, *one)),
         ),
         _ => if is_any(code, of) { Matched.Any } else { Matched.Others },
     }
@@ -204,21 +204,21 @@ fn test(code: &Code, pat: PatId) -> Test {
 /// Whether a pattern is one that every value matches.
 fn is_any(code: &Code, pat: PatId) -> bool {
     let hir = &code.body.hir
-    match hir.pats[pat] {
+    match hir.tables.pats[pat] {
         .Wild | .Binding(_) | .Lent(..) => true,
         .Deref(inner) => is_any(code, inner),
-        .Fields(parts) => hir.pat_lists.get(parts).iter().all(|one| is_any(code, *one)),
+        .Fields(parts) => hir.tables.pat_lists.get(parts).iter().all(|one| is_any(code, *one)),
         .Literal(_) | .Text(..) | .Variant(..) | .Or(_) => false,
     }
 }
 
 fn binds(code: &Code, pat: PatId) -> bool {
     let hir = &code.body.hir
-    match hir.pats[pat] {
+    match hir.tables.pats[pat] {
         .Binding(_) | .Lent(..) => true,
         .Deref(inner) => binds(code, inner),
         .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => {
-            hir.pat_lists.get(parts).iter().any(|one| binds(code, *one))
+            hir.tables.pat_lists.get(parts).iter().any(|one| binds(code, *one))
         },
         .Wild | .Literal(_) | .Text(..) => false,
     }

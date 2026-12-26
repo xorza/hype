@@ -39,7 +39,7 @@ use core.set.Set
 use core.string.String
 use core.vec.Vec
 use drive.check
-use hir.{Binding, BindingId, Borrow, Expr, ExprId, Hir, Role}
+use hir.{Binding, BindingId, Borrow, Expr, ExprId, Hir, HirTables, Role}
 use mir.{Mir, keep_mir}
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
@@ -267,9 +267,44 @@ impl Checker {
         error_count: usize,
         dyn_count: usize,
     ) -> Result[BodyState, Reported] {
-        let Function(safety:, linkage:, name:, params:, variadic:, ret:, body:, ..) =
-            self.names.function(node)
+        let written = self.names.function(node)
+        let signature = self.body_head(def, kind, &written, dyn_count)?
+        self.flow.ret = Some(signature.ret)
+        self.body_params(&written, signature)
+        // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
+        // package without one, so the answer does not hang on who calls it.
+        if reflects(self.names.program, def) {
+            let at = self.names.at_token(written.name)
+            for nth in 0..self.names.program.types.effects.get(signature.effects).len() {
+                let used = self.names.program.types.effects.get(signature.effects)[nth]
+                note_effect_use(self.names.program, def, used.def, at)
+            }
+            return Ok(BodyState.OfEachInstance)
+        }
+        match kind, written.body {
+            .Fn, Some(body) => {
+                let root = self.body_block(def, node, body, signature)
+                let param_count = self.names.program.types.lists.get(signature.params).len()
+                let mir = self.lower_body(def, root, signature, param_count, error_count, dyn_count)
+                let mir = mir.move() else { fail self.names.assert_reported() }
+                self.keep_mir(def, mir.move(), signature)
+                Ok(BodyState.Kept)
+            },
+            _, _ => Ok(BodyState.Absent),
+        }
+    }
+
+    /// What `def` is declared as, `written`, held to what one of its `kind` may be, and its signature.
+    fn body_head(
+        self: &mut Self,
+        def: DefId,
+        kind: DefKind,
+        written: &Function,
+        dyn_count: usize,
+    ) -> Result[Signature, Reported] {
+        let Function(safety:, linkage:, name:, variadic:, body:, ..) = *written
         if kind == DefKind.ExternFn && safety == Safety.Safe {
+            let node = self.names.program.defs[def].node
             let word = self.names.token_of(node, TokenKind.KwExtern)
             let at = self.names.at_token(word)
             self.names.error(SemaError.Resolve(ResolveError.SafeExtern(at))).drop()
@@ -314,8 +349,13 @@ impl Checker {
             let at = self.names.at_token(name)
             self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
         }
-        let signature = signature catch _ { fail self.names.assert_reported() }
-        self.flow.ret = Some(signature.ret)
+        signature catch _ { fail self.names.assert_reported() }
+    }
+
+    /// Declares the parameters of a function, `written`, and holds each type of one that C calls to what
+    /// passes to it.
+    fn body_params(self: &mut Self, written: &Function, signature: Signature) {
+        let Function(linkage:, params:, ret:, ..) = *written
         for nth in 0..params.len() {
             let (mutability:, name:, written:) = match self.names.node(
                 self.names.nth(params, nth),
@@ -328,7 +368,7 @@ impl Checker {
             // visible here.
             let symbol = self.names.symbol(name)
             if self.binding_named(symbol) is Some(first) {
-                let first = self.body.binding_tokens[first.index()]
+                let first = self.body.hir.binding_tokens[first.index()]
                 let at = self.names.at_token(name)
                 let first = self.names.at_token(first)
                 self.names.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
@@ -348,58 +388,48 @@ impl Checker {
             },
             _, _ => { },
         }
-        // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
-        // package without one, so the answer does not hang on who calls it.
-        if reflects(self.names.program, def) {
-            let at = self.names.at_token(name)
-            for nth in 0..self.names.program.types.effects.get(signature.effects).len() {
-                let used = self.names.program.types.effects.get(signature.effects)[nth]
-                note_effect_use(self.names.program, def, used.def, at)
+    }
+
+    /// Checks the block of `def`, `body`, with the effects of its signature in force, and settles what it put
+    /// off. `node` is the function.
+    fn body_block(
+        self: &mut Self,
+        def: DefId,
+        node: NodeId,
+        body: NodeId,
+        signature: Signature,
+    ) -> ExprId {
+        let expect = if signature.ret == self.unit {
+            Expect.Discard
+        } else {
+            Expect.Returned(signature.ret)
+        }
+        let token = self.names.first_token(node)
+        let first = written_count(self.names.program, signature)
+        let passed = Vec.from_slice(
+            self.heap,
+            self.names.program.types.effects.get(signature.effects),
+        )
+        mut nth_next = first
+        for used in &passed {
+            if used.passing == Passing.Nothing {
+                self.walk.in_force.push(InForce(effect_def: used.def, source: InForceBy.Nothing))
+                continue
             }
-            return Ok(BodyState.OfEachInstance)
+            let nth = nth_next
+            nth_next += 1
+            let ty = self.names.program.types.lists.get(signature.params)[nth]
+            enter_effect(self, used.def, ty, token).drop()
         }
-        match kind, body {
-            .Fn, Some(body) => {
-                let expect = if signature.ret == self.unit {
-                    Expect.Discard
-                } else {
-                    Expect.Returned(signature.ret)
-                }
-                let token = self.names.first_token(node)
-                let first = written_count(self.names.program, signature)
-                let passed = Vec.from_slice(
-                    self.heap,
-                    self.names.program.types.effects.get(signature.effects),
-                )
-                mut nth_next = first
-                for used in &passed {
-                    if used.passing == Passing.Nothing {
-                        self.walk.in_force.push(
-                            InForce(effect_def: used.def, source: InForceBy.Nothing),
-                        )
-                        continue
-                    }
-                    let nth = nth_next
-                    nth_next += 1
-                    let ty = self.names.program.types.lists.get(signature.params)[nth]
-                    enter_effect(self, used.def, ty, token).drop()
-                }
-                let kept = Vec.from_slice(self.heap, effects_of_impl(self.names.program, def))
-                for used in &kept {
-                    let source = InForceBy.Kept(BindingId.new(0))
-                    self.walk.in_force.push(InForce(effect_def: used.def, source:))
-                }
-                let root = self.expr(body, expect)
-                self.walk.in_force.clear()
-                settle_body(self)
-                let param_count = self.names.program.types.lists.get(signature.params).len()
-                let mir = self.lower_body(def, root, signature, param_count, error_count, dyn_count)
-                let mir = mir.move() else { fail self.names.assert_reported() }
-                self.keep_mir(def, mir.move(), signature)
-                Ok(BodyState.Kept)
-            },
-            _, _ => Ok(BodyState.Absent),
+        let kept = Vec.from_slice(self.heap, effects_of_impl(self.names.program, def))
+        for used in &kept {
+            let source = InForceBy.Kept(BindingId.new(0))
+            self.walk.in_force.push(InForce(effect_def: used.def, source:))
         }
+        let root = self.expr(body, expect)
+        self.walk.in_force.clear()
+        settle_body(self)
+        root
     }
 
     /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
@@ -428,13 +458,14 @@ impl Checker {
         dyn_count: usize,
     ) -> Option[Mir] {
         refuse_dyns(&mut self.names, dyn_count)
-        let hir = self.body.take_hir(self.heap, param_count, root)
+        let tables = replace(&mut self.body.hir, HirTables.new(self.heap))
+        let hir = Hir(tables: tables.move(), param_count:, root:)
         // Only a body with nothing wrong goes on: one with an error says less than was
         // written.
         let env = self.names.scope.env
         let program = &mut *self.names.program
         fill(program, signature.ret, &env)
-        for binding in &hir.bindings {
+        for binding in &hir.tables.bindings {
             fill(program, binding.ty, &env)
         }
         let program = &*self.names.program
@@ -455,8 +486,8 @@ impl Checker {
         }
         // A closure before the body it is written in, which answers for it.
         mut closures: Map[DefId, ClosureFacts] = Map.new(self.heap)
-        for nth in 0..hir.closures.len() {
-            let closure = &hir.closures[nth]
+        for nth in 0..hir.tables.closures.len() {
+            let closure = &hir.tables.closures[nth]
             let signature = self.names.program.signature(closure.def)
             let root = Root.Closure(nth)
             if self.lower_checked(def, &hir, root, signature, &mut closures) is Some(mir) {
@@ -469,7 +500,7 @@ impl Checker {
             mut copied: Set[TyId] = Set.new(self.heap)
             mut seen: Set[TyId] = Set.new(self.heap)
             let env = self.names.scope.env
-            for ty in &hir.tys {
+            for ty in &hir.tables.tys {
                 if seen.insert(*ty) && is_copy(self.names.program, *ty, env) {
                     copied.insert(*ty).drop()
                 }
@@ -589,17 +620,17 @@ impl Checker {
 
     pub fn push(self: &mut Self, expr: Expr, ty: TyId, node: NodeId) -> ExprId {
         let ty = self.bounded(ty, node)
-        let id = self.body.exprs.push(expr)
-        let ty_row = self.body.tys.push(ty)
+        let id = self.body.hir.exprs.push(expr)
+        let ty_row = self.body.hir.tys.push(ty)
         assert(ty_row == id)
-        let node_row = self.body.nodes.push(node)
+        let node_row = self.body.hir.nodes.push(node)
         assert(node_row == id)
         id
     }
 
     /// Where an expression is written.
     pub fn node(self: &Self, expr: ExprId) -> NodeId {
-        self.body.nodes[expr]
+        self.body.hir.nodes[expr]
     }
 
     /// An expression that stands where an error is already reported.
@@ -609,14 +640,14 @@ impl Checker {
 
     /// The list of the expressions pushed on the stack since it was `mark` long.
     pub fn take_list(self: &mut Self, mark: usize) -> IdList[Expr] {
-        let list = self.body.lists.push(&self.walk.stack[mark..])
+        let list = self.body.hir.lists.push(&self.walk.stack[mark..])
         self.walk.stack.truncate(mark)
         list
     }
 
     /// The type of an expression, as far as it is known now.
     pub fn ty(self: &mut Self, expr: ExprId) -> TyId {
-        resolved(self, self.body.tys[expr])
+        resolved(self, self.body.hir.tys[expr])
     }
 
     pub fn kind(self: &Self, ty: TyId) -> TyKind {
@@ -637,7 +668,7 @@ impl Checker {
         let binding = self.push_binding(token, ty, mutability)
         // The language's name stays the language's.
         if self.names.declarable(token) is Ok(_) {
-            let name = self.body.bindings[binding].name
+            let name = self.body.hir.bindings[binding].name
             self.names.scope.declare_local(name, Local.Binding(binding))
         }
         binding
@@ -651,8 +682,8 @@ impl Checker {
         mutability: Mutability,
     ) -> BindingId {
         let name = self.names.symbol(token)
-        self.body.binding_tokens.push(token)
-        self.body.bindings.push(Binding(name:, ty:, mutability:, role: Role.Named))
+        self.body.hir.binding_tokens.push(token)
+        self.body.hir.bindings.push(Binding(name:, ty:, mutability:, role: Role.Named))
     }
 
     /// Checks an expression whose value is given to the place it is written in, against
@@ -818,7 +849,7 @@ impl Checker {
         match self.names.scope.local(name) {
             Some(.Binding(binding)) => {
                 capture(self, binding, node)
-                return self.push(Expr.Binding(binding), self.body.bindings[binding].ty, node)
+                return self.push(Expr.Binding(binding), self.body.hir.bindings[binding].ty, node)
             },
             Some(.Payload(..)) => {
                 let at = self.names.at(node)

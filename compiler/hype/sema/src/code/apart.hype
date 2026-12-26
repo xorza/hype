@@ -80,7 +80,7 @@ export fn value_apart(code: &Code, node: NodeId) -> Option[Apart] {
     }
     mut cut = Cut.new(code, node, node)
     cut.roots.push(outer)
-    cut.apart(Some(code.body.hir.tys[value]))
+    cut.apart(Some(code.body.hir.tables.tys[value]))
 }
 
 /// The statements from `first` to `last`, which are in one block, as a function.
@@ -89,16 +89,16 @@ export fn statements_apart(code: &Code, first: NodeId, last: NodeId) -> Option[A
     mut cut = Cut.new(code, first, last)
     mut value: Option[TyId] = None
     mut is_end = false
-    for expr in hir.exprs.ids() {
+    for expr in hir.tables.exprs.ids() {
         if !cut.holds(expr) {
             continue
         }
         let parent = code.parents[expr] else {
-            let ty = hir.closures.iter().find(|one| one.root == expr)?.ty
+            let ty = hir.tables.closures.iter().find(|one| one.root == expr)?.ty
             // One that the part makes has its body in it.
-            if !hir.exprs.ids().any(|one| hir.tys[one] == ty && cut.holds(one)) {
+            if !hir.tables.exprs.ids().any(|one| hir.tables.tys[one] == ty && cut.holds(one)) {
                 cut.roots.push(expr)
-                value = Some(hir.tys[expr])
+                value = Some(hir.tables.tys[expr])
                 is_end = true
             }
             continue
@@ -107,18 +107,18 @@ export fn statements_apart(code: &Code, first: NodeId, last: NodeId) -> Option[A
             continue
         }
         // The body of a `comptime for` is here once for each turn.
-        if cut.roots.iter().any(|one| hir.nodes[*one] == hir.nodes[expr]) {
+        if cut.roots.iter().any(|one| hir.tables.nodes[*one] == hir.tables.nodes[expr]) {
             return None
         }
         cut.roots.push(expr)
-        match hir.exprs[parent] {
+        match hir.tables.exprs[parent] {
             .Block(stmts:, tail:) => {
                 if tail == Some(expr) {
-                    value = Some(hir.tys[expr])
+                    value = Some(hir.tables.tys[expr])
                 }
                 is_end = is_end ||
                     tail == Some(expr) ||
-                    tail is None && hir.lists.get(stmts).last() == Some(&expr)
+                    tail is None && hir.tables.lists.get(stmts).last() == Some(&expr)
             },
             _ => return None,
         }
@@ -135,9 +135,10 @@ impl Cut {
         let ast = code.ast()
         let hir = &code.body.hir
         mut captures: Map[ExprId, NodeId] = Map.new(code.program.heap)
-        for expr in hir.exprs.ids() {
-            if hir.exprs[expr] is .Struct(_) && code.program.types[hir.tys[expr]] is .Closure(_) {
-                push_parts(code.program.heap, hir, expr, hir.nodes[expr], &mut captures)
+        for expr in hir.tables.exprs.ids() {
+            if hir.tables.exprs[expr] is .Struct(_) &&
+                    code.program.types[hir.tables.tys[expr]] is .Closure(_) {
+                push_parts(code.program.heap, hir, expr, hir.tables.nodes[expr], &mut captures)
             }
         }
         Cut(
@@ -158,32 +159,32 @@ impl Cut {
     }
 
     fn holds(self: &Self, expr: ExprId) -> bool {
-        let node = *(self.captures.get(&expr) else &self.hir().nodes[expr])
+        let node = *(self.captures.get(&expr) else &self.hir().tables.nodes[expr])
         let ast = self.code.ast()
         self.holds_token(ast.first_token(node)) && self.holds_token(ast.last_token(node))
     }
 
     fn token_of(self: &Self, binding: BindingId) -> TokenId {
-        self.hir().binding_tokens[binding.index()]
+        self.hir().tables.binding_tokens[binding.index()]
     }
 
     /// Whether a value that the statements bind ends by a destructor with their function, and not with the block.
     fn ends_sooner(self: &Self) -> bool {
         let hir = self.hir()
         for root in &self.roots {
-            let pat = match hir.exprs[*root] {
+            let pat = match hir.tables.exprs[*root] {
                 .Let(pat:, ..) => pat,
                 _ => continue,
             }
             mut bound = Vec.new(self.code.program.heap)
             self.push_bound(pat, &mut bound)
             for binding in &bound {
-                if !acts_at_end(self.code.program, hir.bindings[*binding].ty) {
+                if !acts_at_end(self.code.program, hir.tables.bindings[*binding].ty) {
                     continue
                 }
-                let is_read_after = hir.exprs
+                let is_read_after = hir.tables.exprs
                     .ids()
-                    .any(|one| hir.exprs[one] == Expr.Binding(*binding) && !self.holds(one))
+                    .any(|one| hir.tables.exprs[one] == Expr.Binding(*binding) && !self.holds(one))
                 if !is_read_after && !self.is_given(*binding) {
                     return true
                 }
@@ -197,12 +198,12 @@ impl Cut {
         let hir = self.hir()
         let first = self.roots.first() else { return false }
         let block = self.code.parents[*first] else { return false }
-        match hir.exprs[block] {
-            .Block(stmts:, ..) => for one in hir.lists.get(stmts) {
+        match hir.tables.exprs[block] {
+            .Block(stmts:, ..) => for one in hir.tables.lists.get(stmts) {
                 if one == first {
                     return false
                 }
-                if hir.exprs[*one] is .Defer(_) {
+                if hir.tables.exprs[*one] is .Defer(_) {
                     return true
                 }
             },
@@ -213,16 +214,16 @@ impl Cut {
 
     fn push_bound(self: &Self, pat: PatId, out: &mut Vec[BindingId]) {
         let hir = self.hir()
-        match hir.pats[pat] {
+        match hir.tables.pats[pat] {
             .Binding(binding) | .Lent(binding:, ..) => out.push(binding),
             .Deref(inner) => self.push_bound(inner, out),
             .Fields(inner) | .Variant(fields: inner, ..) => {
-                for one in hir.pat_lists.get(inner) {
+                for one in hir.tables.pat_lists.get(inner) {
                     self.push_bound(*one, out)
                 }
             },
             // Each side binds the same.
-            .Or(sides) => if hir.pat_lists.get(sides).first() is Some(side) {
+            .Or(sides) => if hir.tables.pat_lists.get(sides).first() is Some(side) {
                 self.push_bound(*side, out)
             },
             .Wild | .Literal(_) | .Text(..) => { },
@@ -232,8 +233,8 @@ impl Cut {
     /// Whether all of the binding is given away wherever the part is evaluated to its end.
     fn is_given(self: &Self, binding: BindingId) -> bool {
         let hir = self.hir()
-        hir.exprs.ids().any(|expr| {
-            hir.exprs[expr] == Expr.Binding(binding) &&
+        hir.tables.exprs.ids().any(|expr| {
+            hir.tables.exprs[expr] == Expr.Binding(binding) &&
                 self.code.use_of(expr) == Use.Gives &&
                 self.is_certain(expr)
         })
@@ -270,11 +271,11 @@ impl Cut {
         mut uses_of: Vec[(binding: BindingId, inside: Vec[ExprId], outside: Vec[ExprId])] = Vec.new(
             heap,
         )
-        for binding in hir.bindings.ids() {
+        for binding in hir.tables.bindings.ids() {
             uses_of.push((binding:, inside: Vec.new(heap), outside: Vec.new(heap)))
         }
-        for expr in hir.exprs.ids() {
-            if hir.exprs[expr] is .Binding(binding) {
+        for expr in hir.tables.exprs.ids() {
+            if hir.tables.exprs[expr] is .Binding(binding) {
                 let of = &mut uses_of[binding.index()]
                 if self.holds(expr) { of.inside.push(expr) } else { of.outside.push(expr) }
             }
@@ -293,7 +294,7 @@ impl Cut {
         let holds = |ty: TyId| region_count(program, ty) > 0
         let gives_loan = apart.value is Some(ty) && holds(ty) ||
             uses_of.iter().any(|of| {
-                let bound = &hir.bindings[of.binding]
+                let bound = &hir.tables.bindings[of.binding]
                 bound.role == Role.Named &&
                     !of.outside.is_empty() &&
                     self.holds_token(self.token_of(of.binding)) &&
@@ -301,9 +302,9 @@ impl Cut {
             })
         for (binding:, inside:, outside:) in &uses_of {
             let token = self.token_of(*binding)
-            let ty = hir.bindings[*binding].ty
+            let ty = hir.tables.bindings[*binding].ty
             let is_own = self.holds_token(token)
-            match hir.bindings[*binding].role {
+            match hir.tables.bindings[*binding].role {
                 .Effect(def) | .Implementation(def) => {
                     if !is_own && !inside.is_empty() && !apart.used_effects.contains(&def) {
                         apart.used_effects.push(def)
@@ -348,7 +349,7 @@ impl Cut {
     ) -> Option[Input] {
         let hir = self.hir()
         let program = self.code.program
-        let ty = hir.bindings[binding].ty
+        let ty = hir.tables.bindings[binding].ty
         mut names: Vec[NodeId] = Vec.new(program.heap)
         mut is_changed = false
         mut is_given = false
@@ -356,7 +357,7 @@ impl Cut {
         let is_mut_reference = self.code.is_mut_reference(ty)
         mut is_lent = false
         for one in inside {
-            let node = hir.nodes[*one]
+            let node = hir.tables.nodes[*one]
             if !self.captures.contains(one) && !names.contains(&node) {
                 names.push(node)
             }
@@ -375,7 +376,7 @@ impl Cut {
         }
         let is_reference = program.types[ty] is .Ref(..)
         let is_read_after = outside.iter().any(|one| {
-            self.last < self.code.ast().first_token(hir.nodes[*one]).index()
+            self.last < self.code.ast().first_token(hir.tables.nodes[*one]).index()
         })
         let passing = if is_given {
             // It has another value then.
@@ -414,7 +415,7 @@ impl Cut {
     /// Whether something in `expr` goes on after what it is in, or as a block around it ends.
     fn leaves(self: &Self, expr: ExprId, around: Around) -> bool {
         let hir = self.hir()
-        let around = match hir.exprs[expr] {
+        let around = match hir.tables.exprs[expr] {
             .Return(_) => return true,
             .Break | .Continue => return !around.is_loop,
             .Defer(_) if !around.is_block => return true,
@@ -431,12 +432,12 @@ impl Cut {
     fn waits(self: &Self, expr: ExprId) -> bool {
         let hir = self.hir()
         let program = self.code.program
-        let is_own = match hir.exprs[expr] {
+        let is_own = match hir.tables.exprs[expr] {
             .Call(callee:, ..) => program.is_async(callee),
             .CallFn(callee:, ..) => {
-                let ty = match program.types[hir.tys[callee]] {
+                let ty = match program.types[hir.tables.tys[callee]] {
                     .Ref(pointee:, ..) => pointee,
-                    _ => hir.tys[callee],
+                    _ => hir.tables.tys[callee],
                 }
                 program.types[ty] is .Fn(FnTy(head: FnHead(asyncness: .Async, ..), ..))
             },

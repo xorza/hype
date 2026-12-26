@@ -96,7 +96,7 @@ pub(parent) fn unary(
     }
     let value = checker.infer_expr(operand, expect)
     let operator = if op == UnOp.Neg { LangOperator.Neg } else { LangOperator.Not }
-    let ty = known_for(checker, checker.body.tys[value], item_of(operator), operand)
+    let ty = known_for(checker, checker.body.hir.tys[value], item_of(operator), operand)
     if !is_builtin_operand(checker, ty) {
         return unary_trait(checker, operator, value, node)
     }
@@ -138,7 +138,7 @@ pub(parent) fn binary(
             // not copied yet.
             let left = checker.infer_expr(lhs, hint)
             let item = item_of(LangOperator.Binary(op))
-            let left_ty = known_for(checker, checker.body.tys[left], item, lhs)
+            let left_ty = known_for(checker, checker.body.hir.tys[left], item, lhs)
             // A trait's operator gives a type of its own, which the place states nothing of.
             if !is_builtin_operand(checker, left_ty) {
                 return binary_trait(checker, op, left, rhs, node)
@@ -229,7 +229,7 @@ fn assign(
         }
     }
     changeable(checker, place, Change.Assign)
-    match checker.body.exprs[place] {
+    match checker.body.hir.exprs[place] {
         .Deref(..) | .Slice(..) => {
             if is_unsized(checker.names.program, ty) {
                 let at = checker.names.at(lhs)

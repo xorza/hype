@@ -1,35 +1,19 @@
 use check.infer.InferTable
 use check.pending.Pending
 use collections.list_pool.ListPool
-use collections.table.{SideTable, Table}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.map.Map
 use core.marker.Copy
-use core.mem.replace
 use core.vec.Vec
-use hir.{Binding, Captured, ClosureBody, Expr, ExprId, Hir, Pat}
+use hir.{ExprId, HirTables}
 use program.def.DefId
-use program.ty.TyId
-use syntax.node.NodeId
-use syntax.token.TokenId
 
 /// What is known of the body being checked, which ends as it does.
 pub struct BodyTables {
     /// The function, or the comptime value, whose body is being checked.
     pub function: Option[DefId],
-    pub exprs: Table[Expr],
-    pub tys: SideTable[Expr, TyId],
-    /// Where each expression is written, in the tree of the function's file.
-    pub nodes: SideTable[Expr, NodeId],
-    pub lists: ListPool[Expr],
-    pub bindings: Table[Binding],
-    /// Where each binding's name is written, by the binding's index.
-    pub binding_tokens: Vec[TokenId],
-    pub pats: Table[Pat],
-    pub pat_tys: SideTable[Pat, TyId],
-    pub pat_nodes: SideTable[Pat, NodeId],
-    pub pat_lists: ListPool[Pat],
+    pub hir: HirTables,
     /// How many patterns of a loop's variant, `v(a)`, the body has so far.
     pub loop_variants: usize,
     pub pending: Pending,
@@ -39,10 +23,6 @@ pub struct BodyTables {
     pub lendings: Map[ExprId, Lending],
     /// How many turns the `comptime for` loops of the body are unrolled to so far.
     pub turn_count: usize,
-    /// The closures of the body, in the order written.
-    pub closures: Vec[ClosureBody],
-    /// What each closure of the body captures, each one's a run.
-    pub captures: Vec[Captured],
     /// The closures of the body, which end as it does.
     pub closure_defs: Vec[DefId],
 }
@@ -51,44 +31,13 @@ impl BodyTables {
     pub fn new(heap: Heap) -> Self {
         BodyTables(
             function: None,
-            exprs: Table.new(heap),
-            tys: SideTable.new(heap),
-            nodes: SideTable.new(heap),
-            lists: ListPool.new(heap),
-            bindings: Table.new(heap),
-            binding_tokens: Vec.new(heap),
-            pats: Table.new(heap),
-            pat_tys: SideTable.new(heap),
-            pat_nodes: SideTable.new(heap),
-            pat_lists: ListPool.new(heap),
+            hir: HirTables.new(heap),
             loop_variants: 0,
             pending: Pending.new(heap),
             infer: InferTable.new(heap),
             lendings: Map.new(heap),
             turn_count: 0,
-            closures: Vec.new(heap),
-            captures: Vec.new(heap),
             closure_defs: Vec.new(heap),
-        )
-    }
-
-    /// The body as its `Hir`, whose tables these are no more: `root` is its value.
-    pub fn take_hir(self: &mut Self, heap: Heap, param_count: usize, root: ExprId) -> Hir {
-        Hir(
-            exprs: replace(&mut self.exprs, Table.new(heap)),
-            tys: replace(&mut self.tys, SideTable.new(heap)),
-            nodes: replace(&mut self.nodes, SideTable.new(heap)),
-            lists: replace(&mut self.lists, ListPool.new(heap)),
-            bindings: replace(&mut self.bindings, Table.new(heap)),
-            binding_tokens: replace(&mut self.binding_tokens, Vec.new(heap)),
-            pats: replace(&mut self.pats, Table.new(heap)),
-            pat_tys: replace(&mut self.pat_tys, SideTable.new(heap)),
-            pat_nodes: replace(&mut self.pat_nodes, SideTable.new(heap)),
-            pat_lists: replace(&mut self.pat_lists, ListPool.new(heap)),
-            param_count:,
-            root:,
-            closures: replace(&mut self.closures, Vec.new(heap)),
-            captures: replace(&mut self.captures, Vec.new(heap)),
         )
     }
 }

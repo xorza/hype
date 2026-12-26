@@ -154,7 +154,7 @@ fn substitution(
     let marks = marks(checker)
     let value = checker.infer_expr(node, Expect.Anything)
     settle(checker, marks)
-    let ty = known_or_assoc(checker, checker.body.tys[value], node)
+    let ty = known_or_assoc(checker, checker.body.hir.tys[value], node)
     if ty == checker.error {
         fail checker.names.assert_reported()
     }

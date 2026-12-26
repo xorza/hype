@@ -112,7 +112,7 @@ pub(parent) fn wrapped(
     let fallible = fallible(checker, expected)?
     if is_open_assoc(checker, found) {
         let node = checker.node(expr)
-        let value = checker.body.exprs[expr]
+        let value = checker.body.hir.exprs[expr]
         let into = checker.push(value, expected, node)
         let what = Question.Returned(value: expr, into:)
         ask(checker, found, checker.names.at(node), what)
@@ -141,7 +141,7 @@ pub(parent) fn wrapped_in(
 /// result, which `fail` returns. That of a variant that a name stands for, `v(…)`, is none: which one
 /// it is depends on the enum.
 pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
-    checker.body.exprs[expr] is .Variant(variant:, ..) &&
+    checker.body.hir.exprs[expr] is .Variant(variant:, ..) &&
         variant == ABSENT &&
         returned(checker) == Some(expected) &&
         fallible(checker, expected) is Some(ret) &&
@@ -316,7 +316,7 @@ fn taken_apart(
     form: FallibleForm,
 ) -> Option[(expr: ExprId, fallible: Fallible)] {
     let scrutinee = place(checker, value, Expect.Anything)
-    let ty = known(checker, checker.body.tys[scrutinee], value)
+    let ty = known(checker, checker.body.hir.tys[scrutinee], value)
     // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
     let fallible = fallible(checker, ty)
     match fallible, form.takes() {
@@ -428,7 +428,7 @@ pub(parent) fn variant_pat(
     node: NodeId,
 ) -> PatId {
     let fields = match held {
-        Some(held) => checker.body.pat_lists.push(&[held]),
+        Some(held) => checker.body.hir.pat_lists.push(&[held]),
         None => no_ids(),
     }
     push_pat(checker, Pat.Variant(variant:, fields:), fallible.ty, node)
@@ -451,7 +451,7 @@ fn converted(
         if !is_open {
             return value
         }
-        let into = checker.push(checker.body.exprs[value], ret_error, node)
+        let into = checker.push(checker.body.hir.exprs[value], ret_error, node)
         let what = Question.Converted(error: value, into:)
         ask(checker, error, checker.names.at(node), what)
         return into

@@ -1,8 +1,8 @@
 use collections.id.{Id, Run, items_of}
 use collections.list_pool.{IdList, ListPool, no_ids}
 use collections.table.{SideTable, Table}
+use core.alloc.Heap
 use core.cmp.Eq
-use core.convert.From
 use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
@@ -11,7 +11,7 @@ use core.string.String
 use core.vec.Vec
 use program.Program
 use program.adt.{field_name, field_symbol, variant_fields, variant_name}
-use program.comptime_value.{Global, GlobalId}
+use program.comptime_value.GlobalId
 use program.def.DefId
 use program.names.{args_text, def_path, item_name, ty_name, value_text}
 use program.result_source.ResultSource
@@ -19,7 +19,7 @@ use program.ty.{ArgsId, FnHead, FnTy, PositionsId, TyId, TyKind}
 use syntax.node.{Asyncness, Mutability, NodeId, RangeLimits}
 use syntax.token.TokenId
 use types.subst.is_broken
-use value.{Value, ValueId}
+use value.ValueId
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
 use value.symbol.Symbol
@@ -32,6 +32,14 @@ pub comptime PatId = Id[Pat]
 /// One function's body, with the type of everything in it. It lives from the check of the
 /// body to its lowering.
 pub struct Hir {
+    pub tables: HirTables,
+    pub param_count: usize,
+    /// The body's block.
+    pub root: ExprId,
+}
+
+/// What a body is made of, as its check fills it.
+pub struct HirTables {
     pub exprs: Table[Expr],
     pub tys: SideTable[Expr, TyId],
     /// Where each expression is written, in the tree of the function's file.
@@ -47,13 +55,29 @@ pub struct Hir {
     /// Where each pattern is written, in the tree of the function's file.
     pub pat_nodes: SideTable[Pat, NodeId],
     pub pat_lists: ListPool[Pat],
-    pub param_count: usize,
-    /// The body's block.
-    pub root: ExprId,
     /// Each closure written in the body, in the order written.
     pub closures: Vec[ClosureBody],
     /// What each closure captures, each one's a run in the order of its fields.
     pub captures: Vec[Captured],
+}
+
+impl HirTables {
+    pub fn new(heap: Heap) -> Self {
+        HirTables(
+            exprs: Table.new(heap),
+            tys: SideTable.new(heap),
+            nodes: SideTable.new(heap),
+            lists: ListPool.new(heap),
+            bindings: Table.new(heap),
+            binding_tokens: Vec.new(heap),
+            pats: Table.new(heap),
+            pat_tys: SideTable.new(heap),
+            pat_nodes: SideTable.new(heap),
+            pat_lists: ListPool.new(heap),
+            closures: Vec.new(heap),
+            captures: Vec.new(heap),
+        )
+    }
 }
 
 /// A closure's own body, whose expressions and bindings are among its function's.
@@ -179,7 +203,7 @@ fn binding_name(hir: &Hir, program: &Program, id: BindingId) -> BindingName from
 }
 
 fn dumped_name(hir: &Hir, program: &Program, id: BindingId) -> &Str from program {
-    let Binding(name:, role:, ..) = hir.bindings[id]
+    let Binding(name:, role:, ..) = hir.tables.bindings[id]
     match role {
         .Pattern => "_",
         .Named | .Effect(..) | .Implementation(..) => program.symbols.text(name),
@@ -351,17 +375,17 @@ impl Hir {
     /// and binding has its type. `ret` is what the function returns, where the bounds `env` hold.
     pub fn is_whole(self: &Self, program: &Program, ret: TyId, env: &Run) -> bool {
         is_known(program, ret, env) &&
-            self.tys.iter().all(|ty| is_known(program, *ty, env)) &&
-            self.pat_tys.iter().all(|ty| is_known(program, *ty, env)) &&
-            self.bindings.iter().all(|binding| is_known(program, binding.ty, env)) &&
-            self.exprs.iter().all(|expr| *expr != Expr.Error)
+            self.tables.tys.iter().all(|ty| is_known(program, *ty, env)) &&
+            self.tables.pat_tys.iter().all(|ty| is_known(program, *ty, env)) &&
+            self.tables.bindings.iter().all(|binding| is_known(program, binding.ty, env)) &&
+            self.tables.exprs.iter().all(|expr| *expr != Expr.Error)
     }
 
     /// Appends the body of the function `def` as text: its path, parameters and result, then
     /// a line an expression with its type, what it holds indented under it.
     pub fn dump(self: &Self, program: &Program, def: DefId, ret: TyId, out: &mut String) {
         out.append("${async_word(program, def)}${def_path(program, def)}(")
-        mut others = self.bindings.iter()
+        mut others = self.tables.bindings.iter()
         for nth in 0..self.param_count {
             let binding = others.next() else { break }
             if nth > 0 {
@@ -375,7 +399,7 @@ impl Hir {
         }
         out.append(") -> ${ty_name(program, ret)}\n")
         self.dump_expr(program, self.root, "", 1, out)
-        for closure in &self.closures {
+        for closure in &self.tables.closures {
             let word = async_word(program, closure.def)
             out.append("${word}${def_path(program, closure.def)}(")
             for nth in closure.params {
@@ -384,11 +408,11 @@ impl Hir {
                 }
                 let binding = BindingId.new(nth)
                 let name = binding_name(self, program, binding)
-                let ty = ty_name(program, self.bindings[binding].ty)
+                let ty = ty_name(program, self.tables.bindings[binding].ty)
                 out.append("${name}: ${ty}")
             }
             out.append(") -> ${ty_name(program, closure.ret)}\n")
-            let captures = items_of(self.captures.as_slice(), closure.captures)
+            let captures = items_of(self.tables.captures.as_slice(), closure.captures)
             if !captures.is_empty() {
                 out.append("  captures")
                 for nth in 0..captures.len() {
@@ -436,7 +460,7 @@ impl Hir {
         mut pat_lines = no_ids()
         // The variant whose fields `list` sets.
         mut variant_of = None
-        match self.exprs[expr] {
+        match self.tables.exprs[expr] {
             .Literal(value) => out.append("Literal ${value_text(program, value)}"),
             .Global(global) => {
                 let def = program.data.def_of(global) else { panic("a name's data is a binding's") }
@@ -449,9 +473,9 @@ impl Hir {
             // One that binds a name alone is written as its name.
             .Let(pat:, value:) => {
                 children[0] = (label: "", child: Some(value))
-                match self.pats[pat] {
+                match self.tables.pats[pat] {
                     .Binding(id) => {
-                        let mutability = match self.bindings[id].mutability {
+                        let mutability = match self.tables.bindings[id].mutability {
                             .Shared => "",
                             .Mutable => "mut ",
                         }
@@ -472,9 +496,9 @@ impl Hir {
             .CallFn(callee:, args:) => {
                 children[0] = (label: "", child: Some(callee))
                 list = args
-                let ty = match program.types[self.tys[callee]] {
+                let ty = match program.types[self.tables.tys[callee]] {
                     .Ref(pointee:, ..) => pointee,
-                    _ => self.tys[callee],
+                    _ => self.tables.tys[callee],
                 }
                 out.append(match program.types[ty] {
                     .Fn(FnTy(head: FnHead(asyncness: .Async, ..), ..)) => "AwaitFn",
@@ -488,7 +512,7 @@ impl Hir {
             },
             .Struct(inits) => {
                 list = inits
-                out.append(match program.types[self.tys[expr]] {
+                out.append(match program.types[self.tables.tys[expr]] {
                     .Tuple(..) => "Tuple",
                     .Closure(..) => "Closure",
                     _ => "Struct",
@@ -497,7 +521,7 @@ impl Hir {
             .Variant(variant:, inits:) => {
                 list = inits
                 variant_of = Some(variant)
-                let ty = self.tys[expr]
+                let ty = self.tables.tys[expr]
                 out.append("Variant ${variant_name(program, ty, variant)}")
             },
             .Match(scrutinees:, arms:) => {
@@ -519,7 +543,7 @@ impl Hir {
             .Init(..) => panic("an `Init` stands in a struct value alone"),
             .Field(base:, field:) => {
                 children[0] = (label: "", child: Some(base))
-                out.append("Field ${field_name(program, self.tys[base], field)}")
+                out.append("Field ${field_name(program, self.tables.tys[base], field)}")
             },
             .ArrayOf(items) => {
                 list = items
@@ -649,25 +673,25 @@ impl Hir {
             .Error => panic("a body with an error is not written"),
         }
         // A `let` shows the type its binding has; the statement's own is always `()`.
-        let ty = match self.exprs[expr] {
-            .Let(pat:, ..) => self.pat_tys[pat],
-            _ => self.tys[expr],
+        let ty = match self.tables.exprs[expr] {
+            .Let(pat:, ..) => self.tables.pat_tys[pat],
+            _ => self.tables.tys[expr],
         }
         out.append(": ${ty_name(program, ty)}\n")
         if pat_line is Some(pat) {
             self.dump_pat(program, pat, "", depth + 1, out)
         }
-        for pat in self.pat_lists.get(pat_lines) {
+        for pat in self.tables.pat_lists.get(pat_lines) {
             self.dump_pat(program, *pat, "", depth + 1, out)
         }
-        for item in self.lists.get(list) {
-            match self.exprs[*item] {
+        for item in self.tables.lists.get(list) {
+            match self.tables.exprs[*item] {
                 .Init(field:, value:) => {
                     let name = match variant_of {
                         Some(variant) => {
-                            variant_fields(program, self.tys[expr], variant)[field].name
+                            variant_fields(program, self.tables.tys[expr], variant)[field].name
                         },
-                        None => field_symbol(program, self.tys[expr], field),
+                        None => field_symbol(program, self.tables.tys[expr], field),
                     }
                     let label = String.from(program.heap, "${program.symbols.text(name)}: ")
                     self.dump_expr(program, value, label.as_str(), depth + 1, out)
@@ -675,7 +699,7 @@ impl Hir {
                 _ => { self.dump_expr(program, *item, "", depth + 1, out) },
             }
         }
-        for item in self.lists.get(after) {
+        for item in self.tables.lists.get(after) {
             self.dump_expr(program, *item, "", depth + 1, out)
         }
         for (label:, child:) in &children {
@@ -699,14 +723,14 @@ impl Hir {
             out.append("  ")
         }
         out.append(label)
-        let ty = self.pat_tys[pat]
+        let ty = self.tables.pat_tys[pat]
         mut list = no_ids()
         mut variant_of = None
         mut behind = None
-        match self.pats[pat] {
+        match self.tables.pats[pat] {
             .Wild => out.append("Wild"),
             .Binding(id) => {
-                let mutability = match self.bindings[id].mutability {
+                let mutability = match self.tables.bindings[id].mutability {
                     .Shared => "",
                     .Mutable => "mut ",
                 }
@@ -725,7 +749,7 @@ impl Hir {
                 out.append("Deref")
             },
             .Literal(literal) => {
-                let value = match self.exprs[literal] {
+                let value = match self.tables.exprs[literal] {
                     .Literal(value) => value,
                     _ => { panic("a literal pattern's expression is a literal") },
                 }
@@ -754,9 +778,9 @@ impl Hir {
         if behind is Some(pat) {
             self.dump_pat(program, pat, "", depth + 1, out)
         }
-        for nth in 0..self.pat_lists.get(list).len() {
-            let item = self.pat_lists.get(list)[nth]
-            let name = match self.pats[pat], variant_of {
+        for nth in 0..self.tables.pat_lists.get(list).len() {
+            let item = self.tables.pat_lists.get(list)[nth]
+            let name = match self.tables.pats[pat], variant_of {
                 .Or(..), _ => None,
                 _, Some(variant) => { Some(variant_fields(program, ty, variant)[nth].name) },
                 _, None if program.types[ty] == TyKind.NeverTy => None,

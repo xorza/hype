@@ -5,7 +5,7 @@
 //! operators are; any other value is iterated by the library's `Iterator`, or first made one
 //! by its `IntoIterator`.
 
-use check.{Checker, statement}
+use check.Checker
 use check.expect.Expect
 use check.fallible.{ABSENT, PRESENT, fallible, variant_pat}
 use check.fit.{is_open_assoc, known_or_assoc, not_known}
@@ -167,7 +167,7 @@ pub(parent) fn for_(
 ) -> ExprId {
     let scope = checker.names.scope.locals_mark()
     let value = checker.expr(iterable, Expect.Anything)
-    let ty = known_or_assoc(checker, checker.body.tys[value], iterable)
+    let ty = known_or_assoc(checker, checker.body.hir.tys[value], iterable)
     let through = through(checker, ty, iterable)
     let expr = match through {
         Ok(.Range(ty: int, limits:)) => { count(checker, value, int, limits, pattern, body, node) },
@@ -473,9 +473,9 @@ fn iterate(
         return unlooped(checker, pattern, body, node)
     }
     let scope = checker.names.scope.locals_mark()
-    let held = pattern_top(checker, pattern, Part.given(option.value))
-    checker.body.pending.matched.push(Matched.Pat(held))
-    let present = variant_pat(checker, option, PRESENT, Some(held), node)
+    let item = pattern_top(checker, pattern, Part.given(option.value))
+    checker.body.pending.matched.push(Matched.Pat(item))
+    let present = variant_pat(checker, option, PRESENT, Some(item), node)
     let (expr: body, ..) = loop_body(checker, body)
     checker.names.scope.leave(scope)
     let absent = variant_pat(checker, option, ABSENT, None, node)
@@ -485,7 +485,7 @@ fn iterate(
     let absent = arm_of(checker, absent, stop, node)
     let each = match_of(checker, scrutinee, &[present, absent], checker.unit, node)
     let each = checker.push(Expr.Loop(each), checker.unit, node)
-    statement.held(checker, value, iterator, each, node)
+    held(checker, value, iterator, each, node)
 }
 
 /// The type of the bounds of a `Range` of the arguments `args`.

@@ -52,7 +52,7 @@ pub(parent) fn place(checker: &mut Checker, node: NodeId, expect: Expect) -> Exp
 pub(parent) fn reach(checker: &mut Checker, mut expr: ExprId) -> Option[Reach] {
     mut is_field = false
     loop {
-        match checker.body.exprs[expr] {
+        match checker.body.hir.exprs[expr] {
             .Binding(binding) => {
                 let own = if is_guarded(checker, binding) {
                     Reach.Guarded(binding)
@@ -87,7 +87,7 @@ fn is_guarded(checker: &Checker, binding: BindingId) -> bool {
 
 /// The error of a binding of an arm that its guard takes, at `at`.
 pub(parent) fn taken_in_guard(checker: &Checker, binding: BindingId, at: Location) -> SemaError {
-    SemaError.Pattern(PatternError.GuardTakes(name: checker.body.bindings[binding].name, at:))
+    SemaError.Pattern(PatternError.GuardTakes(name: checker.body.hir.bindings[binding].name, at:))
 }
 
 /// `&operand` or `&mut operand`
@@ -155,7 +155,7 @@ pub(parent) fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> Ex
             reference = value
         }
     }
-    let ty = known(checker, checker.body.tys[reference], operand)
+    let ty = known(checker, checker.body.hir.tys[reference], operand)
     match checker.kind(ty) {
         .Ref(pointee:, ..) => checker.push(Expr.Deref(reference), pointee, node),
         .Ptr(pointee:, ..) => {
@@ -330,7 +330,7 @@ fn changeable_from(
 ) {
     mut changed: Option[BindingId] = None
     while changed is None {
-        match checker.body.exprs[expr] {
+        match checker.body.hir.exprs[expr] {
             .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
             .Deref(reference) => {
                 if lent_mut(checker, reference) is Some((place: base, of:)) {
@@ -355,7 +355,7 @@ fn changeable_from(
                     _ => panic("only a reference and a pointer are read through"),
                 }
                 if mutability == Mutability.Shared {
-                    let named = match checker.body.exprs[reference] {
+                    let named = match checker.body.hir.exprs[reference] {
                         .Call(callee:, ..) if checker.names.program.defs[callee].kind ==
                                 DefKind.ExternLet => { Some(callee) },
                         _ => None,
@@ -382,7 +382,7 @@ fn changeable_from(
             },
             .Binding(binding) => {
                 if is_guarded(checker, binding) {
-                    let name = checker.body.bindings[binding].name
+                    let name = checker.body.hir.bindings[binding].name
                     checker.names
                         .error(SemaError.Pattern(PatternError.GuardChanges(name:, at:)))
                         .drop()
@@ -412,9 +412,9 @@ fn changeable_from(
     }
     let binding = changed else { panic("the loop ends at a binding") }
     capture_changed(checker, binding, at)
-    let Binding(name:, mutability:, ..) = checker.body.bindings[binding]
+    let Binding(name:, mutability:, ..) = checker.body.hir.bindings[binding]
     if mutability == Mutability.Shared && change != Change.Run {
-        let declared = checker.body.binding_tokens[binding.index()]
+        let declared = checker.body.hir.binding_tokens[binding.index()]
         let declared = checker.names.at_token(declared)
         checker.names.error(SemaError.Place(PlaceError.NotMutable(name:, at:, declared:))).drop()
     }
@@ -423,7 +423,7 @@ fn changeable_from(
 /// Whether `expr` is a value known at compile time that something stands for: a number is written
 /// as one, but where a name is.
 fn is_comptime(checker: &Checker, expr: ExprId) -> bool {
-    match checker.body.exprs[expr] {
+    match checker.body.hir.exprs[expr] {
         .Global(..) | .Constant(..) => true,
         .Literal(..) => checker.names.node(checker.node(expr)) is .Name | .Field(..),
         _ => false,
@@ -508,7 +508,7 @@ pub(parent) fn field_of(
         base = value
     }
     let base = through_references(checker, base)
-    let ty = known(checker, checker.body.tys[base], checker.node(base))
+    let ty = known(checker, checker.body.hir.tys[base], checker.node(base))
     let fields = match checker.kind(ty) {
         .Adt(def:, args:) if checker.names.program.defs[def].kind == DefKind.Struct => {
             match struct_fields(checker, def, args, node) {
@@ -554,7 +554,7 @@ pub(parent) fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: 
     }
     let base = through_references(checker, base)
     let node_of_base = checker.node(base)
-    let ty = known_for(checker, checker.body.tys[base], Some(LangItem.Index), node_of_base)
+    let ty = known_for(checker, checker.body.hir.tys[base], Some(LangItem.Index), node_of_base)
     let usize_ty = checker.names.intern(TyKind.Int(IntType.Usize))
     let at = checker.names.at(node)
     if args.len() != 1 {

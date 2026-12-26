@@ -229,15 +229,15 @@ pub(parent) fn lent_mut(
     if checker.kind(ty) is .Ref(mutability: .Mutable, ..) {
         return None
     }
-    let (generics:, args:) = match checker.body.exprs[call] {
+    let (generics:, args:) = match checker.body.hir.exprs[call] {
         .Call(generics:, args:, ..) => (generics:, args:),
         _ => panic("the compiler wrote a call"),
     }
-    let base = match checker.body.exprs[checker.body.lists.get(args)[0]] {
+    let base = match checker.body.hir.exprs[checker.body.hir.lists.get(args)[0]] {
         .Ref(place: base, ..) => base,
         _ => { panic("what is indexed, or the `Box`, is lent to the call") },
     }
-    let lent = checker.body.lists.get(args)[0]
+    let lent = checker.body.hir.lists.get(args)[0]
     let node = checker.node(call)
     let def = match of {
         .Box => {
@@ -250,11 +250,11 @@ pub(parent) fn lent_mut(
     let def = def catch _ { return Some(lending) }
     let signature = signature(&mut checker.names, def) catch _ { return Some(lending) }
     let ty = checker.ty(base)
-    checker.body.exprs[lent] = Expr.Ref(borrow: Borrow.TwoPhase, place: base)
-    checker.body.tys[lent] = reference(&mut checker.names, Mutability.Mutable, ty)
-    checker.body.exprs[call] = Expr.Call(callee: def, generics:, args:)
+    checker.body.hir.exprs[lent] = Expr.Ref(borrow: Borrow.TwoPhase, place: base)
+    checker.body.hir.tys[lent] = reference(&mut checker.names, Mutability.Mutable, ty)
+    checker.body.hir.exprs[call] = Expr.Call(callee: def, generics:, args:)
     let ty = declared(checker, signature.ret, generics)
-    checker.body.tys[call] = ty
+    checker.body.hir.tys[call] = ty
     oblige(checker, def, generics, node)
     Some(lending)
 }
