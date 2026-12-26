@@ -29,6 +29,8 @@ class Terminal:
             os.closerange(3, 64)
             os.execve(command[0], command, environment)
         os.close(other)
+        # The kernel of macOS takes the terminal away as the program ends, and a read then waits though there was something.
+        os.set_blocking(self.side, False)
         self.sent = b""
         self.is_over = threading.Event()
         self.reader = threading.Thread(target=self.read, daemon=True)
@@ -36,15 +38,21 @@ class Terminal:
 
     def read(self):
         while True:
-            # Whoever looks for the end asks once nothing is left.
-            if not select.select([self.side], [], [], 0.05)[0]:
-                if self.is_over.is_set():
-                    return
-                continue
+            was_over = self.is_over.is_set()
+            select.select([self.side], [], [], 0.05)
             try:
-                self.sent += os.read(self.side, 65536)
+                more = os.read(self.side, 65536)
+            except BlockingIOError:
+                # Whoever looks for the end asks once nothing is left.
+                if was_over:
+                    return
+                time.sleep(0.001)
+                continue
             except OSError:
                 return
+            if not more:
+                return
+            self.sent += more
 
     def type(self, text):
         os.write(self.side, text.encode())
@@ -72,7 +80,7 @@ class Terminal:
         raise SystemExit(f"failed: the program does not end, and the terminal shows {self.shown()!r}")
 
     def is_as_it_was(self):
-        return termios.tcgetattr(self.kept) == self.before
+        return termios.tcgetattr(self.side) == self.before
 
     def shown(self):
         return self.sent.decode()

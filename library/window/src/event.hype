@@ -45,7 +45,7 @@ export enum Event {
     /// They are over it no longer, or were dropped and cannot be had.
     FilesLeft(window: WindowId),
     /// They were dropped, and are to be read and left as they are. One whose path is no UTF-8, or that is on no disk, is not among
-    /// them.
+    /// them. macOS gives a letter and its accent apart, and opens the file by either.
     FilesDropped(window: WindowId, place: Place, paths: Vec[String]),
     /// What the person picked in the dialog of `Window.ask_files`, and nothing where they closed it. One whose path is no UTF-8 is not
     /// among them.

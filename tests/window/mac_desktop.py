@@ -15,6 +15,7 @@ import pathlib
 import subprocess
 import sys
 import time
+import unicodedata
 
 import picture
 from spoken import ALT, CONTROL, LOGO, PATIENCE_S, SHIFT, Spoken, check, fail, line
@@ -239,7 +240,9 @@ def play_files(program):
     quiet()
     program.act("board", "files", "/a%20b", "/%C3%A9")
     program.act("drag", "enter", 10, 20, 17, says=["= drag 1", "FilesOver 10.0 20.0"])
-    program.act("drag", "drop", 12, 22, says=["= drag 1", 'FilesDropped 12.0 22.0 ["/a b", "/é"]'])
+    # The system gives a letter and its accent apart in the path of a file, and opens it by either.
+    paths = unicodedata.normalize("NFD", '["/a b", "/é"]')
+    program.act("drag", "drop", 12, 22, says=["= drag 1", f"FilesDropped 12.0 22.0 {paths}"])
     # There is nothing left to drop.
     check(program.ask("drag", "drop", 12, 22) == "drag 0", "files are dropped twice")
     quiet()
