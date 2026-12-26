@@ -89,8 +89,26 @@ impl Transport {
         }
     }
 
+    /// Writes the bytes from `done` on, which tells of how many it did where it fails or is stopped, and has all of them leave this
+    /// end. Each piece has `piece_time` to go out.
+    pub async fn write_all(
+        self: &Self,
+        bytes: &[u8],
+        done: &mut usize,
+        piece_time: Duration,
+    ) -> Result[(), HttpError]
+            uses Net, Tasks {
+        while *done < bytes.len() {
+            *done += Tasks.timeout(
+                piece_time,
+                async || self.write_some(&bytes[*done..]).await(),
+            ).await()?
+        }
+        Tasks.timeout(piece_time, async || self.flush().await()).await()
+    }
+
     /// Sends what a `write_some` that was stopped has left.
-    pub async fn flush(self: &Self) -> Result[(), HttpError]
+    async fn flush(self: &Self) -> Result[(), HttpError]
             uses Net {
         match self {
             .Plain(_) => (),

@@ -29,7 +29,13 @@ export struct Client { heap: Heap, limits: ClientLimits, pool: Pool }
 
 /// What came back. A status that tells of a failure is one as any other.
 @must_close
-export struct Answer { export status: Status, export headers: Headers, export body: Body }
+export struct Answer {
+    export status: Status,
+    export headers: Headers,
+    /// How long the server said that the body is, that of a `Get` where the request was a `Head`, or `None` where it did not say.
+    export length: Option[u64],
+    export body: Body,
+}
 
 /// A request whose body is written piece by piece, and its answer. One task may write as another reads, and what a server
 /// answers before it has read all is there at once.
@@ -171,9 +177,12 @@ impl Client {
             let is_worn = held.is_worn
             let stream = Body.new(Source.Held(held.move()))
             let error = match ask(self.heap, stream.way(), &head, body).await() {
-                Ok(head) => return Ok(
-                    Answer(status: head.status, headers: head.headers.move(), body: stream.move()),
-                ),
+                Ok(head) => {
+                    let AnswerHead(status:, headers:, length:) = head.move()
+                    return Ok(
+                        Answer(status:, headers: headers.move(), length:, body: stream.move()),
+                    )
+                },
                 Err(error) => error,
             }
             let is_of_one = stream.way() is .One(_)

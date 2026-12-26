@@ -1,5 +1,6 @@
 //! What the headers of a block of HTTP/2 say, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-8.2).
 
+use answer_head.AnswerHead
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
@@ -9,8 +10,9 @@ use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use headers.{COUNTED_MORE, Headers, headers_of, is_value}
 use limits.MessageLimits
-use message.{Asked, expects, has_bad_trailer, is_host}
+use message.{Asked, expects, has_bad_trailer, is_host, length_said}
 use method.Method
+use status.Status
 use syntax.{decimal, is_blank, is_target, is_token}
 use url.Scheme
 
@@ -158,7 +160,7 @@ impl Fields {
         if status is Some(_) {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
-        let headers = whole(headers.move(), cookie.move())
+        mut headers = whole(headers.move(), cookie.move())
         let method = method.move() else { fail HttpError.Malformed(Malformed.BadFirstLine) }
         if !is_token(method.as_str().as_bytes()) {
             fail HttpError.Malformed(Malformed.BadFirstLine)
@@ -182,11 +184,21 @@ impl Fields {
         }
         let host = String.from(heap, host_of(authority, &headers)?)
         let waits = expects(&headers)? && has_body
-        Asked(method:, target: target.move(), host: host.move(), headers: headers.move(), waits:)
+        let length = length_said(&headers)?
+        headers.strip_framing()
+        Asked(
+            method:,
+            target: target.move(),
+            host: host.move(),
+            headers: headers.move(),
+            length:,
+            waits:,
+        )
     }
 
-    /// The status that they state, which may be one below 200, and the headers beside it.
-    pub fn answer(self: Self) -> Result[(code: u16, headers: Headers), HttpError] {
+    /// The start of the answer that they are, or `None` where they say that it is still to come, by a status below 200 other than
+    /// 101, which nobody asked for.
+    pub fn answer(self: Self) -> Result[Option[AnswerHead], HttpError] {
         let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
             self.move()
         if wrong is Some(error) {
@@ -195,7 +207,7 @@ impl Fields {
         if method is Some(_) || scheme is Some(_) || authority is Some(_) || path is Some(_) {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
-        let headers = whole(headers.move(), cookie.move())
+        mut headers = whole(headers.move(), cookie.move())
         let code = status.move() else { fail HttpError.Malformed(Malformed.BadFirstLine) }
         let code = code.as_str().as_bytes()
         if code.len() != 3 {
@@ -205,7 +217,13 @@ impl Fields {
         if code < 100 {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
-        Ok((code: u16.wrapping_from(code), headers: headers.move()))
+        if code == 101 {
+            fail HttpError.Malformed(Malformed.BadInterim)
+        }
+        let status = Status.new(u16.wrapping_from(code)) else { return Ok(None) }
+        let length = length_said(&headers)?
+        headers.strip_framing()
+        Ok(Some(AnswerHead(status:, headers: headers.move(), length:)))
     }
 
     pub fn trailers(self: Self) -> Result[Headers, HttpError] {
@@ -221,10 +239,11 @@ impl Fields {
                 status is Some(_) {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
-        let headers = whole(headers.move(), cookie.move())
+        mut headers = whole(headers.move(), cookie.move())
         if has_bad_trailer(&headers) {
             fail HttpError.Malformed(Malformed.BadTrailer)
         }
+        headers.strip_framing()
         headers
     }
 }
@@ -359,10 +378,18 @@ fn why_not[T](result: Result[T, HttpError]) -> HttpError {
 }
 
 test "an answer has a status alone before its headers" fn(heap: Heap) {
-    let answer = fields_of(heap, ":status=204\nx=y").answer()
+    let answer = fields_of(heap, ":status=404\nx=y\ncontent-length=5").answer()
     let answer = answer.move() catch _ { panic("it is one") }
-    assert(answer.code == 204)
+    let answer = answer.move() else { panic("it is the last") }
+    assert(answer.status == Status.NOT_FOUND)
+    assert(answer.length == Some(5))
     assert(answer.headers.len() == 1)
+    assert(answer.headers.get("x") == Some("y"))
+    assert(fields_of(heap, ":status=103\nx=y").answer() is .Ok(None))
+    assert(
+        why_not(fields_of(heap, ":status=101").answer()) ==
+            HttpError.Malformed(Malformed.BadInterim),
+    )
     for lines in &["x=y", ":status=20", ":status=0200", ":status=099", ":status=200\n:path=/"] {
         assert(
             why_not(fields_of(heap, *lines).answer()) ==
@@ -458,8 +485,8 @@ test "whatever headers come, they are a message or an error" fn(
         assert(target.starts_with("/") || target == "*")
         assert(asked.host.as_str().len() > 0)
     }
-    if made().answer() is .Ok(answer) {
-        assert(100 <= answer.code && answer.code <= 999)
+    if made().answer() is .Ok(Some(head)) {
+        assert(head.headers.get("content-length") is None)
     }
     if made().trailers() is .Ok(trailers) {
         assert(trailers.get("host") is None)

@@ -4,4 +4,9 @@ use headers.Headers
 use status.Status
 
 /// What an answer starts with.
-export struct AnswerHead { export status: Status, export headers: Headers }
+export struct AnswerHead {
+    export status: Status,
+    export headers: Headers,
+    /// How long the server said that the body is, that of a `Get` where the request was a `Head`, or `None` where it did not say.
+    export length: Option[u64],
+}

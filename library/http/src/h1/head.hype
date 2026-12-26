@@ -47,6 +47,13 @@ pub struct RequestLine {
     pub version: Version,
 }
 
+impl Framing {
+    /// How long the body is, where the headers say so.
+    pub fn length(self: Self) -> Option[u64] {
+        if self is .Length(count) { Some(count) } else { None }
+    }
+}
+
 impl Version {
     pub fn parse(text: &[u8]) -> Result[Version, Malformed] {
         if text.len() != 8 || !text.starts_with("HTTP/".as_bytes()) || text[6] != 0x2e {
@@ -120,24 +127,20 @@ impl RequestLine {
     }
 }
 
-/// Whom a request is for, as its first line names it, or its headers, which say one thing. It is empty where nobody is named,
-/// as one of 1.0 may leave it out.
+/// Whom a request is for, as its first line names it, or its headers, which say one thing. It is empty where nobody is named by
+/// either, as one of 1.0 may leave it out, or by an empty header.
 pub fn host_of(
     named: Option[&Str],
     headers: &Headers,
     version: Version,
 ) -> Result[&Str, Malformed] from (named, headers) {
     mut hosts = headers.all("host")
-    let host = hosts.next() else {
-        if version == Version.V11 {
-            fail Malformed.BadHost
-        }
-        return named else { "" }
-    }
-    if hosts.next() is Some(_) {
+    let said = hosts.next()
+    if hosts.next() is Some(_) || said is None && version == Version.V11 {
         fail Malformed.BadHost
     }
-    if named is Some(named) && !named.eq_ignoring_ascii_case(host) {
+    let host = said else { named else { "" } }
+    if named is Some(named) && (named.is_empty() || !named.eq_ignoring_ascii_case(host)) {
         fail Malformed.BadHost
     }
     if !is_host(host) {
@@ -335,6 +338,7 @@ test "a request says once whom it is for" fn(heap: Heap) {
         (line: old, headers: "a: b", host: ""),
         (line: old, headers: "host: a", host: "a"),
         (line: whole, headers: "host: A:1", host: "A:1"),
+        (line: "GET http://a/ HTTP/1.0", headers: "a: b", host: "a"),
     ] {
         let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
         assert(host_of(line.host, &headers_of(heap, *headers), line.version) == Ok(*host))
@@ -353,6 +357,10 @@ test "a request says once whom it is for" fn(heap: Heap) {
         (line: plain, headers: "host: a:b"),
         (line: plain, headers: "host: a:99999"),
         (line: plain, headers: "host: [::1"),
+        // What the address names is held to the same.
+        (line: "GET http://a@b/ HTTP/1.0", headers: "a: b"),
+        (line: "GET http:/// HTTP/1.0", headers: "a: b"),
+        (line: "GET http:/// HTTP/1.1", headers: "host:"),
     ] {
         let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
         assert(

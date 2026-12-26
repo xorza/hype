@@ -30,6 +30,8 @@ export struct Request {
     /// empty where a request of HTTP/1.0 does not say.
     export host: String,
     export headers: Headers,
+    /// How long the client said that the body is, or `None` where it did not say.
+    export length: Option[u64],
     export body: Body,
     /// The headers that the answer will have. Its length and its `date` need not be there.
     export answer_headers: Headers,
@@ -51,12 +53,13 @@ impl Request {
         asked: Asked,
         answer_headers: Headers,
     ) -> Request from (way, stop) {
-        let Asked(method:, target:, host:, headers:, ..) = asked.move()
+        let Asked(method:, target:, host:, headers:, length:, ..) = asked.move()
         Request(
             method:,
             target: target.move(),
             host: host.move(),
             headers: headers.move(),
+            length:,
             body: Body.new(Source.Lent(way)),
             answer_headers: answer_headers.move(),
             stop:,

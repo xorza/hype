@@ -36,8 +36,9 @@ touches no network, and the `Mux` reads and writes for it.
 - **Everything the other end can make this one hold or do has a limit, with a number in one place.** A stream too many is refused alone. A request too long is
   answered 414, 431 or 413, and a late one 408. Past any other limit the connection ends. The numbers: a line 8 KiB; the headers 32 KiB, each counted with 32
   bytes more, and 100 of them; 30 s for the headers; 60 s for each next piece of a body, read or written; 75 s with no request; 100 streams; 400 refused
-  streams; 1 MiB of a body not yet read, for a stream and for a connection; 64 KiB of answers to frames not yet written; 100 frames in a row that carry
-  nothing; 4 KiB for each table of HPACK. They are those of
+  streams; 16 KiB of the lines of chunks beyond what small chunks need, by the rule of Go's
+  [`chunkedReader`](https://github.com/golang/go/blob/go1.23.0/src/net/http/internal/chunked.go); 1 MiB of a body not yet read, for a stream and for a
+  connection; 64 KiB of answers to frames not yet written; 100 frames in a row that carry nothing; 4 KiB for each table of HPACK. They are those of
   [Kestrel](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.server.kestrel.core.kestrelserverlimits),
   [nginx](https://nginx.org/en/docs/http/ngx_http_core_module.html) and Go, but for the 64 KiB and the 100 empty frames, which are my own. Resets are counted
   whoever sent them, as MadeYouReset made servers send them. Cost: one byte each 59 s holds a place.
@@ -51,6 +52,10 @@ touches no network, and the `Mux` reads and writes for it.
   such a header on sends two bytes for one.
 - **A program's header names are checked as its values are, and an error names what is wrong.** `add` refuses `host`, `content-length`, `transfer-encoding`,
   `connection`, `keep-alive`, `proxy-connection`, `upgrade`, and `te` but for `trailers`.
+- **The headers of a message that came have none of those either**, so a proxy may send them on and no message states two framings, and `length` says what
+  `content-length` did. As Go, which has [`Host`](https://pkg.go.dev/net/http#Request) and `ContentLength` beside the headers. What a `connection` names
+  [beside them](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1) stays. Refused: to take that out too, by which a client hides any header from a program,
+  as [some attacks do](https://nathandavison.com/blog/abusing-http-hop-by-hop-request-headers).
 - **A target may have any visible ASCII but `#`**, as clients send `|` and `[` unescaped, and a handler gets it as it was sent. What stands for a machine is
   held to the grammar of a host.
 - **A `Url` is parsed once, by [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986).** A user or password in it, and a host not in ASCII, are errors. A handler
@@ -85,8 +90,8 @@ touches no network, and the `Mux` reads and writes for it.
   so a server that answers as it reads is asked by `start`, where one task writes as another reads. Refused: the answer given before, with the rest of the
   body going out as the answer is read, for which it would refer to the body, and no function could make a body and return the answer to it. Cost: `send` of a
   long body to a server that gives it back as it comes waits for 60 s, then fails.
-- **What is waited for the start of an answer is 60 s from the end of the request**, as
-  [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout) waits as a client, for which the plan names no number. Refused: no
+- **What is waited for the start of an answer is 60 s from the end of the request, or from the last that said that it is still to come**,
+  as [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout) waits as a client, for which the plan names no number. Refused: no
   bound, as Go's, for which a program that forgot one hangs.
 - **No header is added that a program did not give**, as `user-agent`, by which a program tells of itself what it did not mean to.
 - **A client closes a connection with no word to the server**, where the [RFC](https://www.rfc-editor.org/rfc/rfc9112#section-9.8) demands one, as `close`

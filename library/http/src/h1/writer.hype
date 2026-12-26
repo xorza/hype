@@ -48,11 +48,6 @@ impl Writer {
         Writer(heap:, limits:, out: Vec.new(heap), rest: Rest.Nothing, is_silent: false)
     }
 
-    /// Whether the message was written to its end.
-    pub fn is_at_end(self: &Self) -> bool {
-        self.rest is .Nothing
-    }
-
     /// Writes the start of a request with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once.
     pub async fn ask(
         self: &mut Self,
@@ -164,7 +159,7 @@ impl Writer {
         if self.is_silent {
             return Ok(())
         }
-        let result = write_all(transport, bytes, self.limits).await()
+        let result = transport.write_all(bytes, &mut 0, self.limits.piece_time).await()
         self.fail_by(result)
         result
     }
@@ -248,7 +243,11 @@ impl Writer {
     /// Writes what was put.
     async fn flush(self: &mut Self, transport: &Transport) -> Result[(), HttpError]
             uses Net, Tasks {
-        let result = write_all(transport, self.out.as_slice(), self.limits).await()
+        let result = transport.write_all(
+            self.out.as_slice(),
+            &mut 0,
+            self.limits.piece_time,
+        ).await()
         self.out.clear()
         self.fail_by(result)
         result
@@ -264,21 +263,4 @@ impl Writer {
 
 fn put_text(out: &mut Vec[u8], text: &Str) {
     out.push_all(text.as_bytes())
-}
-
-/// Writes every byte, each piece in the time there is for one.
-async fn write_all(
-    transport: &Transport,
-    bytes: &[u8],
-    limits: MessageLimits,
-) -> Result[(), HttpError]
-        uses Net, Tasks {
-    mut done = 0_usize
-    while done < bytes.len() {
-        done += Tasks.timeout(
-            limits.piece_time,
-            async || transport.write_some(&bytes[done..]).await(),
-        ).await()?
-    }
-    Ok(())
 }

@@ -2,7 +2,9 @@
 
 use answer_head.AnswerHead
 use core.alloc.Heap
-use core.cmp.min
+use core.cmp.{Eq, min}
+use core.marker.Copy
+use core.mem.replace
 use core.panic.panic
 use core.sync.Atomic
 use core.vec.Vec
@@ -18,6 +20,7 @@ use method.Method
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration, Instant}
+use std.monitor.Monitor
 use std.net.Net
 use std.net.address.Address
 use std.net.net_error.NetError
@@ -37,18 +40,29 @@ pub struct Connection {
     reading: Channel[Reader],
     /// Who took it out is the one that writes.
     writing: Channel[Writer],
-    /// Whether the message that came was read to its end, with nothing behind it, and the one that went out written so. Each
-    /// is false where that failed.
-    is_read: Atomic[bool],
-    is_written: Atomic[bool],
-    /// Whether the message that goes out does so still.
-    is_writing: Atomic[bool],
-    /// Whether no message comes behind the one that is read.
-    is_last: Atomic[bool],
-    /// Whether the body of a request comes only once this end has said that it reads it.
-    waits: Atomic[bool],
+    standing: Monitor[Standing],
     /// When something came last.
     heard_at_ns: Atomic[i64],
+}
+
+/// What others ask of a connection while one task reads and one writes.
+struct Standing {
+    /// Whether the message that came was read to its end, with nothing behind it.
+    is_read: bool,
+    written: Written,
+    /// Whether no message comes behind the one that is read.
+    is_last: bool,
+    /// Whether the body of a request comes only once this end has said that it reads it.
+    waits: bool,
+}
+
+/// What became of the message that goes out.
+@derive(Copy, Eq)
+enum Written {
+    Whole,
+    /// It is still to be written to its end, or to be begun.
+    Going,
+    Failed,
 }
 
 impl Connection {
@@ -62,11 +76,9 @@ impl Connection {
             limits:,
             reading: reading.move(),
             writing: writing.move(),
-            is_read: Atomic.new(true),
-            is_written: Atomic.new(true),
-            is_writing: Atomic.new(false),
-            is_last: Atomic.new(false),
-            waits: Atomic.new(false),
+            standing: Monitor.new(
+                Standing(is_read: true, written: Written.Whole, is_last: false, waits: false),
+            ),
             heard_at_ns: Atomic.new(0),
         )
     }
@@ -74,31 +86,38 @@ impl Connection {
     /// Sends the start of a request with the first of its body, `PIECE_MAX` bytes at most.
     pub async fn ask(self: &Self, head: &RequestHead, first: &[u8]) -> Result[(), HttpError]
             uses Net, Tasks {
-        self.is_read.store(false)
-        self.is_written.store(false)
-        self.is_writing.store(true)
+        self.standing.lock(|standing| {
+            standing.is_read = false
+            standing.written = Written.Going
+        })
         mut reader = self.reading.receive().await()?
         reader.await_answer(head.method)
         self.reading.try_send(reader.move()).drop()
         self.write_by(async |writer| writer.ask(&self.transport, head, first).await()).await()
     }
 
-    /// The answer, up to its body. It is waited for while the request goes out, and from then on as long as for a piece of a
-    /// body.
+    /// The answer, up to its body. It is waited for while the request goes out, and from then on, and from each that says that it is
+    /// still to come, as long as for a piece of a body.
     pub async fn answer(self: &Self) -> Result[AnswerHead, HttpError]
             uses Clock, Net, Random, Tasks {
         self.read_by(async |reader| {
             loop {
-                let is_writing = self.is_writing.load()
-                self.in_time(async || reader.hear(&self.transport).await()).await() catch error {
-                    if is_writing && error == HttpError.Net(NetError.TimedOut) {
-                        continue
+                if self.standing.lock(|standing| standing.written) == Written.Going {
+                    let heard = Tasks.race(
+                        async || reader.hear(&self.transport).await(),
+                        async || self.standing.wait(|standing| {
+                            if standing.written == Written.Going { None } else { Some(()) }
+                        }).await(),
+                    ).await()
+                    // It is stopped as the request ends, and the time that there is counts from then on.
+                    if heard.left != Err(HttpError.Net(NetError.Stopped)) {
+                        heard.left?
                     }
-                    fail error
                 }
-                break
+                self.in_time(async || reader.hear(&self.transport).await()).await()?
+                let head = self.in_time(async || reader.answer(&self.transport).await()).await()?
+                return Ok(head.move() else { continue })
             }
-            self.in_time(async || reader.answer(&self.transport).await()).await()
         }).await()
     }
 
@@ -106,15 +125,13 @@ impl Connection {
     pub async fn is_asked(self: &Self, time: Duration, stop: &Stop) -> bool
             uses Clock, Net, Random, Tasks {
         let heard = self.read_by(async |reader| {
-            if !reader.has_more() {
-                Tasks.timeout(
-                    time,
-                    async || Tasks.race(
-                        async || reader.hear(&self.transport).await(),
-                        async || stop.wait().await(),
-                    ).await().left,
-                ).await()?
-            }
+            Tasks.timeout(
+                time,
+                async || Tasks.race(
+                    async || reader.hear_request(&self.transport).await(),
+                    async || stop.wait().await(),
+                ).await().left,
+            ).await()?
             Ok(reader.has_more())
         }).await()
         heard == Ok(true) && !stop.is_on()
@@ -123,7 +140,7 @@ impl Connection {
     /// The request that starts to come, up to its body.
     pub async fn request(self: &Self, time: Duration) -> Result[Asked, HttpError]
             uses Clock, Net, Random, Tasks {
-        self.is_written.store(false)
+        self.standing.lock(|standing| standing.written = Written.Going)
         let came = self.read_by(
             async |reader| Tasks.timeout(
                 time,
@@ -135,7 +152,8 @@ impl Connection {
             .Ok(came) => (method: came.asked.method, version: came.version),
             .Err(_) => (method: Method.Get, version: Version.V11),
         }
-        self.waits.store((&came) is .Ok(came) && came.asked.waits)
+        let waits = (&came) is .Ok(came) && came.asked.waits
+        self.standing.lock(|standing| standing.waits = waits)
         self.write_by(async |writer| {
             writer.await_answer(method, version)
             Ok(())
@@ -152,11 +170,11 @@ impl Connection {
         first: &[u8],
     ) -> Result[(), HttpError]
             uses Clock, Net, Random, Tasks {
-        // Whether the client sends a body that it was not asked for nobody can tell, so nothing is read behind it.
-        if self.waits.load() {
-            self.is_last.store(true)
-        }
-        let is_last = self.is_last.load()
+        let is_last = self.standing.lock(|standing| {
+            // Whether the client sends a body that it was not asked for nobody can tell, so nothing is read behind it.
+            standing.is_last = standing.is_last || standing.waits
+            standing.is_last
+        })
         let head = ReplyHead(status:, headers:, length:, now: Clock.time())
         self.write_by(
             async |writer| writer.answer(&self.transport, &head, first, is_last).await(),
@@ -165,16 +183,16 @@ impl Connection {
 
     /// Says that no message comes behind the one that is answered.
     pub fn end_soon(self: &Self) {
-        self.is_last.store(true)
+        self.standing.lock(|standing| standing.is_last = true)
     }
 
     /// Whether the next request may be read, once the last was handled: what is left of its body is read, where that is little.
     pub async fn is_ready(self: &Self, limits: &ServerLimits) -> bool
             uses Clock, Net, Random, Tasks {
-        self.is_written.load() &&
-            !self.is_last.load() &&
-            !self.waits.load() &&
-            self.read_rest(limits).await()
+        let may_go_on = self.standing.lock(|standing| {
+            standing.written == Written.Whole && !standing.is_last && !standing.waits
+        })
+        may_go_on && self.read_rest(limits).await()
     }
 
     /// Reads what is left of a body that nobody asked for, up to a bound and for so long, and tells whether that was all of it.
@@ -185,11 +203,14 @@ impl Connection {
                 return Ok(true)
             }
             mut room: Array[u8, 4096] = Array.filled(0)
-            mut left = limits.unread_max
+            // What came for it, the lines of its chunks too.
+            let start = reader.count
+            let count_max = u64.from(limits.unread_max)
             Tasks.timeout(limits.unread_time, async || {
-                while !reader.is_body_read() && left > 0 {
+                while !reader.is_body_read() && reader.count - start < count_max {
+                    let left = usize.wrapping_from(count_max - (reader.count - start))
                     let count = min(left, room.len())
-                    left -= reader.read(&self.transport, &mut room.as_mut_slice()[..count]).await()?
+                    reader.read(&self.transport, &mut room.as_mut_slice()[..count]).await()?.drop()
                 }
                 Ok(reader.is_body_read())
             }).await()
@@ -203,7 +224,7 @@ impl Connection {
     /// nothing is said, which tells the client so.
     pub async fn part(self: &Self, limits: &ServerLimits)
             uses Clock, Net, Random, Tasks {
-        if !self.is_written.load() {
+        if self.standing.lock(|standing| standing.written) != Written.Whole {
             return
         }
         self
@@ -227,7 +248,7 @@ impl Connection {
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
     pub async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
             uses Clock, Net, Random, Tasks {
-        if self.waits.swap(false) {
+        if self.standing.lock(|standing| replace(&mut standing.waits, false)) {
             self.write_by(async |writer| {
                 if writer.awaits_answer() { writer.go_on(&self.transport).await() } else { Ok(()) }
             }).await()?
@@ -247,10 +268,10 @@ impl Connection {
             uses Clock, Net, Random, Tasks {
         mut reader = self.reading.receive().await()?
         let result = job(&mut reader).await()
-        self.is_read.store(reader.is_at_end())
-        if reader.is_last {
-            self.is_last.store(true)
-        }
+        self.standing.lock(|standing| {
+            standing.is_read = reader.is_at_end()
+            standing.is_last = standing.is_last || reader.is_last
+        })
         self.heard_at_ns.store(Clock.now().ns)
         self.reading.try_send(reader.move()).drop()
         result
@@ -265,7 +286,7 @@ impl Connection {
         mut writer = self.writing.receive().await()?
         let result = job(&mut writer).await()
         if result is .Err(_) {
-            self.is_writing.store(false)
+            self.standing.lock(|standing| standing.written = Written.Failed)
         }
         self.writing.try_send(writer.move()).drop()
         result
@@ -301,15 +322,16 @@ impl Connection {
             uses Net, Tasks {
         self.write_by(async |writer| {
             writer.finish(&self.transport, trailers).await()?
-            self.is_written.store(true)
-            self.is_writing.store(false)
+            self.standing.lock(|standing| standing.written = Written.Whole)
             Ok(())
         }).await()
     }
 
     /// Whether it is good for one more message each way.
     pub fn is_free(self: &Self) -> bool {
-        self.is_read.load() && self.is_written.load() && !self.is_last.load()
+        self.standing.lock(|standing| {
+            standing.is_read && standing.written == Written.Whole && !standing.is_last
+        })
     }
 
     pub fn heard_at(self: &Self) -> Instant {

@@ -44,6 +44,8 @@ pub struct Asked {
     pub target: String,
     pub host: String,
     pub headers: Headers,
+    /// How long the headers said that the body is.
+    pub length: Option[u64],
     /// Whether the body comes only once this end has said that it reads it.
     pub waits: bool,
 }

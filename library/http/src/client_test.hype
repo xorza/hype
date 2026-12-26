@@ -2,7 +2,8 @@
 
 @when(test) module
 
-use client.{Answer, Client}
+use answer_head.AnswerHead
+use client.{Answer, Client, Exchange}
 use core.alloc.Heap
 use core.cmp.min
 use core.iter.Iterator
@@ -87,7 +88,7 @@ async fn read(heap: Heap, answer: Answer) -> Result[Read, HttpError]
         answer.close()
         fail error
     }
-    let Answer(status:, headers:, body: left) = answer.move()
+    let Answer(status:, headers:, body: left, ..) = answer.move()
     left.close()
     Read(
         status: status.code(),
@@ -382,7 +383,21 @@ test "a connection of which more could come is not used again" fn(heap: Heap)
             assert(text_at(heap, client, "http://a/").await().as_str() == "two")
         })
     }
-    // Neither is one whose answer was not read.
+    // One whose answer goes on to its end has ended with that.
+    let steps = [
+        Step.Hear(ASKED),
+        Step.Say("HTTP/1.1 200 OK\r\n\r\none"),
+        Step.Finish,
+        Step.Wait,
+        Step.Hear(ASKED),
+        Step.Say(TWO),
+        Step.Wait,
+    ]
+    met(heap, ClientLimits(), &steps, async |client| {
+        assert(text_at(heap, client, "http://a/").await().as_str() == "one")
+        assert(text_at(heap, client, "http://a/").await().as_str() == "two")
+    })
+    // Neither is one used again whose answer was not read.
     let steps = [
         Step.Hear(ASKED),
         Step.Say(ONE),
@@ -768,6 +783,75 @@ test "an answer comes while the body is still written" fn(heap: Heap)
     })
 }
 
+/// Writes a body of two bytes in 70 s.
+async fn write_slowly(exchange: &Exchange)
+        uses Clock, Net, Random, Tasks {
+    assert(exchange.write("a".as_bytes()).await() == Ok(()))
+    Tasks.sleep(Duration(ns: 70 * SECOND.ns)).await().drop()
+    assert(exchange.write("b".as_bytes()).await() == Ok(()))
+    assert(exchange.finish().await() == Ok(()))
+}
+
+/// Has the answer waited for once all is written, or beside that, and gives its status or why there is none.
+async fn slowly_asked(heap: Heap, client: &Client, is_beside: bool) -> String
+        uses Clock, Net, Random, Tasks {
+    let exchange = client.start(
+        Method.Post,
+        &url(heap, "http://a/"),
+        &Headers.new(heap),
+        Length.Known(2),
+    ).await() catch error { panic("${error}") }
+    defer exchange.close()
+    let head = if is_beside {
+        let both = Tasks.join(
+            async || write_slowly(&exchange).await(),
+            async || exchange.answer().await(),
+        ).await()
+        both.right.move()
+    } else {
+        write_slowly(&exchange).await()
+        exchange.answer().await()
+    }
+    match head.move() {
+        Ok(head) => String.from(heap, head.status),
+        Err(error) => String.from(heap, error),
+    }
+}
+
+@cases(10)
+test "an answer that is still to come is waited for anew behind the request" fn(heap: Heap)
+        uses Random, Tasks {
+    let asks = |steps: &[Step], end: &Str, end_s: i64| {
+        for is_beside in &[true, false] {
+            met(heap, ClientLimits(), steps, async |client| {
+                let start = Clock.now()
+                assert(slowly_asked(heap, client, *is_beside).await().as_str() == end)
+                let waited = Clock.now() - start
+                assert(waited >= Duration(ns: end_s * SECOND.ns))
+                assert(waited < Duration(ns: (end_s + 1) * SECOND.ns))
+            })
+        }
+    }
+    let start = "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 2\r\n\r\n"
+    let interim = Step.Say("HTTP/1.1 100 Continue\r\n\r\n")
+    asks(&[Step.Hear(start), interim, Step.Hear("ab"), Step.Say(ONE), Step.Wait], "200", 70)
+    asks(&[Step.Hear(start), interim, Step.Hear("ab"), Step.Wait], "the time is up", 130)
+    // Each that says so is a reason to wait on.
+    asks(
+        &[
+            Step.Hear(start),
+            Step.Hear("ab"),
+            Step.Pause(50),
+            interim,
+            Step.Pause(50),
+            Step.Say(ONE),
+            Step.Wait,
+        ],
+        "200",
+        170,
+    )
+}
+
 /// A body of `length` bytes that go on in the order of the alphabet.
 fn letters(heap: Heap, length: usize) -> String {
     mut bytes = Vec.new(heap)
@@ -939,4 +1023,68 @@ test "whatever a server says is an answer or an error" fn(heap: Heap, picks: Vec
     if read_of(heap, Method.Get, says.as_str()) is Ok(read) {
         assert(read.status >= 200)
     }
+}
+
+/// Asks by a body of no known length, and gives what the answer starts with.
+async fn head_of_chunks(
+    heap: Heap,
+    client: &Client,
+    headers: &Headers,
+) -> Result[AnswerHead, HttpError]
+        uses Clock, Net, Random, Tasks {
+    let url = url(heap, "http://a/")
+    let exchange = client.start(Method.Post, &url, headers, Length.Unknown).await()?
+    defer exchange.close()
+    exchange.finish().await()?
+    let head = exchange.answer().await()?
+    assert(exchange.body.read_all(heap, 10).await()?.len() == 1)
+    let trailers = exchange.body.trailers(heap).await()?
+    assert(trailers.len() == 1)
+    assert(trailers.get("sum") == Some("1"))
+    head
+}
+
+/// Sends the headers of each answer with the next request.
+async fn pass_on(heap: Heap, client: &Client) -> Result[(), HttpError]
+        uses Clock, Net, Random, Tasks {
+    let url = url(heap, "http://a/")
+    let first = client.get(&url).await()?
+    assert(first.length == Some(5))
+    assert(first.headers.len() == 1)
+    let first = read(heap, first.move()).await()?
+
+    let head = head_of_chunks(heap, client, &first.headers).await()?
+    assert(head.length is None)
+    assert(head.headers.len() == 1)
+
+    let last = client.send(Method.Put, &url, &head.headers, "".as_bytes()).await()?
+    read(heap, last.move()).await()?.drop()
+    let none = client.send(Method.Head, &url, &Headers.new(heap), "".as_bytes()).await()?
+    assert(none.length == Some(3))
+    none.close()
+    Ok(())
+}
+
+test "the headers of an answer go on with another request, and say nothing of the first" fn(
+    heap: Heap,
+)
+        uses Random, Tasks {
+    let steps = [
+        Step.Hear(ASKED),
+        Step.Say(
+            "HTTP/1.1 200 OK\r\nConnection: x, keep-alive\r\nKeep-Alive: 5\r\nhost: b\r\nx: y\r\nContent-Length: 5\r\n\r\nhello",
+        ),
+        Step.Hear(
+            "POST / HTTP/1.1\r\nhost: a\r\nx: y\r\ntransfer-encoding: chunked\r\n\r\n0\r\n\r\n",
+        ),
+        Step.Say(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nUpgrade: h2c\r\nx: z\r\n\r\n1\r\na\r\n0\r\nconnection: x\r\nsum: 1\r\n\r\n",
+        ),
+        Step.Hear("PUT / HTTP/1.1\r\nhost: a\r\nx: z\r\ncontent-length: 0\r\n\r\n"),
+        Step.Say(ONE),
+        Step.Hear("HEAD / HTTP/1.1\r\nhost: a\r\n\r\n"),
+        Step.Say("HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\n"),
+    ]
+    let done = met(heap, ClientLimits(), &steps, async |client| pass_on(heap, client).await())
+    assert(done == Ok(()))
 }
