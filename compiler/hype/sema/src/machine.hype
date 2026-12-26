@@ -8,7 +8,7 @@ use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
 use machine.kept.Kept
-use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer, Written}
+use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer, Written, product}
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.{option_variants, variants_of}
@@ -83,6 +83,8 @@ pub enum Unkept {
     Undefined(value: Undefined),
     /// It refers to a function or to a table of them, which no data stands for.
     Reference,
+    /// It holds the address of a pointer, which no number is known for.
+    Address,
     /// It refers to a block of the heap by a pointer or by a `&mut`, as what frees one does.
     Held,
 }
@@ -490,22 +492,17 @@ impl Machine {
             match *projection {
                 .Field(field) => {
                     let field = field_slot(program, ty, field)
-                    // Inside a value, whose size is bounded.
-                    at.offset += field.offset
+                    at = at.moved(field.offset)?
                     ty = field.ty
                 },
                 .VariantField(variant:, field:) => {
                     let field = variant_field_slot(program, ty, variant, field)
-                    at.offset += field.offset
+                    at = at.moved(field.offset)?
                     ty = field.ty
                 },
                 .Deref => {
                     len = match repr(program, ty) {
-                        .Pair(..) => {
-                            mut second = at
-                            second.offset += PAIR_SECOND
-                            Some(self.memory.read(second, USIZE.size())?)
-                        },
+                        .Pair(..) => Some(self.second_word_at(at)?),
                         .Scalar(..) | .Aggregate => None,
                     }
                     let through = ty
@@ -515,7 +512,7 @@ impl Machine {
                     // through.
                     match program.types[through] {
                         .Ptr(..) => {
-                            self.memory.aligned(at, Machine.measured(program, ty, len).align)?
+                            self.memory.aligned(at, Machine.measured(program, ty, len)?.align)?
                         },
                         _ => { },
                     }
@@ -528,7 +525,7 @@ impl Machine {
                         fail Undefined.OutOfBounds
                     }
                     ty = elem(program, ty)
-                    at.offset += index * stride(program, ty)
+                    at = at.along(index, stride(program, ty))?
                 },
                 .Range(start:, end:) => {
                     let start = self.usize_ty(local_of(locals, start))?
@@ -538,7 +535,7 @@ impl Machine {
                         fail Undefined.OutOfBounds
                     }
                     let elem = elem(program, ty)
-                    at.offset += start * stride(program, elem)
+                    at = at.along(start, stride(program, elem))?
                     len = Some(end - start)
                     ty = range_ty(program, ty)
                 },
@@ -549,23 +546,38 @@ impl Machine {
 
     /// The size of a value of `ty`, and what its address is a multiple of: where the type
     /// states no size, `second` is the word after the address.
-    fn measured(program: &Program, ty: TyId, second: Option[u64]) -> Layout {
+    fn measured(program: &Program, ty: TyId, second: Option[u64]) -> Result[Layout, Undefined] {
         if !is_unsized(program, ty) {
-            return known_layout(program, ty)
+            return Ok(known_layout(program, ty))
         }
         let second = second else { panic("the address of a value of no size is two words") }
-        match second_word(program, ty) {
+        Ok(match second_word(program, ty) {
             .Count(elem) => Layout(
                 size: product(elem.size, second) else 0xffff_ffff_ffff_ffff,
                 align: elem.align,
             ),
-            .Table => known_layout(program, program.tables[Machine.table(second)].ty),
-        }
+            .Table => {
+                let table = Machine.table(program, second, ty)?
+                known_layout(program, program.tables[table].ty)
+            },
+        })
     }
 
-    /// The table a second word names.
-    fn table(second: u64) -> VTableId {
-        VTableId.new(usize.from(second))
+    /// The table that the second word of a reference to `ty`, a `dyn` or a `fn`, names.
+    fn table(program: &Program, second: u64, ty: TyId) -> Result[VTableId, Undefined] {
+        if second >= u64.from(program.tables.len()) {
+            fail Undefined.Invalid
+        }
+        let table = VTableId.new(usize.from(second))
+        if !program.tables[table].is_for(program, ty) {
+            fail Undefined.Invalid
+        }
+        Ok(table)
+    }
+
+    /// The second word of a reference that is two, which lies at `reference`.
+    fn second_word_at(self: &Self, reference: Pointer) -> Result[u64, Undefined] {
+        self.memory.read(reference.moved(PAIR_SECOND)?, USIZE.size())
     }
 
     /// The number of values of an array or a slice, `ty`: what its type states, or else
@@ -647,7 +659,7 @@ impl Machine {
             let (ty:, bytes:, links:) = program.global(next)
             mut pointers = Vec.new(program.heap)
             for link in links {
-                mut to = match link.target {
+                let to = match link.target {
                     .Text(text) => self.literal(program, text).pointer,
                     .Global(target) => match self.globals.get(&target) {
                         Some(at) => *at,
@@ -657,7 +669,7 @@ impl Machine {
                         },
                     },
                 }
-                to.offset = link.offset
+                let to = to.moved(link.offset) catch _ { panic("a constant refers into data") }
                 pointers.push(Written(at: link.at, to:))
             }
             if open.len() > waiting {
@@ -721,10 +733,7 @@ impl Machine {
             },
             .Copy(place) | .Move(place) => {
                 let at = self.place(program, mir, locals, place)?.at
-                mut len = at
-                // Inside the reference, whose size is two words.
-                len.offset += PAIR_SECOND
-                (pointer: self.memory.read_pointer(at)?, len: self.memory.read(len, USIZE.size())?)
+                (pointer: self.memory.read_pointer(at)?, len: self.second_word_at(at)?)
             },
         }
         self.panic_text.push_all(self.memory.bytes(bytes, len)?)
@@ -773,9 +782,7 @@ impl Machine {
                 .Text(text) => {
                     let (pointer: bytes, len:) = self.literal(program, text)
                     self.memory.write_pointer(to, bytes)?
-                    mut to = to
-                    to.offset += PAIR_SECOND
-                    self.memory.write(to, USIZE.size(), len)
+                    self.write_second(to, len)
                 },
                 value => self.memory.write(to, scalar_of(value).size(), bits_of(value)),
             },
@@ -793,9 +800,8 @@ impl Machine {
         match repr(program, ty) {
             .Scalar(.Pointer) | .Pair(..) | .Aggregate => { },
             .Scalar(scalar) => {
-                // The address of a pointer, which no number is known for.
                 if self.memory.has_pointers(at, size) {
-                    fail Unkept.Reference
+                    fail Unkept.Address
                 }
                 let bits = self.memory.read(at, scalar.size())?
                 let bits = match scalar {
@@ -838,9 +844,8 @@ impl Machine {
             .Text(text) => text,
             .Global(..) => return Ok(None),
         }
-        mut len = self.result else { panic("the function called first returned") }
-        len.offset += PAIR_SECOND
-        let len = self.memory.read(len, USIZE.size())?
+        let result = self.result else { panic("the function called first returned") }
+        let len = self.second_word_at(result)?
         Ok(if len == program.text_len(text) { Some(text) } else { None })
     }
 
@@ -944,7 +949,7 @@ impl Machine {
                 self.memory.write_pointer(to, pointer)?
                 let from = program.pointee(reference.ty)
                 let of = match program.types[from] {
-                    .Dyn(..) => program.tables[self.table_at(reference.at)?].ty,
+                    .Dyn(..) => program.tables[self.table_at(program, reference.at, from)?].ty,
                     _ => from,
                 }
                 let table = vtable(program, of, ty)
@@ -972,8 +977,7 @@ impl Machine {
                 for nth in 0..mir.operands.get(fields).len() {
                     let operand = mir.operands.get(fields)[nth]
                     let field = field_slot(program, ty, nth)
-                    mut to = to
-                    to.offset += field.offset
+                    let to = to.moved(field.offset)?
                     self.store(program, mir, locals, operand, to, field.ty)?
                 }
             },
@@ -987,9 +991,7 @@ impl Machine {
                 mut written = stride(program, elem)
                 while written < size {
                     let next = min(written, size - written)
-                    mut end = to
-                    end.offset += written
-                    self.memory.copy(to, end, next)?
+                    self.memory.copy(to, to.moved(written)?, next)?
                     written += next
                 }
             },
@@ -999,8 +1001,7 @@ impl Machine {
                 for nth in 0..mir.operands.get(fields).len() {
                     let operand = mir.operands.get(fields)[nth]
                     let field = variant_field_slot(program, ty, variant, nth)
-                    mut to = to
-                    to.offset += field.offset
+                    let to = to.moved(field.offset)?
                     self.store(program, mir, locals, operand, to, field.ty)?
                 }
             },
@@ -1041,10 +1042,8 @@ impl Machine {
                     .Copy(pointer) | .Move(pointer) => pointer,
                     _ => { panic("a pointer is no constant") },
                 }
-                mut second = self.place(program, mir, locals, pointer)?.at
-                second.offset += PAIR_SECOND
-                let second = self.memory.read(second, USIZE.size())?
-                let layout = Machine.measured(program, ty, Some(second))
+                let at = self.place(program, mir, locals, pointer)?.at
+                let layout = Machine.measured(program, ty, Some(self.second_word_at(at)?))?
                 let bits = match measure {
                     .Size => layout.size,
                     .Align => layout.align,
@@ -1133,9 +1132,8 @@ impl Machine {
                 match self.memory.heap_alloc(layout) {
                     Ok(block) => {
                         self.memory.write_variant(to.at, tag, some)?
-                        mut at = to.at
-                        at.offset += variant_field_slot(program, option, some, 0).offset
-                        self.memory.write_pointer(at, block)
+                        let offset = variant_field_slot(program, option, some, 0).offset
+                        self.memory.write_pointer(to.at.moved(offset)?, block)
                     },
                     Err(_) => self.memory.write_variant(to.at, tag, none),
                 }
@@ -1256,15 +1254,23 @@ impl Machine {
             .Copy(reference) | .Move(reference) => reference,
             _ => { panic("a reference to a `dyn` is no constant") },
         }
-        let at = self.place(program, mir, locals, reference)?.at
-        self.table_at(at)
+        let Located(at:, ty:, ..) = self.place(program, mir, locals, reference)?
+        let ty = match program.types[ty] {
+            .Ref(pointee:, ..) | .Ptr(pointee:, ..) => pointee,
+            // A `fn` that owns its closure is itself the two words.
+            _ => ty,
+        }
+        self.table_at(program, at, ty)
     }
 
-    /// The table the second word of a reference to a `dyn`, which lies at `reference`, names.
-    fn table_at(self: &Self, reference: Pointer) -> Result[VTableId, Undefined] {
-        mut second = reference
-        second.offset += PAIR_SECOND
-        Ok(Machine.table(self.memory.read(second, USIZE.size())?))
+    /// The table the second word of a reference to `ty`, which lies at `reference`, names.
+    fn table_at(
+        self: &Self,
+        program: &Program,
+        reference: Pointer,
+        ty: TyId,
+    ) -> Result[VTableId, Undefined] {
+        Machine.table(program, self.second_word_at(reference)?, ty)
     }
 
     /// Copies the value of the type `ty` the first word of the `fn` `owner` points to, to
@@ -1290,10 +1296,7 @@ impl Machine {
     /// Writes the second word of a reference that is two, at `to`, after its address: the
     /// length of a slice, or the table of a `dyn`.
     fn write_second(self: &mut Self, to: Pointer, len: u64) -> Result[(), Undefined] {
-        mut second = to
-        // Inside the reference, whose size is two words.
-        second.offset += PAIR_SECOND
-        self.memory.write(second, USIZE.size(), len)
+        self.memory.write(to.moved(PAIR_SECOND)?, USIZE.size(), len)
     }
 }
 
@@ -1310,9 +1313,4 @@ fn node_at(program: &Program, frame: Frame, node: NodeId) -> Location {
 /// The end of a run whose frame did what is undefined at the end of `block`.
 fn undefined(program: &Program, frame: Frame, block: &Block, what: Undefined) -> Option[Outcome] {
     Some(Outcome.Undefined(what:, at: node_at(program, frame, block.node)))
-}
-
-/// `a * b`, or `None` where it is past 64 bits.
-fn product(a: u64, b: u64) -> Option[u64] {
-    if b != 0 && a > 0xffff_ffff_ffff_ffff / b { None } else { Some(a * b) }
 }

@@ -76,6 +76,18 @@ comptime FULL = fn(heap: Heap) -> usize {
 hype.core/src/alloc.hype:35:21: note: panicked here
             None => out_of_memory(),
                     ^^^^^^^^^^^^^^^
-src/main.hype:78:37: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+src/main.hype:75:10: error: `AT` holds the address of a pointer, which is known as the program runs
+comptime AT = fn(heap: Heap) -> usize {
+         ^^
+src/main.hype:80:10: error: `ADDRESSES` holds the address of a pointer, which is known as the program runs
+comptime ADDRESSES = fn(heap: Heap) -> Array[usize, 1] {
+         ^^^^^^^^^
+src/main.hype:87:10: error: computing `HALF_WRITTEN`: a byte that was never written is read
+comptime HALF_WRITTEN = fn(heap: Heap) -> Bytes {
+         ^^^^^^^^^^^^
+src/main.hype:87:10: note: here
+comptime HALF_WRITTEN = fn(heap: Heap) -> Bytes {
+         ^^^^^^^^^^^^
+src/main.hype:100:37: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
     comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
                                     ^^^^^^^^^^

@@ -832,4 +832,4 @@ Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: not
 
 ## Changed
 
-- **backend-4**: the function that C calls with a comparison of `u64` parts is `compared` in `a_library_of_c_calls_the_program`'s program and not one of the random calls: those call other functions, for which every register is saved anyway.
+- **backend-4**: the function that C calls with a comparison of `u64` parts is `compared` in the program of `a_library_of_c_calls_functions_of_the_program` and not one of the random calls: those call other functions, for which every register is saved anyway.
