@@ -3,6 +3,7 @@
 import ctypes
 import ctypes.wintypes as w
 import queue
+import threading
 import time
 
 from spoken import PATIENCE_S, QUIET_S, check, fail
@@ -76,15 +77,16 @@ def words(text):
 
 class Drag:
     """Holds the button from a window of its own on, goes to each place once the program has said what it is to say of the one before, and
-    then lets go or gives up."""
+    then lets go or gives up.
+
+    A thread of its own does that: `DoDragDrop` promises to ask how to go on where a button or a key changes, and at no other time."""
 
     def __init__(self, program, move, button, but):
         self.program, self.move, self.button, self.but = program, move, button, but
-        self.steps, self.is_dropped = [], False
-        self.wanted, self.until, self.wrong = None, 0, None
+        self.has_begun, self.gives_up, self.wrong = threading.Event(), False, None
         # Kept, as what COM calls is no reference to Python.
         self.functions = (
-            ASK(self.ask), HOLD(lambda _: 1), HOLD(lambda _: 1), GOES_ON(self.goes_on), FEEDBACK(lambda *_: OWN_CURSORS)
+            ASK(self.ask), HOLD(lambda _: 1), HOLD(lambda _: 1), GOES_ON(self.goes_on), FEEDBACK(self.feedback)
         )
         self.table = (ctypes.c_void_p * 5)(*(ctypes.cast(it, ctypes.c_void_p) for it in self.functions))
         self.source = (ctypes.c_void_p * 1)(ctypes.addressof(self.table))
@@ -95,43 +97,45 @@ class Drag:
         return S_OK
 
     def goes_on(self, _this, is_given_up, keys):
-        if is_given_up or self.wrong:
+        self.has_begun.set()
+        if is_given_up or self.gives_up:
             return CANCELLED
-        if self.is_waiting():
-            return S_OK
-        if self.steps:
-            place, self.wanted = self.steps.pop(0)
-            self.until = time.monotonic() + (PATIENCE_S if self.wanted else QUIET_S)
-            self.move(*place)
-            return S_OK
-        if not self.is_dropped:
-            return CANCELLED
-        if keys & 1:
-            self.button(False)
-            return S_OK
-        return DROPPED
+        return S_OK if keys & 1 else DROPPED
 
-    def is_waiting(self):
-        """Whether the program has still to say what it is told of the last place."""
-        if self.until == 0:
-            return False
-        try:
-            while (told := self.program.lines.get_nowait()).startswith(self.but):
-                pass
-            if told != self.wanted:
-                self.wrong = f"told {told!r} and not {self.wanted!r}"
-            self.until = 0
-        except queue.Empty:
-            if time.monotonic() < self.until:
-                return True
-            if self.wanted:
-                self.wrong = f"nothing is told where {self.wanted!r} was to be"
-            self.until = 0
-        return False
+    def feedback(self, _this, _effect):
+        self.has_begun.set()
+        return OWN_CURSORS
+
+    def go(self, steps, is_dropped):
+        """Goes to each place, and lets go of the button at the end, whatever became of it."""
+        until, nth = time.monotonic() + PATIENCE_S, 0
+        while not self.has_begun.wait(0.05) and not self.wrong:
+            nth += 1
+            self.move(20 + nth % 2, 20)
+            if time.monotonic() > until:
+                self.wrong = "the drag does not begin"
+        for place, wanted in steps:
+            if self.wrong:
+                break
+            self.move(*place)
+            self.wrong = self.wrong_of(wanted)
+        self.gives_up = self.wrong is not None or not is_dropped
+        self.button(False)
+
+    def wrong_of(self, wanted):
+        """What is wrong with what the program says next, if anything."""
+        until = time.monotonic() + (PATIENCE_S if wanted else QUIET_S)
+        while True:
+            try:
+                told = self.program.lines.get(timeout=max(0, until - time.monotonic()))
+            except queue.Empty:
+                return f"nothing is told where {wanted!r} was to be" if wanted else None
+            if not told.startswith(self.but):
+                return None if told == wanted else f"told {told!r} and not {wanted!r}"
 
     def run(self, data, steps, is_dropped):
         """`steps` are places on the screen, each with what the program says of it or None. Gives what it did with what was dropped."""
-        self.steps, self.is_dropped, self.wrong = list(steps), is_dropped, None
+        self.has_begun, self.gives_up, self.wrong = threading.Event(), False, None
         check(ole32.OleInitialize(None) in (0, 1), "there is no OLE")
         # It does not take the keys, is above all others, and is told of the button.
         window = user32.CreateWindowExW(0x08000088, "STATIC", "", 0x90000100, 0, 0, 40, 40, None, None, None, None)
@@ -144,8 +148,11 @@ class Drag:
                 check(time.monotonic() < until, "the button is not told")
                 if user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 1):
                     user32.DispatchMessageW(ctypes.byref(message))
+            person = threading.Thread(target=self.go, args=(steps, is_dropped), daemon=True)
+            person.start()
             done = w.DWORD()
             result = ole32.DoDragDrop(data, self.source, COPY, ctypes.byref(done))
+            person.join()
         finally:
             self.button(False)
             user32.DestroyWindow(window)

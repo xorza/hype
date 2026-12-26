@@ -9,6 +9,7 @@ A machine with no GPU is given `events` alone. With --validated the validation l
 
 import ctypes
 import ctypes.wintypes as w
+import faulthandler
 import os
 import pathlib
 import subprocess
@@ -709,6 +710,8 @@ def screen_of(x, y, width, height):
     return [rows.raw[at * width * 4 : (at + 1) * width * 4] for at in range(height)]
 
 
+# As long as all of it may take. Then it says where it stands still.
+WHOLE_S = 420
 WM_CLOSE = 0x10
 WM_INPUTLANGCHANGEREQUEST = 0x50
 CF_UNICODETEXT = 13
@@ -768,6 +771,7 @@ def main():
         sys.exit(__doc__)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
+    faulthandler.dump_traceback_later(WHOLE_S, exit=True)
     # In pixels, as the programs are.
     user32.SetProcessDpiAwarenessContext(w.HANDLE(-4))
     for triangle in arguments[:-1]:

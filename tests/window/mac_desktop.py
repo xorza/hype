@@ -10,6 +10,7 @@ one the system holds the edge of a window for a real pointer alone, and that is 
 `events` alone. It needs `clang` with the system's SDK.
 """
 
+import faulthandler
 import os
 import pathlib
 import subprocess
@@ -475,7 +476,12 @@ def play_triangle(program, folder):
     check(said == [], f"the triangle says {said}")
 
 
+# As long as all of it may take. Then it says where it stands still.
+WHOLE_S = 420
+
+
 def main():
+    faulthandler.dump_traceback_later(WHOLE_S, exit=True)
     has_ticks = "--ticks" in sys.argv[1:]
     folder, events, *triangle = (pathlib.Path(it).resolve() for it in sys.argv[1:] if not it.startswith("--"))
     folder.mkdir(parents=True, exist_ok=True)
