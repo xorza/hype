@@ -342,8 +342,8 @@ test "what the suite refuses is refused" fn(heap: Heap) {
         match read.move() {
             Ok(_) => panic("it is taken"),
             Err(error) => {
-                assert(error.kind == ReadErrorKind.TooDeep)
-                assert(error.at == *at)
+                assert(error.kind() == ReadErrorKind.TooDeep)
+                assert(error.at() == *at)
             },
         }
     }

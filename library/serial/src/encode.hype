@@ -35,6 +35,7 @@ export trait Encode {
                         comptime AT: usize = v.index
                         comptime FIELDS: FieldNamesOf[Self, AT] = field_names_of[Self, AT]()
                         let name = VARIANTS.field(v.name)
+                        let names = &FIELDS
                         let head = VariantHead(
                             name: &name,
                             index: AT,
@@ -45,11 +46,11 @@ export trait Encode {
                         comptime for f in v.fields {
                             comptime if f.has(JsonOmit) {
                                 if !is_omitted[f.type, S](&a.get(f)) {
-                                    to.field(&FIELDS.field(f.name))
+                                    to.field(&names.field(f.name))
                                     a.get(f).encode(to)
                                 }
                             } else {
-                                to.field(&FIELDS.field(f.name))
+                                to.field(&names.field(f.name))
                                 a.get(f).encode(to)
                             }
                         }
@@ -59,15 +60,16 @@ export trait Encode {
             }
         } else {
             comptime FIELDS: FieldNames[Self] = field_names[Self]()
+            let names = &FIELDS
             to.fields(Self.name, Self.fields.len())
             comptime for f in Self.fields {
                 comptime if f.has(JsonOmit) {
                     if !is_omitted[f.type, S](&self.get(f)) {
-                        to.field(&FIELDS.field(f.name))
+                        to.field(&names.field(f.name))
                         self.get(f).encode(to)
                     }
                 } else {
-                    to.field(&FIELDS.field(f.name))
+                    to.field(&names.field(f.name))
                     self.get(f).encode(to)
                 }
             }
@@ -203,7 +205,7 @@ impl Encode for usize {
 
 impl Encode for i8 {
     fn encode[S: Sink](self: &Self, to: &mut S) {
-        to.signed(i64.from(*self))
+        to.signed_byte(*self)
     }
 
     fn is_key() -> bool {
@@ -341,11 +343,26 @@ pub fn hold_key(is_key: bool) {
 impl[T: Encode] Encode for [T] {
     fn encode[S: Sink](self: &Self, to: &mut S) {
         to.list(self.len())
-        for item in self.iter() {
+        encode_items(self, to)
+        to.list_end()
+    }
+}
+
+fn encode_items[T: Encode, S: Sink](items: &[T], to: &mut S) {
+    let bytes: Option[&[u8]] = items.as_numbers()
+    let floats32: Option[&[f32]] = items.as_numbers()
+    let floats64: Option[&[f64]] = items.as_numbers()
+    if bytes is Some(items) {
+        to.bytes(items)
+    } else if floats32 is Some(items) {
+        to.floats32(items)
+    } else if floats64 is Some(items) {
+        to.floats64(items)
+    } else {
+        for item in items {
             to.item()
             item.encode(to)
         }
-        to.list_end()
     }
 }
 
@@ -379,7 +396,9 @@ impl[T: Encode] Encode for Vec[T] {
 
 impl[T: Encode, comptime N: usize] Encode for Array[T, N] {
     fn encode[S: Sink](self: &Self, to: &mut S) {
-        self.as_slice().encode(to)
+        to.array(N)
+        encode_items(self.as_slice(), to)
+        to.list_end()
     }
 }
 

@@ -36,6 +36,10 @@ export trait Sink {
 
     fn signed(self: &mut Self, value: i64)
 
+    fn signed_byte(self: &mut Self, value: i8) {
+        self.signed(i64.from(value))
+    }
+
     fn float32(self: &mut Self, value: f32)
 
     fn float64(self: &mut Self, value: f64)
@@ -57,7 +61,34 @@ export trait Sink {
     /// A list of `len` items, of which each is told by `item` before it.
     fn list(self: &mut Self, len: usize)
 
+    /// As `list`, of as many as the type says.
+    fn array(self: &mut Self, len: usize) {
+        self.list(len)
+    }
+
     fn item(self: &mut Self)
+
+    /// All items of a list or an array.
+    fn bytes(self: &mut Self, items: &[u8]) {
+        for item in items {
+            self.item()
+            self.byte(*item)
+        }
+    }
+
+    fn floats32(self: &mut Self, items: &[f32]) {
+        for item in items {
+            self.item()
+            self.float32(*item)
+        }
+    }
+
+    fn floats64(self: &mut Self, items: &[f64]) {
+        for item in items {
+            self.item()
+            self.float64(*item)
+        }
+    }
 
     fn list_end(self: &mut Self)
 

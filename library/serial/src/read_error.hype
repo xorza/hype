@@ -1,19 +1,18 @@
 //! Why what is read is no value of its type.
 
 use core.alloc.Heap
+use core.box.Box
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.marker.Copy
 use core.string.String
 
+/// It is one pointer, as each value that is read comes back beside one, as serde_json's.
 @derive(Eq)
-export struct ReadError {
-    export kind: ReadErrorKind,
-    /// How many bytes stand before what is wrong.
-    export at: usize,
-    /// The field it is in, `items[3].heals`, and empty where that is the value itself.
-    export path: String,
-}
+export struct ReadError { told: Box[Told] }
+
+@derive(Eq)
+struct Told { kind: ReadErrorKind, at: usize, path: String }
 
 @derive(Copy, Eq)
 export enum ReadErrorKind {
@@ -83,34 +82,51 @@ impl Show for ReadErrorKind {
 
 impl Show for ReadError {
     fn show(self: &Self, out: &mut Writer) {
-        if !self.path.is_empty() {
-            self.path.show(out)
+        if !self.path().is_empty() {
+            self.path().show(out)
             out.write(": ")
         }
-        self.kind.show(out)
+        self.kind().show(out)
         out.write(", at ")
-        self.at.show(out)
+        self.at().show(out)
     }
 }
 
 impl ReadError {
     export fn new(heap: Heap, kind: ReadErrorKind, at: usize) -> ReadError {
-        ReadError(kind:, at:, path: String.new(heap))
+        ReadError(told: Box.new(heap, Told(kind:, at:, path: String.new(heap))))
+    }
+
+    export fn kind(self: &Self) -> ReadErrorKind {
+        self.told.kind
+    }
+
+    /// How many bytes stand before what is wrong.
+    export fn at(self: &Self) -> usize {
+        self.told.at
+    }
+
+    /// The field it is in, `items[3].heals`, and empty where that is the value itself.
+    export fn path(self: &Self) -> &Str {
+        self.told.path.as_str()
     }
 
     /// The error of a value that holds the one it is of, in its field `name`.
     export fn in_field(self: Self, heap: Heap, name: &Str) -> ReadError {
-        let ReadError(kind:, at:, path:) = self.move()
-        let is_last = path.is_empty() || path.as_str().starts_with("[")
-        let between = if is_last { "" } else { "." }
-        ReadError(kind:, at:, path: String.from(heap, "${name}${between}${path}"))
+        self.move().under(heap, "${name}")
     }
 
     /// The error of a list that holds the value it is of, at `index`.
     export fn in_item(self: Self, heap: Heap, index: usize) -> ReadError {
-        let ReadError(kind:, at:, path:) = self.move()
-        let is_last = path.is_empty() || path.as_str().starts_with("[")
-        let between = if is_last { "" } else { "." }
-        ReadError(kind:, at:, path: String.from(heap, "[${index}]${between}${path}"))
+        self.move().under(heap, "[${index}]")
+    }
+
+    fn under(self: Self, heap: Heap, place: Fmt) -> ReadError {
+        mut error = self.move()
+        let path = error.path()
+        let between = if path.is_empty() || path.starts_with("[") { "" } else { "." }
+        let path = String.from(heap, "${place}${between}${path}")
+        error.told.path = path.move()
+        error.move()
     }
 }

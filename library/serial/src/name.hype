@@ -79,6 +79,8 @@ impl Name {
 /// The name of each field of a struct.
 pub struct FieldNames[T] { comptime for f in T.fields { pub f.name: Name } }
 
+impl[T] Copy for FieldNames[T] { }
+
 /// The name of each variant of an enum.
 pub struct VariantNames[T] { comptime for v in T.variants { pub v.name: Name } }
 
@@ -86,6 +88,8 @@ pub struct VariantNames[T] { comptime for v in T.variants { pub v.name: Name } }
 pub struct FieldNamesOf[T, comptime N: usize] { comptime for v in T.variants {
     comptime if v.index == N { comptime for f in v.fields { pub f.name: Name } }
 } }
+
+impl[T, comptime N: usize] Copy for FieldNamesOf[T, N] { }
 
 /// What the markers of a field or a variant say of its name.
 @derive(Copy)

@@ -3,7 +3,7 @@
 Values to text and bytes, and back. The language server goes by its JSON, so the bootstrap builds it and it uses only what the bootstrap knows.
 
 `Encode` and `Decode` are derived, and alone see a program's types. They speak to a `Sink` and from a `Source`, of which each format has one:
-`json/json_sink.hype` and `json/json_source.hype`. `page.hype` is how a text is laid out, for every format that people read, and `name.hype` what a
+`json/json_sink.hype` and `json/json_source.hype`, `packed/byte_sink.hype` and `packed/byte_source.hype`. `page.hype` is how a text is laid out, for every format that people read, and `name.hype` what a
 field is called in each. The formats still to come are in [the proposal](../../docs/proposal-serial.md).
 
 **All of it**
@@ -42,3 +42,23 @@ field is called in each. The formats still to come are in [the proposal](../../d
 - **`JsonForm` makes the lines of a [log](../AGENTS.md#the-log) JSON**, and has no effect, as an effect that a package uses is one that each program which names it has to grant. Refused: a `Log` of
   its own here, by which reading a file of settings would take a grant of `Out`. The fields stand in an object of their own, so none has the name of the time, and of two of one name the inner stands.
 - **Held to [JSONTestSuite](https://github.com/nst/JSONTestSuite)**, whose texts are in `json/suite.hype`. Where the suite leaves the answer open or takes two members of one name, our rule stands there.
+
+**Bytes**
+
+What they are is in the documentation of `packed.hype`, and `packed/tests.hype` holds it.
+
+- **A whole number takes 1 to 9 bytes, with its length in the first**, small ones as themselves, and one with a sign by zigzag. It is as small as LEB128 and was
+  [read up to 1.4 times as fast](../../docs/research/2026-12-26-serialization.md#what-it-costs), as [vu128](https://john-millikin.com/vu128-efficient-variable-length-integers) found too. Refused: LEB128; bincode's marks, 10 to
+  26% larger; whole widths, by which the [benchmark's](https://github.com/djkoloski/rust_serialization_benchmark) log is 1.4 times as large.
+- **How a list of structs goes is the caller's to say, `ByRows` or `ByColumns`.** The user's choice. Rows are for short messages and what is read often. Columns are for long lists that are packed after: the same log was no
+  smaller by itself, and 21% smaller by gzip and 16% by zstd.
+- **Columns are kept by the format alone**, which has a buffer for each field as it writes and a place in each as it reads. So one body of a type does both, and a type that writes itself goes by columns with its rule held.
+  Cost: a list has the lengths of its columns before it. Refused: a list that goes over its items once for each field, by which every type has the code of both ways and the rule of an item is passed over.
+- **The outermost list that has structs goes by columns, and those in it by rows**, so a short list has no lengths of its own. Refused: a column for each number at any depth, in the fewest bits, as
+  [bitcode](https://github.com/SoftbearStudios/bitcode), 3 to 11% smaller than rows in the benchmark: several times the code, and its speed is of vector code, which our compiler does not make.
+- **A list of bytes or of floats goes by one copy, and one of structs field by field**, some 0.4 µs for a triangle of 12 floats. Refused: one copy of structs that lie in memory as they are written: it is `unsafe` code, which every program that
+  names the package would have to allow, also one that only reads JSON; and nothing tells a derived `decode` from one with a rule, which such a copy passes over. The bytes are the same either way.
+- **A type with nothing in it takes one byte**, so a length always costs what it says, and none has more room made for it than there are bytes.
+- **Texts are copied out.** Refused: values read in place, as [rkyv](https://rkyv.org), which are 1.4 to 1.6 times as large in the benchmark and are types of their own.
+- **`packed` has no head, no name and no check.** Read as another type it gives an error or a wrong value, never worse, and its documentation begins with that.
+- **`ReadError` is one pointer**, as [serde_json's](https://github.com/serde-rs/json/blob/master/src/error.rs), since each value comes back beside one: the log was read in half the time so.

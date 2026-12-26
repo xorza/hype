@@ -17,8 +17,9 @@ use name.{
     FieldNames, FieldNamesOf, Names, VariantNames, field_names, field_names_of, tag_of,
     variant_names,
 }
+use number_bytes.{set_floats32, set_floats64}
 use read_error.{ReadError, ReadErrorKind}
-use source.{Source, Tag}
+use source.{Run, Source, Tag}
 
 /// The most room, in bytes, that is made ahead for a list by the length it says it has.
 comptime ROOM_MAX: usize = 1 << 20
@@ -35,7 +36,11 @@ export trait Decode {
         comptime if Self.is_enum {
             comptime TAG: &Str = tag_of[Self]()
             let start = from.at()
-            let found = from.variant(TAG, |name| variant_named[Self](name, S.names()))?
+            let found = from.variant(
+                TAG,
+                Self.variants.len(),
+                |name| variant_named[Self](name, S.names()),
+            )?
             let tag = match found.tag_at {
                 Some(at) => Some(Tag(name: TAG, at:)),
                 None => None,
@@ -46,11 +51,11 @@ export trait Decode {
                     comptime FIELDS: FieldNamesOf[Self, AT] = field_names_of[Self, AT]()
                     let has_fields = from.variant_fields(&found, v.fields.len())?
                     if S.is_in_order() {
-                        return Ok(
-                            v(comptime for f in v.fields {
-                                f.name: field[f.type, S](from, f.name)?,
-                            }),
-                        )
+                        let value = v(comptime for f in v.fields {
+                            f.name: next_field[f.type, S](from, f.name)?,
+                        })
+                        from.variant_end(&found)?
+                        return Ok(value.move())
                     }
                     mut slots = VariantSlots[Self, AT](comptime for f in v.fields { f.name: None })
                     while has_fields {
@@ -93,9 +98,11 @@ export trait Decode {
             let start = from.at()
             from.fields(Self.name, Self.fields.len())?
             if S.is_in_order() {
-                return Ok(
-                    Self(comptime for f in Self.fields { f.name: field[f.type, S](from, f.name)? }),
-                )
+                let value = Self(comptime for f in Self.fields {
+                    f.name: next_field[f.type, S](from, f.name)?,
+                })
+                from.fields_end()?
+                return Ok(value.move())
             }
             mut slots = Slots[Self](comptime for f in Self.fields { f.name: None })
             loop {
@@ -124,6 +131,19 @@ export trait Decode {
         }
     }
 
+    /// The items of a list that says it has `len`.
+    fn decode_items[S: Source](from: &mut S, len: usize) -> Result[Vec[Self], ReadError] {
+        each_item(from, len)
+    }
+
+    /// The items of an array of `N`, which starts at `at`.
+    fn decode_array[S: Source, comptime N: usize](
+        from: &mut S,
+        at: usize,
+    ) -> Result[Array[Self, N], ReadError] {
+        each_of_array(from, at)
+    }
+
     /// What a field of it is of which nothing was written, where it has no default: `None` of an `Option`.
     fn where_missing() -> Option[Self] {
         None
@@ -150,6 +170,11 @@ struct VariantSlots[T, comptime N: usize] { comptime for v in T.variants {
 
 fn field[T: Decode, S: Source](from: &mut S, name: &Str) -> Result[T, ReadError] {
     T.decode(from) catch error { fail error.in_field(from.heap(), name) }
+}
+
+fn next_field[T: Decode, S: Source](from: &mut S, name: &Str) -> Result[T, ReadError] {
+    from.field()?
+    field(from, name)
 }
 
 /// Reads the field `name` to `slot`, where nothing is yet.
@@ -221,11 +246,47 @@ impl Decode for f32 {
     fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
         from.float32()
     }
+
+    fn decode_items[S: Source](from: &mut S, len: usize) -> Result[Vec[Self], ReadError] {
+        let heap = from.heap()
+        let bytes = from.run(Run.Floats32, len)? else { return each_item(from, len) }
+        mut list = Vec.filled(heap, len, 0.0_f32)
+        set_floats32(list.as_mut_slice(), bytes)
+        Ok(list.move())
+    }
+
+    fn decode_array[S: Source, comptime N: usize](
+        from: &mut S,
+        at: usize,
+    ) -> Result[Array[Self, N], ReadError] {
+        mut items: Array[Self, N] = Array.filled(0.0)
+        let bytes = from.run(Run.Floats32, N)? else { return each_of_array(from, at) }
+        set_floats32(items.as_mut_slice(), bytes)
+        Ok(items)
+    }
 }
 
 impl Decode for f64 {
     fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
         from.float64()
+    }
+
+    fn decode_items[S: Source](from: &mut S, len: usize) -> Result[Vec[Self], ReadError] {
+        let heap = from.heap()
+        let bytes = from.run(Run.Floats64, len)? else { return each_item(from, len) }
+        mut list = Vec.filled(heap, len, 0.0_f64)
+        set_floats64(list.as_mut_slice(), bytes)
+        Ok(list.move())
+    }
+
+    fn decode_array[S: Source, comptime N: usize](
+        from: &mut S,
+        at: usize,
+    ) -> Result[Array[Self, N], ReadError] {
+        mut items: Array[Self, N] = Array.filled(0.0)
+        let bytes = from.run(Run.Floats64, N)? else { return each_of_array(from, at) }
+        set_floats64(items.as_mut_slice(), bytes)
+        Ok(items)
     }
 }
 
@@ -236,6 +297,22 @@ impl Decode for u8 {
 
     fn is_key() -> bool {
         true
+    }
+
+    fn decode_items[S: Source](from: &mut S, len: usize) -> Result[Vec[Self], ReadError] {
+        let heap = from.heap()
+        let bytes = from.run(Run.Bytes, len)? else { return each_item(from, len) }
+        Ok(Vec.from_slice(heap, bytes))
+    }
+
+    fn decode_array[S: Source, comptime N: usize](
+        from: &mut S,
+        at: usize,
+    ) -> Result[Array[Self, N], ReadError] {
+        mut items: Array[Self, N] = Array.filled(0)
+        let bytes = from.run(Run.Bytes, N)? else { return each_of_array(from, at) }
+        items.as_mut_slice().copy_from(bytes)
+        Ok(items)
     }
 }
 
@@ -293,11 +370,7 @@ impl Decode for usize {
 
 impl Decode for i8 {
     fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
-        let at = from.at()
-        let value = from.signed()?
-        Ok(i8.checked_from(value) else {
-            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
-        })
+        from.signed_byte()
     }
 
     fn is_key() -> bool {
@@ -402,13 +475,7 @@ impl[T: Decode] Decode for Option[T] {
 impl[T: Decode] Decode for Vec[T] {
     fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
         let len = from.list()?
-        mut list = Vec.new(from.heap())
-        list.reserve(min(len, ROOM_MAX / max(size_of[T](), 1)))
-        while from.has_item(list.len(), len)? {
-            let nth = list.len()
-            list.push(item(from, nth)?)
-        }
-        Ok(list.move())
+        T.decode_items(from, len)
     }
 }
 
@@ -427,10 +494,8 @@ impl[T: Decode] Decode for Deque[T] {
 impl[T: Decode, comptime N: usize] Decode for Array[T, N] {
     fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
         let at = from.at()
-        let items: Vec[T] = Vec.decode(from)?
-        Ok(items.into_array() else {
-            fail ReadError.new(from.heap(), ReadErrorKind.OtherLen(N), at)
-        })
+        from.array(N)?
+        T.decode_array(from, at)
     }
 }
 
@@ -485,6 +550,24 @@ impl[K: Decode + Ord, V: Decode] Decode for OrderedMap[K, V] {
         }
         Ok(map.move())
     }
+}
+
+fn each_item[T: Decode, S: Source](from: &mut S, len: usize) -> Result[Vec[T], ReadError] {
+    mut list = Vec.new(from.heap())
+    list.reserve(min(len, ROOM_MAX / max(size_of[T](), 1)))
+    while from.has_item(list.len(), len)? {
+        let nth = list.len()
+        list.push(item(from, nth)?)
+    }
+    Ok(list.move())
+}
+
+fn each_of_array[T: Decode, S: Source, comptime N: usize](
+    from: &mut S,
+    at: usize,
+) -> Result[Array[T, N], ReadError] {
+    let items: Vec[T] = each_item(from, N)?
+    Ok(items.into_array() else { fail ReadError.new(from.heap(), ReadErrorKind.OtherLen(N), at) })
 }
 
 fn item[T: Decode, S: Source](from: &mut S, nth: usize) -> Result[T, ReadError] {

@@ -637,6 +637,7 @@ impl Source for JsonSource {
     fn variant(
         self: &mut Self,
         tag: &Str,
+        _count: usize,
         place_of: &fn(&Str) -> Option[usize],
     ) -> Result[Found, ReadError] {
         self.skip_space()

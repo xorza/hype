@@ -1,0 +1,298 @@
+//! Values that are written as bytes.
+
+use byte_buffer.ByteBuffer
+use core.alloc.Heap
+use core.cmp.max
+use core.mem.replace
+use core.panic.assert
+use core.vec.Vec
+use lists.Lists
+use name.Name
+use number_bytes.zigzag
+use sink.{Sink, VariantHead}
+
+/// Writes the bytes that `packed` tells of.
+pub struct ByteSink {
+    /// Where the next value goes: after all others, or in the column of its field.
+    out: ByteBuffer,
+    /// Where lists go by columns.
+    columns: Option[Columns],
+}
+
+/// Where among the values it is, and the list that goes by columns.
+struct Columns {
+    heap: Heap,
+    /// How many lists, maps, structs and variants are open.
+    depth: usize,
+    /// Whether an item of a list follows.
+    is_item: bool,
+    list: Option[OpenList],
+    /// A field each. They keep their room for the lists after.
+    parts: Vec[ByteBuffer],
+    /// Which of them `out` is, and `None` where it is what all else goes to.
+    at: Option[usize],
+    /// That, while `out` is a column.
+    main: ByteBuffer,
+}
+
+/// The outermost list that has structs.
+struct OpenList {
+    /// How deep its items stand.
+    depth: usize,
+    /// Where its columns go.
+    start: usize,
+    /// How many it has.
+    count: usize,
+    /// Which field is next of the struct that is open among its items.
+    next: Option[usize],
+}
+
+impl ByteSink {
+    /// Writes after what is in `out`.
+    pub fn new(heap: Heap, out: Vec[u8], lists: Lists) -> ByteSink {
+        let columns = if lists == Lists.ByColumns {
+            Some(
+                Columns(
+                    heap:,
+                    depth: 0,
+                    is_item: false,
+                    list: None,
+                    parts: Vec.new(heap),
+                    at: None,
+                    main: ByteBuffer.new(heap),
+                ),
+            )
+        } else {
+            None
+        }
+        ByteSink(out: ByteBuffer.after(out.move()), columns: columns.move())
+    }
+
+    pub fn finish(self: Self) -> Vec[u8] {
+        let ByteSink(out:, columns: _) = self.move()
+        out.move().finish()
+    }
+
+    fn open(self: &mut Self) {
+        if self.columns.as_mut() is Some(columns) {
+            columns.depth += 1
+            columns.is_item = false
+        }
+    }
+
+    fn close(self: &mut Self) {
+        if self.columns.as_mut() is Some(columns) {
+            columns.depth -= 1
+            columns.is_item = false
+        }
+    }
+}
+
+impl Columns {
+    /// Has `out` be the column `to`, or what all else goes to.
+    fn go(self: &mut Self, out: &mut ByteBuffer, to: Option[usize]) {
+        let was = replace(&mut self.at, to)
+        if was == to {
+            return
+        }
+        let none = ByteBuffer.new(self.heap)
+        let next = replace(self.slot(to), none.move())
+        *self.slot(was) = replace(out, next.move())
+    }
+
+    /// A struct starts, which is a row where it is an item of the list.
+    fn start_struct(self: &mut Self, out: &ByteBuffer) {
+        if replace(&mut self.is_item, false) {
+            if self.list is None {
+                self.list = Some(
+                    OpenList(depth: self.depth, start: out.len(), count: 0, next: None),
+                )
+            }
+            if self.list.as_mut() is Some(list) && list.depth == self.depth {
+                list.next = Some(0)
+            }
+        }
+        self.depth += 1
+    }
+
+    /// The value of a field follows, which goes to its column where the struct is a row.
+    fn start_field(self: &mut Self, out: &mut ByteBuffer) {
+        let list = self.list.as_mut() else { return }
+        let nth = list.next else { return }
+        if self.depth != list.depth + 1 {
+            return
+        }
+        list.next = Some(nth + 1)
+        list.count = max(list.count, nth + 1)
+        if nth == self.parts.len() {
+            self.parts.push(ByteBuffer.new(self.heap))
+        }
+        self.go(out, Some(nth))
+    }
+
+    fn end_struct(self: &mut Self, out: &mut ByteBuffer) {
+        self.depth -= 1
+        self.is_item = false
+        if self.list.as_mut() is Some(list) && list.depth == self.depth {
+            list.next = None
+            self.go(out, None)
+        }
+    }
+
+    /// Puts the columns of the list where they go, before what its items that are no structs have written.
+    fn end_list(self: &mut Self, out: &mut ByteBuffer) {
+        let list = self.list.as_ref() else { return }
+        if list.depth != self.depth {
+            return
+        }
+        let (start:, count:) = (start: list.start, count: list.count)
+        let others = Vec.from_slice(self.heap, &out.as_slice()[start..])
+        out.truncate(start)
+        out.number(u64.from(count))
+        for part in &self.parts[..count] {
+            out.number(u64.from(part.len()))
+        }
+        for part in &mut self.parts[..count] {
+            out.push_all(part.as_slice())
+            part.truncate(0)
+        }
+        out.push_all(others.as_slice())
+        self.list = None
+    }
+
+    fn slot(self: &mut Self, at: Option[usize]) -> &mut ByteBuffer {
+        match at {
+            Some(at) => &mut self.parts[at],
+            None => &mut self.main,
+        }
+    }
+}
+
+impl Sink for ByteSink {
+    fn boolean(self: &mut Self, value: bool) {
+        self.out.push(if value { 1 } else { 0 })
+    }
+
+    fn byte(self: &mut Self, value: u8) {
+        self.out.push(value)
+    }
+
+    fn unsigned(self: &mut Self, value: u64) {
+        self.out.number(value)
+    }
+
+    fn signed(self: &mut Self, value: i64) {
+        self.unsigned(zigzag(value))
+    }
+
+    fn signed_byte(self: &mut Self, value: i8) {
+        self.byte(u8.wrapping_from(value))
+    }
+
+    fn float32(self: &mut Self, value: f32) {
+        self.out.float32(value)
+    }
+
+    fn float64(self: &mut Self, value: f64) {
+        self.out.float64(value)
+    }
+
+    fn character(self: &mut Self, value: char) {
+        self.unsigned(u64.from(u32.from(value)))
+    }
+
+    fn text(self: &mut Self, value: &Str) {
+        self.unsigned(u64.from(value.len()))
+        self.out.push_all(value.as_bytes())
+    }
+
+    fn none(self: &mut Self) {
+        self.boolean(false)
+    }
+
+    fn some(self: &mut Self) {
+        self.boolean(true)
+        if self.columns.as_mut() is Some(columns) {
+            columns.is_item = false
+        }
+    }
+
+    fn list(self: &mut Self, len: usize) {
+        self.unsigned(u64.from(len))
+        self.open()
+    }
+
+    fn array(self: &mut Self, len: usize) {
+        if len == 0 {
+            self.out.push(0)
+        }
+        self.open()
+    }
+
+    fn item(self: &mut Self) {
+        if self.columns.as_mut() is Some(columns) {
+            columns.is_item = true
+        }
+    }
+
+    fn bytes(self: &mut Self, items: &[u8]) {
+        self.out.push_all(items)
+    }
+
+    fn floats32(self: &mut Self, items: &[f32]) {
+        self.out.floats32(items)
+    }
+
+    fn floats64(self: &mut Self, items: &[f64]) {
+        self.out.floats64(items)
+    }
+
+    fn list_end(self: &mut Self) {
+        if self.columns.as_mut() is Some(columns) {
+            columns.end_list(&mut self.out)
+        }
+        self.close()
+    }
+
+    fn map(self: &mut Self, len: usize) {
+        self.list(len)
+    }
+
+    fn key(self: &mut Self) { }
+
+    fn value(self: &mut Self) { }
+
+    fn map_end(self: &mut Self) {
+        self.close()
+    }
+
+    fn fields(self: &mut Self, _name: &Str, count: usize) {
+        if count == 0 {
+            self.out.push(0)
+            self.open()
+        } else if self.columns.as_mut() is Some(columns) {
+            columns.start_struct(&self.out)
+        }
+    }
+
+    fn field(self: &mut Self, _name: &Name) {
+        if self.columns.as_mut() is Some(columns) {
+            columns.start_field(&mut self.out)
+        }
+    }
+
+    fn fields_end(self: &mut Self) {
+        if self.columns.as_mut() is Some(columns) {
+            columns.end_struct(&mut self.out)
+        }
+    }
+
+    fn variant(self: &mut Self, head: &VariantHead) {
+        self.unsigned(u64.from(head.index))
+        self.open()
+    }
+
+    fn variant_end(self: &mut Self, _head: &VariantHead) {
+        self.close()
+    }
+}

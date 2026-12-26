@@ -133,9 +133,7 @@ export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, R
 
 ## Decided
 
-What is built is decided in the [package's own document](../library/serial/AGENTS.md): what holds for every format, and JSON. Beside that:
-
-- **A type with nothing in it takes one byte** in the formats of bytes, so a length always costs what it says.
+What is built is decided in the [package's own document](../library/serial/AGENTS.md): what holds for every format, JSON, and the bytes. Beside that:
 
 **Hype's syntax**
 
@@ -146,17 +144,6 @@ What is built is decided in the [package's own document](../library/serial/AGENT
 - **A struct's name is written, and a name that is read must be that of the type there**, or one it had by `@Was`. The user's choice. `Sve(level: 7)` is the error `Unknown` at the name, which says what is expected. A struct with no name is an error too, so there is one way to write it. Refused: no names, as Zig's.
 - **A field that is not known is an error**, as a person wrote it.
 - **It is not `Show`**, which is for people and which a type may write as it likes.
-
-**Bytes**
-
-- **A whole number takes 1 to 9 bytes, with its length in the first**, small ones as themselves, and one with a sign by zigzag. It is as small as LEB128 and was read up to 1.4 times as fast. Refused: LEB128; bincode's marks, 10 to 26% larger; whole widths, by which the benchmark's log is 1.4 times as large.
-- **`u8`, `i8`, `bool` and floats stand as they are**, a text is its length and its bytes, an enum the place of its variant.
-- **How lists of structs go is the caller's to say, `ByRows` or `ByColumns`.** The user's choice. Rows are for short messages and what is read often. Columns are for long lists that are packed after: the same log was no smaller by itself, and 21% smaller by gzip and 16% by zstd. It was 1.1 times as fast to write and took 1.1 times
-  as long to read. Cost: `saved.read` has the code of both for each type.
-- **Both are one derive**: a list asks its format, and goes over its items field by field. A struct in a field stays whole in its column. Refused: a column for each number at any depth, in the fewest bits, as bitcode, 3 to 11% smaller than rows in the benchmark: several times the code, and its speed is of vector code, which our compiler does not make.
-- **A list of floats, of bytes, or of structs of those alone goes by one copy** where its fields lie in memory as they are written, which is looked at and never assumed. For 6 MB of triangles 6 times as fast to write and 50 to read.
-- **Texts are copied out.** Refused: values read in place, as rkyv, which are 1.4 to 1.6 times as large in the benchmark and are types of their own.
-- **`packed` has no head, no name and no check.** Read as another type it gives an error or a wrong value, never worse, and its documentation begins with that.
 
 **The schema**
 
@@ -172,7 +159,6 @@ What is built is decided in the [package's own document](../library/serial/AGENT
 
 ## The plan
 
-4. **`packed`**, by rows and by columns, with the copy of whole lists. Its bytes are written down in the documentation and held by tests. Bytes cut short and changed at random give an error or a value, never a panic.
 5. **`saved`**: the schema and its reading, a test for each change above and each that is refused, in both orders of lists, and files of the first version kept in the repository and read for good.
 6. **`text`**: what it writes comes back as it was, and the compiler's parser takes it.
 7. **Speed**: benches of the log and the triangles for each format, and what the prototype lost by allocating the name of each member.

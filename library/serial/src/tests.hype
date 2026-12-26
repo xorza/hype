@@ -31,23 +31,29 @@ use std.log.log_form.LogForm
 use std.time.Time
 
 @derive(Decode, Encode, Eq, Show)
-struct Save { level: u32, name: String, lives: u32 = 3, items: Vec[Item], place: Option[Place] }
+pub struct Save {
+    pub level: u32,
+    pub name: String,
+    pub lives: u32 = 3,
+    pub items: Vec[Item],
+    pub place: Option[Place],
+}
 
 @derive(Decode, Encode, Eq, Show)
-enum Item { Key, Potion(heals: u32), Map(of: String, folds: Option[u8]) }
+pub enum Item { Key, Potion(heals: u32), Map(of: String, folds: Option[u8]) }
 
 @derive(Copy, Decode, Encode, Eq, Show)
-struct Place { x: f32, y: f32 }
+pub struct Place { pub x: f32, pub y: f32 }
 
 @derive(Decode, Encode, Eq, Show)
-struct Nothing { }
+pub struct Nothing { }
 
 @derive(Copy, Decode, Encode, Eq, Hash, Show)
-enum Side { Left, Right }
+pub enum Side { Left, Right }
 
 /// A number that a rule holds.
 @derive(Copy, Encode, Eq, Show)
-struct Percent { of: u8 }
+pub struct Percent { pub of: u8 }
 
 impl Decode for Percent {
     fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
@@ -62,7 +68,7 @@ impl Decode for Percent {
 
 /// A type that holds itself, by a box and by a list.
 @derive(Decode, Encode, Eq, Show)
-struct Tree { value: u8, next: Option[Box[Tree]], under: Vec[Tree] }
+pub struct Tree { pub value: u8, pub next: Option[Box[Tree]], pub under: Vec[Tree] }
 
 /// What others define, with names of their own.
 @derive(Decode, Encode, Eq)
@@ -89,7 +95,7 @@ enum Event {
     Closed,
 }
 
-fn save(heap: Heap) -> Save {
+pub fn save(heap: Heap) -> Save {
     let items = Vec.from(
         heap,
         [Item.Key, Item.Potion(20), Item.Map(of: String.from(heap, "north"), folds: None)],
@@ -97,7 +103,7 @@ fn save(heap: Heap) -> Save {
     Save(level: 7, name: String.from(heap, "Ann"), items: items.move(), place: None)
 }
 
-fn error_of[T](read: Result[T, ReadError]) -> ReadError {
+pub fn error_of[T](read: Result[T, ReadError]) -> ReadError {
     match read.move() {
         Ok(_) => panic("what is wrong is taken"),
         Err(error) => error.move(),
@@ -303,11 +309,11 @@ test "what is wrong is told with its field and where it is" fn(heap: Heap) {
     }
     let after: Result[u8, ReadError] = json.read(heap, "1 2")
     let error = error_of(after.move())
-    assert(error.kind == ReadErrorKind.MoreAfter)
-    assert(error.at == 2)
+    assert(error.kind() == ReadErrorKind.MoreAfter)
+    assert(error.at() == 2)
     let long: Result[Array[u8, 2], ReadError] = json.read(heap, "[1,2,3]")
     let error = error_of(long.move())
-    assert(error.kind == ReadErrorKind.OtherLen(2))
+    assert(error.kind() == ReadErrorKind.OtherLen(2))
     let twice: Result[Set[u8], ReadError] = json.read(heap, "[1,2,1]")
     let error = error_of(twice.move())
     assert(String.from(heap, &error).as_str() == "[2]: it is there twice, at 5")
@@ -316,7 +322,7 @@ test "what is wrong is told with its field and where it is" fn(heap: Heap) {
     assert(String.from(heap, &error).as_str() == "[1]: it is there twice, at 7")
     let ruled: Result[Percent, ReadError] = json.read(heap, "{\"of\":101}")
     let error = error_of(ruled.move())
-    assert(error.kind == ReadErrorKind.OutOfRange)
+    assert(error.kind() == ReadErrorKind.OutOfRange)
     let ruled: Percent = json.read(heap, "{\"of\":100}") catch error { panic("${error}") }
     assert(ruled.of == 100)
 }
@@ -350,7 +356,7 @@ test "128 values in each other are read, and no more" fn(heap: Heap) {
             Ok(_) => assert(more == 0),
             Err(error) => {
                 assert(more == 1)
-                assert(error.kind == ReadErrorKind.TooDeep)
+                assert(error.kind() == ReadErrorKind.TooDeep)
             },
         }
     }

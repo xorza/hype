@@ -1,11 +1,12 @@
 //! Where a value comes from, piece by piece.
 
 use core.alloc.Heap
+use core.cmp.Eq
 use core.marker.Copy
 use core.string.String
 use json.value.Json
 use name.Names
-use read_error.ReadError
+use read_error.{ReadError, ReadErrorKind}
 
 /// The variant that is found.
 @derive(Copy)
@@ -22,6 +23,20 @@ export struct Found {
 @derive(Copy)
 export struct Tag { export name: &Str, export at: usize }
 
+/// Numbers that may be read many at once.
+@derive(Copy, Eq)
+export enum Run { Bytes, Floats32, Floats64 }
+
+impl Run {
+    pub fn size(self: Self) -> usize {
+        match self {
+            .Bytes => 1,
+            .Floats32 => 4,
+            .Floats64 => 8,
+        }
+    }
+}
+
 /// A format that is read. Each value is one call, or a start and its parts, whose end is told by what gives the next.
 export trait Source {
     fn heap(self: &Self) -> Heap
@@ -34,7 +49,7 @@ export trait Source {
         Names.Own
     }
 
-    /// Whether every field stands where its type has it, and no name with it.
+    /// Whether every field stands where its type has it, and no name with it: each is then told by `field`, and none by `next_field`.
     fn is_in_order() -> bool {
         false
     }
@@ -51,6 +66,14 @@ export trait Source {
     fn unsigned(self: &mut Self) -> Result[u64, ReadError]
 
     fn signed(self: &mut Self) -> Result[i64, ReadError]
+
+    fn signed_byte(self: &mut Self) -> Result[i8, ReadError] {
+        let at = self.at()
+        let value = self.signed()?
+        Ok(i8.checked_from(value) else {
+            fail ReadError.new(self.heap(), ReadErrorKind.OutOfRange, at)
+        })
+    }
 
     fn float32(self: &mut Self) -> Result[f32, ReadError]
 
@@ -71,6 +94,18 @@ export trait Source {
     /// A list starts: how many items it says it has, 0 where it says nothing.
     fn list(self: &mut Self) -> Result[usize, ReadError]
 
+    /// An array of `len` items starts, as the type says.
+    fn array(self: &mut Self, _len: usize) -> Result[(), ReadError] {
+        self.list()?.drop()
+        Ok(())
+    }
+
+    /// The bytes of the `len` items of the list or the array that was started, where the format has them one after another as they
+    /// are, the lowest byte of each first. `None` where it has them otherwise, and nothing is read.
+    fn run(self: &mut Self, _of: Run, _len: usize) -> Result[Option[&[u8]], ReadError] {
+        Ok(None)
+    }
+
     /// Whether another item follows the `count` that were read of a list that says `len`.
     fn has_item(self: &mut Self, count: usize, len: usize) -> Result[bool, ReadError]
 
@@ -86,6 +121,16 @@ export trait Source {
     /// A struct starts, whose type has the name `name` and `count` fields.
     fn fields(self: &mut Self, name: &Str, count: usize) -> Result[(), ReadError]
 
+    /// The value of the next field follows, where every field stands in its place.
+    fn field(self: &mut Self) -> Result[(), ReadError] {
+        Ok(())
+    }
+
+    /// Every field of a struct was read by `field`.
+    fn fields_end(self: &mut Self) -> Result[(), ReadError] {
+        Ok(())
+    }
+
     /// The place in its type of the next field, whose value follows: `None` at the end of the fields. `place_of` tells it of a
     /// name. What the format does with a name of no field is its own, but for `tag`, which it passes.
     fn next_field(
@@ -94,10 +139,11 @@ export trait Source {
         place_of: &fn(&Str) -> Option[usize],
     ) -> Result[Option[usize], ReadError]
 
-    /// Which variant is there, by `place_of` where it has a name. `tag` is the member that tells it, and empty where none does.
+    /// Which of `count` variants is there, by `place_of` where it has a name. `tag` is the member that tells it, and empty where none does.
     fn variant(
         self: &mut Self,
         tag: &Str,
+        count: usize,
         place_of: &fn(&Str) -> Option[usize],
     ) -> Result[Found, ReadError]
 

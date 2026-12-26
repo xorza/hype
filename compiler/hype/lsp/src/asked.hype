@@ -37,7 +37,7 @@ impl Decode for Given {
 impl Head {
     pub fn read(heap: Heap, message: &Str) -> Result[Head, Failure] {
         let head: Head = json.read(heap, message) catch error {
-            fail match error.kind {
+            fail match error.kind() {
                 .WrongKind(_) | .Twice => Failure.BadRequest,
                 _ => Failure.NoJson,
             }
