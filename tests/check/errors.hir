@@ -303,3 +303,24 @@ main.lets(o: Option[(a: i32, b: i32)], r: Result[i32, bool], empty: bool) -> i32
     value: Add: i32
       Binding parsed: i32
       Binding x: i32
+main.cast(p: *T) -> *U
+  Block: *U
+    value: Call cast[T, U]: *U
+      Binding p: *T
+main.part(p: *u8) -> Option[*i32]
+  Block: Option[*i32]
+    value: Variant Some: Option[*i32]
+      value: Call cast[u8, i32]: *i32
+        Binding p: *u8
+main.outer(r: Result[Never, bool]) -> Result[Result[Never, bool], bool]
+  Block: Result[Result[Never, bool], bool]
+    value: Variant Ok: Result[Result[Never, bool], bool]
+      value: Move: Result[Never, bool]
+        Binding r: Result[Never, bool]
+main.none_of() -> &fn(T) -> T
+  Block: &fn(T) -> T
+    value: Call none_of[T]: &fn(T) -> T
+main.held() -> Option[&fn(i32) -> i32]
+  Block: Option[&fn(i32) -> i32]
+    value: Variant Some: Option[&fn(i32) -> i32]
+      value: Call none_of[i32]: &fn(i32) -> i32

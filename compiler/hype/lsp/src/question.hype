@@ -333,9 +333,10 @@ fn write_locations(
     json.open_list()
     for place in places {
         let source = &program.files()[place.file]
+        let uri = name_of(program.heap, documents, source) else { continue }
         json.open_object()
         json.name("uri")
-        json.text(name_of(program.heap, documents, source).as_str())
+        json.text(uri.as_str())
         json.name("range")
         write_range(source, place.span, encoding, json)
         json.close_object()

@@ -621,49 +621,9 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-6. The state of the server after each notice
-Files: `compiler/hype/lsp/src/server.hype`, `documents.hype`, `workspaces.hype`, `protocol.hype`, `compiler/hype/lsp/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/lsp/src/server.hype:838`: a search that waits is never answered when the last file closes, as `didClose` calls `follow` alone. Target: `settle(out)`, called by `housed` and `didClose`; no other place calls either half.
-      Test: `didOpen`, `workspace/symbol` 7, `didClose`: 7 is answered with `[]`; the same with a change before the search.
-- [ ] `compiler/hype/lsp/src/server.hype:810`: opening or closing a manifest changes its text as typing does, but the homes are asked again only for `didChange`. A file stays in a workspace that names it no more. Target: `texts_changed(name, kind, out)` for the three.
-      Test: `workspace.hype` with `"b"` added and not saved homes `b/src/m.hype` in `/w`; closed, `m.hype` is housed again; opened after `m.hype`, too.
-- [ ] `compiler/hype/lsp/src/documents.hype:37`: of two documents of one file, `texts` takes the one opened last and `at` the first, so errors and edits are told of a text they are not in. Target: `Documents.standing_for`, used by both.
-      Test: one file open under two names, the second with a line added at the top: its errors go to the second, the first gets its syntax alone.
-- [ ] `compiler/hype/lsp/src/server.hype:808`: `$/cancelRequest` is dropped, though the question still waits: a rename that was given up is answered after 6 s in the case that was run. Target: it is read before the document is looked for; the question goes, with `Failure.Cancelled`. An id that is not there says nothing. The bullet of `AGENTS.md` says "nothing that runs is cancelled".
-      Test: a rename and its cancel before `work`: the answer is -32800 and `work` gives no `Read` for it; a cancel of an answered id gives no output.
-
-#### front-7. What is printed cannot drive a terminal
-Files: `compiler/hype/source/src/source_file.hype`, `diagnostic.hype`, `syntax/src/error.hype`, `lexer.hype`, `driver/src/load_error.hype`, `executable.hype`, `main.hype`, `format_run.hype`; `compiler/c/src/source/source.c`, `source.h`, `syntax/token.c`, `token.h`, `driver/program.c`, `sema/comptime.c`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/source/src/source_file.hype:33`, `diagnostic.hype:113`: the name of a file is printed as it is. Target: both write `Untrusted(text:)` of it; so do the paths in `LoadError` (`load_error.hype:61-141`), `executable.hype:39`, `:83`, and `main.hype:216`. `SourceFile.name()` stays as it is.
-      Test: an error in a file `a\u{1b}]0;x\u{07}.hype` prints `a\u{001B}]0;x\u{0007}.hype:1:3: error: …`; the same for one about the file, and for `LoadError.Io`.
-- [ ] `compiler/hype/driver/src/format_run.hype:122`: the list of changed files on the standard output. Target: each name is escaped, as on the error stream.
-      Test: a name with ESC, as the answer has it.
-- [ ] `compiler/c/src/source/source.c:155`, `:147`, `src/syntax/token.c:369-387`, `src/driver/program.c:75`, `:674`: C writes messages, notes and paths as they are, so the message of a `comptime` panic drives the terminal and a zero byte cuts it. Target: `append_printed` with the loop of `source.c:92-111`, used by `excerpt`, `render`, `report` and `prefix`; `Problem.text`, `Problem.note` and `Note.text` are `Text`; `one_line` (`src/sema/comptime.c:196`) gives a `Text`.
-      Test: a shared case of a `comptime` panic with ESC, a tab and a zero byte: `…panicked: \u{001B}[31mred    after`, `…before\u{0000}after`. It is done here for both compilers, and nothing of it is left in `c`.
-- [ ] `compiler/hype/syntax/src/error.hype:214`, `compiler/c/src/syntax/token.c:174`: "no token starts with this character" shows a line that looks right for a no-break space. Target: `InvalidCharacter(first: char)`, told as ``no token starts with U+00A0, which looks like a space``; for one with no cell, ``no token starts with U+200B, which is invisible``.
-      Test: `tests/syntax/err_numbers.err:13` changes, and a new row has both.
-
-#### front-8. What `git` says
-Files: `compiler/hype/driver/src/git.hype`, `release_error.hype`, `test_report.hype`, `driver/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/driver/src/git.hype:429`: `said` keeps ASCII alone, so a message in another language is cut to its punctuation. Target: the decoder `readable` of `test_report.hype:149-172`, then `Untrusted` for each line; the line of `AGENTS.md` says "shown by its number". Refused: `LC_ALL=C` for the child, which takes the person's language.
-      Test: the bytes `d3 90 1b 5b 41 ff 0a` give `Ӑ\u{001B}[A` and U+FFFD, on one line.
-- [ ] `compiler/hype/driver/src/git.hype:278`, `:325`: "a name that is not UTF-8" is given as the name of a file, and the compiler's own words as those of `git`. Target: `ReleaseError.NameNotText(shown)` and `ReleaseError.GitListing`, made with driver-1 of `driver`, which changes the same place.
-      Test: each variant's sentence, and a tree with the name `ff` gives `NameNotText("\u{FFFD}")`.
-
-#### front-9. An error of a manifest has its place in the editor
-Files: `compiler/hype/source/src/report.hype` (new), `source_file.hype`, `driver/src/load_error.hype`, `editor.hype`, `main.hype`, `lsp/src/workspaces.hype`, `server.hype`
-Needs: front-7      Waits for the owner: nothing
-- [ ] `compiler/hype/driver/src/load_error.hype:144`: `broken` renders the errors of a `workspace.hype` to a text. The editor tells that text at line 1, and a syntax error a second time at its place. Target: `Report`; `LoadError.Manifest(report)`; `editor.program` gives `Result[Program, Report]`; `tell_unread` (`workspaces.hype:340`) goes through its files, with `add_checked` for each error and `add_syntax` only for an open file that has none in the report. `SourceFile.of_name` replaces the `catch` of `workspaces.hype:345`.
-      Test: `workspace.hype` with a syntax error at 3:17 is told once at 2:16 as the protocol counts, one with an unknown field at 3:1 once at 2:0; a folder with no manifest is told at 0:0; `hype check` prints what it printed.
-- [ ] `compiler/hype/lsp/src/question.hype:334`, `workspaces.hype:365`: each file of a program is given to the editor as a path from the root. Where the cache cannot be opened, `core` lies in no folder, and its files have no such path. Target: `Documents.name_of` gives an `Option`; a location, a note or a list of errors in such a file is left out. `driver` needs it to go on without the cache.
-      Test: a program whose `core` file is named `core/src/option.hype`: the definition of `Some` is `[]`, and a note in it leaves the error it belongs to as it is.
-
 #### front-10. One model for all errors
 Files: `compiler/hype/source/src/diagnostic.hype`, `ir/src/error.hype`, `ir/package.hype`, `codegen/src/error.hype`, `driver/src/executable.hype`, `load_error.hype`, `release_error.hype`, `main.hype`, `sema/src/program/error/package_error.hype`, `syntax/src/syntax_errors.hype`; `compiler/c/src/codegen/image.c`; `tests/build/`, `tests/target/`
-Needs: front-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/driver/src/executable.hype:96-154`: `Unbuilt` and `CodegenError` name functions, and the driver prints no place. Target: `diagnostic(&Program)` on each; the place is the name of the function; the second function of `TwoLibraries` and `OneFile` is a note at its place; `NoRuntime` and `Unsupported` are `Nowhere`. In C, `image.c:130-215` calls `render` with the function's file and the span of its name. `ir` gets a dependency on `source`.
       Test: `tests/target/extern_linux.out` starts with `src/main.hype:<line>:<col>: error: an external function names its library on Linux` with the line and a caret under `getpid`; `tests/build/frame_too_large.out` with the place of `main`. `tests/harness/tests/hype/self_hosted.rs:995` has the text too.
 - [ ] `compiler/hype/driver/src/executable.hype:27`, `:69`: `write` and `run` give a `String`. Target: `BuildError` with the path in `Output`, `RunError`, and `BuildError.render`.
@@ -682,16 +642,6 @@ Needs: nothing      Waits for the owner: nothing
       Test: rows for the three; `fn() -> (dyn A + Send)`, `fn() -> (fn() -> u8) uses Fs` and `fn() -> (fn() -> &u8) from a` are no errors.
 - [ ] `compiler/hype/syntax/src/parser/expression.hype:373`, `compiler/c/src/syntax/expression.c:178`, `:240`: `xs[a else 1..]` is read as `(a else 1)..` with no word, where `xs[a else 1..4]` is an error; `xs[if c { 1 } else { 2 }..]` passes too. Target: before an open range both report `LongFallback` for an `else` and what follows a block. `ide/src/hover.hype:164` gets parentheses.
       Test: rows for both beside `let k = x else 0..5`.
-
-#### front-12. The order of errors, and the look ahead
-Files: `compiler/hype/syntax/src/lexer.hype`, `parser.hype`, `ast.hype`, `parser/expression.hype`, `compiler/hype/syntax/AGENTS.md`, `compiler/c/src/syntax/expression.c`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/syntax/src/lexer.hype:71`: hidden characters are reported before all other errors, so `claim_lexed` (`parser.hype:598`) stops too soon and no item counts as broken. The editor then tells errors that follow from a syntax error. Target: the errors are sorted by place where a hidden character was found; `claim_lexed` asserts the order.
-      Test: in `ast.hype`, a text with a wrong escape in `a` and U+202E in `b` has two broken items.
-- [ ] `compiler/hype/syntax/src/parser/expression.hype:125`, `compiler/c/src/syntax/expression.c:256`: the look ahead for `let` and `mut` in a pattern goes on over line ends while a bracket is open, so a file of open brackets takes 3.5 times as long for twice the lines. Target: a line end answers "no".
-      Test: a pattern over three lines inside brackets still parses; measured once: 20,000 lines `f(a` take 1.3 s today, and twice the lines may take no more than twice the time.
-- [ ] `compiler/hype/syntax/src/error.hype:18`: the bound of 256 is held by one text of some 600 brackets, so a bound of 128 would pass. Target: a table in `parser.hype` of each kind that nests (brackets, blocks, types, `else if`, `comptime match`) with the count that parses and that count plus one, which is `TooDeep`. The cases of chains are of `harness`. `compiler/hype/syntax/AGENTS.md` says that a sum of 254 terms is too deep: the first is 255.
-      Test: the table; its counts are the same in C, by a row for each in `tests/syntax`.
 
 #### front-13. The formatter's lines and comments
 Files: `compiler/hype/fmt/src/formatter.hype`, `printer.hype`, `formatter/expression.hype`, `formatter/item.hype`, `tests/fmt/`
@@ -719,43 +669,9 @@ Needs: front-13      Waits for the owner: nothing
 - [ ] `tests/harness/tests/hype/formatter.rs:188`: the sweep passes over each line with a comment and puts none in a new place, so the part with the most rules is tested least. Target: a test over each `.fmt` of `tests/fmt`: ` // c` and a line end after each token in turn, a package of many files for one run of `hype fmt`.
       Test: a second run changes nothing, and what stands before the comment is the same as before, blanks and commas apart. At least 1,000 texts parse.
 
-#### front-15. Actions that are offered and then refused, or write the wrong thing
-Files: `compiler/hype/ide/src/rewrite.hype`, `actions.hype`, `form.hype`, `selected.hype`, `put_value.hype`, `put_body.hype`, `take_function.hype`, `open_number.hype`, `slot.hype`, `trial.hype`, `fixes.hype`, `sema/src/code/called.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/ide/src/put_value.hype:35`, `form.hype:151`: a comment after the last token inside parentheses is lost without a word. Target: `Rewrite.lost_comment`, asked by `Refactoring.write`; `loses_comment` goes, and `has_comment` stays for `put_body`, which refuses every comment among the arguments.
-      Test: `let ‹b› = (a + 1 // Why.` / `)`, `a ‹else› (b + 1 // Why.` / `)` and `‹if› !(a && b // Why.` / `) { 1 } else { 2 }` offer nothing.
-- [ ] `compiler/hype/ide/src/take_function.hype:143`: a function taken out of a method under `@when` has no condition. Target: `House` keeps the `when` of the member.
-      Test: from a method with `@when(target.os == Os.Linux)` comes `@when(target.os == Os.Linux)` above `taken_out`.
-- [ ] `compiler/hype/ide/src/open_number.hype:27-54`: a number with no type is missed in a `match` and in a call that gives a bare `T`, so the action is offered and refused after a whole check. Target: `.Match` is open where each arm is; a call is generic where the callee's result names one of its parameters; no `_`.
-      Test: `seen(‹match a { 1 => 5, _ => 6 }›)` gives `let value: u8 = …`, `seen(‹min(1, 2)›)` too.
-- [ ] `compiler/hype/ide/src/put_body.hype:259`: a body of several numbers is put in place with no type. Target: `Called.ends`; each end that is an open number gets the type.
-      Test: `fn g(c: bool) -> u8 { if c { 1 } else { 2 } }` in `let q = ‹g›(c)` gives `if c { 1_u8 } else { 2_u8 }`.
-- [ ] `compiler/hype/ide/src/slot.hype:81`: the guard of an arm and the value of a `with` get parentheses that the language refuses. Target: both join the arm of `.If`.
-      Test: `let ‹b› = a == c` read in `Some(n) if b => n` gives `Some(n) if a == c => n`.
-- [ ] `compiler/hype/ide/src/trial.hype:42`: a quick fix is given though it brings a new error, as only its own message is asked for: `impl[U] Fold[U] for Few[U] { }` gets a function that declares `U` twice. Target: `Trial.Written` holds the errors before and refuses a new one of the item it writes in; errors that were hidden by the old one stay allowed, as `ide/AGENTS.md` decides.
-      Test: that `impl` is refused with the new error's text; the fix for a missing `use` that uncovers another error is given.
-
-#### front-16. What the editor shows
-Files: `compiler/hype/ide/src/completion.hype`, `fit.hype` (new), `symbols.hype`, `hover.hype`, `folding.hype`, `used_lines.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/ide/src/completion.hype:434`: the first 100 names of other modules are offered, not the best. In a large package the exact name of `core` is never among them. Target: `fit.hype` from `symbols.hype`; all names are ranked, 100 kept, and only those get their `use`.
-      Test: 120 names that hold `o…s` and one `Os` in the package read last: `Os` is the first of the 100.
-- [ ] `compiler/hype/ide/src/completion.hype:323`, `hover.hype:125`: a constant is shown with its whole value; one line of 219,527 characters was sent. Target: a value over one line or over `VALUE_LEN_MAX` (120) characters is written ` = …`, in both.
-      Test: a value of 120 characters is whole, one of 121 is ` = …`.
-- [ ] `compiler/hype/ide/src/hover.hype:90`: `docs_of` has no `.Impl`, so a `use` is put between the documentation of an `impl` and the `impl`, which is an error. Target: `.Impl`, and a `match` with no `_`.
-      Test: a file that starts with `/// It is copied.` / `impl Copy for A { }` gets its `use` above the documentation.
-- [ ] `compiler/hype/ide/src/folding.hype:79`: two folds may start on one line. Target: each open bracket keeps how many folds there were when it opened; from there on those of the same first line go.
-      Test: `foo({` / `1` / `2` / `}, {` / `4` / `5` / `})` folds 0..5 and 3..5.
-- [ ] `compiler/hype/ide/src/folding.hype:92`: a `use` over several lines cuts the fold of the uses. Target: a line inside brackets that a `use` opened is of the uses.
-      Test: three `use` lines, the second over four lines: one fold over all six.
-- [ ] `compiler/hype/ide/src/completion.hype:271`: a function is offered with a `use` for a trait whose name the module has for something else, so the file declares the name twice. Target: `function` offers nothing there.
-      Test: a module with its own `Show` gets no `show` of `core.fmt.Show`.
-- [ ] `compiler/hype/ide/src/completion.hype:410`: `Some`, `None`, `Ok` and `Err` are offered as types. Target: `Builtin.from_name` gives the kind; the four are variants, and left out where only a type may stand.
-      Test: after `x: ` none of the four; after `= ` all, of the kind `Variant`.
-
 #### front-17. The files of `lsp`, moved
 Files: `compiler/hype/lsp/src/question.hype`, `workspaces.hype`, `picked.hype`, `offers.hype`, `position.hype`, `documents.hype`, `checked.hype` (new), `document.hype`, `told.hype`
-Needs: front-6      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/lsp/src/workspaces.hype:365`, `:15`, `question.hype:24`, `:319`, `picked.hype:16`: four modules import each other in two rings. Target: `Documents.name_of`; `Checked` and `Reach` in `checked.hype`; `span_of` in `position.hype`; `AskedActions`, `write_actions` and `open_action` in `offers.hype`. No change in behaviour.
       Test: the tests that exist; no import of `workspaces` in `question` and none of `question` in `workspaces`.
 - [ ] `compiler/hype/lsp/src/document.hype:13`, `question.hype:191`, `server.hype:1008`: a version is kept as text and `"2"` is compared with a number. Target: `Option[i32]`, read in `version_of`; `FileChange`; `text_of` and `kept` are private to `told`.
@@ -811,7 +727,7 @@ Needs: driver-25, for `LoadedFile` and the loader; sema-tables-14, for `add_modu
 
 #### front-24. One machinery for the actions
 Files: `compiler/hype/ide/src/edit.hype`, `free_name.hype`, `names_in.hype` (new), `rewrite.hype`, `standing.hype`, `rename.hype`, `trial.hype`, `put_body.hype`, `take_function.hype`, `form.hype`, `stand_in.hype`, `actions.hype`, `names.hype`, `outline.hype`, `sema/src/code/tested.hype`, `sema/src/program/def.hype`, `syntax/src/ast.hype`, `docs/DESIGN.md`
-Needs: front-15, front-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/ide/src/rewrite.hype:23`, `standing.hype`, `rename.hype:299-329`, `trial.hype:11`: two rings of two modules. Target: `Edit`, `Piece` and `NewName` in `edit.hype`; `new_error`, `errors_of` and `place_text` in `trial.hype`. No change in behaviour.
       Test: the tests that exist.
 - [ ] `compiler/hype/ide/src/put_body.hype:329`, `rewrite.hype:148`, `form.hype:132`, `stand_in.hype:132`, `actions.hype:65`, `take_function.hype:42`: edits are spliced in three places, `inner` is `unwrapped`, seven of eight variants repeat `message`, the item around a place is found by five loops and the nodes of a file by 15. `Form`, `Change` and `Put` each name two things. Target: `splice`, one `unwrapped`, `Work { Fix, Refactor }`, `Ast.item_at`, `Ast.items`, `Ast.ids`; the ones in `take_function` and `put_body` are `TakenForm`, `TakenChange` and `PutBody`.
@@ -832,8 +748,6 @@ Needs: front-14, front-24      Waits for the owner: nothing
       Test: the cases of `tests/fmt`.
 - [ ] `compiler/hype/source/src/span.hype`: `span` and `source_file` import each other. Target: `Location` in `location.hype`.
       Test: none; a move.
-- [ ] `compiler/hype/source/src/source_file.hype:131`, `sema/src/program/tests.hype:14`, `ide/src/tests.hype:44`, `ide/src/rename_tests.hype:54`: four helpers make a file for a test. Target: `source_file.file_of(heap, name, text)` under `@when(test)`.
-      Test: the tests that use it.
 - [ ] `compiler/hype/sema/src/program/error/resolve_error.hype:391`: `if !(!(…))`. Target: the condition itself.
       Test: the cases of `tests/check`.
 - [ ] `compiler/hype/fmt/src/formatter/derives.hype:12`, `compiler/hype/syntax/src/escape.hype:6`, `syntax/src/lexer.hype:13`, `lsp/src/offers.hype:9`, `lsp/src/workspaces.hype:18`, and in `compiler/hype/ide/src` `actions.hype:23-25`, `colors.hype:14`, `completion.hype:8`, `:17`, `:18`, `:20`, `:25`, `fixes.hype:15`, `hints.hype:12`, `:16`, `join_if.hype:9`, `names.hype:9`, `:12`, `:16`, `open_number.hype:7`, `parameters.hype:12-14`, `:18`, `put_body.hype:17`, `put_value.hype:17`, `refactoring_tests.hype:8`, `references.hype:9`, `selected.hype:13`, `slot.hype:8`, `stand_in.hype:15`, `take_function.hype:20`, `take_out.hype:10`, `:15`, `tests.hype:11`, `trial.hype:11`, `turn_if.hype:9`, `used_lines.hype:16`, `writing_tests.hype:5`: names that a `use` brings and nothing reads. Target: those names go. They are searched for once more then, as earlier batches move some of the lines.
@@ -854,3 +768,27 @@ Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: 
 - **front-5.** All files of the program that are not open are compared with the disk, and how many there are, and not only those that get a change: a use that another tool wrote in another file was found before for an editor that watches nothing. The trial reads them all as it is.
 - **front-1.** The nested `comptime match` of the case stands in 240 parentheses, as 300 of them give a tree of 334 KB.
 - **front-3.** A message is given to the server as bytes, with no type for one that is no text: `Server.receive` answers it as it answers one that is no JSON.
+- **front-7**: the texts of a problem in C stay C strings, and the text of a `comptime` panic is escaped where it is
+  made: its zero byte was the one thing a `Text` would have kept, at the cost of a length at each of the literals.
+  A character with no cell "has no width": a combining mark has none and is seen. Beside the target, each
+  name in `Conflict`, `EditError` and `ReleaseError` is escaped too, and C shows a byte of a name that is no UTF-8 as
+  U+FFFD.
+- **front-9**: a report that is no manifest's has the one place `Report.of_path` gives it, and `LoadError.report` waits
+  for driver-12, which gives the other errors theirs. `LoadError` prints by `render`, with its line end, and no longer
+  by `Show`. `workspaces.name_of` gives the `Option`, not a method of `Documents`, and `file_at` looks past a file in
+  no folder too. `file_of(heap, name, text)`, of front-25, came with it.
+- **front-6**: a question about a document that another stands for is answered as one of a file in no program, beside
+  the target: its places were looked up in the other text.
+- **front-8**: the decoder is `source.readable`, for `sema` too, which had a copy.
+- **front-12**: the errors of the lexer are always put in order, as one of a string that nothing closes came after those
+  in it too. The table of what nests is in the harness, which holds both compilers to the one row, not in `parser.hype`
+  and again in `tests/syntax`; chains, `else if` among them, are left to harness-9.
+- **front-15**: `Called` holds the numbers whose type its result alone says, with that type, and not each value a body may
+  end in, as so do an argument, a `let` with a type and a value that is taken out: `sema/src/code/open_numbers.hype` finds
+  them all, by the types of the parameters, so `[1, 2]` and `1 + 2` get theirs too. A comment that would be there twice
+  refuses an action as a lost one does. A quick fix is refused for an error in what it writes, not for any in its item, as a
+  hidden one may be there; so `Trial.Written` holds the `Standing`, and no errors from before. The condition of a test's
+  function is `test` besides that of the test, and `bench` for a bench.
+- **front-16**: a field's default is cut as a constant's value is, and one that a function makes at its body, as its head
+  says the type. The folds of a line are one by what a bracket knows of the one in it, not by a count of folds, as the
+  inner one's own folds come before it. `Fit` has no `Ord`, which is not derived.

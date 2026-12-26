@@ -7,15 +7,8 @@ use core.panic.{assert, panic}
 use core.string.String
 use program.{Limits, Program, RUN}
 use program.package.{Chooser, PackageId, PackagePlace, Role}
-use source.source_file.SourceFile
+use source.source_file.{SourceFile, file_of}
 use target.platform.Target
-
-/// A file of a test's program.
-pub fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
-    SourceFile.new(heap, String.from(heap, name), String.from(heap, text)) catch _ {
-        panic("it is no longer than a file may be")
-    }
-}
 
 /// A program of one package with no file but its manifest.
 pub fn empty_program(heap: Heap) -> (program: Program, package: PackageId) {
@@ -32,7 +25,7 @@ fn add_package(program: &mut Program, manifest: &Str) -> PackageId {
         chooser: Chooser.Root,
         release: None,
     )
-    program.add_package(file(program.heap, "package.hype", manifest), place)
+    program.add_package(file_of(program.heap, "package.hype", manifest), place)
 }
 
 /// Every error of a program, as a reader sees them.
@@ -47,7 +40,7 @@ pub fn rendered(program: &Program) -> String {
 /// Holds a program of one module, checked within `limits`, to its errors.
 fn checks_within(heap: Heap, main: &Str, limits: Limits, expected: &Str) {
     (mut program:, let package:) = empty_program(heap)
-    program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
+    program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
     program.check_into(limits)
     assert(rendered(&program).as_str() == expected)
 }
@@ -130,8 +123,8 @@ fn told_in_an_editor(heap: Heap, manifest: &Str, main: &Str, b: &Str) -> String 
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.for_editor(heap, target, None)
     let package = add_package(&mut program, manifest)
-    program.add_module(package, &["main"], file(heap, "main", main)).drop()
-    program.add_module(package, &["b"], file(heap, "b", b)).drop()
+    program.add_module(package, &["main"], file_of(heap, "main", main)).drop()
+    program.add_module(package, &["b"], file_of(heap, "b", b)).drop()
     program.check()
     mut told = String.new(heap)
     for line in rendered(&program).as_str().lines() {

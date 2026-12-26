@@ -272,19 +272,18 @@ const Member *member_of(Type type, const char *name) {
 Type tuple_type(Arena *arena, Member *members, size_t count) {
     Record *record = NEW(arena, Record, 1);
     *record = (Record){.count = count, .members = members, .state = COMPLETE, .unfilled = true};
-    uint32_t nested = 0;
+    Nested nested = 0;
     Variable *variable = NULL;
-    for (size_t i = 0; i < count && nested < TYPE_LIMIT; i++) {
+    for (size_t i = 0; i < count && !oversized(nested); i++) {
         if (members[i].type.variable) {
             variable = members[i].type.variable;
         }
         nested = count_nested(nested, members[i].type);
     }
-    if (nested >= TYPE_LIMIT) {
+    if (oversized(nested)) {
         record->layout = (Layout){.alignment = 1};
         record->unfilled = false;
-        return (Type){
-            .kind = TUPLE_TYPE, .data.record = record, .name = "(…)", .nested = TYPE_LIMIT};
+        return (Type){.kind = TUPLE_TYPE, .data.record = record, .name = "(…)", .nested = nested};
     }
     Buffer name = {.arena = arena};
     repeat(&name, '(', 1);
@@ -307,8 +306,7 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
                   .nested = nested};
 }
 bool depends_on_arguments(Type type) {
-    if (type.variable || type.kind == UNKNOWN || parameter_if_any(type) ||
-        type.nested > TYPE_LIMIT) {
+    if (type.variable || type.kind == UNKNOWN || parameter_if_any(type) || oversized(type.nested)) {
         return true;
     }
     if (element_if_any(type)) {

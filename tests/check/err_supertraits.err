@@ -1,0 +1,12 @@
+src/main.hype:4:7: error: `Grow` is bounded by itself, through its own bounds
+trait Grow[T]: Grow[Box[T]] { }
+      ^^^^
+src/main.hype:10:7: error: `Left` is bounded by itself, through its own bounds
+trait Left: Right { }
+      ^^^^
+src/main.hype:12:7: error: `Right` is bounded by itself, through its own bounds
+trait Right: Left { }
+      ^^^^^
+src/main.hype:22:7: error: `Double0` builds on more than 1024 traits, one counted again for each other argument it is given
+trait Double0[A]: Double1[(x: A, y: u8)] + Double1[(x: u8, y: A)] { }
+      ^^^^^^^

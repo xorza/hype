@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.cmp.Eq
+use core.panic.panic
 use core.string.String
 use documents.Documents
 use error_list.Style
@@ -134,7 +135,10 @@ pub fn write_changes(
             if last is Some(_) {
                 close_file(style, json)
             }
-            open_file(name_of(program.heap, documents, source).as_str(), documents, style, json)
+            let name = name_of(program.heap, documents, source) else {
+                panic("only a file of a folder is changed")
+            }
+            open_file(name.as_str(), documents, style, json)
             last = Some(change.file)
         }
         let text = String.from(program.heap, change.text.as_str())

@@ -23,11 +23,13 @@ use load_error.LoadError
 use lsp_run.serve
 use package_files
 use package_files.of_path
+use package_tests.{PackageTest, PackageTests, TestLabel}
 use reader.Reader
 use sema.program.instance.InstanceId
 use sema.program.names.test_name
 use sema.program.package.PackageId
 use session.Session
+use source.hidden_char.Untrusted
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -42,7 +44,7 @@ use syntax.node.TestKind
 use syntax.syntax_errors.render_errors
 use target.platform.Target
 use test_run
-use test_run.{PackageTest, PackageTests, TestOptions}
+use test_run.TestOptions
 use update_run.update
 
 /// The status of a command that failed, and that of a command line that is none.
@@ -136,7 +138,9 @@ fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
 /// Prints what was not read or written, and gives the status of that.
 fn not_read(heap: Heap, error: &LoadError) -> u8
         uses Out {
-    tell(String.from(heap, "${*error}\n").as_str())
+    mut told = String.new(heap)
+    error.render(&mut told)
+    tell(told.as_str())
     FAILURE
 }
 
@@ -213,7 +217,7 @@ fn build_package(
     let entry = session.program.entry(root) else {
         let folder = package_files.folder_of(package)
         let main = path.join(heap, folder, "src/main.hype")
-        tell(String.from(heap, "${main}: error: no `fn main`\n").as_str())
+        tell(String.from(heap, "${Untrusted.of(&main)}: error: no `fn main`\n").as_str())
         return None
     }
     let output = match output {
@@ -326,7 +330,11 @@ fn older_build(
             fail LoadError.OlderIsNew(String.from(heap, executable))
         }
     }
-    OlderBuild.read(heap, executable, only)
+    let package = match found.packages.as_slice().first() {
+        Some(package) => found.session.program.package_name(package.package),
+        None => None,
+    }
+    OlderBuild.read(heap, executable, package, only)
 }
 
 /// The tests or the benches of some packages that are to run.
@@ -338,7 +346,7 @@ struct FoundTests {
 }
 
 /// The tests of a package, whose executable is not written yet, and what it starts at.
-struct FoundPackage { of: PackageTests, entry: InstanceId }
+struct FoundPackage { package: PackageId, of: PackageTests, entry: InstanceId }
 
 /// Checks the packages of `folder` and finds their tests, or their benches, whose name holds `only`. `None` with
 /// anything wrong, or where none has such a name, which is printed.
@@ -366,13 +374,15 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
             }
             continue
         }
+        let package = session.program.package_name(root)
         mut listed: Vec[PackageTest] = Vec.new(heap)
         for test in &tests.tests {
             let name = String.from(heap, test_name(&session.program, test.def))
-            if name.as_str().contains(only else "") {
+            let label = TestLabel.new(heap, package, name.move())
+            if label.shown.as_str().contains(only else "") {
                 let runs = test.runs
                 let has_effects = test.has_effects
-                listed.push(PackageTest(name: name.move(), runs:, has_effects:))
+                listed.push(PackageTest(label: label.move(), runs:, has_effects:))
             } else {
                 left_out += 1
             }
@@ -385,7 +395,7 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
             executable: destination.of_tests(heap, &session.program, root, kind),
             folder: String.from(heap, folders[nth].as_str()),
         )
-        packages.push(FoundPackage(of: of.move(), entry: tests.entry))
+        packages.push(FoundPackage(package: root, of: of.move(), entry: tests.entry))
     }
     if only is Some(only) && packages.is_empty() {
         tell(String.from(heap, "error: no ${kind.word()}'s name holds `${only}`\n").as_str())
@@ -399,7 +409,7 @@ fn built_tests(heap: Heap, found: FoundTests) -> Option[Vec[PackageTests]]
         uses Clock, Fs, Out, Threads {
     let FoundTests(session:, packages: found, ..) = found.move()
     mut packages: Vec[PackageTests] = Vec.new(heap)
-    for FoundPackage(of:, entry:) in found.move() {
+    for FoundPackage(of:, entry:, ..) in found.move() {
         let output = String.from(heap, of.executable.as_str())
         write_executable(heap, &session, entry, output.move(), Verify.Skip)?.drop()
         packages.push(of.move())
@@ -413,10 +423,7 @@ fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
     for path in files {
         let source = match package_files.read(heap, String.from(heap, *path), Reader.Command) {
             Ok(source) => source.move(),
-            Err(error) => {
-                tell(String.from(heap, "${error}\n").as_str())
-                return FAILURE
-            },
+            Err(error) => return not_read(heap, &error),
         }
         mut out = String.new(heap)
         describe(heap, source.move(), is_manifest, &mut out)

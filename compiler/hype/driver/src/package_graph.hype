@@ -191,6 +191,20 @@ impl PackageGraph {
         self.symbols.text(dependency.name)
     }
 
+    /// Holds that a workspace's file has no error, as what follows needs its members.
+    pub fn require_workspace(self: &mut Self, place: usize) -> Result[(), LoadError] {
+        let heap = self.heap
+        let workspace = &self.workspaces[place]
+        if workspace.stated is None {
+            let text = workspace.source.text()
+            let ast = Ast.parse_manifest(heap, text)
+            mut errors: Vec[ManifestError] = Vec.new(heap)
+            Workspace.read(heap, &ast, text, &mut self.symbols, &mut errors).drop()
+            fail broken(heap, workspace.source.copy(heap), &ast, errors.as_slice())
+        }
+        Ok(())
+    }
+
     /// What a workspace's file states, which has no error.
     pub fn whole_workspace(self: &Self, workspace: usize) -> &Workspace {
         self.workspaces[workspace].stated.as_ref() else { panic("it is required") }
@@ -487,15 +501,9 @@ impl PackageGraph {
             uses Fs {
         let heap = self.heap
         let place = workspace else { return Ok(Vec.from_slice(heap, self.roots.as_slice())) }
-        let workspace = &self.workspaces[place]
-        let stated = workspace.stated.as_ref() else {
-            let text = workspace.source.text()
-            let ast = Ast.parse_manifest(heap, text)
-            mut errors: Vec[ManifestError] = Vec.new(heap)
-            Workspace.read(heap, &ast, text, &mut self.symbols, &mut errors).drop()
-            fail broken(heap, workspace.source.copy(heap), &ast, errors.as_slice())
-        }
-        let paths = stated
+        self.require_workspace(place)?
+        let paths = self
+            .whole_workspace(place)
             .members()
             .iter()
             .map(|member| String.from(heap, member.path.as_str()))

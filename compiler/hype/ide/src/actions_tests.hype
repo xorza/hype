@@ -397,4 +397,41 @@ test "what else is missing is written" fn(heap: Heap) {
         ).as_str() ==
             "`Area` stands for another thing in this module",
     )
+    // What it writes is wrong, and not only what was hidden by what was missing.
+    let shapes =
+        "pub trait Fold[T] { fn fold[U](self: &Self, with_it: U) -> T }\npub struct Shape { }\npub enum Two { A, B }\n"
+    assert(
+        written(
+            heap,
+            "use shapes.Fold\nstruct Few[T] { n: T }\nimpl[U] ‹Fold[U] for Few[U] { }\n",
+            shapes,
+            "Write the functions that are left out",
+        ).as_str() ==
+            "the program would be wrong: `fold` is not of the shape its trait declares, with the impl's arguments put in",
+    )
+    assert(
+        written(
+            heap,
+            "fn f(s: ‹Shape) -> u8 { s.volume() }\n",
+            shapes,
+            "Add `use shapes.Shape`",
+        ).as_str() ==
+            "use shapes.Shape\n\nfn f(s: Shape) -> u8 { s.volume() }\n",
+    )
+    // In the item that it is written in too.
+    let made = written(
+        heap,
+        "use shapes.{Shape, Two}\nfn f(t: Two, s: Shape) -> Shape { match ‹t { .A => { } }\n    s.drop()\n    s }\n",
+        shapes,
+        "Write the arms that are left out",
+    )
+    assert(
+        made.as_str() ==
+            "use core.panic.not_implemented\nuse shapes.{Shape, Two}\nfn f(t: Two, s: Shape) -> Shape {\n    match t {\n        .A => { },\n        .B => not_implemented(),\n    }\n    s.drop()\n    s\n}\n",
+    )
+    let marked = String.from(heap, "‹${made}")
+    assert(
+        errors(heap, marked.as_str(), shapes).as_str() ==
+            "`not_implemented` is called: a run that comes here ends\n`s` was moved, and holds no value here\n",
+    )
 }

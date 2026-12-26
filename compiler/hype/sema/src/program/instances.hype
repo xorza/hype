@@ -28,7 +28,6 @@ use program.solve.{Called, builtin_operator, instance_of}
 use program.specialize.{reflects, signature_with, specialize}
 use program.subst.{fill, is_broken, subst}
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind, TysId}
-use program.types.NODES_MAX
 use program.used_effect.written_count
 use program.vtable.{VTable, drop_in_place, dyn_slots, first_slot}
 use syntax.node.{Asyncness, Mutability, NodeId}
@@ -462,12 +461,12 @@ pub(parent) fn instantiate(program: &mut Program, instance: InstanceId) -> Resul
     Ok(())
 }
 
-/// Whether a body holds or measures a type of more than [`NODES_MAX`] nodes, as one of a generic
+/// Whether a body holds or measures a type that is [too large](TyFacts.is_too_large), as one of a generic
 /// function may once the arguments are put in.
 fn holds_too_large(program: &Program, mir: &Mir) -> bool {
-    mir.locals.iter().any(|local| program.types.facts(local.ty).node_count > NODES_MAX) ||
+    mir.locals.iter().any(|local| program.types.facts(local.ty).is_too_large()) ||
         mir.statements.iter().any(|statement| match *statement {
-            .Assign(value: .Measure(ty:, ..), ..) => program.types.facts(ty).node_count > NODES_MAX,
+            .Assign(value: .Measure(ty:, ..), ..) => program.types.facts(ty).is_too_large(),
             _ => false,
         })
 }
@@ -529,7 +528,7 @@ pub(parent) fn check_defaults(
 }
 
 /// What [`instance_of`] says of a call the body of `caller` makes at `node`. One with arguments past
-/// [`NODES_MAX`] is reported before a walk of them.
+/// [too large](TyFacts.is_too_large) is reported before a walk of them.
 fn called_of(
     program: &mut Program,
     def: DefId,
@@ -537,7 +536,7 @@ fn called_of(
     caller: InstanceId,
     node: NodeId,
 ) -> Result[Called, Reported] {
-    if program.types.args_facts(args).node_count > NODES_MAX {
+    if program.types.args_facts(args).is_too_large() {
         let at = program.location(program.instances[caller].def, node)
         program.errors.push(SemaError.Instance(InstanceError.InstanceTooLarge(def:, caller:, at:)))
         fail Reported()

@@ -11,7 +11,7 @@ use program.error.{text_at, told}
 use program.instance.{Caller, InstanceId}
 use program.names.{item_name, ty_name, ty_phrase}
 use program.ty.TyId
-use program.types.NODES_MAX
+use program.types.{DEPTH_MAX, NODES_MAX}
 use source.diagnostic.{Diagnostic, Note}
 use source.span.Location
 
@@ -154,7 +154,7 @@ impl InstanceError {
                 program.note_callers(caller, &mut notes)
                 let message = String.from(
                     program.heap,
-                    "this call makes an instance of `${item_name(program, def)}` whose arguments are written with more than ${NODES_MAX} types",
+                    "this call makes an instance of `${item_name(program, def)}` whose arguments are written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
                 )
                 (message: message.move(), location: at)
             },
@@ -164,14 +164,14 @@ impl InstanceError {
                 }
                 let message = String.from(
                     program.heap,
-                    "this call makes an instance of `${item_name(program, program.instances[instance].def)}` that holds a type written with more than ${NODES_MAX} types",
+                    "this call makes an instance of `${item_name(program, program.instances[instance].def)}` that holds a type written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
                 )
                 (message: message.move(), location: call_of(program, instance))
             },
             .ConstantTooLarge(def:, at:) => (
                 message: String.from(
                     program.heap,
-                    "`${item_name(program, def)}` is asked here of a type written with more than ${NODES_MAX} types",
+                    "`${item_name(program, def)}` is asked here of a type written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
                 ),
                 location: at,
             ),

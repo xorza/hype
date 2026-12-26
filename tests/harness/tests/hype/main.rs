@@ -1085,6 +1085,29 @@ fn a_program_runs_from_inside_its_package() {
     }
 }
 
+/// A system may give a name that is no UTF-8: each byte that is none is told as U+FFFD, also one that says
+/// that more follow it than there are.
+#[cfg(unix)]
+#[test]
+fn a_name_that_is_no_text_is_told() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let folder = SCRATCH.folder("name_no_text", &[]);
+    let names: [(&[u8], &str); 4] = [
+        (b"x\xf0", "x\u{fffd}"),
+        (b"x\xe2\x82", "x\u{fffd}\u{fffd}"),
+        (b"x\x80\x1by", "x\u{fffd}\\u{001B}y"),
+        ("é\u{10ffff}".as_bytes(), "é\u{10ffff}"),
+    ];
+    for (name, told) in names {
+        let mut command = Command::new(&*BOOTSTRAP);
+        let run = ended(command.arg("check").arg(OsStr::from_bytes(name)), &folder);
+        let missing = format!("{told}: error: no such file or folder\n");
+        assert_eq!(run, gave(1, "", &missing));
+    }
+}
+
 /// The packages of `examples` that need no network run as their comments say. In the interpreter
 /// alone, which writes nothing into the folder: `tests/run` holds an executable to the same.
 #[test]

@@ -12,7 +12,6 @@ use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
 use program.member_key.MemberKey
 use program.package.Symbol
-use program.tests.file
 use source.diagnostic.Diagnostic
 use source.source_file.FileId
 use source.span.{Location, Span}

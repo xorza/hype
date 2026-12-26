@@ -130,3 +130,14 @@ fn lets(o: Option[(a: i32, b: i32)], r: Result[i32, bool], empty: bool) -> i32 {
     let x = if r is Ok(n) { n } else { 0 }
     parsed + x
 }
+
+// Wrapped where only what a pointer, a `fn` or a nested type is of tells it from the whole.
+fn cast[T, U](p: *T) -> *U { cast(p) }
+
+fn part(p: *u8) -> Option[*i32] { cast(p) }
+
+fn outer(r: Result[Never, bool]) -> Result[Result[Never, bool], bool] { r.move() }
+
+fn none_of[T]() -> &fn(T) -> T { none_of() }
+
+fn held() -> Option[&fn(i32) -> i32] { none_of() }

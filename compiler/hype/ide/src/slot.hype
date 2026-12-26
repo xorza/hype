@@ -81,8 +81,8 @@ pub fn is_open(ast: &Ast, parents: &Parents, place: NodeId, value: Node) -> bool
         .Arm(value: of, ..) if of == place => false,
         // It is what comes after an `else`.
         .If(otherwise: Some(of), ..) if of == place => !(value is .If(..) | .Block(_)),
-        // The block after it would be read as a part of the others.
-        .If(..) | .While(..) | .Match(..) | .For(..) => {
+        // The block or the `=>` after it would be read as a part of the others.
+        .If(..) | .While(..) | .Match(..) | .For(..) | .Arm(..) | .With(..) => {
             !(value is .Binary(..) | .Unary(..) | .Is(..) | .Range(..))
         },
         .Binary(op:, lhs:, ..) => match value {

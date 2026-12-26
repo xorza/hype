@@ -6,17 +6,11 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.vec.Vec
 use hir.{BindingId, ExprId, Pat, Role}
-use program.ty.TyId
 use syntax.node.{Mutability, Node, NodeId}
 use syntax.token.TokenId
 
 /// A `let` that its value may stand for wherever it is read.
-export struct Put {
-    export statement: NodeId,
-    export value: NodeId,
-    export ty: TyId,
-    export reads: Vec[Read],
-}
+export struct Put { export statement: NodeId, export value: NodeId, export reads: Vec[Read] }
 
 /// That of the `let` that declares the name `token`. `None` where the same things would not happen, as often and in the
 /// same order.
@@ -55,7 +49,7 @@ export fn put(code: &Code, token: TokenId) -> Option[Put] {
     if read_at.exprs.iter().any(|one| is_other(*one)) {
         return None
     }
-    Some(Put(statement:, value:, ty: hir.bindings[binding].ty, reads: read_at.reads()))
+    Some(Put(statement:, value:, reads: read_at.reads()))
 }
 
 /// The binding that the name `token` declares. `None` where that is one for each turn of a `comptime for`.

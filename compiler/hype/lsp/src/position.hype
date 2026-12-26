@@ -105,7 +105,7 @@ fn units_of(c: char, encoding: Encoding) -> usize {
 
 test "a place is counted in both encodings" fn(heap: Heap) {
     // "é" is bytes 1..3, "😀" bytes 3..7, and the second line starts at 10.
-    let file = file_of(heap, "aé😀b\r\nc")
+    let file = file_of(heap, "a.hype", "aé😀b\r\nc")
     let places = [
         (offset: 0_usize, line: 0_usize, utf8: 0_usize, utf16: 0_usize),
         (offset: 1, line: 0, utf8: 1, utf16: 1),

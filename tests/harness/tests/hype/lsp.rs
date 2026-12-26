@@ -116,9 +116,12 @@ pub(crate) fn uri(path: &Path) -> String {
     )
 }
 
+/// An error in one line: the line, where it starts and ends there, all from 0, and the message.
+type Wrong<'text> = (u32, u32, u32, &'text str);
+
 /// The errors of a file as the server tells them: each is its line, where it starts and ends in it, and what
 /// it says.
-fn told(uri: &str, version: Option<u32>, errors: &[(u32, u32, u32, &str)]) -> String {
+fn told(uri: &str, version: Option<u32>, errors: &[Wrong<'_>]) -> String {
     let errors: Vec<String> = errors
         .iter()
         .map(|(line, start, end, message)| {
@@ -426,6 +429,27 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     server.end();
 }
 
+/// A cache that is no folder leaves no file of `core` to open, and what is wrong is told all the same.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_checked_with_no_cache() {
+    let text = "use core.cmp.Ord\nfn f[T: Ord](a: &T) -> u8 { true }\n";
+    let files: [(&str, &[u8]); 3] = [
+        ("app/package.hype", b"name = \"t.app\"\n"),
+        ("app/src/main.hype", text.as_bytes()),
+        ("cache", b""),
+    ];
+    let folder = real(&SCRATCH.folder("lsp/no_cache", &files));
+    let main = uri(&folder.join("app/src/main.hype"));
+    let mut server = Server::with(&folder.join("cache"), "{}");
+    server.send(&opened(&folder, "app/src/main.hype", text));
+    let wrong = "expected `u8`, found `bool`";
+    assert_eq!(server.next(), told(&main, Some(1), &[(1, 28, 32, wrong)]));
+    server.send(&asked("definition", &main, 1, 8));
+    assert_eq!(server.next(), r#"{"jsonrpc":"2.0","id":1,"result":[]}"#);
+    server.end();
+}
+
 /// Of a release that is not in the cache the server says so, and asks no repository.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
@@ -455,6 +479,43 @@ fn a_release_that_is_not_kept_is_an_error_of_the_manifest() {
         told(&uri(&root.join("src/main.hype")), Some(1), &[])
     );
     server.end();
+}
+
+/// What is wrong in a workspace's file is told once, where it stands, whether the file is open or not.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_errors_of_a_workspace_are_at_their_places() {
+    // The syntax error is in the second case alone.
+    let field = "a workspace has no key of this name";
+    let comma = "expected `,` or `)`, found a number";
+    let cases: [(&str, &[Wrong<'_>]); 2] = [
+        ("members = [\"a\"]\n\nnope = 1\n", &[(2, 0, 4, field)]),
+        (
+            "members = [\"a\"]\n\noptions = (a: 1 2)\n",
+            &[(2, 0, 7, field), (2, 16, 17, comma)],
+        ),
+    ];
+    for (nth, (text, errors)) in cases.into_iter().enumerate() {
+        let files: [(&str, &[u8]); 3] = [
+            ("workspace.hype", text.as_bytes()),
+            ("a/package.hype", b"name = \"t.a\"\n"),
+            ("a/src/main.hype", b"fn main() { }\n"),
+        ];
+        let root = real(&SCRATCH.folder(&format!("lsp/wrong_workspace_{nth}"), &files));
+        let workspace = uri(&root.join("workspace.hype"));
+        let main = uri(&root.join("a/src/main.hype"));
+
+        let mut server = Server::start();
+        server.send(&opened(&root, "a/src/main.hype", "fn main() { }\n"));
+        assert_eq!(server.next(), told(&workspace, None, errors));
+        assert_eq!(server.next(), told(&main, Some(1), &[]));
+        server.end();
+
+        let mut server = Server::start();
+        server.send(&opened(&root, "workspace.hype", text));
+        assert_eq!(server.next(), told(&workspace, Some(1), errors));
+        server.end();
+    }
 }
 
 /// A module may have the name of a manifest, and is told of with its package.

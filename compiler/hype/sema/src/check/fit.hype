@@ -10,6 +10,7 @@ use check.pattern.not_bound
 use check.place.{boxed, changeable, reach, taken_in_guard}
 use check.traits.{crosses, is_bounded_by}
 use collections.all_below.all_below
+use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
@@ -554,7 +555,7 @@ pub(parent) fn fits(checker: &mut Checker, found: TyId, expected: TyId, at: Loca
 /// `at`.
 pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId, at: Location) -> bool {
     mut is_open = false
-    let is_same = unify(checker, found, expected, &mut is_open)
+    let is_same = unify(checker, found, expected, Unify.Bind, &mut is_open)
     if is_same && is_open {
         checker.body.put_off.push(PutOff(found:, expected:, at:))
     }
@@ -571,12 +572,31 @@ pub(parent) fn never_where_unstated(checker: &mut Checker, ty: TyId, at: Locatio
     }
 }
 
+/// Whether a value of `found` could be one of `expected` once every type not known yet is: it states
+/// none of them.
+pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
+    mut is_open = false
+    let found = checker.resolved(found)
+    checker.kind(found) == TyKind.NeverTy ||
+        unify(checker, found, expected, Unify.Ask, &mut is_open)
+}
+
+/// What a comparison of two types does with what is not known yet.
+@derive(Copy, Eq)
+pub(parent) enum Unify {
+    /// It becomes what the other type has at its place.
+    Bind,
+    /// It is taken as that, and stays open. So is a type with an error.
+    Ask,
+}
+
 /// As [`is_same`], which leaves to its caller what an argument not known yet decides, and sets
 /// `is_open` then.
 pub(parent) fn unify(
     checker: &mut Checker,
     found: TyId,
     expected: TyId,
+    mode: Unify,
     is_open: &mut bool,
 ) -> bool {
     mut found = checker.body.infer.resolve(&checker.names.program.types, found)
@@ -592,54 +612,64 @@ pub(parent) fn unify(
     if found == expected {
         return true
     }
+    if mode == Unify.Ask && (found == checker.error || expected == checker.error) {
+        return true
+    }
     let found_var = var_of(checker.kind(found))
     let expected_var = var_of(checker.kind(expected))
     if found_var is Some(var) && var.kind == VarKind.Any {
-        return bind_any(checker, var.index, found, expected, is_open)
+        return bind_any(checker, var.index, found, expected, mode, is_open)
     }
     if expected_var is Some(var) && var.kind == VarKind.Any {
-        return bind_any(checker, var.index, expected, found, is_open)
+        return bind_any(checker, var.index, expected, found, mode, is_open)
     }
     if found_var is Some(var) && stands_for(var.kind, checker.kind(expected)) {
-        checker.body.infer.bind(var, expected)
+        if mode == Unify.Bind {
+            checker.body.infer.bind(var, expected)
+        }
         return true
     }
     if expected_var is Some(var) && stands_for(var.kind, checker.kind(found)) {
-        checker.body.infer.bind(var, found)
+        if mode == Unify.Bind {
+            checker.body.infer.bind(var, found)
+        }
         return true
     }
     match checker.kind(found), checker.kind(expected) {
         .Ref(mutability: found_mutability, pointee: found),
         .Ref(mutability: expected_mutability, pointee: expected) => found_mutability ==
             expected_mutability &&
-            unify(checker, found, expected, is_open),
+            unify(checker, found, expected, mode, is_open),
         .Ptr(mutability: found_mutability, pointee: found),
         .Ptr(mutability: expected_mutability, pointee: expected) => found_mutability ==
             expected_mutability &&
-            unify(checker, found, expected, is_open),
+            unify(checker, found, expected, mode, is_open),
         .Tuple(found), .Tuple(expected) => {
             let count = checker.names.program.types.tuples.get(found).len()
             count == checker.names.program.types.tuples.get(expected).len() &&
                 all_below(count, |nth| {
                     let found = checker.names.program.types.tuples.get(found)[nth]
                     let expected = checker.names.program.types.tuples.get(expected)[nth]
-                    found.name == expected.name && unify(checker, found.ty, expected.ty, is_open)
+                    found.name == expected.name &&
+                        unify(checker, found.ty, expected.ty, mode, is_open)
                 })
         },
         .Adt(def: found_def, args: found), .Adt(def: expected_def, args: expected) => found_def ==
             expected_def &&
-            unify_args(checker, found, expected, is_open),
+            unify_args(checker, found, expected, mode, is_open),
         .Dyn(found), .Dyn(expected) => {
             found.def == expected.def &&
                 found.threads == expected.threads &&
-                unify_args(checker, found.args, expected.args, is_open)
+                unify_args(checker, found.args, expected.args, mode, is_open)
         },
         .Fn(found), .Fn(expected) => {
-            takes_and_returns(checker, found, expected, is_open) &&
+            takes_and_returns(checker, found, expected, mode, is_open) &&
                 found.head == expected.head &&
-                settled_given(checker, found.ret, found.given) ==
-                    settled_given(checker, expected.ret, expected.given) &&
-                settled_given_params(checker, found) == settled_given_params(checker, expected)
+                (mode == Unify.Ask ||
+                    settled_given(checker, found.ret, found.given) ==
+                        settled_given(checker, expected.ret, expected.given) &&
+                        settled_given_params(checker, found) ==
+                            settled_given_params(checker, expected))
         },
         .ExternFn(params: found, ret: found_ret), .ExternFn(params: expected, ret: expected_ret) =>
             {
@@ -647,18 +677,25 @@ pub(parent) fn unify(
                 count == checker.names.program.types.lists.get(expected).len() &&
                     all_below(count, |nth| {
                         let lists = &checker.names.program.types.lists
-                        unify(checker, lists.get(found)[nth], lists.get(expected)[nth], is_open)
+                        unify(
+                            checker,
+                            lists.get(found)[nth],
+                            lists.get(expected)[nth],
+                            mode,
+                            is_open,
+                        )
                     }) &&
-                    unify(checker, found_ret, expected_ret, is_open)
+                    unify(checker, found_ret, expected_ret, mode, is_open)
             },
         .ArrayTy(elem: found, len: found_len), .ArrayTy(elem: expected, len: expected_len) => unify(
             checker,
             found,
             expected,
+            mode,
             is_open,
         ) &&
-            is_same_value(checker, found_len, expected_len),
-        .Slice(found), .Slice(expected) => unify(checker, found, expected, is_open),
+            is_same_value(checker, found_len, expected_len, mode),
+        .Slice(found), .Slice(expected) => unify(checker, found, expected, mode, is_open),
         _, _ => {
             let is_put_off = is_open_assoc(checker, found) || is_open_assoc(checker, expected)
             *is_open = *is_open || is_put_off
@@ -673,6 +710,7 @@ pub(parent) fn takes_and_returns(
     checker: &mut Checker,
     found: FnTy,
     expected: FnTy,
+    mode: Unify,
     is_open: &mut bool,
 ) -> bool {
     let count = checker.names.program.types.lists.get(found.params).len()
@@ -682,9 +720,9 @@ pub(parent) fn takes_and_returns(
             let program = &checker.names.program
             let found = program.types.lists.get(found.params)[nth]
             let expected = program.types.lists.get(expected.params)[nth]
-            unify(checker, found, expected, is_open)
+            unify(checker, found, expected, mode, is_open)
         }) &&
-        unify(checker, found.ret, expected.ret, is_open)
+        unify(checker, found.ret, expected.ret, mode, is_open)
 }
 
 /// The regions of a `fn`'s result, `ret`, that are given, as far as its type is known now.
@@ -707,13 +745,19 @@ fn settled_given_params(checker: &mut Checker, fn_ty: FnTy) -> PositionsId {
 
 /// Whether the arguments of one definition's parameters are one, each binding what it
 /// can as [`unify`] does.
-fn unify_args(checker: &mut Checker, found: ArgsId, expected: ArgsId, is_open: &mut bool) -> bool {
+fn unify_args(
+    checker: &mut Checker,
+    found: ArgsId,
+    expected: ArgsId,
+    mode: Unify,
+    is_open: &mut bool,
+) -> bool {
     let count = checker.names.program.types.args.get(found).len()
     all_below(count, |nth| {
         let program = &checker.names.program
         match program.types.args.get(found)[nth], program.types.args.get(expected)[nth] {
-            .Ty(found), .Ty(expected) => unify(checker, found, expected, is_open),
-            .Value(found), .Value(expected) => is_same_value(checker, found, expected),
+            .Ty(found), .Ty(expected) => unify(checker, found, expected, mode, is_open),
+            .Value(found), .Value(expected) => is_same_value(checker, found, expected, mode),
             _, _ => panic("one parameter takes one kind of argument"),
         }
     })
@@ -722,7 +766,17 @@ fn unify_args(checker: &mut Checker, found: ArgsId, expected: ArgsId, is_open: &
 /// Binds the generic argument's variable at `index`, the type `var`, to `ty`, where `ty`
 /// does not hold it: a type cannot hold itself. It may be an associated type of one that does,
 /// which sets `is_open`.
-fn bind_any(checker: &mut Checker, index: usize, var: TyId, ty: TyId, is_open: &mut bool) -> bool {
+fn bind_any(
+    checker: &mut Checker,
+    index: usize,
+    var: TyId,
+    ty: TyId,
+    mode: Unify,
+    is_open: &mut bool,
+) -> bool {
+    if mode == Unify.Ask {
+        return true
+    }
     if holds_var(checker, ty, |var| var.index == index) {
         let is_assoc = is_open_assoc(checker, ty)
         *is_open = *is_open || is_assoc
@@ -762,7 +816,7 @@ fn holds_free(
 
 /// Whether two values of generic arguments are one. A value not stated yet becomes the
 /// other.
-fn is_same_value(checker: &mut Checker, found: ValueId, expected: ValueId) -> bool {
+fn is_same_value(checker: &mut Checker, found: ValueId, expected: ValueId, mode: Unify) -> bool {
     let values = &checker.names.program.types.values
     let (found:, expected:) = match checker.body.infer.resolve_value(values, found),
             checker.body.infer.resolve_value(values, expected) {
@@ -771,6 +825,9 @@ fn is_same_value(checker: &mut Checker, found: ValueId, expected: ValueId) -> bo
     }
     if found == expected {
         return true
+    }
+    if mode == Unify.Ask {
+        return values[found] is .Infer(..) || values[expected] is .Infer(..)
     }
     match values[found], values[expected] {
         .Infer(index:, ..), _ => checker.body.infer.bind_value(index, Ok(expected)),

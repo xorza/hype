@@ -5,6 +5,7 @@
 use completion.{AskedText, CURSOR_NAME, Completion, Form, ItemKind, Rank, completion}
 use core.alloc.Heap
 use core.cmp.Eq
+use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core_of_tests.add_core
@@ -13,8 +14,9 @@ use sema.program.{Program, RUN}
 use sema.program.module.ModuleId
 use sema.program.package.{Chooser, PackagePlace, Role}
 use sema.program.progress.check_cursor
+use source.source_file.file_of
 use source.span.Span
-use tests.{MAIN, file, unchecked}
+use tests.{MAIN, unchecked}
 
 comptime SHAPES: &Str = "
     /// A place.
@@ -56,12 +58,12 @@ fn add_lib(heap: Heap, program: &mut Program) {
         release: None,
     )
     let built = program.module(ModuleId.new(0)).package
-    let lib = program.add_package(file(heap, "lib/package.hype", "name = \"a.lib\""), place)
-    program.add_module(lib, &["api"], file(heap, "lib/api", API)).drop()
+    let lib = program.add_package(file_of(heap, "lib/package.hype", "name = \"a.lib\""), place)
+    program.add_module(lib, &["api"], file_of(heap, "lib/api", API)).drop()
     let name = program.symbols.intern("lib")
     program.add_dependency(built, name, lib)
     let low = "pub fn wide() { }\npub(parent) fn near() { }\nfn own() { }\n"
-    program.add_module(built, &["lib_of", "low"], file(heap, "low", low)).drop()
+    program.add_module(built, &["lib_of", "low"], file_of(heap, "low", low)).drop()
 }
 
 /// With no mark, what is not offered.
@@ -78,9 +80,13 @@ comptime API: &Str = "
 "
 
 fn completed(heap: Heap, marked: &Str) -> Option[Completion] {
+    completed_of(heap, marked, SHAPES)
+}
+
+fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Option[Completion] {
     let (text:, cursor:) = unmarked(heap, marked)
     let asked = AskedText.new(heap, text.as_str(), cursor)?
-    mut program = unchecked(heap, asked.text.as_str(), SHAPES)
+    mut program = unchecked(heap, asked.text.as_str(), shapes)
     if marked.contains("lib") {
         add_lib(heap, &mut program)
     }
@@ -197,12 +203,18 @@ test "what may be written is offered" fn(heap: Heap) {
         (text: "use shapes.Point\ncomptime S = 1_u8\nfn f[T](a: |) { }\n", items: "T 'Point"),
         (
             text: "use shapes.Point\nfn f[T](a: Point) { free(a|) }\n",
-            items: "a T 'f(|) 'Point <Shape <Area",
+            items: "a T 'f(|) 'Point <Area <Shape",
         ),
         // With letters, what a `use` may bring in too, but for what is private.
         (text: "use shapes.Area\nfn f() { let at = P| }\n", items: "'f() 'Area <Point <Shape"),
         (text: "use shapes.Area\nstruct Q { a: poi| }\n", items: "'Q 'Area <Point"),
         (text: "fn f() { ow| }\n", items: "'f()"),
+        // A trait whose name the module has for another thing, by an item or a `use`.
+        (
+            text: "use shapes.Point\nstruct Area { }\nfn f(p: &Point) { p.| }\n",
+            items: "x 'sum() 'go(|)",
+        ),
+        (text: "use shapes.Point\nuse Area\nfn f(p: &Point) { p.| }\n", items: "x 'sum() 'go(|)"),
     ]
     for case in &cases {
         let completion = completed(heap, case.text) else { panic("${case.text}") }
@@ -235,6 +247,49 @@ test "what is not seen here is not offered" fn(heap: Heap) {
     }
 }
 
+test "the best of many names are offered" fn(heap: Heap) {
+    // 120 that have the letters apart, before the one that has them alone.
+    mut shapes = String.new(heap)
+    for nth in 100_u8..220 {
+        shapes.append("pub struct O${nth}s { }\n")
+    }
+    let text = "fn f(a: Os|) { }\n"
+    for (more:, is_cut:, first:) in &[
+        (more: "", is_cut: true, first: "O100s"),
+        (more: "pub struct Os { }\n", is_cut: true, first: "Os"),
+    ] {
+        let shapes = String.from(heap, "${shapes}${*more}")
+        let completion = completed_of(heap, text, shapes.as_str()) else { panic("a name") }
+        let away = completion.items.iter().filter(|one| one.rank == Rank.Away).collect(heap)
+        assert(away.len() == 100)
+        assert(away[0].name.as_str() == *first)
+        assert(completion.is_incomplete == *is_cut)
+    }
+    // As many as are offered at most, and no more.
+    let shapes = String.from(heap, &shapes.as_str()[..100 * "pub struct O100s { }\n".len()])
+    let completion = completed_of(heap, text, shapes.as_str()) else { panic("a name") }
+    assert(completion.items.iter().filter(|one| one.rank == Rank.Away).count() == 100)
+    assert(!completion.is_incomplete)
+}
+
+test "a variant of the language is no type" fn(heap: Heap) {
+    for (text:, expected:) in &[
+        (text: "fn f(a: |) { }\n", expected: ""),
+        (text: "fn f() { let a = | }\n", expected: "Err None Ok Some "),
+    ] {
+        let completion = completed(heap, *text) else { panic("a name") }
+        mut variants = String.new(heap)
+        for item in &completion.items {
+            let is_one = item.name.as_str() is "Err" | "None" | "Ok" | "Some"
+            assert(is_one == (item.kind == ItemKind.Variant))
+            if is_one {
+                variants.append("${item.name} ")
+            }
+        }
+        assert(variants.as_str() == *expected)
+    }
+}
+
 test "an item tells what it is" fn(heap: Heap) {
     let text = "use shapes.Point\nfn f(p: &Point) {\n    p.ar|e\n}\n"
     let completion = completed(heap, text) else { panic("a value's") }
@@ -257,6 +312,10 @@ test "an item tells what it is" fn(heap: Heap) {
     let completion = completed(heap, "comptime S = 1_u8\nfn f() { | }\n") else { panic("a name") }
     assert(completion.is_incomplete)
     assert(completion.items[0].detail.as_str() == "comptime S = 1_u8")
+    // One of several lines is not shown.
+    let long = "comptime S: u8 = 1 +\n    1\nfn f() { | }\n"
+    let long = completed(heap, long) else { panic("a name") }
+    assert(long.items[0].detail.as_str() == "comptime S: u8 = …")
     // The body of a value that is computed on the way has bindings of its own.
     let nested =
         "comptime S = {\n let b = true\n 1_u8\n}\nfn f(i: u8, j: char) {\n |\n let t = S\n}\n"
@@ -332,7 +391,7 @@ test "a call tells what it takes" fn(heap: Heap) {
 
 test "what `core` has is offered with its line" fn(heap: Heap) {
     for (text:, expected:) in &[
-        (text: "// core\nfn f(a: Hash|) { }\n", expected: "<Hasher <Hash"),
+        (text: "// core\nfn f(a: Hash|) { }\n", expected: "<Hash <Hasher"),
         (text: "use cor|\n// core\n", expected: "'core 'shapes"),
     ] {
         let completion = completed(heap, *text) else { panic("a place") }

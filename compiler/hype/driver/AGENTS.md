@@ -37,8 +37,8 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   machine. Refused: `cat-file --batch`, which has to be written to, as `Child` cannot.
 - **`git` runs with a short list of what it may do**: transports `https` and `ssh`, unless the user's
   [`GIT_ALLOW_PROTOCOL`](https://git-scm.com/docs/git#Documentation/git.txt-GITALLOWPROTOCOL) says otherwise; no
-  prompt, `ssh`'s among them and a window for a password, no hook, a person's own among them, no submodule, and an end to a connection that stands still. Its words are printed less what would move
-  a terminal's cursor, as a server's are among them. Cost: a `GIT_ASKPASS` that gives a password with no window is not run; a
+  prompt, `ssh`'s among them and a window for a password, no hook, a person's own among them, no submodule, and an end to a connection that stands still. Its words are printed whole, in the
+  person's language, with what would move a terminal's cursor shown by its number, as a server's are among them. Refused: `LC_ALL=C`, which takes that language. Cost: a `GIT_ASKPASS` that gives a password with no window is not run; a
   [credential helper](https://git-scm.com/docs/gitcredentials) is.
 - **`git` gets none of the variables of a repository, and those of a person**: the first are [what it lists itself](https://git-scm.com/docs/git-rev-parse#Documentation/git-rev-parse.txt---local-env-vars),
   held by a test, with `GIT_NAMESPACE` and `GIT_QUARANTINE_PATH`; but `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT` stay, as a person's `insteadOf` comes by them too. Refused: every `GIT_*` taken away but a short
@@ -61,6 +61,9 @@ line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes
   reported in the order they are declared: 1 is for tests that share a file or a port. Refused: one at a time, as Go's
   default within a package, where the slowest tests add up. Cost: two tests that write one file fail now and then, and
   tests that mostly wait gain nothing from more jobs than processors.
+- **A test is named by its module and its text, and in a run of several packages printed after its package's name**,
+  `mona.app/world.map: a row is read`. The executable is asked by the first alone, which its numbers come from too, so a failure
+  in the workspace is the same one in the package alone. Refused: the printed name for all three, by which each run has cases of its own.
 - `--only <text>` runs the tests whose name, as it is printed, `world.map: a row is read`, holds the text. A text no
   name holds is an error, as a misspelled one would pass; a package with no tests is none. Refused: a regular
   expression, an engine for what a part of a name does.
@@ -80,6 +83,11 @@ line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes
 - **Tries run once all the tests have**, one test after another in the order they are declared, 16 at once at most and no more than `--jobs`. Of those the first in order that
   fails counts, not the first to end, so the end is the same on every machine. A test that uses an effect beside `Random` has one
   at a time, as two would share a file or a port. Cost: what follows a failure in the list is printed after its search.
+- **A failure is told with what it wrote also where no more is found of it**: the system may start none of the runs that look for the case, and says why
+  under it. Refused: the error in its place, by which a test that failed is told as one that did not run.
+- **A try ends after ten times what the case alone takes, a second at least, and is then taken to pass.** The least numbers end no loop that waits for
+  another one, so one such try would take the time of all. The failure says that one was stopped. Refused: the limit of all alone, by which nothing is made
+  smaller after it. Cost: a smaller one that fails after a longer time is not found.
 - **The tries of a run take 10 seconds at most, all the failures together, and one that is cut off says so.** Refused: 10 s for each, five minutes where one
   broken function fails 30 tests; a number of tries, by which a slow test takes far longer.
 - **A test with no `@cases` is printed as it was found**, though its `Random` repeats. So is a case that asks `Random` for more than 4,095 numbers

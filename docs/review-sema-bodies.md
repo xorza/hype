@@ -584,13 +584,6 @@ Order against the area `soundness`:
   `state_contract` in `borrowck/contract.hype`, which soundness-9 makes and which stays there.
 - The rest has no order against it.
 
-#### sema-bodies-5. One walk says whether two types could be one
-Files: `check/fit.hype`, `check/fallible.hype`, `check/construct.hype`, `check/closure.hype`, `check/traits.hype`, `tests/check/errors.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `check/fallible.hype:202-238`: `could_be` is a second walk beside `unify`. It has no arm for `*T`, `fn` and `extern fn`, and takes a `Never` at any depth. So `fn part(p: *u8) -> Option[*i32] { p.cast() }` and `fn outer(r: Result[Never, bool]) -> Result[Result[Never, bool], bool] { r.move() }` are refused, and C takes both. Target: `unify` takes `mode: Unify`, and `could_be` moves to `check/fit.hype` as section 2.1 has it. `args_could_be`, `is_inferred` and the second `stands_for` go.
-      Test: `tests/check/errors.hype`: the two functions, and `fn held[T]() -> Option[&fn(i32) -> i32] { none_of() }` with `fn none_of[T]() -> &fn(T) -> T`; each `.hir` has one `Some` or `Ok` around the value. `tests/check/err_errors.hype`: a `*i32` returned where `Option[*u8]` is stated still names `Option[*u8]`.
-
 #### sema-bodies-9. The stack of the machine is two buffers
 Files: `machine/stack.hype` (new), `machine/memory.hype`, `compiler/hype/sema/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
@@ -609,7 +602,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### sema-bodies-11. A returned value is held to what the `Option` holds
 Files: `check/fit.hype`, `check/fallible.hype`, `compiler/c/src/sema/check.c`, `fallible.c`, `docs/DESIGN.md`, `tests/check/errors.hype`
-Needs: sema-bodies-5      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `check/fit.hype:309-343`: `held_to` asks `wrapped` and then tries each coercion against the whole `Option`. Target: for `Expect.Returned(result)` the place is chosen first: `could_be(found, result)` holds the value to `result`, anything else is held by `Expect.Ty(fallible.value)` and wrapped. `given` reads the same place, by the rule of `operand_hint`. The error of a value that fits neither names the whole result. C: `check_as` and `returned` take the same order.
       Test: `tests/check/errors.hype`: the three functions of the question, each with one `Some` or `Ok` around an `Unsize`, an `Unsize` and an `Unmark`. `tests/check/err_errors.err`: "expected `Option[i32]`, found `bool`" stays.

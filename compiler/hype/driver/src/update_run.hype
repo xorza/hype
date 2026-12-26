@@ -4,6 +4,7 @@
 use add_run.write_formatted
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
+use core.io_error.IoError
 use core.iter.Iterator
 use core.map.Map
 use core.panic.{assert, panic}
@@ -18,7 +19,7 @@ use manifest.dependency.StatedBy
 use manifest.manifest_edit.{Moved, with_releases}
 use manifest.release.{At, Origin}
 use manifest.version.Version
-use package_files.{of_path, read_text}
+use package_files.read_text
 use reader.Reader
 use releases.Releases
 use source.span.Span
@@ -201,10 +202,10 @@ fn candidates(
 
 test "what is written before a manifest that cannot be is told of" fn(
     heap: Heap,
-) -> Result[(), LoadError]
+) -> Result[(), IoError]
         uses Clock, Fs {
     let folder = "build/update-test"
-    of_path(heap, folder, Fs.make_folders(folder))?
+    Fs.make_folders(folder)?
     mut edited: Vec[Edited] = Vec.new(heap)
     // The second was written since it was read.
     for (name:, before:) in &[
@@ -214,11 +215,7 @@ test "what is written before a manifest that cannot be is told of" fn(
     ] {
         let path = String.from(heap, "${folder}/${*name}")
         let held = String.from(heap, "// ${*name}\n")
-        of_path(
-            heap,
-            path.as_str(),
-            whole_file.create(path.as_str(), held.as_str().as_bytes(), OpenMode.Write),
-        )?
+        whole_file.create(path.as_str(), held.as_str().as_bytes(), OpenMode.Write)?
         edited.push(
             Edited(
                 path: path.move(),
@@ -239,7 +236,7 @@ test "what is written before a manifest that cannot be is told of" fn(
         (one: 2, text: "// c\n"),
     ] {
         let path = edited[*one].path.as_str()
-        let found = of_path(heap, path, read_text(heap, path))?
+        let found = read_text(heap, path)?
         assert(found.as_str() == *text)
     }
 }

@@ -17,8 +17,9 @@ use program.adt_region.{TypeRegion, Variance}
 use program.assoc_regions.{ArgRegions, OfRegion}
 use program.regions.{declared_regions, handed_params, region_count, regions_of_type}
 use program.result_source.ResultSource
-use program.tests.{empty_program, file, rendered}
+use program.tests.{empty_program, rendered}
 use program.ty.{Arg, TyId, TysId}
+use source.source_file.file_of
 
 /// One thing a signature states: that `long` outlives `short`.
 @derive(Copy, Eq)
@@ -370,7 +371,7 @@ test "a call and a body are told the same of a signature" fn(heap: Heap) {
         fn called(a: &mut Slot[&i64], b: &i64, c: &i64) -> &&i64 from a { &a.value }
         fn main() { }
     "
-    program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
+    program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
     program.check()
     assert(rendered(&program).as_str() == "")
     let of_name = |name: &Str| {

@@ -22,7 +22,7 @@ use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.instance.Instance
 use program.regions.{declared_regions, region_count}
-use program.solve.{SUPERTRAITS_MAX, UnmetWhy, is_self, match_impl, own_assoc_bounds, self_arg}
+use program.solve.{UnmetWhy, is_self, match_impl, own_assoc_bounds, self_arg}
 use program.subst.subst_args
 use program.trait_ref.{BoundedAssoc, TraitRef}
 use program.ty.{Arg, ArgsId, DynTy, TyId}
@@ -532,10 +532,8 @@ impl Classes {
         mut held: Vec[Goal[Option[RegionId]]] = Vec.new(heap)
         held.push(Goal(trait_ref:, args: args.move()))
         mut is_of = false
-        for nth in 0..SUPERTRAITS_MAX {
-            if nth == held.len() {
-                break
-            }
+        mut nth = 0_usize
+        while nth < held.len() {
             let trait_ref = held[nth].trait_ref
             if trait_ref == goal.trait_ref {
                 is_of = true
@@ -561,6 +559,7 @@ impl Classes {
                     held.push(built_on.move())
                 }
             }
+            nth += 1
         }
         is_of
     }

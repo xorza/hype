@@ -92,6 +92,9 @@ struct FieldRequest {
     LayoutNeed *needed;
     Member *member;
     Tag exposure;
+    // As it is written, once what orders the declarations before it is read.
+    bool read;
+    Type type;
     FieldRequest *next;
 };
 typedef struct Declaration Declaration;
@@ -100,7 +103,6 @@ struct Declaration {
     Record *record;
     Type type;
     Checker checker;
-    const struct FieldCycle *cycles;
     FieldRequest *first, **tail;
     Tag visibility;
 };
@@ -202,14 +204,14 @@ static void read_fields(Declaration *declaration, Variant *variant, const Node *
         Member *member = &record->members[i];
         *member =
             (Member){.name = name, .at = token, .declaration = d, .index = i, .variant = variant};
-        LayoutNeed *needed = record->derived ? NULL : field_layouts(c);
-        if (needed) {
+        if (record->derived) {
+            set_field_type(c, record, member, read_type(c, c->field));
+        } else {
             FieldRequest *request = NEW(c->arena, FieldRequest, 1);
-            *request = (FieldRequest){.needed = needed, .member = member, .exposure = c->exposure};
+            *request = (FieldRequest){
+                .needed = field_layouts(c), .member = member, .exposure = c->exposure};
             *declaration->tail = request;
             declaration->tail = &request->next;
-        } else {
-            set_field_type(c, record, member, read_type(c, c->field));
         }
         const Node *fallback = child(d, R_DEFAULT);
         if (variant) {
@@ -269,27 +271,119 @@ static void uses_layout(Generics g, Type type) {
         }
     }
 }
-typedef struct FieldCycle FieldCycle;
-struct FieldCycle {
-    const Record *target;
-    Syntax *syntax;
-    Span at;
-    FieldCycle *next;
+// The first declaration that a value of the type holds and that is not read.
+static Record *unread_in(Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    if (!record_if_any(type)) {
+        return NULL;
+    }
+    const Record *record = named_record(type);
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < record->count; ++i) {
+            Record *found = unread_in(record->members[i].type);
+            if (found) {
+                return found;
+            }
+        }
+        return NULL;
+    }
+    if (record->item && record->item->value.record->state == UNREAD) {
+        return record->item->value.record;
+    }
+    const Generics g = record->generics;
+    for (size_t i = 0; i < g.count; ++i) {
+        Record *found = g.params[i]->indirect ? NULL : unread_in(g.args[i].type);
+        if (found) {
+            return found;
+        }
+    }
+    return NULL;
+}
+void read_held(Checker *c, Type type) {
+    for (const Record *next = unread_in(type); next; next = unread_in(type)) {
+        (void)declared_type(c, next->item);
+    }
+}
+// A struct or an enum that a value of the field's type holds.
+typedef struct Held Held;
+struct Held {
+    Member *field;
+    Record *record;
+    Held *next;
 };
-// A field only closes a cycle if every type on the path has a readable set of fields.
-static void finish_cycles(Checked *checked, const Record *record, const FieldCycle *before) {
-    FieldCycle **link = &checked->cycles;
-    while (*link != before) {
-        FieldCycle *cycle = *link;
-        if (record->invalid_fields) {
-            *link = cycle->next;
-        } else if (cycle->target == record) {
-            const char *message = combine(cycle->syntax->arena, "this field makes `",
-                                          record->item->name, "` hold itself");
-            diagnose(cycle->syntax, (Problem){.span = cycle->at, .text = message});
-            *link = cycle->next;
-        } else {
-            link = &cycle->next;
+typedef struct Nesting Nesting;
+struct Nesting {
+    Nesting *outer;
+    Record *record;
+    Held *held;
+};
+static Held **held_by_value(Arena *arena, Member *field, Type type, Held **tail) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    if (!record_if_any(type)) {
+        return tail;
+    }
+    const Record *record = named_record(type);
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < record->count; ++i) {
+            tail = held_by_value(arena, field, record->members[i].type, tail);
+        }
+        return tail;
+    }
+    if (record->item) {
+        *tail = NEW(arena, Held, 1);
+        **tail = (Held){.field = field, .record = record->item->value.record};
+        tail = &(*tail)->next;
+    }
+    const Generics g = record->generics;
+    for (size_t i = 0; i < g.count; ++i) {
+        if (!g.params[i]->indirect) {
+            tail = held_by_value(arena, field, g.args[i].type, tail);
+        }
+    }
+    return tail;
+}
+static Nesting *nest(Arena *arena, Record *record, Nesting *outer) {
+    // Of one whose fields are not all read no circle is known.
+    if (record->invalid_fields) {
+        record->nesting = NESTED;
+        return outer;
+    }
+    record->nesting = OPEN_NEST;
+    Nesting *top = NEW(arena, Nesting, 1);
+    *top = (Nesting){.outer = outer, .record = record};
+    Held **tail = &top->held;
+    // Those a `comptime` block writes are held as they are written.
+    Member *members = record->derived ? record->derived->members : record->members;
+    const size_t count = record->derived ? record->derived->count : record->count;
+    for (size_t i = 0; i < count; ++i) {
+        tail = held_by_value(arena, &members[i], members[i].type, tail);
+    }
+    return top;
+}
+void refuse_circles(Checker *c, Record *record) {
+    Nesting *top = record->nesting == UNSEEN_NEST ? nest(c->arena, record, NULL) : NULL;
+    while (top) {
+        const Held *held = top->held;
+        if (!held) {
+            top->record->nesting = NESTED;
+            top = top->outer;
+            continue;
+        }
+        top->held = held->next;
+        if (held->record->nesting == UNSEEN_NEST) {
+            top = nest(c->arena, held->record, top);
+        } else if (held->record->nesting == OPEN_NEST && held->field->type.kind != UNKNOWN) {
+            diagnose(top->record->item->module->syntax,
+                     (Problem){.span = span_of(required(held->field->declaration, R_TY)),
+                               .text = combine(c->arena, "this field makes `",
+                                               held->record->item->name, "` hold itself")});
+            // It holds nothing more, and nothing lays out what has no end.
+            held->field->type = unknown;
+            top->record->incomplete = true;
         }
     }
 }
@@ -304,20 +398,18 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
     const Item *item = record->item;
     const Node *n = item->node;
     const Type type = declaration_type(record);
-    *declaration = (Declaration){.parent = parent,
-                                 .record = record,
-                                 .type = type,
-                                 .cycles = c->checked->cycles,
-                                 .tail = &declaration->first};
+    *declaration = (Declaration){
+        .parent = parent, .record = record, .type = type, .tail = &declaration->first};
     record->state = READING;
+    // One that holds itself is told of once all are read, and is asked for its layout before.
+    record->layout = (Layout){.alignment = 1};
     Checker *inner = &declaration->checker;
     *inner = (Checker){.arena = c->arena,
                        .checked = c->checked,
                        .generics = record->generics,
                        .layout = record,
                        .module = item->module,
-                       .syntax = item->module->syntax,
-                       .type_depth = c->type_depth + 1};
+                       .syntax = item->module->syntax};
     const size_t before = inner->syntax->error_count;
     bool hinted = false;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
@@ -446,7 +538,6 @@ static void finish_declaration(Declaration *declaration) {
     Record *record = declaration->record;
     const Item *item = record->item;
     check_layout_fields(c, record);
-    finish_cycles(c->checked, record, declaration->cycles);
     if (!record->derived && record->generics.count) {
         for (size_t i = 0; i < record->generics.count; i++) {
             record->generics.params[i]->indirect = true;
@@ -471,26 +562,14 @@ static void finish_declaration(Declaration *declaration) {
     }
     record->state = COMPLETE;
 }
-Type declared_type(Checker *c, const Item *item, const Node *at) {
+Type declared_type(Checker *c, const Item *item) {
     Record *record = item->value.record;
     const Type type = declaration_type(record);
     if (c->indirect || record->state == COMPLETE) {
         return type;
     }
     if (record->state == READING) {
-        if (!field_cycle(c->checked, record)) {
-            FieldCycle *cycle = NEW(c->arena, FieldCycle, 1);
-            *cycle = (FieldCycle){.target = record,
-                                  .syntax = c->syntax,
-                                  .at = span_of(c->field ? c->field : at),
-                                  .next = c->checked->cycles};
-            c->checked->cycles = cycle;
-        }
-        return unknown;
-    }
-    if (c->type_depth >= 256) {
-        check_error(c, at, "the C bootstrap cannot lay out more than 256 nested structs");
-        return unknown;
+        return field_cycle(c->checked, record) ? unknown : type;
     }
     // A chain of declarations is as long as the list of types in the program. A record
     // already on the stack is READING, so no declaration can be pushed twice.
@@ -508,15 +587,26 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
         }
         Checker *inner = &top->checker;
         Record *next = next_layout(top->record, &request->needed);
+        inner->exposure = request->exposure;
+        inner->field = required(request->member->declaration, R_TY);
+        if (!next) {
+            if (!request->read) {
+                inner->indirect = true;
+                request->type = read_type(inner, inner->field);
+                inner->indirect = false;
+                request->read = true;
+            }
+            // What stands for a parameter by its default or in a name for a type is in the type
+            // alone.
+            next = unread_in(request->type);
+        }
         if (next) {
             Declaration *nested = NEW(c->arena, Declaration, 1);
             start_declaration(nested, top, c, next);
             top = nested;
             continue;
         }
-        inner->exposure = request->exposure;
-        inner->field = required(request->member->declaration, R_TY);
-        set_field_type(inner, top->record, request->member, read_type(inner, inner->field));
+        set_field_type(inner, top->record, request->member, request->type);
         top->first = request->next;
     }
     return type;

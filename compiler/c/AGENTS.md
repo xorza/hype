@@ -42,7 +42,8 @@ shared language, its diagnostics, dumps or program behavior. The forms a program
 - **Use the C99 subset shared by TinyCC, GCC, Clang and MSVC.** [TinyCC](https://bellard.org/tcc/tcc-doc.html)
   has its own assembler and linker and a [bootstrap from source](https://github.com/fosslinux/live-bootstrap/blob/master/parts.rst).
   Keep it in both Linux lanes. TinyCC 0.9.27 on Arm64 can skip copying a structure argument
-  when a later argument is a conditional expression. Compute the conditional before the call.
+  when a later argument is a conditional expression. Compute the conditional before the call. It also
+  miscompiles bit-fields on both architectures: pack a word by arithmetic.
 - **Only the host C library and system APIs.** Keep the compiler buildable directly from the checked-in C sources.
   Fetch nothing, generate no required source at configure time and use CTest for the driver.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates

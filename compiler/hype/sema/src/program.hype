@@ -1151,7 +1151,7 @@ impl Program {
     }
 
     /// The name that a package declares, or `None` for the one package being built.
-    pub fn package_name(self: &Self, package: PackageId) -> Option[&Str] {
+    export fn package_name(self: &Self, package: PackageId) -> Option[&Str] {
         let is_the_one = self.packages
             .ids()
             .all(|id| (id == package) == (self.packages[id].is_built()))

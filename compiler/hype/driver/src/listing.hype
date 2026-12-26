@@ -102,6 +102,16 @@ impl Listing {
         self.dependencies(of).iter().any(|one| self.graph.label(one) == label)
     }
 
+    /// Whether a file has a dependency on a package of the repository at `address`.
+    pub fn has_repository(self: &Self, address: &Str) -> bool {
+        self.files.iter().any(|file| {
+            self.dependencies(*file).iter().any(|one| match &one.source {
+                .Repository(release) => release.origin.repository.as_str() == address,
+                .Folder(_) => false,
+            })
+        })
+    }
+
     /// The manifest of the package at `origin`, which the file `by` is to name.
     pub fn release(
         self: &mut Self,

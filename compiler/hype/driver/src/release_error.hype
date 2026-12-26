@@ -4,17 +4,22 @@ use core.panic.assert
 use core.string.String
 use manifest.content_hash.ContentHash
 use source.hidden_char.Untrusted
+use source.readable.readable
 
 /// Why a release cannot be used.
 pub enum ReleaseError {
-    /// `git` did not do what was asked: `output` is what it said.
+    /// `git` did not do what was asked: `output` is what it said, a server's words among them.
     Git(output: String),
+    /// `git show` prints another count of bytes than `git ls-tree` listed.
+    GitListing,
     /// The commit holds something else than the hash that is stated is of.
     OtherContent(stated: ContentHash, found: ContentHash),
     /// There is no manifest in the folder.
     NoPackage(folder: String),
     /// A file whose name some system does not hold, or takes for that of another.
     FileName(path: String),
+    /// A file whose name is not UTF-8, shown with U+FFFD for each byte that is of no character.
+    NameNotText(shown: String),
     TooLarge,
     /// `git` lists more than is read of it.
     TooManyNames,
@@ -29,22 +34,28 @@ impl Show for ReleaseError {
             .Git(output) => {
                 out.write("is not fetched")
                 for line in output.as_str().lines() {
-                    out.write("\n    ${line}")
+                    out.write("\n    ${Untrusted(text: line)}")
                 }
             },
+            .GitListing => out.write(
+                "is not read: `git show` prints another count of bytes than it lists",
+            ),
             .OtherContent(stated:, found:) => out.write(
                 "holds something else than is stated: its hash is\n    ${*found}, and not\n    ${*stated}",
             ),
             .NoPackage(folder) => if folder.is_empty() {
                 out.write("is no package: it has no `package.hype`")
             } else {
-                out.write("has no package in the folder `${*folder}`")
+                out.write("has no package in the folder `${Untrusted.of(folder)}`")
             },
             .FileName(path) => {
                 out.write(
-                    "holds the file `${Untrusted(text: path.as_str())}`, a name that not every system can have beside the others",
+                    "holds the file `${Untrusted.of(path)}`, a name that not every system can have beside the others",
                 )
             },
+            .NameNotText(shown) => out.write(
+                "holds the file `${Untrusted.of(shown)}`, whose name is not UTF-8",
+            ),
             .TooLarge => out.write("holds more than 64 MiB of `.hype` files"),
             .TooManyNames => out.write("has more files or tags than `git` lists in 64 MiB"),
             .NotKept => out.write("is not fetched: `hype check` fetches it"),
@@ -52,10 +63,31 @@ impl Show for ReleaseError {
     }
 }
 
-test "what is too much is told by what it is of" fn(heap: Heap) {
-    let shown = |error: ReleaseError| String.from(heap, "${error}")
-    let large = shown(ReleaseError.TooLarge)
-    assert(large.as_str() == "holds more than 64 MiB of `.hype` files")
-    let names = shown(ReleaseError.TooManyNames)
-    assert(names.as_str() == "has more files or tags than `git` lists in 64 MiB")
+test "each error says what is wrong with the release" fn(heap: Heap) {
+    let text = |text: &Str| String.from(heap, text)
+    let cases = [
+        (error: ReleaseError.TooLarge, shown: "holds more than 64 MiB of `.hype` files"),
+        (
+            error: ReleaseError.TooManyNames,
+            shown: "has more files or tags than `git` lists in 64 MiB",
+        ),
+        (
+            error: ReleaseError.GitListing,
+            shown: "is not read: `git show` prints another count of bytes than it lists",
+        ),
+        (
+            error: ReleaseError.NameNotText(text("\u{fffd}\x1b.hype")),
+            shown: "holds the file `\u{fffd}\\u{001B}.hype`, whose name is not UTF-8",
+        ),
+        // The words of `git` may be of any language. What would move the cursor is shown by its number.
+        (
+            error: ReleaseError.Git(
+                readable(heap, &[0xd3, 0x90, 0x1b, 0x5b, 0x41, 0xff, 0x0a, 0x62]),
+            ),
+            shown: "is not fetched\n    \u{4d0}\\u{001B}[A\u{fffd}\n    b",
+        ),
+    ]
+    for case in &cases {
+        assert(String.from(heap, "${case.error}").as_str() == case.shown)
+    }
 }

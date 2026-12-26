@@ -136,10 +136,32 @@ void decimal(Buffer *out, size_t value) {
     append(out, (Text){digits + i, sizeof digits - i});
 }
 void hex_code(Buffer *out, uint32_t code) {
-    char *digits = extend(out, 4);
-    for (size_t i = 4; i > 0; --i) {
+    const size_t count = code < 0x10000 ? 4 : code < 0x100000 ? 5 : 6;
+    char *digits = extend(out, count);
+    for (size_t i = count; i > 0; --i) {
         digits[i - 1] = "0123456789ABCDEF"[code % 16];
         code /= 16;
+    }
+}
+
+void append_visible(Buffer *out, Text text, const char *tab) {
+    for (size_t pos = 0; pos < text.length;) {
+        const size_t start = pos, size = 1U + trailing((unsigned char)text.data[pos]);
+        if (size > text.length - pos || !utf8_valid((Text){text.data + pos, size})) {
+            write_scalar(out, 0xfffd);
+            ++pos;
+            continue;
+        }
+        const uint32_t code = scalar(text.data, &pos);
+        if (code == '\t' && tab) {
+            write_string(out, tab);
+        } else if (hidden(code)) {
+            write_string(out, "\\u{");
+            hex_code(out, code);
+            write_string(out, "}");
+        } else {
+            append(out, (Text){text.data + start, pos - start});
+        }
     }
 }
 

@@ -1,11 +1,12 @@
 //! The programs behind the open files, and the errors told of them.
 
+use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
+use core.path.is_absolute
 use core.set.Set
 use core.string.String
 use core.vec.Vec
@@ -15,7 +16,8 @@ use error_list.{ErrorList, Related, Style}
 use question.{Checked, Reach}
 use sema.program.{Program, RUN}
 use sema.program.progress.{check_file, check_more}
-use source.diagnostic.{Diagnostic, Place, Severity}
+use source.diagnostic.{Diagnostic, Place}
+use source.report.Report
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
 use told.{Told, text_of}
@@ -43,9 +45,6 @@ enum Stage {
     Open,
     All,
 }
-
-/// Why the packages of a workspace cannot be read, and the file at `path` that is told so.
-export struct Unread { export path: String, export message: String }
 
 /// What is known of the file that a question is about.
 pub enum Standing {
@@ -134,7 +133,7 @@ impl Workspaces {
     pub fn read(
         self: &mut Self,
         folder: &Str,
-        given: Result[Program, Unread],
+        given: Result[Program, Report],
         listener: &mut Listener,
     ) {
         for workspace in &mut self.all {
@@ -146,9 +145,9 @@ impl Workspaces {
                     program.read_program(RUN)
                     workspace.state = State.Read(program: program.move(), stage: Stage.Declared)
                 },
-                Err(unread) => {
+                Err(report) => {
                     workspace.state = State.Unread
-                    tell_unread(self.heap, folder, &unread, listener)
+                    tell_unread(self.heap, folder, &report, listener)
                 },
             }
             return
@@ -202,6 +201,10 @@ impl Workspaces {
                     Standing.Waits,
                 .Read(program:, ..) => {
                     let file = file_at(program, uri) else { return Standing.Alone }
+                    // Another document stands for the file, and a place in this one is none in that.
+                    if program.files()[file].text() != document.source.text() {
+                        return Standing.Alone
+                    }
                     check_file(program, file, || false).drop()
                     Standing.Checked(Checked(program:, file:, folder: workspace.folder.as_str()))
                 },
@@ -253,8 +256,8 @@ impl Workspaces {
                     continue
                 }
                 for file in program.files().ids() {
-                    let uri = uri.of_path(heap, program.files()[file].name())
-                    if listener.documents.at(uri.as_str()) is Some(_) {
+                    let uri = uri_of(heap, &program.files()[file]) else { continue }
+                    if listener.documents.standing_for(uri.as_str()) is Some(_) {
                         if !check_file(program, file, pause) {
                             return false
                         }
@@ -295,7 +298,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
         while next < diagnostics.len() && file_of(&diagnostics[next]) == file {
             next += 1
         }
-        let name = name_of(heap, documents, &files[file])
+        let name = name_of(heap, documents, &files[file]) else { continue }
         let document = documents.get(name.as_str())
         let is_told = match document {
             Some(document) => document.is_in(folder),
@@ -306,25 +309,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
         }
         mut errors = ErrorList.new(heap, listener.style)
         for diagnostic in &diagnostics[start..next] {
-            mut notes: Vec[Related] = Vec.new(heap)
-            for note in &diagnostic.notes {
-                if note.location is Some(at) {
-                    let source = &files[at.file]
-                    notes.push(
-                        Related(
-                            uri: name_of(heap, documents, source),
-                            source:,
-                            at: at.span,
-                            message: note.message.as_str(),
-                        ),
-                    )
-                }
-            }
-            let at = match diagnostic.place {
-                .File(_) => Span.new(0, 0),
-                .Span(at) => at.span,
-            }
-            errors.add_checked(&files[file], at, diagnostic, notes.as_slice())
+            add_checked(heap, files, diagnostic, documents, &mut errors)
         }
         let version = match document {
             Some(document) => text_of(&document.version),
@@ -340,6 +325,29 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
     }
 }
 
+/// Adds an error in one of `files`, and those of its notes that have a place an editor can be led to.
+fn add_checked(
+    heap: Heap,
+    files: &Table[SourceFile],
+    diagnostic: &Diagnostic,
+    documents: &Documents,
+    errors: &mut ErrorList,
+) {
+    mut notes: Vec[Related] = Vec.new(heap)
+    for note in &diagnostic.notes {
+        let at = note.location else { continue }
+        let source = &files[at.file]
+        let uri = name_of(heap, documents, source) else { continue }
+        let message = note.message.as_str()
+        notes.push(Related(uri: uri.move(), source:, at: at.span, message:))
+    }
+    let (file:, span:) = match diagnostic.place {
+        .File(file) => (file:, span: Span.new(0, 0)),
+        .Span(at) => (file: at.file, span: at.span),
+    }
+    errors.add_checked(&files[file], span, diagnostic, notes.as_slice())
+}
+
 /// Tells the syntax errors of the open files of a folder that its program has not, as one that is no
 /// module, and puts them among `still`.
 fn tell_others(heap: Heap, folder: &Str, still: &mut Set[String], listener: &mut Listener) {
@@ -351,37 +359,53 @@ fn tell_others(heap: Heap, folder: &Str, still: &mut Set[String], listener: &mut
     }
 }
 
-/// Tells why a workspace has no program, at the start of a file.
-fn tell_unread(heap: Heap, folder: &Str, unread: &Unread, listener: &mut Listener) {
-    let uri = uri.of_path(heap, unread.path.as_str())
-    let open = listener.documents.at(uri.as_str())
-    mut errors = ErrorList.new(heap, listener.style)
-    let message = unread.message.as_str()
+/// Tells why a workspace has no program, each error at its place.
+fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listener) {
+    let documents = listener.documents
+    let files = report.files()
     mut still: Set[String] = Set.new(heap)
-    let nothing = SourceFile.new(heap, String.new(heap), String.new(heap)) catch _ {
-        panic("it is empty")
+    for file in files.ids() {
+        let name = name_of(heap, documents, &files[file]) else { continue }
+        let document = documents.get(name.as_str())
+        mut errors = ErrorList.new(heap, listener.style)
+        mut has_place = false
+        for error in report.errors() {
+            if file_of(error) == file {
+                add_checked(heap, files, error, documents, &mut errors)
+                has_place = has_place || error.place is .Span(_)
+            }
+        }
+        let version = match document {
+            Some(document) => {
+                // What is told by its place was found by a parser, whose errors are there too.
+                if !has_place {
+                    let ast = document.kind.parse(heap, document.source.text())
+                    errors.add_syntax(&document.source, &ast)
+                }
+                text_of(&document.version)
+            },
+            None => None,
+        }
+        let errors = errors.finish()
+        listener.told.tell(name.as_str(), Some(folder), version, errors.move(), listener.out)
+        still.insert(name.move()).drop()
     }
-    errors.add(&nothing, Span.new(0, 0), Severity.Error, message, &[])
-    let (name:, version:) = match open {
-        Some((name:, document:)) => {
-            let ast = document.kind.parse(heap, document.source.text())
-            errors.add_syntax(&document.source, &ast)
-            (name:, version: text_of(&document.version))
-        },
-        None => (name: uri.as_str(), version: None),
-    }
-    listener.told.tell(name, Some(folder), version, errors.finish(), listener.out)
-    still.insert(String.from(heap, name)).drop()
     tell_others(heap, folder, &mut still, listener)
     listener.told.take_back_others(folder, &still, listener.out)
 }
 
-/// The editor's name for a file of a program.
-pub fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> String {
-    let uri = uri.of_path(heap, file.name())
-    match documents.at(uri.as_str()) {
-        Some((name:, ..)) => String.from(heap, name),
-        None => uri,
+/// The URI of a file of a program, by its real path. `None` of one that lies in no folder.
+fn uri_of(heap: Heap, file: &SourceFile) -> Option[String] {
+    is_absolute(file.name()).then(|| uri.of_path(heap, file.name()))
+}
+
+/// The editor's name for a file of a program. `None` of one that lies in no folder, as those of `core`
+/// where there is no cache to write them to.
+pub fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> Option[String] {
+    let uri = uri_of(heap, file)?
+    match documents.standing_for(uri.as_str()) {
+        Some((name:, ..)) => Some(String.from(heap, name)),
+        None => Some(uri.move()),
     }
 }
 
@@ -389,7 +413,7 @@ pub fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> String {
 pub fn file_at(program: &Program, named: &Str) -> Option[FileId] {
     let files = program.files()
     for file in files.ids() {
-        if uri.of_path(program.heap, files[file].name()).as_str() == named {
+        if uri_of(program.heap, &files[file]) is Some(uri) && uri.as_str() == named {
             return Some(file)
         }
     }

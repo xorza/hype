@@ -108,7 +108,7 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
     }
     lower_body(c->checked, master);
     if (f->origin && !f->mir) {
-        if (caller->depth >= 128 || argument_types(f->generics) > TYPE_LIMIT) {
+        if (caller->depth >= 128 || oversized_list(argument_types(f->generics))) {
             return false;
         }
         f->depth = caller->depth + 1;
@@ -207,7 +207,8 @@ static const char *one_line(Arena *arena, Text text) {
                 first = last = pos;
             }
         }
-        append(&out, (Text){text.data + first, last - first});
+        // A zero byte would end the message, so it is by its number from here on.
+        append_visible(&out, (Text){text.data + first, last - first}, "\t");
         if (pos < text.length) {
             ++pos;
         }
@@ -645,10 +646,11 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
     if (f->invalid || f->result.kind == UNKNOWN) {
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
-    if (argument_types(g) > TYPE_LIMIT) {
+    if (oversized_list(argument_types(g))) {
         check_error(c, n,
                     combine(c->arena, "`", f->name,
-                            "` is asked here of a type written with more than 65536 types"));
+                            "` is asked here of a type written with more than 65536 types or "
+                            "nested more than 512 deep"));
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
     Function *instance = function_instance(c->arena, f, g);
@@ -710,7 +712,7 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
         } else if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
             const bool indirect = c->indirect;
             c->indirect = true;
-            owner = declared_type(c, item, base);
+            owner = declared_type(c, item);
             c->indirect = indirect;
         }
     }

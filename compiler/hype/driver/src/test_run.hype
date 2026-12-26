@@ -1,5 +1,6 @@
 //! A run of tests, each in a process of its own.
 
+use case_search.SMALLER_S
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.io_error.IoError
@@ -9,34 +10,19 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
-use failed_case.{CaseTest, case_args}
+use failed_case.CaseTest
 use load_error.LoadError
+use outcome.Outcome
+use package_tests.{PackageTest, PackageTests, TestLabel}
 use sema.program.cases.TestRuns
-use std.clock.{Clock, Duration, Instant}
+use std.clock.{Clock, Duration}
 use std.out.Out
-use std.process.{ChildFiles, ChildRead, Command, Ended, Processes}
+use std.process.{Command, Ended, Processes}
 use std.random.case_numbers.CaseNumbers
 use std.threads.Threads
 use streams.{Printed, print_all, tell}
-use test_process
-use test_process.{Overdue, TestPlace}
-use test_report.{Outcome, SMALLER_S, TestEnd, TestReport}
-
-/// The tests of a package that are to run.
-pub struct PackageTests {
-    pub tests: Vec[PackageTest],
-    /// Runs the test its first argument names.
-    pub executable: String,
-    /// Where each test runs: the package's folder.
-    pub folder: String,
-}
-
-pub struct PackageTest {
-    pub name: String,
-    pub runs: TestRuns,
-    /// It uses an effect beside its own numbers, by which two that run at once may meet.
-    pub has_effects: bool,
-}
+use test_process.{ChildScript, Late, SLOW_S, Script, ScriptedChildren, TestPlace, run_to_end}
+use test_report.{TestEnd, TestReport}
 
 /// What a run of tests is asked for.
 @derive(Copy, Eq)
@@ -49,8 +35,6 @@ pub struct TestOptions {
     pub times: u32,
 }
 
-/// How long a test runs before it is named, as Cargo names one.
-pub comptime SLOW_S = 60_i64
 /// How many tries for one that is smaller run at once at the most. What is tried beside the first that fails is
 /// run for nothing, so more of them gain little.
 comptime TRIES_MAX = 16_usize
@@ -74,7 +58,7 @@ pub fn run(
         )
         for test in &package.tests {
             tests.push(Listed(place:, test:))
-            names.push(String.from(heap, test.name.as_str()))
+            names.push(String.from(heap, test.label.shown.as_str()))
         }
     }
     let report = Mutex.new(TestReport.new(heap, names.move(), left_out, options.seed))
@@ -120,10 +104,7 @@ pub fn run(
     failures.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
     mut left = Duration(ns: SMALLER_S * 1_000_000_000)
     for (at:, first:) in failures.move() {
-        let end = match tests[at].case_test(options).find(heap, first.move(), &mut left) {
-            Ok(end) => end.move(),
-            Err(cause) => TestEnd.NotRun(cause),
-        }
+        let end = tests[at].case_test(options).find(heap, first.move(), &mut left)
         print_all(heap, report.ended(at, end.move()).as_str())?
     }
     print_all(heap, report.summary().as_str())?
@@ -144,22 +125,20 @@ impl Listed {
         report: &Mutex[TestReport],
     ) -> Result[Outcome, IoError]
             uses Clock, Out, Processes {
-        let name = self.test.name.as_str()
-        let until = Clock.now() + Duration(ns: SLOW_S * 1_000_000_000)
-        mut slow = || {
-            report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
-            Overdue.WaitUntil(None)
-        }
-        let words = case_args(heap, self.seed(options), 0, self.count(options))
-        let args = [name, words[0].as_str(), words[1].as_str(), words[2].as_str()]
+        let case = self.case_test(options)
+        mut tell_late = || report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
+        let slow = Clock.now() + Duration(ns: SLOW_S * 1_000_000_000)
+        let late = Late(at: slow, tell: &mut tell_late)
         // One that asks for no number is given none.
-        let args = if self.test.runs is .Alike { &args[..1] } else { &args }
-        let given = test_process.run(heap, self.place, args, &[], Some(until), &mut slow)?
-        Ok(given.move() else { panic("nobody has it killed") })
+        if self.test.runs is .Alike {
+            run_to_end(heap, case.place, &[case.name], Some(late.move()))
+        } else {
+            case.of_seed(heap, 0, case.count, Some(late.move()))
+        }
     }
 
     fn seed(self: Self, options: TestOptions) -> u64 {
-        options.seed else CaseNumbers.seed(self.test.name.as_str())
+        options.seed else CaseNumbers.seed(self.test.label.name.as_str())
     }
 
     fn count(self: Self, options: TestOptions) -> u64 {
@@ -173,7 +152,7 @@ impl Listed {
         let jobs = options.jobs else TRIES_MAX
         CaseTest(
             place: self.place,
-            name: self.test.name.as_str(),
+            name: self.test.label.name.as_str(),
             seed: self.seed(options),
             count: self.count(options),
             width: if self.test.has_effects {
@@ -187,72 +166,122 @@ impl Listed {
     }
 }
 
-/// Children that each run for long: a read is late once, and then says that the child has ended.
+/// A package `p` of the tests named, that all run so.
 @when(test)
-struct Scripted { }
+fn package_of(heap: Heap, names: &[&Str], runs: TestRuns) -> PackageTests {
+    let tests = names
+        .iter()
+        .map(
+            |name| PackageTest(
+                label: TestLabel.new(heap, Some("p"), String.from(heap, *name)),
+                runs:,
+                has_effects: false,
+            ),
+        )
+        .collect(heap)
+    PackageTests(
+        tests: tests.move(),
+        executable: String.from(heap, "x"),
+        folder: String.from(heap, "."),
+    )
+}
 
-impl Processes for Scripted {
-    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
-        // The last is not there.
+/// `c` is not there.
+@when(test)
+struct OneMissing { }
+
+impl Script for OneMissing {
+    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static {
         if command.args[0] == "c" {
             fail IoError.NotFound
         }
-        Ok(ChildFiles(process: 1, end: -1, output: -1, error: -1, rest: None))
-    }
-
-    fn read(
-        self: &Self,
-        child: &mut ChildFiles,
-        into: &mut [u8],
-        until: Option[Instant],
-    ) -> Result[ChildRead, IoError] {
-        Ok(if until is Some(_) { ChildRead.Late } else { ChildRead.Ended })
-    }
-
-    fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
-        Ok(Ended.Exited(0))
-    }
-
-    fn kill(self: &Self, child: &ChildFiles) -> Result[(), IoError] {
-        Ok(())
+        Ok(ChildScript(ended: Some(Ended.Exited(0))))
     }
 }
 
 test "a test that takes long is named once" fn(heap: Heap)
         uses Clock, Threads {
-    let tests = ["a", "b", "c"]
-        .iter()
-        .map(
-            |name| PackageTest(
-                name: String.from(heap, *name),
-                runs: TestRuns.Alike,
-                has_effects: false,
-            ),
-        )
-        .collect(heap)
-    let package = PackageTests(
-        tests: tests.move(),
-        executable: String.from(heap, "x"),
-        folder: String.from(heap, "."),
-    )
+    let package = package_of(heap, &["a", "b", "c"], TestRuns.Alike)
+    let children = ScriptedChildren.new(heap, OneMissing())
     let printed = Printed.new(heap)
     with Out = &printed {
-        with Processes = Scripted() {
+        with Processes = &children {
             // One at once, so the lines have one order.
             let options = TestOptions(jobs: Some(1), seed: None, times: 1)
             assert(run(heap, &[package.move()], 2, options) is Ok(false))
         }
     }
     let expected = "
-        test a has run for 60 s
-        test a ... ok
-        test b has run for 60 s
-        test b ... ok
-        test c ... failed
+        test p/a has run for 60 s
+        test p/a ... ok
+        test p/b has run for 60 s
+        test p/b ... ok
+        test p/c ... failed
             not run: no such file or folder
 
         1 of 3 tests failed, 2 not run
 
     "
     printed.text.lock(|text| assert(text.as_str() == expected))
+}
+
+/// Keeps the lines that say how a test ended.
+@when(test)
+fn ends(text: &Str, heap: Heap) -> String {
+    mut ends = String.new(heap)
+    for line in text.lines() {
+        if line.contains(" ... ") {
+            ends.append("${line}\n")
+        }
+    }
+    ends.move()
+}
+
+/// Each fails, and where `a` and `b` run at once `a` ends last.
+@when(test)
+struct SecondFirst { }
+
+impl Script for SecondFirst {
+    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static {
+        let after = if command.args[0] == "a" { 1_usize } else { 0 }
+        Ok(ChildScript(ended: Some(Ended.Exited(1)), after:))
+    }
+}
+
+test "failures are searched in the order of the tests, whichever ended first" fn(heap: Heap)
+        uses Clock, Threads {
+    let package = package_of(heap, &["a", "b"], TestRuns.Cases(1))
+    let children = ScriptedChildren.new(heap, SecondFirst())
+    let printed = Printed.new(heap)
+    with Out = &printed {
+        with Processes = &children {
+            let options = TestOptions(jobs: Some(2), seed: None, times: 1)
+            assert(run(heap, &[package.move()], 0, options) is Ok(false))
+        }
+    }
+    let expected = "
+        test p/a ... failed at case 1 of 1
+        test p/b ... failed at case 1 of 1
+
+    "
+    printed.text.lock(|text| assert(ends(text.as_str(), heap).as_str() == expected))
+}
+
+test "the tries of a test run at once where it uses no effect" fn(heap: Heap) {
+    let cases = [
+        (jobs: None, has_effects: false, width: 16_usize),
+        (jobs: Some(3_usize), has_effects: false, width: 3),
+        (jobs: Some(17), has_effects: false, width: 16),
+        (jobs: Some(3), has_effects: true, width: 1),
+        (jobs: None, has_effects: true, width: 1),
+    ]
+    mut package = package_of(heap, &["a"], TestRuns.Cases(1))
+    let test = &mut package.tests[0]
+    let place = TestPlace(executable: "x", folder: ".")
+    for case in &cases {
+        let (jobs:, has_effects:, width:) = *case
+        test.has_effects = has_effects
+        let options = TestOptions(jobs:, seed: None, times: 1)
+        assert(Listed(place:, test:).case_test(options).width == width)
+    }
 }

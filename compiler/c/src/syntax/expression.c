@@ -273,7 +273,7 @@ static bool worded_pattern(const Parser *p) {
             if (k != T_IDENT && k != T_DOT && k != T_PIPE) {
                 return false;
             }
-        } else if (k == T_LC || k == T_RC || k == T_EOF) {
+        } else if (k == T_LC || k == T_RC || k == T_NL || k == T_EOF) {
             return false;
         } else if (k == T_LET ||
                    (k == T_MUT && previous != T_AMP && previous != T_AND && previous != T_STAR)) {

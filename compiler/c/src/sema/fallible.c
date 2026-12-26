@@ -93,7 +93,7 @@ Expr *returned(Checker *c, Expr *e, Type want) {
 Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
     const Item *item =
         require_lang(c->syntax, &c->checked->lang, LI_OPTION, span_of(n), "`checked_from` gives");
-    if (!item || declared_type(c, item, n).kind == UNKNOWN ||
+    if (!item || declared_type(c, item).kind == UNKNOWN ||
         item->value.record->generics.count != 1) {
         return make_expr(c, n, BLOCK, (Type){.name = "?"}, NULL);
     }

@@ -137,8 +137,8 @@ fn at_worded_pattern(parser: &Parser) -> bool {
             .RParen | .RBracket if depth > 0 => { depth -= 1 },
             .Eq | .Colon if depth == 0 => return has_word,
             .Ident | .Dot | .Pipe => { },
-            // No pattern has a block, so each token is passed once.
-            .LBrace | .RBrace | .Eof => return false,
+            // No pattern has a block, and a line of one goes on with what ends it, so each token is passed once.
+            .LBrace | .RBrace | .Newline | .Eof => return false,
             _ if depth == 0 => return false,
             .KwLet => { has_word = true },
             .KwMut if !(before is .Amp | .AmpAmp | .Star) => { has_word = true },

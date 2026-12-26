@@ -3,8 +3,7 @@
 use check.{Checker, Expect, FieldName, FieldsOf, StatedArgs, call}
 use check.call.{arguments_alone, declared, forget_args, item_args}
 use check.comptime_value.{Picked, named_constant, picked}
-use check.fallible.could_be
-use check.fit.{is_same, never_where_unstated}
+use check.fit.{could_be, is_same, never_where_unstated}
 use check.offered.among_fields
 use check.pattern.variant_named
 use check.reflection.{each_turn, holds_fields, seeing_module}

@@ -155,6 +155,38 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
             written:
                 "use shapes.{Ends, Few, Held, Part, change, count, ends, few, seen}\nfn f() -> u16 {\n    let value: Few[u16] = few(3)\n    count(value.move())\n}\n",
         ),
+        // One in each arm that has a value, or that a parameter of the result's type takes.
+        (
+            text: "fn f(a: u8) -> u8 { seen(‹match a { 1 => 5, _ => 6 }›) }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    let value: u8 = match a {\n        1 => 5,\n        _ => 6,\n    }\n    seen(value)\n}\n",
+        ),
+        (
+            text:
+                "use core.panic.panic\nfn f(a: u8) -> u8 { seen(‹match a { 1 => 5, _ => { panic(\"\") } }›) }\n",
+            written:
+                "use core.panic.panic\nfn f(a: u8) -> u8 {\n    let value: u8 = match a {\n        1 => 5,\n        _ => { panic(\"\") },\n    }\n    seen(value)\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> u8 { seen(‹match a { 1 => 5, _ => a }›) }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    let value = match a {\n        1 => 5,\n        _ => a,\n    }\n    seen(value)\n}\n",
+        ),
+        (
+            text: "use core.cmp.min\nfn f() -> u8 { seen(‹min(1, 2)›) }\n",
+            written:
+                "use core.cmp.min\nfn f() -> u8 {\n    let value: u8 = min(1, 2)\n    seen(value)\n}\n",
+        ),
+        (
+            text: "use core.cmp.min\nfn f(a: u8) -> u8 { seen(‹min(a, 2)›) }\n",
+            written:
+                "use core.cmp.min\nfn f(a: u8) -> u8 {\n    let value = min(a, 2)\n    seen(value)\n}\n",
+        ),
+        (
+            text: "use core.cmp.min\nfn f() -> u8 { seen(‹min[u8](1, 2)›) }\n",
+            written:
+                "use core.cmp.min\nfn f() -> u8 {\n    let value = min[u8](1, 2)\n    seen(value)\n}\n",
+        ),
         // What is read before it is changed by none of it.
         (
             text: "fn f(a: u8) -> u8 { mut b = a\n    b + ‹a * 2› }\n",
@@ -385,6 +417,19 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
             written:
                 "@when(test)\nfn f(a: u8) -> u8 {\n    taken_out(a)\n}\n\n@when(test)\nfn taken_out(a: u8) -> u8 {\n    a + 1\n}\n",
         ),
+        (
+            text:
+                "comptime A = true\ncomptime B = false\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@when(A || B)\ntest \"one\" { ‹let a = seen(1)›\n    seen(a).drop() }\n",
+            written:
+                "comptime A = true\ncomptime B = false\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@when(A || B)\ntest \"one\" {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when((A || B) && test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+        ),
+        // Under what a method says.
+        (
+            text:
+                "struct Own { }\nimpl Own { @when(LIMIT_ON)\n    fn f(a: u8) -> u8 { ‹a + 1› } }\ncomptime LIMIT_ON = true\n",
+            written:
+                "struct Own { }\nimpl Own {\n    @when(LIMIT_ON)\n    fn f(a: u8) -> u8 {\n        Self.taken_out(a)\n    }\n\n    @when(LIMIT_ON)\n    fn taken_out(a: u8) -> u8 {\n        a + 1\n    }\n}\ncomptime LIMIT_ON = true\n",
+        ),
         // A name that is there.
         (
             text: "fn taken_out() { }\nfn f(a: u8) -> u8 { ‹a + 1› }\n",
@@ -532,6 +577,24 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
             text: "fn f(a: u8, c: bool) -> u8 { let ‹b› = a & 1\n    if c { b } else { 0 } }\n",
             written: "fn f(a: u8, c: bool) -> u8 {\n    if c { a & 1 } else { 0 }\n}\n",
         ),
+        // The condition of an arm and the value of a `with` take none.
+        (
+            text:
+                "fn f(a: u8, c: Option[u8]) -> u8 { let ‹b› = a == 1\n    match c { Some(n) if b => n, _ => 0 } }\n",
+            written:
+                "fn f(a: u8, c: Option[u8]) -> u8 {\n    match c {\n        Some(n) if a == 1 => n,\n        _ => 0,\n    }\n}\n",
+        ),
+        (
+            text:
+                "use core.marker.Copy\nuse shapes.{Said, told}\n@derive(Copy)\nstruct Loud { }\nimpl Said for Loud { fn say(self: &Self, n: u8) { } }\nfn f(k: &Loud) { let ‹b› = *k\n    with Said = b { told(1) } }\n",
+            written:
+                "use core.marker.Copy\nuse shapes.{Said, told}\n@derive(Copy)\nstruct Loud { }\nimpl Said for Loud { fn say(self: &Self, n: u8) { } }\nfn f(k: &Loud) {\n    with Said = *k { told(1) }\n}\n",
+        ),
+        // Each number whose type the `let` says.
+        (
+            text: "fn f() -> bool { let ‹b›: u8 = 1 + 2\n    b == 3 }\n",
+            written: "fn f() -> bool {\n    1_u8 + 2 == 3\n}\n",
+        ),
         // Comments stay.
         (
             text:
@@ -595,6 +658,7 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
         // A comment would be lost, or be there twice.
         "fn f(a: u8) -> u8 {\n    let ‹b› = // One.\n        a\n    b\n}\n",
         "fn f(a: u8) -> bool {\n    let ‹b› = a & // One.\n        a\n    b == b\n}\n",
+        "fn f(a: u8) -> u8 {\n    let ‹b› = (a + 1 // Why.\n    )\n    b\n}\n",
     ]
     assert(wrongly_offered(heap, &others, LET).as_str() == "")
 }
@@ -740,6 +804,31 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         (
             text: "fn g() -> u8 { 1 }\nfn f() -> bool { ‹g›() == 1 }\n",
             written: "fn g() -> u8 { 1 }\nfn f() -> bool {\n    1_u8 == 1\n}\n",
+        ),
+        (
+            text:
+                "fn g(c: bool) -> u8 { if c { 1 } else { 2 } }\nfn f(c: bool) -> bool { let q = ‹g›(c)\n    q == 3 }\n",
+            written:
+                "fn g(c: bool) -> u8 { if c { 1 } else { 2 } }\nfn f(c: bool) -> bool {\n    let q = if c { 1_u8 } else { 2_u8 }\n    q == 3\n}\n",
+        ),
+        (
+            text:
+                "fn g() -> Option[i8] { seen(1).drop()\n    Some(-1) }\nfn f() -> bool { let q = ‹g›()\n    q is Some(_) }\n",
+            written:
+                "fn g() -> Option[i8] { seen(1).drop()\n    Some(-1) }\nfn f() -> bool {\n    let q = {\n        seen(1).drop()\n        Some(-1_i8)\n    }\n    q is Some(_)\n}\n",
+        ),
+        (
+            text:
+                "fn g() -> Array[u8, 3] { [1, 2, 3] }\nfn f() -> bool { let q = ‹g›()\n    q[0] == 1 }\n",
+            written:
+                "fn g() -> Array[u8, 3] { [1, 2, 3] }\nfn f() -> bool {\n    let q = [1_u8, 2, 3]\n    q[0] == 1\n}\n",
+        ),
+        // One that a parameter of both types takes is told once, and one that says a type by itself not at all.
+        (
+            text:
+                "use shapes.{Few, few}\nfn g() -> Few[(a: u8, b: u16)] { few((a: 1, b: 2_u16)) }\nfn f() { let q = ‹g›()\n    q.drop() }\n",
+            written:
+                "use shapes.{Few, few}\nfn g() -> Few[(a: u8, b: u16)] { few((a: 1, b: 2_u16)) }\nfn f() {\n    let q = few((a: 1_u8, b: 2_u16))\n    q.drop()\n}\n",
         ),
         // An effect is no argument.
         (
@@ -1151,6 +1240,15 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         ).as_str() ==
             "",
     )
+    // A comment would be lost.
+    assert(
+        wrongly_offered(
+            heap,
+            &["fn f(a: Option[u8], b: u8) -> u8 { a ‹else› (b & 1 // Why.\n    ) }\n"],
+            MATCH,
+        ).as_str() ==
+            "",
+    )
     // It tests more, or nothing by an `is`, or stands after an `else`.
     assert(
         wrongly_offered(
@@ -1200,6 +1298,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
                 "fn f(a: bool) { ‹if› a { } }\n",
                 "fn f() -> u8 { ‹if› Some(ends()) is Some(_) { 1 } else { 2 } }\n",
                 "fn f(a: bool) -> u8 { ‹if› a { 1 } else // Why.\n    { 2 } }\n",
+                "fn f(a: bool, b: bool) -> u8 { ‹if› !(a && b // Why.\n    ) { 1 } else { 2 } }\n",
             ],
             TURN,
         ).as_str() ==

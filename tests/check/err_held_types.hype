@@ -1,0 +1,50 @@
+//- package
+name = "hype.core"
+//- main
+// A struct holds itself also by a name for a type, and by what a parameter is where it is left out.
+struct Box[T] { value: T }
+
+comptime Boxed = Box[ByName]
+
+struct ByName { boxed: Boxed }
+
+struct Late { boxed: LateBoxed }
+
+comptime LateBoxed = Box[Late]
+
+struct Holds[T = ByDefault] { value: T }
+
+struct ByDefault { held: Holds }
+
+enum Maybe[T = ByVariant] { There(value: T), Absent }
+
+struct ByVariant { held: (a: u8, b: Array[Maybe, 2]) }
+
+// The field is that of the last of those that hold one another.
+struct Far[T = Near] { value: T }
+
+struct Near { middle: Middle }
+
+struct Middle { far: Far }
+
+// A default that is the parameter before it, held where that is not.
+struct Pair[A, B = A] { first: &A, second: B }
+
+struct ByPair { pair: Pair[ByPair] }
+
+// None of these has a value in itself.
+struct Lent[T = ByLoan] { value: &T }
+
+struct ByLoan { lent: Lent }
+
+struct Given[T = Stated] { value: T }
+
+struct Stated { given: Given[u8] }
+
+struct Pairs[A, B = A] { first: &A, second: &B }
+
+struct ByPairs { pairs: Pairs[ByPairs] }
+
+fn sizes(given: Given, stated: Stated) -> u8 { given.value.given.value }
+
+fn main() { }

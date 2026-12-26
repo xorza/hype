@@ -1,0 +1,24 @@
+src/main.hype:13:6: error: this impl of `Deep` overlaps another: some type fits both
+impl Deep for W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[...
+     ^^^^
+src/main.hype:11:9: note: the other impl
+impl[T] Deep for W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W...
+        ^^^^
+src/main.hype:27:30: error: this impl of `Fits` overlaps another: some type fits both
+impl[U0, U1, U2, U3, U4, U5] Fits for Five[
+                             ^^^^
+src/main.hype:19:26: note: the other impl
+impl[T0, T1, T2, T3, T4] Fits for Five[
+                         ^^^^
+src/main.hype:66:20: error: this type is written with more than 65536 types or nested more than 512 deep
+comptime TooDeep = W[Whole]
+                   ^^^^^^^^
+src/main.hype:71:192: error: this type is written with more than 65536 types or nested more than 512 deep
+...[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[W[Late1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]...
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:107:15: error: this type is written with more than 65536 types or nested more than 512 deep
+struct S6[T = S7] { value: T }
+              ^^
+src/main.hype:1397:20: error: more than 768 types, names for types and defaults lead to this type, each to the next
+comptime Name769 = Name770
+                   ^^^^^^^

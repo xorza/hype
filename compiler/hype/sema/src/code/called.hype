@@ -1,6 +1,7 @@
 //! What a call does, where the body of its function may stand for it.
 
 use code.{Code, Part, parts_of}
+use code.open_numbers.{OpenNumber, open_numbers}
 use code.reads.{Read, Uses, is_taken_for_another}
 use core.cmp.Eq
 use core.iter.Iterator
@@ -18,12 +19,12 @@ use syntax.token.{TokenId, TokenKind}
 /// A call whose function gives the value that its body ends with.
 export struct Called {
     export def: DefId,
-    /// The type of its value where the call is.
-    export ty: TyId,
     /// Of each parameter, in their order.
     export args: Vec[Argument],
     /// The places that the body gives away by ending with them. One written with no `.move()` takes it anywhere else.
     export moved: Vec[NodeId],
+    /// The numbers of what the body ends with that the type of the function's result says that of.
+    export numbers: Vec[OpenNumber],
     /// The names that the body binds, its parameters the first.
     export bound: &[TokenId],
     /// Whether `Self` is the same type in the body as where the call is.
@@ -48,6 +49,8 @@ export struct Argument {
     /// The value as it is written at the call.
     export node: NodeId,
     export meant: Meant,
+    /// The numbers of it that the parameter alone says the type of.
+    export numbers: Vec[OpenNumber],
     /// Whether the parameter alone states the type of what is given.
     export is_taken_for_another: bool,
     /// Where the body names the parameter.
@@ -84,8 +87,8 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
         .Impl(block) if program.impls[block].of is .Ty(..) => { },
         _ => return None,
     }
-    match program.asts[program.def_file(def)].node(program.defs[def].node) {
-        .Fn(asyncness: .Plain, safety: .Safe, linkage: .Own, body: Some(_), ..) => { },
+    let body = match program.asts[program.def_file(def)].node(program.defs[def].node) {
+        .Fn(asyncness: .Plain, safety: .Safe, linkage: .Own, body: Some(body), ..) => body,
         _ => return None,
     }
     let of = Code.of(program, def)?
@@ -117,9 +120,9 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
     Some(
         Called(
             def:,
-            ty: hir.tys[found?],
             args: args.move(),
             moved: moved.move(),
+            numbers: open_numbers(&of, body),
             bound: of.body.hir.binding_tokens.as_slice(),
             is_of_one_type:,
         ),
@@ -176,6 +179,7 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
             mutability: param.mutability,
             node:,
             meant: meant(code, node, given),
+            numbers: open_numbers(code, node),
             is_taken_for_another:,
             reads: read_at.reads(),
             is_free:,

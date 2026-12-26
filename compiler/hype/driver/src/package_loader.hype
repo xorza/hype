@@ -109,11 +109,7 @@ impl PackageLoader {
         }
         let heap = self.heap
         let files = core_files()
-        // An editor opens a file by its path, and has the text of one that it holds open.
-        let folder = match self.graph.reader {
-            .Command | .Formatter => String.from(heap, CORE_PACKAGE),
-            .Editor(core:, ..) => Cache.open(heap)?.core(core)?,
-        }
+        let folder = core_folder(heap, self.graph.reader)
         let place = PackagePlace(
             workspace: None,
             role: Role.Dependency,
@@ -292,4 +288,17 @@ impl PackageLoader {
         let (shown:, ..) = first.file(heap, MANIFEST_FILE)
         LoadError.Cycle(manifest: shown.move(), folders: folders.move())
     }
+}
+
+/// The folder that the files of the `core` this compiler holds are named in. An editor opens one by its path, and has
+/// the text of one that it holds open. Where the cache is not to be had it opens none, and is told of the rest of the
+/// program all the same.
+fn core_folder(heap: Heap, reader: Reader) -> String
+        uses Clock, Env, Fs {
+    if reader is .Editor(core:, ..) &&
+            Cache.open(heap) is Ok(cache) &&
+            cache.core(core) is Ok(folder) {
+        return folder.move()
+    }
+    String.from(heap, CORE_PACKAGE)
 }

@@ -9,6 +9,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use hidden_char.Untrusted
 use span.Span
 
 export comptime FileId = Id[SourceFile]
@@ -25,12 +26,13 @@ export struct SourceFile {
 @derive(Copy, Eq)
 export struct LineCol { export line: usize, export col: usize }
 
-/// A place in a file as it prints: `path:line:col`, the line and the column from 1.
+/// A place in a file as it prints: `path:line:col`, the line and the column from 1, a hidden character of the
+/// path by its number.
 pub struct Position { name: &Str, at: LineCol }
 
 impl Show for Position {
     fn show(self: &Self, out: &mut Writer) {
-        out.write("${self.name}:${self.at.line + 1}:${self.at.col + 1}")
+        out.write("${Untrusted(text: self.name)}:${self.at.line + 1}:${self.at.col + 1}")
     }
 }
 
@@ -58,6 +60,15 @@ impl SourceFile {
             }
         }
         SourceFile(name: name.move(), text: text.move(), line_starts: line_starts.move())
+    }
+
+    /// A file of which the name alone is known: it has no text, so it is never too long.
+    export fn of_name(heap: Heap, name: String) -> SourceFile {
+        SourceFile(
+            name: name.move(),
+            text: String.new(heap),
+            line_starts: Vec.from(heap, [0_usize]),
+        )
     }
 
     /// The path as it was given.
@@ -127,16 +138,16 @@ impl SourceFile {
     }
 }
 
-/// A file of the text, for a test.
-export fn file_of(heap: Heap, text: &Str) -> SourceFile {
-    SourceFile.new(heap, String.from(heap, "a.hype"), String.from(heap, text)) catch _ {
+/// A short file, for a test.
+export fn file_of(heap: Heap, name: &Str, text: &Str) -> SourceFile {
+    SourceFile.new(heap, String.from(heap, name), String.from(heap, text)) catch _ {
         panic("the text is short")
     }
 }
 
 test "an offset is a line and a column of characters" fn(heap: Heap) {
     // "é" is bytes 1..3, the second line starts at 5 and the third, which is empty, at 8.
-    let file = file_of(heap, "aéb\nc\r\n")
+    let file = file_of(heap, "a.hype", "aéb\nc\r\n")
     let cases = [
         (offset: 0_usize, line: 0_usize, col: 0_usize),
         (offset: 1, line: 0, col: 1),
@@ -156,7 +167,7 @@ test "an offset is a line and a column of characters" fn(heap: Heap) {
 }
 
 test "a line ends before its line end" fn(heap: Heap) {
-    let file = file_of(heap, "ab\nc\r\n\nd")
+    let file = file_of(heap, "a.hype", "ab\nc\r\n\nd")
     let ends = [
         (start: 0_usize, end: 2_usize),
         (start: 3, end: 4),
@@ -171,7 +182,7 @@ test "a line ends before its line end" fn(heap: Heap) {
 }
 
 test "a place prints from 1" fn(heap: Heap) {
-    let file = file_of(heap, "ab\nc")
+    let file = file_of(heap, "a.hype", "ab\nc")
     assert(String.from(heap, file.position(0)).as_str() == "a.hype:1:1")
     assert(String.from(heap, file.position(4)).as_str() == "a.hype:2:2")
     assert(file.slice(Span.new(1, 4)) == "b\nc")

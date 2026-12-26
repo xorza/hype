@@ -13,3 +13,12 @@ fn exponents() {
     let g = 1e5_
     let h = 0x1_e9 + 1_f64 + 1_000_u32 + 1e5_f32
 }
+
+// What starts no token, and is not seen in its line for what it is.
+fn unseen() {
+    let a = 1_i32
+    let b = 2_i32 ​
+    let c = 3_i32 　
+    let d = 4_i32 󠄁
+    let e = 5_i32 é
+}

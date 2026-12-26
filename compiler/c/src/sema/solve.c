@@ -393,7 +393,7 @@ static void forget(const Solution *e) {
     *link = e->next;
 }
 static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
-    if (argument_types(goal->args) > TYPE_LIMIT) {
+    if (oversized_list(argument_types(goal->args))) {
         return (Selection){.reason = GOAL_TOO_LARGE};
     }
     if (!inferred(goal->args)) {
@@ -528,7 +528,8 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
                     type.name, "` implements `");
         const char *reason = result.reason == TOO_DEEP ? "` follows more than 128 impls"
                              : result.reason == GOAL_TOO_LARGE
-                                 ? "` asks it of one written with more than 65536 types"
+                                 ? "` asks it of one written with more than 65536 types or nested "
+                                   "more than 512 deep"
                                  : "` is not known here: which fields it has, its arguments say";
         problem.text = combine(c->arena, start, bound_name(c->arena, failed), reason);
     } else if (thread_trait(failed->trait->lang) &&

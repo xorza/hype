@@ -14,10 +14,10 @@ use program.effect_packages.hold_to_effect_lists
 use program.entry.entries
 use program.frame.lay_out_frames
 use program.instances.{Reach, RunBy, check_defaults}
-use program.tests.{empty_program, file, rendered}
+use program.tests.{empty_program, rendered}
 use resolve.Resolver
 use resolve.dyn_types.refuse_dyns
-use source.source_file.FileId
+use source.source_file.{FileId, file_of}
 
 /// How far the check of a program is.
 pub enum Progress {
@@ -45,6 +45,8 @@ pub enum Read {
     Names,
     /// The headers of the `impl` blocks, and what the blocks of a type give it.
     Members,
+    /// What each trait builds on.
+    Supertraits,
     /// The bounds of each parameter, trait and associated type: before them nothing says what an
     /// associated type is.
     Bounds,
@@ -59,8 +61,9 @@ impl Read {
         match self {
             .Names => 0,
             .Members => 1,
-            .Bounds => 2,
-            .Structs => 3,
+            .Supertraits => 2,
+            .Bounds => 3,
+            .Structs => 4,
         }
     }
 }
@@ -180,8 +183,8 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
         pub fn same[T](x: T) -> T { x }
         fn wrong() -> u8 { true }
     "
-    program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
-    let b = program.add_module(package, &["b"], file(heap, "src/b.hype", b))
+    program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
+    let b = program.add_module(package, &["b"], file_of(heap, "src/b.hype", b))
     let b = program.module(b).file
     (program: program.move(), b:)
 }
@@ -189,7 +192,7 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
 test "a program with a syntax error is checked no further" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)
     let main = "fn main() { let a: bool = 1_u8 }\nfn"
-    let main = program.add_module(package, &["main"], file(heap, "src/main.hype", main))
+    let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main))
     program.read_program(RUN)
     assert(program.progress is .Stopped)
     let main = program.module(main).file

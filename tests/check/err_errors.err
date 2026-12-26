@@ -109,3 +109,6 @@ src/main.hype:140:16: error: `fail` cannot leave a deferred call
 src/main.hype:140:21: error: expected `bool`, found `i32`
     defer wait(fail 1_i32)
                     ^^^^^
+src/main.hype:144:44: error: expected `Option[*u8]`, found `*i32`
+fn wrong_pointer(p: *i32) -> Option[*u8] { p }
+                                           ^

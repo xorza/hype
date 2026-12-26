@@ -3,13 +3,12 @@
 use core.cmp.Eq
 use core.string.String
 use core.vec.Vec
-use open_number.is_open_number
-use rewrite.{Edit, Piece}
+use rewrite.{Edit, Piece, splice}
 use sema.code.called.Meant
+use sema.code.open_numbers.OpenNumber
 use sema.code.reads.Read
 use sema.program.Program
 use sema.program.names.ty_source
-use sema.program.ty.TyId
 use slot.{Parents, is_open}
 use source.source_file.FileId
 use source.span.Span
@@ -22,8 +21,8 @@ pub struct StandIn {
     pub file: FileId,
     pub node: NodeId,
     pub meant: Meant,
-    /// Its type, where its name alone said that.
-    pub told: Option[TyId],
+    /// The numbers of it whose type its name alone said.
+    pub numbers: &[OpenNumber],
 }
 
 /// What is written, and the node that is once it is read again.
@@ -89,13 +88,9 @@ impl StandIn {
             .Lent(.Mutable) => out.push(Piece.Text(String.from(heap, "&mut "))),
             .AsWritten | .Moved => { },
         }
-        if self.told is Some(ty) && is_open_number(self.program, self.file, node) {
-            let ty = ty_source(self.program, ty)
-            out.push(Piece.Text(String.from(heap, "${self.text_of(node)}_${ty}")))
-            return
-        }
         let text = self.program.files()[self.file].text()
-        out.push(Piece.Kept(file: self.file, at: self.ast().span(text, node)))
+        let typed = typed(self.program, self.file, self.numbers)
+        splice(self.file, self.ast().span(text, node), typed.move(), out)
         if meant == Meant.Moved {
             out.push(Piece.Text(String.from(heap, ".move()")))
         }
@@ -126,6 +121,20 @@ impl StandIn {
         }
         met
     }
+}
+
+/// Each of `numbers`, which are in `file`, with its type.
+pub fn typed(program: &Program, file: FileId, numbers: &[OpenNumber]) -> Vec[Edit] {
+    let heap = program.heap
+    let ast = program.ast(file)
+    let file = &program.files()[file]
+    mut edits = Vec.new(heap)
+    for OpenNumber(node:, ty:, ..) in numbers {
+        let at = ast.span(file.text(), *node)
+        let text = String.from(heap, "${file.slice(at)}_${ty_source(program, *ty)}")
+        edits.push(Edit(at:, pieces: Vec.from(heap, [Piece.Text(text.move())])))
+    }
+    edits
 }
 
 /// What is in the parentheses around a value.

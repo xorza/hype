@@ -104,7 +104,7 @@ static int compile(Program *program, const Command *command, const Request *requ
     }
     if (!checked.entry) {
         const Package *package = program->packages;
-        write_string(&program->diagnostics, join(program->arena, package->folder, "src/main.hype"));
+        write_path(&program->diagnostics, join(program->arena, package->folder, "src/main.hype"));
         write_string(&program->diagnostics, ": error: ");
         write_string(&program->diagnostics,
                      module_omitted(package, "main") ? LEFT_OUT : "no `fn main`");
@@ -122,7 +122,7 @@ static int compile(Program *program, const Command *command, const Request *requ
         }
     }
     if (path_kind(program->arena, path) == PATH_OTHER) {
-        write_string(&program->diagnostics, path);
+        write_path(&program->diagnostics, path);
         write_string(&program->diagnostics, ": error: is no file\n");
         return EXIT_FAILURE;
     }
@@ -132,7 +132,7 @@ static int compile(Program *program, const Command *command, const Request *requ
     }
     if (!write_file(program->arena, path, (Text){image.data, image.length}, EXECUTABLE_FILE)) {
         const int saved = errno;
-        write_string(&program->diagnostics, path);
+        write_path(&program->diagnostics, path);
         write_string(&program->diagnostics, ": error: ");
         system_error(&program->diagnostics, saved);
         write_string(&program->diagnostics, "\n");

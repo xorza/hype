@@ -15,6 +15,7 @@ use number.Number
 use scan
 use source.hidden_char.BYTE_ORDER_MARK
 use source.span.Span
+use syntax_errors.sort
 use token.{Token, TokenKind}
 use tokens.Tokens
 
@@ -98,6 +99,7 @@ impl Lexer {
                     lexer.is_cut = false
                     if lexer.is_at_end() {
                         tokens.push(TokenKind.Eof, text.len())
+                        lexer.sort_errors()
                         return tokens
                     }
                 },
@@ -110,6 +112,14 @@ impl Lexer {
             let kind = lexer.token()
             assert(lexer.pos > start)
             tokens.push(kind, start)
+        }
+    }
+
+    /// Puts the errors in the order of the text: those of a hidden character were found first, and one of a string
+    /// that nothing closes after what is wrong in it.
+    fn sort_errors(self: &mut Self) {
+        if &mut self.whole is Some(whole) {
+            sort(whole.errors.as_mut_slice())
         }
     }
 
@@ -517,7 +527,8 @@ impl Lexer {
             return mark.kind
         }
         self.pos = scan.end_while(self.text, start, |byte| !starts_token_or_blank(byte))
-        self.error(SyntaxErrorKind.InvalidCharacter, start, self.pos)
+        let first = self.text[start..].chars().next() else { panic("a token starts in the text") }
+        self.error(SyntaxErrorKind.InvalidCharacter(first), start, self.pos)
         TokenKind.Invalid
     }
 

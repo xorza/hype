@@ -1,0 +1,97 @@
+//! What is wrong with files that no program holds.
+
+use collections.table.Table
+use core.alloc.Heap
+use core.cmp.{Ord, Ordering}
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use diagnostic.{Diagnostic, Place, Severity}
+use source_file.{FileId, SourceFile, file_of}
+use span.{Location, Span}
+
+/// Files, and what is wrong in them.
+export struct Report { files: Table[SourceFile], errors: Vec[Diagnostic] }
+
+impl Report {
+    export fn new(heap: Heap) -> Report {
+        Report(files: Table.new(heap), errors: Vec.new(heap))
+    }
+
+    /// The one error `message` about the file at `path`, whose text is not known.
+    export fn of_path(heap: Heap, path: String, message: String) -> Report {
+        mut report = Report.new(heap)
+        let place = Place.File(report.file(SourceFile.of_name(heap, path.move())))
+        let severity = Severity.Error
+        report.add(Diagnostic(severity:, message: message.move(), place:, notes: Vec.new(heap)))
+        report
+    }
+
+    /// Takes a file, to tell of what is wrong in it.
+    export fn file(self: &mut Self, source: SourceFile) -> FileId {
+        self.files.push(source.move())
+    }
+
+    /// Adds an error in one of its files, after those that stand before it or where it does.
+    export fn add(self: &mut Self, error: Diagnostic) {
+        mut at = self.errors.len()
+        while at > 0 && self.errors[at - 1].place.cmp(&error.place) == Ordering.Greater {
+            at -= 1
+        }
+        self.errors.insert(at, error.move())
+    }
+
+    export fn files(self: &Self) -> &Table[SourceFile] {
+        &self.files
+    }
+
+    /// Its errors, in the order of their places.
+    export fn errors(self: &Self) -> &[Diagnostic] {
+        self.errors.as_slice()
+    }
+
+    export fn render(self: &Self, out: &mut String) {
+        for error in &self.errors {
+            error.render(&self.files, out)
+        }
+    }
+}
+
+test "errors are in the order of their places" fn(heap: Heap) {
+    mut report = Report.new(heap)
+    let first = report.file(file_of(heap, "a", "xyz"))
+    let second = report.file(file_of(heap, "b", "xyz"))
+    let at = |file: FileId, start: usize| Place.Span(
+        Location(file:, span: Span.new(start, start + 1)),
+    )
+    // Of two at one place the first that is added stays the first.
+    for (message:, place:) in &[
+        (message: "5", place: at(second, 0)),
+        (message: "3", place: at(first, 2)),
+        (message: "1", place: at(first, 1)),
+        (message: "4", place: at(first, 2)),
+        (message: "0", place: Place.File(first)),
+        (message: "2", place: at(first, 1)),
+    ] {
+        report.add(
+            Diagnostic(
+                severity: Severity.Error,
+                message: String.from(heap, *message),
+                place: *place,
+                notes: Vec.new(heap),
+            ),
+        )
+    }
+    mut order = String.new(heap)
+    for error in report.errors() {
+        order.append(error.message.as_str())
+    }
+    assert(order.as_str() == "012345")
+}
+
+test "a file of which the name alone is known prints with its message" fn(heap: Heap) {
+    let report = Report.of_path(heap, String.from(heap, "a/b"), String.from(heap, "it is gone"))
+    mut out = String.new(heap)
+    report.render(&mut out)
+    assert(out.as_str() == "a/b: error: it is gone\n")
+}

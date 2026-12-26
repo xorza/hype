@@ -29,6 +29,7 @@ impl Search {
     ) {
         json.open_list()
         for one in &found(heap, programs, self.asked.as_str()) {
+            let uri = name_of(heap, documents, one.source) else { continue }
             json.open_object()
             json.name("name")
             json.text(one.name.as_str())
@@ -39,7 +40,7 @@ impl Search {
             json.name("location")
             json.open_object()
             json.name("uri")
-            json.text(name_of(heap, documents, one.source).as_str())
+            json.text(uri.as_str())
             json.name("range")
             write_range(one.source, one.name_at, encoding, json)
             json.close_object()

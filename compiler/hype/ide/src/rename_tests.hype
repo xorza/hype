@@ -12,7 +12,7 @@ use references.references
 use rename.rename
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
-use source.source_file.{FileId, SourceFile}
+use source.source_file.{FileId, SourceFile, file_of}
 use target.platform.Target
 use writing_tests.unmarked
 
@@ -33,28 +33,22 @@ pub fn unchecked(heap: Heap, manifest: &Str, main: &Str, shapes: &Str) -> Progra
         chooser: Chooser.Root,
         release: None,
     )
-    let package = program.add_package(file(heap, "/w/package.hype", manifest), place)
-    program.add_module(package, &["main"], file(heap, "/w/src/main.hype", main)).drop()
-    program.add_module(package, &["shapes"], file(heap, "/w/src/shapes.hype", shapes)).drop()
+    let package = program.add_package(file_of(heap, "/w/package.hype", manifest), place)
+    program.add_module(package, &["main"], file_of(heap, "/w/src/main.hype", main)).drop()
+    program.add_module(package, &["shapes"], file_of(heap, "/w/src/shapes.hype", shapes)).drop()
     let place = PackagePlace(
         workspace: None,
         role: Role.Dependency,
         chooser: Chooser.Root,
         release: None,
     )
-    let other = program.add_package(file(heap, "/other/package.hype", OTHER), place)
+    let other = program.add_package(file_of(heap, "/other/package.hype", OTHER), place)
     let text =
         "export fn far(near: u8) { }\n@non_exhaustive\nexport enum Wide { A, B(n: bool) }\nexport struct Pair { export a: bool, export b: bool }\n"
-    program.add_module(other, &["far"], file(heap, "/other/src/far.hype", text)).drop()
+    program.add_module(other, &["far"], file_of(heap, "/other/src/far.hype", text)).drop()
     let name = program.symbols.intern("other")
     program.add_dependency(package, name, other)
     program
-}
-
-fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
-    SourceFile.new(heap, String.from(heap, name), String.from(heap, text)) catch _ {
-        panic("a short text")
-    }
 }
 
 pub comptime NAMED: &Str = "name = \"a.b\""

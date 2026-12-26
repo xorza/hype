@@ -114,9 +114,7 @@ static Type tuple(Checker *c, const Node *n, Expr *value, Type want) {
     size_t length = 0;
     Expr **tail = value ? &value->first : NULL;
     const bool invalid = c->invalid_hint;
-    const bool indirect = c->indirect;
     c->invalid_hint = false;
-    c->indirect = false;
     for (const Node *field = fields; field; field = field->next) {
         const char *name = field_name(c, field);
         if (!name) {
@@ -144,7 +142,6 @@ static Type tuple(Checker *c, const Node *n, Expr *value, Type want) {
         ++length;
     }
     c->invalid_hint = invalid;
-    c->indirect = indirect;
     if (!length) {
         return unknown;
     }
@@ -180,9 +177,19 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer);
 
 // One past the limit is unknown from here on, so no walk of a type meets one.
 static Type behind(Checker *c, const Node *n, TypeKind outer) {
+    // A name for a type and a default lead on to what they stand for, with no end that is written.
+    if (c->type_depth > TYPE_READ_LIMIT) {
+        check_error(c, n,
+                    "more than 768 types, names for types and defaults lead to this type, each to "
+                    "the next");
+        return unknown;
+    }
+    ++c->type_depth;
     const Type type = any_size_behind(c, n, outer);
-    if (type.nested >= TYPE_LIMIT) {
-        check_error(c, n, "this type is written with more than 65536 types");
+    --c->type_depth;
+    if (oversized(type.nested)) {
+        check_error(c, n,
+                    "this type is written with more than 65536 types or nested more than 512 deep");
         return unknown;
     }
     return type;
@@ -772,7 +779,7 @@ void signature(Checked *checked, Function *f) {
     const size_t before = c.syntax->error_count;
     if (record_if_any(f->owner) && named_record(f->owner)->item) {
         const Item *item = named_record(f->owner)->item;
-        (void)declared_type(&c, item, item->node);
+        (void)declared_type(&c, item);
     }
     declare(&c, f);
     f->invalid_signature =
@@ -1131,7 +1138,7 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
 
 static Expr *record_method(Checker *c, const Node *n, const Node *base, const Item *item,
                            const Token *at, Type want) {
-    Type owner = declared_type(c, item, base);
+    Type owner = declared_type(c, item);
     if (owner.kind != UNKNOWN && !associated_item(c->checked, owner, text(c, at))) {
         owner = infer_instance(c, base, item->value.record);
     }
@@ -1688,8 +1695,7 @@ static Expr *call(Checker *c, const Node *n, Type want) {
     }
     if (item->node->kind == N_STRUCT) {
         return construct(
-            c, n,
-            (Constructor){.type = declared_type(c, item, callee), .base = required(n, R_CALLEE)},
+            c, n, (Constructor){.type = declared_type(c, item), .base = required(n, R_CALLEE)},
             want);
     }
     if (item->node->kind != N_FN) {
@@ -1883,7 +1889,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         if (head->kind == N_NAME || head->kind == N_FIELD) {
             const Item *item = path_item(c->module, head);
             if (item && item->node && item->node->kind == N_STRUCT) {
-                const Type owner = declared_type(c, item, written);
+                const Type owner = declared_type(c, item);
                 return construct(c, n, (Constructor){.type = owner, .base = written}, want);
             }
             if (item && item->node && !type_name(item)) {
@@ -2391,8 +2397,10 @@ static Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expec
         c->function->invalid = true;
         abandon_inference(e->type);
     }
-    if (e->type.nested >= TYPE_LIMIT) {
-        check_error(c, n, "the type of this is written with more than 65536 types");
+    if (oversized(e->type.nested)) {
+        check_error(
+            c, n,
+            "the type of this is written with more than 65536 types or nested more than 512 deep");
         e->type = unknown;
     }
     if (incomplete_layout(e->type)) {
@@ -2492,14 +2500,18 @@ static Expr *hold(Checker *c, const Node *n, Expr *e, Type want, Expect expect) 
     return e;
 }
 
-const char *qualified_module(Arena *arena, const Checked *checked, const Module *module) {
-    const Package *package = module->scope->package;
+const char *module_path(Arena *arena, const Module *module) {
     char *path = copy_text(arena, (Text){module->name, strlen(module->name)});
     for (char *s = path; *s; s++) {
         if (*s == '/') {
             *s = '.';
         }
     }
+    return path;
+}
+const char *qualified_module(Arena *arena, const Checked *checked, const Module *module) {
+    const Package *package = module->scope->package;
+    const char *path = module_path(arena, module);
     return !package->manifest.name || (checked->built == 1 && package->built)
                ? path
                : combine(arena, package->manifest.name, "/", path);
@@ -2707,7 +2719,7 @@ bool check(Checked *checked) {
                 if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
                     const Generics g = item->value.record->generics;
                     if (g.count) {
-                        (void)declared_type(c, item, item->node);
+                        (void)declared_type(c, item);
                     }
                     collect_defaults(checked, item->value.record);
                     for (size_t i = 0; i < g.count; i++) {
@@ -2715,6 +2727,15 @@ bool check(Checked *checked) {
                             (void)default_type(c, item, g.params[i]);
                         }
                     }
+                }
+            }
+        }
+    }
+    for (Package *p = program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            for (const Item *item = m->scope->first; item; item = item->next) {
+                if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
+                    refuse_circles(c, item->value.record);
                 }
             }
         }

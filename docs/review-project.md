@@ -2,17 +2,17 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 166 batches with 498 items in ten areas. No question for the owner is open.
+There are 149 batches with 447 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 23 | 57 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 14 | 32 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 21 | 52 |
+| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 13 | 31 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
-| `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
-| `driver` | the driver, manifests, collections and targets | 21 | 44 |
+| `front` | text, syntax, formatter, errors and the editor | 14 | 43 |
+| `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
@@ -506,23 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-6 | A depth that is passed is told | A type that has a trait is told to lack it | - |
-| sema-tables-8 | The bootstrap takes a `dyn` with an operation by value | C refuses a right `dyn` | - |
-| sema-bodies-5 | One walk says whether two types could be one | Right programs are refused, as three arms are missing | - |
-| front-7 | What is printed cannot drive a terminal | A name of a file drives the terminal, in both compilers | - |
-| front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | front-7 |
-| front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
-| front-8 | What `git` says | The words of `git` are given to the wrong thing | - |
-| front-12 | The order of errors, and the look ahead | An error is told late or twice, and a file of brackets is slow | - |
-| front-15 | Actions that are offered and then refused, or write the wrong thing | An action is offered and then refused | - |
-| front-16 | What the editor shows | The editor leaves out the best name | - |
-| driver-6 | A test has one name, wherever it is run | One test has two names, so other cases run | - |
-| driver-7 | What a try is given ends | A smaller case is given numbers without end | - |
-| driver-8 | Files for what two modules share | Two files, for the next one | driver-6 |
-| driver-9 | A failure that was found is told | A failure that was found is lost | driver-8 |
-| driver-10 | A try has an end of its own | One loop takes the ten seconds of the whole search | driver-7, driver-9 |
-| driver-11 | Rules with one implementation, in small | A rule has two answers, and one ends the program | - |
-| driver-12 | What is written, and what an editor loses | A device is replaced by a file, and an editor loses every error | front-9 |
 | backend-15 | Show no variable in a scratch register | A debugger shows a wrong number | - |
 | backend-16 | Tell Windows' debuggers of a variable behind an address in memory | A debugger on Windows shows no value | - |
 
@@ -534,13 +517,13 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 |---|---|---|---|
 | soundness-15 | What the compiler calls is plain, and what `@exact` is for | A program may not rest on what the compiler calls in secret | - |
 | soundness-16 | A zero before a width is written | `${n:05}` gives spaces where every reader expects zeros | - |
-| soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | sema-tables-8 |
+| soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | - |
 | soundness-19 | A bound states an associated type | `I: Iterator[Item = i32]`, which no generic function can ask for today | soundness-18 |
 | sema-bodies-10 | One NaN for every host | One source gives one program on every host | - |
-| sema-bodies-11 | A returned value is held to what the `Option` holds | A rule of the language that is not written | sema-bodies-5 |
+| sema-bodies-11 | A returned value is held to what the `Option` holds | A rule of the language that is not written | - |
 | sema-tables-9 | One reader of markers | What a marker written twice means | - |
 | front-11 | One spelling: parentheses and `-> ()` in both parsers | Two spellings of one thing are taken | - |
-| front-10 | One model for all errors | Errors of the backend get a place, and tests hold the form | front-9 |
+| front-10 | One model for all errors | Errors of the backend get a place, and tests hold the form | - |
 | front-13 | The formatter's lines and comments | The one style must not change after the release | - |
 | front-21 | One file, one module | Whether a module may be a link | front-10 |
 | core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | - |
@@ -624,11 +607,11 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
 | front-14 | The formatter's check of itself | The formatter's check compares trees | front-13 |
-| front-17 | The files of `lsp`, moved | The files of `lsp`, moves alone | front-6 |
+| front-17 | The files of `lsp`, moved | The files of `lsp`, moves alone | - |
 | front-18 | Two kinds of question | Two kinds of question | front-17 |
 | front-19 | `server.hype` by its parts | The server by its parts | front-18 |
 | front-20 | Conversations with the server | Conversations hold the parts | front-19 |
-| front-24 | One machinery for the actions | One machinery for the actions | front-15, front-16 |
+| front-24 | One machinery for the actions | One machinery for the actions | - |
 | c-19 | Layers, a move without a change | The layers of C, a move | - |
 | c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-19 |
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | c-17, harness-5 |
@@ -665,7 +648,7 @@ Each has its number before and after, measured on the final shape.
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
 | core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | core-std-18 |
 | net-libs-20 | Speed | Ciphers, headers and buffers | net-libs-16 |
-| driver-22 | The search runs nothing twice | A tenth to a third of the tries are repeated | driver-9 |
+| driver-22 | The search runs nothing twice | A tenth to a third of the tries are repeated | - |
 
 ### Wave 6. Cleanup, and tests that stand alone
 
@@ -673,7 +656,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-23 | Both ends of the protocol of a test meet | Holds the two texts of one protocol together | driver-9 |
+| driver-23 | Both ends of the protocol of a test meet | Holds the two texts of one protocol together | - |
 | sema-tables-23 | One key for no bounds | One key for no bounds | sema-tables-16 |
 | sema-tables-26 | Small things in `resolve/` | Small things | - |
 | sema-tables-27 | Small things in `program/` and `check/` | Small things | sema-tables-11 |
@@ -693,7 +676,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-7, front-10 to front-12, front-21, harness-16 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-10 to front-12, front-21, harness-16 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |

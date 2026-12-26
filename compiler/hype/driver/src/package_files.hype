@@ -25,8 +25,33 @@ pub comptime FOLDER_DEPTH_MAX: usize = 32
 /// A source file of a package, and the names of its module path.
 pub struct ModuleFile { pub path: String, pub names: Vec[String] }
 
-/// A folder still to read, and the module path it stands for.
-struct Folder { path: String, names: Vec[String] }
+impl ModuleFile {
+    /// The file at `path` from the folder `root`, whose way down from the package's `src` is `inner`. `None` where
+    /// it is no source file.
+    pub fn of(heap: Heap, root: &Str, path: &Str, inner: &Str) -> Result[Option[Self], LoadError] {
+        if extension(inner) != Some(EXTENSION) {
+            return Ok(None)
+        }
+        if parent(inner) is Some(folder) {
+            nests(heap, join(heap, root, parent(path) else "").as_str(), folder)?
+        }
+        mut names = inner.split('/').map(|name| String.from(heap, name)).collect(heap)
+        names.pop().drop()
+        names.push(String.from(heap, stem(inner) else inner))
+        Ok(Some(ModuleFile(path: String.from(heap, path), names: names.move())))
+    }
+}
+
+/// Holds that the folder at `path` is not too deep, whose way down from the package's `src` is `inner`.
+fn nests(heap: Heap, path: &Str, inner: &Str) -> Result[(), LoadError] {
+    if inner.split('/').count() > FOLDER_DEPTH_MAX {
+        fail LoadError.TooDeep(String.from(heap, path))
+    }
+    Ok(())
+}
+
+/// A folder still to read, and the way down to it from the package's `src`.
+struct Folder { path: String, inner: String }
 
 /// The folder `package` as the names of its files start: the current one's start with nothing.
 pub fn folder_of(package: &Str) -> &Str {
@@ -111,7 +136,7 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
         uses Fs {
     mut modules: Vec[ModuleFile] = Vec.new(heap)
     mut folders: Vec[Folder] = Vec.new(heap)
-    folders.push(Folder(path: join(heap, package, FOLDER), names: Vec.new(heap)))
+    folders.push(Folder(path: join(heap, package, FOLDER), inner: String.new(heap)))
     loop {
         let folder = folders.pop() else { break }
         let entries = of_path(heap, folder.path.as_str(), Fs.list(heap, folder.path.as_str()))?
@@ -123,25 +148,13 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
             let path = join(heap, folder.path.as_str(), entry.as_str())
             // A link is what it leads to.
             let info = of_path(heap, path.as_str(), Fs.info(path.as_str()))?
-            let is_folder = info.kind == FileKind.Folder
-            if !is_folder && extension(path.as_str()) != Some(EXTENSION) {
-                continue
+            let below = join(heap, folder.inner.as_str(), entry.as_str())
+            if info.kind == FileKind.Folder {
+                nests(heap, path.as_str(), below.as_str())?
+                inner.push(Folder(path: path.move(), inner: below.move()))
+            } else if ModuleFile.of(heap, "", path.as_str(), below.as_str())? is Some(module) {
+                modules.push(module.move())
             }
-            let last = if is_folder { name(path.as_str()) } else { stem(path.as_str()) }
-            let last = last else { panic("a folder lists names") }
-            mut names = folder.names
-                .iter()
-                .map(|name| String.from(heap, name.as_str()))
-                .collect(heap)
-            names.push(String.from(heap, last))
-            if !is_folder {
-                modules.push(ModuleFile(path: path.move(), names: names.move()))
-                continue
-            }
-            if names.len() > FOLDER_DEPTH_MAX {
-                fail LoadError.TooDeep(path.move())
-            }
-            inner.push(Folder(path: path.move(), names: names.move()))
         }
         // Reversed, so they come off the stack in the order of their names.
         loop {
@@ -230,15 +243,16 @@ test "a file that another program wrote is left as it is" fn(heap: Heap) -> Resu
     let is_written = file.write("theirs".as_bytes())
     file.close()
     is_written?
-    let told = match replace(heap, path, "ours", "new") {
+    mut told = String.new(heap)
+    match replace(heap, path, "ours", "new") {
         Ok(()) => panic("it is theirs"),
-        Err(error) => String.from(heap, "${error}"),
+        Err(error) => error.render(&mut told),
     }
     let left = read_text(heap, path)?
     Fs.remove(path)?
     assert(left.as_str() == "theirs")
     assert(
         told.as_str() ==
-            "build/written-since: error: another program wrote the file, which is left as it is",
+            "build/written-since: error: another program wrote the file, which is left as it is\n",
     )
 }

@@ -739,7 +739,7 @@ test "a string open at its line end is cut there" fn(heap: Heap) {
         heap,
         "\"a\\\nb",
         &["StrStart \"", "StrText a\\", "Newline \n", "Ident b"],
-        &[error(SyntaxErrorKind.UnknownEscape, 2, 3), error(kind, 0, 3)],
+        &[error(kind, 0, 3), error(SyntaxErrorKind.UnknownEscape, 2, 3)],
     )
 }
 
@@ -782,22 +782,32 @@ test "a wrong number is one token with one error" fn(heap: Heap) {
 }
 
 test "characters that start no token are one invalid token" fn(heap: Heap) {
-    let kind = SyntaxErrorKind.InvalidCharacter
-    lexes_with(heap, "a # b", &["Ident a", "Invalid #", "Ident b"], &[error(kind, 2, 3)])
+    lexes_with(
+        heap,
+        "a # b",
+        &["Ident a", "Invalid #", "Ident b"],
+        &[error(SyntaxErrorKind.InvalidCharacter('#'), 2, 3)],
+    )
     // "日" and "本" are three bytes each: the run is bytes 4..11.
     lexes_with(
         heap,
         "x = 日本; y",
         &["Ident x", "Eq =", "Invalid 日本;", "Ident y"],
-        &[error(kind, 4, 11)],
+        &[error(SyntaxErrorKind.InvalidCharacter('日'), 4, 11)],
     )
-    let texts = ["#", "$", ";", "\\", "`", "~", "é", "\u{a0}"]
-    for text in &texts {
-        let expected = String.from(heap, "Invalid ${text}")
-        lexes_with(heap, *text, &[expected.as_str()], &[error(kind, 0, text.len())])
+    for c in &['#', '$', ';', '\\', '`', '~', 'é', '\u{a0}'] {
+        let text = String.from(heap, "${c}")
+        let expected = String.from(heap, "Invalid ${c}")
+        let kind = SyntaxErrorKind.InvalidCharacter(*c)
+        lexes_with(heap, text.as_str(), &[expected.as_str()], &[error(kind, 0, text.len())])
     }
     // It is no token that ends a statement.
-    lexes_with(heap, "#\na", &["Invalid #", "Ident a"], &[error(kind, 0, 1)])
+    lexes_with(
+        heap,
+        "#\na",
+        &["Invalid #", "Ident a"],
+        &[error(SyntaxErrorKind.InvalidCharacter('#'), 0, 1)],
+    )
 }
 
 test "what nobody sees is told of and passed over" fn(heap: Heap) {

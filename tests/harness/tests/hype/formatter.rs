@@ -389,6 +389,33 @@ fn fmt_writes_the_files_of_a_package_that_change() {
 }
 
 /// A module or a manifest, by which of the two parses.
+/// A file that two names lead to is written once, and is by the other name what it is to be.
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_file_of_two_names_is_formatted_once() {
+    let ugly: &[u8] = b"fn  one(){}";
+    let root = SCRATCH.folder(
+        "fmt/linked",
+        &[
+            ("package.hype", b"name = \"t.linked\"\n"),
+            ("src/a.hype", ugly),
+            ("src/c.hype", ugly),
+        ],
+    );
+    std::os::unix::fs::symlink("a.hype", root.join("src/b.hype")).unwrap();
+    assert_eq!(
+        hype(&root, &["fmt"]),
+        printed("src/a.hype\nsrc/b.hype\nsrc/c.hype\n")
+    );
+    for name in ["a", "b", "c"] {
+        let text = fs::read_to_string(root.join(format!("src/{name}.hype"))).unwrap();
+        assert_eq!(text, "fn one() { }\n", "{name}");
+    }
+    let link = fs::symlink_metadata(root.join("src/b.hype")).unwrap();
+    assert!(link.is_symlink());
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_text_is_formatted_from_the_standard_input() {

@@ -70,6 +70,8 @@ pub struct Resolver {
     pub has_offered: bool,
     /// How many types read so far what is reflected gave.
     pub reflected_ty_count: usize,
+    /// How many types being read stand in one another.
+    pub type_depth: usize,
     /// The arguments of the types being read, the innermost last.
     pub args: Vec[Arg],
     /// What waits for the fields of every struct and enum, while the declarations are read: `None`
@@ -192,6 +194,7 @@ impl Resolver {
             tuple_fields: Vec.new(heap),
             has_offered: false,
             reflected_ty_count: 0,
+            type_depth: 0,
             args: Vec.new(heap),
             declarations: None,
         )

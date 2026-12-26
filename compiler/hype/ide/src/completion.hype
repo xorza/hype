@@ -1,7 +1,7 @@
 //! What may be written where the cursor is.
 
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.Show
 use core.iter.Iterator
 use core.marker.Copy
@@ -9,11 +9,12 @@ use core.panic.{assert, panic}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
+use fit.{Fit, fit}
 use hover.{declaration, docs_of, docs_text}
-use names.has_letters
 use sema.program.{Program, builtin}
 use sema.program.adt.variants
 use sema.program.audience.sees
+use sema.program.builtin.Builtin
 use sema.program.cursor.{OfferedField, OfferedFunction, OfferedLocal, Sense, Slot}
 use sema.program.def.{DefId, DefKind}
 use sema.program.member_key.NodeKey
@@ -162,7 +163,7 @@ export fn completion(
             asked.word.start(),
         ),
         items: Vec.new(program.heap),
-        away_count: 0,
+        is_cut: false,
     )
     match slot {
         .Member(fields:, constants:, functions:, variants_of:) => {
@@ -189,9 +190,22 @@ export fn completion(
         .Variant(def) => offers.variants(*def),
         .Name(locals:, sense:) => offers.names(locals.as_slice(), *sense),
     }
-    let is_incomplete = slot is .Name(..) &&
-        (typed.is_empty() || offers.away_count >= AWAY_COUNT_MAX)
+    let is_incomplete = slot is .Name(..) && (typed.is_empty() || offers.is_cut)
     Some(Completion(at: asked.word, items: offers.items.move(), is_incomplete:))
+}
+
+/// An item of another module that a `use` may bring in, whose name has `len` letters.
+struct Away { def: DefId, module: ModuleId, len: usize, fit: Fit }
+
+impl Away {
+    /// The best first, and of those alike the one with the fewest letters more.
+    fn compared_to(self: &Self, other: &Self) -> Ordering {
+        if self.fit != other.fit {
+            self.fit.place().cmp(&other.fit.place())
+        } else {
+            self.len.cmp(&other.len)
+        }
+    }
 }
 
 struct Offers {
@@ -202,7 +216,8 @@ struct Offers {
     has_colon: bool,
     lines: Option[UsedLines],
     items: Vec[Item],
-    away_count: usize,
+    /// Whether more names of other modules have the letters than are offered.
+    is_cut: bool,
 }
 
 impl Offers {
@@ -274,12 +289,19 @@ impl Offers {
             _ => { panic("a function of a type is in the scope of each module") },
         }
         let name = self.program.name(trait_def)
-        if !self.sees(trait_def) {
+        // One whose name the module has for another thing cannot be.
+        if !self.sees(trait_def) || self.names_one(self.program.defs[trait_def].name) {
             return
         }
         if self.bring_in(function.def, self.program.defs[trait_def].module, name) {
             self.method(function)
         }
+    }
+
+    /// Whether the module declares or brings in something by the name.
+    fn names_one(self: &Self, name: Symbol) -> bool {
+        let module = self.program.module(self.module)
+        module.items.contains(&name) || module.imports.contains(&name)
     }
 
     /// Has the one added last be the function of a type.
@@ -408,7 +430,14 @@ impl Offers {
             }
         }
         for name in &builtin.NAMES {
-            self.plain(*name, ItemKind.TypeName, Rank.Language)
+            let kind = if Builtin.from_name(*name) is Some(.LangVariant(_)) {
+                ItemKind.Variant
+            } else {
+                ItemKind.TypeName
+            }
+            if sense == Sense.Any || kind != ItemKind.Variant {
+                self.plain(*name, kind, Rank.Language)
+            }
         }
         if sense == Sense.Any {
             for word in &TokenKind.keywords(program.heap) {
@@ -418,10 +447,13 @@ impl Offers {
         if self.typed.is_empty() {
             return
         }
-        let own = module.package
-        self.away_items(own, &seen, sense)
-        for (package:, ..) in &packages_named(program, own) {
-            self.away_items(*package, &seen, sense)
+        mut away = self.away(&seen, sense)
+        // Stable, so of those alike the package's own stay first.
+        away.as_mut_slice().sort_by(|a, b| a.compared_to(b))
+        self.is_cut = away.len() > AWAY_COUNT_MAX
+        away.truncate(AWAY_COUNT_MAX)
+        for one in &away {
+            self.bring_in(one.def, one.module, program.name(one.def)).drop()
         }
     }
 
@@ -430,23 +462,27 @@ impl Offers {
             !(self.program.defs[def].kind is .Fn | .ExternFn | .ExternLet | .Comptime)
     }
 
-    /// The items of a package that a `use` may bring in, whose names the typed letters are in.
-    fn away_items(self: &mut Self, package: PackageId, seen: &Set[Symbol], sense: Sense) {
+    /// The items that a `use` may bring in, whose names the typed letters are in, those of the package first.
+    fn away(self: &Self, seen: &Set[Symbol], sense: Sense) -> Vec[Away] {
         let program = self.program
-        for (value: module, ..) in &program.package(package).modules {
-            for (key: name, value: def) in &program.module(*module).items {
-                if self.away_count >= AWAY_COUNT_MAX {
-                    return
-                }
-                let text = program.text(*name)
-                if self.sees(*def) &&
-                        !seen.contains(name) &&
-                        self.may_be(*def, sense) &&
-                        has_letters(text, self.typed) {
-                    self.bring_in(*def, *module, text).drop()
+        let own = program.module(self.module).package
+        mut packages = Vec.from(program.heap, [own])
+        for (package:, ..) in &packages_named(program, own) {
+            packages.push(*package)
+        }
+        mut away: Vec[Away] = Vec.new(program.heap)
+        for package in &packages {
+            for (value: module, ..) in &program.package(*package).modules {
+                for (key: symbol, value: def) in &program.module(*module).items {
+                    let name = program.text(*symbol)
+                    let fit = fit(name, self.typed) else { continue }
+                    if self.sees(*def) && !seen.contains(symbol) && self.may_be(*def, sense) {
+                        away.push(Away(def: *def, module: *module, len: name.len(), fit:))
+                    }
                 }
             }
         }
+        away
     }
 
     /// Offers `def` with the line that brings in `name` of `module`, and gives whether a line may.
@@ -459,7 +495,6 @@ impl Offers {
         self.item(def, Rank.Away, Form.Call)
         self.last().used = Some(edit.move())
         self.last().from = Some(path.move())
-        self.away_count += 1
         true
     }
 }

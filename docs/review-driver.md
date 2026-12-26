@@ -601,64 +601,6 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-6. A test has one name, wherever it is run
-Files: `compiler/hype/sema/src/program/{names,entry}.hype`, `driver/main.hype`, `driver/test_run.hype`, `driver/bench_run.hype`, `compiler/c/src/sema/entry.c`, `compiler/hype/driver/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/sema/src/program/names.hype:361`: a test is `main: runs` where its package is checked alone and `mona.app/main: runs` in the workspace. The name gives the seed, so its cases are others, and an older build of benches from the one is not found in the other. Target: `TestName` writes the module and the text. `PackageTests` gets `package`, from `Program.package_name`, and `shown` is what is printed and what `--only` is matched with.
-      The twin: `compiler/c/src/sema/entry.c:216`, the module's path without its package.
-      Test: the workspace of `a_workspace_runs_its_program_and_the_tests_of_its_members` with a `@cases(100)` that fails: one case number and one value, from the root and by `hype test app`. `build/<target>/mona.app.test "main: runs"` gives 0. `run_and_test.rs:417-433` stays, as the printed names do. A dump of MIR of a workspace's tests changes alike in both compilers, which `self_hosted.rs:627` holds over this repository; `tests/mir/tests.mir`, of one package, stays.
-
-#### driver-7. What a try is given ends
-Files: `library/std/src/random/cases.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/std/src/random/cases.hype:61-67`: numbers handed over for the test's own `Random` are followed by zeros without end, so `while Random.below(6) != 5` never ends. Only those of values are bounded. Target: `Numbers.next` over the three sources. The panic: "a case asks for more than 65536 numbers: zeros have to make one that ends".
-      Test: `Handed([1])` gives 1, then 65,535 zeros, and panics at the next, for values and for the test's own; `Drawn` gives 4,096 numbers and zeros and panics at the same place; `Endless` gives 65,537 numbers. In `driver/case_search.hype` the fixture `Handed` gives the same zeros and needs no bound.
-
-#### driver-8. Files for what two modules share
-Files: `driver/test_report.hype`, `driver/test_run.hype`, `driver/outcome.hype`, `driver/package_tests.hype`, `driver/test_process.hype`
-Needs: driver-6      Waits for the owner: nothing
-- [ ] No behaviour changes. `Outcome`, `Tail` and `readable` to `outcome.hype`; `PackageTests` and `PackageTest` to `package_tests.hype`; `SLOW_S` to `test_process.hype`; `SMALLER_S` to `case_search.hype`, which the report and the run both read. `bench_run` then takes nothing from `test_run`.
-      Test: those of `test_report.hype` that are of `Tail` go with it.
-
-#### driver-9. A failure that was found is told
-Files: `driver/{failed_case,case_search,test_process,test_run,test_report,bench_run}.hype`
-Needs: driver-8      Waits for the owner: nothing
-- [ ] `driver/failed_case.hype:49,51`: where a run of the halving does not start, the error replaces the failure that was found, and the test is told as "not run". Target: `find -> TestEnd`, `FailedCase.NotFound(cause)`, the outcome `first` and the line "which case it is was not found: ${cause}".
-      Test: a fixture whose third start fails with `NotFound`: `Ran(first, NotFound(NotFound))`. End to end: a test with cases that removes its own executable and then fails is "failed", with its panic.
-- [ ] `driver/failed_case.hype:76-91`: why a search stopped goes by an out-parameter, and `None` there means "time is up" by agreement. Target: `Stop` in `Tried.Stopped` and as the error of `CaseSearch.run`.
-- [ ] `driver/test_process.hype:28`: `run` gives an `Option` that three callers of four panic on. Target: `run_to_end` and `run_while` over one private loop. `Overdue`, `bench_run.run_to_end` and three panics go. `CaseTest.of_seed` is the one place that writes `<seed> <first> <end>`; `Listed.run` calls it.
-- [ ] `driver/case_search.hype:178-181`: the branch `end < step` cannot be reached, as `end >= len >= step`. Target: delete it. The pinned ends stay.
-- [ ] Nothing holds a killed try, the width, the order after the search or an error of `find`. Target: one `@when(test)` `ScriptedChildren` in `test_process.hype`, a list of ends by argument and position, for `failed_case`, `test_run` and `bench_run`.
-      Test: of three tries where the second fails, the third is killed and the first is waited for; a test with effects has one child at once, `--jobs 3` three, none given 16; two failures are printed in the order of the tests whichever ends first.
-
-#### driver-10. A try has an end of its own
-Files: `driver/{failed_case,test_report}.hype`, `compiler/hype/driver/AGENTS.md`
-Needs: driver-7, driver-9      Waits for the owner: nothing
-- [ ] `driver/failed_case.hype:114-125`: a try is stopped only when the 10 seconds of the whole run are over, so one that loops takes them all, from the failures after it too. Target: `find` measures the run of the case alone. A try ends after ten times that, 1 s at least, is killed and counts as passed, and `is_cut` says so: "a try that ran far longer was stopped, so a smaller one may fail too".
-      Test: a script where a first number below 10 never ends and one of 10 or more fails, with a clock that steps 100 ms a question: `Found(end: Least, is_cut: true)` and the first number 10. Today `TimeUp`. With no try cut the line is absent.
-
-#### driver-11. Rules with one implementation, in small
-Files: `driver/{package_files,kept,add_run,package_graph}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/kept.hype:53`: the depth of a fetched module counts the file's own name, so a package with 32 folders is taken from a folder and refused from a repository. Target: `package_files.module_of`, for both.
-      Test: a module below 32 folders is found in both, below 33 `TooDeep` in both.
-- [ ] `driver/add_run.hype:134`: `hype add` of a repository whose only `package.hype` lies in a folder such as `${a}` ends the program at the assertion in `write_formatted` (`:154`). Target: `package_folder` counts only a folder that is empty or `is_inward`. With none left it is `NoPackage`.
-      Test: the folders `${a}` and `a${b`: status 1, "is no package". A second package in `ok/` is then the one that is taken.
-- [ ] `driver/add_run.hype:126`: errors in a repository's `workspace.hype` are not told, and "is no package" is. Target: the lines of `package_graph.hype:491-497` as a function `whole_workspace(place) -> Result[&Workspace, LoadError]`, which both call.
-      Test: a repository whose `workspace.hype` is `members = 1`: its error at `1:11`.
-- [ ] `driver/add_run.hype:46`: a label that is no name, or is taken, is told only after two fetches. Target: `add` holds a given label to `is_name` and to `has_label` before `Releases.new`. The later test stays for a label that is inferred.
-      Test: `--as 1x` and `--as` with a taken name, with no `git` in `PATH`: `NoName` and `Taken`, no "fetching".
-
-#### driver-12. What is written, and what an editor loses
-Files: `driver/{executable,whole_file,package_loader}.hype`
-Needs: front-9 for the third item      Waits for the owner: nothing
-- [ ] `driver/executable.hype:59-64`: the executable is moved over a device or a pipe. Target: `BuildError.NoFile(path: String)`, printed "${path}: error: is no file", given before `compile` where `Fs.info(output)` says `FileKind.Other`, through a link too. A folder keeps its error.
-      Test: a named pipe, and a link to one: status 1, "is no file", the pipe is still there. By reading on Windows, where `Fs.info` tells no device apart: that is `core-std`'s. The variant joins the enum as front-10 draws it, public and with a `render`; done before front-10, it is a variant of the private one. The same defect in `compiler/c` is c-14, in the same words; no shared case has it, so either may go first.
-- [ ] `driver/whole_file.hype:41`: `hype fmt` stops with "written since it was read" where two names lead to one file, which it has just written itself. Target: `replace` gives `true` and writes nothing where the file holds `text` already.
-      Test: `src/b.hype` a link to `src/a.hype`, `src/c.hype` to be formatted too: status 0, all three in the one style. A file with a third text is still left alone.
-- [ ] `driver/package_loader.hype:115`: a cache that cannot be opened ends an editor's whole load, and every error of the program is lost. Target: `core_folder(heap, reader) -> String`, which falls back to `CORE_PACKAGE`.
-      Test: `hype lsp` with `HYPE_CACHE` naming a file: a wrong type in `src/main.hype` is still told. Needs front-9, by which no location is given for a file whose name is no path from the root (`compiler/hype/lsp/src/question.hype:334`).
-
 #### driver-13. `Standing` in a file of its own
 Files: `manifest/{package,standing,dependency,workspace}.hype`, `driver/package_graph.hype`, `driver/destination.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -737,7 +679,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### driver-22. The search runs nothing twice
 Files: `driver/case_search.hype`, `compiler/hype/driver/AGENTS.md`
-Needs: driver-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `driver/case_search.hype:213-225`: with `low` still 0 each step tries 0 and the same low bits again, and each round tries what the round before did: 11 to 31 % of all tries, each a process. Target: the first words only in the first step of `descend`; `first_of` leaves out what `passed` holds.
       Test: over the five rules of the file no numbers are tried twice; the ends stay the pinned ones.
 - [ ] `driver/case_search.hype:336`: a step that succeeds counts 0 tries at a width of 1, so the pinned counts and "36 to 364" in the document are too low. The true counts today are 48 to 401. Target: `first + 1`. Pin the counts after the item above, and write their range in the document.
@@ -745,7 +687,7 @@ Needs: driver-9      Waits for the owner: nothing
 
 #### driver-23. Both ends of the protocol of a test meet
 Files: `driver/test_process.hype`, its tests
-Needs: driver-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `driver/case_search.hype:40`, `driver/failed_case.hype:113,165`, `driver/bench_report.hype:18,32` against `library/std/src/random/cases.hype:80,161` and `std.bench`: the words, their order and their layout are written on both sides, and nothing in Hype joins them. Target: a test of the driver builds a package with `Session` and `executable.write`, and runs it by `run_to_end` and `run_while`.
       Test: `Numbers([1], [])` and `Numbers([], [])` of `input` make the lists `[0]` and `[]`; `of_seed(7, 3, 4)` prints the values that `Numbers.of_case(7, 3)` makes; `Turn.of_text` reads what a bench wrote. Today `run_and_test.rs:249-261` holds a part of it from the harness, and stays.
 
@@ -766,3 +708,12 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - **driver-1.** `TooManyFiles` is `TooManyNames`, "has more files or tags than `git` lists in 64 MiB", as the tags of a repository are read by the same call. `is_refused` takes the heap, for the text of an id.
 - **driver-2.** `git` in a hook has a test of its own, `the_repository_of_a_hook_is_left_alone`, whose variables are read from `git rev-parse --local-env-vars`, so a new one of `git`'s is in it by itself.
 - **driver-4.** The name of a file in `commits/` is of the repository, the tag and the hash alone, given to `keep_commit` one by one: a repository is fetched with no folder of a package named.
+- **driver-6.** A test has a `TestLabel`, its name and what is printed of it, made once, and an older build has one for each bench too.
+  `PackageTests` has no name of a package, as nothing else reads one.
+- **driver-7.** The panic counts what a case asks for its values and what it asks for itself each by itself, as they are two lists.
+- **driver-9.** The scripted children ask a `Script`, a trait, what a command does, as an implementation of an effect holds no closure, and no list by position. The width is held by the
+  `CaseTest` that a test and its options give, and the kill by a try that never ends of itself, which may not have begun where no two threads run at once.
+- **driver-10.** The tries of a search are a value, `Tries`, that has the least so far and whether one was cut, in the place of two out-parameters.
+- **driver-11.** `ModuleFile.of` makes a module of a file and holds how deep it lies, for a folder on the disk and for a repository. A label given to `add` is not held to be free before the
+  fetch where a dependency is of the same repository, as it may be the package itself, which has an answer of its own. A path in `workspace.hype` is held by `PackageGraph.require_workspace`, beside `require`.
+- **driver-12.** `BuildError.NoFile` has no path, as the text is made where the output is known; front-10 gives each its own.

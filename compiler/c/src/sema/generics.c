@@ -325,8 +325,8 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
     }
     return valid;
 }
-Type default_type(Checker *c, const Item *item, Parameter *p) {
-    if (p->fallback.name) {
+static Type fallback_of(Checker *c, const Item *item, Parameter *p) {
+    if (p->default_state == DEFAULT_READ) {
         return p->fallback;
     }
     Checker inner = {.checked = c->checked,
@@ -334,21 +334,30 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
                      .module = item->module,
                      .syntax = item->module->syntax,
                      .generics = item->value.record->generics,
-                     .indirect = p->indirect,
+                     .indirect = true,
                      .kept = &p->default_names,
                      .reading_header = c->reading_header,
-                     .type_depth = c->type_depth + 1};
+                     .type_depth = c->type_depth};
     const Node *def = required(p->node, R_DEFAULT);
-    if (p->reading_default || c->type_depth >= 256) {
+    if (p->default_state == DEFAULT_RUNNING) {
         check_error(&inner, def, "this default needs itself");
         return unknown;
     }
-    p->reading_default = true;
+    p->default_state = DEFAULT_RUNNING;
     const Type type = read_type(&inner, def);
-    p->reading_default = false;
     // With no bound read yet, what an associated type is waits for who asks later.
-    if (!c->reading_header || !p->default_names.associated) {
+    if (c->reading_header && p->default_names.associated) {
+        p->default_state = DEFAULT_PENDING;
+    } else {
+        p->default_state = DEFAULT_READ;
         p->fallback = type;
+    }
+    return type;
+}
+Type default_type(Checker *c, const Item *item, Parameter *p) {
+    const Type type = fallback_of(c, item, p);
+    if (!c->indirect && !p->indirect) {
+        read_held(c, type);
     }
     return type;
 }
@@ -398,7 +407,7 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         wrong_generic_count(c, site, item->name, min, g.count, written);
         return unknown;
     }
-    if (declared_type(c, item, n).kind == UNKNOWN) {
+    if (declared_type(c, item).kind == UNKNOWN) {
         return unknown;
     }
     Generics args = fresh_arguments(c->arena, g);

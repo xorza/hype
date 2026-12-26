@@ -3,6 +3,7 @@
 use core.cmp.Eq
 use form.{Form, Side, Written}
 use rewrite.Rewrite
+use selected.has_comment
 use sema.code.tested.{Matched, TestedArm, two_arms}
 use sema.program.Program
 use source.source_file.FileId
@@ -36,8 +37,7 @@ pub fn write_if(
     let (pattern: _, then: otherwise) = parts_of(&form, other)?
     let is_block = |node: NodeId| ast.node(node) is .Block(_)
     if !(arms.first.may_end_block || is_block(if is_first { then } else { otherwise })) ||
-            !(arms.second.may_end_block || is_block(if is_first { otherwise } else { then })) ||
-            form.loses_comment(form.node, &[value, pattern, then, otherwise]) {
+            !(arms.second.may_end_block || is_block(if is_first { otherwise } else { then })) {
         return None
     }
     mut written = Written.new(&form)
@@ -59,7 +59,8 @@ pub fn write_if(
     written.block(then)
     let is_nothing = match ast.node(otherwise) {
         .Unit => true,
-        .Block(statements) => statements.is_empty() && !form.loses_comment(otherwise, &[]),
+        .Block(statements) => statements.is_empty() &&
+            !has_comment(ast, form.text(), ast.first_token(otherwise), ast.last_token(otherwise)),
         _ => false,
     }
     if !is_nothing {

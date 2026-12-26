@@ -6,7 +6,7 @@ use core.cmp.{Eq, max, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
 use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
 use node.{
@@ -593,7 +593,7 @@ impl Parser {
         }
     }
 
-    /// Has the first `count` errors, which the lexer found, be of the items they are in. Where it is not
+    /// Has the first `count` errors, which the lexer found and are in the order of the text, be of the items they are in. Where it is not
     /// known which braces pair up, the whole file is one such item, as what stands in what is not either.
     fn claim_lexed(self: &mut Self, heap: Heap, count: usize) {
         if self.ast.errors().is_empty() {
@@ -606,6 +606,10 @@ impl Parser {
         // Where each error starts that no item so far holds. An item is after those in it, so the
         // errors are in the order of their items' ends, and those of an item are the last.
         mut open: Vec[usize] = Vec.new(heap)
+        let errors = self.ast.errors()
+        for nth in 1..count {
+            assert(errors[nth - 1].at.start() <= errors[nth].at.start())
+        }
         mut nth = 0_usize
         for item in &self.items {
             let span = self.ast.span(self.text, *item)

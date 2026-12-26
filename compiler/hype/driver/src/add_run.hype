@@ -14,6 +14,7 @@ use kept.Kept
 use listing.{Listing, Stating}
 use load_error.LoadError
 use manifest.dependency.CORE
+use manifest.folder_path.is_inward
 use manifest.manifest_edit.with_dependency
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use manifest.release.{At, Origin}
@@ -22,6 +23,7 @@ use package_files.replace
 use package_graph.PackageGraph
 use reader.Reader
 use releases.Releases
+use source.hidden_char.Untrusted
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -48,6 +50,13 @@ pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
     mut listing = Listing.read(heap, ".")?
     let path = listing.path(heap, listing.here)
     let by = path.as_str()
+    if wanted.label is Some(label) {
+        named(heap, label, by)?
+        // One from there may be the same package, which is known by its name alone.
+        if !listing.has_repository(wanted.repository) {
+            free(heap, &listing, label, by)?
+        }
+    }
     mut releases = Releases.new(heap, Reader.Command)
     let at = match wanted.at {
         Some(at) => at,
@@ -101,7 +110,7 @@ pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
         Some(label) => String.from(heap, "added ${label}: ${name}, as the workspace has it\n"),
         None => String.from(
             heap,
-            "added ${label}: ${name} ${at.shown(heap)} of `${origin.repository}`\n",
+            "added ${label}: ${name} ${at.shown(heap)} of `${Untrusted.of(&origin.repository)}`\n",
         ),
     }
     print_all(heap, told.as_str())
@@ -123,15 +132,16 @@ fn package_folder(
     // A repository says by its workspace which of its packages are for others to see.
     if kept.list.has(WORKSPACE_FILE) {
         let place = graph.read_kept_workspace(kept, "", address)?
-        if &graph.workspaces[place].stated is Some(stated) {
-            for member in stated.members() {
-                folders.push(String.from(heap, member.path.as_str()))
-            }
+        graph.require_workspace(place)?
+        for member in graph.whole_workspace(place).members() {
+            folders.push(String.from(heap, member.path.as_str()))
         }
     } else {
         for path in &kept.list.paths(heap) {
-            if name(*path) == Some(MANIFEST_FILE) {
-                folders.push(String.from(heap, parent(*path) else ""))
+            let folder = parent(*path) else ""
+            // No manifest names a package in another folder.
+            if name(*path) == Some(MANIFEST_FILE) && is_inward(folder) {
+                folders.push(String.from(heap, folder))
             }
         }
     }
@@ -182,6 +192,28 @@ fn shared_label(
             return Ok(known.move())
         }
     }
+    free(heap, listing, label, by)?
+    if name == CORE_PACKAGE {
+        fail refused(heap, by, EditError.Core)
+    }
+    named(heap, label, by)?
+    Ok(None)
+}
+
+/// Holds that `label` is a name for a dependency.
+fn named(heap: Heap, label: &Str, by: &Str) -> Result[(), LoadError] {
+    if label == CORE {
+        fail refused(heap, by, EditError.Core)
+    }
+    if !is_name(heap, label) {
+        fail refused(heap, by, EditError.NoName(String.from(heap, label)))
+    }
+    Ok(())
+}
+
+/// Holds that no dependency has the name `label`, here or where a name is one with those here.
+fn free(heap: Heap, listing: &Listing, label: &Str, by: &Str) -> Result[(), LoadError] {
+    let here = listing.here
     // A name of the workspace is one for all its members, so none of them may have it for another.
     let is_taken = listing.files.iter().any(|file| {
         let is_beside = *file is .Package(_) && here is .Package(_) && *file != here
@@ -190,13 +222,7 @@ fn shared_label(
     if is_taken {
         fail refused(heap, by, EditError.Taken(String.from(heap, label)))
     }
-    if label == CORE || name == CORE_PACKAGE {
-        fail refused(heap, by, EditError.Core)
-    }
-    if !is_name(heap, label) {
-        fail refused(heap, by, EditError.NoName(String.from(heap, label)))
-    }
-    Ok(None)
+    Ok(())
 }
 
 /// The name by which a file has the package `name` among its dependencies.

@@ -229,7 +229,7 @@ src/main.hype:3:13: note: declared here
     # Step 16 crosses the limit. Step 17 must not repeat the error.
     string(REPEAT "    let t = (a: t, b: t)\n" 17 grow)
     file(WRITE "${work}/src/main.hype" "fn main() {\n    let t = 0_u8\n${grow}}\n")
-    expect(1 "" [=[src/main.hype:18:13: error: the type of this is written with more than 65536 types
+    expect(1 "" [=[src/main.hype:18:13: error: the type of this is written with more than 65536 types or nested more than 512 deep
     let t = (a: t, b: t)
             ^^^^^^^^^^^^
 ]=] "${compiler}" check)

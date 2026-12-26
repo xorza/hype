@@ -22,9 +22,7 @@ pub fn join_if(
         _ => return None,
     }
     let (condition: second, then:) = alone(&form, inner)?
-    if !guards_alike(&form.code, first, true) ||
-            !guards_alike(&form.code, second, true) ||
-            form.loses_comment(form.node, &[first, second, then]) {
+    if !guards_alike(&form.code, first, true) || !guards_alike(&form.code, second, true) {
         return None
     }
     mut written = Written.new(&form)

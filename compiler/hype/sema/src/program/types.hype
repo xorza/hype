@@ -2,7 +2,7 @@ use collections.all_below.all_below
 use collections.interner.{Interner, SliceInterner}
 use collections.table.SideTable
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, max, min}
 use core.marker.Copy
 use core.ops.Index
 use core.vec.Vec
@@ -12,6 +12,16 @@ use value.{Value, ValueId}
 /// The most nodes a type a program works with has: a function or an impl whose type doubles each
 /// time it asks for itself passes no depth a walk of the type ends at.
 pub comptime NODES_MAX: usize = 65_536
+
+/// The most types that stand in one another in a type a program works with. Every walk of a type goes as
+/// deep, and the deepest, the reading of names that lead on to one another, takes half of the 8 MiB of a
+/// stack at this depth: at the 1024 of Clang's [`-ftemplate-depth`](https://clang.llvm.org/docs/UsersManual.html#cmdoption-ftemplate-depth)
+/// it took nearly all. A type written out nests 256 deep.
+pub comptime DEPTH_MAX: usize = 512
+
+/// The most types, names for types and defaults that lead to a type as it is read: as deep as a type may
+/// be, and some for the names.
+pub comptime READ_DEPTH_MAX: usize = DEPTH_MAX + 256
 
 /// What is so of a type anywhere in it.
 @derive(Copy, Eq)
@@ -28,6 +38,8 @@ pub struct TyFacts {
     pub holds_fn_of_closure: bool,
     /// How many types it is written with, [`NODES_MAX`] + 1 where they are more.
     pub node_count: usize,
+    /// How many types stand around the innermost one in it, [`DEPTH_MAX`] + 1 where they are more.
+    depth: usize,
 }
 
 comptime NO_FACTS: TyFacts = TyFacts(
@@ -39,6 +51,7 @@ comptime NO_FACTS: TyFacts = TyFacts(
     holds_closure: false,
     holds_fn_of_closure: false,
     node_count: 0,
+    depth: 0,
 )
 
 impl TyFacts {
@@ -53,7 +66,13 @@ impl TyFacts {
             holds_closure: self.holds_closure || other.holds_closure,
             holds_fn_of_closure: self.holds_fn_of_closure || other.holds_fn_of_closure,
             node_count: if node_count > NODES_MAX { NODES_MAX + 1 } else { node_count },
+            depth: max(self.depth, other.depth),
         )
+    }
+
+    /// Whether it is past [`NODES_MAX`] or [`DEPTH_MAX`], so no type a program works with.
+    pub fn is_too_large(self: Self) -> bool {
+        self.node_count > NODES_MAX || self.depth > DEPTH_MAX
     }
 
     /// Whether it holds no parameter and nothing unknown.
@@ -109,10 +128,15 @@ impl Types {
                 holds_closure: kind is .Closure(..),
                 holds_fn_of_closure: false,
                 node_count: 1,
+                depth: 0,
             )
             self
                 .any_part(ty, |part| {
-                    facts = facts.and(self.arg_facts(part))
+                    mut held = self.arg_facts(part)
+                    if part is .Ty(_) {
+                        held.depth = min(held.depth, DEPTH_MAX) + 1
+                    }
+                    facts = facts.and(held)
                     false
                 })
                 .drop()
@@ -148,6 +172,7 @@ impl Types {
                 holds_closure: false,
                 holds_fn_of_closure: false,
                 node_count: 0,
+                depth: 0,
             ),
         }
     }

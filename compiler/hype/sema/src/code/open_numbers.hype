@@ -1,0 +1,305 @@
+//! The numbers of a value whose type nothing in it states.
+
+use code.Code
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use hir.{Expr, ExprId}
+use program.def.DefId
+use program.ty.{Arg, TyId}
+use syntax.node.{BinaryOp, Node, NodeId}
+use syntax.number_literal.NumberLiteral
+
+/// A number written with no type, which it takes from where the value stands.
+@derive(Copy)
+export struct OpenNumber {
+    /// The literal, with no sign.
+    export node: NodeId,
+    export ty: TyId,
+}
+
+/// Those of the value at `node` that say its type once they say theirs. None where something else in it does.
+export fn open_numbers(code: &Code, node: NodeId) -> Vec[OpenNumber] {
+    let heap = code.program.heap
+    mut open = Open(code:, numbers: Vec.new(heap), by_node: Vec.new(heap))
+    open.said(node).drop()
+    open.numbers
+}
+
+struct Open {
+    code: &Code,
+    numbers: Vec[OpenNumber],
+    /// The expressions of the body in the order of their nodes, once one is asked for.
+    by_node: Vec[ExprId],
+}
+
+/// What a value says of its type.
+@derive(Copy, Eq)
+enum Said {
+    /// It is that of a number with none.
+    Nothing,
+    Type,
+    /// It ends before it has a value, which may be of any type.
+    NoValue,
+}
+
+impl Open {
+    /// Pushes the numbers of `node` where it says nothing, and none elsewhere.
+    fn said(self: &mut Self, node: NodeId) -> Said {
+        let ast = self.code.ast()
+        match ast.node(node) {
+            .Int | .Float => self.number(node, node),
+            // A sign is a part of the number.
+            .Unary(op: .Neg, operand:) if ast.node(operand) is .Int | .Float => {
+                self.number(operand, node)
+            },
+            .Paren(value) |
+            .Labeled(value:, ..) |
+            .Unary(operand: value, ..) |
+            .Unsafe(value) |
+            .Comptime(value) |
+            .With(body: value, ..) |
+            .Closure(body: value, ..) |
+            .Try(value) |
+            .Await(value) |
+            .Field(base: value, ..) |
+            .Bracket(base: value, ..) |
+            .FieldValue(value:, ..) |
+            .Binary(op: .Shl | .Shr, lhs: value, ..) => self.said(value),
+            .Binary(
+                op: .Mul | .Div | .Rem | .Add | .Sub | .BitAnd | .BitXor | .BitOr,
+                lhs:,
+                rhs:,
+            ) => self.alike(&[lhs, rhs]),
+            // A comparison is a `bool`, and an assignment has no value.
+            .Binary(..) | .Is(..) => Said.Type,
+            .Tuple(values) | .Fields(values) => self.any(ast.list(values)),
+            .ArrayLiteral(values) => self.alike(ast.list(values)),
+            .Call(callee:, args:) => self.call(node, callee, ast.list(args)),
+            .If(then:, otherwise: Some(otherwise), ..) => self.one_of(&[then, otherwise]),
+            .Else(value:, otherwise:) => self.one_of(&[value, otherwise]),
+            .Catch(value:, handler:, ..) => self.one_of(&[value, handler]),
+            .Range(start: Some(start), end: Some(end), ..) => self.alike(&[start, end]),
+            .Range(start: Some(end), ..) | .Range(end: Some(end), ..) => self.said(end),
+            .Match(arms:, ..) => self.one_of(ast.list(arms)),
+            .Arms(arms) => self.one_of(ast.list(arms)),
+            .Arm(value:, ..) => self.said(value),
+            .Block(statements) => match ast.list(statements).last() {
+                Some(last) => self.said(*last),
+                None => Said.Type,
+            },
+            .Return(_) | .Break | .Continue | .Fail(_) | .Loop(_) => Said.NoValue,
+            .Name |
+            .Char |
+            .True |
+            .False |
+            .StrLiteral(_) |
+            .Unit |
+            .If(..) |
+            .While(..) |
+            .For(..) |
+            .Range(..) |
+            .Let(..) |
+            .ComptimeLet(..) |
+            .Defer(_) |
+            .ComptimeFn(..) |
+            .Error => Said.Type,
+            // No value is one of these.
+            .File(..) |
+            .Doc |
+            .Manifest(_) |
+            .Entry(..) |
+            .Attribute(_) |
+            .When(_) |
+            .Fn(..) |
+            .Test(..) |
+            .Inner(_) |
+            .Static |
+            .UsedEffect(..) |
+            .Param(..) |
+            .TypeParam(..) |
+            .ValueParam(..) |
+            .Struct(..) |
+            .FieldDecl(..) |
+            .Members(_) |
+            .Enum(..) |
+            .Variant(..) |
+            .ExternLet(..) |
+            .Trait(..) |
+            .AssocType(..) |
+            .Effect(..) |
+            .Impl(..) |
+            .Use(..) |
+            .StrText |
+            .LineEnd |
+            .Subst(..) |
+            .Rest |
+            .VariantName(_) |
+            .ClosureParam(..) |
+            .Dyn(..) |
+            .FnType(..) |
+            .ExternFnType(..) |
+            .MutBind(_) |
+            .Wildcard => Said.Type,
+        }
+    }
+
+    /// The number written at `literal`, which `whole` is with its sign.
+    fn number(self: &mut Self, literal: NodeId, whole: NodeId) -> Said {
+        let code = self.code
+        let file = &code.program.files[code.file]
+        let number = NumberLiteral.read(file.slice(code.ast().span(file.text(), literal))) else {
+            return Said.Type
+        }
+        if number.suffix is Some(_) {
+            return Said.Type
+        }
+        let expr = self.expr_at(whole, |expr| expr is .Literal(_)) else { return Said.Type }
+        self.numbers.push(OpenNumber(node: literal, ty: code.body.hir.tys[expr]))
+        Said.Nothing
+    }
+
+    /// Values that are each a part of one.
+    fn any(self: &mut Self, nodes: &[NodeId]) -> Said {
+        mut said = Said.Type
+        for node in nodes {
+            if self.said(*node) == Said.Nothing {
+                said = Said.Nothing
+            }
+        }
+        said
+    }
+
+    /// Values of one type that are there together, so the first says it for the others.
+    fn alike(self: &mut Self, nodes: &[NodeId]) -> Said {
+        let start = self.numbers.len()
+        mut end = start
+        for node in nodes {
+            if self.said(*node) == Said.Type {
+                self.numbers.truncate(start)
+                return Said.Type
+            }
+            if end == start {
+                end = self.numbers.len()
+            }
+            self.numbers.truncate(end)
+        }
+        if end == start { Said.Type } else { Said.Nothing }
+    }
+
+    /// Values of one type of which one is there, any of which says it. Each number is told, as the others may go.
+    fn one_of(self: &mut Self, nodes: &[NodeId]) -> Said {
+        let start = self.numbers.len()
+        mut said = Said.NoValue
+        for node in nodes {
+            match self.said(*node) {
+                .Nothing => { said = Said.Nothing },
+                .Type => {
+                    self.numbers.truncate(start)
+                    return Said.Type
+                },
+                .NoValue => { },
+            }
+        }
+        said
+    }
+
+    fn call(self: &mut Self, node: NodeId, callee: NodeId, args: &[NodeId]) -> Said {
+        let code = self.code
+        let program = code.program
+        let hir = &code.body.hir
+        if self.expr_at(node, |expr| expr is .Call(..)) is Some(expr) {
+            if program.types[hir.tys[expr]] is .NeverTy {
+                return Said.NoValue
+            }
+            // What it is of is written.
+            if code.ast().node(callee) is .Bracket(..) {
+                return Said.Type
+            }
+            return match hir.exprs[expr] {
+                .Call(callee:, args:, ..) => self.of_call(node, callee, hir.lists.get(args)),
+                _ => Said.Type,
+            }
+        }
+        let made = self.expr_at(node, |expr| expr is .Struct(_) | .Variant(..))
+        match program.types[hir.tys[made else { return Said.Type }]] {
+            .Adt(args: of, ..) if !program.types.args.get(of).is_empty() => self.any(args),
+            _ => Said.Type,
+        }
+    }
+
+    /// The call of `callee` at `node`, which says no type where its result is of one that no argument says, `given`.
+    fn of_call(self: &mut Self, node: NodeId, callee: DefId, given: &[ExprId]) -> Said {
+        let program = self.code.program
+        let types = &program.types
+        let signature = match program.signatures[callee] {
+            .Done(Ok(signature)) => signature,
+            _ => return Said.Type,
+        }
+        let params = types.lists.get(signature.params)
+        let start = self.numbers.len()
+        mut said: Vec[(what: Said, end: usize)] = Vec.new(program.heap)
+        for one in given {
+            let at = self.code.body.hir.nodes[*one]
+            // What is passed for an effect is written nowhere.
+            let what = if at == node { Said.Type } else { self.said(at) }
+            said.push((what:, end: self.numbers.len()))
+        }
+        mut is_open: Vec[bool] = Vec.new(program.heap)
+        for _ in 0..given.len() {
+            is_open.push(false)
+        }
+        for param in 0..program.generics[callee].len() {
+            let holds = |nth: usize| types.holds_param(Arg.Ty(params[nth]), param)
+            if !types.holds_param(Arg.Ty(signature.ret), param) ||
+                    (0..given.len()).any(|nth| holds(nth) && said[nth].what == Said.Type) {
+                continue
+            }
+            for nth in 0..given.len() {
+                if holds(nth) && said[nth].what == Said.Nothing {
+                    is_open[nth] = true
+                }
+            }
+        }
+        mut kept: Vec[OpenNumber] = Vec.new(program.heap)
+        for nth in 0..given.len() {
+            let from = if nth == 0 { start } else { said[nth - 1].end }
+            if is_open[nth] {
+                for number in &self.numbers[from..said[nth].end] {
+                    kept.push(*number)
+                }
+            }
+        }
+        self.numbers.truncate(start)
+        for number in &kept {
+            self.numbers.push(*number)
+        }
+        if kept.is_empty() { Said.Type } else { Said.Nothing }
+    }
+
+    /// The expression written at `node` that `is_one` says it is, as the language may add others there.
+    fn expr_at(self: &mut Self, node: NodeId, is_one: &fn(Expr) -> bool) -> Option[ExprId] {
+        let hir = &self.code.body.hir
+        if self.by_node.is_empty() {
+            for expr in hir.exprs.ids() {
+                self.by_node.push(expr)
+            }
+            self.by_node
+                .as_mut_slice()
+                .sort_by(|a, b| hir.nodes[*a].index().cmp(&hir.nodes[*b].index()))
+        }
+        let start = self.by_node.as_slice().count_before(|one| {
+            hir.nodes[*one].index() < node.index()
+        })
+        for expr in &self.by_node[start..] {
+            if hir.nodes[*expr] != node {
+                break
+            }
+            if is_one(hir.exprs[*expr]) {
+                return *expr
+            }
+        }
+        None
+    }
+}

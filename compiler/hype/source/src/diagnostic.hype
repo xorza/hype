@@ -6,10 +6,10 @@ use core.cmp.{Eq, Ord, Ordering, max, min}
 use core.fmt.Writer
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use hidden_char.{CODE_DIGITS, put_hidden}
+use hidden_char.{CODE_DIGITS, Untrusted, put_hidden}
 use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
 use width
@@ -101,7 +101,7 @@ impl Diagnostic {
     ///
     /// Of a span that runs past its first line, that line's part is marked; an empty span gets one
     /// caret. A tab prints as four spaces, and a character nobody would see as its escape, in a
-    /// message too, which may quote one, so a file's bytes can neither drive the terminal nor show a line
+    /// message and the name of a file too, so a file's bytes can neither drive the terminal nor show a line
     /// in another order than it is read in. Carets are counted in the cells a terminal gives each
     /// character, so they stay under East Asian wide characters; a character with no cell, as a
     /// combining mark, is marked with the one it follows. Of a line longer than `CELLS_MAX` the part around
@@ -110,7 +110,7 @@ impl Diagnostic {
         let label = self.severity.label()
         match self.place {
             .File(file) => {
-                out.append("${files[file].name()}: ${label}: ")
+                out.append("${Untrusted(text: files[file].name())}: ${label}: ")
                 push_line(self.message.as_str(), out)
             },
             .Span(at) => {
@@ -271,7 +271,7 @@ fn cells(c: char) -> usize {
 @when(test)
 fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
     mut files = Table.new(heap)
-    let file = files.push(file_of(heap, text))
+    let file = files.push(file_of(heap, "a.hype", text))
     let diagnostic = Diagnostic(
         severity: Severity.Error,
         message: String.from(heap, "the number has no digit"),
@@ -418,7 +418,7 @@ test "a long line is cut around the marked part" fn(heap: Heap) {
 
 test "a note follows with a place or without" fn(heap: Heap) {
     mut files = Table.new(heap)
-    let file = files.push(file_of(heap, "ab\ncd\n"))
+    let file = files.push(file_of(heap, "a.hype", "ab\ncd\n"))
     let at = Location(file:, span: Span.new(3, 5))
     let diagnostic = Diagnostic(
         severity: Severity.Warning,
@@ -438,4 +438,26 @@ test "a note follows with a place or without" fn(heap: Heap) {
         out.as_str() ==
             "a.hype: warning: one    two\\u{001B}\na.hype:2:1: note: here\ncd\n^^\nnote: a remark\n",
     )
+}
+
+test "the name of a file moves no cursor" fn(heap: Heap) {
+    mut files = Table.new(heap)
+    let file = files.push(file_of(heap, "a\x1b]0;x\x07.hype", "ab"))
+    let rendered = |place: Place| {
+        let diagnostic = Diagnostic(
+            severity: Severity.Error,
+            message: String.from(heap, "wrong"),
+            place:,
+            notes: Vec.new(heap),
+        )
+        mut out = String.new(heap)
+        diagnostic.render(&files, &mut out)
+        out
+    }
+    let at = Location(file:, span: Span.new(1, 2))
+    assert(
+        rendered(Place.Span(at)).as_str() ==
+            "a\\u{001B}]0;x\\u{0007}.hype:1:2: error: wrong\nab\n ^\n",
+    )
+    assert(rendered(Place.File(file)).as_str() == "a\\u{001B}]0;x\\u{0007}.hype: error: wrong\n")
 }

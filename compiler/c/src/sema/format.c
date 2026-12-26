@@ -280,10 +280,10 @@ Expr *check_string(Checker *c, const Node *n, Type want) {
         if (!item) {
             return make_expr(c, n, LITERAL, unknown, NULL);
         }
-        fmt = declared_type(c, item, n);
+        fmt = declared_type(c, item);
         const Item *element = c->checked->lang.items[LI_PIECE];
         if (element) {
-            part = declared_type(c, element, n);
+            part = declared_type(c, element);
         }
         if (!valid_shape(fmt, part)) {
             check_error(c, n, "the declared format has the wrong shape");

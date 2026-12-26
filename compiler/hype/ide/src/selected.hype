@@ -1,6 +1,7 @@
 //! What a selection is in the tree of its file.
 
-use core.cmp.Eq
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
@@ -140,6 +141,26 @@ pub fn has_comment(ast: &Ast, text: &Str, first: TokenId, last: TokenId) -> bool
         let start = tokens.span(text, TokenId.new(nth)).end()
         text[start..tokens.get(TokenId.new(nth + 1)).start].contains("//")
     })
+}
+
+/// The comments in `at`, a part of a text, each a line of it.
+pub fn comments_in(heap: Heap, ast: &Ast, text: &Str, at: Span) -> Vec[Span] {
+    let tokens = ast.tokens()
+    mut comments = Vec.new(heap)
+    mut nth = tokens.at(at.start()).index()
+    // A comment is no token, so what is between two of them has it.
+    while nth + 1 < tokens.count() && tokens.get(TokenId.new(nth)).start < at.end() {
+        let end = min(tokens.get(TokenId.new(nth + 1)).start, at.end())
+        mut start = max(tokens.span(text, TokenId.new(nth)).end(), at.start())
+        while start < end && text[start..end].find("//") is Some(found) {
+            start += found
+            let len = text[start..end].find('\n') else (end - start)
+            comments.push(Span.new(start, start + len))
+            start += len
+        }
+        nth += 1
+    }
+    comments
 }
 
 /// Whether a comment has text on both sides of `at`.

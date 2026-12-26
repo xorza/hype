@@ -5,11 +5,13 @@ use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
+use core.string.String
 use core.vec.Vec
 use names.{declared_at, names_of}
 use rewrite.{Edit, NewName}
 use sema.program.Program
 use sema.program.record.NameUse
+use source.diagnostic.Severity
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
@@ -143,6 +145,27 @@ impl Standing {
             }
         }
         if starts.len() < self.names.len() { Some(0) } else { None }
+    }
+
+    /// The first error of `after` whose place, in `file`, names nothing but what an action wrote.
+    pub fn error_in_written(self: &Self, after: &Program, file: FileId) -> Option[String] {
+        let starts = names_in(after.heap, after.ast(file), after.files()[file].text())
+        // Another count is of names that the style writes in another way.
+        if starts.len() != self.names.len() {
+            return None
+        }
+        for one in after.diagnostics() {
+            let at = match one.place {
+                .Span(at) if at.file == file && one.severity == Severity.Error => at.span,
+                _ => continue,
+            }
+            let first = starts.as_slice().count_before(|start| *start < at.start())
+            let end = starts.as_slice().count_before(|start| *start < at.end())
+            if first < end && self.names[first..end].iter().all(|name| name is .Free) {
+                return Some(String.from(after.heap, one.message.as_str()))
+            }
+        }
+        None
     }
 
     /// Where the name that is at `place` of the other form is now. `None` of one that is new.

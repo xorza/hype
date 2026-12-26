@@ -131,16 +131,12 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         return (Type){.name = "?"};
     }
     if (name->state == PENDING) {
-        if (c->type_depth >= 256) {
-            check_error(c, at, "this type names more than 256 other types in turn");
-            return (Type){.name = "?"};
-        }
         name->state = EVALUATING;
         Checker inner = {.checked = c->checked,
                          .arena = c->arena,
                          .module = item->module,
                          .syntax = item->module->syntax,
-                         .type_depth = c->type_depth + 1,
+                         .type_depth = c->type_depth,
                          .exposure = tag_of(item->node, R_VISIBILITY),
                          .kept = &name->names,
                          .reading_header = c->reading_header,
@@ -152,14 +148,8 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
     if (!taken_in_header(c, at, name->names)) {
         return (Type){.name = "?"};
     }
-    Type type = name->type;
-    Type element = type;
-    while (element.kind == ARRAY_TYPE) {
-        element = *element_of(element);
+    if (!c->indirect) {
+        read_held(c, name->type);
     }
-    if (record_if_any(element) && named_record(element)->item && !c->indirect &&
-        declared_type(c, named_record(element)->item, at).kind == UNKNOWN) {
-        return (Type){.name = "?"};
-    }
-    return type;
+    return name->type;
 }

@@ -97,13 +97,18 @@ const char *declared_name(Type type);
 const Member *find_member(Checker *c, Type type, const Token *at);
 void duplicate_field(Checker *c, Span at, const char *name);
 void derived_fields(Record *record);
-Type declared_type(Checker *c, const Item *item, const Node *at);
+Type declared_type(Checker *c, const Item *item);
+// Reads the declarations that a value of the type holds.
+void read_held(Checker *c, Type type);
+// Tells of each field by which `record`, or what it holds by value, holds itself.
+void refuse_circles(Checker *c, Record *record);
 const Parameter *parameter_named(Generics g, const char *name);
 Generics parameters(Checker *c, Generics outer, const Node *owner);
 void check_impl_parameters(Checker *c, Generics used);
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out);
 void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
                          size_t written);
+const char *module_path(Arena *arena, const Module *module);
 const char *qualified_module(Arena *arena, const Checked *checked, const Module *module);
 const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
                            const char *identifier);

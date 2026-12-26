@@ -13,18 +13,48 @@ use random.{Random, SeededRandom}
 use random.case_numbers.{BY_CHANCE, CaseNumbers}
 use random.made.Made
 
-/// How many numbers the values of one case are made of at the most.
-comptime MADE_OF_MAX = 0x10000_usize
+/// How many numbers a case that ends in zeros asks for at the most, for its values and as many for itself.
+comptime ASKED_MAX = 0x10000_usize
 
 /// Numbers in an order.
 struct Numbers { from: Source, asked: Atomic[usize] }
 
-/// Where numbers come from: a seed, or who handed them over, and then zeros.
-enum Source { Seeded(random: SeededRandom), Handed(words: Vec[u64]) }
+/// Where numbers come from.
+enum Source {
+    /// Those of a seed, without end.
+    Endless(random: SeededRandom),
+    /// `BY_CHANCE` of a seed, and then zeros.
+    Drawn(random: SeededRandom),
+    /// Those that were handed over, and then zeros.
+    Handed(words: Vec[u64]),
+}
 
 impl Numbers {
     fn new(from: Source) -> Numbers {
         Numbers(from: from.move(), asked: Atomic.new(0))
+    }
+
+    fn next(self: &Self) -> u64 {
+        match &self.from {
+            .Endless(random) => random.next(),
+            .Drawn(random) => if self.place() < BY_CHANCE { random.next() } else { 0 },
+            .Handed(words) => {
+                let nth = self.place()
+                if nth < words.len() { words[nth] } else { 0 }
+            },
+        }
+    }
+
+    /// The place of the next one of those that end in zeros. A case that goes on for as long as it is given 0 is
+    /// ended here, as else one such try takes the time of the whole search for a smaller failure.
+    fn place(self: &Self) -> usize {
+        let nth = self.asked.add(1)
+        if nth == ASKED_MAX {
+            panic(
+                "a case asks for more than ${ASKED_MAX} numbers: zeros have to make one that ends",
+            )
+        }
+        nth
     }
 }
 
@@ -51,25 +81,16 @@ impl Cases {
             seed: Some(seed),
             next:,
             end:,
-            of_values: Numbers.new(Source.Seeded(of_values.move())),
-            of_test: Numbers.new(Source.Seeded(of_test.move())),
+            of_values: Numbers.new(Source.Drawn(of_values.move())),
+            of_test: Numbers.new(Source.Endless(of_test.move())),
             is_told: end - next == 1,
         )
-    }
-
-    /// The next number that the test asks for itself.
-    fn own(self: &Self) -> u64 {
-        let nth = self.of_test.asked.add(1)
-        match &self.of_test.from {
-            .Seeded(random) => random.next(),
-            .Handed(words) => if nth < words.len() { words[nth] } else { 0 },
-        }
     }
 }
 
 impl Random for Cases {
     fn bits(self: &Self) -> u64 {
-        self.own()
+        self.of_test.next()
     }
 }
 
@@ -105,8 +126,8 @@ fn next_case(cases: &mut Cases) -> bool {
     }
     if cases.seed is Some(seed) {
         let CaseNumbers(of_values:, of_test:) = CaseNumbers.new(seed, cases.next)
-        cases.of_values = Numbers.new(Source.Seeded(of_values.move()))
-        cases.of_test = Numbers.new(Source.Seeded(of_test.move()))
+        cases.of_values = Numbers.new(Source.Drawn(of_values.move()))
+        cases.of_test = Numbers.new(Source.Endless(of_test.move()))
     }
     cases.next += 1
     true
@@ -130,18 +151,7 @@ struct OfValues { cases: &Cases }
 
 impl Random for OfValues {
     fn bits(self: &Self) -> u64 {
-        let numbers = &self.cases.of_values
-        let nth = numbers.asked.add(1)
-        if nth == MADE_OF_MAX {
-            panic(
-                "the values of a case are made of more than ${MADE_OF_MAX} numbers: zeros have to make one that ends",
-            )
-        }
-        match &numbers.from {
-            .Seeded(random) if nth < BY_CHANCE => random.next(),
-            .Handed(words) if nth < words.len() => words[nth],
-            _ => 0,
-        }
+        self.cases.of_values.next()
     }
 }
 
@@ -207,17 +217,17 @@ test "a case has the numbers of its place, whatever ran before it" fn(heap: Heap
     mut both = Cases.of_seed(seed, 0, 3)
     assert(next_case(&mut both))
     let _: u64 = made_value(heap, "a", &both)
-    both.own().drop()
+    both.of_test.next().drop()
     assert(next_case(&mut both))
     let second: u64 = made_value(heap, "a", &both)
-    let own = both.own()
+    let own = both.of_test.next()
     assert(next_case(&mut both))
     assert(!next_case(&mut both))
 
     mut alone = Cases.of_seed(seed, 1, 3)
     assert(next_case(&mut alone))
     // What the test asks for itself moves no value.
-    assert(alone.own() == own)
+    assert(alone.of_test.next() == own)
     let again: u64 = made_value(heap, "a", &alone)
     assert(again == second)
     assert(CaseNumbers.new(seed, 0).of_test.next() != own)
@@ -236,13 +246,14 @@ test "zeros come after the numbers of a value" fn(heap: Heap) {
     let list: Vec[bool] = made_value(heap, "a", &cases)
     // The one number says that a value comes, which is made of zeros, and so is the end.
     assert(list == Vec.from(heap, [false]))
-    assert(cases.own() == 7)
-    assert(cases.own() == 0)
+    assert(cases.of_test.next() == 7)
+    assert(cases.of_test.next() == 0)
 
+    // Of the values by chance, and of what the test asks for itself: a 0 by chance comes once in 2^64 words.
     let seeded = Cases.of_seed(1, 0, 1)
-    for nth in 0..BY_CHANCE + 3 {
-        let word = { with Random = OfValues(cases: &seeded) { Random.bits() } }
-        // A 0 by chance comes once in 2^64 words.
-        assert((word == 0) == (nth >= BY_CHANCE))
+    for nth in 0..ASKED_MAX {
+        assert((seeded.of_values.next() == 0) == (nth >= BY_CHANCE))
+        assert(seeded.of_test.next() != 0)
     }
+    assert(seeded.of_test.next() != 0)
 }

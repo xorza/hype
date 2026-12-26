@@ -22,3 +22,17 @@ fn f() {
         comptime if A { _ => 1 } else if B { comptime for v in V { } } else { }, _ => 2
     }
 }
+
+fn over_lines() {
+    (
+        let a,
+        mut b,
+    ) = pair()
+    Pair(
+        x: let c,
+        y: (
+            mut d,
+            let e,
+        ),
+    ) = other()
+}

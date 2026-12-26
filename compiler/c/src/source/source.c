@@ -1,6 +1,10 @@
 #include "source.h"
 #include <assert.h>
+#include <string.h>
 
+void write_path(Buffer *out, const char *path) {
+    append_visible(out, (Text){path, strlen(path)}, NULL);
+}
 Source source_make(Arena *arena, const char *path, Text text) {
     assert(text.length <= UINT32_MAX);
     size_t count = 1;
@@ -95,18 +99,7 @@ static void excerpt(const char *data, Span line, Span span, Buffer *out) {
                 first = at;
             }
             last = at + width;
-            size_t pos = start;
-            const uint32_t c = scalar(data, &pos);
-            if (c == '\t') {
-                repeat(out, ' ', 4);
-            } else if (hidden(c)) {
-                write_string(out, "\\u{");
-                hex_code(out, c);
-                write_string(out, "}");
-            } else {
-                pos = start;
-            }
-            append(out, (Text){data + pos, i - pos});
+            append_visible(out, (Text){data + start, i - start}, TAB);
         }
         at += width;
     }
@@ -144,7 +137,7 @@ void render(const Source *source, Span span, const char *label, Text message, Bu
             ++col;
         }
     }
-    write_string(out, source->path);
+    write_path(out, source->path);
     write_string(out, ":");
     decimal(out, lo + 1);
     write_string(out, ":");
@@ -152,7 +145,7 @@ void render(const Source *source, Span span, const char *label, Text message, Bu
     write_string(out, ": ");
     write_string(out, label);
     write_string(out, ": ");
-    append(out, message);
+    append_visible(out, message, TAB);
     write_string(out, "\n");
     excerpt(data, line, span, out);
 }

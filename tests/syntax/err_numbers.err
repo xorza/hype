@@ -31,6 +31,21 @@ err_numbers.hype:12:15: error: the suffix names no number type
 err_numbers.hype:13:16: error: an underscore in a number stands between two digits or before the suffix
     let g = 1e5_
                ^
+err_numbers.hype:19:10: error: no token starts with U+00A0, which looks like a space
+    let a = 1_i32
+         ^
+err_numbers.hype:20:19: error: no token starts with U+200B, which has no width
+    let b = 2_i32 ​
+                 ^
+err_numbers.hype:21:19: error: no token starts with U+3000, which looks like a space
+    let c = 3_i32 　
+                  ^^
+err_numbers.hype:22:19: error: no token starts with U+E0101, which has no width
+    let d = 4_i32 󠄁
+                 ^
+err_numbers.hype:23:19: error: no token starts with this character
+    let e = 5_i32 é
+                  ^
 
 File
   items:
@@ -77,3 +92,21 @@ File
                   rhs: Int 1_f64
                 rhs: Int 1_000_u32
               rhs: Float 1e5_f32
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=unseen
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Error  
+          Let
+            pattern: Name b
+            value: Int 2_i32
+          Let
+            pattern: Name c
+            value: Int 3_i32
+          Let
+            pattern: Name d
+            value: Int 4_i32
+          Let
+            pattern: Name e
+            value: Int 5_i32

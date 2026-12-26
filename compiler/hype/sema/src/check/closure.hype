@@ -4,10 +4,9 @@ use check.{Change, Checker, Expect, Reach, StatedArgs, Use}
 use check.body_tables.PutOff
 use check.call.{arguments_alone, declared, forget_args, item_args}
 use check.effects.{capture_name, enter_effect, hold_in_force, pass_effects, pass_pair}
-use check.fallible.could_be
 use check.fit.{
-    allowed, fits, given, is_same, known, never_where_unstated, settled_given, taken,
-    takes_and_returns,
+    Unify, allowed, could_be, fits, given, is_same, known, never_where_unstated, settled_given,
+    taken, takes_and_returns,
 }
 use check.flow.Flow
 use check.pattern.bound_beside
@@ -373,7 +372,7 @@ pub(parent) fn function_value(
     let expected = written_fn(checker, taken.fn_ty, expected_count)
     let written = written_fn(checker, found, count)
     mut is_open = false
-    if !takes_and_returns(checker, written, expected, &mut is_open) {
+    if !takes_and_returns(checker, written, expected, Unify.Bind, &mut is_open) {
         forget_args(checker, generics)
         return other_fn(checker, found, taken.fn_ty, node)
     }

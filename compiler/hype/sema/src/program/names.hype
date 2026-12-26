@@ -348,7 +348,8 @@ pub fn test_kind(program: &Program, def: DefId) -> Option[TestKind] {
     }
 }
 
-/// A test or a bench, shown by its module's path and its text.
+/// A test or a bench, shown by its module's path and its text: by neither its package, which is a run's
+/// that has several, nor its file. It gives the test's numbers, which are the same wherever it runs.
 @derive(Copy)
 export struct TestName { program: &Program, def: DefId }
 
@@ -356,9 +357,7 @@ impl Show for TestName {
     fn show(self: &Self, out: &mut Writer) {
         let program = self.program
         let Def(module:, name:, ..) = program.defs[self.def]
-        let module = &program.modules[module]
-        program.package_prefix(module.package, PathKind.Definition, out)
-        let path = program.paths.get(module.path)
+        let path = program.paths.get(program.modules[module].path)
         for nth in 0..path.len() {
             out.put(if nth == 0 { "" } else { "." })
             out.put(program.symbols.text(path[nth]))

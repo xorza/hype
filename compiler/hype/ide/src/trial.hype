@@ -5,7 +5,7 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
-use rename.{Rename, new_error, place_text}
+use rename.{Rename, new_error, place_text, would_be_wrong}
 use sema.program.{Program, RUN}
 use sema.program.progress.check_file
 use source.diagnostic.{Diagnostic, Place}
@@ -17,18 +17,25 @@ export struct Tried { export changes: Vec[Change], export trial: Trial }
 /// What a program with the changes is held to.
 export enum Trial {
     Rename(rename: Rename),
-    /// What was missing is there: the file named `file` tells `message` less often than `count` times.
-    Written(file: String, message: String, count: usize),
+    /// What was missing is there: the file tells `message` less often than `count` times, and nothing is wrong with what is
+    /// written.
+    Written(standing: Standing, file: String, message: String, count: usize),
     /// Nothing is wrong that was not before, by `errors`, and each name stands for what it did.
     Refactored(standing: Standing, errors: Vec[String]),
 }
 
 impl Trial {
-    /// Of what `file`, the name of a file of `program`, tells by `message`.
-    pub fn written(program: &Program, file: &Str, message: &Str) -> Trial {
+    /// Of what the file of `standing` tells by `message`.
+    pub fn written(program: &Program, standing: Standing, message: &Str) -> Trial {
         let heap = program.heap
-        let count = told_count(program, file, message)
-        Trial.Written(file: String.from(heap, file), message: String.from(heap, message), count:)
+        let file = String.from(heap, program.files()[standing.file].name())
+        let count = told_count(program, file.as_str(), message)
+        Trial.Written(
+            standing: standing.move(),
+            file: file.move(),
+            message: String.from(heap, message),
+            count:,
+        )
     }
 
     /// Why the changes are not to be made, where they are not: `after` is the program that has them, as it is read. As
@@ -39,15 +46,20 @@ impl Trial {
                 after.check()
                 rename.refusal(after)
             },
-            .Written(file: name, message:, count:) => {
+            .Written(standing:, file: name, message:, count:) => {
                 after.read_program(RUN)
-                for file in after.files().ids() {
-                    if after.files()[file].name() == name.as_str() {
-                        check_file(after, file, || false).drop()
-                    }
+                let file = after
+                    .files()
+                    .ids()
+                    .find(|one| after.files()[*one].name() == name.as_str())
+                let file = file else { return None }
+                check_file(after, file, || false).drop()
+                if told_count(after, name.as_str(), message.as_str()) >= *count {
+                    return String.from(after.heap, "it would still be wrong: ${message}")
                 }
-                let is_left = told_count(after, name.as_str(), message.as_str()) >= *count
-                is_left.then(|| String.from(after.heap, "it would still be wrong: ${message}"))
+                // What is wrong elsewhere may be so by an error that was hidden, and be nothing of what is written.
+                let wrong = standing.error_in_written(after, file)?
+                Some(would_be_wrong(after.heap, wrong.as_str()))
             },
             .Refactored(standing:, errors:) => {
                 after.check()

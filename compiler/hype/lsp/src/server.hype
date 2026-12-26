@@ -32,10 +32,11 @@ use question.{Checked, Question, QuestionKind, Reach, version_of}
 use search.Search
 use sema.program.{Program, RUN}
 use sema.program.progress.check_cursor
+use source.report.Report
 use source.source_file.SourceFile
 use told.{Told, text_of}
 use uri
-use workspaces.{Listener, Unread, Workspaces, file_at}
+use workspaces.{Listener, Workspaces, file_at}
 
 export struct Server {
     heap: Heap,
@@ -299,8 +300,7 @@ impl Server {
         let document = self.documents.get_mut(name) else { return }
         document.house(homed.move())
         self.tell_alone(name, out)
-        self.follow(out)
-        self.answer_questions(out)
+        self.settle(out)
     }
 
     /// Takes the program of a folder, read for `reason`, or why there is none.
@@ -308,7 +308,7 @@ impl Server {
         self: &mut Self,
         folder: &Str,
         reason: Reason,
-        given: Result[Program, Unread],
+        given: Result[Program, Report],
         out: &mut String,
     ) {
         match reason.move() {
@@ -343,7 +343,7 @@ impl Server {
         folder: &Str,
         question: &Question,
         asked: &AskedText,
-        given: Result[Program, Unread],
+        given: Result[Program, Report],
         out: &mut String,
     ) {
         mut program = given.move() catch _ { return self.answer_null(question.id.as_str(), out) }
@@ -436,6 +436,12 @@ impl Server {
         }
     }
 
+    /// Has the programs be those of the open files, and answers what waited for that.
+    fn settle(self: &mut Self, out: &mut String) {
+        self.follow(out)
+        self.answer_questions(out)
+    }
+
     /// Has the programs be those of the open files, once the folder of each is known.
     fn follow(self: &mut Self, out: &mut String) {
         if self.has_homes() {
@@ -466,6 +472,13 @@ impl Server {
             )
             listener.tell_syntax(self.heap, name, document, None)
         }
+    }
+
+    /// Has the programs read again, as the document `name`, of `kind`, has another text now, by an editor that opened,
+    /// changed or closed it. One that says what is read may give each document another home.
+    fn text_changed(self: &mut Self, name: &Str, kind: FileKind, out: &mut String) {
+        self.end_questions(name, out)
+        if kind == FileKind.Manifest { self.ask_again() } else { self.workspaces.change() }
     }
 
     /// Has everything read again, as files changed that say what is read.
@@ -662,6 +675,18 @@ impl Server {
         }
     }
 
+    /// Ends the request `id` where it waits still. One that has its answer says nothing.
+    fn cancel(self: &mut Self, id: &Str, out: &mut String) {
+        if self.questions.iter().position(|question| question.id.as_str() == id) is Some(at) {
+            self.questions.remove(at).drop()
+        } else if self.searches.iter().position(|search| search.id.as_str() == id) is Some(at) {
+            self.searches.remove(at).drop()
+        } else {
+            return
+        }
+        self.fail_request(id, Failure.Cancelled, out)
+    }
+
     /// An answer to the request `id` up to its result, whose object is open.
     fn answer(self: &Self, id: &Str) -> JsonWriter {
         mut json = self.said_to(id)
@@ -842,15 +867,20 @@ impl Server {
             }
             return Some(())
         }
+        if method == "$/cancelRequest" {
+            self.cancel(id_text(self.heap, params.get("id")).as_str(), out)
+            return Some(())
+        }
         let document = params.get("textDocument")?
         let name = document.get("uri")?.text()?
         match method {
             "textDocument/didOpen" => {
                 let version = version_of(document)
                 let text = document.get("text")?.text()?
-                self.end_questions(name, out)
-                self.documents.insert(name, Document.new(self.heap, name, version, text)?)
-                self.workspaces.change()
+                let document = Document.new(self.heap, name, version, text)?
+                let kind = document.kind
+                self.documents.insert(name, document.move())
+                self.text_changed(name, kind, out)
                 self.tell_alone(name, out)
             },
             "textDocument/didChange" => {
@@ -863,12 +893,7 @@ impl Server {
                 let document = self.documents.get_mut(name)?
                 document.change(self.heap, version, text?)?
                 let kind = document.kind
-                self.end_questions(name, out)
-                if kind == FileKind.Manifest {
-                    self.ask_again()
-                } else {
-                    self.workspaces.change()
-                }
+                self.text_changed(name, kind, out)
                 self.tell_alone(name, out)
             },
             // The text is known, but what is new on the disk may say what is read, and an editor tells only of the
@@ -883,11 +908,10 @@ impl Server {
                 }
             },
             "textDocument/didClose" => {
-                self.documents.remove(name)?.drop()
-                self.end_questions(name, out)
+                let document = self.documents.remove(name)?
                 self.told.take_back(name, out)
-                self.workspaces.change()
-                self.follow(out)
+                self.text_changed(name, document.kind, out)
+                self.settle(out)
             },
             _ => { },
         }

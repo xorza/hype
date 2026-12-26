@@ -1,0 +1,54 @@
+//! Bytes that others wrote, as a text.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+
+/// The text that `bytes` are, each that is a part of no character as U+FFFD.
+export fn readable(heap: Heap, bytes: &[u8]) -> String {
+    if Str.from_bytes(bytes) is Some(text) {
+        return String.from(heap, text)
+    }
+    mut text = String.new(heap)
+    mut at = 0_usize
+    while at < bytes.len() {
+        let first = bytes[at]
+        let len = if first < 0xc0 {
+            1_usize
+        } else if first < 0xe0 {
+            2
+        } else if first < 0xf0 {
+            3
+        } else {
+            4
+        }
+        let end = at + len
+        let read = if end <= bytes.len() { Str.from_bytes(&bytes[at..end]) } else { None }
+        match read {
+            Some(character) => {
+                text.append(character)
+                at = end
+            },
+            None => {
+                text.append('\u{fffd}')
+                at += 1
+            },
+        }
+    }
+    text
+}
+
+test "a byte that is of no character is told as one" fn(heap: Heap) {
+    let cases = [
+        (bytes: "".as_bytes(), text: ""),
+        (bytes: &[0x61, 0xc3, 0xa9], text: "aé"),
+        (bytes: &[0xff, 0xc3, 0xa9, 0x80], text: "\u{fffd}é\u{fffd}"),
+        // One that says that more follow it than there are, and one that is followed by a letter.
+        (bytes: &[0xe2, 0x82], text: "\u{fffd}\u{fffd}"),
+        (bytes: &[0xf0, 0x61, 0x62, 0x63], text: "\u{fffd}abc"),
+        (bytes: &[0xf0, 0x9f, 0x98, 0x80, 0xff], text: "\u{1f600}\u{fffd}"),
+    ]
+    for case in &cases {
+        assert(readable(heap, case.bytes).as_str() == case.text)
+    }
+}

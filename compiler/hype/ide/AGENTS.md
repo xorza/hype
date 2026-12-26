@@ -4,13 +4,14 @@ Answers in places and names of the language. It knows no protocol and does no I/
 editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contributing/architecture.html) have it.
 
 - **A hover shows the declaration as it is written**, without its body, and the documentation, as gopls and rust-analyzer do;
-  of a binding its type. A field written short, `Point(x:)`, is shown as both things it is.
+  of a binding its type. A field written short, `Point(x:)`, is shown as both things it is. A value of several lines, or of more
+  than 120 characters, is ` = …`, here and in completion, as a table was sent whole at each letter.
 - **The type of a function is that of its result**, and of a slice, an array or a reference that of what is in it. Refused:
   what an `Option` holds, as the enum is a type to read too.
 - **Completion puts a name where the cursor is, and checks that body**, as IntelliJ and rust-analyzer do. So `x.` parses,
   and the type of `x` says what follows.
-- **A name of another module is offered once a letter is written**, 100 of them at most, after all others, with the `use` it
-  takes as the formatter writes it. So is a method whose trait is not in scope.
+- **A name of another module is offered once a letter is written**, the 100 best of them, after all others, with the `use` it
+  takes as the formatter writes it. So is a method whose trait is not in scope, unless the module has that name for another thing.
 - **The body of a function that reflects is known once all is checked**, as it is checked for its instances alone. So
   nothing is offered in one.
 - **The parameters of a call are found by its tokens**, as a call that is being written has no tree yet. A field is the
@@ -31,8 +32,9 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   whose function is called, the arms that a `match` leaves out, the functions of an `impl`, the fields of a value, an effect in
   `uses`, `.await()` and `mut`. `sema` says what is missing, made of its error, so this package names none of them.
 - **An action is tried once it is picked**, as a new name is: the program is read again with it, and it is given where its error is gone
-  from the file, whose bodies alone are checked. Others may come, as an error hides what is checked after it. It takes 90 ms at
-  70,000 lines.
+  from the file, whose bodies alone are checked, and nothing is wrong with what it writes. Others may come, as an error hides what is
+  checked after it. It takes 90 ms at 70,000 lines. Refused: any new error of the item, by which the arms of a `match` could not be
+  written before all after it is right.
 - **The item that an action writes in is laid out by the formatter, and no other**, as the rest may be in another style. Each
   `use` that the written text needs comes with it. A name that stands for another thing there refuses the action.
 - **The arms are those the check finds left out**, each asked for as if those before it were written, 100 at most:
@@ -56,7 +58,7 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **A value or statements are taken out into a function after the one they are in**, `taken_out`. A binding from around them is a parameter: by
   value where it is copied or given away, else lent by the `&` or the `&mut` that its uses take, and its body names it through that. What is
   bound in them and read after is the result, a named tuple where there are several. In a type's own `impl` it stands there. In an `impl` of a
-  trait it stands after that, and is refused where it names `self` or `Self`.
+  trait it stands after that, and is refused where it names `self` or `Self`. It is there under the conditions that they are.
 - **None is offered where one of them would leave the function or end sooner**: a `return`, `?`, `break` or `defer` of what is around them, and a
   value whose end does something. A destructor of `core` gives memory back alone, so its end may move. So may none in an `unsafe` block, as the
   check of the program finds.
@@ -80,7 +82,7 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **Of an enum with two variants the other arm names the one that is left**, and `_` stands for more: a `_` would lose a value that is must-close.
 - **An item is not moved to another module**, until it is decided where it may go. The protocol has no way to ask, so each place would be a line in
   the menu: a new file alone, as gopls has it, or the modules that the file uses too.
-- **Comments in what moves go with it**, and where one would be lost the action is refused. gopls may lose it.
+- **Comments in what moves go with it**, and where one would be lost, or be there twice, the action is refused. gopls may lose it.
 - **`hype check` writes none of these.** Refused: a `--fix`, until someone asks for it.
 - **A name is found in what the workspace declares.** Refused: its dependencies, whose names bury one's own, and which going
   to a definition reaches. An `impl` block is none, as its type is found.
@@ -90,7 +92,8 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **A hint is the type of a binding that states none**, after its name. A type past 25 bytes is shown without what is in its
   brackets, and a binding of another type at each turn of a `comptime for` has none. Refused: one after a short `x:`, which would
   read as the field's type; an edit that writes the type, as its names need not be in scope.
-- **Folds are made of the tokens**, by lines, so a text with an error has them too.
+- **Folds are made of the tokens**, by lines, so a text with an error has them too. A line starts one at most, the outer, and `use`
+  lines are one with those of several lines among them.
 - **A format is one edit, of the lines that differ**: what is alike at both ends stays, so a cursor there does. Refused:
   an edit for each difference, which Zed finds
   [by itself](https://github.com/zed-industries/zed/blob/main/crates/project/src/lsp_store.rs) in an edit of several lines.

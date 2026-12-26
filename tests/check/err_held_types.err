@@ -1,0 +1,18 @@
+src/main.hype:6:24: error: this field makes `ByName` hold itself
+struct ByName { boxed: Boxed }
+                       ^^^^^
+src/main.hype:8:22: error: this field makes `Late` hold itself
+struct Late { boxed: LateBoxed }
+                     ^^^^^^^^^
+src/main.hype:14:26: error: this field makes `ByDefault` hold itself
+struct ByDefault { held: Holds }
+                         ^^^^^
+src/main.hype:18:26: error: this field makes `ByVariant` hold itself
+struct ByVariant { held: (a: u8, b: Array[Maybe, 2]) }
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:25:22: error: this field makes `Near` hold itself
+struct Middle { far: Far }
+                     ^^^
+src/main.hype:30:23: error: this field makes `ByPair` hold itself
+struct ByPair { pair: Pair[ByPair] }
+                      ^^^^^^^^^^^^

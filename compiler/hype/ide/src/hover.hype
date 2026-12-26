@@ -55,10 +55,7 @@ fn said_of(program: &Program, meaning: Meaning) -> Option[String] {
             let file = program.module(module).file()
             said.append(program.files()[file].name())
             let ast = program.ast(file)
-            match ast.node(ast.root()) {
-                .File(docs:, ..) => (file:, docs:),
-                _ => return None,
-            }
+            (file:, docs: docs_of(ast.node(ast.root())))
         },
         .Undeclared => return None,
     }
@@ -89,6 +86,7 @@ pub fn docs_text(program: &Program, file: FileId, docs: NodeList) -> String {
 
 pub fn docs_of(node: Node) -> NodeList {
     match node {
+        .File(docs:, ..) |
         .Fn(docs:, ..) |
         .Test(docs:, ..) |
         .Struct(docs:, ..) |
@@ -96,16 +94,106 @@ pub fn docs_of(node: Node) -> NodeList {
         .Variant(docs:, ..) |
         .Trait(docs:, ..) |
         .Effect(docs:, ..) |
+        .Impl(docs:, ..) |
         .AssocType(docs:, ..) |
         .ComptimeLet(docs:, ..) |
         .ExternLet(docs:, ..) |
         .FieldDecl(docs:, ..) => docs,
-        _ => NO_NODES,
+        .Doc |
+        .Manifest(_) |
+        .Entry(..) |
+        .Attribute(_) |
+        .When(_) |
+        .Inner(_) |
+        .Static |
+        .UsedEffect(..) |
+        .Param(..) |
+        .TypeParam(..) |
+        .ValueParam(..) |
+        .Members(_) |
+        .Use(..) |
+        .Let(..) |
+        .Defer(_) |
+        .Name |
+        .Int |
+        .Float |
+        .Char |
+        .True |
+        .False |
+        .StrLiteral(_) |
+        .StrText |
+        .LineEnd |
+        .Subst(..) |
+        .Unit |
+        .Paren(_) |
+        .Tuple(_) |
+        .Labeled(..) |
+        .Rest |
+        .Fields(_) |
+        .FieldValue(..) |
+        .Arms(_) |
+        .ArrayLiteral(_) |
+        .Block(_) |
+        .Unsafe(_) |
+        .If(..) |
+        .Is(..) |
+        .Match(..) |
+        .Arm(..) |
+        .VariantName(_) |
+        .While(..) |
+        .Loop(_) |
+        .For(..) |
+        .Comptime(_) |
+        .With(..) |
+        .Closure(..) |
+        .ClosureParam(..) |
+        .Return(_) |
+        .Break |
+        .Continue |
+        .Fail(_) |
+        .Await(_) |
+        .Unary(..) |
+        .Dyn(..) |
+        .Binary(..) |
+        .Range(..) |
+        .Else(..) |
+        .Catch(..) |
+        .Try(_) |
+        .Call(..) |
+        .Bracket(..) |
+        .Field(..) |
+        .FnType(..) |
+        .ExternFnType(..) |
+        .ComptimeFn(..) |
+        .MutBind(_) |
+        .Wildcard |
+        .Error => NO_NODES,
+    }
+}
+
+/// How many characters of a value a declaration is shown with at most.
+comptime VALUE_LEN_MAX: usize = 120
+
+/// The value that a declaration states, where that is too much to be shown: from its first token, or from its body
+/// where it is that of a function, whose head says its type.
+fn hidden_value(ast: &Ast, text: &Str, node: NodeId) -> Option[usize] {
+    let value = match ast.node(node) {
+        .ComptimeLet(value:, ..) | .FieldDecl(default: Some(value), ..) => value,
+        _ => return None,
+    }
+    let at = ast.span(text, value)
+    let written = &text[at.start()..at.end()]
+    if !written.contains("\n") && written.chars().count() <= VALUE_LEN_MAX {
+        return None
+    }
+    match ast.node(value) {
+        .ComptimeFn(body:, ..) => ast.span(text, body).start(),
+        _ => at.start(),
     }
 }
 
 /// Appends a declaration as it is written, with no markers: a function, a trait and an effect up to their
-/// braces, and all of any other.
+/// braces, and all of any other, but for a value of several lines or many letters, which is `…`.
 pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut String) {
     let tokens = ast.tokens()
     let (attributes:, body:) = match ast.node(node) {
@@ -143,9 +231,10 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
         },
         None => whole.start(),
     }
+    let hidden = hidden_value(ast, text, node)
     let end = match body {
         Some(body) => tokens.get(body).start,
-        None => whole.end(),
+        None => hidden else whole.end(),
     }
     // Lines below stand as deep as the first is.
     let line = match text[..start].rfind('\n') {
@@ -163,6 +252,9 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
             out.append(&line[if own < depth { own } else { depth }..])
         }
         is_first = false
+    }
+    if hidden is Some(_) {
+        out.append(" …")
     }
 }
 
