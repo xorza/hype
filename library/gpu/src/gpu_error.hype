@@ -42,8 +42,6 @@ export enum Lack {
     Format,
     /// A picture with nothing seen through it.
     Opaque,
-    /// A size, as long as its window is minimized.
-    Size,
 }
 
 impl GpuError {
@@ -103,7 +101,6 @@ impl Show for Lack {
             .Surface => "it takes no surface of this kind",
             .Format => "it has no format of 8 bits encoded as sRGB",
             .Opaque => "what is behind it would be seen",
-            .Size => "it has no size, as its window is minimized",
         })
     }
 }

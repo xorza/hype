@@ -132,6 +132,11 @@ impl Texture {
         &self.pictures[usize.from(layer * self.levels + level)]
     }
 
+    /// Has it be the picture of a frame, by its number.
+    pub fn set_frame(self: &mut Self, number: u64) {
+        self.pictures[0].frame = Some(number)
+    }
+
     pub fn check_part(self: &Self, level: u32, layer: u32) {
         if level >= self.levels {
             panic("the texture `${self.label}` has ${self.levels} levels, and none at ${level}")

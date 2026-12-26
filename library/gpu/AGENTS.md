@@ -52,6 +52,9 @@ Windows is there; on macOS `Gpu.open` gives `NotSupported`, until it has its par
   at each new size, as [wgpu](https://github.com/gfx-rs/wgpu/blob/trunk/wgpu-hal/src/vulkan/swapchain/native.rs) does, by which the frame that has the new
   size waits for the one before;
   a guess that some frames later nobody uses it, which nothing [promises](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html).
+- **A window with no size gives a picture that nobody sees.** On Windows one that is minimized has none, and may lose it between the size that the program was
+  told and the picture, so each program would have to know of it. Refused: an error, or an `Option` from `next`, for a case that a program on Linux never
+  meets and so is not tested with, as [wgpu's `SurfaceError`](https://docs.rs/wgpu/latest/wgpu/enum.SurfaceError.html) is.
 - **Colors are standard or extended**, `ColorRange`: the second is 16-bit floats, linear, with 1 as white and more than that as brighter, which Metal, Windows and
   `VK_EXT_swapchain_colorspace` all have. Where a desktop has none, the swapchain is standard and says so. Refused: HDR10, by which each shader encodes its
   own output, and blending is wrong.
