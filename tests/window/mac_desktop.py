@@ -31,6 +31,13 @@ class Program(Spoken):
         with_hand = {**os.environ, "DYLD_INSERT_LIBRARIES": str(hand)} | ({"HAND_TICKS": "1"} if has_ticks else {})
         super().__init__(*command, stdin=subprocess.PIPE, env=with_hand)
 
+    # The system says so of its own accord too, as a menu bar goes away or comes back, and to a program that starts just then.
+    def line(self, but=(), wanted=None):
+        return super().line((*([but] if isinstance(but, str) else but), "MonitorsChanged"), wanted)
+
+    def rest(self):
+        return [told for told in super().rest() if told != "MonitorsChanged"]
+
     def do(self, *words):
         self.process.stdin.write((" ".join(str(it) for it in words) + "\n").encode())
         self.process.stdin.flush()
@@ -247,8 +254,7 @@ def play_state(program):
     program.rest()
 
 
-# What the system tells of as a window goes to a screen of its own, which has no menu bar, and comes back.
-CHANGES = ("Resized", "Redraw", "Focused", "PointerLeft", "PointerMoved", "MonitorsChanged")
+CHANGES = ("Resized", "Redraw", "Focused", "PointerLeft", "PointerMoved")
 
 
 def until_state(program, holds, what):
