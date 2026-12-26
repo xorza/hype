@@ -256,7 +256,7 @@ Needs: harness-5; net-libs-14 for the fourth and the fifth item      Waits for t
 
 #### harness-7. The times of secrets are held for what TLS signs with
 Files: `tests/crypto/timing/`, `tests/crypto/timing.sh`, `tests/tls/timing/`
-Needs: net-libs-18      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/crypto/timing/src/main.hype:84-90,109-125`: `ecdsa.PrivateKey.sign`, `ecdsa.PrivateKey.generate` and `rsa.sign_pss` never run with a marked secret, though `library/crypto/AGENTS.md:14` says that each does. Target: each runs with `SecretRandom`, which moves from `tests/tls/timing/main.hype:27-37` to `marks.hype`.
       Test: with the entries of `public.supp` taken away by hand, each name is in the output. Needs Valgrind.
 - [ ] `tests/tls/timing/main.hype`: `base64.decode_secret` never runs with one either. Target: `by_pem`, a key read from marked PEM. Test: as above.

@@ -8,6 +8,7 @@
 use bits.{add_64, sub_64}
 use core.alloc.Heap
 use core.marker.Copy
+use core.mem.{hidden_address, wipe}
 use core.panic.assert
 use core.vec.Vec
 use std.bench.Bench
@@ -62,6 +63,11 @@ impl[comptime N: usize] Nat[N] {
             x.len -= 1
         }
         Some(x)
+    }
+
+    /// Has nothing of it stay, of one that is secret.
+    pub fn wipe(self: &mut Self) {
+        wipe(&mut self.limbs, 0)
     }
 
     /// The limbs, little-endian, as many as the announced length.
@@ -395,7 +401,7 @@ impl[comptime N: usize] Nat[N] {
     /// It × `y` mod `m`. The length of both must be that of the modulus, which has to be odd, and both must already be
     /// reduced.
     pub fn mul(self: &Self, y: &Nat[N], m: &Modulus[N]) -> Nat[N] {
-        assert(m.nat.is_odd() == 1)
+        m.assert_odd()
         // A Montgomery multiplication by a value out of the Montgomery domain takes the result out of Montgomery
         // representation.
         self.montgomery_representation(m).montgomery_mul(y, m)
@@ -414,7 +420,7 @@ impl[comptime N: usize] Nat[N] {
 
     /// It ^ `e` mod `m`, with `e` in big-endian order. It must already be reduced, and `m` must be odd.
     pub fn exp(self: &Self, e: &[u8], m: &Modulus[N]) -> Nat[N] {
-        assert(m.nat.is_odd() == 1)
+        m.assert_odd()
 
         // We use a 4 bit window. For our RSA workload, 4 bit windows are faster than 2 bit windows, but use an extra 12
         // nats worth of scratch space. Using bit sizes that don't divide 8 are more complex to implement, but are likely to
@@ -451,7 +457,7 @@ impl[comptime N: usize] Nat[N] {
     /// It ^ `e` mod `m`. It must already be reduced, and `m` must be odd. This leaks the exponent, which is above 0,
     /// through timing side-channels.
     pub fn exp_short_var_time(self: &Self, e: u64, m: &Modulus[N]) -> Nat[N] {
-        assert(m.nat.is_odd() == 1)
+        m.assert_odd()
         assert(e > 0)
         // For short exponents, precomputing a table and using a window like in exp doesn't pay off. Instead, we do a simple
         // conditional square-and-multiply chain, skipping the initial run of zeroes.
@@ -538,6 +544,18 @@ impl[comptime N: usize] Modulus[N] {
 
     pub fn as_nat(self: &Self) -> &Nat[N] {
         &self.nat
+    }
+
+    /// Has nothing of it stay, of one that is secret. It is no modulus after.
+    pub fn wipe(self: &mut Self) {
+        *self = Modulus(nat: Nat[N].zero(0), m0inv: 0, rr: Nat[N].zero(0))
+        let at: *mut Modulus[N] = self
+        hidden_address(at.cast()).drop()
+    }
+
+    /// That a modulus is odd is told by a branch, also of a prime that nobody is to be told, as it says nothing of one.
+    fn assert_odd(self: &Self) {
+        assert(self.nat.is_odd() == 1)
     }
 }
 

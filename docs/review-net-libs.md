@@ -446,23 +446,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `library/tls/src/stream_test.hype:50`: every test agrees on 1.3. Target: `joined` with a server that is held to 1.2.
       Test: a whole handshake of 1.2 with a byte each way; one whose random bytes end in the mark of a downgrade is refused by a client that offered 1.3; an end without `close_notify` is `CutOff`.
 
-#### net-libs-18. What a check of constant time allows is as small as it says
-Files: `library/crypto/src/bigmod.hype`, `ecdsa.hype`, `rsa.hype`, `mlkem.hype`, `tests/crypto/timing/public.supp`, `tests/crypto/timing/src/main.hype`, `tests/crypto/harness/src/operations.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/crypto/timing/public.supp:115`: four entries allow every branch of `Nat.mul`, `Nat.exp`, `ecdsa.sign` and `rsa.PrivateKey.decrypt`, for one public decision in each. Target: `Modulus.assert_odd`, `ecdsa.is_zero_number` and `rsa.signature_if_right` hold those decisions, and the entries name them. By reading: the run needs Valgrind on Linux.
-      Test: `tests/crypto/timing.sh` passes with the smaller entries.
-- [ ] `library/crypto/src/mlkem.hype:192`: `encapsulate_with` is exported for tests alone. Target: it is private; the harness and the check of timing call `encapsulate` with a `Random` that gives the bytes, as `tests/tls/timing/main.hype` does.
-      Test: the vectors in `mlkem.hype` and those of the harness, unchanged.
-
-#### net-libs-19. Keys are erased by a rule
-Files: `library/crypto/src/{secret_bytes,ecdh,ecdsa,mlkem,chacha20poly1305,hmac,key_bytes,subtle}.hype`, `aes.hype`, `library/tls/src/provider/kx.hype`, `library/crypto/{AGENTS,README}.md`
-Needs: net-libs-18      Waits for the owner: nothing
-- [ ] `library/crypto/src/ecdh.hype:33`: private keys are `Copy` bytes that stay in memory after their end, though the secret made of them is wiped. Target: `SecretBytes` in both `PrivateKey` and in `SharedSecret`, `Destroy` for `DecapsulationKey`, and `mlkem.SharedKey`, which ends both calls of `wipe` in `kx.hype`. The rule and its limit in the notes.
-      Test: `SecretBytes` has `fn wiped(&mut Self)`, which `destroy` calls, held to give zeros; that the types are not `Copy` is held by the compiler.
-- [ ] `library/crypto/src/chacha20poly1305.hype:62`, `hmac.hype:56`, `:66`: `poly_key`, `hashed` and `expected` stay on the stack. Target: a `wipe` of each, and then `Destroy` for `ChaCha20Poly1305`, `aes.Block` and `Hmac`. `HmacDrbg`, `Mac` and the trait `Hash` stay as they are.
-- [ ] `library/crypto/src/key_bytes.hype:10`: one exported type is a key, a secret and a signature. Target: `ecdsa.Signature`, and `KeyBytes` is `pub`; `constant_time_compare` gives a `bool` to a program and its `u64` stays inside.
-      Test: those of `ecdsa` and `subtle`, with the names changed.
-
 #### net-libs-20. Speed
 Files: `library/crypto/src/{chacha20,sha3,sha3/keccakf}.hype`, `library/http/src/{headers,body,client}.hype`, `h1/writer.hype`, `library/tls/src/msgs/deframer/buffers.hype`
 Needs: net-libs-16      Waits for the owner: nothing

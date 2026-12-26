@@ -10,9 +10,10 @@ use crypto.{ecdh, ecdsa, ed25519, hkdf, mlkem, rsa, sha256, sha3, sha512}
 use crypto.hash.Hash
 use crypto.hmac.Hmac
 use crypto.rsa.pkcs1v15.HashName
-use marks.{is_under_valgrind, public, secret, secret_part, told}
+use marks.{SecretRandom, is_under_valgrind, public, secret, secret_part, told}
 use rsa_key.{RSA_KEY, SECRETS_START}
 use std.out.Out
+use std.random.Random
 
 fn main(heap: Heap)
         uses Out {
@@ -98,7 +99,7 @@ fn by_mlkem() {
     mut public_key = key.encapsulation_key().bytes()
     public(&mut public_key)
     let public_key = mlkem.EncapsulationKey.from_bytes(&public_key) else { panic("the key is one") }
-    mut ciphertext = public_key.encapsulate_with(&secret(Array.filled(6))).ciphertext
+    mut ciphertext = with Random = SecretRandom.new() { public_key.encapsulate().ciphertext }
     public(&mut ciphertext)
     key.decapsulate(&ciphertext).drop()
     // One that was not made for the key takes the same way.

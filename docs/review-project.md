@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 129 batches with 383 items in nine areas. No question for the owner is open.
+There are 127 batches with 378 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -13,7 +13,7 @@ There are 129 batches with 383 items in nine areas. No question for the owner is
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
-| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
+| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 6 | 28 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
@@ -509,8 +509,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| net-libs-18 | What a check of constant time allows is as small as it says | A check that allows too much; the keys below rest on it | - |
-| net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | net-libs-18 |
 | net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | - |
 | net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | net-libs-15 |
 | harness-9 | What the documents state wrongly of the language | The design says what is not so | - |
@@ -644,7 +642,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | c-24 | Small repetition | Small repetition | c-20 |
 | core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | core-std-23 |
 | harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | harness-5 |
-| harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | net-libs-18 |
+| harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | - |
 | harness-19 | One `hype` by more than one way | The same bytes by more than one way | harness-14 to harness-16 |
 | harness-21 | One grammar | The grammars that nobody uses go | harness-8 |
 | harness-22 | Pins that are one fact | One fact, one pin | harness-4 |

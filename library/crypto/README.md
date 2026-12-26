@@ -42,6 +42,8 @@ The files, the functions, their names and their order are Go's, but for:
 - **The caller gives the memory**: `sum(&mut out)` for `Sum(in) []byte`, and nothing here allocates.
 - **A text is sealed and opened in its place**, with its tag beside it, as Hype has no two references to one memory of which one writes. The checks
   that Go makes of such an overlap are gone.
+- **A key, a shared secret, a cipher and an `Hmac` are wiped as they end**, where Go leaves them to its collector. What a move left behind stays.
+- **A signature of ECDSA is a type of its own**, `ecdsa.Signature`, as it is of RSA, and `constant_time_compare` gives a `bool`.
 - **A state is copied by `clone` where Go writes it as bytes and reads it back**, as `hmac` does for a second text by one key.
 - **An addition that may wrap says so**, `wrapping_add`, as `+` panics where it overflows, which is a branch. The panics of Poly1305 for what its
   own bounds rule out are gone with it, as they are a branch on a secret.

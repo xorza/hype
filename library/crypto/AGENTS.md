@@ -38,7 +38,11 @@ What the package is and what differs from Go is in its [`README.md`](README.md),
   part. Cost: that half of the speed.
 - **Of AES there are keys of 128 and 256 bits, as two constructors of one type**, as TLS has no other. Refused: a key as a slice, whose length can be
   wrong, as Go's.
+- **A type that holds a secret for longer than a call wipes it at its end**: each private key, a `SharedSecret`, a `SharedKey`, a cipher with what it made of its key, and
+  an `Hmac`. [rustls](https://docs.rs/rustls/latest/rustls/crypto/struct.SharedSecret.html) erases what it holds too, and Go does not. So none of them is `Copy`. The limit is `core.mem.wipe`'s: a
+  value leaves its bytes where it was moved from, and what a function works with goes with its frame, but for the bytes of a key, a code or a seed, which are wiped there too.
+  Refused: `SharedSecret` alone, by which each caller decides for the rest; a heap block for each key, which a move leaves nothing of, as nothing here allocates.
 - **`constant_time_compare` of `hype.crypto` is for every program**, as Go's [`crypto/subtle`](https://pkg.go.dev/crypto/subtle#ConstantTimeCompare) is: `hype.tls` holds
-  the end of a handshake to what it is to be by it, and who checks a token needs it as much.
+  the end of a handshake to what it is to be by it, and who checks a token needs it as much. It gives a `bool`, as no program makes a choice by a number.
 - **Left out**: DSA, P-224 and P-521, CBC, 3DES and RC4, which TLS without its old versions has no use for. MD5 and SHA-1 are there for protocols that name
   them, in a module `legacy`. Post-quantum signatures wait for certificates that have them.

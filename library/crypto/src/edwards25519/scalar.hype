@@ -17,7 +17,7 @@ use edwards25519.scalar_fiat.{
 @derive(Copy)
 pub struct Scalar {
     /// The scalar in the Montgomery domain, in the format of the fiat-crypto implementation.
-    s: Array[u64, 4],
+    pub s: Array[u64, 4],
 }
 
 /// 2¹⁶⁸ and 2³³⁶ modulo l, little-endian 4-limb values in the 2²⁵⁶ Montgomery domain.

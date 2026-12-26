@@ -4,8 +4,9 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/hmac/hmac.go
 
 use core.mem.wipe
+use core.ops.Destroy
 use core.panic.assert
-use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX}
+use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX, wipe_hash}
 use sha256
 use subtle.constant_time_compare
 
@@ -15,7 +16,7 @@ use subtle.constant_time_compare
 /// intermediate results of the compression function on the B-byte blocks (K0 ⊕ ipad) and (K0 ⊕ opad) can be
 /// precomputed once, at the time of generation of the key K, or before its first use. […] These stored intermediate
 /// values shall be treated and protected in the same manner as secret keys."
-export struct Hmac[H] {
+export struct Hmac[H: Hash] {
     /// The hash with the padded key written.
     outer: H,
     keyed: H,
@@ -62,6 +63,7 @@ impl[H: Hash] Hmac[H] {
         mut outer = self.outer.clone()
         outer.write(hashed)
         outer.sum(out)
+        wipe(hashed, 0)
     }
 
     /// Whether `mac` is the authentication code of what was written. The time does not tell where the two differ.
@@ -69,7 +71,9 @@ impl[H: Hash] Hmac[H] {
         mut expected = Array[u8, SIZE_MAX].filled(0)
         let expected = &mut expected[..self.size()]
         self.sum(expected)
-        constant_time_compare(expected, mac) == 1
+        let is_right = constant_time_compare(expected, mac)
+        wipe(expected, 0)
+        is_right
     }
 
     /// The bytes `sum` gives.
@@ -88,6 +92,14 @@ impl[H: Hash] Hmac[H] {
 
     export fn clone(self: &Self) -> Hmac[H] {
         Hmac(outer: self.outer.clone(), keyed: self.keyed.clone(), inner: self.inner.clone())
+    }
+}
+
+impl[H: Hash] Destroy for Hmac[H] {
+    fn destroy(self: &mut Self) {
+        wipe_hash(&mut self.outer)
+        wipe_hash(&mut self.keyed)
+        wipe_hash(&mut self.inner)
     }
 }
 

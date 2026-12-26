@@ -455,7 +455,7 @@ What other parts of the plan take from here:
 | `Leases.find` | `fn find(self: &Self, suits: &mut fn(&T, usize) -> bool) -> Option[Lease[T]]` | 26 | net-libs-12 |
 | `Leases.take` | `fn take(self: &Self, suits: &mut fn(&T) -> bool) -> Option[T]` | 26 | net-libs-12 |
 | `Monitor.wait`, `Monitor.lock` | `[@must_close R]` | 26 | net-libs-12 |
-| `core.mem.wipe` | `fn wipe[T: Copy](values: &mut [T], zero: T)` | 26 | net-libs-19 |
+| `core.mem.wipe` | `fn wipe[T: Copy](values: &mut [T], zero: T)` | 26 | - |
 | `Random.below` | unchanged; 128 tries, then a panic | 7 | `crypto` |
 | `Date.weekday` | `fn weekday(self: Self) -> Weekday` | 14 | net-libs, the batch of dates |
 | `Option.map` | `fn map[@must_close R](self: Self, value: fn(T) -> R) -> Option[R]` | 17 | all |

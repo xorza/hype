@@ -1,5 +1,8 @@
 //! Marks bytes as secret and as public.
 
+use core.sync.Atomic
+use std.random.Random
+
 unsafe extern "$ORIGIN/libmarks.so" fn mark_secret(bytes: *mut u8, len: usize)
 
 unsafe extern "$ORIGIN/libmarks.so" fn mark_public(bytes: *mut u8, len: usize)
@@ -16,6 +19,25 @@ pub fn secret[comptime N: usize](bytes: Array[u8, N]) -> Array[u8, N] {
 /// `secret` for bytes that lie within others.
 pub fn secret_part(bytes: &mut [u8]) {
     unsafe { mark_secret(bytes.as_mut_ptr(), bytes.len()) }
+}
+
+/// Numbers that nobody is to be told.
+pub struct SecretRandom { asked: Atomic[u32] }
+
+impl SecretRandom {
+    pub fn new() -> SecretRandom {
+        SecretRandom(asked: Atomic.new(1))
+    }
+}
+
+impl Random for SecretRandom {
+    fn bits(self: &Self) -> u64 {
+        mut bits = 0_u64
+        for byte in &secret(Array[u8, 8].filled(u8.wrapping_from(self.asked.add(1)))) {
+            bits = bits << 8 | u64.from(*byte)
+        }
+        bits
+    }
 }
 
 /// What came of a secret and is given away.
