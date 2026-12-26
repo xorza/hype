@@ -8,11 +8,12 @@ use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
 use feature.Feature
+use monitor.{Monitor, MonitorId}
 use platform.surface.{Pixels, Surface}
 use pointer.Place
 use text_area.TextArea
 use waker.Waker
-use window.{Window, WindowId, WindowOptions}
+use window.{Window, WindowId, WindowOptions, WindowState}
 use windows.Windows
 
 /// The desktop, while the closure that `Desktop.run` was given runs. It is on the program's first thread, as are the windows.
@@ -51,6 +52,11 @@ impl Session {
 
     export fn has(self: &Self, feature: Feature) -> bool {
         self.windows.has(feature)
+    }
+
+    /// The monitors there are, in no order that means something.
+    export fn monitors(self: &Self, heap: Heap) -> Vec[Monitor] {
+        self.windows.monitors(heap)
     }
 
     /// Gives `text` to the other programs, where the person did something in a window of this one last.
@@ -97,6 +103,10 @@ impl Windows for Told {
         unreachable()
     }
 
+    fn monitors(self: &Self, _heap: Heap) -> Vec[Monitor] {
+        unreachable()
+    }
+
     fn set_clipboard(self: &mut Self, _text: &Str) {
         unreachable()
     }
@@ -130,6 +140,30 @@ impl Windows for Told {
     }
 
     fn warp_pointer(self: &mut Self, _window: WindowId, _to: Place) {
+        unreachable()
+    }
+
+    fn state(self: &Self, _window: WindowId) -> WindowState {
+        unreachable()
+    }
+
+    fn monitor(self: &Self, _window: WindowId) -> Option[MonitorId] {
+        unreachable()
+    }
+
+    fn set_maximized(self: &mut Self, _window: WindowId, _is_maximized: bool) {
+        unreachable()
+    }
+
+    fn enter_fullscreen(self: &mut Self, _window: WindowId, _monitor: Option[MonitorId]) {
+        unreachable()
+    }
+
+    fn leave_fullscreen(self: &mut Self, _window: WindowId) {
+        unreachable()
+    }
+
+    fn minimize(self: &mut Self, _window: WindowId) {
         unreachable()
     }
 

@@ -61,21 +61,18 @@ impl Shape {
 
     /// Keeps what an `xdg_toplevel.configure` asks for, where a 0 leaves the size to the window.
     pub fn ask(self: &mut Self, width: i32, height: i32) {
-        self.asked = Some(
-            Extent(width: if width > 0 { width } else { self.extent_own.width }, height: if height >
-                    0 {
-                height
-            } else {
-                self.extent_own.height
-            }),
-        )
+        self.asked = Some(Extent(width:, height:))
     }
 
     /// Takes what was asked for, of a window that `is_own` where nobody gives it a size, as one that fills the monitor is given.
-    pub fn settle(self: &mut Self, is_own: bool) {
-        match self.asked {
-            Some(extent) => self.extent = extent,
-            None => { },
+    /// The size that was asked has a title bar of `bar_height` in it, and this one has not.
+    pub fn settle(self: &mut Self, is_own: bool, bar_height: i32) {
+        if self.asked is Some(asked) {
+            let Extent(width:, height:) = self.extent_own
+            self.extent = Extent(
+                width: if asked.width > 0 { asked.width } else { width },
+                height: if asked.height > 0 { max(asked.height - bar_height, 1) } else { height },
+            )
         }
         self.asked = None
         if is_own {
@@ -142,26 +139,37 @@ test "a window takes the size it is asked, and its own where that is left to it"
     mut shape = Shape.new(Extent(width: 800, height: 600))
     assert(shape.pixels() == Pixels(width: 800, height: 600))
     shape.ask(0, 0)
-    shape.settle(true)
+    shape.settle(true, 0)
     assert(shape.extent() == Extent(width: 800, height: 600))
     shape.ask(640, 480)
     // It holds once all that is asked was.
     assert(shape.extent() == Extent(width: 800, height: 600))
-    shape.settle(true)
+    shape.settle(true, 0)
     assert(shape.extent() == Extent(width: 640, height: 480))
     // Of two in a row the last one counts.
     shape.ask(1000, 1000)
     shape.ask(1920, 1080)
-    shape.settle(false)
+    shape.settle(false, 0)
     assert(shape.extent() == Extent(width: 1920, height: 1080))
     // It filled the monitor, and is what it was before.
     shape.ask(0, 0)
-    shape.settle(true)
+    shape.settle(true, 0)
     assert(shape.extent() == Extent(width: 640, height: 480))
     // One side alone.
     shape.ask(0, 100)
-    shape.settle(true)
+    shape.settle(true, 0)
     assert(shape.extent() == Extent(width: 640, height: 100))
+    // With a title bar, which its own size has not in it. One that has no room for more than the bar has a point still.
+    shape = Shape.new(Extent(width: 800, height: 600))
+    shape.ask(640, 480)
+    shape.settle(false, 36)
+    assert(shape.extent() == Extent(width: 640, height: 444))
+    shape.ask(0, 0)
+    shape.settle(true, 36)
+    assert(shape.extent() == Extent(width: 800, height: 600))
+    shape.ask(10, 20)
+    shape.settle(true, 36)
+    assert(shape.extent() == Extent(width: 10, height: 1))
 }
 
 test "a window has as many pixels as its scale makes of its points" {

@@ -96,7 +96,7 @@ impl Seat {
         self: &mut Self,
         event: &wayland_protocol.Event,
         globals: &Globals,
-        windows: &[Toplevel],
+        windows: &mut [Toplevel],
         events: &mut Deque[Event],
     ) {
         unsafe {
@@ -117,7 +117,7 @@ impl Seat {
                         self.serial = serial
                     }
                     if &mut self.mouse is Some(mouse) {
-                        mouse.take(event, windows, events)
+                        mouse.take(event, self.object, windows, events)
                     }
                 },
                 .ZwpTextInputV3(event:, ..) => {
@@ -133,7 +133,7 @@ impl Seat {
                         self.serial = serial
                     }
                     if &mut self.touch is Some(touch) {
-                        touch.take(event, windows, events)
+                        touch.take(event, self.object, windows, events)
                     }
                 },
                 _ => { },

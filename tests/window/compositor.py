@@ -14,6 +14,8 @@ and changes its scale while the program draws, and checks for each picture:
 
 `events` presents nothing and prints what it is told, which is compared: this compositor types, moves the pointer and touches.
 
+Where it lacks `zxdg_decoration_manager_v1`, as GNOME's does, the program has to draw a title bar, which is looked at and used.
+
 Pictures come by `wl_shm`, as Mesa's software driver gives them, or as a dma-buf where the machine has a GPU.
 """
 
@@ -36,8 +38,10 @@ GLOBALS = {
     "wl_shm": 1,
     "xdg_wm_base": 6,
     "wl_seat": 9,
+    "wl_output": 4,
+    "wl_subcompositor": 1,
 }
-# What some compositors lack. Without these a scale is a whole number, and the program draws no less.
+# What some compositors lack. Without the first two a scale is a whole number, and the program draws no less.
 MORE = {
     "wp_viewporter": 1,
     "wp_fractional_scale_manager_v1": 1,
@@ -47,6 +51,11 @@ MORE = {
     "wl_data_device_manager": 3,
     "zwp_text_input_manager_v3": 1,
 }
+# One with nothing but what each has, one as GNOME's, where a program draws its own title bar, and one that wants the same with
+# whole scales.
+PLAIN = {*MORE, "wl_subcompositor"}
+OWN_BAR = {"zxdg_decoration_manager_v1"}
+OWN_WHOLE_BAR = {"zxdg_decoration_manager_v1", "wp_viewporter", "wp_fractional_scale_manager_v1"}
 DMABUF = ("zwp_linux_dmabuf_v1", 4)
 XRGB8888 = 0x34325258
 ARGB8888 = 0x34325241
@@ -63,7 +72,8 @@ SIDE = 0.9
 CLEAR_SLACK = 1
 
 # Keys by their numbers in `linux/input-event-codes.h`, which X's keymaps have 8 higher.
-E, A, QUOTE, SHIFT, C, F1, F4 = 18, 30, 40, 42, 46, 59, 62
+E, A, QUOTE, SHIFT, C, F4 = 18, 30, 40, 42, 46, 62
+FUNCTIONS = [*range(59, 69), 87, 88]
 # The bits of X's modifiers.
 SHIFT_ON, CONTROL_ON = 1, 4
 # A layout with Latin letters, and one with Cyrillic ones.
@@ -87,9 +97,9 @@ xkb_keymap {
         FUNCTION_KEYS
     };
 };
-""".replace("FUNCTION_CODES", " ".join(f"<F{at}> = {66 + at};" for at in range(1, 9))).replace(
+""".replace("FUNCTION_CODES", " ".join(f"<F{at}> = {code + 8};" for at, code in enumerate(FUNCTIONS, 1))).replace(
     "FUNCTION_KEYS",
-    " ".join(f'key <F{at}> {{ type = "ONE_LEVEL", repeat = No, symbols[1] = [F{at}] }};' for at in range(1, 9)),
+    " ".join(f'key <F{at}> {{ type = "ONE_LEVEL", repeat = No, symbols[1] = [F{at}] }};' for at in range(1, 13)),
 )
 # The characters of several keys, in the place of those that the machine has.
 COMPOSE = '<dead_acute> <e> : "é" eacute\n<dead_acute> <dead_acute> : "´" acute\n'
@@ -98,10 +108,16 @@ WITH_SHIFT = NO_MODIFIERS.replace("shift: false", "shift: true")
 WITH_CONTROL = NO_MODIFIERS.replace("control: false", "control: true")
 # What a program ends before it goes, by interface.
 ENDED = ("wl_surface", "xdg_surface", "xdg_toplevel", "xdg_wm_base", "wp_viewport", "wl_buffer", "wp_fractional_scale_v1", "wl_seat", "wl_keyboard", "wl_pointer", "wl_touch",
-         "wp_cursor_shape_device_v1", "wl_data_device", "wl_data_source", "wl_data_offer", "zwp_text_input_v3")
+         "wp_cursor_shape_device_v1", "wl_data_device", "wl_data_source", "wl_data_offer", "zwp_text_input_v3", "wl_output", "wl_subsurface", "wl_shm_pool")
 # What `events` gives to the clipboard, and what a program may say it is.
 GIVEN = "é" * 100_000
 TEXT_KINDS = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
+
+
+# The title bar a program draws, and how far around the window it is resized by, in points. Colors are red, green, blue.
+BAR, EDGE = 36, 10
+BAR_COLOR, BAR_BUTTON, BAR_HOVERED, BAR_SIGN = "2e2e32", "434347", "58585c", "ffffff"
+BAR_INACTIVE = "242428"
 
 
 def encoded(linear):
@@ -136,10 +152,26 @@ class Buffer:
         return rows
 
 
+class Surface:
+    """What a surface shows, what holds from its next commit on, and where it is on its parent."""
+
+    def __init__(self):
+        self.pending = {}
+        self.frames = []
+        # What a subsurface was told to show by the next commit of its parent.
+        self.cached = {}
+        self.buffer = self.destination = self.geometry = self.parent = self.place = None
+        self.factor = 1
+        self.is_below = False
+
+
 class Compositor:
-    def __init__(self, connection, is_plain):
+    def __init__(self, connection, lacks):
         self.connection = connection
-        self.is_plain = is_plain
+        self.lacks = lacks
+        self.has_whole_scales = "wp_viewporter" in lacks
+        # Whether the program draws a title bar now.
+        self.has_bar = "zxdg_decoration_manager_v1" in lacks and "wl_subcompositor" not in lacks
         self.received = b""
         self.fds = []
         self.objects = {1: "wl_display"}
@@ -149,10 +181,12 @@ class Compositor:
         self.points = (800, 600)
         self.scale = 120
         self.answered = None
-        self.pending = {"buffer": None, "destination": None, "factor": 1, "frames": []}
-        self.destination = None
-        # The buffer that is shown, and the size and scale it was drawn for.
-        self.shown = None
+        self.surfaces = {}
+        self.viewports = {}
+        # What is kept of what nobody sees any more, where that is None at once given back.
+        self.kept = None
+        self.subsurfaces = {}
+        # The size and scale that what is shown was drawn for.
         self.shown_as = None
         self.pictures = 0
         self.commits = 0
@@ -171,6 +205,9 @@ class Compositor:
         self.readers = []
         # The first number of what a compositor makes, less one: libwayland takes none out of turn.
         self.offer = 0xFF000000 - 1
+        # The monitors, and what the program asked of its window.
+        self.outputs = []
+        self.wanted = []
         # What was said of the text area since the last commit, and each commit of it.
         self.area = []
         self.areas = []
@@ -226,8 +263,9 @@ class Compositor:
             self.deleted(new)
         else:
             self.objects[new] = "wl_registry"
-            names = list(GLOBALS.items()) + ([] if self.is_plain else list(MORE.items()))
+            names = [it for it in (GLOBALS | MORE).items() if it[0] not in self.lacks]
             names += [DMABUF] if self.device is not None else []
+            self.registry = new
             for name, (interface, version) in enumerate(names):
                 self.send(new, 0, struct.pack("=I", name) + text(interface) + struct.pack("=I", version))
 
@@ -235,6 +273,11 @@ class Compositor:
         interface, at = read_text(body, 4)
         _, new = struct.unpack_from("=II", body, at)
         self.objects[new] = interface
+        if interface == "wl_output":
+            self.outputs.append(new)
+            if self.lacks:
+                # As any does, all is said of it at once. The one with every extension leaves it to its script.
+                self.send(new, 2)
         if interface == "wl_seat":
             # A pointer, a keyboard and a touchscreen.
             self.seat = {"wl_seat": new}
@@ -247,21 +290,47 @@ class Compositor:
         (new,) = struct.unpack("=I", body)
         expect(opcode == 0, "a region was made")
         self.objects[new] = "wl_surface"
-        self.surface = new
+        self.surfaces[new] = Surface()
 
     def wl_surface(self, target, opcode, body):
         numbers = struct.unpack(f"={len(body) // 4}i", body)
+        surface = self.surfaces[target]
         if opcode == 0:
+            if surface.buffer is not None:
+                self.send(surface.buffer, 0)
+            del self.surfaces[target]
             self.deleted(target)
         elif opcode == 1:
-            self.pending["buffer"] = numbers[0]
+            surface.pending["buffer"] = numbers[0]
         elif opcode == 3:
             self.objects[numbers[0]] = "wl_callback"
-            self.pending["frames"].append(numbers[0])
+            surface.frames.append(numbers[0])
         elif opcode == 6:
-            self.commit()
+            self.commit(target, surface)
         elif opcode == 8:
-            self.pending["factor"] = numbers[0]
+            surface.pending["factor"] = numbers[0]
+
+    def wl_subcompositor(self, target, opcode, body):
+        if opcode == 0:
+            self.deleted(target)
+        else:
+            new, surface, parent = struct.unpack("=III", body)
+            self.objects[new] = "wl_subsurface"
+            self.subsurfaces[new] = self.surfaces[surface]
+            self.surfaces[surface].parent = parent
+
+    def wl_subsurface(self, target, opcode, body):
+        numbers = struct.unpack(f"={len(body) // 4}i", body)
+        surface = self.subsurfaces[target]
+        if opcode == 0:
+            surface.parent = None
+            del self.subsurfaces[target]
+            self.deleted(target)
+        elif opcode == 1:
+            surface.place = numbers
+        else:
+            expect((opcode, numbers[0]) == (3, surface.parent), "a subsurface is put below another than its parent")
+            surface.is_below = True
 
     def wl_callback(self, target, opcode, _):
         raise Failure("a callback has no requests")
@@ -270,7 +339,7 @@ class Compositor:
         if opcode == 0:
             self.deleted(target)
         elif opcode == 2:
-            new, _ = struct.unpack("=II", body)
+            new, self.surface = struct.unpack("=II", body)
             self.objects[new] = "xdg_surface"
             self.xdg = new
 
@@ -281,6 +350,10 @@ class Compositor:
         elif opcode == 1:
             self.objects[numbers[0]] = "xdg_toplevel"
             self.top = numbers[0]
+        elif opcode == 3:
+            geometry = struct.unpack("=iiii", body)
+            expect(min(geometry[2:]) > 0, f"a window's geometry is {geometry}")
+            self.surfaces[self.surface].pending["geometry"] = geometry
         elif opcode == 4:
             expect(numbers[0] in self.sent, f"an answer to {numbers[0]}, which was not asked or was answered")
             self.answered = self.sent[numbers[0]]
@@ -292,19 +365,27 @@ class Compositor:
             self.deleted(target)
         elif opcode == 2:
             self.title, _ = read_text(body, 0)
+        elif opcode == 3:
+            self.app, _ = read_text(body, 0)
+        elif opcode == 8:
+            self.size_min = struct.unpack("=ii", body)
+        else:
+            names = {4: "menu", 5: "move", 6: "resize", 9: "maximize", 10: "unmaximize", 11: "fullscreen", 12: "window", 13: "minimize"}
+            self.wanted.append((names[opcode], *struct.unpack(f"={len(body) // 4}i", body)))
 
     def wp_viewporter(self, target, opcode, body):
         if opcode == 0:
             self.deleted(target)
         elif opcode == 1:
-            new, _ = struct.unpack("=II", body)
+            new, surface = struct.unpack("=II", body)
             self.objects[new] = "wp_viewport"
+            self.viewports[new] = self.surfaces[surface]
 
     def wp_viewport(self, target, opcode, body):
         if opcode == 0:
             self.deleted(target)
         elif opcode == 2:
-            self.pending["destination"] = struct.unpack("=ii", body)
+            self.viewports[target].pending["destination"] = struct.unpack("=ii", body)
 
     def wp_fractional_scale_manager_v1(self, target, opcode, body):
         if opcode == 0:
@@ -320,8 +401,8 @@ class Compositor:
         if opcode == 0:
             self.deleted(target)
         elif opcode == 1:
-            new, _ = struct.unpack("=II", body)
-            self.objects[new] = "zxdg_toplevel_decoration_v1"
+            self.decoration, _ = struct.unpack("=II", body)
+            self.objects[self.decoration] = "zxdg_toplevel_decoration_v1"
 
     def zxdg_toplevel_decoration_v1(self, target, opcode, body):
         if opcode == 0:
@@ -368,6 +449,9 @@ class Compositor:
             surface, pointer, x, y, serial = struct.unpack("=IIiiI", body)
             expect((surface, pointer) == (self.surface, self.seat["wl_pointer"]), "a warp of another pointer")
             self.asked.append(("warp", x / 256, y / 256, serial))
+
+    def wl_output(self, target, _, body):
+        self.deleted(target)
 
     def wl_data_device_manager(self, target, opcode, body):
         (new,) = struct.unpack_from("=I", body)
@@ -482,67 +566,128 @@ class Compositor:
 
     def wl_buffer(self, target, _, body):
         os.close(self.buffers.pop(target).fd)
-        if self.shown == target:
-            self.shown = None
+        for surface in self.surfaces.values():
+            if surface.buffer == target:
+                surface.buffer = None
         self.deleted(target)
 
     # What the window does.
 
-    def configure(self, points=None, scale=None):
+    def configure(self, points=None, scale=None, states=(3, 4)):
         """Asks for another size or scale, as a person does who pulls at the window or moves it to another screen."""
         self.scale = scale or self.scale
         self.points = points or self.points
         self.serial += 1
-        self.sent[self.serial] = (self.points, self.scale)
+        self.sent[self.serial] = (self.content(self.points), self.scale)
         scaled = (
             event(self.surface, 2, struct.pack("=i", self.scale // 120))
-            if self.is_plain
+            if self.has_whole_scales
             else event(self.fraction, 0, struct.pack("=I", self.scale))
         )
         self.send_all(
             scaled
             # Resizing, activated.
-            + event(self.top, 0, struct.pack("=iiIII", *self.points, 8, 3, 4))
+            + event(self.top, 0, struct.pack(f"=iiI{len(states)}I", *self.points, 4 * len(states), *states))
             + event(self.xdg, 0, struct.pack("=I", self.serial))
         )
 
-    def commit(self):
+    def content(self, points):
+        """How much of a window of so many points the program draws to."""
+        return (points[0], max(points[1] - BAR, 1)) if self.has_bar else points
+
+    def commit(self, target, surface):
+        now, surface.pending = surface.pending, {}
+        if surface.parent is not None:
+            # It waits for its parent, and one that is replaced before that is seen by nobody.
+            if "buffer" in now and surface.cached.get("buffer"):
+                self.send(surface.cached["buffer"], 0)
+            surface.cached |= now
+            return
         self.commits += 1
-        frames, self.pending["frames"] = self.pending["frames"], []
-        number, self.pending["buffer"] = self.pending["buffer"], None
-        if self.pending["destination"] is not None:
-            self.destination = self.pending["destination"]
-        if number is not None:
+        self.apply(surface, now)
+        for child in self.children():
+            cached, child.cached = child.cached, {}
+            self.apply(child, cached)
+        if now.get("buffer"):
             expect(self.answered is not None, "a picture before the first size was answered")
-            if self.shown is not None and self.shown != number:
-                self.send(self.shown, 0)
-            self.shown = number
             self.shown_as = self.answered
             self.pictures += 1
             self.check_size()
-        elif self.shown is None and self.serial == 0:
+        elif surface.buffer is None and self.serial == 0:
             # The first commit, with which the program asks for a size: it is to have its own.
             self.serial = 1
             self.sent[1] = (self.points, self.scale)
             self.send(self.top, 0, struct.pack("=iiI", 0, 0, 0))
             self.send(self.xdg, 0, struct.pack("=I", 1))
         # A picture for each, at once: there is no screen to wait for.
+        frames, surface.frames = surface.frames, []
         for callback in frames:
             self.send(callback, 0, struct.pack("=I", int(time.monotonic() * 1000) & 0xFFFFFFFF))
             self.deleted(callback)
 
+    def apply(self, surface, now):
+        if "buffer" in now:
+            if surface.buffer is not None and surface.buffer != now["buffer"]:
+                self.give_back(surface.buffer)
+            surface.buffer = now["buffer"] or None
+        surface.destination = now.get("destination", surface.destination)
+        surface.factor = now.get("factor", surface.factor)
+        surface.geometry = now.get("geometry", surface.geometry)
+
+    def give_back(self, buffer):
+        if self.kept is None:
+            self.send(buffer, 0)
+        else:
+            self.kept.append(buffer)
+
+    def children(self):
+        return [it for it in self.surfaces.values() if it.parent == self.surface]
+
     def check_size(self):
-        picture = self.buffers[self.shown]
+        """Holds the picture to the size it is for, and all that is shown with it."""
         points, scale = self.shown_as
+        self.check_shown(self.surfaces[self.surface], points, scale)
+        self.check_bar(points, scale)
+
+    def check_shown(self, surface, points, scale):
+        picture = self.buffers[surface.buffer]
         expected = tuple((side * scale + 60) // 120 for side in points)
         found = (picture.width, picture.height)
-        expect(found == expected, f"a picture of {found} for a window of {points} at {scale}/120, not of {expected}")
-        factor = self.pending["factor"]
-        shown = tuple(side // factor for side in found) if self.is_plain else self.destination
-        expect(shown == points, f"a window of {points} is shown as {shown}")
+        expect(found == expected, f"a picture of {found} for {points} at {scale}/120, not of {expected}")
+        shown = tuple(side // surface.factor for side in found) if self.has_whole_scales else surface.destination
+        expect(shown == points, f"what is of {points} is shown as {shown}")
+
+    def check_bar(self, points, scale, has_edge=True):
+        """Holds the title bar and the edges to a content of so many points, or to be hidden where the program has none."""
+        geometry = self.surfaces[self.surface].geometry
+        bars = [it for it in self.children() if not it.is_below]
+        edges = [it for it in self.children() if it.is_below]
+        if not self.has_bar:
+            expect(all(it.buffer is None for it in bars + edges), "a title bar is shown that nobody asked for")
+            expect(geometry in (None, (0, 0, *points)), f"a window of {points} is said to be {geometry}")
+            return
+        width, height = points
+        expect(geometry == (0, -BAR, width, height + BAR), f"a window with a content of {points} is said to be {geometry}")
+        expect([it.place for it in bars] == [(0, -BAR)], f"the title bars are at {[it.place for it in bars]}")
+        self.check_shown(bars[0], (width, BAR), scale)
+        if self.has_whole_scales or not has_edge:
+            expect(all(it.buffer is None for it in edges), "a window that has none is resized by its edges")
+            return
+        expect([it.place for it in edges] == [(-EDGE, -BAR - EDGE)], f"the edges are at {[it.place for it in edges]}")
+        around = (width + 2 * EDGE, height + BAR + 2 * EDGE)
+        expect(edges[0].destination == around, f"the edges of {points} are {edges[0].destination}")
+        expect(self.buffers[edges[0].buffer].rows() == [bytes(4)], "the edges are seen")
+
+    def bar_color(self, x, y):
+        """The color that the title bar has at a place in points."""
+        (bar,) = [it for it in self.children() if not it.is_below]
+        at = int(x * self.scale / 120) * 4
+        blue, green, red, alpha = self.buffers[bar.buffer].rows()[int(y * self.scale / 120)][at : at + 4]
+        expect(alpha == 255, "what is behind a title bar is seen")
+        return f"{red:02x}{green:02x}{blue:02x}"
 
     def check_picture(self):
-        picture = self.buffers[self.shown]
+        picture = self.buffers[self.surfaces[self.surface].buffer]
         rows = picture.rows()
         width, height = picture.width, picture.height
         clear = encoded(CLEAR)
@@ -613,11 +758,12 @@ def run_until(compositor, program, is_done, what):
 def play_triangle(compositor, program, said):
     def shows(points, scale):
         def is_shown():
-            return compositor.shown_as == (points, scale)
+            return compositor.shown_as == (compositor.content(points), scale)
 
         return is_shown
 
-    run_until(compositor, program, shows((800, 600), 120), "the first picture")
+    # Its own size, which has no title bar in it.
+    run_until(compositor, program, lambda: compositor.shown_as == ((800, 600), 120), "the first picture")
     expect(compositor.title == "Triangle", f"the title is {compositor.title!r}")
     compositor.check_picture()
     # One size at a time, each seen.
@@ -633,7 +779,7 @@ def play_triangle(compositor, program, said):
             expect(compositor.receive(), "the program ended while it was resized")
     run_until(compositor, program, shows((599, 302), 120), "the last of many sizes")
     compositor.check_picture()
-    for scale in (240, 360, 120) if compositor.is_plain else (150, 180, 240, 120):
+    for scale in (240, 360, 120) if compositor.has_whole_scales else (150, 180, 240, 120):
         compositor.configure(scale=scale)
         run_until(compositor, program, shows((599, 302), scale), f"a picture at the scale {scale}/120")
         compositor.check_picture()
@@ -708,6 +854,7 @@ def play_events(compositor, program, said):
     play_text_input(compositor, program, said)
     play_pointer(compositor, program, said)
     play_touch(compositor, said)
+    play_monitors(compositor, program, said)
     close(compositor, program)
     said.expect("CloseAsked")
     expect(said.rest() == "", f"it says too:\n{said.rest()}")
@@ -792,7 +939,7 @@ def play_keyboard(compositor, said):
 
 def press(compositor, said, number):
     """Presses the function key of `number`, by which `events` does something."""
-    compositor.send(compositor.seat["wl_keyboard"], 3, struct.pack("=IIII", 70 + number, 0, F1 + number - 1, 1))
+    compositor.send(compositor.seat["wl_keyboard"], 3, struct.pack("=IIII", 70 + number, 0, FUNCTIONS[number - 1], 1))
     named = f"Named(F({number}))"
     said.expect(f"Key Pressed {named} {named} Function({number}) {NO_MODIFIERS}")
 
@@ -1016,6 +1163,243 @@ def play_pointer(compositor, program, said):
     run_until(compositor, program, lambda: "wl_pointer" not in compositor.objects.values(), "the end of the pointer")
 
 
+def play_monitors(compositor, program, said):
+    expect(compositor.app == "org.example.Events", f"the program is {compositor.app!r}")
+    asks = lambda count: run_until(compositor, program, lambda: len(compositor.wanted) == count, "what a key asks of the window")
+
+    def describe(output, transform, width, height, name):
+        """Says all of a monitor, and first a mode that it does not have now."""
+        geometry = struct.pack("=5i", 0, 0, 600, 340, 0) + text("Maker") + text("Model") + struct.pack("=i", transform)
+        compositor.send_all(
+            event(output, 0, geometry)
+            + event(output, 1, struct.pack("=Iiii", 1, width, height, 59940))
+            + event(output, 1, struct.pack("=Iiii", 2, 640, 480, 1000))
+            + event(output, 3, struct.pack("=i", 2))
+            + event(output, 4, text(name))
+            + event(output, 5, text(f"Model of {name}"))
+            + event(output, 2)
+        )
+
+    def monitor(number, name, width, height):
+        return (
+            f'Monitor(id: MonitorId(number: {number}), name: "{name}", description: "Model of {name}", '
+            f"size: Pixels(width: {width}, height: {height}), refresh_hz: 59.94)"
+        )
+
+    windowed = "WindowState(is_maximized: false, is_fullscreen: false)"
+    # Nothing was said of the one there is.
+    press(compositor, said, 9)
+    said.expect(f"on None {windowed}")
+    number = list(GLOBALS).index("wl_output")
+    describe(compositor.outputs[0], 0, 1920, 1080, "DP-1")
+    said.expect("MonitorsChanged")
+    # Another is plugged in, which stands on its side.
+    compositor.send(compositor.registry, 0, struct.pack("=I", 100) + text("wl_output") + struct.pack("=I", 4))
+    run_until(compositor, program, lambda: len(compositor.outputs) == 2, "a second monitor")
+    describe(compositor.outputs[1], 3, 2560, 1440, "DP-2")
+    said.expect("MonitorsChanged")
+    for output in compositor.outputs:
+        compositor.send(compositor.surface, 0, struct.pack("=I", output))
+    press(compositor, said, 9)
+    monitors = [monitor(number, "DP-1", 1920, 1080), monitor(100, "DP-2", 1440, 2560)]
+    said.expect(*monitors, f"on Some(MonitorId(number: 100)) {windowed}")
+
+    press(compositor, said, 10)
+    asks(1)
+    press(compositor, said, 12)
+    asks(2)
+    compositor.configure((1440, 2560), 120, states=(1, 2, 4))
+    said.expect("Resized 1440 2560 1.0", "Redraw")
+    press(compositor, said, 9)
+    said.expect(*monitors, "on Some(MonitorId(number: 100)) WindowState(is_maximized: true, is_fullscreen: true)")
+    press(compositor, said, 12)
+    press(compositor, said, 11)
+    asks(5)
+    wanted = [("fullscreen", compositor.outputs[1]), ("maximize",), ("unmaximize",), ("window",), ("minimize",)]
+    expect(compositor.wanted == wanted, f"the window is asked {compositor.wanted}")
+    # It goes back to the size that it had for itself.
+    compositor.points = (0, 0)
+    compositor.configure(states=(4,))
+    said.expect("Resized 500 400 1.0", "Redraw")
+    # The desktop leaves the title bar to the program after all, and takes it back.
+    compositor.has_bar = True
+    compositor.send(compositor.decoration, 0, struct.pack("=I", 1))
+    compositor.configure((600, 436))
+    said.expect("Resized 600 400 1.0", "Redraw")
+    after_draw(compositor, program)
+    compositor.check_bar((600, 400), 120)
+    compositor.has_bar = False
+    compositor.send(compositor.decoration, 0, struct.pack("=I", 2))
+    compositor.configure((600, 436))
+    said.expect("Resized 600 436 1.0", "Redraw")
+    after_draw(compositor, program)
+    compositor.check_bar((600, 436), 120)
+    # The monitor it came to last is unplugged, with no word of the surface.
+    compositor.send(compositor.registry, 1, struct.pack("=I", 100))
+    said.expect("MonitorsChanged")
+    press(compositor, said, 9)
+    said.expect(monitors[0], f"on Some(MonitorId(number: {number})) {windowed}")
+
+
+def after_draw(compositor, program):
+    """Waits until the program answered the last size and all of its last draw is here."""
+    run_until(compositor, program, lambda: not compositor.sent, "an answer to the last size")
+
+
+def play_bar(compositor, program, said):
+    """What a person does to a title bar and to the edges that a program has for itself."""
+    seat, pointer = compositor.seat["wl_seat"], compositor.seat["wl_pointer"]
+    has_edges = not compositor.has_whole_scales
+    for _ in range(4):
+        said.line()
+    said.expect("Redraw", "Woken", "Redraw")
+    run_until(compositor, program, lambda: compositor.commits == 3, "two draws")
+    compositor.check_bar((800, 600), 120)
+    expect(compositor.bar_color(1, 1) == BAR_INACTIVE, f"a bar nobody looks at is {compositor.bar_color(1, 1)}")
+    # Room for its three buttons, and the bar above the least content.
+    expect(compositor.size_min == (160, 1 + BAR), f"the least size is {compositor.size_min}")
+
+    def surface(is_below):
+        (number,) = [at for at, it in compositor.surfaces.items() if it.parent and it.is_below == is_below]
+        return number
+
+    bar = surface(False)
+    scale = 150 if has_edges else 240
+    pixels = "625 500 1.25" if has_edges else "1000 800 2.0"
+
+    def configure(*arguments, said_too=(), **named):
+        compositor.configure(*arguments, **named)
+        said.expect(*said_too, "Redraw")
+        after_draw(compositor, program)
+
+    configure((500, 436), scale, said_too=[f"Resized {pixels}"])
+    compositor.check_bar((500, 400), scale)
+    expect(compositor.bar_color(1, 1) == BAR_COLOR, f"the bar is {compositor.bar_color(1, 1)}")
+
+    def act(*events):
+        compositor.send_all(b"".join(event(pointer, code, body) + event(pointer, 5) for code, body in events))
+
+    def enter(target, x, y):
+        return 0, struct.pack("=IIii", 41, target, round(x * 256), round(y * 256))
+
+    def leave(target):
+        return 1, struct.pack("=II", 42, target)
+
+    def move(x, y):
+        return 2, struct.pack("=Iii", 0, round(x * 256), round(y * 256))
+
+    def button(is_down, at_ms, number=0x110, serial=50):
+        return 3, struct.pack("=IIII", serial, at_ms, number, is_down)
+
+    def wanted(*expected):
+        run_until(compositor, program, lambda: len(compositor.wanted) >= len(expected), f"{expected}")
+        expect(compositor.wanted == list(expected), f"the window is asked {compositor.wanted}, not {expected}")
+        compositor.wanted.clear()
+
+    # The middles of the buttons, 36 points each, from 4 points left of the right end.
+    close_x, maximize_x, minimize_x = 478, 442, 406
+    # The program hears nothing of a pointer there, but draws once more with the button that it is on.
+    act(enter(bar, close_x, 18), (4, struct.pack("=IIi", 0, 0, 2560)))
+    said.expect("Redraw")
+    run_until(compositor, program, lambda: compositor.bar_color(close_x - 8, 18) == BAR_HOVERED, "a button that the pointer is on")
+    expect(compositor.bar_color(maximize_x - 8, 18) == BAR_BUTTON, "a button looks as if the pointer were on it")
+    expect(compositor.bar_color(close_x, 18) == BAR_SIGN, "the button that closes has no cross")
+    # One that is let go elsewhere does nothing.
+    act(button(1, 1000), move(100, 18), button(0, 1010))
+    said.expect("Redraw")
+    # The bar moves the window, and two presses soon after each other have it fill the monitor. A third is the first of two.
+    act(button(1, 2000, serial=51))
+    wanted(("move", seat, 51))
+    act(button(0, 2050), button(1, 2200, serial=52))
+    wanted(("maximize",))
+    act(button(0, 2250), button(1, 2400, serial=53))
+    wanted(("move", seat, 53))
+    act(button(0, 2450), button(1, 2800, serial=54), button(0, 2810))
+    wanted(("maximize",))
+    # Too late, and then too far away.
+    act(button(1, 2900, serial=55), button(0, 2910), button(1, 3301, serial=56))
+    wanted(("move", seat, 55), ("move", seat, 56))
+    act(button(0, 3310), move(105, 18), button(1, 3400, serial=57))
+    wanted(("move", seat, 57))
+    act(button(0, 3410), move(100, 10), button(1, 3500, number=0x111, serial=58), button(0, 3600, number=0x111))
+    wanted(("menu", seat, 58, 100, 10 - BAR))
+    act(move(maximize_x, 18), button(1, 4000), button(0, 4010))
+    said.expect("Redraw")
+    wanted(("maximize",))
+    act(move(minimize_x, 18), button(1, 5000), button(0, 5010))
+    said.expect("Redraw")
+    wanted(("minimize",))
+    act(leave(bar))
+    said.expect("Redraw")
+    if has_edges:
+        edge = surface(True)
+        compositor.asked.clear()
+        # Its corner, and the middle of its right side, by the numbers of `wp_cursor_shape_device_v1.shape`.
+        act(enter(edge, 3, 3), button(1, 6000, serial=57), button(0, 6010))
+        wanted(("resize", seat, 57, 5))
+        act(move(515, 200), button(1, 7000, serial=58), button(0, 7010), leave(edge))
+        wanted(("resize", seat, 58, 8))
+        expect(compositor.asked == [("set_shape", 41, 21), ("set_shape", 41, 18)], f"the pointer is asked {compositor.asked}")
+    # What is the program's is told to it.
+    act(enter(compositor.surface, 5, 6), leave(compositor.surface))
+    said.expect("PointerMoved 5.0 6.0", "PointerLeft")
+
+    # A window that fills the monitor has no edges, and its button makes it smaller.
+    configure((1000, 736), 120, (1, 4), said_too=["Resized 1000 700 1.0"])
+    compositor.check_bar((1000, 700), 120, has_edge=False)
+    act(enter(bar, 942, 18), button(1, 8000), button(0, 8010), leave(bar))
+    wanted(("unmaximize",))
+    said.expect("Redraw")
+    # One that has the monitor for itself has no bar either.
+    compositor.has_bar = False
+    configure((1000, 736), 120, (2, 4), said_too=["Resized 1000 736 1.0"])
+    compositor.check_bar((1000, 736), 120)
+    compositor.has_bar = True
+    # A desktop that can neither make it fill the monitor nor hide it has no buttons for that.
+    compositor.send(compositor.top, 3, struct.pack("=II", 4, 1))
+    configure((0, 0), 120, (4,), said_too=["Resized 500 400 1.0"])
+    compositor.check_bar((500, 400), 120)
+    expect(compositor.bar_color(maximize_x, 9) == BAR_COLOR, "a button is there that does nothing")
+
+    # While the compositor gives no picture back, the bar is as it was, and is made good as soon as it does.
+    compositor.kept = []
+    for width in (501, 502, 503):
+        compositor.configure((width, 436), 120, (4,))
+        said.expect(f"Resized {width} 400 1.0", "Redraw")
+        after_draw(compositor, program)
+    geometry = compositor.surfaces[compositor.surface].geometry
+    expect(geometry == (0, -BAR, 503, 436), f"a window whose bar is late is said to be {geometry}")
+    kept, compositor.kept = compositor.kept, None
+    expect(len(kept) == 2, f"{len(kept)} pictures of the bar are kept")
+    compositor.send_all(b"".join(event(buffer, 0) for buffer in kept))
+    said.expect("Redraw")
+    after_draw(compositor, program)
+    run_until(compositor, program, lambda: compositor.buffers[compositor.surfaces[bar].buffer].width == 503, "the bar of the last size")
+    compositor.check_bar((503, 400), 120)
+    configure((0, 0), 120, (4,), said_too=[])
+    close_x = 503 - 22
+
+    # A finger does as the left button.
+    touch = compositor.seat["wl_touch"]
+
+    def touches(number, serial, x, y):
+        down = struct.pack("=IIIiii", serial, 9000 * serial, bar, number, x * 256, y * 256)
+        return event(touch, 0, down) + event(touch, 1, struct.pack("=IIi", serial, 9000 * serial, number))
+
+    # One that the desktop takes for itself on a button is forgotten: what comes up there later pressed something else.
+    down = struct.pack("=IIIiii", 59, 1000, bar, 0, close_x * 256, 18 * 256)
+    compositor.send_all(event(touch, 0, down) + event(touch, 4))
+    pressed = struct.pack("=IIIiii", 59, 1100, bar, 0, 9 * 256, 18 * 256)
+    moved = struct.pack("=Iiii", 1200, 0, close_x * 256, 18 * 256)
+    compositor.send_all(event(touch, 0, pressed) + event(touch, 2, moved) + event(touch, 1, struct.pack("=IIi", 59, 1300, 0)))
+    wanted(("move", seat, 59))
+    compositor.send_all(touches(0, 60, maximize_x, 18))
+    wanted(("move", seat, 60))
+    compositor.send_all(touches(1, 61, close_x, 18))
+    said.expect("CloseAsked")
+    ended(compositor, program)
+
+
 def play_touch(compositor, said):
     touch = compositor.seat["wl_touch"]
 
@@ -1044,6 +1428,10 @@ def play_touch(compositor, said):
 
 def close(compositor, program):
     compositor.send(compositor.top, 1)
+    ended(compositor, program)
+
+
+def ended(compositor, program):
     end = time.monotonic() + STEP_S
     while compositor.receive():
         expect(time.monotonic() < end, "the program did not end as its window was closed")
@@ -1052,7 +1440,7 @@ def close(compositor, program):
     expect(left == [], f"the program left {left}")
 
 
-def run(program_path, script, is_plain, is_validated):
+def run(program_path, script, lacks, is_validated):
     with tempfile.TemporaryDirectory() as folder, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         path = os.path.join(folder, "wayland")
         listener.bind(path)
@@ -1069,7 +1457,7 @@ def run(program_path, script, is_plain, is_validated):
         try:
             while True:
                 connection, _ = listener.accept()
-                compositor = Compositor(connection, is_plain)
+                compositor = Compositor(connection, lacks)
                 # A driver may connect by itself first, to see what the compositor has.
                 while compositor.surface is None and compositor.receive():
                     pass
@@ -1091,12 +1479,17 @@ def main():
         sys.exit(__doc__)
     triangle, events = arguments[-2:]
     try:
-        for is_plain in (False, True):
-            name = "a plain compositor" if is_plain else "a compositor with every extension"
-            pictures = run(triangle, play_triangle, is_plain, is_validated)
+        for name, lacks in (
+            ("a compositor with every extension", set()),
+            ("a plain compositor", PLAIN),
+            ("a compositor with no title bars", OWN_BAR),
+        ):
+            pictures = run(triangle, play_triangle, lacks, is_validated)
             print(f"{name}: {pictures} pictures are as large as the window and hold the triangle")
-        run(events, play_events, False, False)
-        run(events, play_little, True, False)
+        run(events, play_events, set(), False)
+        run(events, play_little, PLAIN, False)
+        run(events, play_bar, OWN_BAR, False)
+        run(events, play_bar, OWN_WHOLE_BAR, False)
         print("each event is told")
     except (Failure, TimeoutError) as failure:
         sys.exit(f"failed: {failure}")

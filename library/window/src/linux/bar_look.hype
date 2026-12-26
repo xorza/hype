@@ -1,0 +1,314 @@
+//! What a title bar looks like and what is where on it. Nothing here asks the system for anything.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.marker.Copy
+use core.panic.assert
+use core.target
+use core.target.Os
+use core.vec.Vec
+use cursor.Cursor
+use platform.linux.wayland_protocol
+use platform.surface.Pixels
+use pointer.Place
+
+/// How high it is, in points.
+pub comptime BAR_HEIGHT = 36_i32
+/// How far around a window the person can take hold of it to resize it, in points.
+pub comptime EDGE = 10_i32
+/// How far from a corner along a side it is the corner that is taken hold of.
+comptime CORNER = 24.0_f64
+/// The part of the bar that is one button's, and what is right of the last.
+comptime CELL = 36.0_f64
+comptime MARGIN = 4.0_f64
+/// The circle of a button, its sign and the lines of that.
+comptime BUTTON_RADIUS = 12.0_f64
+comptime SIGN_REACH = 4.0_f64
+comptime LINE_REACH = 0.75_f64
+
+@derive(Copy, Eq)
+pub enum BarButton { Close, Maximize, Minimize }
+
+/// What the desktop can do with a window.
+@derive(Copy, Eq)
+pub struct Abilities { pub maximize: bool, pub minimize: bool }
+
+/// All that a bar's picture is made of, besides its size.
+@derive(Copy, Eq)
+pub struct Look {
+    pub is_active: bool,
+    pub is_maximized: bool,
+    pub can: Abilities,
+    /// Where the pointer is.
+    pub hovered: Option[BarButton],
+}
+
+/// Colors as `wl_shm`'s first format has them: alpha, red, green, blue.
+struct Colors { bar: u32, button: u32, hovered: u32, sign: u32 }
+
+impl Look {
+    fn colors(self: &Self) -> Colors {
+        if self.is_active {
+            Colors(bar: 0xff2e_2e32, button: 0xff43_4347, hovered: 0xff58_585c, sign: 0xffff_ffff)
+        } else {
+            Colors(bar: 0xff24_2428, button: 0xff30_3034, hovered: 0xff43_4347, sign: 0xff90_9094)
+        }
+    }
+
+    /// The button that is the `nth` from the right.
+    fn button(self: &Self, nth: usize) -> Option[BarButton] {
+        match nth {
+            0 => Some(BarButton.Close),
+            1 if self.can.maximize => Some(BarButton.Maximize),
+            1 if self.can.minimize => Some(BarButton.Minimize),
+            2 if self.can.maximize && self.can.minimize => Some(BarButton.Minimize),
+            _ => None,
+        }
+    }
+
+    /// The button at `place` of a bar that is `width` points wide, or None beside them. The corner is the last button's, so a maximized window is closed
+    /// by a pointer that is thrown there.
+    pub fn button_at(self: &Self, place: Place, width: i32) -> Option[BarButton] {
+        let from_right = greater(f64.from(width) - MARGIN - place.x, 0.0)
+        let nth = (from_right / CELL).floor()
+        if nth > 2.0 {
+            return None
+        }
+        self.button(usize.from(nth))
+    }
+
+    /// Paints a bar of `size`, whose rows follow each other, at `scale` pixels to a point.
+    pub fn paint(self: &Self, pixels: &mut [u32], size: Pixels, scale: f64) {
+        let colors = self.colors()
+        for pixel in &mut *pixels {
+            *pixel = colors.bar
+        }
+        let width = f64.from(size.width) / scale
+        for nth in 0..3_usize {
+            let button = self.button(nth) else { break }
+            let center = Place(
+                x: width - MARGIN - CELL * (f64.from(nth) + 0.5),
+                y: f64.from(BAR_HEIGHT) / 2.0,
+            )
+            let circle = if self.hovered == Some(button) { colors.hovered } else { colors.button }
+            let from_x = u32.from(greater(((center.x - CELL / 2.0) * scale).floor(), 0.0))
+            let to_x = u32.from(greater(((center.x + CELL / 2.0) * scale).ceil(), 0.0))
+            let to_x = min(to_x, size.width)
+            for y in 0..size.height {
+                for x in from_x..to_x {
+                    // From the button's center to the pixel's.
+                    let by = Place(
+                        x: (f64.from(x) + 0.5) / scale - center.x,
+                        y: (f64.from(y) + 0.5) / scale - center.y,
+                    )
+                    let of_circle = covered(
+                        BUTTON_RADIUS - (by.x * by.x + by.y * by.y).sqrt(),
+                        scale,
+                    )
+                    let of_sign = covered(LINE_REACH - self.sign_distance(button, by), scale)
+                    let at = usize.from(y) * usize.from(size.width) + usize.from(x)
+                    pixels[at] = mixed(mixed(colors.bar, circle, of_circle), colors.sign, of_sign)
+                }
+            }
+        }
+    }
+
+    /// How far `by` is from the lines of a button's sign, whose middle is at 0.
+    fn sign_distance(self: &Self, button: BarButton, by: Place) -> f64 {
+        let x = by.x.abs()
+        let y = by.y.abs()
+        match button {
+            // Two that cross, of which one is seen in each quarter.
+            .Close => {
+                let along = less((x + y) / 2.0, SIGN_REACH)
+                ((x - along) * (x - along) + (y - along) * (y - along)).sqrt()
+            },
+            // A square, and a smaller one for a window that is to be smaller again.
+            .Maximize => {
+                let reach = if self.is_maximized { SIGN_REACH - 1.5 } else { SIGN_REACH }
+                (greater(x, y) - reach).abs()
+            },
+            .Minimize => {
+                let beyond = greater(x - SIGN_REACH, 0.0)
+                let below = by.y - SIGN_REACH + 1.0
+                (beyond * beyond + below * below).sqrt()
+            },
+        }
+    }
+}
+
+fn greater(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+fn less(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
+
+/// How much of a pixel is covered whose middle is `inside` points within a shape.
+fn covered(inside: f64, scale: f64) -> f64 {
+    greater(less(inside * scale + 0.5, 1.0), 0.0)
+}
+
+/// The color that `over` makes of `under`, both of which hide all behind them, where it covers `part` of it.
+fn mixed(under: u32, over: u32, part: f64) -> u32 {
+    mut color = 0xff00_0000_u32
+    for shift in &[0_u32, 8, 16] {
+        let from = f64.from(under >> *shift & 0xff)
+        let to = f64.from(over >> *shift & 0xff)
+        color |= u32.from((from + (to - from) * part).round()) << *shift
+    }
+    color
+}
+
+/// The side or the corner to resize by, a number of `xdg_toplevel.resize_edge`, for a place on what is around a window of so many
+/// points, whose own upper left corner is `EDGE` within.
+pub fn edge_at(place: Place, width: i32, height: i32) -> u32 {
+    let x = place.x - f64.from(EDGE)
+    let y = place.y - f64.from(EDGE)
+    let right = f64.from(width)
+    let bottom = f64.from(height)
+    let is_beside = x < 0.0 || x >= right
+    let is_above = y < 0.0 || y >= bottom
+    if !is_beside && !is_above {
+        return wayland_protocol.XDG_TOPLEVEL_RESIZE_EDGE_NONE
+    }
+    // Along a side the last of it is the corner's.
+    let reach_x = if is_above { CORNER } else { 0.0_f64 }
+    let reach_y = if is_beside { CORNER } else { 0.0_f64 }
+    let across = if x < less(reach_x, right / 2.0) {
+        wayland_protocol.XDG_TOPLEVEL_RESIZE_EDGE_LEFT
+    } else if x >= right - less(reach_x, right / 2.0) {
+        wayland_protocol.XDG_TOPLEVEL_RESIZE_EDGE_RIGHT
+    } else {
+        0
+    }
+    let down = if y < less(reach_y, bottom / 2.0) {
+        wayland_protocol.XDG_TOPLEVEL_RESIZE_EDGE_TOP
+    } else if y >= bottom - less(reach_y, bottom / 2.0) {
+        wayland_protocol.XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM
+    } else {
+        0
+    }
+    // A corner's number is both of its sides'.
+    across | down
+}
+
+pub fn cursor_of(edge: u32) -> Cursor {
+    match edge {
+        1 => Cursor.NResize,
+        2 => Cursor.SResize,
+        4 => Cursor.WResize,
+        5 => Cursor.NwResize,
+        6 => Cursor.SwResize,
+        8 => Cursor.EResize,
+        9 => Cursor.NeResize,
+        10 => Cursor.SeResize,
+        _ => Cursor.Default,
+    }
+}
+
+@when(test)
+comptime PLAIN = Look(
+    is_active: true,
+    is_maximized: false,
+    can: Abilities(maximize: true, minimize: true),
+    hovered: None,
+)
+
+test "a button is where it is seen, and the corner is the last one's" {
+    let at = |look: Look, x: f64| look.button_at(Place(x:, y: 5.0), 200)
+    // From the right: 4 points of nothing, and 36 for each.
+    assert(at(PLAIN, 199.9) == Some(BarButton.Close))
+    assert(at(PLAIN, 160.5) == Some(BarButton.Close))
+    assert(at(PLAIN, 159.5) == Some(BarButton.Maximize))
+    assert(at(PLAIN, 124.5) == Some(BarButton.Maximize))
+    assert(at(PLAIN, 123.5) == Some(BarButton.Minimize))
+    assert(at(PLAIN, 88.5) == Some(BarButton.Minimize))
+    assert(at(PLAIN, 87.5) == None)
+    assert(at(PLAIN, 0.0) == None)
+    // What a desktop cannot do has no button, and leaves no gap.
+    mut look = PLAIN
+    look.can.maximize = false
+    assert(at(look, 140.0) == Some(BarButton.Minimize))
+    assert(at(look, 100.0) == None)
+    look.can.minimize = false
+    assert(at(look, 140.0) == None)
+}
+
+test "a window is resized by its sides and corners" {
+    // 100 points by 80, whose corner is at 10, 10.
+    for (x:, y:, edge:) in &[
+        (x: 5.0, y: 50.0, edge: 4_u32),
+        (x: 110.0, y: 50.0, edge: 8),
+        (x: 60.0, y: 9.9, edge: 1),
+        (x: 60.0, y: 90.0, edge: 2),
+        (x: 0.0, y: 0.0, edge: 5),
+        (x: 119.0, y: 0.0, edge: 9),
+        (x: 0.0, y: 99.0, edge: 6),
+        (x: 119.0, y: 99.0, edge: 10),
+        // 24 points along a side are the corner's.
+        (x: 33.9, y: 5.0, edge: 5),
+        (x: 34.0, y: 5.0, edge: 1),
+        (x: 5.0, y: 33.9, edge: 5),
+        (x: 5.0, y: 34.0, edge: 4),
+        (x: 86.0, y: 95.0, edge: 10),
+        (x: 60.0, y: 50.0, edge: 0),
+    ] {
+        assert(edge_at(Place(x: *x, y: *y), 100, 80) == *edge)
+    }
+    // Of a window that is all corners each has its half.
+    assert(edge_at(Place(x: 14.0, y: 0.0), 10, 10) == 5)
+    assert(edge_at(Place(x: 16.0, y: 0.0), 10, 10) == 9)
+    assert(cursor_of(9) == Cursor.NeResize)
+}
+
+test "a part of a color is a color between" {
+    assert(mixed(0xff00_0000, 0xffff_8040, 0.0) == 0xff00_0000)
+    assert(mixed(0xff00_0000, 0xffff_8040, 1.0) == 0xffff_8040)
+    // 127.5 and 32 and 64.
+    assert(mixed(0xff00_0000, 0xffff_8040, 0.5) == 0xff80_4020)
+    assert(covered(0.0, 2.0) == 0.5)
+    assert(covered(0.25, 2.0) == 1.0)
+    assert(covered(-0.125, 2.0) == 0.25)
+}
+
+@when(test)
+fn painted(heap: Heap, look: Look, width: u32, scale: u32) -> Vec[u32] {
+    let size = Pixels(width:, height: 36 * scale)
+    mut pixels = Vec.filled(heap, usize.from(width * size.height), 0_u32)
+    look.paint(pixels.as_mut_slice(), size, f64.from(scale))
+    pixels.move()
+}
+
+test "a bar has its color, and its buttons' at their middles" fn(heap: Heap) {
+    let at = |pixels: &Vec[u32], x: usize, y: usize| pixels[y * 200 + x]
+    let bar = painted(heap, PLAIN, 200, 1)
+    assert(at(&bar, 0, 0) == 0xff2e_2e32)
+    assert(at(&bar, 199, 35) == 0xff2e_2e32)
+    // The middles are at 178, 142 and 106. The cross has its lines there, the square nothing, and the line is 3 below.
+    assert(at(&bar, 178, 18) == 0xffff_ffff)
+    assert(at(&bar, 142, 18) == 0xff43_4347)
+    assert(at(&bar, 106, 18) == 0xff43_4347)
+    assert(at(&bar, 106, 20) == at(&bar, 106, 21))
+    assert(at(&bar, 170, 18) == 0xff43_4347)
+    // Its left half is its right one, seen in a mirror.
+    for y in 0..36_usize {
+        for x in 0..18_usize {
+            assert(at(&bar, 160 + x, y) == at(&bar, 195 - x, y))
+        }
+    }
+    mut look = PLAIN
+    look.hovered = Some(BarButton.Maximize)
+    let hovered = painted(heap, look, 200, 1)
+    assert(at(&hovered, 142, 18) == 0xff58_585c)
+    assert(at(&hovered, 106, 18) == 0xff43_4347)
+    look = PLAIN
+    look.is_active = false
+    assert(at(&painted(heap, look, 200, 1), 0, 0) == 0xff24_2428)
+    // A bar with no room for its buttons is painted as far as it goes.
+    assert(painted(heap, PLAIN, 20, 1)[0] == 0xff2e_2e32)
+    assert(painted(heap, PLAIN, 1, 2).len() == 72)
+}

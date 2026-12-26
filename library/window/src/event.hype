@@ -40,6 +40,8 @@ export enum Event {
     Touched(window: WindowId, finger: i32, phase: TouchPhase, place: Place),
     /// What `Session.ask_clipboard` asked for: None where the clipboard has no text, or it cannot be read.
     ClipboardRead(text: Option[String]),
+    /// A monitor was plugged in or out, or is another than it was: `Session.monitors` has them.
+    MonitorsChanged,
     /// A `Waker` of the session was called, once or more often.
     Woken,
 }
@@ -62,6 +64,7 @@ impl Event {
             .Scrolled(window:, ..) => Some(*window),
             .Touched(window:, ..) => Some(*window),
             .ClipboardRead(_) => None,
+            .MonitorsChanged => None,
             .Woken => None,
         }
     }

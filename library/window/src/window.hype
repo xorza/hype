@@ -5,6 +5,7 @@ use core.fmt.Show
 use core.marker.Copy
 use cursor.Cursor
 use geometry.Points
+use monitor.MonitorId
 use platform.surface.{Pixels, Surface}
 use pointer.Place
 use session.Session
@@ -21,10 +22,21 @@ export struct Window { id: WindowId }
 /// What a window is opened with.
 export struct WindowOptions {
     export title: &Str,
+    /// The program's name for the system, as `com.example.Editor`, by which it finds the icon and what else it knows of it.
+    export app: &Str = "",
     /// How large the part is that the program draws. A system that lays windows out itself gives another size.
     export size: Points = Points(width: 800.0, height: 600.0),
     /// The least the person can make of it.
     export size_min: Points = Points(width: 1.0, height: 1.0),
+}
+
+/// How a window is shown. After a change of it comes a `Redraw`.
+@derive(Copy, Eq, Show)
+export struct WindowState {
+    /// It fills what a monitor has for windows.
+    export is_maximized: bool = false,
+    /// It has a monitor for itself.
+    export is_fullscreen: bool = false,
 }
 
 impl Window {
@@ -48,6 +60,34 @@ impl Window {
 
     export fn set_title(self: &Self, session: &mut Session, title: &Str) {
         session.windows.set_title(self.id, title)
+    }
+
+    export fn state(self: &Self, session: &Session) -> WindowState {
+        session.windows.state(self.id)
+    }
+
+    /// The monitor that it came to last of those it is on, or None where it is on none.
+    export fn monitor(self: &Self, session: &Session) -> Option[MonitorId] {
+        session.windows.monitor(self.id)
+    }
+
+    /// Asks that the window fill what a monitor has for windows, or be as large as it was. The desktop may leave it as it is,
+    /// as with the next three.
+    export fn set_maximized(self: &Self, session: &mut Session, is_maximized: bool) {
+        session.windows.set_maximized(self.id, is_maximized)
+    }
+
+    /// Asks for the whole of `monitor`, or of the one that the desktop picks.
+    export fn enter_fullscreen(self: &Self, session: &mut Session, monitor: Option[MonitorId]) {
+        session.windows.enter_fullscreen(self.id, monitor)
+    }
+
+    export fn leave_fullscreen(self: &Self, session: &mut Session) {
+        session.windows.leave_fullscreen(self.id)
+    }
+
+    export fn minimize(self: &Self, session: &mut Session) {
+        session.windows.minimize(self.id)
     }
 
     /// What the pointer looks like while it is over the window, which is `Cursor.Default` at first.

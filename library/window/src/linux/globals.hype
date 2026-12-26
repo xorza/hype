@@ -9,7 +9,7 @@ use desktop_error.{DesktopError, Need}
 use linux.listener.Listener
 use platform.linux.wayland.bind
 use platform.linux.wayland_protocol.{
-    WlCompositor, WlDataDeviceManager, WlRegistry, WpCursorShapeManagerV1,
+    WlCompositor, WlDataDeviceManager, WlRegistry, WlShm, WlSubcompositor, WpCursorShapeManagerV1,
     WpFractionalScaleManagerV1, WpPointerWarpV1, WpViewporter, XdgWmBase, ZwpTextInputManagerV3,
     ZxdgDecorationManagerV1,
 }
@@ -23,6 +23,8 @@ pub struct Globals {
     pub cursor_shapes: Option[WpCursorShapeManagerV1],
     pub pointer_warp: Option[WpPointerWarpV1],
     pub data_devices: Option[WlDataDeviceManager],
+    pub shm: Option[WlShm],
+    pub subcompositor: Option[WlSubcompositor],
     pub text_inputs: Option[ZwpTextInputManagerV3],
 }
 
@@ -37,6 +39,8 @@ impl Globals {
             cursor_shapes: None,
             pointer_warp: None,
             data_devices: None,
+            shm: None,
+            subcompositor: None,
             text_inputs: None,
         )
     }
@@ -69,7 +73,12 @@ impl Globals {
                     self.cursor_shapes = Some(bind(registry, name, version))
                 },
                 "wp_pointer_warp_v1" => self.pointer_warp = Some(bind(registry, name, version)),
-                "wl_data_device_manager" => self.data_devices = Some(bind(registry, name, version)),
+                // Before this version of 2015 its devices are not given back.
+                "wl_data_device_manager" if version >= 3 => self.data_devices = Some(
+                    bind(registry, name, version),
+                ),
+                "wl_shm" => self.shm = Some(bind(registry, name, version)),
+                "wl_subcompositor" => self.subcompositor = Some(bind(registry, name, version)),
                 "zwp_text_input_manager_v3" => {
                     self.text_inputs = Some(bind(registry, name, version))
                 },
@@ -113,6 +122,12 @@ impl Globals {
             }
             if self.data_devices is Some(devices) {
                 devices.destroy()
+            }
+            if self.shm is Some(shm) {
+                shm.destroy()
+            }
+            if self.subcompositor is Some(subcompositor) {
+                subcompositor.destroy()
             }
             if self.text_inputs is Some(inputs) {
                 inputs.destroy()

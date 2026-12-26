@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 # The interfaces taken of each file, and the newest version of each that the code knows the events of.
 INTERFACES = {
     "wayland": {
+        "wl_buffer": 1,
         "wl_callback": 1,
         "wl_compositor": 6,
         "wl_data_device": 3,
@@ -32,6 +33,10 @@ INTERFACES = {
         "wl_pointer": 9,
         "wl_registry": 1,
         "wl_seat": 9,
+        "wl_shm": 1,
+        "wl_shm_pool": 1,
+        "wl_subcompositor": 1,
+        "wl_subsurface": 1,
         "wl_surface": 6,
         "wl_touch": 9,
     },

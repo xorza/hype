@@ -14,6 +14,9 @@ export unsafe extern "libc.so.6" fn write(file: i32, from: *u8, len: usize) -> i
 export unsafe extern "libc.so.6" fn close(file: i32) -> i32
 export unsafe extern "libc.so.6" fn pipe2(files: *mut i32, flags: i32) -> i32
 export unsafe extern "libc.so.6" fn fcntl(file: i32, command: i32, argument: i32) -> i32
+/// A file that is in memory alone, whose name is for who looks for its use. `name` ends with a zero.
+export unsafe extern "libc.so.6" fn memfd_create(name: *u8, flags: u32) -> i32
+export unsafe extern "libc.so.6" fn ftruncate(file: i32, len: i64) -> i32
 /// Gives `MAP_FAILED`, an address of all ones, where it fails.
 export unsafe extern "libc.so.6" fn mmap(
     at: Option[*mut u8],
@@ -50,6 +53,7 @@ export comptime MAP_PRIVATE = 2_i32
 export comptime MAP_FAILED = 0xffff_ffff_ffff_ffff_usize
 export comptime O_NONBLOCK = 0o4_000_i32
 export comptime O_CLOEXEC = 0o2_000_000_i32
+export comptime MFD_CLOEXEC = 1_u32
 export comptime F_SETFL = 4_i32
 comptime CLOCK_MONOTONIC = 1_i32
 

@@ -1,0 +1,132 @@
+//! The outputs of a compositor.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use monitor.{Monitor, MonitorId}
+use platform.linux.wayland.text
+use platform.linux.wayland_protocol.{Object, WL_OUTPUT_MODE_CURRENT, WlOutput, WlOutputEvent}
+use platform.surface.Pixels
+
+/// Before this version nobody says when all is said of an output, nor is it given back.
+pub comptime OUTPUT_VERSION_MIN = 3_u32
+
+pub struct Monitors { heap: Heap, outputs: Vec[Output] }
+
+struct Output {
+    object: WlOutput,
+    /// Before the first `done` it is no monitor yet.
+    is_known: bool,
+    monitor: Monitor,
+    /// What the events say until `done`: of a monitor that stands on its side too, the size it has lying.
+    mode: Pixels,
+    is_on_side: bool,
+}
+
+impl Monitors {
+    pub fn new(heap: Heap) -> Monitors {
+        Monitors(heap:, outputs: Vec.new(heap))
+    }
+
+    pub unsafe fn end(self: &Self) {
+        for output in &self.outputs {
+            unsafe { output.object.release() }
+        }
+    }
+
+    /// Takes an output that the registry names by `name`.
+    pub fn add(self: &mut Self, object: WlOutput, name: u32) {
+        let none = Pixels(width: 0, height: 0)
+        let monitor = Monitor(
+            id: MonitorId(number: name),
+            name: String.new(self.heap),
+            description: String.new(self.heap),
+            size: none,
+            refresh_hz: 0.0,
+        )
+        self.outputs.push(
+            Output(
+                object:,
+                is_known: false,
+                monitor: monitor.move(),
+                mode: none,
+                is_on_side: false,
+            ),
+        )
+    }
+
+    /// The monitor of the registry's `name` is gone.
+    pub unsafe fn remove(self: &mut Self, name: u32) {
+        if self.outputs.iter().position(|it| it.monitor.id.number == name) is Some(at) {
+            unsafe { self.outputs.remove(at).object.release() }
+        }
+    }
+
+    /// Whether a monitor is known now that was not, or is another than it was.
+    pub unsafe fn take(self: &mut Self, object: WlOutput, event: &WlOutputEvent) -> bool {
+        let heap = self.heap
+        let output = self.outputs.iter_mut().find(|it| it.object.is_same(object)) else {
+            return false
+        }
+        match *event {
+            .Geometry(transform:, ..) => {
+                // A quarter of a turn and three of them, mirrored or not, are the odd ones.
+                output.is_on_side = transform % 2 == 1
+            },
+            .Mode(flags:, width:, height:, refresh:) => {
+                if flags & WL_OUTPUT_MODE_CURRENT != 0 {
+                    output.mode = Pixels(width: u32.from(width), height: u32.from(height))
+                    output.monitor.refresh_hz = f64.from(refresh) / 1000.0
+                }
+            },
+            .Name(name) => output.monitor.name = String.from(heap, unsafe { text(name) }),
+            .Description(it) => output.monitor.description = String.from(heap, unsafe { text(it) }),
+            .Done => {
+                let Pixels(width:, height:, ..) = output.mode
+                output.monitor.size = if output.is_on_side {
+                    Pixels(width: height, height: width)
+                } else {
+                    output.mode
+                }
+                output.is_known = true
+                return true
+            },
+            .Scale(_) => { },
+        }
+        false
+    }
+
+    pub fn list(self: &Self, heap: Heap) -> Vec[Monitor] {
+        mut monitors = Vec.new(heap)
+        for output in &self.outputs {
+            if output.is_known {
+                let of = &output.monitor
+                monitors.push(
+                    Monitor(
+                        id: of.id,
+                        name: String.from(heap, of.name.as_str()),
+                        description: String.from(heap, of.description.as_str()),
+                        size: of.size,
+                        refresh_hz: of.refresh_hz,
+                    ),
+                )
+            }
+        }
+        monitors.move()
+    }
+
+    pub fn id_of(self: &Self, object: WlOutput) -> Option[MonitorId] {
+        let output = self.outputs.iter().find(|it| it.object.is_same(object))?
+        Some(output.monitor.id)
+    }
+
+    pub fn object_of(self: &Self, id: MonitorId) -> Option[WlOutput] {
+        let output = self.outputs.iter().find(|it| it.monitor.id == id)?
+        Some(output.object)
+    }
+}

@@ -85,13 +85,12 @@ only computes names no window.
 
 The first four go through every layer with little in each, so the API meets three event loops and two GPU APIs before it grows.
 
-The first two are done.
+The first two and the fifth are done, the fifth on Wayland: what it added comes to the other systems with the third and the fourth.
 
 3. **The same on Windows**, with the manifest's key.
 4. **The same on macOS**, with Metal 4. After it the API of both packages is looked at again, and may change.
-5. **`hype.window` in full**: text input, clipboard, cursors, monitors, and the title bar that GNOME has a program draw.
 6. **`hype.gpu` in full**: textures, compute, indirect draws, HDR, and later mesh shaders and ray queries.
-7. **Shaders in Hype**, by a proposal of its own, which may start beside the fifth.
+7. **Shaders in Hype**, by a proposal of its own, which may start at any time.
 
 **How it is tested** on Linux: a compositor with no screen that the repository has itself, `tests/window/compositor.py`, and Mesa's software driver with the
 validation layer in CI. Whether CI's machines for macOS have Metal 4, and those for Windows any Vulkan, is not known yet.
@@ -112,6 +111,8 @@ Taken as the batches were done. Each is in the `AGENTS.md` of its package with w
 - **An earlier swapchain ends by its present fences**, of
   [`VK_KHR_swapchain_maintenance1`](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html), with which no resize waits for the GPU. A device
   without the extension does not present.
+- **On GNOME the package draws the title bar itself**, dark and with no title in it, as letters take a rasterizer that there is none of. Refused:
+  [libdecor](https://gitlab.freedesktop.org/libdecor/libdecor), which brings GTK into the program.
 - **Shaders are arrays in a `.hype` file** that a script writes by `glslc`, until the language can put a file into a program.
 - **On macOS and Windows both packages are there and say `NotSupported`**, until the third and the fourth batch.
 - **Proposed, as nothing is installed by a batch**: `vulkan-validation-layers`, `vulkan-swrast` and `weston` on a developer's machine, with which it runs what CI

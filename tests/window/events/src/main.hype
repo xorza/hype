@@ -18,7 +18,7 @@ use window.window.{Window, WindowOptions}
 fn main(heap: Heap) -> Result[(), DesktopError]
         uses Desktop, Out, Threads {
     Desktop.run(heap, |session| {
-        let window = session.open(&WindowOptions(title: "Events"))?
+        let window = session.open(&WindowOptions(title: "Events", app: "org.example.Events"))?
         defer window.close(session)
         Out.print("Cursors ${session.has(Feature.Cursors)}")
         Out.print("PointerWarp ${session.has(Feature.PointerWarp)}")
@@ -75,6 +75,7 @@ fn main(heap: Heap) -> Result[(), DesktopError]
                 .Composing(text:, caret:, ..) => Out.print("Composing ${text} ${caret}"),
                 .DeleteAround(before:, after:, ..) => Out.print("DeleteAround ${before} ${after}"),
                 .ClipboardRead(text) => Out.print("ClipboardRead ${text}"),
+                .MonitorsChanged => Out.print("MonitorsChanged"),
                 _ => Out.print("another"),
             }
             Ok(())
@@ -82,7 +83,8 @@ fn main(heap: Heap) -> Result[(), DesktopError]
     })
 }
 
-fn obey(heap: Heap, number: u32, window: &Window, session: &mut Session) {
+fn obey(heap: Heap, number: u32, window: &Window, session: &mut Session)
+        uses Out {
     match number {
         1 => window.set_cursor(session, Cursor.Text),
         2 => window.set_cursor(session, Cursor.Hidden),
@@ -105,6 +107,25 @@ fn obey(heap: Heap, number: u32, window: &Window, session: &mut Session) {
             window.set_text_area(session, Some(&area))
         },
         8 => window.set_text_area(session, None),
+        9 => {
+            for monitor in &session.monitors(heap) {
+                Out.print("${monitor}")
+            }
+            Out.print("on ${window.monitor(session)} ${window.state(session)}")
+        },
+        10 => {
+            let monitors = session.monitors(heap)
+            let monitor = match monitors.last() {
+                Some(monitor) => Some(monitor.id),
+                None => None,
+            }
+            window.enter_fullscreen(session, monitor)
+        },
+        11 => {
+            window.leave_fullscreen(session)
+            window.minimize(session)
+        },
+        12 => window.set_maximized(session, !window.state(session).is_maximized),
         _ => { },
     }
 }

@@ -7,7 +7,8 @@ gives `NotSupported`, until each has its part of the [proposal](../../docs/propo
 `windows.hype` is what each system does for a session, a trait, and `system.hype` alone tells the systems apart. `linux/desktop.hype`
 has the connection and the loop, `linux/toplevel.hype` one window by its objects, and `linux/shape.hype`, which asks the system for
 nothing, how large it is and when it is drawn. `linux/seat.hype` has what a person has at hand, a file for each device, and
-`linux/layout.hype` what the keys of their layout give, by libxkbcommon.
+`linux/layout.hype` what the keys of their layout give, by libxkbcommon. `linux/title_bar.hype` is the title bar where the program
+has to draw it, and `linux/bar_look.hype` its picture and what is where on it.
 
 - **Two calls, `Desktop.run` for what is there and `Session.run` for the loop**: windows and what is drawn to them are opened between the
   two and closed after the loop, by `defer`. Refused: one that has the loop too and keeps what the program opened in a value it hands from
@@ -42,3 +43,18 @@ nothing, how large it is and when it is drawn. `linux/seat.hype` has what a pers
   [table](../../docs/research/2026-12-26-windows-and-gpu.md#wayland) has. Refused: to load the person's theme where one lacks it.
 - **`Session.has` says what a desktop lacks, and a call for it does nothing**, so a program asks only where it shows something else instead.
 - **One seat is taken, the first**, and none before version 5 of 2015, whose events have no frames.
+- **A monitor is a number, and `Session.monitors` says what each is now.** `MonitorsChanged` says only that something of them changed, so a
+  program that keeps the list reads it anew. Refused: an event for each monitor, by which a program has to put the list together itself.
+- **Fullscreen is the desktop's own, on a monitor or on the one it picks**, and changes no monitor's mode, which Wayland has no request for.
+- **What the person or the desktop did to a window is read by `Window.state`**, and `set_maximized` and the others only ask: the desktop has
+  the last word, and says it with the next size.
+- **A window has a title bar everywhere.** GNOME [draws none](https://gitlab.gnome.org/GNOME/mutter/-/issues/217) for a program, so there this
+  package does, with the edges to resize by. The size of a window is without it, so a program sees no difference. It is there too
+  where a desktop that can draw one says that the program is to. Refused:
+  [libdecor](https://gitlab.freedesktop.org/libdecor/libdecor), a library more to have at hand, whose plugin brings GTK into the program;
+  a bar that each program draws itself, by which a first window on GNOME can be neither moved nor closed.
+- **The bar is a subsurface in shared memory**, painted by the processor when its size or its look changed and not at each picture. It is seen
+  together with the picture of the program that it is for, by one commit.
+- **The bar has no title in it, and it is dark.** Letters take a rasterizer and the person's fonts, and which of dark and light the person has
+  is told by D-Bus alone; [`sctk-adwaita`](https://github.com/PolyMeilex/sctk-adwaita), whose measures these are close to, brings libraries for
+  both. The title is where the desktop lists its windows.

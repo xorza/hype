@@ -20,10 +20,12 @@ use feature.Feature
 use linux.alarm
 use linux.globals.Globals
 use linux.listener.Listener
+use linux.monitors.{Monitors, OUTPUT_VERSION_MIN}
 use linux.seat.{SEAT_VERSION_MIN, Seat}
 use linux.shared_surface.{SharedDisplay, SharedSurface}
 use linux.text_input.KeptArea
 use linux.toplevel.Toplevel
+use monitor.{Monitor, MonitorId}
 use placed.{end_placed, room}
 use platform.linux.{system, wayland, wayland_protocol}
 use platform.linux.wayland.{bind, text, wl_argument, wl_message}
@@ -33,7 +35,7 @@ use pointer.Place
 use system.Alarm
 use text_area.TextArea
 use waker.Waker
-use window.{WindowId, WindowOptions}
+use window.{WindowId, WindowOptions, WindowState}
 use windows.Windows
 
 /// A session with the compositor. It is behind a pointer, as libwayland calls `dispatch` in the middle of a function that was
@@ -47,6 +49,7 @@ struct State {
     globals: Globals,
     /// The first there is: a second one is for a second person at the same screen.
     seat: Option[Seat],
+    monitors: Monitors,
     windows: Vec[Toplevel],
     events: Deque[Event],
     waker: Waker,
@@ -69,6 +72,8 @@ pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
         roundtrip(windows.state)?
         roundtrip(windows.state)?
         (*windows.state).globals.check()?
+        // What is there from the start did not change.
+        (*windows.state).events.clear()
         let windows: Box[dyn Windows] = Box.new(heap, windows.move())
         windows.move()
     }
@@ -172,6 +177,7 @@ impl State {
                     registry:,
                     globals: Globals.new(),
                     seat: None,
+                    monitors: Monitors.new(heap),
                     windows: Vec.new(heap),
                     events: Deque.new(heap),
                     waker: Waker.new(heap, raised.move()),
@@ -188,6 +194,7 @@ impl State {
     unsafe fn end(state: *mut State) {
         unsafe {
             (*state).end_seat()
+            (*state).monitors.end()
             (*state).globals.end()
             (*state).registry.destroy()
             let display = (*state).shared_display
@@ -201,7 +208,13 @@ impl State {
             match event {
                 .WlRegistry(object:, event: .Global(name:, interface:, version:)) => {
                     let interface = text(interface)
-                    if interface == "wl_seat" {
+                    if interface == "wl_output" {
+                        if version >= OUTPUT_VERSION_MIN {
+                            let object = bind(object, name, version)
+                            self.listener.listen(object)
+                            self.monitors.add(object, name)
+                        }
+                    } else if interface == "wl_seat" {
                         if self.seat is None && version >= SEAT_VERSION_MIN {
                             let object = bind(object, name, version)
                             self.seat = Some(Seat.new(self.heap, self.listener, object, name))
@@ -213,6 +226,19 @@ impl State {
                 .WlRegistry(event: .GlobalRemove(name), ..) => {
                     if &self.seat is Some(seat) && seat.name == name {
                         self.end_seat()
+                    }
+                    self.remove_monitor(name)
+                },
+                .WlOutput(object:, event:) => {
+                    if self.monitors.take(object, &event) {
+                        self.events.push_back(Event.MonitorsChanged)
+                    }
+                },
+                .WlBuffer(object:, ..) => {
+                    for window in &mut *self.windows.as_mut_slice() {
+                        if window.release(object) {
+                            break
+                        }
                     }
                 },
                 .WlSeat(..) => self.tell_seat(&event),
@@ -235,8 +261,20 @@ impl State {
 
     unsafe fn tell_seat(self: &mut Self, event: &wayland_protocol.Event) {
         if &mut self.seat is Some(seat) {
-            unsafe { seat.take(event, &self.globals, self.windows.as_slice(), &mut self.events) }
+            unsafe {
+                seat.take(event, &self.globals, self.windows.as_mut_slice(), &mut self.events)
+            }
         }
+    }
+
+    unsafe fn remove_monitor(self: &mut Self, name: u32) {
+        let output = self.monitors.object_of(MonitorId(number: name)) else { return }
+        // Its windows hear of it before it is gone.
+        for window in &mut *self.windows.as_mut_slice() {
+            window.leave_output(output)
+        }
+        unsafe { self.monitors.remove(name) }
+        self.events.push_back(Event.MonitorsChanged)
     }
 
     unsafe fn end_seat(self: &mut Self) {
@@ -347,6 +385,10 @@ impl Windows for LinuxWindows {
         }
     }
 
+    fn monitors(self: &Self, heap: Heap) -> Vec[Monitor] {
+        unsafe { (*self.state).monitors.list(heap) }
+    }
+
     fn set_clipboard(self: &mut Self, text: &Str) {
         unsafe {
             if &mut (*self.state).seat is Some(seat) {
@@ -433,6 +475,41 @@ impl Windows for LinuxWindows {
                 seat.warp_pointer(&state.globals, state.window(window), to)
             }
         }
+    }
+
+    fn state(self: &Self, window: WindowId) -> WindowState {
+        unsafe { (*self.state).window(window).state }
+    }
+
+    fn monitor(self: &Self, window: WindowId) -> Option[MonitorId] {
+        unsafe {
+            let state = &*self.state
+            state.monitors.id_of(state.window(window).output()?)
+        }
+    }
+
+    fn set_maximized(self: &mut Self, window: WindowId, is_maximized: bool) {
+        unsafe { (*self.state).window(window).set_maximized(is_maximized) }
+    }
+
+    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option[MonitorId]) {
+        unsafe {
+            let state = &*self.state
+            // One that is gone is the desktop's choice again.
+            let output = match monitor {
+                Some(monitor) => state.monitors.object_of(monitor),
+                None => None,
+            }
+            state.window(window).enter_fullscreen(output)
+        }
+    }
+
+    fn leave_fullscreen(self: &mut Self, window: WindowId) {
+        unsafe { (*self.state).window(window).leave_fullscreen() }
+    }
+
+    fn minimize(self: &mut Self, window: WindowId) {
+        unsafe { (*self.state).window(window).minimize() }
     }
 
     fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea]) {

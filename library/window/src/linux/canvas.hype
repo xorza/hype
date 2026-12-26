@@ -1,0 +1,166 @@
+//! Pictures that a program paints itself, in memory it shares with the compositor.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.{mem, slice, target}
+use core.ops.Destroy
+use core.target.Os
+use core.vec.Vec
+use linux.listener.Listener
+use platform.linux.system
+use platform.linux.wayland_protocol.{Object, WlBuffer, WlShm, WlShmPool}
+use platform.surface.Pixels
+
+/// `wl_shm.format.argb8888`, which every compositor takes.
+comptime ARGB8888 = 0_u32
+/// How many pictures the compositor may hold on to at once. One is shown and one is to be, and most give each back at once.
+comptime PICTURES_MAX = 3_usize
+/// The least memory that is asked for, so a small picture that grows does not ask each time.
+comptime ROOM_MIN = 262_144_usize
+
+pub struct Canvas { shm: WlShm, listener: Listener, sheets: Vec[Sheet] }
+
+/// The memory of one picture, with room for a larger one, and what the compositor calls the picture in it.
+struct Sheet { memory: Memory, pool: WlShmPool, picture: Option[Picture] }
+
+struct Picture { buffer: WlBuffer, size: Pixels, is_held: bool }
+
+struct Memory { at: *mut u8, len: usize }
+
+impl Destroy for Memory {
+    fn destroy(self: &mut Self) {
+        unsafe { system.munmap(self.at, self.len) }.drop()
+    }
+}
+
+impl Sheet {
+    fn is_free(self: &Self) -> bool {
+        match &self.picture {
+            Some(picture) => !picture.is_held,
+            None => true,
+        }
+    }
+}
+
+impl Canvas {
+    pub fn new(heap: Heap, shm: WlShm, listener: Listener) -> Canvas {
+        Canvas(shm:, listener:, sheets: Vec.new(heap))
+    }
+
+    pub unsafe fn end(self: &Self) {
+        for sheet in &self.sheets {
+            unsafe {
+                if &sheet.picture is Some(picture) {
+                    picture.buffer.destroy()
+                }
+                sheet.pool.destroy()
+            }
+        }
+    }
+
+    /// A picture of `size` that `paint` painted, to be shown at once. None while the compositor holds on to all there may be,
+    /// and where the system has no memory for one.
+    pub unsafe fn paint(
+        self: &mut Self,
+        size: Pixels,
+        paint: &mut fn(&mut [u32]),
+    ) -> Option[WlBuffer] {
+        let count = usize.from(size.width) * usize.from(size.height)
+        let listener = self.listener
+        let sheet = unsafe { self.free_sheet(count * 4)? }
+        unsafe {
+            paint(slice.from_parts_mut(sheet.memory.at.cast(), count))
+            let is_as_large = match &mut sheet.picture {
+                Some(picture) if picture.size == size => {
+                    picture.is_held = true
+                    true
+                },
+                _ => false,
+            }
+            if !is_as_large {
+                let buffer = sheet.pool.create_buffer(
+                    0,
+                    i32.from(size.width),
+                    i32.from(size.height),
+                    i32.from(size.width) * 4,
+                    ARGB8888,
+                )
+                listener.listen(buffer)
+                let picture = Picture(buffer:, size:, is_held: true)
+                if mem.replace(&mut sheet.picture, Some(picture.move())) is Some(earlier) {
+                    earlier.buffer.destroy()
+                }
+            }
+        }
+        match &sheet.picture {
+            Some(picture) => Some(picture.buffer),
+            None => None,
+        }
+    }
+
+    /// One with room for `len` bytes that the compositor does not read.
+    unsafe fn free_sheet(self: &mut Self, len: usize) -> Option[&mut Sheet] {
+        if self.sheets.iter().position(|it| it.is_free()) is Some(at) {
+            if self.sheets[at].memory.len < len {
+                unsafe {
+                    let larger = self.new_sheet(len)?
+                    let small = mem.replace(&mut self.sheets[at], larger.move())
+                    if &small.picture is Some(picture) {
+                        picture.buffer.destroy()
+                    }
+                    small.pool.destroy()
+                }
+            }
+            return Some(&mut self.sheets[at])
+        }
+        if self.sheets.len() == PICTURES_MAX {
+            return None
+        }
+        let sheet = unsafe { self.new_sheet(len)? }
+        self.sheets.push(sheet.move())
+        self.sheets.last_mut()
+    }
+
+    unsafe fn new_sheet(self: &Self, len: usize) -> Option[Sheet] {
+        mut room = ROOM_MIN
+        while room < len {
+            room *= 2
+        }
+        unsafe {
+            let file = system.memfd_create("title bar\0".as_bytes().as_ptr(), system.MFD_CLOEXEC)
+            if file < 0 {
+                return None
+            }
+            mut sheet: Option[Sheet] = None
+            if system.ftruncate(file, i64.from(room)) == 0 {
+                let access = system.PROT_READ | system.PROT_WRITE
+                let at = system.mmap(None, room, access, system.MAP_SHARED, file, 0)
+                if at.address() != system.MAP_FAILED {
+                    let pool = self.shm.create_pool(file, i32.from(room))
+                    sheet = Some(Sheet(memory: Memory(at:, len: room), pool:, picture: None))
+                }
+            }
+            // Both ends have the memory still.
+            system.close(file).drop()
+            sheet.move()
+        }
+    }
+
+    /// Whether `paint` has where to paint.
+    pub fn has_free(self: &Self) -> bool {
+        self.sheets.len() < PICTURES_MAX || self.sheets.iter().any(|it| it.is_free())
+    }
+
+    /// The compositor reads `buffer` no longer. Whether it is one of these.
+    pub fn release(self: &mut Self, buffer: WlBuffer) -> bool {
+        for sheet in &mut self.sheets {
+            if &mut sheet.picture is Some(picture) && picture.buffer.is_same(buffer) {
+                picture.is_held = false
+                return true
+            }
+        }
+        false
+    }
+}

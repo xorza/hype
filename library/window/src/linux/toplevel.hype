@@ -3,26 +3,33 @@
 @when(target.os == Os.Linux) module
 
 use core.alloc.Heap
+use core.cmp.max
 use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use core.target
 use core.target.Os
+use core.vec.Vec
 use cursor.Cursor
 use event.Event
+use linux.bar_look.{Abilities, BAR_HEIGHT, BarButton}
 use linux.globals.Globals
 use linux.listener.Listener
 use linux.shape.{Extent, Pace, Shape}
 use linux.shared_surface.{SharedDisplay, SharedSurface}
 use linux.text_input.KeptArea
+use linux.title_bar.{BAR_WIDTH_MIN, BarKit, Press, TitleBar, Zone}
 use platform.linux.wayland_protocol
 use platform.linux.wayland_protocol.{
-    Object, WlCallback, WlSurface, WpFractionalScaleV1, WpViewport, XDG_TOPLEVEL_STATE_ACTIVATED,
-    XDG_TOPLEVEL_STATE_RESIZING, XDG_TOPLEVEL_STATE_SUSPENDED, XdgSurface, XdgToplevel,
-    ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE, ZxdgToplevelDecorationV1,
+    Object, WlBuffer, WlCallback, WlOutput, WlSurface, WpFractionalScaleV1, WpViewport,
+    XDG_TOPLEVEL_STATE_ACTIVATED, XDG_TOPLEVEL_STATE_FULLSCREEN, XDG_TOPLEVEL_STATE_MAXIMIZED,
+    XDG_TOPLEVEL_STATE_RESIZING, XDG_TOPLEVEL_STATE_SUSPENDED,
+    XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE, XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE, XdgSurface,
+    XdgToplevel, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE, ZxdgToplevelDecorationV1,
 }
 use platform.surface.{Pixels, Surface}
-use window.{WindowId, WindowOptions}
+use pointer.Place
+use window.{WindowId, WindowOptions, WindowState}
 
 pub struct Toplevel {
     pub id: WindowId,
@@ -37,6 +44,15 @@ pub struct Toplevel {
     xdg_surface: XdgSurface,
     toplevel: XdgToplevel,
     decoration: Option[ZxdgToplevelDecorationV1],
+    /// None where the compositor has not what a title bar takes.
+    kit: Option[BarKit],
+    /// Whether the desktop leaves the title bar to the program, by the last that it said.
+    is_bar_ours: bool,
+    /// There from when it is first needed.
+    bar: Option[TitleBar],
+    can: Abilities,
+    /// The least size of the content.
+    least: Extent,
     /// Without it a point is a whole number of pixels.
     fractional: Option[Fractional],
     shape: Shape,
@@ -46,6 +62,11 @@ pub struct Toplevel {
     is_close_asked: bool,
     /// Whether its size is nobody's but its own, by the last that the compositor asked for.
     is_free: bool,
+    /// By the last that the compositor asked for.
+    pub state: WindowState,
+    is_active: bool,
+    /// Those it is on, the last it came to at the end.
+    outputs: Vec[WlOutput],
     /// The compositor waits for an answer to this `xdg_surface.configure`.
     serial: Option[u32],
     /// The compositor asked for a first size, before which nothing may be presented.
@@ -77,6 +98,7 @@ impl Toplevel {
             let decoration = match globals.decorations {
                 Some(decorations) => {
                     let decoration = decorations.get_toplevel_decoration(toplevel)
+                    listener.listen(decoration)
                     decoration.set_mode(ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE)
                     Some(decoration)
                 },
@@ -92,7 +114,7 @@ impl Toplevel {
             }
             let shape = Shape.new(Extent.of(options.size))
             let told = (pixels: shape.pixels(), scale: shape.scale())
-            let window = Toplevel(
+            mut window = Toplevel(
                 id:,
                 heap:,
                 listener:,
@@ -103,19 +125,30 @@ impl Toplevel {
                 xdg_surface:,
                 toplevel:,
                 decoration:,
+                kit: BarKit.of(globals),
+                is_bar_ours: decoration is None,
+                bar: None,
+                can: Abilities(maximize: true, minimize: true),
+                least: Extent.of(options.size_min),
                 fractional:,
                 shape: shape.move(),
                 pace: Pace.new(),
                 told:,
                 is_close_asked: false,
                 is_free: true,
+                state: WindowState(),
+                is_active: false,
+                outputs: Vec.new(heap),
                 serial: None,
                 is_configured: false,
                 frame: None,
             )
             window.set_title(options.title)
-            let least = Extent.of(options.size_min)
-            toplevel.set_min_size(least.width, least.height)
+            if !options.app.is_empty() {
+                let app = String.from(heap, "${options.app}\0")
+                toplevel.set_app_id(app.as_str().as_bytes().as_ptr())
+            }
+            window.limit()
             // With no picture yet it asks for a first size.
             surface.commit()
             window.move()
@@ -127,6 +160,9 @@ impl Toplevel {
         unsafe {
             if self.frame is Some(frame) {
                 frame.destroy()
+            }
+            if &self.bar is Some(bar) {
+                bar.end()
             }
             if self.fractional is Some(fractional) {
                 fractional.scale.destroy()
@@ -158,6 +194,39 @@ impl Toplevel {
         unsafe { self.toplevel.set_title(title.as_str().as_bytes().as_ptr()) }
     }
 
+    pub fn output(self: &Self) -> Option[WlOutput] {
+        Some(*self.outputs.last()?)
+    }
+
+    /// The window is on `output` no longer, or that is gone.
+    pub fn leave_output(self: &mut Self, output: WlOutput) {
+        if self.outputs.iter().position(|it| it.is_same(output)) is Some(at) {
+            self.outputs.remove(at).drop()
+        }
+    }
+
+    pub fn set_maximized(self: &Self, is_maximized: bool) {
+        unsafe {
+            if is_maximized {
+                self.toplevel.set_maximized()
+            } else {
+                self.toplevel.unset_maximized()
+            }
+        }
+    }
+
+    pub fn enter_fullscreen(self: &Self, output: Option[WlOutput]) {
+        unsafe { self.toplevel.set_fullscreen(output) }
+    }
+
+    pub fn leave_fullscreen(self: &Self) {
+        unsafe { self.toplevel.unset_fullscreen() }
+    }
+
+    pub fn minimize(self: &Self) {
+        unsafe { self.toplevel.set_minimized() }
+    }
+
     pub fn ask_redraw(self: &mut Self) {
         self.pace.ask()
     }
@@ -172,6 +241,9 @@ impl Toplevel {
             },
             .XdgSurface(object:, ..) => self.xdg_surface.is_same(object),
             .XdgToplevel(object:, ..) => self.toplevel.is_same(object),
+            .ZxdgToplevelDecorationV1(object:, ..) => {
+                self.decoration is Some(decoration) && decoration.is_same(object)
+            },
             _ => false,
         }
     }
@@ -190,24 +262,136 @@ impl Toplevel {
                         self.set_scale(u32.from(factor) * 120)
                     }
                 },
+                .WlSurface(event: .Enter(output), ..) => {
+                    if output is Some(output) {
+                        self.outputs.push(output)
+                    }
+                },
+                .WlSurface(event: .Leave(output), ..) => {
+                    if output is Some(output) {
+                        self.leave_output(output)
+                    }
+                },
                 .WpFractionalScaleV1(event: .PreferredScale(scale), ..) => self.set_scale(scale),
                 .XdgToplevel(event: .Configure(width:, height:, states:), ..) => {
                     self.shape.ask(width, height)
-                    self.is_free = (*states).numbers().iter().all(|state| {
+                    let states = (*states).numbers()
+                    self.state = WindowState(
+                        is_maximized: states.contains(&XDG_TOPLEVEL_STATE_MAXIMIZED),
+                        is_fullscreen: states.contains(&XDG_TOPLEVEL_STATE_FULLSCREEN),
+                    )
+                    self.is_active = states.contains(&XDG_TOPLEVEL_STATE_ACTIVATED)
+                    self.is_free = states.iter().all(|state| {
                         *state == XDG_TOPLEVEL_STATE_ACTIVATED ||
                             *state == XDG_TOPLEVEL_STATE_RESIZING ||
                             *state == XDG_TOPLEVEL_STATE_SUSPENDED
                     })
                 },
+                .XdgToplevel(event: .WmCapabilities(capabilities), ..) => {
+                    let has = (*capabilities).numbers()
+                    self.can = Abilities(
+                        maximize: has.contains(&XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE),
+                        minimize: has.contains(&XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE),
+                    )
+                },
+                .ZxdgToplevelDecorationV1(event: .Configure(mode), ..) => {
+                    self.is_bar_ours = mode != ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
+                },
                 .XdgToplevel(event: .Close, ..) => self.is_close_asked = true,
                 .XdgSurface(event: .Configure(serial), ..) => {
-                    self.shape.settle(self.is_free)
+                    self.settle_bar()
+                    self.shape.settle(self.is_free, self.bar_height())
                     self.serial = Some(serial)
                     self.is_configured = true
                     self.pace.demand()
                 },
                 _ => { },
             }
+        }
+    }
+
+    /// Has a title bar where one is needed, as the desktop now has the window.
+    unsafe fn settle_bar(self: &mut Self) {
+        if self.is_bar_ours && self.bar is None && self.kit is Some(kit) {
+            self.bar = Some(unsafe {
+                TitleBar.new(
+                    self.heap,
+                    kit,
+                    self.listener,
+                    self.surface,
+                    self.xdg_surface,
+                    self.toplevel,
+                )
+            })
+        }
+        if &mut self.bar is Some(bar) {
+            bar.set_state(self.is_active, self.state.is_maximized, self.can)
+        }
+        unsafe { self.limit() }
+    }
+
+    /// How much of the window the program does not draw.
+    fn bar_height(self: &Self) -> i32 {
+        let has_bar = self.is_bar_ours && self.kit is Some(_) && !self.state.is_fullscreen
+        if has_bar { BAR_HEIGHT } else { 0 }
+    }
+
+    /// Asks that the person make the window no smaller than its content and its title bar are at least.
+    unsafe fn limit(self: &Self) {
+        let bar = self.bar_height()
+        let width = if bar > 0 { max(self.least.width, BAR_WIDTH_MIN) } else { self.least.width }
+        unsafe { self.toplevel.set_min_size(width, self.least.height + bar) }
+    }
+
+    pub fn zone_of(self: &Self, surface: WlSurface) -> Option[Zone] {
+        if self.surface.is_same(surface) {
+            return Some(Zone.Content)
+        }
+        match &self.bar {
+            Some(bar) => bar.zone_of(surface),
+            None => None,
+        }
+    }
+
+    /// The compositor reads `buffer` no longer. Whether it is of this window's title bar.
+    pub fn release(self: &mut Self, buffer: WlBuffer) -> bool {
+        let bar = match &mut self.bar {
+            Some(bar) => bar,
+            None => return false,
+        }
+        let is_of_bar = bar.release(buffer)
+        if is_of_bar && bar.is_due() {
+            self.pace.demand()
+        }
+        is_of_bar
+    }
+
+    /// The pointer is at `over`, a place that the program does not draw, or None where it is there no longer.
+    pub fn hover(self: &mut Self, over: Option[(zone: Zone, place: Place)]) {
+        if &mut self.bar is Some(bar) && bar.hover(over) {
+            self.pace.demand()
+        }
+    }
+
+    /// What the pointer looks like at such a place.
+    pub fn cursor_at(self: &Self, zone: Zone, place: Place) -> Cursor {
+        match &self.bar {
+            Some(bar) => bar.cursor(zone, place),
+            None => Cursor.Default,
+        }
+    }
+
+    /// A button or a finger goes down or up at a place that the program does not draw.
+    pub unsafe fn press(self: &mut Self, press: Press) {
+        let asked = match &mut self.bar {
+            Some(bar) => unsafe { bar.press(press) },
+            None => None,
+        }
+        match asked {
+            Some(.Close) => self.is_close_asked = true,
+            Some(.Maximize) => self.set_maximized(!self.state.is_maximized),
+            Some(.Minimize) => self.minimize(),
+            None => { },
         }
     }
 
@@ -257,6 +441,10 @@ impl Toplevel {
                 },
                 None => self.surface.set_buffer_scale(i32.from(self.shape.scale())),
             }
+            let is_hidden = self.bar_height() == 0
+            if &mut self.bar is Some(bar) {
+                bar.show(extent, self.shape.scale(), is_hidden)
+            }
             if self.frame is None {
                 let frame = self.surface.frame()
                 self.listener.listen(frame)
@@ -275,7 +463,21 @@ impl Toplevel {
     }
 }
 
-/// The window of a surface that an event is of: None where it was closed meanwhile.
+/// The window that has `surface`, by its place among them, and which of its surfaces that is: None where it was closed meanwhile.
+pub fn zone_of(
+    windows: &[Toplevel],
+    surface: Option[WlSurface],
+) -> Option[(at: usize, zone: Zone)] {
+    let surface = surface?
+    for (at:, item:) in windows.iter().enumerate() {
+        if item.zone_of(surface) is Some(zone) {
+            return Some((at:, zone:))
+        }
+    }
+    None
+}
+
+/// The window that the program draws `surface` of: None where it was closed meanwhile.
 pub fn window_of(windows: &[Toplevel], surface: Option[WlSurface]) -> Option[&Toplevel] {
     let surface = surface?
     windows.iter().find(|it| it.surface.is_same(surface))

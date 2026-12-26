@@ -10,16 +10,17 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use event.Event
-use linux.toplevel.{Toplevel, window_of}
-use platform.linux.wayland_protocol.{WlTouch, WlTouchEvent}
-use pointer.{Place, TouchPhase}
+use linux.title_bar.{Press, Zone}
+use linux.toplevel.{Toplevel, zone_of}
+use platform.linux.wayland_protocol.{WlSeat, WlTouch, WlTouchEvent}
+use pointer.{Button, Place, TouchPhase}
 use window.WindowId
 
 pub struct Touch { object: WlTouch, fingers: Vec[Finger] }
 
 /// One that is down, by the compositor's number, with where it last was: only `down` says the window, and `up` says neither.
 @derive(Copy)
-struct Finger { number: i32, window: WindowId, place: Place }
+struct Finger { number: i32, window: WindowId, zone: Zone, place: Place }
 
 impl Touch {
     pub fn new(heap: Heap, object: WlTouch) -> Touch {
@@ -32,29 +33,41 @@ impl Touch {
         unsafe { touch.object.release() }
     }
 
-    pub fn take(
+    pub unsafe fn take(
         self: &mut Self,
         event: &WlTouchEvent,
-        windows: &[Toplevel],
+        seat: WlSeat,
+        windows: &mut [Toplevel],
         events: &mut Deque[Event],
     ) {
         match *event {
-            .Down(surface:, id:, x:, y:, ..) => {
-                if window_of(windows, surface) is Some(window) {
-                    let finger = Finger(number: id, window: window.id, place: Place(x:, y:))
+            .Down(serial:, time:, surface:, id:, x:, y:) => {
+                if zone_of(windows, surface) is Some((at:, zone:)) {
+                    let place = Place(x:, y:)
+                    let finger = Finger(number: id, window: windows[at].id, zone:, place:)
                     self.fingers.push(finger)
-                    events.push_back(finger.event(TouchPhase.Down))
+                    if zone == Zone.Content {
+                        events.push_back(finger.event(TouchPhase.Down))
+                    } else {
+                        unsafe { windows[at].press(finger.press(seat, serial, time, true)) }
+                    }
                 }
             },
             .Motion(id:, x:, y:, ..) => {
                 if self.fingers.iter_mut().find(|it| it.number == id) is Some(finger) {
                     finger.place = Place(x:, y:)
-                    events.push_back(finger.event(TouchPhase.Moved))
+                    if finger.zone == Zone.Content {
+                        events.push_back(finger.event(TouchPhase.Moved))
+                    }
                 }
             },
-            .Up(id:, ..) => {
-                if self.fingers.iter().position(|it| it.number == id) is Some(at) {
-                    events.push_back(self.fingers.remove(at).event(TouchPhase.Up))
+            .Up(serial:, time:, id:) => {
+                let at = self.fingers.iter().position(|it| it.number == id) else { return }
+                let finger = self.fingers.remove(at)
+                if finger.zone == Zone.Content {
+                    events.push_back(finger.event(TouchPhase.Up))
+                } else if windows.iter_mut().find(|it| it.id == finger.window) is Some(window) {
+                    unsafe { window.press(finger.press(seat, serial, time, false)) }
                 }
             },
             .Cancel => self.cancel(events),
@@ -64,7 +77,9 @@ impl Touch {
 
     fn cancel(self: &mut Self, events: &mut Deque[Event]) {
         for finger in &self.fingers {
-            events.push_back(finger.event(TouchPhase.Cancelled))
+            if finger.zone == Zone.Content {
+                events.push_back(finger.event(TouchPhase.Cancelled))
+            }
         }
         self.fingers.clear()
     }
@@ -73,5 +88,18 @@ impl Touch {
 impl Finger {
     fn event(self: &Self, phase: TouchPhase) -> Event {
         Event.Touched(window: self.window, finger: self.number, phase:, place: self.place)
+    }
+
+    /// What it does to a title bar, where it is as the left button is.
+    fn press(self: &Self, seat: WlSeat, serial: u32, time_ms: u32, is_down: bool) -> Press {
+        Press(
+            seat:,
+            serial:,
+            time_ms:,
+            button: Button.Left,
+            is_down:,
+            zone: self.zone,
+            place: self.place,
+        )
     }
 }
