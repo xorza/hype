@@ -1,7 +1,11 @@
 # Windows and the GPU
 
 Three packages in `library/`: `hype.platform`, what the systems' libraries declare; `hype.window`, windows and input, as winit; `hype.gpu`, as wgpu.
-The facts, the measurements and the probes behind this are [here](research/2026-12-26-windows-and-gpu.md). Names are placeholders.
+The facts, the measurements and the probes behind this are [here](research/2026-12-26-windows-and-gpu.md).
+
+**Linux with Wayland and Vulkan is done. Windows and macOS are stubs that say `NotSupported`**, and [what is next](#what-is-next) says where each begins. What
+is built has its decisions in the `AGENTS.md` of its package, which win over this plan where the two differ: [`platform`](../library/platform/AGENTS.md),
+[`window`](../library/window/AGENTS.md), [`gpu`](../library/gpu/AGENTS.md).
 
 ```text
 program ─→ hype.gpu ────→ hype.platform ─→ libvulkan · Metal
@@ -74,26 +78,75 @@ only computes names no window.
 
 ## What the compiler lacks
 
-- **A program with windows opens a console on Windows**, as each executable is marked as one of the console. The manifest needs a key.
-- **An executable for macOS says it was built for macOS 12**, by which AppKit picks old behavior, and it runs on systems with no Metal 4. A program needs to
-  say 26.
-- **No file can be put into a program as it is compiled.** Shaders made outside need that in the first step, or are written as arrays.
-- **Shaders in Hype** need a target of their own, for step two.
+- **A program with windows opens a console on Windows**: `compiler/hype/link/src/pe.hype` marks each executable `IMAGE_SUBSYSTEM_WINDOWS_CUI`. The manifest
+  needs a key.
+- **An executable for macOS says it was built for macOS 12**, `MACOS_VERSION` in `compiler/hype/link/src/macho.hype`, by which AppKit picks old behavior, and it
+  runs on systems with no Metal 4. A program needs to say 26.
+- **No file can be put into a program as it is compiled**, so shaders are arrays that `library/gpu/compile_shaders.py` writes.
+- **Shaders in Hype** need a target of their own.
 
-## Batches
+## What is next
 
-The first four go through every layer with little in each, so the API meets three event loops and two GPU APIs before it grows.
+The numbers are those of the first plan, by which its commits and reports name them. 3 and 4 need nothing of each other, and each is done on its own
+system.
 
-The first two, the fifth and the sixth are done, on Linux with Wayland and Vulkan: what they added comes to the other systems with the third and the fourth.
-Until then both packages say `NotSupported` there. The third and the fourth wait for a machine with each system, and what the sixth leaves out for a GPU that has it.
+### What both begin with
 
-3. **The same on Windows**, with the manifest's key.
-4. **The same on macOS**, with Metal 4. After it the API of both packages is looked at again, and may change.
-6. **What is left of `hype.gpu`**: mesh shaders, ray queries, and a second queue for compute or copies.
-7. **Shaders in Hype**, by a proposal of its own, which may start at any time.
+- **`hype.window`**: `library/window/src/windows.hype` is the trait `Windows`, all that a system does for a session. `system.hype` picks the system,
+  in `connect` and in `Alarm`, by which another thread wakes the loop. `linux/desktop.hype` is the one there is. A folder `windows/` or `macos/`
+  stands beside `linux/`, each of its files under `@when(target.os == …) module`.
+- **`hype.platform`**: a variant of `SystemSurface` in `surface.hype` for what the system presents to, and a folder of the system's declarations.
+- **The shared part does not change for one system alone.** Where the trait or an event does not fit, the change is made for all of them, with its
+  reason.
+- **What a system has not is a `Feature`**, or an `Option`, which the API says. A program never asks which system it is on.
+- **Finished means** that `examples/triangle` turns, is resized without old or stretched frames and closes; that `tests/window/events` tells of the
+  same input by the same events as on Linux; that the tests of the packages pass; and that `hype check` is clean for each of the other systems, by
+  `--target`.
+- **`tests/window/compositor.py` is of Wayland.** Each system needs a way of its own to have its windows opened, sized and given input by a program,
+  in CI too.
 
-**How it is tested** on Linux: a compositor with no screen that the repository has itself, `tests/window/compositor.py`, and Mesa's software driver with the
-validation layer in CI. Whether CI's machines for macOS have Metal 4, and those for Windows any Vulkan, is not known yet.
+### 3. Windows
+
+- **`hype.window` over `user32`**: a loop that goes on while a window is [moved or
+  resized](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-entersizemove), so the program is called from the window's own function. Declared
+  by hand, as `std` does in `library/std/src/platform/kernel32.hype`.
+- **`hype.gpu` is there but for its ends**: `Loader.open` in `library/platform/src/vulkan_loader.hype` with `LoadLibraryW` and `vulkan-1.dll`; the
+  extension and the table of the surface in `library/gpu/src/device.hype`, where `VK_KHR_wayland_surface` is; and `new_surface` in `swapchain.hype`.
+  `library/platform/vulkan.py` lists the names that are declared, so `VkWin32SurfaceCreateInfoKHR` is added there. `tests/gpu` needs no window, so it
+  is the first thing to pass.
+- **The manifest's key** for a program with no console.
+- **To look at**: whether old frames show during a resize, as [reported](research/2026-12-26-windows-and-gpu.md#vulkan) of one driver; whether
+  `MAILBOX` and `VK_KHR_swapchain_maintenance1` are there on each maker's driver, without which a device does not present.
+
+### 4. macOS
+
+- **`hype.window` over AppKit**, by `objc_msgSend`, declared once for each signature, each in a module of its own, and classes by `objc_getClass`. All
+  of it is on the first thread. While a window is resized a frame is presented [within the window's own
+  transaction](https://thume.ca/2019/06/19/glitchless-metal-window-resizing/).
+- **`hype.gpu` over Metal 4 is a second backend.** Today the package calls Vulkan from `device`, `commands`, `draw_pass`, `swapchain`, `texture`,
+  `memory`, `table`, `sampler`, `pipeline`, `compute_pipeline`, `recorder` and `features`. So the first step parts what a program sees from what calls the driver,
+  with Vulkan alone and no change of behavior, in a commit of its own. `ranges`, `tickets`, `data` and `format`'s enum are of no driver.
+- **`Shader` takes Metal's own form too**, beside `Shader.spirv`. The shaders of `examples/triangle` and `tests/gpu` are GLSL, and need that form as
+  well.
+- **The executable says macOS 26**, by the manifest.
+- **After it the API of both packages is looked at again**, against both drivers, and may change.
+
+### 6. What is left of `hype.gpu`
+
+Mesh shaders, ray queries, and a second queue for compute or copies. It waits for a GPU that has them.
+
+### 7. Shaders in Hype
+
+By a proposal of its own, which may start at any time.
+
+### How it is checked
+
+- **The gate** of the [harness](../tests/harness/AGENTS.md#verification) for every change, on the system it is made on. CI runs it on Linux, macOS and
+  Windows.
+- **The job `graphics` of CI is of Linux alone**, with Mesa's software driver and the validation layer: windows by `tests/window/compositor.py`, and
+  the GPU by `tests/gpu`. Whether CI's machines for macOS have Metal 4, and those for Windows any Vulkan, is not known yet.
+- **`tests/gpu` compares exact values**, so it asks only for what each GPU gives alike: some filter 8 bits a channel in steps of 8 bits, and halves
+  are in 16-bit floats for that.
 
 ## Changed
 
@@ -102,8 +155,7 @@ validation layer in CI. Whether CI's machines for macOS have Metal 4, and those 
 
 ## Decisions
 
-Taken as the batches were done. Each is in the `AGENTS.md` of its package with what was refused: [`platform`](../library/platform/AGENTS.md),
-[`window`](../library/window/AGENTS.md), [`gpu`](../library/gpu/AGENTS.md). Those that a reader of this plan would ask about:
+Taken as the batches were done. Each is in the `AGENTS.md` of its package with what was refused. Those that a reader of this plan would ask about:
 
 - **A `Surface` is counted, and outlives its window**, so a swapchain that is closed late calls nothing that is gone.
 - **The window has the pace, and the swapchain waits for nothing**: `MAILBOX`, and a draw for each
@@ -121,6 +173,5 @@ Taken as the batches were done. Each is in the `AGENTS.md` of its package with w
   [HDR10](https://docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html), which each shader has to encode.
 - **A device without the features that shaders may use is passed over**, and there are no capabilities to ask.
 - **Shaders are arrays in a `.hype` file** that a script writes by `glslc`, until the language can put a file into a program.
-- **On macOS and Windows both packages are there and say `NotSupported`**, until the third and the fourth batch.
-- **Proposed, as nothing is installed by a batch**: `vulkan-validation-layers`, `vulkan-swrast` and `weston` on a developer's machine, with which it runs what CI
-  runs.
+- **Proposed, as nothing is installed by a batch**: `vulkan-validation-layers`, `vulkan-swrast` and `weston` on a developer's machine, with which it
+  runs what CI runs.
