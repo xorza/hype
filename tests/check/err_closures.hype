@@ -274,3 +274,27 @@ fn given_of_captures(two: Held[Player]) {
         two.value
     }
 }
+
+enum Shape { Circle(player: Player), Empty }
+
+// A name of a pattern that is a `&mut` to a part of what is matched changes it, wherever the value
+// is taken apart. One that only reads is lent for reading.
+fn by_pattern(s: &mut Shape, t: &mut Shape, pair: &mut (a: Player, b: Player), seen: &Shape) {
+    call(|| match s { .Circle(p) => { p.hp += 1 }, .Empty => { } })
+    call(|| { if s is .Circle(p) { p.hp += 1 } })
+    call(|| {
+        let (a:, b:) = pair
+        a.hp += b.hp
+    })
+    call(|| match s, t { .Circle(_), .Circle(p) => { p.hp += 1 }, _, _ => { } })
+    call(|| match s, t, pair { .Circle(p) => { p.hp += 1 }, _, _, _ => { } })
+    call(|| match &mut pair.b { p => { p.hp += 1 } })
+    call(|| match s { .Circle(_) => { }, .Empty => { } })
+    call(|| match seen { .Circle(p) => { let hp = p.hp }, .Empty => { } })
+}
+
+// What a pattern takes out is given with `.move()`, and then the closure captures it by value.
+fn out_of(s: Shape) {
+    run(|| match s { .Circle(p) => { }, .Empty => { } })
+    run(move || match s { .Circle(p) => { }, .Empty => { } })
+}

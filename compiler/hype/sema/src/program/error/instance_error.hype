@@ -89,7 +89,7 @@ impl InstanceError {
             .ValueTooLarge(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "this function holds a value of ${ty_phrase(program, ty)}, which is too large: a value has less than 2^63 bytes",
+                    "this function uses ${ty_phrase(program, ty)}, which is too large: a value has less than 2^63 bytes",
                 ),
                 location: at,
             ),

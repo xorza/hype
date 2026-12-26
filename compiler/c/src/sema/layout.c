@@ -17,20 +17,28 @@ Layout layout_of(Type type) {
     }
     if (type.kind == FUNCTION_TYPE ||
         ((reference(type) || pointer(type)) && unsized(*element_of(type)))) {
-        return (Layout){16, 8};
+        return laid_out(16, 8);
     }
     if (type.kind == ARRAY_TYPE) {
         const Layout item = layout_of(*element_of(type));
-        const size_t bytes = item.size && array_length(type) > INT64_MAX / item.size
-                                 ? SIZE_MAX
-                                 : item.size * array_length(type);
-        return (Layout){bytes, item.alignment};
+        if (item.state == TOO_LARGE) {
+            return item;
+        }
+        if (item.size && array_length(type) > INT64_MAX / item.size) {
+            return (Layout){.alignment = item.alignment, .state = TOO_LARGE};
+        }
+        return (Layout){.size = item.size * array_length(type),
+                        .alignment = item.alignment,
+                        .state = parameter_if_any(type) ? NO_LAYOUT : item.state};
+    }
+    if (type.kind == UNIT || type.kind == NEVER) {
+        return laid_out(0, 1);
     }
     if (!type.bits) {
-        return (Layout){0, 1};
+        return (Layout){.alignment = 1};
     }
     const size_t bytes = type.bits <= 8 ? 1 : type.bits <= 16 ? 2 : type.bits <= 32 ? 4 : 8;
-    return (Layout){bytes, bytes};
+    return laid_out(bytes, bytes);
 }
 static Spare spare(Type type) {
     while (type.kind == ARRAY_TYPE && array_length(type)) {
@@ -66,14 +74,22 @@ typedef struct {
     Spare spare;
 } Fields;
 
-static bool fields(Record *r, size_t start, size_t count, Fields *out) {
+// Lays out the fields as far as each is, and says whether all are.
+static LayoutState fields(Record *r, size_t start, size_t count, Fields *out) {
+    LayoutState state = LAID_OUT;
     size_t sizes[9] = {0};
     size_t length = 0, alignment = 1;
     for (size_t i = 0; i < count; ++i) {
         Member *field = &r->members[start + i];
         const Layout part = layout_of(field->type);
-        if (!part.alignment || part.size > INT64_MAX - length) {
-            return false;
+        if (part.state == TOO_LARGE || part.size > INT64_MAX - length) {
+            return TOO_LARGE;
+        }
+        if (part.state == NO_LAYOUT) {
+            state = NO_LAYOUT;
+        }
+        if (!part.alignment) {
+            return state;
         }
         assert(part.alignment <= 8);
         if (part.alignment > alignment) {
@@ -82,7 +98,7 @@ static bool fields(Record *r, size_t start, size_t count, Fields *out) {
         if (r->c_layout) {
             length = align_up(length, part.alignment);
             if (length > INT64_MAX || part.size > INT64_MAX - length) {
-                return false;
+                return TOO_LARGE;
             }
             field->offset = length;
         } else {
@@ -110,17 +126,22 @@ static bool fields(Record *r, size_t start, size_t count, Fields *out) {
             best.offset += field->offset;
         }
     }
-    *out = (Fields){.layout = {length, alignment}, .spare = best};
-    return true;
+    *out = (Fields){.layout = laid_out(length, alignment), .spare = best};
+    return state;
 }
-static bool enum_layout(Record *r, Layout *layout) {
+static LayoutState enum_layout(Record *r, Layout *layout) {
+    LayoutState state = LAID_OUT;
     size_t payloads = 0, holder = 0;
     Spare available = {0};
     for (size_t i = 0; i < r->variant_count; ++i) {
         const Variant *v = &r->variants[i];
-        Fields row;
-        if (!fields(r, v->start, v->count, &row)) {
-            return false;
+        Fields row = {.layout = laid_out(0, 1)};
+        const LayoutState own = fields(r, v->start, v->count, &row);
+        if (own == TOO_LARGE) {
+            return own;
+        }
+        if (own == NO_LAYOUT) {
+            state = own;
         }
         if (row.layout.alignment > layout->alignment) {
             layout->alignment = row.layout.alignment;
@@ -143,14 +164,14 @@ static bool enum_layout(Record *r, Layout *layout) {
         available.first += others;
         available.count -= others;
         r->spare = available;
-        return true;
+        return state;
     }
     const Type position = tag_type(r);
     assert(position.bits <= 32);
     const Layout tag = layout_of(position);
     const size_t offset = align_up(layout->size, tag.alignment);
     if (offset > INT64_MAX - tag.size) {
-        return false;
+        return TOO_LARGE;
     }
     r->tag = (EnumTag){.width = tag.size, .offset = offset, .holder = SIZE_MAX};
     const uint64_t range = UINT64_C(1) << position.bits;
@@ -162,7 +183,7 @@ static bool enum_layout(Record *r, Layout *layout) {
     if (tag.alignment > layout->alignment) {
         layout->alignment = tag.alignment;
     }
-    return true;
+    return state;
 }
 bool incomplete_layout(Type type) {
     while (type.kind == ARRAY_TYPE) {
@@ -170,8 +191,14 @@ bool incomplete_layout(Type type) {
     }
     return type.kind == UNKNOWN || (record_if_any(type) && record_of(type)->incomplete);
 }
-bool layout_fields(Record *record) {
-    Layout layout = {0, 1};
+bool told_too_large(Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    return record_if_any(type) && record_of(type)->told_too_large;
+}
+LayoutState layout_fields(Record *record) {
+    Layout layout = {.alignment = 1};
     for (size_t i = 0; i < record->count; ++i) {
         if (incomplete_layout(record->members[i].type)) {
             record->incomplete = true;
@@ -183,26 +210,34 @@ bool layout_fields(Record *record) {
     }
     if (record->incomplete) {
         record->layout = layout;
-        return true;
+        return NO_LAYOUT;
     }
     if (record->variant_count) {
-        if (!enum_layout(record, &layout)) {
-            return false;
-        }
+        layout.state = enum_layout(record, &layout);
     } else {
-        Fields shape;
-        if (!fields(record, 0, record->count, &shape)) {
-            return false;
-        }
+        Fields shape = {.layout = layout};
+        const LayoutState state = fields(record, 0, record->count, &shape);
         layout = shape.layout;
-        // Another thread can change the bytes inside Shared during a tag read.
-        if (!is_lang((Type){.kind = STRUCT_TYPE, .data.record = record}, LI_SHARED)) {
+        layout.state = state;
+        // A closure that waits writes over what it captured, and another thread may change what a
+        // Shared holds while the tag is read. As compiler/hype/sema/AGENTS.md has it.
+        if (!record->closure &&
+            !is_lang((Type){.kind = STRUCT_TYPE, .data.record = record}, LI_SHARED)) {
             record->spare = shape.spare;
         }
     }
     layout.size = align_up(layout.size, layout.alignment);
+    if (layout.size > INT64_MAX) {
+        layout.state = TOO_LARGE;
+    }
+    if (layout.state == TOO_LARGE) {
+        layout.size = 0;
+        for (size_t i = 0; i < record->count && !record->told_too_large; ++i) {
+            record->told_too_large = told_too_large(record->members[i].type);
+        }
+    }
     record->layout = layout;
-    return layout.size <= INT64_MAX;
+    return layout.state;
 }
 bool tag_bits(const Record *r, size_t variant, uint64_t *out) {
     const EnumTag tag = r->tag;

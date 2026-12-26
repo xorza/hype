@@ -361,7 +361,7 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
         }
     }
     if (record->invalid_fields) {
-        record->layout = (Layout){0, 1};
+        record->layout = (Layout){.alignment = 1};
         record->state = COMPLETE;
         fill_instances(c->arena, record);
         return;
@@ -443,17 +443,10 @@ static void finish_declaration(Declaration *declaration) {
             uses_layout(record->generics, record->members[i].type);
         }
     }
-    if (!layout_fields(record)) {
-        bool nested = false;
-        for (size_t i = 0; i < record->count; i++) {
-            const Type part = record->members[i].type;
-            if (record_if_any(part) && record_of(part)->layout.size > INT64_MAX) {
-                nested = true;
-                break;
-            }
-        }
-        record->layout = (Layout){SIZE_MAX, 1};
-        if (!nested) {
+    // One with arguments is told of where a value of it is held.
+    if (layout_fields(record) == TOO_LARGE && !record->generics.count) {
+        if (!record->told_too_large) {
+            record->told_too_large = true;
             diagnose(c->syntax, (Problem){.span = item->at->span,
                                           .text = combine(
                                               c->arena, "`", item->name,

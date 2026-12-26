@@ -310,6 +310,9 @@ lowering half of `overload.c` becomes `lower_operator.c`. `check_field_visibilit
 
 - **A layout has a state.** Refused: a limit checked at each reader, which is what failed at three of them; an error told
   inside `layout_of`, which has no place to tell it at. Own reasoning, and what `hype` does with its result type.
+- **A type that is too large by its arguments is told of where a body uses it**, by both compilers: held, measured, stepped over, or led through to a part. The declaration of a generic is not at fault, and an error at `Option` in `core` names nobody's
+  line. One of no arguments is told of at its declaration, and what holds it is not told of too. Refused: an error at the first instance's declaration, as `hype` had it; one wherever the type is named, as a reference to such a value is no value. rustc too tells of
+  [values too big for the target](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/ty/layout/enum.LayoutError.html) when it lays out the instance.
 - **An upcast makes a new table whenever the trait differs.** `UNMARK` is only for the same trait with fewer marks.
   Refused: slot numbers that hold across supertraits, which need one layout for all orders of inheritance.
 - **Circles of traits are told by the trait alone, before any walk.** Refused: a second numeric limit; `hype` has one, and
@@ -366,89 +369,6 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Wrong programs
 
-#### c-1. The table of an upcast, and the slot of a captured name
-Files: `sema/dynamic.c`, `sema/lower.c`, `sema/lower.h`, `tests/run/dyn_upcasts.hype`, `tests/run/closure_values.hype`, `tests/mir/closure_values.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/dynamic.c:361`: an upcast that also gains a mark, `&dyn D` to `&(dyn Base + Send)`, gives `UNMARK`. That
-      becomes a copy with the old table, and slot 0 of `D` is `own`. Target: `fit_dynamic` gives `ERASE` with the wanted type
-      whenever the traits differ, and `UNMARK` for the same trait with fewer marks. A failed `check_threads` marks the
-      function invalid.
-      Test: in `tests/run/dyn_upcasts.hype`, `trait D: Base + Send`, `id` gives 10 and `own` 20. `up(&x).id()` is 10, for
-      `&` and for `Box`. It is 20 today.
-- [ ] `sema/lower.c:99`, `:266`, `:427`: `place_binding` and `behind_loan` compare a slot of the enclosing function with
-      slot 1 of the closure, so `a = a.move()` in a `move` closure destroys `a` and stores it again. Target:
-      `binding_place` is what `operand`, `place_binding` and `behind_loan` ask, and nothing else reads `binding->slot`.
-      Test: in `tests/run/closure_values.hype`, a `Counted` that adds 1 to `ends` when it is destroyed. After the closure ran
-      once and the block ended, `ends` is 1. It is 2 today. In `tests/mir/closure_values.hype` add `a = b.move()` in a closure,
-      with one `drop` of the old value.
-
-#### c-2. One state of a layout
-Files: `sema/type.h`, `sema/type.c`, `sema/layout.c`, `sema/moves.c`, `sema/primitives.c`, `sema/check.c`, `sema/instance.c`, `sema/closure.c`, `sema/inference.c`, `tests/check/err_too_large.hype`, `tests/run/field_order.hype`, `tests/run/closure_values.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/primitives.c:358` (`layout_value`), read by `codegen/x86.c:750` and the interpreter: `size_of` of a type past
-      2^63 bytes gives 2^64 - 1 and the program is built. Target: `Layout.state`; `finalize_mir` asks `require_layout` for
-      each `QUERY_LAYOUT` as for each local.
-      Test: `size_of[Array[u64, 0x1000_0000_0000_0000]]()` in `tests/check/err_too_large.hype` is one error, "is too large: a
-      value has less than 2^63 bytes".
-- [ ] `sema/moves.c:351`: a closure with a local of 2^63 bytes aborts the compiler, as a closure has no `R_NAME`. Target:
-      `name_span(f)`, which goes to the enclosing function.
-      Test: `|at: &Array[u64, 0x1000_0000_0000_0000]| { let copy = *at }` in `g`: one error at the name `g`, status 1.
-- [ ] `sema/type.c:320`, `sema/check.c:166`, `sema/instance.c:351`: a tuple that is too large is `unknown`. It is refused
-      behind a reference, and in an instance another error stands in its place. Target: `tuple_type` always gives the tuple,
-      with `TOO_LARGE` in its record, and `require_layout` tells it where a value is held. The texts at
-      `sema/closure.c:205` and `sema/inference.c:665` go.
-      Test: with `struct S0 { a: Array[u64, 0x0800_0000_0000_0000] }`, `fn f(at: &(a: S0, b: S0)) { }` and
-      `both(None, x)` with `at: Option[&(a: T, b: T)]` are taken. `fn f(at: (a: S0, b: S0)) { }` is one error at `f`.
-- [ ] `sema/layout.c:200`: a closure's spare values hold the tag of an `Option` around it. `hype` leaves them unused, so the
-      same type is 8 bytes in C and 16 in `hype`. Target: `!record->closure &&` in the condition, with a
-      comment that names the rule at `compiler/hype/sema/AGENTS.md:84`: a closure that waits writes over what it captured.
-      Test: the size of an `Option` of a closure with one captured reference is 16, in `tests/run/closure_values.hype`.
-- [ ] `tests/run/field_order.hype`: no shared case holds a table of sizes, `hype` has it in its own tests alone. Target: add
-      it here. Test: `Option[&i32]` 8, `Option[bool]` 1, `Option[u64]` 16, `Option[Shared[bool]]` 2, each worked out in a
-      comment.
-
-#### c-3. A condition knows the names of the body
-Files: `sema/condition.c`, `sema/condition.h`, `sema/choose.c`, `sema/when.c`, `syntax/token.h`, `tests/check/err_when.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/condition.c:239` (`path_item`), called through `sema/choose.c:86` and `:119`: a name of the body resolves to the
-      item it hides, against `DESIGN.md:364`. C builds a call of a function that the build leaves out. Target:
-      `condition(const Checker *, const Node *)`, which gives no fact for a name found in the body.
-      Test: `comptime BIG = false`, `@when(BIG) fn big() -> u8 { 7 }`, and in `main` `comptime BIG = true` before
-      `comptime if BIG { big() }`: one error at `big`. The same with a parameter `comptime N: usize` that hides `N`.
-- [ ] `sema/condition.c:374`: `test` is the build word even in the value of a constant that the condition names. Target:
-      `TestIs`, `PLAIN_NAME` once a name was followed. The loop over tokens at `:440` goes.
-      Test: `comptime test = true`, `comptime ON = test`, `@when(ON) fn f() { }`, `@when(test) fn g() { f() }`: one error at
-      `f`. The same with a `test "t" { f() }`.
-- [ ] `sema/when.c:46`: an error already told is found by searching its English text. Target: `Problem.unavailable`.
-      Test: `tests/check/err_when.err` does not change.
-
-#### c-4. What a closure changes through a pattern
-Files: `sema/closure.c`, `sema/pattern.c`, `sema/hir.h`, `tests/check/err_closures.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/closure.c:30`: `match s { .Circle(k) => { k.n += 1 } }` in a closure counts as reading `s`, so the closure is
-      taken as a `&fn` and two holders change one place. Target: `check_pattern` sets `lends_mut` on `MATCH`, `IS` and
-      `UNPACK` where a name of the pattern is a `&mut`, and `collect` visits their value with `CHANGE_CAPTURE`. Refused:
-      asking for a `mut` binding there, which a loan through a `&mut` does not need.
-      Test: three closures given as `&fn()`, by `match`, by `is` and by `let (a:, b:) = s`: three errors "the closure changes
-      `s`". The program is built today and gives 4.
-
-#### c-5. A frame touches each of its pages
-Files: `codegen/x86.c`, `codegen/arm.c`, `compiler/c/AGENTS.md`, `compiler/c/tests/`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `codegen/x86.c:629`, `codegen/arm.c:593`: only Windows gets a frame touched page by page. On Linux and macOS a frame of
-      up to 16 MiB steps over the guard page of a thread, and a call made before the large value is written uses memory below
-      it. The `hype` that the bootstrap builds runs so. Target: both prologues touch each 4 KiB, by the loop that Windows has
-      on x86-64 and `sub sp, sp, #4096; str xzr, [sp]` on Arm64. The rule goes into `compiler/c/AGENTS.md`.
-      Test: a thread calls a function that calls itself and holds an array of `ROOM` bytes, for 65,536, 98,304 and 131,072.
-      Each program ends by a signal at the guard page. Today all three print "below the guard page with no fault" and end
-      with 0. It is a program of CTest for x86-64 Linux, as it maps the memory below the stack itself. Arm64: by reading,
-      needs an Arm64 machine; there the encoding of c-17 holds it.
-
 #### c-6. The arena is seen by the address sanitizer
 Files: `base/arena.c`, `compiler/c/cmake/checks.cmake`
 Needs: nothing      Waits for the owner: nothing
@@ -464,7 +384,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### c-7. Supertraits are settled once
 Files: `sema/traits.c`, `sema/traits.h`, `sema/dynamic.c`, `sema/dynamic.h`, `sema/solve.c`, `sema/dispatch.c`, `sema/conformance.c`, `sema/check.c`, `tests/check/err_traits.hype`, `tests/check/dyn.hype`, `tests/run/dyn_args.hype`, `tests/check/err_method_names.hype`
-Needs: c-1      Waits for the owner: nothing      Twin: sema-tables-5, sema-tables-6
+Needs: nothing      Waits for the owner: nothing      Twin: sema-tables-5, sema-tables-6
 
 - [ ] `sema/traits.c:195`: `trait Up[T]: Up[Wrap[T]]` never ends, as the list grows while it is walked, and the check for
       circles runs later (`verify_traits`, `sema/conformance.c:491`). Target: `settle_supertraits` right after the loop at
@@ -583,19 +503,6 @@ Needs: nothing      Waits for the owner: nothing      Twin: sema-bodies-6
 The unreached side of `1 | 2, 3 | 4` (`sema/coverage.c:300`) is one item for both compilers, in sema-bodies-6. Its case also
 stands for the missing test.
 
-#### c-12. What an arm of `comptime match` tells
-Files: `sema/condition.c`, `sema/choose.c`, `docs/DESIGN.md`, `tests/check/when.hype`, `tests/check/err_when.hype`
-Needs: c-3      Waits for the owner: nothing      Twin: sema-tables-4
-
-- [ ] `sema/condition.c:450`: one pattern of an arm that says nothing about the build makes the whole arm say nothing, so
-      `.Linux, 3 => of_linux()` is refused. Target: `arm_facts`: `taken` joins what is known, `missed` is known only if every
-      pattern was.
-      Test: that arm, with `@when(target.os == Os.Linux) fn of_linux()`, is taken. In the arm after it `of_linux()` is still
-      refused.
-- [ ] `sema/condition.c:374`: names are followed 128 deep, 16 in `hype`. Target: the owner's number, in `DESIGN.md` beside
-      the rule for conditions. A condition with more than 512 parts stays an error of C alone.
-      Test: a chain of exactly the number is taken, one more is one error at the use.
-
 #### c-13. The lexer
 Files: `syntax/lexer.c`, `tests/syntax/err_numbers.hype`, `tests/syntax/err_docs.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -638,7 +545,7 @@ Needs: nothing      Waits for the owner: nothing      Twin: driver-12
 
 #### c-15. Places and forms
 Files: `sema/liveness.c`, `sema/lower.c`, `sema/lower.h`, `sema/arms.c`, `sema/options.c`, `tests/check/err_borrows.hype`, `tests/check/err_must_close.hype`, `tests/check/err_options.hype`, `tests/mir/straight.hype`, `tests/mir/matches.hype`
-Needs: c-1, c-3      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `sema/liveness.c:31`: a write to a field counts as a use of the whole local. Target: only where a step of the field is a
       `DEREF_PATH`.
@@ -663,7 +570,7 @@ Needs: c-1, c-3      Waits for the owner: nothing
 
 #### c-16. One text for one error
 Files: `sema/solve.c`, `sema/dispatch.c`, `sema/condition.c`, `sema/record.c`, `sema/reflection.c`, `codegen/image.c`, `driver/main.c`, `compiler/c/tests/driver.cmake`, `compiler/c/tests/programs.cmake`, `tests/check/err_type_bounds.hype`, `tests/check/err_method_names.hype`, `tests/check/err_when.hype`, `tests/check/err_layout.hype`, `tests/check/err_hints.hype`, `tests/check/err_traits.hype`, `tests/check/err_reflection.hype`
-Needs: c-7, c-8, c-12      Waits for the owner: nothing
+Needs: c-7, c-8      Waits for the owner: nothing
 
 Both compilers refuse each program here, and the errors differ. C takes the text of `hype`: it names more of the cause, or keeps
 an order that the source gives.
@@ -823,3 +730,11 @@ Needs: c-20      Waits for the owner: nothing
 - [ ] `sema/lower.c:108`, `:555`, `sema/primitives.c:20`: expressions are made up in the lowering, some with no `node`.
       Target: one helper that always sets it, and an assert in `emit`. Test: `tests/mir` passes with the assert.
 
+## Changed
+
+- **c-1**: what an assignment reads is compared with what it writes by their bindings, where the target had one reader of a slot, `binding_place`. `hype` compares them so too, as all that a closure captured is in one local.
+- **c-2**: `require_layout` also asks what a pointer steps over, a `dyn` table measures and a place leads through, in `hype` too: each read a size that is not there. An `Option[Mutex[Array[bool, 8]]]` of 24 bytes stands for `Option[Shared[bool]]`, as `Shared` is private to `core`.
+- **c-4**: whether a pattern lends for change is read from its names where captures are collected, with no flag kept on the `match`. The bootstrap quotes the whole place that is changed, `s.a.n`, as `hype` does. A part that a pattern takes out of a capture is refused
+  by `hype` for want of `.move()`, as the bootstrap has it: `move` before the closure alone does not make it right.
+- **c-5**: the last word of what is taken is touched too, for a call's arguments as for a frame, by one function of each processor.
+- **c-12**: what a constant says is kept for each depth it is asked at, not once, as the limit of 16 names counts from the condition. `hype` keeps it too: 14 constants that each name the last three times took it 14 seconds.

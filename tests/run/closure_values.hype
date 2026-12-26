@@ -10,6 +10,7 @@ dependencies = (std: (path: "../library/std"))
 use core.alloc.Heap
 use core.box.Box
 use core.marker.Send
+use core.mem.size_of
 use core.ops.Destroy
 use core.vec.Vec
 use std.out.Out
@@ -237,6 +238,23 @@ fn given()
     let dropped = move || h.name.len()
     dropped.drop()
     Out.print("${unsafe { *ends }}")
+    // What it holds is given itself, and ends once.
+    mut i = Counted(name: "i", ends:)
+    let same = move || { i = i.move() }
+    same()
+    Out.print("${unsafe { *ends }}")
+}
+
+fn size_of_held[T](value: &T) -> usize {
+    size_of[T]()
+}
+// 8 for the reference to `n`, and the tag's 1, to 16: what a closure captured hides no tag.
+fn around()
+        uses Out {
+    let n = 1_i32
+    let next = |x: i32| x + n
+    let held = Some(next.move())
+    Out.print(size_of_held(&held))
 }
 
 fn main(heap: Heap)
@@ -244,4 +262,5 @@ fn main(heap: Heap)
     called(heap)
     constant()
     given()
+    around()
 }

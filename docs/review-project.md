@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 237 batches with 760 items in ten areas. No question for the owner is open.
+There are 230 batches with 744 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 29 | 82 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 28 | 80 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 20 | 45 |
-| `c` | the bootstrap, `compiler/c` | 24 | 80 |
+| `c` | the bootstrap, `compiler/c` | 18 | 66 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
 | `driver` | the driver, manifests, collections and targets | 26 | 55 |
@@ -499,11 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-3 | A condition knows the names of the body | C builds with a condition of another meaning; two batches of C rest on it | - |
-| c-1 | The table of an upcast, and the slot of a captured name | C calls through the wrong table and destroys a value twice | - |
-| c-2 | One state of a layout | C gives one type two layouts | - |
-| c-4 | What a closure changes through a pattern | C loses what a closure changes | - |
-| c-5 | A frame touches each of its pages | C writes past the guard page of a stack | - |
 | core-std-1 | The console read of Windows stays in its room | Two bytes are written past the caller's buffer on Windows | - |
 | core-std-2 | `Fs.remove_all` stays inside its tree | A file outside the tree is deleted | - |
 | core-std-3 | Files: the right one, on every system | A move and a replace take the wrong file | core-std-2 |
@@ -553,7 +548,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | front-1 | No text hangs the parser or ends it | A text hangs the parser, the formatter and the editor | - |
 | front-3 | No text ends the language server | A text ends the language server | - |
 | front-2 | The formatter takes what parses | A right program ends the formatter | - |
-| c-7 | Supertraits are settled once | C never ends on a trait bounded by itself; sema-tables-5 and -6 rest on it | c-1 |
+| c-7 | Supertraits are settled once | C never ends on a trait bounded by itself; sema-tables-5 and -6 rest on it | - |
 | c-8 | Every walk has a bound | C takes exponential time, overflows its stack, or fills the memory | c-7 |
 | sema-bodies-1 | `Never` and `extern fn` leave a type variable behind | A right program ends the compiler | - |
 | sema-bodies-3 | A `for` over a range nobody typed yet panics | The same | - |
@@ -568,18 +563,16 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | c-10 | An operand is inferred, not guessed | C refuses right operators and methods | c-9 |
 | c-11 | Which values a `match` covers | C refuses a derived impl; core-std-13 rests on it | - |
 | sema-bodies-6 | A side of `\|` beside another is told of | Both take a side of a pattern that nothing reaches | - |
-| c-12 | What an arm of `comptime match` tells | C refuses an arm that is right | c-3 |
 | sema-tables-2 | The scope of a reader is one value | One value for the scope, under the next three | - |
 | sema-tables-3 | A header is read one way | A header is read in two ways, with two answers | sema-tables-2 |
-| sema-tables-4 | A condition on the target reads alike however it is written | `hype` refuses what C builds | - |
 | sema-tables-5 | "Not read yet" is not "none" | The errors depend on the order in the file | sema-tables-2, c-7 |
 | sema-tables-6 | A depth that is passed is told | A type that has a trait is told to lack it | sema-tables-5, c-7 |
 | sema-tables-8 | The bootstrap takes a `dyn` with an operation by value | C refuses a right `dyn` | - |
 | sema-bodies-5 | One walk says whether two types could be one | Right programs are refused, as three arms are missing | - |
 | c-13 | The lexer | C takes a wrong number | - |
 | c-14 | The driver | What a program prints lands in its file, and warnings are lost | - |
-| c-15 | Places and forms | C refuses a right write, and tells one value twice | c-1, c-3 |
-| c-16 | One text for one error | One text for one error, after the checks above are right | c-7, c-8, c-12 |
+| c-15 | Places and forms | C refuses a right write, and tells one value twice | - |
+| c-16 | One text for one error | One text for one error, after the checks above are right | c-7, c-8 |
 | front-7 | What is printed cannot drive a terminal | A name of a file drives the terminal, in both compilers | - |
 | front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | front-7 |
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |

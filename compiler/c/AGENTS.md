@@ -30,6 +30,10 @@ shared language, its diagnostics, dumps or program behavior. The forms a program
 - **Generate code in one pass over the `Mir`, every local in the frame**: no SSA form and no register
   allocator, which are Hype's. The result builds one compiler, and its output is what the optimized one is
   checked against. Cost: slow code.
+- **Touch each page of the stack that a function takes, and the last word, on every system**, so that no step is
+  over the page that guards the stack's end. GCC does so under
+  [`-fstack-clash-protection`](https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html). Refused: only
+  on Windows, which needs it to grow the stack; only frames past a size, as a callee can stand below the page.
 - **Leave what a program for others needs to Hype's backend.** Here `random_word` gives one number,
   `fault_entry` and `signal_return` give 0, the ELF file stays at one address and no program asks the
   processor for [what it needs](../../docs/DESIGN.md#implementation). Refused: what each takes of three

@@ -11,6 +11,7 @@ use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
 use core.mem.size_of
+use core.sync.Mutex
 use std.out.Out
 
 @derive(Copy, Eq, Show)
@@ -88,6 +89,12 @@ fn main()
     Out.print("${size_of[Kinds]()} ${size_of[Outer]()} ${size_of[Option[Outer]]()}")
     // A tuple's lie so too: 4, 2 and 1, to 8.
     Out.print(size_of[(a: u8, b: u32, c: u16)]())
+    // `None` is the address 0, and the number 2 of a `bool`: no byte more.
+    Out.print("${size_of[Option[&i32]]()} ${size_of[Option[bool]]()}")
+    // 8 and the tag's 1, to 16, as every number of a `u64` is one.
+    Out.print(size_of[Option[u64]]())
+    // A word of 8 and 8 of `bool`. Another thread may write them, so the tag has 1 of its own, to 24.
+    Out.print("${size_of[Mutex[Array[bool, 8]]]()} ${size_of[Option[Mutex[Array[bool, 8]]]]()}")
 
     mut mixed = Mixed(a: 1, b: 2, c: 3, d: 4, e: 5)
     // `b` from 0, `e` from 8, `d` from 12, `a` at 14 and `c` at 15.

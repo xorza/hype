@@ -246,7 +246,7 @@ Layout table_layout(Type object) {
     for (const Bound *b = bound_if_any(object); b && b->next; b = b->next) {
         words++;
     }
-    return (Layout){words * 8, 8};
+    return laid_out(words * 8, 8);
 }
 static VTable *find_table(const Checked *checked, Type object, Type owner) {
     for (VTable *t = checked->tables; t; t = t->next) {
@@ -398,8 +398,10 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
             if (target.kind == DYN_TYPE &&
                 object_bound(target)->trait != object_bound(given)->trait &&
                 may_upcast(target, given)) {
-                (void)check_threads(c, n, given, target.threads);
-                return make_expr(c, n, UNMARK, want, value);
+                if (!check_threads(c, n, given, target.threads)) {
+                    c->function->invalid = true;
+                }
+                return make_expr(c, n, ERASE, want, value);
             }
             return value;
         }

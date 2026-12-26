@@ -60,6 +60,36 @@ fn arms() -> i32 {
     }
 }
 
+// However it is written.
+@when(Os.Linux != target.os)
+fn elsewhere() { }
+fn either_way() {
+    comptime if Os.Linux == target.os { let _n = of_linux() } else { elsewhere() }
+    comptime if (target.os) == Os.Linux { let _n = of_linux() }
+    comptime if target.os is .Linux { let _n = of_linux() } else { elsewhere() }
+    comptime if target.os is Os.Linux | Os.Macos { let _n = as_wide() } else { windows.open() }
+    comptime if HAS_ROWS is true { let _n = of_rows() }
+    comptime if !(HAS_ROWS is false) { let _n = of_rows() }
+}
+
+// Sixteen names are followed, `target.os` the last, however often each is named.
+comptime LINUX_0 = target.os == Os.Linux
+comptime LINUX_1 = LINUX_0 && LINUX_0 && LINUX_0
+comptime LINUX_2 = LINUX_1 && LINUX_1 && LINUX_1
+comptime LINUX_3 = LINUX_2 && LINUX_2 && LINUX_2
+comptime LINUX_4 = LINUX_3 && LINUX_3 && LINUX_3
+comptime LINUX_5 = LINUX_4 && LINUX_4 && LINUX_4
+comptime LINUX_6 = LINUX_5 && LINUX_5 && LINUX_5
+comptime LINUX_7 = LINUX_6 && LINUX_6 && LINUX_6
+comptime LINUX_8 = LINUX_7 && LINUX_7 && LINUX_7
+comptime LINUX_9 = LINUX_8 && LINUX_8 && LINUX_8
+comptime LINUX_10 = LINUX_9 && LINUX_9 && LINUX_9
+comptime LINUX_11 = LINUX_10 && LINUX_10 && LINUX_10
+comptime LINUX_12 = LINUX_11 && LINUX_11 && LINUX_11
+comptime LINUX_13 = LINUX_12 && LINUX_12 && LINUX_12
+comptime LINUX_14 = LINUX_13 && LINUX_13 && LINUX_13
+fn far() { comptime if LINUX_14 { let _n = of_linux() } }
+
 // By a binding of a binding, as by the first.
 fn renamed() -> i32 {
     comptime if SYSTEM == Os.Linux { let _n = of_linux() }

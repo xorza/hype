@@ -45,7 +45,7 @@ use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.intrinsic.Intrinsic
 use program.lang.{LangItem, LangItems}
 use program.lang_shapes.{LangShapes, LangTy}
-use program.layouts.Laid
+use program.layouts.{Laid, Unlaid}
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
@@ -228,6 +228,8 @@ export struct Program {
     /// How each struct and enum of no parameter that has a layout lies. Any other type has
     /// its own by what it is: [`layout`](Self::layout) gives both.
     pub laid: Map[TyId, Laid],
+    /// Why each other struct and enum of no parameter has no layout, once one is asked.
+    pub unlaid: Map[TyId, Unlaid],
     pub field_offsets: Vec[u64],
     /// The frame of each instance that may wait, once every instance is made.
     export frames: Map[InstanceId, Frame],
@@ -455,6 +457,7 @@ impl Program {
             broken_tys: Set.new(heap),
             substituted: Vec.new(heap),
             laid: Map.new(heap),
+            unlaid: Map.new(heap),
             field_offsets: Vec.new(heap),
             frames: Map.new(heap),
             closure_rooms: Map.new(heap),

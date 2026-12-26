@@ -222,7 +222,7 @@ if(BUILD_TESTING)
             program_test("${suite}" "${name}" shared)
         endforeach()
     endforeach()
-    foreach(name IN ITEMS packages images arrays tuples structs references moves lowering)
+    foreach(name IN ITEMS packages images arrays tuples structs references moves lowering stack_guard)
         program_test(programs "${name}" programs)
     endforeach()
 

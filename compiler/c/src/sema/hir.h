@@ -25,6 +25,11 @@ size_t method_arity(Builtin op);
 typedef struct Machine Machine;
 typedef struct Constant Constant;
 typedef struct BuildCondition BuildCondition;
+// What is known where a condition holds and where it does not. NULL: nothing.
+typedef struct {
+    const BuildCondition *taken, *missed;
+} BuildFacts;
+typedef struct FollowedFacts FollowedFacts;
 typedef struct Turn Turn;
 typedef struct Binding Binding;
 struct Binding {
@@ -199,7 +204,8 @@ typedef struct {
 } OptionSetting;
 struct Constant {
     const OptionSetting *setting;
-    const BuildCondition *condition;
+    // What it says as a condition, by how many constants led to it.
+    FollowedFacts *facts;
     const Item *item;
     Function *function;
     Constant *previous;

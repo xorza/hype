@@ -89,7 +89,7 @@ bool mac_call(System *io, External call, Word *result) {
         return false;
     }
     if (io->error) {
-        const Cells address = access_memory(io->storage, io->mac_error, (Layout){4, 4}, MODIFY);
+        const Cells address = access_memory(io->storage, io->mac_error, laid_out(4, 4), MODIFY);
         if (!io->storage->fault) {
             put_number(address, 4, io->error);
         }

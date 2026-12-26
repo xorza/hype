@@ -677,9 +677,7 @@ void settle_body(Checker *c) {
         for (size_t i = 0; i < r->count; i++) {
             r->members[i].type = resolve_type(c->arena, r->members[i].type);
         }
-        if (!layout_fields(r)) {
-            check_error(c, f->node, "the closure is too large");
-        }
+        (void)layout_fields(r);
         f->callable = resolve_type(c->arena, f->callable);
         const size_t before = c->syntax->error_count;
         settle_expr(c, f->body);

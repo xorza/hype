@@ -47,7 +47,7 @@ static Location locate(const Stack *stack, const Mir *mir, size_t slot, const Pr
     Location parent = field->parent ? locate(stack, mir, slot, field->parent) : (Location){0};
     Storage *s = stack->storage;
     if (field->kind == DEREF_PATH) {
-        const Cells at = access_location(stack, mir, slot, parent, (Layout){8, 8}, OBSERVE);
+        const Cells at = access_location(stack, mir, slot, parent, laid_out(8, 8), OBSERVE);
         const Word ptr = get_word(s, at);
         return (Location){.address = ptr, .indirect = true};
     }
@@ -93,7 +93,7 @@ size_t sequence_length(const Stack *stack, const Mir *mir, const Operand *of) {
     }
     assert(field->kind == DEREF_PATH);
     const Cells descriptor =
-        place_cells(stack, mir, of->slot, field->parent, (Layout){16, 8}, OBSERVE);
+        place_cells(stack, mir, of->slot, field->parent, laid_out(16, 8), OBSERVE);
     return (size_t)get_number(stack->storage, cells_at(descriptor, 8), 8);
 }
 static Cells source_of(const Mir *mir, const Stack *stack, const Operand *op, Layout layout) {
@@ -111,7 +111,7 @@ Word operand_word(const Mir *mir, const Stack *stack, const Operand *op) {
     if (op->slot == SIZE_MAX && !op->literal) {
         return (Word){.bits = op->value};
     }
-    const Cells at = source_of(mir, stack, op, (Layout){8, 8});
+    const Cells at = source_of(mir, stack, op, laid_out(8, 8));
     return get_word(stack->storage, at);
 }
 static uint64_t typed_bits(Storage *s, Cells at, Type type, size_t size) {
@@ -131,11 +131,11 @@ uint64_t read_value(const Mir *mir, const Stack *stack, const Operand *op) {
     return typed_bits(stack->storage, at, op->type, layout.size);
 }
 Text text_value(const Mir *mir, const Stack *stack, const Operand *op) {
-    const Cells descriptor = source_of(mir, stack, op, (Layout){16, 8});
+    const Cells descriptor = source_of(mir, stack, op, laid_out(16, 8));
     Storage *s = stack->storage;
     const Word ptr = get_word(s, descriptor);
     const size_t length = (size_t)get_number(s, cells_at(descriptor, 8), 8);
-    const Cells bytes = access_memory(s, ptr, (Layout){length, 1}, OBSERVE);
+    const Cells bytes = access_memory(s, ptr, laid_out(length, 1), OBSERVE);
     if (!check_bytes(s, bytes, length)) {
         return (Text){0};
     }

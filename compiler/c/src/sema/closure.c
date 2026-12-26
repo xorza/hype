@@ -14,7 +14,8 @@ typedef enum { READ_CAPTURE, CHANGE_CAPTURE, MOVE_CAPTURE } AccessMode;
 typedef struct Capture Capture;
 struct Capture {
     const Expr *use;
-    // What is read, changed or moved, which starts at `use`.
+    // What is read, changed or moved, which starts at `use`: or the name of a pattern that changes
+    // it.
     const Expr *place;
     const char *name;
     AccessMode access;
@@ -27,6 +28,57 @@ typedef struct {
     size_t count;
 } Captures;
 
+// The first name of a pattern that is a `&mut` to a part of what is matched.
+static const Expr *lent_mut(Arena *arena, const Expr *pattern) {
+    if (pattern->kind == BOUND) {
+        const Type held = resolve_type(arena, pattern->value.binding->type);
+        const bool lends =
+            held.kind == MUT_REF && !same_type(held, resolve_type(arena, pattern->type));
+        return lends ? pattern : NULL;
+    }
+    for (const Expr *part = pattern->first; part; part = part->next) {
+        const Expr *name = lent_mut(arena, part);
+        if (name) {
+            return name;
+        }
+    }
+    return NULL;
+}
+static void collect(Captures *captures, const Expr *e, AccessMode access, const Expr *place);
+// Whether the part of a `match`, an `is` or a `let` holds patterns, and is not a value they match.
+static bool holds_patterns(const Expr *e, const Expr *part) {
+    return e->kind == MATCH ? part->kind == ARM : part == e->first;
+}
+// The pattern of a part for the value at a position, where the arm has one for it.
+static const Expr *pattern_at(const Expr *part, size_t position) {
+    if (part->kind != ARM) {
+        return part;
+    }
+    const Expr *found = part->first;
+    for (size_t i = 0; found && i < position; ++i) {
+        found = found->next;
+    }
+    // What follows the patterns is the guard, and the value last.
+    return found && found->next && found != part->value.arm.guard ? found : NULL;
+}
+// Of one of these: a name of a pattern may change the value that it takes apart.
+static void collect_matched(Captures *captures, const Expr *e) {
+    const Expr *value = e->first;
+    while (value && holds_patterns(e, value)) {
+        value = value->next;
+    }
+    for (size_t nth = 0; value; value = value->next, ++nth) {
+        const Expr *name = NULL;
+        for (const Expr *part = e->first; !name && holds_patterns(e, part); part = part->next) {
+            const Expr *pattern = pattern_at(part, nth);
+            name = pattern ? lent_mut(captures->arena, pattern) : NULL;
+        }
+        collect(captures, value, name ? CHANGE_CAPTURE : READ_CAPTURE, name ? name : value);
+    }
+    for (const Expr *part = e->first; part && holds_patterns(e, part); part = part->next) {
+        collect(captures, part, READ_CAPTURE, part);
+    }
+}
 static void collect(Captures *captures, const Expr *e, AccessMode access, const Expr *place) {
     if (e->kind == BINDING && e->value.binding->function != captures->function) {
         for (Capture *it = captures->first; it; it = it->next) {
@@ -54,6 +106,10 @@ static void collect(Captures *captures, const Expr *e, AccessMode access, const 
         ++captures->count;
         return;
     }
+    if (e->kind == MATCH || e->kind == IS || e->kind == UNPACK) {
+        collect_matched(captures, e);
+        return;
+    }
     AccessMode first = READ_CAPTURE;
     if (e->kind == DEREF && (pointer(e->first->type) || e->first->type.kind == UNKNOWN)) {
         // What a pointer leads to changes, and the pointer is read.
@@ -66,7 +122,8 @@ static void collect(Captures *captures, const Expr *e, AccessMode access, const 
     } else if (e->kind == TAKE) {
         first = MOVE_CAPTURE;
     }
-    const bool is_part = e->kind == PROJECT || e->kind == INDEX || e->kind == SLICE;
+    const bool is_part = first == access && (e->kind == PROJECT || e->kind == INDEX ||
+                                             e->kind == SLICE || e->kind == DEREF);
     for (const Expr *item = e->first; item; item = item->next) {
         collect(captures, item, first, is_part && item == e->first ? place : item);
         first = READ_CAPTURE;
@@ -154,7 +211,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
     size_t i = 0;
     for (Capture *it = captures.first; it; it = it->next, i++) {
         Binding *b = it->use->value.binding;
-        const Node *at = it->use->node;
+        const Node *at = it->access == CHANGE_CAPTURE ? it->place->node : it->use->node;
         // An effect lends the implementation itself. Borrowing that reference
         // again would tie the closure to the storage of the hidden argument.
         const bool moves = move_all || b->effect;
@@ -204,10 +261,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         *tail = value;
         tail = &value->next;
     }
-    if (!layout_fields(r)) {
-        check_error(c, n, "the closure is too large");
-        return make_expr(c, n, CLOSURE, unknown, NULL);
-    }
+    (void)layout_fields(r);
     f->params[0] =
         (Binding){.name = "captures",
                   .function = f,

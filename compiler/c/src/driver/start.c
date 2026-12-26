@@ -2,7 +2,7 @@
 #include "calls.h"
 
 Word give_bytes(Storage *s, Text bytes, size_t alignment) {
-    const Layout layout = {bytes.length, alignment};
+    const Layout layout = laid_out(bytes.length, alignment);
     const Word ptr = allocate_heap(s, layout);
     const Cells dest = access_memory(s, ptr, layout, MODIFY);
     if (!s->fault) {
@@ -11,7 +11,7 @@ Word give_bytes(Storage *s, Text bytes, size_t alignment) {
     return ptr;
 }
 static Word text_list(Storage *s, const char *first, char *const *strings, size_t count) {
-    const Layout layout = {(count + (first ? 2U : 1U)) * 8, 8};
+    const Layout layout = laid_out((count + (first ? 2U : 1U)) * 8, 8);
     const Word ptr = allocate_heap(s, layout);
     const Cells list = access_memory(s, ptr, layout, MODIFY);
     if (s->fault) {

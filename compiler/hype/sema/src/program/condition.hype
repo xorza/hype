@@ -52,6 +52,11 @@ pub enum Condition {
 @derive(Copy, Eq, Hash)
 struct Pair { known: ConditionId, needed: ConditionId }
 
+/// A `comptime` binding of a module as what a condition names, which holds or does not, with how
+/// many bindings lead to it.
+@derive(Copy, Eq, Hash)
+pub struct Followed { pub def: DefId, pub depth: u32, pub holds: bool }
+
 /// One build, as far as a condition asks.
 @derive(Copy)
 struct Build {
@@ -94,6 +99,8 @@ pub struct Conditions {
     /// How each expression of `asked` was first written.
     written: Vec[String],
     pub stated: Vec[Stated],
+    /// What is known by each binding that a condition named.
+    pub followed: Map[Followed, ConditionId],
     /// Whether the second holds wherever the first does, for each pair asked.
     implied: Map[Pair, bool],
     /// The condition of each file, block and definition that states one, its file's with it: any
@@ -122,6 +129,7 @@ impl Conditions {
             asked: StrInterner.new(heap),
             written: Vec.new(heap),
             stated: Vec.new(heap),
+            followed: Map.new(heap),
             implied: Map.new(heap),
             of_module: Map.new(heap),
             of_impl: Map.new(heap),

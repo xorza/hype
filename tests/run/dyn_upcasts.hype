@@ -138,6 +138,21 @@ fn change_twice(twice: &mut dyn Twice) {
 fn boxed(solid: Box[dyn Solid]) -> Box[dyn Base] {
     solid
 }
+// Taken with a mark that its trait asks for and the `dyn` does not say.
+trait Marked: Base + Send {
+    fn own(self: &Self) -> i64
+}
+impl Marked for Cube {
+    fn own(self: &Self) -> i64 {
+        500 + self.side
+    }
+}
+fn gains(marked: &dyn Marked) -> &(dyn Base + Send) {
+    marked
+}
+fn gains_boxed(marked: Box[dyn Marked]) -> Box[dyn Base + Send] {
+    marked
+}
 fn never_made(twice: &dyn Twice) {
     let changes: &dyn Changes = twice
 }
@@ -166,6 +181,9 @@ fn main(heap: Heap)
     mut number = 3_i64
     change_twice(&mut number)
     Out.print("${number}")
+    // 102 and 104.
+    let marked: Box[dyn Marked] = Box.new(heap, Cube(side: 4))
+    Out.print("${gains(&cube).id()} ${gains_boxed(marked.move()).id()}")
     // 107 + 107.
     Out.print("${COMPUTED}")
     let small: Box[dyn Solid] = Box.new(heap, Ball(pad: 0, radius: 20, ends: &mut ends))

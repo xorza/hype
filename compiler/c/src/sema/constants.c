@@ -23,7 +23,7 @@ static Relocation *relocate(Checked *checked, size_t offset, size_t target, Data
     return r;
 }
 bool promotable(const Expr *e) {
-    if (layout_of(e->type).size > INT64_MAX) {
+    if (layout_of(e->type).state == TOO_LARGE) {
         return false;
     }
     if (e->kind == CLOSURE) {
@@ -95,7 +95,7 @@ static void store(Checked *checked, const Expr *e, size_t offset) {
     } else if (reference(e->type)) {
         const Text text = e->value.text;
         relocate(checked, offset, pool->length, (DataSource){TEXT_BYTES, e},
-                 (Layout){text.length, 1});
+                 laid_out(text.length, 1));
         write_bits((unsigned char *)pool->data + offset + 8, 8, text.length);
         append(pool, text);
     } else {
@@ -214,7 +214,7 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
         }
         saved = NEW(s->arena, KeptBlock, 1);
         *saved = (KeptBlock){
-            .cells = to.cells, .layout = {0, to.layout.alignment}, .next = keep->blocks};
+            .cells = to.cells, .layout = laid_out(0, to.layout.alignment), .next = keep->blocks};
         *to.saved = saved;
         keep->blocks = saved;
     }

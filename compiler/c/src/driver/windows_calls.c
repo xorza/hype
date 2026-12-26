@@ -73,7 +73,7 @@ static const unsigned char *units_at(System *io, Word address, uint64_t count) {
         return NULL;
     }
     const size_t length = (size_t)count * 2;
-    const Cells at = access_memory(io->storage, address, (Layout){length, 1}, OBSERVE);
+    const Cells at = access_memory(io->storage, address, laid_out(length, 1), OBSERVE);
     return check_bytes(io->storage, at, length) ? at.bytes : NULL;
 }
 static uint64_t compare_units(System *io, const Word *args) {

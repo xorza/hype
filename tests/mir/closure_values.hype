@@ -2,6 +2,7 @@
 name = "hype.core"
 unsafe = true
 //- main
+use ops.Destroy
 // How a closure is lent: one that captures nothing is the program's data, as a `fn` held by value
 // too, and one that a `let` holds is lent where it is. A `fn` nothing calls ends its closure.
 struct Player { hp: i32 }
@@ -31,3 +32,19 @@ fn moved(f: &mut fn(i32)) {
     f(1)
     f.move()(2)
 }
+
+// What a closure holds is given another value: the old one ends once, and not where the new one
+// is the old one.
+struct Counted { ends: i32 }
+impl Destroy for Counted { fn destroy(self: &mut Self) { self.ends += 1 } }
+fn replaced(mut a: Counted, b: Counted) {
+    let other = move || { a = b.move() }
+    other()
+}
+fn itself(mut a: Counted) {
+    let same = move || { a = a.move() }
+    same()
+}
+//- ops
+@lang(destroy)
+pub trait Destroy { fn destroy(self: &mut Self) }

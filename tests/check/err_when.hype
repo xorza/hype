@@ -41,6 +41,62 @@ fn counted[comptime N: usize]() {
     // What the body declares is no other place's.
     comptime if size > 8 { of_rows() }
 }
+// Nor is what it declares or takes the item that it hides, and a part that says nothing says nothing
+// of the other either: `test` may be on where `size > 8 && test` does not hold.
+comptime BIG = false
+@when(BIG)
+fn big() { }
+@when(ROWS_MAX > 8)
+fn large() { }
+fn hiding() {
+    comptime BIG = true
+    comptime if BIG { big() }
+}
+fn taking[comptime ROWS_MAX: i32]() {
+    comptime if ROWS_MAX > 8 { large() }
+    comptime if ROWS_MAX > 8 && test { of_tests() } else { shipped() }
+    comptime if ROWS_MAX > 8 || test { of_tests() } else { shipped() }
+}
+fn taken() { taking[9]() }
+// A pattern that says nothing of the build takes nothing from one beside it, and the arm after
+// knows nothing of either.
+fn beside() {
+    comptime match target.os, 3_u8 {
+        .Linux, 3 => of_linux(),
+        .Linux | .Macos, 4 => of_linux(),
+        _, _ => of_linux(),
+    }
+}
+// Of seventeen names the last is not followed, and of two in a circle none.
+comptime LINUX_0 = target.os == Os.Linux
+comptime LINUX_1 = LINUX_0
+comptime LINUX_2 = LINUX_1
+comptime LINUX_3 = LINUX_2
+comptime LINUX_4 = LINUX_3
+comptime LINUX_5 = LINUX_4
+comptime LINUX_6 = LINUX_5
+comptime LINUX_7 = LINUX_6
+comptime LINUX_8 = LINUX_7
+comptime LINUX_9 = LINUX_8
+comptime LINUX_10 = LINUX_9
+comptime LINUX_11 = LINUX_10
+comptime LINUX_12 = LINUX_11
+comptime LINUX_13 = LINUX_12
+comptime LINUX_14 = LINUX_13
+comptime LINUX_15 = LINUX_14
+fn too_far() { comptime if LINUX_15 { of_linux() } }
+fn matched_wide() {
+    comptime if target.os is Os.Linux | Os.Macos { of_linux() } else { of_linux() }
+    comptime if 3_u8 is 3 { of_linux() }
+}
+// `test` is a name like any other in what a constant holds.
+comptime test = true
+comptime ON = test
+@when(ON)
+fn named_test() { }
+@when(test)
+fn asks_word() { named_test() }
+test "a word" { named_test() }
 @when(target.os == Os.Macos)
 fn wrong_system() { of_linux() }
 @when(test)

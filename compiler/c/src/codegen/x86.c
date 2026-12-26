@@ -626,16 +626,23 @@ static void sequence_length(const Emitter *e, Operand of) {
     }
 }
 
-static void reserve_stack(Emitter *e, size_t reserve) {
-    if (e->windows && reserve >= 4096) {
-        // Windows grows a stack only when the next guard page is touched.
+// Touches each page and the new end, so that no step is over the page that guards the stack's end,
+// and Windows grows the stack.
+static void reserve_stack(const Emitter *e, size_t reserve) {
+    if (!reserve) {
+        return;
+    }
+    if (reserve >= 4096) {
         BYTES(e->code, "\xb9");
         little(e->code, reserve / 4096, 4);
         BYTES(e->code, "\x48\x81\xec\0\x10\0\0\x85\x04\x24\xff\xc9\x75\xf2");
         reserve %= 4096;
     }
-    BYTES(e->code, "\x48\x81\xec");
-    little(e->code, reserve, 4);
+    if (reserve) {
+        BYTES(e->code, "\x48\x81\xec");
+        little(e->code, reserve, 4);
+        BYTES(e->code, "\x85\x04\x24");
+    }
 }
 
 static void external_call(Emitter *e, const Instruction *i) {

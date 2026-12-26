@@ -231,3 +231,27 @@ src/main.hype:269:27: error: the closure captures `two` by reference, and nothin
 src/main.hype:270:9: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
         two.value
         ^^^^^^^^^
+src/main.hype:279:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    call(|| match s { .Circle(p) => { p.hp += 1 }, .Empty => { } })
+                              ^
+src/main.hype:280:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    call(|| { if s is .Circle(p) { p.hp += 1 } })
+                              ^
+src/main.hype:282:14: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+        let (a:, b:) = pair
+             ^
+src/main.hype:285:46: error: the closure changes `t`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    call(|| match s, t { .Circle(_), .Circle(p) => { p.hp += 1 }, _, _ => { } })
+                                             ^
+src/main.hype:286:32: error: an arm has a pattern for each value matched: 3, and this one has 1
+    call(|| match s, t, pair { .Circle(p) => { p.hp += 1 }, _, _, _ => { } })
+                               ^^^^^^^^^^
+src/main.hype:287:24: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    call(|| match &mut pair.b { p => { p.hp += 1 } })
+                       ^^^^^^
+src/main.hype:294:30: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
+    run(|| match s { .Circle(p) => { }, .Empty => { } })
+                             ^
+src/main.hype:295:35: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
+    run(move || match s { .Circle(p) => { }, .Empty => { } })
+                                  ^

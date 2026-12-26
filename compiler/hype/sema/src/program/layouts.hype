@@ -265,10 +265,19 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Repor
     for statement in &mir.statements {
         match *statement {
             .Assign(value: .Measure(ty:, ..), ..) => { prepare_ty(program, ty, def, errors)? },
+            // What a pointer steps over, or a table tells the size of.
+            .Assign(value: .Offset(pointer:, ..), ..) |
+            .Assign(value: .Distance(pointer:, ..), ..) |
+            .Assign(value: .Erase(operand: pointer, ..), ..) => {
+                // A constant's value is held, so it is not too large.
+                if pointer is .Copy(place) | .Move(place) {
+                    prepare_ty(program, program.pointee(mir.place_ty(program, place)), def, errors)?
+                }
+            },
             _ => { },
         }
     }
-    mir.places(|place| prepare_place(program, mir, place))
+    mir.places(|place| prepare_place(program, mir, place, def, errors))
 }
 
 /// Finds the layout of `ty`, or reports that it has none for its size at the function `def`:
@@ -293,9 +302,15 @@ fn prepare_ty(program: &mut Program, ty: TyId, def: DefId, errors: usize) -> Res
 }
 
 /// Finds the layout of each type on the way to `place`, and of what a pointer it holds points to.
-fn prepare_place(program: &mut Program, mir: &Mir, place: Place) {
+fn prepare_place(program: &mut Program, mir: &Mir, place: Place, def: DefId, errors: usize) {
     mut ty = mir.locals[place.local].ty
     for step in mir.projection(place) {
+        // What a reference leads to may be too large, and then no part of it has a place.
+        let sized = match *step, program.types[ty] {
+            .Index(..) | .Range(..), .Slice(elem) => elem,
+            _, _ => ty,
+        }
+        let _ = prepare_ty(program, sized, def, errors)
         ty = match *step {
             .Deref => {
                 let pointee = program.pointee(ty)
@@ -389,12 +404,28 @@ pub(parent) fn lay_out(program: &mut Program, ty: TyId) {
         },
         Err(.TooLarge) => {
             program.field_offsets.truncate(start)
-            let at = program.def_location(def)
-            program.errors.push(SemaError.Instance(InstanceError.TooLarge(at)))
+            // One with arguments is told of where a body uses it: its declaration is not at fault.
+            let fields = adt_fields(program, def) else {
+                panic("one that is laid out has its fields")
+            }
+            let is_reported = (0..fields.len()).any(|field| {
+                adt_field_layout(program, ty, field) is Err(.Reported)
+            })
+            let why = if is_reported {
+                Unlaid.Reported
+            } else if has_arguments(program, ty) {
+                Unlaid.TooLarge
+            } else {
+                let at = program.def_location(def)
+                program.errors.push(SemaError.Instance(InstanceError.TooLarge(at)))
+                Unlaid.Reported
+            }
+            program.unlaid.insert(ty, why).drop()
         },
         Err(.Reported) => {
             program.assert_reported()
             program.field_offsets.truncate(start)
+            program.unlaid.insert(ty, Unlaid.Reported).drop()
         },
     }
 }
@@ -466,16 +497,25 @@ fn fields_spare(program: &Program, ty: TyId, fields: Run, start: usize) -> Optio
 }
 
 /// Whether a type with no layout has none for what is reported: an error, one of no size of its own,
-/// or a struct or an enum with none, each of which reports why. A tuple of them has none as its
-/// fields do, or as it is too large.
+/// or a struct or an enum of no arguments, which reports why. Any other has none as a part of it has
+/// none, or as it is too large.
 fn has_reported(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
-        .Error | .Adt(..) | .StrTy | .Slice(..) | .Dyn(..) => true,
+        .Error | .StrTy | .Slice(..) | .Dyn(..) => true,
+        .Adt(..) => !(program.unlaid.get(&ty) is Some(.TooLarge)),
+        .Closure(..) => has_reported(program, captures(program, ty)),
         .Tuple(fields) => program.types.tuples
             .get(fields)
             .iter()
             .any(|field| layout(program, field.ty) is None && has_reported(program, field.ty)),
         .ArrayTy(elem:, ..) => layout(program, elem) is None && has_reported(program, elem),
+        _ => false,
+    }
+}
+
+fn has_arguments(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Adt(args:, ..) => !program.types.args.get(args).is_empty(),
         _ => false,
     }
 }
@@ -598,7 +638,7 @@ struct Parts { layout: Layout, spare: Option[Spare], tag: Option[Tag] = None }
 
 /// Why a struct or an enum has no layout.
 @derive(Copy)
-enum Unlaid {
+pub enum Unlaid {
     /// A field's type has none, for what is reported where it is.
     Reported,
     /// It is larger than any value may be.

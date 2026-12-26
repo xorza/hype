@@ -332,6 +332,65 @@ static void check_closing(Scan *scan) {
                                " is must-close, and is neither closed nor passed on here", "")});
     }
 }
+// Where an error of the whole function is told: a closure has no name but that of what it is in.
+static Span name_span(const Function *f) {
+    while (f->enclosing) {
+        f = f->enclosing;
+    }
+    return token_of(f->node, R_NAME)->span;
+}
+// Tells once for a type and a function where a value of the type is too large. What a struct of no
+// arguments holds is told of where the struct is.
+static void require_layout(Function *f, Type type) {
+    if (layout_of(type).state != TOO_LARGE) {
+        return;
+    }
+    f->invalid = true;
+    if (told_too_large(type)) {
+        return;
+    }
+    Syntax *s = &f->module->syntax;
+    const Span span = name_span(f);
+    const char *text = combine(s->arena, "this function uses ", type_phrase(s->arena, type),
+                               ", which is too large: a value has less than 2^63 bytes");
+    for (size_t i = 0; i < s->problem_count; ++i) {
+        const Problem *prior = &s->problems[i];
+        if (prior->span.start == span.start && prior->text && !strcmp(prior->text, text)) {
+            return;
+        }
+    }
+    diagnose(s, (Problem){.span = span, .text = text});
+}
+static void require_path(Function *f, const Projection *path) {
+    for (; path; path = path->parent) {
+        const bool steps = path->kind == INDEX_PATH || path->kind == RANGE_PATH;
+        require_layout(f, steps && path->container.kind == SLICE_TYPE ? *element_of(path->container)
+                                                                      : path->container);
+    }
+}
+// What is held, what is measured, what a place leads through, and what a pointer steps over or a
+// table tells the size of. A reference that is only passed on needs no size.
+static void require_layouts(Function *f) {
+    for (const Local *l = f->mir->locals; l; l = l->next) {
+        require_layout(f, l->type);
+    }
+    for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
+        for (const Instruction *i = b->first; i; i = i->next) {
+            require_path(f, i->field);
+            const size_t count = operand_count(i);
+            for (size_t j = 0; j < count; ++j) {
+                const Type type = i->args[j].type;
+                require_path(f, i->args[j].field);
+                if (i->kind == QUERY_LAYOUT) {
+                    require_layout(f, type);
+                } else if ((i->kind == OFFSET || i->kind == ERASE_TYPE) &&
+                           (pointer(type) || reference(type))) {
+                    require_layout(f, *element_of(type));
+                }
+            }
+        }
+    }
+}
 static void prepare_frame(Function *f, Arena *arena) {
     Mir *mir = f->mir;
     mir->frame_size = 0;
@@ -339,23 +398,6 @@ static void prepare_frame(Function *f, Arena *arena) {
     mir->layouts = NEW(arena, Layout, mir->count);
     for (const Local *l = mir->locals; l; l = l->next) {
         const Layout layout = layout_of(l->type);
-        if (layout.size > INT64_MAX) {
-            bool reported = record_if_any(l->type) != NULL;
-            for (const Local *p = mir->locals; p != l; p = p->next) {
-                if (same_type(p->type, l->type)) {
-                    reported = true;
-                    break;
-                }
-            }
-            if (!reported) {
-                diagnose(&f->module->syntax,
-                         (Problem){.span = token_of(f->node, R_NAME)->span,
-                                   .text = combine(
-                                       arena, "this function holds a value of `", l->type.name,
-                                       "`, which is too large: a value has less than 2^63 bytes")});
-            }
-            f->invalid = true;
-        }
         if (mir->frame_size <= INT64_MAX) {
             mir->frame_size = align_up(mir->frame_size, layout.alignment);
         }
@@ -449,5 +491,6 @@ void finalize_mir(Checked *checked, Function *f) {
         }
         expand_destructors(checked, f);
     }
+    require_layouts(f);
     prepare_frame(f, arena);
 }

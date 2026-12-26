@@ -287,7 +287,7 @@ static void synchronization(const Stack *stack, const Instruction *call, Cells d
     const Intrinsic op = call->data.call->callee->intrinsic;
     const Word ptr = operand_word(mir, stack, &args[0]);
     const AccessMode mode = op == ATOMIC_LOAD ? OBSERVE : MODIFY;
-    const Cells at = access_memory(s, ptr, (Layout){8, 8}, mode);
+    const Cells at = access_memory(s, ptr, laid_out(8, 8), mode);
     const uint64_t current = op == ATOMIC_STORE ? 0 : get_number(s, at, 8);
     if (s->fault) {
         return;
@@ -324,7 +324,7 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
     case HEAP_ALLOC: {
         const size_t size = (size_t)read_value(mir, stack, &args[0]);
         const size_t alignment = (size_t)read_value(mir, stack, &args[1]);
-        const Word allocated = allocate_heap(s, (Layout){size, alignment});
+        const Word allocated = allocate_heap(s, laid_out(size, alignment));
         if (dest.bytes) {
             put_word(dest, allocated);
         }
@@ -334,7 +334,7 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
         const Word at = operand_word(mir, stack, &args[0]);
         const size_t size = (size_t)read_value(mir, stack, &args[1]);
         const size_t alignment = (size_t)read_value(mir, stack, &args[2]);
-        release_heap(s, at, (Layout){size, alignment});
+        release_heap(s, at, laid_out(size, alignment));
         break;
     }
     case COPY_BYTES: {
@@ -406,7 +406,7 @@ static void offset_pointer(const Stack *stack, const Mir *mir, const Instruction
 }
 static const VTable *dynamic_table(const Checked *checked, const Stack *stack, const Mir *mir,
                                    const Operand *obj) {
-    const Cells at = place_cells(stack, mir, obj->slot, obj->field, (Layout){16, 8}, OBSERVE);
+    const Cells at = place_cells(stack, mir, obj->slot, obj->field, laid_out(16, 8), OBSERVE);
     const uint64_t address = get_number(stack->storage, cells_at(at, 8), 8);
     const VTable *table = checked->tables;
     while (table && address != table->offset) {
@@ -501,7 +501,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         return;
     }
     if (!entry->constant) {
-        const Layout words = {(size_t)START_WORDS * 8, 8};
+        const Layout words = laid_out((size_t)START_WORDS * 8, 8);
         s->start = allocate_heap(s, words);
         const Cells state = access_memory(s, s->start, words, MODIFY);
         if (s->fault) {
@@ -538,7 +538,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         const Stack *stack = &current;
         const Mir *mir = function->mir;
         Cells dest = {0};
-        Layout layout = {0, 1};
+        Layout layout = laid_out(0, 1);
         if (i->dest != SIZE_MAX && i->kind >= COPY && i->kind <= INVOKE) {
             // A call returning Never may target a local of any type.
             if (!i->field && i->kind != INVOKE) {
@@ -621,7 +621,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                     bytes = i->data.constant == TABLE_SIZE ? owner.size : owner.alignment;
                 } else if (query.kind == SLICE_SIZE) {
                     const Cells descriptor = place_cells(
-                        stack, mir, i->args[0].slot, i->args[0].field, (Layout){16, 8}, OBSERVE);
+                        stack, mir, i->args[0].slot, i->args[0].field, laid_out(16, 8), OBSERVE);
                     bytes *= (size_t)get_number(stack->storage, cells_at(descriptor, 8), 8);
                 }
                 put_number(dest, 8, bytes);

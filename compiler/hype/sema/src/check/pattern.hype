@@ -2,7 +2,6 @@
 
 use check.{Checker, Expect, FieldName, FieldsOf, Reach, StatedArgs, Use}
 use check.call.{forget_args, item_args, owner_named}
-use check.closure.out_of_capture
 use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_len, has_fields, positional_arg,
     positional_field, struct_fields,
@@ -1267,10 +1266,10 @@ pub(parent) fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId
 /// `at` out of the place reached as `reach` says.
 pub(parent) fn not_bound(checker: &Checker, ty: TyId, reach: Reach, at: Location) -> SemaError {
     match reach {
-        .Owned => SemaError.Pattern(PatternError.MoveInPattern(ty:, at:)),
+        // To capture it by value is not enough: it is not given with `.move()`.
+        .Owned | .Captured(..) => SemaError.Pattern(PatternError.MoveInPattern(ty:, at:)),
         .Borrowed(through) => SemaError.Place(PlaceError.MoveOutOfReference(through:, at:)),
         .Indexed => SemaError.Place(PlaceError.MoveOutOfIndex(at)),
-        .Captured(binding:, value: why) => out_of_capture(checker, binding, why, at),
         .Guarded(binding) => taken_in_guard(checker, binding, at),
     }
 }

@@ -137,6 +137,10 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
         return end_elements(b, value, next);
     }
     if (type.kind == DYN_TYPE || type.kind == FUNCTION_TYPE) {
+        // Its table then has no place for what ends the value.
+        if (!b->checked->drop_in_place) {
+            return next;
+        }
         BasicBlock *first = fresh(b);
         place(b, first);
         Operand *arg = NEW(b->arena, Operand, 1);

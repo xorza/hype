@@ -44,7 +44,7 @@ bool type_property(Text name);
 bool reflects(Checker *c, const Node *node);
 Reflected read_reflected(Checker *c, const Node *n);
 Type reflected_type(Checker *c, const Node *node);
-const Turn *turn_named(Checker *c, const Node *node);
+const Turn *turn_named(const Checker *c, const Node *node);
 const Turn *variant_call(Checker *c, const Node *call);
 Turns turns(Checker *c, const Node *loop);
 Expr *turns_block(Checker *c, const Node *n, const Node *loop);

@@ -336,7 +336,7 @@ void copy_memory(Storage *s, Word from, Word to, size_t size) {
         storage_error(s, OVERLAPPING);
         return;
     }
-    const Layout layout = {size, 1};
+    const Layout layout = laid_out(size, 1);
     const Cells input = access_memory(s, from, layout, OBSERVE);
     const Cells output = access_memory(s, to, layout, MODIFY);
     if (input.bytes && output.bytes) {
@@ -362,8 +362,8 @@ Word move_pointer(Storage *s, Word at, size_t stride, uint64_t count, Intrinsic 
     return at;
 }
 uint64_t pointer_distance(Storage *s, Word a, Word b, size_t stride) {
-    (void)access_memory(s, a, (Layout){0, 1}, OBSERVE);
-    (void)access_memory(s, b, (Layout){0, 1}, OBSERVE);
+    (void)access_memory(s, a, laid_out(0, 1), OBSERVE);
+    (void)access_memory(s, b, laid_out(0, 1), OBSERVE);
     const uint64_t distance = a.bits >= b.bits ? a.bits - b.bits : b.bits - a.bits;
     if (!stride || a.address != b.address ||
         (a.address ? identity(a) != identity(b) : a.bits != b.bits) || distance % stride) {

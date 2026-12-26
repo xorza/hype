@@ -1,6 +1,5 @@
 #include "comptime.h"
 #include "condition.h"
-#include <string.h>
 
 struct Guard {
     Span region;
@@ -46,9 +45,8 @@ void check_available(Module *from, const Token *at, const Module *owner, const N
     Syntax *s = &from->syntax;
     for (size_t i = s->problem_count; i; --i) {
         const Problem *prior = &s->problems[i - 1];
-        if (prior->span.start == at->span.start && prior->note_file == &owner->syntax.file &&
-            prior->note_span.start == name->span.start && prior->text &&
-            strstr(prior->text, "is there only where")) {
+        if (prior->unavailable && prior->span.start == at->span.start &&
+            prior->note_file == &owner->syntax.file && prior->note_span.start == name->span.start) {
             return;
         }
     }
@@ -59,7 +57,8 @@ void check_available(Module *from, const Token *at, const Module *owner, const N
                                           "` holds, which is not known here"),
                           .note_file = &owner->syntax.file,
                           .note_span = name->span,
-                          .note = "declared here"});
+                          .note = "declared here",
+                          .unavailable = true});
 }
 
 bool require_unconditional(Module *m, const Token *at) {
@@ -84,7 +83,8 @@ static void annotated(Module *m, const Node *n) {
     const BuildCondition *outer = known_at(m, n->first);
     const BuildCondition *needs = outer;
     if (when) {
-        needs = both(m, outer, condition(m, required(when, R_CONDITION)));
+        const Checker of_module = {.module = m, .syntax = &m->syntax, .arena = m->syntax.arena};
+        needs = both(m, outer, condition(&of_module, required(when, R_CONDITION)).taken);
     }
     if (n->kind == N_TEST) {
         needs = both(m, needs, test_condition(m));

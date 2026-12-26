@@ -163,11 +163,7 @@ static Type tuple(Checker *c, const Node *n, Expr *value, Type want) {
     if (!valid) {
         return unknown;
     }
-    const Type type = tuple_type(c->arena, items, length);
-    if (type.kind == UNKNOWN) {
-        check_error(c, n, "the layout of this tuple exceeds the size of an `isize`");
-    }
-    return type;
+    return tuple_type(c->arena, items, length);
 }
 static Type type_path(Checker *c, Type root, const Node *path) {
     if (path->kind == N_NAME) {

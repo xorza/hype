@@ -397,14 +397,14 @@ static FieldLayout field_layout(Type type, size_t depth) {
     }
     return found;
 }
-static void invalid_layout(Arena *arena, Record *master, Record *record) {
-    record->layout = (Layout){SIZE_MAX, 1};
+static void find_cycle(Arena *arena, Record *master, Record *record) {
     for (size_t i = 0; i < record->count; i++) {
         Member *field = &master->members[i];
         if (field_layout(record->members[i].type, 0) != RECURSIVE_LAYOUT) {
             continue;
         }
         record->recursive = true;
+        record->layout = (Layout){.alignment = 1};
         if (master->expanding == 1 && !field->cycle_reported && field->at &&
             field_layout(field->type, 0) == PROJECTED_LAYOUT) {
             field->cycle_reported = true;
@@ -415,14 +415,6 @@ static void invalid_layout(Arena *arena, Record *master, Record *record) {
                      (Problem){.span = field->at->span, .text = message});
         }
     }
-}
-static bool holds_itself(const Record *record) {
-    for (size_t i = 0; i < record->count; i++) {
-        if (field_layout(record->members[i].type, 0) == RECURSIVE_LAYOUT) {
-            return true;
-        }
-    }
-    return false;
 }
 static void fill(Arena *arena, Record *master, Record *record) {
     if (record->state != UNREAD || master->state != COMPLETE) {
@@ -436,7 +428,7 @@ static void fill(Arena *arena, Record *master, Record *record) {
         }
     }
     if (master->expanding >= 128 || argument_types(record->generics) >= TYPE_LIMIT) {
-        record->layout = (Layout){SIZE_MAX, 1};
+        record->layout = (Layout){.alignment = 1};
         record->recursive = master->expanding >= 128;
         record->state = COMPLETE;
         return;
@@ -471,8 +463,8 @@ static void fill(Arena *arena, Record *master, Record *record) {
         record->holds_open = record->holds_open || must_close(m->type);
         record->needs_drop = record->needs_drop || needs_drop(m->type);
     }
-    if (!layout_fields(record) || (record->incomplete && holds_itself(record))) {
-        invalid_layout(arena, master, record);
+    if (layout_fields(record) != LAID_OUT) {
+        find_cycle(arena, master, record);
     }
     record->state = COMPLETE;
     --master->expanding;

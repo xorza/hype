@@ -125,6 +125,12 @@ main.when() -> bool
       Ref: &Os
         Variant Macos: Os
 main.when() -> bool
+  Call Eq.ne[Os]: bool
+    Ref: &Os
+      Variant Linux: Os
+    Ref: &Os
+      Comptime target.os: Os
+main.when() -> bool
   Literal false: bool
 main.when() -> bool
   Literal false: bool
@@ -282,6 +288,177 @@ main.arms() -> i32
         Call open: ()
         value: Literal 0: i32
       Call of_unix: i32
+main.elsewhere() -> ()
+  Block: ()
+main.comptime() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Variant Linux: Os
+    Ref: &Os
+      Comptime target.os: Os
+main.comptime() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Comptime target.os: Os
+    Ref: &Os
+      Variant Linux: Os
+main.comptime() -> bool
+  Is: bool
+    Variant Linux: Os
+    Comptime target.os: Os
+main.comptime() -> bool
+  Is: bool
+    Or: Os
+      Variant Linux: Os
+      Variant Macos: Os
+    Comptime target.os: Os
+main.comptime() -> bool
+  Is: bool
+    Literal true: bool
+    Literal true: bool
+main.comptime() -> bool
+  Not: bool
+    Is: bool
+      Literal false: bool
+      Literal true: bool
+main.either_way() -> ()
+  Block: ()
+    Chosen 0: ()
+      Block: ()
+        Let _n: i32
+          Call of_linux: i32
+      Block: ()
+        value: Call elsewhere: ()
+    Chosen 0: ()
+      Block: ()
+        Block: ()
+          Let _n#1: i32
+            Call of_linux: i32
+      Literal (): ()
+    Chosen 0: ()
+      Block: ()
+        Let _n#2: i32
+          Call of_linux: i32
+      Block: ()
+        value: Call elsewhere: ()
+    Chosen 0: ()
+      Block: ()
+        Let _n#3: i32
+          Call as_wide: i32
+      Block: ()
+        value: Call open: ()
+    Chosen 0: ()
+      Block: ()
+        Block: ()
+          Let _n#4: i32
+            Call of_rows: i32
+      Literal (): ()
+    value: Chosen 0: ()
+      Block: ()
+        Block: ()
+          Let _n#5: i32
+            Call of_rows: i32
+      Literal (): ()
+main.LINUX_0() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Comptime target.os: Os
+    Ref: &Os
+      Variant Linux: Os
+main.LINUX_1() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_2() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_3() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_4() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_5() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_6() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_7() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_8() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_9() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_10() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_11() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_12() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_13() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.LINUX_14() -> bool
+  And: bool
+    And: bool
+      Literal true: bool
+      Literal true: bool
+    Literal true: bool
+main.comptime() -> bool
+  Literal true: bool
+main.far() -> ()
+  Block: ()
+    value: Chosen 0: ()
+      Block: ()
+        Block: ()
+          Let _n: i32
+            Call of_linux: i32
+      Literal (): ()
 main.comptime() -> bool
   Call Eq.eq[Os]: bool
     Ref: &Os

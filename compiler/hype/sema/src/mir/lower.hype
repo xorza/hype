@@ -1232,16 +1232,16 @@ impl Lowerer {
                 let value = self.place_of(dest, expr)
                 self.lower_logic(heap, op, lhs, rhs, value, node)
             },
-            .Assign(op: None, place:, value:) => {
-                let ty = self.ty(place)
-                let place = self.place(heap, place)
+            .Assign(op: None, place: target, value:) => {
+                let ty = self.ty(target)
+                let place = self.place(heap, target)
                 if needs_drop(self.program, ty) {
                     // As Rust: the new value is made, what the place holds ends, and the
-                    // new value is written. One read where it is, from another local and through
+                    // new value is written. One read where it is, from another binding and through
                     // no loan, is read as it is written: nothing in between runs to tell.
                     let is_apart = self.is_read(value) &&
                         self.is_inert(value) &&
-                        self.is_of_other(value, place.local) &&
+                        self.is_of_other(value, target) &&
                         !self.is_behind_loan(value)
                     let made = (!is_apart).then(|| self.operand_in_temp(heap, value))
                     if made is Some(_) {
@@ -2748,28 +2748,25 @@ impl Lowerer {
         }
     }
 
-    /// The local an expression that writes to no place reads, or reads a part of, where it is
-    /// one's.
-    fn local_of(self: &Self, expr: ExprId) -> Option[LocalId] {
+    /// The binding that an expression that names a place names, or names a part of, where it is one's.
+    fn binding_of(self: &Self, expr: ExprId) -> Option[BindingId] {
         mut expr = expr
         loop {
             expr = match self.hir.exprs[expr] {
-                .Binding(binding) => return Some(self.binding_place(binding).local),
-                .Global(..) | .Constant(..) => return None,
+                .Binding(binding) => return Some(binding),
                 .Move(place) => place,
-                .Field(base:, ..) => base,
+                .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => base,
                 .Deref(reference) => reference,
-                _ => panic("another expression names no place"),
+                _ => return None,
             }
         }
     }
 
-    /// Whether an expression that writes to no place reads another local than `local`.
-    fn is_of_other(self: &Self, expr: ExprId, local: LocalId) -> bool {
-        match self.local_of(expr) {
-            Some(read) => read != local,
-            None => false,
-        }
+    /// Whether an expression that writes to no place reads another binding than the one that `place`
+    /// is in: what a closure captured is all in one local.
+    fn is_of_other(self: &Self, expr: ExprId, place: ExprId) -> bool {
+        let read = self.binding_of(expr)
+        read is Some(_) && read != self.binding_of(place)
     }
 
     /// Whether the statement or the call that writes the expression's value reads through a loan
