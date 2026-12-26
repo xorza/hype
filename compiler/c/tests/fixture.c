@@ -148,14 +148,52 @@ static bool materialize(const Fixture *fixture, const char *folder) {
     return true;
 }
 
+// Whether a suite has as many cases that are Hype's alone as `expected` says. A case is told by its
+// file, so what tells too many leaves out the tests that would show it.
+static int count_skipped(Arena *arena, const char *expected, const char *folder) {
+    Directory cases = {0};
+    if (!directory_read(arena, folder, &cases)) {
+        return BROKEN;
+    }
+    size_t skipped = 0;
+    for (size_t i = 0; i < cases.count; i++) {
+        const char *name = cases.names[i].text;
+        const size_t length = strlen(name);
+        if (length < 5 || strcmp(name + length - 5, ".hype") != 0) {
+            continue;
+        }
+        const ArenaMark mark = arena_mark(arena);
+        Fixture fixture = {.arena = arena};
+        const int status = split(&fixture, join(arena, folder, name));
+        arena_rewind(arena, mark);
+        if (status == BROKEN) {
+            return BROKEN;
+        }
+        skipped += status == HYPE_ONLY;
+    }
+    Buffer found = {.arena = arena};
+    decimal(&found, skipped);
+    if (equals((Text){found.data, found.length}, expected)) {
+        return 0;
+    }
+    printf("%s has %zu cases that the bootstrap leaves out, and CMakeLists.txt says %s\n", folder,
+           skipped, expected);
+    return 1;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 4) {
+    if (argc != 3 && argc != 4) {
         return BROKEN;
     }
     jmp_buf exhausted;
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         return BROKEN;
+    }
+    if (argc == 3) {
+        const int counted = count_skipped(&arena, argv[1], argv[2]);
+        arena_clear(&arena);
+        return counted;
     }
     Fixture fixture = {.arena = &arena, .name = argv[1]};
     int status = split(&fixture, argv[2]);

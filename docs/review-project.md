@@ -2,13 +2,13 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 118 batches with 344 items in nine areas. No question for the owner is open.
+There are 117 batches with 339 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 20 | 48 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 11 | 29 |
-| `c` | the bootstrap, `compiler/c` | 8 | 23 |
+| `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
@@ -516,7 +516,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-17 | Lanes that compare every byte | A lane that skips a case is seen, before the moves of C | - |
 | harness-4 | What CI fetches is fetched once | Fetched once, before the scripts change | - |
 | harness-5 | The scripts start and end a program in one way | The scripts report alike; needed by two batches | harness-4 |
 | harness-16 | The two large files stand by what they ask | Two files of tests are parted, before others add to them | - |
@@ -579,7 +578,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | front-24 | One machinery for the actions | One machinery for the actions | - |
 | c-19 | Layers, a move without a change | The layers of C, a move | - |
 | c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-19 |
-| harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | c-17, harness-5 |
+| harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | harness-5 |
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | harness-16 |
 | harness-18 | What an executable states of itself | What an executable says of itself | harness-16 |
 | harness-20 | One package for what the test programs share | The helpers of the test programs once | harness-16 |
@@ -595,7 +594,7 @@ Each has its number before and after, measured on the final shape.
 | backend-14 | Keep a finished function in lists of its own size | 250 MiB less at the peak of a build | driver-26 |
 | c-21 | Instances are found by hash | Half of the time of the bootstrap | - |
 | c-22 | A type with nothing to put in stays as it is | The rest of the same walk | c-21 |
-| c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | c-17 |
+| c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | - |
 | sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | sema-tables-17, driver-19 |
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |
 | sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | sema-bodies-15, sema-bodies-19 |

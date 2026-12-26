@@ -76,7 +76,8 @@ shared language, its diagnostics, dumps or program behavior. The forms a program
 
 Run from this folder. Each workflow configures, builds and tests in `build/<preset>`.
 Use clang-format 23. Both clang-tidy and clangd read the Clang debug compilation database.
-CI uses [Ubuntu's TinyCC package](https://packages.ubuntu.com/resolute/tcc) on both Linux architectures.
+CI uses [Ubuntu's TinyCC package](https://packages.ubuntu.com/resolute/tcc) on both Linux architectures,
+and its last release on Windows.
 Use `cmake --workflow native` with the platform's default compiler. On Windows, select Ninja for TinyCC
 with `cmake --preset tcc -G Ninja` before the first `cmake --workflow tcc`.
 
@@ -90,11 +91,15 @@ cmake --workflow release
 ```
 
 Each workflow runs the [shared corpus](../../tests/AGENTS.md). Hype alone runs cases with
-`allow_effects` or files outside the bootstrap language.
+`allow_effects` or files outside the bootstrap language, and `CMakeLists.txt` states how many of a suite: what
+tells such a file also leaves out the tests that would show it to be wrong.
 
 Then run the [harness](../../tests/harness/AGENTS.md#verification), which builds the `native` preset and
 holds the bootstrap to the cases, to the programs it builds and to the compiler in Hype.
 
-Run `cmake --workflow asan` for Clang's address and undefined behavior checks and
-`cmake --workflow tsan` for data races. The two runtimes need separate executables.
+`encoding_test` holds each instruction of both processors to bytes that an assembler gave, on any host. A new form
+takes a row there, its bytes by `llvm-mc -show-encoding` and not by what the compiler writes.
+
+Run `cmake --workflow asan` for Clang's address and undefined behavior checks. No lane looks for data races, as the
+compiler starts no thread.
 Use `release-dev` for quick optimized builds and `release` for measurements. Both use LLD.

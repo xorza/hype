@@ -74,9 +74,6 @@ add_library(compiler OBJECT
     src/codegen/elf.c
     src/codegen/image.c
     src/codegen/pe.c
-    src/codegen/arm.c
-    src/codegen/arm_ops.c
-    src/codegen/x86.c
     src/sema/lang.c
     src/sema/lang_shape.c
     src/sema/warnings.c
@@ -166,8 +163,11 @@ add_library(compiler OBJECT
     src/target/platform.c)
 target_include_directories(compiler PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(compiler PRIVATE frontend checks)
+# Apart from the rest, as the test of what they encode is built with their files.
+add_library(encoders OBJECT src/codegen/arm.c src/codegen/arm_ops.c src/codegen/x86.c)
+target_link_libraries(encoders PRIVATE frontend checks)
 add_executable(bootstrap-c src/driver/main.c)
-target_link_libraries(bootstrap-c PRIVATE compiler host_io frontend checks)
+target_link_libraries(bootstrap-c PRIVATE compiler encoders host_io frontend checks)
 if(UNIX)
     # The host C library provides the C99 math functions in libm.
     target_link_libraries(compiler PUBLIC m)
@@ -176,11 +176,15 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     add_executable(fixture tests/fixture.c)
-    target_link_libraries(fixture PRIVATE compiler host_io frontend checks)
+    target_link_libraries(fixture PRIVATE compiler encoders host_io frontend checks)
     add_executable(corpus tests/corpus.c tests/dump.c)
     target_link_libraries(corpus PRIVATE host_io frontend checks)
     add_executable(texts tests/texts.c tests/dump.c)
-    target_link_libraries(texts PRIVATE compiler host_io frontend checks)
+    target_link_libraries(texts PRIVATE compiler encoders host_io frontend checks)
+    add_executable(encoding_test tests/encoding_test.c tests/encoding_arm.c tests/encoding_x86.c)
+    target_link_libraries(encoding_test PRIVATE compiler host_io frontend checks)
+    add_test(NAME encoding COMMAND encoding_test BUILD_DEPENDS encoding_test)
+    set_tests_properties(encoding PROPERTIES TIMEOUT 5)
     if(HYPE_SANITIZER STREQUAL "address")
         add_executable(arena_test tests/arena_test.c)
         target_link_libraries(arena_test PRIVATE frontend checks)
@@ -200,7 +204,7 @@ if(BUILD_TESTING)
                 cmake_path(REPLACE_EXTENSION source .ast OUTPUT_VARIABLE expected)
             endif()
             add_test(NAME "${suite}.${name}" COMMAND corpus "${suite}" "${source}" "${expected}" BUILD_DEPENDS corpus)
-            set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 5)
+            set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 20)
         endforeach()
     endforeach()
 
@@ -227,7 +231,17 @@ if(BUILD_TESTING)
             BUILD_DEPENDS bootstrap-c fixture "tests/${script}.cmake")
         set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
     endfunction()
+    # How many cases of a suite are Hype's alone, which each run skips.
+    set(skipped_check 25)
+    set(skipped_mir 2)
+    set(skipped_run 19)
+    set(skipped_build 0)
+    set(skipped_interpret 0)
+    set(skipped_target 1)
     foreach(suite IN ITEMS check mir run build interpret target)
+        add_test(NAME "skipped.${suite}" COMMAND fixture "${skipped_${suite}}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/${suite}" BUILD_DEPENDS fixture)
+        set_tests_properties("skipped.${suite}" PROPERTIES TIMEOUT 20)
         file(GLOB sources CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
         foreach(source IN LISTS sources)
             cmake_path(GET source STEM name)

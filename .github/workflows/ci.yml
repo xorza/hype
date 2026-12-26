@@ -66,7 +66,6 @@ jobs:
         working-directory: compiler/c
         env:
           CMAKE_BUILD_PARALLEL_LEVEL: 3
-          CTEST_PARALLEL_LEVEL: 3
           C_PRESET: ${{ matrix.preset }}
         run: cmake --workflow "$C_PRESET"
       # The build apart from the run, so each shows its own time.
@@ -97,11 +96,10 @@ jobs:
     timeout-minutes: 20
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 3
-      CTEST_PARALLEL_LEVEL: 3
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm]
+        os: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025]
     defaults:
       run:
         shell: bash
@@ -110,7 +108,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: TinyCC on Windows
+        if: matrix.os == 'windows-2025'
+        env:
+          TINYCC: https://download.savannah.gnu.org/releases/tinycc/tcc-0.9.27-win64-bin.zip
+          SHA256: 34a721949a2583fdff725312da092fa0f5f1f284b702e6f811c6954714faabb2
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 5 --output tcc.zip "$TINYCC"
+          echo "$SHA256 *tcc.zip" | sha256sum --check
+          unzip -q tcc.zip
+          export PATH="$PWD/tcc:$PATH"
+          cd "$GITHUB_WORKSPACE/compiler/c"
+          cmake --preset tcc -G Ninja
+          cmake --workflow tcc
       - name: TinyCC
+        if: matrix.os != 'windows-2025'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends tcc
@@ -119,8 +132,6 @@ jobs:
         run: cmake --workflow debug
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow asan
-      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: cmake --workflow tsan
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow release
 

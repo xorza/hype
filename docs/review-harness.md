@@ -181,7 +181,7 @@ Every test, check, script and decision of the tree before `9705fe97` was looked 
 | manifests with changes give the same tree in both compilers | harness-2 |
 | the texts of the errors of a manifest | harness-12 |
 | what a header of an ELF, a Mach-O or a PE file states | backend-21 for the bounds, harness-18 for the values |
-| the encoders of the bootstrap, instruction by instruction | c-17 |
+| the encoders of the bootstrap, instruction by instruction | - |
 | `Cargo.lock` holds this one package, which `tests/harness/AGENTS.md:21` still says | harness-2 |
 | two bootstraps give the same bytes of `hype` | harness-19, by two more routes |
 | three reasons that stood in doc comments: the rules of a character's width, the 256 levels, how deep `interpret` goes | harness-25 |
@@ -271,7 +271,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### harness-14. CI runs every check, and each once
 Files: `.github/workflows/ci.yml`, `compiler/c/AGENTS.md`, `AGENTS.md`
-Needs: harness-5 for the artifact; c-17, which takes `tsan` out      Waits for the owner: nothing
+Needs: harness-5 for the artifact; which takes `tsan` out      Waits for the owner: nothing
 - [ ] `compiler/c/AGENTS.md:77-83`: clang-format and clang-tidy are of the bootstrap's gate, and no lane runs them; `AGENTS.md:39` says that CI runs that gate. Target: both in the job `bootstrap-c` on x86-64, behind `debug`, whose compilation database clang-tidy reads. They come in the place of `tsan`, which c-17 takes out. The versions are named in the step.
       If the runner's system has no version 23, LLVM's own packages are added. The sentence in `AGENTS.md` says which hosts run what.
       Test: a line of 200 characters, planted, is red.
