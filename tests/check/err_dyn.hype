@@ -151,3 +151,16 @@ fn arrays() {
     sent(&[4, 5, 6])
     side(&[4_u8, 5])
 }
+
+// Nor is one made by a value that a type needs while the program is read.
+fn made_early() -> usize {
+    let made: &dyn Made = &Square(side: 1)
+    2
+}
+fn generic_early() -> usize {
+    let generic: &dyn Generic = &Square(side: 1)
+    generic.map(3_usize)
+}
+comptime MADE = made_early()
+comptime GENERIC = generic_early()
+struct Sized { made: Array[u8, MADE], generic: Array[u8, GENERIC] }

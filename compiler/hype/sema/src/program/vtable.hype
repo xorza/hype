@@ -15,6 +15,7 @@ use program.def.{DefId, DefKind}
 use program.error.trait_error.DynWhy
 use program.instance.InstanceId
 use program.intrinsic.Intrinsic
+use program.names.def_path
 use program.signature.Signature
 use program.solve.{is_self, with_supertraits}
 use program.trait_ref.TraitRef
@@ -200,10 +201,7 @@ pub(parent) fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefI
             if key.def != held.def || program.defs[*item].kind != DefKind.Fn {
                 continue
             }
-            let signature = match program.signatures[*item] {
-                .Done(Ok(signature)) => signature,
-                _ => { continue },
-            }
+            let signature = trait_signature(program, *item) else { continue }
             let is_own_generic = program.generics[*item].len() != program.generics[held.def].len()
             let takes_reference = signature.has_receiver &&
                 !is_own_generic &&
@@ -214,6 +212,18 @@ pub(parent) fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefI
         }
     }
     slots
+}
+
+/// The signature of a trait's function, which is read with the declarations. None where it has an
+/// error, which is reported.
+fn trait_signature(program: &Program, item: DefId) -> Option[Signature] {
+    match program.signatures[item] {
+        .Done(Ok(signature)) => Some(signature),
+        .Done(Err(_)) => None,
+        .Pending | .Running => {
+            panic("the signature of ${def_path(program, item)} is read before a table is made")
+        },
+    }
 }
 
 /// The first function of the trait of `dyn_ty`, or of a trait it builds on, that a table
@@ -234,11 +244,7 @@ fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: DefId,
             if key.def != held.def || program.defs[*item].kind != DefKind.Fn {
                 continue
             }
-            // One whose signature has an error is reported.
-            let signature = match program.signatures[*item] {
-                .Done(Ok(signature)) => signature,
-                _ => { continue },
-            }
+            let signature = trait_signature(program, *item) else { continue }
             // An effect's is called with the room of the largest implementation, which are known.
             if signature.asyncness == Asyncness.Async && !is_effect(program, held.def) {
                 return Some((def: *item, why: DynWhy.Async))

@@ -81,7 +81,7 @@ use resolve.dyn_types.{DynWritten, refuse_dyns}
 use resolve.generics.generics
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
-use resolve.traits.{assoc_values, bounds, coherence, trait_impls, type_bounds}
+use resolve.traits.{assoc_values, bounds, coherence, trait_impls, trait_signatures, type_bounds}
 use resolve.type_names.{find_type_names, type_names}
 use source.diagnostic.{Diagnostic, Note, Place}
 use source.source_file.{FileId, SourceFile}
@@ -820,8 +820,8 @@ impl Program {
             let ty = self.types.intern(TyKind.Adt(def:, args:))
             fill(self, ty)
         }
-        settle_values(&mut Resolver.new(self, first))
         refuse_dyns(&mut Resolver.new(self, first), 0)
+        settle_values(&mut Resolver.new(self, first))
         type_names(&mut Resolver.new(self, first))
         compute_conditions(self)
         self.progress = Progress.Bodies(next: 0, end: self.defs.len())
@@ -845,6 +845,7 @@ impl Program {
         if lang_shapes(&mut resolver) is Err(_) {
             return None
         }
+        trait_signatures(&mut resolver)
         trait_impls(&mut resolver)
         Some(nested.move())
     }

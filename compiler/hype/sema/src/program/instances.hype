@@ -20,6 +20,7 @@ use program.impl_constant.put_constants
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.layouts.{layout, prepare}
 use program.lazy.Lazy
+use program.names.def_path
 use program.ownership.is_unsized
 use program.reported.Reported
 use program.signature.Signature
@@ -114,6 +115,10 @@ impl Reach {
         pause: &mut fn() -> bool,
     ) -> Option[Result[(), Reported]] {
         loop {
+            if self.reached is Err(_) && !program.has_error() {
+                let def = program.instances[self.queue[self.cursor - 1].instance].def
+                panic("${def_path(program, def)} is not made, and no error says why")
+            }
             if self.cursor == self.queue.len() {
                 return Some(self.reached)
             }

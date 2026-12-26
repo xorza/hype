@@ -673,6 +673,21 @@ fn is_placed(resolver: &Resolver, header: TraitRef, block: ImplId) -> bool {
     false
 }
 
+/// Reads the signature of every function of every trait, which the table of a `dyn` has a slot for: a
+/// value computed while the program is read may make one.
+pub fn trait_signatures(resolver: &mut Resolver) {
+    mut functions = Vec.new(resolver.program.heap)
+    for (key: _, value: item) in &resolver.program.trait_items {
+        if resolver.program.defs[*item].kind == DefKind.Fn {
+            functions.push(*item)
+        }
+    }
+    for function in &functions {
+        // One with an error is reported.
+        let _ = signature(resolver, *function)
+    }
+}
+
 /// Holds every impl of a trait to its trait, once every struct's fields are read: each
 /// item of the impl is one of the trait's, of the trait's shape, and each item of the
 /// trait with no default is the impl's; what the trait bounds its `Self` and its
