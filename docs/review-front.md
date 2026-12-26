@@ -633,18 +633,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/lsp/src/server.hype:808`: `$/cancelRequest` is dropped, though the question still waits: a rename that was given up is answered after 6 s in the case that was run. Target: it is read before the document is looked for; the question goes, with `Failure.Cancelled`. An id that is not there says nothing. The bullet of `AGENTS.md` says "nothing that runs is cancelled".
       Test: a rename and its cancel before `work`: the answer is -32800 and `work` gives no `Read` for it; a cancel of an answered id gives no output.
 
-#### front-7. What is printed cannot drive a terminal
-Files: `compiler/hype/source/src/source_file.hype`, `diagnostic.hype`, `syntax/src/error.hype`, `lexer.hype`, `driver/src/load_error.hype`, `executable.hype`, `main.hype`, `format_run.hype`; `compiler/c/src/source/source.c`, `source.h`, `syntax/token.c`, `token.h`, `driver/program.c`, `sema/comptime.c`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/source/src/source_file.hype:33`, `diagnostic.hype:113`: the name of a file is printed as it is. Target: both write `Untrusted(text:)` of it; so do the paths in `LoadError` (`load_error.hype:61-141`), `executable.hype:39`, `:83`, and `main.hype:216`. `SourceFile.name()` stays as it is.
-      Test: an error in a file `a\u{1b}]0;x\u{07}.hype` prints `a\u{001B}]0;x\u{0007}.hype:1:3: error: …`; the same for one about the file, and for `LoadError.Io`.
-- [ ] `compiler/hype/driver/src/format_run.hype:122`: the list of changed files on the standard output. Target: each name is escaped, as on the error stream.
-      Test: a name with ESC, as the answer has it.
-- [ ] `compiler/c/src/source/source.c:155`, `:147`, `src/syntax/token.c:369-387`, `src/driver/program.c:75`, `:674`: C writes messages, notes and paths as they are, so the message of a `comptime` panic drives the terminal and a zero byte cuts it. Target: `append_printed` with the loop of `source.c:92-111`, used by `excerpt`, `render`, `report` and `prefix`; `Problem.text`, `Problem.note` and `Note.text` are `Text`; `one_line` (`src/sema/comptime.c:196`) gives a `Text`.
-      Test: a shared case of a `comptime` panic with ESC, a tab and a zero byte: `…panicked: \u{001B}[31mred    after`, `…before\u{0000}after`. It is done here for both compilers, and nothing of it is left in `c`.
-- [ ] `compiler/hype/syntax/src/error.hype:214`, `compiler/c/src/syntax/token.c:174`: "no token starts with this character" shows a line that looks right for a no-break space. Target: `InvalidCharacter(first: char)`, told as ``no token starts with U+00A0, which looks like a space``; for one with no cell, ``no token starts with U+200B, which is invisible``.
-      Test: `tests/syntax/err_numbers.err:13` changes, and a new row has both.
-
 #### front-8. What `git` says
 Files: `compiler/hype/driver/src/git.hype`, `release_error.hype`, `test_report.hype`, `driver/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
@@ -655,7 +643,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### front-9. An error of a manifest has its place in the editor
 Files: `compiler/hype/source/src/report.hype` (new), `source_file.hype`, `driver/src/load_error.hype`, `editor.hype`, `main.hype`, `lsp/src/workspaces.hype`, `server.hype`
-Needs: front-7      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/driver/src/load_error.hype:144`: `broken` renders the errors of a `workspace.hype` to a text. The editor tells that text at line 1, and a syntax error a second time at its place. Target: `Report`; `LoadError.Manifest(report)`; `editor.program` gives `Result[Program, Report]`; `tell_unread` (`workspaces.hype:340`) goes through its files, with `add_checked` for each error and `add_syntax` only for an open file that has none in the report. `SourceFile.of_name` replaces the `catch` of `workspaces.hype:345`.
       Test: `workspace.hype` with a syntax error at 3:17 is told once at 2:16 as the protocol counts, one with an unknown field at 3:1 once at 2:0; a folder with no manifest is told at 0:0; `hype check` prints what it printed.
 - [ ] `compiler/hype/lsp/src/question.hype:334`, `workspaces.hype:365`: each file of a program is given to the editor as a path from the root. Where the cache cannot be opened, `core` lies in no folder, and its files have no such path. Target: `Documents.name_of` gives an `Option`; a location, a note or a list of errors in such a file is left out. `driver` needs it to go on without the cache.
@@ -854,3 +842,8 @@ Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: 
 - **front-5.** All files of the program that are not open are compared with the disk, and how many there are, and not only those that get a change: a use that another tool wrote in another file was found before for an editor that watches nothing. The trial reads them all as it is.
 - **front-1.** The nested `comptime match` of the case stands in 240 parentheses, as 300 of them give a tree of 334 KB.
 - **front-3.** A message is given to the server as bytes, with no type for one that is no text: `Server.receive` answers it as it answers one that is no JSON.
+- **front-7**: the texts of a problem in C stay C strings, and the text of a `comptime` panic is escaped where it is
+  made: its zero byte was the one thing a `Text` would have kept, at the cost of a length at each of the literals.
+  A character with no cell "has no width": a combining mark has none and is seen. Beside the target, each
+  name in `Conflict`, `EditError` and `ReleaseError` is escaped too, and C shows a byte of a name that is no UTF-8 as
+  U+FFFD.

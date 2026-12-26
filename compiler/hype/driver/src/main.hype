@@ -28,6 +28,7 @@ use sema.program.instance.InstanceId
 use sema.program.names.test_name
 use sema.program.package.PackageId
 use session.Session
+use source.hidden_char.Untrusted
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -213,7 +214,7 @@ fn build_package(
     let entry = session.program.entry(root) else {
         let folder = package_files.folder_of(package)
         let main = path.join(heap, folder, "src/main.hype")
-        tell(String.from(heap, "${main}: error: no `fn main`\n").as_str())
+        tell(String.from(heap, "${Untrusted.of(&main)}: error: no `fn main`\n").as_str())
         return None
     }
     let output = match output {

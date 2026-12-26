@@ -22,6 +22,7 @@ use package_files.replace
 use package_graph.PackageGraph
 use reader.Reader
 use releases.Releases
+use source.hidden_char.Untrusted
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -101,7 +102,7 @@ pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
         Some(label) => String.from(heap, "added ${label}: ${name}, as the workspace has it\n"),
         None => String.from(
             heap,
-            "added ${label}: ${name} ${at.shown(heap)} of `${origin.repository}`\n",
+            "added ${label}: ${name} ${at.shown(heap)} of `${Untrusted.of(&origin.repository)}`\n",
         ),
     }
     print_all(heap, told.as_str())

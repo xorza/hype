@@ -6,6 +6,7 @@ use core.cmp.Ord
 use core.fmt.{Show, Writer}
 use core.io_error.IoError
 use core.iter.Iterator
+use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use edit_error.EditError
@@ -13,6 +14,7 @@ use manifest.choice.Conflict
 use manifest.error.ManifestError
 use manifest.release.At
 use release_error.ReleaseError
+use source.hidden_char.Untrusted
 use source.source_file.{SourceError, SourceFile}
 use syntax.ast.Ast
 
@@ -58,62 +60,72 @@ pub enum LoadError {
     Variable(name: String),
 }
 
+/// A path or a name may hold a character that drives the terminal, or that ends the line, so each is
+/// [`Untrusted`].
 impl Show for LoadError {
     fn show(self: &Self, out: &mut Writer) {
         match self {
-            .Io(path:, cause:) => out.write("${*path}: error: ${*cause}"),
-            .Source(path:, ..) => { out.write("${*path}: error: the file is 4 GiB or larger") },
-            .TooDeep(path) => { out.write("${*path}: error: folders are nested too deep") },
+            .Io(path:, cause:) => out.write("${Untrusted.of(path)}: error: ${*cause}"),
+            .Source(path:, ..) => {
+                out.write("${Untrusted.of(path)}: error: the file is 4 GiB or larger")
+            },
+            .TooDeep(path) => {
+                out.write("${Untrusted.of(path)}: error: folders are nested too deep")
+            },
             .Cycle(manifest:, folders:) => {
-                out.write("${*manifest}: error: the package depends on itself: ")
+                out.write("${Untrusted.of(manifest)}: error: the package depends on itself: ")
                 for nth in 0..folders.len() {
                     if nth > 0 {
                         out.put(" -> ")
                     }
                     // The current folder is the empty path.
                     let folder = &folders[nth]
-                    out.put(if folder.is_empty() { "." } else { folder.as_str() })
+                    out.write(
+                        "${Untrusted(text: if folder.is_empty() { "." } else { folder.as_str() })}",
+                    )
                 }
             },
             .Manifest(report) => out.put(report.as_str().trim_end()),
             .StrayMember(workspace:, member:) => {
                 out.write(
-                    "${*workspace}: error: the member `${*member}` is behind a link, or in a workspace of its own",
+                    "${Untrusted.of(workspace)}: error: the member `${Untrusted.of(member)}` is behind a link, or in a workspace of its own",
                 )
             },
             .NoProgram(workspace) => {
-                out.write("${*workspace}: error: no member has a `src/main.hype`")
+                out.write("${Untrusted.of(workspace)}: error: no member has a `src/main.hype`")
             },
             .SeveralPrograms(workspace:, programs:) => {
-                out.write("${*workspace}: error: several members have a program:")
+                out.write("${Untrusted.of(workspace)}: error: several members have a program:")
                 for nth in 0..programs.len() {
                     out.put(if nth == 0 { "" } else { "," })
-                    out.write(" `${programs[nth]}`")
+                    out.write(" `${Untrusted.of(&programs[nth])}`")
                 }
                 out.put(": the command takes the folder of one")
             },
             .SameExecutable(workspace:, name:, first:, second:) => out.write(
-                "${*workspace}: error: the executables of `${*first}` and `${*second}` are both `${*name}`: an `executable` in the manifest of one names it another way",
+                "${Untrusted.of(workspace)}: error: the executables of `${Untrusted.of(first)}` and `${Untrusted.of(second)}` are both `${Untrusted.of(name)}`: an `executable` in the manifest of one names it another way",
             ),
-            .Conflict(root:, conflict:) => out.write("${*root}: error: ${*conflict}"),
+            .Conflict(root:, conflict:) => out.write("${Untrusted.of(root)}: error: ${*conflict}"),
             .Changed(path:, folder:) => {
                 out.write(
-                    "${*path}: error: this is not what was fetched: without the folder `${*folder}` it is fetched again",
+                    "${Untrusted.of(path)}: error: this is not what was fetched: without the folder `${Untrusted.of(folder)}` it is fetched again",
                 )
             },
             .WrittenSince(path) => {
-                out.write("${*path}: error: another program wrote the file, which is left as it is")
+                out.write(
+                    "${Untrusted.of(path)}: error: another program wrote the file, which is left as it is",
+                )
             },
             .Release(by:, repository:, at:, cause:) => {
-                out.write("${*by}: error: `${*repository}` ")
+                out.write("${Untrusted.of(by)}: error: `${Untrusted.of(repository)}` ")
                 if *at is Some(at) {
                     out.write("at ${at} ")
                 }
                 out.write("${*cause}")
             },
-            .Edit(path:, cause:) => out.write("${*path}: error: ${*cause}"),
+            .Edit(path:, cause:) => out.write("${Untrusted.of(path)}: error: ${*cause}"),
             .NoBenches(executable) => out.write(
-                "${*executable}: error: this tells no benches: `hype bench` of the older code builds one that does",
+                "${Untrusted.of(executable)}: error: this tells no benches: `hype bench` of the older code builds one that does",
             ),
             .SeveralBenched(folders) => {
                 out.put(
@@ -121,11 +133,11 @@ impl Show for LoadError {
                 )
                 for nth in 0..folders.len() {
                     out.put(if nth == 0 { "" } else { "," })
-                    out.write(" `${folders[nth]}`")
+                    out.write(" `${Untrusted.of(&folders[nth])}`")
                 }
             },
             .OlderIsNew(executable) => out.write(
-                "${*executable}: error: this run writes the file: a copy under another name stays the older build",
+                "${Untrusted.of(executable)}: error: this run writes the file: a copy under another name stays the older build",
             ),
             .NoGit => {
                 out.put(
@@ -133,9 +145,11 @@ impl Show for LoadError {
                 )
             },
             .NoCache(variable) => out.write(
-                "error: neither `HYPE_CACHE` nor `${*variable}` is set, so there is no place for what is fetched",
+                "error: neither `HYPE_CACHE` nor `${Untrusted.of(variable)}` is set, so there is no place for what is fetched",
             ),
-            .Variable(name) => out.write("error: the variable `${*name}` is not UTF-8"),
+            .Variable(name) => out.write(
+                "error: the variable `${Untrusted.of(name)}` is not UTF-8",
+            ),
         }
     }
 }
@@ -154,4 +168,31 @@ pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError
         diagnostic.render(&files, &mut report)
     }
     LoadError.Manifest(report.move())
+}
+
+test "a path in an error moves no cursor and ends no line" fn(heap: Heap) {
+    let path = || String.from(heap, "a\x1b]0;x\x07\n")
+    let shown = |error: LoadError| String.from(heap, "${error}")
+    let unread = shown(LoadError.Io(path: path(), cause: IoError.NotFound))
+    assert(unread.as_str() == "a\\u{001B}]0;x\\u{0007}\\u{000A}: error: no such file or folder")
+    let cycle = shown(
+        LoadError.Cycle(
+            manifest: String.from(heap, "package.hype"),
+            folders: Vec.from(heap, [String.new(heap), path(), String.new(heap)]),
+        ),
+    )
+    assert(
+        cycle.as_str() ==
+            "package.hype: error: the package depends on itself: . -> a\\u{001B}]0;x\\u{0007}\\u{000A} -> .",
+    )
+    // The lines a message has itself stay.
+    let several = EditError.Several(
+        repository: String.from(heap, "r"),
+        folders: Vec.from(heap, [path()]),
+    )
+    let edit = shown(LoadError.Edit(path: String.from(heap, "p"), cause: several.move()))
+    assert(
+        edit.as_str() ==
+            "p: error: `r` has several packages, and the command takes the folder of one:\n    a\\u{001B}]0;x\\u{0007}\\u{000A}",
+    )
 }

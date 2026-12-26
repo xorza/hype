@@ -1856,3 +1856,38 @@ fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
     assert!(wrong.is_empty(), "{wrong}");
     hold(&checks);
 }
+
+/// A name that every system holds, and no terminal shows as it is: U+202E turns the text after it around.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_name_of_a_file_is_told_by_what_it_holds() {
+    let folder = SCRATCH.folder(
+        "hidden_names",
+        &[
+            ("a\u{202e}b/package.hype", b"name = \"a.b\"\n"),
+            ("a\u{202e}b/src/main.hype", b"fn main() { x }"),
+        ],
+    );
+    let undeclared = "a\\u{202E}b/src/main.hype:1:13: error: `x` is not declared\n\
+                      fn main() { x }\n            ^\n";
+    let missing = "a\\u{202E}c: error: no such file or folder\n";
+    for run in [hype, bootstrap] {
+        assert_eq!(
+            run(&folder, &["check", "a\u{202e}b"]),
+            gave(1, "", undeclared)
+        );
+        assert_eq!(run(&folder, &["check", "a\u{202e}c"]), gave(1, "", missing));
+    }
+    fs::write(folder.join("a\u{202e}b/src/main.hype"), "fn  mai() { }\n").unwrap();
+    let name = "a\\u{202E}b/src/main.hype";
+    assert_eq!(
+        hype(&folder, &["fmt", "a\u{202e}b"]),
+        gave(0, &format!("{name}\n"), "")
+    );
+    for run in [hype, bootstrap] {
+        assert_eq!(
+            run(&folder, &["build", "a\u{202e}b"]),
+            gave(1, "", &format!("{name}: error: no `fn main`\n"))
+        );
+    }
+}

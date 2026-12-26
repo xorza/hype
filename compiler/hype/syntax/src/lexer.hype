@@ -517,7 +517,8 @@ impl Lexer {
             return mark.kind
         }
         self.pos = scan.end_while(self.text, start, |byte| !starts_token_or_blank(byte))
-        self.error(SyntaxErrorKind.InvalidCharacter, start, self.pos)
+        let first = self.text[start..].chars().next() else { panic("a token starts in the text") }
+        self.error(SyntaxErrorKind.InvalidCharacter(first), start, self.pos)
         TokenKind.Invalid
     }
 

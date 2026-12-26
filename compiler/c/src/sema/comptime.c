@@ -207,7 +207,8 @@ static const char *one_line(Arena *arena, Text text) {
                 first = last = pos;
             }
         }
-        append(&out, (Text){text.data + first, last - first});
+        // A zero byte would end the message, so it is by its number from here on.
+        append_visible(&out, (Text){text.data + first, last - first}, "\t");
         if (pos < text.length) {
             ++pos;
         }

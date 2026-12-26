@@ -6,7 +6,7 @@ use core.fmt.{Show, Writer}
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
-use hidden.describe
+use hidden.{describe, describe_invalid}
 use node.TestKind
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.source_file.FileId
@@ -40,7 +40,7 @@ export enum SyntaxErrorKind {
     /// A character nobody sees, but a mark at the start.
     Hidden(c: char),
     /// Characters that start no token.
-    InvalidCharacter,
+    InvalidCharacter(first: char),
     /// A string still open where its line ends.
     UnterminatedString,
     /// A `"` that ends its line, with none that starts a line as far in, at the first.
@@ -211,7 +211,7 @@ impl SyntaxErrorKind {
                 "this file starts with a byte order mark: run `hype fmt` to remove it"
             },
             .Hidden(c) => return describe(c, out),
-            .InvalidCharacter => "no token starts with this character",
+            .InvalidCharacter(first) => return describe_invalid(first, out),
             .UnterminatedString => "the string is not closed on its line",
             .UnterminatedBlock =>
                 "the text is not closed: the `\"` that closes it starts a line as far in as this one",

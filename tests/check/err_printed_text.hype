@@ -1,0 +1,12 @@
+//- package
+name = "corpus.err_printed_text"
+//- main
+use core.panic.panic
+
+// What a panic says is a text like any other: nothing in it drives the terminal or ends the message.
+comptime ESCAPE: usize = panic("\x1b[31mred\tafter")
+comptime ZERO: usize = panic("before\0after")
+comptime LINES: usize = panic("one\n\ttwo\x07")
+comptime TURNED: usize = panic("left \u{202e}right")
+
+fn main() { }

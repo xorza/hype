@@ -1,9 +1,13 @@
 //! The characters nobody sees, where a source text holds one.
 
+use core.alloc.Heap
 use core.fmt.Writer
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.assert
+use core.string.String
 use source.hidden_char.{BYTE_ORDER_MARK, put_code}
+use source.width
 
 /// A character, and where in the text the next one is.
 @derive(Copy)
@@ -23,6 +27,24 @@ pub fn hidden_at(text: &Str, at: usize) -> Option[Hidden] {
     is_wrong.then(|| Hidden(c:, end:))
 }
 
+/// Writes that no token starts with `c`, and what it is where its line does not show that.
+pub fn describe_invalid(c: char, out: &mut Writer) {
+    out.put("no token starts with ")
+    if c.is_hidden() {
+        out.put("this character")
+    } else if c.is_whitespace() {
+        out.put("U+")
+        put_code(c, out)
+        out.put(", which looks like a space")
+    } else if width.cells(c) == 0 {
+        out.put("U+")
+        put_code(c, out)
+        out.put(", which has no width")
+    } else {
+        out.put("this character")
+    }
+}
+
 /// Writes what is wrong with the hidden character `c`.
 pub fn describe(c: char, out: &mut Writer) {
     out.put("U+")
@@ -38,4 +60,22 @@ pub fn describe(c: char, out: &mut Writer) {
             " is invisible and turns the text after it around"
         },
     )
+}
+
+test "a character that starts no token is named where its line does not show it" fn(heap: Heap) {
+    let cases = [
+        (c: '#', shown: "no token starts with this character"),
+        (c: 'é', shown: "no token starts with this character"),
+        (c: '\u{a0}', shown: "no token starts with U+00A0, which looks like a space"),
+        (c: '\u{3000}', shown: "no token starts with U+3000, which looks like a space"),
+        (c: '\u{200b}', shown: "no token starts with U+200B, which has no width"),
+        (c: '\u{e0101}', shown: "no token starts with U+E0101, which has no width"),
+        // Told of by itself, by its number.
+        (c: '\x1b', shown: "no token starts with this character"),
+    ]
+    for case in &cases {
+        mut text = String.new(heap)
+        describe_invalid(case.c, &mut Writer.new(|piece| text.append(piece)))
+        assert(text.as_str() == case.shown)
+    }
 }

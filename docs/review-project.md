@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 163 batches with 492 items in ten areas. No question for the owner is open.
+There are 162 batches with 488 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 163 batches with 492 items in ten areas. No question for the owner is 
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 13 | 31 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
-| `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
+| `front` | text, syntax, formatter, errors and the editor | 20 | 68 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
@@ -506,8 +506,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-7 | What is printed cannot drive a terminal | A name of a file drives the terminal, in both compilers | - |
-| front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | front-7 |
+| front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | - |
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
 | front-8 | What `git` says | The words of `git` are given to the wrong thing | - |
 | front-12 | The order of errors, and the look ahead | An error is told late or twice, and a file of brackets is slow | - |
@@ -690,7 +689,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-7, front-10 to front-12, front-21, harness-16 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-10 to front-12, front-21, harness-16 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |

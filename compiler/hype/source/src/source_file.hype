@@ -9,6 +9,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use hidden_char.Untrusted
 use span.Span
 
 export comptime FileId = Id[SourceFile]
@@ -25,12 +26,13 @@ export struct SourceFile {
 @derive(Copy, Eq)
 export struct LineCol { export line: usize, export col: usize }
 
-/// A place in a file as it prints: `path:line:col`, the line and the column from 1.
+/// A place in a file as it prints: `path:line:col`, the line and the column from 1, a hidden character of the
+/// path by its number.
 pub struct Position { name: &Str, at: LineCol }
 
 impl Show for Position {
     fn show(self: &Self, out: &mut Writer) {
-        out.write("${self.name}:${self.at.line + 1}:${self.at.col + 1}")
+        out.write("${Untrusted(text: self.name)}:${self.at.line + 1}:${self.at.col + 1}")
     }
 }
 

@@ -17,6 +17,7 @@ use manifest.release.{At, CommitId, Origin}
 use manifest.version.Version
 use reader.Reader
 use release_error.ReleaseError
+use source.hidden_char.Untrusted
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -103,7 +104,7 @@ impl Releases {
             uses Clock, Env, Fs, Out, Processes {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
-        tell(String.from(heap, "fetching `${repository}` ${at}\n").as_str())
+        tell(String.from(heap, "fetching `${Untrusted(text: repository)}` ${at}\n").as_str())
         let given: (kept: Kept, commit: CommitId) = cache.with_scratch(|scratch| {
             let place = join(heap, scratch, "git")
             let cause = match git.files(place.as_str(), repository, at) {

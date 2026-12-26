@@ -14,7 +14,7 @@ use package_files.{
     exists, folder_of, manifest, modules, of_path, read, replace, source, unmarked, workspace,
 }
 use reader.Reader
-use source.hidden_char.BYTE_ORDER_MARK
+use source.hidden_char.{BYTE_ORDER_MARK, Untrusted}
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.fs.Fs
@@ -119,7 +119,7 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
                 break
             }
         }
-        names.append("${one.path}\n")
+        names.append("${Untrusted.of(&one.path)}\n")
     }
     let printed = print_all(heap, names.as_str())
     if failed.move() is Some(error) {

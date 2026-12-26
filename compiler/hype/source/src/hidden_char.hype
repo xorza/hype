@@ -12,12 +12,15 @@ export comptime BYTE_ORDER_MARK: char = '\u{feff}'
 /// The digits [`put_code`] writes.
 export comptime CODE_DIGITS = 4_usize
 
-/// Writes the number of the hidden character `c` in the hexadecimal of Unicode: each is below
-/// U+10000.
+/// Writes the number of `c` in the hexadecimal of Unicode: four digits, as each hidden character has, or as
+/// many as it takes.
 export fn put_code(c: char, out: &mut Writer) {
     let code = u32.from(c)
     let digits = "0123456789ABCDEF"
-    for shift in &[12_u32, 8, 4, 0] {
+    for shift in &[20_u32, 16, 12, 8, 4, 0] {
+        if *shift > 12 && code >> *shift == 0 {
+            continue
+        }
         let digit = usize.from(code >> *shift & 0xf)
         out.put(&digits[digit..digit + 1])
     }
@@ -25,6 +28,12 @@ export fn put_code(c: char, out: &mut Writer) {
 
 /// A text that others wrote, which shows a hidden character by its number.
 export struct Untrusted { export text: &Str }
+
+impl Untrusted {
+    export fn of(text: &String) -> Untrusted {
+        Untrusted(text: text.as_str())
+    }
+}
 
 impl Show for Untrusted {
     fn show(self: &Self, out: &mut Writer) {

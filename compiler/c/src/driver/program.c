@@ -74,7 +74,7 @@ static const char *shorten(Arena *arena, const char *path, const char *real) {
 }
 
 static void prefix(Buffer *out, const char *path) {
-    write_string(out, path);
+    write_path(out, path);
     write_string(out, ": error: ");
 }
 static bool fail(Program *program, const char *path, const char *reason) {
@@ -199,7 +199,7 @@ static bool member_at(Program *program, const Workspace *ws, const char *member,
         Buffer *msg = &program->diagnostics;
         prefix(msg, ws->manifest.syntax.file.path);
         write_string(msg, "the member `");
-        write_string(msg, member);
+        write_path(msg, member);
         write_string(msg, "` is behind a link, or in a workspace of its own\n");
         return false;
     }
@@ -273,7 +273,7 @@ bool packages_for(Program *program, const Command *command, Request **out) {
         write_string(msg, "several members have a program:");
         for (const Request *r = *out; r; r = r->next) {
             write_string(msg, r == *out ? " `" : ", `");
-            write_string(msg, r->folder);
+            write_path(msg, r->folder);
             write_string(msg, "`");
         }
         write_string(msg, ": the command takes the folder of one\n");
@@ -374,13 +374,13 @@ static bool cycle(Program *program, const OpenPackage *top, const Package *to) {
         chain = e;
     }
     const char *folder = *to->folder ? to->folder : ".";
-    write_string(msg, folder);
+    write_path(msg, folder);
     for (const Request *r = chain; r; r = r->next) {
         write_string(msg, " -> ");
-        write_string(msg, *r->folder ? r->folder : ".");
+        write_path(msg, *r->folder ? r->folder : ".");
     }
     write_string(msg, " -> ");
-    write_string(msg, folder);
+    write_path(msg, folder);
     write_string(msg, "\n");
     return false;
 }

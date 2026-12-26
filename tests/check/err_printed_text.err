@@ -1,0 +1,24 @@
+src/main.hype:4:10: error: computing `ESCAPE` panicked: \u{001B}[31mred    after
+comptime ESCAPE: usize = panic("\x1b[31mred\tafter")
+         ^^^^^^
+src/main.hype:4:26: note: panicked here
+comptime ESCAPE: usize = panic("\x1b[31mred\tafter")
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:5:10: error: computing `ZERO` panicked: before\u{0000}after
+comptime ZERO: usize = panic("before\0after")
+         ^^^^
+src/main.hype:5:24: note: panicked here
+comptime ZERO: usize = panic("before\0after")
+                       ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:6:10: error: computing `LINES` panicked: one, two\u{0007}
+comptime LINES: usize = panic("one\n\ttwo\x07")
+         ^^^^^
+src/main.hype:6:25: note: panicked here
+comptime LINES: usize = panic("one\n\ttwo\x07")
+                        ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:7:10: error: computing `TURNED` panicked: left \u{202E}right
+comptime TURNED: usize = panic("left \u{202e}right")
+         ^^^^^^
+src/main.hype:7:26: note: panicked here
+comptime TURNED: usize = panic("left \u{202e}right")
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^

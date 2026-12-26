@@ -38,11 +38,11 @@ impl Show for ReleaseError {
             .NoPackage(folder) => if folder.is_empty() {
                 out.write("is no package: it has no `package.hype`")
             } else {
-                out.write("has no package in the folder `${*folder}`")
+                out.write("has no package in the folder `${Untrusted.of(folder)}`")
             },
             .FileName(path) => {
                 out.write(
-                    "holds the file `${Untrusted(text: path.as_str())}`, a name that not every system can have beside the others",
+                    "holds the file `${Untrusted.of(path)}`, a name that not every system can have beside the others",
                 )
             },
             .TooLarge => out.write("holds more than 64 MiB of `.hype` files"),

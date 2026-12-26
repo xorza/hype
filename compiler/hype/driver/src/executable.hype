@@ -13,6 +13,7 @@ use link.object.Output
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_name
+use source.hidden_char.Untrusted
 use std.clock.Clock
 use std.fs.{Fs, OpenMode}
 use std.process.{Child, Command, Processes}
@@ -37,7 +38,10 @@ pub fn write(
         Ok(_) => Ok(()),
         Err(.Codegen(cause)) => fail described(heap, program, cause),
         Err(.Link(cause)) => fail String.from(heap, "error: ${cause}"),
-        Err(.Output(cause)) => fail String.from(heap, "${output}: error: ${cause}"),
+        Err(.Output(cause)) => fail String.from(
+            heap,
+            "${Untrusted(text: output)}: error: ${cause}",
+        ),
     }
 }
 
@@ -90,7 +94,7 @@ pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
             }
             fail String.from(heap, "error: the program was ended: ${ended}")
         },
-        Err(cause) => fail String.from(heap, "${program}: error: ${cause}"),
+        Err(cause) => fail String.from(heap, "${Untrusted(text: program)}: error: ${cause}"),
     }
 }
 

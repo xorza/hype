@@ -171,7 +171,6 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
     static const char *const messages[] = {
         [ERR_BYTE_ORDER_MARK] =
             "this file starts with a byte order mark: run `hype fmt` to remove it",
-        [ERR_INVALID_CHARACTER] = "no token starts with this character",
         [ERR_UNTERMINATED_STRING] = "the string is not closed on its line",
         [ERR_UNTERMINATED_BLOCK] =
             "the text is not closed: the `\"` that closes it starts a line as far in as this one",
@@ -280,6 +279,18 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
         } else {
             write_string(out, " is a control character");
         }
+    } else if (problem.error == ERR_INVALID_CHARACTER) {
+        size_t at = problem.span.start;
+        const uint32_t code = scalar(s->file.text.data, &at);
+        write_string(out, "no token starts with ");
+        if (hidden(code) || (!white_space(code) && cells(code))) {
+            write_string(out, "this character");
+        } else {
+            write_string(out, "U+");
+            hex_code(out, code);
+            write_string(out,
+                         white_space(code) ? ", which looks like a space" : ", which has no width");
+        }
     } else if (problem.error == ERR_EXPECTED) {
         write_string(out, "expected ");
         switch (problem.expected) {
@@ -366,9 +377,9 @@ void report(Syntax *s, Buffer *out) {
             message(s, s->problems[i], &text);
         }
         if (issue->place == AT_FILE) {
-            write_string(out, s->file.path);
+            write_path(out, s->file.path);
             write_string(out, issue->warning.length ? ": warning: " : ": error: ");
-            append(out, (Text){text.data, text.length});
+            append_visible(out, (Text){text.data, text.length}, TAB);
             repeat(out, '\n', 1);
         } else {
             render(&s->file, issue->span, issue->warning.length ? "warning" : "error",
@@ -384,7 +395,7 @@ void report(Syntax *s, Buffer *out) {
                 render(next.file, next.span, "note", (Text){next.text, strlen(next.text)}, out);
             } else {
                 write_string(out, "note: ");
-                write_string(out, next.text);
+                append_visible(out, (Text){next.text, strlen(next.text)}, TAB);
                 repeat(out, '\n', 1);
             }
         }
