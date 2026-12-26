@@ -139,14 +139,14 @@ fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option[DefId]
         return None
     }
     let declared = match parent {
-        .Impl(block) => match program.impls[block].header() {
+        .Impl(block) => match program.defs.impls[block].header() {
             Some(header) => program.members.item(header.def, name)?,
             None => return Some(user),
         },
         .Module | .Trait(_) => return Some(user),
         .Struct(_) | .Body(_) => return None,
     }
-    match program.signatures[declared] {
+    match program.defs.signatures[declared] {
         .Done(Ok(signature)) => {
             program.types.effects
                 .get(signature.effects)

@@ -87,7 +87,7 @@ pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option[TyI
         return None
     }
     mut held: Vec[Asked] = Vec.new(program.heap)
-    for bound in &program.predicates[env.start()..env.end()] {
+    for bound in &program.defs.predicates[env.start()..env.end()] {
         held.push(Asked(trait_ref: bound.trait_ref, stated: bound.stated))
     }
     let of = match program.types.args.get(assoc.args)[0] {
@@ -96,7 +96,7 @@ pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option[TyI
     }
     if of is .Assoc(of) {
         for nth in own_assoc_bounds(program, of.item) {
-            held.push(asked_by(program, program.predicates[nth], of.args, None))
+            held.push(asked_by(program, program.defs.predicates[nth], of.args, None))
         }
     }
     stated_of(program, held.move(), assoc)
@@ -122,8 +122,8 @@ pub fn stated_of(program: &mut Program, mut held: Vec[Asked], assoc: AssocTy) ->
                 return Some(program.types.lists.get(tys)[at])
             }
         }
-        for bound in program.bounds[trait_ref.def] {
-            let bound = program.predicates[bound]
+        for bound in program.defs.bounds[trait_ref.def] {
+            let bound = program.defs.predicates[bound]
             if is_self(program, self_arg(program, bound.trait_ref)) {
                 let built_on = asked_by(program, bound, trait_ref.args, None)
                 if !held.contains(&built_on) {

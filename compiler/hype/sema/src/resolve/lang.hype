@@ -51,7 +51,7 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     let stated = shapes.fields(item)
     // The parts a `Simd` has are the one number among the parameters.
     let has_params = if item == LangItem.Simd {
-        let params = items_of(program.generic_params.as_slice(), program.generics[def])
+        let params = items_of(program.defs.generic_params.as_slice(), program.defs.generics[def])
         params.len() == 2 && params[0].kind is .Ty(..) && params[1].kind is .Value(..)
     } else {
         has_ty_params(program, def, shapes.params(item).len())
@@ -70,7 +70,7 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
 
 /// Whether the generic parameters of `def` are `count` types.
 fn has_ty_params(program: &Program, def: DefId, count: usize) -> bool {
-    let params = items_of(program.generic_params.as_slice(), program.generics[def])
+    let params = items_of(program.defs.generic_params.as_slice(), program.defs.generics[def])
     params.len() == count &&
         params.iter().all(|param| match param.kind {
             .Ty(..) => true,
@@ -216,7 +216,7 @@ fn is_callable(signature: Signature) -> bool {
 /// hold more, which is the library's.
 fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[bool, Reported] {
     let param_count = resolver.program.lang_shapes.params(item).len()
-    if resolver.program.generics[def].len() != 1 + param_count {
+    if resolver.program.defs.generics[def].len() != 1 + param_count {
         return false
     }
     let stated = Vec.from_slice(resolver.program.heap, resolver.program.lang_shapes.items(item))
@@ -232,7 +232,8 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[
         }
         let shape = declared.signature else { continue }
         // A function's own parameters, which a call does not state, are none.
-        if resolver.program.generics[found].len() != resolver.program.generics[def].len() {
+        if resolver.program.defs.generics[found].len() !=
+                resolver.program.defs.generics[def].len() {
             return false
         }
         let signature = signature(resolver, found)?
@@ -310,7 +311,7 @@ fn is_runtime_typed(
             is_shared = !params.is_empty() && params[0] == state
         }
     }
-    resolver.program.generics[def].is_empty() && is_state && is_ret && is_shared
+    resolver.program.defs.generics[def].is_empty() && is_state && is_ret && is_shared
 }
 
 /// Whether `box_get` or `box_get_mut`, `def`, of `signature`, is declared as the compiler
@@ -342,7 +343,7 @@ fn is_box_get(
         },
         None => false,
     }
-    program.generics[def].len() == 2 &&
+    program.defs.generics[def].len() == 2 &&
         is_of_box &&
         (match lent_as(program, signature.ret, mutability) {
             Some(ty) => is_param_arg(program, Arg.Ty(ty), 0) && is_unsized(program, ty),
@@ -376,7 +377,7 @@ fn is_parse_number(resolver: &Resolver, def: DefId, signature: Signature) -> boo
     let item = LangItem.ParseNumber
     let known = program.lang_shapes.known()
     let params = program.types.lists.get(signature.params)
-    program.generics[def].len() == 1 &&
+    program.defs.generics[def].len() == 1 &&
         params.len() == 1 &&
         program.is_lang_ty(item, params[0], known.text) &&
         program.is_lang_ty(item, signature.ret, known.parsed)
@@ -388,7 +389,7 @@ fn is_hash_number(resolver: &mut Resolver, def: DefId, signature: Signature) -> 
     let into = hashed_into(resolver)
     let program = &*resolver.program
     let params = program.types.lists.get(signature.params)
-    program.generics[def].len() == 1 &&
+    program.defs.generics[def].len() == 1 &&
         params.len() == 2 &&
         (match lent_as(program, params[0], Mutability.Shared) {
             Some(ty) => is_param_arg(program, Arg.Ty(ty), 0),
@@ -427,7 +428,7 @@ fn is_plain_fn(
     // It has no parameter a shape could name.
     let item = LangItem.ShowPiece
     let found = program.types.lists.get(signature.params)
-    if !program.generics[def].is_empty() ||
+    if !program.defs.generics[def].is_empty() ||
             found.len() != params.len() ||
             !program.is_lang_ty(item, signature.ret, ret) {
         return false
@@ -452,7 +453,7 @@ fn is_bench_of(resolver: &mut Resolver, def: DefId, signature: Signature) -> boo
         None => return false,
     }
     let program = &*resolver.program
-    program.generics[def].is_empty() &&
+    program.defs.generics[def].is_empty() &&
         is_plain_struct(program, signature.ret) &&
         program.types.effects.get(signature.effects).is_empty() &&
         program.types.lists.get(signature.params) == &[heap]
@@ -492,9 +493,9 @@ fn is_of_cases(resolver: &mut Resolver, item: LangItem, def: DefId, signature: S
     let program = &*resolver.program
     let params = program.types.lists.get(signature.params)
     is_struct && program.types.effects.get(signature.effects).is_empty() && match item {
-        .TestCases => program.generics[def].is_empty() && params == &[heap, text, count],
+        .TestCases => program.defs.generics[def].is_empty() && params == &[heap, text, count],
         .NextCase => {
-            program.generics[def].is_empty() && params == &[lent] && signature.ret == is_next
+            program.defs.generics[def].is_empty() && params == &[lent] && signature.ret == is_next
         },
         _ => {
             let is_made = match program.types[signature.ret] {

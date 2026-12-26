@@ -1,0 +1,253 @@
+//! Every definition and `impl` block, and what each declares and states.
+
+use collections.id.{NO_RUN, Run, items_of}
+use collections.table.{Ids, SideTable, Table}
+use core.alloc.Heap
+use core.map.Map
+use core.marker.Copy
+use core.ops.{Index, IndexMut}
+use core.panic.assert
+use core.vec.Vec
+use program.comptime_value.Comptime
+use program.def.{Def, DefId, DefKind, Parent}
+use program.generic_param.GenericParam
+use program.impl_block.{ImplBlock, ImplId}
+use program.instance.{Instance, InstanceId}
+use program.lazy.Lazy
+use program.module.ModuleId
+use program.signature.Signature
+use program.trait_ref.Bound
+use program.ty.{ArgsId, TyId}
+use syntax.node.{NodeId, Visibility}
+use value.symbol.Symbol
+
+/// A definition has a row of each table from when it is declared: a pass assigns it, and none adds one.
+export struct Defs {
+    rows: Table[Def],
+    /// Each definition's run of `generic_params`: a function of an `impl` block has the
+    /// block's, then its own.
+    pub generics: SideTable[Def, Run],
+    /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
+    pub bounds: SideTable[Def, Run],
+    /// What each function's declaration states, read when first asked for.
+    export signatures: SideTable[Def, Lazy[Signature]],
+    /// Each struct's run of `fields`, read when first asked for.
+    pub struct_fields: SideTable[Def, Lazy[Run]],
+    /// Each enum's run of `variants`, read when first asked for.
+    export enum_variants: SideTable[Def, Lazy[Run]],
+    /// Whether each function's body is checked, which is done when first asked for: by the
+    /// check of every one, or by a comptime value that runs it.
+    pub bodies: SideTable[Def, Lazy[()]],
+    /// The type each name for one stands for.
+    pub type_names: SideTable[Def, Lazy[TyId]],
+    /// The generic parameters of every definition and `impl` block, each one's a run.
+    pub generic_params: Vec[GenericParam],
+    /// The bounds of every definition and `impl` block, each one's a run: a definition's
+    /// has its block's or its trait's first.
+    pub predicates: Vec[Bound],
+    export impls: Table[ImplBlock],
+    /// Each `impl` block's run of `generic_params`.
+    pub impl_generics: SideTable[ImplBlock, Run],
+    /// Each `impl` block's run of `predicates`.
+    pub impl_bounds: SideTable[ImplBlock, Run],
+    /// The instance each of those definitions, and each comptime value in one, is of.
+    pub specialized: Map[DefId, InstanceId],
+    /// The trait's function that each function of an impl gives, for what the impl has the trait's
+    /// parameters stand for: what a caller knows it by.
+    pub trait_fns: Map[DefId, Instance],
+    /// What each `comptime` binding and condition computes, when first named.
+    pub comptimes: SideTable[Def, Lazy[Comptime]],
+}
+
+/// What a definition is made for that no item of a file declares, which says what it takes over.
+@derive(Copy)
+pub enum Made {
+    /// The body of one instance of a function that reflects, which gives the function `trait_fn` of a trait
+    /// where it is of an impl.
+    Copy(of: InstanceId, trait_fn: Option[Instance]),
+    /// The members of one type of a derived struct.
+    Shape(of: InstanceId),
+    /// A `comptime` binding or condition, in the scope of `owner` where it is of a body or a struct.
+    Computed(owner: Option[DefId]),
+    /// A closure in the body of `owner`.
+    Closure(owner: DefId),
+    /// What starts an executable or runs its tests.
+    Start,
+}
+
+impl Defs {
+    pub fn new(heap: Heap) -> Defs {
+        Defs(
+            rows: Table.new(heap),
+            generics: SideTable.new(heap),
+            bounds: SideTable.new(heap),
+            signatures: SideTable.new(heap),
+            struct_fields: SideTable.new(heap),
+            enum_variants: SideTable.new(heap),
+            bodies: SideTable.new(heap),
+            type_names: SideTable.new(heap),
+            generic_params: Vec.new(heap),
+            predicates: Vec.new(heap),
+            impls: Table.new(heap),
+            impl_generics: SideTable.new(heap),
+            impl_bounds: SideTable.new(heap),
+            specialized: Map.new(heap),
+            trait_fns: Map.new(heap),
+            comptimes: SideTable.new(heap),
+        )
+    }
+
+    export fn len(self: &Self) -> usize {
+        self.rows.len()
+    }
+
+    export fn ids(self: &Self) -> Ids[Def] {
+        self.rows.ids()
+    }
+
+    /// Adds an item of a file, or the default of a field: nothing is read of it yet.
+    pub(parent) fn declare(self: &mut Self, def: Def) -> DefId {
+        let id = self.rows.push(def)
+        let generics = self.generics.push(NO_RUN)
+        assert(generics == id)
+        let bounds = self.bounds.push(NO_RUN)
+        assert(bounds == id)
+        let signature = self.signatures.push(Lazy.Pending)
+        assert(signature == id)
+        let fields = self.struct_fields.push(Lazy.Pending)
+        assert(fields == id)
+        let variants = self.enum_variants.push(Lazy.Pending)
+        assert(variants == id)
+        let body = self.bodies.push(Lazy.Pending)
+        assert(body == id)
+        let computed = self.comptimes.push(Lazy.Pending)
+        assert(computed == id)
+        let type_name = self.type_names.push(Lazy.Pending)
+        assert(type_name == id)
+        id
+    }
+
+    /// Adds a definition of the compiler's own. It has no generic parameters and no bounds, but for a
+    /// closure, which has those of what it is in.
+    pub(parent) fn make(self: &mut Self, def: Def, made: Made) -> DefId {
+        let id = self.declare(def)
+        match made {
+            .Copy(of:, trait_fn:) => {
+                self.specialized.insert(id, of).drop()
+                if trait_fn is Some(trait_fn) {
+                    self.trait_fns.insert(id, trait_fn).drop()
+                }
+            },
+            .Shape(of) => {
+                self.specialized.insert(id, of).drop()
+                self.struct_fields[id] = Lazy.Running
+            },
+            .Computed(Some(owner)) => {
+                if self.specialized.get(&owner) is Some(instance) {
+                    self.specialized.insert(id, *instance).drop()
+                }
+            },
+            .Closure(owner) => {
+                let (generics:, bounds:) = (
+                    generics: self.generics[owner],
+                    bounds: self.bounds[owner],
+                )
+                self.generics[id] = generics
+                self.bounds[id] = bounds
+                // Checked with its function, which says how it ends.
+                self.bodies[id] = Lazy.Running
+            },
+            .Computed(None) | .Start => { },
+        }
+        id
+    }
+
+    /// Adds an `impl` block, of which nothing is read yet.
+    pub fn declare_impl(self: &mut Self, block: ImplBlock) -> ImplId {
+        let id = self.impls.push(block)
+        let generics = self.impl_generics.push(NO_RUN)
+        assert(generics == id)
+        let bounds = self.impl_bounds.push(NO_RUN)
+        assert(bounds == id)
+        id
+    }
+
+    /// Keeps the bounds that one item or `impl` block states, one run.
+    pub fn keep_bounds(self: &mut Self, bounds: &[Bound]) -> Run {
+        let start = self.predicates.len()
+        self.predicates.push_all(bounds)
+        Run.new(start, self.predicates.len())
+    }
+
+    /// The bounds `def` states of its parameters.
+    pub fn bounds_of(self: &Self, def: DefId) -> &[Bound] {
+        items_of(self.predicates.as_slice(), self.bounds[def])
+    }
+}
+
+impl Index[DefId] for Defs {
+    type Output = Def
+
+    fn index(self: &Self, id: DefId) -> &Def {
+        &self.rows[id]
+    }
+}
+
+impl IndexMut[DefId] for Defs {
+    fn index_mut(self: &mut Self, id: DefId) -> &mut Def {
+        &mut self.rows[id]
+    }
+}
+
+test "each definition has a row of each table" fn(heap: Heap) {
+    mut defs = Defs.new(heap)
+    let row = Def(
+        kind: DefKind.Fn,
+        name: Symbol.new(0),
+        module: ModuleId.new(0),
+        node: NodeId.new(0),
+        visibility: Visibility.Private,
+        parent: Parent.Module,
+    )
+    let item = defs.declare(row)
+    defs.generics[item] = Run.new(0, 2)
+    defs.bounds[item] = Run.new(0, 1)
+    let (first:, second:) = (first: InstanceId.new(0), second: InstanceId.new(1))
+    let of_trait = Instance(def: item, args: ArgsId.new(0))
+    let copy = defs.make(row, Made.Copy(of: first, trait_fn: Some(of_trait)))
+    let shape = defs.make(row, Made.Shape(second))
+    let computed = defs.make(row, Made.Computed(Some(shape)))
+    let of_module = defs.make(row, Made.Computed(None))
+    let closure = defs.make(row, Made.Closure(item))
+    let start = defs.make(row, Made.Start)
+    let counts = [
+        defs.generics.len(),
+        defs.bounds.len(),
+        defs.signatures.len(),
+        defs.struct_fields.len(),
+        defs.enum_variants.len(),
+        defs.bodies.len(),
+        defs.comptimes.len(),
+        defs.type_names.len(),
+    ]
+    assert(defs.len() == 7)
+    for count in &counts {
+        assert(*count == 7)
+    }
+    for def in &[copy, shape, computed, of_module, start] {
+        assert(defs.generics[*def] == NO_RUN)
+        assert(defs.bounds[*def] == NO_RUN)
+        assert(defs.bodies[*def] is .Pending)
+    }
+    assert(defs.generics[closure] == Run.new(0, 2))
+    assert(defs.bounds[closure] == Run.new(0, 1))
+    assert(defs.bodies[closure] is .Running)
+    assert(defs.struct_fields[shape] is .Running)
+    assert(defs.struct_fields[copy] is .Pending)
+    assert(defs.specialized.get(&copy).map(|of| *of) == Some(first))
+    assert(defs.specialized.get(&computed).map(|of| *of) == Some(second))
+    assert(defs.specialized.get(&of_module) is None)
+    assert(defs.specialized.get(&closure) is None)
+    assert(defs.trait_fns.get(&copy).map(|of| *of) == Some(of_trait))
+    assert(defs.trait_fns.len() == 1)
+}

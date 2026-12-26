@@ -260,10 +260,10 @@ impl Borrowck {
     /// Gives each type parameter in scope its region. A closure is part of the function it is written in.
     fn add_params(self: &mut Self) {
         let program = self.program
-        let generics = program.generics[self.body.def]
+        let generics = program.defs.generics[self.body.def]
         for param in 0..generics.len() {
             // An effect's implementation is reached through the reference passed for it alone.
-            if program.generic_params[generics.start() + param].origin == ParamOrigin.Written {
+            if program.defs.generic_params[generics.start() + param].origin == ParamOrigin.Written {
                 self.params.push((param:, region: self.regions.add()))
             }
         }
@@ -1346,8 +1346,8 @@ impl Borrowck {
     /// The name of the type parameter at a position among those in scope.
     fn param_name(self: &Self, param: usize) -> Symbol {
         let program = self.program
-        let slot = program.generics[self.body.def].start() + param
-        program.generic_params[slot].name
+        let slot = program.defs.generics[self.body.def].start() + param
+        program.defs.generic_params[slot].name
     }
 
     /// Whether the region at a position of the result's is of what a closure gives at each call

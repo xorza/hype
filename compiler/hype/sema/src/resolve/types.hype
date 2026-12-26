@@ -432,7 +432,7 @@ fn param_ty(
 /// The struct or the enum `owner`, with the parameters of the scope for its own.
 pub(parent) fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
     let mark = resolver.args.len()
-    let count = resolver.program.generics[owner].len()
+    let count = resolver.program.defs.generics[owner].len()
     mut result = Ok(())
     for nth in 0..count {
         match resolver.param_arg(nth) {
@@ -525,7 +525,7 @@ fn adt_ty(
 ) -> TyId {
     let reflected_ty_count = resolver.reflected_ty_count
     let mark = resolver.args.len()
-    let params = resolver.program.generics[def]
+    let params = resolver.program.defs.generics[def]
     let count = params.end() - params.start()
     let found = match written {
         Some(each) => each.len(),
@@ -541,7 +541,7 @@ fn adt_ty(
         if result is Err(_) {
             break
         }
-        let param = resolver.program.generic_params[params.start() + nth]
+        let param = resolver.program.defs.generic_params[params.start() + nth]
         let given = match written {
             Some(written) => (nth < found).then(|| resolver.nth(written, nth)),
             None => None,
@@ -626,8 +626,8 @@ pub fn hold_elsewhere(resolver: &mut Resolver, named: NamedType) {
 
 fn hold_args(resolver: &mut Resolver, named: NamedType) {
     let NamedType(def:, args:, at:, ..) = named
-    for nth in resolver.program.bounds[def] {
-        let bound = resolver.program.predicates[nth]
+    for nth in resolver.program.defs.bounds[def] {
+        let bound = resolver.program.defs.predicates[nth]
         let asked = asked_by(resolver.program, bound, args, None)
         let bound_at = resolver.program.node_location(resolver.program.def_file(def), bound.node)
         resolver.hold(asked, at, bound_at)
@@ -791,8 +791,8 @@ fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Report
 /// is not written, read once: one that needs itself is reported, and is the error. `None` as of
 /// [`kept_ty`](Resolver.kept_ty).
 pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Option[TyId] {
-    let slot = resolver.program.generics[def].start() + nth
-    let (node:, ty:) = match resolver.program.generic_params[slot].kind {
+    let slot = resolver.program.defs.generics[def].start() + nth
+    let (node:, ty:) = match resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
         _ => { panic("a parameter with a default is read") },
     }
@@ -824,7 +824,7 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Op
 }
 
 fn keep_default(resolver: &mut Resolver, slot: usize, ty: Lazy[TyId]) {
-    let default = match &mut resolver.program.generic_params[slot].kind {
+    let default = match &mut resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(default), ..) => default,
         _ => { panic("a parameter with a default is read") },
     }

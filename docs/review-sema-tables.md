@@ -812,17 +812,9 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-16. A definition has all its rows
-Files: new `program/defs.hype`, `program.hype`, `program/{specialize,shape,entry,signature}.hype`, `check/closure.hype`, `resolve/{generics,traits,type_names}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program.hype:994`, `program.hype:909`, `program/specialize.hype:231`, `program/shape.hype:85`, `program/entry.hype:569`, `check/closure.hype:776`: `push_def` pushes six rows and its callers two more, with the same four lines, or a later pass does. Target: `Defs.declare` and `Defs.make`; the passes over generics and bounds assign. What a copy takes over (`specialized`, `trait_fns`) is in `make`.
-      Test: in `defs.hype`, after one `declare` and one `make` of each `Made`, every column has as many rows as `defs`, and `generics` and `bounds` of the made ones are empty and `Done`. "Who owns what" in `compiler/hype/ARCHITECTURE.md` then names the parts of `Program`.
-- [ ] `program/specialize.hype:209`: `signature_with` spells out `Signature.of_types`. Target: call it.
-      Test: the suites as they are.
-
 #### sema-tables-17. An instance has one state
 Files: `program/instances.hype`, `program/specialize.hype`, `program/impl_constant.hype`, `program.hype`, `check.hype`, `drive/instances.hype`, `compiler/hype/collections/src/interner.hype`, `compiler/hype/ir/src/{leaves,c_rules}.hype`
-Needs: sema-tables-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `program/instances.hype:348`: whether an instance is named, being made, made or failed is read from which of six maps lacks it, and one that failed is tried again by each root. Target: `Instances` with `InstanceBody` and `MadeInstance`; `Interner.intern_new` for the new one. The parameters as a call passes them are found before the body is checked, so `Making` has the whole signature.
       Test: in `instances.hype`, a name asked twice gives one id and `is_new` once. A program whose two functions call one instance that fails tells its error once, and its row is `Failed`. The order of functions in `tests/ir/` stays.
 - [ ] `program/instances.hype:435`: that a function reflects is concluded from three tables. Target: `bodies: SideTable[Def, Lazy[BodyState]]`; the check of a body says `OfEachInstance`, and a body that names a value which failed is `Err(Reported)`. Today such a body records `Done(Ok(()))` (`check.hype:398`), which others read as "each instance checks its own".
@@ -877,7 +869,7 @@ Needs: sema-bodies-17, for `HirTables`      Waits for the owner: nothing
 
 #### sema-tables-23. One key for no bounds
 Files: `program/defs.hype`, `types/solve.hype`
-Needs: sema-tables-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `program.hype:853`: a goal is kept with the run of the bounds in scope, and no bounds are another run for each definition. So 17,904 answers are kept for 7,087 goals. Target: `keep_bounds(&[])` gives `NO_RUN`, and `solve` takes `NO_RUN` where nothing in the goal's arguments is a parameter or an associated type.
       Test: in `types/solve.hype`, `u32: Copy` asked in two functions, one with bounds, gives one row of `solutions`; `T: Copy` in the two gives two.
 

@@ -59,27 +59,27 @@ pub fn find_adt_regions(program: &mut Program) {
 pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
     hold_all_params(program)
     mut is_known = Vec.new(program.heap)
-    is_known.resize(program.generic_params.len(), false)
+    is_known.resize(program.defs.generic_params.len(), false)
     for def in program.defs.ids() {
         if adt_fields(program, def) is None {
             continue
         }
-        let run = program.generics[def]
+        let run = program.defs.generics[def]
         for param in run.start()..run.end() {
             is_known[param] = true
-            let held = &mut program.generic_params[param].held
+            let held = &mut program.defs.generic_params[param].held
             held.invariant = held.invariant || !held.is_used
         }
     }
     hold_bounded_params(program)
     hold_all_params(program)
     for ExactParam(param:, at:) in marked {
-        if is_known[*param] && program.generic_params[*param].held.invariant {
+        if is_known[*param] && program.defs.generic_params[*param].held.invariant {
             program.report(SemaError.Marker(MarkerError.ExactAlready(*at))).drop()
         }
     }
     for ExactParam(param:, ..) in marked {
-        program.generic_params[*param].held.invariant = true
+        program.defs.generic_params[*param].held.invariant = true
     }
     hold_all_params(program)
 }
@@ -91,10 +91,10 @@ fn hold_bounded_params(program: &mut Program) {
         if adt_fields(program, def) is None {
             continue
         }
-        let start = program.generics[def].start()
+        let start = program.defs.generics[def].start()
         mut named: Vec[usize] = Vec.new(program.heap)
-        for nth in program.bounds[def] {
-            let Bound(trait_ref:, stated:, ..) = program.predicates[nth]
+        for nth in program.defs.bounds[def] {
+            let Bound(trait_ref:, stated:, ..) = program.defs.predicates[nth]
             for arg in program.types.args.get(trait_ref.args) {
                 if *arg is .Ty(ty) {
                     params_in(program, ty, |param| named.push(param))
@@ -105,7 +105,7 @@ fn hold_bounded_params(program: &mut Program) {
             }
         }
         for param in &named {
-            program.generic_params[start + *param].held.invariant = true
+            program.defs.generic_params[start + *param].held.invariant = true
         }
     }
 }
@@ -113,17 +113,17 @@ fn hold_bounded_params(program: &mut Program) {
 /// Adds to what each generic struct and enum holds of its type parameters what its fields say.
 /// It only grows, four flags a parameter, so each round but the last sets one.
 fn hold_all_params(program: &mut Program) {
-    let params = program.generic_params.len()
+    let params = program.defs.generic_params.len()
     for _ in 0..=4 * params {
         mut is_changed = false
         for def in program.defs.ids() {
-            if program.generics[def].is_empty() {
+            if program.defs.generics[def].is_empty() {
                 continue
             }
             let fields = adt_fields(program, def) else { continue }
             for field in fields {
                 let ty = program.adts.fields[field].ty
-                let start = program.generics[def].start()
+                let start = program.defs.generics[def].start()
                 if hold_params(program, start, ty, BY_VALUE) {
                     is_changed = true
                 }
@@ -141,7 +141,7 @@ fn hold_all_params(program: &mut Program) {
 fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> bool {
     match program.types[ty] {
         .Param(ParamTy(index:, ..)) => {
-            let param = &mut program.generic_params[start + index].held
+            let param = &mut program.defs.generic_params[start + index].held
             let joined = param.join(held)
             let is_changed = *param != joined
             *param = joined
@@ -174,7 +174,9 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
                     .Ty(arg) => arg,
                     _ => { continue },
                 }
-                let inner = program.generic_params[program.generics[def].start() + nth].held
+                let inner = program.defs.generic_params[
+                    program.defs.generics[def].start() + nth,
+                ].held
                 let held = Held(
                     by_value: held.by_value && inner.by_value,
                     lent: held.lent || inner.lent,
@@ -679,7 +681,7 @@ pub fn nested_regions(
         .Closure(..) => nested_regions(program, captures(program, ty), first, each),
         .Adt(def:, args:) => {
             let has_own = program.adts.regions.contains(&def)
-            let start = program.generics[def].start()
+            let start = program.defs.generics[def].start()
             mut next = first + (if has_own { 1 } else { 0 })
             for nth in 0..program.types.args.get(args).len() {
                 let arg = program.types.args.get(args)[nth]
@@ -688,7 +690,7 @@ pub fn nested_regions(
                     _ => { continue },
                 }
                 let end = nested_regions(program, arg, next, each)
-                if has_own && program.generic_params[start + nth].held.lent {
+                if has_own && program.defs.generic_params[start + nth].held.lent {
                     for inner in Run.new(next, end) {
                         each(first, inner)
                     }

@@ -84,7 +84,7 @@ pub(parent) fn deprecated_places(program: &Program) -> Vec[Location] {
 /// Each `impl` block of a deprecated type, which is a part of the type.
 fn deprecated_blocks(program: &Program) -> Vec[Location] {
     mut blocks = Vec.new(program.heap)
-    for block in &program.impls {
+    for block in &program.defs.impls {
         let target = match block.of {
             .Ty(target: .Done(Ok(OwnerRef(owner: .Adt(def) | .Effect(def), ..))), ..) => def,
             .Trait(header: .Done(Ok(header)), ..) => match program.types[

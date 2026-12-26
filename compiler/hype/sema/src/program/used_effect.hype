@@ -40,7 +40,7 @@ pub fn is_effect(program: &Program, def: DefId) -> bool {
 pub fn operation_of(program: &Program, def: DefId) -> Option[DefId] {
     let owner = match program.defs[def].parent {
         .Trait(owner) => owner,
-        .Impl(block) => program.impls[block].header()?.def,
+        .Impl(block) => program.defs.impls[block].header()?.def,
         .Module | .Struct(..) | .Body(..) => return None,
     }
     is_effect(program, owner).then(|| owner)
@@ -139,16 +139,16 @@ pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec[DefId] {
 pub fn outer_generic_count(program: &Program, def: DefId) -> usize {
     match program.defs[def].parent {
         .Module | .Body(..) => 0,
-        .Impl(block) => program.impl_generics[block].len(),
-        .Trait(owner) | .Struct(owner) => program.generics[owner].len(),
+        .Impl(block) => program.defs.impl_generics[block].len(),
+        .Trait(owner) | .Struct(owner) => program.defs.generics[owner].len(),
     }
 }
 
 /// How many generic parameters of a definition a program writes arguments for: those that
 /// stand for the implementations of its effects follow.
 pub fn written_generic_count(program: &Program, def: DefId) -> usize {
-    let run = program.generics[def]
-    let params = &program.generic_params[run.start()..run.end()]
+    let run = program.defs.generics[def]
+    let params = &program.defs.generic_params[run.start()..run.end()]
     mut count = params.len()
     while count > 0 && params[count - 1].origin == ParamOrigin.Effect {
         count -= 1

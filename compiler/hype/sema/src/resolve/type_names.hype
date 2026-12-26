@@ -64,7 +64,7 @@ pub fn find_type_names(resolver: &mut Resolver) {
             if resolver.program.defs[*named].parent != Parent.Module {
                 let at = resolver.program.def_location(*named)
                 let reported = resolver.error(SemaError.Resolve(ResolveError.TypeNamePlace(at)))
-                resolver.program.type_names[*named] = Lazy.Done(Err(reported))
+                resolver.program.defs.type_names[*named] = Lazy.Done(Err(reported))
             }
         }
     }
@@ -172,11 +172,11 @@ pub fn type_names(resolver: &mut Resolver) {
 /// The type that `def` names, read once: one that needs itself is reported, and is the
 /// error. `None` as of [`kept_ty`](Resolver.kept_ty).
 pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Option[TyId] {
-    match resolver.program.type_names[def] {
+    match resolver.program.defs.type_names[def] {
         .Done(Ok(ty)) => {
             let within = def_text(resolver.program, def)
             let ty = with_values(resolver.program, ty, within)
-            resolver.program.type_names[def] = Lazy.Done(Ok(ty))
+            resolver.program.defs.type_names[def] = Lazy.Done(Ok(ty))
             return Some(ty)
         },
         .Done(Err(_)) => return Some(resolver.intern(TyKind.Error)),
@@ -187,7 +187,7 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Option[TyId] {
         },
         .Pending => { },
     }
-    resolver.program.type_names[def] = Lazy.Running
+    resolver.program.defs.type_names[def] = Lazy.Running
     let node = resolver.program.defs[def].node
     let audience = audience_of(resolver.program, def)
     let scope = Scope.of_def(resolver.program, def)
@@ -199,7 +199,11 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Option[TyId] {
         // One of no size its type states is held to where the name is written.
         ty_behind(resolver, value, audience, Behind.Mark)
     })
-    resolver.program.type_names[def] = if ty is Some(ty) { Lazy.Done(Ok(ty)) } else { Lazy.Pending }
+    resolver.program.defs.type_names[def] = if ty is Some(ty) {
+        Lazy.Done(Ok(ty))
+    } else {
+        Lazy.Pending
+    }
     ty
 }
 

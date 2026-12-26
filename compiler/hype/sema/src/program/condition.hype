@@ -368,7 +368,7 @@ pub fn is_test_there(program: &Program, def: DefId) -> bool {
 pub fn condition_of_impl(program: &Program, block: ImplId) -> ConditionId {
     match program.conditions.of_impl.get(&block) {
         Some(stated) => *stated,
-        None => program.conditions.of_module(program.impls[block].module),
+        None => program.conditions.of_module(program.defs.impls[block].module),
     }
 }
 

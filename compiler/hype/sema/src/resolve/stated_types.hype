@@ -60,8 +60,8 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
     let args = own_args(program, trait_def) else { return }
     let of = Vec.from(program.heap, [TraitRef(def: trait_def, args:)])
     for held in with_supertraits(program, of.move()) {
-        for nth in program.bounds[held.def] {
-            let bound = program.predicates[nth]
+        for nth in program.defs.bounds[held.def] {
+            let bound = program.defs.predicates[nth]
             if !is_self(program, self_arg(program, bound.trait_ref)) {
                 continue
             }
@@ -205,7 +205,7 @@ fn built_on(resolver: &mut Resolver, def: DefId) -> Vec[DefId] {
     mut found = Vec.new(resolver.program.heap)
     if resolver.program.has_read(Read.Supertraits) {
         for nth in own_supertraits(resolver.program, def) {
-            found.push(resolver.program.predicates[nth].trait_ref.def)
+            found.push(resolver.program.defs.predicates[nth].trait_ref.def)
         }
         return found
     }

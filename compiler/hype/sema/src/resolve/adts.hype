@@ -61,9 +61,9 @@ pub fn structs(resolver: &mut Resolver) -> Vec[DefId] {
     find_adt_regions(resolver.program)
     // A default no type takes is read all the same, for what is wrong with it.
     for def in resolver.program.defs.ids() {
-        let start = resolver.program.generics[def].start()
-        for nth in 0..resolver.program.generics[def].len() {
-            let param = resolver.program.generic_params[start + nth]
+        let start = resolver.program.defs.generics[def].start()
+        for nth in 0..resolver.program.defs.generics[def].len() {
+            let param = resolver.program.defs.generic_params[start + nth]
             match param.kind {
                 .Ty(default: Some(_), ..) => { default_ty(resolver, def, nth).drop() },
                 _ => { },
@@ -81,7 +81,7 @@ pub fn structs(resolver: &mut Resolver) -> Vec[DefId] {
 
 /// The fields of a struct, as a run of the program's, read once.
 pub fn struct_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
-    match &resolver.program.struct_fields[def] {
+    match &resolver.program.defs.struct_fields[def] {
         .Done(fields) => {
             let fields = *fields
             settle_fields(resolver.program, def)
@@ -94,17 +94,17 @@ pub fn struct_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reporte
         ),
         .Pending => { },
     }
-    resolver.program.struct_fields[def] = Lazy.Running
+    resolver.program.defs.struct_fields[def] = Lazy.Running
     let scope = Scope.of_def(resolver.program, def)
     let fields = resolver.away(scope.move(), |resolver| { read_fields(resolver, def) })
-    resolver.program.struct_fields[def] = Lazy.Done(fields)
+    resolver.program.defs.struct_fields[def] = Lazy.Done(fields)
     note_value_fields(resolver.program, def)
     fields
 }
 
 /// The variants of an enum, as a run of the program's, read once.
 pub fn enum_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
-    match &resolver.program.enum_variants[def] {
+    match &resolver.program.defs.enum_variants[def] {
         .Done(variants) => {
             let variants = *variants
             settle_fields(resolver.program, def)
@@ -115,10 +115,10 @@ pub fn enum_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reporte
         ),
         .Pending => { },
     }
-    resolver.program.enum_variants[def] = Lazy.Running
+    resolver.program.defs.enum_variants[def] = Lazy.Running
     let scope = Scope.of_def(resolver.program, def)
     let variants = resolver.away(scope.move(), |resolver| { read_variants(resolver, def) })
-    resolver.program.enum_variants[def] = Lazy.Done(variants)
+    resolver.program.defs.enum_variants[def] = Lazy.Done(variants)
     note_value_fields(resolver.program, def)
     variants
 }
@@ -177,7 +177,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
         }
     }
     let result = if is_derived is Some(member) {
-        if resolver.program.generics[def].is_empty() {
+        if resolver.program.defs.generics[def].is_empty() {
             let at = resolver.at(member)
             fail resolver.error(SemaError.Trait(TraitError.DerivedOfNothing(at)))
         }
@@ -541,7 +541,7 @@ fn nest(resolver: &mut Resolver) -> Vec[DefId] {
                 // Its edges are the last of `edges`, as every one it opened is done.
                 stack.pop().drop()
                 edges.truncate(rest.end())
-                if resolver.program.generics[def].is_empty() {
+                if resolver.program.defs.generics[def].is_empty() {
                     nested.push(def)
                 }
                 continue
@@ -604,12 +604,12 @@ pub(parent) fn held(
     match resolver.program.types[ty] {
         .Adt(def:, args:) => {
             edges.push((field:, def:))
-            let start = resolver.program.generics[def].start()
+            let start = resolver.program.defs.generics[def].start()
             for nth in 0..resolver.program.types.args.get(args).len() {
                 let arg = resolver.program.types.args.get(args)[nth]
                 match arg {
                     .Ty(arg) => {
-                        if resolver.program.generic_params[start + nth].held.by_value {
+                        if resolver.program.defs.generic_params[start + nth].held.by_value {
                             held(resolver, field, arg, edges)
                         }
                     },

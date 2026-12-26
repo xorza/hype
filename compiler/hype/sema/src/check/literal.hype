@@ -185,7 +185,7 @@ pub(parent) fn settle_inferred(checker: &mut Checker) {
     }
     for nth in 0..checker.body.inferred.len() {
         let Inferred(def:, args:, node:) = checker.body.inferred[nth]
-        let start = checker.names.program.generics[def].start()
+        let start = checker.names.program.defs.generics[def].start()
         for position in 0..checker.names.program.types.args.get(args).len() {
             let free = match checker.names.program.types.args.get(args)[position] {
                 .Ty(ty) => {
@@ -208,7 +208,7 @@ pub(parent) fn settle_inferred(checker: &mut Checker) {
             }
             if free is Some(free) {
                 let slot = start + position
-                let name = checker.names.program.generic_params[slot].name
+                let name = checker.names.program.defs.generic_params[slot].name
                 let at = checker.names.at(node)
                 let error = SemaError.Check(CheckError.CannotInfer(name:, at:))
                 let reported = checker.names.error(error)

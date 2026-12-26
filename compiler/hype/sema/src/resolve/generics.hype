@@ -1,7 +1,7 @@
 //! The generic parameters a definition declares, and their marks.
 
 use collections.id.Run
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.string.String
 use program.builtin.Builtin
 use program.def.{Def, DefId}
@@ -23,10 +23,10 @@ use syntax.number_type.IntType
 /// trait's first is `Self`. An impl `@derive` stands for takes its type's. Its types are
 /// read where it is named: a default's when first taken.
 pub fn generics(resolver: &mut Resolver) {
-    for block in resolver.program.impls.ids() {
-        let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
+    for block in resolver.program.defs.impls.ids() {
+        let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
         resolver.scope = Scope.of_module(resolver.program, module)
-        let start = resolver.program.generic_params.len()
+        let start = resolver.program.defs.generic_params.len()
         // A derived impl's are its type's, which are read below.
         if !(of is .Trait(derived: Some(_), ..)) {
             let generics = match resolver.node(node) {
@@ -35,32 +35,29 @@ pub fn generics(resolver: &mut Resolver) {
             }
             generic_list(resolver, generics, start, ParamsOf.Other)
         }
-        let run = Run.new(start, resolver.program.generic_params.len())
-        let row = resolver.program.impl_generics.push(run)
-        assert(row == block)
-        let row = resolver.program.impl_bounds.push(Run.new(0, 0))
-        assert(row == block)
+        resolver.program.defs.impl_generics[block] = Run.new(
+            start,
+            resolver.program.defs.generic_params.len(),
+        )
     }
     for def in resolver.program.defs.ids() {
         let Def(module:, node:, parent:, ..) = resolver.program.defs[def]
-        let row = resolver.program.bounds.push(Run.new(0, 0))
-        assert(row == def)
         if parent is .Struct(owner) {
-            let row = resolver.program.generics.push(resolver.program.generics[owner])
-            assert(row == def)
+            let of_owner = resolver.program.defs.generics[owner]
+            resolver.program.defs.generics[def] = of_owner
             continue
         }
         resolver.scope = Scope.of_module(resolver.program, module)
-        let start = resolver.program.generic_params.len()
+        let start = resolver.program.defs.generic_params.len()
         let before = match parent {
             .Module => Run.new(0, 0),
-            .Impl(block) => resolver.program.impl_generics[block],
-            .Trait(owner) => resolver.program.generics[owner],
+            .Impl(block) => resolver.program.defs.impl_generics[block],
+            .Trait(owner) => resolver.program.defs.generics[owner],
             .Struct(..) => panic("a default has its struct's own"),
             .Body(..) => panic("a closure has the parameters of its body"),
         }
         for at in before.start()..before.end() {
-            resolver.program.generic_params.push(resolver.program.generic_params[at])
+            resolver.program.defs.generic_params.push(resolver.program.defs.generic_params[at])
         }
         let (list:, of:) = match resolver.node(node) {
             .Fn(generics:, ..) => (list: generics, of: ParamsOf.Other),
@@ -68,7 +65,7 @@ pub fn generics(resolver: &mut Resolver) {
             .Trait(attributes:, generics:, ..) => {
                 let name = resolver.program.symbols.intern("Self")
                 let marks = trait_markers(resolver, attributes)
-                resolver.program.generic_params.push(
+                resolver.program.defs.generic_params.push(
                     GenericParam(
                         name:,
                         kind: GenericKind.Ty(default: None, marks:),
@@ -82,7 +79,7 @@ pub fn generics(resolver: &mut Resolver) {
             // The first of an effect is its `Self`, as a trait's.
             .Effect(..) => {
                 let name = resolver.program.symbols.intern("Self")
-                resolver.program.generic_params.push(
+                resolver.program.defs.generic_params.push(
                     GenericParam(
                         name:,
                         kind: GenericKind.Ty(default: None, marks: NO_MARKS),
@@ -106,21 +103,24 @@ pub fn generics(resolver: &mut Resolver) {
             },
             _ => { },
         }
-        let run = Run.new(start, resolver.program.generic_params.len())
-        let row = resolver.program.generics.push(run)
-        assert(row == def)
+        resolver.program.defs.generics[def] = Run.new(
+            start,
+            resolver.program.defs.generic_params.len(),
+        )
     }
-    for block in resolver.program.impls.ids() {
-        match resolver.program.impls[block].of {
+    for block in resolver.program.defs.impls.ids() {
+        match resolver.program.defs.impls[block].of {
             .Trait(derived: Some(def), ..) => {
-                let run = resolver.program.generics[def]
-                let start = resolver.program.generic_params.len()
+                let run = resolver.program.defs.generics[def]
+                let start = resolver.program.defs.generic_params.len()
                 for at in run.start()..run.end() {
-                    resolver.program.generic_params.push(resolver.program.generic_params[at])
+                    resolver.program.defs.generic_params.push(
+                        resolver.program.defs.generic_params[at],
+                    )
                 }
-                resolver.program.impl_generics[block] = Run.new(
+                resolver.program.defs.impl_generics[block] = Run.new(
                     start,
-                    resolver.program.generic_params.len(),
+                    resolver.program.defs.generic_params.len(),
                 )
             },
             _ => { },
@@ -171,9 +171,9 @@ fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, of: Param
         }
         let symbol = resolver.symbol(name)
         mut first: Option[NodeId] = None
-        for nth in start..resolver.program.generic_params.len() {
-            if resolver.program.generic_params[nth].name == symbol {
-                first = Some(resolver.program.generic_params[nth].node)
+        for nth in start..resolver.program.defs.generic_params.len() {
+            if resolver.program.defs.generic_params[nth].name == symbol {
+                first = Some(resolver.program.defs.generic_params[nth].node)
                 break
             }
         }
@@ -189,7 +189,7 @@ fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, of: Param
             }
         }
         resolver.note_node(name, node)
-        resolver.program.generic_params.push(
+        resolver.program.defs.generic_params.push(
             GenericParam(name: symbol, kind:, node:, origin: ParamOrigin.Written, held: NOT_HELD),
         )
     }
@@ -211,7 +211,7 @@ fn effect_params(resolver: &mut Resolver, used_effects: NodeList) {
             "impl ${resolver.token_text(resolver.last_token(effect_def))}",
         )
         let name = resolver.program.symbols.intern(name.as_str())
-        resolver.program.generic_params.push(
+        resolver.program.defs.generic_params.push(
             GenericParam(
                 name:,
                 kind: GenericKind.Ty(
@@ -245,7 +245,7 @@ fn param_markers(resolver: &mut Resolver, attributes: NodeList, of: ParamsOf) ->
         }
     }
     if exact is Some(at) {
-        let param = resolver.program.generic_params.len()
+        let param = resolver.program.defs.generic_params.len()
         let declarations = resolver.declarations.as_mut() else {
             panic("a struct's parameters are read with the declarations")
         }

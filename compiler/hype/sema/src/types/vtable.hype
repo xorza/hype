@@ -83,7 +83,8 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefId, args:
                 continue
             }
             let signature = trait_signature(program, *item) else { continue }
-            let is_own_generic = program.generics[*item].len() != program.generics[held.def].len()
+            let is_own_generic = program.defs.generics[*item].len() !=
+                program.defs.generics[held.def].len()
             let takes_reference = signature.has_receiver &&
                 !is_own_generic &&
                 program.types[program.types.lists.get(signature.params)[0]] is .Ref(..)
@@ -98,7 +99,7 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefId, args:
 /// The signature of a trait's function, which is read with the declarations. None where it has an
 /// error, which is reported.
 fn trait_signature(program: &Program, item: DefId) -> Option[Signature] {
-    match program.signatures[item] {
+    match program.defs.signatures[item] {
         .Done(Ok(signature)) => Some(signature),
         .Done(Err(_)) => None,
         .Pending | .Running => {
@@ -185,8 +186,8 @@ fn trait_refusal(program: &Program, def: DefId, unstated: &[DefId]) -> Option[No
 /// Whether a trait states a bound by a trait that is given its `Self`, beside the type it bounds, or that
 /// states it for an associated type.
 fn gives_self(program: &Program, def: DefId) -> bool {
-    for nth in program.bounds[def] {
-        let Bound(trait_ref: bound, stated:, ..) = program.predicates[nth]
+    for nth in program.defs.bounds[def] {
+        let Bound(trait_ref: bound, stated:, ..) = program.defs.predicates[nth]
         let own = if is_self(program, self_arg(program, bound)) { 1_usize } else { 0 }
         mut given = program.types.args.get(bound.args)[own..].iter()
         if given.any(|arg| program.types.holds_param(*arg, 0)) {
@@ -212,9 +213,9 @@ pub fn dyn_why(
     let written = written_generic_count(program, item)
     if takes_value(program, signature) {
         None
-    } else if written != program.generics[owner].len() {
+    } else if written != program.defs.generics[owner].len() {
         Some(DynWhy.Generic)
-    } else if written != program.generics[item].len() {
+    } else if written != program.defs.generics[item].len() {
         Some(DynWhy.Effect)
     } else if !signature.has_receiver {
         Some(DynWhy.NoSelf)

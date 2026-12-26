@@ -306,7 +306,7 @@ impl SameRegions {
         let args = classes.args(program, callee.args)
         let own = classes.before.len()
         mut goals = Vec.new(program.heap)
-        let bounds = program.bounds[callee.def]
+        let bounds = program.defs.bounds[callee.def]
         classes.goals(program, bounds, Told.Here, callee.args, args.as_slice(), &mut goals)
         // An operation states no bound of its implementation, its one argument.
         if operation_of(program, callee.def) is Some(def) {
@@ -336,7 +336,9 @@ impl SameRegions {
 pub(parent) fn made_by(program: &Program, statement: Statement) -> Option[Instance] {
     match statement {
         .Assign(value: .Aggregate(ty:, ..) | .Variant(ty:, ..), ..) => match program.types[ty] {
-            .Adt(def:, args:) if !program.bounds[def].is_empty() => Some(Instance(def:, args:)),
+            .Adt(def:, args:) if !program.defs.bounds[def].is_empty() => Some(
+                Instance(def:, args:),
+            ),
             _ => None,
         },
         _ => None,
@@ -477,7 +479,7 @@ impl Classes {
     ) {
         let heap = program.heap
         for nth in bounds.start()..bounds.end() {
-            let bound = program.predicates[nth]
+            let bound = program.defs.predicates[nth]
             let declared = bound.trait_ref
             let any_count = self.any.len()
             let goal = self.goal(program, declared, told, args_of, env)
@@ -719,7 +721,7 @@ impl Classes {
                 target.as_slice(),
             ) else { continue }
             // What the trait asks of its `Self` and of its arguments, those it builds on among them.
-            let bounds = program.bounds[trait_ref.def]
+            let bounds = program.defs.bounds[trait_ref.def]
             self.goals(program, bounds, told, trait_ref.args, args.as_slice(), goals)
             for nth in 0..program.traits.bounded_assocs.len() {
                 let BoundedAssoc(trait_def:, item:) = program.traits.bounded_assocs[nth]
@@ -729,7 +731,7 @@ impl Classes {
                     self.goals(program, bounds, Told.AtImpl, trait_ref.args, env, goals)
                 }
             }
-            let header = program.impls[block].header() else {
+            let header = program.defs.impls[block].header() else {
                 panic("an impl that is found has its header read")
             }
             mut env: Vec[Option[Vec[RegionId]]] = Vec.new(program.heap)
@@ -765,7 +767,7 @@ impl Classes {
                 inner.push(ArgRegions.new(program.heap, bindings[nth], regions.move()))
             }
             let bindings = program.types.args.intern(bindings.as_slice())
-            let bounds = program.impl_bounds[block]
+            let bounds = program.defs.impl_bounds[block]
             self.goals(program, bounds, told, bindings, inner.as_slice(), goals)
         }
         self.join_every()
@@ -809,9 +811,9 @@ fn with_built_on(
     mut nth = 0_usize
     while nth < held.len() {
         let trait_ref = held[nth].trait_ref
-        let bounds = program.bounds[trait_ref.def]
+        let bounds = program.defs.bounds[trait_ref.def]
         for bound in bounds.start()..bounds.end() {
-            let declared = program.predicates[bound].trait_ref
+            let declared = program.defs.predicates[bound].trait_ref
             if !is_self(program, self_arg(program, declared)) {
                 continue
             }

@@ -31,11 +31,13 @@ As rustc's AST, THIR and MIR
 main                                       driver
 └─ Session: one program of a run of `hype`
    └─ Program                              sema
-      ├─ files, their trees, packages, modules, definitions
-      ├─ interners: names, types, values, instances
-      ├─ what is found on demand: signatures, bodies, layouts, comptime values
+      ├─ Sources: files, their trees, packages, modules
+      ├─ Defs: definitions and `impl` blocks, with what each declares: parameters, bounds, signature
+      ├─ Members, Adts, Traits: what is found by a name in a type, what types are made of, what traits state
+      ├─ Types, and the interners of names, values and instances
+      ├─ Solver, Comptimes, Frames: what is found on demand and kept
       ├─ the Mir of each function and of each instance that runs
-      └─ every error beyond syntax
+      └─ Told: every error beyond syntax
 
 Checker (one body)                         borrows &mut Program, owns the body's Hir
 Machine (one comptime value)               borrows &Program, owns its memory and its frames

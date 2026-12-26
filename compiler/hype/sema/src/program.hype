@@ -1,6 +1,5 @@
 use collections.id.{Id, Run}
 use collections.interner.{Interner, SliceInterner, StrInterner}
-use collections.table.{SideTable, Table}
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, max}
 use core.fmt.Writer
@@ -26,6 +25,7 @@ use program.condition.{ConditionId, Conditions}
 use program.cursor.{Cursor, Slot}
 use program.data.Data
 use program.def.{Def, DefId, DefKind, Parent}
+use program.defs.{Defs, Made}
 use program.editor.Editor
 use program.entry.Tests
 use program.error.SemaError
@@ -34,7 +34,6 @@ use program.error.package_error.PackageError
 use program.field.Field
 use program.filled.Filled
 use program.frames.Frames
-use program.generic_param.GenericParam
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.intrinsic.Intrinsic
@@ -59,7 +58,7 @@ use program.signature.{Arity, Signature}
 use program.solver.Solver
 use program.sources.Sources
 use program.told.Told
-use program.trait_ref.{Bound, BoundsOf, TraitRef}
+use program.trait_ref.{BoundsOf, TraitRef}
 use program.traits.Traits
 use program.trees.Trees
 use program.ty.{ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind}
@@ -88,16 +87,8 @@ export struct Program {
     /// Every name, and the text of every string literal.
     export symbols: StrInterner,
     export paths: SliceInterner[Symbol],
-    export defs: Table[Def],
-    export impls: Table[ImplBlock],
+    export defs: Defs,
     pub members: Members,
-    /// The bounds of every definition and `impl` block, each one's a run: a definition's
-    /// has its block's or its trait's first.
-    pub predicates: Vec[Bound],
-    /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
-    pub bounds: SideTable[Def, Run],
-    /// Each `impl` block's run of `predicates`.
-    pub impl_bounds: SideTable[ImplBlock, Run],
     /// The library items the compiler must find, each where a package declares it.
     pub lang: LangItems,
     pub lang_shapes: LangShapes,
@@ -106,19 +97,6 @@ export struct Program {
     pub adts: Adts,
     pub traits: Traits,
     pub solver: Solver,
-    /// The generic parameters of every definition and `impl` block, each one's a run.
-    pub generic_params: Vec[GenericParam],
-    /// Each definition's run of `generic_params`: a function of an `impl` block has the
-    /// block's, then its own.
-    pub generics: SideTable[Def, Run],
-    /// Each `impl` block's run of `generic_params`.
-    pub impl_generics: SideTable[ImplBlock, Run],
-    /// What each function's declaration states, read when first asked for.
-    export signatures: SideTable[Def, Lazy[Signature]],
-    /// Each struct's run of `fields`, read when first asked for.
-    pub struct_fields: SideTable[Def, Lazy[Run]],
-    /// Each enum's run of `variants`, read when first asked for.
-    export enum_variants: SideTable[Def, Lazy[Run]],
     /// The type of each field of a struct or an enum with arguments, its arguments put in
     /// for its parameters, as a run of `substituted`, in the order of its fields' run: a type
     /// a body holds, and every one it holds by value.
@@ -148,21 +126,11 @@ export struct Program {
     /// The definition whose body is each instance's of a function that reflects, made as the
     /// instance is checked.
     pub specializations: Map[InstanceId, DefId],
-    /// The instance each of those definitions, and each comptime value in one, is of.
-    pub specialized: Map[DefId, InstanceId],
     /// The table of each type a body that runs makes a `dyn` or a `fn` of.
     export tables: Tables,
-    /// The trait's function that each function of an impl gives, for what the impl has the trait's
-    /// parameters stand for: what a caller knows it by.
-    pub trait_fns: Map[DefId, Instance],
     pub closures: Closures,
     pub intrinsics: Intrinsics,
-    /// Whether each function's body is checked, which is done when first asked for: by the
-    /// check of every one, or by a comptime value that runs it.
-    pub bodies: SideTable[Def, Lazy[()]],
     pub comptimes: Comptimes,
-    /// The type each name for one stands for.
-    pub type_names: SideTable[Def, Lazy[TyId]],
     export data: Data,
     pub named_values: NamedValues,
     pub limits: Limits,
@@ -187,12 +155,8 @@ impl Program {
             sources: Sources.new(heap, Trees.new(heap, Unreadable.Kept)),
             symbols: StrInterner.new(heap),
             paths: SliceInterner.new(heap),
-            defs: Table.new(heap),
-            impls: Table.new(heap),
+            defs: Defs.new(heap),
             members: Members.new(heap),
-            predicates: Vec.new(heap),
-            bounds: SideTable.new(heap),
-            impl_bounds: SideTable.new(heap),
             lang: LangItems.new(heap),
             lang_shapes: LangShapes.new(heap),
             options: Options.new(heap),
@@ -200,12 +164,6 @@ impl Program {
             adts: Adts.new(heap),
             traits: Traits.new(heap),
             solver: Solver.new(heap),
-            generic_params: Vec.new(heap),
-            generics: SideTable.new(heap),
-            impl_generics: SideTable.new(heap),
-            signatures: SideTable.new(heap),
-            struct_fields: SideTable.new(heap),
-            enum_variants: SideTable.new(heap),
             field_tys: Map.new(heap),
             broken_tys: Set.new(heap),
             substituted: Vec.new(heap),
@@ -219,14 +177,10 @@ impl Program {
             generic_mirs: Map.new(heap),
             instance_signatures: Map.new(heap),
             specializations: Map.new(heap),
-            specialized: Map.new(heap),
             tables: Tables.new(heap),
-            trait_fns: Map.new(heap),
             closures: Closures.new(heap),
             intrinsics: Intrinsics.new(heap),
-            bodies: SideTable.new(heap),
             comptimes: Comptimes.new(heap),
-            type_names: SideTable.new(heap),
             data: Data.new(heap),
             named_values: NamedValues.new(heap),
             limits: RUN,
@@ -455,15 +409,8 @@ impl Program {
 
     /// The trait `def` with `args`, one for each of its parameters.
     pub fn trait_ref(self: &Self, def: DefId, args: ArgsId) -> TraitRef {
-        assert(self.types.args.get(args).len() == self.generics[def].len())
+        assert(self.types.args.get(args).len() == self.defs.generics[def].len())
         TraitRef(def:, args:)
-    }
-
-    /// Keeps the bounds that one item or `impl` block states, one run.
-    pub fn keep_bounds(self: &mut Self, bounds: &[Bound]) -> Run {
-        let start = self.predicates.len()
-        self.predicates.push_all(bounds)
-        Run.new(start, self.predicates.len())
     }
 
     /// The bounds that hold inside what `of` says, where its own are the run `stated`.
@@ -472,12 +419,6 @@ impl Program {
             Some(assumed) => *assumed,
             None => stated,
         }
-    }
-
-    /// The bounds `def` states of its parameters.
-    pub fn bounds_of(self: &Self, def: DefId) -> &[Bound] {
-        let run = self.bounds[def]
-        &self.predicates[run.start()..run.end()]
     }
 
     /// Reports what is wrong where no pass is at hand to.
@@ -497,37 +438,24 @@ impl Program {
         known: ConditionId,
     ) -> DefId {
         let Def(module:, parent:, ..) = self.defs[owner]
-        let def = self.push_computed(module, parent, name, node)
-        if self.specialized.get(&owner) is Some(instance) {
-            self.specialized.insert(def, *instance).drop()
-        }
+        let def = self.push_computed(module, parent, name, node, Some(owner))
         self.conditions.set_def(def, known)
         def
     }
 
-    /// Declares what `node` of `module` computes, under `name`, with no generic parameter.
+    /// Declares what `node` of `module` computes, under `name`, with no generic parameter, in the scope of
+    /// `owner` where it is of a body or a struct.
     pub fn push_computed(
         self: &mut Self,
         module: ModuleId,
         parent: Parent,
         name: Symbol,
         node: NodeId,
+        owner: Option[DefId],
     ) -> DefId {
-        let def = self.push_def(
-            Def(
-                kind: DefKind.Comptime,
-                name:,
-                module:,
-                node:,
-                visibility: Visibility.Private,
-                parent:,
-            ),
-        )
-        let row = self.generics.push(Run.new(0, 0))
-        assert(row == def)
-        let row = self.bounds.push(Run.new(0, 0))
-        assert(row == def)
-        def
+        let kind = DefKind.Comptime
+        let def = Def(kind:, name:, module:, node:, visibility: Visibility.Private, parent:)
+        self.make_def(def, Made.Computed(owner))
     }
 
     /// Holds what a [`Reported`] says where a part of the program is left out for it: some
@@ -544,6 +472,24 @@ impl Program {
         self.sources.has_syntax_error() || !self.told.errors().is_empty()
     }
 
+    /// What `of` computes, as far as it is known.
+    pub fn comptime_state(self: &Self, of: ComptimeOf) -> Lazy[Comptime] {
+        match of {
+            .Def(def) => self.defs.comptimes[def],
+            .Instance(instance) => match self.comptimes.of_instances.get(&instance) {
+                Some(found) => *found,
+                None => Lazy.Pending,
+            },
+        }
+    }
+
+    fn set_comptime(self: &mut Self, of: ComptimeOf, computed: Lazy[Comptime]) {
+        match of {
+            .Def(def) => { self.defs.comptimes[def] = computed },
+            .Instance(instance) => self.comptimes.of_instances.insert(instance, computed).drop(),
+        }
+    }
+
     /// What `of`, named at `at`, computes: what `compute` gives, asked for once.
     pub fn computed(
         self: &mut Self,
@@ -555,15 +501,15 @@ impl Program {
             .Def(def) => def,
             .Instance(instance) => self.instances[instance].def,
         }
-        match self.comptimes.get(of) {
+        match self.comptime_state(of) {
             .Done(done) => return done,
             .Running => fail self.comptime_cycle(def, at),
             .Pending => { },
         }
         let done = self.nested(def, at, move |program| {
-            program.comptimes.set(of, Lazy.Running)
+            program.set_comptime(of, Lazy.Running)
             let done = compute(program)
-            program.comptimes.set(of, Lazy.Done(done))
+            program.set_comptime(of, Lazy.Done(done))
             Ok(done)
         })?
         done
@@ -608,23 +554,16 @@ impl Program {
         self.report(SemaError.Comptime(ComptimeError.ComptimeCycle(def:, at:)))
     }
 
-    /// Adds a definition, with a row of each table that holds one a definition and is not
-    /// read by a pass of its own.
+    /// Adds what an item of a file declares, or the default of a field.
     pub fn push_def(self: &mut Self, def: Def) -> DefId {
         self.note_def(&def)
-        let id = self.defs.push(def)
-        let signature = self.signatures.push(Lazy.Pending)
-        assert(signature == id)
-        let fields = self.struct_fields.push(Lazy.Pending)
-        assert(fields == id)
-        let variants = self.enum_variants.push(Lazy.Pending)
-        assert(variants == id)
-        let body = self.bodies.push(Lazy.Pending)
-        assert(body == id)
-        self.comptimes.add_def(id)
-        let type_name = self.type_names.push(Lazy.Pending)
-        assert(type_name == id)
-        id
+        self.defs.declare(def)
+    }
+
+    /// Adds a definition that no item of a file declares.
+    pub fn make_def(self: &mut Self, def: Def, made: Made) -> DefId {
+        self.note_def(&def)
+        self.defs.make(def, made)
     }
 
     /// Has the check say what may stand where `name` does, which no text but an editor's declares or names.
@@ -992,7 +931,7 @@ impl Program {
 
     /// Whether the function `def`, whose declaration is read, may wait.
     export fn is_async(self: &Self, def: DefId) -> bool {
-        match self.signatures[def] {
+        match self.defs.signatures[def] {
             .Done(Ok(signature)) => signature.asyncness == Asyncness.Async,
             _ => false,
         }
@@ -1106,7 +1045,7 @@ impl Program {
 
     /// What a function of a program with nothing wrong declares of its types.
     pub fn signature(self: &Self, def: DefId) -> Signature {
-        let signature = match self.signatures[def] {
+        let signature = match self.defs.signatures[def] {
             .Done(Ok(signature)) => signature,
             _ => { panic("a function of a program with no error has its signature") },
         }
@@ -1226,7 +1165,7 @@ impl Program {
     /// Where the header of an impl of a trait is shown: the trait a derive names, or the
     /// written impl's trait.
     pub fn header_location(self: &Self, block: ImplId) -> Location {
-        let ImplBlock(module:, node:, of:) = self.impls[block]
+        let ImplBlock(module:, node:, of:) = self.defs.impls[block]
         let file = self.sources.modules[module].file
         let shown = match of {
             .Trait(derived: None, ..) => match self.sources.ast(file).node(node) {

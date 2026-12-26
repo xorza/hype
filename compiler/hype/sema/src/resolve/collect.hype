@@ -176,7 +176,7 @@ impl Collector {
                     },
                     Some(_) => ImplOf.Trait(derived: None, safety:, header: Lazy.Pending),
                 }
-                let block = self.program.impls.push(ImplBlock(module:, node: item, of:))
+                let block = self.program.defs.declare_impl(ImplBlock(module:, node: item, of:))
                 for nth in 0..items.len() {
                     let member = self.nth(module, items, nth)
                     match self.program.sources.ast(file).node(member), of {
@@ -371,7 +371,7 @@ impl Collector {
         if attributes is Some(attributes) {
             // A function of a trait's impl has the name the trait gives it, and is deprecated there.
             let is_of_trait = match parent {
-                .Impl(block) => self.program.impls[block].of is .Trait(..),
+                .Impl(block) => self.program.defs.impls[block].of is .Trait(..),
                 _ => false,
             }
             let marked = match self.program.sources.ast(file).node(item) {
@@ -400,7 +400,7 @@ impl Collector {
             .Trait(owner) => self.program.members.push_item(owner, symbol, def),
             // A type's functions are found by the type, once it is read.
             .Impl(block) => {
-                if self.program.impls[block].of is .Trait(..) {
+                if self.program.defs.impls[block].of is .Trait(..) {
                     self.program.members.push_impl_item(block, symbol, def)
                 }
             },
@@ -485,8 +485,8 @@ impl Collector {
             }
             let traits = ast.marker(text, attribute).args else { continue }
             for named in ast.list(traits) {
-                self.program.impls
-                    .push(
+                self.program.defs
+                    .declare_impl(
                         ImplBlock(
                             module:,
                             node: *named,

@@ -31,7 +31,7 @@ pub struct InstanceErrors { pub errors: Run, pub instance: InstanceId }
 /// The instance `def` is the body of, or a comptime value in it, where it is one of a
 /// function that reflects.
 pub fn specialized(program: &Program, def: DefId) -> Option[Instance] {
-    let instance = program.specialized.get(&def)?
+    let instance = program.defs.specialized.get(&def)?
     Some(program.instances[*instance])
 }
 

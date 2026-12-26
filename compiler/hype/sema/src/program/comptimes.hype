@@ -1,21 +1,17 @@
-//! What the `comptime` bindings and conditions of a program compute, and what waits on what as they do.
+//! What the constants of the instances of a program compute, and which values wait on which as they are computed.
 
-use collections.table.SideTable
 use core.alloc.Heap
 use core.iter.DoubleEndedIterator
 use core.map.Map
-use core.panic.assert
 use core.vec.Vec
-use program.comptime_value.{Comptime, ComptimeOf}
-use program.def.{Def, DefId}
+use program.comptime_value.Comptime
+use program.def.DefId
 use program.instance.InstanceId
 use program.lazy.Lazy
 
 pub struct Comptimes {
-    /// What each binding and condition computes, when first named.
-    of_defs: SideTable[Def, Lazy[Comptime]],
     /// What each constant of an `impl` block with parameters computes in an instance.
-    of_instances: Map[InstanceId, Lazy[Comptime]],
+    pub of_instances: Map[InstanceId, Lazy[Comptime]],
     /// Those being computed, the innermost last: each waits on the next.
     chain: Vec[DefId],
     /// How many levels the trees have together of the values in `chain`, and of the functions that
@@ -25,35 +21,7 @@ pub struct Comptimes {
 
 impl Comptimes {
     pub fn new(heap: Heap) -> Comptimes {
-        Comptimes(
-            of_defs: SideTable.new(heap),
-            of_instances: Map.new(heap),
-            chain: Vec.new(heap),
-            levels: 0,
-        )
-    }
-
-    /// The row of the definition `def`, the last made.
-    pub fn add_def(self: &mut Self, def: DefId) {
-        let row = self.of_defs.push(Lazy.Pending)
-        assert(row == def)
-    }
-
-    pub fn get(self: &Self, of: ComptimeOf) -> Lazy[Comptime] {
-        match of {
-            .Def(def) => self.of_defs[def],
-            .Instance(instance) => match self.of_instances.get(&instance) {
-                Some(found) => *found,
-                None => Lazy.Pending,
-            },
-        }
-    }
-
-    pub fn set(self: &mut Self, of: ComptimeOf, computed: Lazy[Comptime]) {
-        match of {
-            .Def(def) => { self.of_defs[def] = computed },
-            .Instance(instance) => self.of_instances.insert(instance, computed).drop(),
-        }
+        Comptimes(of_instances: Map.new(heap), chain: Vec.new(heap), levels: 0)
     }
 
     /// How many wait on each other.

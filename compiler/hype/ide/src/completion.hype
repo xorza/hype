@@ -263,7 +263,7 @@ impl Offers {
 
     fn variants(self: &mut Self, def: DefId) {
         let program = self.program
-        if !(program.enum_variants[def] is .Done(Ok(_))) {
+        if !(program.defs.enum_variants[def] is .Done(Ok(_))) {
             return
         }
         for variant in variants(program, def) {

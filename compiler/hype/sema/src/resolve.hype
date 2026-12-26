@@ -282,7 +282,7 @@ impl Resolver {
     /// The generic parameter named `name` in the scope here, by its position in the run of
     /// its definition.
     pub fn generic_named(self: &Self, name: Symbol) -> Option[(nth: usize, param: GenericParam)] {
-        let params = items_of(self.program.generic_params.as_slice(), self.scope.generic_scope)
+        let params = items_of(self.program.defs.generic_params.as_slice(), self.scope.generic_scope)
         let nth = params.iter().position(|param| param.name == name)?
         Some((nth:, param: params[nth]))
     }
@@ -543,7 +543,10 @@ impl Resolver {
             }
             locals.push(OfferedLocal(name:, binding:, holds: None))
         }
-        for param in items_of(self.program.generic_params.as_slice(), self.scope.generic_scope) {
+        for param in items_of(
+            self.program.defs.generic_params.as_slice(),
+            self.scope.generic_scope,
+        ) {
             if param.origin == ParamOrigin.Written &&
                     locals.iter().all(|one| one.name != param.name) {
                 locals.push(OfferedLocal(name: param.name, binding: None, holds: None))
@@ -607,7 +610,7 @@ impl Resolver {
             // The parameter of `impl[T] Trait for T`, or a trait.
             .Param(param) => {
                 let at = self.scope.generic_scope.start() + param.index
-                self.note_node(token, self.program.generic_params[at].node)
+                self.note_node(token, self.program.defs.generic_params[at].node)
             },
             _ => { },
         }
@@ -827,8 +830,8 @@ impl Resolver {
     /// what it gives the trait's associated types; finds each block's functions a place under
     /// their type, where a second function of one name is reported.
     pub fn impls(self: &mut Self) {
-        for block in self.program.impls.ids() {
-            let ImplBlock(module:, node:, of:) = self.program.impls[block]
+        for block in self.program.defs.impls.ids() {
+            let ImplBlock(module:, node:, of:) = self.program.defs.impls[block]
             let mark = match of {
                 .Ty(mark:, ..) => mark,
                 _ => {
@@ -836,7 +839,7 @@ impl Resolver {
                     continue
                 },
             }
-            let scope = self.program.impl_generics[block]
+            let scope = self.program.defs.impl_generics[block]
             self.scope = Scope.of_impl(self.program, block)
             let written = match self.node(node) {
                 .Impl(ty: written, ..) => written,
@@ -848,7 +851,7 @@ impl Resolver {
                     self.scope.known,
                     |resolver| resolver.effect_target(written, mark, &scope, module),
                 )
-                self.program.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
+                self.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
                 continue
             }
             let ty = self.gathering(
@@ -899,12 +902,12 @@ impl Resolver {
                 .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
                 .Lang, .Infer(..) => { panic("a type written is stated") },
             }
-            self.program.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
+            self.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
         }
         for def in self.program.defs.ids() {
             let Def(kind:, name:, parent:, ..) = self.program.defs[def]
             let block = parent.block() else { continue }
-            let owner = match self.program.impls[block].of {
+            let owner = match self.program.defs.impls[block].of {
                 .Ty(target: .Done(Ok(target)), ..) => target.owner,
                 _ => { continue },
             }

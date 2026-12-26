@@ -8,7 +8,7 @@ use core.panic.panic
 use core.vec.Vec
 use program.Program
 use program.adt.{adt_fields, captures}
-use program.comptime_value.{Comptime, ComptimeOf}
+use program.comptime_value.Comptime
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.error.resolve_error.ResolveError
@@ -145,7 +145,7 @@ pub fn subst_args_in(
 /// what was computed in place of a binding's name.
 pub fn subst_value(program: &Program, value: ValueId, args: ArgsId) -> ValueId {
     match program.types.values[value] {
-        .Named(def:, ..) => match program.comptimes.get(ComptimeOf.Def(def_named(def))) {
+        .Named(def:, ..) => match program.defs.comptimes[def_named(def)] {
             .Done(Ok(Comptime(value: .Value(computed), ..))) => computed,
             _ => value,
         },

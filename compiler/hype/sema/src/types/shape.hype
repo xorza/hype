@@ -8,6 +8,7 @@ use core.vec.Vec
 use program.Program
 use program.adt.{adt_fields, fields}
 use program.def.DefId
+use program.defs.Made
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.instance.Instance
@@ -38,7 +39,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
         _ => { panic("a derived struct is a struct") },
     }
     if program.adts.shapes.get(&ty) is Some(Shape(def: shape, ..)) {
-        return match &program.struct_fields[*shape] {
+        return match &program.defs.struct_fields[*shape] {
             .Done(fields) => match fields {
                 Ok(_) => Ok(*shape),
                 Err(reported) => fail *reported,
@@ -56,14 +57,8 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
         fail program.assert_reported()
     }
     assert(program.has_read(Read.Structs))
-    let shape = program.push_def(program.defs[def])
-    let row = program.generics.push(Run.new(0, 0))
-    assert(row == shape)
-    let row = program.bounds.push(Run.new(0, 0))
-    assert(row == shape)
     let instance = program.instances.intern(Instance(def:, args:))
-    program.specialized.insert(shape, instance).drop()
-    program.struct_fields[shape] = Lazy.Running
+    let shape = program.make_def(program.defs[def], Made.Shape(instance))
     let regions = ShapeRegions(positions: Vec.new(program.heap), of_field: Vec.new(program.heap))
     program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
     let start = program.told.errors().len()
@@ -77,7 +72,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
         Err(reported) => Err(reported),
     }
     program.told.in_instance(instance, start)
-    program.struct_fields[shape] = Lazy.Done(fields)
+    program.defs.struct_fields[shape] = Lazy.Done(fields)
     match fields {
         Ok(_) => Ok(shape),
         Err(reported) => fail reported,

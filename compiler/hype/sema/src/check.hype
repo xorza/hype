@@ -337,7 +337,7 @@ impl Checker {
         match self.names.program.defs[def].kind {
             .Fn | .ExternFn => self.function(def),
             .ExternLet => signature(&mut self.names, def).drop(),
-            .Comptime if !self.names.program.generics[def].is_empty() => {
+            .Comptime if !self.names.program.defs.generics[def].is_empty() => {
                 let at = self.names.program.def_location(def)
                 // What is wrong with it is reported.
                 let _ = constant_ty(self.names.program, def, at)
@@ -362,19 +362,19 @@ impl Checker {
             .Impl(block) => block,
             _ => return,
         }
-        let header = program.impls[block].header() else { return }
+        let header = program.defs.impls[block].header() else { return }
         let ty = match program.traits.assoc_values.get(&def) {
             Some(.Done(Ok(ty))) => *ty,
             _ => return,
         }
-        let env = program.impl_bounds[block]
+        let env = program.defs.impl_bounds[block]
         for nth in 0..program.traits.bounded_assocs.len() {
             let BoundedAssoc(trait_def:, item:) = program.traits.bounded_assocs[nth]
             if trait_def != header.def || program.defs[item].name != name {
                 continue
             }
             for bound in own_assoc_bounds(program, item) {
-                let bound = program.predicates[bound]
+                let bound = program.defs.predicates[bound]
                 let asked = asked_of(program, bound, header.args, ty)
                 // What is no such type is reported.
                 if stated_other(program, asked, &env) is Some(_) {
@@ -399,10 +399,10 @@ impl Checker {
     /// Checks `def`, a function or a constant of a block with parameters, where it is not checked
     /// yet: its signature, and its body, which becomes its `Mir` where nothing is wrong with it.
     pub fn function(self: &mut Self, def: DefId) {
-        if self.names.program.bodies[def] != Lazy.Pending {
+        if self.names.program.defs.bodies[def] != Lazy.Pending {
             return
         }
-        self.names.program.bodies[def] = Lazy.Running
+        self.names.program.defs.bodies[def] = Lazy.Running
         self.body.function = Some(def)
         let dyn_count = self.names.program.traits.dyns_written.len()
         let Def(kind:, node:, ..) = self.names.program.defs[def]
@@ -421,9 +421,9 @@ impl Checker {
         } else {
             Err(self.names.assert_reported())
         }
-        self.names.program.bodies[def] = Lazy.Done(body)
+        self.names.program.defs.bodies[def] = Lazy.Done(body)
         for closure in closures.move() {
-            self.names.program.bodies[closure] = Lazy.Done(body)
+            self.names.program.defs.bodies[closure] = Lazy.Done(body)
         }
     }
 
@@ -451,9 +451,9 @@ impl Checker {
             },
             _, _ => { },
         }
-        let generics = self.names.program.generics[def]
+        let generics = self.names.program.defs.generics[def]
         if kind == DefKind.Fn && linkage == Linkage.Extern && !generics.is_empty() {
-            let param = self.names.program.generic_params[generics.start()].node
+            let param = self.names.program.defs.generic_params[generics.start()].node
             let at = self.names.at(param)
             self.names.error(SemaError.Resolve(ResolveError.ExternGeneric(at))).drop()
         }
@@ -572,8 +572,8 @@ impl Checker {
     /// it has no generic parameters, or of the instance whose body it is.
     pub fn keep_mir(self: &mut Self, def: DefId, mir: Mir) {
         let program = &mut *self.names.program
-        if program.generics[def].is_empty() {
-            let instance = program.specialized.get(&def).map(|found| *found)
+        if program.defs.generics[def].is_empty() {
+            let instance = program.defs.specialized.get(&def).map(|found| *found)
             let instance = instance else { program.instances.intern(Instance(def:, args: NO_ARGS)) }
             keep_mir(program, instance, mir.move())
         } else {

@@ -112,8 +112,8 @@ impl Scope {
             .Body(..) => panic("a closure is checked with its body"),
         }
         scope.reading = Some(BoundsOf.Def(def))
-        scope.env = program.env_of(BoundsOf.Def(declared), program.bounds[declared])
-        scope.generic_scope = program.generics[declared]
+        scope.env = program.env_of(BoundsOf.Def(declared), program.defs.bounds[declared])
+        scope.generic_scope = program.defs.generics[declared]
         scope.instance_args = instance_args
         scope
     }
@@ -121,11 +121,11 @@ impl Scope {
     /// An `impl` block: its parameters, its condition, and its bounds, where they are read. Its
     /// header says what `Self` is, and so names none.
     pub fn of_impl(program: &Program, block: ImplId) -> Scope {
-        mut scope = Scope.of_module(program, program.impls[block].module)
+        mut scope = Scope.of_module(program, program.defs.impls[block].module)
         scope.known = condition_of_impl(program, block)
         scope.reading = Some(BoundsOf.Impl(block))
-        scope.env = program.env_of(BoundsOf.Impl(block), program.impl_bounds[block])
-        scope.generic_scope = program.impl_generics[block]
+        scope.env = program.env_of(BoundsOf.Impl(block), program.defs.impl_bounds[block])
+        scope.generic_scope = program.defs.impl_generics[block]
         scope
     }
 
@@ -196,7 +196,7 @@ impl Scope {
 /// What `Self` stands for in the `impl` block `block`, whose type is read: nothing in one of an
 /// effect.
 fn block_self(program: &Program, block: ImplId) -> Option[Result[SelfOf, Reported]] {
-    match program.impls[block].of {
+    match program.defs.impls[block].of {
         .Ty(target: .Done(target), ..) => match target {
             Ok(OwnerRef(owner: .Effect(..), ..)) => None,
             Ok(each) => Some(Ok(SelfOf.Ty(each))),

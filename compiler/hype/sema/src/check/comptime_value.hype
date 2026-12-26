@@ -86,7 +86,7 @@ pub fn evaluate(
             Err(reported) => Err(*reported),
         }
         for closure in closures.move() {
-            checker.names.program.bodies[closure] = Lazy.Done(done)
+            checker.names.program.defs.bodies[closure] = Lazy.Done(done)
         }
         lowered.move()?
     }
@@ -193,7 +193,7 @@ fn comptime_body(
 ) -> Result[(mir: Mir, signature: Signature), Reported] {
     let Def(node:, parent:, ..) = checker.names.program.defs[def]
     // A constant's that states it is read before its body is checked.
-    let known = match checker.names.program.signatures[def] {
+    let known = match checker.names.program.defs.signatures[def] {
         .Done(signature) => Some(signature?.ret),
         .Running | .Pending => None,
     }
@@ -272,8 +272,8 @@ fn comptime_body(
     let program = &mut *checker.names.program
     mut signature = signature_of_constant(program, ty)
     signature.params = program.types.lists.intern(params.as_slice())
-    if !program.generics[def].is_empty() {
-        program.signatures[def] = Lazy.Done(Ok(signature))
+    if !program.defs.generics[def].is_empty() {
+        program.defs.signatures[def] = Lazy.Done(Ok(signature))
     }
     let mir = checker.lower_body(def, root, signature, params.len(), error_count, dyn_count) else {
         fail checker.names.assert_reported()
@@ -293,14 +293,14 @@ pub(parent) fn constant_body(checker: &mut Checker, def: DefId) {
             },
             Err(reported) => Err(reported),
         }
-    } else if checker.names.program.signatures[def] == Lazy.Pending {
+    } else if checker.names.program.defs.signatures[def] == Lazy.Pending {
         let at = checker.names.program.def_location(def)
         Err(checker.names.error(SemaError.Comptime(ComptimeError.ConstantUnstated(at))))
     } else {
         Ok(())
     }
-    if done is Err(reported) && checker.names.program.signatures[def] == Lazy.Pending {
-        checker.names.program.signatures[def] = Lazy.Done(Err(reported))
+    if done is Err(reported) && checker.names.program.defs.signatures[def] == Lazy.Pending {
+        checker.names.program.defs.signatures[def] = Lazy.Done(Err(reported))
     }
 }
 
@@ -437,7 +437,7 @@ pub(parent) fn named_constant(
     if is_wrong_type_name(&mut checker.names, def) {
         return checker.error_expr(node)
     }
-    if checker.names.program.generics[def].is_empty() {
+    if checker.names.program.defs.generics[def].is_empty() {
         return comptime_value(checker, def, node)
     }
     let at = checker.names.at(node)
@@ -632,7 +632,7 @@ fn chosen_of(
 fn is_chosen_alone(checker: &Checker) -> bool {
     let owner = checker.body.function else { panic("a body is being checked") }
     checker.flow.loops.contains(&LoopFrame.Unrolled) ||
-        checker.names.program.specialized.contains(&owner)
+        checker.names.program.defs.specialized.contains(&owner)
 }
 
 /// The braces of a `comptime if` among the items of a list, or the `if` after its `else`.

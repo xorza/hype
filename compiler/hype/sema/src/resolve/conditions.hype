@@ -48,8 +48,8 @@ pub fn conditions(resolver: &mut Resolver) {
             resolver.program.conditions.set_module(module, condition)
         }
     }
-    for block in resolver.program.impls.ids() {
-        let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
+    for block in resolver.program.defs.impls.ids() {
+        let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
         resolver.scope = Scope.of_module(resolver.program, module)
         // One of a derived impl is found with its header, as that of any impl of a trait.
         if resolver.node(node) is .Impl(when: Some(when), ..) {
@@ -89,7 +89,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
     }
     let is_part = match parent {
         .Trait(..) => true,
-        .Impl(block) => resolver.program.impls[block].of is .Trait(..),
+        .Impl(block) => resolver.program.defs.impls[block].of is .Trait(..),
         .Module | .Struct(..) | .Body(..) => false,
     }
     // What the block's condition brings, the condition of a function in it may name.

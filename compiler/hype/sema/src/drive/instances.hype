@@ -436,7 +436,7 @@ pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Re
     }
     // A body checked with nothing wrong and not kept is each instance's own.
     let reflects = supplied is None &&
-        program.bodies[def] == Lazy.Done(Ok(())) &&
+        program.defs.bodies[def] == Lazy.Done(Ok(())) &&
         !program.generic_mirs.contains(&def)
     if reflects {
         specialize(program, instance)?
@@ -506,12 +506,12 @@ pub(parent) fn check_defaults(
         }
         let DefaultTaken(item:, args:, at:) = program.defaults_taken[nth]
         // One of what the compiler brings is not checked yet.
-        if program.bodies[item] == Lazy.Pending {
+        if program.defs.bodies[item] == Lazy.Pending {
             Checker.check_body(program, item)
         }
         // One with parameters of its own holds for no arguments but a call's.
-        if program.generics[item].len() != program.types.args.get(args).len() ||
-                program.bodies[item] != Lazy.Done(Ok(())) ||
+        if program.defs.generics[item].len() != program.types.args.get(args).len() ||
+                program.defs.bodies[item] != Lazy.Done(Ok(())) ||
                 !reflects(program, item) {
             continue
         }
@@ -579,7 +579,7 @@ fn body(
     node: NodeId,
     caller: InstanceId,
 ) -> Result[(), Reported] {
-    match program.bodies[def] {
+    match program.defs.bodies[def] {
         .Pending => {
             let height = program.def_height(def)
             program.comptimes.enter_body(height)

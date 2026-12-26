@@ -30,11 +30,11 @@ pub fn result_variants(program: &Program) -> (first: usize, second: usize) {
 /// The fields of a struct or of an enum's every variant, one run, where they are read.
 pub fn adt_fields(program: &Program, def: DefId) -> Option[Run] {
     match program.defs[def].kind {
-        .Struct => match &program.struct_fields[def] {
+        .Struct => match &program.defs.struct_fields[def] {
             .Done(Ok(fields)) => Some(*fields),
             _ => None,
         },
-        .Enum => match &program.enum_variants[def] {
+        .Enum => match &program.defs.enum_variants[def] {
             .Done(Ok(run)) => {
                 let variants = items_of(program.adts.variants.as_slice(), *run)
                 Some(match variants.first(), variants.last() {
@@ -135,7 +135,7 @@ fn struct_run(program: &Program, ty: TyId) -> Run {
         Some(shape) => shape.def,
         None => def,
     }
-    match program.struct_fields[def] {
+    match program.defs.struct_fields[def] {
         .Done(Ok(fields)) => fields,
         _ => panic("a field is of a struct whose fields are read"),
     }
@@ -152,7 +152,7 @@ export fn variants_of(program: &Program, ty: TyId) -> &[Variant] {
 
 /// The variants of the enum `def`, whose variants are read.
 export fn variants(program: &Program, def: DefId) -> &[Variant] {
-    let run = match program.enum_variants[def] {
+    let run = match program.defs.enum_variants[def] {
         .Done(Ok(variants)) => variants,
         _ => panic("a variant is of an enum whose variants are read"),
     }

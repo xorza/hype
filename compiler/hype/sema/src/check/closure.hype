@@ -27,6 +27,7 @@ use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr
 use program.audience.Audience
 use program.closures.ClosureEffect
 use program.def.{Def, DefId, DefKind, Parent}
+use program.defs.Made
 use program.error.SemaError
 use program.error.borrow_error.BorrowError
 use program.error.check_error.CheckError
@@ -772,7 +773,7 @@ fn closure_def(checker: &mut Checker, owner: DefId, node: NodeId) -> DefId {
     let name = String.from(checker.heap, "{closure#${checker.body.closures.len()}}")
     let name = program.symbols.intern(name.as_str())
     let module = program.defs[owner].module
-    let def = program.push_def(
+    let def = program.make_def(
         Def(
             kind: DefKind.Closure,
             name:,
@@ -781,15 +782,8 @@ fn closure_def(checker: &mut Checker, owner: DefId, node: NodeId) -> DefId {
             visibility: Visibility.Private,
             parent: Parent.Body(owner),
         ),
+        Made.Closure(owner),
     )
-    let generics = program.generics[owner]
-    let row = program.generics.push(generics)
-    assert(row == def)
-    let bounds = program.bounds[owner]
-    let row = program.bounds.push(bounds)
-    assert(row == def)
-    // Checked with its function, which says how it ends.
-    program.bodies[def] = Lazy.Running
     checker.body.closure_defs.push(def)
     def
 }
@@ -973,7 +967,7 @@ fn closure_called(checker: &mut Checker, place: ExprId, body: ClosureBody) -> Ex
 
 /// The generic parameters of `def` as its arguments for itself.
 fn identity_args(checker: &mut Checker, def: DefId) -> Result[ArgsId, Reported] {
-    let count = checker.names.program.generics[def].len()
+    let count = checker.names.program.defs.generics[def].len()
     mut args = Vec.new(checker.heap)
     for nth in 0..count {
         args.push(checker.names.param_arg(nth)?)
@@ -1299,7 +1293,7 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
         let sources = past_captures(program, result_from)
         let result_from = program.types.result_sources.intern(sources.as_slice())
         let params = program.types.lists.intern(tys.as_slice())
-        program.signatures[def] = Lazy.Done(
+        program.defs.signatures[def] = Lazy.Done(
             Ok(
                 Signature(
                     params:,

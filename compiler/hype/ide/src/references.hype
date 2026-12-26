@@ -64,7 +64,7 @@ fn item_trait(program: &Program, def: DefId) -> Option[DefId] {
 pub fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
     match parent {
         .Trait(def) => Some(def),
-        .Impl(block) => match program.impls[block].of {
+        .Impl(block) => match program.defs.impls[block].of {
             .Trait(header: .Done(Ok(header)), ..) => Some(header.def),
             _ => None,
         },

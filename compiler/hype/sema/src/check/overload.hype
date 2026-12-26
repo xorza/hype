@@ -85,7 +85,7 @@ pub(parent) fn mixed_operator(
     let program = &mut *checker.names.program
     let def = program.lang.get(item)?
     // A comparison is of one type.
-    if program.generics[def].len() != 2 {
+    if program.defs.generics[def].len() != 2 {
         return None
     }
     let args = program.types.args.intern(&[Arg.Ty(left), Arg.Ty(right)])
@@ -358,7 +358,7 @@ pub(parent) fn lang_call(
         checker.heap,
         checker.names.program.types.lists.get(signature.params),
     )
-    assert(checker.names.program.generics[def].len() == args.len())
+    assert(checker.names.program.defs.generics[def].len() == args.len())
     assert(params.len() == operands.len())
     let instance = checker.names.program.types.args.intern(args)
     let mark = checker.walk.stack.len()

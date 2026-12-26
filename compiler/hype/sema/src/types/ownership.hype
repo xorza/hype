@@ -138,13 +138,13 @@ pub fn may_destroy(program: &Program, ty: TyId) -> bool {
 fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
-            let start = program.generics[def].start()
+            let start = program.defs.generics[def].start()
             program.adts.destroys.contains(&def) || {
                 mut is_found = false
                 for nth in 0..program.types.args.get(args).len() {
                     let arg = program.types.args.get(args)[nth]
                     if match arg {
-                        .Ty(arg) => program.generic_params[start + nth].held.by_value &&
+                        .Ty(arg) => program.defs.generic_params[start + nth].held.by_value &&
                             destroys_with(program, arg, params),
                         _ => false,
                     } {
@@ -195,12 +195,12 @@ fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set[DefId])
             if own && !is_of_core {
                 return true
             }
-            let start = program.generics[def].start()
+            let start = program.defs.generics[def].start()
             let args = program.types.args.get(args)
             for nth in 0..args.len() {
                 // What it holds behind a pointer ends with it, as the elements of a `Vec` do.
                 let is_held = program.adts.destroys.contains(&def) ||
-                    program.generic_params[start + nth].held.by_value
+                    program.defs.generic_params[start + nth].held.by_value
                 if args[nth] is .Ty(arg) && is_held && acts_with(program, arg, params, seen) {
                     return true
                 }
@@ -236,13 +236,13 @@ pub fn is_must_close(program: &Program, ty: TyId) -> bool {
 fn closes(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
-            let start = program.generics[def].start()
+            let start = program.defs.generics[def].start()
             program.adts.must_close.contains(&def) || {
                 mut is_found = false
                 for nth in 0..program.types.args.get(args).len() {
                     let arg = program.types.args.get(args)[nth]
                     if match arg {
-                        .Ty(arg) => program.generic_params[start + nth].held.by_value &&
+                        .Ty(arg) => program.defs.generic_params[start + nth].held.by_value &&
                             closes(program, arg, params),
                         _ => false,
                     } {
@@ -321,7 +321,7 @@ pub fn is_destructor(program: &Program, def: DefId) -> bool {
     let destroy = program.lang.get(LangItem.Destroy) else { return false }
     match program.defs[def].parent {
         .Trait(owner) => owner == destroy,
-        .Impl(block) => match program.impls[block].header() {
+        .Impl(block) => match program.defs.impls[block].header() {
             Some(header) => header.def == destroy,
             None => false,
         },

@@ -17,10 +17,10 @@ use types.regions.declared_regions
 /// one it is an instance of. A closure's own signature, and a comptime value's, declares no
 /// parameter.
 pub(parent) fn declared(body: Body, program: &Program) -> Option[Instance] {
-    if program.signatures[body.def] != Lazy.Done(Ok(body.signature)) {
+    if program.defs.signatures[body.def] != Lazy.Done(Ok(body.signature)) {
         return None
     }
-    match program.trait_fns.get(&body.def) {
+    match program.defs.trait_fns.get(&body.def) {
         Some(of_trait) => Some(*of_trait),
         None => specialized(program, body.def),
     }

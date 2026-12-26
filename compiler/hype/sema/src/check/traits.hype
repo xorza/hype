@@ -75,7 +75,7 @@ pub(parent) fn trait_method(
     }
     let at = checker.names.at_token(name)
     checker.names.used(def, at)
-    let trait_params = checker.names.program.generics[first.def]
+    let trait_params = checker.names.program.defs.generics[first.def]
     let mark = checker.walk.arg_stack.len()
     let inference = if first.args is Some(args) {
         let args = checker.names.args_in_instance(args)
@@ -265,7 +265,7 @@ fn differing_arg(program: &Program, def: DefId, args: ArgsId, fitting: &[TyId]) 
             !is_open(arg) &&
             fitting.iter().all(|own| stated(*own, nth) == first)
         if is_open(args[nth]) && !is_alike {
-            return Some(program.generic_params[program.generics[def].start() + nth].name)
+            return Some(program.defs.generic_params[program.defs.generics[def].start() + nth].name)
         }
     }
     None
@@ -305,10 +305,10 @@ fn fitting_impls(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[TyId] {
 /// type is an error.
 fn fresh_args(checker: &mut Checker, block: ImplId) -> Option[ArgsId] {
     mut args = Vec.new(checker.heap)
-    let row = checker.names.program.impl_generics[block]
+    let row = checker.names.program.defs.impl_generics[block]
     for nth in row.start()..row.end() {
         let types = &mut checker.names.program.types
-        let arg = match checker.names.program.generic_params[nth].kind {
+        let arg = match checker.names.program.defs.generic_params[nth].kind {
             .Ty(..) => Arg.Ty(checker.body.infer.fresh(VarKind.Any, types)),
             .Value(Ok(ty)) => { Arg.Value(checker.body.infer.fresh_value(ty, &mut types.values)) },
             .Value(Err(_)) => return None,
@@ -352,7 +352,7 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
         assoc_bounds_on(checker, ty, &mut bounds)
     }
     for nth in env {
-        mut bound = checker.names.program.predicates[nth].trait_ref
+        mut bound = checker.names.program.defs.predicates[nth].trait_ref
         // The type of an effect's implementation, which no value of the program's is of by its bound.
         if is_effect(checker.names.program, bound.def) {
             continue
@@ -380,7 +380,7 @@ comptime ASSOC_BOUNDS_MAX: usize = 128
 fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
     mut stated = Vec.new(checker.heap)
     for nth in checker.names.scope.env {
-        stated.push(checker.names.program.predicates[nth].trait_ref)
+        stated.push(checker.names.program.defs.predicates[nth].trait_ref)
     }
     mut held = with_supertraits(checker.names.program, stated.move())
     mut left = ASSOC_BOUNDS_MAX
@@ -439,7 +439,7 @@ pub(parent) fn trait_call(
         fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
     }
     checker.names.used(def, at)
-    let params = checker.names.program.generics[trait_def]
+    let params = checker.names.program.defs.generics[trait_def]
     let mark = checker.walk.arg_stack.len()
     let inference = match push_args(
         checker,
@@ -483,7 +483,7 @@ fn own_args(
     written: Option[WrittenArgs],
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
-    let params = checker.names.program.generics[def]
+    let params = checker.names.program.defs.generics[def]
     let pushed = checker.walk.arg_stack.len() - mark
     let own = match inference {
         Ok(inference) => {
@@ -519,7 +519,7 @@ pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: Nod
         Ok(args) => checker.names.program.types.args_facts(args).holds_infer,
         Err(_) => false,
     }
-    for nth in checker.names.program.bounds[def] {
+    for nth in checker.names.program.defs.bounds[def] {
         let obligation = Obligation(bound: nth, callee: def, args:, node:)
         mut unmet = None
         if is_open {
@@ -558,7 +558,7 @@ fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] 
 fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[Asked] {
     let args = checker.resolved_args(obligation.args) catch _ { return None }
     let program = &mut *checker.names.program
-    let bound = program.predicates[obligation.bound]
+    let bound = program.defs.predicates[obligation.bound]
     if is_effect(program, bound.trait_ref.def) && obligation.callee != bound.trait_ref.def {
         return None
     }
@@ -574,8 +574,8 @@ pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, nod
     }
     mut is_told = false
     let env = checker.names.scope.env
-    for nth in checker.names.program.bounds[def] {
-        if checker.names.program.predicates[nth].stated == NO_STATED {
+    for nth in checker.names.program.defs.bounds[def] {
+        if checker.names.program.defs.predicates[nth].stated == NO_STATED {
             continue
         }
         let obligation = Obligation(bound: nth, callee: def, args:, node:)
@@ -612,7 +612,7 @@ pub(parent) fn settle_stated(checker: &mut Checker) {
 /// What is wrong with the bound `obligation` where the type has the trait, and an associated type of it
 /// is another than the bound states.
 fn states_other(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] {
-    if checker.names.program.predicates[obligation.bound].stated == NO_STATED {
+    if checker.names.program.defs.predicates[obligation.bound].stated == NO_STATED {
         return None
     }
     let asked = goal_of(checker, obligation)?
@@ -624,14 +624,14 @@ fn states_other(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] 
 /// Whether a bound of a call is the one a trait's function has by its trait, which the goal names.
 fn is_of_own_trait(program: &Program, obligation: Obligation) -> bool {
     program.defs[obligation.callee].parent is .Trait(..) &&
-        program.bounds[obligation.callee].start() == obligation.bound
+        program.defs.bounds[obligation.callee].start() == obligation.bound
 }
 
 /// Reports that the bound `obligation` is not met, and where it is written, but for one the goal
 /// names.
 fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet: Unmet) {
     let program = &*checker.names.program
-    let bound = program.predicates[obligation.bound]
+    let bound = program.defs.predicates[obligation.bound]
     let is_with = obligation.callee == bound.trait_ref.def
     let bound_at = (!is_with && !is_of_own_trait(program, obligation)).then(
         || program.location(obligation.callee, bound.node),

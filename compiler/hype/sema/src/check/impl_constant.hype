@@ -28,14 +28,14 @@ use value.ValueId
 /// The type, in the parameters of its block, of the constant `def`, named at `at`: what it
 /// states, or else its value's, whose body is checked for it.
 pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result[TyId, Reported] {
-    if program.signatures[def] == Lazy.Pending {
+    if program.defs.signatures[def] == Lazy.Pending {
         let module = program.defs[def].module
         stated_constant(&mut Resolver.new(program, module), def)
     }
-    if program.signatures[def] == Lazy.Pending {
+    if program.defs.signatures[def] == Lazy.Pending {
         check_constant(program, def, at)?
     }
-    match program.signatures[def] {
+    match program.defs.signatures[def] {
         .Done(signature) => Ok(signature?.ret),
         _ => panic("the check of a constant's body finds its type"),
     }
@@ -43,7 +43,7 @@ pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result[Ty
 
 /// Checks the body of `def`, named at `at`, where it is not checked yet.
 fn check_constant(program: &mut Program, def: DefId, at: Location) -> Result[(), Reported] {
-    match program.bodies[def] {
+    match program.defs.bodies[def] {
         .Pending => program.nested(def, at, |program| {
             Checker.check_body(program, def)
             Ok(())

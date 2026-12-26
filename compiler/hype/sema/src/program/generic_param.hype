@@ -108,7 +108,7 @@ pub comptime NOT_HELD: Held = Held(by_value: false, invariant: false, lent: fals
 /// The parameter at `nth` of the run `generics` as its definition's argument for itself: a type
 /// parameter as its type, a value parameter as its value.
 pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg, Reported] {
-    let param = program.generic_params[generics.start() + nth]
+    let param = program.defs.generic_params[generics.start() + nth]
     Ok(match param.kind {
         .Ty(marks:, ..) => Arg.Ty(
             program.types.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
@@ -123,7 +123,7 @@ pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg
 /// The parameters of `owner`, each as an argument for itself: `None` where one has an error, which
 /// is reported.
 pub fn own_args(program: &mut Program, owner: DefId) -> Option[ArgsId] {
-    let generics = program.generics[owner]
+    let generics = program.defs.generics[owner]
     mut args = Vec.new(program.heap)
     for nth in 0..generics.len() {
         args.push(param_arg(program, generics, nth) catch _ { return None })

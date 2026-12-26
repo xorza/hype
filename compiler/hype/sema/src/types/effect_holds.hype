@@ -181,7 +181,7 @@ fn trait_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Ve
             return true
         }
     }
-    for bound in program.bounds_of(def) {
+    for bound in program.defs.bounds_of(def) {
         let bound = bound.trait_ref
         if args_may_ask(program, bound.args, effect_def, seen) ||
                 trait_may_ask(program, bound.def, effect_def, seen) {

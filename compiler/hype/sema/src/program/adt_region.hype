@@ -113,12 +113,12 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
             if program.adts.regions.get(&def) is Some(region) {
                 each(TypeRegion(variance: outer.or(region.variance), of: ty))
             }
-            let start = program.generics[def].start()
+            let start = program.defs.generics[def].start()
             for nth in 0..program.types.args.get(args).len() {
                 let arg = program.types.args.get(args)[nth]
                 match arg {
                     .Ty(arg) => {
-                        let variance = if program.generic_params[start + nth].held.invariant {
+                        let variance = if program.defs.generic_params[start + nth].held.invariant {
                             Variance.Invariant
                         } else {
                             outer

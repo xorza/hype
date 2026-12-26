@@ -119,7 +119,7 @@ pub(parent) fn read_uses(
         .Own => UsesOf.Fn,
     }
     let effects = effect_uses.used_effects(resolver, used_effects, of, audience)
-    let run = resolver.program.generics[def]
+    let run = resolver.program.defs.generics[def]
     mut effects = match effects.move() {
         Ok(effects) => effects.move(),
         Err(reported) => {
@@ -132,12 +132,12 @@ pub(parent) fn read_uses(
     for used in &effects {
         if used.passing == Passing.Direct {
             let nth = hidden.start() + ordered.len()
-            ordered.push((def: used.def, param: resolver.program.generic_params[nth]))
+            ordered.push((def: used.def, param: resolver.program.defs.generic_params[nth]))
         }
     }
     ordered.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
     for nth in 0..ordered.len() {
-        resolver.program.generic_params[hidden.start() + nth] = ordered[nth].param
+        resolver.program.defs.generic_params[hidden.start() + nth] = ordered[nth].param
     }
     effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
     let read = resolver.program.types.effects.intern(effects.as_slice())
@@ -147,7 +147,7 @@ pub(parent) fn read_uses(
         if used.passing == Passing.Direct {
             let nth = nth_next
             nth_next += 1
-            let node = resolver.program.generic_params[run.start() + nth].node
+            let node = resolver.program.defs.generic_params[run.start() + nth].node
             bounds.push(effect_bound(resolver, used.def, nth, node))
         }
     }
@@ -178,7 +178,7 @@ pub(parent) fn effect_bounds(resolver: &mut Resolver) {
         }
         resolver.scope = Scope.of_def(resolver.program, def)
         let bound = effect_bound(resolver, def, 0, resolver.program.defs[def].node)
-        let run = resolver.program.keep_bounds(&[bound])
+        let run = resolver.program.defs.keep_bounds(&[bound])
         resolver.program.traits.effect_bounds.insert(def, run.start()).drop()
     }
 }
@@ -236,8 +236,8 @@ pub(parent) fn operation_form(resolver: &mut Resolver, def: DefId, signature: Si
 /// Reads whether the impl `block` of `header` is marked `@default`: one of an effect, on a
 /// type with no fields, which a program makes with nothing. An effect has one at most.
 pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
-    let node = resolver.program.impls[block].node
-    match resolver.program.impls[block].of {
+    let node = resolver.program.defs.impls[block].node
+    match resolver.program.defs.impls[block].of {
         .Trait(derived: None, ..) => { },
         _ => { return },
     }
@@ -257,7 +257,7 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
     let has_no_field = match resolver.program.types[self_ty] {
         .Adt(def:, ..) => {
             resolver.program.defs[def].kind == DefKind.Struct &&
-                resolver.program.generics[def].is_empty() &&
+                resolver.program.defs.generics[def].is_empty() &&
                 (match adt_fields(resolver.program, def) {
                     Some(run) => run.is_empty(),
                     None => false,

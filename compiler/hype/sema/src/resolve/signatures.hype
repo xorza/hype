@@ -45,10 +45,10 @@ use types.ownership.is_copy
 
 /// What the declaration of a function states, read once.
 pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
-    match resolver.program.signatures[def] {
+    match resolver.program.defs.signatures[def] {
         .Done(Ok(signature)) => {
             let settled = signature_with_values(resolver.program, def, signature)
-            resolver.program.signatures[def] = Lazy.Done(Ok(settled))
+            resolver.program.defs.signatures[def] = Lazy.Done(Ok(settled))
             return Ok(settled)
         },
         .Done(Err(reported)) => fail reported,
@@ -65,7 +65,7 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repor
             read_signature(resolver, def)
         }
     })
-    resolver.program.signatures[def] = Lazy.Done(signature)
+    resolver.program.defs.signatures[def] = Lazy.Done(signature)
     signature
 }
 
@@ -299,7 +299,7 @@ pub(parent) fn intrinsic(
         let item = if is_os { LangItem.Os } else { LangItem.Arch }
         let is_shape = self_ty is None &&
             signature.asyncness == Asyncness.Plain &&
-            resolver.program.generics[def].is_empty() &&
+            resolver.program.defs.generics[def].is_empty() &&
             resolver.program.types.lists.get(signature.params).is_empty() &&
             signature.safety == Safety.Safe &&
             is_read_enum(resolver, item, signature.ret)
@@ -314,8 +314,8 @@ pub(parent) fn intrinsic(
         None => false,
     }
     let program = &*resolver.program
-    let generics = program.generics[def]
-    let generics = &program.generic_params[generics.start()..generics.end()]
+    let generics = program.defs.generics[def]
+    let generics = &program.defs.generic_params[generics.start()..generics.end()]
     let params = program.types.lists.get(signature.params)
     let Signature(ret:, has_receiver:, safety:, ..) = signature
     let is_shape = signature.asyncness == intrinsic.asyncness() && match intrinsic, self_ty {

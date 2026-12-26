@@ -83,7 +83,7 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
     match program.defs[def].parent {
         .Module => { },
         // One that a trait gives is another for each type.
-        .Impl(block) if program.impls[block].of is .Ty(..) => { },
+        .Impl(block) if program.defs.impls[block].of is .Ty(..) => { },
         _ => return None,
     }
     let body = match program.sources.ast(program.def_file(def)).node(program.defs[def].node) {
@@ -222,9 +222,9 @@ fn leaves(code: &Code) -> bool {
 
 /// Whether a call may state what a function is of, by its own parameters or those of its `impl`.
 fn is_generic(program: &Program, def: DefId) -> bool {
-    let start = program.generics[def].start()
-    let end = program.generics[def].end()
-    (start..end).any(|nth| program.generic_params[nth].origin == ParamOrigin.Written)
+    let start = program.defs.generics[def].start()
+    let end = program.defs.generics[def].end()
+    (start..end).any(|nth| program.defs.generic_params[nth].origin == ParamOrigin.Written)
 }
 
 /// Whether a function of a trait is called of a type that a call states. The type may have one of its own by that name.

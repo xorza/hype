@@ -22,7 +22,7 @@ use types.solve.match_impl
 /// it reads one's `name`, `fields` or another reflection of it, or computes something of it
 /// as the program is compiled. Such a body is checked for each instance.
 pub fn reflects(program: &Program, def: DefId) -> bool {
-    if program.generics[def].is_empty() {
+    if program.defs.generics[def].is_empty() {
         return false
     }
     let file = program.def_file(def)
@@ -34,8 +34,8 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
         .FieldDecl(default: Some(body), ..) => body,
         _ => { return false },
     }
-    let params = program.generics[def]
-    let params = &program.generic_params[params.start()..params.end()]
+    let params = program.defs.generics[def]
+    let params = &program.defs.generic_params[params.start()..params.end()]
     let has_self = program.defs[def].parent != Parent.Module
     let named = ParamsNamed(program:, ast:, text:, params:, has_self:)
     mut open = Vec.from(program.heap, [body])
@@ -146,7 +146,7 @@ impl ParamsNamed {
 
 /// Whether a trait among the bounds of the function `def` has a function `name`.
 fn is_bound_function(program: &Program, def: DefId, name: &Str) -> bool {
-    let bounds = program.bounds_of(def)
+    let bounds = program.defs.bounds_of(def)
     match program.symbols.find(name) {
         Some(name) => {
             bounds.iter().any(|bound| program.members.item(bound.trait_ref.def, name) is Some(_))
@@ -163,11 +163,11 @@ pub fn sees_as_impl(program: &Program, def: DefId) -> Option[(ty: TyId, module: 
         .Trait(trait_def) => trait_def,
         _ => { return None },
     }
-    let header = &program.types.args.get(args)[..program.generics[trait_def].len()]
+    let header = &program.types.args.get(args)[..program.defs.generics[trait_def].len()]
     let ty = match header[0] {
         .Ty(ty) => ty,
         _ => { panic("a trait's first parameter is its type, `Self`") },
     }
     let (block:, ..) = match_impl(program, trait_def, header)?
-    Some((ty:, module: program.impls[block].module))
+    Some((ty:, module: program.defs.impls[block].module))
 }

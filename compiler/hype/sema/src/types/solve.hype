@@ -202,8 +202,8 @@ fn solve_at(
     }
     if has_builtin(program, goal) {
         // What the library's trait bounds its `Self` by holds of a number too.
-        for nth in program.bounds[goal.def] {
-            let asked = asked_by(program, program.predicates[nth], goal.args, None)
+        for nth in program.defs.bounds[goal.def] {
+            let asked = asked_by(program, program.defs.predicates[nth], goal.args, None)
             holds_asked(program, asked, depth + 1, search)?
         }
         return Source.Builtin
@@ -269,11 +269,12 @@ fn solve_impl(
     let (block:, args:) = impl_of(program, goal) else {
         fail search.unmet(program.heap, goal, UnmetWhy.Absent)
     }
-    let bounds = program.impl_bounds[block]
+    let bounds = program.defs.impl_bounds[block]
     search.chain.push(Step.Impl(block))
-    let params = program.impl_generics[block]
+    let params = program.defs.impl_generics[block]
     for nth in 0..params.len() {
-        match program.generic_params[params.start() + nth].kind, program.types.args.get(args)[nth] {
+        match program.defs.generic_params[params.start() + nth].kind,
+                program.types.args.get(args)[nth] {
             .Ty(marks:, ..), .Ty(ty) => {
                 if marks.closing == Closing.Dropped && is_must_close(program, ty) {
                     fail search.unmet(program.heap, goal, UnmetWhy.MustClose)
@@ -283,7 +284,7 @@ fn solve_impl(
         }
     }
     for nth in bounds {
-        let asked = asked_by(program, program.predicates[nth], args, None)
+        let asked = asked_by(program, program.defs.predicates[nth], args, None)
         holds_asked(program, asked, depth + 1, search)?
     }
     search.chain.pop().drop()
@@ -457,7 +458,7 @@ impl Iterator for ImplsOf {
                 return None
             }
             self.next += 1
-            if self.program.impls[row.block].header() is Some(header) {
+            if self.program.defs.impls[row.block].header() is Some(header) {
                 return Some((block: row.block, header:))
             }
         }
@@ -479,7 +480,7 @@ pub fn match_impl(
     target: &[Arg],
 ) -> Option[(block: ImplId, args: Vec[Arg])] {
     for (block:, header:) in impls_of(program, trait_def) {
-        let row = program.impl_generics[block]
+        let row = program.defs.impl_generics[block]
         mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
         if match_args(
             program,
@@ -506,7 +507,7 @@ pub fn has_function(program: &Program, def: DefId, args: ArgsId) -> bool {
     }
     let target = owner_ref(program, def) else { return false }
     let pattern = program.types.args.get(target.args)
-    let count = program.generics[def].len()
+    let count = program.defs.generics[def].len()
     mut bindings: Vec[Option[Arg]] = Vec.filled(program.heap, count, None)
     match_args(program, pattern, of, bindings.as_mut_slice())
 }
@@ -608,7 +609,7 @@ fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
 /// The bounds `env`, and where `ty` is an associated type what its trait bounds it by.
 fn bounds_for(program: &mut Program, ty: TyId, env: &Run) -> Vec[TraitRef] {
     mut held: Vec[TraitRef] = Vec.new(program.heap)
-    for bound in &program.predicates[env.start()..env.end()] {
+    for bound in &program.defs.predicates[env.start()..env.end()] {
         held.push(bound.trait_ref)
     }
     if program.types[ty] is .Assoc(assoc) {
@@ -640,7 +641,7 @@ pub fn may_hold(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
         }
     }
     for (block:, header:) in impls_of(program, goal.def) {
-        mut bindings = Vec.filled(program.heap, program.impl_generics[block].len(), None)
+        mut bindings = Vec.filled(program.heap, program.defs.impl_generics[block].len(), None)
         if match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice()) {
             return true
         }
@@ -686,7 +687,7 @@ pub fn supertraits_past(
 /// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
 pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec[TraitRef]) {
     for nth in own_assoc_bounds(program, assoc.item) {
-        let bound = program.predicates[nth].trait_ref
+        let bound = program.defs.predicates[nth].trait_ref
         let args = subst_args(program, bound.args, assoc.args)
         out.push(TraitRef(def: bound.def, args:))
     }
@@ -700,17 +701,17 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
         _ => panic("an associated type is a trait's"),
     }
     assert(program.has_read(Read.Bounds))
-    let run = program.bounds[item]
+    let run = program.defs.bounds[item]
     // A trait with an error in its parameters is no bound of `Self`.
-    Run.new(min(run.start() + program.bounds[owner].len() + 1, run.end()), run.end())
+    Run.new(min(run.start() + program.defs.bounds[owner].len() + 1, run.end()), run.end())
 }
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
 fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef]) {
     assert(program.has_read(Read.Supertraits))
-    let own = program.bounds[held.def]
+    let own = program.defs.bounds[held.def]
     for nth in own {
-        let bound = program.predicates[nth].trait_ref
+        let bound = program.defs.predicates[nth].trait_ref
         if !is_self(program, self_arg(program, bound)) {
             continue
         }
@@ -730,8 +731,8 @@ pub fn is_self(program: &Program, ty: TyId) -> bool {
 /// Whether the `Self` of the impl `block`'s header is `ty`, with some arguments of its
 /// parameters.
 pub fn fits_impl_self(program: &Program, block: ImplId, ty: TyId) -> bool {
-    let header = program.impls[block].header() else { return false }
-    let row = program.impl_generics[block]
+    let header = program.defs.impls[block].header() else { return false }
+    let row = program.defs.impl_generics[block]
     mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
     match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice())
 }
@@ -745,7 +746,7 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
         .Trait(trait_def) => trait_def,
         _ => { return Called.Instance(Instance(def:, args:)) },
     }
-    let count = program.generics[trait_def].len()
+    let count = program.defs.generics[trait_def].len()
     let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.types.args.get(args)[..count])
     let trait_args = program.types.args.intern(trait_args.as_slice())
     let goal = TraitRef(def: trait_def, args: trait_args)

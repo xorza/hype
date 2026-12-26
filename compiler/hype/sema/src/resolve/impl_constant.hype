@@ -33,7 +33,7 @@ pub fn stated_constant(resolver: &mut Resolver, def: DefId) {
     let scope = Scope.of_def(resolver.program, def)
     let signature = resolver.away(scope.move(), |resolver| { read_stated(resolver, def) })
     if signature is Some(signature) {
-        resolver.program.signatures[def] = Lazy.Done(signature)
+        resolver.program.defs.signatures[def] = Lazy.Done(signature)
     }
 }
 
@@ -132,7 +132,7 @@ fn constant_after(
     }
     resolver.used(def, at)
     let declared = resolver.program.def_location(def)
-    if !resolver.program.generics[def].is_empty() {
+    if !resolver.program.defs.generics[def].is_empty() {
         fail resolver.error(SemaError.Resolve(ResolveError.ConstantOfParams(at:, declared:)))
     }
     let header = owner_ref(resolver.program, def) else { panic("a block declares it") }

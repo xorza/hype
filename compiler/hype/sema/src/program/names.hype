@@ -94,7 +94,7 @@ pub fn owner(program: &Program, def: DefId) -> Option[Owner] {
 /// where one does.
 pub fn owner_ref(program: &Program, def: DefId) -> Option[OwnerRef] {
     let block = program.defs[def].parent.block()?
-    match program.impls[block].of {
+    match program.defs.impls[block].of {
         .Ty(target: .Done(Ok(target)), ..) => Some(target),
         .Trait(..) => None,
         .Ty(..) => panic("a function of a block for no type is not checked"),
@@ -383,7 +383,7 @@ impl Show for ItemName {
                 out.write("${symbols.text(program.defs[owner].name)}.")
             },
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
-            .Impl(block) => match program.impls[block].header(), owner(program, self.def) {
+            .Impl(block) => match program.defs.impls[block].header(), owner(program, self.def) {
                 Some(header), _ => {
                     let ty = self_arg(program, header)
                     let ty = TyName(program:, ty:, naming:, tail: Tail.Open)
@@ -750,10 +750,10 @@ impl Show for TyName {
 /// How many of the arguments of `def`, a struct or an enum, a type is written with: none that is the default at its
 /// end.
 fn stated_count(program: &Program, def: DefId, args: &[Arg]) -> usize {
-    let start = program.generics[def].start()
+    let start = program.defs.generics[def].start()
     mut count = args.len()
     while count > 0 {
-        let default = match program.generic_params[start + count - 1].kind {
+        let default = match program.defs.generic_params[start + count - 1].kind {
             .Ty(default: Some(TyDefault(ty: .Done(Ok(ty)), ..)), ..) => ty,
             _ => { break },
         }

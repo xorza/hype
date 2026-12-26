@@ -1,7 +1,6 @@
 //! What is found by a name in a type, a trait or an impl.
 
 use collections.id.{Run, items_of}
-use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
@@ -11,6 +10,7 @@ use core.panic.assert
 use core.set.Set
 use core.vec.Vec
 use program.def.{Def, DefId, DefKind}
+use program.defs.Defs
 use program.impl_block.{ImplId, Owner}
 use program.member_key.{ImplItemKey, MemberKey, OwnedName}
 use value.symbol.Symbol
@@ -123,7 +123,7 @@ impl Members {
     }
 
     /// Lists the functions of the traits by their names, once every item is added.
-    pub fn list_functions(self: &mut Self, defs: &Table[Def]) {
+    pub fn list_functions(self: &mut Self, defs: &Defs) {
         for item in &self.items {
             let Def(kind:, name:, parent:, ..) = defs[*item]
             if kind == DefKind.Fn && parent is .Trait(of) {

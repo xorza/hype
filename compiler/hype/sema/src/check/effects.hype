@@ -324,7 +324,7 @@ fn operation_receiver(
     }
     sees_operation(checker, def, name)?
     checker.names.used(def, at)
-    let end = checker.names.program.generics[def].end()
+    let end = checker.names.program.defs.generics[def].end()
     push_args(checker, def, Run.new(end, end), own, node)?.drop()
     let signature = signature(&mut checker.names, def)?
     let passed = effect_value(checker, effect_def, EffectCallee.Function(def), node)?
@@ -332,7 +332,7 @@ fn operation_receiver(
     let implementation = checker.names.program.pointee(implementation)
     // One with parameters of its own, or with no reference to an implementation, is no
     // operation, and is reported.
-    if checker.names.program.generics[def].len() != 1 || !signature.has_receiver {
+    if checker.names.program.defs.generics[def].len() != 1 || !signature.has_receiver {
         fail checker.names.assert_reported()
     }
     let instance = [Arg.Ty(implementation)]

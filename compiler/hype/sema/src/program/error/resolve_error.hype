@@ -390,8 +390,8 @@ impl ResolveError {
                 } else {
                     outer_generic_count(program, def)
                 }
-                let params = &program.generic_params[
-                    program.generics[def].start() + first..program.generics[def].start() +
+                let params = &program.defs.generic_params[
+                    program.defs.generics[def].start() + first..program.defs.generics[def].start() +
                         written_generic_count(program, def),
                 ]
                 let most = params.len()

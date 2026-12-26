@@ -117,7 +117,7 @@ pub(parent) fn item_args(
     written: StatedArgs,
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
-    let params = checker.names.program.generics[def]
+    let params = checker.names.program.defs.generics[def]
     match written {
         .Unstated => if params.is_empty() { return NO_ARGS } else { },
         .Own(args) => return args,
@@ -148,14 +148,14 @@ fn method_args(
     if !checker.names.program.types.are_params(target.args) {
         return args_of_header(checker, def, target, owner_args, written, at, node)
     }
-    let params = checker.names.program.generics[def]
+    let params = checker.names.program.defs.generics[def]
     let owned = checker.names.program.types.args.get(owner_args).len()
     assert(owned <= params.end() - params.start())
     for nth in 0..owned {
         let type_marks = match owner {
             .Adt(owner) => {
-                let slot = checker.names.program.generics[owner].start() + nth
-                match checker.names.program.generic_params[slot].kind {
+                let slot = checker.names.program.defs.generics[owner].start() + nth
+                match checker.names.program.defs.generic_params[slot].kind {
                     .Ty(marks:, ..) => marks,
                     .Value(..) => continue,
                 }
@@ -165,7 +165,7 @@ fn method_args(
             // The values of an array and a slice are of a type with neither mark.
             .Builtin(..) | .Integer | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
         }
-        let of_impl = checker.names.program.generic_params[params.start() + nth]
+        let of_impl = checker.names.program.defs.generic_params[params.start() + nth]
         match of_impl.kind, checker.names.program.types.args.get(owner_args)[nth] {
             .Ty(marks:, ..), .Ty(ty) => {
                 if marks != type_marks {
@@ -206,7 +206,7 @@ fn args_of_header(
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
     let mark = checker.walk.arg_stack.len()
-    let params = checker.names.program.generics[def]
+    let params = checker.names.program.defs.generics[def]
     let own = params.start() + outer_generic_count(checker.names.program, def)
     let of_block = push_args(checker, def, Run.new(params.start(), own), None, node)?
     let inference = push_args(
@@ -255,7 +255,7 @@ pub(parent) fn push_args(
         None => 0,
     }
     // What stands for an effect's implementation is no argument written.
-    let first = checker.names.program.generics[def].start()
+    let first = checker.names.program.defs.generics[def].start()
     let end = first + written_generic_count(checker.names.program, def)
     if written is Some(written) && params.start() + found > min(end, params.end()) {
         let at = checker.names.at(written.node)
@@ -263,7 +263,7 @@ pub(parent) fn push_args(
     }
     mut result = Ok(if found < count { Inference.SomeLeft } else { Inference.NothingLeft })
     for nth in 0..count {
-        let param = checker.names.program.generic_params[params.start() + nth]
+        let param = checker.names.program.defs.generic_params[params.start() + nth]
         // A trait's `Self` is a type of no size too, a `dyn` of the trait.
         let is_trait_self = params.start() + nth == first &&
             checker.names.program.defs[def].kind == DefKind.Trait

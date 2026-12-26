@@ -25,7 +25,7 @@ use value.{Value, ValueId}
 /// The type of what the library makes the values and the random numbers of a test by, where it has it:
 /// what its `test_cases` returns.
 pub fn cases_ty(program: &Program) -> Option[TyId] {
-    match program.signatures[program.lang.get(LangItem.TestCases)?] {
+    match program.defs.signatures[program.lang.get(LangItem.TestCases)?] {
         .Done(Ok(signature)) => Some(signature.ret),
         _ => None,
     }
@@ -85,8 +85,8 @@ pub fn has_cases(program: &mut Program, def: DefId) -> bool {
 pub fn value_is_made(program: &mut Program, def: DefId, nth: usize, ty: TyId) {
     let made = program.lang.get(LangItem.MadeValue) else { panic("the library has it") }
     let given = program.types.args.intern(&[Arg.Ty(ty)])
-    for nth_bound in program.bounds[made] {
-        let asked = asked_by(program, program.predicates[nth_bound], given, None)
+    for nth_bound in program.defs.bounds[made] {
+        let asked = asked_by(program, program.defs.predicates[nth_bound], given, None)
         let missing = asked.trait_ref.def
         if solve_asked(program, asked, NO_BOUNDS) is Err(_) {
             let file = program.def_file(def)

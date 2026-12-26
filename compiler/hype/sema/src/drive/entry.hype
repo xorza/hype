@@ -5,7 +5,7 @@ use collections.id.Run
 use core.fmt.Show
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic, unreachable}
+use core.panic.{panic, unreachable}
 use core.string.String
 use core.vec.Vec
 use drive.cases.{cases_ty, has_cases, stated_cases, value_is_made, value_names}
@@ -17,6 +17,7 @@ use program.Program
 use program.bench.bench_ty
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
+use program.defs.Made
 use program.entry.{Entry, StartError, Test, TestRuns, Tests}
 use program.error.SemaError
 use program.error.effect_error.EffectError
@@ -188,7 +189,7 @@ fn executable_of_nothing(program: &mut Program, package: PackageId) {
 fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Started] {
     let at = program.def_location(def)
     // One that could not be read is reported as that.
-    let signature = match program.signatures[def] {
+    let signature = match program.defs.signatures[def] {
         .Done(Ok(signature)) => signature,
         _ => { return None },
     }
@@ -296,7 +297,7 @@ fn default_implementations(
         }
         has_effects = true
         if program.traits.effect_defaults.get(&effect_def) is Some(block) {
-            let header = program.impls[*block].header()
+            let header = program.defs.impls[*block].header()
             let header = header else { panic("a default's header was read") }
             args.push(Arg.Ty(self_arg(program, header)))
         } else {
@@ -517,14 +518,8 @@ fn push_own(
     parent: Parent,
 ) -> DefId {
     let Def(module:, node:, ..) = program.defs[at]
-    let def = program.push_def(
-        Def(kind:, name:, module:, node:, visibility: Visibility.Private, parent:),
-    )
-    let row = program.generics.push(Run.new(0, 0))
-    assert(row == def)
-    let row = program.bounds.push(Run.new(0, 0))
-    assert(row == def)
-    def
+    let def = Def(kind:, name:, module:, node:, visibility: Visibility.Private, parent:)
+    program.make_def(def, Made.Start)
 }
 
 /// Gives one its signature and its body.
@@ -536,7 +531,7 @@ fn settle_own(
     asyncness: Asyncness,
     mir: Mir,
 ) -> InstanceId {
-    program.signatures[def] = Lazy.Done(
+    program.defs.signatures[def] = Lazy.Done(
         Ok(
             Signature(
                 params:,
@@ -551,7 +546,7 @@ fn settle_own(
             ),
         ),
     )
-    program.bodies[def] = Lazy.Done(Ok(()))
+    program.defs.bodies[def] = Lazy.Done(Ok(()))
     if prepare(program, &mir, def) is Err(_) {
         panic("the body before `main` holds what is known alone")
     }

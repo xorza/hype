@@ -207,7 +207,7 @@ fn through_impl[R: Copy](
         args.push(ArgRegions.new(program.heap, arg, Vec.new(program.heap)))
     }
     mut written = Vec.new(program.heap)
-    let header = program.impls[block].header()?
+    let header = program.defs.impls[block].header()?
     for nth in 0..program.types.args.get(header.args).len() {
         let declared = program.types.args.get(header.args)[nth]
         let given = &given[nth]

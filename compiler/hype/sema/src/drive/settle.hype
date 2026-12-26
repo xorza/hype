@@ -31,7 +31,7 @@ fn hold_unsure_fns(program: &mut Program) {
         if holds_error(program, written) || holds_error(program, stated) {
             continue
         }
-        let count = program.generics[def].len()
+        let count = program.defs.generics[def].len()
         let params = program.types.lists.get(written.params)
         let others = program.types.lists.get(stated.params)
         mut is_same = is_written_alike(program, written.ret, stated.ret, count)
@@ -42,8 +42,8 @@ fn hold_unsure_fns(program: &mut Program) {
             continue
         }
         // What its body and its callers are held to is what it writes.
-        if program.signatures[def] is .Done(Ok(signature)) {
-            program.signatures[def] = Lazy.Done(Ok(signature.of_types(written)))
+        if program.defs.signatures[def] is .Done(Ok(signature)) {
+            program.defs.signatures[def] = Lazy.Done(Ok(signature.of_types(written)))
         }
         program.traits.misfits.insert(def).drop()
         let at = program.def_location(def)
@@ -65,7 +65,7 @@ pub fn settle_values(resolver: &mut Resolver) {
     }
     hold_unsure_fns(program)
     for def in program.defs.ids() {
-        if resolver.program.signatures[def] is .Done(_) {
+        if resolver.program.defs.signatures[def] is .Done(_) {
             // What is wrong with it is reported.
             let _ = signature(resolver, def)
         }
@@ -90,7 +90,7 @@ pub fn compute_conditions(program: &mut Program) {
     let stated = replace(&mut program.conditions.stated, Vec.new(program.heap))
     for each in &stated {
         let Stated(module:, node:, known:, of:) = *each
-        let def = program.push_computed(module, Parent.Module, name, node)
+        let def = program.push_computed(module, Parent.Module, name, node, None)
         program.conditions.set_def(def, known)
         let at = program.node_location(program.sources.modules[module].file, node)
         // What is wrong with it is reported.
