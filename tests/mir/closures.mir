@@ -254,14 +254,10 @@ main.main.{closure#5}
     _1: &mut main.main.{closure#5} captures
     _2: i64 y
     _3: i64
-    _4: i64
 bb0:
     StorageLive(_3)
-    _3 = *(*_1).total
-    StorageLive(_4)
-    _4 = Add(*(*_1).x, _2)
-    *(*_1).total = Add(_3, _4)
-    StorageDead(_4)
+    _3 = Add(*(*_1).x, _2)
+    *(*_1).total = Add(*(*_1).total, _3)
     StorageDead(_3)
     return
 main.main.{closure#6}

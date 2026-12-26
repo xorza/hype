@@ -108,13 +108,18 @@ static void borrow_place(Loans *loans, Point *point) {
     if (arg.slot == SIZE_MAX) {
         return;
     }
+    // What is behind a pointer is lent by nothing, and a match holds the pointer.
+    const Projection *field = arg.field;
     for (const Projection *p = arg.field; p; p = p->parent) {
         if (p->kind == DEREF_PATH && pointer(p->container)) {
-            return;
+            if (!i->matched) {
+                return;
+            }
+            field = p->parent;
         }
     }
     Loan *loan = NEW(loans->arena, Loan, 1);
-    *loan = (Loan){.lifetime = {.slot = SIZE_MAX}, .made = point};
+    *loan = (Loan){.lifetime = {.slot = SIZE_MAX}, .made = point, .field = field};
     *loans->tail = loan;
     loans->tail = &loan->next;
     if (i->kind == ADDRESS && i->at->value.reserved) {
@@ -125,7 +130,7 @@ static void borrow_place(Loans *loans, Point *point) {
     for (size_t j = 0; j < count; ++j) {
         add_constraint(loans, argument_lifetime(loans, arg, j), &loan->lifetime, i);
     }
-    for (const Projection *p = arg.field; p; p = p->parent) {
+    for (const Projection *p = field; p; p = p->parent) {
         if (p->kind == DEREF_PATH) {
             Lifetime *through = place_lifetime(loans, arg.slot, p->parent, 0);
             add_constraint(loans, through, &loan->lifetime, i);

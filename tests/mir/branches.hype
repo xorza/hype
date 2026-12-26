@@ -24,3 +24,19 @@ fn main() {
     max(clamp(-3), early(1)).drop()
     if both(true, either(false, true)) { return }
 }
+
+// A `()` is written on each way.
+fn unit(c: bool) {
+    let u = if c { early(1).drop() } else { }
+    u.drop()
+}
+
+// What an `else` is made with ends in it.
+fn otherwise(c: bool) -> i64 { if c { 1 } else { Pair(a: 2, b: 3).a } }
+struct Pair { a: i64, b: i64 }
+
+// A loop gives its `()` before what it holds ends.
+struct Last { done: (), n: i64 }
+fn loop_in_a_field(ns: &[i64]) -> Last {
+    Last(done: { for n in ns { let one = *n } }, n: 1)
+}

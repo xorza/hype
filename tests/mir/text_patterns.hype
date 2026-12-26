@@ -32,3 +32,6 @@ fn of_none(word: &Never) -> i32 {
         _ => 0,
     }
 }
+
+// A range is read where it is.
+fn is_hex(text: &Str) -> bool { text[..2] is "0x" }

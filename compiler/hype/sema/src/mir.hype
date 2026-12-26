@@ -444,18 +444,19 @@ impl Mir {
         IndexLocals(steps: self.projections.get(place.projection), next: 0, range_end: None)
     }
 
-    /// Whether a place is reached through a pointer, which nothing lends: as rustc's borrow
-    /// check ignores a borrow of a place behind a raw pointer.
-    pub fn is_behind_pointer(self: &Self, program: &Program, place: Place) -> bool {
+    /// How many steps of a place come before the first through a pointer, where one does. What
+    /// is behind a pointer is lent by nothing: as rustc's borrow check ignores a borrow of a
+    /// place behind a raw pointer.
+    pub fn before_pointer(self: &Self, program: &Program, place: Place) -> Option[usize] {
         mut ty = self.locals[place.local].ty
         for nth in 0..self.projection(place).len() {
             let step = self.projection(place)[nth]
             if step == Projection.Deref && program.types[ty] is .Ptr(..) {
-                return true
+                return Some(nth)
             }
             ty = Projection.ty_of(program, ty, &self.projection(place)[nth..nth + 1])
         }
-        false
+        None
     }
 
     /// The type of what a place holds.
@@ -938,7 +939,7 @@ impl Mir {
             },
             .Ref(borrow:, place:) => {
                 out.append(match borrow {
-                    .Shared => "&",
+                    .Shared | .Matched => "&",
                     .Mutable | .TwoPhase => "&mut ",
                 })
                 self.dump_place(program, place, out)

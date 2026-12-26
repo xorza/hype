@@ -1,0 +1,4 @@
+3
+--- stderr
+src/main.hype:12:9: panic: slice bounds out of range
+--- status 101

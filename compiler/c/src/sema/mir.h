@@ -99,6 +99,8 @@ struct Instruction {
     Operand *args;
     Instruction *next;
     BasicBlock *target;
+    // Of an ADDRESS that a `match` holds what it matches by: no reference that leads there changes.
+    bool matched;
     union {
         Invocation *call;
         Branch *branch;

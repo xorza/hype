@@ -106,7 +106,7 @@ static Expr *body(Checker *c, const Node *n, Expr *item, Expr *update, Expr *con
         tail = tail->next;
     }
     tail->next = check_as(c, required(n, R_BODY), unit, DISCARD);
-    cond->next = make_expr(c, n, BLOCK, unit, let);
+    cond->next = statements(c, n, let);
     return make_expr(c, n, WHILE, unit, cond);
 }
 static Expr *count_range(Checker *c, const Node *n, Binding *range) {
@@ -122,10 +122,10 @@ static Expr *count_range(Checker *c, const Node *n, Binding *range) {
     Binding *more = init->value.binding;
     Expr *update = operation(c, n, V_ASSIGN, name(c, n, more), test);
     Expr *cond = name(c, n, more);
-    cond->next = make_expr(c, n, BLOCK, unit, step);
+    cond->next = statements(c, n, step);
     update->next = make_expr(c, n, IF, unit, cond);
     init->next = body(c, n, item, update, name(c, n, more));
-    return make_expr(c, n, BLOCK, unit, init);
+    return statements(c, n, init);
 }
 static Expr *positions(Checker *c, const Node *n, Binding *array) {
     const Type index_type = primitive("usize");
@@ -139,7 +139,7 @@ static Expr *positions(Checker *c, const Node *n, Binding *array) {
     Expr *item = borrow(c, n, element, array->type.kind);
     Expr *step = increment(c, n, name(c, n, index));
     init->next = body(c, n, item, step, cond);
-    return make_expr(c, n, BLOCK, unit, init);
+    return statements(c, n, init);
 }
 static Function *iterator_call(Checker *c, Type type, Lang lang, const char *method) {
     const Item *item = c->checked->lang.items[lang];

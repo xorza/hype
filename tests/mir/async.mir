@@ -599,18 +599,12 @@ bb16:
 main.boxed.{closure#0}
     _0: i32
     _1: &main.boxed.{closure#0} captures
-    _2: Heap
-    _3: i32
+    _2: i32
 bb0:
     StorageLive(_2)
-    _2 = *(*_1).heap
-    StorageLive(_3)
-    _3 = Sub(*(*_1).n, 1_i32)
-    _0 = await main.boxed(_2, _3) -> bb1
+    _2 = Sub(*(*_1).n, 1_i32)
+    _0 = await main.boxed(*(*_1).heap, _2) -> bb1
 bb1:
-    StorageDead(_3)
-    drop _2 -> bb2
-bb2:
     StorageDead(_2)
     return
 main.all.{closure#0}

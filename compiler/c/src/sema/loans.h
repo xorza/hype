@@ -55,6 +55,8 @@ typedef enum { OUTLIVES_USE, OUTLIVES_RESULT, OUTLIVES_CONSTANT } Escape;
 struct Loan {
     Lifetime lifetime;
     Point *made;
+    // What leads to the place lent: of one matched behind a pointer, to that pointer.
+    const Projection *field;
     Escape escape;
     bool universal, reported_end;
     Loan *next;

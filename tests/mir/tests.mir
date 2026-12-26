@@ -33,6 +33,7 @@ main."second"
     _1: ()
 bb0:
     StorageLive(_1)
+    _1 = ()
     _0 = Result[(), i64].Ok(value: _1)
     StorageDead(_1)
     return

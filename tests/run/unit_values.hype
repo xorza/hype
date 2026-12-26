@@ -1,0 +1,53 @@
+//- package
+name = "corpus.unit_values"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+struct Held { of: (), n: i32 }
+
+fn f() { }
+
+// A `()` that a call gives on one way and nothing gives on the other.
+fn g(c: bool) {
+    let u = if c { f() } else { }
+    u.drop()
+}
+
+// And from each thing that gives one.
+fn each(n: i32) -> i32 {
+    mut count = 0_i32
+    let u = match n {
+        0 => f(),
+        1 => { count += 1 },
+        2 => { count = 2 },
+        3 => if count == 0 { count = 3 },
+        4 => while count < 4 {
+            count += 1
+        },
+        5 => loop {
+            count += 1
+            if count == 5 {
+                break
+            }
+        },
+        6 => (n * 2).drop(),
+        _ => (),
+    }
+    let held = Held(of: u, n: count)
+    held.of.drop()
+    held.n
+}
+
+fn main()
+        uses Out {
+    g(true)
+    g(false)
+    match (if each(0) == 0 { f() } else { }) {
+        _ => { },
+    }
+    for n in 0_i32..8 {
+        Out.print(each(n))
+    }
+}

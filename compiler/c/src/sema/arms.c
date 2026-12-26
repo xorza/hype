@@ -53,13 +53,19 @@ static Operand part(Builder *b, Operand value, const Expr *p, size_t index) {
     field.moving = value.moving;
     return field;
 }
-static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type type) {
+static Expr *loan_of(Builder *b, const Expr *site, Type type) {
     Expr *loan = NEW(b->arena, Expr, 1);
     Expr *place_expr = NEW(b->arena, Expr, 1);
     *place_expr = *site;
     *loan = (Expr){.kind = BORROW, .first = place_expr, .node = site->node, .type = type};
+    return loan;
+}
+static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type type) {
     source.moving = false;
-    emit(b, (Instruction){.kind = ADDRESS, .at = loan, .dest = dest, .args = (Operand[1]){source}});
+    emit(b, (Instruction){.kind = ADDRESS,
+                          .at = loan_of(b, site, type),
+                          .dest = dest,
+                          .args = (Operand[1]){source}});
 }
 static Operand matches_text(Builder *b, Operand value, const Expr *p) {
     Operand *args = NEW(b->arena, Operand, 2);
@@ -130,7 +136,13 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
 static void protect(Builder *b, Subject *s) {
     const Type ty = reference_to(b->arena, SHARED_REF, s->value.type);
     s->loan = (Operand){.slot = add_local(b->arena, b->mir, ty, NULL), .type = ty};
-    lend(b, s->value, s->loan.slot, s->source, ty);
+    Operand held = s->value;
+    held.moving = false;
+    emit(b, (Instruction){.kind = ADDRESS,
+                          .at = loan_of(b, s->source, ty),
+                          .dest = s->loan.slot,
+                          .args = (Operand[1]){held},
+                          .matched = true});
 }
 static void release(Builder *b, Subjects subjects) {
     for (size_t j = 0; j < subjects.count; ++j) {

@@ -287,9 +287,9 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
             continue;
         }
         const char *prefix = "";
-        if (expr->kind == BLOCK && expr->node->kind != N_FOR && expr->node->kind != N_COMPTIME &&
-            !item->next && item->node->kind != N_COMPTIME_LET && item->kind != LET &&
-            item->kind != UNPACK && item->kind != DEFER) {
+        if (expr->kind == BLOCK && !expr->value.statements_only && !item->next &&
+            item->node->kind != N_COMPTIME_LET && item->kind != LET && item->kind != UNPACK &&
+            item->kind != DEFER) {
             prefix = "value: ";
         }
         if (expr->kind == ARM && expr->value.arm.guard == item) {

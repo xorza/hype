@@ -1,3 +1,5 @@
+use core.marker.Copy
+
 struct Pack { weight: u32 }
 struct Player { hp: i32, pack: Pack }
 struct Wrap { inner: Player }
@@ -186,6 +188,18 @@ fn invalid_loan(view: &View, pack: Pack) {
     invalid_parameter(pack)
     read(view.best, view.best)
 }
+
+// An operand is named by its own place, also where the one after it is made by other statements.
+comptime ORIGIN = Point(x: 1)
+struct Point { x: i32 }
+impl Copy for Point { }
+fn beside(pack: Pack, other: Pack, n: i32) {
+    pack.move().drop()
+    put(pack.move(), ORIGIN, 0)
+    other.move().drop()
+    put(other.move(), Point(x: 0), n + 1)
+}
+fn put(pack: Pack, at: Point, n: i32) { pack.drop() }
 
 fn unused_move(pack: Pack) {
     pack.move()

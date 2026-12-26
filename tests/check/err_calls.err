@@ -55,27 +55,33 @@ src/main.hype:38:5: error: `lacking` is not declared
 src/main.hype:39:13: error: `Lacking` is not declared
     let of: Lacking = Pair.new()
             ^^^^^^^
-src/main.hype:47:20: error: expected `Pair[_, _]`, found `u8`
+src/main.hype:48:21: error: expected 2 arguments, found 1
+    let made: i32 = both(1_i32)
+                    ^^^^^^^^^^^
+src/main.hype:49:5: error: expected 2 arguments, found 1
+    both("a").a.drop()
+    ^^^^^^^^^
+src/main.hype:54:20: error: expected `Pair[_, _]`, found `u8`
     let f = first(&2_u8)
                    ^^^^
-src/main.hype:48:5: error: `lacking` is not declared
+src/main.hype:55:5: error: `lacking` is not declared
     lacking((p: absent(), n: 1))
     ^^^^^^^
-src/main.hype:48:17: error: `absent` is not declared
+src/main.hype:55:17: error: `absent` is not declared
     lacking((p: absent(), n: 1))
                 ^^^^^^
-src/main.hype:48:30: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:55:30: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     lacking((p: absent(), n: 1))
                              ^
-src/main.hype:49:5: error: `lacking` is not declared
+src/main.hype:56:5: error: `lacking` is not declared
     lacking((n: 2, p: absent()))
     ^^^^^^^
-src/main.hype:49:17: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:56:17: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     lacking((n: 2, p: absent()))
                 ^
-src/main.hype:49:23: error: `absent` is not declared
+src/main.hype:56:23: error: `absent` is not declared
     lacking((n: 2, p: absent()))
                       ^^^^^^
-src/main.hype:50:5: error: `lacking` is not declared
+src/main.hype:57:5: error: `lacking` is not declared
     lacking((p: 1_i32, n: 3))
     ^^^^^^^

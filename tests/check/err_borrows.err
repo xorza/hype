@@ -196,72 +196,90 @@ src/main.hype:256:5: error: `xs[0].hp` is lent, and the loan is still used: this
 src/main.hype:255:13: note: lent here
     let r = &xs[0].hp
             ^^^^^^^^^
-src/main.hype:268:18: error: `*xs[0]` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
+src/main.hype:264:5: error: `xs[0..2][0].hp` is lent, and the loan is still used: this assigns to it
+    *xs[0] = Player(hp: 5)
+    ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:263:13: note: lent here
+    let r = &xs[0..2][0].hp
+            ^^^^^^^^^^^^^^^
+src/main.hype:267:5: error: `xs[0].hp` is lent, and the loan is still used: this assigns to it
+    *xs[0..2][0] = Player(hp: 6)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:266:13: note: lent here
+    let s = &xs[0].hp
+            ^^^^^^^^^
+src/main.hype:276:38: error: `xs[0].of.first` is lent, and the loan is still used: this runs a destructor, which may change it
+    xs[0..1][0] = Emptying(of: &mut b)
+                                     ^
+src/main.hype:275:13: note: lent here
+    let r = &xs[0].of.first
+            ^^^^^^^^^^^^^^^
+src/main.hype:288:18: error: `*xs[0]` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
     let q = &mut *xs[0]
                  ^^^^^^
-src/main.hype:265:16: note: lent here
+src/main.hype:285:16: note: lent here
         kept = &mut *xs[0]
                ^^^^^^^^^^^
-src/main.hype:268:19: error: `*xs[0]` is lent as `&mut`, and the loan is still used: this reads it
+src/main.hype:288:19: error: `*xs[0]` is lent as `&mut`, and the loan is still used: this reads it
     let q = &mut *xs[0]
                   ^^^^^
-src/main.hype:265:16: note: lent here
+src/main.hype:285:16: note: lent here
         kept = &mut *xs[0]
                ^^^^^^^^^^^
-src/main.hype:278:55: error: `w.of.first` is lent, and the loan is still used: this runs a destructor, which may change it
+src/main.hype:298:55: error: `w.of.first` is lent, and the loan is still used: this runs a destructor, which may change it
 fn destroyed_param(w: Emptying) -> &i64 { &w.of.first }
                                                       ^
-src/main.hype:278:43: note: lent here
+src/main.hype:298:43: note: lent here
 fn destroyed_param(w: Emptying) -> &i64 { &w.of.first }
                                           ^^^^^^^^^^^
-src/main.hype:285:5: error: `held.w.of.first` is lent, and the loan is still used: this runs a destructor, which may change it
+src/main.hype:305:5: error: `held.w.of.first` is lent, and the loan is still used: this runs a destructor, which may change it
     }
     ^
-src/main.hype:284:16: note: lent here
+src/main.hype:304:16: note: lent here
         kept = &held.w.of.first
                ^^^^^^^^^^^^^^^^
-src/main.hype:292:28: error: `w.of.first` is lent, and the loan is still used: this runs a destructor, which may change it
+src/main.hype:312:28: error: `w.of.first` is lent, and the loan is still used: this runs a destructor, which may change it
     w = Emptying(of: &mut b)
                            ^
-src/main.hype:291:13: note: lent here
+src/main.hype:311:13: note: lent here
     let r = &w.of.first
             ^^^^^^^^^^^
-src/main.hype:302:9: error: `y` is lent, and the loan is still used: this assigns to it
+src/main.hype:322:9: error: `y` is lent, and the loan is still used: this assigns to it
         y += 1
         ^^^^^^
-src/main.hype:305:13: note: lent here
+src/main.hype:325:13: note: lent here
         r = &y
             ^^
-src/main.hype:303:9: error: `x` is lent, and the loan is still used: this assigns to it
+src/main.hype:323:9: error: `x` is lent, and the loan is still used: this assigns to it
         x += 1
         ^^^^^^
-src/main.hype:300:13: note: lent here
+src/main.hype:320:13: note: lent here
     mut r = &x
             ^^
-src/main.hype:312:5: error: `xs[a].first` is lent, and the loan is still used: this assigns to it
+src/main.hype:332:5: error: `xs[a].first` is lent, and the loan is still used: this assigns to it
     xs[b].len = 1
     ^^^^^^^^^^^^^
-src/main.hype:311:16: note: lent here
+src/main.hype:331:16: note: lent here
     let held = &xs[a].first
                ^^^^^^^^^^^^
-src/main.hype:318:5: error: `missing` is not declared
+src/main.hype:338:5: error: `missing` is not declared
     missing()
     ^^^^^^^
-src/main.hype:323:16: error: this value ends while a reference to it is still used
+src/main.hype:343:16: error: this value ends while a reference to it is still used
     let sums = &[
                ^^
-src/main.hype:323:5: note: a value in no place ends with its statement
+src/main.hype:343:5: note: a value in no place ends with its statement
     let sums = &[
     ^^^^^^^^^^^^^
-src/main.hype:328:13: error: this value ends while a reference to it is still used
+src/main.hype:348:13: error: this value ends while a reference to it is still used
     let w = &mut [
             ^^^^^^
-src/main.hype:328:5: note: a value in no place ends with its statement
+src/main.hype:348:5: note: a value in no place ends with its statement
     let w = &mut [
     ^^^^^^^^^^^^^^
-src/main.hype:334:5: error: the result refers to this value, which ends with the call
+src/main.hype:354:5: error: the result refers to this value, which ends with the call
     &[
     ^^
-src/main.hype:334:5: note: a value in no place ends with its statement
+src/main.hype:354:5: note: a value in no place ends with its statement
     &[
     ^^

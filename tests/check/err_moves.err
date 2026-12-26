@@ -1,270 +1,282 @@
-src/main.hype:19:13: error: `Player` is not copyable: `.move()` gives it away
+src/main.hype:21:13: error: `Player` is not copyable: `.move()` gives it away
     let d = b
             ^
-src/main.hype:20:11: error: `Player` is not copyable: `.move()` gives it away
+src/main.hype:22:11: error: `Player` is not copyable: `.move()` gives it away
     store(b)
           ^
-src/main.hype:21:17: error: `Player` is not copyable: `.move()` gives it away
+src/main.hype:23:17: error: `Player` is not copyable: `.move()` gives it away
     Wrap(inner: b).drop()
                 ^
-src/main.hype:22:9: error: `Player` is not copyable: `.move()` gives it away
+src/main.hype:24:9: error: `Player` is not copyable: `.move()` gives it away
     m = b
         ^
-src/main.hype:23:14: error: `Player` is not copyable: `.move()` gives it away
+src/main.hype:25:14: error: `Player` is not copyable: `.move()` gives it away
     let e = (b)
              ^
-src/main.hype:24:23: error: `Player` is not copyable: `.move()` gives it away
+src/main.hype:26:23: error: `Player` is not copyable: `.move()` gives it away
     let f = if flag { b } else { m }
                       ^
-src/main.hype:24:34: error: `Player` is not copyable: `.move()` gives it away
+src/main.hype:26:34: error: `Player` is not copyable: `.move()` gives it away
     let f = if flag { b } else { m }
                                  ^
-src/main.hype:25:13: error: `Pack` is not copyable: `.move()` gives it away
+src/main.hype:27:13: error: `Pack` is not copyable: `.move()` gives it away
     let g = b.pack
             ^^^^^^
-src/main.hype:26:15: error: `Player` is not copyable: `.move()` gives it away
+src/main.hype:28:15: error: `Player` is not copyable: `.move()` gives it away
     let h = { b }
               ^
-src/main.hype:32:5: error: `a` was moved, and holds no value here
+src/main.hype:34:5: error: `a` was moved, and holds no value here
     a.hp.drop()
     ^^^^
-src/main.hype:30:13: note: moved here
+src/main.hype:32:13: note: moved here
     let b = a.move()
             ^
-src/main.hype:33:5: error: `a.hp` was moved, and holds no value here
+src/main.hype:35:5: error: `a.hp` was moved, and holds no value here
     a.hp
     ^^^^
-src/main.hype:32:5: note: moved here
+src/main.hype:34:5: note: moved here
     a.hp.drop()
     ^^^^
-src/main.hype:38:5: error: `big_table` was moved, and holds no value here
+src/main.hype:40:5: error: `big_table` was moved, and holds no value here
     big_table.hp
     ^^^^^^^^^^^^
-src/main.hype:37:5: note: moved here
+src/main.hype:39:5: note: moved here
     big_table.drop()
     ^^^^^^^^^
-src/main.hype:43:5: error: `a` was moved, and holds no value here
+src/main.hype:45:5: error: `a` was moved, and holds no value here
     a
     ^
-src/main.hype:42:21: note: moved here
+src/main.hype:44:21: note: moved here
     if flag { store(a.move()) }
                     ^
-src/main.hype:48:5: error: `a` was moved, and holds no value here
+src/main.hype:50:5: error: `a` was moved, and holds no value here
     a.hp + b.hp
     ^^^^
-src/main.hype:47:21: note: moved here
+src/main.hype:49:21: note: moved here
     if flag { store(a.move()) } else { store(b.move()) }
                     ^
-src/main.hype:48:12: error: `b` was moved, and holds no value here
+src/main.hype:50:12: error: `b` was moved, and holds no value here
     a.hp + b.hp
            ^^^^
-src/main.hype:47:46: note: moved here
+src/main.hype:49:46: note: moved here
     if flag { store(a.move()) } else { store(b.move()) }
                                              ^
-src/main.hype:54:15: error: `a` was moved, and holds no value here
+src/main.hype:56:15: error: `a` was moved, and holds no value here
         store(a.move())
               ^
-src/main.hype:54:15: note: moved here, in an earlier turn of the loop
+src/main.hype:56:15: note: moved here, in an earlier turn of the loop
         store(a.move())
               ^
-src/main.hype:61:12: error: `w` was moved, and holds no value here
+src/main.hype:63:12: error: `w` was moved, and holds no value here
     change(w)
            ^
-src/main.hype:60:12: note: moved here
+src/main.hype:62:12: note: moved here
     change(w.move())
            ^
-src/main.hype:66:11: error: `a` was moved, and holds no value here
+src/main.hype:68:11: error: `a` was moved, and holds no value here
     store(a.move())
           ^
-src/main.hype:65:11: note: moved here
+src/main.hype:67:11: note: moved here
     store(a.move())
           ^
-src/main.hype:71:11: error: `a` was moved, and holds no value here
+src/main.hype:73:11: error: `a` was moved, and holds no value here
     read(&a)
           ^
-src/main.hype:70:11: note: moved here
+src/main.hype:72:11: note: moved here
     store(a.move())
           ^
-src/main.hype:76:5: error: `a` was moved, and holds no value here
+src/main.hype:78:5: error: `a` was moved, and holds no value here
     a.hp()
     ^
-src/main.hype:75:5: note: moved here
+src/main.hype:77:5: note: moved here
     a.retire().drop()
     ^
-src/main.hype:81:5: error: `a.pack` was moved, and holds no value here
+src/main.hype:83:5: error: `a.pack` was moved, and holds no value here
     a
     ^
-src/main.hype:80:10: note: moved here
+src/main.hype:82:10: note: moved here
     keep(a.pack.move())
          ^^^^^^
-src/main.hype:87:5: error: `a.pack` was moved, and holds no value here
+src/main.hype:89:5: error: `a.pack` was moved, and holds no value here
     a.pack.weight
     ^^^^^^^^^^^^^
-src/main.hype:85:10: note: moved here
+src/main.hype:87:10: note: moved here
     keep(a.pack.move())
          ^^^^^^
-src/main.hype:92:5: error: `a` was moved, and holds no value here
+src/main.hype:94:5: error: `a` was moved, and holds no value here
     a.hp = 1
     ^^^^^^^^
-src/main.hype:91:11: note: moved here
+src/main.hype:93:11: note: moved here
     store(a.move())
           ^
-src/main.hype:98:20: error: `a` was moved, and holds no value here
+src/main.hype:100:20: error: `a` was moved, and holds no value here
     both(a.move(), a.hp)
                    ^^^^
-src/main.hype:98:10: note: moved here
+src/main.hype:100:10: note: moved here
     both(a.move(), a.hp)
          ^
-src/main.hype:104:5: error: `b` was moved, and holds no value here
+src/main.hype:106:5: error: `b` was moved, and holds no value here
     b.pack.weight += b.move().pack.weight
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:104:22: note: moved here
+src/main.hype:106:22: note: moved here
     b.pack.weight += b.move().pack.weight
                      ^
-src/main.hype:108:13: error: this is behind a reference, and what is not copyable is not moved out of one
+src/main.hype:110:13: error: this is behind a reference, and what is not copyable is not moved out of one
     let a = *r
             ^^
-src/main.hype:109:13: error: this is behind a reference, and what is not copyable is not moved out of one
+src/main.hype:111:13: error: this is behind a reference, and what is not copyable is not moved out of one
     let b = r.pack
             ^^^^^^
-src/main.hype:110:5: error: this is behind a reference, and what is not copyable is not moved out of one
+src/main.hype:112:5: error: this is behind a reference, and what is not copyable is not moved out of one
     r.retire().drop()
     ^
-src/main.hype:111:6: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/main.hype:113:6: error: `.move()` and `.drop()` end a place, and this one is behind a reference
     (*r).drop()
      ^^
-src/main.hype:112:11: error: this is behind a reference, and what is not copyable is not moved out of one
+src/main.hype:114:11: error: this is behind a reference, and what is not copyable is not moved out of one
     store(*w)
           ^^
-src/main.hype:113:14: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/main.hype:115:14: error: `.move()` and `.drop()` end a place, and this one is behind a reference
     let c = (*w).move()
              ^^
-src/main.hype:114:10: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/main.hype:116:10: error: `.move()` and `.drop()` end a place, and this one is behind a reference
     keep(w.pack.move())
          ^^^^^^
-src/main.hype:115:12: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:117:12: error: this is behind a `&`, and only a `&mut` changes what it refers to
     change(view.best)
            ^^^^^^^^^
-src/main.hype:116:13: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/main.hype:118:13: error: `.move()` and `.drop()` end a place, and this one is behind a reference
     let d = view.best.move()
             ^^^^^^^^^
-src/main.hype:126:14: error: `n` was moved, and holds no value here
+src/main.hype:128:14: error: `n` was moved, and holds no value here
     let a = &n
              ^
-src/main.hype:121:13: note: moved here
+src/main.hype:123:13: note: moved here
     let m = n.move()
             ^
-src/main.hype:127:14: error: `k` was moved, and holds no value here
+src/main.hype:129:14: error: `k` was moved, and holds no value here
     let b = &k
              ^
-src/main.hype:122:5: note: moved here
+src/main.hype:124:5: note: moved here
     k.drop()
     ^
-src/main.hype:128:14: error: `p` was moved, and holds no value here
+src/main.hype:130:14: error: `p` was moved, and holds no value here
     let d = &p
              ^
-src/main.hype:123:13: note: moved here
+src/main.hype:125:13: note: moved here
     let c = p.move()
             ^
-src/main.hype:129:14: error: `q` was moved, and holds no value here
+src/main.hype:131:14: error: `q` was moved, and holds no value here
     let e = &q
              ^
-src/main.hype:124:5: note: moved here
+src/main.hype:126:5: note: moved here
     q.drop()
     ^
-src/main.hype:130:13: error: `r` was moved, and holds no value here
+src/main.hype:132:13: error: `r` was moved, and holds no value here
     let t = r
             ^
-src/main.hype:125:13: note: moved here
+src/main.hype:127:13: note: moved here
     let s = r.move()
             ^
-src/main.hype:135:14: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/main.hype:137:14: error: `.move()` and `.drop()` end a place, and this one is behind a reference
     let hp = r.hp.move()
              ^^^^
-src/main.hype:136:5: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/main.hype:138:5: error: `.move()` and `.drop()` end a place, and this one is behind a reference
     r.pack.weight.drop()
     ^^^^^^^^^^^^^
-src/main.hype:137:14: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/main.hype:139:14: error: `.move()` and `.drop()` end a place, and this one is behind a reference
     let n = (*w).move()
              ^^
-src/main.hype:142:13: error: this value is in no place, and is given away without `.move()`
+src/main.hype:144:13: error: this value is in no place, and is given away without `.move()`
     let p = make().move()
             ^^^^^^
-src/main.hype:143:5: error: this value is in no place, and is given away without `.move()`
+src/main.hype:145:5: error: this value is in no place, and is given away without `.move()`
     make.move()().drop()
     ^^^^
-src/main.hype:145:5: error: this value is in no place, and is given away without `.move()`
+src/main.hype:147:5: error: this value is in no place, and is given away without `.move()`
     make().move(1).drop()
     ^^^^^^
-src/main.hype:145:5: error: expected 0 arguments, found 1
+src/main.hype:147:5: error: expected 0 arguments, found 1
     make().move(1).drop()
     ^^^^^^^^^^^^^^
-src/main.hype:146:5: error: expected 0 arguments, found 1
+src/main.hype:148:5: error: expected 0 arguments, found 1
     make().drop(2)
     ^^^^^^^^^^^^^^
-src/main.hype:147:13: error: this value is in no place, and is given away without `.move()`
+src/main.hype:149:13: error: this value is in no place, and is given away without `.move()`
     let s = (n + 1).move()
             ^^^^^^^
-src/main.hype:148:13: error: this value is in no place, and is given away without `.move()`
+src/main.hype:150:13: error: this value is in no place, and is given away without `.move()`
     let t = 5_i32.move()
             ^^^^^
-src/main.hype:149:10: error: `Pack` is not copyable: `.move()` gives it away
+src/main.hype:151:10: error: `Pack` is not copyable: `.move()` gives it away
     keep(make().pack)
          ^^^^^^^^^^^
-src/main.hype:156:5: error: `pack` was moved, and holds no value here
+src/main.hype:158:5: error: `pack` was moved, and holds no value here
     pack.drop()
     ^^^^
-src/main.hype:155:8: note: moved here
+src/main.hype:157:8: note: moved here
     if pack.move() is Some(p) { return }
        ^^^^
-src/main.hype:165:5: error: `name` was moved, and holds no value here
+src/main.hype:167:5: error: `name` was moved, and holds no value here
     name.len().drop()
     ^^^^
-src/main.hype:164:11: note: moved here
+src/main.hype:166:11: note: moved here
     lend(&name.move(), &list.move())
           ^^^^
-src/main.hype:166:5: error: `list` was moved, and holds no value here
+src/main.hype:168:5: error: `list` was moved, and holds no value here
     list.len().drop()
     ^^^^
-src/main.hype:164:25: note: moved here
+src/main.hype:166:25: note: moved here
     lend(&name.move(), &list.move())
                         ^^^^
-src/main.hype:172:9: error: `n` was moved, and holds no value here
+src/main.hype:174:9: error: `n` was moved, and holds no value here
         n.drop()
         ^
-src/main.hype:170:5: note: moved here
+src/main.hype:172:5: note: moved here
     n.move().drop()
     ^
-src/main.hype:173:9: error: `n` was moved, and holds no value here
+src/main.hype:175:9: error: `n` was moved, and holds no value here
         n.drop()
         ^
-src/main.hype:172:9: note: moved here
+src/main.hype:174:9: note: moved here
         n.drop()
         ^
-src/main.hype:178:13: error: `n` was moved, and holds no value here
+src/main.hype:180:13: error: `n` was moved, and holds no value here
     let a = n + n
             ^
-src/main.hype:177:5: note: moved here
+src/main.hype:179:5: note: moved here
     n.move().drop()
     ^
-src/main.hype:182:28: error: `Missing` is not declared
+src/main.hype:184:28: error: `Missing` is not declared
 fn invalid_parameter(arg: &Missing) {}
                            ^^^^^^^
-src/main.hype:185:23: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:187:23: error: this is behind a `&`, and only a `&mut` changes what it refers to
     invalid_parameter(view.best)
                       ^^^^^^^^^
-src/main.hype:186:23: error: `Pack` is not copyable: `.move()` gives it away
+src/main.hype:188:23: error: `Pack` is not copyable: `.move()` gives it away
     invalid_parameter(pack)
                       ^^^^
-src/main.hype:187:5: error: expected 1 argument, found 2
+src/main.hype:189:5: error: expected 1 argument, found 2
     read(view.best, view.best)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:187:5: error: this value is not used: `.drop()` discards it
+src/main.hype:189:5: error: this value is not used: `.drop()` discards it
     read(view.best, view.best)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:187:21: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:189:21: error: this is behind a `&`, and only a `&mut` changes what it refers to
     read(view.best, view.best)
                     ^^^^^^^^^
-src/main.hype:191:5: error: this value is not used: `.drop()` discards it
+src/main.hype:198:9: error: `pack` was moved, and holds no value here
+    put(pack.move(), ORIGIN, 0)
+        ^^^^
+src/main.hype:197:5: note: moved here
+    pack.move().drop()
+    ^^^^
+src/main.hype:200:9: error: `other` was moved, and holds no value here
+    put(other.move(), Point(x: 0), n + 1)
+        ^^^^^
+src/main.hype:199:5: note: moved here
+    other.move().drop()
+    ^^^^^
+src/main.hype:205:5: error: this value is not used: `.drop()` discards it
     pack.move()
     ^^^^

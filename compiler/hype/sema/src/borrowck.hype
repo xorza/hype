@@ -59,7 +59,11 @@ comptime LoanId = Id[Loan]
 /// be used.
 @derive(Copy, Eq)
 pub struct Loan {
+    /// What is lent, as it is written.
     pub place: Place,
+    /// How many of its steps lead to what is lent: all of them, but where it is matched behind a
+    /// pointer, which is held in place of what it leads to.
+    steps: usize,
     /// The local the reference is written to, or into.
     holder: LocalId,
     borrow: Borrow,
@@ -393,7 +397,7 @@ impl Borrowck {
                     .Ref(borrow:, place: lent) => {
                         let (ty:, regions: inner) = self.lend(borrow, lent, place, dest, at)
                         let variance = match borrow {
-                            .Shared => Variance.Covariant,
+                            .Shared | .Matched => Variance.Covariant,
                             .Mutable | .TwoPhase => Variance.Invariant,
                         }
                         self.regions.relate(program, ty, inner, dest.inner(), variance, at)
@@ -555,7 +559,8 @@ impl Borrowck {
     }
 
     /// `holder = &lent`, whose regions are `dest`: a loan whose region outlives the
-    /// reference's, of a place whose regions are those of what the reference refers to.
+    /// reference's, of a place whose regions are those of what the reference refers to. Of a
+    /// place behind a pointer there is none, but where it is matched the pointer is lent.
     fn lend(
         self: &mut Self,
         borrow: Borrow,
@@ -564,12 +569,15 @@ impl Borrowck {
         dest: PlaceRegions,
         at: Point,
     ) -> (ty: TyId, regions: PlaceRegions) {
-        if self.mir.is_behind_pointer(self.program, lent) {
+        let before_pointer = self.mir.before_pointer(self.program, lent)
+        if before_pointer is Some(_) && borrow != Borrow.Matched {
             return self.place(lent, at)
         }
+        let steps = before_pointer else self.mir.projection(lent).len()
         let region = self.regions.add()
         assert(borrow != Borrow.TwoPhase || self.mir.projection(holder).is_empty())
-        self.loans.push(Loan(place: lent, holder: holder.local, borrow:, at:, region:)).drop()
+        let loan = Loan(place: lent, steps:, holder: holder.local, borrow:, at:, region:)
+        self.loans.push(loan).drop()
         let reference = self.regions.nth(dest, 0)
         self.regions.outlives(region, reference, at)
         let (ty:, regions: inner) = self.place(lent, at)
@@ -1573,7 +1581,7 @@ impl Borrowck {
             },
             .Ref(borrow:, place: lent) => {
                 let kind = match borrow {
-                    .Shared => UseKind.Lend(Mutability.Shared),
+                    .Shared | .Matched => UseKind.Lend(Mutability.Shared),
                     .Mutable => UseKind.Lend(Mutability.Mutable),
                     .TwoPhase => UseKind.Reserve,
                 }
@@ -1623,65 +1631,50 @@ impl Borrowck {
         // The fewer of the two are asked: most locals are never lent.
         if lent.len() <= state.len() {
             for nth in lent.start()..lent.end() {
-                if self.overwrites(place, self.loans[LoanId.new(nth)].place) {
+                if self.overwrites(place, LoanId.new(nth)) {
                     state.remove(LoanId.new(nth)).drop()
                 }
             }
         } else {
-            state.retain(|loan| !self.overwrites(place, self.loans[loan].place))
+            state.retain(|loan| !self.overwrites(place, loan))
         }
     }
 
-    /// Whether writing `place` surely replaces what `lent` goes through, or is. Which value of
-    /// an array a position is of is not known, so what goes through one is not.
-    fn overwrites(self: &Self, place: Place, lent: Place) -> bool {
+    /// The steps that lead to what a loan is of.
+    fn lent_steps(self: &Self, loan: LoanId) -> &[Projection] {
+        let Loan(place:, steps:, ..) = self.loans[loan]
+        &self.mir.projection(place)[..steps]
+    }
+
+    /// Whether writing `place` surely replaces what `loan` is of, or what that is reached through.
+    /// Which value of an array a position is of is not known, so what goes through one is not.
+    fn overwrites(self: &Self, place: Place, loan: LoanId) -> bool {
         let written = self.mir.projection(place)
-        let lent_steps = self.mir.projection(lent)
-        place.local == lent.local &&
+        let lent_steps = self.lent_steps(loan)
+        place.local == self.loans[loan].place.local &&
             written.len() <= lent_steps.len() &&
             written == &lent_steps[..written.len()] &&
             !written.iter().any(|step| step is .Index(..) | .Range(..))
     }
 
-    /// Whether a use of `used` may reach what `lent` is: one is inside the other, or both are
-    /// in values of an array that may be one, and the use reaches as far as `depth` says.
-    fn conflicts(self: &Self, lent: Place, used: Place, depth: Depth) -> bool {
-        if lent.local != used.local {
-            return false
+    /// Where a use of `used` and what `loan` is of may be one, or one inside the other. None where
+    /// they are apart.
+    fn meeting(self: &Self, loan: LoanId, used: Place) -> Option[Meeting] {
+        if self.loans[loan].place.local != used.local {
+            return None
         }
-        let place = lent
-        let lent = self.mir.projection(lent)
-        let used = self.mir.projection(used)
-        mut shared = 0_usize
-        while shared < min(lent.len(), used.len()) && lent[shared] == used[shared] {
-            shared += 1
-        }
-        // Two fields of one struct are apart, and two of one variant; the fields of two
-        // variants lie over each other, and two positions of an array may be one, as two
-        // ranges of it may meet.
-        if shared < min(lent.len(), used.len()) {
-            let overlaps = match lent[shared], used[shared] {
-                .VariantField(variant: a, ..), .VariantField(variant: b, ..) => a != b,
-                .Index(..) | .Range(..), .Index(..) | .Range(..) => true,
-                _, _ => false,
-            }
-            if !overlaps {
-                return false
-            }
-        }
-        match depth {
-            .Shallow => lent.len() <= used.len() ||
-                !(&lent[used.len()..]).contains(&Projection.Deref),
-            .Deep => true,
-            .Drop => self.is_destroyed_through(place, used.len()),
-        }
+        Meeting.of(self.lent_steps(loan), self.mir.projection(used))
     }
 
-    /// Whether `lent` is behind a `&mut`, and no `&`, of a value with a destructor that lies past
-    /// its first `reached` steps.
-    fn is_destroyed_through(self: &Self, lent: Place, reached: usize) -> bool {
-        let steps = self.mir.projection(lent)
-        mut ty = self.mir.locals[lent.local].ty
+    /// Whether what `steps` lead to from `local` is behind a `&mut`, and no `&`, of a value with a
+    /// destructor that lies past the first `reached` of them.
+    fn is_destroyed_through(
+        self: &Self,
+        local: LocalId,
+        steps: &[Projection],
+        reached: usize,
+    ) -> bool {
+        mut ty = self.mir.locals[local].ty
         mut is_owned = false
         mut is_through = false
         for nth in 0..steps.len() {
@@ -1732,11 +1725,26 @@ impl Borrowck {
             return false
         }
         let Loan(place:, borrow:, ..) = self.loans[loan]
-        if !self.conflicts(place, used.place, used.depth) {
+        let Meeting(past_used:, past_lent:) = self.meeting(loan, used.place) else { return false }
+        // What a pointer leads to is none of what is matched.
+        if borrow == Borrow.Matched &&
+                self.mir.before_pointer(self.program, used.place) is Some(steps) &&
+                steps >= past_lent {
+            return false
+        }
+        let lent = self.lent_steps(loan)
+        let is_reached = match used.depth {
+            // And what leads to it stays as it is.
+            .Shallow => borrow == Borrow.Matched ||
+                !(&lent[past_used..]).contains(&Projection.Deref),
+            .Deep => true,
+            .Drop => self.is_destroyed_through(place.local, lent, past_used),
+        }
+        if !is_reached {
             return false
         }
         let is_mutable = match borrow {
-            .Shared => false,
+            .Shared | .Matched => false,
             .Mutable => true,
             .TwoPhase => state.get(loan) == Some(Phase.Activated),
         }
@@ -1868,6 +1876,46 @@ impl Borrowck {
     }
 }
 
+/// Where two paths from one local meet: how many steps of each come before what lies past the end of
+/// the other.
+@derive(Copy, Eq)
+struct Meeting { past_used: usize, past_lent: usize }
+
+impl Meeting {
+    /// Two fields of one struct are apart, and two of one variant; the fields of two variants lie
+    /// over each other, and two positions of an array may be one, as two ranges of it may meet.
+    fn of(lent: &[Projection], used: &[Projection]) -> Option[Meeting] {
+        mut nth = value_step(lent, 0)
+        mut at = value_step(used, 0)
+        mut is_same = true
+        while nth < lent.len() && at < used.len() {
+            if is_same && lent[nth] != used[at] {
+                match lent[nth], used[at] {
+                    .VariantField(variant: a, ..), .VariantField(variant: b, ..) if a != b => { },
+                    .Index(..) | .Range(..), .Index(..) | .Range(..) => { },
+                    _, _ => return None,
+                }
+                is_same = false
+            }
+            nth = value_step(lent, nth + 1)
+            at = value_step(used, at + 1)
+        }
+        Some(Meeting(past_used: nth, past_lent: at))
+    }
+}
+
+/// The step from the `nth` on that leads into a value: a range that another position follows is
+/// passed over, as `xs[0..2][0]` is the value `xs[0]`, and two paths are told apart step by step.
+fn value_step(steps: &[Projection], nth: usize) -> usize {
+    mut nth = nth
+    while nth + 1 < steps.len() &&
+            steps[nth] is .Range(..) &&
+            steps[nth + 1] is .Index(..) | .Range(..) {
+        nth += 1
+    }
+    nth
+}
+
 /// A use of a place and of what is reached through it.
 fn deep(place: Place, kind: UseKind) -> Option[Use] {
     Some(Use(place:, depth: Depth.Deep, kind:))
@@ -1898,4 +1946,37 @@ fn access(kind: UseKind) -> Access {
         .Destroy => Access.Destroy,
         .End => panic("an end is an error of its own"),
     }
+}
+
+test "two paths meet step by step" {
+    let a = Projection.Field(0)
+    let b = Projection.Field(1)
+    let i = Projection.Index(LocalId.new(1))
+    let j = Projection.Index(LocalId.new(2))
+    let r = Projection.Range(start: LocalId.new(3), end: LocalId.new(4))
+    let d = Projection.Deref
+    let meet = |past_used: usize, past_lent: usize| Some(Meeting(past_used:, past_lent:))
+    // One that is lent and one that is used: a field, another, an index, a range, an index in a
+    // range, and what a reference refers to.
+    let steps = [a, b, i, r, r, i, d]
+    let ends = [0_usize, 1, 2, 3, 4, 6, 7]
+    for lent in 0_usize..6 {
+        for used in 0_usize..6 {
+            let is_position = lent >= 2 && lent < 5 && used >= 2 && used < 5
+            let expected = if lent == used || is_position {
+                meet(ends[lent + 1] - ends[lent], ends[used + 1] - ends[used])
+            } else {
+                None
+            }
+            let lent = &steps[ends[lent]..ends[lent + 1]]
+            assert(Meeting.of(lent, &steps[ends[used]..ends[used + 1]]) == expected)
+        }
+    }
+    // What lies past the shorter of the two.
+    assert(Meeting.of(&[r, i, d, a], &[j]) == meet(2, 1))
+    assert(Meeting.of(&[i, d], &[r, j, d, a]) == meet(2, 3))
+    assert(Meeting.of(&[r, r, i], &[]) == meet(2, 0))
+    // Past two positions that may be one, nothing is told apart.
+    assert(Meeting.of(&[i, a, d], &[r, j, b]) == meet(2, 3))
+    assert(Meeting.of(&[a, i], &[b, i]) == None)
 }

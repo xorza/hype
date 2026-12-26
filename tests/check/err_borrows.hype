@@ -257,6 +257,26 @@ fn element_replaced(mut xs: Array[Player, 2], at: usize) {
     show(r)
 }
 
+// Nor is a value of a range another than the array's.
+fn range_replaced(mut a: Player, mut b: Player, mut c: Player) {
+    mut xs = [&mut a, &mut b]
+    let r = &xs[0..2][0].hp
+    *xs[0] = Player(hp: 5)
+    show(r)
+    let s = &xs[0].hp
+    *xs[0..2][0] = Player(hp: 6)
+    show(s)
+    let t = &xs[0..2][0].hp
+    show(t)
+    *xs[0] = Player(hp: 7)
+}
+fn range_destroyed(mut a: Buf, mut b: Buf) {
+    mut xs = [Emptying(of: &mut a)]
+    let r = &xs[0].of.first
+    xs[0..1][0] = Emptying(of: &mut b)
+    show(r)
+}
+
 // Writing one value ends no loan of what another refers to.
 fn element_kept(mut a: i64, mut b: i64, mut c: i64, mut d: i64) {
     mut kept = &mut d

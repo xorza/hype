@@ -18,3 +18,11 @@ fn main() {
 fn last[comptime N: usize](xs: &Array[u8, N]) -> u8 { xs[N - 1] }
 
 fn lasts() -> u8 { last(&[1, 2]) + last(&[1, 2, 3]) }
+
+// Each index is checked once, as no operator changes the rows, but where a call is made after one
+// was: that may.
+fn beside(rows: &[&[i64]], n: usize) -> i64 { rows[0][n + 1] + rows[1][rows.len() - 1] }
+
+fn behind(rows: &[&[i64]]) -> i64 { rows[0][at()] }
+
+fn at() -> usize { 1 }

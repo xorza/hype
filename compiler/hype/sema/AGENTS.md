@@ -38,6 +38,9 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **Two impls overlap where their headers unify**, a bound never telling them apart, so solving finds one
   impl or none. It is why `for` asks for `Iterator` and then `IntoIterator`, and `?` calls `From` only
   where the two errors differ: Rust's blanket impls behind both would overlap every other impl.
+- **A trait's `dyn` is judged before any value is computed**, with the signature of every function of every trait read: a value may make a
+  table, whose slots are counted from them. Refused: to read them on demand, which the reading of a signature that names the `dyn` waits on
+  itself.
 - **`Send` and `Sync` are found by the solver from what a type holds**, a type that holds itself taken
   as so until something in it is not, as rustc's
   [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html). An impl for a struct says all there is
@@ -102,6 +105,10 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **A use of a place says how deep it goes, one of three, and what ends a value asks a question of its own**, as rustc's
   [`AccessDepth` and `PlaceConflictBias`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_borrowck/src/places_conflict.rs).
   Refused: a flag where two places are compared, which leaves its callers to know the side to err to.
+- **What is matched is held by a loan of a kind of its own, `Borrow.Matched`**, while a later value or a guard runs: no reference that leads
+  to it may be assigned, and another field beside it may. rustc keeps the same with
+  [fake borrows](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/matches/util.rs), one of each prefix, as a `&`
+  of `*r` does not keep `r` from being assigned. Refused: a plain `&` of each prefix, which refuses a guard that changes another field.
 - **An assignment writes its place once, when each scope in its value has ended**: what one statement or call writes goes straight
   there, and any other value is made in a local first, as rustc's
   [`stmt_expr`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/stmt.rs) makes each. So is one

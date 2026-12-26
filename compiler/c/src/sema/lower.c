@@ -209,7 +209,21 @@ Operand operand(Builder *b, const Expr *e) {
     }
     return named;
 }
+// Whether evaluating the expression writes to no place.
 bool inert(const Expr *e) {
+    if (e->kind == UNARY || e->kind == SEQUENCE_LENGTH || e->kind == BUILTIN) {
+        for (const Expr *arg = e->first; arg; arg = arg->next) {
+            if (!inert(arg)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (e->kind == BINARY) {
+        const Tag op = e->value.op;
+        return op < V_ASSIGN && op != V_AND && op != V_OR && inert(e->first) &&
+               inert(e->first->next);
+    }
     if (e->kind == TAKE) {
         e = e->first;
     }
@@ -400,6 +414,7 @@ static void branch(Builder *b, const Expr *expr, size_t dest) {
     place(b, no);
     if (otherwise) {
         into(b, otherwise, dest);
+        unwind(b, mark);
         const bool falls = b->block != NULL;
         jump(b, join);
         if (through || falls) {
@@ -634,6 +649,16 @@ static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
     *box = (Expr){.node = expr->node, .kind = STRUCT, .type = expr->type};
     emit(b, (Instruction){.kind = ASSEMBLE, .at = box, .args = args, .dest = dest});
 }
+// Writes the `()` of an expression that gives it by no instruction of its own, so that a local has
+// its value on each way to where it is read. The result is read by nothing in the body.
+static void write_unit(Builder *b, const Expr *expr, size_t dest) {
+    if (b->block && dest && dest != SIZE_MAX && expr->type.kind == UNIT) {
+        emit(b, (Instruction){.kind = COPY,
+                              .dest = dest,
+                              .args = (Operand[1]){{.type = expr->type, .slot = SIZE_MAX}},
+                              .at = expr});
+    }
+}
 void into(Builder *b, const Expr *expr, size_t dest) {
     if (!b->block) {
         return;
@@ -648,8 +673,11 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         b->scope = expr;
         Cleanup *outer = b->cleanup;
         Cleanup *oldest_defer = NULL;
+        bool has_tail = false;
         for (const Expr *stmt = arg; stmt && b->block; stmt = stmt->next) {
             b->statement = stmt;
+            has_tail = !expr->value.statements_only && stmt->kind != LET && stmt->kind != UNPACK &&
+                       stmt->kind != DEFER;
             if (stmt->kind == DEFER) {
                 cleanup(b, NULL, stmt->first);
                 if (!oldest_defer) {
@@ -680,6 +708,9 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         }
         b->scope = saved_scope;
         b->statement = saved_statement;
+        if (!has_tail) {
+            write_unit(b, expr, dest);
+        }
         break;
     }
     case CALL_FN:
@@ -754,6 +785,9 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case BINARY: {
         if (!binds(expr)) {
             binary(b, expr, dest);
+            if (expr->kind == BINARY && expr->value.op >= V_ASSIGN) {
+                write_unit(b, expr, dest);
+            }
             break;
         }
         if (dest == SIZE_MAX) {
@@ -857,9 +891,12 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case GLOBAL:
     case TAKE:
     case BINDING:
-        if ((expr->kind == LITERAL && expr->type.kind == UNIT) ||
-            (dest == SIZE_MAX &&
-             (expr->kind == LITERAL || expr->kind == PARAM_VALUE || expr->kind == GLOBAL))) {
+        if (expr->kind == LITERAL && expr->type.kind == UNIT) {
+            write_unit(b, expr, dest);
+            break;
+        }
+        if (dest == SIZE_MAX &&
+            (expr->kind == LITERAL || expr->kind == PARAM_VALUE || expr->kind == GLOBAL)) {
             break;
         }
         {
@@ -870,13 +907,18 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         break;
     case DROP:
         into(b, arg, SIZE_MAX);
+        write_unit(b, expr, dest);
         break;
     case IF:
         branch(b, expr, dest);
+        if (!arg->next->next) {
+            write_unit(b, expr, dest);
+        }
         break;
     case LOOP:
     case WHILE:
         loop_body(b, expr);
+        write_unit(b, expr, dest);
         break;
     case BREAK:
     case CONTINUE: {
