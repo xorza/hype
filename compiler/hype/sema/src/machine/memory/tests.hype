@@ -1,0 +1,340 @@
+//! What a run may read and write, and what it finds there.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.vec.Vec
+use machine.allocation.{SlotId, Written}
+use machine.memory.Memory
+use machine.pointer.{Base, Pointer}
+use machine.stack.{BYTES_MAX, Full}
+use mir.Step
+use value.layout.Layout
+use value.undefined.Undefined
+
+/// Of a value of `size` bytes aligned to one.
+fn of_bytes(size: u64) -> Layout {
+    Layout(size:, align: 1)
+}
+
+/// One more slot of a memory's stack, of `size` bytes.
+fn pushed(memory: &mut Memory, size: u64) -> SlotId {
+    memory.push(of_bytes(size)) catch _ { panic("it fits") }
+}
+
+/// A place in a live slot, in its life now.
+fn place_in(memory: &Memory, slot: SlotId, offset: u64) -> Pointer {
+    mut at = memory.start(slot)
+    at.offset = offset
+    at
+}
+
+/// Whether the pointers of a live slot are kept as `offsets` says, in that order.
+fn stand_at(memory: &Memory, slot: SlotId, offsets: &[u64]) -> bool {
+    let pointers = &memory.stack.slots[slot.index()].pointers
+    mut is_as_said = pointers.len() == offsets.len()
+    for nth in 0..offsets.len() {
+        is_as_said = is_as_said && pointers[nth].at == offsets[nth]
+    }
+    is_as_said
+}
+
+test "a value is read as written low byte first" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 16)
+    let end = place_in(&memory, a, 8)
+    assert(memory.write(place_in(&memory, a, 0), 8, 0x0102_0304_0506_0708) == Ok(()))
+    // Only the low bytes asked for are written.
+    assert(memory.write(end, 2, 0xaabb_ccdd) == Ok(()))
+    let cases = [
+        (at: 0_u64, size: 8_u64, bits: 0x0102_0304_0506_0708_u64),
+        (at: 0, size: 1, bits: 0x08),
+        (at: 1, size: 2, bits: 0x0607),
+        (at: 4, size: 4, bits: 0x0102_0304),
+        (at: 8, size: 2, bits: 0xccdd),
+        (at: 0, size: 0, bits: 0),
+        (at: 16, size: 0, bits: 0),
+    ]
+    for (at:, size:, bits:) in &cases {
+        assert(memory.read(place_in(&memory, a, *at), *size) == Ok(*bits))
+    }
+}
+
+test "a byte never written or past the end is not read" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 8)
+    let b = pushed(&mut memory, 4)
+    let start = place_in(&memory, a, 0)
+    assert(memory.read(start, 1) == Err(Undefined.Unset))
+    memory.write(start, 4, 7).drop()
+    assert(memory.read(start, 4) == Ok(7))
+    // One byte of the eight is enough.
+    assert(memory.read(place_in(&memory, a, 3), 2) == Err(Undefined.Unset))
+    assert(memory.read(place_in(&memory, a, 5), 4) == Err(Undefined.OutOfBounds))
+    assert(memory.read(place_in(&memory, a, 9), 0) == Err(Undefined.OutOfBounds))
+    let last = place_in(&memory, a, 0xffff_ffff_ffff_ffff)
+    assert(memory.read(last, 2) == Err(Undefined.OutOfBounds))
+    let other = place_in(&memory, b, 0)
+    assert(memory.write(other, 4, 9) == Ok(()))
+    assert(memory.copy(other, place_in(&memory, a, 5), 4) == Err(Undefined.OutOfBounds))
+    // What ended is not read either, and the allocation beside it is as it was.
+    memory.renew(a)
+    assert(memory.read(place_in(&memory, a, 0), 4) == Err(Undefined.Unset))
+    assert(memory.read(start, 4) == Err(Undefined.Dead))
+    assert(memory.read(other, 4) == Ok(9))
+}
+
+test "a use past the end of a local reaches none of the next" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 8)
+    let b = pushed(&mut memory, 8)
+    let next = place_in(&memory, b, 0)
+    memory.write(next, 8, 0x55).drop()
+    memory.write(place_in(&memory, a, 0), 8, 1).drop()
+    let past = place_in(&memory, a, 8)
+    assert(memory.read(past, 1) == Err(Undefined.OutOfBounds))
+    assert(memory.write(past, 1, 7) == Err(Undefined.OutOfBounds))
+    assert(memory.copy(next, place_in(&memory, a, 4), 8) == Err(Undefined.OutOfBounds))
+    assert(memory.copy(place_in(&memory, a, 4), next, 8) == Err(Undefined.OutOfBounds))
+    // What is inside goes from the one to the other, with the pointers at offsets of its own.
+    assert(memory.write_pointer(place_in(&memory, a, 0), next) == Ok(()))
+    assert(memory.copy(place_in(&memory, a, 0), next, 8) == Ok(()))
+    assert(memory.read_pointer(next) == Ok(next))
+    assert(stand_at(&memory, a, &[0]))
+    assert(stand_at(&memory, b, &[0]))
+    memory.renew(a)
+    assert(memory.read_pointer(next) == Ok(next))
+}
+
+test "a copy keeps which bytes are set" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 8)
+    let b = pushed(&mut memory, 8)
+    let from = place_in(&memory, a, 0)
+    let to = place_in(&memory, b, 0)
+    // As a struct of a `u8`, a byte of padding and a `u16`.
+    memory.write(from, 1, 0x11).drop()
+    memory.write(place_in(&memory, a, 2), 2, 0x3322).drop()
+    memory.write(to, 4, 0xffff_ffff).drop()
+    assert(memory.copy(from, to, 4) == Ok(()))
+    assert(memory.read(to, 1) == Ok(0x11))
+    assert(memory.read(place_in(&memory, b, 2), 2) == Ok(0x3322))
+    assert(memory.read(place_in(&memory, b, 1), 1) == Err(Undefined.Unset))
+    // Inside one allocation, over itself.
+    assert(memory.copy(from, place_in(&memory, a, 2), 4) == Ok(()))
+    assert(memory.read(place_in(&memory, a, 2), 1) == Ok(0x11))
+    assert(memory.read(place_in(&memory, a, 3), 1) == Err(Undefined.Unset))
+    assert(memory.read(place_in(&memory, a, 4), 2) == Ok(0x3322))
+    assert(memory.read(from, 1) == Ok(0x11))
+}
+
+test "a pointer is copied with its bytes and reaches nothing past its life" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 8)
+    let b = pushed(&mut memory, 24)
+    let c = pushed(&mut memory, 8)
+    let target = place_in(&memory, a, 4)
+    memory.write(target, 4, 7).drop()
+    // As a struct of a `u32`, 4 bytes of padding and a reference.
+    memory.write(place_in(&memory, b, 0), 4, 1).drop()
+    let second = place_in(&memory, b, 8)
+    assert(memory.write_pointer(second, target) == Ok(()))
+    assert(memory.read_pointer(second) == Ok(target))
+    // Its bytes are no number, whole or in part.
+    assert(memory.read(second, 8) == Err(Undefined.PointerRead))
+    assert(memory.read(place_in(&memory, b, 15), 1) == Err(Undefined.PointerRead))
+
+    // The struct 8 bytes on, over itself: the pointer goes with it, and the padding copied
+    // over the one it had leaves no pointer there.
+    let third = place_in(&memory, b, 16)
+    assert(memory.copy(place_in(&memory, b, 0), second, 16) == Ok(()))
+    assert(memory.read_pointer(third) == Ok(target))
+    assert(memory.read_pointer(second) == Err(Undefined.Unset))
+    assert(memory.stack.slots[1].pointers.len() == 1)
+    // Into another allocation, and a pointer copied in part is not carried.
+    let other = place_in(&memory, c, 0)
+    assert(memory.copy(third, other, 8) == Ok(()))
+    assert(memory.read_pointer(other) == Ok(target))
+    assert(memory.copy(place_in(&memory, b, 12), other, 8) == Ok(()))
+    assert(memory.stack.slots[2].pointers.is_empty())
+    // A write beside a pointer leaves it, one of no byte too, and one over its last byte
+    // forgets it.
+    assert(memory.write(place_in(&memory, b, 12), 4, 0) == Ok(()))
+    assert(memory.write(place_in(&memory, b, 20), 0, 0) == Ok(()))
+    assert(memory.stack.slots[1].pointers.len() == 1)
+    assert(memory.write(place_in(&memory, b, 23), 1, 0) == Ok(()))
+    assert(memory.stack.slots[1].pointers.is_empty())
+
+    // Written in any order they stand sorted, and one over parts of two takes the place of both.
+    let d = pushed(&mut memory, 40)
+    for at in &[24_u64, 0, 8, 32] {
+        assert(memory.write_pointer(place_in(&memory, d, *at), target) == Ok(()))
+    }
+    assert(stand_at(&memory, d, &[0, 8, 24, 32]))
+    let start = place_in(&memory, d, 0)
+    assert(memory.write_pointer(place_in(&memory, d, 28), start) == Ok(()))
+    assert(stand_at(&memory, d, &[0, 8, 28]))
+    assert(memory.read_pointer(place_in(&memory, d, 28)) == Ok(start))
+    // Two carried over none, before one that stays, and none over one of the middle.
+    assert(memory.write(start, 8, 0) == Ok(()))
+    assert(stand_at(&memory, d, &[8, 28]))
+    let e = pushed(&mut memory, 24)
+    assert(memory.copy(start, place_in(&memory, e, 0), 16) == Ok(()))
+    assert(memory.write_pointer(place_in(&memory, e, 16), start) == Ok(()))
+    assert(stand_at(&memory, e, &[8, 16]))
+    assert(memory.write(place_in(&memory, d, 8), 8, 0) == Ok(()))
+    assert(memory.copy(place_in(&memory, e, 8), start, 16) == Ok(()))
+    assert(stand_at(&memory, d, &[0, 8, 28]))
+    assert(memory.read_pointer(start) == Ok(target))
+    assert(memory.read_pointer(place_in(&memory, d, 8)) == Ok(start))
+    // No byte is none of a pointer, inside of it too.
+    assert(memory.bytes(place_in(&memory, d, 4), 0) is Ok(_))
+
+    // Where the target's storage ends, the pointer reaches nothing.
+    memory.renew(a)
+    assert(memory.read(target, 4) == Err(Undefined.Dead))
+    assert(memory.write(target, 4, 1) == Err(Undefined.Dead))
+    assert(memory.read_pointer(target) == Err(Undefined.Dead))
+    assert(memory.aligned(target, 1) == Err(Undefined.Dead))
+    assert(memory.moved(target, Some(0), Step.Forward) == Ok(target))
+    assert(memory.moved(target, Some(1), Step.Forward) == Err(Undefined.Dead))
+}
+
+test "a number is no pointer and a pointer no number" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 16)
+    let start = place_in(&memory, a, 0)
+    let second = place_in(&memory, a, 8)
+    memory.write(start, 8, 1).drop()
+    memory.write_pointer(second, start).drop()
+    // Bytes that hold a number are a pointer to that address, which reaches no byte.
+    let number = memory.read_pointer(start) catch _ { panic("a number is read as one") }
+    assert(memory.bytes(number, 1) is Err(_))
+    assert(memory.bytes(number, 0) is Ok(_))
+    // The start of a pointer past their own is none.
+    assert(memory.read_pointer(place_in(&memory, a, 4)) == Err(Undefined.NoPointer))
+    assert(memory.read_pointer(second) == Ok(start))
+    // A read that ends in the pointer, or starts in it, reaches its bytes.
+    let one = memory.bytes(start, 8) catch _ { panic("they are set") }
+    assert(one == &[1, 0, 0, 0, 0, 0, 0, 0])
+    assert(memory.read(place_in(&memory, a, 4), 5) == Err(Undefined.PointerRead))
+    assert(memory.read(place_in(&memory, a, 12), 4) == Err(Undefined.PointerRead))
+}
+
+test "a place is aligned by its allocation and its offset" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let wide = memory.push(Layout(size: 16, align: 8)) catch _ { panic("it fits") }
+    let narrow = memory.push(Layout(size: 16, align: 2)) catch _ { panic("it fits") }
+    // 8 is a multiple of 1, 2, 4 and 8, and 4 of no more than 4.
+    for align in &[1_u64, 2, 4, 8] {
+        assert(memory.aligned(place_in(&memory, wide, 8), *align) == Ok(()))
+    }
+    assert(memory.aligned(place_in(&memory, wide, 4), 4) == Ok(()))
+    assert(memory.aligned(place_in(&memory, wide, 4), 8) == Err(Undefined.Misaligned))
+    assert(memory.aligned(place_in(&memory, wide, 1), 2) == Err(Undefined.Misaligned))
+    // An offset of 8 into an allocation aligned to 2 is no more than 2 aligned.
+    assert(memory.aligned(place_in(&memory, narrow, 8), 2) == Ok(()))
+    assert(memory.aligned(place_in(&memory, narrow, 8), 4) == Err(Undefined.Misaligned))
+}
+
+test "a pointer moves inside its allocation and to its end" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 16)
+    let past = Err(Undefined.OutOfBounds)
+    let cases = [
+        (from: 0_u64, bytes: Some(8_u64), step: Step.Forward, to: Some(8_u64)),
+        (from: 8, bytes: Some(8), step: Step.Forward, to: Some(16)),
+        (from: 8, bytes: Some(9), step: Step.Forward, to: None),
+        (from: 16, bytes: Some(16), step: Step.Back, to: Some(0)),
+        (from: 4, bytes: Some(5), step: Step.Back, to: None),
+        // A count whose bytes overflow is past every end.
+        (from: 4, bytes: None, step: Step.Forward, to: None),
+        (from: 4, bytes: Some(0xffff_ffff_ffff_ffff), step: Step.Forward, to: None),
+    ]
+    for (from:, bytes:, step:, to:) in &cases {
+        let moved = memory.moved(place_in(&memory, a, *from), *bytes, *step)
+        assert(moved == match *to {
+            Some(to) => Ok(place_in(&memory, a, to)),
+            None => past,
+        })
+    }
+}
+
+test "an allocation begins unset and within the bound" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 4)
+    memory.write(place_in(&memory, a, 0), 4, 9).drop()
+    // Exactly the rest fits, in one allocation or in several, and one byte more does not.
+    pushed(&mut memory, BYTES_MAX - 4).drop()
+    pushed(&mut memory, 0).drop()
+    assert(memory.push(of_bytes(1)) == Err(Full()))
+    assert(memory.push(of_bytes(0xffff_ffff_ffff_ffff)) == Err(Full()))
+    assert(memory.stack.live_count == 3)
+}
+
+/// `at`, moved on by `offset`.
+fn at_offset(at: Pointer, offset: u64) -> Pointer {
+    at.moved(offset) catch _ { panic("it is in a value") }
+}
+
+test "a pointer moves past the end of its value and not past the last address" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let start = memory.data("hi!".as_bytes(), 1, Vec.new(heap))
+    let last = Pointer(base: start.base, life: start.life, offset: !0)
+    assert(start.moved(!0) == Ok(last))
+    assert(
+        start.along(5, 1 << 61) == Ok(Pointer(base: start.base, life: start.life, offset: 5 << 61)),
+    )
+    assert(last.moved(0) == Ok(last))
+    assert(last.moved(1) == Err(Undefined.OutOfBounds))
+    // 8 * 2^61 is 2^64.
+    assert(start.along(8, 1 << 61) == Err(Undefined.OutOfBounds))
+    let number = Pointer(base: Base.Number, life: 0, offset: 8)
+    assert(number.along(1 << 62, 0) == Ok(number))
+    assert(number.moved(1) == Err(Undefined.NoPointer))
+}
+
+test "data is read and never written outside the bound of the calls" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    assert(memory.is_empty())
+    let text = memory.data("hi!".as_bytes(), 1, Vec.new(heap))
+    let empty = memory.data(&[], 1, Vec.new(heap))
+    assert(!memory.is_empty())
+    assert(memory.read(text, 3) == Ok(0x21_69_68))
+    assert(memory.read(empty, 0) == Ok(0))
+    assert(memory.read(text, 4) == Err(Undefined.OutOfBounds))
+    assert(memory.read(empty, 1) == Err(Undefined.OutOfBounds))
+    // The whole bound is a call's, and data is held while it runs too.
+    let local = pushed(&mut memory, BYTES_MAX)
+    let words = memory.data(&[1, 0, 0, 0, 2, 0, 0, 0], 4, Vec.new(heap))
+    assert(memory.aligned(words, 4) == Ok(()))
+    assert(memory.aligned(words, 8) == Err(Undefined.Misaligned))
+    let local = place_in(&memory, local, 0)
+    assert(memory.copy(words, local, 8) == Ok(()))
+    assert(memory.read(local, 8) == Ok(0x2_0000_0001))
+    assert(memory.write(words, 1, 1) == Err(Undefined.ReadOnly))
+    assert(memory.write_bytes(text, "o".as_bytes()) == Err(Undefined.ReadOnly))
+    assert(memory.write_pointer(words, local) == Err(Undefined.ReadOnly))
+    assert(memory.copy(local, words, 8) == Err(Undefined.ReadOnly))
+    assert(memory.copy(words, words, 8) == Err(Undefined.ReadOnly))
+    // A pointer in it is read as any other, and taken out as zeros.
+    let rest = at_offset(text, 2)
+    let sevens = [7_u8, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
+    let table = memory.data(sevens.as_slice(), 8, Vec.from(heap, [Written(at: 4, to: rest)]))
+    assert(memory.read_pointer(at_offset(table, 4)) == Ok(rest))
+    let taken = memory.copied_out(table, 12) catch _ { panic("it is inside") }
+    assert(taken.as_slice() == &[7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0])
+    let found = memory.pointers(at_offset(table, 2), 10)
+    assert(found.as_slice() == &[Written(at: 2, to: rest)])
+    assert(memory.pointers(table, 11).is_empty())
+    assert(memory.pointers(at_offset(table, 5), 7).is_empty())
+    // The text is the first held, and the table the fourth.
+    assert(memory.data_at(rest) == Ok(Some(0)))
+    assert(memory.data_at(table) == Ok(Some(3)))
+    assert(memory.data_at(local) == Ok(None))
+    // Past its end is said first, and no byte is none of it.
+    assert(memory.write(text, 4, 1) == Err(Undefined.OutOfBounds))
+    assert(memory.write_bytes(text, &[]) == Ok(()))
+    assert(memory.read(text, 3) == Ok(0x21_69_68))
+}
