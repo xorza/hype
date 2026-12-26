@@ -5,8 +5,8 @@ use core.alloc.Heap
 use core.panic.panic
 use core.vec.Vec
 use deflate.Format
-use deflate.samples.{grain_of, log_of}
 use effort.Effort
+use samples.{grain_of, log_of}
 use std.bench.Bench
 
 fn pack(heap: Heap, bench: Bench, bytes: &Vec[u8], effort: Effort) {

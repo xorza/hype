@@ -1,0 +1,45 @@
+//! Bytes read and copied several at a time.
+
+use core.simd.Simd
+
+/// The 8 bytes there, the first one the lowest. 16 have to be there.
+pub fn word_at(bytes: &[u8], at: usize) -> u64 {
+    Simd[u64, 2].from_bits(Simd[u8, 16].load(&bytes[at..])).to_array()[0]
+}
+
+/// The first bytes over and over, by how many there are of them.
+comptime TURNS: Array[Array[u8, 16], 16] = turns()
+
+fn turns() -> Array[Array[u8, 16], 16] {
+    mut turns: Array[Array[u8, 16], 16] = Array.filled(Array.filled(0))
+    for distance in 1..16_usize {
+        for at in 0..16_usize {
+            turns[distance][at] = u8.wrapping_from(at % distance)
+        }
+    }
+    turns
+}
+
+/// Copies what stands `distance` before `at` there, of which the copy may itself be a part. It writes up to 15 bytes more.
+pub fn repeat(output: &mut [u8], at: usize, len: usize, distance: usize) {
+    mut from = at.wrapping_sub(distance)
+    mut to = at
+    let end = at.wrapping_add(len)
+    if distance >= 16 {
+        while to < end {
+            Simd[u8, 16].load(&output[from..]).store(&mut output[to..])
+            from = from.wrapping_add(16)
+            to = to.wrapping_add(16)
+        }
+        return
+    }
+    let turn = Simd[u8, 16].load(&output[from..]).lookup(Simd.of(TURNS[distance]))
+    let step = usize.from(STEPS[distance])
+    while to < end {
+        turn.store(&mut output[to..])
+        to = to.wrapping_add(step)
+    }
+}
+
+/// How many of 16 bytes are whole turns, by how many there are to a turn.
+comptime STEPS: Array[u8, 16] = [16, 16, 16, 15, 16, 15, 12, 14, 16, 9, 10, 11, 12, 13, 14, 15]

@@ -1,11 +1,11 @@
-//! Bytes to pack, which `test_data.py` makes too.
+//! Bytes to pack, which the scripts of `test_data` make too.
 @when(test || bench) module
 
 use core.alloc.Heap
 use core.string.String
 use core.vec.Vec
 
-/// Numbers that look like chance, by the rule of `noise` of `test_data.py`.
+/// Numbers that look like chance, by the rule of `noise` of those scripts.
 struct Noise { seed: u32 }
 
 impl Noise {
