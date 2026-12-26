@@ -67,7 +67,7 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **The program is 64 submissions ahead at most**, and waits in `submit` past that, so what is recorded and what waits to be freed is bounded.
 - **A wrong use is a panic that names the object, and what a program cannot know is an error.** A pipeline of another format than its pass is a
   bug, and a device that is gone is none.
-- **Shaders are to be written in Hype**, by [a proposal of its own](../../docs/proposal-shaders-in-hype.md), so a struct is declared once for both sides. Until then a tool from
+- **Shaders are to be written in Hype**, by [a proposal of its own](../../docs/NOT%20READY%20proposal-shaders-in-hype.md), so a struct is declared once for both sides. Until then a tool from
   outside makes them. Refused: WGSL, a second language to keep for good; compiled shaders alone, by which nothing holds the two sides to one layout.
 - **A `Shader` is one program in the form of each driver**, `ShaderForms`: SPIR-V, and text in Metal's language. A program names it once and never asks which
   system it is on, as with [wgpu](https://docs.rs/wgpu/latest/wgpu/struct.ShaderModuleDescriptorPassthrough.html). `compile_shaders.py` writes both, from the GLSL

@@ -1,6 +1,6 @@
 # What a GPU takes, and what Hype's checks cost there
 
-2026-12-26. For [the proposal](../proposal-shaders-in-hype.md) to compile shaders from Hype.
+2026-12-26. For [the proposal](../NOT%20READY%20proposal-shaders-in-hype.md) to compile shaders from Hype.
 
 ## What Hype's checks cost
 
