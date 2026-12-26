@@ -990,11 +990,16 @@ impl Sides {
         if a == b {
             return true
         }
-        if param_index(program, a.arg) is Some(index) {
+        let of_a = param_index(program, a.arg)
+        let of_b = param_index(program, b.arg)
+        if of_a is Some(index) && may_stand_for(program, a.arg, b.arg) {
             return bind(program, index, a.side, b, holes, depth)
         }
-        if param_index(program, b.arg) is Some(index) {
+        if of_b is Some(index) && may_stand_for(program, b.arg, a.arg) {
             return bind(program, index, b.side, a, holes, depth)
+        }
+        if of_a is Some(_) || of_b is Some(_) {
+            return false
         }
         let (x:, y:) = match a.arg, b.arg {
             .Ty(x), .Ty(y) => (x:, y:),
@@ -1088,6 +1093,18 @@ impl Sides {
             }
         }
         true
+    }
+}
+
+/// Whether the parameter `param` may be bound to `arg`: one that is not `@unsized` stands for no type
+/// without a size, as an impl for `&T` is not one for `&Str`. Of two parameters, the one that may be
+/// unsized is bound to the other.
+fn may_stand_for(program: &Program, param: Arg, arg: Arg) -> bool {
+    match param, arg {
+        .Ty(param), .Ty(ty) => is_unsized(program, param) ||
+            program.types[ty] is .Assoc(..) ||
+            !is_unsized(program, ty),
+        _, _ => true,
     }
 }
 

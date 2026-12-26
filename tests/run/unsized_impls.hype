@@ -1,0 +1,41 @@
+//- package
+name = "corpus.unsized_impls"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// An impl for `&T` is none for what has no size, whichever of them is written first.
+use core.panic.assert
+
+trait Near { }
+
+impl Near for u8 { }
+
+trait Told {
+    fn told(self: &Self) -> i32
+}
+
+impl[T: Near] Told for &T {
+    fn told(self: &Self) -> i32 {
+        1
+    }
+}
+
+impl Told for &Str {
+    fn told(self: &Self) -> i32 {
+        2
+    }
+}
+
+impl Told for &[u8] {
+    fn told(self: &Self) -> i32 {
+        3
+    }
+}
+
+fn tells(text: &Str, bytes: &[u8], n: &u8) -> i32 {
+    Told.told(&text) * 100 + Told.told(&bytes) * 10 + Told.told(&n)
+}
+
+fn main() {
+    assert(tells("a", &[1, 2], &3) == 231)
+}

@@ -14,6 +14,8 @@ struct Variable {
     const Node *site;
     const char *name;
     Variable *next;
+    // Of a header's parameter that stands for no type without a size.
+    bool sized;
 };
 
 // Arguments that stand together, of which a variable stands for one at least.
@@ -263,10 +265,15 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
     }
     if (a.kind == INFER_TYPE || b.kind == INFER_TYPE) {
         // Of two, what is found stands for what is expected: an error is told where the first is.
-        Variable *v = b.kind == INFER_TYPE ? b.variable : a.variable;
-        const Type value = b.kind == INFER_TYPE ? a : b;
+        const bool second = b.kind == INFER_TYPE &&
+                            (a.kind != INFER_TYPE || a.variable->sized || !b.variable->sized);
+        Variable *v = second ? b.variable : a.variable;
+        const Type value = second ? a : b;
         if (mode.action != ASSIGN_TYPES) {
             return true;
+        }
+        if (v->sized && unsized(value)) {
+            return false;
         }
         if (contains(value, v, depth, mode.headers)) {
             return false;
@@ -363,7 +370,7 @@ static Generics open_header(Arena *arena, Generics params) {
     if (g.count) {
         Variable *variables = NEW(arena, Variable, g.count);
         for (size_t i = 0; i < g.count; ++i) {
-            variables[i] = (Variable){0};
+            variables[i] = (Variable){.sized = !g.params[i]->unsized};
             g.args[i] = open_parameter(arena, g.params[i], &variables[i]);
         }
     }

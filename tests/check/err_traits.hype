@@ -139,6 +139,24 @@ impl Coin for i32 { }
 
 impl Mul for Coin { }
 
+// A parameter that may be unsized stands for what has no size, and meets one that may not at the rest.
+trait Lent { }
+
+impl[@unsized T] Lent for &T { }
+
+impl Lent for &Str { }
+
+trait Held { }
+
+impl[T] Held for &T { }
+
+impl[@unsized T] Held for &T { }
+
+// A `fn` has no size of its own either.
+fn takes_sized[T](x: &T) { }
+
+fn gives(f: &fn()) { takes_sized(f) }
+
 // A method two traits give one type.
 trait Left {
     fn go(self: &Self)

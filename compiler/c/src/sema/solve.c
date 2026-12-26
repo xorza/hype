@@ -118,9 +118,6 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
     for (size_t i = 0; i < args.count; ++i) {
         const Parameter *p = args.params[i];
         const Type actual = args.args[i].type;
-        if (!p->unsized && unsized(actual) && actual.kind != FUNCTION_TYPE) {
-            return (Selection){0};
-        }
         if (!p->must_close && must_close(actual)) {
             return explain(arena, (Selection){.reason = CLOSE_ARGUMENT},
                            (Note){&impl->module->syntax->file, span_of(impl->header.at),
@@ -263,6 +260,15 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
     return (Selection){.kind = BUILT_IN};
 }
 
+// Whether each parameter that is not `@unsized` stands for a type with a size.
+static bool sized_arguments(Generics args) {
+    for (size_t i = 0; i < args.count; ++i) {
+        if (!args.params[i]->unsized && unsized(args.args[i].type)) {
+            return false;
+        }
+    }
+    return true;
+}
 ImplMatch matching_impl(Arena *arena, const Bound *goal) {
     const Type type = goal->args.args[0].type;
     ImplMatch match = {0};
@@ -279,7 +285,7 @@ ImplMatch matching_impl(Arena *arena, const Bound *goal) {
         }
         Generics args = fresh_arguments(arena, impl->generics);
         infer_arguments(args, header, goal->args);
-        if (!inferred(args)) {
+        if (!inferred(args) || !sized_arguments(args)) {
             continue;
         }
         Generics found = substitute_arguments(arena, args, header);

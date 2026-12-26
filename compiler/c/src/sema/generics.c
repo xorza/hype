@@ -254,7 +254,7 @@ struct ArgumentUse {
     ArgumentUse *next;
 };
 bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type) {
-    const bool too_large = unsized(type) && !p->unsized && type.kind != FUNCTION_TYPE;
+    const bool too_large = unsized(type) && !p->unsized;
     if (!too_large && !p->must_close && !c->checked->holdings_ready) {
         // A type can be an argument before the fields of what it holds have been read.
         ArgumentUse *use = NEW(c->arena, ArgumentUse, 1);
