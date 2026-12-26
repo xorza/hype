@@ -333,6 +333,7 @@ static void block_line(Lexer *l, size_t start) {
 }
 static void triple(Lexer *l, size_t after) {
     const size_t start = l->pos;
+    // In a substitution on its line alone: further on would be past the string around it.
     const size_t limit =
         !l->quote && blank(l, spaces(l, after)) ? l->text.length : line_break(l, after);
     l->pos = after;

@@ -1,0 +1,35 @@
+err_quotes_in_subst.hype:2:3: error: the substitution is not closed on its line
+  ${"""
+  ^^^^^
+err_quotes_in_subst.hype:2:5: error: a text of several lines starts after a `"` that ends its line, and a `"` that starts a line as far in closes it
+  ${"""
+    ^^^
+err_quotes_in_subst.hype:4:1: error: a text of several lines starts after a `"` that ends its line, and a `"` that starts a line as far in closes it
+"""
+^^^
+err_quotes_in_subst.hype:7:12: error: the string is not closed on its line
+let line = "${"""
+           ^^^^^^
+err_quotes_in_subst.hype:7:15: error: a text of several lines starts after a `"` that ends its line, and a `"` that starts a line as far in closes it
+let line = "${"""
+              ^^^
+err_quotes_in_subst.hype:10:1: error: a text of several lines starts after a `"` that ends its line, and a `"` that starts a line as far in closes it
+"""
+^^^
+
+File
+  items:
+    Let
+      pattern: Name block
+      value: Str
+        pieces:
+          Subst
+            value: Error """
+    Error
+    Let
+      pattern: Name two
+      value: Int 2
+    Let
+      pattern: Name three
+      value: Int 3
+    Error

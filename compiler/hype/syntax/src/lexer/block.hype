@@ -1,5 +1,6 @@
 //! Blocks: texts of several lines, from a `"` that ends its line to one that starts a line as far in.
 
+use core.cmp.Eq
 use core.marker.Copy
 use scan
 
@@ -107,11 +108,23 @@ pub(parent) fn opens_at(text: &Str, at: usize) -> bool {
     is_blank(text, at + 1)
 }
 
-/// Where the text between three quotes and three more ends, or the first of them where none close it:
-/// on their line, or below it where nothing else is on it.
-pub(parent) fn triple_end(text: &Str, at: usize) -> usize {
+/// Where the three quotes that close a text may stand.
+@derive(Copy, Eq)
+pub(parent) enum Reach {
+    /// On the line of those that open it.
+    Line,
+    /// There, or below where nothing else is on that line.
+    Lines,
+}
+
+/// Where the text between three quotes and three more ends, or the first of them where none close it.
+pub(parent) fn triple_end(text: &Str, at: usize, reach: Reach) -> usize {
     let after = quotes_end(text, at)
-    let end = if is_blank(text, after) { text.len() } else { line_break(text, after) }
+    let end = if reach == Reach.Lines && is_blank(text, after) {
+        text.len()
+    } else {
+        line_break(text, after)
+    }
     match text[after..end].find(TRIPLE) {
         Some(found) => quotes_end(text, after + found),
         None => after,

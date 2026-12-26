@@ -1,0 +1,11 @@
+let block = "
+  ${"""
+"
+"""
+let one = 1
+"""
+let line = "${"""
+let two = 2
+let three = 3
+"""
+let hidden = 1

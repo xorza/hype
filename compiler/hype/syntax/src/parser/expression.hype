@@ -897,6 +897,7 @@ fn arm(parser: &mut Parser) -> NodeId {
 fn picked_arm(parser: &mut Parser) -> NodeId {
     if parser.at(TokenKind.KwComptime) {
         parser.error(SyntaxErrorKind.ComptimeInPickedArms)
+        return parser.nested(arm)
     }
     arm(parser)
 }
