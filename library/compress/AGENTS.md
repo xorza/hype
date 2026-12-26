@@ -6,6 +6,9 @@ Bytes packed and unpacked, in safe code. Each algorithm is a module, `deflate.hy
   once. Refused: a package for each. Cost: a program that names the package has all of it checked.
 - **It is named `compress`**, as Go's [folder of them](https://pkg.go.dev/compress) is. Refused: `compression`, longer in each line that names a module.
 - **No format that stands for every algorithm**, by which a program that reads a PNG would have the code of all of them, as a `Format` is told apart where it runs.
+- **One `UnpackError` for all**, though Deflate gives neither `WindowTooLarge` nor `Unsupported`. Refused: an enum for each algorithm, which who takes several has to join again.
+- **Left out until a program needs it**: Brotli, by which only an older browser is served better now that [all three engines read zstd](https://webkit.org/blog/17798/webkit-features-for-safari-26-3/), for [122,784 bytes](https://chromium.googlesource.com/chromium/src/+/524f39aaebe8cae07b34925fca8a981e93432d92/third_party/brotli/dec/dictionary.h) of words in each program that reads it;
+  LZ4 and Snappy, near which zstd's least effort is; bzip2, which few pack with today.
 
 ## Deflate
 
@@ -14,8 +17,6 @@ As zlib, gzip and PNG have it, from [RFC 1950](https://www.rfc-editor.org/rfc/rf
 `deflate.hype` is what a program calls. `inflate.hype` reads what Deflate packed, by the tables of `codes.hype`, and `stream.hype` what stands around it. `unpack.hype` and `Unpacker` are the two that call it: with room for
 all, and with room that slides. `pack.hype` goes over the bytes, `matches.hype` finds what was there before, and `block.hype` writes what comes of it.
 
-- **Left out until a program needs it**: Brotli, by which only an older browser is served better now that [all three engines read zstd](https://webkit.org/blog/17798/webkit-features-for-safari-26-3/), for [122,784 bytes](https://chromium.googlesource.com/chromium/src/+/524f39aaebe8cae07b34925fca8a981e93432d92/third_party/brotli/dec/dictionary.h) of words in each program that reads it;
-  LZ4 and Snappy, near which zstd's least effort is; bzip2, which few pack with today.
 - **Written from the RFCs, and how is taken from others**: tables that give two literals at once from [fdeflate](https://github.com/image-rs/fdeflate/blob/main/src/huffman.rs), 64 bits read at a time and whole steps copied from
   [libdeflate](https://github.com/ebiggers/libdeflate/blob/master/lib/deflate_decompress.c). Refused: a translation of zlib, whose speed is of another time.
 - **No `unsafe`.** Each place is checked where it is read or written, and a sum that would only be checked before that wraps around. It unpacks at
