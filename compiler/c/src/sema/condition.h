@@ -6,10 +6,9 @@ const BuildCondition *test_condition(Module *m);
 const char *os_variant(Os os);
 const char *arch_variant(Arch arch);
 const Item *path_item(const Module *m, const Node *n);
-const BuildCondition *condition(Module *m, const Node *n);
-const BuildCondition *arm_condition(Module *m, const Node *values, const Node *patterns);
+BuildFacts condition(const Checker *c, const Node *n);
+BuildFacts arm_facts(const Checker *c, const Node *values, const Node *patterns);
 const BuildCondition *both(Module *m, const BuildCondition *left, const BuildCondition *right);
-const BuildCondition *opposite(Module *m, const BuildCondition *term);
 bool implies(const BuildCondition *known, const BuildCondition *needed);
 const char *condition_text(Arena *arena, const BuildCondition *term);
 

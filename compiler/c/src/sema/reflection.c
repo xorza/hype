@@ -5,7 +5,7 @@
 
 static const Type unknown = {.name = "?"};
 static const Type unit = {.kind = UNIT, .name = "()"};
-static bool ident(Checker *c, const Node *n, const char *name) {
+static bool ident(const Checker *c, const Node *n, const char *name) {
     return n->kind == N_NAME && equals(spelling(c->syntax, n->first), name);
 }
 static bool parameter_word(const Checker *c, Text word) {
@@ -107,7 +107,7 @@ bool reflects(Checker *c, const Node *node) {
     }
     return false;
 }
-const Turn *turn_named(Checker *c, const Node *n) {
+const Turn *turn_named(const Checker *c, const Node *n) {
     for (const Turn *turn = c->turn; turn; turn = turn->outer) {
         if (ident(c, n, turn->name)) {
             return turn;

@@ -1,4 +1,5 @@
 #include "condition.h"
+#include "reflection.h"
 #include <assert.h>
 #include <string.h>
 
@@ -14,6 +15,13 @@ const char *arch_variant(Arch arch) {
 
 // One bit per combination of OS, architecture and test mode. An absent condition holds in all.
 typedef enum { SHIPPED, TESTED, BENCHED, MODE_COUNT } BuildMode;
+// How many constants that name one another are followed: past them, as where they are in a circle,
+// the constant itself is what is asked.
+enum { FOLLOWED_MAX = 16 };
+struct FollowedFacts {
+    BuildFacts facts;
+    bool known;
+};
 enum { BUILD_COUNT = (OS_WINDOWS + 1) * (ARCH_X86_64 + 1) * MODE_COUNT, ASKED_MAX = 16 };
 static const unsigned all_builds = (1U << (unsigned)BUILD_COUNT) - 1U;
 typedef enum { BUILT_FOR, ON_OS, ON_ARCH } Selection;
@@ -149,22 +157,23 @@ const BuildCondition *both(Module *m, const BuildCondition *left, const BuildCon
     }
     return pair(m, AND, left, right);
 }
-const BuildCondition *opposite(Module *m, const BuildCondition *term) {
-    if (!term) {
-        return NULL;
-    }
+static const BuildCondition *either(Module *m, const BuildCondition *left,
+                                    const BuildCondition *right) {
+    return left && right ? pair(m, OR, left, right) : NULL;
+}
+static BuildFacts atom(Module *m, const BuildCondition *term) {
     BuildCondition inverse = *term;
     if (term->form == ASKED) {
-        inverse.value.asked.negated = !term->value.asked.negated;
-    } else if (term->form == PLATFORM) {
-        inverse.value.platform.mask ^= all_builds;
-        inverse.value.platform.negated = !term->value.platform.negated;
+        inverse.value.asked.negated = true;
     } else {
-        inverse.form = term->form == AND ? OR : AND;
-        inverse.value.pair.left = opposite(m, term->value.pair.left);
-        inverse.value.pair.right = opposite(m, term->value.pair.right);
+        assert(term->form == PLATFORM);
+        inverse.value.platform.mask ^= all_builds;
+        inverse.value.platform.negated = true;
     }
-    return make(m, inverse);
+    return (BuildFacts){.taken = term, .missed = make(m, inverse)};
+}
+static BuildFacts negated(BuildFacts facts) {
+    return (BuildFacts){.taken = facts.missed, .missed = facts.taken};
 }
 
 static void show(Buffer *out, const BuildCondition *term, Form parent) {
@@ -250,7 +259,40 @@ const Item *path_item(const Module *m, const Node *n) {
     return item && item->node ? item : NULL;
 }
 
-static const BuildCondition *asked(Module *m, const Node *n) {
+// Whether `n`, a name, is one that the body or its generics declare, which no other place has.
+static bool of_body(const Checker *c, const Node *n) {
+    const char *name = copy_text(c->arena, spelling(c->syntax, n->first));
+    return local_binding(c, name) || turn_named(c, n) || parameter_named(c->generics, name);
+}
+static bool names_body(const Checker *c, const Node *n) {
+    if (n->kind == N_NAME) {
+        return of_body(c, n);
+    }
+    for (size_t i = 0; i < n->count; ++i) {
+        const Field *field = &n->fields[i];
+        if (field->kind == CHILD || field->kind == LIST) {
+            for (const Node *part = field->value.node; part; part = part->next) {
+                if (names_body(c, part)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+static const Item *item_at(const Checker *c, const Node *n) {
+    const Node *head = n->kind == N_FIELD ? required(n, R_BASE) : n;
+    return head->kind == N_NAME && !of_body(c, head) ? path_item(c->module, n) : NULL;
+}
+static Checker in_module(const Checker *c, Module *m) {
+    return (Checker){.module = m, .syntax = &m->syntax, .arena = c->arena};
+}
+
+static BuildFacts asked(const Checker *c, const Node *n) {
+    if (names_body(c, n)) {
+        return (BuildFacts){0};
+    }
+    Module *m = c->module;
     const Syntax *s = &m->syntax;
     Buffer key = {.arena = s->arena};
     for (const Token *t = n->first; t <= n->last; ++t) {
@@ -284,67 +326,70 @@ static const BuildCondition *asked(Module *m, const Node *n) {
     repeat(&key, 0, 1);
     const Span span = span_of(n);
     const char *written = copy_text(s->arena, span_text(s, span));
-    return make(
-        m, (BuildCondition){.form = ASKED, .value.asked = {.key = key.data, .written = written}});
+    const BuildCondition term = {.form = ASKED,
+                                 .value.asked = {.key = key.data, .written = written}};
+    return atom(m, make(m, term));
 }
 
-static Lang target(const Module *m, const Node *n) {
-    for (size_t depth = 0; depth < 128; ++depth) {
-        if (n->kind == N_PAREN) {
+static Lang target(const Checker *from, const Node *n, size_t names) {
+    Checker c = *from;
+    for (; names <= FOLLOWED_MAX; ++names) {
+        while (n->kind == N_PAREN) {
             n = required(n, R_INNER);
-            continue;
         }
         if (n->kind == N_CALL) {
-            const Item *f = path_item(m, required(n, R_CALLEE));
+            const Item *f = item_at(&c, required(n, R_CALLEE));
             if (f && f->node && f->node->kind == N_FN) {
                 const Lang which = !strcmp(f->name, "target_os")     ? LI_OS
                                    : !strcmp(f->name, "target_arch") ? LI_ARCH
                                                                      : LI_NONE;
-                const Item *declared = m->scope->lang->items[which];
+                const Item *declared = c.module->scope->lang->items[which];
                 if (declared && declared->module->scope->package == f->module->scope->package) {
                     return which;
                 }
             }
             break;
         }
-        const Item *item = path_item(m, n);
+        const Item *item = item_at(&c, n);
         if (!item || item->node->kind != N_COMPTIME_LET) {
             break;
         }
         n = required(item->node, R_VALUE);
-        m = item->module;
+        c = in_module(&c, item->module);
     }
     return LI_NONE;
 }
-static const BuildCondition *variant(Module *m, Lang which, const Node *n) {
+static BuildFacts variant(const Checker *c, Lang which, const Node *n) {
+    const BuildFacts nothing = {0};
+    Module *m = c->module;
     if (which == LI_NONE) {
-        return NULL;
+        return nothing;
     }
     if (n->kind == N_FIELD) {
-        const Item *base = path_item(m, required(n, R_BASE));
+        const Item *base = item_at(c, required(n, R_BASE));
         const Item *item = m->scope->lang->items[which];
         if (!base || !item || base->node != item->node) {
-            return NULL;
+            return nothing;
         }
     } else if (n->kind != N_VARIANT_NAME) {
-        return NULL;
+        return nothing;
     }
     const Text name = spelling(&m->syntax, n->last);
     if (which == LI_OS) {
         for (unsigned i = 0; i <= OS_WINDOWS; ++i) {
             if (equals(name, os_variant((Os)i))) {
-                return platform(m, ON_OS, i);
+                return atom(m, platform(m, ON_OS, i));
             }
         }
     }
     if (which == LI_ARCH) {
         for (unsigned i = 0; i <= ARCH_X86_64; ++i) {
             if (equals(name, arch_variant((Arch)i))) {
-                return platform(m, ON_ARCH, i);
+                return atom(m, platform(m, ON_ARCH, i));
             }
         }
     }
-    return NULL;
+    return nothing;
 }
 
 // Only the logical operators of a build condition give `test` and `bench` their special meaning.
@@ -371,93 +416,118 @@ bool condition_operand(const Node *site, const Node *name) {
     return true;
 }
 
-static const BuildCondition *read_expression(Module *m, const Node *n, size_t depth) {
-    if (depth >= 128) {
-        return asked(m, n);
-    }
+typedef enum {
+    // Whether tests or benchmarks are built, where the condition itself is written.
+    BUILD_WORD,
+    // A name like any other, in what a constant holds and what a `comptime match` is of.
+    PLAIN_NAME
+} TestIs;
+static bool known(BuildFacts facts) {
+    return facts.taken || facts.missed;
+}
+static BuildFacts pattern(const Checker *c, const Node *value, const Node *pat, size_t names);
+// `names` is how many constants led to `n`.
+static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, size_t names) {
+    Module *m = c->module;
     if (n->kind == N_PAREN) {
-        return read_expression(m, required(n, R_INNER), depth + 1);
+        return read_expression(c, required(n, R_INNER), test, names);
     }
-    if (n->kind == N_NAME) {
-        const Text name = spelling(&m->syntax, n->first);
+    if (n->kind == N_NAME && test == BUILD_WORD) {
+        const Text name = spelling(c->syntax, n->first);
         if (equals(name, "test")) {
-            return test_condition(m);
+            return atom(m, test_condition(m));
         }
         if (equals(name, "bench")) {
-            return platform(m, BUILT_FOR, BENCHED);
+            return atom(m, platform(m, BUILT_FOR, BENCHED));
         }
     }
     if (n->kind == N_UNARY && tag_of(n, R_OP) == V_NOT) {
-        return opposite(m, read_expression(m, required(n, R_OPERAND), depth + 1));
+        return negated(read_expression(c, required(n, R_OPERAND), test, names));
     }
     if (n->kind == N_BINARY) {
         const Tag op = tag_of(n, R_OP);
         const Node *left = required(n, R_LHS);
         const Node *right = required(n, R_RHS);
         if (op == V_AND || op == V_OR) {
-            const BuildCondition *a = read_expression(m, left, depth + 1);
-            const BuildCondition *b = read_expression(m, right, depth + 1);
-            return pair(m, op == V_AND ? AND : OR, a, b);
+            const BuildFacts a = read_expression(c, left, test, names);
+            const BuildFacts b = read_expression(c, right, test, names);
+            if (op == V_AND) {
+                return (BuildFacts){.taken = both(m, a.taken, b.taken),
+                                    .missed = either(m, a.missed, b.missed)};
+            }
+            return (BuildFacts){.taken = either(m, a.taken, b.taken),
+                                .missed = both(m, a.missed, b.missed)};
         }
         if (op == V_EQ || op == V_NE) {
-            const BuildCondition *what = variant(m, target(m, left), right);
-            if (!what) {
-                what = variant(m, target(m, right), left);
+            BuildFacts what = variant(c, target(c, left, names), right);
+            if (!known(what)) {
+                what = variant(c, target(c, right, names), left);
             }
-            if (what) {
-                return op == V_EQ ? what : opposite(m, what);
+            if (known(what)) {
+                return op == V_EQ ? what : negated(what);
             }
         }
     }
-    const Item *item = path_item(m, n);
-    if (item && item->node->kind == N_COMPTIME_LET) {
+    if (n->kind == N_IS) {
+        const BuildFacts told = pattern(c, required(n, R_VALUE), required(n, R_PATTERN), names);
+        const BuildFacts itself = asked(c, n);
+        return (BuildFacts){.taken = told.taken ? told.taken : itself.taken,
+                            .missed = told.missed ? told.missed : itself.missed};
+    }
+    const Item *item = item_at(c, n);
+    if (item && item->node->kind == N_COMPTIME_LET && names < FOLLOWED_MAX) {
         const Package *p = item->module->scope->package;
         if (p->manifest.options && item->module == p->modules) {
-            return asked(m, n);
+            return asked(c, n);
         }
         Constant *value = item->value.constant;
-        if (!value->condition) {
-            value->condition = asked(m, n);
-            value->condition =
-                read_expression(item->module, required(item->node, R_VALUE), depth + 1);
+        if (!value->facts) {
+            value->facts = NEW(c->arena, FollowedFacts, FOLLOWED_MAX);
+            memset(value->facts, 0, FOLLOWED_MAX * sizeof *value->facts);
         }
-        return value->condition;
+        FollowedFacts *read = &value->facts[names];
+        if (!read->known) {
+            const Checker of_constant = in_module(c, item->module);
+            read->facts =
+                read_expression(&of_constant, required(item->node, R_VALUE), PLAIN_NAME, names + 1);
+            read->known = true;
+        }
+        return read->facts;
     }
-    return asked(m, n);
+    return asked(c, n);
 }
-const BuildCondition *condition(Module *m, const Node *n) {
-    return read_expression(m, n, 0);
+BuildFacts condition(const Checker *c, const Node *n) {
+    return read_expression(c, n, BUILD_WORD, 0);
 }
 
-static const BuildCondition *pattern(Module *m, const Node *value, const Node *pat) {
+static BuildFacts pattern(const Checker *c, const Node *value, const Node *pat, size_t names) {
+    if (pat->kind == N_PAREN) {
+        return pattern(c, value, required(pat, R_INNER), names);
+    }
     if (pat->kind == N_BINARY && tag_of(pat, R_OP) == V_BIT_OR) {
-        const BuildCondition *a = pattern(m, value, required(pat, R_LHS));
-        const BuildCondition *b = pattern(m, value, required(pat, R_RHS));
-        return a && b ? pair(m, OR, a, b) : NULL;
+        const BuildFacts a = pattern(c, value, required(pat, R_LHS), names);
+        const BuildFacts b = pattern(c, value, required(pat, R_RHS), names);
+        return (BuildFacts){.taken = either(c->module, a.taken, b.taken),
+                            .missed = both(c->module, a.missed, b.missed)};
     }
     if (pat->kind == N_TRUE || pat->kind == N_FALSE) {
-        for (const Token *t = value->first; t <= value->last; ++t) {
-            if (t->kind == T_IDENT && (equals(spelling(&m->syntax, t), "test") ||
-                                       equals(spelling(&m->syntax, t), "bench"))) {
-                return NULL;
-            }
-        }
-        const BuildCondition *term = condition(m, value);
-        return pat->kind == N_TRUE ? term : opposite(m, term);
+        const BuildFacts facts = read_expression(c, value, PLAIN_NAME, names);
+        return pat->kind == N_TRUE ? facts : negated(facts);
     }
-    return variant(m, target(m, value), pat);
+    return variant(c, target(c, value, names), pat);
 }
-const BuildCondition *arm_condition(Module *m, const Node *values, const Node *patterns) {
-    const BuildCondition *test = NULL;
+BuildFacts arm_facts(const Checker *c, const Node *values, const Node *patterns) {
+    BuildFacts all = {0};
+    bool first = true;
     for (; values && patterns; values = values->next, patterns = patterns->next) {
+        // It never misses, so another pattern of the arm does.
         if (patterns->kind == N_WILDCARD) {
             continue;
         }
-        const BuildCondition *fact = pattern(m, values, patterns);
-        if (!fact) {
-            return NULL;
-        }
-        test = both(m, test, fact);
+        const BuildFacts one = pattern(c, values, patterns, 0);
+        all.taken = both(c->module, all.taken, one.taken);
+        all.missed = first ? one.missed : either(c->module, all.missed, one.missed);
+        first = false;
     }
-    return test;
+    return all;
 }

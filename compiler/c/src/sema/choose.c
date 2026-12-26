@@ -77,9 +77,9 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
             }
         }
         const Node *body = required(at, R_THEN);
-        const BuildCondition *asked = condition(m, required(at, R_CONDITION));
-        assume(m, body, both(m, remaining, asked));
-        remaining = both(m, remaining, opposite(m, asked));
+        const BuildFacts facts = condition(c, required(at, R_CONDITION));
+        assume(m, body, both(m, remaining, facts.taken));
+        remaining = both(m, remaining, facts.missed);
         cases.values[cases.count++] = body;
         at = child(at, R_OTHERWISE);
         if (at && cases.picked < cases.count &&
@@ -109,11 +109,10 @@ static Expr *choose_match(Checker *c, const Node *n, const Node *inner, Type wan
     const BuildCondition *remaining = known_at(m, n->first);
     for (const Node *arm = arms; arm; arm = arm->next) {
         const Node *body = required(arm, R_VALUE);
-        const BuildCondition *asked =
-            arm_condition(m, child(inner, R_SCRUTINEES), child(arm, R_PATTERNS));
-        assume(m, body, both(m, remaining, asked));
-        if (asked && !child(arm, R_GUARD)) {
-            remaining = both(m, remaining, opposite(m, asked));
+        const BuildFacts facts = arm_facts(c, child(inner, R_SCRUTINEES), child(arm, R_PATTERNS));
+        assume(m, body, both(m, remaining, facts.taken));
+        if (!child(arm, R_GUARD)) {
+            remaining = both(m, remaining, facts.missed);
         }
         cases.values[cases.count++] = body;
     }

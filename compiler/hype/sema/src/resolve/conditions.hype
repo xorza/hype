@@ -5,7 +5,9 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use program.condition.{ALWAYS, ConditionId, Fact, Stated, Under, condition_of, condition_of_impl}
+use program.condition.{
+    ALWAYS, ConditionId, Fact, Followed, Stated, Under, condition_of, condition_of_impl,
+}
 use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
@@ -166,14 +168,20 @@ fn implied(
         },
         .Name | .Field(..) => {
             if depth < BINDING_DEPTH_MAX && binding_at(resolver, node) is Some((def:, value:)) {
-                return resolver.away(|resolver| {
+                let followed = Followed(def:, depth:, holds:)
+                if resolver.program.conditions.followed.get(&followed) is Some(condition) {
+                    return *condition
+                }
+                let condition = resolver.away(|resolver| {
                     resolver.enter(resolver.program.defs[def].module)
                     implied(resolver, value, holds, TestIs.Name, depth + 1)
                 })
+                resolver.program.conditions.followed.insert(followed, condition).drop()
+                return condition
             }
             expression_asked(resolver, node)
         },
-        .Binary(op:, lhs:, rhs:) if op is .Eq | .Ne => match variant_equal(
+        .Binary(op:, lhs:, rhs:) if op is .Eq | .Ne => match variant_of_two(
             resolver,
             lhs,
             rhs,
@@ -184,6 +192,13 @@ fn implied(
                 return resolver.program.conditions.fact(fact, holds)
             },
             None => expression_asked(resolver, node),
+        },
+        .Is(value:, pattern:) => {
+            let told = implied_by_pattern(resolver, value, pattern, holds, depth)
+            if told != ALWAYS {
+                return told
+            }
+            expression_asked(resolver, node)
         },
         _ => expression_asked(resolver, node),
     }
@@ -304,9 +319,9 @@ pub fn known_in_arms(
             if resolver.node(pattern) is .Wildcard {
                 continue
             }
-            let matched = implied_by_pattern(resolver, asked, pattern, true)
+            let matched = implied_by_pattern(resolver, asked, pattern, true, 0)
             taken = resolver.program.conditions.both(taken, matched)
-            let missed = implied_by_pattern(resolver, asked, pattern, false)
+            let missed = implied_by_pattern(resolver, asked, pattern, false, 0)
             passed = Some(match passed {
                 Some(passed) => resolver.program.conditions.either(passed, missed),
                 None => missed,
@@ -320,30 +335,39 @@ pub fn known_in_arms(
     known
 }
 
+/// What is known where the value at `asked` matches `pattern`, or where it does not. `depth`
+/// bindings lead to the two.
 fn implied_by_pattern(
     resolver: &mut Resolver,
     asked: NodeId,
     pattern: NodeId,
     holds: bool,
+    depth: u32,
 ) -> ConditionId {
     match resolver.node(pattern) {
-        .Paren(inner) => implied_by_pattern(resolver, asked, inner, holds),
+        .Paren(inner) => implied_by_pattern(resolver, asked, inner, holds, depth),
         .Binary(op: .BitOr, lhs:, rhs:) => {
-            let lhs = implied_by_pattern(resolver, asked, lhs, holds)
-            let rhs = implied_by_pattern(resolver, asked, rhs, holds)
+            let lhs = implied_by_pattern(resolver, asked, lhs, holds, depth)
+            let rhs = implied_by_pattern(resolver, asked, rhs, holds, depth)
             if holds {
                 resolver.program.conditions.either(lhs, rhs)
             } else {
                 resolver.program.conditions.both(lhs, rhs)
             }
         },
-        .True => implied(resolver, asked, holds, TestIs.Name, 0),
-        .False => implied(resolver, asked, !holds, TestIs.Name, 0),
-        _ => match variant_equal(resolver, asked, pattern, 0) {
+        .True => implied(resolver, asked, holds, TestIs.Name, depth),
+        .False => implied(resolver, asked, !holds, TestIs.Name, depth),
+        _ => match variant_equal(resolver, asked, pattern, depth) {
             Some(fact) => resolver.program.conditions.fact(fact, holds),
             None => ALWAYS,
         },
     }
+}
+
+/// What `lhs == rhs` says of the target, whichever of the two asks for it.
+fn variant_of_two(resolver: &mut Resolver, lhs: NodeId, rhs: NodeId, depth: u32) -> Option[Fact] {
+    let fact = variant_equal(resolver, lhs, rhs, depth)
+    if fact is Some(_) { fact } else { variant_equal(resolver, rhs, lhs, depth) }
 }
 
 /// That the target is of the variant at `variant`, where `node` asks for its system or its
@@ -362,6 +386,9 @@ fn variant_equal(
 /// a `comptime` binding of the library's, or a binding of that. It holds what an intrinsic gives
 /// that the package of the item declares.
 fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Asked] {
+    if resolver.node(node) is .Paren(inner) {
+        return asked(resolver, inner, depth)
+    }
     if resolver.node(node) is .Call(callee:, ..) {
         let def = resolver.program.defs[declared_at(resolver, callee)?]
         let (asked:, item:) = match resolver.program.symbols.text(def.name) {

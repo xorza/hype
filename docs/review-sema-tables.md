@@ -878,14 +878,6 @@ Needs: sema-tables-2      Waits for the owner: nothing
 - [ ] `resolve/traits.hype:1214` and `compiler/c/src/sema/conformance.c:51`: an impl of `Copy` never asks it, in either compiler. Target: before `CopyField`, find the part of the field that is not copied, and ask of that part. Asked of the whole field, `Option[T]` would still give the second error.
       Test: `impl[T: Missing] Copy for Foo[T] { }`, and the same for `struct Bar[T] { value: Option[T] }`: one error each, at `Missing`. Shared case.
 
-#### sema-tables-4. A condition on the target reads alike however it is written
-Files: `resolve/conditions.hype`, `tests/check/when.hype`; `compiler/c/src/sema/condition.c`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `resolve/conditions.hype:176`: `Os.Linux == target.os` is not read as the target, while C reads both orders. So the bootstrap takes code that the compiler refuses. Target: `variant_equal(lhs, rhs)`, then `variant_equal(rhs, lhs)`.
-      Test: `@when(Os.Linux == target.os) fn a() { }` and `@when(target.os == Os.Linux) fn b() { a() }`: no error; the same with `!=` in both. Shared case.
-- [ ] `resolve/conditions.hype:188` and `compiler/c/src/sema/condition.c:393`: `is` tells nothing. Target: an arm for `is` that calls `implied_by_pattern`, in C `pattern`.
-      Test: `comptime if target.os is Os.Linux { a() }`, `is Os.Linux | Os.Macos` over an item under the same two, and the `else` branch, which knows the opposite: no error.
-
 #### sema-tables-5. "Not read yet" is not "none"
 Files: `program/progress.hype`, `program.hype`, `resolve/traits.hype`, `resolve/types.hype`, `resolve/signatures.hype`, `resolve/adts.hype`, `resolve/generics.hype`, `program/solve.hype`, `program/named_values.hype`, `program/shape.hype`; `compiler/c/src/sema/check.c`, `traits.c`, `generics.c`
 Needs: sema-tables-2, and c-7 (`settle_supertraits`) for the item of C      Waits for the owner: nothing
