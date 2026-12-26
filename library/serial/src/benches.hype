@@ -13,6 +13,7 @@ use json
 use layout.Layout
 use lists.Lists
 use packed
+use saved
 use std.bench.Bench
 
 /// A line of the log of a web server, as in the [benchmark for Rust](https://github.com/djkoloski/rust_serialization_benchmark).
@@ -129,6 +130,55 @@ bench "1,500,000 floats to `packed`" fn(heap: Heap, bench: Bench) {
 
 bench "1,500,000 floats from `packed`" fn(heap: Heap, bench: Bench) {
     read_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32), Lists.ByRows)
+}
+
+/// A later `Line`: `identity` is gone, `status` is wider and stands first, and `referrer` is new.
+@derive(Decode)
+struct LaterLine {
+    status: u32,
+    from: Array[u8, 4],
+    user: String,
+    date: Date,
+    request: String,
+    size: u64,
+    referrer: Option[String],
+}
+
+bench "10,000 lines of a log to `saved`" fn(heap: Heap, bench: Bench) {
+    let list = lines(heap)
+    mut out = Vec.new(heap)
+    bench.run(|| {
+        out.clear()
+        saved.write_to(heap, &list, Lists.ByRows, &mut out)
+        out.len()
+    })
+}
+
+fn read_saved[T: Decode](heap: Heap, bench: Bench) {
+    let bytes = saved.write(heap, &lines(heap), Lists.ByRows)
+    bench.run(|| {
+        let read: Vec[T] = saved.read(heap, bytes.as_slice()) catch _ { panic("it is one") }
+        read.move()
+    })
+}
+
+bench "10,000 lines of a log from `saved`" fn(heap: Heap, bench: Bench) {
+    read_saved[Line](heap, bench.move())
+}
+
+bench "10,000 lines of a log from `saved` as a later type" fn(heap: Heap, bench: Bench) {
+    read_saved[LaterLine](heap, bench.move())
+}
+
+bench "one line of a log to `saved` and back" fn(heap: Heap, bench: Bench) {
+    let one = line(heap, 7)
+    mut out = Vec.new(heap)
+    bench.run(|| {
+        out.clear()
+        saved.write_to(heap, &one, Lists.ByRows, &mut out)
+        let read: Line = saved.read(heap, out.as_slice()) catch _ { panic("it is one") }
+        read.move()
+    })
 }
 
 bench "10,000 lines of a log to JSON" fn(heap: Heap, bench: Bench) {

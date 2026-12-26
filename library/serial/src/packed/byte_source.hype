@@ -56,8 +56,9 @@ struct OpenList {
 }
 
 impl ByteSource {
-    pub fn new(heap: Heap, bytes: &[u8], lists: Lists) -> ByteSource {
-        let all = Span(at: 0, end: bytes.len())
+    /// Reads from `at` on.
+    pub fn new(heap: Heap, bytes: &[u8], at: usize, lists: Lists) -> ByteSource {
+        let all = Span(at:, end: bytes.len())
         let columns = if lists == Lists.ByColumns {
             Some(
                 Columns(
@@ -95,6 +96,20 @@ impl ByteSource {
         }
         self.now.at = at + len
         Ok(&self.bytes[at..at + len])
+    }
+
+    /// As many bytes as it says first.
+    pub fn counted(self: &mut Self) -> Result[&[u8], ReadError] from inner(self) {
+        let len = self.count()?
+        self.take(len)
+    }
+
+    /// A text where it stands.
+    pub fn str(self: &mut Self) -> Result[&Str, ReadError] from inner(self) {
+        let at = self.now.at
+        Ok(Str.from_bytes(self.counted()?) else {
+            fail ReadError.new(self.heap, ReadErrorKind.NotUtf8, at)
+        })
     }
 
     /// The byte that stands for a value of which nothing is to be written.
@@ -280,12 +295,8 @@ impl Source for ByteSource {
     }
 
     fn text(self: &mut Self) -> Result[String, ReadError] {
-        let at = self.now.at
-        let len = self.count()?
-        let bytes = Vec.from_slice(self.heap, self.take(len)?)
-        Ok(String.from_bytes(bytes.move()) else {
-            fail ReadError.new(self.heap, ReadErrorKind.NotUtf8, at)
-        })
+        let text = self.str()?
+        Ok(String.from(self.heap, text))
     }
 
     fn is_some(self: &mut Self) -> Result[bool, ReadError] {

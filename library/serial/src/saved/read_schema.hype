@@ -1,0 +1,111 @@
+//! What the type of a file was made of.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
+use decode.Decode
+use packed.byte_source.ByteSource
+use read_error.{ReadError, ReadErrorKind}
+use schema.{MADE, Made, Member, Node, PLAIN, Schema}
+use shapes.Shape
+use source.Source
+
+/// A schema that was read, whose names lie in what it was read from.
+pub struct ReadSchema {
+    nodes: Vec[Node],
+    /// Where each node stands in what was read.
+    places: Vec[usize],
+    members: Vec[Member],
+    root: usize,
+}
+
+impl ReadSchema {
+    pub fn schema(self: &Self) -> Schema {
+        Schema(nodes: self.nodes.as_slice(), members: self.members.as_slice(), root: self.root)
+    }
+
+    pub fn places(self: &Self) -> &[usize] {
+        self.places.as_slice()
+    }
+
+    /// The schema that is all of `from`. What it says of itself is true: each type that it names is there, and none is made of itself but
+    /// through a field.
+    pub fn read(from: ByteSource) -> Result[ReadSchema, ReadError] {
+        mut from = from.move()
+        let heap = from.heap()
+        let count = from.list()?
+        mut read = ReadSchema(
+            nodes: Vec.new(heap),
+            places: Vec.new(heap),
+            members: Vec.new(heap),
+            root: 0,
+        )
+        for nth in 0..count {
+            let at = from.at()
+            read.places.push(at)
+            let mark = usize.from(from.byte()?)
+            if PLAIN.as_slice().get(mark) is Some(form) {
+                read.nodes.push(Node.Plain(*form))
+                continue
+            }
+            let made = MADE.as_slice().get(mark - PLAIN.len()) else {
+                fail ReadError.new(heap, ReadErrorKind.Malformed, at)
+            }
+            read.nodes.push(match made {
+                .Maybe => Node.Maybe(below(&mut from, nth)?),
+                .List => Node.List(below(&mut from, nth)?),
+                .Row => {
+                    let of = below(&mut from, nth)?
+                    Node.Row(of:, len: usize.decode(&mut from)?)
+                },
+                .Map => {
+                    let key = below(&mut from, nth)?
+                    Node.Map(key:, value: below(&mut from, nth)?)
+                },
+                .Fields | .Variants => {
+                    let start = read.members.len()
+                    let len = from.list()?
+                    for _ in 0..len {
+                        let name = from.str()?
+                        let of = Shape(at: below(&mut from, count)?)
+                        read.members.push(Member(name:, was: "", of:))
+                    }
+                    if *made == Made.Fields {
+                        Node.Fields(start:, len:)
+                    } else {
+                        Node.Variants(start:, len:)
+                    }
+                },
+            })
+        }
+        read.root = below(&mut from, count)?
+        from.finish()?
+        for at in 0..count {
+            read.check(heap, at)?
+        }
+        Ok(read.move())
+    }
+
+    /// Each variant of an enum has fields.
+    fn check(self: &Self, heap: Heap, at: usize) -> Result[(), ReadError] {
+        let node = self.nodes[at]
+        if node is .Variants(start:, len:) {
+            for member in &self.members[start..start + len] {
+                if !(self.nodes[member.of.at] is .Fields(..)) {
+                    fail ReadError.new(heap, ReadErrorKind.Malformed, self.places[at])
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The place of a type below `end`.
+fn below(from: &mut ByteSource, end: usize) -> Result[usize, ReadError] {
+    let at = from.at()
+    let place = usize.decode(from)?
+    if place >= end {
+        fail ReadError.new(from.heap(), ReadErrorKind.Malformed, at)
+    }
+    Ok(place)
+}

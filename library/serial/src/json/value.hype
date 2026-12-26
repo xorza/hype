@@ -1,6 +1,6 @@
 //! A value of JSON of any shape.
 
-use core.alloc.Heap
+use core.alloc.{Alloc, Heap}
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.number.Parse
@@ -10,8 +10,10 @@ use core.string.String
 use core.vec.Vec
 use decode.Decode
 use encode.Encode
+use form.Form
 use json.json_source.{Extra, JsonSource}
 use read_error.{ReadError, ReadErrorKind}
+use shapes.{Shape, Shapes}
 use sink.Sink
 use source.Source
 
@@ -75,6 +77,10 @@ impl Encode for JsonNumber {
     fn encode[S: Sink](self: &Self, to: &mut S) {
         to.digits(self.text.as_str())
     }
+
+    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+        to.plain(Form.Text)
+    }
 }
 
 impl Decode for JsonNumber {
@@ -84,6 +90,10 @@ impl Decode for JsonNumber {
         Ok(JsonNumber.parse(from.heap(), text.as_str()) else {
             fail ReadError.new(from.heap(), ReadErrorKind.Malformed, at)
         })
+    }
+
+    fn shape[A: Alloc](to: &mut Shapes[A]) -> Shape {
+        to.plain(Form.Text)
     }
 }
 

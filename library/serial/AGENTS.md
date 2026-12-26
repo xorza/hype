@@ -3,7 +3,7 @@
 Values to text and bytes, and back. The language server goes by its JSON, so the bootstrap builds it and it uses only what the bootstrap knows.
 
 `Encode` and `Decode` are derived, and alone see a program's types. They speak to a `Sink` and from a `Source`, of which each format has one:
-`json/json_sink.hype` and `json/json_source.hype`, `packed/byte_sink.hype` and `packed/byte_source.hype`. `page.hype` is how a text is laid out, for every format that people read, and `name.hype` what a
+`json/json_sink.hype` and `json/json_source.hype`, `packed/byte_sink.hype` and `packed/byte_source.hype`, which `saved` goes by too. `page.hype` is how a text is laid out, for every format that people read, and `name.hype` what a
 field is called in each. The formats still to come are in [the proposal](../../docs/proposal-serial.md).
 
 **All of it**
@@ -62,3 +62,21 @@ What they are is in the documentation of `packed.hype`, and `packed/tests.hype` 
 - **Texts are copied out.** Refused: values read in place, as [rkyv](https://rkyv.org), which are 1.4 to 1.6 times as large in the benchmark and are types of their own.
 - **`packed` has no head, no name and no check.** Read as another type it gives an error or a wrong value, never worse, and its documentation begins with that.
 - **`ReadError` is one pointer**, as [serde_json's](https://github.com/serde-rs/json/blob/master/src/error.rs), since each value comes back beside one: the log was read in half the time so.
+
+**The schema**
+
+Its bytes are in the documentation of `saved.hype`, with what may change in a type that still reads an older file.
+
+- **`saved` has the names and kinds of its types before the value, and a field is found by its name**, as in [Avro](https://avro.apache.org/docs/1.12.0/specification/#schema-resolution). So nobody
+  numbers a field. Refused: numbers, as [Protocol Buffers](https://protobuf.dev/programming-guides/proto3/#updating), a second name for each field that must never be used again; a number of a version with markers
+  for each change, as [`revision`](https://docs.rs/revision/latest/revision/), by which every change is written down by hand.
+- **What may change is what no value is lost by**, and any other change is `OtherType` with the field and both kinds before a value is read, also where the list is empty. So a type that broke its files says so at the first of them.
+- **The rules are the same in both ways**, so an older program reads a newer file. A variant that it does not know is an error where a value is it, as nothing stands for one.
+- **A file of today is read as `packed` is**, since its schema is the very bytes of the type's own, which are computed as the program is compiled. For an older one the names are looked up
+  once, ahead, and it is read in 1.4 times the time.
+- **A type tells its `shape` beside its `encode`**, and by itself where both are derived. Writing holds it to that, at 1.5 times the time of `packed`, and panics where it does otherwise: such a file could never be read.
+  Refused: the check in debug alone, by which a release writes it.
+- **The schema stands in each file or message.** Left out until a program needs it: a hash in its place for many short messages, as Avro has.
+- **A type that holds itself is known by `T.id`**, a number that two types share only where they are one, as Rust's [`TypeId`](https://doc.rust-lang.org/std/any/struct.TypeId.html). Refused: its name, which two modules may both have, and by
+  which a file would be read wrong.
+- **The bytes of the first version are in `saved/first_version.hype`** and never written anew: a change of the format gets a version of its own and reads them still.

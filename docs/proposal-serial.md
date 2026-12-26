@@ -133,7 +133,7 @@ export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, R
 
 ## Decided
 
-What is built is decided in the [package's own document](../library/serial/AGENTS.md): what holds for every format, JSON, and the bytes. Beside that:
+What is built is decided in the [package's own document](../library/serial/AGENTS.md): what holds for every format, JSON, the bytes and the schema. Beside that:
 
 **Hype's syntax**
 
@@ -145,20 +145,9 @@ What is built is decided in the [package's own document](../library/serial/AGENT
 - **A field that is not known is an error**, as a person wrote it.
 - **It is not `Show`**, which is for people and which a type may write as it likes.
 
-**The schema**
-
-- **`saved` holds the names and kinds of its types, and a field is found by its name**, as in Avro. So nobody numbers a field. Refused: numbers, as Protocol Buffers, a second name for each field that must never be used again; a number of a version with markers for each change, as `revision`, by which every change is written down by hand.
-- **What may change**: a field added with a default or as an `Option`, taken out, moved, renamed with `@Was`, made an `Option`, or widened, `u8` to `u32`, `f32` to `f64`, a whole number to a float that holds each. Variants may be added, moved and renamed. Anything else is an error that names the field and both kinds.
-- **An old program reads a newer file by the same rules**, and a variant it does not know is an error.
-- **Where the schema is that of the type itself, it is read as `packed` is.** So a file of today costs its head alone, and one of yesterday was read in 1.7 times the time, by a prototype that looks for each name anew. The names are looked up once here.
-- **It begins with four bytes that say what it is, one for the version of the format and one for how its lists go**, so another file is told as one.
-- **The schema stands in each file or message.** Left out until a program needs it: a hash in its place for many short messages, as Avro has.
-- **For it reflection tells `T.id`**, a number that two types share only where they are one, as Rust's [`TypeId`](https://doc.rust-lang.org/std/any/struct.TypeId.html). A type that holds itself is then listed once. Refused: its name, which two modules may both have, and by which a file would be read wrong.
-
 **Left out until a program needs one**: a list written or read as it comes, from a file; a checksum and packing, which `hype.deflate` does after; CBOR and MessagePack, each one more `Sink` and `Source`.
 
 ## The plan
 
-5. **`saved`**: the schema and its reading, a test for each change above and each that is refused, in both orders of lists, and files of the first version kept in the repository and read for good.
 6. **`text`**: what it writes comes back as it was, and the compiler's parser takes it.
 7. **Speed**: benches of the log and the triangles for each format, and what the prototype lost by allocating the name of each member.

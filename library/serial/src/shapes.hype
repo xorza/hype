@@ -1,0 +1,112 @@
+//! What a type is made of, as it tells.
+
+use core.alloc.Alloc
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.unreachable
+use core.vec.Vec
+use form.Form
+use schema.{Member, Node, Schema}
+
+/// The place of a type in the [`Shapes`] that it was told to.
+@derive(Copy)
+export struct Shape { pub at: usize }
+
+/// The types that one is made of, as they are told.
+export struct Shapes[A: Alloc] {
+    pub nodes: Vec[Node, A],
+    pub members: Vec[Member, A],
+    /// Those that may hold themselves.
+    known: Vec[Known, A],
+}
+
+@derive(Copy)
+struct Known { id: u64, at: usize }
+
+impl[A: Alloc + Copy] Shapes[A] {
+    pub fn new(alloc: A) -> Shapes[A] {
+        Shapes(nodes: Vec.new(alloc), members: Vec.new(alloc), known: Vec.new(alloc))
+    }
+}
+
+impl[A: Alloc] Shapes[A] {
+    pub fn schema(self: &Self, root: Shape) -> Schema {
+        Schema(nodes: self.nodes.as_slice(), members: self.members.as_slice(), root: root.at)
+    }
+
+    /// A type that is made of those told before it, which stands there once.
+    fn add(self: &mut Self, node: Node) -> Shape {
+        let at = self.nodes.as_slice().position(&node) else {
+            self.nodes.push(node)
+            self.nodes.len() - 1
+        }
+        Shape(at:)
+    }
+
+    pub fn plain(self: &mut Self, form: Form) -> Shape {
+        self.add(Node.Plain(form))
+    }
+
+    pub fn maybe(self: &mut Self, of: Shape) -> Shape {
+        self.add(Node.Maybe(of.at))
+    }
+
+    pub fn list(self: &mut Self, of: Shape) -> Shape {
+        self.add(Node.List(of.at))
+    }
+
+    pub fn row(self: &mut Self, of: Shape, len: usize) -> Shape {
+        self.add(Node.Row(of: of.at, len:))
+    }
+
+    pub fn map(self: &mut Self, key: Shape, value: Shape) -> Shape {
+        self.add(Node.Map(key: key.at, value: value.at))
+    }
+
+    /// The type `id`, where it is told already, or is being told.
+    pub fn known(self: &Self, id: u64) -> Option[Shape] {
+        for known in &self.known {
+            if known.id == id {
+                return Some(Shape(at: known.at))
+            }
+        }
+        None
+    }
+
+    /// Starts the enum `id` of `len` variants, each of which `member` then tells.
+    pub fn start_enum(self: &mut Self, id: u64, len: usize) -> Shape {
+        self.known.push(Known(id:, at: self.nodes.len()))
+        let start = self.room(len)
+        self.start(Node.Variants(start:, len:))
+    }
+
+    pub fn start_struct(self: &mut Self, id: u64, len: usize) -> Shape {
+        self.known.push(Known(id:, at: self.nodes.len()))
+        self.start_fields(len)
+    }
+
+    /// Starts the `len` fields of a variant.
+    pub fn start_fields(self: &mut Self, len: usize) -> Shape {
+        let start = self.room(len)
+        self.start(Node.Fields(start:, len:))
+    }
+
+    fn start(self: &mut Self, node: Node) -> Shape {
+        self.nodes.push(node)
+        Shape(at: self.nodes.len() - 1)
+    }
+
+    fn room(self: &mut Self, len: usize) -> usize {
+        let start = self.members.len()
+        self.members.resize(start + len, Member(name: "", was: "", of: Shape(at: 0)))
+        start
+    }
+
+    /// Where the member `nth` of `shape` stands in `members`, which was started.
+    pub fn member_at(self: &Self, shape: Shape, nth: usize) -> usize {
+        match self.nodes[shape.at] {
+            .Fields(start:, ..) | .Variants(start:, ..) => start + nth,
+            _ => unreachable(),
+        }
+    }
+}

@@ -42,7 +42,7 @@ export struct Name {
     export own: &Str,
     export json: &Str,
     /// What it was called, and how JSON spelled that: empty where it had no other name.
-    was: &Str,
+    pub was: &Str,
     json_was: &Str,
 }
 

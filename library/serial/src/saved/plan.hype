@@ -1,0 +1,214 @@
+//! How values of one schema are read as those of another.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.vec.Vec
+use form.Form
+use read_error.{ReadError, ReadErrorKind}
+use saved.read_schema.ReadSchema
+use schema.{Member, Node, Schema}
+
+/// How many types lie in each other at the most.
+comptime DEPTH_MAX: usize = 128
+
+/// How a value of an older type is read as one of a type of today.
+@derive(Copy)
+pub enum Step {
+    /// A number, a text or their like, as it was written.
+    Plain(form: Form),
+    Maybe(of: usize),
+    /// What was always there is one that may be missing.
+    Always(of: usize),
+    List(of: usize),
+    Row(of: usize, len: usize),
+    Map(key: usize, value: usize),
+    /// A struct or a variant: `len` moves from `start` on, a field each.
+    Fields(start: usize, len: usize),
+    /// An enum, with a move for each variant.
+    Variants(start: usize, len: usize),
+}
+
+/// Where a field or a variant that was written goes.
+@derive(Copy)
+pub struct Move {
+    /// Its type, by which it is passed.
+    pub was: usize,
+    /// `None` where the type of today has no such.
+    pub to: Option[Target],
+}
+
+@derive(Copy)
+pub struct Target {
+    /// Its place in the type of today.
+    pub place: usize,
+    pub step: usize,
+}
+
+/// The steps from the types of a schema to those of another.
+pub struct Plan { steps: Vec[Step], moves: Vec[Move], pub root: usize }
+
+/// The plan as it is made.
+struct Planner {
+    heap: Heap,
+    was: Schema,
+    /// Where each type of `was` stands in what was read.
+    places: &[usize],
+    now: Schema,
+    steps: Vec[Step],
+    moves: Vec[Move],
+    /// The step of each two types that may hold themselves.
+    known: Map[Pair, usize],
+    depth: usize,
+}
+
+@derive(Copy, Eq, Hash)
+struct Pair { was: usize, now: usize }
+
+impl Plan {
+    /// An error where a type changed in a way by which its values are no longer to be told.
+    pub fn new(heap: Heap, was: &ReadSchema, now: Schema) -> Result[Plan, ReadError] {
+        mut planner = Planner(
+            heap:,
+            was: was.schema(),
+            places: was.places(),
+            now:,
+            steps: Vec.new(heap),
+            moves: Vec.new(heap),
+            known: Map.new(heap),
+            depth: 0,
+        )
+        let root = planner.pair(planner.was.root, now.root)?
+        let Planner(steps:, moves:, ..) = planner.move()
+        Ok(Plan(steps: steps.move(), moves: moves.move(), root:))
+    }
+
+    pub fn step(self: &Self, at: usize) -> Step {
+        self.steps[at]
+    }
+
+    pub fn moved(self: &Self, at: usize) -> Move {
+        self.moves[at]
+    }
+}
+
+impl Planner {
+    fn add(self: &mut Self, step: Step) -> usize {
+        self.steps.push(step)
+        self.steps.len() - 1
+    }
+
+    fn error(self: &Self, was: usize, kind: ReadErrorKind) -> ReadError {
+        ReadError.new(self.heap, kind, self.places[was])
+    }
+
+    /// The step from the type `was` to `now`.
+    fn pair(self: &mut Self, was: usize, now: usize) -> Result[usize, ReadError] {
+        if self.depth == DEPTH_MAX {
+            fail self.error(was, ReadErrorKind.TooDeep)
+        }
+        self.depth += 1
+        let step = self.deeper(was, now)?
+        self.depth -= 1
+        Ok(step)
+    }
+
+    fn deeper(self: &mut Self, was: usize, now: usize) -> Result[usize, ReadError] {
+        let from = self.was.nodes[was]
+        let to = self.now.nodes[now]
+        match (from:, to:) {
+            (from: .Maybe(a), to: .Maybe(b)) => {
+                let of = self.pair(a, b)?
+                Ok(self.add(Step.Maybe(of)))
+            },
+            (from: _, to: .Maybe(b)) => {
+                let of = self.pair(was, b)?
+                Ok(self.add(Step.Always(of)))
+            },
+            (from: .Plain(a), to: .Plain(b)) if a.fits(b) => Ok(self.add(Step.Plain(a))),
+            (from: .List(a), to: .List(b)) => {
+                let of = self.item(a, b)?
+                Ok(self.add(Step.List(of)))
+            },
+            (from: .Row(of: a, len:), to: .Row(of: b, len: other)) if len == other => {
+                let of = self.item(a, b)?
+                Ok(self.add(Step.Row(of:, len:)))
+            },
+            (from: .Map(key: a, value: c), to: .Map(key: b, value: d)) => {
+                let key = self.item(a, b)?
+                let value = self.item(c, d)?
+                Ok(self.add(Step.Map(key:, value:)))
+            },
+            (from: .Fields(start: a, len: n), to: .Fields(start: b, len: m)) |
+            (from: .Variants(start: a, len: n), to: .Variants(start: b, len: m)) => {
+                let pair = Pair(was:, now:)
+                if self.known.get(&pair) is Some(step) {
+                    return Ok(*step)
+                }
+                let start = self.moves.len()
+                let step = self.add(
+                    if to is .Fields(..) {
+                        Step.Fields(start:, len: n)
+                    } else {
+                        Step.Variants(start:, len: n)
+                    },
+                )
+                self.known.insert(pair, step).drop()
+                self.members(a, n, b, m)?
+                Ok(step)
+            },
+            _ => {
+                fail self.error(was, ReadErrorKind.OtherType(was: from.form(), now: to.form()))
+            },
+        }
+    }
+
+    fn item(self: &mut Self, was: usize, now: usize) -> Result[usize, ReadError] {
+        self.pair(was, now) catch error { fail error.in_field(self.heap, "[]") }
+    }
+
+    /// Adds a move for each of the `count` members that were there, from `was` on, to one of the `len` from `now` on.
+    fn members(
+        self: &mut Self,
+        was: usize,
+        count: usize,
+        now: usize,
+        len: usize,
+    ) -> Result[(), ReadError] {
+        let start = self.moves.len()
+        for member in &self.was.members[was..was + count] {
+            self.moves.push(Move(was: member.of.at, to: None))
+        }
+        for place in 0..len {
+            let member = self.now.members[now + place]
+            let found = self.found(was, count, member.name) else {
+                match self.found(was, count, member.was) {
+                    Some(at) => at,
+                    None => { continue },
+                }
+            }
+            let of = self.was.members[was + found].of.at
+            let step = self.pair(of, member.of.at) catch error {
+                fail error.in_field(self.heap, member.name)
+            }
+            self.moves[start + found].to = Some(Target(place:, step:))
+        }
+        Ok(())
+    }
+
+    /// The place of the member `name` among those that were there. None was there without a name.
+    fn found(self: &Self, was: usize, count: usize, name: &Str) -> Option[usize] {
+        if name.is_empty() {
+            return None
+        }
+        for (at:, item: member) in self.was.members[was..was + count].iter().enumerate() {
+            if member.name == name {
+                return Some(at)
+            }
+        }
+        None
+    }
+}

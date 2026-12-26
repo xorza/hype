@@ -43,7 +43,7 @@ export fn write_to[T: Encode](heap: Heap, value: &T, lists: Lists, out: &mut Vec
 
 /// The value that `bytes` are, all of them, where a `T` was written by the same `lists`.
 export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, ReadError] {
-    mut from = ByteSource.new(heap, bytes, lists)
+    mut from = ByteSource.new(heap, bytes, 0, lists)
     let value = T.decode(&mut from)?
     from.finish()?
     Ok(value.move())

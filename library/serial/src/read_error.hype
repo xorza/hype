@@ -6,6 +6,7 @@ use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.marker.Copy
 use core.string.String
+use form.Form
 
 /// It is one pointer, as each value that is read comes back beside one, as serde_json's.
 @derive(Eq)
@@ -32,6 +33,8 @@ export enum ReadErrorKind {
     /// More than 128 values in each other.
     TooDeep,
     NotUtf8,
+    /// It was written as a value of a type that is another one now, and that this one cannot be read from.
+    OtherType(was: Form, now: Form),
     /// It breaks the rules of its format.
     Malformed,
     /// Something follows the value.
@@ -73,6 +76,7 @@ impl Show for ReadErrorKind {
             .Twice => out.write("it is there twice"),
             .TooDeep => out.write("more than 128 values are in each other"),
             .NotUtf8 => out.write("the text is not UTF-8"),
+            .OtherType(was:, now:) => out.write("it was ${was}, and is ${now} now"),
             .Malformed => out.write("it is not written by the rules"),
             .MoreAfter => out.write("something follows the value"),
             .OtherFormat => out.write("it is of another format"),

@@ -1,0 +1,143 @@
+//! What a type is made of, as `saved` keeps it beside a value.
+
+use byte_buffer.ByteBuffer
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.unreachable
+use core.vec.Vec
+use form.Form
+use shapes.Shape
+
+/// A type among those that a schema has, each named by its place there.
+@derive(Copy, Eq)
+pub enum Node {
+    /// One that is made of no other.
+    Plain(form: Form),
+    Maybe(of: usize),
+    List(of: usize),
+    Row(of: usize, len: usize),
+    Map(key: usize, value: usize),
+    /// The fields of a struct or of a variant, which are `len` members from `start` on.
+    Fields(start: usize, len: usize),
+    /// An enum, whose members are its variants, and each of them has `Fields`.
+    Variants(start: usize, len: usize),
+}
+
+impl Node {
+    pub fn form(self: Self) -> Form {
+        match self {
+            .Plain(form) => form,
+            .Maybe(_) => Form.Maybe,
+            .List(_) => Form.List,
+            .Row(len:, ..) => Form.Row(len),
+            .Map(..) => Form.Map,
+            .Fields(..) => Form.Struct,
+            .Variants(..) => Form.Enum,
+        }
+    }
+}
+
+/// A field or a variant.
+@derive(Copy)
+pub struct Member {
+    pub name: &Str,
+    /// What it was called, and empty where it had no other name. Only a type says it, and no file.
+    pub was: &Str,
+    pub of: Shape,
+}
+
+/// A type and all that it is made of.
+@derive(Copy)
+pub struct Schema { pub nodes: &[Node], pub members: &[Member], pub root: usize }
+
+impl Schema {
+    /// The bytes that stand for it, as the documentation of `saved` has them.
+    pub fn bytes(self: &Self, heap: Heap) -> Vec[u8] {
+        mut out = ByteBuffer.new(heap)
+        out.number(u64.from(self.nodes.len()))
+        for node in self.nodes {
+            match node {
+                .Plain(form) => out.push(plain_mark(*form)),
+                .Maybe(of) => {
+                    out.push(made_mark(Made.Maybe))
+                    out.number(u64.from(*of))
+                },
+                .List(of) => {
+                    out.push(made_mark(Made.List))
+                    out.number(u64.from(*of))
+                },
+                .Row(of:, len:) => {
+                    out.push(made_mark(Made.Row))
+                    out.number(u64.from(*of))
+                    out.number(u64.from(*len))
+                },
+                .Map(key:, value:) => {
+                    out.push(made_mark(Made.Map))
+                    out.number(u64.from(*key))
+                    out.number(u64.from(*value))
+                },
+                .Fields(start:, len:) => {
+                    out.push(made_mark(Made.Fields))
+                    self.add_members(*start, *len, &mut out)
+                },
+                .Variants(start:, len:) => {
+                    out.push(made_mark(Made.Variants))
+                    self.add_members(*start, *len, &mut out)
+                },
+            }
+        }
+        out.number(u64.from(self.root))
+        out.move().finish()
+    }
+
+    fn add_members(self: &Self, start: usize, len: usize, out: &mut ByteBuffer) {
+        out.number(u64.from(len))
+        for member in &self.members[start..start + len] {
+            out.number(u64.from(member.name.len()))
+            out.push_all(member.name.as_bytes())
+            out.number(u64.from(member.of.at))
+        }
+    }
+}
+
+/// The types that are made of no other, each marked by its place here.
+pub comptime PLAIN: Array[Form, 13] = [
+    Form.Bool,
+    Form.Unsigned(8),
+    Form.Unsigned(16),
+    Form.Unsigned(32),
+    Form.Unsigned(64),
+    Form.Signed(8),
+    Form.Signed(16),
+    Form.Signed(32),
+    Form.Signed(64),
+    Form.Float(32),
+    Form.Float(64),
+    Form.Char,
+    Form.Text,
+]
+
+/// Those that are, each marked by its place here after all of `PLAIN`.
+@derive(Copy, Eq)
+pub enum Made { Maybe, List, Row, Map, Fields, Variants }
+
+pub comptime MADE: Array[Made, 6] = [
+    Made.Maybe,
+    Made.List,
+    Made.Row,
+    Made.Map,
+    Made.Fields,
+    Made.Variants,
+]
+
+fn plain_mark(form: Form) -> u8 {
+    let place = PLAIN.as_slice().position(&form) else { unreachable() }
+    u8.from(place)
+}
+
+fn made_mark(made: Made) -> u8 {
+    let place = MADE.as_slice().position(&made) else { unreachable() }
+    u8.from(PLAIN.len() + place)
+}

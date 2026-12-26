@@ -1,0 +1,68 @@
+//! What a type is made of, computed as the program is compiled.
+
+use core.alloc.Heap
+use core.marker.Copy
+use schema.{Member, Node, Schema}
+use shapes.{Shape, Shapes}
+
+/// How many of each a [`Stated`] has.
+@derive(Copy)
+pub struct Sizes { pub nodes: usize, pub members: usize, pub bytes: usize }
+
+impl Sizes {
+    pub fn of(heap: Heap, tell: &fn(&mut Shapes[Heap]) -> Shape) -> Sizes {
+        mut shapes = Shapes.new(heap)
+        let root = tell(&mut shapes)
+        let schema = shapes.schema(root)
+        Sizes(
+            nodes: schema.nodes.len(),
+            members: schema.members.len(),
+            bytes: schema.bytes(heap).len(),
+        )
+    }
+}
+
+/// The schema of a type, which is made as the program is compiled and is there as long as it runs.
+pub struct Stated[comptime NODES: usize, comptime MEMBERS: usize, comptime LEN: usize] {
+    root: usize,
+    nodes: Array[Node, NODES],
+    members: Array[Member, MEMBERS],
+    /// As it stands before a value.
+    bytes: Array[u8, LEN],
+}
+
+impl[comptime NODES: usize, comptime MEMBERS: usize, comptime LEN: usize] Copy for Stated[
+    NODES,
+    MEMBERS,
+    LEN,
+] { }
+
+impl[comptime NODES: usize, comptime MEMBERS: usize, comptime LEN: usize] Stated[
+    NODES,
+    MEMBERS,
+    LEN,
+] {
+    /// The schema of the type that `tell` tells, where the sizes are those that `Sizes.of` gives for it.
+    pub fn of(heap: Heap, tell: &fn(&mut Shapes[Heap]) -> Shape) -> Self {
+        mut shapes = Shapes.new(heap)
+        let root = tell(&mut shapes)
+        let schema = shapes.schema(root)
+        mut nodes: Array[Node, NODES] = Array.filled(Node.Maybe(0))
+        mut members: Array[Member, MEMBERS] = Array.filled(
+            Member(name: "", was: "", of: Shape(at: 0)),
+        )
+        mut bytes: Array[u8, LEN] = Array.filled(0)
+        nodes.as_mut_slice().copy_from(shapes.nodes.as_slice())
+        members.as_mut_slice().copy_from(shapes.members.as_slice())
+        bytes.as_mut_slice().copy_from(schema.bytes(heap).as_slice())
+        Stated(root: schema.root, nodes:, members:, bytes:)
+    }
+
+    pub fn schema(self: &Self) -> Schema {
+        Schema(nodes: self.nodes.as_slice(), members: self.members.as_slice(), root: self.root)
+    }
+
+    pub fn as_slice(self: &Self) -> &[u8] {
+        self.bytes.as_slice()
+    }
+}
