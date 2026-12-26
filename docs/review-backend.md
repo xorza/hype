@@ -573,12 +573,6 @@ Needs: backend-8      Waits for the owner: nothing
       comes. `Functions` ends between the two, so 139 MiB are gone before the object grows. The join asserts that it took every function of the list. Test: with a `Threads` that runs its calls backwards, the object of a small program is the same, field by field, as with one that runs them in order. The bytes of `hype` are the same before and after.
 - [ ] `codegen/src/compiler.hype:121`: `join` puts saved registers and returns into the object, then the function, then its relocations. The object gives a function whatever was put before it, so another order gives them to the next one with no error. Target: `Symbols.add(program, function: WrittenFunction, resolved:)`, with `Symbols.object` private and `finish` giving it.
 
-#### backend-25. Move conversions and calls out of `build.hype`
-Files: `ir/src/build.hype`, `ir/src/build/convert.hype`, `ir/src/build/call.hype`, `ir/src/float_bounds.hype`
-Needs: nothing      Waits for the owner: nothing
-Moves alone.
-- [ ] `ir/src/build.hype:1118`, `:1326`: 500 of 1,691 lines are conversions and calls. The test of a conversion is in one file and its bounds in another, which is how backend-2 came to be. Target: `convert`, `fit`, `fit_f16`, `holds`, `largest` and all of `float_bounds.hype` in `build/convert.hype`; `held_to_library`, `call_any`, `instruction`, `call` and the helpers for C in `build/call.hype`. Free functions over `&mut Building`, as in the rest of the folder. Test: the bytes of `hype` are the same.
-
 #### backend-26. Say each thing about the form once
 Files: `ir/src/{build,c_rules,leaves,lanes,inst,vectors,function,pieces,tracker,thread,variable,dominators}.hype`, `ir/src/build/wait.hype`, `codegen/src/types.hype`, `compiler/hype/sema/src/program/layouts.hype`
 Needs: backend-25      Waits for the owner: nothing

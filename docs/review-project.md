@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | - |
-| backend-26 | Say each thing about the form once | Each rule of the form once | backend-25 |
+| backend-26 | Say each thing about the form once | Each rule of the form once | - |
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | - |
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | - |
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5 |
@@ -598,7 +597,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | - |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
-| backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8, backend-25 |
+| backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8 |
 | net-libs-22 | What nothing uses | What nothing uses in the libraries | net-libs-16 |
 | sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | backend-37, front-25, driver-24, core-std-18, net-libs-22 |
 

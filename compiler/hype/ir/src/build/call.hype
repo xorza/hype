@@ -1,0 +1,366 @@
+//! A call of a function, of the program or of a C library, and of what the compiler supplies in place of one.
+
+use build.{Building, bodied, layout_of, whole}
+use build.wait.{TASK, begin, resume}
+use c_rules.{Way, words}
+use collections.id.Run
+use core.iter.Iterator
+use core.panic.panic
+use error.Unbuilt
+use inst.{Access, Callee, Class, Op, ValueId}
+use leaves.Passed
+use name.Name
+use sema.mir
+use sema.mir.{Operand, Place, Projection, callee_types}
+use sema.program.Program
+use sema.program.def.{DefId, DefKind}
+use sema.program.instance.InstanceId
+use sema.program.intrinsic.Intrinsic
+use sema.program.ty.TyId
+use sema.value.scalar.{PAIR_SECOND, Scalar, bits_of}
+use syntax.node.Linkage
+use target.platform.Os
+
+/// Reports a function or a variable of the system's library, `def`, on Linux, which has none.
+pub(parent) fn held_to_library(b: &Building, def: DefId) -> Result[(), Unbuilt] {
+    let program = b.program
+    if program.target.os == Os.Linux && program.library_of(def) is None {
+        fail Unbuilt.NoExtern(def)
+    }
+    Ok(())
+}
+
+/// A call of a function, or of what the compiler supplies in place of one.
+pub(parent) fn call_any(
+    b: &mut Building,
+    callee: mir.Callee,
+    args: &[Operand],
+    dest: Place,
+) -> Result[(), Unbuilt] {
+    let program = b.program
+    let (callee: target, state:) = match callee {
+        .Virtual(slot:, ..) => {
+            let table = b.operand_place(args[0])
+            let table = b.load_at(table.base, table.offset + PAIR_SECOND, Access.Word)
+            (callee: Callee.Slot(table:, slot: u32.from(slot)), state: None)
+        },
+        .Pointer(..) => {
+            let ty = b.operand_place(args[0]).ty
+            let function = b.scalar(args[0]).value
+            (callee: Callee.Pointer(function:, ty:), state: None)
+        },
+        .Instance(called) => match program.intrinsic_of(called) {
+            None => if bodied.call(b, called, args, dest) {
+                return Ok(())
+            } else if program.is_extern(called) {
+                let def = program.instances[called].def
+                held_to_library(b, def)?
+                if program.defs[def].kind == DefKind.ExternLet {
+                    let address = b.push(Op.Name(Name.Import(def)), Class.Word)
+                    b.write_scalar(dest, Scalar.Pointer, address)
+                    return Ok(())
+                }
+                (callee: Callee.Extern(called), state: None)
+            } else {
+                let callee = match program.linkage(program.instances[called].def) {
+                    .Own => Callee.Function(called),
+                    .Extern => Callee.Extern(called),
+                }
+                (callee:, state: None)
+            },
+            Some(intrinsic) => {
+                if instruction(b, called, intrinsic, args, dest)? {
+                    return Ok(())
+                }
+                let runtime = runtime(program, called, intrinsic)?
+                let state = match intrinsic {
+                    .HeapAlloc | .HeapFree => Some(Name.HeapState(runtime)),
+                    _ => None,
+                }
+                (callee: Callee.Function(runtime), state:)
+            },
+        },
+        .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+    }
+    let (params:, ret:) = callee_types(program, callee)
+    // The function's address is no argument of it.
+    let args = if callee is .Pointer(..) { &args[1..] } else { args }
+    call(b, target, state, params, ret, args, dest)
+    Ok(())
+}
+
+/// An intrinsic that is an instruction: whether `intrinsic`, which `called` is, is one.
+fn instruction(
+    b: &mut Building,
+    called: InstanceId,
+    intrinsic: Intrinsic,
+    args: &[Operand],
+    dest: Place,
+) -> Result[bool, Unbuilt] {
+    let program = b.program
+    let is_linux = program.target.os == Os.Linux
+    let value = match intrinsic {
+        .Syscall | .Clone | .CloneChild => {
+            if !is_linux {
+                fail Unbuilt.NoSyscall(b.instance)
+            }
+            let run = if intrinsic == Intrinsic.Syscall {
+                None
+            } else {
+                Some(runtime(program, called, intrinsic)?)
+            }
+            let start = b.by.values.len()
+            for arg in args {
+                let value = b.scalar(*arg).value
+                b.by.values.push(value)
+            }
+            let args = b.listed(start)
+            b.push(Op.Syscall(args:, run:), Class.Word)
+        },
+        .ThreadEntry => {
+            let threads = program.threads()
+            let is_linked = threads.iter().any(|by| by.linked == Some(b.instance))
+            if is_linux && !is_linked {
+                fail Unbuilt.NoThreadEntry(b.instance)
+            }
+            let run = runtime(program, called, intrinsic)?
+            b.push(Op.Name(Name.ThreadEntry(run)), Class.Word)
+        },
+        .FaultEntry => {
+            let run = runtime(program, called, intrinsic)?
+            b.push(Op.Name(Name.FaultEntry(run)), Class.Word)
+        },
+        .SignalReturn => {
+            if !is_linux {
+                fail Unbuilt.NoSyscall(b.instance)
+            }
+            b.push(Op.Name(Name.SignalReturn), Class.Word)
+        },
+        .StartData => b.push(Op.Name(Name.StartData), Class.Word),
+        // As many bytes as are written here are copied as a struct of the size is. Of any other
+        // number a function copies them.
+        .CopyBytes => {
+            let size = match args[2] {
+                .Const(value) => bits_of(program.value(value)),
+                _ => return Ok(false),
+            }
+            let from = b.scalar(args[0]).value
+            let to = b.scalar(args[1]).value
+            let access = match size {
+                0 => return Ok(true),
+                1 => Access.U8,
+                2 => Access.U16,
+                4 => Access.U32,
+                8 => Access.Word,
+                _ => {
+                    b.push(Op.Copy(to:, from:, size:), Class.Nothing).drop()
+                    return Ok(true)
+                },
+            }
+            let value = b.load_at(from, 0, access)
+            b.store_at(to, 0, access, value)
+            return Ok(true)
+        },
+        .StartRun => {
+            begin(b, args[0])
+            return Ok(true)
+        },
+        .Resume => {
+            let value = resume(b, args[0], args[1])
+            b.write_scalar(dest, Scalar.Bool, value)
+            return Ok(true)
+        },
+        .CurrentTask => TASK,
+        .AtomicLoad => {
+            let at = b.scalar(args[0]).value
+            b.push(Op.AtomicLoad(at), Class.Word)
+        },
+        .AtomicStore => {
+            let at = b.scalar(args[0]).value
+            let value = b.scalar(args[1]).value
+            b.push(Op.AtomicStore(at:, value:), Class.Nothing).drop()
+            return Ok(true)
+        },
+        .AtomicSwap => {
+            let at = b.scalar(args[0]).value
+            let new = b.scalar(args[1]).value
+            b.push(Op.AtomicSwap(at:, new:), Class.Word)
+        },
+        .AtomicCompareSwap => {
+            let at = b.scalar(args[0]).value
+            let old = b.scalar(args[1]).value
+            let new = b.scalar(args[2]).value
+            b.push(Op.AtomicCompareSwap(at:, old:, new:), Class.Word)
+        },
+        _ => return Ok(false),
+    }
+    b.write_scalar(dest, Scalar.Pointer, value)
+    Ok(true)
+}
+
+/// A call: each argument apart or by its address, and the result where `dest` is. The first
+/// value passed is where a result in memory goes, or else the state of the heap.
+fn call(
+    b: &mut Building,
+    callee: Callee,
+    state: Option[Name],
+    params: &[TyId],
+    ret: TyId,
+    args: &[Operand],
+    dest: Place,
+) {
+    let program = b.program
+    let linkage = match callee {
+        .Function(..) | .Slot(..) => Linkage.Own,
+        .Extern(..) | .Pointer(..) => Linkage.Extern,
+    }
+    let start = b.by.values.len()
+    let result = b.by.leaves.passed(program, linkage, Way.Returned, ret)
+    // C may reach the place by another pointer while it writes the result.
+    let result_of_c = (linkage == Linkage.Extern && result == Passed.ByAddress).then(|| b.slot(ret))
+    if result == Passed.ByAddress {
+        let value = match result_of_c {
+            Some(slot) => slot,
+            None => {
+                let to = b.place(dest)
+                b.pointer(to)
+            },
+        }
+        b.by.values.push(value)
+    }
+    if state is Some(state) {
+        let value = b.push(Op.Name(state), Class.Word)
+        b.by.values.push(value)
+    }
+    for nth in 0..args.len() {
+        // A function of a table is given the first word of the reference to the `dyn`, or of the
+        // `fn`: where its closure is, which it takes by reference or as its own.
+        if nth == 0 && callee is .Slot(..) {
+            let value = b.first_word(args[0])
+            b.by.values.push(value)
+        } else if nth >= params.len() {
+            let value = b.scalar(args[nth]).value
+            b.by.values.push(value)
+        } else {
+            let ty = params[nth]
+            match b.by.leaves.passed(program, linkage, Way.Given, ty) {
+                .Apart(leaves) => read_passed(b, linkage, args[nth], ty, leaves),
+                .ByAddress => {
+                    let value = match linkage {
+                        .Own => lent(b, args[nth]),
+                        .Extern => copy_for_c(b, args[nth]),
+                    }
+                    b.by.values.push(value)
+                },
+            }
+        }
+    }
+    let args = b.listed(start)
+    let call = b.push(Op.Call(callee:, args:), Class.Nothing)
+    if result_of_c is Some(slot) {
+        let to = b.place(dest)
+        b.copy(to, whole(slot, ret), ret)
+    }
+    let leaves = match result {
+        .Apart(leaves) if !leaves.is_empty() => leaves,
+        _ => return,
+    }
+    for nth in 0..leaves.len() {
+        let class = b.by.leaves.list[leaves.start() + nth].access.class()
+        let value = b.push(Op.Given(call:, nth: u32.from(nth)), class)
+        b.by.values.push(value)
+    }
+    if linkage == Linkage.Extern {
+        for nth in 0..leaves.len() {
+            let access = b.by.leaves.list[leaves.start() + nth].access
+            let value = from_c(b, access, b.by.values[start + nth])
+            b.by.values[start + nth] = value
+        }
+        if is_past(b, ret, leaves) {
+            let slot = whole_slot(b, ret)
+            b.write_values(whole(slot, ret), leaves, start)
+            let to = b.place(dest)
+            b.copy(to, whole(slot, ret), ret)
+            return
+        }
+    }
+    let to = b.place(dest)
+    b.write_values(to, leaves, start)
+}
+
+/// Adds the leaves of an operand of the type `ty`, as a function called so is passed it.
+pub(parent) fn read_passed(
+    b: &mut Building,
+    linkage: Linkage,
+    operand: Operand,
+    ty: TyId,
+    leaves: Run,
+) {
+    if linkage == Linkage.Extern && is_past(b, ty, leaves) {
+        let slot = whole_slot(b, ty)
+        let at = b.operand_place(operand)
+        b.copy(whole(slot, ty), at, ty)
+        b.read_values(whole(slot, ty), leaves)
+    } else {
+        b.read(operand, leaves)
+    }
+}
+
+/// Whether the last of the leaves a value goes to C in ends past it.
+fn is_past(b: &Building, ty: TyId, leaves: Run) -> bool {
+    if leaves.is_empty() {
+        return false
+    }
+    let last = b.by.leaves.list[leaves.end() - 1]
+    last.offset + last.access.bytes() > layout_of(b.program, ty).size
+}
+
+/// Memory for a value with room for the leaves it goes to C in.
+pub(parent) fn whole_slot(b: &mut Building, ty: TyId) -> ValueId {
+    b.slot_of(8 * words(layout_of(b.program, ty).size), 8)
+}
+
+/// The address of a copy of an operand, which is C's to write to. Windows asks for
+/// [16 bytes](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#parameter-passing).
+fn copy_for_c(b: &mut Building, operand: Operand) -> ValueId {
+    let at = b.operand_place(operand)
+    let slot = b.slot_of(layout_of(b.program, at.ty).size, 16)
+    b.copy(whole(slot, at.ty), at, at.ty)
+    slot
+}
+
+/// A value that C passes, which leaves the bits above its type unspecified.
+pub(parent) fn from_c(b: &mut Building, access: Access, value: ValueId) -> ValueId {
+    match access.int() {
+        Some(ty) => b.push(Op.Extend(ty:, value:), Class.Word),
+        None => value,
+    }
+}
+
+/// The address of memory that holds an argument and is the callee's to write to: the place itself
+/// where the value leaves a local, and else a copy.
+fn lent(b: &mut Building, operand: Operand) -> ValueId {
+    let mir = b.mir
+    let at = b.operand_place(operand)
+    if operand is .Move(place) {
+        // What a pointer leads to may be read again, as `read` leaves it.
+        if !mir.projection(place).iter().any(|step| *step == Projection.Deref) {
+            return b.pointer(at)
+        }
+    }
+    let to = b.slot(at.ty)
+    b.copy(whole(to, at.ty), at, at.ty)
+    to
+}
+
+/// The library's function that `intrinsic`, which `callee` is, runs.
+fn runtime(
+    program: &Program,
+    callee: InstanceId,
+    intrinsic: Intrinsic,
+) -> Result[InstanceId, Unbuilt] {
+    match program.runtime_function(intrinsic) {
+        Some(runtime) => Ok(runtime),
+        None => fail Unbuilt.NoRuntime(program.instances[callee].def),
+    }
+}

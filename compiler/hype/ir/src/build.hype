@@ -1,31 +1,30 @@
 //! A function's `Mir` as the form: every local in a slot, each statement as loads, what it
 //! computes and stores.
 
-use build.{bodied, float, variables}
+use build.call.{call_any, from_c, held_to_library, read_passed, whole_slot}
+use build.{convert, float, variables}
 use build.variables.Given
-use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_block_count}
-use c_rules.{CRules, Way, words}
+use build.wait.{end_run, start_run, wait, wait_at, wait_block_count}
+use c_rules.{CRules, Way}
 use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
-use core.cmp.{Eq, max, min}
-use core.iter.{DoubleEndedIterator, Iterator}
+use core.cmp.{max, min}
+use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use error.Unbuilt
-use float_bounds.{FloatBounds, PAST_F16, past, precision}
 use function.{BlockId, ENTRY, End, Function, Origin, Slot}
-use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
-use leaves.{Leaves, Passed}
+use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
+use leaves.Leaves
 use name.{Name, TABLE_ALIGN, TABLE_SIZE, slot_offset}
 use sema.mir
-use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue, callee_types}
+use sema.mir.{LocalId, Mir, Operand, Place, RESULT, Rvalue, callee_types}
 use sema.program.Program
-use sema.program.def.{DefId, DefKind}
+use sema.program.def.DefKind
 use sema.program.frame.Frame
-use sema.program.instance.{Instance, InstanceId}
-use sema.program.intrinsic.Intrinsic
+use sema.program.instance.InstanceId
 use sema.program.ty.TyId
 use sema.types.layouts.{
     array_len, elem, field_slot, layout, range_ty, repr, second_word, stride, tag,
@@ -33,18 +32,15 @@ use sema.types.layouts.{
 }
 use sema.types.vtable.{upcast_slot, vtable}
 use sema.value.bin_op.BinOp
-use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int
 use sema.value.layout.Layout
-use sema.value.panic_kind.PanicKind
 use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
 use sema.value.spare.Spare
 use sema.value.tag.{HiddenTag, Tag, TagValue}
 use sema.value.un_op.UnOp
 use signature.add_params
 use syntax.node.{Linkage, NodeId}
-use syntax.number_type.{BitWidth, FloatType, IntType, NumberType, Signedness}
-use target.platform.Os
+use syntax.number_type.{BitWidth, IntType, Signedness}
 use variable.{Bytes, Shown, Variable}
 
 /// Where the `Mir` starts.
@@ -107,7 +103,7 @@ pub struct At { pub base: ValueId, pub offset: u64, len: Option[ValueId], pub ty
 
 /// A scalar that is read.
 @derive(Copy)
-pub struct Read { pub value: ValueId, scalar: Scalar }
+pub struct Read { pub value: ValueId, pub scalar: Scalar }
 
 impl Builder {
     pub fn new(heap: Heap) -> Self {
@@ -247,31 +243,6 @@ fn is_pair(program: &Program, ty: TyId) -> bool {
     }
 }
 
-/// Whether every number of `from` is one of `to`.
-fn holds(to: IntType, from: IntType) -> bool {
-    if from.signedness() == to.signedness() {
-        return to.bits() >= from.bits()
-    }
-    from.signedness() == Signedness.Unsigned && to.bits() > from.bits()
-}
-
-/// The bits of the largest number of a type.
-fn largest(ty: IntType) -> u64 {
-    int.bits(ty, int.range(ty).max) else { panic("a type holds its largest number") }
-}
-
-/// The library's function that `intrinsic`, which `callee` is, runs.
-fn runtime(
-    program: &Program,
-    callee: InstanceId,
-    intrinsic: Intrinsic,
-) -> Result[InstanceId, Unbuilt] {
-    match program.runtime_function(intrinsic) {
-        Some(runtime) => Ok(runtime),
-        None => fail Unbuilt.NoRuntime(program.instances[callee].def),
-    }
-}
-
 impl Building {
     fn function(self: &mut Self) -> Result[(), Unbuilt] {
         match self.frame {
@@ -326,7 +297,7 @@ impl Building {
                 .Apart(leaves) => {
                     let home = match linkage {
                         .Own => self.slot(ty),
-                        .Extern => self.whole_slot(ty),
+                        .Extern => whole_slot(self, ty),
                     }
                     self.by.homes.push(home)
                     for leaf in leaves {
@@ -339,7 +310,7 @@ impl Building {
                         mut value = ValueId.new(next)
                         self.by.given.push(Given(slot:, bytes:, value:))
                         if linkage == Linkage.Extern {
-                            value = self.from_c(leaf.access, value)
+                            value = from_c(self, leaf.access, value)
                         }
                         self.store_at(home, leaf.offset, leaf.access, value)
                         next += 1
@@ -377,7 +348,7 @@ impl Building {
             match mir.statements[nth] {
                 .Assign(place:, value:) => {
                     if value is .Function(def) && self.program.defs[def].kind == DefKind.ExternFn {
-                        self.held_to_library(def)?
+                        held_to_library(self, def)?
                     }
                     self.written_at(mir.nodes[nth])
                     self.assign(place, value)
@@ -423,7 +394,7 @@ impl Building {
                     wait(self, frame, block, of)
                     return Ok(())
                 }
-                self.call_any(callee, mir.operands(args), dest)?
+                call_any(self, callee, mir.operands(args), dest)?
                 if way_count(self.program, mir, block) == 0 {
                     self.end(End.Stop)
                 } else {
@@ -494,7 +465,7 @@ impl Building {
         self.slot_of(layout.size, layout.align)
     }
 
-    fn slot_of(self: &mut Self, size: u64, align: u64) -> ValueId {
+    pub fn slot_of(self: &mut Self, size: u64, align: u64) -> ValueId {
         let slot = self.out.slots.push(Slot(size:, align:))
         self.push(Op.Slot(slot), Class.Word)
     }
@@ -642,7 +613,7 @@ impl Building {
     }
 
     /// Adds each leaf of an operand to the values.
-    fn read(self: &mut Self, operand: Operand, leaves: Run) {
+    pub fn read(self: &mut Self, operand: Operand, leaves: Run) {
         match operand {
             .Const(value) => match self.program.value(value) {
                 .Text(text) => {
@@ -664,7 +635,7 @@ impl Building {
     }
 
     /// Adds the leaves of what is at a place to the values.
-    fn read_values(self: &mut Self, at: At, leaves: Run) {
+    pub fn read_values(self: &mut Self, at: At, leaves: Run) {
         for leaf in leaves {
             let leaf = self.by.leaves.list[leaf]
             let value = self.load_at(at.base, at.offset + leaf.offset, leaf.access)
@@ -673,7 +644,7 @@ impl Building {
     }
 
     /// Writes the values from `start` on to the leaves of what is at a place, and takes them away.
-    fn write_values(self: &mut Self, at: At, leaves: Run, start: usize) {
+    pub fn write_values(self: &mut Self, at: At, leaves: Run, start: usize) {
         for nth in 0..leaves.len() {
             let leaf = self.by.leaves.list[leaves.start() + nth]
             let value = self.by.values[start + nth]
@@ -905,7 +876,7 @@ impl Building {
             },
             .Convert(conversion:, operand:, to:) => {
                 let operand = self.scalar(operand)
-                let result = self.convert(conversion, operand, to)
+                let result = convert.convert(self, conversion, operand, to)
                 self.write_scalar(place, result.scalar, result.value)
             },
             .Ref(place: lent, ..) => {
@@ -1114,176 +1085,6 @@ impl Building {
         }
     }
 
-    /// An operand as one of the type `to`, or whether it fits, as `conversion` says.
-    fn convert(self: &mut Self, conversion: Conversion, operand: Read, to: ConvertTy) -> Read {
-        // An `f32` has the number of each `f16`, and is one bound of every integer's type.
-        let operand = match operand.scalar, to {
-            .Float(.F16), .Number(.Int(..)) => {
-                let value = float.converted(self, operand.value, FloatType.F16, FloatType.F32)
-                Read(value:, scalar: Scalar.Float(FloatType.F32))
-            },
-            _, _ => operand,
-        }
-        let from = ConvertTy.of(operand.scalar) else {
-            panic("a conversion takes a number or a `char`, as it is checked")
-        }
-        match conversion {
-            .Fits => {
-                let (first:, second:) = self.fit(operand.value, from, to) else {
-                    return Read(value: self.word(1), scalar: Scalar.Bool)
-                }
-                mut value = self.push(Op.Compare(first), Class.Word)
-                if second is Some(second) {
-                    let also = self.push(Op.Compare(second), Class.Word)
-                    value = self.int(BinOp.BitAnd, value, also)
-                }
-                return Read(value:, scalar: Scalar.Bool)
-            },
-            .Exact => {
-                if self.fit(operand.value, from, to) is Some((first:, second:)) {
-                    let kind = match to {
-                        .Char => PanicKind.NotChar,
-                        .Number(..) => PanicKind.Overflow,
-                    }
-                    self.push(Op.Check(test: first, kind:), Class.Nothing).drop()
-                    if second is Some(second) {
-                        self.push(Op.Check(test: second, kind:), Class.Nothing).drop()
-                    }
-                }
-            },
-            .Wrapping => { },
-        }
-        let scalar = to.scalar()
-        let value = operand.value
-        let to = match to {
-            .Number(ty) => ty,
-            .Char => return Read(value:, scalar:),
-        }
-        let value = match from.number(), to {
-            // A number that fits is held as `to` holds it already; one that wraps keeps the low bits.
-            .Int(..), .Int(to) => if conversion == Conversion.Wrapping && to.bits() < 64 {
-                self.push(Op.Extend(ty: to, value:), Class.Word)
-            } else {
-                value
-            },
-            // Each integer that an `f16` does not make infinite is an `f32` exactly.
-            .Int(from), .Float(to) => {
-                let by = if to == FloatType.F16 { FloatType.F32 } else { to }
-                let value = self.push(Op.IntToFloat(ty: from, value:), Class.of_float(by))
-                float.converted(self, value, by, to)
-            },
-            .Float(..), .Int(to) => self.push(Op.FloatToInt(ty: to, value:), Class.Word),
-            .Float(from), .Float(to) => float.converted(self, value, from, to),
-        }
-        Read(value:, scalar:)
-    }
-
-    /// The tests that a number of the type `from` is one of `to` once its fraction is dropped, or
-    /// `None` where each is.
-    fn fit(
-        self: &mut Self,
-        value: ValueId,
-        from: ConvertTy,
-        to: ConvertTy,
-    ) -> Option[(first: Test, second: Option[Test])] {
-        let to = match to {
-            .Number(.Int(to)) => to,
-            .Number(.Float(to)) => {
-                let from = match from.number() {
-                    .Float(from) => from,
-                    .Int(from) => return self.fit_f16(value, from, to),
-                }
-                if precision(from) <= precision(to) {
-                    return None
-                }
-                let (ty:, first:, len:) = past(from, to)
-                // The sign is shifted out. An infinity and a NaN are past the range.
-                let bits = self.push(Op.Bits(value), Class.Word)
-                let doubled = self.push(
-                    Op.Int(op: BinOp.AddWrapping, ty:, lhs: bits, rhs: bits),
-                    Class.Word,
-                )
-                let first = self.word(first)
-                let past = self.int(BinOp.SubWrapping, doubled, first)
-                let len = self.word(len)
-                return Some((first: Test(cond: Cond.AboveEq, lhs: past, rhs: len), second: None))
-            },
-            // Up to the last character, and past the surrogates: 0x800 numbers from 0xD800. A number
-            // below zero is past every character's as one without a sign.
-            .Char => {
-                let last = self.word(0x10_ffff)
-                let surrogates = self.word(0xd800)
-                let past = self.int(BinOp.SubWrapping, value, surrogates)
-                let count = self.word(0x800)
-                return Some(
-                    (
-                        first: Test(cond: Cond.BelowEq, lhs: value, rhs: last),
-                        second: Some(Test(cond: Cond.AboveEq, lhs: past, rhs: count)),
-                    ),
-                )
-            },
-        }
-        let from = match from.number() {
-            .Int(from) => from,
-            // Of a NaN neither holds.
-            .Float(from) => {
-                let class = Class.of_float(from)
-                let bounds = FloatBounds.new(from, to)
-                let end = self.push(Op.Const(bounds.end), class)
-                let (cond:, bits:) = match bounds.least {
-                    .Included(bits) => (cond: Cond.Ge, bits:),
-                    .Excluded(bits) => (cond: Cond.Gt, bits:),
-                }
-                let least = self.push(Op.Const(bits), class)
-                return Some(
-                    (
-                        first: Test(cond: Cond.Lt, lhs: value, rhs: end),
-                        second: Some(Test(cond:, lhs: value, rhs: least)),
-                    ),
-                )
-            },
-        }
-        if holds(to, from) {
-            return None
-        }
-        let first = match from.signedness(), to.signedness() {
-            .Signed, .Signed => {
-                let extended = self.push(Op.Extend(ty: to, value:), Class.Word)
-                Test(cond: Cond.Eq, lhs: extended, rhs: value)
-            },
-            .Signed, .Unsigned if to.bits() == 64 => {
-                Test(cond: Cond.Ge, lhs: value, rhs: self.word(0))
-            },
-            // One below zero is past every number of `to` as one without a sign.
-            _, _ => Test(cond: Cond.BelowEq, lhs: value, rhs: self.word(largest(to))),
-        }
-        Some((first:, second: None))
-    }
-
-    /// The test that an integer of the type `from` is no infinity as the nearest float of the type `to`,
-    /// as only an `f16` may be.
-    fn fit_f16(
-        self: &mut Self,
-        value: ValueId,
-        from: IntType,
-        to: FloatType,
-    ) -> Option[(first: Test, second: Option[Test])] {
-        if to != FloatType.F16 || largest(from) < PAST_F16 {
-            return None
-        }
-        let last = PAST_F16 - 1
-        let (value:, last:) = match from.signedness() {
-            .Unsigned => (value:, last:),
-            // Those from the least on begin at zero.
-            .Signed => {
-                let least = self.word(last)
-                (value: self.int(BinOp.AddWrapping, value, least), last: last * 2)
-            },
-        }
-        let last = self.word(last)
-        Some((first: Test(cond: Cond.BelowEq, lhs: value, rhs: last), second: None))
-    }
-
     /// The result where the caller asked for it, and the caller goes on.
     fn returned(self: &mut Self) {
         if self.frame is Some(_) {
@@ -1296,7 +1097,7 @@ impl Building {
         let values = match self.by.leaves.passed(self.program, linkage, Way.Returned, ty) {
             .Apart(leaves) => {
                 let start = self.by.values.len()
-                self.read_passed(linkage, Operand.Copy(Place.whole(RESULT)), ty, leaves)
+                read_passed(self, linkage, Operand.Copy(Place.whole(RESULT)), ty, leaves)
                 self.listed(start)
             },
             // When nothing more reads what is there.
@@ -1323,334 +1124,6 @@ impl Building {
         let run = self.out.push_list(&self.by.values[start..])
         self.by.values.truncate(start)
         run
-    }
-
-    /// Reports a function or a variable of the system's library, `def`, on Linux, which has none.
-    fn held_to_library(self: &Self, def: DefId) -> Result[(), Unbuilt] {
-        let program = self.program
-        if program.target.os == Os.Linux && program.library_of(def) is None {
-            fail Unbuilt.NoExtern(def)
-        }
-        Ok(())
-    }
-
-    /// A call of a function, or of what the compiler supplies in place of one.
-    fn call_any(
-        self: &mut Self,
-        callee: mir.Callee,
-        args: &[Operand],
-        dest: Place,
-    ) -> Result[(), Unbuilt] {
-        let program = self.program
-        let (callee: target, state:) = match callee {
-            .Virtual(slot:, ..) => {
-                let table = self.operand_place(args[0])
-                let table = self.load_at(table.base, table.offset + PAIR_SECOND, Access.Word)
-                (callee: Callee.Slot(table:, slot: u32.from(slot)), state: None)
-            },
-            .Pointer(..) => {
-                let ty = self.operand_place(args[0]).ty
-                let function = self.scalar(args[0]).value
-                (callee: Callee.Pointer(function:, ty:), state: None)
-            },
-            .Instance(called) => match program.intrinsic_of(called) {
-                None => if bodied.call(self, called, args, dest) {
-                    return Ok(())
-                } else if program.is_extern(called) {
-                    let def = program.instances[called].def
-                    self.held_to_library(def)?
-                    if program.defs[def].kind == DefKind.ExternLet {
-                        let address = self.push(Op.Name(Name.Import(def)), Class.Word)
-                        self.write_scalar(dest, Scalar.Pointer, address)
-                        return Ok(())
-                    }
-                    (callee: Callee.Extern(called), state: None)
-                } else {
-                    let callee = match program.linkage(program.instances[called].def) {
-                        .Own => Callee.Function(called),
-                        .Extern => Callee.Extern(called),
-                    }
-                    (callee:, state: None)
-                },
-                Some(intrinsic) => {
-                    if self.instruction(called, intrinsic, args, dest)? {
-                        return Ok(())
-                    }
-                    let runtime = runtime(program, called, intrinsic)?
-                    let state = match intrinsic {
-                        .HeapAlloc | .HeapFree => Some(Name.HeapState(runtime)),
-                        _ => None,
-                    }
-                    (callee: Callee.Function(runtime), state:)
-                },
-            },
-            .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
-        }
-        let (params:, ret:) = callee_types(program, callee)
-        // The function's address is no argument of it.
-        let args = if callee is .Pointer(..) { &args[1..] } else { args }
-        self.call(target, state, params, ret, args, dest)
-        Ok(())
-    }
-
-    /// An intrinsic that is an instruction: whether `intrinsic`, which `called` is, is one.
-    fn instruction(
-        self: &mut Self,
-        called: InstanceId,
-        intrinsic: Intrinsic,
-        args: &[Operand],
-        dest: Place,
-    ) -> Result[bool, Unbuilt] {
-        let program = self.program
-        let is_linux = program.target.os == Os.Linux
-        let value = match intrinsic {
-            .Syscall | .Clone | .CloneChild => {
-                if !is_linux {
-                    fail Unbuilt.NoSyscall(self.instance)
-                }
-                let run = if intrinsic == Intrinsic.Syscall {
-                    None
-                } else {
-                    Some(runtime(program, called, intrinsic)?)
-                }
-                let start = self.by.values.len()
-                for arg in args {
-                    let value = self.scalar(*arg).value
-                    self.by.values.push(value)
-                }
-                let args = self.listed(start)
-                self.push(Op.Syscall(args:, run:), Class.Word)
-            },
-            .ThreadEntry => {
-                let threads = program.threads()
-                let is_linked = threads.iter().any(|by| by.linked == Some(self.instance))
-                if is_linux && !is_linked {
-                    fail Unbuilt.NoThreadEntry(self.instance)
-                }
-                let run = runtime(program, called, intrinsic)?
-                self.push(Op.Name(Name.ThreadEntry(run)), Class.Word)
-            },
-            .FaultEntry => {
-                let run = runtime(program, called, intrinsic)?
-                self.push(Op.Name(Name.FaultEntry(run)), Class.Word)
-            },
-            .SignalReturn => {
-                if !is_linux {
-                    fail Unbuilt.NoSyscall(self.instance)
-                }
-                self.push(Op.Name(Name.SignalReturn), Class.Word)
-            },
-            .StartData => self.push(Op.Name(Name.StartData), Class.Word),
-            // As many bytes as are written here are copied as a struct of the size is. Of any other
-            // number a function copies them.
-            .CopyBytes => {
-                let size = match args[2] {
-                    .Const(value) => bits_of(program.value(value)),
-                    _ => return Ok(false),
-                }
-                let from = self.scalar(args[0]).value
-                let to = self.scalar(args[1]).value
-                let access = match size {
-                    0 => return Ok(true),
-                    1 => Access.U8,
-                    2 => Access.U16,
-                    4 => Access.U32,
-                    8 => Access.Word,
-                    _ => {
-                        self.push(Op.Copy(to:, from:, size:), Class.Nothing).drop()
-                        return Ok(true)
-                    },
-                }
-                let value = self.load_at(from, 0, access)
-                self.store_at(to, 0, access, value)
-                return Ok(true)
-            },
-            .StartRun => {
-                begin(self, args[0])
-                return Ok(true)
-            },
-            .Resume => {
-                let value = resume(self, args[0], args[1])
-                self.write_scalar(dest, Scalar.Bool, value)
-                return Ok(true)
-            },
-            .CurrentTask => TASK,
-            .AtomicLoad => {
-                let at = self.scalar(args[0]).value
-                self.push(Op.AtomicLoad(at), Class.Word)
-            },
-            .AtomicStore => {
-                let at = self.scalar(args[0]).value
-                let value = self.scalar(args[1]).value
-                self.push(Op.AtomicStore(at:, value:), Class.Nothing).drop()
-                return Ok(true)
-            },
-            .AtomicSwap => {
-                let at = self.scalar(args[0]).value
-                let new = self.scalar(args[1]).value
-                self.push(Op.AtomicSwap(at:, new:), Class.Word)
-            },
-            .AtomicCompareSwap => {
-                let at = self.scalar(args[0]).value
-                let old = self.scalar(args[1]).value
-                let new = self.scalar(args[2]).value
-                self.push(Op.AtomicCompareSwap(at:, old:, new:), Class.Word)
-            },
-            _ => return Ok(false),
-        }
-        self.write_scalar(dest, Scalar.Pointer, value)
-        Ok(true)
-    }
-
-    /// A call: each argument apart or by its address, and the result where `dest` is. The first
-    /// value passed is where a result in memory goes, or else the state of the heap.
-    fn call(
-        self: &mut Self,
-        callee: Callee,
-        state: Option[Name],
-        params: &[TyId],
-        ret: TyId,
-        args: &[Operand],
-        dest: Place,
-    ) {
-        let program = self.program
-        let linkage = match callee {
-            .Function(..) | .Slot(..) => Linkage.Own,
-            .Extern(..) | .Pointer(..) => Linkage.Extern,
-        }
-        let start = self.by.values.len()
-        let result = self.by.leaves.passed(program, linkage, Way.Returned, ret)
-        // C may reach the place by another pointer while it writes the result.
-        let result_of_c = (linkage == Linkage.Extern && result == Passed.ByAddress).then(
-            || self.slot(ret),
-        )
-        if result == Passed.ByAddress {
-            let value = match result_of_c {
-                Some(slot) => slot,
-                None => {
-                    let to = self.place(dest)
-                    self.pointer(to)
-                },
-            }
-            self.by.values.push(value)
-        }
-        if state is Some(state) {
-            let value = self.push(Op.Name(state), Class.Word)
-            self.by.values.push(value)
-        }
-        for nth in 0..args.len() {
-            // A function of a table is given the first word of the reference to the `dyn`, or of the
-            // `fn`: where its closure is, which it takes by reference or as its own.
-            if nth == 0 && callee is .Slot(..) {
-                let value = self.first_word(args[0])
-                self.by.values.push(value)
-            } else if nth >= params.len() {
-                let value = self.scalar(args[nth]).value
-                self.by.values.push(value)
-            } else {
-                let ty = params[nth]
-                match self.by.leaves.passed(program, linkage, Way.Given, ty) {
-                    .Apart(leaves) => self.read_passed(linkage, args[nth], ty, leaves),
-                    .ByAddress => {
-                        let value = match linkage {
-                            .Own => self.lent(args[nth]),
-                            .Extern => self.copy_for_c(args[nth]),
-                        }
-                        self.by.values.push(value)
-                    },
-                }
-            }
-        }
-        let args = self.listed(start)
-        let call = self.push(Op.Call(callee:, args:), Class.Nothing)
-        if result_of_c is Some(slot) {
-            let to = self.place(dest)
-            self.copy(to, whole(slot, ret), ret)
-        }
-        let leaves = match result {
-            .Apart(leaves) if !leaves.is_empty() => leaves,
-            _ => return,
-        }
-        for nth in 0..leaves.len() {
-            let class = self.by.leaves.list[leaves.start() + nth].access.class()
-            let value = self.push(Op.Given(call:, nth: u32.from(nth)), class)
-            self.by.values.push(value)
-        }
-        if linkage == Linkage.Extern {
-            for nth in 0..leaves.len() {
-                let access = self.by.leaves.list[leaves.start() + nth].access
-                let value = self.from_c(access, self.by.values[start + nth])
-                self.by.values[start + nth] = value
-            }
-            if self.is_past(ret, leaves) {
-                let slot = self.whole_slot(ret)
-                self.write_values(whole(slot, ret), leaves, start)
-                let to = self.place(dest)
-                self.copy(to, whole(slot, ret), ret)
-                return
-            }
-        }
-        let to = self.place(dest)
-        self.write_values(to, leaves, start)
-    }
-
-    /// Adds the leaves of an operand of the type `ty`, as a function called so is passed it.
-    fn read_passed(self: &mut Self, linkage: Linkage, operand: Operand, ty: TyId, leaves: Run) {
-        if linkage == Linkage.Extern && self.is_past(ty, leaves) {
-            let slot = self.whole_slot(ty)
-            let at = self.operand_place(operand)
-            self.copy(whole(slot, ty), at, ty)
-            self.read_values(whole(slot, ty), leaves)
-        } else {
-            self.read(operand, leaves)
-        }
-    }
-
-    /// Whether the last of the leaves a value goes to C in ends past it.
-    fn is_past(self: &Self, ty: TyId, leaves: Run) -> bool {
-        if leaves.is_empty() {
-            return false
-        }
-        let last = self.by.leaves.list[leaves.end() - 1]
-        last.offset + last.access.bytes() > layout_of(self.program, ty).size
-    }
-
-    /// Memory for a value with room for the leaves it goes to C in.
-    fn whole_slot(self: &mut Self, ty: TyId) -> ValueId {
-        self.slot_of(8 * words(layout_of(self.program, ty).size), 8)
-    }
-
-    /// The address of a copy of an operand, which is C's to write to. Windows asks for
-    /// [16 bytes](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#parameter-passing).
-    fn copy_for_c(self: &mut Self, operand: Operand) -> ValueId {
-        let at = self.operand_place(operand)
-        let slot = self.slot_of(layout_of(self.program, at.ty).size, 16)
-        self.copy(whole(slot, at.ty), at, at.ty)
-        slot
-    }
-
-    /// A value that C passes, which leaves the bits above its type unspecified.
-    fn from_c(self: &mut Self, access: Access, value: ValueId) -> ValueId {
-        match access.int() {
-            Some(ty) => self.push(Op.Extend(ty:, value:), Class.Word),
-            None => value,
-        }
-    }
-
-    /// The address of memory that holds an argument and is the callee's to write to: the place itself
-    /// where the value leaves a local, and else a copy.
-    fn lent(self: &mut Self, operand: Operand) -> ValueId {
-        let mir = self.mir
-        let at = self.operand_place(operand)
-        if operand is .Move(place) {
-            // What a pointer leads to may be read again, as `read` leaves it.
-            if !mir.projection(place).iter().any(|step| *step == Projection.Deref) {
-                return self.pointer(at)
-            }
-        }
-        let to = self.slot(at.ty)
-        self.copy(whole(to, at.ty), at, at.ty)
-        to
     }
 }
 

@@ -1,0 +1,352 @@
+//! A number made one of another type, or tested to be one.
+
+use build.{Building, Read, float}
+use core.cmp.Eq
+use core.float.{f32_bits, f64_bits, f64_of}
+use core.marker.Copy
+use core.panic.{assert, panic}
+use inst.{Class, Cond, Op, Test, ValueId}
+use sema.value.bin_op.BinOp
+use sema.value.conversion.{Conversion, ConvertTy}
+use sema.value.{half, int}
+use sema.value.panic_kind.PanicKind
+use sema.value.scalar.Scalar
+use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U32, U64}
+
+/// An operand as one of the type `to`, or whether it fits, as `conversion` says.
+pub(parent) fn convert(
+    b: &mut Building,
+    conversion: Conversion,
+    operand: Read,
+    to: ConvertTy,
+) -> Read {
+    // An `f32` has the number of each `f16`, and is one bound of every integer's type.
+    let operand = match operand.scalar, to {
+        .Float(.F16), .Number(.Int(..)) => {
+            let value = float.converted(b, operand.value, FloatType.F16, FloatType.F32)
+            Read(value:, scalar: Scalar.Float(FloatType.F32))
+        },
+        _, _ => operand,
+    }
+    let from = ConvertTy.of(operand.scalar) else {
+        panic("a conversion takes a number or a `char`, as it is checked")
+    }
+    match conversion {
+        .Fits => {
+            let (first:, second:) = fit(b, operand.value, from, to) else {
+                return Read(value: b.word(1), scalar: Scalar.Bool)
+            }
+            mut value = b.push(Op.Compare(first), Class.Word)
+            if second is Some(second) {
+                let also = b.push(Op.Compare(second), Class.Word)
+                value = b.int(BinOp.BitAnd, value, also)
+            }
+            return Read(value:, scalar: Scalar.Bool)
+        },
+        .Exact => {
+            if fit(b, operand.value, from, to) is Some((first:, second:)) {
+                let kind = match to {
+                    .Char => PanicKind.NotChar,
+                    .Number(..) => PanicKind.Overflow,
+                }
+                b.push(Op.Check(test: first, kind:), Class.Nothing).drop()
+                if second is Some(second) {
+                    b.push(Op.Check(test: second, kind:), Class.Nothing).drop()
+                }
+            }
+        },
+        .Wrapping => { },
+    }
+    let scalar = to.scalar()
+    let value = operand.value
+    let to = match to {
+        .Number(ty) => ty,
+        .Char => return Read(value:, scalar:),
+    }
+    let value = match from.number(), to {
+        // A number that fits is held as `to` holds it already; one that wraps keeps the low bits.
+        .Int(..), .Int(to) => if conversion == Conversion.Wrapping && to.bits() < 64 {
+            b.push(Op.Extend(ty: to, value:), Class.Word)
+        } else {
+            value
+        },
+        // Each integer that an `f16` does not make infinite is an `f32` exactly.
+        .Int(from), .Float(to) => {
+            let by = if to == FloatType.F16 { FloatType.F32 } else { to }
+            let value = b.push(Op.IntToFloat(ty: from, value:), Class.of_float(by))
+            float.converted(b, value, by, to)
+        },
+        .Float(..), .Int(to) => b.push(Op.FloatToInt(ty: to, value:), Class.Word),
+        .Float(from), .Float(to) => float.converted(b, value, from, to),
+    }
+    Read(value:, scalar:)
+}
+
+/// The tests that a number of the type `from` is one of `to` once its fraction is dropped, or
+/// `None` where each is.
+fn fit(
+    b: &mut Building,
+    value: ValueId,
+    from: ConvertTy,
+    to: ConvertTy,
+) -> Option[(first: Test, second: Option[Test])] {
+    let to = match to {
+        .Number(.Int(to)) => to,
+        .Number(.Float(to)) => {
+            let from = match from.number() {
+                .Float(from) => from,
+                .Int(from) => return fit_f16(b, value, from, to),
+            }
+            if precision(from) <= precision(to) {
+                return None
+            }
+            let (ty:, first:, len:) = past(from, to)
+            // The sign is shifted out. An infinity and a NaN are past the range.
+            let bits = b.push(Op.Bits(value), Class.Word)
+            let doubled = b.push(
+                Op.Int(op: BinOp.AddWrapping, ty:, lhs: bits, rhs: bits),
+                Class.Word,
+            )
+            let first = b.word(first)
+            let past = b.int(BinOp.SubWrapping, doubled, first)
+            let len = b.word(len)
+            return Some((first: Test(cond: Cond.AboveEq, lhs: past, rhs: len), second: None))
+        },
+        // Up to the last character, and past the surrogates: 0x800 numbers from 0xD800. A number
+        // below zero is past every character's as one without a sign.
+        .Char => {
+            let last = b.word(0x10_ffff)
+            let surrogates = b.word(0xd800)
+            let past = b.int(BinOp.SubWrapping, value, surrogates)
+            let count = b.word(0x800)
+            return Some(
+                (
+                    first: Test(cond: Cond.BelowEq, lhs: value, rhs: last),
+                    second: Some(Test(cond: Cond.AboveEq, lhs: past, rhs: count)),
+                ),
+            )
+        },
+    }
+    let from = match from.number() {
+        .Int(from) => from,
+        // Of a NaN neither holds.
+        .Float(from) => {
+            let class = Class.of_float(from)
+            let bounds = FloatBounds.new(from, to)
+            let end = b.push(Op.Const(bounds.end), class)
+            let (cond:, bits:) = match bounds.least {
+                .Included(bits) => (cond: Cond.Ge, bits:),
+                .Excluded(bits) => (cond: Cond.Gt, bits:),
+            }
+            let least = b.push(Op.Const(bits), class)
+            return Some(
+                (
+                    first: Test(cond: Cond.Lt, lhs: value, rhs: end),
+                    second: Some(Test(cond:, lhs: value, rhs: least)),
+                ),
+            )
+        },
+    }
+    if holds(to, from) {
+        return None
+    }
+    let first = match from.signedness(), to.signedness() {
+        .Signed, .Signed => {
+            let extended = b.push(Op.Extend(ty: to, value:), Class.Word)
+            Test(cond: Cond.Eq, lhs: extended, rhs: value)
+        },
+        .Signed, .Unsigned if to.bits() == 64 => {
+            Test(cond: Cond.Ge, lhs: value, rhs: b.word(0))
+        },
+        // One below zero is past every number of `to` as one without a sign.
+        _, _ => Test(cond: Cond.BelowEq, lhs: value, rhs: b.word(largest(to))),
+    }
+    Some((first:, second: None))
+}
+
+/// The test that an integer of the type `from` is no infinity as the nearest float of the type `to`,
+/// as only an `f16` may be.
+fn fit_f16(
+    b: &mut Building,
+    value: ValueId,
+    from: IntType,
+    to: FloatType,
+) -> Option[(first: Test, second: Option[Test])] {
+    if to != FloatType.F16 || largest(from) < PAST_F16 {
+        return None
+    }
+    let last = PAST_F16 - 1
+    let (value:, last:) = match from.signedness() {
+        .Unsigned => (value:, last:),
+        // Those from the least on begin at zero.
+        .Signed => {
+            let least = b.word(last)
+            (value: b.int(BinOp.AddWrapping, value, least), last: last * 2)
+        },
+    }
+    let last = b.word(last)
+    Some((first: Test(cond: Cond.BelowEq, lhs: value, rhs: last), second: None))
+}
+
+/// Whether every number of `from` is one of `to`.
+fn holds(to: IntType, from: IntType) -> bool {
+    if from.signedness() == to.signedness() {
+        return to.bits() >= from.bits()
+    }
+    from.signedness() == Signedness.Unsigned && to.bits() > from.bits()
+}
+
+/// The bits of the largest number of a type.
+fn largest(ty: IntType) -> u64 {
+    int.bits(ty, int.range(ty).max) else { panic("a type holds its largest number") }
+}
+
+/// The first whole number that is an infinity as the nearest `f16`, halfway from the largest to what would
+/// follow it.
+pub comptime PAST_F16: u64 = 65_520
+
+/// The bits, doubled so that the sign is gone, of the first finite float of the type `from` that is an
+/// infinity as the nearest one of the narrower type `to`, and how far the infinity is above. In the
+/// integer that they are doubled in, which has no bit for the sign.
+fn past(from: FloatType, to: FloatType) -> (ty: IntType, first: u64, len: u64) {
+    let first = bits(from, match to {
+        .F16 => f64.from(PAST_F16),
+        // 2^128 - 2^103.
+        .F32 => 340_282_356_779_733_661_637_539_395_458_142_568_448.0,
+        .F64 => panic("no float is wider"),
+    })
+    let ty = match from {
+        .F16 => panic("no float is narrower"),
+        .F32 => U32,
+        .F64 => U64,
+    }
+    (ty:, first: first * 2, len: (bits(from, 1.0 / 0.0) - first) * 2)
+}
+
+/// Between which floats lies each one that is an integer of a type with its fraction dropped.
+/// A bound is the bits of a float of the type converted from, which holds it exactly.
+@derive(Copy, Eq)
+struct FloatBounds {
+    least: Least,
+    /// The first float past the integers.
+    end: u64,
+}
+
+/// The bound below.
+@derive(Copy, Eq)
+enum Least {
+    /// The least float that converts.
+    Included(bits: u64),
+    /// The greatest that does not.
+    Excluded(bits: u64),
+}
+
+impl FloatBounds {
+    fn new(from: FloatType, to: IntType) -> Self {
+        let width = to.bits()
+        match to.signedness() {
+            .Signed => {
+                let end = pow2(from, width - 1)
+                let least = -power(width - 1)
+                // One below the least integer, where a float holds it: a float between the two
+                // drops to the least. Where it does not, a float below the least is a whole
+                // number below it.
+                FloatBounds(
+                    least: if width <= precision(from) {
+                        Least.Excluded(bits(from, least - 1.0))
+                    } else {
+                        Least.Included(bits(from, least))
+                    },
+                    end:,
+                )
+            },
+            .Unsigned => FloatBounds(
+                least: Least.Excluded(bits(from, -1.0)),
+                end: pow2(from, width),
+            ),
+        }
+    }
+}
+
+/// The bits of `2^exponent` as a float of the type `ty`, for the exponents of an integer's
+/// width.
+fn pow2(ty: FloatType, exponent: u64) -> u64 {
+    bits(ty, power(exponent))
+}
+
+fn power(exponent: u64) -> f64 {
+    assert(exponent <= 64)
+    f64_of(1023 + exponent << 52)
+}
+
+/// The bits of a float's significand, the one before its point among them: the widest
+/// whole numbers it holds all of.
+fn precision(ty: FloatType) -> u64 {
+    match ty {
+        .F16 => 11,
+        .F32 => 24,
+        .F64 => 53,
+    }
+}
+
+/// The bits of `value` as a float of the type `ty` holds them, which holds it exactly.
+fn bits(ty: FloatType, value: f64) -> u64 {
+    match ty {
+        .F16 => {
+            let bits = half.bits(value)
+            assert(half.number(bits) == value)
+            bits
+        },
+        .F32 => {
+            let narrow = f32.from(value)
+            assert(f64.from(narrow) == value)
+            u64.from(f32_bits(narrow))
+        },
+        .F64 => f64_bits(value),
+    }
+}
+
+@when(test)
+fn int_type(signedness: Signedness, width: u64) -> IntType {
+    let width = BitWidth.new(width) else { panic("a type has 1 to 64 bits") }
+    IntType.Bits(signedness:, width:)
+}
+
+/// Holds the bounds of a conversion to the least one and the float past the last.
+@when(test)
+fn is_bounded(from: FloatType, to: IntType, least: Least, end: f64) {
+    let bounds = FloatBounds.new(from, to)
+    assert(bounds.least == least)
+    assert(bounds.end == bits(from, end))
+}
+
+test "a bound is a float of the type converted from" {
+    let (narrow:, wide:) = (narrow: FloatType.F32, wide: FloatType.F64)
+    // An `i24` has 24 bits, which an `f32` holds all of; of an `i25`'s 25 it holds -2^24
+    // and not -2^24 - 1.
+    let excluded = Least.Excluded(bits(narrow, -8_388_609.0))
+    is_bounded(narrow, int_type(Signedness.Signed, 24), excluded, 8_388_608.0)
+    let included = Least.Included(bits(narrow, -16_777_216.0))
+    is_bounded(narrow, int_type(Signedness.Signed, 25), included, 16_777_216.0)
+    let excluded = Least.Excluded(bits(wide, -16_777_217.0))
+    is_bounded(wide, int_type(Signedness.Signed, 25), excluded, 16_777_216.0)
+    let excluded = Least.Excluded(bits(wide, -1.0))
+    // 2^64.
+    is_bounded(wide, int_type(Signedness.Unsigned, 64), excluded, 18_446_744_073_709_551_616.0)
+    let excluded = Least.Excluded(bits(narrow, -1.0))
+    is_bounded(narrow, int_type(Signedness.Unsigned, 8), excluded, 256.0)
+
+    // Each with its sign shifted out.
+    let (ty:, first:, len:) = past(wide, narrow)
+    assert(ty == U64)
+    assert(first == 0x8fdf_ffff_e000_0000)
+    assert(len == 0x7000_0000_2000_0000)
+    // 65520 is 0x477f_f000 as an `f32`, and an infinity 0x7f80_0000.
+    let (ty:, first:, len:) = past(narrow, FloatType.F16)
+    assert(ty == U32)
+    assert(first == 0x8eff_e000)
+    assert(len == 0x7000_2000)
+
+    assert(pow2(narrow, 0) == 0x3f80_0000)
+    assert(pow2(wide, 1) == 1 << 62)
+}
