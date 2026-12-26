@@ -319,6 +319,14 @@ impl Writer {
                 let from = self.address(from)
                 let from = match self.memory.load(access, from) {
                     .Value(value) => return value,
+                    .Start(vector) => {
+                        let start = self.push(Op.Bits(vector), class)
+                        // What is in the vector past the access may be anything.
+                        return match access.int() {
+                            Some(ty) => self.push(Op.Extend(ty:, value: start), class),
+                            None => start,
+                        }
+                    },
                     .At(from) => from,
                 }
                 let value = self.append(Op.Load(access:, from:), class)

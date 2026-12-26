@@ -101,6 +101,10 @@ impl Threader {
                 self.start(function)
                 is_ready = true
             }
+            if idle(function, id) is Some(idle) && self.leave_out(function, id, idle) {
+                is_led = true
+                continue
+            }
             // One that takes its parameters since now is for the next time.
             let is_new = block.params.start() >= self.homes.len()
             if !is_new && self.is_copied(function, id) {
@@ -268,6 +272,29 @@ impl Threader {
             function.forget(to, self.passed[nth])
         }
         function.blocks[way.from].end = end.led(way.arm, to)
+        true
+    }
+
+    /// Leads each way to a loop that does nothing to where it goes on, and says whether nothing after it reads how far it came.
+    fn leave_out(self: &mut Self, function: &mut Function, id: BlockId, idle: Idle) -> bool {
+        // One made since the walk began is for the next time.
+        if idle.next.index() >= self.homes.len() || idle.count.index() >= self.homes.len() {
+            return false
+        }
+        let is_own = self.preds.of(idle.body).len() == 1 &&
+            self.readers[idle.count.index()] == Some(idle.body) &&
+            self.readers[idle.next.index()] is None
+        if !is_own {
+            return false
+        }
+        for nth in 0..self.preds.of(id).len() {
+            let way = self.preds.of(id)[nth]
+            if way != idle.body {
+                function.blocks[way].end = End.Jump(to: idle.to, args: NO_RUN)
+            }
+        }
+        function.forget(idle.to, id)
+        function.forget(idle.to, idle.body)
         true
     }
 
@@ -592,6 +619,72 @@ impl Threader {
     }
 }
 
+/// A loop that counts up and does nothing else, as is left of one that ends values which need nothing done.
+@derive(Copy)
+struct Idle {
+    /// The parameter of the block that it starts at, and what the next turn is given.
+    count: ValueId,
+    next: ValueId,
+    body: BlockId,
+    /// Where it goes on.
+    to: BlockId,
+}
+
+/// The loop that starts at a block, where it counts by one while it is below a number that stays: that has an end and no panic.
+fn idle(function: &Function, id: BlockId) -> Option[Idle] {
+    let block = function.blocks[id]
+    if block.params.len() != 1 || !only_remade(function, block) {
+        return None
+    }
+    let count = ValueId.new(block.params.start())
+    let (test:, yes:, no:) = match block.end {
+        .Branch(test:, yes:, no:) => (test:, yes:, no:),
+        _ => return None,
+    }
+    let test = if test.lhs == count {
+        test
+    } else {
+        Test(cond: test.cond.swapped(), lhs: test.rhs, rhs: test.lhs)
+    }
+    let (body:, to:) = match test.cond {
+        .Below => (body: yes, to: no),
+        .AboveEq => (body: no, to: yes),
+        _ => return None,
+    }
+    let turn = function.blocks[body]
+    let args = match turn.end {
+        .Jump(to: again, args:) if again == id => args,
+        _ => return None,
+    }
+    let next = function.list(args)[0]
+    if test.lhs != count || test.rhs == count || test.rhs == next || !turn.params.is_empty() {
+        return None
+    }
+    for nth in turn.insts {
+        let nth = ValueId.new(nth)
+        if nth != next && !function.insts[nth].op.is_remade() {
+            return None
+        }
+    }
+    match function.insts[next].op {
+        .Int(op: .Add | .AddWrapping, ty:, lhs:, rhs:) if lhs == count &&
+                !(ty.signedness() is .Signed) &&
+                simplify.constant(function, rhs) == Some(1) => {
+            Some(Idle(count:, next:, body:, to:))
+        },
+        _ => None,
+    }
+}
+
+fn only_remade(function: &Function, block: Block) -> bool {
+    for nth in block.insts {
+        if !function.insts[ValueId.new(nth)].op.is_remade() {
+            return false
+        }
+    }
+    true
+}
+
 /// The test of a block that does nothing else and takes nothing: of a word and a constant.
 fn tested(function: &Function, id: BlockId) -> Option[Test] {
     let block = function.blocks[id]
@@ -602,15 +695,7 @@ fn tested(function: &Function, id: BlockId) -> Option[Test] {
     let is_plain = block.params.is_empty() &&
         function.insts[test.lhs].class == Class.Word &&
         simplify.constant(function, test.rhs) is Some(_)
-    if !is_plain {
-        return None
-    }
-    for nth in block.insts {
-        if !function.insts[ValueId.new(nth)].op.is_remade() {
-            return None
-        }
-    }
-    Some(test)
+    if is_plain && only_remade(function, block) { Some(test) } else { None }
 }
 
 /// Whether a test of words holds where another one does.

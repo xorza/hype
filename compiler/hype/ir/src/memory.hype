@@ -44,6 +44,8 @@ enum Has {
 @derive(Copy, Eq)
 pub enum Found {
     Value(value: ValueId),
+    /// It gives the first bytes of a vector.
+    Start(vector: ValueId),
     /// It gives what one at this address does: that asked for, or where it was copied from.
     At(address: Address),
 }
@@ -88,8 +90,15 @@ impl Memory {
             while next is Some(nth) {
                 let cell = self.cells[nth]
                 next = cell.next
-                if cell.at == at && cell.has is .Value(access: held, value:) && held == access {
-                    return Found.Value(value)
+                if cell.at == at && cell.has is .Value(access: held, value:) {
+                    if held == access {
+                        return Found.Value(value)
+                    }
+                    if held.class().is_vector() &&
+                            !access.class().is_vector() &&
+                            access.bytes() <= held.bytes() {
+                        return Found.Start(value)
+                    }
                 }
             }
             at = self.source(at, access.bytes()) else { break }
