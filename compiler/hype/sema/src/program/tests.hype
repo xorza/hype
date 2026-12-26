@@ -17,7 +17,7 @@ use target.platform.Target
 pub fn empty_program(heap: Heap) -> (program: Program, package: PackageId) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.new(heap, target)
-    let package = add_package(&mut program, "name = \"test.program\"")
+    let package = add_package(&mut program, "name = \"test.program\"\nunsafe = true")
     (program: program.move(), package:)
 }
 

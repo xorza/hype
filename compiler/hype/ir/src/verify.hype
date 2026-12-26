@@ -32,13 +32,21 @@ export enum Fault {
     WrongClass(block: BlockId, value: ValueId),
     /// A jump gives a block another number of values than it has parameters.
     WrongCount(from: BlockId, to: BlockId),
-    /// Something other than a call gives a result, or one that is not the next.
+    /// Something other than a call gives a result, or one that is not the next, or that the function does not give.
     NoCall(value: ValueId),
     /// The class an instruction is said to give is not what it does.
     WrongResult(value: ValueId),
     /// A mark tells of a value that is not given on every way to it, of bytes that its variable has not, or
     /// stands before the one before it.
     WrongMark(block: BlockId, nth: usize),
+    /// An instruction has the address of a slot that the function has not.
+    NoSlot(value: ValueId),
+    /// The function takes something other than its signature says.
+    WrongParams,
+    /// It returns something other than that.
+    WrongReturn(block: BlockId),
+    /// A call passes something other than what its function takes, or not that.
+    WrongArgument(call: ValueId, nth: usize),
 }
 
 /// Whether each function is held to be well formed, and what is read of each register to be what was
@@ -131,6 +139,9 @@ impl Checked {
                 if !is_given || call.index() + 1 + usize.from(result) != nth {
                     fail Fault.NoCall(value)
                 }
+            }
+            if inst.op is .Slot(slot) && slot.index() >= function.slots.len() {
+                fail Fault.NoSlot(value)
             }
         }
         self.marks(id, block)?
@@ -438,6 +449,8 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
         ),
         (op: Op.Reversed(lanes: Lanes.U8, value: v(3)), fault: Fault.WrongResult(v(4))),
         (op: Op.Bits(v(3)), fault: Fault.WrongClass(block: b(1), value: v(3))),
+        // Of a function that has none.
+        (op: Op.Slot(Id.new(0)), fault: Fault.NoSlot(v(4))),
         // What a call gives, with no call before it.
         (op: Op.Given(call: v(3), nth: 0), fault: Fault.NoCall(v(4))),
         // A negation of floats, said to give a word.

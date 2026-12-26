@@ -41,6 +41,7 @@ use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_o
 use sema.value.spare.Spare
 use sema.value.tag.{HiddenTag, Tag, TagValue}
 use sema.value.un_op.UnOp
+use signature.add_params
 use syntax.node.{Linkage, NodeId}
 use syntax.number_type.{BitWidth, FloatType, IntType, NumberType, Signedness}
 use target.platform.Os
@@ -52,7 +53,7 @@ comptime FIRST: mir.BlockId = mir.ENTRY
 /// What a thread builds functions with, one after another.
 pub struct Builder {
     heap: Heap,
-    leaves: Leaves,
+    pub leaves: Leaves,
     /// The memory of each local, by its index.
     pub homes: Vec[ValueId],
     /// The first block of each of the `Mir`'s, by its index, and `None` for one nothing leads to.
@@ -294,22 +295,13 @@ impl Building {
         let program = self.program
         let mir = self.mir
         let params = program.signature_types(self.instance).params
-        self.by.classes.clear()
         let linkage = self.linkage()
         let result = mir.locals[RESULT].ty
         let is_result_apart = self.by.leaves.passed(program, linkage, Way.Returned, result) is
             .Apart(..)
-        if !is_result_apart {
-            self.by.classes.push(Class.Word)
-        }
-        for param in params {
-            match self.by.leaves.passed(program, linkage, Way.Given, *param) {
-                .Apart(leaves) => for leaf in leaves {
-                    self.by.classes.push(self.by.leaves.list[leaf].access.class())
-                },
-                .ByAddress => self.by.classes.push(Class.Word),
-            }
-        }
+        self.by.classes.clear()
+        let types = (params:, ret: result)
+        add_params(program, &mut self.by.leaves, linkage, types, &mut self.by.classes)
         self.out.start_block(self.by.classes.as_slice(), self.origin).drop()
 
         mut next = 0_usize

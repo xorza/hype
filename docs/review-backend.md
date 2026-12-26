@@ -552,14 +552,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Tests that would have found them
 
-#### backend-13. Hold a function of the form to its signature
-Files: `ir/src/verify.hype`, `ir/src/program.hype`, `ir/src/dump.hype`, `ir/src/inst.hype`
-Needs: backend-12      Waits for the owner: nothing
-- [ ] `ir/src/verify.hype:158`, `:270`: a function may return, take or pass another number of values than its signature has, or of other classes, and `--verify` says nothing. A step that puts one function into another makes such mistakes. Target: `Steps.hold` gives `verify` the program and the instance. New faults `WrongReturn(block)`, `WrongParams`, `WrongArgument(call, nth)` for calls of `Callee.Function`, by the leaves of
-      `Leaves.passed`; `NoCall` where a call has more `Given`s than results; `NoSlot(value)`. Test: the table in `ir/src/verify.hype:371` gets one case of each, and the right form beside it passes.
-- [ ] `ir/src/program.hype:230`: `link_threads` changes the callee of calls, and nothing holds the result. Target: `steps.hold("link threads", …)` for each function it changed. Test: that of `NoSlot` and the others above.
-- [ ] `ir/src/dump.hype:157`: the text of a `MulWide` leaves out the two values it gives, so x86-64 text has values that no line defines. Target: `Op.gives_after(self) -> bool`, for `.Call(..) | .MulWide(..)`, asked here and in `ir/src/verify.hype:130`. Test: `tests/ir/numbers.x86_64-linux.ir` prints its `MulWide` with two names on the left, as a call with two results.
-
 ### Memory of the build
 
 #### backend-14. Keep a finished function in lists of its own size

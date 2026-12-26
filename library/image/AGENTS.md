@@ -2,7 +2,7 @@
 
 Pictures read from the bytes of their files and written to them, in safe code. PNG is written from its [third edition](https://www.w3.org/TR/png-3/), and JPEG from [T.81](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) and [JFIF](https://www.w3.org/Graphics/JPEG/jfif3.pdf).
 
-`image.hype` has the picture. A format is a module, and its parts lie in the folder beside it: of `png.hype`, `parts.hype` goes over the chunks and keeps what counts, and `canvas.hype` makes rows of what comes out of `hype.deflate`, by
+`image.hype` has the picture. A format is a module, and its parts lie in the folder beside it: of `png.hype`, `parts.hype` goes over the chunks and keeps what counts, and `canvas.hype` makes rows of what comes out of `hype.compress.deflate`, by
 `filter.hype`, and pixels of the rows, by `layout.hype`. Of `jpeg.hype`, `file.hype` goes over the segments, `scan.hype` makes numbers of the bits and
 `transform.hype` samples of the numbers, which `widen.hype` and `colors.hype` make pixels; `writer.hype` goes the other way, by `planes.hype`, `forward.hype` and `code_maker.hype`. `turn.hype` reads Exif.
 

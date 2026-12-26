@@ -15,15 +15,17 @@ use function.Function
 use inline.{Facts, Finished, Going, Inliner, MEMORY_MAX}
 use inst.{Callee, Op}
 use layers.{Calls, Layers}
+use leaves.Leaves
 use rewrite.Rewriter
 use search.Searcher
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.instance.InstanceId
+use signature.check_signatures
 use std.threads.Threads
 use target.platform.Os
 use thread.Threader
-use verify.{Stage, Verify, verify}
+use verify.{Fault, Stage, Verify, verify}
 
 /// How many threads make functions at most, where the machine runs as many.
 comptime WORKERS_MAX: usize = 64
@@ -54,15 +56,33 @@ struct Steps { heap: Heap, program: &Program, verify: Verify }
 
 impl Steps {
     /// Holds what `step` left of a function to be well formed.
-    fn hold(self: Self, step: &Str, instance: InstanceId, function: &Function, stage: Stage) {
+    fn hold(
+        self: Self,
+        step: &Str,
+        instance: InstanceId,
+        leaves: &mut Leaves,
+        function: &Function,
+        stage: Stage,
+    ) {
         if self.verify == Verify.Skip {
             return
         }
-        if verify(self.heap, function, stage) is Err(fault) {
+        if self.fault(instance, leaves, function, stage) is Err(fault) {
             mut text = String.new(self.heap)
             dump(self.program, instance, function, &mut text)
             panic("after `${step}` this is not well formed: ${fault}\n${text}")
         }
+    }
+
+    fn fault(
+        self: Self,
+        instance: InstanceId,
+        leaves: &mut Leaves,
+        function: &Function,
+        stage: Stage,
+    ) -> Result[(), Fault] {
+        verify(self.heap, function, stage)?
+        check_signatures(self.heap, self.program, leaves, instance, function)
     }
 }
 
@@ -143,9 +163,21 @@ impl Functions {
         Threads.each(&mut workers[..running], |worker| {
             for (nth:, function:) in &mut worker.made {
                 if worker.searcher.search(function) {
-                    steps.hold("search", reached.list[*nth], function, Stage.Between)
+                    steps.hold(
+                        "search",
+                        reached.list[*nth],
+                        &mut worker.builder.leaves,
+                        function,
+                        Stage.Between,
+                    )
                     worker.rewriter.rewrite(function).drop()
-                    steps.hold("rewrite", reached.list[*nth], function, Stage.Finished)
+                    steps.hold(
+                        "rewrite",
+                        reached.list[*nth],
+                        &mut worker.builder.leaves,
+                        function,
+                        Stage.Finished,
+                    )
                 }
             }
         })
@@ -182,7 +214,7 @@ fn build_all(
     mut functions: Vec[Function] = Vec.new(steps.heap)
     build_reached(steps, reached, workers, &mut functions)?
     if steps.program.target.os == Os.Linux && loads_library(steps, functions.as_slice())? {
-        link_threads(steps.program, functions.as_mut_slice(), reached)?
+        link_threads(steps, functions.as_mut_slice(), reached, &mut workers[0].builder.leaves)?
         build_reached(steps, reached, workers, &mut functions)?
     }
     Ok(functions.move())
@@ -234,12 +266,16 @@ fn loads_library(steps: Steps, functions: &[Function]) -> Result[bool, Unbuilt] 
 /// Puts the C library's threads in the place of the library's own: what loads a library needs them, and
 /// whether a program does is known once all it reaches is.
 fn link_threads(
-    program: &Program,
+    steps: Steps,
     functions: &mut [Function],
     reached: &mut Reached,
+    leaves: &mut Leaves,
 ) -> Result[(), Unbuilt] {
+    let program = steps.program
     let threads = program.threads()
-    for function in functions {
+    for nth in 0..functions.len() {
+        let function = &mut functions[nth]
+        mut is_changed = false
         for value in function.insts.ids() {
             let (callee:, args:) = match function.insts[value].op {
                 .Call(callee: .Function(callee), args:) => (callee:, args:),
@@ -252,8 +288,12 @@ fn link_threads(
                     }
                     function.insts[value].op = Op.Call(callee: Callee.Function(linked), args:)
                     reached.meet(linked)
+                    is_changed = true
                 }
             }
+        }
+        if is_changed {
+            steps.hold("link threads", reached.list[nth], leaves, function, Stage.Finished)
         }
     }
     Ok(())
@@ -276,7 +316,13 @@ fn build_reached(
             match worker.builder.build(program, round[nth]) {
                 Ok(function) => {
                     mut function = function.move()
-                    steps.hold("build", round[nth], &function, Stage.Finished)
+                    steps.hold(
+                        "build",
+                        round[nth],
+                        &mut worker.builder.leaves,
+                        &function,
+                        Stage.Finished,
+                    )
                     simplify(steps, worker, round[nth], &mut function)
                     Some(function.move())
                 },
@@ -357,19 +403,19 @@ fn gather(heap: Heap, workers: &mut [Worker], count: usize) -> Vec[Option[Functi
 fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId, function: &mut Function) {
     for _ in 0..REWRITES_MAX {
         let has_more = worker.rewriter.rewrite(function)
-        steps.hold("rewrite", instance, function, Stage.Finished)
+        steps.hold("rewrite", instance, &mut worker.builder.leaves, function, Stage.Finished)
         let is_threaded = worker.threader.thread(function)
         if is_threaded {
-            steps.hold("thread", instance, function, Stage.Between)
+            steps.hold("thread", instance, &mut worker.builder.leaves, function, Stage.Between)
         } else if !has_more {
             if !worker.searcher.join(function) {
                 return
             }
-            steps.hold("join", instance, function, Stage.Between)
+            steps.hold("join", instance, &mut worker.builder.leaves, function, Stage.Between)
         }
     }
     worker.rewriter.rewrite(function).drop()
-    steps.hold("rewrite", instance, function, Stage.Finished)
+    steps.hold("rewrite", instance, &mut worker.builder.leaves, function, Stage.Finished)
 }
 
 /// Puts into the functions of a layer what they call, which is of the layers before. Those of a ring
@@ -403,7 +449,7 @@ fn inline_layer(
             }
             mut function = expanded.move()
             let instance = instances[layer[nth]]
-            steps.hold("expand", instance, &function, Stage.Between)
+            steps.hold("expand", instance, &mut worker.builder.leaves, &function, Stage.Between)
             simplify(steps, worker, instance, &mut function)
             now = Some(function.move())
         }

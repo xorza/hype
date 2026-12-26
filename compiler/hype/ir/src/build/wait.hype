@@ -21,6 +21,7 @@ use sema.types.layouts.{layout, repr}
 use sema.types.vtable.first_slot
 use sema.value.bin_op.BinOp
 use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
+use signature.OF_RUN
 use variable.Shown
 
 /// What `run` is given: where the frame is, and the task it runs for.
@@ -57,7 +58,7 @@ pub(parent) fn start_run(b: &mut Building, frame: &Frame) {
     let program = b.program
     let body = b.mir
     let params = program.signature_types(b.instance).params
-    b.out.start_block(&[Class.Word, Class.Word], b.origin).drop()
+    b.out.start_block(&OF_RUN, b.origin).drop()
     for local in body.locals.ids() {
         let ty = body.locals[local].ty
         let param: Option[usize] = if local != RESULT && local.index() <= body.param_count {
