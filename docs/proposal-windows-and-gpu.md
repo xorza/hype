@@ -3,7 +3,7 @@
 Three packages in `library/`: `hype.platform`, what the systems' libraries declare; `hype.window`, windows and input, as winit; `hype.gpu`, as wgpu.
 The facts, the measurements and the probes behind this are [here](research/2026-12-26-windows-and-gpu.md).
 
-**Linux with Wayland and Windows are done, by Vulkan. macOS is a stub that says `NotSupported`**, and [what is next](#what-is-next) says where it begins. What
+**The three systems are done**, Linux and Windows by Vulkan and macOS by Metal 4, and [what is next](#what-is-next) says what is left. What
 is built has its decisions in the `AGENTS.md` of its package, which win over this plan where the two differ: [`platform`](../library/platform/AGENTS.md),
 [`window`](../library/window/AGENTS.md), [`gpu`](../library/gpu/AGENTS.md).
 
@@ -85,21 +85,6 @@ only computes names no window.
 
 The numbers are those of the first plan, by which its commits and reports name them.
 
-### What macOS begins with
-
-- **`hype.window`**: `library/window/src/windows.hype` is the trait `Windows`, all that a system does for a session. `system.hype` picks the system,
-  in `connect` and in `Alarm`, by which another thread wakes the loop. A folder `macos/`
-  stands beside `linux/` and `win32/`, each of its files under `@when(target.os == …) module`.
-- **`hype.platform`**: a variant of `SystemSurface` in `surface.hype` for what the system presents to, and a folder of the system's declarations.
-- **The shared part does not change for one system alone.** Where the trait or an event does not fit, the change is made for all of them, with its
-  reason.
-- **What a system has not is a `Feature`**, or an `Option`, which the API says. A program never asks which system it is on.
-- **Finished means** that `examples/triangle` turns, is resized without old or stretched frames and closes; that `tests/window/events` tells of the
-  same input by the same events as on Linux; that the tests of the packages pass; and that `hype check` is clean for each of the other systems, by
-  `--target`.
-- **`tests/window/compositor.py` is of Wayland, and `desktop.py` of Windows.** macOS needs a way of its own to have its windows opened, sized and given
-  input by a program, in CI too.
-
 ### 3. Windows
 
 - **CI**: a job runs `tests/platform/layouts.py` and `tests/window/desktop.py` without the triangle. A driver for the GPU's half is
@@ -107,11 +92,7 @@ The numbers are those of the first plan, by which its commits and reports name t
 
 ### 4. macOS
 
-- **`hype.window` over AppKit**, by `objc_msgSend`, declared once for each signature, each in a module of its own, and classes by `objc_getClass`. All
-  of it is on the first thread. While a window is resized a frame is presented [within the window's own
-  transaction](https://thume.ca/2019/06/19/glitchless-metal-window-resizing/).
-- **The pictures of a window by Metal**, a second `Presenter`, of a `CAMetalLayer`.
-- **After it the API of both packages is looked at again**, against both drivers, and may change.
+- **The API of both packages is looked at again**, against both drivers, and may change.
 
 ### 6. What is left of `hype.gpu`
 
@@ -126,7 +107,8 @@ By a proposal of its own, which may start at any time.
 - **The gate** of the [harness](../tests/harness/AGENTS.md#verification) for every change, on the system it is made on. CI runs it on Linux, macOS and
   Windows.
 - **The job `graphics` of CI is of Linux alone**, with Mesa's software driver and the validation layer: windows by `tests/window/compositor.py`, and
-  the GPU by `tests/gpu`. The job `metal` does the second on macOS.
+  the GPU by `tests/gpu`. Windows and macOS have a job each for windows alone, `desktop`: the Macs of CI have a pretended GPU with no Metal 4, so there the
+  triangle and `tests/gpu` are run by hand.
 - **`tests/gpu` compares exact values**, so it asks only for what each GPU gives alike: some filter 8 bits a channel in steps of 8 bits, and halves
   are in 16-bit floats for that.
 
@@ -155,6 +137,9 @@ Taken as the batches were done. Each is in the `AGENTS.md` of its package with w
 - **The shaders of a program are there in both forms**, `ShaderForms`, and Metal's is text: `library/gpu/AGENTS.md` has the reasons for this and for what else
   the driver of Metal does its own way.
 - **`macos = 26` in the manifest of both packages** has an executable say that system and its SDK, and `macos` of all packages of a program is the latest.
+- **On a Mac the loop is this library's and not `[NSApp run]`**, its pace a `CADisplayLink`, and a picture of a new size is presented [with the
+  transaction](https://developer.apple.com/documentation/quartzcore/cametallayer/presentswithtransaction) that has the size: `library/window/AGENTS.md` has the reasons for this
+  and for the rest of AppKit. It was tried on one with its screen off, so the pace, fullscreen, minimizing and what is seen as a window is resized were not looked at.
 - **A minimized window gives a picture that nobody sees**, and no error.
 - **On Windows the last picture is seen in a new size for a moment**, unstretched, as the desktop and the driver do not hold the two together. Read off the
   screen of a remote session with AMD's driver, the right one was there 30 to 95 ms after the size, at 32 pictures a second; a screen of the machine's own

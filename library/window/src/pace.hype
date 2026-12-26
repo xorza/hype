@@ -26,6 +26,11 @@ impl Pace {
         self.is_shown = true
     }
 
+    /// Whether the system waits for the picture that is drawn next.
+    pub fn is_demanded(self: &Self) -> bool {
+        self.is_due
+    }
+
     pub fn is_now(self: &Self) -> bool {
         self.is_due || self.is_asked && self.is_shown
     }

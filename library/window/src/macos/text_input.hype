@@ -1,0 +1,336 @@
+//! What a method of input writes, and what it is told of the text that has the caret.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
+use core.deque.Deque
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.string.String
+use core.target
+use core.target.Os
+use event.Event
+use geometry.Points
+use platform.macos.app_kit.{NOWHERE, NSNotFound}
+use platform.macos.core_graphics.{CGPoint, CGRect, CGSize}
+use platform.macos.metal.NSRange
+use pointer.Place
+use text_area.{Around, Caret, TextArea, TextPurpose}
+use utf16.{bytes_before, units_before}
+use window.WindowId
+
+/// A `TextArea`, for as long as the system may ask for it.
+pub struct KeptArea {
+    /// The caret in the window, in points from its upper left corner.
+    pub place: CGRect,
+    /// None is given where the program gave none.
+    text: String,
+    caret: Caret,
+}
+
+impl KeptArea {
+    /// None for what no method of input is to see: a password is typed by the keys alone.
+    pub fn new(heap: Heap, area: &TextArea) -> Option[KeptArea] {
+        if area.purpose is .Password | .Pin {
+            return None
+        }
+        let (text:, caret:) = match area.around {
+            Some(around) => (text: String.from(heap, around.text), caret: around.caret),
+            None => (text: String.new(heap), caret: Caret(start: 0, end: 0)),
+        }
+        Some(
+            KeptArea(
+                place: CGRect(
+                    origin: CGPoint(x: area.place.x, y: area.place.y),
+                    size: CGSize(width: area.size.width, height: area.size.height),
+                ),
+                text: text.move(),
+                caret:,
+            ),
+        )
+    }
+
+    /// What is selected, in units from the start of the text.
+    pub fn selected(self: &Self) -> NSRange {
+        let start = units_before(self.text.as_str(), min(self.caret.start, self.caret.end))
+        let end = units_before(self.text.as_str(), max(self.caret.start, self.caret.end))
+        NSRange(location: start, length: end - start)
+    }
+
+    /// The text of `range`, or None where there is none of it.
+    pub fn part(self: &Self, range: NSRange) -> Option[&Str] {
+        let text = self.text.as_str()
+        if range.location == NSNotFound {
+            return None
+        }
+        let start = bytes_before(text, range.location)
+        let end = bytes_before(text, range.location + range.length)
+        if start == end { None } else { Some(&text[start..end]) }
+    }
+
+    /// How many bytes `range` has before the caret and after it, or None where it is what a text takes the place of by itself.
+    fn around(self: &Self, range: NSRange) -> Option[Sides] {
+        if range.location == NSNotFound || range == self.selected() {
+            return None
+        }
+        let text = self.text.as_str()
+        let start = bytes_before(text, range.location)
+        let end = bytes_before(text, range.location + range.length)
+        let first = min(self.caret.start, self.caret.end)
+        let last = max(self.caret.start, self.caret.end)
+        let before = if start < first { first - start } else { 0 }
+        let after = if end > last { end - last } else { 0 }
+        if before == 0 && after == 0 { None } else { Some(Sides(before:, after:)) }
+    }
+}
+
+/// How many bytes before the caret and after it.
+@derive(Eq)
+struct Sides { before: usize, after: usize }
+
+/// What a method of input has so far in the window of the keys.
+pub struct Composition {
+    heap: Heap,
+    /// How long it is, in units, and what of it is selected.
+    len: usize,
+    selected: NSRange,
+    /// What was typed while the system deals with a key, or None while it does not.
+    typed: Option[Deque[Event]],
+    /// The system said what the key does that types nothing.
+    is_command: bool,
+}
+
+/// What became of a key that the system was given.
+pub struct TypedKey {
+    /// A method of input took it, so the program is not told of it.
+    pub is_taken: bool,
+    /// What it brings comes before the key itself: it ended what was composed, and does what it does besides.
+    pub is_after: bool,
+    pub events: Deque[Event],
+}
+
+impl Composition {
+    pub fn new(heap: Heap) -> Composition {
+        Composition(heap:, len: 0, selected: NOWHERE, typed: None, is_command: false)
+    }
+
+    pub fn is_shown(self: &Self) -> bool {
+        self.len > 0
+    }
+
+    /// Where it is, in units of the text that it is put in at the caret, or `NOWHERE`.
+    pub fn marked(self: &Self, area: Option[&KeptArea]) -> NSRange {
+        if self.len == 0 {
+            return NOWHERE
+        }
+        NSRange(location: start_of(area), length: self.len)
+    }
+
+    /// What is selected, in it or in the text.
+    pub fn selected(self: &Self, area: Option[&KeptArea]) -> NSRange {
+        if self.len == 0 {
+            return match area {
+                Some(area) => area.selected(),
+                None => NOWHERE,
+            }
+        }
+        NSRange(location: start_of(area) + self.selected.location, length: self.selected.length)
+    }
+
+    /// The system is given a key, after which `end_key` says what became of it.
+    pub fn begin_key(self: &mut Self) {
+        self.typed = Some(Deque.new(self.heap))
+        self.is_command = false
+    }
+
+    /// `is_handled` is what the system said, and `was_shown` whether something was composed before.
+    pub fn end_key(self: &mut Self, is_handled: bool, was_shown: bool) -> TypedKey {
+        let events = replace(&mut self.typed, None) else Deque.new(self.heap)
+        let is_shown = was_shown || self.is_shown()
+        TypedKey(
+            // One that neither types nor does anything is one that a list of words is gone through by.
+            is_taken: !self.is_command && is_handled && (is_shown || events.is_empty()),
+            is_after: self.is_command && was_shown,
+            events: events.move(),
+        )
+    }
+
+    pub fn command(self: &mut Self) {
+        self.is_command = true
+    }
+
+    /// `text` is typed, in the place of `range` where that is somewhere.
+    pub fn insert(
+        self: &mut Self,
+        text: &Str,
+        range: NSRange,
+        area: Option[&KeptArea],
+        window: WindowId,
+        events: &mut Deque[Event],
+    ) {
+        self.end(window, events)
+        self.take_back(range, area, window, events)
+        mut typed = String.new(self.heap)
+        for each in text.chars() {
+            if !each.is_control() {
+                typed.append(each)
+            }
+        }
+        if !typed.is_empty() {
+            self.tell(Event.Text(window:, text: typed.move()), events)
+        }
+    }
+
+    /// `text` is what it has so far, of which `selected` is what the person is at.
+    pub fn compose(
+        self: &mut Self,
+        text: &Str,
+        selected: NSRange,
+        range: NSRange,
+        area: Option[&KeptArea],
+        window: WindowId,
+        events: &mut Deque[Event],
+    ) {
+        if text.is_empty() {
+            self.end(window, events)
+            return
+        }
+        // Later its own place is what the next takes.
+        if self.len == 0 {
+            self.take_back(range, area, window, events)
+        }
+        self.len = units_before(text, text.len())
+        self.selected = if selected.location == NSNotFound {
+            NSRange(location: self.len, length: 0)
+        } else {
+            selected
+        }
+        let caret = Caret(
+            start: bytes_before(text, self.selected.location),
+            end: bytes_before(text, self.selected.location + self.selected.length),
+        )
+        let text = String.from(self.heap, text)
+        self.tell(Event.Composing(window:, text: text.move(), caret: Some(caret)), events)
+    }
+
+    /// Nothing is composed any more.
+    pub fn end(self: &mut Self, window: WindowId, events: &mut Deque[Event]) {
+        if self.len > 0 {
+            self.len = 0
+            let text = String.new(self.heap)
+            self.tell(Event.Composing(window:, text: text.move(), caret: None), events)
+        }
+    }
+
+    fn take_back(
+        self: &mut Self,
+        range: NSRange,
+        area: Option[&KeptArea],
+        window: WindowId,
+        events: &mut Deque[Event],
+    ) {
+        let area = area else { return }
+        if area.around(range) is Some(Sides(before:, after:)) {
+            self.tell(Event.DeleteAround(window:, before:, after:), events)
+        }
+    }
+
+    fn tell(self: &mut Self, event: Event, events: &mut Deque[Event]) {
+        match &mut self.typed {
+            Some(typed) => typed.push_back(event.move()),
+            None => events.push_back(event.move()),
+        }
+    }
+}
+
+fn start_of(area: Option[&KeptArea]) -> usize {
+    match area {
+        Some(area) => area.selected().location,
+        None => 0,
+    }
+}
+
+@when(test)
+fn text_area(heap: Heap) -> KeptArea {
+    // `a`, an emoji and `bc`: units 0, 1 to 2, 3 and 4, and bytes 0, 1 to 4, 5 and 6. `b` is selected.
+    let area = TextArea(
+        place: Place(x: 1.0, y: 2.0),
+        size: Points(width: 3.0, height: 4.0),
+        around: Some(Around(text: "a😀bc", caret: Caret(start: 6, end: 5))),
+    )
+    KeptArea.new(heap, &area) else { panic("no password") }
+}
+
+test "a text area is told in units, and a password not at all" fn(heap: Heap) {
+    let area = text_area(heap)
+    assert(area.selected() == NSRange(location: 3, length: 1))
+    assert(area.part(NSRange(location: 1, length: 3)) == Some("😀b"))
+    assert(area.part(NSRange(location: 4, length: 9)) == Some("c"))
+    assert(area.part(NSRange(location: 9, length: 1)) is None)
+    assert(area.part(NOWHERE) is None)
+    // The one before the caret, what is selected, and what is on both sides of it.
+    assert(area.around(NSRange(location: 1, length: 2)) == Some(Sides(before: 4, after: 0)))
+    assert(area.around(NSRange(location: 3, length: 1)) is None)
+    assert(area.around(NSRange(location: 0, length: 5)) == Some(Sides(before: 5, after: 1)))
+    assert(area.around(NOWHERE) is None)
+    for purpose in &[TextPurpose.Password, TextPurpose.Pin] {
+        let hidden = TextArea(
+            place: Place(x: 1.0, y: 2.0),
+            size: Points(width: 3.0, height: 4.0),
+            purpose: *purpose,
+        )
+        assert(KeptArea.new(heap, &hidden) is None)
+    }
+}
+
+test "what is composed takes the place of what was, and a key is the program's unless it was taken" fn(
+    heap: Heap,
+) {
+    let id = WindowId(number: 7)
+    let area = text_area(heap)
+    mut events: Deque[Event] = Deque.new(heap)
+    mut composition = Composition.new(heap)
+    // A letter that is typed as it is.
+    composition.begin_key()
+    composition.insert("x", NOWHERE, Some(&area), id, &mut events)
+    let typed = composition.end_key(true, false)
+    assert(!typed.is_taken)
+    assert(!typed.is_after)
+    assert(typed.events.first() == Some(&Event.Text(window: id, text: String.from(heap, "x"))))
+    assert(events.is_empty())
+    // One by which something is composed, before which the emoji goes.
+    composition.begin_key()
+    let caret = NSRange(location: 1, length: 0)
+    composition.compose("éa", caret, NSRange(location: 1, length: 2), Some(&area), id, &mut events)
+    let typed = composition.end_key(true, false)
+    assert(typed.is_taken)
+    assert(typed.events.first() == Some(&Event.DeleteAround(window: id, before: 4, after: 0)))
+    let shown = Event.Composing(
+        window: id,
+        text: String.from(heap, "éa"),
+        caret: Some(Caret(start: 2, end: 2)),
+    )
+    assert(typed.events.last() == Some(&shown))
+    assert(composition.marked(Some(&area)) == NSRange(location: 3, length: 2))
+    assert(composition.selected(Some(&area)) == NSRange(location: 4, length: 0))
+    // Enter ends it and does what it does besides.
+    composition.begin_key()
+    composition.insert("é", NOWHERE, Some(&area), id, &mut events)
+    composition.command()
+    let typed = composition.end_key(true, true)
+    assert(!typed.is_taken)
+    assert(typed.is_after)
+    assert(typed.events.len() == 2)
+    assert(!composition.is_shown())
+    assert(composition.marked(Some(&area)) == NOWHERE)
+    // One that goes through a list, and one that the system has nothing for.
+    composition.begin_key()
+    assert(composition.end_key(true, false).is_taken)
+    composition.begin_key()
+    assert(!composition.end_key(false, false).is_taken)
+    // With no key it is told at once.
+    composition.insert("\u{7f}é", NOWHERE, None, id, &mut events)
+    assert(events.pop_front() == Some(Event.Text(window: id, text: String.from(heap, "é"))))
+    assert(events.is_empty())
+}

@@ -2,10 +2,12 @@
 
 @when(target.os == Os.Macos) module
 
+use core.cmp.Eq
 use core.marker.Copy
 use core.target
 use core.target.Os
 use macos.objective_c.{Id, Method, MethodTable, ObjectMethods, Selector}
+use macos.quartz_core.LayerMethods
 
 @layout(c)
 @derive(Copy)
@@ -54,7 +56,7 @@ export struct MTLClearColor {
 }
 
 @layout(c)
-@derive(Copy)
+@derive(Copy, Eq)
 export struct NSRange { export location: usize, export length: usize }
 
 /// What is called once commands are done, a block as [Apple's compilers](https://clang.llvm.org/docs/Block-ABI-Apple.html) lay one
@@ -126,6 +128,9 @@ export struct QueueMethods {
     export commit_count_options_: Method[extern fn(Id, Selector, *Id, usize, Id)],
     export signalEvent_value_: Method[extern fn(Id, Selector, Id, u64)],
     export addResidencySet_: Method[extern fn(Id, Selector, Id)],
+    export removeResidencySet_: Method[extern fn(Id, Selector, Id)],
+    export waitForDrawable_: Method[extern fn(Id, Selector, Id)],
+    export signalDrawable_: Method[extern fn(Id, Selector, Id)],
     export addAllocation_: Method[extern fn(Id, Selector, Id)],
     export removeAllocation_: Method[extern fn(Id, Selector, Id)],
     export commit: Method[extern fn(Id, Selector)],
@@ -294,6 +299,7 @@ export struct MetalMethods {
     export pass: PassMethods,
     export compiler: CompilerMethods,
     export descriptor: DescriptorMethods,
+    export layer: LayerMethods,
 }
 
 impl MetalMethods {
@@ -307,6 +313,7 @@ impl MetalMethods {
             pass: PassMethods.load(),
             compiler: CompilerMethods.load(),
             descriptor: DescriptorMethods.load(),
+            layer: LayerMethods.load(),
         )
     }
 }

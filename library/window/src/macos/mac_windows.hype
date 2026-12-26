@@ -1,0 +1,548 @@
+//! The windows of a Mac's desktop, by AppKit.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.box.Box
+use core.deque.Deque
+use core.iter.Iterator
+use core.ops.Destroy
+use core.panic.{assert, panic}
+use core.target
+use core.target.Os
+use core.vec.Vec
+use cursor.Cursor
+use desktop_error.DesktopError
+use event.Event
+use feature.Feature
+use macos.{clipboard, cursors, loop_alarm, menu, monitors, view}
+use macos.frame.{Frame, Wish}
+use macos.keyboard.Keyboard
+use macos.session_state.{FOREIGN, Listener, State}
+use macos.shared_window.SharedWindow
+use macos.text_input.{Composition, KeptArea}
+use monitor.{Monitor, MonitorId}
+use mouse.Mouse
+use news.News
+use placed.{end_placed, room}
+use platform.macos.{app_kit, core_foundation}
+use platform.macos.app_kit.{AppKitMethods, NSDefaultRunLoopMode, NSRunLoopCommonModes}
+use platform.macos.core_foundation.{
+    CFRelease, CFRunLoopAddObserver, CFRunLoopGetMain, CFRunLoopObserverContext,
+    CFRunLoopObserverCreate, CFRunLoopObserverInvalidate, kCFRunLoopCommonModes, mach_absolute_time,
+}
+use platform.macos.core_graphics.{
+    CGAssociateMouseAndMouseCursorPosition, CGPoint, CGRect, CGSessionCopyCurrentDictionary, CGSize,
+    CGWarpMouseCursorPosition,
+}
+use platform.macos.objective_c.{
+    Id, class, objc_autoreleasePoolPop, objc_autoreleasePoolPush, objc_release, objc_retain,
+    selector, set_owner,
+}
+use platform.surface.{Pixels, Surface}
+use pointer.Place
+use system.Alarm
+use text_area.TextArea
+use waker.Waker
+use window.{WindowId, WindowOptions, WindowState}
+use windows.Windows
+
+/// Each event that there is.
+comptime ANY = 0xffff_ffff_ffff_ffff_u64
+
+pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
+    let session = unsafe { CGSessionCopyCurrentDictionary() }
+    if session.number == 0 {
+        fail DesktopError.NoDesktop
+    }
+    unsafe { CFRelease(session) }
+    let windows: Box[dyn Windows] = Box.new(heap, in_pool(|| unsafe { new_session(heap) }))
+    windows.move()
+}
+
+/// Calls `run`, and lets go of what methods gave meanwhile without being asked to make it.
+fn in_pool[T](run: fn() -> T) -> T {
+    let pool = unsafe { objc_autoreleasePoolPush() }
+    let result = run()
+    unsafe { objc_autoreleasePoolPop(pool) }
+    result.move()
+}
+
+unsafe fn new_session(heap: Heap) -> MacWindows {
+    unsafe {
+        let methods = AppKitMethods.load()
+        view.make_classes()
+        let shared = methods.application.sharedApplication
+        let application = (shared.call)(class("NSApplication\0"), shared.name)
+        let state: *mut State = room(heap)
+        let info: *mut u8 = state.cast()
+        state.write(
+            State(
+                heap:,
+                methods:,
+                application:,
+                delegate: methods.object.of(class(view.DELEGATE)),
+                observer: Id(),
+                waker: Waker.new(heap, Alarm(number: loop_alarm.open(info, woken))),
+                windows: Vec.new(heap),
+                events: Deque.new(heap),
+                keyboard: Keyboard.new(heap),
+                mouse: Mouse.new(),
+                composition: Composition.new(heap),
+                hidden: cursors.new_hidden(&methods),
+                // So no window of an earlier session has the number of one of this.
+                window_next: mach_absolute_time(),
+                listener: None,
+                is_told: false,
+                is_stopped: false,
+                is_inside: false,
+            ),
+        )
+        // Before Core Animation shows what changed, so a picture is there by then.
+        let observer = CFRunLoopObserverCreate(
+            Id(),
+            core_foundation.kCFRunLoopBeforeWaiting,
+            true,
+            0,
+            before_wait,
+            &CFRunLoopObserverContext(info:),
+        )
+        assert(observer.number != 0)
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, kCFRunLoopCommonModes)
+        (*state).observer = observer
+        set_owner((*state).delegate, Some(info))
+        start_application(heap, &methods, application, (*state).delegate)
+        MacWindows(state:)
+    }
+}
+
+unsafe fn start_application(heap: Heap, methods: &AppKitMethods, application: Id, delegate: Id) {
+    unsafe {
+        let ask = &methods.foundation
+        let bundle = (ask.mainBundle.call)(class("NSBundle\0"), ask.mainBundle.name)
+        // A program of a bundle says there what it is, and one of none the system takes for one that has no windows.
+        if (ask.bundleIdentifier.call)(bundle, ask.bundleIdentifier.name).number == 0 {
+            let set = methods.application.setActivationPolicy_
+            (set.call)(application, set.name, app_kit.NSApplicationActivationPolicyRegular).drop()
+        }
+        menu.set(heap, methods, application)
+        let set = methods.application.setDelegate_
+        (set.call)(application, set.name, delegate)
+        let finish = methods.application.finishLaunching
+        (finish.call)(application, finish.name)
+    }
+}
+
+/// Another thread raised the alarm.
+extern fn woken(info: *mut u8) {
+    let state: *mut State = info.cast()
+    unsafe { (*state).events.push_back(Event.Woken) }
+}
+
+/// The thread is about to wait for the person, in this loop or in one of AppKit's.
+extern fn before_wait(_observer: Id, _activity: usize, info: *mut u8) {
+    let state: *mut State = info.cast()
+    in_pool(|| unsafe { State.tell(state) })
+}
+
+/// Who has the state, and ends it.
+pub struct MacWindows { state: *mut State }
+
+impl Destroy for MacWindows {
+    fn destroy(self: &mut Self) {
+        let state = self.state
+        unsafe {
+            // A `Window` is closed before it ends, or the program does not compile.
+            assert((*state).windows.is_empty())
+            loop_alarm.mute((*state).waker.alarm().number)
+            CFRunLoopObserverInvalidate((*state).observer)
+            CFRelease((*state).observer)
+            let set = (*state).methods.application.setDelegate_
+            (set.call)((*state).application, set.name, Id())
+            set_owner((*state).delegate, None)
+            objc_release((*state).delegate)
+            objc_release((*state).hidden)
+            end_placed((*state).heap, state)
+        }
+    }
+}
+
+/// Waits for an event, but not where there is something to tell, and has AppKit do what it does with it.
+unsafe fn wait(state: *mut State) {
+    unsafe {
+        let ask = &(*state).methods.application
+        let application = (*state).application
+        let until = if (*state).has_event() {
+            // Which is no wait at all.
+            Id()
+        } else {
+            let future = (*state).methods.foundation.distantFuture
+            (future.call)(class("NSDate\0"), future.name)
+        }
+        let next = ask.nextEventMatchingMask_untilDate_inMode_dequeue_
+        let event = (next.call)(application, next.name, ANY, until, NSDefaultRunLoopMode, true)
+        if event.number == 0 {
+            return
+        }
+        let of = &(*state).methods.event
+        let is_up = (of.type.call)(event, of.type.name) == app_kit.NSEventTypeKeyUp
+        let flags = (of.modifierFlags.call)(event, of.modifierFlags.name)
+        (*state).is_inside = true
+        // The application keeps to itself that a key goes up while Command is held.
+        if is_up && flags & app_kit.NSEventModifierFlagCommand != 0 {
+            let window = (of.window.call)(event, of.window.name)
+            (ask.sendEvent_.call)(window, ask.sendEvent_.name, event)
+        } else {
+            (ask.sendEvent_.call)(application, ask.sendEvent_.name, event)
+        }
+        (*state).is_inside = false
+    }
+}
+
+impl MacWindows {
+    unsafe fn new_window(self: &mut Self, options: &WindowOptions) -> WindowId {
+        let state = self.state
+        unsafe {
+            let heap = (*state).heap
+            let methods = (*state).methods
+            let of = &methods.window
+            let alloc = methods.object.alloc
+            let window = (of.initWithContentRect_styleMask_backing_defer_.call)(
+                (alloc.call)(class("NSWindow\0"), alloc.name),
+                of.initWithContentRect_styleMask_backing_defer_.name,
+                CGRect(size: CGSize(width: options.size.width, height: options.size.height)),
+                app_kit.NSWindowStyleMaskTitled |
+                    app_kit.NSWindowStyleMaskClosable |
+                    app_kit.NSWindowStyleMaskMiniaturizable |
+                    app_kit.NSWindowStyleMaskResizable,
+                app_kit.NSBackingStoreBuffered,
+                false,
+            )
+            (of.setReleasedWhenClosed_.call)(window, of.setReleasedWhenClosed_.name, false)
+            (of.setRestorable_.call)(window, of.setRestorable_.name, false)
+            let tabs = app_kit.NSWindowTabbingModeDisallowed
+            (of.setTabbingMode_.call)(window, of.setTabbingMode_.name, tabs)
+            (of.setCollectionBehavior_.call)(
+                window,
+                of.setCollectionBehavior_.name,
+                app_kit.NSWindowCollectionBehaviorFullScreenPrimary,
+            )
+            let least = CGSize(width: options.size_min.width, height: options.size_min.height)
+            (of.setContentMinSize_.call)(window, of.setContentMinSize_.name, least)
+            let view = self.new_view(&methods)
+            (of.setContentView_.call)(window, of.setContentView_.name, view)
+            (of.makeFirstResponder_.call)(window, of.makeFirstResponder_.name, view).drop()
+            (of.center.call)(window, of.center.name)
+            let id = WindowId(number: (*state).window_next)
+            (*state).window_next += 1
+            let scale = (of.backingScaleFactor.call)(window, of.backingScaleFactor.name)
+            let layer = (methods.view.layer.call)(view, methods.view.layer.name)
+            (methods.layer.setContentsScale_.call)(
+                layer,
+                methods.layer.setContentsScale_.name,
+                scale,
+            )
+            let is_first = (*state).windows.is_empty()
+            let shared = SharedWindow.new(
+                heap,
+                methods.application,
+                methods.window,
+                window,
+                view,
+                layer,
+                is_first,
+            )
+            let init = methods.view.initWithClient_
+            let input = (alloc.call)(class("NSTextInputContext\0"), alloc.name)
+            let frame = Frame(
+                news: News.new(id, scale),
+                window:,
+                view:,
+                layer:,
+                link: new_link(&methods, view),
+                is_linked: false,
+                input: (init.call)(input, init.name, view),
+                shared:,
+                cursor: Cursor.Default,
+                text_area: None,
+                state: WindowState(),
+                wish: Wish(),
+            )
+            (*state).windows.push(frame.move())
+            (of.setDelegate_.call)(window, of.setDelegate_.name, view)
+            State.measure(state, view)
+            let frame = (*state).window_mut(id)
+            frame.news.open(frame.news.pixels, scale)
+            id
+        }
+    }
+
+    /// One whose methods find the session, and that hears of the pointer.
+    unsafe fn new_view(self: &Self, methods: &AppKitMethods) -> Id {
+        let of = &methods.view
+        unsafe {
+            let made = methods.object.of(class(view.VIEW))
+            set_owner(made, Some(self.state.cast()))
+            (of.setLayerContentsRedrawPolicy_.call)(
+                made,
+                of.setLayerContentsRedrawPolicy_.name,
+                app_kit.NSViewLayerContentsRedrawDuringViewResize,
+            )
+            (of.setLayerContentsPlacement_.call)(
+                made,
+                of.setLayerContentsPlacement_.name,
+                app_kit.NSViewLayerContentsPlacementTopLeft,
+            )
+            (of.setWantsLayer_.call)(made, of.setWantsLayer_.name, true)
+            let alloc = methods.object.alloc
+            let init = of.initWithRect_options_owner_userInfo_
+            let area = (init.call)(
+                (alloc.call)(class("NSTrackingArea\0"), alloc.name),
+                init.name,
+                CGRect(),
+                app_kit.NSTrackingMouseEnteredAndExited |
+                    app_kit.NSTrackingMouseMoved |
+                    app_kit.NSTrackingActiveAlways |
+                    app_kit.NSTrackingInVisibleRect |
+                    app_kit.NSTrackingEnabledDuringMouseDrag,
+                made,
+                Id(),
+            )
+            (of.addTrackingArea_.call)(made, of.addTrackingArea_.name, area)
+            objc_release(area)
+            made
+        }
+    }
+}
+
+/// What calls `tick:` of the view, but not yet. The caller releases it.
+unsafe fn new_link(methods: &AppKitMethods, view: Id) -> Id {
+    let of = &methods.view
+    unsafe {
+        let make = of.displayLinkWithTarget_selector_
+        let link = objc_retain((make.call)(view, make.name, view, selector("tick:\0")))
+        (of.setPaused_.call)(link, of.setPaused_.name, true)
+        let main = methods.foundation.mainRunLoop
+        (of.addToRunLoop_forMode_.call)(
+            link,
+            of.addToRunLoop_forMode_.name,
+            (main.call)(class("NSRunLoop\0"), main.name),
+            NSRunLoopCommonModes,
+        )
+        link
+    }
+}
+
+impl Windows for MacWindows {
+    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result[(), DesktopError] {
+        let state = self.state
+        mut turn = turn
+        let turn: *mut &mut fn(&mut dyn Windows, &Event) = &mut turn
+        let windows: *mut MacWindows = self
+        unsafe {
+            (*state).is_stopped = false
+            (*state).listener = Some(Listener(windows:, turn: turn.cast()))
+            while !(*state).is_stopped {
+                in_pool(|| unsafe {
+                    State.tell(state)
+                    if !(*state).is_stopped {
+                        wait(state)
+                    }
+                })
+            }
+            (*state).listener = None
+        }
+    }
+
+    fn stop(self: &mut Self) {
+        unsafe { (*self.state).is_stopped = true }
+    }
+
+    fn waker(self: &Self) -> Waker {
+        unsafe { (*self.state).waker.clone() }
+    }
+
+    fn has(self: &Self, _feature: Feature) -> bool {
+        true
+    }
+
+    fn monitors(self: &Self, heap: Heap) -> Vec[Monitor] {
+        let state = self.state
+        in_pool(|| unsafe { monitors.list(heap, &(*state).methods) })
+    }
+
+    fn set_clipboard(self: &mut Self, text: &Str) {
+        let state = self.state
+        in_pool(|| unsafe { clipboard.set(&(*state).methods, text) })
+    }
+
+    fn ask_clipboard(self: &mut Self) {
+        let state = self.state
+        in_pool(|| unsafe {
+            let text = clipboard.text((*state).heap, &(*state).methods)
+            (*state).events.push_back(Event.ClipboardRead(text.move()))
+        })
+    }
+
+    fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError] {
+        let id = in_pool(|| unsafe { self.new_window(options) })
+        self.set_title(id, options.title)
+        Ok(id)
+    }
+
+    fn close(self: &mut Self, window: WindowId) {
+        let state = self.state
+        in_pool(|| unsafe {
+            let at = (*state).windows.iter().position(|it| it.news.id == window) else {
+                panic("${FOREIGN}")
+            }
+            let Frame(window: handle, view:, link:, input:, shared:, ..) = (*state).windows.remove(
+                at,
+            )
+            (*state).mouse.forget(window)
+            // The keys were its own, or go to another that says so.
+            (*state).composition.end(window, &mut (*state).events)
+            (*state).keyboard.leave()
+            set_owner(view, None)
+            let methods = (*state).methods
+            (methods.view.invalidate.call)(link, methods.view.invalidate.name)
+            objc_release(link)
+            objc_release(input)
+            (methods.window.setDelegate_.call)(handle, methods.window.setDelegate_.name, Id())
+            (methods.window.close.call)(handle, methods.window.close.name)
+            (*shared).is_closed = true
+            SharedWindow.release(shared)
+        })
+    }
+
+    fn size(self: &Self, window: WindowId) -> Pixels {
+        unsafe { (*self.state).window(window).news.pixels }
+    }
+
+    fn scale(self: &Self, window: WindowId) -> f64 {
+        unsafe { (*self.state).window(window).news.scale }
+    }
+
+    fn set_title(self: &mut Self, window: WindowId, title: &Str) {
+        let state = self.state
+        in_pool(|| unsafe {
+            let set = (*state).methods.window.setTitle_
+            let title = (*state).methods.object.string(title)
+            (set.call)((*state).window(window).window, set.name, title)
+            objc_release(title)
+        })
+    }
+
+    fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor) {
+        let state = self.state
+        in_pool(|| unsafe {
+            let frame = (*state).window_mut(window)
+            frame.cursor = cursor
+            let (window: handle, view:) = (window: frame.window, view: frame.view)
+            let renew = (*state).methods.window.invalidateCursorRectsForView_
+            (renew.call)(handle, renew.name, view)
+        })
+    }
+
+    fn warp_pointer(self: &mut Self, window: WindowId, to: Place) {
+        let state = self.state
+        in_pool(|| unsafe {
+            if !(*state).mouse.is_over(window) {
+                return
+            }
+            let methods = &(*state).methods
+            let (window: handle, view:) = {
+                let frame = (*state).window(window)
+                (window: frame.window, view: frame.view)
+            }
+            let to_window = methods.view.convertPoint_toView_
+            let at = (to_window.call)(view, to_window.name, CGPoint(x: to.x, y: to.y), Id())
+            let to_screen = methods.window.convertPointToScreen_
+            let at = (to_screen.call)(handle, to_screen.name, at)
+            // AppKit counts from below, and what moves the pointer from above.
+            let (list:, count:) = monitors.screens(methods)
+            if count == 0 {
+                return
+            }
+            let whole = monitors.frame_of(methods, methods.object.item(list, 0)).size
+            CGWarpMouseCursorPosition(CGPoint(x: at.x, y: whole.height - at.y)).drop()
+            // Else the pointer stands still for a quarter of a second.
+            CGAssociateMouseAndMouseCursorPosition(1).drop()
+            // The system says nothing of it.
+            (*state).mouse.move_to(window, to, &mut (*state).events).drop()
+        })
+    }
+
+    fn state(self: &Self, window: WindowId) -> WindowState {
+        unsafe { (*self.state).window(window).state }
+    }
+
+    fn monitor(self: &Self, window: WindowId) -> Option[MonitorId] {
+        let state = self.state
+        in_pool(|| unsafe {
+            let methods = &(*state).methods
+            let asked = methods.window.screen
+            let screen = (asked.call)((*state).window(window).window, asked.name)
+            if screen.number == 0 { None } else { Some(monitors.id_of(methods, screen)) }
+        })
+    }
+
+    fn set_maximized(self: &mut Self, window: WindowId, is_maximized: bool) {
+        let state = self.state
+        unsafe { (*state).window_mut(window).wish.is_maximized = Some(is_maximized) }
+        in_pool(|| unsafe { State.grant(state, window) })
+    }
+
+    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option[MonitorId]) {
+        let state = self.state
+        unsafe {
+            let wish = &mut (*state).window_mut(window).wish
+            wish.is_fullscreen = true
+            wish.on = monitor
+        }
+        in_pool(|| unsafe { State.grant(state, window) })
+    }
+
+    fn leave_fullscreen(self: &mut Self, window: WindowId) {
+        let state = self.state
+        unsafe { (*state).window_mut(window).wish.is_fullscreen = false }
+        in_pool(|| unsafe { State.grant(state, window) })
+    }
+
+    fn minimize(self: &mut Self, window: WindowId) {
+        let state = self.state
+        unsafe { (*state).window_mut(window).wish.is_minimized = true }
+        in_pool(|| unsafe { State.grant(state, window) })
+    }
+
+    fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea]) {
+        let state = self.state
+        in_pool(|| unsafe {
+            let heap = (*state).heap
+            let area = match area {
+                Some(area) => KeptArea.new(heap, area),
+                None => None,
+            }
+            let is_on = area is Some(_)
+            let frame = (*state).window_mut(window)
+            frame.text_area = area.move()
+            let input = frame.input
+            let of = &(*state).methods.view
+            if is_on {
+                let renew = of.invalidateCharacterCoordinates
+                (renew.call)(input, renew.name)
+            } else if (*state).composition.is_shown() {
+                (of.discardMarkedText.call)(input, of.discardMarkedText.name)
+                (*state).composition.end(window, &mut (*state).events)
+            }
+        })
+    }
+
+    fn ask_redraw(self: &mut Self, window: WindowId) {
+        unsafe { (*self.state).window_mut(window).news.pace.ask() }
+    }
+
+    fn surface(self: &mut Self, window: WindowId) -> Surface {
+        unsafe { SharedWindow.lent((*self.state).window(window).shared) }
+    }
+}

@@ -10,23 +10,17 @@ A machine with no GPU is given `events` alone. With --validated the validation l
 import ctypes
 import ctypes.wintypes as w
 import os
-import queue
 import subprocess
 import sys
-import threading
 import time
 
 import picture
+from spoken import ALT, CONTROL, PATIENCE_S, SHIFT, Spoken, check, fail, line
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 dwmapi = ctypes.WinDLL("dwmapi")
-
-# As long as a loaded machine may take to do any one thing.
-PATIENCE_S = 10
-# As long as nothing more is said, for it to be all.
-QUIET_S = 0.3
 
 
 class MouseInput(ctypes.Structure):
@@ -56,15 +50,6 @@ user32.SetProcessDpiAwarenessContext.argtypes = [w.HANDLE]
 user32.SetWindowPos.argtypes = [w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.UINT]
 
 
-def fail(what):
-    raise SystemExit(f"failed: {what}")
-
-
-def check(is_so, what):
-    if not is_so:
-        fail(what)
-
-
 def wait_until(is_so, what):
     until = time.monotonic() + PATIENCE_S
     while not is_so():
@@ -82,18 +67,12 @@ def key(scan, is_down, is_extended=False):
     return Input(type=1, any=AnyInput(key=KeyInput(scan=scan, flags=flags)))
 
 
-class Program:
+class Program(Spoken):
     """One that runs, its window and the lines it says."""
 
     def __init__(self, *command):
-        self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        self.lines = queue.Queue()
-        threading.Thread(target=self.read, daemon=True).start()
+        super().__init__(*command)
         self.window = self.find()
-
-    def read(self):
-        for line in self.process.stdout:
-            self.lines.put(line.decode().rstrip("\r\n"))
 
     def find(self):
         until = time.monotonic() + PATIENCE_S
@@ -114,34 +93,6 @@ class Program:
             fail(f"no window came, and the program said {self.rest()}")
         return found[0]
 
-    def rest(self):
-        said = []
-        try:
-            while True:
-                said.append(self.lines.get(timeout=QUIET_S))
-        except queue.Empty:
-            return said
-
-    def line(self, but=(), wanted=None):
-        """The next one that is `wanted` or starts with none of `but`, and none where nothing more is said."""
-        try:
-            while (told := self.lines.get(timeout=PATIENCE_S)) != wanted and told.startswith(but):
-                pass
-            return told
-        except queue.Empty:
-            return None
-
-    def expect(self, *lines, but=()):
-        """The next lines are these, where any that start with one of `but` may stand between them."""
-        for line in lines:
-            told = self.line(but, line)
-            if told != line:
-                fail(f"told {told!r} and not {line!r}, before {self.rest()}")
-
-    def expect_quiet(self):
-        said = self.rest()
-        check(said == [], f"told {said}, where nothing was done")
-
     def post(self, message, wparam=0, lparam=0):
         check(user32.PostMessageW(self.window, message, wparam, lparam), "a message was not sent")
 
@@ -158,21 +109,9 @@ class Program:
         self.expect("CloseAsked", but=("Redraw",))
         self.wait()
 
-    def wait(self):
-        code = self.process.wait(PATIENCE_S)
-        check(code == 0, f"the program ended with {code}")
-
 
 # Told as the window moves under the pointer too, which is not what is looked at.
 POINTER = ("PointerMoved", "PointerLeft")
-NOTHING = "Modifiers(shift: false, control: false, alt: false, logo: false)"
-SHIFT = NOTHING.replace("shift: false", "shift: true")
-CONTROL = NOTHING.replace("control: false", "control: true")
-ALT = NOTHING.replace("alt: false", "alt: true")
-
-
-def line(state, key, shortcut, code, held=NOTHING):
-    return f"Key {state} {key} {shortcut} {code} {held}"
 
 
 def function_key(program, number, is_down):

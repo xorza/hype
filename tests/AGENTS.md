@@ -44,16 +44,18 @@ Valgrind runs, with each secret marked as undefined.
 
 `platform/` holds [`hype.platform`](../library/platform/AGENTS.md) to the systems' own headers, in the job `graphics`: **`layouts.py`** has a C program say how large
 each struct is and where its fields are, and `layouts` print what is declared. **`methods.py`** asks the frameworks of macOS for the types of each method that is
-declared, in the job `metal`, as a call with others would go wrong with no word of it.
+declared, and of each that AppKit calls, in the job `desktop (macos-26)`, as a call with others would go wrong with no word of it.
 
 `window/` holds [`hype.window`](../library/window/AGENTS.md) and [`hype.gpu`](../library/gpu/AGENTS.md) to what is seen, in the same job: **`compositor.py`** is a
 compositor with no screen that runs `examples/triangle`, resizes it as it draws, and reads each picture, and compares what `events` prints of what it is told. It speaks the protocol itself, as a real one tells nobody
 which picture was for which size. **`desktop.py`** does the same on the desktop of Windows, by what a person does there: it types, points, touches, resizes
 and minimizes, and reads the screen. It takes the keys and the pointer of whoever sits there for half a minute. In CI it runs with no triangle, as nothing draws one there.
+**`mac_desktop.py`** does it on a Mac, by `mac_hand.m`, a library in the program that gives AppKit the events. It needs nobody's leave and no screen, by
+`--ticks`. In CI it has no triangle either.
 
-`gpu/` holds [`hype.gpu`](../library/gpu/AGENTS.md) to what the GPU gives back, in the same job and with the validation layer, and in the job `metal` with that of Metal: a program with no window
+`gpu/` holds [`hype.gpu`](../library/gpu/AGENTS.md) to what the GPU gives back, in the same job and with the validation layer: a program with no window
 that computes, copies and draws, and compares numbers and pixels. Its shaders are in `gpu/shaders`, and
-[`compile_shaders.py`](../library/gpu/compile_shaders.py) writes them as Hype.
+[`compile_shaders.py`](../library/gpu/compile_shaders.py) writes them as Hype. No machine of CI has Metal 4, so on a Mac it is run by hand, with `MTL_DEBUG_LAYER=1`.
 
 `bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.
 

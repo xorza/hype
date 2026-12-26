@@ -69,6 +69,83 @@ export fn class(name: &Str) -> Id {
     class
 }
 
+/// A class of the program's own, which the system calls by its methods.
+export struct NewClass { class: Id }
+
+/// Where an object of a `NewClass` keeps what the program gave it.
+comptime OWNER = "owner\0"
+
+impl NewClass {
+    /// One of this name that goes on `parent`, or None where the program has one already. A zero ends the name.
+    export fn new(name: &Str, parent: Id) -> Option[NewClass] {
+        assert(name.ends_with("\0"))
+        unsafe {
+            let class = objc_allocateClassPair(parent, name.as_bytes().as_ptr(), 0)
+            if class.number == 0 {
+                return None
+            }
+            // An address, in 8 bytes that begin at a multiple of 2 to the 3.
+            let types = "^v\0".as_bytes().as_ptr()
+            assert(class_addIvar(class, OWNER.as_bytes().as_ptr(), size_of[usize](), 3, types))
+            Some(NewClass(class:))
+        }
+    }
+
+    /// Has `call` be the method `name`, whose `types` are written as the
+    /// [runtime](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/Articles/ocrtTypeEncodings.html)
+    /// has them. A zero ends both. `F` is the `extern fn` that the system calls the method as.
+    export unsafe fn add[F](self: &Self, name: &Str, types: &Str, call: F) {
+        assert(name.ends_with("\0"))
+        assert(types.ends_with("\0"))
+        assert(size_of[F]() == size_of[*u8]())
+        let call = &call
+        let at: *F = call
+        let at: **u8 = at.cast()
+        unsafe {
+            let is_new = class_addMethod(
+                self.class,
+                sel_registerName(name.as_bytes().as_ptr()),
+                at.read(),
+                types.as_bytes().as_ptr(),
+            )
+            assert(is_new)
+        }
+    }
+
+    /// Has it say that it has all methods of a protocol of this name, which a zero ends.
+    export fn conform(self: &Self, protocol: &Str) {
+        assert(protocol.ends_with("\0"))
+        unsafe {
+            let protocol = objc_getProtocol(protocol.as_bytes().as_ptr())
+            assert(protocol.number != 0)
+            assert(class_addProtocol(self.class, protocol))
+        }
+    }
+
+    /// Objects of it can be made from now on, and no method be added.
+    export fn finish(self: Self) {
+        unsafe { objc_registerClassPair(self.class) }
+    }
+}
+
+/// Gives an object of a `NewClass` what its methods are to find by it, or nothing.
+export unsafe fn set_owner(object: Id, owner: Option[*mut u8]) {
+    unsafe { object_setInstanceVariable(object, OWNER.as_bytes().as_ptr(), owner) }.drop()
+}
+
+/// What `set_owner` gave it last.
+export unsafe fn owner_of(object: Id) -> Option[*mut u8] {
+    mut owner: Option[*mut u8] = None
+    unsafe { object_getInstanceVariable(object, OWNER.as_bytes().as_ptr(), &mut owner) }.drop()
+    owner
+}
+
+/// The number of the method `name`, which a zero ends.
+export fn selector(name: &Str) -> Selector {
+    assert(name.ends_with("\0"))
+    unsafe { sel_registerName(name.as_bytes().as_ptr()) }
+}
+
 /// What every object is asked.
 @derive(Copy)
 export struct ObjectMethods {
@@ -78,6 +155,7 @@ export struct ObjectMethods {
     export objectAtIndexedSubscript_: Method[extern fn(Id, Selector, usize) -> Id],
     export localizedDescription: Method[extern fn(Id, Selector) -> Id],
     export code: Method[extern fn(Id, Selector) -> isize],
+    export autorelease: Method[extern fn(Id, Selector) -> Id],
     export UTF8String: Method[extern fn(Id, Selector) -> *u8],
 }
 
@@ -101,8 +179,17 @@ impl ObjectMethods {
     /// What `error`, an `NSError`, says. It is there until the pool of this thread ends.
     export unsafe fn message(self: &Self, error: Id) -> &Str from static {
         unsafe {
-            let said = (self.localizedDescription.call)(error, self.localizedDescription.name)
-            let text = (self.UTF8String.call)(said, self.UTF8String.name)
+            self.text((self.localizedDescription.call)(error, self.localizedDescription.name))
+        }
+    }
+
+    /// What is in `string`, an `NSString`. It is there until the pool of this thread ends.
+    export unsafe fn text(self: &Self, string: Id) -> &Str from static {
+        unsafe {
+            let text = (self.UTF8String.call)(string, self.UTF8String.name)
+            if text.address() == 0 {
+                return ""
+            }
             mut len = 0_usize
             while text.add(len).read() != 0 {
                 len += 1
@@ -130,3 +217,34 @@ export unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_autoreleasePoolPop(pool:
 unsafe extern "/usr/lib/libobjc.A.dylib" fn sel_registerName(name: *u8) -> Selector
 unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_getClass(name: *u8) -> Id
 unsafe extern "/usr/lib/libobjc.A.dylib" let objc_msgSend: u8
+unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_getProtocol(name: *u8) -> Id
+unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_allocateClassPair(
+    parent: Id,
+    name: *u8,
+    extra: usize,
+) -> Id
+unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_registerClassPair(class: Id)
+unsafe extern "/usr/lib/libobjc.A.dylib" fn class_addIvar(
+    class: Id,
+    name: *u8,
+    size: usize,
+    align_log2: u8,
+    types: *u8,
+) -> bool
+unsafe extern "/usr/lib/libobjc.A.dylib" fn class_addMethod(
+    class: Id,
+    name: Selector,
+    call: *u8,
+    types: *u8,
+) -> bool
+unsafe extern "/usr/lib/libobjc.A.dylib" fn class_addProtocol(class: Id, protocol: Id) -> bool
+unsafe extern "/usr/lib/libobjc.A.dylib" fn object_setInstanceVariable(
+    object: Id,
+    name: *u8,
+    value: Option[*mut u8],
+) -> Id
+unsafe extern "/usr/lib/libobjc.A.dylib" fn object_getInstanceVariable(
+    object: Id,
+    name: *u8,
+    value: *mut Option[*mut u8],
+) -> Id

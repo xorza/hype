@@ -8,6 +8,8 @@ use event.Event
 use pointer.{Button, Place}
 use window.WindowId
 
+/// As many as `Mouse.down` has.
+comptime BITS_MAX = 32_u32
 /// In the order of the bits of `Mouse.down`.
 comptime BUTTONS: Array[Button, 5] = [
     Button.Left,
@@ -19,7 +21,8 @@ comptime BUTTONS: Array[Button, 5] = [
 
 pub struct Mouse {
     over: Option[Over],
-    /// The buttons that are held in the window that the pointer is of, a bit for each.
+    /// The buttons that are held in the window that the pointer is of, a bit for each: those of `BUTTONS` first, and then the others by
+    /// their numbers.
     down: u32,
 }
 
@@ -29,6 +32,14 @@ struct Over { window: WindowId, place: Place }
 impl Mouse {
     pub fn new() -> Mouse {
         Mouse(over: None, down: 0)
+    }
+
+    /// Where the pointer is, if it is of `window`.
+    pub fn place(self: &Self, window: WindowId) -> Option[Place] {
+        match self.over {
+            Some(over) if over.window == window => Some(over.place),
+            _ => None,
+        }
     }
 
     pub fn is_over(self: &Self, window: WindowId) -> bool {
@@ -83,8 +94,8 @@ impl Mouse {
 
     /// The system tells the window of its buttons no longer, as when another one comes before it.
     pub fn let_go(self: &mut Self, window: WindowId, events: &mut Deque[Event]) {
-        for button in &BUTTONS {
-            self.press(window, *button, false, events)
+        for bit in 0..BITS_MAX {
+            self.press(window, button_at(bit), false, events)
         }
     }
 
@@ -97,12 +108,16 @@ impl Mouse {
 }
 
 fn bit_of(button: Button) -> u32 {
-    for at in 0..BUTTONS.len() {
-        if BUTTONS[at] == button {
-            return 1_u32 << u32.from(at)
+    for at in 0..BITS_MAX {
+        if button_at(at) == button {
+            return 1_u32 << at
         }
     }
     0
+}
+
+fn button_at(bit: u32) -> Button {
+    if usize.from(bit) < BUTTONS.len() { BUTTONS[usize.from(bit)] } else { Button.Other(bit) }
 }
 
 @when(test)
@@ -122,6 +137,7 @@ test "a window is told of each new place, and of the buttons that it was told of
     assert(!mouse.move_to(id(1), Place(x: 1.0, y: 3.0), &mut events))
     mouse.press(id(1), Button.Forward, true, &mut events)
     assert(mouse.has_buttons())
+    mouse.press(id(1), Button.Other(7), true, &mut events)
     mouse.leave(id(2), &mut events)
     mouse.leave(id(1), &mut events)
     assert(!mouse.has_buttons())
@@ -129,7 +145,9 @@ test "a window is told of each new place, and of the buttons that it was told of
         Event.PointerMoved(window: id(1), place:),
         Event.PointerMoved(window: id(1), place: Place(x: 1.0, y: 3.0)),
         Event.Pressed(window: id(1), button: Button.Forward, is_down: true),
+        Event.Pressed(window: id(1), button: Button.Other(7), is_down: true),
         Event.Pressed(window: id(1), button: Button.Forward, is_down: false),
+        Event.Pressed(window: id(1), button: Button.Other(7), is_down: false),
         Event.PointerLeft(id(1)),
     ]
     for event in &expected {

@@ -1,0 +1,248 @@
+//! What is used of AppKit and Foundation, by the names of their headers.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use macos.core_graphics.{CGPoint, CGRect, CGSize}
+use macos.metal.NSRange
+use macos.objective_c.{Id, Method, MethodTable, ObjectMethods, Selector}
+use macos.quartz_core.LayerMethods
+
+/// What the program is asked, an `NSApplication`.
+@derive(Copy)
+export struct ApplicationMethods {
+    export sharedApplication: Method[extern fn(Id, Selector) -> Id],
+    export setActivationPolicy_: Method[extern fn(Id, Selector, isize) -> bool],
+    export activateIgnoringOtherApps_: Method[extern fn(Id, Selector, bool)],
+    export setDelegate_: Method[extern fn(Id, Selector, Id)],
+    export mainMenu: Method[extern fn(Id, Selector) -> Id],
+    export setMainMenu_: Method[extern fn(Id, Selector, Id)],
+    export finishLaunching: Method[extern fn(Id, Selector)],
+    export nextEventMatchingMask_untilDate_inMode_dequeue_: Method[
+        extern fn(Id, Selector, u64, Id, Id, bool) -> Id,
+    ],
+    export sendEvent_: Method[extern fn(Id, Selector, Id)],
+    export postEvent_atStart_: Method[extern fn(Id, Selector, Id, bool)],
+}
+
+impl MethodTable for ApplicationMethods { }
+
+/// What an `NSEvent` is asked, and its class for one that the program sends itself.
+@derive(Copy)
+export struct EventMethods {
+    export type: Method[extern fn(Id, Selector) -> usize],
+    export window: Method[extern fn(Id, Selector) -> Id],
+    export modifierFlags: Method[extern fn(Id, Selector) -> usize],
+    export keyCode: Method[extern fn(Id, Selector) -> u16],
+    export isARepeat: Method[extern fn(Id, Selector) -> bool],
+    export locationInWindow: Method[extern fn(Id, Selector) -> CGPoint],
+    export buttonNumber: Method[extern fn(Id, Selector) -> isize],
+    export hasPreciseScrollingDeltas: Method[extern fn(Id, Selector) -> bool],
+    export scrollingDeltaX: Method[extern fn(Id, Selector) -> f64],
+    export scrollingDeltaY: Method[extern fn(Id, Selector) -> f64],
+    export otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_: Method[
+        extern fn(Id, Selector, usize, CGPoint, usize, f64, isize, Id, i16, isize, isize) -> Id,
+    ],
+    export mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure_: Method[
+        extern fn(Id, Selector, usize, CGPoint, usize, f64, isize, Id, isize, isize, f32) -> Id,
+    ],
+}
+
+impl MethodTable for EventMethods { }
+
+/// What an `NSWindow` is asked.
+@derive(Copy)
+export struct WindowMethods {
+    export initWithContentRect_styleMask_backing_defer_: Method[
+        extern fn(Id, Selector, CGRect, usize, usize, bool) -> Id,
+    ],
+    export setReleasedWhenClosed_: Method[extern fn(Id, Selector, bool)],
+    export setRestorable_: Method[extern fn(Id, Selector, bool)],
+    export setTabbingMode_: Method[extern fn(Id, Selector, isize)],
+    export setCollectionBehavior_: Method[extern fn(Id, Selector, usize)],
+    export setContentView_: Method[extern fn(Id, Selector, Id)],
+    export setContentMinSize_: Method[extern fn(Id, Selector, CGSize)],
+    export setDelegate_: Method[extern fn(Id, Selector, Id)],
+    export setTitle_: Method[extern fn(Id, Selector, Id)],
+    export makeFirstResponder_: Method[extern fn(Id, Selector, Id) -> bool],
+    export makeKeyAndOrderFront_: Method[extern fn(Id, Selector, Id)],
+    export center: Method[extern fn(Id, Selector)],
+    export close: Method[extern fn(Id, Selector)],
+    export frame: Method[extern fn(Id, Selector) -> CGRect],
+    export setFrameOrigin_: Method[extern fn(Id, Selector, CGPoint)],
+    export screen: Method[extern fn(Id, Selector) -> Id],
+    export backingScaleFactor: Method[extern fn(Id, Selector) -> f64],
+    export isZoomed: Method[extern fn(Id, Selector) -> bool],
+    export zoom_: Method[extern fn(Id, Selector, Id)],
+    export toggleFullScreen_: Method[extern fn(Id, Selector, Id)],
+    export miniaturize_: Method[extern fn(Id, Selector, Id)],
+    export invalidateCursorRectsForView_: Method[extern fn(Id, Selector, Id)],
+    export convertPointToScreen_: Method[extern fn(Id, Selector, CGPoint) -> CGPoint],
+    export convertRectToScreen_: Method[extern fn(Id, Selector, CGRect) -> CGRect],
+}
+
+impl MethodTable for WindowMethods { }
+
+/// What an `NSView` is asked, with the method of input that writes in it, and what draws it in time with its screen.
+@derive(Copy)
+export struct ViewMethods {
+    export setWantsLayer_: Method[extern fn(Id, Selector, bool)],
+    export layer: Method[extern fn(Id, Selector) -> Id],
+    export setLayerContentsRedrawPolicy_: Method[extern fn(Id, Selector, isize)],
+    export setLayerContentsPlacement_: Method[extern fn(Id, Selector, isize)],
+    export bounds: Method[extern fn(Id, Selector) -> CGRect],
+    export convertPoint_fromView_: Method[extern fn(Id, Selector, CGPoint, Id) -> CGPoint],
+    export convertPoint_toView_: Method[extern fn(Id, Selector, CGPoint, Id) -> CGPoint],
+    export convertRect_toView_: Method[extern fn(Id, Selector, CGRect, Id) -> CGRect],
+    export addTrackingArea_: Method[extern fn(Id, Selector, Id)],
+    export initWithRect_options_owner_userInfo_: Method[
+        extern fn(Id, Selector, CGRect, usize, Id, Id) -> Id,
+    ],
+    export addCursorRect_cursor_: Method[extern fn(Id, Selector, CGRect, Id)],
+    export inputContext: Method[extern fn(Id, Selector) -> Id],
+    export initWithClient_: Method[extern fn(Id, Selector, Id) -> Id],
+    export handleEvent_: Method[extern fn(Id, Selector, Id) -> bool],
+    export discardMarkedText: Method[extern fn(Id, Selector)],
+    export invalidateCharacterCoordinates: Method[extern fn(Id, Selector)],
+    export displayLinkWithTarget_selector_: Method[extern fn(Id, Selector, Id, Selector) -> Id],
+    export addToRunLoop_forMode_: Method[extern fn(Id, Selector, Id, Id)],
+    export setPaused_: Method[extern fn(Id, Selector, bool)],
+    export invalidate: Method[extern fn(Id, Selector)],
+}
+
+impl MethodTable for ViewMethods { }
+
+/// What the looks of the pointer are made by, the class `NSCursor`.
+@derive(Copy)
+export struct CursorMethods {
+    export arrowCursor: Method[extern fn(Id, Selector) -> Id],
+    export contextualMenuCursor: Method[extern fn(Id, Selector) -> Id],
+    export pointingHandCursor: Method[extern fn(Id, Selector) -> Id],
+    export crosshairCursor: Method[extern fn(Id, Selector) -> Id],
+    export IBeamCursor: Method[extern fn(Id, Selector) -> Id],
+    export IBeamCursorForVerticalLayout: Method[extern fn(Id, Selector) -> Id],
+    export dragLinkCursor: Method[extern fn(Id, Selector) -> Id],
+    export dragCopyCursor: Method[extern fn(Id, Selector) -> Id],
+    export operationNotAllowedCursor: Method[extern fn(Id, Selector) -> Id],
+    export openHandCursor: Method[extern fn(Id, Selector) -> Id],
+    export closedHandCursor: Method[extern fn(Id, Selector) -> Id],
+    export columnResizeCursor: Method[extern fn(Id, Selector) -> Id],
+    export rowResizeCursor: Method[extern fn(Id, Selector) -> Id],
+    export zoomInCursor: Method[extern fn(Id, Selector) -> Id],
+    export zoomOutCursor: Method[extern fn(Id, Selector) -> Id],
+    export frameResizeCursorFromPosition_inDirections_: Method[
+        extern fn(Id, Selector, usize, usize) -> Id,
+    ],
+    export initWithSize_: Method[extern fn(Id, Selector, CGSize) -> Id],
+    export initWithImage_hotSpot_: Method[extern fn(Id, Selector, Id, CGPoint) -> Id],
+}
+
+impl MethodTable for CursorMethods { }
+
+/// What the screens are asked, the lists and texts that the frameworks give, the clipboard and the menu.
+@derive(Copy)
+export struct FoundationMethods {
+    export screens: Method[extern fn(Id, Selector) -> Id],
+    export localizedName: Method[extern fn(Id, Selector) -> Id],
+    export deviceDescription: Method[extern fn(Id, Selector) -> Id],
+    export maximumFramesPerSecond: Method[extern fn(Id, Selector) -> isize],
+    export count: Method[extern fn(Id, Selector) -> usize],
+    export array: Method[extern fn(Id, Selector) -> Id],
+    export objectForKey_: Method[extern fn(Id, Selector, Id) -> Id],
+    export unsignedIntValue: Method[extern fn(Id, Selector) -> u32],
+    export string: Method[extern fn(Id, Selector) -> Id],
+    export initWithString_: Method[extern fn(Id, Selector, Id) -> Id],
+    export isKindOfClass_: Method[extern fn(Id, Selector, Id) -> bool],
+    export distantFuture: Method[extern fn(Id, Selector) -> Id],
+    export mainBundle: Method[extern fn(Id, Selector) -> Id],
+    export bundleIdentifier: Method[extern fn(Id, Selector) -> Id],
+    export mainRunLoop: Method[extern fn(Id, Selector) -> Id],
+    export processInfo: Method[extern fn(Id, Selector) -> Id],
+    export processName: Method[extern fn(Id, Selector) -> Id],
+    export generalPasteboard: Method[extern fn(Id, Selector) -> Id],
+    export clearContents: Method[extern fn(Id, Selector) -> isize],
+    export setString_forType_: Method[extern fn(Id, Selector, Id, Id) -> bool],
+    export stringForType_: Method[extern fn(Id, Selector, Id) -> Id],
+    export addItem_: Method[extern fn(Id, Selector, Id)],
+    export addItemWithTitle_action_keyEquivalent_: Method[
+        extern fn(Id, Selector, Id, Selector, Id) -> Id,
+    ],
+    export setKeyEquivalentModifierMask_: Method[extern fn(Id, Selector, usize)],
+    export cancelTracking: Method[extern fn(Id, Selector)],
+    export setSubmenu_: Method[extern fn(Id, Selector, Id)],
+}
+
+impl MethodTable for FoundationMethods { }
+
+/// All of them.
+@derive(Copy)
+export struct AppKitMethods {
+    export object: ObjectMethods,
+    export application: ApplicationMethods,
+    export event: EventMethods,
+    export window: WindowMethods,
+    export view: ViewMethods,
+    export cursor: CursorMethods,
+    export foundation: FoundationMethods,
+    export layer: LayerMethods,
+}
+
+impl AppKitMethods {
+    export fn load() -> AppKitMethods {
+        AppKitMethods(
+            object: ObjectMethods.load(),
+            application: ApplicationMethods.load(),
+            event: EventMethods.load(),
+            window: WindowMethods.load(),
+            view: ViewMethods.load(),
+            cursor: CursorMethods.load(),
+            foundation: FoundationMethods.load(),
+            layer: LayerMethods.load(),
+        )
+    }
+}
+
+/// Nothing, or no place in a text.
+export comptime NOWHERE = NSRange(location: NSNotFound, length: 0)
+
+export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardTypeString: Id
+export unsafe extern "/System/Library/Frameworks/Foundation.framework/Foundation" let NSDefaultRunLoopMode: Id
+export unsafe extern "/System/Library/Frameworks/Foundation.framework/Foundation" let NSRunLoopCommonModes: Id
+
+export comptime NSNotFound = 0x7fff_ffff_ffff_ffff_usize
+export comptime NSApplicationActivationPolicyRegular = 0_isize
+export comptime NSTerminateCancel = 0_usize
+export comptime NSBackingStoreBuffered = 2_usize
+export comptime NSWindowStyleMaskTitled = 1_usize
+export comptime NSWindowStyleMaskClosable = 2_usize
+export comptime NSWindowStyleMaskMiniaturizable = 4_usize
+export comptime NSWindowStyleMaskResizable = 8_usize
+export comptime NSWindowTabbingModeDisallowed = 2_isize
+export comptime NSWindowCollectionBehaviorFullScreenPrimary = 128_usize
+export comptime NSViewLayerContentsRedrawDuringViewResize = 2_isize
+export comptime NSViewLayerContentsPlacementTopLeft = 11_isize
+export comptime NSTrackingMouseEnteredAndExited = 1_usize
+export comptime NSTrackingMouseMoved = 2_usize
+export comptime NSTrackingActiveAlways = 0x80_usize
+export comptime NSTrackingInVisibleRect = 0x200_usize
+export comptime NSTrackingEnabledDuringMouseDrag = 0x400_usize
+export comptime NSCursorFrameResizePositionTop = 1_usize
+export comptime NSCursorFrameResizePositionLeft = 2_usize
+export comptime NSCursorFrameResizePositionBottom = 4_usize
+export comptime NSCursorFrameResizePositionRight = 8_usize
+export comptime NSCursorFrameResizeDirectionsOutward = 2_usize
+export comptime NSCursorFrameResizeDirectionsAll = 3_usize
+export comptime NSEventTypeLeftMouseDown = 1_usize
+export comptime NSEventTypeLeftMouseUp = 2_usize
+export comptime NSEventTypeRightMouseDown = 3_usize
+export comptime NSEventTypeRightMouseUp = 4_usize
+export comptime NSEventTypeKeyUp = 11_usize
+export comptime NSEventTypeApplicationDefined = 15_usize
+export comptime NSEventModifierFlagCapsLock = 0x1_0000_usize
+export comptime NSEventModifierFlagShift = 0x2_0000_usize
+export comptime NSEventModifierFlagControl = 0x4_0000_usize
+export comptime NSEventModifierFlagOption = 0x8_0000_usize
+export comptime NSEventModifierFlagCommand = 0x10_0000_usize
+export comptime NSEventModifierFlagFunction = 0x80_0000_usize

@@ -1,0 +1,320 @@
+//! All there is of a session on a Mac.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.panic
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use macos.frame.Frame
+use macos.keyboard.Keyboard
+use macos.mac_windows.MacWindows
+use macos.monitors
+use macos.text_input.Composition
+use mouse.Mouse
+use platform.macos.app_kit
+use platform.macos.app_kit.AppKitMethods
+use platform.macos.core_foundation.{CFRunLoopGetMain, CFRunLoopWakeUp}
+use platform.macos.core_graphics.{CGPoint, CGRect}
+use platform.macos.objective_c.{Id, class}
+use platform.surface.Pixels
+use pointer.Place
+use waker.Waker
+use window.WindowId
+use windows.Windows
+
+pub comptime FOREIGN = "the window is not of this session, or it was closed"
+
+/// It is behind a pointer, as AppKit calls the methods of a window in the middle of one that was called here: no reference to it is
+/// held where one is called that may do so.
+pub struct State {
+    pub heap: Heap,
+    pub methods: AppKitMethods,
+    /// The `NSApplication`, and what it tells of itself.
+    pub application: Id,
+    pub delegate: Id,
+    /// Who is called before the thread waits, in the loops of AppKit too.
+    pub observer: Id,
+    pub waker: Waker,
+    pub windows: Vec[Frame],
+    pub events: Deque[Event],
+    pub keyboard: Keyboard,
+    pub mouse: Mouse,
+    pub composition: Composition,
+    /// The pointer that is not seen, an `NSCursor`.
+    pub hidden: Id,
+    pub window_next: u64,
+    /// Whom `run` tells, while it does.
+    pub listener: Option[Listener],
+    pub is_told: bool,
+    pub is_stopped: bool,
+    /// AppKit deals with an event, by which it may wait for the person itself.
+    pub is_inside: bool,
+}
+
+/// The two that `Windows.run` was given.
+@derive(Copy)
+pub struct Listener {
+    pub windows: *mut MacWindows,
+    /// A `&mut fn(&mut dyn Windows, &Event)`, whose borrow no type here can say.
+    pub turn: *mut u8,
+}
+
+impl State {
+    /// Tells the program all that there is to tell, up to a draw.
+    pub unsafe fn tell(state: *mut State) {
+        unsafe {
+            let listener = (*state).listener else { return }
+            // What the program does now has AppKit call the methods of a window, and is told after this.
+            if (*state).is_told {
+                return
+            }
+            while !(*state).is_stopped {
+                let next = (*state).next_event() else { break }
+                (*state).is_told = true
+                let turn: *mut &mut fn(&mut dyn Windows, &Event) = listener.turn.cast()
+                if next.demanded is Some(layer) {
+                    // The system shows the picture together with the size that it is for.
+                    State.set_together(state, layer, true)
+                }
+                (*turn)(&mut *listener.windows, &next.event)
+                if next.demanded is Some(layer) {
+                    State.set_together(state, layer, false)
+                }
+                (*state).is_told = false
+                if next.event is .Redraw(id) {
+                    State.end_draw(state, id)
+                    break
+                }
+            }
+            if (*state).is_stopped {
+                State.end_wait(state)
+            } else if (*state).has_event() {
+                CFRunLoopWakeUp(CFRunLoopGetMain())
+            }
+        }
+    }
+
+    unsafe fn set_together(state: *mut State, layer: Id, is_together: bool) {
+        unsafe {
+            let set = (*state).methods.layer.setPresentsWithTransaction_
+            (set.call)(layer, set.name, is_together)
+        }
+    }
+
+    unsafe fn end_draw(state: *mut State, id: WindowId) {
+        unsafe {
+            let window = (*state).find(id) else { return }
+            window.news.pace.end_draw((*window.shared).pictures).drop()
+            if window.news.pace.is_waiting() && !window.is_linked {
+                window.is_linked = true
+                let link = window.link
+                State.set_link(state, link, true)
+            }
+            State.grant(state, id)
+        }
+    }
+
+    pub unsafe fn set_link(state: *mut State, link: Id, is_on: bool) {
+        unsafe {
+            let set = (*state).methods.view.setPaused_
+            (set.call)(link, set.name, !is_on)
+        }
+    }
+
+    /// Has the loop come back from waiting for the person, by an event of the program's own. AppKit's own loops wait on, of a hold on the
+    /// edge as of a menu, so there the person lets go.
+    pub unsafe fn end_wait(state: *mut State) {
+        unsafe {
+            let methods = &(*state).methods
+            let application = (*state).application
+            let post = methods.application.postEvent_atStart_
+            let make =
+                methods.event.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_
+            let of = class("NSEvent\0")
+            let kind = app_kit.NSEventTypeApplicationDefined
+            let event = (make.call)(of, make.name, kind, CGPoint(), 0, 0.0, 0, Id(), 0, 0, 0)
+            (post.call)(application, post.name, event, true)
+            if !(*state).is_inside {
+                return
+            }
+            let make =
+                methods.event.mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure_
+            let kind = app_kit.NSEventTypeLeftMouseUp
+            let event = (make.call)(of, make.name, kind, CGPoint(), 0, 0.0, 0, Id(), 0, 1, 0.0)
+            (post.call)(application, post.name, event, true)
+            let menu = methods.application.mainMenu
+            let menu = (menu.call)(application, menu.name)
+            let cancel = methods.foundation.cancelTracking
+            (cancel.call)(menu, cancel.name)
+        }
+    }
+
+    /// Reads how large the window of `view` is now, and how it is shown.
+    pub unsafe fn measure(state: *mut State, view: Id) {
+        unsafe {
+            let at = (*state).position(view) else { return }
+            let methods = &(*state).methods
+            let window = (*state).windows[at].window
+            let scale = methods.window.backingScaleFactor
+            let scale = (scale.call)(window, scale.name)
+            let bounds = methods.view.bounds
+            let CGRect(size:, ..) = (bounds.call)(view, bounds.name)
+            let zoomed = methods.window.isZoomed
+            let is_zoomed = (zoomed.call)(window, zoomed.name)
+            let frame = &mut (*state).windows[at]
+            let pixels = Pixels(
+                width: u32.from((size.width * scale).round()),
+                height: u32.from((size.height * scale).round()),
+            )
+            // Of one that is fullscreen, or on its way there or back, it says nothing.
+            let is_maximized = if frame.state.is_fullscreen || frame.wish.is_moving {
+                frame.state.is_maximized
+            } else {
+                is_zoomed
+            }
+            let is_scaled = scale != frame.news.scale
+            if pixels == frame.news.pixels &&
+                    !is_scaled &&
+                    is_maximized == frame.state.is_maximized {
+                return
+            }
+            frame.state.is_maximized = is_maximized
+            frame.news.scale = scale
+            frame.news.resize(pixels)
+            if is_scaled {
+                let set = methods.layer.setContentsScale_
+                (set.call)(frame.layer, set.name, scale)
+            }
+        }
+    }
+
+    /// Does what the program asked of the window, once it can be done.
+    pub unsafe fn grant(state: *mut State, id: WindowId) {
+        unsafe {
+            let frame = (*state).find(id) else { return }
+            if frame.wish.is_moving {
+                return
+            }
+            let window = frame.window
+            let view = frame.view
+            let is_fullscreen = frame.state.is_fullscreen
+            let wants = frame.wish.is_fullscreen
+            let methods = &(*state).methods.window
+            if !is_fullscreen {
+                if replace(&mut frame.wish.is_maximized, None) is Some(wanted) {
+                    if (methods.isZoomed.call)(window, methods.isZoomed.name) != wanted {
+                        (methods.zoom_.call)(window, methods.zoom_.name, Id())
+                    }
+                    State.measure(state, view)
+                }
+            }
+            // The system does it to a window that is seen.
+            let is_shown = match (*state).find(id) {
+                Some(frame) => (*frame.shared).pictures > 0,
+                None => return,
+            }
+            if !is_shown {
+                return
+            }
+            if wants == is_fullscreen {
+                let is_minimized = replace(&mut (*state).window_mut(id).wish.is_minimized, false)
+                // It has no place for one that is fullscreen.
+                if is_minimized && !is_fullscreen {
+                    (methods.miniaturize_.call)(window, methods.miniaturize_.name, Id())
+                }
+                return
+            }
+            if wants {
+                State.go_to_monitor(state, id)
+            }
+            (methods.toggleFullScreen_.call)(window, methods.toggleFullScreen_.name, Id())
+        }
+    }
+
+    /// Puts the window on the monitor that it is to have for itself. One that is gone is the desktop's choice again.
+    unsafe fn go_to_monitor(state: *mut State, id: WindowId) {
+        unsafe {
+            let frame = (*state).window(id)
+            let wanted = frame.wish.on else { return }
+            let window = frame.window
+            let methods = &(*state).methods
+            let screen = monitors.screen_of(methods, wanted) else { return }
+            let CGRect(origin: corner, size: whole, ..) = monitors.frame_of(methods, screen)
+            let CGRect(size:, ..) = monitors.frame_of(methods, window)
+            let set = methods.window.setFrameOrigin_
+            let to = CGPoint(
+                x: corner.x + (whole.width - size.width) / 2.0,
+                y: corner.y + (whole.height - size.height) / 2.0,
+            )
+            (set.call)(window, set.name, to)
+        }
+    }
+
+    /// The place of a point that AppKit counts in the window from its lower left corner.
+    pub unsafe fn place_of(state: *mut State, view: Id, point: CGPoint) -> Place {
+        unsafe {
+            let turn = (*state).methods.view.convertPoint_fromView_
+            let CGPoint(x:, y:, ..) = (turn.call)(view, turn.name, point, Id())
+            Place(x:, y:)
+        }
+    }
+
+    /// What is to be told next.
+    fn next_event(self: &mut Self) -> Option[Next] {
+        while self.events.pop_front() is Some(event) {
+            // Not of a window that was closed since.
+            let is_told = match event.window() {
+                Some(id) => self.windows.iter().any(|it| it.news.id == id),
+                None => true,
+            }
+            if is_told {
+                return Some(Next(event: event.move(), demanded: None))
+            }
+        }
+        for window in &mut *self.windows.as_mut_slice() {
+            let is_demanded = window.news.pace.is_demanded()
+            if window.news.next_event() is Some(event) {
+                let demanded = if is_demanded && event is .Redraw(_) {
+                    Some(window.layer)
+                } else {
+                    None
+                }
+                return Some(Next(event: event.move(), demanded:))
+            }
+        }
+        None
+    }
+
+    pub fn has_event(self: &Self) -> bool {
+        !self.events.is_empty() || self.windows.iter().any(|it| it.news.has_event())
+    }
+
+    pub fn position(self: &Self, view: Id) -> Option[usize] {
+        self.windows.iter().position(|it| it.view.number == view.number)
+    }
+
+    pub fn find(self: &mut Self, id: WindowId) -> Option[&mut Frame] {
+        self.windows.iter_mut().find(|it| it.news.id == id)
+    }
+
+    pub fn window(self: &Self, id: WindowId) -> &Frame {
+        self.windows.iter().find(|it| it.news.id == id) else { panic("${FOREIGN}") }
+    }
+
+    pub fn window_mut(self: &mut Self, id: WindowId) -> &mut Frame {
+        self.find(id) else { panic("${FOREIGN}") }
+    }
+}
+
+struct Next {
+    event: Event,
+    /// The layer of a window whose picture the system waits for.
+    demanded: Option[Id],
+}

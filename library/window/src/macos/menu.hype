@@ -1,0 +1,67 @@
+//! The menu that a Mac shows for a program: how it is hidden and how it ends.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.string.String
+use core.target
+use core.target.Os
+use platform.macos.app_kit
+use platform.macos.app_kit.AppKitMethods
+use platform.macos.objective_c.{Id, class, objc_release, selector}
+
+struct Item {
+    title: &Str,
+    has_name: bool = false,
+    /// The method that it calls, which a zero ends.
+    does: &Str,
+    /// What is typed with Command for it, or nothing.
+    key: &Str = "",
+    /// With Option too.
+    has_option: bool = false,
+}
+
+pub unsafe fn set(heap: Heap, methods: &AppKitMethods, application: Id) {
+    let ask = &methods.foundation
+    unsafe {
+        let process = (ask.processInfo.call)(class("NSProcessInfo\0"), ask.processInfo.name)
+        let name = methods.object.text((ask.processName.call)(process, ask.processName.name))
+        let menu = methods.object.of(class("NSMenu\0"))
+        for item in &[
+            Item(title: "Hide ", has_name: true, does: "hide:\0", key: "h"),
+            Item(
+                title: "Hide Others",
+                does: "hideOtherApplications:\0",
+                key: "h",
+                has_option: true,
+            ),
+            Item(title: "Show All", does: "unhideAllApplications:\0"),
+            Item(title: "Quit ", has_name: true, does: "terminate:\0", key: "q"),
+        ] {
+            mut title = String.from(heap, item.title)
+            if item.has_name {
+                title.append(name)
+            }
+            let title = methods.object.string(title.as_str())
+            let key = methods.object.string(item.key)
+            let add = ask.addItemWithTitle_action_keyEquivalent_
+            let added = (add.call)(menu, add.name, title, selector(item.does), key)
+            if item.has_option {
+                let held = app_kit.NSEventModifierFlagCommand | app_kit.NSEventModifierFlagOption
+                let set = ask.setKeyEquivalentModifierMask_
+                (set.call)(added, set.name, held)
+            }
+            objc_release(title)
+            objc_release(key)
+        }
+        let whole = methods.object.of(class("NSMenu\0"))
+        let first = methods.object.of(class("NSMenuItem\0"))
+        (ask.setSubmenu_.call)(first, ask.setSubmenu_.name, menu)
+        (ask.addItem_.call)(whole, ask.addItem_.name, first)
+        let set = methods.application.setMainMenu_
+        (set.call)(application, set.name, whole)
+        objc_release(menu)
+        objc_release(first)
+        objc_release(whole)
+    }
+}

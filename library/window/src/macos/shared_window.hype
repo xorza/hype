@@ -1,0 +1,102 @@
+//! A window of the system, which is there until the last who holds it lets go: one that was closed may still be presented to.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.target
+use core.target.Os
+use placed.{end_placed, place}
+use platform.macos.app_kit.{ApplicationMethods, WindowMethods}
+use platform.macos.objective_c.{Id, class, objc_release}
+use platform.surface.{Surface, SurfaceCalls, SystemSurface}
+
+// It does not leave the program's first thread, so the count is a plain number.
+pub struct SharedWindow {
+    heap: Heap,
+    application: ApplicationMethods,
+    methods: WindowMethods,
+    window: Id,
+    view: Id,
+    layer: Id,
+    /// The program comes before the others with it, as it does once.
+    is_first: bool,
+    holders: usize,
+    /// How many pictures it was given.
+    pub pictures: u64,
+    pub is_closed: bool,
+}
+
+impl SharedWindow {
+    /// Takes `window` and `view`, which the caller had to release. It is not seen before its first picture.
+    pub unsafe fn new(
+        heap: Heap,
+        application: ApplicationMethods,
+        methods: WindowMethods,
+        window: Id,
+        view: Id,
+        layer: Id,
+        is_first: bool,
+    ) -> *mut SharedWindow {
+        place(
+            heap,
+            SharedWindow(
+                heap:,
+                application:,
+                methods:,
+                window:,
+                view:,
+                layer:,
+                is_first:,
+                holders: 1,
+                pictures: 0,
+                is_closed: false,
+            ),
+        )
+    }
+
+    /// One more who holds it.
+    pub unsafe fn lent(at: *mut SharedWindow) -> Surface {
+        unsafe {
+            (*at).holders += 1
+            Surface.new(
+                SystemSurface.Metal((*at).layer.number),
+                at.cast(),
+                SurfaceCalls(presented: count_picture, release: release_window),
+            )
+        }
+    }
+
+    pub unsafe fn release(at: *mut SharedWindow) {
+        unsafe {
+            (*at).holders -= 1
+            if (*at).holders == 0 {
+                objc_release((*at).window)
+                objc_release((*at).view)
+                end_placed((*at).heap, at)
+            }
+        }
+    }
+}
+
+extern fn count_picture(owner: *mut u8) {
+    let at: *mut SharedWindow = owner.cast()
+    unsafe {
+        (*at).pictures += 1
+        if (*at).pictures > 1 || (*at).is_closed {
+            return
+        }
+        if (*at).is_first {
+            // One that was started from a terminal has that before it, which gives nothing up by itself.
+            let shared = (*at).application.sharedApplication
+            let come = (*at).application.activateIgnoringOtherApps_
+            let application = (shared.call)(class("NSApplication\0"), shared.name)
+            (come.call)(application, come.name, true)
+        }
+        let show = (*at).methods.makeKeyAndOrderFront_
+        (show.call)((*at).window, show.name, Id())
+    }
+}
+
+extern fn release_window(owner: *mut u8) {
+    unsafe { SharedWindow.release(owner.cast()) }
+}

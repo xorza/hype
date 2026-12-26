@@ -5,7 +5,7 @@ sources are [here](../../docs/research/2026-12-26-windows-and-gpu.md). A program
 `allow_unsafe`, and that is all.
 
 `vulkan` is of Linux and Windows. `linux/` is libwayland, its protocols, and how a library is opened as the program runs, and `windows/` the same of
-Windows. `macos/` is Metal and how its objects are called. A Mac has no Vulkan of its own, and `Loader.open` gives `NotSupported` there.
+Windows. `macos/` is Metal, AppKit and what stands below them, and how their objects are called. A Mac has no Vulkan of its own, and `Loader.open` gives `NotSupported` there.
 
 - **One package, with a module for each library of a system**, as both others need a type that a window is presented by, and a program lists one name for
   `allow_unsafe`. Refused: a package for each system, as every package is checked on every machine anyway. Cost: a program that only computes on the GPU
@@ -31,4 +31,6 @@ Windows. `macos/` is Metal and how its objects are called. A Mac has no Vulkan o
 - **A method of macOS is a field of a struct**, by the name of its selector with a `_` for each `:`, and has the type of its own function, by which
   `objc_msgSend` is to be called. So each is declared once, as Vulkan's commands are. `tests/platform/methods.py` holds them to what the system says of each.
   Refused: a macro or a call of any types, by which a wrong one shows as it runs.
+- **A class of the program's own is made as it runs**, by `NewClass`, with the types of each method in a text for the runtime. `methods.py` holds the text, the function behind
+  it and the system's own declaration to each other.
 - **`std` keeps its own declarations**, as it cannot depend on a package above it.

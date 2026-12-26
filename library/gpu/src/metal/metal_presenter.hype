@@ -1,0 +1,240 @@
+//! The pictures of a window, by its `CAMetalLayer`.
+
+@when(target.os == Os.Macos) module
+
+use commands.Commands
+use core.cmp.max
+use core.mem.replace
+use core.panic.panic
+use core.target
+use core.target.Os
+use device.Device
+use driver.{Presenter, ViewHandle}
+use format.Format
+use gpu_error.{GpuError, Lack}
+use metal.metal_driver.{MetalDriver, in_pool}
+use metal.metal_handles.number_of_object
+use metal.metal_numbers.number_of
+use picture.{Picture, Samples}
+use platform.macos.core_graphics
+use platform.macos.core_graphics.{CGColorSpaceCreateWithName, CGColorSpaceRelease, CGSize}
+use platform.macos.objective_c.{Id, objc_release, objc_retain}
+use platform.surface.{Pixels, Surface, SystemSurface}
+use swapchain.{ColorRange, EXTENDED_FORMAT, NO_PICTURE}
+use texture.{Texture, TextureOptions}
+
+/// How many frames the program is ahead of the GPU at most: one is recorded while the one before is drawn.
+comptime FRAMES_AHEAD = 2_usize
+
+pub struct MetalPresenter {
+    device: &Device,
+    /// The same one, as Metal has it, which is there as long as the device.
+    of: *MetalDriver,
+    /// Held until all that presents to it has ended.
+    window: Surface,
+    layer: Id,
+    format: Format,
+    size: Pixels,
+    /// The number of the last submission of each frame that the GPU may still be at.
+    done_at: Array[u64, FRAMES_AHEAD],
+    /// How many frames were begun, which numbers the one that is being drawn.
+    frames: u64,
+    /// What a frame was given and that was not presented yet.
+    acquired: Option[Acquired],
+    /// Drawn to while the layer has no picture to give.
+    unseen: Option[Texture],
+}
+
+enum Acquired {
+    /// The system's own, which is held until it was presented.
+    Shown(drawable: Id, picture: Picture),
+    /// That of `unseen`.
+    Unseen,
+}
+
+impl MetalPresenter {
+    pub unsafe fn open(
+        device: &Device,
+        of: *MetalDriver,
+        window: Surface,
+        range: ColorRange,
+    ) -> Result[MetalPresenter, GpuError] {
+        let layer = match window.system() {
+            .Metal(layer) => Id(number: layer),
+            _ => fail GpuError.CannotPresent(Lack.Surface),
+        }
+        let is_extended = range == ColorRange.Extended
+        let format = if is_extended { EXTENDED_FORMAT } else { Format.Bgra8Srgb }
+        in_pool(|| unsafe {
+            let set = &(*of).methods.layer
+            (set.setDevice_.call)(layer, set.setDevice_.name, (*of).device)
+            (set.setPixelFormat_.call)(layer, set.setPixelFormat_.name, number_of(format))
+            let wide = set.setWantsExtendedDynamicRangeContent_
+            (wide.call)(layer, wide.name, is_extended)
+            // Without one the numbers are the screen's own, whose colors are others on each.
+            let space = CGColorSpaceCreateWithName(
+                if is_extended {
+                    core_graphics.kCGColorSpaceExtendedLinearSRGB
+                } else {
+                    core_graphics.kCGColorSpaceSRGB
+                },
+            )
+            (set.setColorspace_.call)(layer, set.setColorspace_.name, space)
+            CGColorSpaceRelease(space)
+            let set = (set.residencySet.call)(layer, set.residencySet.name)
+            (*of).show_to_queue(set)
+        })
+        Ok(
+            MetalPresenter(
+                device:,
+                of:,
+                window: window.move(),
+                layer:,
+                format:,
+                size: Pixels(width: 0, height: 0),
+                done_at: Array.filled(0),
+                frames: 0,
+                acquired: None,
+                unseen: None,
+            ),
+        )
+    }
+
+    fn slot(self: &Self) -> usize {
+        usize.from(self.frames % u64.from(FRAMES_AHEAD))
+    }
+
+    fn resize(self: &mut Self, size: Pixels) {
+        if self.size == size {
+            return
+        }
+        self.size = size
+        self.unseen = None
+        let size = CGSize(
+            width: f64.from(max(size.width, 1)),
+            height: f64.from(max(size.height, 1)),
+        )
+        unsafe {
+            let set = (*self.of).methods.layer.setDrawableSize_
+            (set.call)(self.layer, set.name, size)
+        }
+    }
+
+    /// The next picture of the layer, which is held, or 0 where it gave none within its second.
+    fn next_drawable(self: &Self) -> Id {
+        in_pool(|| unsafe {
+            let next = (*self.of).methods.layer.nextDrawable
+            let drawable = (next.call)(self.layer, next.name)
+            if drawable.number == 0 { drawable } else { objc_retain(drawable) }
+        })
+    }
+
+    /// Has the frame draw to a picture that no window has, as one that nobody sees may have none.
+    fn take_unseen(self: &mut Self) -> Result[(), GpuError] {
+        if self.unseen is None {
+            let options = TextureOptions(
+                label: "a picture that no window has",
+                format: self.format,
+                size: Pixels(width: max(self.size.width, 1), height: max(self.size.height, 1)),
+                is_drawn_to: true,
+            )
+            self.unseen = Some(Texture.new(self.device, options)?)
+        }
+        let frames = self.frames
+        if self.unseen.as_mut() is Some(texture) {
+            texture.set_frame(frames)
+        }
+        self.acquired = Some(Acquired.Unseen)
+        Ok(())
+    }
+
+    /// Lets go of a picture that nobody presents.
+    fn give_back(self: &mut Self) {
+        if replace(&mut self.acquired, None) is Some(.Shown(drawable:, ..)) {
+            unsafe { objc_release(drawable) }
+        }
+    }
+}
+
+impl Presenter for MetalPresenter {
+    fn format(self: &Self) -> Format {
+        self.format
+    }
+
+    fn next(self: &mut Self, size: Pixels) -> Result[(), GpuError] {
+        if self.acquired is Some(_) && self.size == size {
+            return Ok(())
+        }
+        self.give_back()
+        self.device.driver.wait(self.done_at[self.slot()])?
+        self.resize(size)
+        let drawable = self.next_drawable()
+        if drawable.number == 0 {
+            return self.take_unseen()
+        }
+        let texture = unsafe {
+            let asked = (*self.of).methods.layer.texture
+            (asked.call)(drawable, asked.name)
+        }
+        let picture = Picture(
+            view: ViewHandle(number: number_of_object(texture)),
+            format: self.format,
+            size:,
+            samples: Samples.One,
+            frame: Some(self.frames),
+        )
+        self.acquired = Some(Acquired.Shown(drawable:, picture: picture.move()))
+        Ok(())
+    }
+
+    fn picture(self: &Self) -> Option[&Picture] {
+        match &self.acquired {
+            Some(.Shown(picture:, ..)) => Some(picture),
+            Some(.Unseen) => {
+                let texture = self.unseen.as_ref()?
+                Some(texture.picture(0, 0))
+            },
+            None => None,
+        }
+    }
+
+    fn present(self: &mut Self, commands: Commands) -> Result[(), GpuError] {
+        if commands.frame() is Some(frame) && frame != self.frames {
+            panic("the commands draw to another frame than the one they are presented with")
+        }
+        let acquired = replace(&mut self.acquired, None) else { panic("${NO_PICTURE}") }
+        let drawable = match acquired {
+            .Shown(drawable:, ..) => drawable,
+            .Unseen => Id(),
+        }
+        let device = self.device
+        let of = self.of
+        let result = commands.submit_by(
+            |commands, ticket| device.submit(
+                &[commands],
+                Some(ticket),
+                |commands, number| in_pool(|| unsafe {
+                    (*of).submit_drawable(commands, number, drawable)
+                }),
+            ),
+        )
+        unsafe { objc_release(drawable) }
+        let slot = self.slot()
+        self.done_at[slot] = result?
+        self.frames += 1
+        if drawable.number != 0 {
+            self.window.presented()
+        }
+        Ok(())
+    }
+
+    fn end(self: &mut Self) {
+        self.give_back()
+        // After a loss nothing is left to be waited for, and all is ended the same.
+        self.device.wait_idle().drop()
+        in_pool(|| unsafe {
+            let asked = (*self.of).methods.layer.residencySet
+            (*self.of).hide_from_queue((asked.call)(self.layer, asked.name))
+        })
+    }
+}

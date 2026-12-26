@@ -1,0 +1,73 @@
+"""A program that a test runs, and what it says."""
+
+import queue
+import subprocess
+import threading
+
+# As long as a loaded machine may take to do any one thing.
+PATIENCE_S = 10
+# As long as nothing more is said, for it to be all.
+QUIET_S = 0.3
+
+NOTHING = "Modifiers(shift: false, control: false, alt: false, logo: false)"
+SHIFT = NOTHING.replace("shift: false", "shift: true")
+CONTROL = NOTHING.replace("control: false", "control: true")
+ALT = NOTHING.replace("alt: false", "alt: true")
+LOGO = NOTHING.replace("logo: false", "logo: true")
+
+
+def fail(what):
+    raise SystemExit(f"failed: {what}")
+
+
+def check(is_so, what):
+    if not is_so:
+        fail(what)
+
+
+def line(state, key, shortcut, code, held=NOTHING):
+    """What `events` says of a key."""
+    return f"Key {state} {key} {shortcut} {code} {held}"
+
+
+class Spoken:
+    def __init__(self, *command, **options):
+        self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
+        self.lines = queue.Queue()
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for line in self.process.stdout:
+            self.lines.put(line.decode().rstrip("\r\n"))
+
+    def rest(self):
+        said = []
+        try:
+            while True:
+                said.append(self.lines.get(timeout=QUIET_S))
+        except queue.Empty:
+            return said
+
+    def line(self, but=(), wanted=None):
+        """The next one that is `wanted` or starts with none of `but`, and none where nothing more is said."""
+        try:
+            while (told := self.lines.get(timeout=PATIENCE_S)) != wanted and told.startswith(but):
+                pass
+            return told
+        except queue.Empty:
+            return None
+
+    def expect(self, *lines, but=()):
+        """The next lines are these, where any that start with one of `but` may stand between them."""
+        for line in lines:
+            told = self.line(but, line)
+            if told != line:
+                fail(f"told {told!r} and not {line!r}, before {self.rest()}")
+
+    def expect_quiet(self):
+        said = self.rest()
+        check(said == [], f"told {said}, where nothing was done")
+
+    def wait(self):
+        code = self.process.wait(PATIENCE_S)
+        check(code == 0, f"the program ended with {code}")

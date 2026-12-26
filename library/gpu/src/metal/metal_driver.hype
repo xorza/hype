@@ -19,7 +19,7 @@ use driver.{
     MemoryHandle, PassPart, PipelineHandle, Presenter, RecorderHandles, SamplerHandle, TexturePart,
     ViewHandle,
 }
-use gpu_error.{GpuError, Lack}
+use gpu_error.GpuError
 use memory.{BufferPlace, Kind}
 use metal.commit_watch.CommitWatch
 use metal.{indirect_draws, metal_commands, metal_memory, metal_pipeline, metal_texture}
@@ -27,6 +27,7 @@ use metal.metal_commands.commands_at
 use metal.metal_handles.{number_of_object, object}
 use metal.metal_numbers.size_of_sides
 use metal.metal_pipeline.pipeline_at
+use metal.metal_presenter.MetalPresenter
 use metal.metal_texture.texture_of
 use pipeline.{DrawPipelineOptions, Formats}
 use platform.macos.metal
@@ -66,7 +67,8 @@ pub struct MetalDriver {
     pub compiler: Id,
     /// Counts what was submitted: it stands at `n` once the `n`th is done.
     event: Id,
-    watch: &CommitWatch,
+    /// It is there until `close_all`.
+    watch: *CommitWatch,
     handler: CommitHandler,
     submitted: Atomic[u64],
     /// What the GPU has at hand.
@@ -164,8 +166,7 @@ impl MetalDriver {
             fail GpuError.OutOfMemory
         }
         unsafe {
-            let add = self.methods.queue.addResidencySet_
-            (add.call)(self.queue, add.name, set)
+            self.show_to_queue(set)
             self.table.textures = self.shared(usize.from(TEXTURES_MAX) * ID_SIZE)?
             self.table.samplers = self.shared(usize.from(SAMPLERS_MAX) * ID_SIZE)?
             self.numbers = self.shared(DRAW_NUMBERS * 4)?
@@ -204,7 +205,7 @@ impl MetalDriver {
                 objc_release(*buffer)
             }
             self.residency.lock(|set| unsafe { objc_release(*set) })
-            self.watch.end()
+            (*self.watch).end()
             objc_release(self.device)
         }
     }
@@ -246,6 +247,10 @@ impl MetalDriver {
         }
     }
 
+    fn has_failed(self: &Self) -> bool {
+        unsafe { (*self.watch).has_failed() }
+    }
+
     fn signaled(self: &Self) -> u64 {
         let asked = self.methods.queue.signaledValue
         unsafe { (asked.call)(self.event, asked.name) }
@@ -267,11 +272,44 @@ impl MetalDriver {
             let options = self.methods.object.of(class("MTL4CommitOptions\0"))
             let add = queue.addFeedbackHandler_
             (add.call)(options, add.name, &self.handler)
-            self.watch.expect()
+            (*self.watch).expect()
             let commit = queue.commit_count_options_
             (commit.call)(self.queue, commit.name, all.as_slice().as_ptr(), all.len(), options)
             objc_release(options)
         })
+    }
+
+    /// Has all of `commands` run once the system is done with `drawable`, and that be shown after them, or none where it is 0.
+    pub unsafe fn submit_drawable(
+        self: &Self,
+        commands: &[CommandsHandle],
+        number: u64,
+        drawable: Id,
+    ) -> Result[(), GpuError] {
+        let queue = &self.methods.queue
+        unsafe {
+            if drawable.number == 0 {
+                return self.submit(commands, number)
+            }
+            (queue.waitForDrawable_.call)(self.queue, queue.waitForDrawable_.name, drawable)
+            self.commit(commands)
+            (queue.signalDrawable_.call)(self.queue, queue.signalDrawable_.name, drawable)
+            let present = self.methods.layer.present
+            (present.call)(drawable, present.name)
+            self.signal(number)
+        }
+        Ok(())
+    }
+
+    /// The GPU has what is in `set` at hand from now on.
+    pub unsafe fn show_to_queue(self: &Self, set: Id) {
+        let add = self.methods.queue.addResidencySet_
+        unsafe { (add.call)(self.queue, add.name, set) }
+    }
+
+    pub unsafe fn hide_from_queue(self: &Self, set: Id) {
+        let remove = self.methods.queue.removeResidencySet_
+        unsafe { (remove.call)(self.queue, remove.name, set) }
     }
 
     /// Has the event stand at `number` once all that was committed is done.
@@ -297,7 +335,7 @@ impl Driver for MetalDriver {
     }
 
     fn done(self: &Self) -> Result[u64, GpuError] {
-        if self.watch.has_failed() {
+        if self.has_failed() {
             fail GpuError.Lost
         }
         Ok(self.signaled())
@@ -306,7 +344,7 @@ impl Driver for MetalDriver {
     fn wait(self: &Self, submitted: u64) -> Result[(), GpuError] {
         let wait = self.methods.queue.waitUntilSignaledValue_timeoutMS_
         while !unsafe { (wait.call)(self.event, wait.name, submitted, LOOK_MS) } {
-            if self.watch.has_failed() {
+            if self.has_failed() {
                 break
             }
         }
@@ -755,11 +793,14 @@ impl Driver for MetalDriver {
 
     unsafe fn new_presenter(
         self: &Self,
-        _device: &Device,
-        _window: Surface,
-        _range: ColorRange,
-    ) -> Result[Box[dyn Presenter], GpuError] from _device {
-        fail GpuError.CannotPresent(Lack.Surface)
+        device: &Device,
+        window: Surface,
+        range: ColorRange,
+    ) -> Result[Box[dyn Presenter], GpuError] from device {
+        let presenter: Box[dyn Presenter] = Box.new(self.heap, unsafe {
+            MetalPresenter.open(device, self, window.move(), range)?
+        })
+        presenter.move()
     }
 }
 

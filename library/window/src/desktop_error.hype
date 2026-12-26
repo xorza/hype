@@ -16,8 +16,6 @@ export enum DesktopError {
     Lost(code: i32),
     /// The system refused what the library asked of it, for the reason of this number.
     Refused(code: i32),
-    /// This library opens no windows on this system yet.
-    NotSupported,
 }
 
 /// What every window needs of a desktop, by its name there.
@@ -41,7 +39,6 @@ impl Show for DesktopError {
             .Lacks(need) => out.write("the desktop has no `${need}`"),
             .Lost(code) => out.write("the connection to the desktop was lost (${code})"),
             .Refused(code) => out.write("the system refused what windows need (${code})"),
-            .NotSupported => out.write("windows are not opened on this system yet"),
         }
     }
 }

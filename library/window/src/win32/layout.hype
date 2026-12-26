@@ -9,6 +9,7 @@ use core.vec.Vec
 use keyboard.Key
 use platform.windows.user32
 use platform.windows.user32.{GetKeyboardLayoutList, MapVirtualKeyExW, ToUnicodeEx}
+use utf16.character
 use win32.keys.named_of
 
 comptime KEY_COUNT = 256_usize
@@ -150,16 +151,6 @@ unsafe fn key_of(layout: isize, key: u32, level: usize) -> Key {
         Some(value) if !value.is_control() => Key.Char(value),
         _ => Key.Unknown,
     }
-}
-
-/// The one that `first` is, or both are.
-pub fn character(first: u16, second: u16) -> Option[char] {
-    let first = u32.from(first)
-    let second = u32.from(second)
-    let is_pair = first & 0xfc00 == 0xd800 && second & 0xfc00 == 0xdc00
-    char.checked_from(
-        if is_pair { 0x10000 + ((first & 0x3ff) << 10 | second & 0x3ff) } else { first },
-    )
 }
 
 /// Gives up the start of a character that was typed.

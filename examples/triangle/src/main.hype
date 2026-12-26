@@ -1,5 +1,5 @@
 // A window with a triangle that turns, drawn by the GPU as large as the window is. From this folder, on Linux with a
-// Wayland desktop or on Windows, with Vulkan 1.4:
+// Wayland desktop or on Windows, with Vulkan 1.4, or on a Mac with Metal 4:
 //
 //     hype run
 //

@@ -12,8 +12,9 @@ use event.Event
 use keyboard.{Key, KeyCode, KeyPress, KeyState, Modifiers, NamedKey}
 use platform.windows.user32
 use platform.windows.user32.{GetKeyState, GetKeyboardLayout, MSG, MapVirtualKeyExW, PeekMessageW}
+use utf16.character
 use win32.keys.{code_of, named_of}
-use win32.layout.{Layout, Level, character, forget_start}
+use win32.layout.{Layout, Level, forget_start}
 use window.WindowId
 
 comptime VK_SHIFT = 0x10_u32

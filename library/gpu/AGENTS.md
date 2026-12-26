@@ -85,6 +85,8 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **Colors are standard or extended**, `ColorRange`: the second is 16-bit floats, linear, with 1 as white and more than that as brighter, which Metal, Windows and
   `VK_EXT_swapchain_colorspace` all have. Where a desktop has none, the swapchain is standard and says so. Refused: HDR10, by which each shader encodes its
   own output, and blending is wrong.
+- **On a Mac the frames are those of a `CAMetalLayer`**, of which the program is two ahead at most. Its color space is stated, as without one the colors are the
+  screen's own. A layer that gives no picture within its second gives one that nobody sees, as a window with no size does.
 - **`next` goes on and gives nothing, and `picture` lends**, so a picture is not named after its chain has ended. One that a
   program did not present is given again.
 - **Commands that draw to a frame are submitted by its `present` alone**: a picture is not to be drawn to once it was given back.

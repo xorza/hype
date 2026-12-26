@@ -1,0 +1,36 @@
+//! The text that programs give each other.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.string.String
+use core.target
+use core.target.Os
+use platform.macos.app_kit.{AppKitMethods, NSPasteboardTypeString}
+use platform.macos.objective_c.{Id, class, objc_release}
+
+unsafe fn general(methods: &AppKitMethods) -> Id {
+    let asked = methods.foundation.generalPasteboard
+    unsafe { (asked.call)(class("NSPasteboard\0"), asked.name) }
+}
+
+pub unsafe fn set(methods: &AppKitMethods, text: &Str) {
+    let asked = &methods.foundation
+    unsafe {
+        let board = general(methods)
+        let text = methods.object.string(text)
+        (asked.clearContents.call)(board, asked.clearContents.name).drop()
+        let set = asked.setString_forType_
+        (set.call)(board, set.name, text, NSPasteboardTypeString).drop()
+        objc_release(text)
+    }
+}
+
+/// What it has. The system may ask the person first, and waits for them.
+pub unsafe fn text(heap: Heap, methods: &AppKitMethods) -> Option[String] {
+    let asked = methods.foundation.stringForType_
+    unsafe {
+        let text = (asked.call)(general(methods), asked.name, NSPasteboardTypeString)
+        if text.number == 0 { None } else { Some(String.from(heap, methods.object.text(text))) }
+    }
+}

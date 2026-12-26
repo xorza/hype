@@ -1,0 +1,45 @@
+//! What another thread raises, by a source of the first thread's loop, which has the program told in the loops of AppKit too.
+
+@when(target.os == Os.Macos) module
+
+use core.panic.panic
+use core.target
+use core.target.Os
+use platform.macos.core_foundation.{
+    CFRelease, CFRunLoopAddSource, CFRunLoopGetMain, CFRunLoopSourceContext, CFRunLoopSourceCreate,
+    CFRunLoopSourceInvalidate, CFRunLoopSourceSignal, CFRunLoopWakeUp, kCFRunLoopCommonModes,
+}
+use platform.macos.objective_c.Id
+
+/// Has `rung` called on the first thread with `info`, once for all that raise it before that. It gives the number by which the others are
+/// called.
+pub unsafe fn open(info: *mut u8, rung: extern fn(*mut u8)) -> isize {
+    unsafe {
+        let source = CFRunLoopSourceCreate(Id(), 0, &CFRunLoopSourceContext(info:, perform: rung))
+        if source.number == 0 {
+            panic("no memory for a source of the loop")
+        }
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes)
+        isize.from(source.number)
+    }
+}
+
+fn source_of(alarm: isize) -> Id {
+    Id(number: usize.from(alarm))
+}
+
+pub fn raise(alarm: isize) {
+    unsafe {
+        CFRunLoopSourceSignal(source_of(alarm))
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+    }
+}
+
+/// It does nothing from now on.
+pub fn mute(alarm: isize) {
+    unsafe { CFRunLoopSourceInvalidate(source_of(alarm)) }
+}
+
+pub fn close(alarm: isize) {
+    unsafe { CFRelease(source_of(alarm)) }
+}
