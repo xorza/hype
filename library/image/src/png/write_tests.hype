@@ -11,8 +11,6 @@ use png.chunk.{Chunk, ChunkKind}
 use png.{read, write}
 use png.suite.SUITE
 use read_limits.ReadLimits
-use std.base64
-use std.base64.Alphabet
 
 comptime EFFORTS: Array[Effort, 3] = [Effort.Fast, Effort.Default, Effort.Best]
 
@@ -48,9 +46,7 @@ fn raw_of(heap: Heap, image: &Image, effort: Effort) -> Vec[u8] {
 
 test "every picture of PngSuite is written and read back" fn(heap: Heap) {
     for case in SUITE {
-        let file = base64.read(heap, case.file, Alphabet.Standard) catch _ {
-            panic("the suite is in base 64")
-        }
+        let file = case.bytes(heap)
         if read(heap, file.as_slice(), &ReadLimits()) is Ok(image) {
             for effort in &EFFORTS {
                 assert(is_same(&read_back(heap, &image, *effort), &image))

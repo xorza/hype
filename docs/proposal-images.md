@@ -41,17 +41,16 @@ export enum ImageError { NotThisFormat, Malformed(at: usize), CutShort, TooLarge
 - **`read` gives what the file holds, and `into_rgba8` what a GPU takes.** Refused: always four bytes, as [stb_image](https://github.com/nothings/stb/blob/master/stb_image.h) is mostly used, by which 16 bits are lost without a word.
 - **The picture is upright**: where Exif says that it was turned, `read` turns it, as [browsers do](https://www.w3.org/TR/css-images-3/#the-image-orientation). Refused: a field that says it, which who does not know of it shows a photo on its side by.
 - **A file that is broken or cut short is an error, and no part of a picture.** What PNG calls ancillary is passed over where it is wrong, as its third edition asks. Refused: what is there and gray for the rest, as browsers show, which is right where a person waits.
-- **A PNG is written by the filter that gives each row the least sum**, and by one filter for `Fast`. **A JPEG is written as baseline, with half the colors each way below a quality of 90**, and the tables made for the picture.
 
 ## Changed
 
 - **Unpacking and packing** are methods of `deflate.format.Format`, as no package has a function at its root, and a byte after the end of a zlib stream is an error.
 - **`Image` is made by `Image.new`**, which holds the samples to the size, and its fields but `color` are read by methods.
+- **`jpeg.write` gives an error** where a picture is too large, has an alpha that something shows through, or colors that a JPEG cannot say. `ReadLimits.scans_max` is added.
 - **`tests/window` saves a picture that fails by Python's `zlib`**, as it is a program in Python. `tests/gpu` saves none: it compares a few pixels, and prints those that differ.
 
 ## The plan
 
-6. **JPEG written**, read back by `djpeg`.
 7. **`hype.http` asks for gzip and unpacks it**, by its own option, as `content-length` is then another. `tests/http` has a server that packs.
 
 The compiler keeps [its own CRC-32](../compiler/hype/link/src/elf/crc32.hype): it depends on no package but `std`.

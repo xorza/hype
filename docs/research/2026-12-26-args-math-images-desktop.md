@@ -111,7 +111,17 @@ What it took from a first 66 MB/s: Paeth's filter by bytes alone, a pixel a turn
 | read, libjpeg-turbo without its assembly | 690 | 362 | 392 | 255 |
 | read, libjpeg-turbo | 1,435 | 510 | 692 | 361 |
 
-The pixels are the same in these, in 660 files that `cjpeg` made, of 16 ways to sample, 10 sizes, and 4 qualities, and in 139 others that were at hand.
+Written, the photo of 2,400 by 1,600 with codes made for it:
+
+| | quality 75, half colors | quality 95, all colors |
+|-|-|-|
+| `hype.image` | 319 | 185 |
+| libjpeg-turbo without its assembly | 272 | 142 |
+| libjpeg-turbo | 701 | 334 |
+
+The files are the same to the byte: 490,126 and 1,156,346 bytes. So are 2,592 others, of 143 sizes in gray and color at 9 qualities. `cjpeg -progressive` makes that photo 2.7% smaller at 75 and 5.4% at 95.
+
+The pixels that are read are the same in these, in 660 files that `cjpeg` made, of 16 ways to sample, 10 sizes, and 4 qualities, and in 139 others that were at hand.
 
 What it took from a first 95 MB/s: the transform's turns by whole vectors, the colors by eight with no check for overflow, and a table that gives a short code and its number at once.
 

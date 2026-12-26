@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Writes `src/png/suite.hype`: the files of PngSuite, and of each what the decoder below makes of it, which is written from the
 specification to be plain and not quick. Or `src/jpeg/suite.hype`: files that `cjpeg` writes, and what `djpeg` makes of each, both
-of libjpeg-turbo, whose pixels are to be had.
+of libjpeg-turbo, whose pixels are to be had; and of the pictures of PngSuite what `cjpeg` makes, whose bytes are.
 
     test_data.py png <PngSuite, unpacked> > src/png/suite.hype
-    test_data.py jpeg > src/jpeg/suite.hype
+    test_data.py jpeg <PngSuite, unpacked> > src/jpeg/suite.hype
 
 PngSuite is from http://www.schaik.com/pngsuite/, by Willem van Schaik, who lets it be copied for any purpose.
 """
@@ -174,11 +174,20 @@ WRITTEN = {
 SCANS = b"0;\n1;\n2;\n"
 
 
-def jpeg_suite():
+# The qualities that pictures are written at, each at one of these.
+QUALITIES = (75, 90, 1, 50, 100, 89, 20)
+
+
+def jpeg_suite(folder):
     print("""//! JPEG files, by `test_data.py`: `cjpeg` of libjpeg-turbo wrote them, and each is to be what its `djpeg` makes of it.
 @when(test) module
 
+use core.marker.Copy
 use suite.Case
+
+/// A picture of PngSuite, and the Adler-32 of the file that `cjpeg -baseline -optimize` makes of it.
+@derive(Copy)
+pub struct Written { pub name: &Str, pub quality: u8, pub sum: u32 }
 
 pub comptime SUITE: &[Case] = &[""")
     for name, (width, height, count, told) in WRITTEN.items():
@@ -193,8 +202,24 @@ pub comptime SUITE: &[Case] = &[""")
         size, numbers = read.split(b"\n255\n", 1)
         assert size == b"P%d\n%d %d" % (5 if count == 1 else 6, width, height)
         tell(name, file, f"{width}x{height}x{count} 8 {zlib.adler32(numbers)} Unsaid")
+    print("]\n\npub comptime WRITTEN: &[Written] = &[")
+    nth = 0
+    for path in sorted(pathlib.Path(folder).glob("*.png")):
+        if path.stem in WRONG:
+            continue
+        width, height, count, bits, samples, _ = decode(path.read_bytes())
+        if count not in (1, 3) or bits != 8:
+            continue
+        quality = QUALITIES[nth % len(QUALITIES)]
+        nth += 1
+        picture = b"P%d\n%d %d\n255\n" % (5 if count == 1 else 6, width, height) + bytes(samples)
+        told = ["-baseline", "-optimize", "-quality", str(quality)]
+        if count == 3:
+            told += ["-sample", "1x1" if quality >= 90 else "2x2"]
+        file = subprocess.run(["cjpeg", *told], input=picture, capture_output=True, check=True).stdout
+        print(f'    Written(name: "{path.stem}", quality: {quality}, sum: {zlib.adler32(file)}),')
     print("]")
 
 
 if __name__ == "__main__":
-    png_suite(sys.argv[2]) if sys.argv[1] == "png" else jpeg_suite()
+    png_suite(sys.argv[2]) if sys.argv[1] == "png" else jpeg_suite(sys.argv[2])

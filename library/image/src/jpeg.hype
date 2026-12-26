@@ -4,11 +4,12 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.vec.Vec
 use image.{Channels, Image, Samples}
-use image_error.ImageError
+use image_error.{ImageError, UnwritableError}
 use jpeg.colors.{SPARE, put_colors, put_pixels}
 use jpeg.file.File
 use jpeg.frame.Frame
 use jpeg.widen.Widener
+use jpeg.writer.write_file
 use read_limits.ReadLimits
 
 /// The picture of a file, gray or in color. Its samples are those that libjpeg-turbo gives by its defaults, to the bit. One that Exif says was turned is turned back.
@@ -22,6 +23,12 @@ export fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result[Image, I
     mut image = Image.new(width, height, channels, Samples.Bits8(upright.move()))
     image.color = file.color.move()
     image.move()
+}
+
+/// The file of a picture, of a quality from 1 to 100, any other of which is a panic. 75 is usual for the web, and from 90 on the colors are as fine as the brightness. Only a picture with an alpha that nothing
+/// shows through has a file, of 16 bits the 8 upper ones count, and gray is written as such. The same picture gives the same bytes everywhere.
+export fn write(heap: Heap, image: &Image, quality: u8) -> Result[Vec[u8], UnwritableError] {
+    write_file(heap, image, quality)
 }
 
 fn samples_of(heap: Heap, frame: &Frame, is_rgb: bool) -> Vec[u8] {

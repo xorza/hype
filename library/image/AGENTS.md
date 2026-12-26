@@ -4,7 +4,7 @@ Pictures read from the bytes of their files and written to them, in safe code. P
 
 `image.hype` has the picture. A format is a module, and its parts lie in the folder beside it: of `png.hype`, `parts.hype` goes over the chunks and keeps what counts, and `canvas.hype` makes rows of what comes out of `hype.deflate`, by
 `filter.hype`, and pixels of the rows, by `layout.hype`. Of `jpeg.hype`, `file.hype` goes over the segments, `scan.hype` makes numbers of the bits and
-`transform.hype` samples of the numbers, which `widen.hype` and `colors.hype` make pixels. `turn.hype` reads Exif.
+`transform.hype` samples of the numbers, which `widen.hype` and `colors.hype` make pixels; `writer.hype` goes the other way, by `planes.hype`, `forward.hype` and `code_maker.hype`. `turn.hype` reads Exif.
 
 - **One package for all formats**, as they give one type. A program that calls one has no code of the other.
 - **`read` gives what the file holds, and `into_rgba8` what a GPU takes.** Refused: always four bytes, as [stb_image](https://github.com/nothings/stb/blob/master/stb_image.h) is mostly used, by which 16 bits are lost without a word.
@@ -35,3 +35,7 @@ Pictures read from the bytes of their files and written to them, in safe code. P
 - **Bytes between the data and a marker, and after the end, are passed over**, as all others do: cameras leave them. Data that ends too early, a scan that says a bit twice and one with no tables are errors, where libjpeg warns and gives what it has.
 - **How often a file goes over its picture is limited**, as [a small one can ask for much work](https://libjpeg-turbo.org/pmwiki/uploads/About/TwoIssueswiththeJPEGStandard.pdf). It is 100, as [`zune-jpeg`](https://github.com/etemesi254/zune-image/blob/dev/crates/zune-core/src/options/decoder.rs) has it.
 - **The colors are guessed as libjpeg does**: by JFIF, then by what Adobe's programs say, then by the components' names.
+- **What is written is what `cjpeg -baseline -optimize` writes with the same sampling, to the byte**: baseline, with codes made for the picture, which every program reads. A progressive file is [3 to 5% smaller](../../docs/research/2026-12-26-args-math-images-desktop.md#jpeg-measured), and is not written until somebody needs it.
+- **Below a quality of 90 the colors have half as many samples each way**, and from there on as many, as [ImageMagick](https://github.com/ImageMagick/ImageMagick/blob/main/coders/jpeg.c) has it. Refused: an option for it, which who knows of quality alone would leave as it is.
+- **What a JPEG cannot say is an error of `write`**: something that shows through, and numbers that mean neither sRGB nor what a profile says. An alpha that hides nothing is left out, as what a GPU gives back has one. Refused: to put the picture on black, as
+  [Go](https://pkg.go.dev/image/jpeg#Encode) does without a word.

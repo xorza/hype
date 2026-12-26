@@ -1,0 +1,165 @@
+//! What is written, held to `cjpeg` and to what `read` makes of it.
+@when(test) module
+
+use color.Color
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+use deflate.adler32.Adler32
+use image.{Channels, Image, Samples}
+use image_error.UnwritableError
+use jpeg.code_maker.MadeCodes
+use jpeg.{read, write}
+use jpeg.suite.WRITTEN
+use png
+use png.suite.SUITE
+use read_limits.ReadLimits
+
+test "each file is that of cjpeg, to the byte" fn(heap: Heap) {
+    for written in WRITTEN {
+        let at = SUITE.iter().position(|case| case.name == written.name) else {
+            panic("there is no such picture")
+        }
+        mut image = png.read(heap, SUITE[at].bytes(heap).as_slice(), &ReadLimits()) catch _ {
+            panic("it is read")
+        }
+        image.color = Color.Unsaid
+        mut sum = Adler32.new()
+        sum.add(file_of(heap, &image, written.quality).as_slice())
+        assert(sum.get() == written.sum)
+    }
+}
+
+fn file_of(heap: Heap, image: &Image, quality: u8) -> Vec[u8] {
+    write(heap, image, quality) catch error { panic("${error}") }
+}
+
+/// A picture of 9 by 5 with these channels, whose alpha hides nothing.
+fn slope(heap: Heap, channels: Channels, is_wide: bool) -> Image {
+    mut narrow: Vec[u8] = Vec.new(heap)
+    for pixel in 0..45_usize {
+        for nth in 0..channels.count() {
+            narrow.push(
+                if channels.has_alpha() && nth == channels.count() - 1 {
+                    255
+                } else {
+                    u8.from(pixel * 4 + nth * 20)
+                },
+            )
+        }
+    }
+    if !is_wide {
+        return Image.new(9, 5, channels, Samples.Bits8(narrow.move()))
+    }
+    mut wide: Vec[u16] = Vec.new(heap)
+    for sample in &narrow {
+        // It is 128 at the most from the middle, which is the same number of 8 bits.
+        wide.push(if *sample == 255 { 0xffff } else { u16.from(*sample) * 257 + 128 })
+    }
+    Image.new(9, 5, channels, Samples.Bits16(wide.move()))
+}
+
+test "an alpha that hides nothing and the lower bits are left out" fn(heap: Heap) {
+    for (channels:, bare:) in &[
+        (channels: Channels.Gray, bare: Channels.Gray),
+        (channels: Channels.GrayAlpha, bare: Channels.Gray),
+        (channels: Channels.Rgb, bare: Channels.Rgb),
+        (channels: Channels.Rgba, bare: Channels.Rgb),
+    ] {
+        let wanted = file_of(heap, &slope(heap, *bare, false), 80)
+        for is_wide in &[false, true] {
+            assert(
+                file_of(heap, &slope(heap, *channels, *is_wide), 80).as_slice() ==
+                    wanted.as_slice(),
+            )
+        }
+    }
+}
+
+test "what a JPEG has no way to say is an error" fn(heap: Heap) {
+    let clear = Image.new(
+        1,
+        2,
+        Channels.Rgba,
+        Samples.Bits8(Vec.from_slice(heap, &[1, 2, 3, 255, 4, 5, 6, 254])),
+    )
+    assert(write(heap, &clear, 80) is Err(UnwritableError.HasAlpha))
+    let clear = Image.new(
+        1,
+        2,
+        Channels.GrayAlpha,
+        Samples.Bits16(Vec.from_slice(heap, &[1, 0xfffe, 2, 0xffff])),
+    )
+    assert(write(heap, &clear, 80) is Err(UnwritableError.HasAlpha))
+    for (width:, height:) in &[(width: 65_536_u32, height: 1_u32), (width: 1, height: 65_536)] {
+        let long = Image.new(
+            *width,
+            *height,
+            Channels.Gray,
+            Samples.Bits8(Vec.filled(heap, 65_536, 9)),
+        )
+        assert(write(heap, &long, 80) is Err(UnwritableError.TooLarge))
+    }
+    let long = Image.new(65_535, 1, Channels.Gray, Samples.Bits8(Vec.filled(heap, 65_535, 9)))
+    let found = read(heap, file_of(heap, &long, 100).as_slice(), &ReadLimits()) catch error {
+        panic("${error}")
+    }
+    assert(found.width() == 65_535)
+    match found.samples() {
+        .Bits8(samples) => assert(samples.iter().all(|sample| *sample == 9)),
+        .Bits16(_) => panic("it has 16 bits"),
+    }
+    mut image = slope(heap, Channels.Rgb, false)
+    image.color = Color.Gamma(2.0)
+    assert(write(heap, &image, 80) is Err(UnwritableError.Color))
+}
+
+test "a profile is written, in parts where it is long" fn(heap: Heap) {
+    let plain = file_of(heap, &slope(heap, Channels.Rgb, false), 80)
+    mut image = slope(heap, Channels.Rgb, false)
+    image.color = Color.Srgb
+    assert(file_of(heap, &image, 80).as_slice() == plain.as_slice())
+    // A part has 65,519 bytes at the most, and 18 before them.
+    for (len:, parts:) in &[
+        (len: 1_usize, parts: 1_usize),
+        (len: 65_519, parts: 1),
+        (len: 65_520, parts: 2),
+        (len: 131_039, parts: 3),
+    ] {
+        mut profile: Vec[u8] = Vec.new(heap)
+        for at in 0..*len {
+            profile.push(u8.from(at % 251))
+        }
+        image.color = Color.Profile(Vec.from_slice(heap, profile.as_slice()))
+        let file = file_of(heap, &image, 80)
+        assert(file.len() == plain.len() + *len + *parts * 18)
+        let found = read(heap, file.as_slice(), &ReadLimits()) catch error { panic("${error}") }
+        match &found.color {
+            .Profile(bytes) => assert(bytes.as_slice() == profile.as_slice()),
+            _ => panic("it has no profile"),
+        }
+    }
+}
+
+comptime COUNTS: Array[u8, 16] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 7]
+
+test "no code is longer than 16 bits" fn(heap: Heap) {
+    // Of 20 symbols each comes twice as often as the one before it, so by Huffman alone the first would have 20 bits. This is what libjpeg makes of them.
+    mut times: Array[u32, 256] = Array.filled(0)
+    for nth in 0..20_usize {
+        times[nth] = 1 << u32.from(nth)
+    }
+    let made = MadeCodes.new(heap, &times)
+    assert(made.counts == COUNTS)
+    assert(made.symbols.len() == 20)
+    for nth in 0..20_usize {
+        assert(made.symbols[nth] == 19 - u8.from(nth))
+    }
+    // One alone has a bit, as no code is all ones.
+    mut times: Array[u32, 256] = Array.filled(0)
+    times[7] = 5
+    let made = MadeCodes.new(heap, &times)
+    assert(made.symbols.as_slice() == &[7])
+    assert(made.words[7] == 1)
+}

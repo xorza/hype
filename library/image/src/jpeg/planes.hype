@@ -1,0 +1,225 @@
+//! The components of a few rows of a picture, as they are to be transformed.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.simd.Simd
+use core.vec.Vec
+use image.{Channels, Image, Samples, of_wide}
+
+comptime Four = Simd[i32, 4]
+
+/// How many bytes a turn may touch past its row.
+comptime SPARE = 32_usize
+/// How many rows a unit has at the most.
+comptime ROWS = 16_usize
+
+/// Rows of brightness and of the two differences, each widened by its last sample to whole units, and the last row repeated to a whole one.
+pub struct Planes {
+    brightness: Vec[u8],
+    blue: Difference,
+    red: Difference,
+    pub stride: usize,
+    /// How many rows a unit has.
+    rows: usize,
+    /// A row of the picture as bytes, where it has none.
+    narrow: Vec[u8],
+}
+
+struct Difference {
+    /// As many samples as the brightness has.
+    full: Vec[u8],
+    /// Half as many each way.
+    halves: Vec[u8],
+}
+
+impl Planes {
+    /// Units of 8 by 8 samples, or where `is_halved` of 16 by 16 of brightness.
+    pub fn new(heap: Heap, image: &Image, is_halved: bool) -> Planes {
+        let rows = if is_halved { ROWS } else { ROWS / 2 }
+        let stride = (usize.from(image.width()) + rows - 1) / rows * rows + SPARE
+        let plane = || Vec.filled(heap, stride * rows, 0_u8)
+        Planes(
+            brightness: plane(),
+            blue: Difference(full: plane(), halves: plane()),
+            red: Difference(full: plane(), halves: plane()),
+            stride:,
+            rows:,
+            narrow: Vec.filled(
+                heap,
+                usize.from(image.width()) * image.channels().count() + SPARE,
+                0,
+            ),
+        )
+    }
+
+    /// Reads the rows from `first` on.
+    pub fn read(self: &mut Self, image: &Image, first: usize) {
+        let there = min(self.rows, usize.from(image.height()) - first)
+        for y in 0..there {
+            self.read_row(image, first + y, y)
+        }
+        repeat(&mut self.brightness, self.stride, there - 1, self.rows)
+        self.blue.settle(self.stride, there, self.rows)
+        self.red.settle(self.stride, there, self.rows)
+    }
+
+    /// The samples of a component.
+    pub fn component(self: &Self, nth: usize) -> &[u8] {
+        match nth {
+            0 => self.brightness.as_slice(),
+            1 => self.blue.samples(self.rows),
+            _ => self.red.samples(self.rows),
+        }
+    }
+
+    fn read_row(self: &mut Self, image: &Image, from: usize, y: usize) {
+        let width = usize.from(image.width())
+        let count = image.channels().count()
+        let from = from * width * count
+        let narrow = self.narrow.as_mut_slice()
+        match image.samples() {
+            .Bits8(samples) => (&mut narrow[..width * count]).copy_from(
+                &samples.as_slice()[from..from + width * count],
+            ),
+            .Bits16(samples) => {
+                for x in 0..width * count {
+                    narrow[x] = of_wide(samples[from + x])
+                }
+            },
+        }
+        let start = y * self.stride
+        let end = start + self.stride
+        let brightness = &mut self.brightness.as_mut_slice()[start..end]
+        match image.channels() {
+            .Gray => (&mut brightness[..width]).copy_from(&narrow[..width]),
+            .GrayAlpha => {
+                for x in 0..width {
+                    brightness[x] = narrow[x * 2]
+                }
+            },
+            .Rgb | .Rgba => {
+                let blue = &mut self.blue.full.as_mut_slice()[start..end]
+                let red = &mut self.red.full.as_mut_slice()[start..end]
+                let order = Simd.of(if count == 3 { THREES } else { FOURS })
+                mut x = 0_usize
+                while x < width {
+                    let pixels = Four.from_bits(
+                        Simd[u8, 16].load(&narrow[x * count..]).lookup(order),
+                    )
+                    split(pixels, &mut brightness[x..], &mut blue[x..], &mut red[x..])
+                    x += 4
+                }
+                widen(blue, width)
+                widen(red, width)
+            },
+        }
+        widen(brightness, width)
+    }
+}
+
+impl Difference {
+    /// Makes the rows of a unit whole, of which so many are there. Below them stands the last one of those that go to the file.
+    fn settle(self: &mut Self, stride: usize, there: usize, rows: usize) {
+        if rows < ROWS {
+            repeat(&mut self.full, stride, there - 1, rows)
+            return
+        }
+        let halves = (there + 1) / 2
+        repeat(&mut self.full, stride, there - 1, halves * 2)
+        for y in 0..halves {
+            halve(
+                &self.full.as_slice()[y * 2 * stride..],
+                stride,
+                &mut self.halves.as_mut_slice()[y * stride..],
+            )
+        }
+        repeat(&mut self.halves, stride, halves - 1, ROWS / 2)
+    }
+
+    fn samples(self: &Self, rows: usize) -> &[u8] {
+        if rows < ROWS { self.full.as_slice() } else { self.halves.as_slice() }
+    }
+}
+
+/// Which bytes of a row are four pixels, each of them red, green, blue and nothing.
+comptime THREES: Array[u8, 16] = [0, 1, 2, 255, 3, 4, 5, 255, 6, 7, 8, 255, 9, 10, 11, 255]
+comptime FOURS: Array[u8, 16] = [0, 1, 2, 255, 4, 5, 6, 255, 8, 9, 10, 255, 12, 13, 14, 255]
+/// The lowest byte of each of four numbers.
+comptime LOWEST: Array[u8, 16] = [
+    0, 4, 8, 12, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+]
+
+/// Writes four pixels, by the whole numbers of libjpeg's [`jccolor.c`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jccolor.c).
+fn split(pixels: Four, brightness: &mut [u8], blue: &mut [u8], red: &mut [u8]) {
+    let low = Four.filled(255)
+    let r = pixels & low
+    let g = pixels >> 8 & low
+    let b = pixels >> 16
+    let by = |color: Four, number: i32| color.wrapping_mul(Four.filled(number))
+    // In 65,536ths. The differences are 128 more, and round a half down, so that none is 256.
+    let half = Four.filled(32_768)
+    let middle = Four.filled((128 << 16) + 32_767)
+    let y = by(r, 19_595)
+        .wrapping_add(by(g, 38_470))
+        .wrapping_add(by(b, 7471))
+        .wrapping_add(half) >>
+        16
+    let cb = middle
+        .wrapping_add(by(b, 32_768))
+        .wrapping_sub(by(r, 11_059))
+        .wrapping_sub(by(g, 21_709)) >>
+        16
+    let cr = middle
+        .wrapping_add(by(r, 32_768))
+        .wrapping_sub(by(g, 27_439))
+        .wrapping_sub(by(b, 5329)) >>
+        16
+    for (from:, to:) in &mut [
+        (from: y, to: brightness),
+        (from: cb, to: blue),
+        (from: cr, to: red),
+    ] {
+        Simd[u8, 16].from_bits(*from).lookup(Simd.of(LOWEST)).store(*to)
+    }
+}
+
+/// Repeats the last sample of a row to its end.
+fn widen(row: &mut [u8], width: usize) {
+    let last = row[width - 1]
+    for x in width..row.len() {
+        row[x] = last
+    }
+}
+
+/// Repeats a row up to another.
+fn repeat(plane: &mut Vec[u8], stride: usize, last: usize, end: usize) {
+    for y in last + 1..end {
+        plane.as_mut_slice().copy_within(last * stride..(last + 1) * stride, y * stride)
+    }
+}
+
+comptime Eight = Simd[u16, 8]
+
+/// Which bytes make eight numbers of every other one, from the first and from the second.
+comptime EVENS: Array[u8, 16] = [0, 255, 2, 255, 4, 255, 6, 255, 8, 255, 10, 255, 12, 255, 14, 255]
+comptime ODDS: Array[u8, 16] = [1, 255, 3, 255, 5, 255, 7, 255, 9, 255, 11, 255, 13, 255, 15, 255]
+
+/// The lower byte of each of eight.
+comptime LOWER: Array[u8, 16] = [0, 2, 4, 6, 8, 10, 12, 14, 255, 255, 255, 255, 255, 255, 255, 255]
+
+/// Each sample of two rows and two columns, whose half is rounded once down and once up, as in [`jcsample.c`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jcsample.c).
+fn halve(rows: &[u8], stride: usize, into: &mut [u8]) {
+    let pairs = |bytes: &[u8]| {
+        let bytes = Simd[u8, 16].load(bytes)
+        Eight.from_bits(bytes.lookup(Simd.of(EVENS)))
+            .wrapping_add(Eight.from_bits(bytes.lookup(Simd.of(ODDS))))
+    }
+    mut x = 0_usize
+    while x < (stride - SPARE) / 2 {
+        let sum = pairs(&rows[x * 2..])
+            .wrapping_add(pairs(&rows[stride + x * 2..]))
+            .wrapping_add(Eight.of([1, 2, 1, 2, 1, 2, 1, 2]))
+        Simd[u8, 16].from_bits(sum >> 2).lookup(Simd.of(LOWER)).store(&mut into[x..])
+        x += 8
+    }
+}

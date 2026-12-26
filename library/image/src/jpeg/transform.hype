@@ -4,14 +4,14 @@
 use core.cmp.{max, min}
 use core.simd.{Simd, rotated}
 
-comptime Row = Simd[i32, 8]
+pub comptime Row = Simd[i32, 8]
 
 /// What each frequency of a block was divided by, row by row.
 pub comptime Steps = Array[i32, 64]
 
 /// How many bits the numbers below are multiplied by, and how many are kept between both passes.
-comptime SCALE = 13_u32
-comptime KEPT = 2_u32
+pub comptime SCALE = 13_u32
+pub comptime KEPT = 2_u32
 comptime FIRST_DROPPED = SCALE - KEPT
 /// Three bits more are of both transforms' scale, the root of 8 each.
 comptime SECOND_DROPPED = SCALE + KEPT + 3
@@ -90,7 +90,7 @@ fn pass[comptime DROPPED: u32](rows: &mut Array[Row, 8]) {
 }
 
 /// Makes the rows the columns: halves change places, then quarters, then single numbers.
-fn turn(rows: &mut Array[Row, 8]) {
+pub fn turn(rows: &mut Array[Row, 8]) {
     swap[4, 4](rows, Row.of([-1, -1, -1, -1, 0, 0, 0, 0]))
     swap[2, 6](rows, Row.of([-1, -1, 0, 0, -1, -1, 0, 0]))
     swap[1, 7](rows, Row.of([-1, 0, -1, 0, -1, 0, -1, 0]))

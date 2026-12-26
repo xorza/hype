@@ -34,3 +34,14 @@ export enum Unsupported {
     /// One whose components are not a whole number of times as large as each other.
     JpegSampling,
 }
+
+/// Why a picture cannot be a file of a format that has less than it.
+@derive(Copy, Eq, Show)
+export enum UnwritableError {
+    /// A side is longer than the format has numbers for, which for a JPEG is 65,535.
+    TooLarge,
+    /// Something shows through it, and the format has no alpha.
+    HasAlpha,
+    /// The format cannot say what the numbers mean.
+    Color,
+}
