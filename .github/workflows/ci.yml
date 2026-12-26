@@ -213,6 +213,18 @@ jobs:
         run: |
           sudo apt-get install --yes gdb
           gdb -batch -ex "set debuginfod enabled on" -ex run -ex "thread apply all backtrace 30" -ex "info registers" -ex "x/12i \$pc-24" --args "$RUNNER_TEMP/gpu" --whole
+      # The software driver runs four threads at once on ARM: of a group of one, three of them are idle.
+      - name: whether idle threads crash it
+        if: failure()
+        run: |
+          sudo apt-get install --yes glslc
+          for size in 1 4 8; do
+            git checkout -- tests/gpu
+            sed -i "s/local_size_x = 1)/local_size_x = $size)/; s/gl_GlobalInvocationID.x/gl_WorkGroupID.x/" tests/gpu/shaders/trace.comp
+            library/gpu/compile_shaders.py tests/gpu
+            "$RUNNER_TEMP/hype" build tests/gpu --output "$RUNNER_TEMP/gpu-$size"
+            for _ in 1 2 3; do echo "$size: $("$RUNNER_TEMP/gpu-$size" --whole 2>&1 | tail -1)"; done
+          done
 
   desktop:
     name: desktop (windows-2025)
