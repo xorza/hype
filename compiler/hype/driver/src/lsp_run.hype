@@ -40,7 +40,7 @@ pub fn serve(heap: Heap) -> u8
             },
         }
         if message.move() is Some(message) {
-            if server.receive(message.as_str(), &mut out) is .Exit(status) {
+            if server.receive(message.as_slice(), &mut out) is .Exit(status) {
                 return status
             }
             continue

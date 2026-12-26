@@ -152,17 +152,22 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
         Some(before) => before + 1,
         None => 0,
     }
-    let indent = &text[line..start]
-    let depth = indent.len() - indent.trim_start().len()
+    let depth = indent_of(&text[line..start])
     mut is_first = true
     for line in text[start..end].trim_end().lines() {
         if is_first {
             out.append(line)
         } else {
-            let own = line.len() - line.trim_start().len()
+            let own = indent_of(line)
             out.append("\n")
             out.append(&line[if own < depth { own } else { depth }..])
         }
         is_first = false
     }
+}
+
+/// How many bytes of spaces and tabs a line starts with. No other white space is a depth, and one of
+/// several bytes could be cut inside.
+fn indent_of(line: &Str) -> usize {
+    line.find_where(|c| !(c is ' ' | '\t')) else line.len()
 }

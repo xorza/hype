@@ -283,6 +283,14 @@ test "a hover shows what is declared" fn(heap: Heap) {
     }
 }
 
+test "a hover takes only spaces and tabs for the depth of a line" fn(heap: Heap) {
+    // The parameter stands after two spaces of three bytes each.
+    let wide = "impl u8 {\n    fn go(\n\u{3000}\u{3000}self: u8,\n    ) { }\n}\n"
+    let program = program(heap, wide, "")
+    let shown = hover(&program, MAIN, offset_of(wide, "go", 0)) else { panic("`go` is a name") }
+    assert(shown.text.as_str() == "```hype\nfn go(\n\u{3000}\u{3000}self: u8,\n)\n```")
+}
+
 test "a type is found behind a value" fn(heap: Heap) {
     let shapes =
         "pub struct Point { pub x: u8, pub next: &[Point] }\npub enum Dot { A }\n@layout(c) pub struct Of { x: u8 }\npub unsafe extern \"c\" let held: Of\n"

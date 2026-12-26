@@ -97,7 +97,7 @@ fn said(heap: Heap, server: &mut Server, message: &Str) -> String {
 /// Sends a message, and gives what the server says to it, with no header.
 fn said_of(heap: Heap, server: &mut Server, disk: &Disk, message: &Str) -> String {
     mut out = String.new(heap)
-    assert(server.receive(message, &mut out) == Next.Message)
+    assert(server.receive(message.as_bytes(), &mut out) == Next.Message)
     while server.work(&mut out) is Some(work) {
         done(heap, server, disk, work.move(), &mut out)
     }
@@ -168,6 +168,10 @@ test "a request out of its time is an error" fn(heap: Heap) {
         let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":${one.error}")
         assert(said(heap, &mut server, one.message).as_str().starts_with(expected.as_str()))
     }
+    // Of a message that is no text no id can be read.
+    mut out = String.new(heap)
+    assert(server.receive(&[0xff], &mut out) == Next.Message)
+    assert(out.as_str().contains("\"id\":null,\"error\":{\"code\":-32700"))
     // What asks for no answer gets none, known or not.
     for message in &["{\"method\":\"initialized\",\"params\":{}}", "{\"id\":1,\"result\":null}"] {
         assert(said(heap, &mut server, *message).is_empty())
@@ -177,9 +181,9 @@ test "a request out of its time is an error" fn(heap: Heap) {
 test "an end with no shutdown is a failure" fn(heap: Heap) {
     let exit = "{\"method\":\"exit\"}"
     mut server = started(heap, START)
-    assert(server.receive(exit, &mut String.new(heap)) == Next.Exit(1))
+    assert(server.receive(exit.as_bytes(), &mut String.new(heap)) == Next.Exit(1))
     said(heap, &mut server, "{\"id\":3,\"method\":\"shutdown\"}").drop()
-    assert(server.receive(exit, &mut String.new(heap)) == Next.Exit(0))
+    assert(server.receive(exit.as_bytes(), &mut String.new(heap)) == Next.Exit(0))
 }
 
 test "the errors of a text are told until it is right" fn(heap: Heap) {
@@ -394,7 +398,7 @@ test "a check stops where a message waits" fn(heap: Heap) {
     let open =
         "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn a() -> u8 { true }\"}}}"
     mut out = String.new(heap)
-    assert(server.receive(open, &mut out) == Next.Message)
+    assert(server.receive(open.as_bytes(), &mut out) == Next.Message)
     loop {
         let work = server.work(&mut out) else { panic("the check is not done") }
         if work is .Check {
@@ -505,7 +509,7 @@ test "a workspace that cannot be read says why at its manifest" fn(heap: Heap) {
     mut out = String.new(heap)
     let open =
         "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn\"}}}"
-    assert(server.receive(open, &mut out) == Next.Message)
+    assert(server.receive(open.as_bytes(), &mut out) == Next.Message)
     server.placed("file:///w/src/a.hype", Some(String.from(heap, "/w/src/a.hype")), &mut out)
     let homed = Homed(folder: String.from(heap, "/w"), kind: FileKind.Module)
     server.housed("file:///w/src/a.hype", Some(homed.move()), &mut out)
@@ -577,9 +581,9 @@ test "a file that is saved may say what is read" fn(heap: Heap) {
     assert(said.as_str().contains("expected `u8`, found `bool`"))
     // Of a file that the program has, nothing is new.
     mut out = String.new(heap)
-    server.receive(saved("/w/src/a.hype").as_str(), &mut out).drop()
+    server.receive(saved("/w/src/a.hype").as_str().as_bytes(), &mut out).drop()
     assert(server.work(&mut out) is None)
-    server.receive(saved("/w/package.hype").as_str(), &mut out).drop()
+    server.receive(saved("/w/package.hype").as_str().as_bytes(), &mut out).drop()
     assert(server.work(&mut out) is Some(_))
 }
 
@@ -924,7 +928,7 @@ test "a change has the version of the text that it is of" fn(heap: Heap) {
 /// as long as there is one.
 fn said_outdated(heap: Heap, server: &mut Server, disks: &[Disk], message: &Str) -> String {
     mut out = String.new(heap)
-    assert(server.receive(message, &mut out) == Next.Message)
+    assert(server.receive(message.as_bytes(), &mut out) == Next.Message)
     mut nth = 0_usize
     while server.work(&mut out) is Some(work) {
         match work.move() {
@@ -1072,8 +1076,10 @@ test "what is asked of all waits for all" fn(heap: Heap) {
         mut out = String.new(heap)
         let open =
             "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn a() { }\"}}}"
-        server.receive(open, &mut out).drop()
-        server.receive(question_with(heap, *method, 0, 3, more).as_str(), &mut out).drop()
+        server.receive(open.as_bytes(), &mut out).drop()
+        server
+            .receive(question_with(heap, *method, 0, 3, more).as_str().as_bytes(), &mut out)
+            .drop()
         // The place, the home, the program and the open file's bodies come first.
         for nth in 0..4_usize {
             let work = server.work(&mut out) else { panic("the check is not done") }
@@ -1090,10 +1096,10 @@ test "what is asked of all waits for all" fn(heap: Heap) {
     mut server = started(heap, START)
     told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a() { }").drop()
     mut out = String.new(heap)
-    server.receive(question_with(heap, "rename", 0, 3, more).as_str(), &mut out).drop()
+    server.receive(question_with(heap, "rename", 0, 3, more).as_str().as_bytes(), &mut out).drop()
     let change =
         "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"\"}]}}"
-    server.receive(change, &mut out).drop()
+    server.receive(change.as_bytes(), &mut out).drop()
     assert(
         messages(heap, out.as_str())
             .as_str()
@@ -1117,7 +1123,7 @@ test "a question waits for its program" fn(heap: Heap) {
             heap,
             "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://${*path}\",\"version\":1,\"text\":\"fn a() { }\"}}}",
         )
-        server.receive(open.as_str(), &mut out).drop()
+        server.receive(open.as_str().as_bytes(), &mut out).drop()
     }
     // None is answered while nothing is read, but for one of a text that is there no more.
     mut out = String.new(heap)
@@ -1127,12 +1133,14 @@ test "a question waits for its program" fn(heap: Heap) {
         (id: 3, path: "/x/c.hype"),
         (id: 4, path: "/w/src/a.hype"),
     ] {
-        server.receive(question(heap, *id, "hover", *path, 0, 3).as_str(), &mut out).drop()
+        server
+            .receive(question(heap, *id, "hover", *path, 0, 3).as_str().as_bytes(), &mut out)
+            .drop()
     }
     assert(out.is_empty())
     let change =
         "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/b.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"\"}]}}"
-    server.receive(change, &mut out).drop()
+    server.receive(change.as_bytes(), &mut out).drop()
     let changed = messages(heap, out.as_str())
     assert(changed.as_str().starts_with("{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32801"))
     assert(changed.as_str().lines().count() == 1)
@@ -1172,12 +1180,12 @@ test "a name is found in the workspace" fn(heap: Heap) {
     mut out = String.new(heap)
     let open =
         "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn spots() { }\"}}}"
-    server.receive(open, &mut out).drop()
-    server.receive(asked, &mut out).drop()
+    server.receive(open.as_bytes(), &mut out).drop()
+    server.receive(asked.as_bytes(), &mut out).drop()
     // A change does not end it.
     let change =
         "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"fn a_spot( {\"}]}}"
-    server.receive(change, &mut out).drop()
+    server.receive(change.as_bytes(), &mut out).drop()
     assert(out.is_empty())
     // It is answered once the files are read, after the place and the home, before any check.
     for _ in 0..3_usize {
@@ -1199,12 +1207,16 @@ test "no more questions wait than are kept" fn(heap: Heap) {
     mut out = String.new(heap)
     let open =
         "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.hype\",\"version\":1,\"text\":\"\"}}}"
-    server.receive(open, &mut out).drop()
+    server.receive(open.as_bytes(), &mut out).drop()
     for id in 0..QUESTION_COUNT_MAX {
-        server.receive(question(heap, id, "hover", "/w/a.hype", 0, 0).as_str(), &mut out).drop()
+        server
+            .receive(question(heap, id, "hover", "/w/a.hype", 0, 0).as_str().as_bytes(), &mut out)
+            .drop()
     }
     assert(out.is_empty())
-    server.receive(question(heap, 999, "hover", "/w/a.hype", 0, 0).as_str(), &mut out).drop()
+    server
+        .receive(question(heap, 999, "hover", "/w/a.hype", 0, 0).as_str().as_bytes(), &mut out)
+        .drop()
     let said = messages(heap, out.as_str())
     assert(said.as_str().starts_with("{\"jsonrpc\":\"2.0\",\"id\":999,\"error\":{\"code\":-32803"))
     // One with no place is no question.
