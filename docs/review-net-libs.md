@@ -420,16 +420,6 @@ None is open: each answer is among the decisions of section 2.
 
 Batches 1 and 2 come first, in any order; 3 and 4 need the helper of the tests that 2 brings, and stand in no order to each other. No batch needs a change of a compiler.
 
-#### net-libs-12. A request takes its turn at the pool under one lock
-Files: `library/http/src/pool.hype`, `way.hype`, `h1/connection.hype`, `h2/mux.hype`, `limits.hype`, `library/http/README.md`, `library/http/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/http/src/pool.hype:194`: a hint that a connection has room can be taken by a request for another server before the one it is for waits, which then waits though there is room. By reading: it takes several threads and a connection of HTTP/2 with all its streams in use. Target: `Monitor[PoolState]` and `Pool.turn`; `Places`, `Trials`, `Seen`, `Kept.is_used`, `has_more_room` and each `tell` go.
-      Test: in `mux_test.hype` over a `World`, `@cases(300)`: places all taken, one request waits for a server Y, one for X whose connection is full; a stream of X ends, and the request for X is answered before any other ends. The tests "a request waits for its turn where each connection is used" and "requests share a connection, and wait where there are no more" hold the rest.
-- [ ] `library/http/src/h1/connection.hype:320`: a look at a kept connection in a task that was stopped fails, is taken for a connection that has ended, and closes every one that is kept for the server. Target: `is_quiet`, `Mux.is_open` and `Way.is_open` give a `Result`; at a stop the pool gives the lease back and fails.
-      Test: in `client_test.hype`: two kept connections, a `send` in a task that is stopped, then two requests at once: no connection is opened.
-- [ ] `library/http/src/pool.hype:272`: connecting has no bound but the system's, and holds a place and, for https, all who ask the same server. By reading: it takes an address that drops packets. Target: `ClientLimits.connect_time` around `Connector.connect`; the README says that the wait for a place is the program's to bound.
-      Test: over a `World` whose network never answers a connect: `TimedOut` after 30 s, and the place is free again.
-
 #### net-libs-15. Two types for whom a server and a client believe
 Files: `library/tls/src/trust.hype`, `server/config.hype`, `server/tls12.hype`, `server/tls13.hype`, `conn.hype`, `stream_test.hype`, `library/tls/README.md`, `library/http/src/{client_test,tls_test,tls_world}.hype`, `tests/tls/{harness,bogo,connect}`, `tests/http/{client,server}`
 Needs: nothing      Waits for the owner: nothing
@@ -440,7 +430,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### net-libs-16. The state of a connection is one value
 Files: `library/http/src/h1/connection.hype`, `h1/writer.hype`, `h2/session.hype`, `h2/stream.hype`, `h2/mux.hype`, `error.hype`, `server.hype`, `client.hype`, `message.hype`
-Needs: net-libs-12      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/http/src/h2/session.hype:295`: a place that is reserved is a `Stream` with the number 0 and a made-up method, which seven places have to know. Target: `Place`, `Opening` and `Start.NotYet(interim_count)`.
       Test: "a client asks by one stream after another", with a `GOAWAY` between the reserving and the asking: `ask` gives `Refused`.
 - [ ] `library/http/src/h2/session.hype:1143` and `server.hype:185`: which failure has which status is said twice. Target: `HttpError.refusal`, with the rows for 431, 501 and 417; `server.hype` keeps those that only HTTP/1.1 has.
@@ -450,7 +440,7 @@ Needs: net-libs-12      Waits for the owner: nothing
 
 #### net-libs-17. Tests of HTTP and of TLS 1.2 on what is there
 Files: `library/http/src/{client_test,server_test,script}.hype`, `library/tls/src/stream_test.hype`, `conn.hype`
-Needs: net-libs-12      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/http/src/client_test.hype:810`: the world, the listener, `serve` and the word to stop are written out four times, and the broken pieces of a body are two lists. Target: `served(heap, limits, weather, handler, client)` for all, and one list in `script.hype` for both ends.
       Test: the tests named in batches 6, 7 and 12 stand on it.
 - [ ] `library/tls/src/stream_test.hype:50`: every test agrees on 1.3. Target: `joined` with a server that is held to 1.2.
@@ -491,7 +481,7 @@ Needs: net-libs-16      Waits for the owner: nothing
 
 #### net-libs-21. The public names, before the first release
 Files: the exported types of the three packages, their README, the programs of `tests/{http,tls,crypto}`, and `tests/harness/tests/hype/releases.rs`
-Needs: net-libs-12, net-libs-15      Waits for the owner: nothing
+Needs: net-libs-15      Waits for the owner: nothing
 - [ ] `library/http/src/error.hype:40`: enums that a protocol extends are closed. Target: `@non_exhaustive` as the decision lists, and a sentence at those that stay closed.
 - [ ] `library/http/src/client.hype:37` and `request.hype:41`: `Exchange` and `Reply` have one exported field and no other, so a program can build one of another's body and meets a panic. Target: `body` is private and `fn body(self: &Self) -> &Body` gives it.
       Test: that such a construction is refused is held by the visibility; the tests of both call `body()`.
@@ -530,3 +520,5 @@ Needs: net-libs-15, net-libs-16      Waits for the owner: nothing
 - **net-libs-5.** Whoever gives back the turn to write looks once more for what this end has to say: a writer of `write_some` sends no word behind its own, so the alert of a reader that found the turn
   taken would have stayed.
 - **net-libs-11.** As many handlers run at once as there are places, 200, or a request beside 100 answered ones would wait for one of those to end though it is taken.
+- **net-libs-12.** `World.silence` came with it, out of core-std-10, as its test needs an address that never answers. That a request finds room is told where one before it ends, not where the server takes more at once than it
+  said before, as today.

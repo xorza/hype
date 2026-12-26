@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 202 batches with 647 items in ten areas. No question for the owner is open.
+There are 201 batches with 644 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -14,7 +14,7 @@ There are 202 batches with 647 items in ten areas. No question for the owner is 
 | `front` | text, syntax, formatter, errors and the editor | 24 | 79 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 19 | 99 |
-| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 9 | 36 |
+| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
@@ -499,7 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| net-libs-12 | A request takes its turn at the pool under one lock | A request waits though there is room, and one that was stopped closes the pool | - |
 | core-std-6 | The scheduler: turns, timers and what waits | A program hangs or writes to file 0; a count is written behind a live `&` | - |
 | core-std-10 | The network's other bugs, and a world with silence | A name of an address reaches another place, or a processor spins | - |
 | core-std-9 | The resolver of Linux by its rules | An answer of a server is misread, or its silence waited for again and again | - |
@@ -589,7 +588,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | net-libs-18 | What a check of constant time allows is as small as it says | A check that allows too much; the keys below rest on it | - |
 | net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | net-libs-18 |
 | net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | - |
-| net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | net-libs-12, net-libs-15 |
+| net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | net-libs-15 |
 | harness-9 | What the documents state wrongly of the language | The design says what is not so | - |
 | harness-11 | Rules and limits that no case shows | Rules that no case shows, before others build on them | harness-9 |
 | harness-13 | The examples of the design are read by both parsers | The examples of the design are parsed | - |
@@ -657,8 +656,8 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5, core-std-12, core-std-13 |
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | core-std-6, core-std-11 |
 | core-std-21 | `float.hype` is three modules | Floats in three modules | core-std-8 |
-| net-libs-16 | The state of a connection is one value | Five atomics become one value | net-libs-12 |
-| net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | net-libs-12 |
+| net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
+| net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
 | front-14 | The formatter's check of itself | The formatter's check compares trees | front-13 |
 | front-17 | The files of `lsp`, moved | The files of `lsp`, moves alone | front-6 |
 | front-18 | Two kinds of question | Two kinds of question | front-17 |

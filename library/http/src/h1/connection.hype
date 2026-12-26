@@ -339,15 +339,20 @@ impl Connection {
     }
 
     /// Whether the other end is there and has sent nothing unasked, as far as was heard of it by now.
-    pub async fn is_quiet(self: &Self) -> bool
+    pub async fn is_quiet(self: &Self) -> Result[bool, HttpError]
             uses Clock, Net, Random, Tasks {
-        mut reader = self.reading.receive().await() catch _ { return false }
+        mut reader = self.reading.receive().await()?
         let heard = Tasks.timeout(
             Duration(ns: 0),
             async || reader.hear(&self.transport).await(),
         ).await()
         self.reading.try_send(reader.move()).drop()
-        heard == Err(HttpError.Net(NetError.TimedOut))
+        match heard {
+            Err(.Net(.TimedOut)) => true,
+            // Of the other end that says nothing.
+            Err(.Net(.Stopped)) => fail HttpError.Net(NetError.Stopped),
+            _ => false,
+        }
     }
 
     pub fn peer(self: &Self) -> Address {

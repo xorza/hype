@@ -328,6 +328,28 @@ test "what is sent takes ten microseconds at the least" fn(heap: Heap)
     assert(world.now_ns() == 30_000)
 }
 
+test "an address that is silent never answers, and the others do" fn(heap: Heap)
+        uses Random, Tasks {
+    let world = World.new(heap, Weather.USUAL)
+    let silent = Ip.V4([192, 0, 2, 1])
+    world.silence(silent)
+    with Net = world.net() {
+        world.run(async || {
+            let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+            defer listener.close()
+            let time = Duration(ns: 1_000_000_000)
+            let at = Address(ip: silent, port: 80)
+            let late = Tasks.timeout(time, async || Net.connect_to(at).await()).await()
+            assert(error_of(late.move(), |stream| stream.close()) == NetError.TimedOut)
+            assert(world.now_ns() == time.ns)
+            let at = Address(ip: Ip.V4([192, 0, 2, 2]), port: 80)
+            let there = Tasks.timeout(time, async || Net.connect_to(at).await()).await()
+            let stream = there.move() catch why { panic("${why}") }
+            stream.close()
+        })
+    }
+}
+
 test "what is written at once waits for no room and no other task" fn(heap: Heap)
         uses Tasks {
     let world = World.new(heap, Weather.USUAL)

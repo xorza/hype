@@ -308,15 +308,10 @@ impl Session {
         self.count() == 0
     }
 
-    /// Whether there is a place for one more request of this client's.
-    pub fn has_room(self: &Self) -> bool {
-        let count_max = min(usize.wrapping_from(self.stream_count_max), STREAM_COUNT_MAX)
-        self.is_open() && self.count() < count_max
-    }
-
     /// A place for one more request of this client's, if there is one.
     pub fn reserve(self: &mut Self) -> Option[usize] {
-        if !self.has_room() {
+        let count_max = min(usize.wrapping_from(self.stream_count_max), STREAM_COUNT_MAX)
+        if !self.is_open() || self.count() >= count_max {
             return None
         }
         let stream = Stream.new(self.heap, 0, Method.Get, Start.NotYet, self.stream_outbound)

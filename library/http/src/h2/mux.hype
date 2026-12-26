@@ -77,26 +77,20 @@ impl Mux {
         self.session.lock(|session| session.reserve())
     }
 
-    /// Whether there is a place for one more.
-    pub fn has_room(self: &Self) -> bool {
-        self.session.lock(|session| session.has_room())
-    }
-
     /// Whether more requests may go out over it, as far as was heard of the other end by now.
-    pub async fn is_open(self: &Self) -> bool
+    pub async fn is_open(self: &Self) -> Result[bool, HttpError]
             uses Clock, Net, Random, Tasks {
-        let now = Duration(ns: 0)
         // Where another reads, all that came is known.
-        if Tasks.timeout(now, async || self.take_turn().await()).await() is Ok(input) {
+        if self.reading.try_receive() is Some(input) {
             mut input = input.move()
-            Tasks.timeout(now, async || self.hear_all(&mut input).await()).await().drop()
+            let now = Duration(ns: 0)
+            let heard = Tasks.timeout(now, async || self.hear_all(&mut input).await()).await()
             self.reading.try_send(input.move()).drop()
+            if heard is Err(.Net(.Stopped)) {
+                fail HttpError.Net(NetError.Stopped)
+            }
         }
         self.session.lock(|session| session.is_open())
-    }
-
-    async fn take_turn(self: &Self) -> Result[Input, HttpError] {
-        self.reading.receive().await()?
     }
 
     pub fn heard_at(self: &Self) -> Instant {

@@ -96,6 +96,11 @@ impl World {
         self.network(|network| network.name(name, ips))
     }
 
+    /// Has who asks this address for a connection from here on wait without end, as where what is sent there is lost.
+    export fn silence(self: &Self, ip: Ip) {
+        self.network(|network| network.silence(ip))
+    }
+
     pub fn network[R](self: &Self, f: fn(&mut Network) -> R) -> R {
         self.network.lock(f.move())
     }

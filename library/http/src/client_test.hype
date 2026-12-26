@@ -29,6 +29,9 @@ use tls.client.config.ClientConfig
 use tls.trust.Trust
 use url.Url
 
+/// An address that never answers.
+comptime SILENT: Ip = Ip.V4([192, 0, 2, 9])
+
 /// Runs `job` with a client whose requests come to the server, whatever their port, and gives the result once the server has
 /// done all it was told to.
 fn met[R: Send](
@@ -44,6 +47,7 @@ fn met[R: Send](
     for name in &["a", "b"] {
         world.name(*name, &[Ip.V4([192, 0, 2, 1])])
     }
+    world.silence(SILENT)
     with Net = world.net() {
         with Clock = world.clock() {
             world.run(async || {
@@ -907,6 +911,72 @@ test "a server that says nothing is waited for as long as was said" fn(heap: Hea
             // Up to 100 ms for each thing that is on its way.
             assert(waited < Duration(ns: (*wait_s + 1) * SECOND.ns))
         })
+    }
+}
+
+@cases(5)
+test "a server that is not reached is given up, and so is its place" fn(heap: Heap)
+        uses Random, Tasks {
+    let steps = [Step.Hear(ASKED), Step.Say(ONE), Step.Wait]
+    met(heap, ClientLimits(connection_count_max: 1), &steps, async |client| {
+        let start = Clock.now()
+        assert(text_at(heap, client, "http://192.0.2.9/").await().as_str() == "the time is up")
+        assert(Clock.now() - start == Duration(ns: 30 * SECOND.ns))
+        assert(text_at(heap, client, "http://a/").await().as_str() == "one")
+    })
+}
+
+@cases(20)
+test "a request that is stopped takes no connection from another" fn(heap: Heap)
+        uses Random, Tasks {
+    let trust = Trust.new(heap)
+    let config = ClientConfig.new(heap, &trust)
+    let world = World.new(heap, Weather.USUAL)
+    world.name("a", &[Ip.V4([192, 0, 2, 1])])
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+                defer listener.close()
+                Tasks.join(
+                    async || {
+                        let one = listener.accept().await() catch why { panic("${why}") }
+                        defer one.close()
+                        let two = listener.accept().await() catch why { panic("${why}") }
+                        defer two.close()
+                        for _ in 0..2_u8 {
+                            for step in &[Step.Hear(ASKED), Step.Say(ONE)] {
+                                follow(heap, &one, &[*step]).await().drop()
+                                follow(heap, &two, &[*step]).await().drop()
+                            }
+                        }
+                    },
+                    async || {
+                        let client = Client.new(heap, &config, ClientLimits())
+                        for is_last in &[false, true] {
+                            let both = Tasks.join(
+                                async || text_at(heap, &client, "http://a/").await(),
+                                async || text_at(heap, &client, "http://a/").await(),
+                            ).await()
+                            assert(both.left.as_str() == "one")
+                            assert(both.right.as_str() == "one")
+                            if !*is_last {
+                                let raced = Tasks.race(
+                                    async || {
+                                        Tasks.sleep(SECOND).await().drop()
+                                        text_at(heap, &client, "http://a/").await()
+                                    },
+                                    async || (),
+                                ).await()
+                                assert(raced.left.as_str() == "stopped")
+                            }
+                        }
+                        client.close()
+                    },
+                ).await()
+                    .drop()
+            })
+        }
     }
 }
 

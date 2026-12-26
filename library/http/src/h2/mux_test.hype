@@ -154,8 +154,13 @@ fn url(heap: Heap, text: &Str) -> Url {
 /// What a client gets from `/` of `a`, or why it gets nothing.
 async fn got(heap: Heap, client: &Client, method: Method) -> String
         uses Clock, Net, Random, Tasks {
+    got_of(heap, client, method, "https://a/").await()
+}
+
+async fn got_of(heap: Heap, client: &Client, method: Method, address: &Str) -> String
+        uses Clock, Net, Random, Tasks {
     let headers = Headers.new(heap)
-    let answer = client.send(method, &url(heap, "https://a/"), &headers, &[]).await() catch why {
+    let answer = client.send(method, &url(heap, address), &headers, &[]).await() catch why {
         return String.from(heap, why)
     }
     defer answer.close()
@@ -647,6 +652,74 @@ test "a body whose write was stopped is over, and not taken for a whole one" fn(
             assert(exchange.answer().await() is Err(_))
         },
     )
+}
+
+/// Asks for `address` once so much time has passed.
+async fn got_after(heap: Heap, client: &Client, address: &Str, time: Duration) -> String
+        uses Clock, Net, Random, Tasks {
+    Tasks.sleep(time).await().drop()
+    got_of(heap, client, Method.Get, address).await()
+}
+
+@cases(300)
+test "room in a connection goes to who waits for that server, whoever waits for another" fn(
+    heap: Heap,
+)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    at_home(heap, async |listener| {
+        let config = ClientConfig.new(heap, &trust)
+        Tasks.join(
+            async || {
+                let config = ServerConfig.new(heap, certificate(heap))
+                mut end = End.accepted(heap, listener, &config).await()
+                end.say("SETTINGS 0 3=2").await()
+                end.wait_for_requests(2).await()
+                // By then the one for `b` waits for a place, and behind it the one for `a` for room.
+                Tasks.sleep(Duration(ns: 3 * SECOND.ns)).await().drop()
+                end.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
+                end.wait_for_requests(1).await()
+                end.say(ANSWER.replace(heap, "ID", "5").as_str()).await()
+                end.say(ANSWER.replace(heap, "ID", "3").as_str()).await()
+                mut other = End.accepted(heap, listener, &config).await()
+                other.say("SETTINGS 0").await()
+                other.wait_for_requests(1).await()
+                other.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
+                while other.next().await() is Some(_) { }
+                other.close()
+                end.close()
+            },
+            async || {
+                let limits = ClientLimits(connection_count_max: 1)
+                let client = Client.new(heap, &config, limits)
+                let asked = [
+                    (address: "https://a/", after_s: 0_i64),
+                    (address: "https://a/", after_s: 0),
+                    (address: "https://b/", after_s: 1),
+                    (address: "https://a/", after_s: 2),
+                ]
+                mut nth = 0_usize
+                Tasks.each(
+                    heap,
+                    asked.len(),
+                    async || {
+                        if nth == asked.len() {
+                            return None
+                        }
+                        nth += 1
+                        Some(asked[nth - 1])
+                    },
+                    async |one| {
+                        let time = Duration(ns: one.after_s * SECOND.ns)
+                        let got = got_after(heap, &client, one.address, time).await()
+                        assert(got.as_str() == "hello")
+                    },
+                ).await()
+                client.close()
+            },
+        ).await()
+            .drop()
+    })
 }
 
 test "a connection of which nothing is heard is not asked again" fn(heap: Heap)

@@ -555,7 +555,7 @@ Needs: nothing      Waits for the owner: nothing
       Test: the table of errors has 41; the other end resets, and `keep_alive(None)` is `Ok`.
 - [ ] `std/net/calls/windows.hype:96`: `listen` with 4096 gets the provider's own number. By reading, on Windows. Target: `-waiting_max` for TCP, the [hint of the system](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-listen), not for a path.
       Test: 300 connections with no `accept` are all `Ok`.
-- [ ] `std/net/pretended.hype:19`: a second fake network for three tests, as a `World` has no address that never answers, and the closing of a second connection that won is never run. Target: `world.silence(ip)`; the three tests go to `world_net.hype`, the file goes.
+- [ ] `std/net/pretended.hype:19`: a second fake network for three tests, and the closing of a second connection that won is never run. Target: the three tests go to `world_net.hype`, by `World.silence`, and the file goes.
       Test: a slow address and the next one both connect: one socket is open at the end, and none after `close`.
 - [ ] Test: tables in `network.hype` for `takes` (any IPv6, any IPv4, one address, another port), for the two errors of `send`, and for a listener that closes with a connection nobody accepted, which is reset.
 - [ ] `std/net/address.hype:208`: hexadecimal written by hand. Target: `"${group:x}"`; `show_group` and `DIGITS` go. The rows of `Ip` hold it.

@@ -51,6 +51,8 @@ pub struct Network {
     /// The number of a socket is its place here.
     sockets: Vec[Option[Box[Socket]]],
     names: Vec[Name],
+    /// The addresses that never answer.
+    silent: Vec[Ip],
     port: u16,
     /// The one that runs the tasks of this run.
     worker: *mut Worker,
@@ -137,6 +139,7 @@ impl Network {
             losses: 0,
             sockets: Vec.new(heap),
             names: Vec.new(heap),
+            silent: Vec.new(heap),
             port: FREE_PORT_MIN,
             worker: dangling(),
             sent: Vec.new(heap),
@@ -291,7 +294,17 @@ impl Network {
 
     /// Asks for a connection to an address, which `connected` tells of.
     pub fn connect(self: &mut Self, to: Address) -> usize {
+        if self.silent.contains(&to.ip) {
+            return self.open(Kind.Asked(to: Place.Port(to), at_ns: NEVER))
+        }
         self.ask(Place.Port(to))
+    }
+
+    /// Has an address answer no more who asks for a connection.
+    pub fn silence(self: &mut Self, ip: Ip) {
+        if !self.silent.contains(&ip) {
+            self.silent.push(ip)
+        }
     }
 
     pub fn connect_at(self: &mut Self, path: &Str) -> Result[usize, NetError] {

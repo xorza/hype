@@ -75,6 +75,9 @@ touches no network, and the `Mux` reads and writes for it.
   [RFC](https://www.rfc-editor.org/rfc/rfc9113#section-8.7) have it. Refused: a wait between them, for which no server says how long.
 - **The connections of a client lie in a `Leases` of `std`**, as no list of the language holds a must-close value and none is shared but by who outlives its
   users; [why it is no `Arc`](../AGENTS.md#tasks).
+- **A request waits for its turn at a `Monitor`, by a closure that says whether it may go on**, and whoever gives something back changes the state after that, so nobody
+  waits for what is already there. Refused: a hint handed on by who has no use for it, which can be lost between a look and the wait; a counter of changes, by which
+  each that waits wakes at each change and loses its place in line. Cost: a change asks each that waits, and each looks at 100 connections at most.
 - **A client is lent the settings of TLS, `Client.new(heap, &config, limits)`**, and so has its program's `Trust` and its certificate, as Go's
   [`TLSClientConfig`](https://pkg.go.dev/net/http#Transport). Refused: the `Trust` alone, with the settings made by the client, as no struct holds a value
   that refers to another of its own, and none could show a certificate; an `Option`, by which a client that was given nothing learns so at its first `https`.
