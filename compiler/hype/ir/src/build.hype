@@ -1196,10 +1196,13 @@ impl Building {
                 if precision(from) <= precision(to) {
                     return None
                 }
-                let (first:, len:) = past(from, to)
+                let (ty:, first:, len:) = past(from, to)
                 // The sign is shifted out. An infinity and a NaN are past the range.
                 let bits = self.push(Op.Bits(value), Class.Word)
-                let doubled = self.int(BinOp.AddWrapping, bits, bits)
+                let doubled = self.push(
+                    Op.Int(op: BinOp.AddWrapping, ty:, lhs: bits, rhs: bits),
+                    Class.Word,
+                )
                 let first = self.word(first)
                 let past = self.int(BinOp.SubWrapping, doubled, first)
                 let len = self.word(len)

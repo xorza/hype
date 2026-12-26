@@ -187,6 +187,10 @@ test "a float is rounded to an `f16` once" {
             let expected = nearest(f64.from(*value))
             let expected = if expected == 0x7c00 { None } else { Some(f16_of(expected)) }
             assert(f16.checked_from(*value) == expected)
+            assert(
+                f16.checked_from(-*value) ==
+                    (if expected is Some(value) { Some(-value) } else { None }),
+            )
         }
     }
     // Far below the smallest, an infinity, and what is no number.
