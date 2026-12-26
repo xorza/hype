@@ -885,7 +885,7 @@ static void starts(Emitter *e) {
        "\x4c\x8d\x5d\x08"             // lea r11, [rbp + 8]
        "\x41\xff\x73\x08"             // push qword ptr [r11 + 8]
        "\x48\x8d\x05\x00\x00\x00\x00" // lea rax, [rip + state]
-       "\x48\x83\xc0\x48"             // add rax, 72
+       "\x48\x83\xc0\x50"             // add rax, 80
        "\x50"                         // push rax
        "\xe8\x00\x00\x00\x00"         // call runtime
        "\xc9"                         // leave
