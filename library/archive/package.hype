@@ -1,0 +1,4 @@
+// Files in one file, read and written: tar and zip.
+name = "hype.archive"
+version = "0.1.0"
+dependencies = (std: workspace, compress: workspace)

@@ -1,0 +1,26 @@
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+
+/// Why bytes are no archive that is read here.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum ArchiveError {
+    /// What starts at this byte, counted from 0, is not what the format has there, or says two things of one file.
+    Malformed(at: u64),
+    /// What says the names is longer than any are.
+    TooLarge,
+    Unsupported(what: Unsupported),
+}
+
+/// What a right archive may have that is not read here.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum Unsupported {
+    /// A name in another coding than UTF-8.
+    NameCoding,
+    /// A device, a pipe, or what else is no file, folder or link.
+    EntryKind,
+    /// A file of which only some parts are there.
+    SparseFile,
+}

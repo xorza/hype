@@ -1,0 +1,161 @@
+//! What stands before a file whose head has no room for it: lines of names and values, as POSIX has them, or one text, as GNU does.
+
+use archive_error.{ArchiveError, Unsupported}
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
+use std.time.Time
+
+/// What of a file is said beside its head, and wins over it.
+pub struct Extended {
+    pub name: Option[String],
+    pub link: Option[String],
+    /// Below 2^63.
+    pub size: Option[u64],
+    pub modified: Option[Time],
+}
+
+impl Extended {
+    pub fn new() -> Extended {
+        Extended(name: None, link: None, size: None, modified: None)
+    }
+
+    /// What POSIX's lines say, of which the last wins. Of what is `Malformed` the place is not known here.
+    pub fn read(heap: Heap, lines: &[u8]) -> Result[Extended, ArchiveError] {
+        mut it = Extended.new()
+        mut rest = lines
+        while !rest.is_empty() {
+            let (key:, value:, len:) = line_of(rest) else { fail ArchiveError.Malformed(0) }
+            rest = &rest[len..]
+            if key == "path".as_bytes() {
+                it.name = Some(text_of(heap, value)?)
+            } else if key == "linkpath".as_bytes() {
+                it.link = Some(text_of(heap, value)?)
+            } else if key == "size".as_bytes() {
+                it.size = Some(digits_of(value) else { fail ArchiveError.Malformed(0) })
+            } else if key == "mtime".as_bytes() {
+                it.modified = Some(time_of(value) else { fail ArchiveError.Malformed(0) })
+            } else if key.starts_with("GNU.sparse.".as_bytes()) {
+                fail ArchiveError.Unsupported(Unsupported.SparseFile)
+            }
+        }
+        Ok(it.move())
+    }
+
+    /// Takes what `other` says, whatever was said before.
+    pub fn replace(self: &mut Self, other: Extended) {
+        let Extended(name:, link:, size:, modified:) = other.move()
+        if name is Some(_) {
+            self.name = name.move()
+        }
+        if link is Some(_) {
+            self.link = link.move()
+        }
+        if size is Some(_) {
+            self.size = size
+        }
+        if modified is Some(_) {
+            self.modified = modified
+        }
+    }
+
+    /// Whether both say the same thing of a file, of which one would have to be believed.
+    pub fn is_at_odds(self: &Self, other: &Extended) -> bool {
+        let names = self.name is Some(_) && other.name is Some(_)
+        let links = self.link is Some(_) && other.link is Some(_)
+        let sizes = self.size is Some(_) && other.size is Some(_)
+        let times = self.modified is Some(_) && other.modified is Some(_)
+        names || links || sizes || times
+    }
+}
+
+/// A name, or where a link leads.
+pub fn text_of(heap: Heap, bytes: &[u8]) -> Result[String, ArchiveError] {
+    if bytes.is_empty() || bytes.contains(&0) {
+        fail ArchiveError.Malformed(0)
+    }
+    let text = Str.from_bytes(bytes) else { fail ArchiveError.Unsupported(Unsupported.NameCoding) }
+    Ok(String.from(heap, text))
+}
+
+/// Puts a line behind `out`, which starts with how long it is, these digits too.
+pub fn write_line(out: &mut Vec[u8], heap: Heap, key: &Str, value: &Str) {
+    // A space, a `=` and the end of the line.
+    let others = key.len() + value.len() + 3
+    mut len = others + 1
+    while others + digits(len) != len {
+        len = others + digits(len)
+    }
+    out.push_all(String.from(heap, "${len} ${key}=").as_str().as_bytes())
+    out.push_all(value.as_bytes())
+    out.push(0x0a)
+}
+
+fn digits(number: usize) -> usize {
+    mut count = 1_usize
+    mut rest = number / 10
+    while rest > 0 {
+        rest /= 10
+        count += 1
+    }
+    count
+}
+
+fn line_of(bytes: &[u8]) -> Option[(key: &[u8], value: &[u8], len: usize)] {
+    let space = bytes.position(&0x20)?
+    let len = digits_of(&bytes[..space])?
+    if len > u64.from(bytes.len()) {
+        return None
+    }
+    let len = usize.from(len)
+    if len < space + 2 || bytes[len - 1] != 0x0a {
+        return None
+    }
+    let line = &bytes[space + 1..len - 1]
+    let equals = line.position(&0x3d)?
+    Some((key: &line[..equals], value: &line[equals + 1..], len:))
+}
+
+/// A number below 2^63 of nothing but digits.
+fn digits_of(bytes: &[u8]) -> Option[u64] {
+    if bytes.is_empty() {
+        return None
+    }
+    mut number = 0_u64
+    for byte in bytes {
+        if *byte < 0x30 || *byte > 0x39 || number > (0x7fff_ffff_ffff_ffff - 9) / 10 {
+            return None
+        }
+        number = number * 10 + u64.from(*byte - 0x30)
+    }
+    Some(number)
+}
+
+/// Seconds since 1970, with a part of one behind a `.`, of which what is below a nanosecond is left out.
+fn time_of(bytes: &[u8]) -> Option[Time] {
+    let is_before = bytes.starts_with("-".as_bytes())
+    let rest = if is_before { &bytes[1..] } else { bytes }
+    let point = rest.position(&0x2e) else rest.len()
+    let s = i64.from(digits_of(&rest[..point])?)
+    mut ns = 0_u32
+    if point < rest.len() {
+        let part = &rest[point + 1..]
+        for byte in part {
+            if *byte < 0x30 || *byte > 0x39 {
+                return None
+            }
+        }
+        for nth in 0..9_usize {
+            ns = ns * 10 + if nth < part.len() { u32.from(part[nth] - 0x30) } else { 0 }
+        }
+    }
+    Some(
+        if !is_before {
+            Time.from_unix(s, ns)
+        } else if ns == 0 {
+            Time.from_unix(-s, 0)
+        } else {
+            Time.from_unix(-s - 1, 1_000_000_000 - ns)
+        },
+    )
+}

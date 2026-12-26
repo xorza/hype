@@ -1,0 +1,28 @@
+//! Archives, and what is to be read of each.
+@when(test) module
+
+use compress.deflate.Format
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use std.base64
+use std.base64.Alphabet
+
+@derive(Copy)
+pub struct Case {
+    pub name: &Str,
+    /// By gzip, in base 64.
+    pub packed: &Str,
+    /// A line for each entry, and how it ends.
+    pub told: &Str,
+}
+
+impl Case {
+    pub fn bytes(self: &Self, heap: Heap) -> Vec[u8] {
+        let packed = base64.read(heap, self.packed, Alphabet.Standard) catch _ {
+            panic("the suite is in base 64")
+        }
+        Format.Gzip.unpack(heap, packed.as_slice(), 1 << 22) catch _ { panic("it was packed") }
+    }
+}

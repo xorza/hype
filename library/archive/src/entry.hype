@@ -1,0 +1,29 @@
+use core.fmt.Show
+use core.string.String
+use std.time.Time
+
+/// One file of an archive, or what else has a name there.
+@derive(Show)
+export struct Entry {
+    /// As the archive has it, but with no `/` at the end of a folder's. It may lead anywhere.
+    export name: String,
+    export kind: EntryKind = EntryKind.File,
+    /// Whether who owns it may run it.
+    export is_program: bool = false,
+    export modified: Time = EARLIEST,
+    /// How many bytes it holds, which who writes it is told by the bytes themselves.
+    export size: u64 = 0,
+}
+
+@derive(Show)
+export enum EntryKind {
+    File,
+    Folder,
+    /// What leads to where `to` says, from the folder that it lies in. It may lead anywhere.
+    Link(to: String),
+    /// The same file as the earlier one of this name.
+    SameAs(name: String),
+}
+
+/// 1980 begins, before which a zip has no time.
+pub comptime EARLIEST: Time = Time.from_unix(315_532_800, 0)

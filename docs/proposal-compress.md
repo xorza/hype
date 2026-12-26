@@ -84,7 +84,6 @@ export fn extract(heap: Heap, bytes: &[u8], folder: &Str, limits: ExtractLimits)
 - **`extract` tells by the first bytes** whether it is a zip, or a tar as it is, or one in gzip, zstd or xz. Anything else is an error, a single packed file too, as it has no name.
 - **The directory at the end of a zip is the truth, and the rest is held to it before anything is read**: each head has the same name, method and sizes, no two files overlap, no name stands twice, nothing stands before, between or after. Else it is an error. Refused: to read what can be read, by which two programs see two archives. Cost: a zip
   with a program before it, as one that unpacks itself, is refused.
-- **A tar's size and name are those of its last extended head, everywhere**: one function gives them, and all else asks it. Read are `ustar`, `pax` and GNU's long names. Sparse files and devices are an error.
 - **A name is UTF-8**, by zip's mark, or by itself where the mark is missing. Another one is an error. Refused: the code pages of old systems, of which the file does not say which.
 - **`extract` takes a folder that is empty or not there yet.** So nothing in it can lead elsewhere, and no file is written over another: each is made new. Who wants to add to a folder extracts beside it and moves. Refused: to open each part of each path from the one before, as Go's `Root`, a set of operations that every
   fake of `Fs` would need.
@@ -99,9 +98,8 @@ export fn extract(heap: Heap, bytes: &[u8], folder: &Str, limits: ExtractLimits)
 
 ## The plan
 
-1. **Tar**, read and written: files of GNU tar, `bsdtar` and Python; the file of CVE-2025-62518; every head changed at every byte.
-2. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
-3. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
+1. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
+2. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
 
 ## Found
 

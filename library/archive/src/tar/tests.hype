@@ -1,0 +1,229 @@
+//! Reading, held to what other programs write, and writing, held to what is read and to Python.
+@when(test) module
+
+use archive_error.{ArchiveError, Unsupported}
+use compress.adler32.Adler32
+use core.alloc.Heap
+use core.cmp.min
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use entry.{Entry, EntryKind}
+use std.time.Time
+use suite.Case
+use tar.head.{Head, Kind, More}
+use tar.test_data.{MADE, PROGRAMS}
+use tar_reader.{TarPart, TarReader}
+use tar_writer.{TarWriter, lines_of}
+
+/// A line for each entry, with the sum of its bytes, and how it ends, where at most `len` bytes are given at once.
+fn told(heap: Heap, bytes: &[u8], len: usize) -> String {
+    mut out = String.new(heap)
+    mut reader = TarReader.new(heap)
+    mut rest = bytes
+    // Of the last entry, how many bytes came, and their sum.
+    mut last: Option[(count: u64, sum: Adler32, size: u64)] = None
+    loop {
+        let input = &rest[..min(len, rest.len())]
+        let step = reader.step(input) catch why {
+            close(&mut out, &last)
+            match why {
+                .Malformed(at) => out.append("malformed ${at}"),
+                .TooLarge => out.append("TooLarge"),
+                .Unsupported(.NameCoding) => out.append("NameCoding"),
+                .Unsupported(.EntryKind) => out.append("EntryKind"),
+                .Unsupported(.SparseFile) => out.append("SparseFile"),
+            }
+            return out.move()
+        }
+        rest = &rest[step.read..]
+        match &step.part {
+            .MoreInput => {
+                assert(step.read == input.len())
+                if rest.is_empty() {
+                    close(&mut out, &last)
+                    out.append("cut short")
+                    return out.move()
+                }
+            },
+            .Entry(entry) => {
+                close(&mut out, &last)
+                show(&mut out, entry)
+                last = Some((count: 0, sum: Adler32.new(), size: entry.size))
+            },
+            .Bytes(bytes) => {
+                match last.as_mut() {
+                    Some(last) => {
+                        last.count += u64.from(bytes.len())
+                        last.sum.add(*bytes)
+                    },
+                    None => panic("bytes are of an entry"),
+                }
+            },
+            .End => if rest.is_empty() {
+                close(&mut out, &last)
+                out.append("end")
+                return out.move()
+            },
+        }
+    }
+}
+
+fn show(out: &mut String, entry: &Entry) {
+    let kind = match entry.kind {
+        .File => "F",
+        .Folder => "D",
+        .Link(_) => "L",
+        .SameAs(_) => "S",
+    }
+    out.append("${kind}${if entry.is_program { "x" } else { "-" }} ${entry.name}")
+    match &entry.kind {
+        .Link(to) => out.append(" -> ${*to}"),
+        .SameAs(name) => out.append(" -> ${*name}"),
+        _ => (),
+    }
+    out.append(" ${entry.modified.unix_s()}.${entry.modified.ns():09}")
+}
+
+fn close(out: &mut String, last: &Option[(count: u64, sum: Adler32, size: u64)]) {
+    if last.as_ref() is Some(last) {
+        out.append(" ${last.count} ${last.sum.get():08x}\n")
+    }
+}
+
+fn hold(heap: Heap, suite: &[Case]) {
+    for case in suite {
+        let bytes = case.bytes(heap)
+        for len in &[1_usize, 7, 512, 1_000_000] {
+            // Of a mebibyte, a byte at a time is enough of the same.
+            if bytes.len() > 100_000 && *len < 512 {
+                continue
+            }
+            let told = told(heap, bytes.as_slice(), *len)
+            if told.as_str() != case.told {
+                panic("${case.name} by ${*len}:\n${told}")
+            }
+        }
+    }
+}
+
+test "what other programs write is read, whole and in parts" fn(heap: Heap) {
+    hold(heap, PROGRAMS)
+}
+
+test "each part of the format says what it is to say" fn(heap: Heap) {
+    hold(heap, MADE)
+}
+
+test "what is cut anywhere is cut short" fn(heap: Heap) {
+    for case in MADE {
+        if case.name != "GNU's name and POSIX's size" {
+            continue
+        }
+        let bytes = case.bytes(heap)
+        for len in 0..bytes.len() {
+            assert(told(heap, &bytes.as_slice()[..len], 1_000).as_str().ends_with("cut short"))
+        }
+    }
+}
+
+test "a head of which a byte is another one is none" fn(heap: Heap) {
+    let bytes = MADE[0].bytes(heap)
+    for at in 0..512_usize {
+        for turned in &[1_u8, 0x40, 0x80] {
+            mut other = Vec.from_slice(heap, bytes.as_slice())
+            other[at] ^= *turned
+            assert(told(heap, other.as_slice(), 1_000).as_str() == "malformed 0")
+        }
+    }
+}
+
+test "a file is as long as its number of 64 bits says" fn(heap: Heap) {
+    let size = 5_u64 << 40
+    mut out: Vec[u8] = Vec.new(heap)
+    let lines = lines_of(heap, "a", "", size, Time.from_unix(0, 0))
+    assert(lines.as_slice() == "22 size=5497558138880\n".as_bytes())
+    let head = |kind: Kind, size: u64| Head(
+        kind:,
+        name: Vec.from_slice(heap, "a".as_bytes()),
+        link: Vec.new(heap),
+        size:,
+        modified_s: 0,
+        is_program: false,
+    )
+    head(Kind.More(More.Lines), 22).write(&mut out)
+    out.push_all(lines.as_slice())
+    out.resize(1024, 0)
+    head(Kind.File, 0).write(&mut out)
+
+    mut reader = TarReader.new(heap)
+    let step = reader.step(out.as_slice()) catch _ { panic("it is right") }
+    assert(&step.part is .Entry(entry) && entry.size == size)
+}
+
+/// All entries, and their bytes.
+fn entries(heap: Heap, bytes: &[u8]) -> Vec[(entry: Entry, bytes: Vec[u8])] {
+    mut out: Vec[(entry: Entry, bytes: Vec[u8])] = Vec.new(heap)
+    mut reader = TarReader.new(heap)
+    mut rest = bytes
+    loop {
+        let step = reader.step(rest) catch _ { panic("it is right") }
+        rest = &rest[step.read..]
+        match step.part.move() {
+            .Entry(entry) => out.push((entry: entry.move(), bytes: Vec.new(heap))),
+            .Bytes(bytes) => if out.last_mut() is Some(last) { last.bytes.push_all(bytes) },
+            .MoreInput => panic("it has an end"),
+            .End => return out.move(),
+        }
+    }
+}
+
+test "what is written is what was read, and what Python writes" fn(heap: Heap) {
+    for case in PROGRAMS {
+        let bytes = case.bytes(heap)
+        mut writer = TarWriter.new(heap)
+        for (entry:, bytes:) in entries(heap, bytes.as_slice()).iter() {
+            writer.add(entry, bytes.as_slice())
+        }
+        let written = writer.end()
+        assert(told(heap, written.as_slice(), 1_000).as_str() == case.told)
+        if case.name == "Python, pax" {
+            // Which has more zeros behind the end.
+            for at in 0..written.len() {
+                if written[at] != bytes[at] {
+                    panic(
+                        "byte ${at % 512} of block ${at / 512} is ${written[at]} and not ${bytes[at]}",
+                    )
+                }
+            }
+        }
+    }
+}
+
+test "what is written with nothing said of it" fn(heap: Heap) {
+    mut writer = TarWriter.new(heap)
+    writer.add(&Entry(name: String.from(heap, "a")), "text".as_bytes())
+    writer.add(&Entry(name: String.from(heap, "run"), is_program: true), "".as_bytes())
+    writer.add(&Entry(name: String.from(heap, "folder"), kind: EntryKind.Folder), "".as_bytes())
+    // One byte more than a head has room for, each time before and after 1970 and 2242.
+    for (len:, s:, ns:) in &[
+        (len: 100_usize, s: (1_i64 << 33) - 1, ns: 0_u32),
+        (len: 101, s: 1 << 33, ns: 0),
+        (len: 1, s: 0, ns: 1),
+        (len: 1, s: -1, ns: 999_999_999),
+        (len: 1, s: -7, ns: 0),
+    ] {
+        mut name = String.new(heap)
+        for _ in 0..*len {
+            name.append("n")
+        }
+        writer.add(&Entry(name: name.move(), modified: Time.from_unix(*s, *ns)), "".as_bytes())
+    }
+    let hundred =
+        "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    let wanted = String.from(
+        heap,
+        "F- a 315532800.000000000 4 046701c6\nFx run 315532800.000000000 0 00000001\nDx folder 315532800.000000000 0 00000001\nF- ${hundred} 8589934591.000000000 0 00000001\nF- ${hundred}n 8589934592.000000000 0 00000001\nF- n 0.000000001 0 00000001\nF- n -1.999999999 0 00000001\nF- n -7.000000000 0 00000001\nend",
+    )
+    assert(told(heap, writer.end().as_slice(), 1_000).as_str() == wanted.as_str())
+}
