@@ -1,0 +1,10 @@
+use core.string.String
+use core.vec.Vec
+use source.source_file.SourceFile
+
+/// A module that is read, and that the program does not have yet.
+pub struct LoadedFile {
+    /// Its path in the package: `["world", "map"]`.
+    pub path: Vec[String],
+    pub file: SourceFile,
+}

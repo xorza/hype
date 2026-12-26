@@ -84,7 +84,7 @@ enum ManifestFile {
     /// That of a package in a folder.
     Read(source: SourceFile, manifest: Manifest),
     /// That of a release, whose manifest the choice goes by.
-    Released(source: SourceFile),
+    Released(source: SourceFile, name: String),
     /// The program has it, of the package of this name.
     Given(name: Option[String]),
 }
@@ -284,7 +284,7 @@ impl PackageGraph {
         let heap = self.heap
         if Folder.at(heap, package, self.reader) is Ok(folder) &&
                 self.places.get(&folder.real) is Some(node) {
-            return Ok(self.nodes[*node].declares_core())
+            return Ok(self.nodes[*node].name() == Some(CORE_PACKAGE))
         }
         let path = package_files.manifest(heap, package)
         if !exists(heap, path.as_str())? {
@@ -391,11 +391,7 @@ impl PackageGraph {
             uses Fs {
         let folder = Folder.at(self.heap, path.as_str(), self.reader) catch _ { return None }
         let node = self.places.get(&folder.real)?
-        match &self.nodes[*node].file {
-            .Given(Some(name)) => Some(name.as_str()),
-            .Read(manifest:, ..) => Some(manifest.name().text.as_str()),
-            _ => None,
-        }
+        self.nodes[*node].name()
     }
 
     /// The node of the package at `path`, which is one with an error where nothing is there.
@@ -754,18 +750,20 @@ impl PackageGraph {
         let shown = folder.file(heap, MANIFEST_FILE).shown.move()
         mut source = kept.read(heap, path.as_str(), shown.move(), reader)?
         // A reader is told of it by its own name, once that is known.
-        let (manifest:, report:) = match self.manifest(&source, workspace) {
+        let (manifest:, file:) = match self.manifest(&source, workspace) {
             Ok(manifest) => {
-                folder = named(String.from(heap, "${manifest.name().text}@${at}"))
+                let name = String.from(heap, manifest.name().text.as_str())
+                folder = named(String.from(heap, "${name}@${at}"))
                 let shown = folder.file(heap, MANIFEST_FILE).shown.move()
-                source = package_files.source(heap, shown.move(), String.from(heap, source.text()))?
-                (manifest: Some(manifest.move()), report: None)
+                let text = String.from(heap, source.text())
+                source = package_files.source(heap, shown.move(), text.move())?
+                let file = ManifestFile.Released(source: source.move(), name: name.move())
+                (manifest: Some(manifest.move()), file: file.move())
             },
-            Err(report) => (manifest: None, report: Some(report.move())),
-        }
-        let file = match report.move() {
-            Some(report) => ManifestFile.Wrong(source: source.move(), report: report.move()),
-            None => ManifestFile.Released(source.move()),
+            Err(report) => {
+                let file = ManifestFile.Wrong(source: source.move(), report: report.move())
+                (manifest: None, file: file.move())
+            },
         }
         let path = folder.file(heap, MANIFEST_FILE).shown.move()
         let fetched = Fetched(
@@ -872,8 +870,14 @@ impl PackageNode {
         }
     }
 
-    fn declares_core(self: &Self) -> bool {
-        self.manifest() is Some(manifest) && manifest.name().text.as_str() == CORE_PACKAGE
+    /// The name it declares: `None` where its manifest has errors or is not read.
+    pub fn name(self: &Self) -> Option[&Str] {
+        match &self.file {
+            .Read(manifest:, ..) => Some(manifest.name().text.as_str()),
+            .Released(name:, ..) => Some(name.as_str()),
+            .Given(name) => Some(name.as_ref()?.as_str()),
+            .Unread(_) | .Wrong(..) => None,
+        }
     }
 
     /// The text of the manifest of a package in a folder, which has no error.
@@ -886,10 +890,10 @@ impl PackageNode {
 
     /// Its manifest's file, which is asked for once.
     pub fn take_source(self: &mut Self, heap: Heap) -> Result[SourceFile, LoadError] {
-        let name = self.manifest().map(|manifest| String.from(heap, manifest.name().text.as_str()))
+        let name = self.name().map(|name| String.from(heap, name))
         match replace(&mut self.file, ManifestFile.Given(name.move())) {
             .Unread(cause) => fail cause.move(),
-            .Wrong(source:, ..) | .Read(source:, ..) | .Released(source) => Ok(source.move()),
+            .Wrong(source:, ..) | .Read(source:, ..) | .Released(source:, ..) => Ok(source.move()),
             .Given(_) => { panic("it is taken once") },
         }
     }

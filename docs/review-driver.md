@@ -599,13 +599,7 @@ None is open: each answer is among the decisions of section 2.
 
 End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo gate-self` in `tests/harness`. `releases.rs`, `run_and_test.rs`, `formatter.rs`, `lsp.rs` and `messages.rs` are files of that folder. A test is named by what it holds, and extends the one that is named here where there is one. An item says which expectation there changes with it.
 
-The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
-
-#### driver-25. Files are read first and declared after
-Files: `driver/{package_loader,loaded_file}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/package_loader.hype:216-268,95-134`: a file is given to the program, which parses it, as soon as it is read, so files are parsed one after another. front-23 parses them on threads and needs them side by side. Target: `LoadedFile`, `LoadedPackage`, `read_package`, `read_core`, `declare`. `load_package`, `load_core` and `dependency` go. No behaviour changes.
-      Test, first over today's code: a workspace of `app`, which needs `b` and `a`, where `b` needs `a`: the names of `program.files()` are the workspace, then `app`, `b`, `a`, each with its manifest before its modules, then `core`. `a` needing `b` too is `Cycle` with the folders in today's order. A module of `b` that is not UTF-8 is the error told where there is a cycle behind it. `check --dump` of the compiler's own packages is the same before and after.
+The order is that of `Needs`. driver-26 stands where it belongs, before what waits for it.
 
 #### driver-26. A table is copied at its own size
 Files: `collections/table.hype`, `library/core/src/vec.hype` (a test)
@@ -649,7 +643,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### driver-24. What nothing uses
 Files: `collections/*`, `manifest/*`, `driver/*`, `compiler/hype/{ide,lsp}/package.hype`, `compiler/hype/sema/src/{check,program}/*`, `compiler/hype/target/src/platform.hype`
-Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area      Waits for the owner: nothing
+Needs: driver-1 to driver-23, driver-26: it is the last of this area      Waits for the owner: nothing
 - [ ] `collections/all_below.hype`: a range is an iterator, so `(0..count).all(…)` says it. Eleven calls in `sema`: `check/fit.hype:610,635,668,699`, `check/fallible.hype:229`, `program/types.hype:158`, `program/solve.hype:834,913,932,948,974`.
 - [ ] Items brought in and not used: `driver/child.hype:3` `StopError`; `driver/editor.hype:8,14`; `driver/failed_case.hype:13`; `driver/lsp_run.hype:9` `Next`; `driver/session.hype:4,8`; `driver/test_process.hype:7,10` `ChildRead`; `manifest/choice.hype:13`; `manifest/content_hash.hype:1` `DIGEST_LEN`; `manifest/package_option.hype:9` `Node`; `manifest/portable_name.hype:6` `panic`, `:8`; `manifest/tests.hype:16`.
 - [ ] The dependency `collections` of `compiler/hype/ide/package.hype:5` and `compiler/hype/lsp/package.hype:5`. Comments that say what is not so: `collections/sparse_maps.hype:12`, `manifest/entries.hype:51`, `manifest/content_hash.hype:13`, the last two with paths of Rust.
@@ -676,3 +670,5 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - **driver-15.** There is no trait `Repositories`: the methods of one ask no effect that it does not declare, and `manifest` declares none. The choice goes in two steps, each of which takes the one before:
   `Choice.read` gives `Candidates`, and `Candidates.settle` gives `Settled`. Each takes one closure, so one `Releases` serves both, and no count of what is opened is left to test.
   `Conflict` and `Candidates` have files of their own.
+- **driver-18.** The name of an executable is held against members that are strays too, as the bootstrap does: who builds another member is not told of a stray.
+- **driver-25.** A `LoadedFile` names no package: a `LoadedPackage` counts its modules, which follow each other. `declare` is a function that takes the loader whole, so nothing is read after it.

@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 106 batches with 314 items in nine areas. No question for the owner is open.
+There are 105 batches with 313 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 106 batches with 314 items in nine areas. No question for the owner is
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
-| `driver` | the driver, manifests, collections and targets | 8 | 17 |
+| `driver` | the driver, manifests, collections and targets | 7 | 16 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
 | `harness` | tests, CI, editors and documents | 14 | 44 |
@@ -69,7 +69,7 @@ main                                            one thread; [I/O: args, files, g
 │  ├─ owns PackageGraph
 │  │  ├─ owns Vec[PackageNode], Vec[WorkspaceNode]   dependencies are indices into the nodes
 │  │  └─ owns Map[ContentHash, Kept]            [I/O: cache]
-│  └─ owns Vec[LoadedFile]                      until `declare` moves each file into Program (driver-25)
+│  └─ owns Vec[LoadedFile]                      until `declare` moves each file into Program
 │     ═══ threads (scoped): one `&mut LoadedFile` a call, for the parse (front-23)
 ├─ owns Session
 │  └─ owns Program                              the only owner of every table of the checked program
@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-25 | Files are read first and declared after | Reads first and declares after; front-23 needs it | - |
 | driver-21 | A digest is a value | A digest is a value; backend-34 needs it | - |
 | driver-19 | The interners' table keeps the hash | The interners' table, before `sema-tables` writes into the file | - |
 | sema-tables-10 | The modules stand in an order | The order of the modules is written and checked | - |
@@ -594,7 +593,7 @@ Each has its number before and after, measured on the final shape.
 | backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | - |
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |
 | backend-31 | Hold the sequences of the aarch64 assembler, and end a copy in one chunk | Shorter copies on aarch64 | - |
-| front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | sema-tables-14, driver-25 |
+| front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | sema-tables-14 |
 | front-22 | Less waiting in the editor | The editor waits for one file and not for all | sema-tables-17, front-19 |
 | core-std-22 | The scheduler with less in common | A wake without a second thread | core-std-20 |
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
@@ -630,7 +629,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
 | harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
-| driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
+| driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8, backend-25 |
 | net-libs-22 | What nothing uses | What nothing uses in the libraries | net-libs-16 |

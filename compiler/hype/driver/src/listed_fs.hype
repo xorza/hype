@@ -122,7 +122,25 @@ impl Fs for &ListedFs {
     }
 
     fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
-        panic("no test lists a folder")
+        if !self.has_folder(path) {
+            fail IoError.NotFound
+        }
+        let folder = whole(heap, path)
+        mut names: Vec[String] = Vec.new(heap)
+        for file in &self.files {
+            mut below = file.path.as_str()
+            while parent(below) is Some(above) {
+                if above == folder.as_str() {
+                    let name = String.from(heap, name(below) else "")
+                    if !names.contains(&name) {
+                        names.push(name.move())
+                    }
+                }
+                below = above
+            }
+        }
+        names.as_mut_slice().sort()
+        Ok(names.move())
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
