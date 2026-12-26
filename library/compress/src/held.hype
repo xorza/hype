@@ -1,0 +1,54 @@
+//! What is read whole and comes piece by piece.
+
+use copy.PAD
+use core.alloc.Heap
+use core.cmp.min
+use core.vec.Vec
+
+pub struct Held { bytes: Vec[u8], count: usize }
+
+impl Held {
+    pub fn new(heap: Heap) -> Held {
+        Held(bytes: Vec.filled(heap, 64 + 2 * PAD, 0), count: 0)
+    }
+
+    /// Whether `len` bytes are there, and then the next call begins with none. It takes no more than those of the input.
+    pub fn hold(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> bool {
+        if self.bytes.len() < len + 2 * PAD {
+            self.bytes.resize(len + 2 * PAD, 0)
+        }
+        let count = min(len - self.count, input.len() - *read)
+        let to = PAD + self.count
+        (&mut self.bytes.as_mut_slice()[to..to + count]).copy_from(&input[*read..*read + count])
+        *read += count
+        self.count += count
+        if self.count < len {
+            return false
+        }
+        self.count = 0
+        true
+    }
+
+    /// The number of the next `len` bytes, the lowest first.
+    pub fn number(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> Option[u64] {
+        if self.hold(input, read, len) { Some(self.number_at(0, len)) } else { None }
+    }
+
+    /// The number of `len` of the bytes that were held, up to 8, from `at` on.
+    pub fn number_at(self: &Self, at: usize, len: usize) -> u64 {
+        mut number = 0_u64
+        for nth in 0..len {
+            number |= u64.from(self.bytes[PAD + at + nth]) << u64.from(nth) * 8
+        }
+        number
+    }
+
+    pub fn byte(self: &Self, at: usize) -> u8 {
+        self.bytes[PAD + at]
+    }
+
+    /// The `len` bytes that were held between `PAD` others before and after them.
+    pub fn padded(self: &Self, len: usize) -> &[u8] {
+        &self.bytes.as_slice()[..PAD + len + PAD]
+    }
+}

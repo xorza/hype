@@ -1,23 +1,22 @@
 //! [Frames](https://www.rfc-editor.org/rfc/rfc8878#section-3.1), read piece by piece.
 
+use copy.PAD
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
-use core.vec.Vec
+use held.Held
+use place.Place
 use unpack_error.UnpackError
-use zstd.back_bits.PAD
-use zstd.block.{BLOCK_MAX, Memory, Place}
+use unpacking.{MALFORMED, Stages, Stop}
+use zstd.block.{BLOCK_MAX, Memory}
 use zstd.xxh64.Xxh64
 
 pub struct Frames {
     phase: Phase,
-    /// The bytes of a head or of a packed block, behind `PAD` others, of which `held` came.
-    bytes: Vec[u8],
-    held: usize,
+    /// The bytes of a head or of a packed block.
+    held: Held,
     memory: Memory,
     sum: Xxh64,
-    /// How many bytes were read before this call.
-    read: u64,
     window_max: u64,
     frame: Frame,
 }
@@ -43,22 +42,6 @@ enum Phase {
     End,
 }
 
-@derive(Copy)
-pub struct Run {
-    /// How many bytes of the input it took.
-    pub read: usize,
-    pub stop: Stop,
-}
-
-@derive(Copy)
-pub enum Stop {
-    MoreInput,
-    /// The room ends less than `Frames.room_min` behind where it is written.
-    MoreRoom,
-    /// The next byte is of another frame.
-    End,
-}
-
 comptime MAGIC = 0xfd2f_b528_u32
 /// The lowest four bits are any.
 comptime MAGIC_SKIPPED = 0x184d_2a50_u32
@@ -68,63 +51,38 @@ impl Frames {
     pub fn new(heap: Heap, window_max: u64) -> Frames {
         Frames(
             phase: Phase.Magic,
-            bytes: Vec.filled(heap, 64 + 2 * PAD, 0),
-            held: 0,
+            held: Held.new(heap),
             memory: Memory.new(heap),
             sum: Xxh64.new(),
-            read: 0,
             window_max:,
             frame: Frame(len: None, has_sum: false, block_max: 0),
         )
     }
+}
 
-    /// Goes on with another frame.
-    pub fn restart(self: &mut Self) {
-        self.phase = Phase.Magic
-    }
-
-    pub fn is_at_end(self: &Self) -> bool {
-        self.phase is Phase.End
-    }
-
-    /// How much room a block may take, behind which it writes some that says nothing.
-    pub fn room_min(self: &Self) -> usize {
+impl Stages for Frames {
+    fn room_min(self: &Self) -> usize {
         self.frame.block_max + PAD
     }
 
-    /// How many bytes the frame says that it gives.
-    pub fn len_stated(self: &Self) -> Option[u64] {
+    fn len_stated(self: &Self) -> Option[u64] {
         self.frame.len
     }
 
-    /// Unpacks `input` to `room`, as `place` says. A frame that begins sets the place's begin and window.
-    pub fn run(
-        self: &mut Self,
-        input: &[u8],
-        room: &mut [u8],
-        place: &mut Place,
-    ) -> Result[Run, UnpackError] {
-        mut read = 0_usize
-        let stop = self.run_on(input, &mut read, room, place)
-        self.read += u64.from(read)
-        match stop.move() {
-            Ok(stop) => Run(read:, stop:),
-            Err(.Malformed(_)) => fail UnpackError.Malformed(self.read),
-            Err(why) => fail why,
-        }
-    }
-
-    fn run_on(
+    fn run(
         self: &mut Self,
         input: &[u8],
         read: &mut usize,
         room: &mut [u8],
         place: &mut Place,
     ) -> Result[Stop, UnpackError] {
+        if self.phase is .End && *read < input.len() {
+            self.phase = Phase.Magic
+        }
         loop {
             match self.phase {
                 .Magic => {
-                    let magic = self.number(input, read, 4) else { return Stop.MoreInput }
+                    let magic = self.held.number(input, read, 4) else { return Stop.MoreInput }
                     let magic = u32.wrapping_from(magic)
                     self.phase = if magic == MAGIC {
                         Phase.HeadStart
@@ -135,7 +93,7 @@ impl Frames {
                     }
                 },
                 .SkippedHead => {
-                    let len = self.number(input, read, 4) else { return Stop.MoreInput }
+                    let len = self.held.number(input, read, 4) else { return Stop.MoreInput }
                     self.phase = Phase.Skipped(len)
                 },
                 .Skipped(left) => {
@@ -154,7 +112,7 @@ impl Frames {
                     self.phase = Phase.Head(head_len(input[*read]))
                 },
                 .Head(len) => {
-                    if !self.hold(input, read, len) {
+                    if !self.held.hold(input, read, len) {
                         return Stop.MoreInput
                     }
                     self.set_frame(place)?
@@ -165,7 +123,7 @@ impl Frames {
                     if room.len() - place.at < self.room_min() {
                         return Stop.MoreRoom
                     }
-                    let head = self.number(input, read, 3) else { return Stop.MoreInput }
+                    let head = self.held.number(input, read, 3) else { return Stop.MoreInput }
                     let is_last = head & 1 == 1
                     let len = usize.from(head >> 3)
                     if len > self.frame.block_max {
@@ -203,10 +161,10 @@ impl Frames {
                     self.end_block(is_last, place)?
                 },
                 .Packed(len:, is_last:) => {
-                    if !self.hold(input, read, len) {
+                    if !self.held.hold(input, read, len) {
                         return Stop.MoreInput
                     }
-                    let bytes = &self.bytes.as_slice()[..PAD + len + PAD]
+                    let bytes = self.held.padded(len)
                     let next = self.memory.read(bytes, self.frame.block_max, room, *place) else {
                         fail MALFORMED
                     }
@@ -214,7 +172,7 @@ impl Frames {
                     self.end_block(is_last, place)?
                 },
                 .Sum => {
-                    let sum = self.number(input, read, 4) else { return Stop.MoreInput }
+                    let sum = self.held.number(input, read, 4) else { return Stop.MoreInput }
                     if sum != self.sum.get() & 0xffff_ffff {
                         fail UnpackError.WrongChecksum
                     }
@@ -224,40 +182,11 @@ impl Frames {
             }
         }
     }
+}
 
-    /// Whether `len` bytes are there behind the first `PAD`, and then the next call begins with none. It takes no more than those of the input.
-    fn hold(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> bool {
-        if self.bytes.len() < len + 2 * PAD {
-            self.bytes.resize(len + 2 * PAD, 0)
-        }
-        let count = min(len - self.held, input.len() - *read)
-        let to = PAD + self.held
-        (&mut self.bytes.as_mut_slice()[to..to + count]).copy_from(&input[*read..*read + count])
-        *read += count
-        self.held += count
-        if self.held < len {
-            return false
-        }
-        self.held = 0
-        true
-    }
-
-    /// The number of the next `len` bytes, the lowest first.
-    fn number(self: &mut Self, input: &[u8], read: &mut usize, len: usize) -> Option[u64] {
-        if self.hold(input, read, len) { Some(self.held_number(0, len)) } else { None }
-    }
-
-    /// The number of `len` of the bytes that are held, up to 8, from `at` on.
-    fn held_number(self: &Self, at: usize, len: usize) -> u64 {
-        mut number = 0_u64
-        for nth in 0..len {
-            number |= u64.from(self.bytes[PAD + at + nth]) << u64.from(nth) * 8
-        }
-        number
-    }
-
+impl Frames {
     fn set_frame(self: &mut Self, place: &mut Place) -> Result[(), UnpackError] {
-        let first = self.bytes[PAD]
+        let first = self.held.byte(0)
         if first & 8 != 0 {
             fail MALFORMED
         }
@@ -265,14 +194,14 @@ impl Frames {
         let is_single = first & 32 != 0
         mut window = 0_u64
         if !is_single {
-            let said = u64.from(self.bytes[PAD + at])
+            let said = u64.from(self.held.byte(at))
             let base = 1_u64 << 10 + (said >> 3)
             window = base + base / 8 * (said & 7)
             at += 1
         }
         let id_len = id_len_of(first)
         // One of 0 says that there is none.
-        if self.held_number(at, id_len) != 0 {
+        if self.held.number_at(at, id_len) != 0 {
             fail UnpackError.Unsupported
         }
         at += id_len
@@ -280,7 +209,7 @@ impl Frames {
         let len = if len_len == 0 {
             None
         } else {
-            let len = self.held_number(at, len_len)
+            let len = self.held.number_at(at, len_len)
             Some(if len_len == 2 { len + 256 } else { len })
         }
         if is_single {
@@ -322,9 +251,6 @@ impl Frames {
         Ok(())
     }
 }
-
-/// Where it is becomes known as the call ends.
-comptime MALFORMED: UnpackError = UnpackError.Malformed(0)
 
 fn id_len_of(first: u8) -> usize {
     match first & 3 {

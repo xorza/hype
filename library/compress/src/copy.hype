@@ -4,6 +4,9 @@ use core.cmp.min
 use core.panic.assert
 use core.simd.Simd
 
+/// How many bytes have to stand before and after those that are read, of any value, as several are read at a time.
+pub comptime PAD = 32_usize
+
 /// The 8 bytes there, the first one the lowest. 16 have to be there.
 pub fn word_at(bytes: &[u8], at: usize) -> u64 {
     Simd[u64, 2].from_bits(Simd[u8, 16].load(&bytes[at..])).to_array()[0]

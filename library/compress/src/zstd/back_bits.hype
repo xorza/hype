@@ -3,9 +3,6 @@
 use copy.word_at
 use core.marker.Copy
 
-/// How many bytes have to stand before and after those that are read, of any value.
-pub comptime PAD = 32_usize
-
 /// The next bit is the highest of `word` below the `used` ones. What is computed here wraps around: `is_right` tells what was read past the first bit.
 @derive(Copy)
 pub struct BackBits {
