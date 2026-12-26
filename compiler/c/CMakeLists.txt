@@ -23,7 +23,13 @@ add_library(frontend OBJECT
     src/syntax/expression.c
     src/syntax/item.c
     src/syntax/unclosed.c)
-target_include_directories(frontend PUBLIC src)
+if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "TinyCC")
+    # TinyCC 0.9.27 knows a file with `#pragma once` again by its path with forward slashes alone, and Ninja is given
+    # backslashes for an include directory.
+    target_compile_options(frontend PUBLIC "-I${CMAKE_CURRENT_SOURCE_DIR}/src")
+else()
+    target_include_directories(frontend PUBLIC src)
+endif()
 target_link_libraries(frontend PRIVATE checks)
 
 set(core "${CMAKE_CURRENT_SOURCE_DIR}/../../library/core")

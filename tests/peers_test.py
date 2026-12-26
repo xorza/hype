@@ -4,12 +4,12 @@
 import contextlib
 import http.server
 import io
-import os
 import pathlib
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -114,12 +114,20 @@ def python(text):
 
 
 def is_there(process):
+    """Whether it runs. One that ended and nobody has asked for stays in the table, as where nothing collects orphans."""
     try:
-        os.kill(process, 0)
-    except ProcessLookupError:
+        state = pathlib.Path(f"/proc/{process}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
         return False
-    # One that ended and nobody has asked for stays in the table, as where nothing collects orphans.
-    return pathlib.Path(f"/proc/{process}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    return state not in "ZX"
+
+
+def is_gone(process):
+    """Whether it ends soon: one that is killed is there until the system comes to it."""
+    until = time.monotonic() + 10
+    while is_there(process) and time.monotonic() < until:
+        time.sleep(0.01)
+    return not is_there(process)
 
 
 class Programs(unittest.TestCase):
@@ -158,7 +166,7 @@ class Programs(unittest.TestCase):
             child = int(server.port)
             self.assertTrue(is_there(child))
         for process in [server.process.pid, child]:
-            self.assertFalse(is_there(process))
+            self.assertTrue(is_gone(process))
 
 
 class Wrongs(unittest.TestCase):
