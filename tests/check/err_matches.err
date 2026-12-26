@@ -127,24 +127,60 @@ src/main.hype:80:30: error: `held` was moved, and holds no value here
 src/main.hype:80:11: note: moved here
     match held.move() { n if held.text > n.text => { }, _ => { } }
           ^^^^
-src/main.hype:91:23: error: `m` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:89:17: error: `r.of` is lent, and the loan is still used: this assigns to it
+            r = &mut other
+                ^^^^^^^^^^
+src/main.hype:87:11: note: lent here
+    match r.of {
+          ^^^^
+src/main.hype:97:21: error: `*whole` is lent, and the loan is still used: this assigns to it
+            whole = &other
+                    ^^^^^^
+src/main.hype:95:11: note: lent here
+    match *whole {
+          ^^^^^^
+src/main.hype:105:13: error: `held.inner.of` is lent, and the loan is still used: this assigns to it
+            held.inner = &mut other
+            ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:103:11: note: lent here
+    match held.inner.of {
+          ^^^^^^^^^^^^^
+src/main.hype:114:21: error: `(*q).of` is lent, and the loan is still used: this assigns to it
+                q = p
+                    ^
+src/main.hype:112:15: note: lent here
+        match (*q).of {
+              ^^^^^^^
+src/main.hype:134:23: error: `m` is lent, and the loan is still used: this lends it as `&mut`
     match m, add(&mut m) { a, b => { } }
                       ^
-src/main.hype:91:11: note: lent here
+src/main.hype:134:11: note: lent here
     match m, add(&mut m) { a, b => { } }
           ^
-src/main.hype:100:11: error: this `match` does not cover `0, false`
+src/main.hype:139:16: error: `rows[2]` is lent, and the loan is still used: this assigns to it
+        rows = &short
+               ^^^^^^
+src/main.hype:138:11: note: lent here
+    match rows[2], {
+          ^^^^^^^
+src/main.hype:143:36: error: `text[0..2]` is lent, and the loan is still used: this lends it as `&mut`
+    match text[0..2], shorten(&mut text) { "0x", _ => { }, _, _ => { } }
+                                   ^^^^
+src/main.hype:143:11: note: lent here
+    match text[0..2], shorten(&mut text) { "0x", _ => { }, _, _ => { } }
+          ^^^^^^^^^^
+src/main.hype:156:11: error: this `match` does not cover `0, false`
     match n, is_set {
           ^^^^^^^^^
-src/main.hype:102:17: error: no value reaches this pattern
+src/main.hype:158:17: error: no value reaches this pattern
         2 | 1 | 2, true if is_set => 2,
                 ^
-src/main.hype:102:9: note: every value it matches is matched here
+src/main.hype:158:9: note: every value it matches is matched here
         2 | 1 | 2, true if is_set => 2,
         ^
-src/main.hype:104:9: error: no value reaches this pattern
+src/main.hype:160:9: error: no value reaches this pattern
         1, true => 4,
         ^^^^^^^
-src/main.hype:103:9: note: every value it matches is matched here
+src/main.hype:159:9: note: every value it matches is matched here
         2 | 1 | 0, true => 3,
         ^^^^^^^^^^^^^^^

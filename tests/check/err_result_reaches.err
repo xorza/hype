@@ -1,0 +1,36 @@
+src/main.hype:11:50: error: the result reaches what `self` holds, through which a caller could store a shorter reference there, and no signature can show that
+    fn first_mut(self: &mut Self) -> &mut &Str { &mut self.first }
+                                                 ^^^^^^^^^^^^^^^
+src/main.hype:14:9: error: the result reaches what `self` holds, through which a caller could store a shorter reference there, and no signature can show that
+        at
+        ^^
+src/main.hype:18:9: error: the result reaches what `self` holds, through which a caller could store a shorter reference there, and no signature can show that
+        self
+        ^^^^
+src/main.hype:24:64: error: the result reaches what `self` holds, through which a caller could store a shorter reference there, and no signature can show that
+impl FirstAt for Names { fn at(self: &mut Self) -> &mut &Str { &mut self.first } }
+                                                               ^^^^^^^^^^^^^^^
+src/main.hype:26:44: error: the result reaches what `m` holds, through which a caller could store a shorter reference there, and no signature can show that
+fn view(m: &Mutex[&i64]) -> &Mutex[&i64] { m }
+                                           ^
+src/main.hype:36:54: error: the result reaches constant data, through which a caller could store a shorter reference there, and no signature can show that
+fn constant(cell: &Cell[Constant]) -> &Mutex[&Str] { &cell.held }
+                                                     ^^^^^^^^^^
+src/main.hype:40:5: error: two parts of the result reach the same reference, through which a caller could store a shorter one for the other, and no signature can show that
+    (one:, other: one)
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:50:18: error: `short` ends while a reference to it is still used
+        all.push(short.as_str())
+                 ^^^^^
+src/main.hype:51:5: note: it ends here
+    }
+    ^
+src/main.hype:64:28: error: `near` ends while a reference to it is still used
+        put(once(|| lent), &near)
+                           ^^^^^
+src/main.hype:65:5: note: it ends here
+    }
+    ^
+src/main.hype:74:36: error: a reference from `near` is stored in what `held` reaches, which no `fn` type can show: the closure returns a new value instead
+        once(|| &cell).lock(|held| *held = &near)
+                                   ^^^^^^^^^^^^^

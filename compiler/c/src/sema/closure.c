@@ -93,8 +93,8 @@ bool by_value(const Function *f) {
 void moved_capture(Checker *c, const Node *at, const Binding *b) {
     check_error(c, at,
                 combine(c->arena, "the closure captures `", b->name,
-                        "` by reference, and what is not copyable is not moved out of "
-                        "one: `move` captures it by value"));
+                        "` by reference, and nothing is moved out of one: `move` captures it by "
+                        "value"));
 }
 
 Expr *capture_value(Checker *c, Expr *value) {

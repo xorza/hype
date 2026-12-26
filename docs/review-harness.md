@@ -346,7 +346,6 @@ Needs: nothing      Waits for the owner: nothing
       Test: in `tests/check/err_traits.hype`, `trait T { fn a(self: &Self) }` and `fn f(x: &i32) { T.missing(x) }`.
 - [ ] `tests/check/err_text_patterns.hype:25`, `tests/check/err_lent_constants.hype:62`: both get the error of an item that their copy of `core` lacks, and the rule they mean is held by `err_patterns` and by the line two above. Target: the two lines go, and "a text that is computed" in the comment.
       Test: the `.err` files lose those errors and nothing else.
-- [ ] `tests/packages/own_core/build/x86_64-linux/app`: a built executable is in the repository. Target: deleted, `/tests/packages/**/build/` in `.gitignore`, and the entry of `docs/ISSUES.md` goes.
 
 #### harness-11. Rules and limits that no case shows
 Files: `tests/{run,check,syntax}/`, `.gitattributes`, `compiler/c/AGENTS.md`, `docs/DESIGN.md`, `tests/AGENTS.md`, `limits.rs` or `self_hosted.rs`

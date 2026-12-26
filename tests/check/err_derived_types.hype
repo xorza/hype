@@ -43,6 +43,10 @@ fn left_open(x: Net[(a: Open)]) { }
 fn not_taken(x: Soa[(a: Open)]) { }
 
 fn infer() { let a = Net(dirty: true, x: 1.0) }
+fn of_other() -> i32 { Net(dirty: true, x: 1.0) }
+fn of_parameter[T]() -> Net[T] { Net(dirty: true) }
+fn of_place() -> Net[Vec2] { Net(dirty: true, x: 1.0, z: 1.0) }
+fn of_two() -> Net[Vec2] { Net[(a: i32)](dirty: true, a: 1) }
 fn pattern(x: Net[Vec2]) { let Net[Vec2](dirty:, x:) = x }
 fn missing_field() { let a = Net[Vec2](dirty: true, x: 1.0) }
 

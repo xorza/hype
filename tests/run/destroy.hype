@@ -123,6 +123,12 @@ fn all(say: &fn(i64)) {
     {
         let all = [Loud(n: 71, say:), Loud(n: 72, say:), Loud(n: 73, say:)]
     }
+    // 2, 74, 75, then 76: what a length is asked of ends with its statement where it is given away
+    {
+        let all = [Loud(n: 74, say:), Loud(n: 75, say:)]
+        say(i64.from(all.move().len()))
+        say(76)
+    }
     // 91, 93, 92
     {
         mut slot = Loud(n: 91, say:)

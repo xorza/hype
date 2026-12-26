@@ -3,8 +3,10 @@ use check.flow.LoopFrame
 use check.literal.{constant, settle}
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
+use collections.id.NO_RUN
 use core.alloc.Heap
 use core.cmp.min
+use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
@@ -28,7 +30,7 @@ use program.lang.LangItem
 use program.lazy.Lazy
 use program.names.run_place
 use program.options.SetOption
-use program.ownership.moved_behind
+use program.ownership.is_copy
 use program.package.Symbol
 use program.reflected.Reflected
 use program.reported.Reported
@@ -92,10 +94,10 @@ pub fn compute(
                     let value = ComptimeValue.Value(program.types.values.intern(value))
                     return Comptime(ty:, value:)
                 },
-                Ok(.Constant(value:, blocks:)) => {
-                    let kept = if blocks.is_empty() { None } else { moved_behind(program, ty) }
-                    if kept is Some(kept) {
-                        SemaError.Comptime(ComptimeError.ComptimeMoved(def:, ty: kept))
+                Ok(.Constant(value:, blocks:, kept:)) => {
+                    let moved = kept.iter().position(|ty| !is_copy(program, *ty, NO_RUN))
+                    if moved is Some(nth) {
+                        SemaError.Comptime(ComptimeError.ComptimeMoved(def:, ty: kept[nth]))
                     } else {
                         for block in &blocks {
                             program.push_block(block.align, &block.data)

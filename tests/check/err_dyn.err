@@ -100,3 +100,24 @@ src/main.hype:13:8: note: declared here
 src/main.hype:137:59: error: `Square` has no field `depth`
 impl Deep for Square { fn deep(self: &Self) -> i64 { self.depth } }
                                                           ^^^^^
+src/main.hype:150:12: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    side(&[4, 5, 6])
+           ^
+src/main.hype:151:12: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    sent(&[4, 5, 6])
+           ^
+src/main.hype:152:10: error: `Array[u8, 2]` does not implement `Area`
+    side(&[4_u8, 5])
+         ^^^^^^^^^^
+src/main.hype:157:16: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
+    let made: &dyn Made = &Square(side: 1)
+               ^^^^^^^^
+src/main.hype:17:8: note: declared here
+    fn new() -> i64
+       ^^^
+src/main.hype:161:19: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
+    let generic: &dyn Generic = &Square(side: 1)
+                  ^^^^^^^^^^^
+src/main.hype:13:8: note: declared here
+    fn map[T](self: &Self, value: T) -> T
+       ^^^

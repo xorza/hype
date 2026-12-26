@@ -2,20 +2,20 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 257 batches with 815 items in ten areas. No question for the owner is open.
+There are 247 batches with 783 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `soundness` | rules of the language that are broken, in both compilers | 18 | 57 |
+| `soundness` | rules of the language that are broken, in both compilers | 9 | 30 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 29 | 82 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 22 | 53 |
+| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 21 | 49 |
 | `c` | the bootstrap, `compiler/c` | 24 | 80 |
 | `backend` | `ir`, `codegen` and `link` | 37 | 91 |
 | `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
 | `driver` | the driver, manifests, collections and targets | 26 | 55 |
 | `core-std` | `library/core` and `library/std` | 25 | 130 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
-| `harness` | tests, CI, editors and documents | 28 | 100 |
+| `harness` | tests, CI, editors and documents | 28 | 99 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -499,19 +499,9 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| soundness-1 | An array given as a `dyn` is no data | A program jumps to a wrong address; every text of one constant array does it | - |
-| soundness-3 | An index is checked against what stands there | Reads and writes past the end of a slice, in both compilers | - |
-| soundness-8 | A table is made with every signature read | A call through a `dyn` runs another function | - |
-| sema-bodies-2 | The lowering panics on right programs | Right programs end the compiler; soundness-4 rests on it | - |
-| soundness-4 | What is matched stays where it is | A guard changes what is matched, and freed or wrong memory is read | sema-bodies-2 |
-| soundness-5 | Two paths are compared step by step | An assignment through another path is not seen | soundness-4 |
-| soundness-7 | Data known at compile time is not changed | A program writes to memory that is only read | - |
-| soundness-12 | What a body was given and what it moved | A moved text is read again | - |
-| soundness-2 | A result gives no way to store in what a parameter holds | A caller stores a reference that ends too early | - |
-| soundness-9 | One contract for the caller and the body | The two sides of a signature become one list, before soundness-10 changes both | soundness-2 |
-| soundness-10 | An impl tells what its trait tells | An impl hides a value that its trait does not tell of | soundness-9 |
+| soundness-10 | An impl tells what its trait tells | An impl hides a value that its trait does not tell of | - |
 | soundness-6 | A destructor says what its type says | A destructor stores a reference that ends too early | - |
-| soundness-11 | Which trait has a `dyn` | Two kinds of `dyn` end either compiler, or pass the check and fail to build | soundness-8 |
+| soundness-11 | Which trait has a `dyn` | Two kinds of `dyn` end either compiler, or pass the check and fail to build | - |
 | soundness-13 | Reflection and bounds by what is meant | A generic body gives the wrong text, and an effect the wrong call | - |
 | soundness-14 | A closure holds the effect it needs, passed or not | A function with an effect leaves with no `uses` to show it | - |
 | backend-1 | Lead one way past a test, and not both | A right program takes the wrong branch | - |
@@ -557,7 +547,7 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 | core-std-10 | The network's other bugs, and a world with silence | A name of an address reaches another place, or a processor spins | - |
 | core-std-9 | The resolver of Linux by its rules | An answer of a server is misread, or its silence waited for again and again | - |
 | core-std-7 | Times, dates and random numbers | A date and a time are wrong at their ends, and `below` may never end | - |
-| core-std-8 | Numbers, texts and the arena | A result of `atan2` is wrong, and a text shows as another | soundness-1 |
+| core-std-8 | Numbers, texts and the arena | A result of `atan2` is wrong, and a text shows as another | - |
 
 ### Wave 2. Where the compilers and tools hang, end, or refuse what is right
 
@@ -625,7 +615,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 |---|---|---|---|
 | soundness-15 | What the compiler calls is plain, and what `@exact` is for | A program may not rest on what the compiler calls in secret | - |
 | soundness-16 | A zero before a width is written | `${n:05}` gives spaces where every reader expects zeros | - |
-| soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | soundness-8, soundness-11, sema-tables-8 |
+| soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | soundness-11, sema-tables-8 |
 | soundness-19 | A bound states an associated type | `I: Iterator[Item = i32]`, which no generic function can ask for today | soundness-18 |
 | sema-bodies-10 | One NaN for every host | One source gives one program on every host | - |
 | sema-bodies-11 | A returned value is held to what the `Option` holds | A rule of the language that is not written | sema-bodies-5 |
@@ -679,7 +669,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | sema-tables-12 | One way to tell an error | One way to tell an error | sema-tables-11 |
 | sema-tables-13 | The small parts of `Program` | `Program` is parted, the small parts first | sema-tables-12 |
 | sema-tables-14 | Sources, types, and what declarations state | The large parts; the loader gives a tree | sema-tables-13 |
-| sema-tables-15 | The items of a trait and of an impl | Thirteen loops become two lists | soundness-8, sema-tables-14 |
+| sema-tables-15 | The items of a trait and of an impl | Thirteen loops become two lists | sema-tables-14 |
 | sema-tables-16 | A definition has all its rows | A definition is made in one place | sema-tables-5, sema-tables-15 |
 | sema-tables-17 | An instance has one state | Six maps become one state | sema-tables-16, driver-19 |
 | sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | sema-tables-14 |
@@ -689,9 +679,9 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | sema-bodies-13 |
 | sema-bodies-17 | `check.hype` holds the checker alone | The checker alone in its file | sema-bodies-14 |
 | sema-tables-22 | `Hir` without its printer, `Init` and `Arm` as rows | `Hir` without its printer | sema-bodies-17 |
-| sema-bodies-15 | `mir/lower.hype` is split around `BodyBuilder` | The lowering in files, after its fixes | soundness-3, soundness-4, soundness-7, soundness-12, sema-bodies-2 |
+| sema-bodies-15 | `mir/lower.hype` is split around `BodyBuilder` | The lowering in files, after its fixes | - |
 | sema-bodies-16 | Starts, dumps and the walk over operands | One walk over operands in place of four | sema-bodies-15 |
-| sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | soundness-2, soundness-4, soundness-5, soundness-9, soundness-10, sema-bodies-16 |
+| sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | soundness-10, sema-bodies-16 |
 | sema-bodies-19 | What is solved cannot be added to | Solved is a type, so nothing is added to it; the quadratic search goes | sema-bodies-18 |
 | sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | sema-bodies-4, sema-bodies-8 |
 | sema-bodies-20 | The machine holds the program it runs | The machine holds what it runs | sema-bodies-9 |
@@ -768,7 +758,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | sema-tables-23 | One key for no bounds | One key for no bounds | sema-tables-16 |
 | sema-tables-26 | Small things in `resolve/` | Small things | sema-tables-2 |
 | sema-tables-27 | Small things in `program/` and `check/` | Small things | sema-tables-11 |
-| sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | soundness-8, soundness-11, sema-tables-11 |
+| sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | soundness-11, sema-tables-11 |
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |
 | backend-35 | Small things of the linker | Small things | backend-7 |
 | backend-36 | Small things of the assemblers | Small things | backend-30, backend-31 |

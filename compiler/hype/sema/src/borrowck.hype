@@ -6,17 +6,19 @@
 //! error. The signature's regions hold every point, and what outlives one past its end is
 //! held to what the signature states.
 
+use borrowck.closure_facts.{ClosureFacts, ClosureRegion, ClosureTie}
+use borrowck.contract.{Assumed, ContractScratch, Signed, SignedValue, Stated, state_contract}
 use borrowck.effects.check_effects
-use borrowck.instance.{declared, known_by_params, param_region}
+use borrowck.instance.{declared, param_region}
 use borrowck.regions.{CONSTANT, Element, PlaceRegions, Points, Region, RegionId, Regions}
-use borrowck.same_regions.{Erased, Same, SameRegions, erased_by}
-use borrowck.withs.{ClosureAsks, check_withs}
+use borrowck.same_regions.{Erased, Joined, Same, SameRegions, erased_by}
+use borrowck.withs.check_withs
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.sparse_map.SparseMap
 use collections.table.Table
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, min}
+use core.cmp.{Eq, Ord}
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.map.Map
 use core.marker.Copy
@@ -25,33 +27,36 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use hir.Borrow
 use mir.{
-    Block, BlockId, Callee, ENTRY, LocalId, Mir, Operand, OperandsId, Place, Point, Projection,
-    RESULT, Statement,
+    Block, BlockId, Callee, LocalId, Mir, Operand, OperandsId, Place, Point, Projection, RESULT,
+    Statement,
 }
 use mir.entry_states.EntryStates
 use mir.lower.{Given, Lowered, Root}
-use program.{Program, assoc_regions}
-use program.adt_region.{DeclaredRegion, Variance}
-use program.assoc_regions.{ArgRegions, OfRegion}
+use program.Program
+use program.adt_region.{DeclaredRegion, TypeRegion, Variance}
+use program.assoc_regions.ArgRegions
 use program.closure.captures
 use program.def.DefId
 use program.error.SemaError
-use program.error.borrow_error.{Access, BorrowError, Ended, Lent, Outlived, ResultRule, StoredBy}
+use program.error.borrow_error.{
+    Access, BorrowError, Ended, Lent, Outlived, Reached, ResultRule, StoredBy,
+}
 use program.generic_param.ParamOrigin
+use program.instance.Instance
 use program.ownership.has_destructor
 use program.package.Symbol
 use program.regions.{
-    asked_regions, declared_regions, fn_regions, given_variances, handed_params, nested_regions,
-    params_in, region_count, region_variances,
+    asked_regions, declared_regions, fn_regions, given_regions, handed_params, nested_regions,
+    params_in, region_count, regions_of_type,
 }
-use program.result_source.{ResultSource, is_by_rule, past_captures, result_of}
+use program.result_source.{ResultSource, is_by_rule, result_of}
 use program.signature.Signature
 use program.specialize.specialized
 use program.ty.{ArgsId, FnTy, TupleField, TyId}
 use program.used_effect.{is_shared_effect, passed_effect, written_count}
 use source.source_file.FileId
 use source.span.Location
-use syntax.node.{Mutability, Node, NodeId}
+use syntax.node.{Mutability, NodeId}
 
 comptime LoanId = Id[Loan]
 
@@ -59,7 +64,11 @@ comptime LoanId = Id[Loan]
 /// be used.
 @derive(Copy, Eq)
 pub struct Loan {
+    /// What is lent, as it is written.
     pub place: Place,
+    /// How many of its steps lead to what is lent: all of them, but where it is matched behind a
+    /// pointer, which is held in place of what it leads to.
+    steps: usize,
     /// The local the reference is written to, or into.
     holder: LocalId,
     borrow: Borrow,
@@ -76,6 +85,15 @@ struct Holder {
     /// The position of the capture, of a closure's.
     capture: Option[usize],
 }
+
+/// The points of a way of values from one region to another: that of its first step, by which what
+/// is there leaves, and that of its last, by which it arrives.
+@derive(Copy)
+struct Way { first: Point, last: Point }
+
+/// A pair of the signature told of: a reference of the one goes to what the other reaches.
+@derive(Copy)
+struct Told { holder: Holder, owner: Holder }
 
 /// What a point does with a place.
 @derive(Copy, Eq)
@@ -109,10 +127,6 @@ enum UseKind {
     /// Its value ends, which runs a destructor.
     Destroy,
 }
-
-/// Which side of a call a type of its signature stands on.
-@derive(Copy, Eq)
-enum Side { Argument, ResultTy }
 
 /// The loans that may be in use at a point, on some way to it.
 comptime LoanState = SparseMap[Loan, Phase]
@@ -166,10 +180,6 @@ pub struct Borrowck {
     /// What each generic parameter of the callee stands for, by its position, with regions of
     /// the call's own, for the call being read.
     groups: Vec[ArgRegions[RegionId]],
-    /// How each region of the type being read relates.
-    variances: Vec[Variance],
-    /// What the regions of the type being read are of.
-    found: Vec[OfRegion[RegionId]],
     /// The region of each type parameter the body is lent a value of alone, by the
     /// parameter's position: of what such a value refers to, which the body does not see. It
     /// holds the end of each region of the signature a value is hidden in.
@@ -178,12 +188,9 @@ pub struct Borrowck {
     /// call takes out of a value of it refers to. No signature shows that but by a value of the
     /// parameter, or by a `dyn` or a `fn` that may hide one.
     pub taken: Vec[(param: usize, region: RegionId)],
-    /// The type parameters the callee being read is handed a value of.
-    handed: Vec[usize],
-    /// What the result of the call being read depends on, kept between calls.
-    sources: Vec[ResultSource],
-    /// The regions of that result its declaration writes.
-    written: Vec[RegionId],
+    /// What the signature of the callee being read states.
+    stated: Vec[Stated],
+    contract: ContractScratch,
 }
 
 /// A body to check.
@@ -196,15 +203,15 @@ pub struct Body {
 }
 
 impl Borrowck {
-    /// Checks a body, `lowered`, and adds what is wrong to `errors`. `closures` holds what each closure
-    /// written in it asks of it, and takes what it asks where it is one.
+    /// Checks a body, `lowered`, and adds what is wrong to `errors`. `closures` holds what the check of
+    /// each closure written in it found for it, and takes what it finds where it is of one.
     pub fn run(
         program: &mut Program,
         same: &mut SameRegions,
         body: Body,
         lowered: &Lowered,
         destroying: &BitSet[Block],
-        closures: &mut ClosureAsks,
+        closures: &mut Map[DefId, ClosureFacts],
         errors: &mut Vec[SemaError],
     ) {
         let mir = &lowered.mir
@@ -228,28 +235,35 @@ impl Borrowck {
             entry: None,
             derefs: Vec.new(program.heap),
             groups: Vec.new(program.heap),
-            variances: Vec.new(program.heap),
-            found: Vec.new(program.heap),
             lent: Vec.new(program.heap),
             taken: Vec.new(program.heap),
-            handed: Vec.new(program.heap),
-            sources: Vec.new(program.heap),
-            written: Vec.new(program.heap),
+            stated: Vec.new(program.heap),
+            contract: ContractScratch.new(program.heap),
         )
         check.lend_params(program.heap)
-        check.constrain(program.heap)
+        check.constrain(program.heap, closures)
         check.order_loans(program.heap)
         check.regions.solve(program.heap, mir, destroying, &check.points)
         check.check_same(errors)
+        mut facts = ClosureFacts.new(program.heap)
+        if check.body.root is .Closure(..) {
+            facts.ties = check.given_ties(program.heap)
+        }
         check.check_signature(program.heap, errors)
         let error_count = errors.len()
         check_effects(&mut check, program.heap, errors)
         // An implementation that holds what another effect asks through has told it.
         if errors.len() == error_count {
-            check_withs(&mut check, program.heap, closures, errors)
+            facts.asked = check_withs(&mut check, program.heap, closures, errors)
         }
         check.flow(program.heap)
         check.check_loans(program.heap, errors)
+        if errors.is_empty() && check.body.root is .Closure(..) {
+            match program.types[check.closure_ty()] {
+                .Closure(closure) => closures.insert(closure.def, facts.move()).drop(),
+                _ => panic("a closure is given one of its type"),
+            }
+        }
     }
 
     /// Gives each type parameter in scope its region of what is taken out of a value of it, and
@@ -261,8 +275,7 @@ impl Borrowck {
         if generics.is_empty() {
             return
         }
-        mut handed = replace(&mut self.handed, Vec.new(heap))
-        handed.clear()
+        mut handed = Vec.new(heap)
         handed_params(program, program.signature(self.body.def).params, &mut handed)
         for param in 0..generics.len() {
             // An effect's implementation is reached through the reference passed for it alone.
@@ -275,7 +288,6 @@ impl Borrowck {
                 self.lent.push((param:, region: self.regions.add()))
             }
         }
-        self.handed = handed.move()
     }
 
     /// The regions of the type parameters a value of the type `ty` holds, which it hides.
@@ -308,7 +320,7 @@ impl Borrowck {
     }
 
     /// The regions that outlive others, where a value goes to a place, and the loans.
-    fn constrain(self: &mut Self, heap: Heap) {
+    fn constrain(self: &mut Self, heap: Heap, closures: &Map[DefId, ClosureFacts]) {
         let program = self.program
         let mir = self.mir
         for block in mir.blocks.ids() {
@@ -370,12 +382,21 @@ impl Borrowck {
                                 self.join(same, regions.as_slice(), at)
                             }
                             let is_lent = program.types[ty] is .Ref(..)
-                            // What the closure gives at each call it holds by reference: that
-                            // outlives a reference to the closure, and not the other way.
-                            let given = if is_lent { 2 } else { dest.len() }
+                            // Those of the `fn` or the `dyn` come after that of a reference to it: its
+                            // own, then those it gives at each call.
+                            let count = region_count(program, to)
+                            let hiding = dest.run(dest.len() - count, count)
+                            let given = dest.len() - count + 1
+                            let is_closure = program.types[from] is .Closure(..)
+                            if is_closure {
+                                let count = region_count(program, from)
+                                let captured = value.run(value.len() - count, count)
+                                self.tie_given(closures, from, captured, to, hiding, at)
+                            }
                             for nth in 0..value.len() {
                                 let long = self.regions.nth(value, nth)
-                                let shorts = if nth == 0 { given } else { dest.len() }
+                                let is_apart = is_closure || is_lent && nth == 0
+                                let shorts = if is_apart { given } else { dest.len() }
                                 for short in 0..shorts {
                                     if !taken.contains(short) {
                                         let short = self.regions.nth(dest, short)
@@ -383,17 +404,21 @@ impl Borrowck {
                                     }
                                 }
                             }
-                            for nth in given..dest.len() {
-                                let long = self.regions.nth(dest, nth)
-                                let reference = self.regions.nth(dest, 0)
-                                self.regions.outlives(long, reference, at)
+                            // What is given outlives a reference to what gives it, and not the
+                            // other way.
+                            if is_lent {
+                                for nth in given..dest.len() {
+                                    let long = self.regions.nth(dest, nth)
+                                    let reference = self.regions.nth(dest, 0)
+                                    self.regions.outlives(long, reference, at)
+                                }
                             }
                         }
                     },
                     .Ref(borrow:, place: lent) => {
                         let (ty:, regions: inner) = self.lend(borrow, lent, place, dest, at)
                         let variance = match borrow {
-                            .Shared => Variance.Covariant,
+                            .Shared | .Matched => Variance.Covariant,
                             .Mutable | .TwoPhase => Variance.Invariant,
                         }
                         self.regions.relate(program, ty, inner, dest.inner(), variance, at)
@@ -410,16 +435,8 @@ impl Borrowck {
                         )
                         let taken = asked_regions(program, mir.place_ty(program, place))
                         self.hide(heap, ty, dest, taken, at)
-                        // What it gives, past its own region, it captured by reference.
-                        for long in 0..captured.len() {
-                            for short in 1..dest.len() {
-                                if !taken.contains(short) {
-                                    let long = self.regions.nth(captured, long)
-                                    let short = self.regions.nth(dest, short)
-                                    self.regions.outlives(long, short, at)
-                                }
-                            }
-                        }
+                        let to = mir.place_ty(program, place)
+                        self.tie_given(closures, ty, captured, to, dest, at)
                     },
                     .Aggregate(ty: whole, fields:) | .Variant(ty: whole, fields:, ..) => {
                         for nth in 0..mir.operands(fields).len() {
@@ -555,7 +572,8 @@ impl Borrowck {
     }
 
     /// `holder = &lent`, whose regions are `dest`: a loan whose region outlives the
-    /// reference's, of a place whose regions are those of what the reference refers to.
+    /// reference's, of a place whose regions are those of what the reference refers to. Of a
+    /// place behind a pointer there is none, but where it is matched the pointer is lent.
     fn lend(
         self: &mut Self,
         borrow: Borrow,
@@ -564,12 +582,15 @@ impl Borrowck {
         dest: PlaceRegions,
         at: Point,
     ) -> (ty: TyId, regions: PlaceRegions) {
-        if self.mir.is_behind_pointer(self.program, lent) {
+        let before_pointer = self.mir.before_pointer(self.program, lent)
+        if before_pointer is Some(_) && borrow != Borrow.Matched {
             return self.place(lent, at)
         }
+        let steps = before_pointer else self.mir.projection(lent).len()
         let region = self.regions.add()
         assert(borrow != Borrow.TwoPhase || self.mir.projection(holder).is_empty())
-        self.loans.push(Loan(place: lent, holder: holder.local, borrow:, at:, region:)).drop()
+        let loan = Loan(place: lent, steps:, holder: holder.local, borrow:, at:, region:)
+        self.loans.push(loan).drop()
         let reference = self.regions.nth(dest, 0)
         self.regions.outlives(region, reference, at)
         let (ty:, regions: inner) = self.place(lent, at)
@@ -602,6 +623,57 @@ impl Borrowck {
                     self.regions.outlives(long, short, at)
                 }
             }
+        }
+    }
+
+    /// The closure of the type `closure`, whose captures have the regions `captured`, is taken as the
+    /// `fn` `to`, whose regions `dest` starts with: relates those of what it gives at each call as its
+    /// body does.
+    fn tie_given(
+        self: &mut Self,
+        closures: &Map[DefId, ClosureFacts],
+        closure: TyId,
+        captured: PlaceRegions,
+        to: TyId,
+        dest: PlaceRegions,
+        at: Point,
+    ) {
+        let program = self.program
+        let def = match program.types[closure] {
+            .Closure(closure) => closure.def,
+            _ => { panic("it is a closure's type") },
+        }
+        let given = match program.types[to] {
+            .Fn(fn_ty) => program.positions.get(fn_ty.given),
+            _ => { panic("a closure is taken as a `fn`") },
+        }
+        // One whose body is wrong has none.
+        let facts = closures.get(&def) else { return }
+        for ClosureTie(long:, short:) in &facts.ties {
+            let long = self.region_of(*long, captured, dest, given)
+            let short = self.region_of(*short, captured, dest, given)
+            self.regions.outlives(long, short, at)
+        }
+    }
+
+    /// The region that stands for `region` where a closure, whose captures have the regions
+    /// `captured`, is taken as a `fn` with the regions `dest` that gives those at `given`.
+    fn region_of(
+        self: &Self,
+        region: ClosureRegion,
+        captured: PlaceRegions,
+        dest: PlaceRegions,
+        given: &[usize],
+    ) -> RegionId {
+        match region {
+            .Captured(position) => self.regions.nth(captured, position),
+            .Given(position) => {
+                let nth = given.position(&position) else {
+                    panic("a `fn` gives what the closure does")
+                }
+                // The `fn`'s own stands before them.
+                self.regions.nth(dest, 1 + nth)
+            },
         }
     }
 
@@ -638,7 +710,7 @@ impl Borrowck {
         }
         assert(nth == value.len())
         nth = 0
-        region_variances(program, ty, Variance.Covariant, |variance| {
+        regions_of_type(program, ty, Variance.Covariant, |TypeRegion(variance:, ..)| {
             let (long:, short:) = pairs[nth]
             let long = self.regions.nth(value, long)
             let short = self.regions.nth(dest, short)
@@ -647,61 +719,97 @@ impl Borrowck {
         })
     }
 
-    /// A call's result lives no longer than what the signature says it depends on.
+    /// Holds the regions of a call to what the signature states of them.
     fn call(self: &mut Self, heap: Heap, callee: Callee, args: OperandsId, dest: Place, at: Point) {
         let program = self.program
-        mut sources = replace(&mut self.sources, Vec.new(heap))
-        sources.clear()
-        mut written = replace(&mut self.written, Vec.new(heap))
-        written.clear()
-        match callee {
+        let (ty: ret, regions: results) = self.place(dest, at)
+        mut joined: &[Joined] = &[]
+        self.groups.clear()
+        // What is called stands before what it is given.
+        let (first:, declared:, ret: declared_ret, sources:, given:) = match callee {
             .Item(def: callee, args: generics) => {
                 let signature = program.signature(callee)
-                if program.types.args.get(generics).is_empty() {
-                    let (regions: results, ..) = self.place(dest, at)
-                    written.push_all(self.regions.listed(results))
-                } else {
-                    self.relate_params(heap, callee, generics, args, dest, &mut written, at)
+                if !program.types.args.get(generics).is_empty() {
+                    self.group(heap, generics)
+                    joined = self.same.of_call(callee, generics).joined.as_slice()
                 }
-                sources.push_all(program.result_sources.get(signature.result_from))
+                (
+                    first: 0_usize,
+                    declared: signature.params,
+                    ret: signature.ret,
+                    sources: signature.result_from,
+                    given: signature.given,
+                )
             },
-            // What a closure's function is given after its captures.
             .Fn(fn_ty) => {
-                let (regions: results, ..) = self.place(dest, at)
-                let given = program.positions.get(fn_ty.given)
-                for nth in 0..results.len() {
-                    if !given.contains(&nth) {
-                        written.push(self.regions.nth(results, nth))
-                    }
-                }
-                sources.push_all(past_captures(program, fn_ty.head.result_from).as_slice())
                 self.relate_given(fn_ty, args, results, at)
+                (
+                    first: 1,
+                    declared: fn_ty.params,
+                    ret: fn_ty.ret,
+                    sources: fn_ty.head.result_from,
+                    given: fn_ty.given,
+                )
             },
             // Nothing C returns is held to what it is given.
-            .Pointer(..) => { },
+            .Pointer(..) => return,
             .Instance(..) | .Virtual(..) => { panic("a body is checked as it is lowered") },
         }
-        for source in &sources {
-            let arg = self.mir.operands(args)[source.param()]
-            let (ty:, regions: arg) = self.operand(arg, at) else { continue }
-            let from = Borrowck.source_regions(program, *source, ty, arg)
-            for nth in 0..from.len() {
-                let long = self.regions.nth(from, nth)
-                for short in &written {
-                    self.regions.outlives(long, *short, at)
-                }
-            }
-            // A borrow of the value lasts no longer than what the value refers to.
-            if !(*source is .Param(..) && program.types[ty] is .Ref(..)) {
-                for long in &self.param_regions(program.heap, self.taken.as_slice(), ty) {
-                    for short in &written {
-                        self.regions.outlives(*long, *short, at)
-                    }
-                }
-            }
+        // Nothing is stated then, which is most calls.
+        if self.groups.is_empty() && results.len() == 0 {
+            return
         }
-        self.sources = sources.move()
-        self.written = written.move()
+        mut found: Vec[Option[(ty: TyId, regions: PlaceRegions)]] = Vec.new(heap)
+        // The effects that a `fn` uses are passed after what its type writes.
+        for nth in 0..program.types.lists.get(declared).len() {
+            found.push(self.operand(self.mir.operands(args)[first + nth], at))
+        }
+        mut stated = replace(&mut self.stated, Vec.new(heap))
+        stated.clear()
+        mut scratch = replace(&mut self.contract, ContractScratch.new(heap))
+        {
+            mut params: Vec[Option[SignedValue]] = Vec.new(heap)
+            for value in &found {
+                params.push(match *value {
+                    Some((ty:, regions:)) => Some(self.signed_value(heap, ty, regions)),
+                    None => None,
+                })
+            }
+            let signed = Signed(
+                declared:,
+                ret: declared_ret,
+                sources:,
+                given:,
+                params: params.move(),
+                result: self.signed_value(heap, ret, results),
+                groups: self.groups.as_slice(),
+                joined:,
+            )
+            state_contract(program, &signed, &mut scratch, &mut stated)
+        }
+        for Stated(long:, short:) in &stated {
+            self.regions.outlives(*long, *short, at)
+        }
+        self.contract = scratch.move()
+        self.stated = stated.move()
+    }
+
+    fn signed_value(self: &Self, heap: Heap, ty: TyId, regions: PlaceRegions) -> SignedValue {
+        let taken = self.param_regions(heap, self.taken.as_slice(), ty)
+        SignedValue(ty:, regions: self.regions.listed(regions), taken: taken.move())
+    }
+
+    /// Gives each generic argument of a call regions of the call's own.
+    fn group(self: &mut Self, heap: Heap, generics: ArgsId) {
+        let program = self.program
+        for arg in program.types.args.get(generics) {
+            let (count:, lent:) = match *arg {
+                .Ty(ty) => (count: region_count(program, ty), lent: self.lent_in(heap, ty)),
+                .Value(..) => (count: 0, lent: Vec.new(heap)),
+            }
+            let regions = (0..count).map(|_| self.regions.add()).collect(heap)
+            self.groups.push(ArgRegions(arg: *arg, regions: regions.move(), lent: lent.move()))
+        }
     }
 
     /// Relates each region of a `fn`'s result that is the same at each call, `results` those of
@@ -720,17 +828,17 @@ impl Borrowck {
             .Ref(..) => 2_usize,
             _ => 1,
         }
-        let variances = given_variances(program, fn_ty)
+        let in_given = given_regions(program, fn_ty)
         let given = program.positions.get(fn_ty.given)
-        mut others = variances.iter()
+        mut others = in_given.iter()
         mut nth_next = first
         for position in given {
             let nth = nth_next
             nth_next += 1
-            let variance = others.next() else { break }
+            let region = others.next() else { break }
             let long = self.regions.nth(called, nth)
             let short = self.regions.nth(results, *position)
-            self.regions.relate_one(long, short, *variance, at)
+            self.regions.relate_one(long, short, region.variance, at)
         }
         let given = program.positions.get(fn_ty.given_params)
         if given.is_empty() {
@@ -745,7 +853,12 @@ impl Borrowck {
             let arg = self.operand(self.mir.operands(args)[nth + 1], at)
             let (regions: arg, ..) = arg else { continue }
             mut variances = Vec.new(program.heap)
-            region_variances(program, params[nth], Variance.Covariant, |each| variances.push(each))
+            regions_of_type(
+                program,
+                params[nth],
+                Variance.Covariant,
+                |each| variances.push(each.variance),
+            )
             for at_given in 0..given.len() {
                 let position = given[at_given]
                 if position < start || position >= next {
@@ -758,60 +871,6 @@ impl Borrowck {
         }
     }
 
-    /// Relates each region of a call that a generic argument of it has: every type a parameter
-    /// of the callee stands for has the same regions, which each argument outlives where the
-    /// signature has the parameter, and which outlive the result's. A `T` that may be changed,
-    /// as in a `&mut Vec[T]`, has them exactly. So what a generic body, which sees no region
-    /// of a `T`, keeps in another `T` is held to it, as `v.push(x)` holds `x` to `v`. The
-    /// result's other regions, which its declaration writes, go to `written`.
-    fn relate_params(
-        self: &mut Self,
-        heap: Heap,
-        callee: DefId,
-        generics: ArgsId,
-        args: OperandsId,
-        dest: Place,
-        written: &mut Vec[RegionId],
-        at: Point,
-    ) {
-        let program = self.program
-        let signature = program.signature(callee)
-        self.groups.clear()
-        for arg in program.types.args.get(generics) {
-            let (count:, lent:) = match *arg {
-                .Ty(ty) => (count: region_count(program, ty), lent: self.lent_in(heap, ty)),
-                .Value(..) => (count: 0, lent: Vec.new(heap)),
-            }
-            let regions = (0..count).map(|_| self.regions.add()).collect(heap)
-            self.groups.push(ArgRegions(arg: *arg, regions: regions.move(), lent: lent.move()))
-        }
-        mut regions = Vec.new(heap)
-        for group in &self.groups {
-            regions.push_all(group.regions.as_slice())
-        }
-        self.join(self.same.of_call(callee, generics), regions.as_slice(), at)
-        mut handed = replace(&mut self.handed, Vec.new(heap))
-        handed.clear()
-        handed_params(program, signature.params, &mut handed)
-        self.handed = handed.move()
-        for nth in 0..program.types.lists.get(signature.params).len() {
-            let declared = program.types.lists.get(signature.params)[nth]
-            if self.operand(self.mir.operands(args)[nth], at) is Some((ty:, regions:)) {
-                self.relate_declared(heap, declared, ty, regions, Side.Argument, at, |_| { })
-            }
-        }
-        let (ty:, regions:) = self.place(dest, at)
-        self.relate_declared(
-            heap,
-            signature.ret,
-            ty,
-            regions,
-            Side.ResultTy,
-            at,
-            |region| written.push(region),
-        )
-    }
-
     /// Has each of `regions` that `same` says is one with another live as long as it.
     fn join(self: &mut Self, same: &Same, regions: &[RegionId], at: Point) {
         for joined in &same.joined {
@@ -819,106 +878,6 @@ impl Borrowck {
             let first = regions[joined.first.index()]
             self.regions.outlives(region, first, at)
             self.regions.outlives(first, region, at)
-        }
-    }
-
-    /// Relates the regions of a type of a call, `ty`, to those of the generic parameters its
-    /// type as the signature declares it, `declared`, has there. A parameter's are the ones of
-    /// the type it stands for; an associated type's are each related to every one of each
-    /// parameter it is of. One the declaration writes goes to `written`, and where a value of
-    /// any type may stand behind it, one of any parameter's may, where the call could put it
-    /// there: it lives no longer than all of theirs. In an argument, that is one the callee is
-    /// handed a value of: a body lent one alone is refused where it hides it.
-    fn relate_declared(
-        self: &mut Self,
-        heap: Heap,
-        declared: TyId,
-        ty: TyId,
-        regions: PlaceRegions,
-        side: Side,
-        at: Point,
-        mut written: &mut fn(RegionId),
-    ) {
-        let program = self.program
-        mut variances = replace(&mut self.variances, Vec.new(heap))
-        variances.clear()
-        region_variances(program, ty, Variance.Covariant, |variance| { variances.push(variance) })
-        mut found = replace(&mut self.found, Vec.new(heap))
-        found.clear()
-        mut next = 0_usize
-        declared_regions(program, declared, ty, |region, count| {
-            match region {
-                .Param(param) => {
-                    let own = &self.groups[param].regions
-                    for nth in 0..min(count, own.len()) {
-                        found.push(OfRegion(position: next + nth, region: Some(own[nth])))
-                    }
-                },
-                .Assoc(declared:, ty:) => {
-                    assoc_regions.regions(
-                        declared,
-                        program,
-                        ty,
-                        self.groups.as_slice(),
-                        next,
-                        &mut found,
-                    )
-                },
-                .Inferred => panic("a signature is declared"),
-                .Written(hides) => {
-                    for position in next..next + count {
-                        let own = self.regions.nth(regions, position)
-                        written(own)
-                        let variance = variances[position]
-                        if !hides || side == Side.Argument && variance != Variance.Invariant {
-                            continue
-                        }
-                        for param in 0..self.groups.len() {
-                            let group = &self.groups[param]
-                            if side == Side.Argument && !self.handed.contains(&param) {
-                                continue
-                            }
-                            for region in &group.regions {
-                                self.regions.outlives(*region, own, at)
-                            }
-                            for region in &group.lent {
-                                self.regions.outlives(*region, own, at)
-                            }
-                        }
-                    }
-                },
-            }
-            next += count
-        })
-        assert(next == regions.len())
-        for item in &found {
-            let own = self.regions.nth(regions, item.position)
-            let region = item.region else CONSTANT
-            let (long:, short:) = match side {
-                .Argument => (long: own, short: region),
-                .ResultTy => (long: region, short: own),
-            }
-            self.regions.outlives(long, short, at)
-            if variances[item.position] == Variance.Invariant {
-                self.regions.outlives(short, long, at)
-            }
-        }
-        self.found = found.move()
-        self.variances = variances.move()
-    }
-
-    /// The regions of a parameter of the type `ty`, whose regions are `regions`, that a
-    /// result depends on as `source` says.
-    fn source_regions(
-        program: &Program,
-        source: ResultSource,
-        ty: TyId,
-        regions: PlaceRegions,
-    ) -> PlaceRegions {
-        match source, program.types[ty] {
-            .Param(..), .Ref(..) => regions.first(),
-            .Inner(..), .Ref(..) => regions.inner(),
-            _, _ => regions,
         }
     }
 
@@ -952,65 +911,16 @@ impl Borrowck {
         let program = self.program
         let mir = self.mir
         let universal_count = self.regions.universal_count()
-        mut known: Vec[BitSet[Region]] = Vec.new(heap)
-        for nth in 0..universal_count {
-            mut outlived = BitSet.new(heap, universal_count)
-            outlived.insert(RegionId.new(nth))
-            known.push(outlived.move())
-        }
-        for outlived in 0..universal_count {
-            known[CONSTANT.index()].insert(RegionId.new(outlived))
-        }
-        for each in 0..=mir.param_count {
-            let local = LocalId.new(each)
-            let regions = self.regions.of_local(local)
-            nested_regions(program, mir.locals[local].ty, 0, |outer, inner| {
-                let slot = self.regions.nth(regions, inner).index()
-                known[slot].insert(self.regions.nth(regions, outer))
-            }).drop()
-        }
-        known_by_params(self, heap, known.as_mut_slice())
-        let results = self.regions.of_local(RESULT)
-        for nth in 0..results.len() {
-            let region = self.regions.nth(results, nth)
-            if param_region(self, nth) is Some(_) {
-                continue
-            }
-            for source in self.sources_at(nth) {
-                self.know_source(*source, region, &mut known)
-            }
-        }
-        // What a region is stated to outlive, it outlives with what that outlives. Each
-        // round but the last adds a region to some set.
-        mut through: BitSet[Region] = BitSet.new(heap, universal_count)
-        mut is_done = false
-        for _ in 0..=universal_count * universal_count {
-            mut is_changed = false
-            for slot in 0..known.len() {
-                for short in 0..universal_count {
-                    if known[slot].contains(RegionId.new(short)) {
-                        through.set(&known[short])
-                        if known[slot].union(&through) {
-                            is_changed = true
-                        }
-                    }
-                }
-            }
-            if !is_changed {
-                is_done = true
-                break
-            }
-        }
-        assert(is_done)
-
-        mut reported: Vec[(holder: Holder, owner: Holder)] = Vec.new(heap)
+        mut assumed = self.assumed(heap)
+        mut known: BitSet[Region] = BitSet.new(heap, assumed.region_count())
+        mut reported: Vec[Told] = Vec.new(heap)
         for nth in 1..=mir.param_count {
             let local = LocalId.new(nth)
             for long in self.regions.listed(self.regions.of_local(local)) {
+                assumed.outlived_by(*long, &mut known)
                 for each in 0..universal_count {
                     let short = RegionId.new(each)
-                    let is_stated = known[long.index()].contains(short)
-                    if is_stated || !self.reaches_end(*long, short) {
+                    if known.contains(short) || !self.reaches_end(*long, short) {
                         continue
                     }
                     if short == CONSTANT {
@@ -1023,8 +933,8 @@ impl Borrowck {
                     if reported.iter().any(|pair| pair.holder == holder && pair.owner == owner) {
                         continue
                     }
-                    reported.push((holder:, owner:))
-                    let at = self.location(self.node(self.blame(heap, *long, short)))
+                    reported.push(Told(holder:, owner:))
+                    let at = self.location(self.node(self.blame(heap, *long, short).last))
                     let stored = self.holder_name(holder)
                     // An effect is passed after the parameters written, and named by `from`
                     // where nothing changes its implementation.
@@ -1057,7 +967,7 @@ impl Borrowck {
                 self.not_constant(heap, *long, self.param_name(*param), errors)
                 continue
             }
-            let at = self.location(self.node(self.blame(heap, *long, short)))
+            let at = self.location(self.node(self.blame(heap, *long, short).last))
             let is_reported = errors.iter().any(|error| match *error {
                 .Borrow(.OutlivesOwner(at: other, ..)) => other == at,
                 _ => false,
@@ -1067,6 +977,55 @@ impl Borrowck {
             }
         }
         self.check_taken(heap, errors)
+        self.check_result(heap, &mut assumed, reported.as_slice(), errors)
+    }
+
+    /// Holds each region of the result that the signature writes to what it states: through one that
+    /// outlives another's end a caller could store what does not live so long.
+    fn check_result(
+        self: &Self,
+        heap: Heap,
+        assumed: &mut Assumed,
+        told: &[Told],
+        errors: &mut Vec[SemaError],
+    ) {
+        let results = self.regions.of_local(RESULT)
+        mut known: BitSet[Region] = BitSet.new(heap, assumed.region_count())
+        mut reported: Vec[Reached] = Vec.new(heap)
+        for position in 0..results.len() {
+            if param_region(self, position) is Some(_) {
+                continue
+            }
+            let long = self.regions.nth(results, position)
+            assumed.outlived_by(long, &mut known)
+            for nth in 0..self.regions.universal_count() {
+                let short = RegionId.new(nth)
+                if known.contains(short) || !self.reaches_end(long, short) {
+                    continue
+                }
+                // Told of where the closure is made.
+                if self.is_given(position) && self.is_of_closure(short) {
+                    continue
+                }
+                let reached = if short == CONSTANT {
+                    Reached.Constant
+                } else if self.regions.local_of(short) == RESULT {
+                    Reached.Itself
+                } else {
+                    let owner = self.holder(short, short)
+                    // What is wrong with the same parameter already says more.
+                    if told.iter().any(|pair| pair.holder == owner || pair.owner == owner) {
+                        continue
+                    }
+                    Reached.Param(self.holder_name(owner))
+                }
+                if !reported.contains(&reached) {
+                    reported.push(reached)
+                    let at = self.location(self.node(self.blame(heap, long, short).first))
+                    errors.push(SemaError.Borrow(BorrowError.ResultReaches(at:, reached:)))
+                }
+            }
+        }
     }
 
     /// Holds what is taken out of a value of a type parameter to what a caller knows of it: a
@@ -1084,7 +1043,7 @@ impl Borrowck {
                     self.not_constant(heap, *long, self.param_name(*param), errors)
                     break
                 }
-                let at = self.location(self.node(self.blame(heap, *long, short)))
+                let at = self.location(self.node(self.blame(heap, *long, short).last))
                 let from = self.param_name(*param)
                 errors.push(
                     if self.regions.local_of(short) == RESULT {
@@ -1113,7 +1072,7 @@ impl Borrowck {
         from: Symbol,
         errors: &mut Vec[SemaError],
     ) {
-        let at = self.location(self.node(self.blame(heap, region, CONSTANT)))
+        let at = self.location(self.node(self.blame(heap, region, CONSTANT).last))
         let is_reported = errors.iter().any(|error| match *error {
             .Borrow(.NotConstant(at: other, ..)) => other == at,
             _ => false,
@@ -1248,20 +1207,131 @@ impl Borrowck {
         self.program.result_sources.get(self.body.signature.result_from)
     }
 
-    /// Adds that what the result borrows from outlives `region`, one of the result's.
-    fn know_source(
-        self: &Self,
-        source: ResultSource,
-        region: RegionId,
-        known: &mut Vec[BitSet[Region]],
-    ) {
-        let param = Mir.param(source.param())
-        let regions = self.regions.of_local(param)
-        let ty = self.mir.locals[param].ty
-        let longs = Borrowck.source_regions(self.program, source, ty, regions)
-        for long in self.regions.listed(longs) {
-            known[long.index()].insert(region)
+    /// What the body may assume of its universal regions: what the signature that a caller knows it by
+    /// states, and what holds of any value. An impl's trait, or the function that an instance is of,
+    /// may have a parameter or an associated type where the body has a reference.
+    fn assumed(self: &Self, heap: Heap) -> Assumed {
+        let program = self.program
+        let mir = self.mir
+        mut stated: Vec[Stated] = Vec.new(heap)
+        for each in 0..=mir.param_count {
+            let local = LocalId.new(each)
+            let regions = self.regions.of_local(local)
+            nested_regions(program, mir.locals[local].ty, 0, |outer, inner| {
+                let long = self.regions.nth(regions, inner)
+                stated.push(Stated(long:, short: self.regions.nth(regions, outer)))
+            }).drop()
         }
+        let signature = self.body.signature
+        for position in program.positions.get(signature.given) {
+            let short = self.regions.nth(self.regions.of_local(RESULT), *position)
+            for long in self.regions.listed(self.captured_regions()) {
+                stated.push(Stated(long: *long, short:))
+            }
+        }
+
+        // The regions of the generic arguments are of no value of the body: they are numbered past its
+        // universal ones.
+        mut count = self.regions.universal_count()
+        mut groups: Vec[ArgRegions[RegionId]] = Vec.new(heap)
+        mut joined: &[Joined] = &[]
+        let (declared:, ret:) = match declared(self.body, program) {
+            Some(Instance(def:, args:)) => {
+                let args_of = program.types.args.get(args)
+                for arg in args_of {
+                    let first = count
+                    if *arg is .Ty(ty) {
+                        count += region_count(program, ty)
+                    }
+                    let regions = (first..count).map(|nth| RegionId.new(nth)).collect(heap)
+                    groups.push(ArgRegions.new(heap, *arg, regions.move()))
+                }
+                if !args_of.is_empty() {
+                    joined = self.same.of_call(def, args).joined.as_slice()
+                }
+                let of = program.signature(def)
+                (declared: of.params, ret: of.ret)
+            },
+            None => (declared: signature.params, ret: signature.ret),
+        }
+        // What a value of a type parameter refers to is of no region the signature has, and is held to
+        // it apart.
+        let value_of = |local: LocalId| SignedValue(
+            ty: mir.locals[local].ty,
+            regions: self.regions.listed(self.regions.of_local(local)),
+            taken: Vec.new(heap),
+        )
+        let signed = Signed(
+            declared:,
+            ret:,
+            sources: signature.result_from,
+            given: signature.given,
+            params: (0..mir.param_count).map(|nth| Some(value_of(Mir.param(nth)))).collect(heap),
+            result: value_of(RESULT),
+            groups: groups.as_slice(),
+            joined:,
+        )
+        state_contract(program, &signed, &mut ContractScratch.new(heap), &mut stated)
+        Assumed.new(heap, stated.as_slice(), count)
+    }
+
+    /// Whether a region of the signature is of what the closure that the body is of captured, or of what
+    /// it gives at each call alike.
+    fn is_of_closure(self: &Self, region: RegionId) -> bool {
+        if region == CONSTANT {
+            return false
+        }
+        if self.regions.local_of(region) == RESULT {
+            let results = self.regions.listed(self.regions.of_local(RESULT))
+            return results.position(&region) is Some(position) && self.is_given(position)
+        }
+        self.regions.listed(self.captured_regions()).contains(&region)
+    }
+
+    /// The type of the closure that the body is of.
+    pub fn closure_ty(self: &Self) -> TyId {
+        let ty = self.mir.locals[Mir.param(0)].ty
+        match self.program.types[ty] {
+            .Ref(pointee:, ..) => pointee,
+            _ => ty,
+        }
+    }
+
+    /// The regions of what the closure that the body is of captured.
+    fn captured_regions(self: &Self) -> PlaceRegions {
+        let regions = self.regions.of_local(Mir.param(0))
+        match self.program.types[self.mir.locals[Mir.param(0)].ty] {
+            .Ref(..) => regions.inner(),
+            _ => regions,
+        }
+    }
+
+    /// How the closure that the body is of relates what it gives at each call to what it captured, for
+    /// the body it is written in: that one says what each is of, as rustc's
+    /// [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html)
+    /// have it.
+    fn given_ties(self: &Self, heap: Heap) -> Vec[ClosureTie] {
+        mut regions: Vec[(region: RegionId, of: ClosureRegion)] = Vec.new(heap)
+        let captured = self.captured_regions()
+        for position in 0..captured.len() {
+            let region = self.regions.nth(captured, position)
+            regions.push((region:, of: ClosureRegion.Captured(position)))
+        }
+        let results = self.regions.of_local(RESULT)
+        for position in self.program.positions.get(self.body.signature.given) {
+            let region = self.regions.nth(results, *position)
+            regions.push((region:, of: ClosureRegion.Given(*position)))
+        }
+        mut ties = Vec.new(heap)
+        for (region: long, of: from) in &regions {
+            for (region: short, of: to) in &regions {
+                let is_given = from is .Given(_) || to is .Given(_)
+                if is_given && long != short && self.reaches_end(*long, *short) {
+                    ties.push(ClosureTie(long: *from, short: *to))
+                }
+            }
+        }
+        ties
     }
 
     /// The first region that outlives the body, but the result's, that `long` holds the end of.
@@ -1344,29 +1414,31 @@ impl Borrowck {
         }
     }
 
-    /// The point whose value goes to a place of `short` last on a way of values from a place
-    /// of `long`: what makes `long` outlive `short`.
-    fn blame(self: &Self, heap: Heap, long: RegionId, short: RegionId) -> Point {
+    /// The points on a way of values from a place of `long` to one of `short`: what makes `long`
+    /// outlive `short`.
+    fn blame(self: &Self, heap: Heap, long: RegionId, short: RegionId) -> Way {
         let constraints = &self.regions.constraints
         mut is_seen = Vec.filled(heap, self.regions.count(), false)
         is_seen[long.index()] = true
-        mut queue = Vec.from(heap, [long])
+        mut queue: Vec[(region: RegionId, first: Option[Point])] = Vec.new(heap)
+        queue.push((region: long, first: None))
         mut next = 0_usize
         loop {
             if next == queue.len() {
                 break
             }
-            let region = queue[next]
+            let (region:, first:) = queue[next]
             next += 1
             for constraint in constraints {
                 if constraint.long == region {
+                    let first = first else { constraint.at }
                     if constraint.short == short {
-                        return constraint.at
+                        return Way(first:, last: constraint.at)
                     }
                     let slot = constraint.short.index()
                     if !is_seen[slot] {
                         is_seen[slot] = true
-                        queue.push(constraint.short)
+                        queue.push((region: constraint.short, first: Some(first)))
                     }
                 }
             }
@@ -1573,7 +1645,7 @@ impl Borrowck {
             },
             .Ref(borrow:, place: lent) => {
                 let kind = match borrow {
-                    .Shared => UseKind.Lend(Mutability.Shared),
+                    .Shared | .Matched => UseKind.Lend(Mutability.Shared),
                     .Mutable => UseKind.Lend(Mutability.Mutable),
                     .TwoPhase => UseKind.Reserve,
                 }
@@ -1623,65 +1695,50 @@ impl Borrowck {
         // The fewer of the two are asked: most locals are never lent.
         if lent.len() <= state.len() {
             for nth in lent.start()..lent.end() {
-                if self.overwrites(place, self.loans[LoanId.new(nth)].place) {
+                if self.overwrites(place, LoanId.new(nth)) {
                     state.remove(LoanId.new(nth)).drop()
                 }
             }
         } else {
-            state.retain(|loan| !self.overwrites(place, self.loans[loan].place))
+            state.retain(|loan| !self.overwrites(place, loan))
         }
     }
 
-    /// Whether writing `place` surely replaces what `lent` goes through, or is. Which value of
-    /// an array a position is of is not known, so what goes through one is not.
-    fn overwrites(self: &Self, place: Place, lent: Place) -> bool {
+    /// The steps that lead to what a loan is of.
+    fn lent_steps(self: &Self, loan: LoanId) -> &[Projection] {
+        let Loan(place:, steps:, ..) = self.loans[loan]
+        &self.mir.projection(place)[..steps]
+    }
+
+    /// Whether writing `place` surely replaces what `loan` is of, or what that is reached through.
+    /// Which value of an array a position is of is not known, so what goes through one is not.
+    fn overwrites(self: &Self, place: Place, loan: LoanId) -> bool {
         let written = self.mir.projection(place)
-        let lent_steps = self.mir.projection(lent)
-        place.local == lent.local &&
+        let lent_steps = self.lent_steps(loan)
+        place.local == self.loans[loan].place.local &&
             written.len() <= lent_steps.len() &&
             written == &lent_steps[..written.len()] &&
             !written.iter().any(|step| step is .Index(..) | .Range(..))
     }
 
-    /// Whether a use of `used` may reach what `lent` is: one is inside the other, or both are
-    /// in values of an array that may be one, and the use reaches as far as `depth` says.
-    fn conflicts(self: &Self, lent: Place, used: Place, depth: Depth) -> bool {
-        if lent.local != used.local {
-            return false
+    /// Where a use of `used` and what `loan` is of may be one, or one inside the other. None where
+    /// they are apart.
+    fn meeting(self: &Self, loan: LoanId, used: Place) -> Option[Meeting] {
+        if self.loans[loan].place.local != used.local {
+            return None
         }
-        let place = lent
-        let lent = self.mir.projection(lent)
-        let used = self.mir.projection(used)
-        mut shared = 0_usize
-        while shared < min(lent.len(), used.len()) && lent[shared] == used[shared] {
-            shared += 1
-        }
-        // Two fields of one struct are apart, and two of one variant; the fields of two
-        // variants lie over each other, and two positions of an array may be one, as two
-        // ranges of it may meet.
-        if shared < min(lent.len(), used.len()) {
-            let overlaps = match lent[shared], used[shared] {
-                .VariantField(variant: a, ..), .VariantField(variant: b, ..) => a != b,
-                .Index(..) | .Range(..), .Index(..) | .Range(..) => true,
-                _, _ => false,
-            }
-            if !overlaps {
-                return false
-            }
-        }
-        match depth {
-            .Shallow => lent.len() <= used.len() ||
-                !(&lent[used.len()..]).contains(&Projection.Deref),
-            .Deep => true,
-            .Drop => self.is_destroyed_through(place, used.len()),
-        }
+        Meeting.of(self.lent_steps(loan), self.mir.projection(used))
     }
 
-    /// Whether `lent` is behind a `&mut`, and no `&`, of a value with a destructor that lies past
-    /// its first `reached` steps.
-    fn is_destroyed_through(self: &Self, lent: Place, reached: usize) -> bool {
-        let steps = self.mir.projection(lent)
-        mut ty = self.mir.locals[lent.local].ty
+    /// Whether what `steps` lead to from `local` is behind a `&mut`, and no `&`, of a value with a
+    /// destructor that lies past the first `reached` of them.
+    fn is_destroyed_through(
+        self: &Self,
+        local: LocalId,
+        steps: &[Projection],
+        reached: usize,
+    ) -> bool {
+        mut ty = self.mir.locals[local].ty
         mut is_owned = false
         mut is_through = false
         for nth in 0..steps.len() {
@@ -1732,11 +1789,26 @@ impl Borrowck {
             return false
         }
         let Loan(place:, borrow:, ..) = self.loans[loan]
-        if !self.conflicts(place, used.place, used.depth) {
+        let Meeting(past_used:, past_lent:) = self.meeting(loan, used.place) else { return false }
+        // What a pointer leads to is none of what is matched.
+        if borrow == Borrow.Matched &&
+                self.mir.before_pointer(self.program, used.place) is Some(steps) &&
+                steps >= past_lent {
+            return false
+        }
+        let lent = self.lent_steps(loan)
+        let is_reached = match used.depth {
+            // And what leads to it stays as it is.
+            .Shallow => borrow == Borrow.Matched ||
+                !(&lent[past_used..]).contains(&Projection.Deref),
+            .Deep => true,
+            .Drop => self.is_destroyed_through(place.local, lent, past_used),
+        }
+        if !is_reached {
             return false
         }
         let is_mutable = match borrow {
-            .Shared => false,
+            .Shared | .Matched => false,
             .Mutable => true,
             .TwoPhase => state.get(loan) == Some(Phase.Activated),
         }
@@ -1868,6 +1940,46 @@ impl Borrowck {
     }
 }
 
+/// Where two paths from one local meet: how many steps of each come before what lies past the end of
+/// the other.
+@derive(Copy, Eq)
+struct Meeting { past_used: usize, past_lent: usize }
+
+impl Meeting {
+    /// Two fields of one struct are apart, and two of one variant; the fields of two variants lie
+    /// over each other, and two positions of an array may be one, as two ranges of it may meet.
+    fn of(lent: &[Projection], used: &[Projection]) -> Option[Meeting] {
+        mut nth = value_step(lent, 0)
+        mut at = value_step(used, 0)
+        mut is_same = true
+        while nth < lent.len() && at < used.len() {
+            if is_same && lent[nth] != used[at] {
+                match lent[nth], used[at] {
+                    .VariantField(variant: a, ..), .VariantField(variant: b, ..) if a != b => { },
+                    .Index(..) | .Range(..), .Index(..) | .Range(..) => { },
+                    _, _ => return None,
+                }
+                is_same = false
+            }
+            nth = value_step(lent, nth + 1)
+            at = value_step(used, at + 1)
+        }
+        Some(Meeting(past_used: nth, past_lent: at))
+    }
+}
+
+/// The step from the `nth` on that leads into a value: a range that another position follows is
+/// passed over, as `xs[0..2][0]` is the value `xs[0]`, and two paths are told apart step by step.
+fn value_step(steps: &[Projection], nth: usize) -> usize {
+    mut nth = nth
+    while nth + 1 < steps.len() &&
+            steps[nth] is .Range(..) &&
+            steps[nth + 1] is .Index(..) | .Range(..) {
+        nth += 1
+    }
+    nth
+}
+
 /// A use of a place and of what is reached through it.
 fn deep(place: Place, kind: UseKind) -> Option[Use] {
     Some(Use(place:, depth: Depth.Deep, kind:))
@@ -1898,4 +2010,37 @@ fn access(kind: UseKind) -> Access {
         .Destroy => Access.Destroy,
         .End => panic("an end is an error of its own"),
     }
+}
+
+test "two paths meet step by step" {
+    let a = Projection.Field(0)
+    let b = Projection.Field(1)
+    let i = Projection.Index(LocalId.new(1))
+    let j = Projection.Index(LocalId.new(2))
+    let r = Projection.Range(start: LocalId.new(3), end: LocalId.new(4))
+    let d = Projection.Deref
+    let meet = |past_used: usize, past_lent: usize| Some(Meeting(past_used:, past_lent:))
+    // One that is lent and one that is used: a field, another, an index, a range, an index in a
+    // range, and what a reference refers to.
+    let steps = [a, b, i, r, r, i, d]
+    let ends = [0_usize, 1, 2, 3, 4, 6, 7]
+    for lent in 0_usize..6 {
+        for used in 0_usize..6 {
+            let is_position = lent >= 2 && lent < 5 && used >= 2 && used < 5
+            let expected = if lent == used || is_position {
+                meet(ends[lent + 1] - ends[lent], ends[used + 1] - ends[used])
+            } else {
+                None
+            }
+            let lent = &steps[ends[lent]..ends[lent + 1]]
+            assert(Meeting.of(lent, &steps[ends[used]..ends[used + 1]]) == expected)
+        }
+    }
+    // What lies past the shorter of the two.
+    assert(Meeting.of(&[r, i, d, a], &[j]) == meet(2, 1))
+    assert(Meeting.of(&[i, d], &[r, j, d, a]) == meet(2, 3))
+    assert(Meeting.of(&[r, r, i], &[]) == meet(2, 0))
+    // Past two positions that may be one, nothing is told apart.
+    assert(Meeting.of(&[i, a, d], &[r, j, b]) == meet(2, 3))
+    assert(Meeting.of(&[a, i], &[b, i]) == None)
 }

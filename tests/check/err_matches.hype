@@ -1,5 +1,6 @@
 //- package
 name = "corpus.err_matches"
+unsafe = true
 dependencies = (shapes: (path: "shapes"))
 //- shapes/package
 name = "corpus.shapes"
@@ -92,6 +93,49 @@ fn changes(b: Name) {
     match &mut held { Name(text:) if set(&mut held.text) => { *text = 0 }, _ => { } }
     match held.move() { n if held.text > n.text => { }, _ => { } }
 }
+// Nor a reference or a pointer that what is matched is reached through.
+fn leads(p: *mut Case) {
+    mut c = Case(of: Kind.Num(1), count: 0)
+    mut other = Case(of: Kind.Text("a"), count: 0)
+    mut r = &mut c
+    match r.of {
+        .Num(n) if {
+            r = &mut other
+            true
+        } => { n.drop() },
+        _ => { },
+    }
+    mut whole = &c
+    match *whole {
+        Case(of: .Num(n), ..) if {
+            whole = &other
+            true
+        } => { n.drop() },
+        _ => { },
+    }
+    mut held = Holder(inner: &mut c)
+    match held.inner.of {
+        .Num(n) if {
+            held.inner = &mut other
+            true
+        } => { n.drop() },
+        _ => { },
+    }
+    mut q = p
+    unsafe {
+        match (*q).of {
+            .Num(n) if {
+                q = p
+                n > 0
+            } => { },
+            _ => { },
+        }
+    }
+}
+struct Case { of: Kind, count: i32 }
+enum Kind { Num(n: i32), Text(text: &Str) }
+struct Holder { inner: &mut Case }
+
 enum Maybe { Full(n: Name), Bare }
 fn give(n: Name) -> bool { true }
 fn change(n: &mut Name) -> bool { true }
@@ -99,9 +143,22 @@ fn set(n: &mut i32) -> bool { true }
 fn call(f: fn() -> i32) -> bool { true }
 
 // What is matched is not changed by what is matched after it.
-fn later(n: i32) {
+fn later(n: i32, mut text: &Str) {
     mut m = n
     match m, add(&mut m) { a, b => { } }
+    let short = [[1_u8]]
+    let long = [[1_u8], [2], [3]]
+    mut rows: &[Array[u8, 1]] = &long
+    match rows[2], {
+        rows = &short
+        1_i32
+    } { row, _ => { let first = row[0] } }
+    match text[0..2], add(&mut m) { "0x", _ => { }, _, _ => { } }
+    match text[0..2], shorten(&mut text) { "0x", _ => { }, _, _ => { } }
+}
+fn shorten(text: &mut &Str) -> i32 {
+    *text = ""
+    0
 }
 fn add(n: &mut i32) -> i32 {
     *n += 1

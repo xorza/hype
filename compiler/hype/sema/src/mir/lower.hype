@@ -29,6 +29,7 @@ use program.layouts.position_ty
 use program.names.{run_place, ty_phrase}
 use program.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
 use program.package.Symbol
+use program.regions.region_count
 use program.solve.{operator_of, solve}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
@@ -202,6 +203,9 @@ pub struct Lowerer {
     /// The reads of the assignment or the end of a block that comes next, until it is
     /// written and they get its point.
     pending: Vec[(place: Place, node: NodeId)],
+    /// How many of `pending`, from the first, wait for a statement after that one too: those of
+    /// operands, while the ones beside them are made.
+    waiting: usize,
     /// The locals whose storage is live where the lowering stands, in the order begun: the
     /// innermost scope's last.
     live: Vec[LocalId],
@@ -239,6 +243,8 @@ pub struct Lowerer {
     /// an arm whose guard is being lowered, in the scrutinee.
     elsewhere: Vec[(binding: BindingId, place: Place)],
     captured: Vec[Captured],
+    /// Each place a binding was given, one of a `defer` at each exit it is lowered at.
+    given: Vec[Given],
     implementations: Vec[Implementation],
     uncopied: Vec[LocalId],
     branches: Branches,
@@ -398,6 +404,7 @@ impl Lowerer {
             nodes: Vec.new(heap),
             reads: Vec.new(heap),
             pending: Vec.new(heap),
+            waiting: 0,
             live: Vec.new(heap),
             locals: Table.new(heap),
             projections: projections.move(),
@@ -419,6 +426,7 @@ impl Lowerer {
             param_count: 0,
             elsewhere: Vec.new(heap),
             captured: Vec.new(heap),
+            given: Vec.new(heap),
             implementations: Vec.new(heap),
             uncopied: Vec.new(heap),
             branches:,
@@ -428,13 +436,13 @@ impl Lowerer {
             .Function(ret) => {
                 lowerer.locals.push(Local(ty: ret, name: None, known: None)).drop()
                 let known = lowerer.span(hir.nodes[hir.root])
+                lowerer.param_count = hir.param_count
                 mut others = hir.bindings.ids()
                 for _ in 0..hir.param_count {
                     let id = others.next() else { break }
                     let binding = id
                     lowerer.declare(binding, known).drop()
                 }
-                lowerer.param_count = hir.param_count
                 hir.root
             },
             .Closure(nth) => lowerer.closure_params(&hir.closures[nth]),
@@ -465,11 +473,12 @@ impl Lowerer {
         let name = LocalName.Name(captures_symbol)
         let env = self.locals.push(Local(ty: env_ty, name: Some(name), known: None))
         let known = self.span(self.hir.nodes[closure.root])
+        self.param_count = closure.params.end() - closure.params.start() + 1
         for binding in closure.params {
             self.declare(BindingId.new(binding), known).drop()
         }
-        self.param_count = closure.params.end() - closure.params.start() + 1
-        let captures = &self.hir.captures[closure.captures.start()..closure.captures.end()]
+        let hir = self.hir
+        let captures = &hir.captures[closure.captures.start()..closure.captures.end()]
         for field in 0..captures.len() {
             let capture = &captures[field]
             self.projection.clear()
@@ -482,7 +491,7 @@ impl Lowerer {
             }
             let projection = self.projections.intern(self.projection.as_slice())
             let place = Place(local: env, projection:)
-            self.elsewhere.push((binding: capture.binding, place:))
+            self.hold_elsewhere(capture.binding, place)
             if self.is_named(capture.binding) {
                 let name = self.hir.bindings[capture.binding].name
                 self.captured.push(Captured(name:, place:))
@@ -555,7 +564,30 @@ impl Lowerer {
             self.binding_locals.resize(nth + 1, None)
         }
         self.binding_locals[nth] = Some(local)
+        self.note_given(binding, Place.whole(local))
         local
+    }
+
+    /// Has `binding` be at `place`, which is in no local of its own.
+    fn hold_elsewhere(self: &mut Self, binding: BindingId, place: Place) {
+        self.elsewhere.push((binding:, place:))
+        self.note_given(binding, place)
+    }
+
+    /// Notes that `binding` is at `place`, where the body has it of its caller or for an effect: a
+    /// parameter, what a closure captured, and what a `with` passes.
+    fn note_given(self: &mut Self, binding: BindingId, place: Place) {
+        let Binding(name:, role:, ..) = self.hir.bindings[binding]
+        let given = match role {
+            .Effect(effect_def) => GivenAs.Effect(effect_def),
+            .Named | .Pattern => if place.local.index() <= self.param_count {
+                GivenAs.Value(name)
+            } else {
+                return
+            },
+            .Implementation(..) => return,
+        }
+        self.given.push(Given(place:, given:))
     }
 
     /// A local of its own for a value in between, which lives to the end of the scope the
@@ -705,13 +737,22 @@ impl Lowerer {
         }
     }
 
-    /// The reads noted get the point of the assignment or the end of a block written next.
+    /// The reads noted, but those that wait, get the point of the assignment or the end of a
+    /// block written next.
     fn settle_reads(self: &mut Self) {
         let at = Point(block: self.current, statement: self.statements.len())
-        for pending in &self.pending {
+        for pending in &self.pending[self.waiting..] {
             self.reads.push(Read(at:, place: pending.place, node: pending.node))
         }
-        self.pending.clear()
+        self.pending.truncate(self.waiting)
+    }
+
+    /// What is noted so far waits, while other statements are written before the one that reads it.
+    /// `waiting` is to be what this gives once they are.
+    fn wait_reads(self: &mut Self) -> usize {
+        let outer = self.waiting
+        self.waiting = self.pending.len()
+        outer
     }
 
     pub(parent) fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
@@ -832,11 +873,11 @@ impl Lowerer {
     }
 
     /// Whether an expression reads a place where it stands: a binding, a part of one, what a
-    /// reference refers to, a value of an array, one of them moved, or the program's data, whose
+    /// reference refers to, a value or a range of an array, one of them moved, or the program's data, whose
     /// name is a copy of its own where its type is not `Copy`.
     fn is_read(self: &mut Self, expr: ExprId) -> bool {
         match self.hir.exprs[expr] {
-            .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Move(..) => true,
+            .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Slice(..) | .Move(..) => true,
             .Global(..) | .Constant(..) => is_copy(self.program, self.ty(expr), self.env),
             _ => false,
         }
@@ -925,14 +966,26 @@ impl Lowerer {
         }
     }
 
-    /// Lowers an expression, its value going to `dest`. A value with no bytes is written
-    /// nowhere.
+    /// Writes the `()` of an expression that gives it by no statement of its own, so that a local
+    /// has its value on each way to where it is read. The result is read by nothing in the body.
+    fn write_unit(self: &mut Self, dest: Dest, expr: ExprId) {
+        if dest.place() is Some(place) &&
+                place.local != RESULT &&
+                self.program.types[self.ty(expr)] == TyKind.Unit {
+            let unit = Operand.Const(self.program.types.values.intern(Value.Unit))
+            self.push(place, Rvalue.Use(unit), self.hir.nodes[expr])
+        }
+    }
+
+    /// Lowers an expression, its value going to `dest`.
     fn lower(self: &mut Self, heap: Heap, expr: ExprId, dest: Dest) {
         let hir = self.hir
         let node = hir.nodes[expr]
         match hir.exprs[expr] {
             .Literal(value) => {
-                if dest.place() is Some(place) && self.program.types[self.ty(expr)] != TyKind.Unit {
+                if self.program.types[self.ty(expr)] == TyKind.Unit {
+                    self.write_unit(dest, expr)
+                } else if dest.place() is Some(place) {
                     self.push(place, Rvalue.Use(Operand.Const(value)), node)
                 }
             },
@@ -972,7 +1025,12 @@ impl Lowerer {
                     return
                 }
                 let mark = self.operand_stack.len()
-                self.push_operands(heap, args.len(), |nth| args[nth])
+                if intrinsic is Some(intrinsic) &&
+                        intrinsic.holds_first(args.len() > 0 && hir.exprs[args[0]] is .Move(..)) {
+                    self.push_values(heap, args.len(), 1, |nth| args[nth])
+                } else {
+                    self.push_operands(heap, args.len(), |nth| args[nth])
+                }
                 let ends = match intrinsic {
                     Some(.OutOfMemory) => Some(PanicKind.OutOfMemory),
                     Some(.Unreachable) => Some(PanicKind.Unreachable),
@@ -1179,11 +1237,12 @@ impl Lowerer {
                 let place = self.place(heap, place)
                 if needs_drop(self.program, ty) {
                     // As Rust: the new value is made, what the place holds ends, and the
-                    // new value is written. One read where it is, from another local, is
-                    // read as it is written: nothing in between runs to tell.
+                    // new value is written. One read where it is, from another local and through
+                    // no loan, is read as it is written: nothing in between runs to tell.
                     let is_apart = self.is_read(value) &&
                         self.is_inert(value) &&
-                        self.is_of_other(value, place.local)
+                        self.is_of_other(value, place.local) &&
+                        !self.is_behind_loan(value)
                     let made = (!is_apart).then(|| self.operand_in_temp(heap, value))
                     if made is Some(_) {
                         self.check_again(place, node)
@@ -1191,19 +1250,23 @@ impl Lowerer {
                     self.drop_place(place, node)
                     let value = made else self.operand(heap, value)
                     self.push(place, Rvalue.Use(value), node)
-                } else if place.projection == WHOLE && self.is_written_once(value) {
+                } else if place.projection == WHOLE &&
+                        self.is_written_once(value) &&
+                        !self.reads_loan(value) {
                     self.lower(heap, value, Dest.Init(place))
                 } else {
                     // A part is written by one statement, the assignment's: what is wrong
                     // with writing it is reported there. So is a value written in more than one,
-                    // or before what it is made in ends: it is made in a local of its own first.
+                    // or before what it is made in ends, or one that reads through a loan, which
+                    // may be of the place: it is made in a local of its own first.
                     let is_inert = self.is_inert(value)
-                    let value = self.operand(heap, value)
+                    let value = self.operand_apart(heap, value)
                     if !is_inert {
                         self.check_again(place, node)
                     }
                     self.push(place, Rvalue.Use(value), node)
                 }
+                self.write_unit(dest, expr)
             },
             .Assign(op: Some(op), place:, value:) => {
                 // What the place is is found once, and it is read before the value runs, as
@@ -1219,11 +1282,14 @@ impl Lowerer {
                     lhs = self.read(before, ty)
                 }
                 let is_inert = self.is_inert(value)
-                let rhs = self.operand(heap, value)
+                let outer = self.wait_reads()
+                let rhs = self.operand_apart(heap, value)
+                self.waiting = outer
                 if !is_inert {
                     self.check_again(place, node)
                 }
                 self.push(place, Rvalue.Binary(op:, lhs:, rhs:), node)
+                self.write_unit(dest, expr)
             },
             .Ref(borrow:, place: of) => {
                 let is_closure = self.is_closure_written(of)
@@ -1243,11 +1309,17 @@ impl Lowerer {
                 if constant is Some(_) || is_closure || self.is_of_copied_name(of) {
                     self.uncopied.push(place.local)
                 }
+                if borrow.mutability() == Mutability.Mutable {
+                    assert(!self.is_of_data(of))
+                }
                 self.note_read(place, hir.nodes[of])
                 let dest = self.place_of(dest, expr)
                 self.push(dest, Rvalue.Ref(borrow:, place:), node)
             },
-            .Drop(value) => self.lower(heap, value, Dest.Discard),
+            .Drop(value) => {
+                self.lower(heap, value, Dest.Discard)
+                self.write_unit(dest, expr)
+            },
             .Block(stmts:, tail:) => {
                 self.open_scope(node)
                 for statement in hir.lists.get(stmts) {
@@ -1271,6 +1343,9 @@ impl Lowerer {
                     self.exit(mark, hir.nodes[tail])
                 }
                 self.close_scope(heap)
+                if tail is None {
+                    self.write_unit(dest, expr)
+                }
             },
             .If(cond:, then:, otherwise:) => {
                 let mark = self.live.len()
@@ -1285,9 +1360,13 @@ impl Lowerer {
                 if else_block is Some(else_block) && otherwise is Some(otherwise) {
                     self.enter(else_block)
                     self.lower(heap, otherwise, dest)
+                    self.exit(mark, node)
                     self.end(Terminator.Goto(join), node)
                 }
                 self.enter(join)
+                if otherwise is None {
+                    self.write_unit(dest, expr)
+                }
             },
             .Chosen(branches:, nth:) => {
                 self.lower_chosen(heap, hir.lists.get(branches), nth, dest, node)
@@ -1302,6 +1381,7 @@ impl Lowerer {
                 self.condition(heap, cond, live, exit, self.span(hir.nodes[body]).end())
                 let around = Loop(next: head, exit:, live:, scopes: self.scopes.len())
                 self.lower_loop_body(heap, body, around, node)
+                self.write_unit(dest, expr)
             },
             .Loop(body) => {
                 let body_block = self.block()
@@ -1315,6 +1395,7 @@ impl Lowerer {
                     scopes: self.scopes.len(),
                 )
                 self.lower_loop_body(heap, body, around, node)
+                self.write_unit(dest, expr)
             },
             .Break => {
                 let around = *(self.loops.last() else { panic("a `break` is inside a loop") })
@@ -1987,7 +2068,9 @@ impl Lowerer {
             if subject.taking == Taking.Read {
                 let lent = self.lent_ty(subject.ty)
                 let lent = self.flag_local(lent)
-                self.lend_to(lent, subject.place, subject.read_node, subject.read_node)
+                self.note_read(subject.place, subject.read_node)
+                let value = Rvalue.Ref(borrow: Borrow.Matched, place: subject.place)
+                self.push(lent, value, subject.read_node)
                 held.push(Held(lent:, subject: *subject))
             }
         }
@@ -2158,7 +2241,7 @@ impl Lowerer {
                 let lent = self.flag_local(lent)
                 self.part(lent, Projection.Deref)
             }
-            self.elsewhere.push((binding:, place:))
+            self.hold_elsewhere(binding, place)
         }
         self.pat_bindings.clear()
         let untested = self.lower_cases(pats, subjects, Binds.Lent, asked, false)
@@ -2601,6 +2684,12 @@ impl Lowerer {
     }
 
     fn deinit(self: &mut Self, place: Place, read_node: NodeId, node: NodeId) {
+        // A value of an array has no path of its own to end.
+        assert(
+            self.projections.get(place.projection).iter().all(|step| {
+                step is .Field(..) | .VariantField(..)
+            }),
+        )
         self.note_read(place, read_node)
         self.settle_reads()
         self.statements.push(Statement.Deinit(place))
@@ -2619,6 +2708,16 @@ impl Lowerer {
         }
     }
 
+    /// The value of an expression as an operand that reads through no loan, so the place that is
+    /// written may be the one lent.
+    fn operand_apart(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
+        if self.is_read(expr) && self.is_behind_loan(expr) {
+            self.operand_in_temp(heap, expr)
+        } else {
+            self.operand(heap, expr)
+        }
+    }
+
     fn operand_in_temp(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
         let ty = self.ty(expr)
         let value = self.temp(ty, self.hir.nodes[expr])
@@ -2627,11 +2726,16 @@ impl Lowerer {
     }
 
     /// Whether evaluating the expression writes to no place: a literal, a binding, a part of
-    /// one or what a reference in one refers to, or one of these moved. A part of what is
-    /// moved is none: the move goes to a local of its own first.
+    /// one or what a reference in one refers to, one of these moved, or an operator on such. A
+    /// part of what is moved is none: the move goes to a local of its own first.
     fn is_inert(self: &Self, expr: ExprId) -> bool {
         mut expr = match self.hir.exprs[expr] {
             .Move(place) => place,
+            .Unary(operand: value, ..) | .Convert(value:, ..) | .Len(value) => {
+                return self.is_inert(value)
+            },
+            .Binary(lhs:, rhs:, ..) => return self.is_inert(lhs) && self.is_inert(rhs),
+            .MulAdd(floats) => return floats.iter().all(|float| self.is_inert(*float)),
             _ => expr,
         }
         loop {
@@ -2666,6 +2770,45 @@ impl Lowerer {
             Some(read) => read != local,
             None => false,
         }
+    }
+
+    /// Whether the statement or the call that writes the expression's value reads through a loan
+    /// made in this body, which may be of the place the value is written to.
+    fn reads_loan(self: &Self, expr: ExprId) -> bool {
+        match self.hir.exprs[expr] {
+            .Field(..) | .Index(..) | .Deref(..) | .Move(..) => self.is_behind_loan(expr),
+            // What a call is given a reference to, it reads until it has given its result.
+            .Call(args:, ..) => self.hir.lists.get(args).iter().any(|arg| self.lends(*arg)),
+            .CallFn(callee:, args:) => self.lends(callee) ||
+                self.hir.lists.get(args).iter().any(|arg| self.lends(*arg)),
+            .Unary(operand: value, ..) |
+            .Convert(value:, ..) |
+            .Len(value) |
+            .Own(value) |
+            .Unsize(value) |
+            .Unmark(value) |
+            .Implementation(value) |
+            .Pointer(value) => self.is_behind_loan(value),
+            .Binary(lhs:, rhs:, ..) => self.is_behind_loan(lhs) || self.is_behind_loan(rhs),
+            .MulAdd(floats) => floats.iter().any(|float| self.is_behind_loan(*float)),
+            // What it refers to is not read, only the reference that leads there.
+            .Ref(place:, ..) => {
+                mut place = place
+                loop {
+                    place = match self.hir.exprs[place] {
+                        .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => base,
+                        .Deref(reference) => return self.is_behind_loan(reference),
+                        _ => return false,
+                    }
+                }
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether an argument is read through a loan or may hold one.
+    fn lends(self: &Self, arg: ExprId) -> bool {
+        region_count(self.program, self.ty(arg)) > 0 || self.is_behind_loan(arg)
     }
 
     /// Whether a place is behind a reference made in this body, and so behind a loan that lasts
@@ -2719,6 +2862,7 @@ impl Lowerer {
                 break
             }
         }
+        let outer = self.waiting
         for nth in 0..count {
             let expr = expr(nth)
             let is_early = nth < early || is_reserved && self.is_behind_loan(expr)
@@ -2728,7 +2872,9 @@ impl Lowerer {
                 self.operand(heap, expr)
             }
             self.operand_stack.push(operand)
+            self.wait_reads().drop()
         }
+        self.waiting = outer
     }
 
     fn operand_pair(self: &mut Self, heap: Heap, lhs: ExprId, rhs: ExprId) -> Array[Operand, 2] {
@@ -2761,21 +2907,30 @@ impl Lowerer {
             },
             .Index(base:, index:) => {
                 let base = self.place(heap, base)
+                let node = self.hir.nodes[expr]
                 let step = Projection.Index(self.position(heap, index))
-                self.check_step(base, step, self.hir.nodes[expr])
+                if !self.is_inert(index) {
+                    self.check_again(base, node)
+                }
+                self.check_step(base, step, node)
                 self.part(base, step)
             },
             .Slice(base:, start:, end:, limits:) => {
                 let base = self.place(heap, base)
-                let start = match start {
+                let node = self.hir.nodes[expr]
+                let first = match start {
                     Some(start) => Some(self.position(heap, start)),
                     None => None,
                 }
-                let end = match end {
+                let last = match end {
                     Some(end) => Some(self.position(heap, end)),
                     None => None,
                 }
-                let step = self.range_of(base, start, end, limits, self.hir.nodes[expr])
+                if start is Some(start) && !self.is_inert(start) ||
+                        end is Some(end) && !self.is_inert(end) {
+                    self.check_again(base, node)
+                }
+                let step = self.range_of(base, first, last, limits, node)
                 self.part(base, step)
             },
             _ => {
@@ -2943,6 +3098,7 @@ impl Lowerer {
     /// number of values is its type's, which no code changes.
     fn check_again(self: &mut Self, place: Place, node: NodeId) {
         let steps = self.projections.get(place.projection).len()
+        let outer = self.wait_reads()
         mut ty = self.locals[place.local].ty
         for nth in 0..steps {
             let step = self.projections.get(place.projection)[nth]
@@ -2960,6 +3116,7 @@ impl Lowerer {
             )
             self.check_step(of, step, node)
         }
+        self.waiting = outer
     }
 
     /// A type the check of the body interned.
@@ -2999,7 +3156,6 @@ impl Lowerer {
 
     /// The body, without the blocks nothing reaches.
     fn finish(mut self: Self, heap: Heap) -> Lowered {
-        let given = self.given(heap)
         mut is_reached = Vec.filled(heap, self.blocks.len(), false)
         mut found = Vec.from(heap, [ENTRY])
         loop {
@@ -3101,41 +3257,11 @@ impl Lowerer {
         Lowered(
             mir: mir.move(),
             reads: reads.move(),
-            given: given.move(),
+            given: self.given.move(),
             implementations: self.implementations.move(),
             uncopied: self.uncopied.move(),
             has_unchosen: self.has_unchosen,
         )
-    }
-
-    /// What the body has of its caller, and for each effect: its parameters, what a closure
-    /// captured, and what a `with` passes.
-    fn given(self: &Self, heap: Heap) -> Vec[Given] {
-        mut found: Vec[Given] = Vec.new(heap)
-        for nth in 0..self.binding_locals.len() {
-            if self.binding_locals[nth] is Some(local) {
-                let binding = BindingId.new(self.first_binding + nth)
-                self.push_given(binding, Place.whole(local), &mut found)
-            }
-        }
-        for (binding:, place:) in &self.elsewhere {
-            self.push_given(*binding, *place, &mut found)
-        }
-        found
-    }
-
-    fn push_given(self: &Self, binding: BindingId, place: Place, found: &mut Vec[Given]) {
-        let Binding(name:, role:, ..) = self.hir.bindings[binding]
-        let given = match role {
-            .Effect(effect_def) => GivenAs.Effect(effect_def),
-            .Named | .Pattern => if place.local.index() <= self.param_count {
-                GivenAs.Value(name)
-            } else {
-                return
-            },
-            .Implementation(..) => return,
-        }
-        found.push(Given(place:, given:))
     }
 }
 

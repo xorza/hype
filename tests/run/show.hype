@@ -67,6 +67,8 @@ enum Word { Empty, One(text: &Str), Two(first: &Str, second: char) }
 /// A text and a `char` inside another value stand in quotes.
 fn inside(heap: Heap)
         uses Out {
+    say(heap, "${["abc"]}")
+    say(heap, "${1_i32} ${["abc"]}")
     say(heap, "${&["a, b", "", "c"]} ${['a', '\'', '"', '\\', '\n', '\u{85}', 'é']}")
     say(heap, "${Some("a")} ${Some('a')} ${Some(Some(1_i32))} ${Some(&&"a")}")
     say(heap, "${Named(name: String.from(heap, "Ann"), mark: '$')}")

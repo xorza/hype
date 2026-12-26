@@ -20,7 +20,8 @@ struct Constraint {
 struct Lifetime {
     Constraint *first, *last;
     Constraint *guarantees;
-    const Lifetime *visited, *known;
+    // The last search of the body and the last of the signature's promises that met it.
+    size_t visited, known;
     const Instruction *blame;
     Lifetime *next, *via;
     size_t slot, position;
@@ -51,10 +52,15 @@ typedef struct {
     bool destroying;
 } Region;
 
+// What a region of a source is to one of the result that depends on it.
+typedef enum { TIE_NONE, TIE_OUTLIVES, TIE_SAME } Tie;
+
 typedef enum { OUTLIVES_USE, OUTLIVES_RESULT, OUTLIVES_CONSTANT } Escape;
 struct Loan {
     Lifetime lifetime;
     Point *made;
+    // What leads to the place lent: of one matched behind a pointer, to that pointer.
+    const Projection *field;
     Escape escape;
     bool universal, reported_end;
     Loan *next;
@@ -85,6 +91,7 @@ typedef struct {
     struct RegionJoin *joins;
     ParamRegions *params;
     size_t param_count;
+    size_t searches;
 } Loans;
 
 void liveness(Loans *loans, const Drop *drops);
@@ -93,10 +100,11 @@ void relate(Loans *loans, Lifetime *from, Lifetime *into, bool invariant, const 
 Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, size_t position);
 Lifetime *argument_lifetime(Loans *loans, Operand arg, size_t position);
 Lifetime *new_lifetimes(Loans *loans, size_t count);
-void reach(Lifetime *start, const bool *through);
+size_t reach(Loans *loans, Lifetime *start, const bool *through);
 bool holds_parameter(Type type, const Parameter *parameter);
 bool handed_parameter(const Function *f, const Parameter *parameter);
 void assume_contract(Loans *loans, Contract contract);
+Tie source_tie(const Binding *source, Type declared, Type type, size_t position, RegionInfo result);
 void constrain_call(Loans *loans, const Instruction *call);
 void check_signature(Loans *loans);
 void check_effects(Loans *loans);
@@ -110,6 +118,20 @@ struct ClosureUse {
     size_t position;
     const ClosureUse *next;
 };
+
+// A region of what a closure captured, by its position in the closure's type, or of its result,
+// which each call gives alike.
+typedef struct {
+    bool given;
+    size_t position;
+} ClosureRegion;
+// That one of them outlives another in the closure's body.
+typedef struct ClosureTie ClosureTie;
+struct ClosureTie {
+    ClosureRegion longer, shorter;
+    const ClosureTie *next;
+};
+const ClosureTie *given_ties(Loans *loans, Arena *scratch);
 const Function *function_inside(Type type);
 const ClosureUse *check_withs(Loans *loans, Arena *scratch);
 void check_access(Loans *loans);

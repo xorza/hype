@@ -171,6 +171,7 @@ struct Function {
     size_t closure_count;
     Type callable;
     const struct ClosureUse *asks;
+    const struct ClosureTie *ties;
     // Positions introduced by type arguments, counting the result before the parameters.
     size_t given_count;
     const size_t *given;

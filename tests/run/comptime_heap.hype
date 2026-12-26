@@ -11,6 +11,7 @@ use core.map.Map
 use core.marker.Copy
 use core.mem.size_of
 use core.string.String
+use core.sync.Atomic
 use core.vec.Vec
 use std.out.Out
 
@@ -149,6 +150,21 @@ fn print_leaked(heap: Heap)
     Out.print(sum)
 }
 
+// Each value that is kept is asked, and no type that none is of.
+struct Refs[T] { comptime for f in T.fields { f.name: &f.type } }
+struct Pair { a: i32, b: i32 }
+comptime REFS = fn(heap: Heap) -> Refs[Pair] {
+    Refs(a: Box.new(heap, 3_i32).leak(), b: Box.new(heap, 4_i32).leak())
+}
+comptime NO_ATOMIC = fn(heap: Heap) -> Option[&Atomic[i32]] {
+    Box.new(heap, 1_i32).drop()
+    None
+}
+struct Gen[T] { of: T }
+struct Outer { inner: Option[&Gen[u8]], n: i32 }
+impl Copy for Outer { }
+comptime OUTER = fn(heap: Heap) -> &Outer { Box.new(heap, Outer(inner: None, n: 1)).leak() }
+
 fn main(heap: Heap)
         uses Out {
     print_leaked(heap)
@@ -167,6 +183,7 @@ fn main(heap: Heap)
     Out.print(
         "${PRIME_COUNT} ${size_of[Array[u8, PRIME_COUNT]]()} ${DISTINCT} ${DIGITS[0]} ${DIGITS[3]}",
     )
+    Out.print("${*REFS.a} ${*REFS.b} ${NO_ATOMIC is None} ${OUTER.n}")
     match PARSED {
         Ok(longest) => Out.print(longest),
         Err(error) => Out.print(error),

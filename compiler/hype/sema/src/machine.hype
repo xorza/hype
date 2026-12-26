@@ -73,7 +73,8 @@ pub enum Returned {
     /// A value whose references are all to data of the program, or to blocks of the heap that were
     /// not freed. `blocks` are the program's next globals, in their order: each refers to those
     /// before it alone.
-    Constant(value: Constant, blocks: Vec[BlockData]),
+    /// `kept` are the types of the values in the blocks, each once.
+    Constant(value: Constant, blocks: Vec[BlockData], kept: Vec[TyId]),
 }
 
 /// Why comptime keeps nothing of what the function called first returned.
@@ -809,7 +810,13 @@ impl Machine {
         if self.whole_text(program, ty, value.links.as_slice())? is Some(text) {
             return Ok(Returned.Value(Value.Text(text)))
         }
-        Ok(Returned.Constant(value: value.move(), blocks: kept.blocks()?))
+        Ok(
+            Returned.Constant(
+                value: value.move(),
+                blocks: kept.blocks()?,
+                kept: Vec.from_slice(program.heap, kept.types()),
+            ),
+        )
     }
 
     /// The text the result of the type `ty` refers to, whose references are `links`, where it is

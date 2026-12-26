@@ -79,6 +79,19 @@ fn two() uses dyn Fs {
     Fs.with_each(rule.check)
 }
 
+// Once, also where the `defer` runs at two ends.
+fn at_two_ends(c: bool) -> i64 {
+    defer put({
+        with Fs = Disk(at: 0) {
+            Fs.with_each(|| Fs.read())
+            2
+        }
+    })
+    if c { return 1 }
+    2
+}
+fn put(n: i64) { }
+
 // What the caller gave may hold any closure.
 fn unknown(f: &fn() -> i64, of: &dyn Named, a: &i64) uses Out {
     Out.each(f)

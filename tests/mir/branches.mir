@@ -137,3 +137,110 @@ bb7:
     return
 bb8:
     return
+main.unit
+    _0: ()
+    _1: bool c
+    _2: () u
+    _3: i64
+    _4: ()
+bb0:
+    StorageLive(_2)
+    switch _1 [0: bb3, else: bb1]
+bb1:
+    StorageLive(_3)
+    _3 = call main.early(1_i64) -> bb2
+bb2:
+    _2 = ()
+    StorageDead(_3)
+    goto bb4
+bb3:
+    _2 = ()
+    goto bb4
+bb4:
+    StorageLive(_4)
+    _4 = move _2
+    StorageDead(_4)
+    StorageDead(_2)
+    return
+main.otherwise
+    _0: i64
+    _1: bool c
+    _2: Pair
+bb0:
+    switch _1 [0: bb2, else: bb1]
+bb1:
+    _0 = 1_i64
+    goto bb4
+bb2:
+    StorageLive(_2)
+    _2 = Pair(a: 2_i64, b: 3_i64)
+    _0 = _2.a
+    drop _2 -> bb3
+bb3:
+    StorageDead(_2)
+    goto bb4
+bb4:
+    return
+main.loop_in_a_field
+    _0: Last
+    _1: &[i64] ns
+    _2: ()
+    _3: &[i64] for
+    _4: usize for
+    _5: bool
+    _6: usize
+    _7: &i64 n
+    _8: usize
+    _9: usize
+    _10: bool
+    _11: i64 one
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = _1
+    goto bb1
+bb1:
+    StorageLive(_4)
+    _4 = 0_usize
+    goto bb2
+bb2:
+    StorageLive(_5)
+    StorageLive(_6)
+    _6 = Len(*_3)
+    _5 = Lt(_4, _6)
+    switch _5 [0: bb3, else: bb4]
+bb3:
+    StorageDead(_6)
+    StorageDead(_5)
+    goto bb6
+bb4:
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageLive(_7)
+    StorageLive(_8)
+    _8 = _4
+    StorageLive(_9)
+    _9 = Len(*_3)
+    StorageLive(_10)
+    _10 = Lt(_8, _9)
+    assert(_10, "index out of bounds") -> bb5
+bb5:
+    _7 = &(*_3)[_8]
+    StorageDead(_10)
+    StorageDead(_9)
+    StorageDead(_8)
+    _4 = Add(_4, 1_usize)
+    StorageLive(_11)
+    _11 = *_7
+    StorageDead(_11)
+    StorageDead(_7)
+    goto bb2
+bb6:
+    StorageDead(_4)
+    _2 = ()
+    StorageDead(_3)
+    goto bb7
+bb7:
+    _0 = Last(done: _2, n: 1_i64)
+    StorageDead(_2)
+    return

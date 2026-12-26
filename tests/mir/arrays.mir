@@ -240,6 +240,137 @@ bb2:
     StorageDead(_2)
     StorageDead(_1)
     return
+main.beside
+    _0: i64
+    _1: &[&[i64]] rows
+    _2: usize n
+    _3: i64
+    _4: usize
+    _5: usize
+    _6: bool
+    _7: usize
+    _8: usize
+    _9: bool
+    _10: usize
+    _11: usize
+    _12: bool
+    _13: usize
+    _14: usize
+    _15: usize
+    _16: bool
+    _17: usize
+    _18: bool
+bb0:
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = 0_usize
+    StorageLive(_5)
+    _5 = Len(*_1)
+    StorageLive(_6)
+    _6 = Lt(_4, _5)
+    assert(_6, "index out of bounds") -> bb1
+bb1:
+    StorageLive(_7)
+    _7 = Add(_2, 1_usize)
+    StorageLive(_8)
+    _8 = Len(*(*_1)[_4])
+    StorageLive(_9)
+    _9 = Lt(_7, _8)
+    assert(_9, "index out of bounds") -> bb2
+bb2:
+    _3 = (*(*_1)[_4])[_7]
+    StorageLive(_10)
+    _10 = 1_usize
+    StorageLive(_11)
+    _11 = Len(*_1)
+    StorageLive(_12)
+    _12 = Lt(_10, _11)
+    assert(_12, "index out of bounds") -> bb3
+bb3:
+    StorageLive(_13)
+    StorageLive(_14)
+    _14 = Len(*_1)
+    _13 = Sub(_14, 1_usize)
+    StorageLive(_15)
+    _15 = Len(*_1)
+    StorageLive(_16)
+    _16 = Lt(_10, _15)
+    assert(_16, "index out of bounds") -> bb4
+bb4:
+    StorageLive(_17)
+    _17 = Len(*(*_1)[_10])
+    StorageLive(_18)
+    _18 = Lt(_13, _17)
+    assert(_18, "index out of bounds") -> bb5
+bb5:
+    _0 = Add(_3, (*(*_1)[_10])[_13])
+    StorageDead(_18)
+    StorageDead(_17)
+    StorageDead(_16)
+    StorageDead(_15)
+    StorageDead(_14)
+    StorageDead(_13)
+    StorageDead(_12)
+    StorageDead(_11)
+    StorageDead(_10)
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+main.behind
+    _0: i64
+    _1: &[&[i64]] rows
+    _2: usize
+    _3: usize
+    _4: bool
+    _5: usize
+    _6: usize
+    _7: bool
+    _8: usize
+    _9: bool
+bb0:
+    StorageLive(_2)
+    _2 = 0_usize
+    StorageLive(_3)
+    _3 = Len(*_1)
+    StorageLive(_4)
+    _4 = Lt(_2, _3)
+    assert(_4, "index out of bounds") -> bb1
+bb1:
+    StorageLive(_5)
+    _5 = call main.at() -> bb2
+bb2:
+    StorageLive(_6)
+    _6 = Len(*_1)
+    StorageLive(_7)
+    _7 = Lt(_2, _6)
+    assert(_7, "index out of bounds") -> bb3
+bb3:
+    StorageLive(_8)
+    _8 = Len(*(*_1)[_2])
+    StorageLive(_9)
+    _9 = Lt(_5, _8)
+    assert(_9, "index out of bounds") -> bb4
+bb4:
+    _0 = (*(*_1)[_2])[_5]
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.at
+    _0: usize
+bb0:
+    _0 = 1_usize
+    return
 main.last[2]
     _0: u8
     _1: &Array[u8, 2] xs

@@ -2,16 +2,28 @@ main.clear
     _0: usize
     _1: *mut T p
     _2: usize bytes
-    _3: usize align
+    _3: *mut T
+    _4: usize align
+    _5: *mut T
+    _6: *mut T
 bb0:
     StorageLive(_2)
-    _2 = SizeOfValue(_1)
     StorageLive(_3)
-    _3 = AlignOfValue(_1)
-    drop *_1 -> bb1
-bb1:
-    _0 = Add(_2, _3)
+    _3 = _1
+    _2 = SizeOfValue(_3)
     StorageDead(_3)
+    StorageLive(_4)
+    StorageLive(_5)
+    _5 = _1
+    _4 = AlignOfValue(_5)
+    StorageDead(_5)
+    StorageLive(_6)
+    _6 = _1
+    drop *_6 -> bb1
+bb1:
+    StorageDead(_6)
+    _0 = Add(_2, _4)
+    StorageDead(_4)
     StorageDead(_2)
     return
 main.span
@@ -245,16 +257,28 @@ main.clear[u32]
     _0: usize
     _1: *mut u32 p
     _2: usize bytes
-    _3: usize align
+    _3: *mut u32
+    _4: usize align
+    _5: *mut u32
+    _6: *mut u32
 bb0:
     StorageLive(_2)
-    _2 = SizeOf(u32)
     StorageLive(_3)
-    _3 = AlignOf(u32)
-    drop *_1 -> bb1
-bb1:
-    _0 = Add(_2, _3)
+    _3 = _1
+    _2 = SizeOf(u32)
     StorageDead(_3)
+    StorageLive(_4)
+    StorageLive(_5)
+    _5 = _1
+    _4 = AlignOf(u32)
+    StorageDead(_5)
+    StorageLive(_6)
+    _6 = _1
+    drop *_6 -> bb1
+bb1:
+    StorageDead(_6)
+    _0 = Add(_2, _4)
+    StorageDead(_4)
     StorageDead(_2)
     return
 main.take[i64]

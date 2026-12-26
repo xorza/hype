@@ -12,10 +12,10 @@ use core.vec.Vec
 use mir.{Block, LocalId, Mir, Place, Point, Projection}
 use program.Program
 use program.adt.variant_field_index
-use program.adt_region.Variance
+use program.adt_region.{TypeRegion, Variance}
 use program.assoc_regions.OfRegion
 use program.closure.captures
-use program.regions.{field_regions, region_count, region_variances}
+use program.regions.{field_regions, region_count, regions_of_type}
 use program.ty.TyId
 use syntax.node.Mutability
 
@@ -41,7 +41,7 @@ pub(parent) comptime CONSTANT: RegionId = Id.new(0)
 
 /// The regions of one body: [`CONSTANT`], those of each local's type, the result's and the
 /// parameters' first, which are the signature's, then one each loan, and those of what a call's generic
-/// arguments are. A type has them in the order of [`Program::region_variances`].
+/// arguments are. A type has them in the order of [`Program::regions_of_type`].
 pub struct Regions {
     /// The first region of each local's type, by the local's index, then how many the locals
     /// have.
@@ -315,7 +315,7 @@ impl Regions {
         at: Point,
     ) {
         mut nth = 0_usize
-        region_variances(program, ty, outer, |variance| {
+        regions_of_type(program, ty, outer, |TypeRegion(variance:, ..)| {
             let long = self.nth(value, nth)
             let short = self.nth(place, nth)
             self.relate_one(long, short, variance, at)

@@ -1,3 +1,7 @@
+//- package
+name = "corpus.guarded_patterns"
+unsafe = true
+//- main
 enum Slot[T] { Full(value: T), Half(value: T), Bare }
 struct Pair[A, B] { first: A, second: B }
 
@@ -29,6 +33,31 @@ fn adjust(value: &mut Slot[u8]) -> u8 {
             *stage
         },
         .Half(_) | .Bare => 0,
+    }
+}
+
+struct Case { of: Slot[i32], count: i32 }
+
+// A guard changes what stands beside what is matched, and what a pointer leads to.
+fn counted(mut a: Case) -> i32 {
+    match a.of {
+        .Full(n) if {
+            a.count += 1
+            n > 0
+        } => n + a.count,
+        _ => 0,
+    }
+}
+fn behind(a: &mut Case) -> i32 {
+    let p: *mut Case = a
+    unsafe {
+        match (*p).of {
+            .Full(n) if {
+                (*p).count = 3
+                n > 0
+            } => n + (*p).count,
+            _ => 0,
+        }
     }
 }
 
@@ -64,6 +93,12 @@ fn main() -> u8 {
     a += first
     if least != 7 || first != 3 || a != 5 {
         return 7
+    }
+    if counted(Case(of: Slot.Full(5), count: 0)) != 6 {
+        return 8
+    }
+    if behind(&mut Case(of: Slot.Full(5), count: 0)) != 8 {
+        return 9
     }
     second(Pair(first: item.move(), second: 27_u8))
 }

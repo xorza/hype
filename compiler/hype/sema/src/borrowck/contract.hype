@@ -1,0 +1,462 @@
+//! What a signature states of the regions of its parameters and of its result, for a caller and for
+//! the body alike: a call holds its own to it, and a body goes by it.
+
+use borrowck.regions.{CONSTANT, Region, RegionId}
+use borrowck.same_regions.Joined
+use collections.bit_set.BitSet
+use collections.id.{Id, Run}
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use program.{Program, assoc_regions}
+use program.adt_region.{TypeRegion, Variance}
+use program.assoc_regions.{ArgRegions, OfRegion}
+use program.regions.{declared_regions, handed_params, region_count, regions_of_type}
+use program.result_source.ResultSource
+use program.tests.{empty_program, file, rendered}
+use program.ty.{Arg, TyId, TysId}
+
+/// One thing a signature states: that `long` outlives `short`.
+@derive(Copy, Eq)
+pub(parent) struct Stated { pub long: RegionId, pub short: RegionId }
+
+/// A signature with the regions that one side has for it: a call its own, a body its universal ones.
+pub(parent) struct Signed {
+    /// The types of its parameters, as they are declared.
+    pub declared: TysId,
+    pub ret: TyId,
+    pub sources: Id[[ResultSource]],
+    /// The positions of the result's regions that are the same at each call of a closure, which are
+    /// told of where it is made.
+    pub given: Id[[usize]],
+    /// What stands for each parameter, `None` a constant, which has no region.
+    pub params: Vec[Option[SignedValue]],
+    pub result: SignedValue,
+    /// Each generic argument, with a region for each of the type it is, which no value has: the
+    /// values' are held to it. Empty where the signature has no parameters.
+    pub groups: &[ArgRegions[RegionId]],
+    /// The groups' regions, by their number, that the bounds make one.
+    pub joined: &[Joined],
+}
+
+/// What stands for a parameter or for the result.
+pub(parent) struct SignedValue {
+    pub ty: TyId,
+    pub regions: &[RegionId],
+    /// Those of what a value of a type parameter in `ty` refers to, which no type shows.
+    pub taken: Vec[RegionId],
+}
+
+/// What `state_contract` fills and reads for one value at a time, kept between calls.
+pub(parent) struct ContractScratch {
+    in_type: Vec[TypeRegion],
+    found: Vec[OfRegion[RegionId]],
+    /// The type parameters that the function is handed a value of.
+    handed: Vec[usize],
+    /// The positions of the result's regions that the signature writes.
+    written: Vec[usize],
+    ties: Vec[Tie],
+}
+
+/// Which side of a signature a type of it stands on.
+@derive(Copy, Eq)
+enum Side { Param, ResultTy }
+
+/// A region of a source that one of the result is held to, by its position among the source's.
+@derive(Copy, Eq)
+struct Tie { at: usize, ways: Ways }
+
+@derive(Copy, Eq)
+enum Ways {
+    /// The source's outlives the result's.
+    Outlives,
+    /// The two are one, as a caller could store through the result what the source is read for.
+    Same,
+}
+
+impl ContractScratch {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Self(
+            in_type: Vec.new(heap),
+            found: Vec.new(heap),
+            handed: Vec.new(heap),
+            written: Vec.new(heap),
+            ties: Vec.new(heap),
+        )
+    }
+}
+
+/// Adds what the signature states to `out`. The types that a parameter of it stands for have one
+/// region for each of the argument's: each parameter's outlives it, and it the result's, and one that
+/// may be changed, as in a `&mut Vec[T]`, is it. So what a generic body, which sees no region of a
+/// `T`, keeps in another `T` is held to it, as `v.push(x)` holds `x` to `v`. A region of the result
+/// that the signature writes lives no longer than what the result's sources say.
+pub(parent) fn state_contract(
+    program: &Program,
+    signed: &Signed,
+    scratch: &mut ContractScratch,
+    out: &mut Vec[Stated],
+) {
+    let params = program.types.lists.get(signed.declared)
+    assert(signed.params.len() == params.len())
+    scratch.written.clear()
+    if signed.groups.is_empty() {
+        let given = program.positions.get(signed.given)
+        for position in 0..signed.result.regions.len() {
+            if !given.contains(&position) {
+                scratch.written.push(position)
+            }
+        }
+    } else {
+        for joined in signed.joined {
+            let region = grouped(signed.groups, joined.region)
+            let first = grouped(signed.groups, joined.first)
+            out.push(Stated(long: region, short: first))
+            out.push(Stated(long: first, short: region))
+        }
+        scratch.handed.clear()
+        handed_params(program, signed.declared, &mut scratch.handed)
+        for nth in 0..params.len() {
+            if &signed.params[nth] is Some(value) {
+                state_declared(program, signed, params[nth], value, Side.Param, scratch, out)
+            }
+        }
+        state_declared(program, signed, signed.ret, &signed.result, Side.ResultTy, scratch, out)
+    }
+
+    scratch.in_type.clear()
+    regions_of_type(
+        program,
+        signed.result.ty,
+        Variance.Covariant,
+        |each| scratch.in_type.push(each),
+    )
+    for source in program.result_sources.get(signed.sources) {
+        let nth = source.param()
+        let value = signed.params[nth].as_ref() else { continue }
+        // A borrow of the value lasts no longer than what the value refers to.
+        let is_lent = *source is .Param(..) && program.types[value.ty] is .Ref(..)
+        for position in &scratch.written {
+            let short = signed.result.regions[*position]
+            let result = scratch.in_type[*position]
+            source_ties(program, *source, params[nth], value.ty, result, &mut scratch.ties)
+            for Tie(at:, ways:) in &scratch.ties {
+                let long = value.regions[*at]
+                out.push(Stated(long:, short:))
+                if *ways == Ways.Same {
+                    out.push(Stated(long: short, short: long))
+                }
+            }
+            if !is_lent {
+                for long in &value.taken {
+                    out.push(Stated(long: *long, short:))
+                }
+            }
+        }
+    }
+}
+
+/// The region at `nth` of those of all the groups, one's after another's.
+fn grouped(groups: &[ArgRegions[RegionId]], nth: RegionId) -> RegionId {
+    mut nth = nth.index()
+    for group in groups {
+        if nth < group.regions.len() {
+            return group.regions[nth]
+        }
+        nth -= group.regions.len()
+    }
+    panic("a region of a generic argument")
+}
+
+/// Relates the regions of `value` to those of the generic arguments its type as the signature declares
+/// it, `declared`, has there. A parameter's are the ones of the type it stands for; an associated type's
+/// are each related to every one of each parameter it is of. Where a value of any type may stand behind
+/// one the declaration writes, one of any parameter's may, where the function could put it there: it
+/// lives no longer than all of theirs. In a parameter, that is one the function is handed a value of: a
+/// body lent one alone is refused where it hides it.
+fn state_declared(
+    program: &Program,
+    signed: &Signed,
+    declared: TyId,
+    value: &SignedValue,
+    side: Side,
+    scratch: &mut ContractScratch,
+    out: &mut Vec[Stated],
+) {
+    let groups = signed.groups
+    let (ty:, regions:) = (ty: value.ty, regions: value.regions)
+    scratch.in_type.clear()
+    regions_of_type(program, ty, Variance.Covariant, |each| scratch.in_type.push(each))
+    scratch.found.clear()
+    mut next = 0_usize
+    declared_regions(program, declared, ty, |region, count| {
+        match region {
+            .Param(param) => {
+                let own = &groups[param].regions
+                for nth in 0..min(count, own.len()) {
+                    scratch.found.push(OfRegion(position: next + nth, region: Some(own[nth])))
+                }
+            },
+            .Assoc(declared:, ty:) => {
+                assoc_regions.regions(declared, program, ty, groups, next, &mut scratch.found)
+            },
+            .Inferred => panic("a signature is declared"),
+            .Written(hides) => {
+                for position in next..next + count {
+                    if side == Side.ResultTy {
+                        scratch.written.push(position)
+                    }
+                    let is_exact = scratch.in_type[position].variance == Variance.Invariant
+                    if !hides || side == Side.Param && !is_exact {
+                        continue
+                    }
+                    for param in 0..groups.len() {
+                        if side == Side.Param && !scratch.handed.contains(&param) {
+                            continue
+                        }
+                        let group = &groups[param]
+                        for long in &group.regions {
+                            out.push(Stated(long: *long, short: regions[position]))
+                        }
+                        for long in &group.lent {
+                            out.push(Stated(long: *long, short: regions[position]))
+                        }
+                    }
+                }
+            },
+        }
+        next += count
+    })
+    assert(next == regions.len())
+    for item in &scratch.found {
+        let own = regions[item.position]
+        // Of what an impl gives in its own words, a caller gives no other.
+        let region = item.region else CONSTANT
+        let (long:, short:) = match side {
+            .Param => (long: own, short: region),
+            .ResultTy => (long: region, short: own),
+        }
+        out.push(Stated(long:, short:))
+        if scratch.in_type[item.position].variance == Variance.Invariant {
+            out.push(Stated(long: short, short: long))
+        }
+    }
+}
+
+/// The regions of the parameter that `source` names, of the type `ty` and declared as `declared`,
+/// that `result`, a region of the result that the signature writes, depends on. An exact one of a
+/// value that the caller gives away is the result's own, where it may be: nothing else tells the
+/// body what may be stored in what it gives back.
+fn source_ties(
+    program: &Program,
+    source: ResultSource,
+    declared: TyId,
+    ty: TyId,
+    result: TypeRegion,
+    out: &mut Vec[Tie],
+) {
+    out.clear()
+    match source, program.types[ty] {
+        .Param(..), .Ref(..) => out.push(Tie(at: 0, ways: Ways.Outlives)),
+        .Inner(..), .Ref(..) => for at in 1..region_count(program, ty) {
+            out.push(Tie(at:, ways: Ways.Outlives))
+        },
+        _, _ => {
+            regions_of_type(program, ty, Variance.Covariant, |region| {
+                let ways = if may_be_one(program, region, result) {
+                    Ways.Same
+                } else {
+                    Ways.Outlives
+                }
+                out.push(Tie(at: out.len(), ways:))
+            })
+            // What a type parameter's argument holds, the body does not see.
+            mut next = 0_usize
+            declared_regions(program, declared, ty, |region, count| {
+                if !(region is .Written(..)) {
+                    for at in Run.new(next, next + count) {
+                        out[at].ways = Ways.Outlives
+                    }
+                }
+                next += count
+            })
+        },
+    }
+}
+
+/// Whether two regions are one where a value of the one is given back as the other's: both are
+/// exact, and two references', whose regions are one where they are the same reference, are of one
+/// type.
+fn may_be_one(program: &Program, a: TypeRegion, b: TypeRegion) -> bool {
+    if a.variance != Variance.Invariant || b.variance != Variance.Invariant {
+        return false
+    }
+    match program.types[a.of], program.types[b.of] {
+        .Ref(..), .Ref(..) => a.of == b.of,
+        _, _ => true,
+    }
+}
+
+/// What a body may assume, by the region that outlives.
+pub(parent) struct Assumed {
+    /// Those stated of the regions, one's a run after another's.
+    shorts: Vec[RegionId],
+    /// Where each region's run starts, and the end.
+    starts: Vec[usize],
+    /// What is left to go through, kept between calls.
+    queue: Vec[RegionId],
+}
+
+impl Assumed {
+    /// `count` is that of the regions `stated` speaks of.
+    pub(parent) fn new(heap: Heap, stated: &[Stated], count: usize) -> Self {
+        mut starts = Vec.filled(heap, count + 1, 0_usize)
+        for each in stated {
+            starts[each.long.index() + 1] += 1
+        }
+        for nth in 0..count {
+            let before = starts[nth]
+            starts[nth + 1] += before
+        }
+        mut ends = Vec.from_slice(heap, starts.as_slice())
+        mut shorts = Vec.filled(heap, stated.len(), CONSTANT)
+        for each in stated {
+            let end = &mut ends[each.long.index()]
+            shorts[*end] = each.short
+            *end += 1
+        }
+        Self(shorts: shorts.move(), starts: starts.move(), queue: Vec.new(heap))
+    }
+
+    pub(parent) fn region_count(self: &Self) -> usize {
+        self.starts.len() - 1
+    }
+
+    /// Has `known` hold what `long` is stated to outlive, and what that is, with itself. Constant data
+    /// outlives every region.
+    pub(parent) fn outlived_by(self: &mut Self, long: RegionId, known: &mut BitSet[Region]) {
+        known.clear()
+        known.insert(long)
+        self.queue.push(long)
+        loop {
+            let region = self.queue.pop() else { break }
+            if region == CONSTANT {
+                self.queue.clear()
+                for nth in 0..self.region_count() {
+                    known.insert(RegionId.new(nth))
+                }
+                break
+            }
+            for nth in self.starts[region.index()]..self.starts[region.index() + 1] {
+                let short = self.shorts[nth]
+                if !known.contains(short) {
+                    known.insert(short)
+                    self.queue.push(short)
+                }
+            }
+        }
+    }
+}
+
+test "a call and a body are told the same of a signature" fn(heap: Heap) {
+    (mut program:, let package:) = empty_program(heap)
+    let main = "
+        struct Slot[T] { value: T }
+        fn first[T](a: &mut Slot[T], b: T) -> &T { &a.value }
+        fn called(a: &mut Slot[&i64], b: &i64, c: &i64) -> &&i64 from a { &a.value }
+        fn main() { }
+    "
+    program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
+    program.check()
+    assert(rendered(&program).as_str() == "")
+    let of_name = |name: &Str| {
+        for def in program.defs.ids() {
+            if program.name(def) == name {
+                return program.signature(def)
+            }
+        }
+        panic("it is declared")
+    }
+    let (declared:, called:) = (declared: of_name("first"), called: of_name("called"))
+    let tys = program.types.lists.get(called.params)
+    // The regions of `a`, of `b`, of the result and of what `T` is, numbered from `first` on.
+    let stated_from = |first: usize| {
+        let regions = (first..first + 6).map(|nth| RegionId.new(nth)).collect(heap)
+        let value = |ty: TyId, run: Run| SignedValue(
+            ty:,
+            regions: &regions.as_slice()[run.start()..run.end()],
+            taken: Vec.new(heap),
+        )
+        let of_param = Vec.from_slice(heap, &regions.as_slice()[5..])
+        let arg = Arg.Ty(tys[1])
+        let groups = [ArgRegions.new(heap, arg, of_param.move())]
+        let signed = Signed(
+            declared: declared.params,
+            ret: declared.ret,
+            sources: declared.result_from,
+            given: declared.given,
+            params: Vec.from(
+                heap,
+                [Some(value(tys[0], Run.new(0, 2))), Some(value(tys[1], Run.new(2, 3)))],
+            ),
+            result: value(called.ret, Run.new(3, 5)),
+            groups: &groups,
+            joined: &[],
+        )
+        mut stated: Vec[Stated] = Vec.new(heap)
+        state_contract(&program, &signed, &mut ContractScratch.new(heap), &mut stated)
+        stated
+    }
+    // `a` may be changed, so what its `T` refers to is one with the argument's; `b` outlives that,
+    // and that the result's; the result lives no longer than the reference `a`.
+    let expected = [
+        (long: 1_usize, short: 5_usize),
+        (long: 5, short: 1),
+        (long: 2, short: 5),
+        (long: 5, short: 4),
+        (long: 0, short: 3),
+    ]
+    for first in &[1_usize, 40] {
+        let stated = stated_from(*first)
+        assert(stated.len() == expected.len())
+        for nth in 0..expected.len() {
+            let (long:, short:) = expected[nth]
+            assert(stated[nth].long == RegionId.new(*first + long))
+            assert(stated[nth].short == RegionId.new(*first + short))
+        }
+    }
+}
+
+test "what is assumed is followed to its end" fn(heap: Heap) {
+    let pairs = [
+        (long: 1_usize, short: 2_usize),
+        (long: 2, short: 3),
+        (long: 3, short: 1),
+        (long: 4, short: 0),
+    ]
+    let stated = pairs
+        .iter()
+        .map(|(long:, short:)| Stated(long: RegionId.new(*long), short: RegionId.new(*short)))
+        .collect(heap)
+    mut assumed = Assumed.new(heap, stated.as_slice(), 6)
+    mut known: BitSet[Region] = BitSet.new(heap, assumed.region_count())
+    // A ring, one of constant data, which outlives all, and one with nothing stated.
+    let expected = [
+        (long: 1_usize, outlived: "123"),
+        (long: 3, outlived: "123"),
+        (long: 4, outlived: "012345"),
+        (long: 5, outlived: "5"),
+    ]
+    for (long:, outlived:) in &expected {
+        assumed.outlived_by(RegionId.new(*long), &mut known)
+        mut found = String.new(heap)
+        for region in &known {
+            found.append(region.index())
+        }
+        assert(found.as_str() == *outlived)
+    }
+}

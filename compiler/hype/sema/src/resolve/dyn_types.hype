@@ -1,22 +1,18 @@
 //! Whether a `dyn` a program writes is of a trait that has one.
 
-use core.iter.Iterator
-use core.vec.Vec
-use program.def.DefKind
 use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.ty.DynTy
-use program.vtable.{dyn_refusal, dyn_traits}
+use program.vtable.dyn_refusal
 use resolve.Resolver
-use resolve.signatures.signature
 use source.span.Location
 
-/// A `dyn` of a trait a program writes, at `at`, whose trait's functions may not be read yet: one
-/// takes the `dyn` itself, as a node's next does.
+/// A `dyn` of a trait a program writes, at `at`, told of once the functions of every trait are read:
+/// one may take the `dyn` itself, as a node's next does.
 pub struct DynWritten { pub(parent) ty: DynTy, pub(parent) at: Location }
 
 /// Reports each `dyn` written since there were `start` of them whose trait has a function no table
-/// holds. Those before are of a signature being read, which the functions of its trait may wait on.
+/// holds.
 pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
     loop {
         let written = &mut resolver.program.dyns_written
@@ -24,20 +20,6 @@ pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
             return
         }
         let DynWritten(ty:, at:) = written.pop() else { return }
-        if !resolver.program.dyn_refusals.contains(&ty.def) {
-            for held in dyn_traits(resolver.program, ty) {
-                mut functions = Vec.new(resolver.program.heap)
-                for (key:, value: item) in &resolver.program.trait_items {
-                    if key.def == held.def && resolver.program.defs[*item].kind == DefKind.Fn {
-                        functions.push(*item)
-                    }
-                }
-                for function in &functions {
-                    // One with an error is reported, and is no obstacle.
-                    let _ = signature(resolver, *function)
-                }
-            }
-        }
         if dyn_refusal(resolver.program, ty) is Some((def: function, why:)) {
             resolver
                 .error(

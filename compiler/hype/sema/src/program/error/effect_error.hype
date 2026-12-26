@@ -69,14 +69,16 @@ impl EffectError {
             ),
             .EffectForm(why:, at:) => {
                 (
-                    message: String.from(program.heap, match why {
-                        .Extern => {
-                            "an external function is passed no implementation, and names its effect alone, as `uses Out`"
-                        },
-                        .FnTy => {
-                            "the effect of a `fn` type is a `dyn`, `uses dyn Out`, as its code is reached through a table"
-                        },
-                    }),
+                    message: match why {
+                        .Extern => String.from(
+                            program.heap,
+                            "an external function is passed no implementation, and names its effect alone, as `uses Out`",
+                        ),
+                        .FnTy(name) => String.from(
+                            program.heap,
+                            "the effect of a `fn` type is a `dyn`, `uses dyn ${program.symbols.text(name)}`, as its code is reached through a table",
+                        ),
+                    },
                     location: at,
                 )
             },
@@ -275,8 +277,8 @@ fn callee_phrase(program: &Program, callee: EffectCallee) -> String {
 pub enum EffectFormWhy {
     /// An external function's is a `dyn`, and it is passed none.
     Extern,
-    /// A `fn` type's is no `dyn`.
-    FnTy,
+    /// A `fn` type's, of this name, is no `dyn`.
+    FnTy(name: Symbol),
 }
 
 /// Why `dyn` of an effect is no type.

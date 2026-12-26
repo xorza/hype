@@ -182,7 +182,7 @@ impl PlaceError {
                 let message = match why {
                     .ByReference => String.from(
                         program.heap,
-                        "the closure captures `${name}` by reference, and what is not copyable is not moved out of one: `move` captures it by value",
+                        "the closure captures `${name}` by reference, and nothing is moved out of one: `move` captures it by value",
                     ),
                     .CalledAgain => String.from(
                         program.heap,

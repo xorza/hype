@@ -43,6 +43,13 @@ fn takes(p: Pair[u8, bool], a: Array[u8, 2]) {
 
 fn first[T](items: &Pair[T, T]) -> &T { &items.a }
 
+// Nor do too few arguments say what a result is of.
+fn too_few() {
+    let made: i32 = both(1_i32)
+    both("a").a.drop()
+}
+fn both[T](a: T, b: i32) -> Pair[T, i32] { both(a.move(), b) }
+
 fn wrong_inputs() {
     let f = first(&2_u8)
     lacking((p: absent(), n: 1))

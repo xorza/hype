@@ -43,6 +43,18 @@ fn behind(word: &&Str) -> i32 {
     }
 }
 
+// A range of a text, where it is.
+fn is_hex(text: &Str) -> bool {
+    text[..2] is "0x"
+}
+
+fn starts(text: &Str) -> i32 {
+    match text[0..2] {
+        "ab" => 1,
+        _ => 0,
+    }
+}
+
 comptime AT_COMPILE = kind("into")
 
 fn main()
@@ -67,4 +79,8 @@ fn main()
     assert(inside(&Word.Written(text: "b", count: 7)) == 20)
     assert(inside(&Word.Written(text: "four", count: 7)) == 4)
     assert(inside(&Word.Nothing) == 0)
+    assert(is_hex("0x1f"))
+    assert(!is_hex("1f00"))
+    assert(starts("abc") == 1)
+    assert(starts("bc") == 0)
 }

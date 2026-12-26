@@ -1,3 +1,5 @@
+use core.marker.Copy
+
 struct Pack { weight: u32 }
 struct Player { hp: i32, pack: Pack }
 struct Wrap { inner: Player }
@@ -187,7 +189,31 @@ fn invalid_loan(view: &View, pack: Pack) {
     read(view.best, view.best)
 }
 
+// An operand is named by its own place, also where the one after it is made by other statements.
+comptime ORIGIN = Point(x: 1)
+struct Point { x: i32 }
+impl Copy for Point { }
+fn beside(pack: Pack, other: Pack, n: i32) {
+    pack.move().drop()
+    put(pack.move(), ORIGIN, 0)
+    other.move().drop()
+    put(other.move(), Point(x: 0), n + 1)
+}
+fn put(pack: Pack, at: Point, n: i32) { pack.drop() }
+
 fn unused_move(pack: Pack) {
     pack.move()
     0_u8.drop()
 }
+
+// So is what the compiler lowers to no call.
+fn counted(text: &Str) -> usize {
+    let count = text.move().len()
+    count + text.len()
+}
+fn pointed(items: &[i32]) -> usize {
+    let at = items.move().as_ptr()
+    items.len()
+}
+fn as_bytes(text: &Str) -> usize { text.move().as_bytes().len() + text.len() }
+fn kept(text: &Str) -> usize { text.len() + text.len() }

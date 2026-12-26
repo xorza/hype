@@ -27,18 +27,20 @@ static ResultOrigin result_origin(Signature s, size_t position) {
     return WRITTEN;
 }
 
-static bool permits(const Function *f, size_t slot, size_t position, ResultOrigin source) {
+// What the region at `position` of the parameter in `slot` is to the one at `at` of the result.
+static Tie permitted(Signature s, size_t slot, size_t position, size_t at) {
+    const Function *f = s.loans->function;
     const Binding *b = &f->params[slot - 1];
-    if (source == BY_CAPTURE) {
-        return slot == 1 && (position || !reference(b->type));
+    const ResultOrigin origin = result_origin(s, at);
+    if (origin == BY_CAPTURE) {
+        return slot == 1 && (position || !reference(b->type)) ? TIE_OUTLIVES : TIE_NONE;
     }
-    if (source != WRITTEN || (f->enclosing && slot == 1) || b->source == NO_BORROW) {
-        return false;
+    if (origin != WRITTEN || (f->enclosing && slot == 1)) {
+        return TIE_NONE;
     }
-    if (!reference(b->type)) {
-        return true;
-    }
-    return b->source == BORROW_PARAM ? position == 0 : position != 0;
+    const Function *declaration = s.contract.declaration;
+    const Type declared = declaration ? declaration->params[slot - 1].type : b->type;
+    return source_tie(b, declared, b->type, position, region_info(f->result, at));
 }
 
 static void promised(Signature s) {
@@ -58,8 +60,9 @@ static void promised(Signature s) {
             }
             if (i) {
                 for (size_t pos = 0; pos < out->count; ++pos) {
-                    if (permits(f, i, j, result_origin(s, pos))) {
-                        add_constraint(loans, longer, &out->regions[pos], NULL);
+                    const Tie tie = permitted(s, i, j, pos);
+                    if (tie != TIE_NONE) {
+                        relate(loans, longer, &out->regions[pos], tie == TIE_SAME, NULL);
                     }
                 }
             }
@@ -67,21 +70,23 @@ static void promised(Signature s) {
     }
 }
 
-static void follow_guarantees(Lifetime *start) {
+static size_t follow_guarantees(Loans *loans, Lifetime *start) {
+    const size_t search = ++loans->searches;
     Lifetime *tail = start;
-    start->known = start;
+    start->known = search;
     start->next = NULL;
     for (Lifetime *p = start; p; p = p->next) {
         for (const Constraint *link = p->guarantees; link; link = link->next) {
             Lifetime *to = link->shorter;
-            if (to->known != start) {
-                to->known = start;
+            if (to->known != search) {
+                to->known = search;
                 to->next = NULL;
                 tail->next = to;
                 tail = to;
             }
         }
     }
+    return search;
 }
 
 static const char *result_rule(Signature s, size_t position, const Parameter *hidden,
@@ -273,8 +278,8 @@ static void check_hidden(Signature s, Violation **prior, ParamRegions p, Lifetim
         return;
     }
     Loans *loans = s.loans;
-    reach(longer, NULL);
-    if (loans->constant.visited == longer) {
+    const size_t found = reach(loans, longer, NULL);
+    if (loans->constant.visited == found) {
         violation(s, prior, longer, &loans->constant, p.parameter);
         return;
     }
@@ -282,9 +287,130 @@ static void check_hidden(Signature s, Violation **prior, ParamRegions p, Lifetim
         const LocalInfo *local = &loans->locals[i];
         for (size_t j = 0; j < local->count; ++j) {
             const Lifetime *region = &local->regions[j];
-            if (region->visited == longer && (longer == p.lent || !may_hide(s, region, p))) {
+            if (region->visited == found && (longer == p.lent || !may_hide(s, region, p))) {
                 violation(s, prior, longer, region, p.parameter);
                 return;
+            }
+        }
+    }
+}
+
+// Whether a region of the signature is of what the closure captured, or of what it gives at each
+// call alike.
+static bool of_closure(Signature s, const Lifetime *region) {
+    const Function *f = s.loans->function;
+    if (region->slot == 0) {
+        return result_origin(s, region->position) == BY_CAPTURE;
+    }
+    return region->slot == 1 && f->enclosing && (region->position || !reference(f->params[0].type));
+}
+
+// How the closure relates what it gives at each call to what it captured, for the body it is
+// written in: that one says what each is of.
+const ClosureTie *given_ties(Loans *loans, Arena *scratch) {
+    const Signature s = {.loans = loans, .contract = body_contract(loans->function)};
+    const size_t first = reference(loans->function->params[0].type) ? 1U : 0U;
+    ClosureTie *ties = NULL;
+    for (size_t i = 0; i < 2; ++i) {
+        for (size_t j = 0; j < loans->locals[i].count; ++j) {
+            Lifetime *longer = &loans->locals[i].regions[j];
+            if (!longer->first || !of_closure(s, longer)) {
+                continue;
+            }
+            const size_t found = reach(loans, longer, NULL);
+            for (size_t k = 0; k < 2; ++k) {
+                for (size_t n = 0; n < loans->locals[k].count; ++n) {
+                    const Lifetime *shorter = &loans->locals[k].regions[n];
+                    if ((i && k) || shorter == longer || shorter->visited != found ||
+                        !of_closure(s, shorter)) {
+                        continue;
+                    }
+                    const ClosureTie *next = ties;
+                    ties = NEW(scratch, ClosureTie, 1);
+                    *ties = (ClosureTie){.longer = {!i, i ? j - first : j},
+                                         .shorter = {!k, k ? n - first : n},
+                                         .next = next};
+                }
+            }
+        }
+    }
+    return ties;
+}
+
+typedef struct Reached Reached;
+struct Reached {
+    const Lifetime *region;
+    const Binding *owner;
+    const Reached *next;
+};
+// Tells of a region of the result through which a caller could store a shorter reference in what it
+// reaches.
+static void result_reaches(Signature s, const Violation *told, const Reached **prior,
+                           const Lifetime *longer, const Lifetime *shorter) {
+    Loans *loans = s.loans;
+    const bool constant = shorter == &loans->constant;
+    const Binding *owner = constant ? NULL : holder(loans, shorter, shorter);
+    // What is wrong with the same parameter already says more.
+    for (const Violation *p = told; p; p = p->next) {
+        if (owner && !p->hidden && !p->constant && (p->from == owner || p->owner == owner)) {
+            return;
+        }
+    }
+    for (const Reached *p = *prior; p; p = p->next) {
+        if (p->owner == owner && (p->region == &loans->constant) == constant) {
+            return;
+        }
+    }
+    Reached *reached = NEW(loans->arena, Reached, 1);
+    *reached = (Reached){.region = shorter, .owner = owner, .next = *prior};
+    *prior = reached;
+    const char *text =
+        "two parts of the result reach the same reference, through which a caller could "
+        "store a shorter one for the other, and no signature can show that";
+    if (constant) {
+        text = "the result reaches constant data, through which a caller could store a shorter "
+               "reference there, and no signature can show that";
+    } else if (owner) {
+        text =
+            combine(loans->arena, "the result reaches what `", name_of(loans, owner),
+                    "` holds, through which a caller could store a shorter reference there, and no "
+                    "signature can show that");
+    }
+    const Lifetime *first = shorter;
+    while (first->via != longer) {
+        first = first->via;
+    }
+    const Node *node = first->blame->at ? first->blame->at->node : loans->function->body->node;
+    diagnose(loans->syntax, (Problem){.span = span_of(node), .text = text});
+}
+
+static void check_result(Signature s, const Violation *told) {
+    Loans *loans = s.loans;
+    const LocalInfo *out = loans->locals;
+    const Reached *prior = NULL;
+    for (size_t j = 0; j < out->count; ++j) {
+        Lifetime *longer = &out->regions[j];
+        const ResultOrigin origin = result_origin(s, j);
+        if (!longer->first || origin == BY_PARAMETER || origin == BY_ASSOCIATION) {
+            continue;
+        }
+        const size_t known = follow_guarantees(loans, longer);
+        if (loans->constant.known == known) {
+            continue;
+        }
+        const size_t found = reach(loans, longer, NULL);
+        if (loans->constant.visited == found) {
+            result_reaches(s, told, &prior, longer, &loans->constant);
+        }
+        for (size_t k = 0; k <= loans->function->arity; ++k) {
+            const LocalInfo *local = &loans->locals[k];
+            for (size_t pos = 0; pos < local->count; ++pos) {
+                const Lifetime *shorter = &local->regions[pos];
+                const bool stated = shorter->visited != found || shorter->known == known;
+                // What is of the closure is told of where it is made.
+                if (!stated && !(origin == BY_CAPTURE && of_closure(s, shorter))) {
+                    result_reaches(s, told, &prior, longer, shorter);
+                }
             }
         }
     }
@@ -302,19 +428,19 @@ void check_signature(Loans *loans) {
             if (!longer->first) {
                 continue;
             }
-            follow_guarantees(longer);
-            if (loans->constant.known == longer) {
+            const size_t known = follow_guarantees(loans, longer);
+            if (loans->constant.known == known) {
                 continue;
             }
-            reach(longer, NULL);
-            if (loans->constant.visited == longer) {
+            const size_t found = reach(loans, longer, NULL);
+            if (loans->constant.visited == found) {
                 violation(s, &prior, longer, &loans->constant, NULL);
             }
             for (size_t k = 0; k <= f->arity; ++k) {
                 const LocalInfo *local = &loans->locals[k];
                 for (size_t pos = 0; pos < local->count; ++pos) {
                     const Lifetime *shorter = &local->regions[pos];
-                    if (shorter->visited == longer && shorter->known != longer) {
+                    if (shorter->visited == found && shorter->known != known) {
                         violation(s, &prior, longer, shorter, NULL);
                     }
                 }
@@ -326,4 +452,5 @@ void check_signature(Loans *loans) {
         check_hidden(s, &prior, p, p.lent);
         check_hidden(s, &prior, p, p.taken);
     }
+    check_result(s, prior);
 }

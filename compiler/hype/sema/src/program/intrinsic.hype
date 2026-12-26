@@ -331,6 +331,18 @@ impl Intrinsic {
         }
     }
 
+    /// Whether its first argument, which `is_moved` where it is written `.move()`, is evaluated to a
+    /// local of its own, as what the call is lowered to does not tell what becomes of it.
+    pub fn holds_first(self: Self, is_moved: bool) -> bool {
+        match self {
+            // The type alone may answer, and a value with nothing to destroy ends as it is.
+            .SizeOfValue | .AlignOfValue | .DropInPlace => true,
+            // A place behind it is read or written, which gives nothing away.
+            .Read | .Write | .Len | .AsPtr | .AsMutPtr | .AsBytes | .FromBytes => is_moved,
+            _ => false,
+        }
+    }
+
     /// Whether a call of it stays a call, one the interpreter and the backend each answer in their
     /// own way. The others are lowered to what they compute where they are called.
     pub fn is_call(self: Self) -> bool {

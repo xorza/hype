@@ -76,13 +76,14 @@ static Lifetime *dest(Loans *loans, const Instruction *i, size_t position) {
     return place_lifetime(loans, i->dest, i->field, position);
 }
 
-// A shortest path gives the last assignment responsible for each extended borrow.
-// The links and visit stamps are reused by the next search, including on cycles.
-void reach(Lifetime *start, const bool *through) {
+// The number of the search, which each region it met keeps until the next one meets it. A shortest
+// path gives the last assignment responsible for each extended borrow.
+size_t reach(Loans *loans, Lifetime *start, const bool *through) {
+    const size_t search = ++loans->searches;
     Lifetime *tail = start;
     start->via = NULL;
     start->blame = NULL;
-    start->visited = start;
+    start->visited = search;
     start->next = NULL;
     for (Lifetime *p = start; p; p = p->next) {
         if (through && p->slot != SIZE_MAX && !through[p->slot]) {
@@ -90,8 +91,8 @@ void reach(Lifetime *start, const bool *through) {
         }
         for (const Constraint *link = p->first; link; link = link->next) {
             Lifetime *to = link->shorter;
-            if (to->visited != start) {
-                to->visited = start;
+            if (to->visited != search) {
+                to->visited = search;
                 to->blame = link->at;
                 to->via = p;
                 to->next = NULL;
@@ -100,6 +101,7 @@ void reach(Lifetime *start, const bool *through) {
             }
         }
     }
+    return search;
 }
 
 static void borrow_place(Loans *loans, Point *point) {
@@ -108,13 +110,18 @@ static void borrow_place(Loans *loans, Point *point) {
     if (arg.slot == SIZE_MAX) {
         return;
     }
+    // What is behind a pointer is lent by nothing, and a match holds the pointer.
+    const Projection *field = arg.field;
     for (const Projection *p = arg.field; p; p = p->parent) {
         if (p->kind == DEREF_PATH && pointer(p->container)) {
-            return;
+            if (!i->matched) {
+                return;
+            }
+            field = p->parent;
         }
     }
     Loan *loan = NEW(loans->arena, Loan, 1);
-    *loan = (Loan){.lifetime = {.slot = SIZE_MAX}, .made = point};
+    *loan = (Loan){.lifetime = {.slot = SIZE_MAX}, .made = point, .field = field};
     *loans->tail = loan;
     loans->tail = &loan->next;
     if (i->kind == ADDRESS && i->at->value.reserved) {
@@ -125,7 +132,7 @@ static void borrow_place(Loans *loans, Point *point) {
     for (size_t j = 0; j < count; ++j) {
         add_constraint(loans, argument_lifetime(loans, arg, j), &loan->lifetime, i);
     }
-    for (const Projection *p = arg.field; p; p = p->parent) {
+    for (const Projection *p = field; p; p = p->parent) {
         if (p->kind == DEREF_PATH) {
             Lifetime *through = place_lifetime(loans, arg.slot, p->parent, 0);
             add_constraint(loans, through, &loan->lifetime, i);
@@ -204,6 +211,28 @@ static void field_values(Loans *loans, const Instruction *i) {
     }
 }
 
+static Lifetime *closure_region(Loans *loans, const Instruction *i, ClosureRegion region,
+                                size_t captured, size_t given) {
+    if (!region.given) {
+        return argument_lifetime(loans, i->args[0], captured + region.position);
+    }
+    const Function *fn = function_inside(i->at->type);
+    size_t nth = 0;
+    while (fn->given[nth] != region.position) {
+        ++nth;
+        assert(nth < fn->given_count);
+    }
+    return dest(loans, i, given + nth);
+}
+// Relates what the `fn` that `closure` is taken as gives at each call as the closure's body does.
+static void tie_given(Loans *loans, const Instruction *i, const Function *closure, size_t captured,
+                      size_t given) {
+    for (const ClosureTie *tie = closure->ties; tie; tie = tie->next) {
+        add_constraint(loans, closure_region(loans, i, tie->longer, captured, given),
+                       closure_region(loans, i, tie->shorter, captured, given), i);
+    }
+}
+
 static void erase(Loans *loans, Point *point) {
     const Instruction *i = point->instruction;
     const Operand arg = i->args[0];
@@ -231,9 +260,15 @@ static void erase(Loans *loans, Point *point) {
         }
     }
     const size_t regions = region_count(arg.type);
+    const Type erased = element_if_any(arg.type) ? *element_of(arg.type) : arg.type;
+    const bool closure = fn && is_closure(erased);
+    if (closure) {
+        tie_given(loans, i, record_of(erased)->closure, regions - region_count(erased), start + 1);
+    }
     for (size_t k = 0; k < regions; ++k) {
         Lifetime *from = argument_lifetime(loans, arg, k);
-        const size_t end = reference(arg.type) && !k && asked > 2 ? 2 : asked;
+        const bool apart = closure || (reference(arg.type) && !k);
+        const size_t end = apart && asked > start + 1 ? start + 1 : asked;
         for (size_t j = own ? 1U : 0U; j < end; ++j) {
             add_constraint(loans, from, dest(loans, i, j), i);
         }
@@ -354,6 +389,7 @@ void check_loans(const Flow *paths) {
             constrain(&loans, &block->points[n]);
         }
     }
+    const ClosureTie *ties = f->enclosing ? given_ties(&loans, paths->scratch) : NULL;
     check_signature(&loans);
     const size_t prior = loans.syntax->error_count;
     check_effects(&loans);
@@ -374,6 +410,13 @@ void check_loans(const Flow *paths) {
             *kept = *use;
             kept->next = f->asks;
             f->asks = kept;
+        }
+        f->ties = NULL;
+        for (const ClosureTie *tie = ties; tie; tie = tie->next) {
+            ClosureTie *kept = NEW(arena, ClosureTie, 1);
+            *kept = *tie;
+            kept->next = f->ties;
+            f->ties = kept;
         }
     }
 }

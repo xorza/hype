@@ -38,6 +38,9 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **Two impls overlap where their headers unify**, a bound never telling them apart, so solving finds one
   impl or none. It is why `for` asks for `Iterator` and then `IntoIterator`, and `?` calls `From` only
   where the two errors differ: Rust's blanket impls behind both would overlap every other impl.
+- **A trait's `dyn` is judged before any value is computed**, with the signature of every function of every trait read: a value may make a
+  table, whose slots are counted from them. Refused: to read them on demand, which the reading of a signature that names the `dyn` waits on
+  itself.
 - **`Send` and `Sync` are found by the solver from what a type holds**, a type that holds itself taken
   as so until something in it is not, as rustc's
   [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html). An impl for a struct says all there is
@@ -102,10 +105,25 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **A use of a place says how deep it goes, one of three, and what ends a value asks a question of its own**, as rustc's
   [`AccessDepth` and `PlaceConflictBias`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_borrowck/src/places_conflict.rs).
   Refused: a flag where two places are compared, which leaves its callers to know the side to err to.
+- **A contract is a list of `Stated`, made by one function for both sides**, `state_contract`: a call makes each a constraint, and a body
+  walks the list from each region of its signature. The body's list never goes to its constraints, by which it would prove itself right.
+  Refused: a second reading for the body, into sets joined until none changes, that a comment keeps alike.
+- **What a caller takes of a result is what the body is held to.** An exact region of a
+  parameter given by value is the result's own, both ways, but for two references of different types, which are never the same
+  one. Refused: both ways for every exact region, which makes a reference's own lifetime that of what is behind it.
+- **How a closure ties what it gives to what it captured is told by its body**, which is checked first, to where it is taken as a `fn`, as rustc's
+  [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html) are.
+  Refused: a guess by the types where it is taken, which refuses closures that keep the two apart.
+- **What is matched is held by a loan of a kind of its own, `Borrow.Matched`**, while a later value or a guard runs: no reference that leads
+  to it may be assigned, and another field beside it may. rustc keeps the same with
+  [fake borrows](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/matches/util.rs), one of each prefix, as a `&`
+  of `*r` does not keep `r` from being assigned. Refused: a plain `&` of each prefix, which refuses a guard that changes another field.
 - **An assignment writes its place once, when each scope in its value has ended**: what one statement or call writes goes straight
   there, and any other value is made in a local first, as rustc's
-  [`stmt_expr`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/stmt.rs) makes each. Refused:
-  a local for each, a copy more in every `x = f(y)`.
+  [`stmt_expr`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/stmt.rs) makes each. So is one
+  that reads through a loan made in the body, `x = *r` and `x = f(&x)`: the loan may be of the place, and is done with before the write.
+  Refused: a local for each, a copy more in every `x = f(y)`; a point between the reads and the write of one statement, which a call has
+  none of, as it writes its result while it still reads.
 - **An array of equal values is one value, `Repeat`**, as rustc's
   [`Rvalue::Repeat`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/enum.Rvalue.html), which a backend writes once
   and copies after itself, twice as much each time. Refused: a loop in the `Mir`, a step of the interpreter for each byte.

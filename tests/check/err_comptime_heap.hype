@@ -47,6 +47,17 @@ comptime LISTS = fn(heap: Heap) -> &[Vec[i32]] {
     lists.into_box().leak()
 }
 
+// Nor where the fields that refer to one are made, whichever is the first.
+struct Refs[T] { comptime for f in T.fields { f.name: &f.type } }
+struct First { a: Atomic[i32], b: i32 }
+struct Last { a: i32, b: Atomic[i32] }
+comptime FIRST = fn(heap: Heap) -> Refs[First] {
+    Refs(a: Box.new(heap, Atomic.new(1_i32)).leak(), b: Box.new(heap, 2_i32).leak())
+}
+comptime LAST = fn(heap: Heap) -> Refs[Last] {
+    Refs(a: Box.new(heap, 1_i32).leak(), b: Box.new(heap, Atomic.new(2_i32)).leak())
+}
+
 comptime FREED = fn(heap: Heap) -> u8 {
     let at = heap.alloc(1, 1)
     unsafe {

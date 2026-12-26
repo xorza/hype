@@ -421,6 +421,11 @@ Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first
     *e = (Expr){.kind = kind, .type = type, .node = n, .first = first};
     return e;
 }
+Expr *statements(Checker *c, const Node *n, Expr *first) {
+    Expr *block = make_expr(c, n, BLOCK, unit, first);
+    block->value.statements_only = true;
+    return block;
+}
 static unsigned digit_value(char ch) {
     if (ch >= '0' && ch <= '9') {
         return (unsigned)(ch - '0');
@@ -877,6 +882,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             }
         }
     }
+    // Of a call with too few or too many arguments, what they give says nothing of its result.
+    const Generics stated = arity_matches ? g : substitute_arguments(c->arena, (Generics){0}, g);
     // A closure without an exit can state its own result before the call's result is matched.
     size_t arg_index = start;
     for (const Node *arg = child(n, R_ARGS); arg && arg_index < written && !inferred(g);
@@ -982,7 +989,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         infer(g, f->result, want);
     }
     if (!arity_matches || !pass_effects(c, n, f, g, tail)) {
-        e->type = substitute(c->arena, g, f->result);
+        e->type = substitute(c->arena, stated, f->result);
         return e;
     }
     if (bare_array && !valid_arguments) {

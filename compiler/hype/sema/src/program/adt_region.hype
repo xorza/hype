@@ -27,6 +27,14 @@ pub enum DeclaredRegion {
     Inferred,
 }
 
+/// A region of a type.
+@derive(Copy, Eq)
+pub struct TypeRegion {
+    pub variance: Variance,
+    /// The part of the type whose own it is: a reference, a struct, a `dyn`, or a `fn`.
+    pub of: TyId,
+}
+
 /// How a region of a type relates where a value of the type is given to a place of it.
 @derive(Copy, Eq)
 pub enum Variance {

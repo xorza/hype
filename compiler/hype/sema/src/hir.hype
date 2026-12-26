@@ -122,6 +122,9 @@ export enum Borrow {
     /// the call on, as rustc lends one
     /// ([two-phase borrows](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).
     TwoPhase,
+    /// What a `match` holds while a later value or a guard runs: a `&` whose place, and each
+    /// reference it is reached through, stays as it is.
+    Matched,
 }
 
 impl Borrow {
@@ -135,7 +138,7 @@ impl Borrow {
     /// Of the reference that lends so.
     pub fn mutability(self: Self) -> Mutability {
         match self {
-            .Shared => Mutability.Shared,
+            .Shared | .Matched => Mutability.Shared,
             .Mutable | .TwoPhase => Mutability.Mutable,
         }
     }
@@ -597,7 +600,7 @@ impl Hir {
             .Ref(borrow:, place:) => {
                 children[0] = (label: "", child: Some(place))
                 out.append(match borrow {
-                    .Shared => "Ref",
+                    .Shared | .Matched => "Ref",
                     .Mutable | .TwoPhase => "Ref mut",
                 })
             },

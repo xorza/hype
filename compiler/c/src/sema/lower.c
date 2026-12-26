@@ -209,7 +209,21 @@ Operand operand(Builder *b, const Expr *e) {
     }
     return named;
 }
+// Whether evaluating the expression writes to no place.
 bool inert(const Expr *e) {
+    if (e->kind == UNARY || e->kind == SEQUENCE_LENGTH || e->kind == BUILTIN) {
+        for (const Expr *arg = e->first; arg; arg = arg->next) {
+            if (!inert(arg)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (e->kind == BINARY) {
+        const Tag op = e->value.op;
+        return op < V_ASSIGN && op != V_AND && op != V_OR && inert(e->first) &&
+               inert(e->first->next);
+    }
     if (e->kind == TAKE) {
         e = e->first;
     }
@@ -219,7 +233,10 @@ bool inert(const Expr *e) {
     return e->kind == LITERAL || e->kind == PARAM_VALUE || e->kind == BINDING || e->kind == GLOBAL;
 }
 typedef struct {
+    // The last that is not inert: what is read before it is copied.
     const Expr *until;
+    // One that is given away where nothing of what is emitted for the call would tell of it.
+    const Expr *aside;
     bool reserved;
 } Evaluation;
 static Evaluation evaluation(const Expr *first) {
@@ -268,24 +285,103 @@ static bool behind_loan(const Builder *b, const Expr *e) {
     }
     return indirect;
 }
+// Whether an argument is read through a loan or may hold one.
+static bool lends(const Builder *b, const Expr *arg) {
+    return holds_reference(arg->type) || behind_loan(b, arg);
+}
+// Whether what writes the value reads through a loan made in this body, which may be of the place
+// the value is written to.
+static bool reads_loan(const Builder *b, const Expr *e) {
+    switch (e->kind) {
+    case CALL:
+    case CALL_FN:
+        for (const Expr *arg = e->first; arg; arg = arg->next) {
+            if (lends(b, arg)) {
+                return true;
+            }
+        }
+        return false;
+    case BORROW: {
+        // What it refers to is not read, only the reference that leads there.
+        const Expr *place = e->first;
+        while (place->kind == PROJECT || place->kind == INDEX || place->kind == SLICE) {
+            place = place->first;
+        }
+        return place->kind == DEREF && behind_loan(b, place->first);
+    }
+    case PROJECT:
+    case INDEX:
+    case DEREF:
+    case TAKE:
+        return behind_loan(b, e);
+    case UNARY:
+    case BINARY:
+    case BUILTIN:
+    case SEQUENCE_LENGTH:
+    case OWN:
+    case ERASE:
+    case UNSIZE:
+    case UNMARK:
+    case IMPLEMENTATION:
+    case TO_POINTER:
+        for (const Expr *part = e->first; part; part = part->next) {
+            if (behind_loan(b, part)) {
+                return true;
+            }
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+// An operand that reads through no loan, so the place that is written may be the one lent.
+static Operand operand_apart(Builder *b, const Expr *e) {
+    const bool reads = e->kind == TAKE || (is_place(e) && e->kind != SLICE);
+    return reads && behind_loan(b, e) ? in_temp(b, e) : operand(b, e);
+}
 static Operand capture(Builder *b, const Expr *e, Evaluation *plan) {
     if (e == plan->until) {
         plan->until = NULL;
     }
-    if ((e->kind == TAKE || is_place(e) || (e->kind == GLOBAL && copyable(e->type))) &&
-        (plan->until || (plan->reserved && behind_loan(b, e)))) {
+    if (e == plan->aside ||
+        ((e->kind == TAKE || is_place(e) || (e->kind == GLOBAL && copyable(e->type))) &&
+         (plan->until || (plan->reserved && behind_loan(b, e))))) {
         return in_temp(b, e);
     }
     return operand(b, e);
 }
 
+// Whether the first argument is evaluated to a local of its own, as what the call is lowered to
+// does not tell what becomes of it.
+static bool holds_first(Intrinsic op, const Expr *arg) {
+    switch (op) {
+    // The type alone may answer, and a value with nothing to destroy ends as it is.
+    case VALUE_SIZE:
+    case VALUE_ALIGN:
+    case PTR_DROP:
+        return true;
+    // A place behind it is read or written, which gives nothing away.
+    case PTR_READ:
+    case PTR_WRITE:
+        return arg->kind == TAKE;
+    case SEQ_LEN:
+    case SLICE_PTR:
+    case SLICE_MUT_PTR:
+    case STR_BYTES:
+    case STR_FROM_BYTES:
+        return arg->kind == TAKE || arg->kind == LITERAL;
+    default:
+        return false;
+    }
+}
 Operand *call_arguments(Builder *b, const Expr *arg, size_t arity, Intrinsic op) {
     Evaluation plan = evaluation(arg);
-    const bool reads_place = op == SEQ_LEN || op == SLICE_PTR || op == SLICE_MUT_PTR ||
-                             op == STR_BYTES || op == STR_FROM_BYTES;
+    if (arity && holds_first(op, arg)) {
+        plan.aside = arg;
+    }
     Operand *args = NEW(b->arena, Operand, arity);
     for (size_t i = 0; i < arity; i++, arg = arg->next) {
-        args[i] = reads_place && arg->kind == LITERAL ? in_temp(b, arg) : capture(b, arg, &plan);
+        args[i] = capture(b, arg, &plan);
     }
     return args;
 }
@@ -346,6 +442,7 @@ static void branch(Builder *b, const Expr *expr, size_t dest) {
     place(b, no);
     if (otherwise) {
         into(b, otherwise, dest);
+        unwind(b, mark);
         const bool falls = b->block != NULL;
         jump(b, join);
         if (through || falls) {
@@ -420,18 +517,19 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                 rhs->kind == PROJECT || rhs->kind == DEREF || rhs->kind == BORROW ||
                 rhs->kind == UNARY || rhs->kind == BUILTIN ||
                 (rhs->kind == BINARY && rhs->value.op != V_AND && rhs->value.op != V_OR);
-            if (!field && !needs_drop(lhs->type) && single && rhs->type.kind != UNIT) {
+            if (!field && !needs_drop(lhs->type) && single && rhs->type.kind != UNIT &&
+                !reads_loan(b, rhs)) {
                 into(b, rhs, dest);
                 return;
             }
             const Binding *source = place_binding(rhs);
             const bool drop = needs_drop(lhs->type);
-            const bool aside = drop && (!source || source->slot == dest);
+            const bool aside = drop && (!source || source->slot == dest || behind_loan(b, rhs));
             const bool first = aside || !inert(rhs);
             const Operand old = {.slot = dest, .field = field, .type = lhs->type};
             Operand value;
             if (first) {
-                value = aside ? in_temp(b, rhs) : operand(b, rhs);
+                value = aside ? in_temp(b, rhs) : operand_apart(b, rhs);
                 recheck(b, target, expr);
                 if (drop) {
                     destroy(b, old, expr);
@@ -440,7 +538,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                 if (drop) {
                     destroy(b, old, expr);
                 }
-                value = operand(b, rhs);
+                value = operand_apart(b, rhs);
             }
             emit(b, (Instruction){.kind = COPY,
                                   .args = (Operand[1]){value},
@@ -460,7 +558,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
         Evaluation plan = evaluation(lhs);
         a = capture(b, lhs, &plan);
     }
-    const Operand other = operand(b, rhs);
+    const Operand other = expr->value.op >= V_ASSIGN ? operand_apart(b, rhs) : operand(b, rhs);
     if (field && !inert(rhs)) {
         recheck(b, (Operand){.slot = dest, .field = field}, expr);
     }
@@ -579,6 +677,16 @@ static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
     *box = (Expr){.node = expr->node, .kind = STRUCT, .type = expr->type};
     emit(b, (Instruction){.kind = ASSEMBLE, .at = box, .args = args, .dest = dest});
 }
+// Writes the `()` of an expression that gives it by no instruction of its own, so that a local has
+// its value on each way to where it is read. The result is read by nothing in the body.
+static void write_unit(Builder *b, const Expr *expr, size_t dest) {
+    if (b->block && dest && dest != SIZE_MAX && expr->type.kind == UNIT) {
+        emit(b, (Instruction){.kind = COPY,
+                              .dest = dest,
+                              .args = (Operand[1]){{.type = expr->type, .slot = SIZE_MAX}},
+                              .at = expr});
+    }
+}
 void into(Builder *b, const Expr *expr, size_t dest) {
     if (!b->block) {
         return;
@@ -593,8 +701,11 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         b->scope = expr;
         Cleanup *outer = b->cleanup;
         Cleanup *oldest_defer = NULL;
+        bool has_tail = false;
         for (const Expr *stmt = arg; stmt && b->block; stmt = stmt->next) {
             b->statement = stmt;
+            has_tail = !expr->value.statements_only && stmt->kind != LET && stmt->kind != UNPACK &&
+                       stmt->kind != DEFER;
             if (stmt->kind == DEFER) {
                 cleanup(b, NULL, stmt->first);
                 if (!oldest_defer) {
@@ -625,6 +736,9 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         }
         b->scope = saved_scope;
         b->statement = saved_statement;
+        if (!has_tail) {
+            write_unit(b, expr, dest);
+        }
         break;
     }
     case CALL_FN:
@@ -699,6 +813,9 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case BINARY: {
         if (!binds(expr)) {
             binary(b, expr, dest);
+            if (expr->kind == BINARY && expr->value.op >= V_ASSIGN) {
+                write_unit(b, expr, dest);
+            }
             break;
         }
         if (dest == SIZE_MAX) {
@@ -802,9 +919,12 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case GLOBAL:
     case TAKE:
     case BINDING:
-        if ((expr->kind == LITERAL && expr->type.kind == UNIT) ||
-            (dest == SIZE_MAX &&
-             (expr->kind == LITERAL || expr->kind == PARAM_VALUE || expr->kind == GLOBAL))) {
+        if (expr->kind == LITERAL && expr->type.kind == UNIT) {
+            write_unit(b, expr, dest);
+            break;
+        }
+        if (dest == SIZE_MAX &&
+            (expr->kind == LITERAL || expr->kind == PARAM_VALUE || expr->kind == GLOBAL)) {
             break;
         }
         {
@@ -815,13 +935,18 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         break;
     case DROP:
         into(b, arg, SIZE_MAX);
+        write_unit(b, expr, dest);
         break;
     case IF:
         branch(b, expr, dest);
+        if (!arg->next->next) {
+            write_unit(b, expr, dest);
+        }
         break;
     case LOOP:
     case WHILE:
         loop_body(b, expr);
+        write_unit(b, expr, dest);
         break;
     case BREAK:
     case CONTINUE: {

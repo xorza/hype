@@ -4,6 +4,7 @@ use check.{Checker, Expect, FieldName, FieldsOf, StatedArgs, call}
 use check.call.{arguments_alone, declared, forget_args, item_args}
 use check.comptime_value.{Picked, named_constant, picked}
 use check.fallible.could_be
+use check.fit.is_same
 use check.offered.among_fields
 use check.pattern.variant_named
 use check.reflection.{each_turn, holds_fields, seeing_module}
@@ -466,19 +467,29 @@ fn is_field_seen(
 }
 
 /// `Point(x: 1, y: 2)`: a value of the struct `def`, with the generic arguments
-/// `written`.
+/// `written`. Those of a derived one that are not written are read from the type the place states,
+/// as its fields are known once they are.
 pub(parent) fn struct_value(
     checker: &mut Checker,
     def: DefId,
     written: StatedArgs,
     args: NodeList,
     node: NodeId,
+    expect: Expect,
 ) -> ExprId {
     let adt_args = item_args(checker, def, written, node) catch _ {
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
     oblige(checker, def, adt_args, node)
+    if is_derived(checker.names.program, def) && expect.ty() is Some(stated) {
+        let stated = checker.resolved(stated)
+        if checker.kind(stated) is .Adt(def: of, ..) && of == def {
+            let ty = checker.names.intern(TyKind.Adt(def:, args: adt_args))
+            // One of other arguments is reported where the value is given.
+            is_same(checker, ty, stated, checker.names.at(node)).drop()
+        }
+    }
     let of = struct_fields(checker, def, adt_args, node) catch _ {
         forget_args(checker, adt_args)
         arguments_alone(checker, args)

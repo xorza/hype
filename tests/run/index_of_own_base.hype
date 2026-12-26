@@ -1,0 +1,24 @@
+//- package
+name = "corpus.index_of_own_base"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+struct Walk { rows: &[Array[i64, 2]], steps: usize }
+
+impl Walk {
+    fn step(self: &mut Self) -> usize {
+        self.steps += 1
+        self.steps
+    }
+}
+
+// An index may change what the place it is in is a part of.
+fn main()
+        uses Out {
+    let rows = [[0_i64, 1], [2, 3]]
+    mut walk = Walk(rows: &rows, steps: 0)
+    Out.print(walk.rows[1][walk.step()])
+    Out.print(walk.steps)
+}

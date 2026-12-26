@@ -1,0 +1,22 @@
+//- package
+name = "corpus.panic_index_nested_changed"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+// The slice a range is of changes as the index in the range is made: the range is checked again
+// in the shorter one before it is read.
+fn main()
+        uses Out {
+    let long = [1_i64, 2, 3]
+    let short = [4_i64, 5]
+    mut xs: &[i64] = &long
+    Out.print(xs[0..3][2])
+    Out.print(
+        xs[0..3][{
+            xs = &short
+            2
+        }],
+    )
+}

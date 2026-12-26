@@ -82,6 +82,32 @@ fn through[T: Shape](value: &T)
     show(value)
 }
 
+// A table made while the program is read, of a trait whose functions no other value has read.
+trait Listed {
+    fn more(self: &Self) -> usize {
+        3
+    }
+    fn id(self: &Self) -> usize
+    fn last(self: &Self) -> usize
+}
+struct One { n: usize }
+impl Listed for One {
+    fn id(self: &Self) -> usize {
+        2
+    }
+    fn last(self: &Self) -> usize {
+        self.n
+    }
+}
+fn last_of(listed: &dyn Listed) -> usize {
+    listed.last()
+}
+fn size() -> usize {
+    last_of(&One(n: 1))
+}
+comptime SIZE = size()
+struct Room { bytes: Array[u8, SIZE] }
+
 // 4 9 330 of a square of 3, then 2 6 320 of a rectangle 2 by 3; 4 16 440 once the square
 // grows by 1; 2 12 340 once the rectangle's width grows by 2, through a generic function.
 fn main()
@@ -94,4 +120,6 @@ fn main()
     show(&square)
     grown(&mut rect, 2)
     through(&rect)
+    say(i64.wrapping_from(Room(bytes: [7]).bytes.len()))
+    say(i64.wrapping_from(size()))
 }

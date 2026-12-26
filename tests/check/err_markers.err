@@ -139,3 +139,21 @@ src/main.hype:80:9: note: found in the instance `Same.same[Bad]`
 src/main.hype:88:2: error: expected a type
 @Str(name)
  ^^^
+src/main.hype:96:16: error: `T.attr(Range)` is known at compile time and never changes: `mut copy = T.attr(Range)` makes a value that does
+    widen(&mut T.attr(Range))
+               ^^^^^^^^^^^^^
+src/main.hype:102:15: note: found in the instance `changes[Wide]`
+fn change() { changes[Wide]() }
+              ^^^^^^^^^^^^^^^
+src/main.hype:97:5: error: `T.attr(Range)` is known at compile time and never changes: `mut copy = T.attr(Range)` makes a value that does
+    T.attr(Range).max = 2
+    ^^^^^^^^^^^^^
+src/main.hype:102:15: note: found in the instance `changes[Wide]`
+fn change() { changes[Wide]() }
+              ^^^^^^^^^^^^^^^
+src/main.hype:98:45: error: `f.attr(Range)` is known at compile time and never changes: `mut copy = f.attr(Range)` makes a value that does
+    comptime for f in T.fields { widen(&mut f.attr(Range)) }
+                                            ^^^^^^^^^^^^^
+src/main.hype:102:15: note: found in the instance `changes[Wide]`
+fn change() { changes[Wide]() }
+              ^^^^^^^^^^^^^^^

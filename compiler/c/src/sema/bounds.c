@@ -85,50 +85,7 @@ static void check_range(Builder *b, const Expr *at, Operand base, Operand start,
         }
     }
 }
-Operand indexed(Builder *b, const Expr *e) {
-    const Expr *of = e->first;
-    Operand base = of->kind == TAKE ? in_temp(b, of) : operand(b, of);
-    const Expr *arg = of->next;
-    if (e->kind == INDEX) {
-        Operand index = in_temp(b, arg);
-        if (b->block) {
-            Operand length = length_of(b, base, e);
-            check_bound(b, e, V_LT, index, length, INDEX_BOUNDS);
-        }
-        return part(b, base, index.slot, SIZE_MAX, e);
-    }
-    const Type position = primitive("usize");
-    const Node *range = required(e->node, R_ARGS);
-    Operand start = {.slot = SIZE_MAX}, end = {.slot = SIZE_MAX};
-    if (child(range, R_START)) {
-        start = in_temp(b, arg);
-        arg = arg->next;
-    }
-    if (arg) {
-        end = in_temp(b, arg);
-    }
-    if (!b->block) {
-        return base;
-    }
-    Operand length = length_of(b, base, e);
-    if (e->value.op == V_CLOSED && end.slot != SIZE_MAX) {
-        check_bound(b, e, V_LT, end, length, SLICE_BOUNDS);
-        Operand after = temp(b, position);
-        binary(b, after, V_ADD, end, constant(position, 1), e);
-        end = after;
-    }
-    check_range(b, e, base, start, end, length);
-    if (start.slot == SIZE_MAX) {
-        start = temp(b, position);
-        emit(b, (Instruction){.kind = COPY,
-                              .dest = start.slot,
-                              .args = (Operand[1]){constant(position, 0)},
-                              .at = e});
-    }
-    const size_t last = end.slot == SIZE_MAX ? length.slot : end.slot;
-    return part(b, base, start.slot, last, e);
-}
-// A right operand can replace a slice after its index has been evaluated.
+// What is evaluated after an index can replace the slice that it was checked in.
 void recheck(Builder *b, Operand target, const Expr *at) {
     const Projection *step = target.field;
     if (!step || !b->block) {
@@ -148,4 +105,56 @@ void recheck(Builder *b, Operand target, const Expr *at) {
         Operand end = {.type = length.type, .slot = step->end};
         check_range(b, at, target, start, end, length);
     }
+}
+Operand indexed(Builder *b, const Expr *e) {
+    const Expr *of = e->first;
+    Operand base = of->kind == TAKE ? in_temp(b, of) : operand(b, of);
+    const Expr *arg = of->next;
+    if (e->kind == INDEX) {
+        Operand index = in_temp(b, arg);
+        if (b->block) {
+            if (!inert(arg)) {
+                recheck(b, base, e);
+            }
+            Operand length = length_of(b, base, e);
+            check_bound(b, e, V_LT, index, length, INDEX_BOUNDS);
+        }
+        return part(b, base, index.slot, SIZE_MAX, e);
+    }
+    const Type position = primitive("usize");
+    const Node *range = required(e->node, R_ARGS);
+    Operand start = {.slot = SIZE_MAX}, end = {.slot = SIZE_MAX};
+    bool changed = false;
+    if (child(range, R_START)) {
+        start = in_temp(b, arg);
+        changed = !inert(arg);
+        arg = arg->next;
+    }
+    if (arg) {
+        end = in_temp(b, arg);
+        changed = changed || !inert(arg);
+    }
+    if (!b->block) {
+        return base;
+    }
+    if (changed) {
+        recheck(b, base, e);
+    }
+    Operand length = length_of(b, base, e);
+    if (e->value.op == V_CLOSED && end.slot != SIZE_MAX) {
+        check_bound(b, e, V_LT, end, length, SLICE_BOUNDS);
+        Operand after = temp(b, position);
+        binary(b, after, V_ADD, end, constant(position, 1), e);
+        end = after;
+    }
+    check_range(b, e, base, start, end, length);
+    if (start.slot == SIZE_MAX) {
+        start = temp(b, position);
+        emit(b, (Instruction){.kind = COPY,
+                              .dest = start.slot,
+                              .args = (Operand[1]){constant(position, 0)},
+                              .at = e});
+    }
+    const size_t last = end.slot == SIZE_MAX ? length.slot : end.slot;
+    return part(b, base, start.slot, last, e);
 }

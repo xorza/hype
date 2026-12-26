@@ -41,6 +41,8 @@ bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
                             FieldAccess access);
 void check_error(Checker *c, const Node *n, const char *message);
 Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first);
+// The block of statements that gives no value.
+Expr *statements(Checker *c, const Node *n, Expr *first);
 size_t node_count(const Node *nodes);
 Binding *bind_name(Checker *c, const Token *at, Type type);
 void warn_unread_results(Checker *c);

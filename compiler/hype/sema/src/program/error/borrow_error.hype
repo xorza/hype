@@ -48,6 +48,9 @@ pub enum BorrowError {
         /// Whether `from` after the result's type may name it.
         can_name: bool,
     ),
+    /// A result, given at `at`, through which a caller could store a shorter reference in what it
+    /// reaches.
+    ResultReaches(at: Location, reached: Reached),
     /// A reference from the parameter `from` given for a type that an `impl` gives with one to
     /// the program's constant data. `at` is what gives it.
     NotConstant(at: Location, from: Symbol),
@@ -253,6 +256,23 @@ impl BorrowError {
                     location: at,
                 )
             },
+            .ResultReaches(at:, reached:) => (
+                message: match reached {
+                    .Param(name) => String.from(
+                        program.heap,
+                        "the result reaches what `${program.symbols.text(name)}` holds, through which a caller could store a shorter reference there, and no signature can show that",
+                    ),
+                    .Constant => String.from(
+                        program.heap,
+                        "the result reaches constant data, through which a caller could store a shorter reference there, and no signature can show that",
+                    ),
+                    .Itself => String.from(
+                        program.heap,
+                        "two parts of the result reach the same reference, through which a caller could store a shorter one for the other, and no signature can show that",
+                    ),
+                },
+                location: at,
+            ),
             .NotConstant(at:, from:) => (
                 message: String.from(
                     program.heap,
@@ -295,6 +315,15 @@ pub enum Ended {
     /// A value in no place's, where its statement ends: `at` is the value, and `is_text` whether it is
     /// a literal with substitutions.
     Statement(at: Location, is_text: bool),
+}
+
+/// What a result reaches that a caller could change through it.
+@derive(Copy, Eq)
+pub enum Reached {
+    Param(name: Symbol),
+    Constant,
+    /// What another part of the result reaches too.
+    Itself,
 }
 
 /// Whose body stores a reference where it may not.
@@ -376,11 +405,16 @@ pub enum FromWhy {
     StaticBeside,
 }
 
+/// What is lent as the source writes it, where that is one line: the place shown under the error
+/// has the rest.
 fn lent_place(program: &Program, lent: Lent) -> String {
-    match lent.place {
-        Some(place) => String.from(program.heap, "`${text_at(program, place)}`"),
-        None => String.from(program.heap, "this value"),
+    if lent.place is Some(place) {
+        let text = text_at(program, place)
+        if !text.contains('\n') {
+            return String.from(program.heap, "`${text}`")
+        }
     }
+    String.from(program.heap, "this value")
 }
 
 fn lent_as(lent: Lent) -> &Str {

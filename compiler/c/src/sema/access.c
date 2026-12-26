@@ -6,9 +6,19 @@
 
 typedef enum { READ, LEND, RESERVE, LEND_MUT, MOVE_VALUE, ASSIGN, DESTROY_VALUE, END } Access;
 
+// The step before one that leads into a value: a range that another position follows is passed
+// over, as `xs[0..2][0]` is the value `xs[0]`, and two paths are told apart step by step.
+static const Projection *step_out(const Projection *path) {
+    const bool position = path->kind >= INDEX_PATH;
+    path = path->parent;
+    while (position && path && path->kind == RANGE_PATH) {
+        path = path->parent;
+    }
+    return path;
+}
 static size_t length(const Projection *p) {
     size_t count = 0;
-    for (; p; p = p->parent) {
+    for (; p; p = step_out(p)) {
         count++;
     }
     return count;
@@ -22,13 +32,13 @@ static bool overlaps(const Projection *lent, const Projection *used, Access how)
         if ((how == END || how == ASSIGN) && lent->kind == DEREF_PATH) {
             return false;
         }
-        lent = lent->parent;
+        lent = step_out(lent);
     }
     for (size_t n = b; n > a; --n) {
         if (!used) {
             abort();
         }
-        used = used->parent;
+        used = step_out(used);
     }
     // Paths run back to the root. The difference nearest the root decides:
     // two indices may alias, as may the fields of distinct variants.
@@ -43,10 +53,22 @@ static bool overlaps(const Projection *lent, const Projection *used, Access how)
                    (lent->start != used->start || lent->end != used->end)) {
             overlap = true;
         }
-        lent = lent->parent;
-        used = used->parent;
+        lent = step_out(lent);
+        used = step_out(used);
     }
     return overlap;
+}
+// Whether a path goes through a pointer after its first steps.
+static bool past_pointer(const Projection *path, size_t first) {
+    for (size_t n = length(path); n > first; --n, path = step_out(path)) {
+        if (!path) {
+            abort();
+        }
+        if (path->kind == DEREF_PATH && pointer(path->container)) {
+            return true;
+        }
+    }
+    return false;
 }
 static const char *extract(const Loans *loans, const Node *node) {
     while (node->kind == N_PAREN) {
@@ -55,6 +77,14 @@ static const char *extract(const Loans *loans, const Node *node) {
     const Span span = span_of(node);
     const char *data = loans->syntax->file.text.data;
     return copy_text(loans->arena, (Text){data + span.start, span.end - span.start});
+}
+// What is lent as the source writes it, where that is one line: the place shown under the error
+// has the rest.
+static const char *lent_name(const Loans *loans, const Instruction *loan) {
+    const Local *local = loans->locals[loan->args[0].slot].local;
+    const Expr *of = loan->at->first;
+    const char *name = of->kind == BOUND && local->name ? local->name : extract(loans, of->node);
+    return strchr(name, '\n') ? "this value" : combine(loans->arena, "`", name, "`");
 }
 static void message(const Loans *loans, const Instruction *loan, const Node *at, Access how) {
     static const char *const reason[] = {[READ] = "reads it",
@@ -77,12 +107,8 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
         }
     }
     Arena *arena = loans->arena;
-    const char *name =
-        loan->at->first->kind == BOUND && loans->locals[loan->args[0].slot].local->name
-            ? loans->locals[loan->args[0].slot].local->name
-            : extract(loans, loan->at->first->node);
-    const char *lent = loan->at->type.kind == MUT_REF ? "` is lent as `&mut`" : "` is lent";
-    const char *start = combine(arena, "`", name, lent);
+    const char *lent = loan->at->type.kind == MUT_REF ? " is lent as `&mut`" : " is lent";
+    const char *start = combine(arena, lent_name(loans, loan), lent, "");
     diagnose(
         loans->syntax,
         (Problem){.span = how == DESTROY_VALUE ? at->last->span : span_of(at),
@@ -95,15 +121,16 @@ static void ended(const Loans *loans, const Instruction *loan, Escape escape, co
     const Local *local = loans->locals[loan->args[0].slot].local;
     const bool result = escape == OUTLIVES_RESULT;
     const Expr *of = loan->at->first;
-    const char *name = local->name && of->kind == BOUND ? local->name : extract(loans, of->node);
+    const char *name = !result && loan->at->kind == OWN ? "this value" : lent_name(loans, loan);
     const char *text =
-        escape == OUTLIVES_CONSTANT ? combine(loans->arena, "`", name,
-                                              "` ends, and a reference to it is given for a type "
-                                              "that an `impl` gives as one to constant data")
-        : !result && loan->at->kind == OWN ? "this value ends while a reference to it is still used"
+        escape == OUTLIVES_CONSTANT
+            ? combine(loans->arena, name,
+                      " ends, and a reference to it is given for a type that an `impl` gives as "
+                      "one to constant data",
+                      "")
         : result
-            ? combine(loans->arena, "the result refers to `", name, "`, which ends with the call")
-            : combine(loans->arena, "`", name, "` ends while a reference to it is still used");
+            ? combine(loans->arena, "the result refers to ", name, ", which ends with the call")
+            : combine(loans->arena, name, " ends while a reference to it is still used", "");
     const Expr *base = of;
     while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
         base = base->first;
@@ -149,10 +176,10 @@ static bool overwritten(const Projection *lent, const Projection *written) {
         return false;
     }
     while (a > b) {
-        lent = lent->parent;
+        lent = step_out(lent);
         --a;
     }
-    for (; written; written = written->parent, lent = lent->parent) {
+    for (; written; written = step_out(written), lent = step_out(lent)) {
         if (written->kind >= INDEX_PATH || written->kind != lent->kind ||
             (written->kind == FIELD_PATH && written->member != lent->member)) {
             return false;
@@ -164,7 +191,7 @@ static bool overwritten(const Projection *lent, const Projection *written) {
 static bool through_destructor(const Projection *lent, const Projection *used) {
     const size_t stop = length(used);
     bool through = false, owned = false;
-    for (size_t n = length(lent); n > stop; --n, lent = lent->parent) {
+    for (size_t n = length(lent); n > stop; --n, lent = step_out(lent)) {
         if (lent->kind == DEREF_PATH) {
             if (lent->container.kind == SHARED_REF) {
                 return false;
@@ -189,14 +216,18 @@ typedef struct {
 static void access_place(Visit visit, size_t slot, const Projection *field, const Node *at,
                          Access how) {
     const Instruction *loan = visit.made;
-    if (slot != loan->args[0].slot || !at || !overlaps(loan->args[0].field, field, how)) {
+    const Projection *lent = visit.loan->field;
+    // Of what is matched, what leads to it stays too. What a pointer leads to is none of it.
+    if (slot != loan->args[0].slot || !at ||
+        !overlaps(lent, field, loan->matched && how != DESTROY_VALUE ? MOVE_VALUE : how) ||
+        (loan->matched && past_pointer(field, length(lent)))) {
         return;
     }
     if ((how == READ || how == LEND || how == RESERVE) && loan->kind == ADDRESS &&
         (loan->at->type.kind == SHARED_REF || (loan->at->value.reserved && !visit.activated))) {
         return;
     }
-    if (how == DESTROY_VALUE && !through_destructor(loan->args[0].field, field)) {
+    if (how == DESTROY_VALUE && !through_destructor(lent, field)) {
         return;
     }
     Conflict **tail = &visit.point->conflicts;
@@ -269,12 +300,12 @@ static bool check_point(Visit *v) {
         }
     }
     return (i->kind < DEAD || i->kind > INVOKE || i->dest != lent ||
-            !overwritten(v->made->args[0].field, i->field)) &&
+            !overwritten(v->loan->field, i->field)) &&
            i != v->made;
 }
 
 static void lifetime(Loans *loans, Loan *loan) {
-    reach(&loan->lifetime, NULL);
+    reach(loans, &loan->lifetime, NULL);
     for (const Lifetime *p = loan->lifetime.next; p; p = p->next) {
         if (p->slot <= loans->function->arity || p == &loans->constant) {
             loan->universal = true;

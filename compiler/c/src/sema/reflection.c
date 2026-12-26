@@ -313,8 +313,7 @@ Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
     Loop *saved = c->loop;
     c->loop = NULL;
     const Turns list = turns(c, loop);
-    Expr *block = make_expr(c, n, BLOCK, unit, NULL);
-    block->value.statements_only = true;
+    Expr *block = statements(c, n, NULL);
     Expr **tail = &block->first;
     for (size_t i = 0; i < list.count; ++i) {
         c->turn = &list.first[i];

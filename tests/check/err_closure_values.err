@@ -19,7 +19,7 @@ src/main.hype:47:19: error: this closure gives away what it captured, so it is c
 src/main.hype:48:34: error: this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`
     let b: Box[fn(i32) -> i32] = Box.new(heap, give.move())
                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:50:37: error: the closure captures `r` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:50:37: error: the closure captures `r` by reference, and nothing is moved out of one: `move` captures it by value
     let by_reference = |x: i32| eat(r.move())
                                     ^
 src/main.hype:55:19: error: a closure is not copyable: `&` lends it, and `.move()` gives it away
@@ -193,13 +193,13 @@ src/main.hype:180:18: error: `Missing` is not declared
 src/main.hype:183:32: error: `absent` is not declared
     let wrong = move |n: bool| absent
                                ^^^^^^
-src/main.hype:189:19: error: the closure captures `n` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:189:19: error: the closure captures `n` by reference, and nothing is moved out of one: `move` captures it by value
     apply(|x| x + n.move()).drop()
                   ^
-src/main.hype:190:20: error: the closure captures `n` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:190:20: error: the closure captures `n` by reference, and nothing is moved out of one: `move` captures it by value
     change(|x| x + n.move()).drop()
                    ^
-src/main.hype:191:18: error: the closure captures `n` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:191:18: error: the closure captures `n` by reference, and nothing is moved out of one: `move` captures it by value
     once(|x| x + n.move()).drop()
                  ^
 src/main.hype:192:24: error: the closure moves `n` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
@@ -208,9 +208,9 @@ src/main.hype:192:24: error: the closure moves `n` out, so it is called once: it
 src/main.hype:193:25: error: the closure moves `n` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
     change(move |x| x + n.move()).drop()
                         ^
-src/main.hype:197:35: error: the closure captures `x` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:197:35: error: the closure captures `x` by reference, and nothing is moved out of one: `move` captures it by value
     let lends = |x: i32| once(|y| x.move() + y)
                                   ^
-src/main.hype:199:29: error: the closure captures `pair` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:199:29: error: the closure captures `pair` by reference, and nothing is moved out of one: `move` captures it by value
     let part = |x: i32| x + pair.a.move()
                             ^^^^^^

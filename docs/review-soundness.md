@@ -314,8 +314,10 @@ borrowck ──> borrowck/contract ──> borrowck/instance ──> program/reg
 - **An exact region of a parameter given by value is the source's own.** Without this the plain rule refuses `fn more(words: Vec[&Str]) -> Vec[&Str] { words }`,
   which is accepted and right today. It costs a caller nothing, since the value has left it. In Rust `Vec<&'a str> -> Vec<&'a str>` says it. My own reasoning, from
   [invariance](https://doc.rust-lang.org/reference/subtyping.html).
-- **A closure's result is tied to the exact regions of its captures, and to those alone.** Refused: to all it captures, by which the loan of a captured local lasts as
-  long as anything the closure gave. My own reasoning.
+  Two references of different types are never the same reference, so their regions are not made one.
+- **A closure's result is tied to what its captures hold as its body ties the two**, and the body is checked first, as rustc's
+  [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html) are. Refused: to the exact regions of its captures by
+  their types, which refuses `put(once(|| lent), &near)` where `near` outlives `lent`; to all it captures, by which the loan of a captured local lasts as long as anything the closure gave.
 - **A contract is a list of `Stated`, made by one function for both sides.** C has this in part (`assume_contract`). Refused: bit sets with a loop to a fixed point,
   as today, a second algorithm beside the regions' own.
 - **An impl that hides a type parameter is refused as a function is that takes it.** Rust closes the hole by the bound that every `Box<dyn Trait>` carries: its
@@ -360,65 +362,6 @@ by the bootstrap after each batch: a count over the repository found nothing tha
 
 Each case below is one package. "Refused" cases end in `tests/check/*.err`, with the place given; "accepted" ones in `tests/run/*.out`, with the status.
 
-#### soundness-1. An array given as a `dyn` is no data
-Files: `mir/constant_writer.hype`, `check/traits.hype`, `tests/run/show.hype`, `tests/run/constant_tables.hype`, `tests/check/err_dyn.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `mir/constant_writer.hype:99`: a `&[…]` of constants that becomes a `&dyn Trait` inside a larger constant that is itself lent by `&` is written as data with the array's length where the table of the `dyn` belongs, so a call through it jumps to a wrong address and the program ends by signal 11. `hype` alone; C is right (`promotable`, `constants.c:45`). The arm `.Unsize(array)` of
-      `ConstantWriter.write` asks whether the type it comes from is an array, and never what it goes to. Target: it goes on only where the pointee of `ty`, the type of `expr`, is `.Slice(..)`, and else fails with `NotConstant`. This closes it for a named constant too: `&[&ROW]` and `&[LENT]`, where `LENT` is itself a `&Array[i32, 3]`, come through the same arm and end by signal 11 today.
-      A `fn` cannot come through it: its source is a closure, which the arm refuses already.
-      Test: in `show.hype`, a text whose only piece is an array of constants, `"${["abc"]}"`, gives `["abc"]`. In `constant_tables.hype`, with `trait Shape { fn sides(self: &Self) -> i32 }` implemented for `Array[i32, 3]` as `self[0]` and `fn sides(shapes: &[&dyn Shape]) -> i32 { shapes[0].sides() }`: `sides(&[&[4_i32, 5, 6]])` gives 4; `sides(&[&ROW])` of
-      `comptime ROW = [7_i32, 8, 9]` gives 7; `sides(&[LENT])` of `comptime LENT: &Array[i32, 3] = &[10, 11, 12]` gives 10. Controls beside them: `&[&[1_i32, 2], &[3]]` for a `&[&[i32]]` is still data, which a function gives back, and its second row's length is 1; `"${1_i32} ${["abc"]}"` gives `1 ["abc"]`.
-- [ ] `check/traits.hype:594`: with `fn side(shape: &dyn Shape)`, `side(&[4, 5, 6])` gives a second error, "`{error}` does not implement `Shape`", after the one that a number needs a type. The type hidden is noted while the numbers have none; it is the error by the time `settle_hidings` asks for its trait, which passes over an error in the arguments of the `dyn` and not over one in the hidden type.
-      C tells the first alone. Target: `settle_hidings` goes on to the next where the resolved type `holds_error`, as `goal_of` does for a bound; `settle_crossings` (`check/traits.hype:623`) has the same gap by reading and gets the same line. Test: in `err_dyn.hype`, `side(&[4, 5, 6])` gives one error, the one of the number, at `4`; the same for a `&(dyn Shape + Send)`. `side(&[4_u8, 5])`, whose type has no impl, is still refused.
-
-#### soundness-2. A result gives no way to store in what a parameter holds
-Files: `borrowck.hype`, `borrowck/contract.hype`, `program/error/borrow_error.hype`, `loan_signature.c`, `loan_call.c`, `loans.c`, `loans.h`, `docs/DESIGN.md`, `tests/check/err_from.hype`, `tests/run/borrowed_fields.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `borrowck.hype:1007`, `loan_signature.c:298`: the walk over what a body may not store starts at the first parameter, so a region of the result that must outlive a parameter's, another of the result's or constant data is never
-      reported. Target: both loops start at the result (slot 0), less the positions that a type parameter or an associated type gives (`param_region`; `BY_PARAMETER`, `BY_ASSOCIATION`), and report `BorrowError.ResultReaches`:
-      "the result reaches what `self` holds, through which a caller could store a shorter reference there, and no signature can show that". In C, `violation` gets the same three cases.
-      Test: in `err_from.hype`, each refused at the expression that gives the result: `fn first_mut(self: &mut Self) -> &mut &Str { &mut self.first }` of `struct Names { first: &Str }`; `fn skip(self: &mut Self, count: usize) -> &mut Self` of `struct Parser { text: &Str, at: usize }`;
-      `fn view(m: &Mutex[&i64]) -> &Mutex[&i64] { m }`; `fn same(v: &mut &i64) -> &mut &i64 { v }`. Accepted, in `borrowed_fields.hype`: the same `first` and `skip` with a type parameter, `struct Names[T] { first: T }` and `fn first_mut(self: &mut Self) -> &mut T`, and a `fn first(self: &Self) -> &Str`; the program reads
-      back what it stored. A caller of `Names[&Str]` that stores a text of an inner block and reads it after is refused, as today.
-- [ ] `borrowck.hype:912`, `loan_call.c:171`, `loan_signature.c:30`: with the walk above, a function that gives back a parameter it was given by value would be refused, since the caller and the body are told one direction only. Target: `source_ties` and `source_tie` give `Same` for an exact written region
-      of the result and an exact one of a source given by value; the caller relates both ways and the body may assume both. `source_regions` goes.
-      Test: accepted with status 0: `fn more(words: Vec[&Str]) -> Vec[&Str] { words }`, `fn passed(shape: Box[dyn Shape]) -> Box[dyn Shape] { shape }`, and a `more` that pushes `"end"` first. Refused at the caller: `let all = more(words)`, then `all.push(short.as_str())` of a `short` that ends before `all` is read.
-- [ ] `borrowck.hype:379`, `borrowck.hype:414`, `borrowck.hype:1244`, `loans.c:207`: a closure that gives back a `&mut &i64` it captured is made and called with the same one-way relation, so `put(call(|| lent), &near)` stores a reference that ends. Target: as a closure becomes a `fn`, and in the closure's own body, the exact regions of
-      its result are one with the exact regions of its captures (`source_ties` over `captures(...)`, starting from covariant); the others as today.
-      Test: refused in `err_from.hype`: with `fn call[T](f: &fn() -> T) -> T { f() }`, `put(call(|| lent), &near)` where `near` ends before `lent` is read, at `&near`. Accepted: the same with a `near` that outlives `lent`; and a closure that gives a `&i64` of a captured local, after which the local is changed.
-- [ ] `borrowck/contract.hype`: the neighbours of the four functions have no case. Test, refused in `err_from.hype`: `impl First for Names` of `trait First { fn first_mut(self: &mut Self) -> &mut &Str }`, at the result; `fn new(out: &mut Vec[&Str]) -> Self` of `struct Collector { out: &mut Vec[&Str] }`, in the words of today; `fn joined(a: &mut &Str, b: &mut &Str) -> &mut &Str from a { b }`, at `b`. Accepted in `borrowed_fields.hype`: `fn sorted(words: &Vec[&Str]) -> Vec[&Str]`, and `struct Collector[T] { out: &mut Vec[T] }` with its `new`, which prints what it collected.
-- [ ] `docs/DESIGN.md:635`: the document says that no signature could show a stored reference and does not speak of the result. Target: the sentence of batch 2 in section 2. Test: none, a document.
-
-#### soundness-3. An index is checked against what stands there
-Files: `mir/lower.hype`, `compiler/c/src/sema/bounds.c`, `docs/DESIGN.md`, `tests/run/panic_index_nested_changed.hype`, `tests/run/panic_index_nested_written.hype`, `tests/run/index_of_own_base.hype`, `tests/mir/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `mir/lower.hype:2762`, `mir/lower.hype:2768`, `bounds.c:88`: `xs[0..3][{ xs = &short 2 }]` checks the range in the old `xs`, runs the index, which puts a shorter slice there, and reads by the unchecked range. Both compilers read past the end, and `rows[2][{ rows = &mut short 1 }] = 7` writes there. Target: where a position is not inert,
-      `check_again(base, node)` runs after the positions and before the last step is checked. In C `recheck(b, base, e)` before each `length_of`, under the same `!inert(arg)`, so the two print one `.mir`.
-      Test: new `tests/run/panic_index_nested_changed.hype`, whose `main` prints `3` and then reads `xs[0..3][{ xs = &short 2 }]`: "panic: index out of bounds" on the line of the read, status 101. The write is a second file, `panic_index_nested_written.hype`, with the same end. Accepted, in a third file `index_of_own_base.hype`:
-      `self.rows[1][self.step()]`, where `step` changes a counter of `self`, gives 3. One `.mir` holds that `xs[0][n]` has no second check.
-- [ ] `docs/DESIGN.md:298`: the order says that a place is evaluated first, and not what the check sees. Target: the sentence of batch 3. Test: none, a document.
-
-#### soundness-4. What is matched stays where it is
-Files: `hir.hype`, `mir.hype`, `mir/lower.hype`, `mir/constant_writer.hype`, `borrowck.hype`, `arms.c`, `loans.c`, `loans.h`, `access.c`, `docs/DESIGN.md`, `tests/check/err_matches.hype`, `tests/run/guarded_patterns.hype`, `compiler/hype/sema/AGENTS.md`
-Needs: sema-bodies-2, for the third item      Waits for the owner: nothing
-- [ ] `mir/lower.hype:2005`, `borrowck.hype:1730`, `arms.c:130`, `access.c:16`: what is matched is held by a plain `&`, and an assignment to a reference on its path is a shallow use that such a loan allows. So a guard may write `r = &mut other`, and the arm reads a payload of the wrong variant. Target: `Borrow.Matched`, made by `hold`; in `forbids`
-      a shallow use counts as a deep one against it. In C `matched` on the instruction: `access_place` asks `overlaps` as for a deep use against it, so the exit at a `DEREF_PATH` for `ASSIGN` and `END` is not taken, and still tells the use as it is.
-      Test: refused in `changes` and `later` of `err_matches.hype`, each at the assignment: `match rows[2], { rows = &short 1_u8 } { row, _ => row[0] }`; `match r.of { .Num(n) if { r = &mut b true } => …, _ => … }`; `match *r` with `r` assigned in the guard; `match held.inner.kind` where `inner` is a `&mut` field and the guard assigns it.
-      Accepted in `guarded_patterns.hype`: `match a.kind { .Num(n) if { a.count += 1 n > 0 } => n + a.count, _ => 0 }` of `n` 5 and `count` 0 gives 6.
-- [ ] `borrowck.hype:567`, `loans.c:111`: no loan at all is made of a place behind a raw pointer, so the pointer itself may be assigned while `(*p).kind` is matched. Target: a `Matched` lends the part of the path before the first raw pointer's step. Test: refused: `unsafe { match (*p).kind { .Num(n) if { p = other true } => n, _ => 0 } }`, at `p = other`. Accepted: a guard that writes
-      `(*p).count`, as the pointer's own rules have it.
-- [ ] `mir/lower.hype:837`: with a slice as what is matched, `match text[0..6], shorten(&mut text)` is held by nothing in `hype`, since `is_read` does not know `.Slice` and the compiler panics first. sema-bodies-2 adds the arm. Target here: only the test. Test: refused in `later`, at `shorten(&mut text)`, as C does today.
-- [ ] `docs/DESIGN.md:708`, `docs/DESIGN.md:710`: Target: the sentence of batch 4. Test: none, a document.
-- [ ] `compiler/hype/sema/AGENTS.md:99`: the decisions on loans do not say how what is matched is held. Target: under "Mir", the decision "What is matched is held by a loan of a kind of its own" of section 2. Test: none, a document.
-
-#### soundness-5. Two paths are compared step by step
-Files: `borrowck.hype`, `access.c`, `tests/check/err_borrows.hype`
-Needs: soundness-4 (same functions)      Waits for the owner: nothing
-- [ ] `borrowck.hype:1648`, `borrowck.hype:1682`, `access.c:9`: `xs[0..2][0]` has one step more than `xs[0]` and names the same element. Whether a loan lies behind the place used is told by the *count* of steps, so an assignment to `xs[0]` is allowed while `xs[0..2][0].as_str()` is still read. Target: `conflicts` walks both paths with a cursor each, passing over a `Range` that
-      another position follows, and hands the cursor in `lent` where `used` ends to `Shallow` and to `is_destroyed_through`. In C all four functions step by `step_out`.
-      Test: refused in `err_borrows.hype` beside `element_replaced`: `mut xs = [&mut a, &mut b]`, `let r = xs[0..2][0].as_str()`, `*xs[0] = String…`, `show(r)`, at the assignment; and `let r = &xs[0].of.first`, `xs[0..2][0] = Emptying(of: &mut c)`, `show(r)` with a destructor, at the assignment. Accepted: both with `r` read before the assignment. A unit test in `borrowck.hype` over a table: each pair of
-      {field, other field, index, range, range then index, deref} with each depth, the answer written out.
-
 #### soundness-6. A destructor says what its type says
 Files: `resolve/traits.hype`, `program/error/trait_error.hype`, `program/regions.hype`, `borrowck.hype`, `borrowck/same_regions.hype`, `conformance.c`, `variance.c`, `same_regions.c`, `loans.c`, `library/core/src/{arena,box,deque,map,ordered_map,set,string,vec}.hype`, `library/std/src/channel.hype`, `docs/DESIGN.md`, `tests/check/err_destroy.hype`, `tests/check/err_async_tasks.hype`, `tests/run/destroy.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -433,37 +376,9 @@ Needs: nothing      Waits for the owner: nothing
       Test: refused, at `&short`: `let first = Late(from: &long, …)`, `mut late = first.move()`, `late.from = &short`; the same with a `struct Late[T, S: Get[T]] { source: S, to: &mut T }` whose `source` is put anew. Accepted: `late.from = &other` of one that outlives `kept`. `@exact` on such a parameter is an error, as on one behind a `&mut`.
 - [ ] `docs/DESIGN.md:146`, `:614`, `:769`: Target: the two sentences of batch 6. Test: none, a document.
 
-#### soundness-7. Data known at compile time is not changed
-Files: `check/place.hype`, `mir/lower.hype`, `machine.hype`, `machine/kept.hype`, `check/comptime_value.hype`, `program/ownership.hype`, `docs/DESIGN.md`, `tests/check/err_lent_constants.hype`, `tests/check/err_comptime_heap.hype`, `tests/run/comptime_heap.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `check/place.hype:417`: `widen(&mut T.attr(Size))` is accepted by `hype`, as the value is a `Global` but the node is a call and not a name. The program writes to memory that is only read and dies by signal 11. C refuses it. Target: `is_comptime` is true for `.Global` and `.Constant` whatever the node is; only a `.Literal` asks for `.Name` or `.Field`. The lowering of `.Ref` asserts that a place lent as `Mutable` or `TwoPhase` is not
-      `is_of_data`. Test: refused in `changed` of `err_lent_constants.hype`: `widen(&mut T.attr(Size))`, `T.attr(Size).w = 2` and `&mut f.attr(Size)` in a `comptime for`, at the place. Accepted: `mut size = T.attr(Size)`, then `widen(&mut size)`; `&mut 5`.
-- [ ] `check/comptime_value.hype:96`, `program/ownership.hype:48`: whether a kept result refers to what changes is asked of the static type, and a struct whose fields a `comptime for` makes shows none. `KEPT = fn(heap: Heap) -> Refs[P]`, with `b: Atomic[i32]` in `P`, is accepted and dies by signal 11; with the fields in the other order it is refused. Target: `Kept.reach` adds the element type of each block it keeps, once; `Returned.Constant`
-      carries them; `compute` asks `is_copy` of each and reports `ComptimeMoved`. `moved_behind` goes.
-      Test: refused in `err_comptime_heap.hype`, for both orders of the fields of `P`, with the type `Atomic[i32]` named. Accepted in `comptime_heap.hype`: `Refs` of a `P` with two `i32`, read back; a result `Option[&Atomic[i32]]` that is `None`.
-- [ ] `program/ownership.hype:71`: the same walk panics on `struct Outer { inner: Option[&Gen[u8]], n: i32 }`, as it asks for the fields of a struct that is not filled yet (`program/adt.hype:95`). C accepts it. Target: the item above removes the walk. Test: accepted in `comptime_heap.hype`: `comptime KEPT = fn(heap: Heap) -> &Outer` with `inner: None` and `n: 1`; `KEPT.n` is 1.
-- [ ] `docs/DESIGN.md:1090`: Target: the sentence of batch 7. Test: none, a document.
-
-#### soundness-8. A table is made with every signature read
-Files: `program.hype`, `resolve/traits.hype`, `resolve/dyn_types.hype`, `program/vtable.hype`, `program/instances.hype`, `tests/check/err_dyn.hype`, `tests/run/dyn.hype`, `compiler/hype/sema/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/vtable.hype:203`, `program.hype:823`: a value computed while the program is read makes a table while some functions of the trait have no signature yet. Those are left out, so a slot holds another function: `comptime SIZE = size()`, which calls `last` through a `&dyn Named`, gives 2 instead of 1. Target: `trait_signatures` reads the signature of each function of each trait in `read_declarations`, after `lang_shapes`
-      and before `trait_impls`; `dyn_slots` and `find_dyn_refusal` panic on a signature that is `Pending` or `Running`, and pass over one with an error, which is told. Test: accepted in `tests/run/dyn.hype`: the trait `Named` with a default `more`, then `id`, then `last`; `struct Room { bytes: Array[u8, SIZE] }`; the program gives the 1 that `last` gives, at compile time and as it runs.
-- [ ] `program.hype:824`: `refuse_dyns` runs after `settle_values`, so a wrong `dyn` in what a value computes is accepted by `hype` (`fn made() -> usize` in the trait), or ends the compiler in `assert_reported` (`fn map[T]`). Target: `refuse_dyns(…, 0)` stands between `read_declarations` and `settle_values`. Test: refused in `err_dyn.hype`, at the `dyn`, with the messages the file already has for `NoSelf` and `Generic`: both traits, each used
-      through a `dyn` by a function that a `comptime` calls, whose value is the length of an array in a field.
-- [ ] `program/instances.hype:111`: where `Reach.run` ends with nothing reported, the assertion says only that an error is missing. Target: the panic names the function reached. Test: none: it is a message of a broken compiler.
-- [ ] `compiler/hype/sema/AGENTS.md:16`: no decision says when a `dyn` is judged. Target: under "Checking", the decision "A trait's `dyn` is judged before any value is computed" of section 2. Test: none, a document.
-
-#### soundness-9. One contract for the caller and the body
-Files: `borrowck/contract.hype`, `borrowck.hype`, `borrowck/instance.hype`, `compiler/hype/sema/AGENTS.md`
-Needs: soundness-2      Waits for the owner: nothing
-- [ ] `borrowck.hype:832`, `borrowck/instance.hype:63`, `borrowck.hype:1252`: what a signature states is worked out twice, with the same walk over `declared_regions` written out in each, and the two are kept alike by a comment. Batches 10 and 17 would each change both. Target: `state_contract` makes the list of `Stated`; `call` turns it into constraints, and `check_signature` walks it from each `long`. `known_by_params`, `know_source` and the loop to a
-      fixed point go. No change of behaviour. Test: every existing `.err` and `.mir` is unchanged. A unit test in `contract.hype`: the list for `fn f[T](a: &mut Vec[T], b: T) -> &T from a`, written out, is the same for a call and for the body once the regions are renamed.
-- [ ] `compiler/hype/sema/AGENTS.md:99`: nor do they say that a signature is read once for both sides. Target: under "Mir", the decision "A contract is a list of `Stated`" of section 2. Test: none, a document.
-
 #### soundness-10. An impl tells what its trait tells
 Files: `borrowck.hype`, `borrowck/contract.hype`, `loan_signature.c`, `loans.c`, `docs/DESIGN.md`, `tests/check/err_dyn_args.hype`, `tests/run/dyn_args.hype`
-Needs: soundness-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `borrowck.hype:258`, `borrowck.hype:1054`, `loan_signature.c:271`, `loans.c:302`: `impl[T: Shape] Sink[T] for Shelf { fn put(self: &mut Self, x: T) { self.shapes.push(Box.new(self.heap, x.move())) } }` hides an `x` in a `dyn` of `self`, and the trait's `put` says nothing of it, so a caller drops what `x` refers to and the shelf reads it. The impl's own signature is asked, and not the trait's. The same for a value given as an associated type,
       `impl[T: Shape] Make[T] for Boxer { type Out = Box[dyn Shape] … }`. Target: every type parameter in scope has a `ParamRegion`; a universal region it reaches, the result's too, is an error unless the *declared* type writes a `dyn` or a `fn` there (`Written(hides: true)`) and the declared signature hands over a parameter with that type parameter in it. A closure keeps the rule it has.
       Test: refused in `err_dyn_args.hype`: both impls, at the value that is hidden, with the message for a parameter stored in another; an `impl[T: Shape] Sink[T]` that keeps a `Box[fn()]` over `x`. Accepted in `dyn_args.hype`, with what each prints: `impl[T] Sink[T] for Slot[T]`; `fn put[T: Shape](shelf: &mut Shelf, x: T)`, which stays refused at the caller where `x` ends first; `fn boxed(solid: Box[dyn Solid]) -> Box[dyn Base]`.
@@ -472,19 +387,11 @@ Needs: soundness-9      Waits for the owner: nothing
 
 #### soundness-11. Which trait has a `dyn`
 Files: `program/vtable.hype`, `program/error/trait_error.hype`, `resolve/dyn_types.hype`, `dynamic.c`, `docs/DESIGN.md`, `tests/check/err_dyn.hype`
-Needs: soundness-8      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `program/vtable.hype:231`, `dynamic.c:81`: `trait Both: Put[Self]` has a `dyn` in both compilers, whose table is of a `Put[dyn Both]` that no type implements. `hype` ends in an assertion, and C says at `build` that it "calls a function with no generated body". Target: `find_dyn_refusal` asks `names_self` of the arguments of each trait held after its first, and gives `DynWhy.SelfInSuper`: "`dyn Both` calls its trait's functions through a table, and
       `main.Both` builds on a trait of its own `Self`". C: the same question in `check_methods`. Test: refused in `err_dyn.hype`, at the `dyn`: `&mut dyn Both`, and a `trait Over: Both`. Accepted: `trait Both: Put[i64]`. The error for `Self` past `self` in a function keeps its words.
 - [ ] `program/vtable.hype:233`, `dynamic.c:55`: a `&dyn Tagged` of `trait Tagged { type Tag … }` given to a generic function that names `X.Tag` panics `hype` (`mir/destroy.hype:136`); C takes it in `check` and says in `build` that a function with no generated body is called. Target: `DynWhy.AssocType`, "`dyn Tagged` does not say what its `Tag` is", with a note at the type; the same in C. Batch 18 gives the way to say it. Test: refused in `err_dyn.hype`, at the `dyn`, for the trait itself and for one that builds on it.
 - [ ] `docs/DESIGN.md:771`: Target: the sentence of batches 8 and 11. Test: none, a document.
-
-#### soundness-12. What a body was given and what it moved
-Files: `mir/lower.hype`, `primitives.c`, `tests/check/err_withs.hype`, `tests/check/err_moves.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `mir/lower.hype:3113`: `given()` looks at the bindings when the body is done, and a `defer` that is lowered at two exits has overwritten the first place of a binding. So `defer say({ with Fs = Disk(at: 0) { Fs.with_each(|| Fs.read()) 2 } })` before a `return 1` is accepted by `hype` and refused by C. Target: `declare` and the two pushes to `elsewhere` push to the field `given`; `given()` goes. Test: refused in `err_withs.hype` with the `return`, at
-      the same place and in the same words as without it, once and not twice.
-- [ ] `mir/lower.hype:1807`, `mir/lower.hype:1741`, `primitives.c:267`, `mir.c:12`: `text.move().len()` compiles to a read behind `text` and forgets the move, so `let count = text.move().len()` and then `text.len()` is accepted by both. Target: `in_place` puts an `Operand.Move` in a temporary, and `size_of_value` and `align_of_value` evaluate their operand; in C the argument of an intrinsic that is a `TAKE` goes through `in_temp`. Test: refused at the second `text`:
-      after `text.move().len()`, `text.move().as_ptr()` and `size_of_value(&text.move())`. Accepted: `text.len()` twice; and `text.move().len()` of a type with a destructor prints that the value ended before the next line. `.mir` files with such a move gain a temporary: bless and read them.
 
 #### soundness-13. Reflection and bounds by what is meant
 Files: `program/specialize.hype`, `resolve/reflection.hype`, `check/traits.hype`, `reflection.c`, `traits.c`, `tests/run/reflection.hype`, `tests/run/effects.hype`
@@ -517,7 +424,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### soundness-18. A `dyn` states its associated types
 Files: `compiler/hype/syntax/src/{node,parser/expression}.hype`, `compiler/hype/fmt/src/formatter/expression.hype`, `program/ty.hype`, `program/stated_type.hype` (new), `program/{solve,subst,vtable,regions,names,cpp_names}.hype`, `program/error/trait_error.hype`, `resolve/{types,dyn_types,type_names}.hype`, `check/fit.hype`, `borrowck/same_regions.hype`, `compiler/c/src/syntax/`, `compiler/c/src/sema/{dynamic,traits,associated,same_regions}.c`, `editors/`, `docs/DESIGN.md`, `tests/syntax/`, `tests/fmt/`, `tests/check/err_dyn.hype`, `tests/run/dyn_args.hype`
-Needs: soundness-8, soundness-11, sema-tables-8      Waits for the owner: nothing
+Needs: soundness-11, sema-tables-8      Waits for the owner: nothing
 - [ ] `parser/expression.hype`, the C parser, `editors/`: `dyn Tagged[Tag = i32]` is "an assignment gives no value". Target: in the brackets after a name, `NAME = type` is a node `StatedType(name, value)`, after every argument that has none. Where the brackets are not a trait's in a `dyn` or a bound, the resolver says "only a trait's associated type is stated". The formatter writes one space on each side of the `=`. The grammars take it.
       Test: `tests/syntax/` with one, two, and one after an argument; refused: one before an argument, `xs[i = 1]` in a body and `Vec[T = u8]`, in the new words. `tests/fmt/` with one that has to be broken over lines.
 - [ ] `program/ty.hype:100`, `resolve/dyn_types.hype`: a `DynTy` has no room for it. Target: `stated`, filled in order whatever order it is written in, each held to the bounds and the marks of the associated type. One missing is `DynWhy.AssocType`; `StatedUnknown` and `StatedTwice` as declared. `subst` puts in for the parameters in it, `names` and `type_names` print it.
