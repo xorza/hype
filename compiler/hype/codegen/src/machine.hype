@@ -34,8 +34,8 @@ pub trait Machine {
 
     fn code_mut(self: &mut Self) -> &mut Code
 
-    /// Forgets the function written, for the next one.
-    fn clear(self: &mut Self)
+    /// Forgets the function written, for the next one, whose branches are of a form.
+    fn clear(self: &mut Self, form: BranchForm)
 
     /// Writes instructions that do nothing, where the next one begins a loop and is best where the
     /// processor begins to read.
@@ -129,6 +129,16 @@ pub trait Machine {
 
     /// What the handler of a signal returns to on Linux: the kernel gives the registers back.
     fn write_signal_return(self: &mut Self)
+}
+
+/// How far the branches of a function reach.
+@derive(Copy, Eq)
+pub enum BranchForm {
+    /// As far as each does in one instruction.
+    Near,
+    /// As far as the one that is always taken does, whatever a branch asks: a longer one where that is
+    /// farther, for a function that `Near` ones do not reach across.
+    Far,
 }
 
 /// An instruction to write.

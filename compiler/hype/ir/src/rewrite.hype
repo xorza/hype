@@ -9,7 +9,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
-use dominators.Dominators
+use dominators.{Dominators, graph}
 use function.{BlockId, ENTRY, End, Function, OWN, Origin, Slot}
 use inst.{Access, Class, Op, Test, ValueId}
 use joins.Joins
@@ -223,6 +223,11 @@ impl Rewriter {
 
     fn block(self: &mut Self, old: &Function, id: BlockId) {
         let (start:, end:) = self.dominators.places(id)
+        // What is led to through a block that nothing leads to is led to by none, though blocks like it
+        // lead to one another.
+        if id != ENTRY && self.blocks[self.dominators.above(id).index()] is None {
+            return
+        }
         if id != ENTRY && self.ways_of[id.index()] is None {
             // Nothing that is left leads to it, but a block after it that it does not dominate may, as
             // the one that goes on with a function that waited in a loop.
@@ -734,4 +739,12 @@ impl Rewriter {
             })
         })
     }
+}
+
+test "a loop with two entries that nothing leads to is left out" fn(heap: Heap) {
+    // The test of the first block always holds, so only 1 is led to: 3 and 4 lead to each other.
+    mut function = graph(heap, &[&[1, 2], &[], &[3, 4], &[4], &[3]])
+    Rewriter.new(heap).rewrite(&mut function).drop()
+    assert(function.blocks.len() == 1)
+    assert(function.blocks[ENTRY].end is .Stop)
 }

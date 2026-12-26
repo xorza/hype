@@ -13,6 +13,6 @@ export enum CodegenError {
     Unbuilt(cause: Unbuilt),
     /// A function whose locals, with what its calls pass, are 16 MiB or more.
     FrameTooLarge(instance: InstanceId),
-    /// A function with more than 1 MiB of code, which its branches do not reach across.
+    /// A function with more code than its branches reach across.
     FunctionTooLarge(instance: InstanceId),
 }

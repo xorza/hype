@@ -487,14 +487,18 @@ impl Allocating {
             }
         }
         for pass in passes {
-            let to = match pass.to {
+            match pass.to {
                 .Reg(reg) => {
                     written.add(reg)
-                    To.Reg(reg)
+                    self.move_to(To.Reg(reg), pass.value)
                 },
-                .Stack(offset:, bytes:) => To.Passed(offset:, bytes:),
+                .Stack(offset:, bytes:) => {
+                    if self.source(pass.value) is Some(from) {
+                        let class = self.function.insts[pass.value].class
+                        self.by.moves.pass(offset, bytes, from, class)
+                    }
+                },
             }
-            self.move_to(to, pass.value)
         }
         self.saved = self.saved.with_all(written.common(self.given_back))
         // Those that nothing is moved to on the way.

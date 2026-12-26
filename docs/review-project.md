@@ -2,15 +2,15 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 184 batches with 558 items in ten areas. No question for the owner is open.
+There are 179 batches with 551 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 17 | 38 |
+| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 16 | 35 |
 | `c` | the bootstrap, `compiler/c` | 16 | 58 |
-| `backend` | `ir`, `codegen` and `link` | 33 | 87 |
+| `backend` | `ir`, `codegen` and `link` | 29 | 83 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
@@ -507,11 +507,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
 | sema-bodies-8 | A comptime run pays for what it moves | A comptime value of a few lines takes hours | - |
-| sema-bodies-12 | No type at the end of a body holds a variable | No variable may pass the end of a body, so the class of the two above is closed | - |
-| backend-5 | Leave out a dead part with a loop that has two entries | A function that waits in a dead loop ends the compiler | - |
-| backend-17 | Pass many words in time that grows with their number | A large struct passed to C takes seconds | - |
-| backend-19 | Let a function for aarch64 be as long as elsewhere | A right program is refused for one processor | - |
-| backend-20 | Bound what inlining adds to the stack of a recursive function | A recursion ends sooner than its code says | - |
 | c-6 | The arena is seen by the address sanitizer | The sanitizer sees the arena, so later faults of C are found | - |
 | c-9 | No function is invalid in silence, and equalities settle first | A check says yes and the build no | - |
 | c-10 | An operand is inferred, not guessed | C refuses right operators and methods | c-9 |
@@ -584,7 +579,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-9 | Hold each step of `ir` to what a function does | A net under the moves of `ir` | backend-5 |
+| backend-9 | Hold each step of `ir` to what a function does | A net under the moves of `ir` | - |
 | backend-10 | Compare each operation at compile time with a run | The same, for values at compile time | - |
 | c-17 | Lanes that compare every byte | A lane that skips a case is seen, before the moves of C | - |
 | harness-4 | What CI fetches is fetched once | Fetched once, before the scripts change | - |
@@ -612,7 +607,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | sema-tables-14 |
 | sema-tables-20 | The state of a type is one row | Five maps become one row | sema-tables-14 |
 | sema-tables-21 | The shape of an intrinsic and the list of lang items stand once | The intrinsics stand in one table | sema-tables-9 |
-| sema-bodies-13 | What is put off has one file | What is put off has one file, a move | sema-bodies-12 |
+| sema-bodies-13 | What is put off has one file | What is put off has one file, a move | - |
 | sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | sema-bodies-13 |
 | sema-bodies-17 | `check.hype` holds the checker alone | The checker alone in its file | sema-bodies-14 |
 | sema-tables-22 | `Hir` without its printer, `Init` and `Arm` as rows | `Hir` without its printer | sema-bodies-17 |

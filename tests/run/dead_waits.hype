@@ -1,0 +1,74 @@
+//- package
+name = "corpus.dead_waits"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Code that is never come to, with a function in it that waits in a loop: the loop is gone on with from
+// outside it, so what is left of it leads to itself by two ways.
+use std.out.Out
+
+@intrinsic
+unsafe fn start_run(job: &mut async fn())
+
+@intrinsic
+unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool
+
+@intrinsic
+async unsafe fn end_turn()
+
+fn turns(job: &mut async fn()) -> u32 {
+    unsafe { start_run(job) }
+    mut task = 0_u8
+    mut count = 1_u32
+    while !unsafe { resume(job, &mut task) } {
+        count += 1
+    }
+    count
+}
+
+fn is_over_at_once(job: &mut async fn()) -> bool {
+    unsafe { start_run(job) }
+    mut task = 0_u8
+    unsafe { resume(job, &mut task) }
+}
+
+async fn turn() {
+    unsafe { end_turn().await() }
+}
+
+fn waits_to_the_end() -> u32 {
+    turns(async || {
+        for _ in 0..3_u32 {
+            turn().await()
+        }
+    })
+}
+
+fn waits_once() -> u32 {
+    let is_over = is_over_at_once(async || {
+        for _ in 0..3_u32 {
+            turn().await()
+        }
+    })
+    if is_over { 1 } else { 2 }
+}
+
+fn is_on() -> bool {
+    false
+}
+
+@cold
+fn to_the_end() -> u32 {
+    if is_on() { waits_to_the_end() } else { 7 }
+}
+
+@cold
+fn once() -> u32 {
+    if is_on() { waits_once() } else { 7 }
+}
+
+fn main()
+        uses Out {
+    Out.print("${to_the_end()} ${once()}")
+}
