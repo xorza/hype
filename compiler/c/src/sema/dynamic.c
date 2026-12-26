@@ -398,8 +398,10 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
             if (target.kind == DYN_TYPE &&
                 object_bound(target)->trait != object_bound(given)->trait &&
                 may_upcast(target, given)) {
-                (void)check_threads(c, n, given, target.threads);
-                return make_expr(c, n, UNMARK, want, value);
+                if (!check_threads(c, n, given, target.threads)) {
+                    c->function->invalid = true;
+                }
+                return make_expr(c, n, ERASE, want, value);
             }
             return value;
         }

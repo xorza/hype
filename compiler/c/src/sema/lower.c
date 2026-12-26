@@ -96,6 +96,18 @@ Operand in_temp(Builder *b, const Expr *e) {
     into(b, e, slot);
     return (Operand){.type = e->type, .slot = slot, .moving = !copyable(e->type)};
 }
+// Whether the function is a closure that captures the binding, which then has no slot here.
+static bool captured(const Builder *b, const Binding *binding) {
+    return b->function->enclosing && binding->function != b->function;
+}
+// What the place `e` is in, by whatever leads there.
+static const Binding *assigned_binding(const Expr *e) {
+    while (e->kind == PROJECT || e->kind == DEREF || e->kind == INDEX || e->kind == SLICE) {
+        e = e->first;
+    }
+    return e->kind == BINDING ? e->value.binding : NULL;
+}
+// What the place `e` is in, where no index leads there.
 static const Binding *place_binding(const Expr *e) {
     if (e->kind == TAKE) {
         e = e->first;
@@ -167,7 +179,7 @@ static Operand named_operand(Builder *b, const Expr *e) {
         return member;
     }
     if (e->kind == BINDING) {
-        if (b->function->enclosing && e->value.binding->function != b->function) {
+        if (captured(b, e->value.binding)) {
             const Type env = b->function->params[0].type;
             Operand base = {.slot = 1, .use = e, .type = env};
             if (reference(env)) {
@@ -277,7 +289,7 @@ static bool behind_loan(const Builder *b, const Expr *e) {
     }
     if (e->kind == BINDING) {
         const Binding *binding = e->value.binding;
-        if (b->function->enclosing && binding->function != b->function) {
+        if (captured(b, binding)) {
             return false;
         }
         const size_t slot = binding->guard_slot ? binding->guard_slot : binding->slot;
@@ -524,7 +536,8 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
             }
             const Binding *source = place_binding(rhs);
             const bool drop = needs_drop(lhs->type);
-            const bool aside = drop && (!source || source->slot == dest || behind_loan(b, rhs));
+            const bool aside =
+                drop && (!source || source == assigned_binding(lhs) || behind_loan(b, rhs));
             const bool first = aside || !inert(rhs);
             const Operand old = {.slot = dest, .field = field, .type = lhs->type};
             Operand value;

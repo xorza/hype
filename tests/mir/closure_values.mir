@@ -9,7 +9,7 @@ main.drop
     _0: ()
     _1: fn() -> i32 f
 bb0:
-    drop _1 -> bb1
+    goto bb1
 bb1:
     return
 main.consume
@@ -140,7 +140,7 @@ bb5:
     StorageDead(_18)
     StorageDead(_8)
     StorageDead(_6)
-    drop _4 -> bb6
+    goto bb6
 bb6:
     StorageDead(_4)
     StorageDead(_2)
@@ -161,6 +161,51 @@ bb1:
     StorageDead(_2)
     _0 = call slot 0 of move _1(2_i32) -> bb2
 bb2:
+    return
+main.<Counted as Destroy>.destroy
+    _0: ()
+    _1: &mut Counted self
+bb0:
+    (*_1).ends = Add((*_1).ends, 1_i32)
+    return
+main.replaced
+    _0: ()
+    _1: Counted a
+    _2: Counted b
+    _3: main.replaced.{closure#0} other
+    _4: fn()
+    _5: main.replaced.{closure#0}
+bb0:
+    StorageLive(_3)
+    _3 = (a: move _1, b: move _2)
+    StorageLive(_4)
+    StorageLive(_5)
+    _5 = move _3
+    _4 = Own(_5 as fn())
+    _0 = call slot 0 of move _4() -> bb1
+bb1:
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+main.itself
+    _0: ()
+    _1: Counted a
+    _2: main.itself.{closure#0} same
+    _3: fn()
+    _4: main.itself.{closure#0}
+bb0:
+    StorageLive(_2)
+    _2 = (a: move _1)
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = move _2
+    _3 = Own(_4 as fn())
+    _0 = call slot 0 of move _3() -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
     return
 main.main.{closure#0}
     _0: i32
@@ -203,3 +248,40 @@ bb0:
     _0 = call main.consume(move _2) -> bb1
 bb1:
     return
+main.replaced.{closure#0}
+    _0: ()
+    _1: main.replaced.{closure#0} captures
+    _2: &mut Counted
+    _3: ()
+    _4: &mut Counted
+    _5: ()
+bb0:
+    goto bb3
+bb1:
+    _1.a = move _1.b
+    goto bb4
+bb2:
+    return
+bb3:
+    _2 = &mut _1.a
+    _3 = call main.<main.Counted as ops.Destroy>.destroy(move _2) -> bb1
+bb4:
+    _4 = &mut _1.a
+    _5 = call main.<main.Counted as ops.Destroy>.destroy(move _4) -> bb2
+main.itself.{closure#0}
+    _0: ()
+    _1: main.itself.{closure#0} captures
+    _2: Counted
+    _3: &mut Counted
+    _4: ()
+bb0:
+    StorageLive(_2)
+    _2 = move _1.a
+    _1.a = move _2
+    StorageDead(_2)
+    goto bb2
+bb1:
+    return
+bb2:
+    _3 = &mut _1.a
+    _4 = call main.<main.Counted as ops.Destroy>.destroy(move _3) -> bb1

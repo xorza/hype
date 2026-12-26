@@ -237,6 +237,11 @@ fn given()
     let dropped = move || h.name.len()
     dropped.drop()
     Out.print("${unsafe { *ends }}")
+    // What it holds is given itself, and ends once.
+    mut i = Counted(name: "i", ends:)
+    let same = move || { i = i.move() }
+    same()
+    Out.print("${unsafe { *ends }}")
 }
 
 fn main(heap: Heap)
