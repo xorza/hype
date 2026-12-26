@@ -1,7 +1,6 @@
 //! Blocks, what they hold and what leaves them.
 
 use check.{Checker, Expect, Names, pattern}
-use check.body_tables.Matched
 use check.branches.Branches
 use check.comptime_value.comptime_let
 use check.fallible.fallible
@@ -11,6 +10,7 @@ use check.literal.{constant, marks, settle}
 use check.pattern.{
     Bound, Part, bound_by, names_variant, pattern_beside, pattern_top, push_pat, rest_of, scrutinee,
 }
+use check.pending.Matched
 use check.place.place
 use check.unrolled_list.{ListWork, UnrolledList}
 use collections.id.Run
@@ -20,7 +20,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
-use hir.{Binding, BindingId, Expr, ExprId, LogicOp, Pat, PatId}
+use hir.{BindingId, Expr, ExprId, LogicOp, Pat, PatId}
 use program.audience.Audience
 use program.error.SemaError
 use program.error.check_error.CheckError
@@ -200,7 +200,7 @@ pub(parent) fn let_beside(
     let pat = pattern_beside(checker, pattern, Part.given(ty))
     let value = scrutinee(checker, value, &[pat])
     let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
-    checker.body.matched.push(Matched.Let(expr))
+    checker.body.pending.matched.push(Matched.Let(expr))
     expr
 }
 
@@ -292,7 +292,7 @@ pub(parent) fn match_(
     }
     let ty = given.ty(checker)
     let expr = checker.push(Expr.Match(scrutinees:, arms:), ty, node)
-    checker.body.matched.push(Matched.Match(expr:, looped:))
+    checker.body.pending.matched.push(Matched.Match(expr:, looped:))
     expr
 }
 
@@ -507,7 +507,7 @@ fn is_(
     let scrutinee = scrutinee(checker, of, &[pat])
     let rest = rest_of(checker, pat, node)
     let expr = checker.push(Expr.Is(scrutinee:, pat:, rest:), checker.bool_ty, node)
-    checker.body.matched.push(Matched.Is(expr:, is_of_loop:))
+    checker.body.pending.matched.push(Matched.Is(expr:, is_of_loop:))
     expr
 }
 

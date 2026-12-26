@@ -2,41 +2,37 @@ use borrowck.{Body, Borrowck}
 use borrowck.closure_facts.ClosureFacts
 use borrowck.same_regions.{Same, SameRegions}
 use check.body_tables.BodyTables
-use check.call.{call, check_variadic}
-use check.closure.{capture, closure, function_value, refuse_fn_of_closure, settle_closures}
+use check.call.call
+use check.closure.{capture, closure, function_value}
 use check.comptime_value.{
     built_word, comptime_if, comptime_match, comptime_of, comptime_value, constant_body,
-    settle_constant,
 }
 use check.construct.{array_value, tuple_value, unit_variant}
 use check.effects.{InForce, InForceBy, enter_effect, reference_to_effect, with_}
 use check.fallible.{catch_, else_, fail_, operand_hint, try_}
-use check.fit.{given, held_to, settle_asked, settle_put_off, settled_given}
+use check.fit.{given, held_to, settled_given}
 use check.flow.Flow
 use check.impl_constant.constant_ty
 use check.iteration.{for_, range_value}
-use check.literal.{character, constant, literal, settle, settle_inferred, string}
+use check.literal.{character, constant, literal, string}
 use check.marker.markers
 use check.operator.{binary, unary}
+use check.pending.{settle_body, settled}
 use check.place.{field, index, library_variable}
 use check.reflection.{comptime_for, holds_items, reflected_value}
 use check.statement.{
     ArmValues, block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_,
     unsafe_block,
 }
-use check.traits.{settle_crossings, settle_hidings, settle_obligations}
 use check.unread.warn_unread_results
-use check.usefulness.{Arm, Finding, Side, Usefulness, Wanted}
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
-use check.written_names.note_bindings
 use collections.bit_set.BitSet
 use collections.id.Run
 use collections.list_pool.IdList
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
-use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.mem.replace
@@ -45,7 +41,7 @@ use core.set.Set
 use core.string.String
 use core.vec.Vec
 use drive.check
-use hir.{Binding, BindingId, Borrow, Captured, Expr, ExprId, Hir, Pat, PatId, Role}
+use hir.{Binding, BindingId, Borrow, Captured, Expr, ExprId, Hir, Role}
 use mir.{Mir, keep_mir}
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
@@ -66,7 +62,7 @@ use program.impl_block.Owner
 use program.instance.Instance
 use program.lazy.Lazy
 use program.local.Local
-use program.module.{Module, ModuleId}
+use program.module.ModuleId
 use program.record.{CheckedBody, Meaning}
 use program.reported.Reported
 use program.signature.Signature
@@ -563,7 +559,7 @@ impl Checker {
                 }
                 let root = self.expr(body, expect)
                 self.walk.in_force.clear()
-                self.settle_body()
+                settle_body(self)
                 let param_count = self.names.program.types.lists.get(signature.params).len()
                 let mir = self.lower_body(def, root, signature, param_count, error_count, dyn_count)
                 let mir = mir.move() else { fail self.names.assert_reported() }
@@ -585,71 +581,6 @@ impl Checker {
         } else {
             program.instances.keep_generic(def, mir.move())
         }
-    }
-
-    /// Every type the body inferred, settled: its last statement's, then each expression's,
-    /// binding's and pattern's, and what is read of each type found.
-    pub fn settle_body(self: &mut Self) {
-        // What the body's value holds is the last statement there is.
-        settle(self, Marks(literals: 0, negations: 0))
-        settle_put_off(self)
-        settle_inferred(self)
-        settle_put_off(self)
-        settle_asked(self)
-        assert(self.body.put_off.is_empty())
-        for expr in self.body.exprs.ids() {
-            let ty = self.settled(self.body.tys[expr])
-            let ty = self.bounded(ty, self.body.nodes[expr])
-            self.body.tys[expr] = ty
-            match self.body.exprs[expr] {
-                .Call(generics:, ..) => {
-                    match self.settled_args(generics) {
-                        Ok(resolved) => {
-                            let generics = match &mut self.body.exprs[expr] {
-                                .Call(generics:, ..) => generics,
-                                _ => unreachable(),
-                            }
-                            *generics = resolved
-                        },
-                        Err(_) => self.body.tys[expr] = self.error,
-                    }
-                },
-                .Constant(def:, generics:) => match self.settled_args(generics) {
-                    Ok(generics) => {
-                        self.body.exprs[expr] = Expr.Constant(def:, generics:)
-                        settle_constant(self, expr, def, generics)
-                    },
-                    Err(_) => self.body.tys[expr] = self.error,
-                },
-                _ => { },
-            }
-        }
-        check_variadic(self)
-        for binding in self.body.bindings.ids() {
-            let ty = self.settled(self.body.bindings[binding].ty)
-            self.body.bindings[binding].ty = ty
-        }
-        for pat in self.body.pats.ids() {
-            let ty = self.settled(self.body.pat_tys[pat])
-            self.body.pat_tys[pat] = ty
-        }
-        settle_closures(self)
-        refuse_fn_of_closure(self)
-        // A missing bound can leave a field's associated type without a layout.
-        settle_obligations(self)
-        // What is read of the fields of a type with arguments, from here on, is found once.
-        let env = self.names.scope.env
-        let program = &mut *self.names.program
-        for ty in &self.body.tys {
-            fill(program, *ty, &env)
-        }
-        for ty in &self.body.pat_tys {
-            fill(program, *ty, &env)
-        }
-        self.check_matched()
-        settle_hidings(self)
-        settle_crossings(self)
-        note_bindings(self)
     }
 
     /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
@@ -813,142 +744,9 @@ impl Checker {
         replace(&mut self.body, BodyTables.new(self.heap))
     }
 
-    /// Holds the patterns of each `let` and `match` of the body to the values they match:
-    /// a `match` covers every value, a `let` matches every one, and no value reaches past
-    /// what matches it.
-    fn check_matched(self: &mut Self) {
-        // What is reported states nothing of what is missing.
-        let is_reported = self.body.exprs.iter().any(|expr| *expr == Expr.Error) ||
-            self.body.pat_tys.iter().any(|ty| self.kind(*ty) == TyKind.Error)
-        if is_reported {
-            return
-        }
-        mut findings: Vec[Finding] = Vec.new(self.heap)
-        // The one pattern of what is no `match`.
-        mut alone: Vec[PatId] = Vec.new(self.heap)
-        for nth in 0..self.body.matched.len() {
-            let held = self.body.matched[nth]
-            alone.clear()
-            match held {
-                .Pat(pat) => alone.push(pat),
-                .Let(expr) => match self.body.exprs[expr] {
-                    .Let(pat:, ..) => alone.push(pat),
-                    _ => panic("pushed as a `let`"),
-                },
-                .Is(expr:, ..) => match self.body.exprs[expr] {
-                    .Is(pat:, ..) => alone.push(pat),
-                    _ => panic("pushed as an `is`"),
-                },
-                .Match(..) => { },
-            }
-            mut tys: Vec[TyId] = Vec.new(self.heap)
-            mut arms: Vec[Arm] = Vec.new(self.heap)
-            let (at:, looped:) = match held {
-                .Match(expr:, looped:) => {
-                    let (scrutinees:, list:) = match self.body.exprs[expr] {
-                        .Match(scrutinees:, arms: list) => (scrutinees:, list:),
-                        _ => panic("pushed as a `match`"),
-                    }
-                    let scrutinees = self.body.lists.get(scrutinees)
-                    for scrutinee in scrutinees {
-                        tys.push(self.body.tys[*scrutinee])
-                    }
-                    for arm in self.body.lists.get(list) {
-                        let (pats:, is_guarded:) = match self.body.exprs[*arm] {
-                            .Arm(pats:, guard:, ..) => (pats:, is_guarded: guard is Some(_)),
-                            _ => panic("a match's arms are arms"),
-                        }
-                        arms.push(Arm(pats: self.body.pat_lists.get(pats), is_guarded:))
-                    }
-                    let first = self.body.nodes[scrutinees[0]]
-                    let last = self.body.nodes[scrutinees[scrutinees.len() - 1]]
-                    (at: self.names.at_run(first, last), looped:)
-                },
-                _ => {
-                    tys.push(self.body.pat_tys[alone[0]])
-                    arms.push(Arm(pats: alone.as_slice(), is_guarded: false))
-                    (at: self.names.at(self.body.pat_nodes[alone[0]]), looped: None)
-                },
-            }
-            // No value of `Never` is made, so nothing refers to one.
-            if tys.iter().any(|ty| self.is_never_made(*ty)) {
-                continue
-            }
-            let usefulness = Usefulness(
-                program: self.names.program,
-                env: self.names.scope.env,
-                package: self.names.program.sources.modules[self.names.scope.module].package,
-                pats: &self.body.pats,
-                tys: &self.body.pat_tys,
-                lists: &self.body.pat_lists,
-                exprs: &self.body.exprs,
-            )
-            // An editor offers to write them.
-            let wanted = if self.names.program.editor is Some(_) &&
-                    held is .Match(looped: None, ..) {
-                Wanted.Arms
-            } else {
-                Wanted.Errors
-            }
-            usefulness.check(
-                self.heap,
-                arms.as_slice(),
-                looped,
-                tys.as_slice(),
-                wanted,
-                &mut findings,
-            )
-            if held is .Is(is_of_loop:, ..) {
-                let is_total = !findings.iter().any(|finding| finding is .Missing(..) | .TooComplex)
-                if is_total && !is_of_loop {
-                    self.names.error(SemaError.Pattern(PatternError.AlwaysMatches(at))).drop()
-                }
-            }
-            for finding in replace(&mut findings, Vec.new(self.heap)) {
-                if held is .Is(..) && &finding is .Missing(..) {
-                    continue
-                }
-                let error = match finding.move() {
-                    .Missing(value:, grows:, arms:) => {
-                        if &mut self.names.program.editor is Some(editor) {
-                            editor.record.missing_arms.add(at, arms.move())
-                        }
-                        let missing = self.names.program.symbols.intern(value.as_str())
-                        let grows = grows.map(|def| self.names.program.def_location(def))
-                        if alone.is_empty() {
-                            SemaError.Pattern(PatternError.NonExhaustive(missing:, grows:, at:))
-                        } else {
-                            SemaError.Pattern(PatternError.Refutable(missing:, grows:, at:))
-                        }
-                    },
-                    .Unreachable(side:, covered:) => SemaError.Pattern(
-                        PatternError.Unreachable(
-                            at: self.at_side(arms.as_slice(), side),
-                            covered: self.at_side(arms.as_slice(), covered),
-                        ),
-                    ),
-                    .TooComplex => SemaError.Pattern(PatternError.PatternTooComplex(at)),
-                }
-                self.names.error(error).drop()
-            }
-        }
-    }
-
-    /// Where a side of the patterns of `arms` is written.
-    fn at_side(self: &Self, arms: &[Arm], side: Side) -> Location {
-        match side {
-            .Pat(pat) => self.names.at(self.body.pat_nodes[pat]),
-            .Arm(nth) => {
-                let pats = arms[nth].pats
-                let last = pats[pats.len() - 1]
-                self.names.at_run(self.body.pat_nodes[pats[0]], self.body.pat_nodes[last])
-            },
-        }
-    }
-
     /// The type `ty` of what is written at `node`: one that is [too large](TyFacts.is_too_large) is reported, and is the
     /// error, so no walk of a type meets one.
-    fn bounded(self: &mut Self, ty: TyId, node: NodeId) -> TyId {
+    pub fn bounded(self: &mut Self, ty: TyId, node: NodeId) -> TyId {
         if !self.names.program.types.facts(ty).is_too_large() {
             return ty
         }
@@ -975,26 +773,6 @@ impl Checker {
     /// An expression that stands where an error is already reported.
     pub fn error_expr(self: &mut Self, node: NodeId) -> ExprId {
         self.push(Expr.Error, self.error, node)
-    }
-
-    /// The type `ty` stands for as the body ends. A variable in it is what nothing states, which is
-    /// told of, and makes the type an error: past this no type holds one.
-    fn settled(self: &mut Self, ty: TyId) -> TyId {
-        let ty = self.resolved(ty)
-        if self.names.program.types.facts(ty).holds_infer {
-            self.names.assert_reported().drop()
-            return self.error
-        }
-        ty
-    }
-
-    /// As [`settled`](Self::settled), for generic arguments: an error where one is.
-    fn settled_args(self: &mut Self, args: ArgsId) -> Result[ArgsId, Reported] {
-        let args = self.resolved_args(args)?
-        if self.names.program.types.args_facts(args).holds_infer {
-            fail self.names.assert_reported()
-        }
-        args
     }
 
     /// The list of the expressions pushed on the stack since it was `mark` long.
@@ -1195,15 +973,6 @@ impl Checker {
 
     pub fn kind(self: &Self, ty: TyId) -> TyKind {
         self.names.program.types[ty]
-    }
-
-    /// Whether `ty`, or what it refers to, is `Never` or one that is reported.
-    fn is_never_made(self: &Self, ty: TyId) -> bool {
-        match self.kind(ty) {
-            .Ref(pointee:, ..) => self.is_never_made(pointee),
-            .Error | .NeverTy => true,
-            _ => false,
-        }
     }
 
     /// The binding a name stands for, where a binding has it.
@@ -1561,7 +1330,7 @@ test "a type with a variable in it is an error as a body ends" fn(heap: Heap) {
     let row = types.intern(TyKind.ArrayTy(elem: var, len:))
     let byte = types.intern(TyKind.Int(U8))
     let bytes = types.intern(TyKind.ArrayTy(elem: byte, len:))
-    assert(checker.settled(row) == checker.error)
+    assert(settled(&mut checker, row) == checker.error)
     checker.body.infer.bind(InferVar(kind: VarKind.Any, index: 0), byte)
-    assert(checker.settled(row) == bytes)
+    assert(settled(&mut checker, row) == bytes)
 }

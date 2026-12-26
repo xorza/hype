@@ -125,7 +125,7 @@ pub(parent) fn array_value(
     if stated is None && items_are_never(checker, items_list) {
         never_where_unstated(checker, elem, at)
     }
-    checker.body.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
+    checker.body.pending.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
     let len = Value.Int(ty: IntType.Usize, bits: u64.from(items.len()))
     let len = checker.names.program.types.values.intern(len)
     let ty = checker.names.intern(TyKind.ArrayTy(elem:, len:))

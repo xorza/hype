@@ -2,11 +2,11 @@
 //! effect's operations, and `with`.
 
 use check.{Checker, Expect, MethodName, WrittenArgs, call}
-use check.body_tables.Obligation
 use check.call.{arguments_alone, call_function, declared, forget_args, push_args}
 use check.closure.capture
 use check.fit.{is_same, known_or_assoc}
 use check.pattern.push_pat
+use check.pending.Obligation
 use check.statement.held
 use check.traits.impls_that_may_be
 use collections.id.Run
@@ -398,7 +398,7 @@ pub(parent) fn with_(
     }
     let args = checker.names.program.types.args.intern(&[Arg.Ty(implementation)])
     let bound = checker.names.program.traits.effect_bounds.get(&effect_def)
-    checker.body.obligations.push(
+    checker.body.pending.obligations.push(
         Obligation(
             bound: *(bound else { panic("an effect has its bound") }),
             callee: effect_def,

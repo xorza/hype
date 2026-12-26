@@ -3,7 +3,6 @@
 use check.{
     BeforeDot, Change, Checker, Expect, Inference, MethodName, Reach, StatedArgs, Use, WrittenArgs,
 }
-use check.body_tables.Inferred
 use check.closure.{call_fn, out_of_capture}
 use check.comptime_value.named_constant
 use check.construct.{reflected_variant_value, struct_value, variant_value}
@@ -14,6 +13,7 @@ use check.literal.marks
 use check.marker.marker_read
 use check.number.{conversion, value_call, value_function}
 use check.offered.after_dot
+use check.pending.Inferred
 use check.place.{
     box_get, boxed, changeable, fn_field, has_field, place, reach, taken_in_guard,
     through_references,
@@ -33,7 +33,7 @@ use core.panic.{assert, panic, unreachable}
 use hir.{Borrow, Expr, ExprId}
 use program.audience.{Audience, sees}
 use program.builtin.Builtin
-use program.def.{Def, DefId, DefKind}
+use program.def.{DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.{CheckError, NumberFunction}
 use program.error.place_error.PlaceError
@@ -171,7 +171,7 @@ fn method_args(
             .Ty(marks:, ..), .Ty(ty) => {
                 if marks != type_marks {
                     let at = checker.names.at(node)
-                    checker.body.held.push(
+                    checker.body.pending.held.push(
                         MarkedArg(ty:, of: ArgOf.Param(def:, name: of_impl.name), marks:, at:),
                     )
                 }
@@ -282,7 +282,7 @@ pub(parent) fn push_args(
                 let types = &mut checker.names.program.types
                 let ty = checker.body.infer.fresh(VarKind.Any, types)
                 let at = checker.names.at(node)
-                checker.body.held.push(
+                checker.body.pending.held.push(
                     MarkedArg(ty:, of: ArgOf.Param(def:, name: param.name), marks:, at:),
                 )
                 Ok(Arg.Ty(ty))
@@ -318,7 +318,7 @@ pub(parent) fn take_args(
     let args = checker.names.program.types.args.intern(&checker.walk.arg_stack[mark..])
     checker.walk.arg_stack.truncate(mark)
     if inference == Inference.SomeLeft {
-        checker.body.inferred.push(Inferred(def:, args:, node:))
+        checker.body.pending.inferred.push(Inferred(def:, args:, node:))
     }
     args
 }
@@ -797,9 +797,11 @@ fn array_args(
             let elem = checker.body.infer.fresh(VarKind.Any, types)
             let len = checker.body.infer.fresh_value(IntType.Usize, &mut types.values)
             let args = types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
-            checker.body.inferred.push(Inferred(def:, args:, node: base))
+            checker.body.pending.inferred.push(Inferred(def:, args:, node: base))
             let at = checker.names.at(base)
-            checker.body.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
+            checker.body.pending.held.push(
+                MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:),
+            )
             return Ok(args)
         },
         _, _ => {

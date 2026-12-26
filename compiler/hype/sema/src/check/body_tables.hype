@@ -1,5 +1,5 @@
-use check.Use
 use check.infer.InferTable
+use check.pending.Pending
 use collections.list_pool.ListPool
 use collections.table.{SideTable, Table}
 use core.alloc.Heap
@@ -8,11 +8,9 @@ use core.map.Map
 use core.marker.Copy
 use core.mem.replace
 use core.vec.Vec
-use hir.{Binding, Captured, ClosureBody, Expr, ExprId, Hir, Pat, PatId}
+use hir.{Binding, Captured, ClosureBody, Expr, ExprId, Hir, Pat}
 use program.def.DefId
-use program.ty.{ArgsId, DynTy, ThreadMarks, TyId}
-use resolve.MarkedArg
-use source.span.Location
+use program.ty.TyId
 use syntax.node.NodeId
 use syntax.token.TokenId
 
@@ -34,25 +32,8 @@ pub struct BodyTables {
     pub pat_lists: ListPool[Pat],
     /// How many patterns of a loop's variant, `v(a)`, the body has so far.
     pub loop_variants: usize,
-    /// The `let`s with a pattern, the `match`es and the patterns of `is` of the body,
-    /// held to what they match once every literal has its value.
-    pub matched: Vec[Matched],
+    pub pending: Pending,
     pub infer: InferTable,
-    /// The generic arguments of the body that were left to infer.
-    pub inferred: Vec[Inferred],
-    /// The type arguments of the body that a parameter's marks are asked of once each is
-    /// known: each inferred one, and one a method takes from its receiver.
-    pub held: Vec[MarkedArg],
-    /// What was asked of a type of the body that a later statement may state.
-    pub asked: Vec[Asked],
-    /// The types taken as one that an argument not known yet decides.
-    pub put_off: Vec[PutOff],
-    /// The bounds of the body's calls.
-    pub obligations: Vec[Obligation],
-    /// The values taken as ones that go to another thread.
-    pub crossings: Vec[Crossing],
-    /// The values hidden behind a `dyn`.
-    pub hidings: Vec[Hiding],
     /// The calls of the body that the compiler wrote to lend what a place leads to. One the program
     /// wrote is in none, and stays what it is.
     pub lendings: Map[ExprId, Lending],
@@ -81,15 +62,8 @@ impl BodyTables {
             pat_nodes: SideTable.new(heap),
             pat_lists: ListPool.new(heap),
             loop_variants: 0,
-            matched: Vec.new(heap),
+            pending: Pending.new(heap),
             infer: InferTable.new(heap),
-            inferred: Vec.new(heap),
-            held: Vec.new(heap),
-            asked: Vec.new(heap),
-            put_off: Vec.new(heap),
-            obligations: Vec.new(heap),
-            crossings: Vec.new(heap),
-            hidings: Vec.new(heap),
             lendings: Map.new(heap),
             turn_count: 0,
             closures: Vec.new(heap),
@@ -119,52 +93,6 @@ impl BodyTables {
     }
 }
 
-/// What patterns are held to what they match.
-@derive(Copy, Eq)
-pub enum Matched {
-    /// A `let`, whose pattern matches every value.
-    Let(value: ExprId),
-    /// A `match`, whose arms cover every value. Those from `looped` on, after an arm of a loop's
-    /// variant, may each be left with none, by the type.
-    Match(expr: ExprId, looped: Option[usize]),
-    /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
-    /// be the only one of its type.
-    Is(expr: ExprId, is_of_loop: bool),
-    /// A pattern that matches every value of its type: a loop's, under `Some`.
-    Pat(value: PatId),
-}
-
-/// Generic arguments of `def` left to infer where they are written at `node`: each is
-/// stated by the end of the body, or reported.
-@derive(Copy)
-pub struct Inferred { pub def: DefId, pub args: ArgsId, pub node: NodeId }
-
-/// What was done with a value whose type, `ty`, had an argument no statement before it states,
-/// taken to be allowed: asked again once the body's types are known.
-@derive(Copy)
-pub struct Asked { pub ty: TyId, pub at: Location, pub what: Question }
-
-/// Two types taken as one at `at`, of which one is or holds an associated type of an argument that no
-/// statement before states: compared again once the body's types are known.
-@derive(Copy, Eq)
-pub struct PutOff { pub found: TyId, pub expected: TyId, pub at: Location }
-
-/// What a type is asked where a value of it is used.
-@derive(Copy, Eq)
-pub enum Question {
-    Allowed(value: Use),
-    /// Whether the place this expression moves is copied: the move is the place then.
-    Moved(value: ExprId),
-    /// Whether it is no value, as a statement's is.
-    Discarded,
-    /// Whether this value, which the function returns, is wrapped in the `Some` or the `Ok` of what
-    /// it returns: `into`, taken to be it, is what is returned.
-    Returned(value: ExprId, into: ExprId),
-    /// Whether this error, which a `?` of the body returns, is of the type of the function's: where
-    /// it is not, `into`, taken to be it, is what `From.from` makes of it.
-    Converted(error: ExprId, into: ExprId),
-}
-
 /// What a call the compiler wrote lends, as shared until the place is changed.
 @derive(Copy, Eq)
 pub enum Lending {
@@ -173,18 +101,3 @@ pub enum Lending {
     /// The value of a `Box`.
     Box,
 }
-
-/// A bound of a function called, the `bound` of the program's `predicates`, which its
-/// arguments `args` at `node` are held to once the body's types are known.
-@derive(Copy)
-pub struct Obligation { pub bound: usize, pub callee: DefId, pub args: ArgsId, pub node: NodeId }
-
-/// A value of the type `ty` taken at `node` as one of a `fn` or a `dyn` that says `threads`,
-/// which it is held to once the body's types are known.
-@derive(Copy)
-pub struct Crossing { pub ty: TyId, pub threads: ThreadMarks, pub node: NodeId }
-
-/// A value of the type `ty` taken at `node` as a `dyn`, whose trait it is held to implement once
-/// the body's types are known.
-@derive(Copy)
-pub struct Hiding { pub ty: TyId, pub dyn_ty: DynTy, pub node: NodeId }

@@ -4,6 +4,7 @@ use check.flow.LoopFrame
 use check.impl_constant.constant_ty
 use check.literal.{constant, settle}
 use check.marker.marker_value
+use check.pending.settle_body
 use check.statement.{ArmValues, match_}
 use collections.id.NO_RUN
 use core.alloc.Heap
@@ -268,7 +269,7 @@ fn comptime_body(
         Some(set) => set_value(checker, *set, root, value),
         None => root,
     }
-    checker.settle_body()
+    settle_body(checker)
     let ty = stated else checker.body.tys[root]
     let program = &mut *checker.names.program
     mut signature = signature_of_constant(program, ty)

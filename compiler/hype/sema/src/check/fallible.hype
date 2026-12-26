@@ -5,20 +5,20 @@
 //! so no later stage knows them.
 
 use check.{Checker, Expect, FieldsOf, Use, pattern}
-use check.body_tables.Question
 use check.call.forget_ty
 use check.closure.is_in_own_closure
 use check.construct.{has_fields, positional_field}
-use check.fit.{Unify, allowed, ask, coerced, could_be, given, is_open_assoc, known, unify}
+use check.fit.{Unify, allowed, coerced, could_be, given, is_open_assoc, known, unify}
 use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
+use check.pending.{Question, ask}
 use check.place.place
 use check.reflection.variant_of_name
 use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
 use collections.list_pool.no_ids
 use core.marker.Copy
 use core.panic.panic
-use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, PatId}
+use hir.{BindingId, Borrow, Expr, ExprId, Pat, PatId}
 use program.error.SemaError
 use program.error.check_error.{CheckError, FallibleForm}
 use program.error.lang_error.LangUse

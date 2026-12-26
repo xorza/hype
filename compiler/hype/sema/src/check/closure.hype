@@ -1,7 +1,6 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
 use check.{Change, Checker, Expect, Reach, StatedArgs, Use}
-use check.body_tables.PutOff
 use check.call.{arguments_alone, declared, forget_args, item_args}
 use check.effects.{capture_name, enter_effect, hold_in_force, pass_effects, pass_pair}
 use check.fit.{
@@ -10,9 +9,10 @@ use check.fit.{
 }
 use check.flow.Flow
 use check.pattern.bound_beside
+use check.pending.{PutOff, crosses}
 use check.place.{box_get, changeable}
 use check.statement.let_beside
-use check.traits.{crosses, oblige}
+use check.traits.oblige
 use check.walk.Called
 use collections.id.Run
 use collections.list_pool.IdList
@@ -391,7 +391,7 @@ pub(parent) fn function_value(
             expected: checker.names.intern(TyKind.Fn(expected)),
             at: checker.names.at(node),
         )
-        checker.body.put_off.push(put_off)
+        checker.body.pending.put_off.push(put_off)
     }
     if !is_lent_by_effects {
         // What the function gives back of what it is lent, the type taken says is none of it.
@@ -1016,9 +1016,9 @@ fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
     let Called(ty:, expected:) = checker.walk.called else { return ret }
     if has_exit(checker, body) && could_be(checker, ty, expected) {
         // The call's result is held to its place itself, once its arguments are read.
-        let mark = checker.body.put_off.len()
+        let mark = checker.body.pending.put_off.len()
         fits(checker, ty, expected, checker.names.at(body)).drop()
-        checker.body.put_off.truncate(mark)
+        checker.body.pending.put_off.truncate(mark)
     }
     checker.resolved(ret)
 }

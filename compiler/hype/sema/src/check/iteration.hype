@@ -6,23 +6,22 @@
 //! by its `IntoIterator`.
 
 use check.{Checker, Expect, statement}
-use check.body_tables.Matched
 use check.fallible.{ABSENT, PRESENT, fallible, variant_pat}
 use check.fit.{is_open_assoc, known_or_assoc, not_known}
 use check.literal.constant
 use check.overload.{lang_call, lang_method}
 use check.pattern.{Part, pattern_top, push_pat, scrutinee}
+use check.pending.Matched
 use check.statement.{arm_of, held, let_apart, loop_body, match_of}
 use core.marker.Copy
 use core.panic.panic
-use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat}
+use hir.{BindingId, Borrow, Expr, ExprId, Pat}
 use program.def.DefId
 use program.error.SemaError
 use program.error.check_error.CheckError
 use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.reported.Reported
-use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.lang.lang_def
 use syntax.node.{Mutability, NodeId, RangeLimits}
@@ -474,7 +473,7 @@ fn iterate(
     }
     let scope = checker.names.scope.locals_mark()
     let held = pattern_top(checker, pattern, Part.given(option.value))
-    checker.body.matched.push(Matched.Pat(held))
+    checker.body.pending.matched.push(Matched.Pat(held))
     let present = variant_pat(checker, option, PRESENT, Some(held), node)
     let (expr: body, ..) = loop_body(checker, body)
     checker.names.scope.leave(scope)

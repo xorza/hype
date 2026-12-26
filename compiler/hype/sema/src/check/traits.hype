@@ -2,14 +2,13 @@
 //! through its trait, and the bounds of each call, held once the body's types are known.
 
 use check.{Checker, Inference, MethodName, WrittenArgs}
-use check.body_tables.{Crossing, Hiding, Obligation}
 use check.call.{forget_args, push_args, take_args}
 use check.fit.{Unify, could_be, is_same, unify}
+use check.pending.Obligation
 use collections.id.Run
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use program.Program
@@ -23,7 +22,7 @@ use program.lang.LangItem
 use program.module.ModuleId
 use program.reported.Reported
 use program.trait_ref.{Asked, NO_STATED, TraitRef}
-use program.ty.{Arg, ArgsId, AssocTy, DynTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId, VarKind}
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId, VarKind}
 use program.types.NO_ITEMS
 use program.used_effect.is_effect
 use resolve.traits.conformance
@@ -31,7 +30,7 @@ use syntax.node.NodeId
 use syntax.token.TokenId
 use types.impls.{impls_of, is_given}
 use types.normalize.iterator_bound
-use types.solve.{assoc_bounds, may_hold, solve, solve_asked, thread_goal, with_supertraits}
+use types.solve.{assoc_bounds, may_hold, solve, with_supertraits}
 use types.stated.{asked_by, stated_by_dyn, stated_pairs}
 use types.subst.subst
 use types.vtable.dyn_trait_ref
@@ -546,7 +545,7 @@ pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: Nod
             forget_args(checker, args)
             return
         }
-        checker.body.obligations.push(obligation)
+        checker.body.pending.obligations.push(obligation)
     }
 }
 
@@ -568,7 +567,7 @@ fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] 
 /// What the bound `obligation` asks, with the call's arguments as far as they are known: `None`
 /// where one is an error, which is reported, and where it asks for an effect, which what is in
 /// force for it implements, as its `with` is held to.
-fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[Asked] {
+pub(parent) fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[Asked] {
     let args = checker.resolved_args(obligation.args) catch _ { return None }
     let program = &mut *checker.names.program
     let bound = program.defs.predicates[obligation.bound]
@@ -605,23 +604,6 @@ pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, nod
     is_told
 }
 
-/// [`infer_stated`] of each call of the body, for as long as one tells of another. Each round makes a type
-/// known, of which there are as many as the body has.
-pub(parent) fn settle_stated(checker: &mut Checker) {
-    if !checker.names.program.traits.has_stated {
-        return
-    }
-    mut is_told = true
-    while is_told {
-        is_told = false
-        for nth in 0..checker.body.obligations.len() {
-            let Obligation(callee:, args:, node:, ..) = checker.body.obligations[nth]
-            let is_first = nth == 0 || checker.body.obligations[nth - 1].node != node
-            is_told = is_first && infer_stated(checker, callee, args, node) || is_told
-        }
-    }
-}
-
 /// What is wrong with the bound `obligation` where the type has the trait, and an associated type of it
 /// is another than the bound states.
 fn states_other(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] {
@@ -642,7 +624,7 @@ fn is_of_own_trait(program: &Program, obligation: Obligation) -> bool {
 
 /// Reports that the bound `obligation` is not met, and where it is written, but for one the goal
 /// names.
-fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet: Unmet) {
+pub(parent) fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet: Unmet) {
     let program = &*checker.names.program
     let bound = program.defs.predicates[obligation.bound]
     let is_with = obligation.callee == bound.trait_ref.def
@@ -651,53 +633,6 @@ fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet: Unmet) {
     )
     let at = checker.names.at(obligation.node)
     conformance.unmet(&mut checker.names, unmet.move(), at, bound_at).drop()
-}
-
-/// Holds each bound noted of a call to the arguments the body gives it, where the bounds
-/// of the function being checked hold.
-pub(parent) fn settle_obligations(checker: &mut Checker) {
-    let env = checker.names.scope.env
-    let obligations = replace(&mut checker.body.obligations, Vec.new(checker.heap))
-    for obligation in &obligations {
-        let goal = goal_of(checker, *obligation) else { continue }
-        match solve_asked(checker.names.program, goal, env) {
-            Ok(_) => { },
-            Err(unmet) => { bound_unmet(checker, *obligation, unmet.move()) },
-        }
-    }
-    checker.body.obligations = obligations.move()
-    checker.body.obligations.clear()
-}
-
-/// Holds each value hidden behind a `dyn` to implement its trait.
-pub(parent) fn settle_hidings(checker: &mut Checker) {
-    let env = checker.names.scope.env
-    for nth in 0..checker.body.hidings.len() {
-        let Hiding(ty:, dyn_ty:, node:) = checker.body.hidings[nth]
-        let ty = checker.resolved(ty)
-        // What is an error, or holds one, is reported.
-        if checker.names.program.types.facts(ty).holds_error {
-            continue
-        }
-        let args = checker.resolved_args(dyn_ty.args) catch _ { continue }
-        let DynTy(def:, stated:, threads:, ..) = dyn_ty
-        let dyn_ty = DynTy(def:, args:, stated:, threads:)
-        let program = &mut *checker.names.program
-        let goal = dyn_trait_ref(program, ty, dyn_ty)
-        match solve(program, goal, env) {
-            Err(unmet) => {
-                let at = checker.names.at(node)
-                conformance.unmet(&mut checker.names, unmet.move(), at, None).drop()
-            },
-            Ok(_) => if hides_other(checker, ty, dyn_ty) is
-                    Some(StatedPair(item:, found:, stated:)) {
-                let at = checker.names.at(node)
-                let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)
-                checker.names.error(SemaError.Trait(error)).drop()
-            },
-        }
-    }
-    checker.body.hidings.clear()
 }
 
 /// The first associated type that `dyn_ty` states and `ty`, which is hidden behind it, has as another type.
@@ -724,43 +659,6 @@ fn differs(checker: &mut Checker, asked: Asked) -> Option[StatedPair] {
         }
     }
     None
-}
-
-/// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
-pub(parent) fn crosses(checker: &mut Checker, ty: TyId, threads: ThreadMarks, node: NodeId) {
-    if threads != NO_THREADS {
-        checker.body.crossings.push(Crossing(ty:, threads:, node:))
-    }
-}
-
-/// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
-pub(parent) fn settle_crossings(checker: &mut Checker) {
-    let env = checker.names.scope.env
-    for nth in 0..checker.body.crossings.len() {
-        let Crossing(ty:, threads:, node:) = checker.body.crossings[nth]
-        let ty = checker.resolved(ty)
-        if checker.names.program.types.facts(ty).holds_error {
-            continue
-        }
-        let listed = [ThreadTrait.Send, ThreadTrait.Sync]
-        for which in &listed {
-            let program = &mut *checker.names.program
-            if threads.has(*which) {
-                if thread_goal(program, *which, ty) is Some(goal) {
-                    match solve(program, goal, env) {
-                        Err(unmet) => {
-                            let at = checker.names.at(node)
-                            conformance.unmet(&mut checker.names, unmet.move(), at, None).drop()
-                            // What is in the way of one is most often in the way of the other.
-                            break
-                        },
-                        _ => { },
-                    }
-                }
-            }
-        }
-    }
-    checker.body.crossings.clear()
 }
 
 /// Whether the trait `def` has a function `name`.

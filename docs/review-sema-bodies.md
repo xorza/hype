@@ -593,17 +593,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `machine/memory.hype:578-596`, `:728-740`: `write_pointer` takes the old pointer out by `write` and puts the new one in, so the list moves twice. Target: `put(at, size, bits)` writes the bytes, and `write` and `write_pointer` each call `replace_pointers` once.
       Test: `stand_at(d, &[0, 8, 24, 32])` and the rest of that test stay as they are.
 
-#### sema-bodies-13. What is put off has one file
-Files: `check/pending.hype` (new), `check/body_tables.hype`, `check.hype`, `check/fit.hype`
-Needs: nothing      Waits for the owner: nothing
-
-A move with no change in behaviour, right before sema-bodies-14.
-
-- [ ] `check/body_tables.hype:37-57`, `check.hype:563-618`: eight lists wait for the end of the body, and their order stands in `settle_body` among other work. Target: `Pending` with `settle`, which holds the order of today, and the types `Matched`, `Inferred`, `Asked`, `PutOff`, `Question`, `Obligation`, `Crossing` and `Hiding`.
-      Test: every `.hir`, `.err` and `.mir` is as it was, byte for byte.
-- [ ] `check/walk.hype:80`: `is_empty` leaves out `called`. Target: it asks `called is None` too. `condition` stays out: it belongs to a checker made for one value and is never cleared.
-      Test: the assert on `Walk.is_empty` over all cases.
-
 #### sema-bodies-14. How a closure is given its captures is asked at the end
 Files: `check/closure.hype`, `check/pending.hype`, `check/fit.hype`, `tests/check/closure_values.hype`, `err_closure_values.hype`
 Needs: sema-bodies-13      Waits for the owner: nothing

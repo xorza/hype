@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-bodies-13 | What is put off has one file | What is put off has one file, a move | - |
-| sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | sema-bodies-13 |
+| sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | - |
 | sema-bodies-17 | `check.hype` holds the checker alone | The checker alone in its file | sema-bodies-14 |
 | sema-tables-22 | `Hir` without its printer, `Init` and `Arm` as rows | `Hir` without its printer | sema-bodies-17 |
 | sema-bodies-15 | `mir/lower.hype` is split around `BodyBuilder` | The lowering in files, after its fixes | - |
