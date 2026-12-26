@@ -761,7 +761,7 @@ impl Server {
             return Ok(())
         }
         mut edits: Vec[Edit] = Vec.new(self.heap)
-        if format(self.heap, &ast, text) is Some(found) {
+        if format(self.heap, document.source.name(), &ast, text) is Some(found) {
             edits.push(edit(self.heap, &document.source, &found, self.style.encoding))
         }
         answer(self.heap, id, edits.move(), out)

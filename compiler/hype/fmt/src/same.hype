@@ -1,174 +1,229 @@
+//! Holds a formatted text to say what the one it was made of does.
+
 use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.fmt.{Show, Writer}
 use core.iter.Iterator
+use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use derived.{derived, path_text}
 use gap.Gap
+use source.hidden_char.Untrusted
+use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{NO_NODES, NodeId}
-use syntax.token.TokenKind
+use syntax.node.{Node, NodeId}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.token_text
 use used_names.used_names
 
-/// Holds `formatted` to say what `text` does, whose tree is `ast`.
-pub fn assert_same(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) {
-    if difference(heap, ast, text, formatted) is Some(difference) {
-        panic("the formatted text has ${difference}")
+/// Holds `formatted` to say what `text` does, which is the file `name` and whose tree is `ast`.
+pub fn assert_same(heap: Heap, name: &Str, ast: &Ast, text: &Str, formatted: &Str) {
+    let Difference(kind:, at:) = difference(heap, ast, text, formatted) else { return }
+    let line = text[..at.start()].as_bytes().iter().filter(|byte| **byte == LINE_END).count() + 1
+    panic("${Untrusted(text: name)}:${line}: the formatted text has ${kind}")
+}
+
+comptime LINE_END: u8 = 0x0a
+
+/// What a formatted text says that the one it was made of does not, and where that is in the one it was made of.
+@derive(Copy, Eq)
+struct Difference { kind: DifferenceKind, at: Span }
+
+@derive(Copy, Eq)
+enum DifferenceKind { Errors, Tree, Comments }
+
+impl Show for DifferenceKind {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match self {
+            .Errors => "errors",
+            .Tree => "another tree",
+            .Comments => "other comments",
+        })
     }
 }
 
+/// A text and its tree.
+@derive(Copy)
+struct Side { ast: &Ast, text: &Str }
+
 /// What `formatted` has that `text`, whose tree is `ast`, has not.
-fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[&Str] from static {
+fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[Difference] {
     let again = match ast.node(ast.root()) {
         .Manifest(..) => Ast.parse_manifest(heap, formatted),
         _ => Ast.parse(heap, formatted),
     }
+    let before = Side(ast:, text:)
+    let after = Side(ast: &again, text: formatted)
+    let other = other_node(heap, before, after, ast.root(), again.root())
     if !again.errors().is_empty() {
-        return Some("errors")
+        // An error is in the text after, and changes the tree at its place but for a few.
+        let at = ast.span(text, other else ast.root())
+        return Some(Difference(kind: DifferenceKind.Errors, at:))
     }
-    let before = parts(heap, ast, text)
-    let after = parts(heap, &again, formatted)
-    if before != after {
-        return Some("another tree")
+    if other is Some(node) {
+        return Some(Difference(kind: DifferenceKind.Tree, at: ast.span(text, node)))
     }
-    if comments(heap, ast, text) != comments(heap, &again, formatted) {
-        return Some("other comments")
-    }
-    None
+    let at = other_comment(heap, before, after)?
+    Some(Difference(kind: DifferenceKind.Comments, at:))
 }
 
-/// The trees of a file's items, or of a manifest's lines. A run of neighbouring `use` lines is the
-/// paths they name, in one order, and one of derives is one.
-fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
-    let (docs:, when:, items:) = match ast.node(ast.root()) {
-        .File(docs:, when:, items:) => (docs:, when:, items:),
-        .Manifest(entries) => (docs: NO_NODES, when: None, items: entries),
-        _ => { panic("a root is a file or a manifest") },
+/// The first node under `a`, or `a` itself, that says something else than the one in its place under `b`.
+fn other_node(heap: Heap, before: Side, after: Side, a: NodeId, b: NodeId) -> Option[NodeId] {
+    let one = before.ast.node(a)
+    let other = after.ast.node(b)
+    if one.kind() != other.kind() {
+        return Some(a)
     }
-    mut parts = ast.list(docs).iter().map(|doc| dumped(heap, ast, text, *doc)).collect(heap)
-    if when is Some(when) {
-        parts.push(dumped(heap, ast, text, when))
-    }
-    mut run_start = parts.len()
-    for item in ast.list(items) {
-        if used_names(heap, ast, *item) is Some(names) {
-            names.push_paths(heap, ast, text, &mut parts)
-            continue
-        }
-        sort_from(&mut parts, run_start)
-        parts.push(dumped(heap, ast, text, *item))
-        run_start = parts.len()
-    }
-    sort_from(&mut parts, run_start)
-    parts
-}
-
-fn sort_from(parts: &mut Vec[String], start: usize) {
-    let end = parts.len()
-    parts[start..end].sort()
-}
-
-fn dumped(heap: Heap, ast: &Ast, text: &Str, id: NodeId) -> String {
-    mut out = String.new(heap)
-    ast.dump_node(text, id, 0, &mut out)
-    with_joined_derives(heap, out.as_str())
-}
-
-/// A tree whose neighbouring derives are one, of their traits in one order.
-fn with_joined_derives(heap: Heap, dump: &Str) -> String {
-    mut lines: Vec[&Str] = Vec.new(heap)
-    for line in dump.lines() {
-        lines.push(line)
-    }
-    let lines = lines.as_slice()
-    mut joined = String.new(heap)
-    mut at = 0_usize
-    while at < lines.len() {
-        mut next = derive_at(lines, at)
-        let head_len = if next is Some(_) { HEAD_LEN } else { 1_usize }
-        for line in &lines[at..at + head_len] {
-            append_line(&mut joined, *line)
-        }
-        let first = next else {
-            at += 1
-            continue
-        }
-        mut traits: Vec[String] = Vec.new(heap)
-        loop {
-            let (len:, depth:) = next else { break }
-            if depth != first.depth {
-                break
+    mut has_field = false
+    mut found: Option[NodeId] = None
+    one.pairs(&other, |mine, others| {
+        has_field = true
+        if found is None {
+            found = match mine, others {
+                .Token(Some(mine)), .Token(Some(others)) => {
+                    let mine = token_text(before.ast.tokens(), before.text, mine)
+                    (mine != token_text(after.ast.tokens(), after.text, others)).then(|| a)
+                },
+                .Node(Some(mine)), .Node(Some(others)) => {
+                    other_node(heap, before, after, mine, others)
+                },
+                .List(mine), .List(others) => {
+                    mut mine = List(of: before, items: before.ast.list(mine), next: 0)
+                    mut others = List(of: after, items: after.ast.list(others), next: 0)
+                    other_item(heap, &mut mine, &mut others, one is .File(..), a)
+                },
+                .Tag(mine), .Tag(others) => (mine != others).then(|| a),
+                .Token(None), .Token(None) => None,
+                .Node(None), .Node(None) => None,
+                _, _ => Some(a),
             }
-            for line in &lines[at + HEAD_LEN..at + len] {
-                if depth_of(*line) == depth {
-                    traits.push(String.new(heap))
+        }
+    })
+    if !has_field && !is_same_leaf(before, after, a, b) {
+        return Some(a)
+    }
+    found
+}
+
+/// Whether two nodes with no field are the same tokens. A line end is one however it is written, and the blanks at the end of a line of
+/// documentation are not written.
+fn is_same_leaf(before: Side, after: Side, a: NodeId, b: NodeId) -> bool {
+    let node = before.ast.node(a)
+    if node == Node.LineEnd {
+        return true
+    }
+    let first = before.ast.first_token(a)
+    let other = after.ast.first_token(b)
+    if first == before.ast.last_token(a) {
+        let mine = token_text(before.ast.tokens(), before.text, first)
+        let others = token_text(after.ast.tokens(), after.text, other)
+        return if node == Node.Doc { mine.trim_end() == others.trim_end() } else { mine == others }
+    }
+    // The two parentheses of `Unit`.
+    assert(node == Node.Unit)
+    true
+}
+
+/// Nodes one after another, of which those before `next` are compared.
+struct List { of: Side, items: &[NodeId], next: usize }
+
+/// Of what neighbours are written in one order, however they stood.
+@derive(Copy, Eq)
+enum Sorted { Uses, Derives }
+
+impl List {
+    /// What the next one is of such neighbours.
+    fn sorted(self: &Self, is_file: bool) -> Option[Sorted] {
+        let id = *self.items.get(self.next)?
+        match self.of.ast.node(id) {
+            .Use(..) if is_file => Some(Sorted.Uses),
+            .Attribute(_) if derived(self.of.ast, self.of.text, id) is Some(_) => {
+                Some(Sorted.Derives)
+            },
+            _ => None,
+        }
+    }
+
+    /// Goes past the neighbours of a kind, and gives what they name, in order.
+    fn take(self: &mut Self, heap: Heap, kind: Sorted, is_file: bool) -> Vec[String] {
+        let Side(ast:, text:) = self.of
+        mut names = Vec.new(heap)
+        while self.sorted(is_file) == Some(kind) {
+            let id = self.items[self.next]
+            if used_names(heap, ast, id) is Some(used) {
+                used.push_paths(heap, ast, text, &mut names)
+            } else if derived(ast, text, id) is Some(traits) {
+                for one in ast.list(traits) {
+                    names.push(path_text(heap, ast, text, *one))
                 }
-                let last = traits.len() - 1
-                append_line(&mut traits[last], *line)
             }
-            at += len
-            next = derive_at(lines, at)
+            self.next += 1
         }
-        traits.as_mut_slice().sort()
-        for one in &traits {
-            joined.append(one.as_str())
+        names.as_mut_slice().sort()
+        names
+    }
+}
+
+/// The first of `mine` that differs from what is in its place in `others`, or `parent` where that has more.
+fn other_item(
+    heap: Heap,
+    mine: &mut List,
+    others: &mut List,
+    is_file: bool,
+    parent: NodeId,
+) -> Option[NodeId] {
+    while mine.items.get(mine.next) is Some(id) {
+        let kind = mine.sorted(is_file)
+        if kind != others.sorted(is_file) {
+            return Some(*id)
+        }
+        if kind is Some(kind) {
+            if mine.take(heap, kind, is_file) != others.take(heap, kind, is_file) {
+                return Some(*id)
+            }
+            continue
+        }
+        let other = others.items.get(others.next) else { return Some(*id) }
+        if other_node(heap, mine.of, others.of, *id, *other) is Some(found) {
+            return Some(found)
+        }
+        mine.next += 1
+        others.next += 1
+    }
+    (others.next < others.items.len()).then(|| parent)
+}
+
+/// Where the first comment is that the text after has not in its place, or the end of the text where that has one more.
+fn other_comment(heap: Heap, before: Side, after: Side) -> Option[Span] {
+    let mine = comments(heap, before)
+    let others = comments(heap, after)
+    for nth in 0..mine.len() {
+        let at = mine[nth]
+        let other = others.as_slice().get(nth) else { return Some(at) }
+        if before.text[at.start()..at.end()] != after.text[other.start()..other.end()] {
+            return Some(at)
         }
     }
-    joined
-}
-
-fn append_line(text: &mut String, line: &Str) {
-    // The blanks at the end of a line of documentation are not written.
-    let is_doc = line.trim_start().starts_with("Doc ")
-    text.append(if is_doc { line.trim_end() } else { line })
-    text.append("\n")
-}
-
-/// The lines of a derive's tree above its traits.
-comptime HEAD_LEN = 4_usize
-
-fn is_head(line: &Str, nth: usize) -> bool {
-    line.trim() == match nth {
-        0 => "Attribute",
-        1 => "value: Call",
-        2 => "callee: Name derive",
-        _ => "args:",
-    }
-}
-
-/// How many lines the derive at `at` of a tree's lines has, and how far in its traits are.
-fn derive_at(lines: &[&Str], at: usize) -> Option[(len: usize, depth: usize)] {
-    if lines.len() - at < HEAD_LEN {
-        return None
-    }
-    for nth in 0..HEAD_LEN {
-        if !is_head(lines[at + nth], nth) {
-            return None
-        }
-    }
-    let depth = depth_of(lines[at + HEAD_LEN - 1]) + 2
-    mut end = at + HEAD_LEN
-    while end < lines.len() && depth_of(lines[end]) >= depth {
-        end += 1
-    }
-    Some((len: end - at, depth:))
-}
-
-fn depth_of(line: &Str) -> usize {
-    line.len() - line.trim_start().len()
+    let end = before.text.len()
+    (others.len() > mine.len()).then(|| Span.new(end, end))
 }
 
 /// Every comment as they stand, but those among neighbouring `use` lines, which move with them, in
 /// one order.
-fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] from text {
+fn comments(heap: Heap, side: Side) -> Vec[Span] {
+    let Side(ast:, text:) = side
     let tokens = ast.tokens()
     let items = match ast.node(ast.root()) {
         .File(items:, ..) => ast.list(items),
         _ => &[],
     }
+    let by_text = |a: &Span, b: &Span| { text[a.start()..a.end()].cmp(&text[b.start()..b.end()]) }
     mut item = 0_usize
     // Where the comments of the run of `use` lines here start.
     mut run_start: Option[usize] = None
-    mut comments: Vec[&Str] = Vec.new(heap)
+    mut comments: Vec[Span] = Vec.new(heap)
     mut gap = Gap.new(heap)
     mut end = 0_usize
     for id in tokens.ids() {
@@ -179,7 +234,7 @@ fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] from text {
         gap.read(text, end, at.start())
         loop {
             let comment = gap.take() else { break }
-            comments.push(&text[comment.at.start()..comment.at.end()])
+            comments.push(comment.at)
         }
         end = at.end()
         if item < items.len() && ast.first_token(items[item]) == id {
@@ -188,16 +243,21 @@ fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] from text {
                     run_start = Some(comments.len())
                 }
             } else if run_start is Some(start) {
-                comments[start..].sort()
+                comments[start..].sort_by(&by_text)
                 run_start = None
             }
             item += 1
         }
     }
     if run_start is Some(start) {
-        comments[start..].sort()
+        comments[start..].sort_by(&by_text)
     }
     comments
+}
+
+@when(test)
+fn kind_of(heap: Heap, before: &Str, after: &Str) -> Option[DifferenceKind] {
+    difference(heap, &Ast.parse(heap, before), before, after).map(|it| it.kind)
 }
 
 test "only the layout and the order of uses may differ" fn(heap: Heap) {
@@ -209,17 +269,20 @@ test "only the layout and the order of uses may differ" fn(heap: Heap) {
     // A value, a name, an argument, an item, a `use` moved past an item, a comment lost, one
     // written twice, and an error.
     let others = [
-        (after: "use b // b\nuse a\nfn f() { g(1, 3) } // f", expected: "another tree"),
-        (after: "use b // b\nuse a\nfn f() { h(1, 2) } // f", expected: "another tree"),
-        (after: "use b // b\nuse a\nfn f() { g(1) } // f", expected: "another tree"),
-        (after: "use b // b\nuse a // f", expected: "another tree"),
-        (after: "use b // b\nfn f() { g(1, 2) } // f\nuse a", expected: "another tree"),
-        (after: "use b\nuse a\nfn f() { g(1, 2) } // f", expected: "other comments"),
-        (after: "use b // b\nuse a // b\nfn f() { g(1, 2) } // f", expected: "other comments"),
-        (after: "use b // b\nuse a\nfn f() { g(1, 2 } // f", expected: "errors"),
+        (after: "use b // b\nuse a\nfn f() { g(1, 3) } // f", expected: DifferenceKind.Tree),
+        (after: "use b // b\nuse a\nfn f() { h(1, 2) } // f", expected: DifferenceKind.Tree),
+        (after: "use b // b\nuse a\nfn f() { g(1) } // f", expected: DifferenceKind.Tree),
+        (after: "use b // b\nuse a // f", expected: DifferenceKind.Tree),
+        (after: "use b // b\nfn f() { g(1, 2) } // f\nuse a", expected: DifferenceKind.Tree),
+        (after: "use b\nuse a\nfn f() { g(1, 2) } // f", expected: DifferenceKind.Comments),
+        (
+            after: "use b // b\nuse a // b\nfn f() { g(1, 2) } // f",
+            expected: DifferenceKind.Comments,
+        ),
+        (after: "use b // b\nuse a\nfn f() { g(1, 2 } // f", expected: DifferenceKind.Errors),
     ]
     for (after:, expected:) in &others {
-        assert(difference(heap, &ast, before, *after) == Some(*expected))
+        assert(kind_of(heap, before, *after) == Some(*expected))
     }
 }
 
@@ -233,6 +296,55 @@ test "a comment moves with its use alone" fn(heap: Heap) {
         "// 2\nuse a // 1\nuse b // 3\nfn f() { } // 5\nfn g() { } // 4",
     ]
     for after in &others {
-        assert(difference(heap, &ast, before, *after) == Some("other comments"))
+        assert(kind_of(heap, before, *after) == Some(DifferenceKind.Comments))
+    }
+}
+
+test "each part of a tree is held to what it was" fn(heap: Heap) {
+    let same = [
+        (before: "/// a  \nfn f() { }", after: "/// a\nfn f() { }"),
+        (before: "@derive(B)\n@derive(\nA)\nstruct S { }", after: "@derive(A, B)\nstruct S { }"),
+        (before: "fn f() { ( ) }", after: "fn f() { () }"),
+    ]
+    for (before:, after:) in &same {
+        assert(kind_of(heap, *before, *after) is None)
+    }
+    let others = [
+        (before: "fn f() { a + b }", after: "fn f() { a - b }"),
+        (before: "fn f(mut a: B) { }", after: "fn f(a: B) { }"),
+        (before: "fn f() -> A { }", after: "fn f() { }"),
+        (before: "/// a\nfn f() { }", after: "/// b\nfn f() { }"),
+        (before: "@derive(A)\nstruct S { }", after: "@derive(A, B)\nstruct S { }"),
+        (before: "@derive(A)\n@b\nstruct S { }", after: "@b\n@derive(A)\nstruct S { }"),
+        (before: "fn f() { \"a\" }", after: "fn f() { \"a \" }"),
+        (before: "fn f() { 1 }", after: "fn f() { 0x1 }"),
+        (before: "fn f() { }", after: "fn f() { }\nfn g() { }"),
+    ]
+    for (before:, after:) in &others {
+        assert(kind_of(heap, *before, *after) == Some(DifferenceKind.Tree))
+    }
+}
+
+test "a difference is told where it is in the text before" fn(heap: Heap) {
+    let before = "fn f() { }\nfn g() { a(1) } // g"
+    let cases = [
+        // The second item, from 11 to 26, and the number of the call, from 22 to 23.
+        (after: "fn f() { }\nstruct G { } // g", kind: DifferenceKind.Tree, at: Span.new(11, 26)),
+        (
+            after: "fn f() { }\nfn g() { a(2) } // g",
+            kind: DifferenceKind.Tree,
+            at: Span.new(22, 23),
+        ),
+        (after: "fn f() { }\nfn g() { a(1) }", kind: DifferenceKind.Comments, at: Span.new(27, 31)),
+        (
+            after: "fn f() { }\nfn g() { a(1) } // g\n// h",
+            kind: DifferenceKind.Comments,
+            at: Span.new(31, 31),
+        ),
+    ]
+    let ast = Ast.parse(heap, before)
+    for (after:, kind:, at:) in &cases {
+        let found = difference(heap, &ast, before, *after)
+        assert(found == Some(Difference(kind: *kind, at: *at)))
     }
 }

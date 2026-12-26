@@ -198,11 +198,12 @@ impl Rewrite {
     pub fn finish(mut self: Self) -> Result[Vec[Change], String] {
         let heap = self.program.heap
         let file = self.file
+        let name = self.program.sources.files()[file].name()
         let text = self.program.sources.files()[file].text()
         let ast = self.program.sources.ast(file)
         mut changes: Vec[Change] = Vec.new(heap)
         if !self.used.is_empty() {
-            let lines = UsedLines.new(heap, ast, text, text.len()) else {
+            let lines = UsedLines.new(heap, name, ast, text, text.len()) else {
                 fail String.from(heap, "the `use` lines are not whole")
             }
             let TextEdit(at:, text:) = lines.adding(heap, self.used.as_slice())
@@ -248,7 +249,7 @@ impl Rewrite {
             if !tree.errors().is_empty() {
                 fail String.from(heap, "what is written would not be read as it is meant")
             }
-            let laid_out = format_tree.format(heap, &tree, written.as_str())
+            let laid_out = format_tree.format(heap, name, &tree, written.as_str())
             let laid_out = laid_out.as_str().strip_suffix('\n') else laid_out.as_str()
             if difference(heap, &text[at.start()..at.end()], laid_out) is Some(edit) {
                 let edit = edit.move()

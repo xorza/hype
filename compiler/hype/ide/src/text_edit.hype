@@ -11,12 +11,12 @@ use syntax.ast.Ast
 /// A text in the place of what is at `at`.
 export struct TextEdit { export at: Span, export text: String }
 
-/// What brings `text`, whose tree `ast` has no error, into the one style. `None` where it is.
+/// What brings `text`, the file `name` whose tree `ast` has no error, into the one style. `None` where it is.
 ///
 /// The lines that stay before the first change and after the last are left out, so what an editor
 /// keeps for a line there, as its cursor, stays.
-export fn format(heap: Heap, ast: &Ast, text: &Str) -> Option[TextEdit] {
-    let formatted = format_tree.format(heap, ast, text)
+export fn format(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Option[TextEdit] {
+    let formatted = format_tree.format(heap, name, ast, text)
     difference(heap, text, formatted.as_str())
 }
 
@@ -78,7 +78,7 @@ test "a change is of the lines that differ" fn(heap: Heap) {
 
 test "a text is brought into the one style" fn(heap: Heap) {
     let text = "fn a() { }\nfn b( ) { }\nfn c() { }\n"
-    let edit = format(heap, &Ast.parse(heap, text), text) else { panic("it changes") }
+    let edit = format(heap, "a", &Ast.parse(heap, text), text) else { panic("it changes") }
     // The second line alone.
     assert(edit.at == Span.new(11, 23))
     assert(edit.text.as_str() == "fn b() { }\n")

@@ -16,11 +16,17 @@ use syntax.ast.Ast
 use text_edit.{TextEdit, difference}
 
 /// The `use` lines at the top of a file, whole lines, or the place where they would be.
-pub struct UsedLines { at: Span, text: String }
+pub struct UsedLines { name: &Str, at: Span, text: String }
 
 impl UsedLines {
-    /// Those of `text`, before `end`. `None` where that is no place for them.
-    pub fn new(heap: Heap, ast: &Ast, text: &Str, end: usize) -> Option[UsedLines] {
+    /// Those of `text`, the file `name`, before `end`. `None` where that is no place for them.
+    pub fn new(
+        heap: Heap,
+        name: &Str,
+        ast: &Ast,
+        text: &Str,
+        end: usize,
+    ) -> Option[UsedLines] from name {
         let items = match ast.node(ast.root()) {
             .File(items:, ..) => ast.list(items),
             _ => return None,
@@ -56,7 +62,7 @@ impl UsedLines {
         }
         let lines = &text[at.start()..at.end()]
         let is_right = at.end() <= end && Ast.parse(heap, lines).errors().is_empty()
-        is_right.then(|| UsedLines(at:, text: String.from(heap, lines)))
+        is_right.then(|| UsedLines(name:, at:, text: String.from(heap, lines)))
     }
 
     /// What adds `paths`, one or more, to them, in the one style.
@@ -69,7 +75,12 @@ impl UsedLines {
         for path in paths {
             more.append("use ${path}\n")
         }
-        let lines = format_tree.format(heap, &Ast.parse(heap, more.as_str()), more.as_str())
+        let lines = format_tree.format(
+            heap,
+            self.name,
+            &Ast.parse(heap, more.as_str()),
+            more.as_str(),
+        )
         if self.text.is_empty() {
             return TextEdit(at: self.at, text: String.from(heap, "${lines}\n"))
         }
@@ -158,7 +169,7 @@ test "a name is brought in where it stands" fn(heap: Heap) {
     ]
     for case in &cases {
         let ast = Ast.parse(heap, case.text)
-        let lines = UsedLines.new(heap, &ast, case.text, case.text.len()) else {
+        let lines = UsedLines.new(heap, "a", &ast, case.text, case.text.len()) else {
             panic("it has a place")
         }
         let edit = lines.adding(heap, &[String.from(heap, case.path)])
@@ -167,6 +178,6 @@ test "a name is brought in where it stands" fn(heap: Heap) {
     }
     // The cursor is before the end of the lines, so their places are others than the tree's.
     let text = "use a\nuse c.D\n"
-    assert(UsedLines.new(heap, &Ast.parse(heap, text), text, 13) is None)
-    assert(UsedLines.new(heap, &Ast.parse(heap, text), text, 14) is Some(_))
+    assert(UsedLines.new(heap, "a", &Ast.parse(heap, text), text, 13) is None)
+    assert(UsedLines.new(heap, "a", &Ast.parse(heap, text), text, 14) is Some(_))
 }

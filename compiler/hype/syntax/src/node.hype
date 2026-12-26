@@ -63,8 +63,8 @@ fn label(name: &Str) -> &Str {
     }
 }
 
-/// A node's field, as the dump prints it.
-pub enum Shown {
+/// A node's field.
+export enum Shown {
     Token(id: Option[TokenId]),
     Node(id: Option[NodeId]),
     List(list: NodeList),
@@ -606,7 +606,7 @@ fn read_field[F: Field](words: &mut Words) -> F {
 
 impl Node {
     /// The place of its kind among them all.
-    pub fn kind(self: &Self) -> u8 {
+    export fn kind(self: &Self) -> u8 {
         match self {
             comptime for v in Self.variants {
                 v(_) => u8.from(v.index),
@@ -658,6 +658,22 @@ impl Node {
                         comptime name = label(f.name)
                         visit(name, a.get(f).shown())
                     }
+                },
+            }
+        }
+    }
+
+    /// Each field beside that of `other`, which is of the same kind, in the order declared.
+    export fn pairs(self: &Self, other: &Node, visit: &mut fn(Shown, Shown)) {
+        match self {
+            comptime for v in Self.variants {
+                v(a) => match other {
+                    v(b) => {
+                        comptime for f in v.fields {
+                            visit(a.get(f).shown(), b.get(f).shown())
+                        }
+                    },
+                    _ => panic("the nodes are of one kind"),
                 },
             }
         }

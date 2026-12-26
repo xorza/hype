@@ -216,6 +216,71 @@ fn a_file_is_formatted_to_one_text_whatever_its_layout() {
     }
 }
 
+/// Where each run of letters and digits ends, and each other character but a blank.
+fn token_ends(text: &str) -> Vec<usize> {
+    let is_word = |it: char| it.is_alphanumeric() || it == '_';
+    let mut ends = Vec::new();
+    for (at, it) in text.char_indices() {
+        let end = at + it.len_utf8();
+        let goes_on = is_word(it) && text[end..].starts_with(is_word);
+        if !it.is_whitespace() && !goes_on {
+            ends.push(end);
+        }
+    }
+    ends
+}
+
+/// A comment after each token of an item, or of a manifest's line, stays behind what it stood behind.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_comment_stays_where_it_is_put() {
+    const COMMENT: &str = "// here";
+    let without_blanks = |text: &str| -> String {
+        text.chars()
+            .filter(|it| !it.is_whitespace() && *it != ',')
+            .collect()
+    };
+    let mut commented = Vec::new();
+    for path in Suite::Fmt.corpus().cases() {
+        let text = fs::read_to_string(path.with_extension("fmt")).unwrap();
+        for source in sources_of("case", &text) {
+            // What starts a line after an empty one is another item, as one's own lines are further in.
+            let mut items: Vec<String> = Vec::new();
+            for part in source.text.split_inclusive("\n\n") {
+                match items.last_mut() {
+                    Some(item) if part.starts_with([' ', '}']) => item.push_str(part),
+                    _ => items.push(String::from(part)),
+                }
+            }
+            for item in items {
+                commented.extend(token_ends(&item).into_iter().map(|end| {
+                    let (before, after) = item.split_at(end);
+                    let changed = Source {
+                        is_manifest: source.is_manifest,
+                        text: format!("{before} {COMMENT}\n{after}"),
+                    };
+                    (without_blanks(before), changed)
+                }));
+            }
+        }
+    }
+    let texts = commented.iter().map(|(_, source)| source.clone()).collect();
+    let formatted = formatted("comments", texts);
+    assert!(formatted.len() >= 1000, "{}", formatted.len());
+    for (before, source) in &commented {
+        let Some(text) = formatted.get(source) else {
+            continue;
+        };
+        let at = text.find(COMMENT).unwrap();
+        assert_eq!(
+            without_blanks(&text[..at]),
+            *before,
+            "{}\nbecame\n{text}",
+            source.text
+        );
+    }
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_changed_file_that_parses_keeps_what_it_says() {

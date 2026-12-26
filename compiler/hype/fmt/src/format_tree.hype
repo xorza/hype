@@ -9,16 +9,16 @@ use printer.print
 use same.assert_same
 use syntax.ast.Ast
 
-/// `text`, a source file or a manifest whose tree is `ast`, in the one style. The tree has no
+/// `text`, the source file or the manifest `name` whose tree is `ast`, in the one style. The tree has no
 /// error.
 ///
 /// The result is parsed again and has the same tree and the same comments, but for neighbouring
 /// `use` lines and derives, which name the same in another order and grouping. A difference is a bug here, and panics: no caller is given a text
 /// that says something else.
-export fn format(heap: Heap, ast: &Ast, text: &Str) -> String {
+export fn format(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> String {
     assert(ast.errors().is_empty())
     let layout = Formatter.run(heap, ast, text)
     let formatted = print(heap, text, &layout)
-    assert_same(heap, ast, text, formatted.as_str())
+    assert_same(heap, name, ast, text, formatted.as_str())
     formatted
 }

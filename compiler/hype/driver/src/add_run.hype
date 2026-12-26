@@ -164,7 +164,7 @@ pub fn write_formatted(heap: Heap, path: &Str, before: &Str, text: &Str) -> Resu
         uses Clock, Fs {
     let ast = Ast.parse_manifest(heap, text)
     assert(ast.errors().is_empty())
-    replace(heap, path, before, format(heap, &ast, text).as_str())
+    replace(heap, path, before, format(heap, path, &ast, text).as_str())
 }
 
 fn refused(heap: Heap, path: &Str, cause: EditError) -> LoadError {

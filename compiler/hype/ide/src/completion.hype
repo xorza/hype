@@ -158,6 +158,7 @@ export fn completion(
         has_colon: after.starts_with(':'),
         lines: UsedLines.new(
             program.heap,
+            program.sources.files()[file].name(),
             program.sources.ast(file),
             asked.text.as_str(),
             asked.word.start(),

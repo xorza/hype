@@ -539,16 +539,6 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-14. The formatter's check of itself
-Files: `compiler/hype/fmt/src/same.hype`, `format_tree.hype`, `used_names.hype` (new), `formatter/used_names.hype`, `syntax/src/node.hype`, `driver/src/format_run.hype`, `ide/src/text_edit.hype`, `tests/harness/tests/hype/formatter.rs`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/fmt/src/same.hype:71-157`: two trees are compared as printed text, and a `@derive` is found by the words of that print. A change of the print changes what the check lets pass. Target: `Node.pairs`; runs of `use` in the file and of `@derive` as sorted lists; `used_names` moves to the root of `fmt`.
-      Test: the two tests of `same.hype` stay; a changed operator, a dropped `mut` and a moved `use` of a body each differ.
-- [ ] `compiler/hype/fmt/src/same.hype:14`: the panic says neither the file nor the line. Target: `Difference`, and `format` takes the name.
-      Test: `difference` gives `(Tree, <the span of the second item>)` for two texts that differ there.
-- [ ] `tests/harness/tests/hype/formatter.rs:188`: the sweep passes over each line with a comment and puts none in a new place, so the part with the most rules is tested least. Target: a test over each `.fmt` of `tests/fmt`: ` // c` and a line end after each token in turn, a package of many files for one run of `hype fmt`.
-      Test: a second run changes nothing, and what stands before the comment is the same as before, blanks and commas apart. At least 1,000 texts parse.
-
 #### front-17. The files of `lsp`, moved
 Files: `compiler/hype/lsp/src/question.hype`, `workspaces.hype`, `picked.hype`, `offers.hype`, `position.hype`, `documents.hype`, `checked.hype` (new), `document.hype`, `told.hype`
 Needs: nothing      Waits for the owner: nothing

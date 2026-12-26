@@ -96,7 +96,7 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
             render_errors(heap, &ast, &files, id, page(), &mut report)
             continue
         }
-        let formatted = format(heap, &ast, text)
+        let formatted = format(heap, files[id].name(), &ast, text)
         if row.is_marked || formatted.as_str() != text {
             let path = String.from(heap, files[id].name())
             mut before = String.new(heap)
@@ -160,7 +160,7 @@ pub fn format_input(heap: Heap) -> Result[bool, LoadError]
         return Ok(false)
     }
     // An editor puts what it is given in the place of the text, so a part of it is no success.
-    print_all(heap, format(heap, ast, text).as_str())?
+    print_all(heap, format(heap, INPUT, ast, text).as_str())?
     Ok(true)
 }
 
