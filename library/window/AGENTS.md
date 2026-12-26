@@ -116,7 +116,7 @@ window, and a file stands beside them for each thing that a person has at hand.
   and Steam's. Refused: XInput, which is part of Windows and knows Xbox's kind alone, four at most. It is opened by the rules of [Microsoft's own loader](https://www.nuget.org/packages/Microsoft.GameInput):
   the newest of what Windows has, what Microsoft's installer brought and what lies beside the program. Where that is older than 4, `Feature.Gamepads` is not there. So a program that wants
   gamepads everywhere brings `GameInputRedist.dll`, 1.3 MB, or its installer, and whoever gives it out takes on Microsoft's terms, by which it may send data on its use. This
-  repository does not hold it.
+  repository does not hold it, and CI [fetches it](../../tests/AGENTS.md) for its test.
 - **GameInput calls on threads of its own, where no more is done than to post a message.** Refused: its dispatcher, whose handle the loop that resizes a window does not wait for.
 - **What the keys of a layout give is read once, when it is taken**, at each of its levels, as to ask Windows for a character after a dead key
   loses the accent. What is typed comes from `WM_CHAR`, by which Windows puts the characters together itself.

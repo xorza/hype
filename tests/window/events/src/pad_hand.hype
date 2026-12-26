@@ -1,0 +1,96 @@
+//! A gamepad that nobody holds, which GameInput makes for tests: by `IGameInputAutomation`, in the process that listens and no other, and where
+//! `GAMEINPUT_AUTOMATION_ENABLE` is set as it starts.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.target
+use core.target.Os
+use platform.windows.game_input
+use platform.windows.game_input.{GameInputGamepadState, IGameInput}
+use platform.windows.ole32.GUID
+
+comptime IID_IGameInputAutomation = GUID(
+    Data1: 0xac2b_5c4a,
+    Data2: 0x2b8d,
+    Data3: 0x49a1,
+    Data4: [0x9e, 0xcb, 0x69, 0xff, 0x8b, 0x74, 0x66, 0xb0],
+)
+
+@layout(c)
+struct IGameInputAutomation { lpVtbl: *IGameInputAutomationVtbl }
+
+@layout(c)
+struct IGameInputAutomationVtbl {
+    QueryInterface: usize,
+    AddRef: usize,
+    Release: extern fn(*mut IGameInputAutomation) -> u32,
+    AddDevice: extern fn(*mut IGameInputAutomation, u32, *mut Array[u8, 32]) -> i32,
+    RemoveDevice: extern fn(*mut IGameInputAutomation, *Array[u8, 32]) -> i32,
+    InjectGamepadReading: extern fn(
+        *mut IGameInputAutomation,
+        *Array[u8, 32],
+        *GameInputGamepadState,
+    ) -> i32,
+}
+
+/// Each once, in the order in which a program is told of them.
+comptime BUTTONS = [
+    game_input.GameInputGamepadA,
+    game_input.GameInputGamepadB,
+    game_input.GameInputGamepadX,
+    game_input.GameInputGamepadY,
+    game_input.GameInputGamepadDPadUp,
+    game_input.GameInputGamepadDPadDown,
+    game_input.GameInputGamepadDPadLeft,
+    game_input.GameInputGamepadDPadRight,
+    game_input.GameInputGamepadLeftShoulder,
+    game_input.GameInputGamepadRightShoulder,
+    game_input.GameInputGamepadLeftThumbstick,
+    game_input.GameInputGamepadRightThumbstick,
+    game_input.GameInputGamepadView,
+    game_input.GameInputGamepadMenu,
+]
+
+/// Does with the gamepad named by `pad`, an `APP_LOCAL_DEVICE_ID`, what function key `number` stands for, and gives what GameInput says of it, which is below 0 where it refuses.
+pub fn obey(heap: Heap, number: u32, pad: &mut Array[u8, 32]) -> i32 {
+    unsafe {
+        let input = game_input.create(heap) else { return -1 }
+        mut found: Option[*mut u8] = None
+        let kind = IID_IGameInputAutomation
+        let result = ((*(*input).lpVtbl).QueryInterface)(input, &kind, &mut found)
+        ((*(*input).lpVtbl).Release)(input).drop()
+        let found = found else { return result }
+        let hand: *mut IGameInputAutomation = found.cast()
+        let table = (*hand).lpVtbl
+        let result = match number {
+            1 => ((*table).AddDevice)(hand, game_input.GameInputKindGamepad, pad),
+            2 => {
+                mut result = 0_i32
+                for button in &BUTTONS {
+                    let state = GameInputGamepadState(buttons: *button)
+                    result = ((*table).InjectGamepadReading)(hand, pad, &state)
+                    if result < 0 {
+                        break
+                    }
+                }
+                result
+            },
+            3 => {
+                let state = GameInputGamepadState(
+                    leftTrigger: 0.5,
+                    rightTrigger: 0.25,
+                    leftThumbstickX: -1.0,
+                    leftThumbstickY: 1.0,
+                    rightThumbstickX: 0.125,
+                    rightThumbstickY: -0.125,
+                )
+                ((*table).InjectGamepadReading)(hand, pad, &state)
+            },
+            4 => ((*table).RemoveDevice)(hand, pad),
+            _ => 0,
+        }
+        ((*table).Release)(hand).drop()
+        result
+    }
+}

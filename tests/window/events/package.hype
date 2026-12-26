@@ -1,3 +1,5 @@
-// Tells what a window is told, for `tests/window/compositor.py`.
+// Tells what a window is told, for `tests/window`.
 name = "tests.window_events"
-dependencies = (std: workspace, args: workspace, window: workspace)
+// Moves a gamepad by the functions of the system.
+unsafe = true
+dependencies = (std: workspace, args: workspace, platform: workspace, window: workspace)

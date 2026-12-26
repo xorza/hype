@@ -29,7 +29,7 @@ Windows. `macos/` is Metal, AppKit and what stands below them, and how their obj
 - **Win32 is written by hand, by the names of its headers**, a module for each library: what is used is little, and its metadata, from which
   `windows-rs` is written, is a file of its own to keep. A handle is an `isize`, a number of which the lower half counts.
 - **GameInput's declarations are written from its [header](https://www.nuget.org/packages/Microsoft.GameInput)**, which is under the MIT license, kept in `LICENSE-GameInput`. A function of one of its tables that is not used is a number there,
-  for its place. Nothing holds them to the header, which is in no SDK of a system.
+  for its place. Nothing holds them to the header, which is in no SDK of a system, but that `tests/window/desktop.py --pads` calls most of them.
 - **A method of macOS is a field of a struct**, by the name of its selector with a `_` for each `:`, and has the type of its own function, by which
   `objc_msgSend` is to be called. So each is declared once, as Vulkan's commands are. `tests/platform/methods.py` holds them to what the system says of each.
   Refused: a macro or a call of any types, by which a wrong one shows as it runs.

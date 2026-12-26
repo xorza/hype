@@ -276,11 +276,40 @@ jobs:
           compiler/c/build/native/Debug/bootstrap-c.exe build compiler/hype/driver --output "$RUNNER_TEMP/first.exe"
           "$RUNNER_TEMP/first.exe" build compiler/hype/driver --output "$RUNNER_TEMP/hype.exe"
       - run: python tests/platform/layouts.py "$RUNNER_TEMP/hype.exe" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
-      # Without the triangle, as no machine here has a GPU or a driver.
-      - name: a window
+      # Mesa's software driver and the loader, as no machine here has a GPU, and the library of gamepads, which is no part of Windows.
+      - name: what Windows lacks
+        env:
+          MESA: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+          LOADER: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip
+          GAMEINPUT: https://api.nuget.org/v3-flatcontainer/microsoft.gameinput/4.1.327/microsoft.gameinput.4.1.327.nupkg
         run: |
+          mkdir "$RUNNER_TEMP/lacks" && cd "$RUNNER_TEMP/lacks"
+          curl --fail --silent --show-error --location --retry 5 --parallel \
+            --output mesa.7z "$MESA" --output loader.zip "$LOADER" --output gameinput.zip "$GAMEINPUT"
+          sha256sum --check <<'SUMS'
+          13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c *mesa.7z
+          c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f *loader.zip
+          356bce505e679284497f78b72c675ae69b766562651fc6b35e05dcc454eccc95 *gameinput.zip
+          SUMS
+          7z e mesa.7z x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json
+          7z e loader.zip '*/x64/vulkan-1.dll'
+          7z e gameinput.zip native/bin/x64/GameInputRedist.dll
+          # The system's folder is the one it is taken from, and the registry is where a driver is found by a program with an administrator's
+          # rights, to which the loader's variables say nothing.
+          cp vulkan-1.dll "$(cygpath "$SYSTEMROOT")/System32/"
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath --windows "$PWD/lvp_icd.x86_64.json")" /t REG_DWORD /d 0 /f
+          cp GameInputRedist.dll "$RUNNER_TEMP/"
+      - name: a window and a triangle
+        run: |
+          "$RUNNER_TEMP/hype.exe" build examples/triangle --output "$RUNNER_TEMP/triangle.exe"
           "$RUNNER_TEMP/hype.exe" build tests/window/events --output "$RUNNER_TEMP/events.exe"
-          python tests/window/desktop.py "$RUNNER_TEMP/events.exe"
+          python tests/window/desktop.py --pads "$RUNNER_TEMP/triangle.exe" "$RUNNER_TEMP/events.exe"
+      - name: what a GPU gives back
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/hype.exe" build tests/gpu --output "$RUNNER_TEMP/gpu.exe"
+          "$RUNNER_TEMP/gpu.exe" --whole 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
       - name: a terminal
         if: ${{ !cancelled() }}
         run: |

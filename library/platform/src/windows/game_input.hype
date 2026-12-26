@@ -98,7 +98,7 @@ export struct IGameInputDevice { export lpVtbl: *IGameInputDeviceVtbl }
 /// Of the functions those that are used have their types, and the others are there for their place in the table.
 @layout(c)
 export struct IGameInputVtbl {
-    export QueryInterface: usize,
+    export QueryInterface: extern fn(*mut IGameInput, *GUID, *mut Option[*mut u8]) -> i32,
     export AddRef: extern fn(*mut IGameInput) -> u32,
     export Release: extern fn(*mut IGameInput) -> u32,
     export GetCurrentTimestamp: usize,

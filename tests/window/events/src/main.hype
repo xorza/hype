@@ -8,6 +8,7 @@ use core.panic.panic
 use core.string.String
 use core.target
 use core.target.Os
+use pad_hand
 use std.env.Env
 use std.out.Out
 use std.terminal.Terminal
@@ -30,7 +31,7 @@ use window.window.{Window, WindowOptions}
 struct Asked {
     @Arg(help: "Say that it presented") shown: bool,
     @Arg(help: "Take no files") no_files: bool,
-    @Arg(help: "Listen to gamepads") pads: bool,
+    @Arg(help: "Listen to gamepads, and on Windows move one by the function keys") pads: bool,
     @Arg(help: "Show menus in the bar of a Mac") menus: bool,
     @Arg(help: "Ask for files of this folder by the function keys") dialogs: Option[String],
 }
@@ -66,6 +67,7 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
         }
         let waker = session.waker()
         mut is_woken = false
+        mut pad: Array[u8, 32] = Array.filled(0)
         // Draws without a pause and says nothing of it, from one F4 to the next.
         mut is_busy = false
         session.run(|session, event| {
@@ -103,6 +105,17 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
                         if &asked.dialogs is Some(folder) {
                             ask_files(number, folder.as_str(), &window, session)
                             return Ok(())
+                        }
+                        comptime if target.os == Os.Windows {
+                            if asked.pads {
+                                let result = pad_hand.obey(heap, number, &mut pad)
+                                if result < 0 {
+                                    Out.print("the gamepad is refused: ${result}")
+                                }
+                                return Ok(())
+                            }
+                        } else {
+                            let _ = &mut pad
                         }
                         if number == 4 {
                             is_busy = !is_busy
