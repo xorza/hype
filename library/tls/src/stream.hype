@@ -425,8 +425,9 @@ impl From[ChannelError] for TlsError {
     fn from(error: ChannelError) -> TlsError {
         match error {
             .Stopped => TlsError.Net(NetError.Stopped),
+            .TimedOut => TlsError.Net(NetError.TimedOut),
             // Neither of the two is ever closed.
-            .Closed => unreachable(),
+            _ => unreachable(),
         }
     }
 }

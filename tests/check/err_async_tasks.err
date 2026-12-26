@@ -22,7 +22,7 @@ src/main.hype:34:16: note: this closure captures `value`
 src/main.hype:40:5: error: `*u8` does not implement `Send`
     Tasks.join(
     ^^^^^^^^^^^
-../library/std/src/tasks.hype:96:41: note: required by this bound
+../library/std/src/tasks.hype:128:41: note: required by this bound
     export async fn join[@must_close A: Send, @must_close B: Send](
                                         ^^^^
 src/main.hype:51:20: error: `*mut Cursor` does not implement `Sync`
@@ -43,7 +43,7 @@ src/main.hype:57:39: error: a closure that uses `Count` does not implement `Send
 src/main.hype:71:5: error: `*u8` does not implement `Send`
     Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-../library/std/src/tasks.hype:117:41: note: required by this bound
+../library/std/src/tasks.hype:149:41: note: required by this bound
     export async fn each[@must_close T: Send](
                                         ^^^^
 src/main.hype:72:46: error: `*mut Cursor` does not implement `Sync`
@@ -61,7 +61,7 @@ src/main.hype:78:16: error: `*u8` does not implement `Send`
 src/main.hype:78:16: note: this closure captures `channel`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                ^^^^^
-../library/std/src/channel.hype:48:39: note: required by this impl
+../library/std/src/channel.hype:66:39: note: required by this impl
 unsafe impl[T: Send, A: Alloc + Send] Sync for Channel[T, A] { }
                                       ^^^^
 src/main.hype:78:42: error: `*u8` does not implement `Send`

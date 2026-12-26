@@ -21,6 +21,7 @@ comptime O_RDWR = 0x2_i32
 comptime O_APPEND = 0x8_i32
 comptime O_CREAT = 0x200_i32
 comptime O_TRUNC = 0x400_i32
+comptime O_EXCL = 0x800_i32
 /// Of what is no link.
 comptime O_NOFOLLOW = 0x100_i32
 /// Of a folder alone.
@@ -86,6 +87,7 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
         .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
         .Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
         .WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
+        .WriteNew => open_by(path, O_WRONLY | O_CREAT | O_EXCL, MODE),
     }
 }
 

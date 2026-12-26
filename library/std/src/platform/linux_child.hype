@@ -140,7 +140,7 @@ unsafe fn begin(task: &mut Task) -> Result[Started, IoError] {
         unmap(stack, STACK)
         let process = i64.from(result(given)?)
         if task.failed == 0 {
-            return Ok(Started(process:, end: end[0]))
+            return Ok(Started(process:, end: Some(end[0])))
         }
         close(end[0])
         wait(process)?.drop()

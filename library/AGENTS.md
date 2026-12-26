@@ -31,6 +31,10 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
   not to matter, and the line has the newer commit then. Refused: the main branch upstream, where most changes are no release yet.
 - **`export` is what a program names, and `pub` what a package's own files share**: `platform`, the pools, `big` and
   `decimal` export nothing, so a version may change them.
+- **An `export enum` that a system, a protocol or a later feature may extend is `@non_exhaustive`**, as `OpenMode`, `FileKind`, `Streams` and
+  the errors, as Rust's [`ErrorKind`](https://doc.rust-lang.org/std/io/enum.ErrorKind.html). One that stays closed though it looks as if it may grow says why in its comment, as `Ended`, `ChildRead`, `Ip` and `Ordering`; so does
+  `StopError`, as a `_` outside would drop the child that a case gives back. Refused: open unless marked closed, against the
+  [language's rule](../docs/DESIGN.md); by taste. Cost: a `_` arm in each `match` outside.
 - **A private part is tested beside its code**, by a `test`; what a program sees of the library is a case
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
   long is a `test` all the same, as the interpreter would take a second over it. Refused: `export` on
@@ -363,7 +367,7 @@ and all that waits goes on by `Task.call`.
 
 - **`join`, `race`, `timeout` and `blocking` are functions of the effect over its operations**, as `join` and `each` are of
   `Threads`: a generic operation has no place in the effect's table. A closure an implementation did not run, or a result it
-  did not give, is a panic, so none is `unsafe` to write. `join` and `race` are the two ends of one operation for two closures,
+  did not give, is a panic. An implementation is `std`'s alone, as nobody else can run a `Job`. `join` and `race` are the two ends of one operation for two closures,
   `both`, which needs no memory. Refused: one for a slice of them, as `each` is for a list whose length the program computes.
 - **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is
   not asked to be `Send`, and may use the caller's arena. Refused: a task beside a `sleep`, as a `race`.

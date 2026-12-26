@@ -87,7 +87,7 @@ impl[T: Eq, comptime N: usize] Eq for Array[T, N] {
     }
 }
 
-/// Where one value stands beside another.
+/// Where one value stands beside another: there is no fourth place.
 @lang(ordering)
 @derive(Copy, Eq, Show)
 export enum Ordering { Less, Equal, Greater }

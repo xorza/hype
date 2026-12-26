@@ -133,7 +133,7 @@ fn start_with(
             fail error(code)
         }
         kernel32.CloseHandle(isize.wrapping_from(created[1])).drop()
-        Ok(Started(process: i64.wrapping_from(created[0]), end: -1))
+        Ok(Started(process: i64.wrapping_from(created[0]), end: None))
     }
 }
 
@@ -243,9 +243,9 @@ pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[
     mut count = 1_usize
     mut failed: Option[IoError] = None
     for file in &[child.output, child.error] {
-        if *file >= 0 && failed is None {
+        if *file is Some(file) && failed is None {
             let wait = &mut waits[count - 1]
-            wait.file = handle(*file)
+            wait.file = handle(file)
             failed = unsafe { wait.start() }
             handles[count] = wait.file
             count += 1
@@ -323,17 +323,18 @@ fn ready_now(child: &ChildFiles) -> Result[Ready, IoError] {
     Ok(
         Ready(
             is_ended: ended == WAIT_OBJECT_0,
-            is_output: is_readable(child.output)?,
-            is_error: is_readable(child.error)?,
+            is_output: has_piece(child.output)?,
+            is_error: has_piece(child.error)?,
         ),
     )
 }
 
+fn has_piece(output: Option[i32]) -> Result[bool, IoError] {
+    if output is Some(output) { is_readable(output) } else { Ok(false) }
+}
+
 /// Whether a read of a pipe gives something, or says that it is at its end.
 fn is_readable(pipe: i32) -> Result[bool, IoError] {
-    if pipe < 0 {
-        return Ok(false)
-    }
     match available(pipe)? {
         Some(count) => Ok(count > 0),
         None => Ok(true),

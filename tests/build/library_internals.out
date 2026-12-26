@@ -17,7 +17,7 @@ pub unsafe fn now_ns() -> i64 {
 library_internals/src/main.hype:22:22: error: `now_ns` is private to `platform` and the modules under it
     let same = linux.now_ns()
                      ^^^^^^
-library/std/src/platform/linux.hype:572:23: note: declared here
+library/std/src/platform/linux.hype:574:23: note: declared here
 pub(parent) unsafe fn now_ns() -> i64 {
                       ^^^^^^
 library_internals/src/main.hype:23:12: error: `shared_word` is private to its package

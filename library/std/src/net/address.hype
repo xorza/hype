@@ -9,7 +9,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use tasks.source.Family
 
-/// The address of a machine, its bytes in the order they are written.
+/// The address of a machine, its bytes in the order they are written. The internet has these two kinds and gets no third.
 @derive(Copy, Eq)
 export enum Ip { V4(bytes: Array[u8, 4]), V6(bytes: Array[u8, 16]) }
 

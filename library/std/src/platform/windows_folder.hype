@@ -17,8 +17,9 @@ use platform.system.{Itself, Wanted}
 use platform.utf16.Units
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_NO_MORE_FILES, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
-    FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS, GENERIC_WRITE, OPEN_EXISTING, PATH_MAX,
-    SHARE_ALL, WidePath, error, give_bytes, last_error, new_wide_path,
+    FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    GENERIC_WRITE, OPEN_EXISTING, PATH_MAX, SHARE_ALL, WidePath, error, give_bytes, last_error,
+    new_wide_path,
 }
 
 /// Rights to an open file.
@@ -28,7 +29,6 @@ comptime FILE_WRITE_ATTRIBUTES = 0x100_u32
 comptime DELETE = 0x10000_u32
 
 /// The link itself is opened, and not what it leads to.
-comptime FILE_FLAG_OPEN_REPARSE_POINT = 0x200000_u32
 comptime FILE_ATTRIBUTE_REPARSE_POINT = 0x400_u32
 /// Of the tag of what is not read as a file: it stands for another name, as a link and a volume in a folder do, and a file
 /// that a cloud keeps does not.

@@ -23,7 +23,8 @@ use tasks.scope.Scope
 use tasks.task.{BUDGET, Task, begin, let_others, spend, this_task}
 use tasks.timers.{Calls, Deadline, NEVER, Timer}
 
-/// What runs several closures that wait at once, and has what waits return early.
+/// What runs several closures that wait at once, and has what waits return early. Its implementations are of this
+/// package alone, as nobody else can run a `Job`.
 export effect Tasks {
     /// Runs both closures, each as a task of its own, and returns once both have ended. In a race the
     /// first to end has the other stopped.
@@ -70,6 +71,37 @@ export struct Stopped { }
 impl Show for Stopped {
     fn show(self: &Self, out: &mut Writer) {
         out.write("stopped")
+    }
+}
+
+/// The error of a wait that has none of its own.
+@derive(Copy, Eq)
+@non_exhaustive
+export enum WaitError {
+    /// As `Stopped`.
+    Stopped,
+    /// A `timeout` around it was up.
+    TimedOut,
+}
+
+impl From[Stopped] for WaitError {
+    fn from(_error: Stopped) -> WaitError {
+        WaitError.Stopped
+    }
+}
+
+impl From[TimedOut] for WaitError {
+    fn from(_error: TimedOut) -> WaitError {
+        WaitError.TimedOut
+    }
+}
+
+impl Show for WaitError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Stopped => Stopped().show(out),
+            .TimedOut => TimedOut().show(out),
+        }
     }
 }
 

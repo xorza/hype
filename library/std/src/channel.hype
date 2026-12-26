@@ -2,11 +2,13 @@
 
 use core.alloc.{Alloc, Heap}
 use core.cmp.Eq
+use core.convert.From
 use core.fmt.{Show, Writer}
 use core.marker.{Copy, Send, Sync}
 use core.mem.replace
 use core.sync.Mutex
 use core.vec.Vec
+use tasks.{Stopped, TimedOut}
 use tasks.run.end_turn
 use tasks.task.{begin, this_task}
 use tasks.waiters.{Waiter, Waiters}
@@ -17,18 +19,34 @@ export struct Channel[T, A: Alloc = Heap] { state: Mutex[State[T, A]] }
 
 /// Why a `Channel` took a value no more, or gave none.
 @derive(Copy, Eq)
+@non_exhaustive
 export enum ChannelError {
     Closed,
     /// The task was stopped, by the end of a `race` or of a `timeout` around it.
     Stopped,
+    /// A `timeout` around the wait was up.
+    TimedOut,
+}
+
+impl From[Stopped] for ChannelError {
+    fn from(_error: Stopped) -> ChannelError {
+        ChannelError.Stopped
+    }
+}
+
+impl From[TimedOut] for ChannelError {
+    fn from(_error: TimedOut) -> ChannelError {
+        ChannelError.TimedOut
+    }
 }
 
 impl Show for ChannelError {
     fn show(self: &Self, out: &mut Writer) {
-        out.write(match *self {
-            .Closed => "the channel is closed",
-            .Stopped => "stopped",
-        })
+        match *self {
+            .Closed => out.write("the channel is closed"),
+            .Stopped => Stopped().show(out),
+            .TimedOut => TimedOut().show(out),
+        }
     }
 }
 
@@ -73,9 +91,7 @@ impl[T, A: Alloc] Channel[T, A] {
     /// Puts `value` in, once there is room. Where it gives an error the value is dropped.
     export async fn send(self: &Self, value: T) -> Result[(), ChannelError] {
         let task = this_task().await()
-        if unsafe { begin(task).await() } is Err(_) {
-            fail ChannelError.Stopped
-        }
+        unsafe { begin(task).await()? }
         mut waiter = Waiter.new(task, Some(value.move()))
         let at: *mut Waiter[T] = &mut waiter
         unsafe {
@@ -93,20 +109,21 @@ impl[T, A: Alloc] Channel[T, A] {
         Ok(())
     }
 
-    /// Puts `value` in if there is room for it now, and else gives it back, as after `close`. It waits for nothing, so a
+    /// Puts `value` in if there is room for it now, and else gives it back as the error, as after `close`. It waits for nothing, so a
     /// `defer` and a task that was stopped put back with it what they took out.
-    export fn try_send(self: &Self, value: T) -> Option[T] {
+    export fn try_send(self: &Self, value: T) -> Result[(), T] {
         mut value = Some(value.move())
         self.state.lock(|state| unsafe { state.try_send(&mut value) })
-        value
+        match value.move() {
+            Some(value) => fail value.move(),
+            None => Ok(()),
+        }
     }
 
     /// The next value, once there is one. After `close` it gives those that are left, then `Closed`.
     export async fn receive(self: &Self) -> Result[T, ChannelError] {
         let task = this_task().await()
-        if unsafe { begin(task).await() } is Err(_) {
-            fail ChannelError.Stopped
-        }
+        unsafe { begin(task).await()? }
         mut waiter: Waiter[T] = Waiter.new(task, None)
         let at: *mut Waiter[T] = &mut waiter
         unsafe {

@@ -35,7 +35,7 @@ impl ThreadWork for Writer {
 }
 
 unsafe fn pass_20_ms() {
-    let none = ChildFiles(process: 0, end: -1, output: -1, error: -1, rest: None)
+    let none = ChildFiles(process: 0)
     unsafe { system.wait_ready(&none, Some(20_000_000)) }.drop()
 }
 

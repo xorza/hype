@@ -66,6 +66,7 @@ comptime X_OK = 1_usize
 comptime O_WRONLY = 0x1_usize
 comptime O_RDWR = 0x2_usize
 comptime O_CREAT = 0x40_usize
+comptime O_EXCL = 0x80_usize
 comptime O_TRUNC = 0x200_usize
 comptime O_APPEND = 0x400_usize
 /// A program this one starts does not get the file.
@@ -152,6 +153,7 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
         .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
         .Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
         .WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
+        .WriteNew => open_by(path, O_WRONLY | O_CREAT | O_EXCL, MODE),
     }
 }
 

@@ -75,7 +75,7 @@ pub(parent) unsafe fn start(
         )?
     }
     match end_of(process) {
-        Ok(end) => Ok(Started(process: i64.from(process), end:)),
+        Ok(end) => Ok(Started(process: i64.from(process), end: Some(end))),
         Err(why) => {
             unsafe { kill(i64.from(process)) }.drop()
             unsafe { wait(i64.from(process)) }.drop()

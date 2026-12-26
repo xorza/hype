@@ -84,12 +84,19 @@ pub(parent) fn whole(call: &mut fn() -> Result[usize, IoError]) -> Result[usize,
 pub(parent) comptime POLLIN = 1_u64
 pub(parent) comptime POLLOUT = 4_u64
 
+/// What a `poll` is asked nothing of.
+comptime NO_FILE = -1_i32
+
 /// What a `poll` is asked of a child's end and its two outputs.
 pub(parent) fn asked(child: &ChildFiles) -> Array[u64, 3] {
-    [pollfd(child.end, POLLIN), pollfd(child.output, POLLIN), pollfd(child.error, POLLIN)]
+    [
+        pollfd(child.end else NO_FILE, POLLIN),
+        pollfd(child.output else NO_FILE, POLLIN),
+        pollfd(child.error else NO_FILE, POLLIN),
+    ]
 }
 
-/// A `pollfd`: the file in 4 bytes, what is asked in 2, and 2 for what is so. One of no file, -1, is
+/// A `pollfd`: the file in 4 bytes, what is asked in 2, and 2 for what is so. `NO_FILE` is
 /// passed over.
 pub(parent) fn pollfd(file: i32, event: u64) -> u64 {
     u64.from(u32.wrapping_from(file)) | event << 32

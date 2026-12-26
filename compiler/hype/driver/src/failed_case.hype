@@ -246,7 +246,7 @@ fn word(input: &[u8], at: usize) -> u64 {
 fn first_number(command: &Command) -> Option[u64] {
     match command.streams {
         .Read(input) => (word(input, 0) > 0).then(|| word(input, 1)),
-        .Shared => panic("it is read"),
+        _ => panic("it is read"),
     }
 }
 

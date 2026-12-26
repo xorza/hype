@@ -16,31 +16,7 @@ use core.vec.Vec
 use std.channel.{Channel, ChannelError}
 use std.clock.Duration
 use std.out.Out
-use std.tasks.{Stopped, Tasks, TimedOut}
-
-@derive(Copy, Eq, Show)
-enum Error { Closed, Stopped, TimedOut }
-
-impl From[ChannelError] for Error {
-    fn from(error: ChannelError) -> Error {
-        match error {
-            .Closed => Error.Closed,
-            .Stopped => Error.Stopped,
-        }
-    }
-}
-
-impl From[Stopped] for Error {
-    fn from(_value: Stopped) -> Error {
-        Error.Stopped
-    }
-}
-
-impl From[TimedOut] for Error {
-    fn from(_value: TimedOut) -> Error {
-        Error.TimedOut
-    }
-}
+use std.tasks.Tasks
 
 comptime LONG: Duration = Duration(ns: 100_000_000_000)
 
@@ -48,7 +24,7 @@ fn ms(count: i64) -> Duration {
     Duration(ns: count * 1_000_000)
 }
 
-async fn send_all(channel: &Channel[u64], count: u64) -> Result[u64, Error] {
+async fn send_all(channel: &Channel[u64], count: u64) -> Result[u64, ChannelError] {
     for n in 0..count {
         channel.send(n).await()?
     }
@@ -82,18 +58,17 @@ async fn passed(heap: Heap, length: usize, count: u64)
     Out.print("length ${length}: ${both.left}, ${count} ${is_ordered} ${last}")
 }
 
-async fn first_of(channel: &Channel[String]) -> Result[String, Error]
+async fn first_of(channel: &Channel[String]) -> Result[String, ChannelError]
         uses Tasks {
     Tasks.timeout(ms(1), async || receive(channel).await()).await()
 }
 
-async fn receive(channel: &Channel[String]) -> Result[String, Error] {
-    Ok(channel.receive().await()?)
+async fn receive(channel: &Channel[String]) -> Result[String, ChannelError] {
+    channel.receive().await()
 }
 
-async fn send(channel: &Channel[String], text: String) -> Result[(), Error] {
-    channel.send(text.move()).await()?
-    Ok(())
+async fn send(channel: &Channel[String], text: String) -> Result[(), ChannelError] {
+    channel.send(text.move()).await()
 }
 
 // Each value is dropped once, whoever has it.
@@ -124,7 +99,7 @@ async fn left_over(heap: Heap)
     unread.send(String.from(heap, "is dropped with it")).await() catch _ { }
 }
 
-async fn hold(turn: &Channel[String]) -> Result[(), Error]
+async fn hold(turn: &Channel[String]) -> Result[(), ChannelError]
         uses Tasks {
     let held = receive(turn).await()?
     let slept = Tasks.sleep(LONG).await()
@@ -334,7 +309,7 @@ async fn tickets(heap: Heap)
     )
 }
 
-async fn long() -> Result[(), Error]
+async fn long() -> Result[(), ChannelError]
         uses Tasks {
     Tasks.sleep(LONG).await()?
     Ok(())

@@ -1,5 +1,6 @@
 //! A value that several tasks change, and that one waits at until it is as that one needs it.
 
+use channel.{Channel, ChannelError}
 use clock.Duration
 use core.alloc.Heap
 use core.marker.{Send, Sync}
@@ -8,7 +9,7 @@ use core.sync.Mutex
 use erased.Erased
 use given.Given
 use random.Random
-use tasks.{Stopped, Tasks}
+use tasks.{Tasks, WaitError}
 use tasks.run.end_turn
 use tasks.task.{begin, this_task}
 use tasks.waiters.{Waiter, Waiters}
@@ -47,7 +48,7 @@ impl[T] Monitor[T] {
     export async fn wait[@must_close R: Send](
         self: &Self,
         take: &mut fn(&mut T) -> Option[R] + Send,
-    ) -> Result[R, Stopped] {
+    ) -> Result[R, WaitError] {
         let task = this_task().await()
         unsafe { begin(task).await()? }
         mut taken: Option[R] = None
@@ -85,7 +86,7 @@ impl[T] Monitor[T] {
         match taken.move() {
             Some(taken) => Ok(taken.move()),
             // Only one that was stopped has taken nothing.
-            None => fail Stopped(),
+            None => fail WaitError.Stopped,
         }
     }
 }
@@ -176,7 +177,7 @@ test "those that wait are served in the order they came" fn(heap: Heap)
                 ).await(),
             ).await()
             assert(first == Ok(2))
-            assert(others.left == if *is_stopped { Err(Stopped()) } else { Ok(1) })
+            assert(others.left == if *is_stopped { Err(WaitError.Stopped) } else { Ok(1) })
             assert(others.right == if *is_stopped { Ok(1) } else { Ok(0) })
         })
     }
@@ -264,7 +265,47 @@ test "a wait that is stopped takes nothing" async fn()
         uses Tasks {
     let count = Monitor.new(0_u32)
     let both = Tasks.race(async || count.wait(take_one).await(), async || sleep(1).await()).await()
-    assert(both.left == Err(Stopped()))
+    assert(both.left == Err(WaitError.Stopped))
     count.lock(|count| *count = 1)
     assert(count.lock(|count| *count) == 1)
+}
+
+test "a wait whose time is up is told from one that is stopped" fn(heap: Heap)
+        uses Random, Tasks {
+    in_a_world(heap, async || {
+        let count = Monitor.new(0_u32)
+        let channel: Channel[u32] = Channel.new(heap, 0)
+        let time = Duration(ns: 1_000_000_000)
+        assert(
+            Tasks.timeout(time, async || count.wait(take_one).await()).await() ==
+                Err(WaitError.TimedOut),
+        )
+        assert(
+            Tasks.timeout(time, async || channel.receive().await()).await() ==
+                Err(ChannelError.TimedOut),
+        )
+        assert(
+            Tasks.timeout(time, async || channel.send(1).await()).await() ==
+                Err(ChannelError.TimedOut),
+        )
+        // Stopped from outside with time left.
+        let both = Tasks.race(
+            async || Tasks.join(
+                async || Tasks.timeout(time, async || count.wait(take_one).await()).await(),
+                async || Tasks.timeout(time, async || channel.receive().await()).await(),
+            ).await(),
+            async || sleep(1).await(),
+        ).await()
+        assert(both.left.left == Err(WaitError.Stopped))
+        assert(both.left.right == Err(ChannelError.Stopped))
+    })
+}
+
+test "what is not taken at once is given back" fn(heap: Heap) {
+    let channel: Channel[u32] = Channel.new(heap, 1)
+    assert(channel.try_send(2) == Ok(()))
+    assert(channel.try_send(3) == Err(3))
+    assert(channel.try_receive() == Some(2))
+    channel.close()
+    assert(channel.try_send(3) == Err(3))
 }

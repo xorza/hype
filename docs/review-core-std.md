@@ -463,20 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-13. Errors, open enums and what an implementation is handed
-Files: `std/{fs,process,channel,monitor,signals,tasks}.hype`, `std/tasks/world.hype`, callers in `library/http`, `library/tls` and `compiler/hype/driver`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/fs.hype:14`, `std/process.hype:40`, `:180`, `std/channel.hype:20`: enums that will grow are closed. Target: the marks and the comments of the decision on open enums, the rule in `library/AGENTS.md`, and `OpenMode.WriteNew` (`O_EXCL`, `CREATE_NEW`), which `whole_file.make_scratch` then uses. The bootstrap in C refuses a derived impl of such an
-      enum outside `core` until c-11 lands, so no enum of `std` is marked before.
-      Test: `WriteNew` where a file, a folder and a link to nothing are is `AlreadyExists`, and the file's bytes stay.
-- [ ] `std/channel.hype:20`, `std/monitor.hype:41`, `std/signals.hype`: a `timeout` round these waits does not check. Target: `TimedOut` and `WaitError` with `From[TimedOut]` and `From[Stopped]`. The enum `told` of `tests/run/channels.hype` and that of `tasks.hype` go.
-      Test: in a `World`, `Tasks.timeout(1 s, async || channel.receive().await())` is `Err(TimedOut)`; stopped from outside it is `Stopped`.
-- [ ] `std/channel.hype:96`: `try_send` gives `None` where it succeeds. Target: `Result[(), T]`. Some 25 callers in `std`, `http` and `tls`; the two that may meet a full channel, `library/http/src/pool.hype:192` and `:398`, keep `.drop()`.
-      Test: `Ok` with room, `Err(3)` when full and after `close`.
-- [ ] `std/tasks.hype:26`: `Job` cannot be run by anybody, and `library/AGENTS.md` says that an implementation is safe to write. Target: the comment of the effect says that it is `std`'s own; the sentence goes.
-- [ ] `std/process.hype:103`: a fake of `Processes` writes -1 for what it has not. Target: `ChildFiles` of 2.1. The driver's three fakes write `ChildFiles(process:)`.
-      Test: a child of a fake with no outputs reads `Ended` at once.
-
 #### core-std-14. Names, texts and small impls of `std`
 Files: `std/{clock,date,process,random}.hype`, `std/date/weekday.hype`, `std/random/handed.hype` (new), `std/net/address.hype`, `library/http/src/{date,method}.hype`, tests with a `Duration`
 Needs: nothing      Waits for the owner: nothing
@@ -516,7 +502,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### core-std-18. `fs`, `process` and `env` stand apart from `platform`
 Files: `std/{fs,process,env}.hype`, `std/{fs,process,env}/system.hype` (new), `std/platform/{child,variables}.hype` (new), `std/platform/*`
-Needs: core-std-2 to core-std-5, core-std-13, which writes `Variable.value`      Waits for the owner: nothing
+Needs: core-std-2 to core-std-5      Waits for the owner: nothing
 - [ ] `std/fs.hype:12`, `std/process.hype:15`, `std/env.hype:11`: each is in a ring with `platform`. Target: the modules of 2.4, moved with no other change. The bootstrap in C compiles all of them.
       Test: the suites as they are.
 - [ ] `std/platform/linux_child.hype:65`, `macos_child.hype:31`: the first lines of `start` are written twice. Target: `posix.Prepared.new(command)` alone, which holds the program, the arguments, the variables and the folder.
@@ -619,6 +605,8 @@ Needs: core-std-23      Waits for the owner: nothing
 - **core-std-5.** `find_program` asks `Fs.is_program`, which takes the error of a program of the store, `ERROR_CANT_ACCESS_FILE`, for a yes, instead of its attributes: those also call a link to nothing a program. The folders of `PATH` are
   parted by `folders_of(heap, list, part)`, a list and no closure, as a folder in quotes has a text of its own. The input of 65,536 bytes beside 65 pipes of 1 MiB was tried by hand and is no test, as it takes from every
   other program of the same person.
+- **core-std-13.** `StopError` stays closed, as a `_` outside would drop the child that a case gives back. `whole_file.make_scratch` stays on folders, as it serves `WriteProgram` too and the cache needs a folder, so
+  `WriteNew` has no user in the compiler yet. `Signals.wait`, the operation of the effect, keeps `Stopped`, and `StopRequest.wait` gives `WaitError`. The enum of `tests/run/tasks.hype` stays, as it has a case of its own.
 - **core-std-26.** `Given` has its file and its panic from here on, as `Monitor.wait` puts a must-close value where only it can; `Threads` takes it up in its own batch. A `wait` tells a stop by the place being
   empty and not by a case of its own. `State.try_receive` is the half of `receive` that waits for nothing, as `try_send` is of `send`. `calls.write_to` is asked one way on the three systems.
 - **core-std-6.** The port keeps a time of its own above the timer's, as a timer that is on its way cannot be set again, and one that is up at once needs no case. The refused thread is tested by

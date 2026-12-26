@@ -37,11 +37,13 @@ comptime APPEND = 0x120114_u32
 pub(parent) comptime SHARE_ALL = 7_u32
 pub(parent) comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
+comptime CREATE_NEW = 1_u32
 pub(parent) comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
 pub(parent) comptime FILE_ATTRIBUTE_READONLY = 1_u32
 pub(parent) comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
 /// What a folder is opened with.
 pub(parent) comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
+pub(parent) comptime FILE_FLAG_OPEN_REPARSE_POINT = 0x200000_u32
 comptime MOVEFILE_REPLACE_EXISTING = 1_u32
 /// Of `FILE_INFO_BY_HANDLE_CLASS`.
 comptime FILE_END_OF_FILE_INFO = 6_u32
@@ -326,7 +328,13 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
         _ => GENERIC_WRITE,
     }
     // One that is there is cut to nothing once it is open: made anew, it could not be a hidden one, nor of the system.
-    let disposition = if mode is .Read { OPEN_EXISTING } else { OPEN_ALWAYS }
+    let disposition = match mode {
+        .Read => OPEN_EXISTING,
+        .WriteNew => CREATE_NEW,
+        _ => OPEN_ALWAYS,
+    }
+    // Through a link to nothing the system would make what that leads to.
+    let flags = if mode is .WriteNew { FILE_FLAG_OPEN_REPARSE_POINT } else { 0_u32 }
     mut path = new_wide_path(path)?
     unsafe {
         let file = kernel32.CreateFileW(
@@ -335,7 +343,7 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
             SHARE_ALL,
             0,
             disposition,
-            FILE_ATTRIBUTE_NORMAL,
+            FILE_ATTRIBUTE_NORMAL | flags,
             0,
         )
         let code = last_error()

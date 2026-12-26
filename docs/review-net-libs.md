@@ -323,7 +323,7 @@ Shared ownership today, and the verdict:
 ```
 Pool.connection(&self, &Origin, Choice) -> Result[Held, HttpError]
 ├─ Pool.close_stale(&self)                                               [I/O: closes]
-├─ Monitor.wait(|state| self.turn(state, origin, choice, &mut waited)) -> Result[Turn, WaitError]   [fails: WaitError, `Stopped` before core-std-13]
+├─ Monitor.wait(|state| self.turn(state, origin, choice, &mut waited)) -> Result[Turn, WaitError]   [fails: WaitError]
 │  └─ Pool.turn(&self, &mut PoolState, &Origin, Choice, &mut Option[u64]) -> Option[Turn]
 │     ├─ Leases.find(&mut fn(&Kept, usize) -> bool) -> Option[Lease[Kept]]     told how many leases there are
 │     │  └─ Mux.reserve(&self) -> Option[usize]

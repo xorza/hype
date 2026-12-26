@@ -205,7 +205,7 @@ impl[S: Script] Processes for &ScriptedChildren[S] {
             children.len() - 1
         })
         let process = i64.wrapping_from(nth)
-        Ok(ChildFiles(process:, end: -1, output: -1, error: -1, rest: None))
+        Ok(ChildFiles(process:))
     }
 
     fn read(

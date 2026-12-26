@@ -131,8 +131,9 @@ impl From[ChannelError] for HttpError {
     fn from(error: ChannelError) -> HttpError {
         match error {
             .Stopped => HttpError.Net(NetError.Stopped),
+            .TimedOut => HttpError.Net(NetError.TimedOut),
             // A turn is a channel that nobody closes.
-            .Closed => unreachable(),
+            _ => unreachable(),
         }
     }
 }
