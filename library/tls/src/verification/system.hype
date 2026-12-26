@@ -1,5 +1,6 @@
 //! Whether the system finds that a certificate is a server's: the one place that tells macOS, Windows and Linux apart.
 
+use certificate_error.CertificateError
 use core.alloc.Heap
 use core.iter.Iterator
 use core.panic.unreachable
@@ -7,10 +8,9 @@ use core.string.String
 use core.target
 use core.target.Os
 use core.vec.Vec
-use pki_types.server_name.ServerName
+use server_name.ServerName
 use std.time.Time
 use verification.{apple, windows}
-use verification.error.CertificateError
 use webpki.end_entity.EndEntityCert
 
 /// Whether the system has a judgement of its own. A Linux has only a list of authorities.

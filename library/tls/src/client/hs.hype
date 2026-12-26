@@ -2,12 +2,13 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/hs.rs
 
+use certificate_error.CertificateError
 use check.inappropriate_message
 use client.common.{AwaitedVerdict, ClientHelloDetails, Sessions}
-use client.config.ClientConfig
 use client.handy.SESSION_SIZE_MAX
 use client.{tls12, tls13}
 use client.tls12.Tls12State
+use client_config.ClientConfig
 use common_state.{CommonState, HandshakeKind}
 use core.alloc.Heap
 use core.iter.Iterator
@@ -28,15 +29,14 @@ use msgs.handshake.{
 }
 use msgs.message.{Message, PlainMessage}
 use msgs.persist.{Tls12ClientSessionValue, Tls13ClientSessionValue}
-use pki_types.server_name.{OwnedServerName, ServerName}
 use provider.kx.{KX_GROUPS, KxGroup}
+use server_name.{OwnedServerName, ServerName}
 use state.{Handler, Traffic}
 use std.clock.Clock
 use std.random.Random
 use suites.SupportedCipherSuite
 use tls12.TLS12_CIPHER_SUITES
 use tls13.{TLS13_CIPHER_SUITES, Tls13CipherSuite}
-use verification.error.CertificateError
 use verification.webpki.SUPPORTED_VERIFY_SCHEMES
 
 /// What a client waits for.

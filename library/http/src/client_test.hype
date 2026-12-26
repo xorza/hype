@@ -27,7 +27,7 @@ use std.random.handed.HandedRandom
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
 use tls.authorities.Authorities
-use tls.client.config.ClientConfig
+use tls.client_config.ClientConfig
 use tls.trust.Trust
 use url.Url
 

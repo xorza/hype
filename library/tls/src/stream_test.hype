@@ -3,7 +3,8 @@
 @when(test) module
 
 use authorities.Authorities
-use client.config.ClientConfig
+use certificate_error.CertificateError
+use client_config.ClientConfig
 use common_state.HandshakeKind
 use core.alloc.Heap
 use core.iter.Iterator
@@ -14,10 +15,10 @@ use core.sync.Atomic
 use core.vec.Vec
 use enums.AlertDescription
 use error.{Error, PeerMisbehaved}
-use pki_types.server_name.ServerName
 use provider.kx.KxGroup
 use provider.secret.SecretBlock
-use server.config.{ClientCertificate, ServerConfig}
+use server_config.{ClientCertificate, ServerConfig}
+use server_name.ServerName
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
 use std.net.address.{Address, Ip}
@@ -29,7 +30,6 @@ use stream.{TlsError, TlsStream}
 use test_clock.At
 use test_ends.Cast
 use trust.Trust
-use verification.error.CertificateError
 use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name, some}
 
 /// 15 June 2025.

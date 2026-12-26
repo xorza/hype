@@ -2,9 +2,9 @@
 
 @when(test) module
 
-use client.config.ClientConfig
 use client.handy.SESSION_SIZE_MAX
 use client.hs.COOKIE_SIZE_MAX
+use client_config.ClientConfig
 use conn.Connection
 use core.alloc.Heap
 use core.cmp.min
@@ -17,8 +17,8 @@ use msgs.codec.{Codec, Reader}
 use msgs.handshake.{ClientHelloPayload, HELLO_RETRY_REQUEST_RANDOM}
 use msgs.message.PlainMessage
 use msgs.persist.{session, session_of_tls12}
-use pki_types.server_name.ServerName
 use provider.kx.{KX_GROUPS, KxGroup}
+use server_name.ServerName
 use std.clock.Clock
 use std.random.Random
 use test_clock.At

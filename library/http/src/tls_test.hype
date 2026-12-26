@@ -21,13 +21,13 @@ use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
 use tls.authorities.Authorities
-use tls.client.config.ClientConfig
+use tls.certificate_error.CertificateError
+use tls.client_config.ClientConfig
 use tls.error.Error
-use tls.pki_types.server_name.ServerName
-use tls.server.config.{ClientCertificate, ServerConfig}
+use tls.server_config.{ClientCertificate, ServerConfig}
+use tls.server_name.ServerName
 use tls.stream.{TlsError, TlsStream}
 use tls.trust.Trust
-use tls.verification.error.CertificateError
 use tls_world.{
     AT, CERTIFICATE, at_home, bytes_of, certificate, its_authorities, served, trust_in_it,
 }

@@ -2,9 +2,9 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/client_conn.rs
 
+use certified_key.CertifiedKey
 use client.handy.ClientSessionMemoryCache
 use core.alloc.Heap
-use provider.sign.CertifiedKey
 use trust.Trust
 
 /// What a client's connections have in common. It is made once, and lent to each connection, so that one goes on with the session

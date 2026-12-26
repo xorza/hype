@@ -14,9 +14,9 @@ use std.input.In
 use std.out.Out
 use std.time.Time
 use tls.authorities.Authorities
-use tls.pki_types.server_name.ServerName
+use tls.certificate_error.CertificateError
+use tls.server_name.ServerName
 use tls.trust.Trust
-use tls.verification.error.CertificateError
 
 fn main(heap: Heap) -> Result[(), IoError]
         uses In, Out {

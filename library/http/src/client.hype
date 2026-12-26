@@ -18,7 +18,7 @@ use std.clock.{Clock, Duration}
 use std.net.Net
 use std.random.Random
 use std.tasks.Tasks
-use tls.client.config.ClientConfig
+use tls.client_config.ClientConfig
 use url.Url
 use way.Way
 

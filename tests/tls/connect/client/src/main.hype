@@ -19,9 +19,9 @@ use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
 use tls.authorities.Authorities
-use tls.client.config.ClientConfig
-use tls.pki_types.server_name.ServerName
-use tls.provider.sign.CertifiedKey
+use tls.certified_key.CertifiedKey
+use tls.client_config.ClientConfig
+use tls.server_name.ServerName
 use tls.stream.{TlsError, TlsStream}
 use tls.trust.Trust
 

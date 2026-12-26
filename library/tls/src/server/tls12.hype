@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/tls12.rs
 
+use certified_key.CertifiedKey
 use check.inappropriate_message
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
 use core.alloc.Heap
@@ -23,9 +24,8 @@ use msgs.handshake.{
 use msgs.message.Message
 use msgs.persist.ServerSessionValue
 use provider.kx.{ActiveKeyExchange, KxGroup}
-use provider.sign.CertifiedKey
-use server.config.{ClientAuth, ClientCertificate, ServerConfig}
 use server.hs.{Chosen, is_same_host, misbehaved, process_extensions}
+use server_config.{ClientAuth, ClientCertificate, ServerConfig}
 use state.{Handler, Traffic}
 use std.clock.Clock
 use std.random.Random

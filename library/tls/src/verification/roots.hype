@@ -2,12 +2,12 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/anchors.rs
 
+use certificate_error.CertificateError
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use msgs.handshake.DistinguishedName
-use verification.error.CertificateError
 use webpki.der
 use webpki.trust_anchor.{TrustAnchor, anchor_from_trusted_cert}
 

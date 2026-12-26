@@ -30,9 +30,9 @@ use std.net.{Net, TcpListener}
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
-use tls.client.config.ClientConfig
-use tls.pki_types.server_name.ServerName
-use tls.server.config.ServerConfig
+use tls.client_config.ClientConfig
+use tls.server_config.ServerConfig
+use tls.server_name.ServerName
 use tls.stream.TlsStream
 use tls_world.{AT, at_home, certificate, served, trust_in_it}
 use transport.Over

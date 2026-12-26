@@ -30,8 +30,8 @@ use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
 use tls.authorities.Authorities
-use tls.client.config.ClientConfig
-use tls.provider.sign.CertifiedKey
+use tls.certified_key.CertifiedKey
+use tls.client_config.ClientConfig
 use tls.trust.Trust
 
 comptime PIECE = 10_000_usize

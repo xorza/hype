@@ -4,6 +4,7 @@
 
 @when(target.os == Os.Windows) module
 
+use certificate_error.CertificateError
 use core.alloc.Heap
 use core.iter.Iterator
 use core.mem.size_of
@@ -12,7 +13,6 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use std.time.Time
-use verification.error.CertificateError
 
 unsafe extern "crypt32.dll" fn CertAddEncodedCertificateToStore(
     store: *mut u8,

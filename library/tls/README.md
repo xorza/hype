@@ -27,8 +27,8 @@ says nothing of a translation.
 - **`unsafe` code is in `verification.apple` and `verification.windows` alone**, which ask the system.
 
 ```
-use tls.client.config.ClientConfig
-use tls.pki_types.server_name.ServerName
+use tls.client_config.ClientConfig
+use tls.server_name.ServerName
 use tls.stream.TlsStream
 use tls.trust.Trust
 
@@ -47,8 +47,8 @@ stream.close()
 A server shows its certificate, whose key PKCS #8, PKCS #1 or SEC 1 has:
 
 ```
-use tls.provider.sign.CertifiedKey
-use tls.server.config.ServerConfig
+use tls.certified_key.CertifiedKey
+use tls.server_config.ServerConfig
 
 let certified = CertifiedKey.from_pem(heap, certificates, key)?
 let config = ServerConfig.new(heap, certified.move())
@@ -92,6 +92,8 @@ that wants it gives the file to `add_pem`. `Trust.of(authorities)` trusts the `A
 
 The files, the functions, their names and their order are those of the sources, but for:
 
+- **What a program names stands at the top**: `server_name`, `certified_key`, `client_config`, `server_config` and `certificate_error` are taken out of the folders
+  they lie in there.
 - **What a closure reads of a value in DER stands after the call**, which gives a `Reader` for it, and `Reader.end` is an error where bytes are left:
   Rust's `nested(…, |contents| …)`.
 - **An error names the case, and not all that it saw.** The names a certificate has and the algorithms that are taken are left out.

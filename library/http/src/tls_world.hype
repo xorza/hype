@@ -17,8 +17,8 @@ use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
 use tls.authorities.Authorities
-use tls.provider.sign.CertifiedKey
-use tls.server.config.ServerConfig
+use tls.certified_key.CertifiedKey
+use tls.server_config.ServerConfig
 use tls.trust.Trust
 use transport.Over
 

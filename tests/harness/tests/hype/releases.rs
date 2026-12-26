@@ -1723,7 +1723,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     );
     remotes.write(&[(
         "app/src/main.hype",
-        "use std.out.Out\nuse tls.pki_types.server_name.ServerName\n\nfn main()\n        uses Out {\n    let name = ServerName.parse(\"example.com.\") else { return }\n    Out.print(name)\n}\n",
+        "use std.out.Out\nuse tls.server_name.ServerName\n\nfn main()\n        uses Out {\n    let name = ServerName.parse(\"example.com.\") else { return }\n    Out.print(name)\n}\n",
     )]);
     // It asks two of the systems, reads the list of the third, and connects.
     let refused = remotes.hype_in("app", &["run"]);

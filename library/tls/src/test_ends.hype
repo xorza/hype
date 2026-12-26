@@ -9,7 +9,7 @@ use core.cmp.min
 use core.panic.{assert, panic}
 use core.vec.Vec
 use error.Error
-use server.config.ServerConfig
+use server_config.ServerConfig
 use std.clock.Clock
 use std.random.Random
 use trust.Trust

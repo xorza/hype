@@ -11,7 +11,7 @@ on a version, HTTP/2 where both have it, and a program is the same for either. W
 use http.client.Client
 use http.limits.ClientLimits
 use http.url.Url
-use tls.client.config.ClientConfig
+use tls.client_config.ClientConfig
 use tls.trust.Trust
 
 let trust = Trust.system(heap)?
@@ -54,8 +54,8 @@ use http.server.serve
 use http.status.Status
 use http.transport.Over
 use std.net.address.Address
-use tls.provider.sign.CertifiedKey
-use tls.server.config.ServerConfig
+use tls.certified_key.CertifiedKey
+use tls.server_config.ServerConfig
 
 let certified = CertifiedKey.from_pem(heap, certificates, key)?
 let config = ServerConfig.new(heap, certified.move())

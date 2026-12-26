@@ -1,6 +1,7 @@
 //! Whom a program trusts to say who a server is.
 
 use authorities.{AddError, Authorities, BAD_PEM, each_certificate}
+use certificate_error.CertificateError
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
@@ -13,10 +14,9 @@ use core.vec.Vec
 use msgs.base.PayloadU24
 use msgs.handshake.CertificateChain
 use native_certs.{CERTIFICATE_DIRS, CERTIFICATE_FILE_NAMES, load_native_certs}
-use pki_types.server_name.ServerName
+use server_name.ServerName
 use std.fs.Fs
 use std.time.Time
-use verification.error.CertificateError
 use verification.{system, webpki}
 use webpki.test_pki.{
     IS_CLIENT, IS_SERVER, Params, Party, authority, certificate, dns_name, pem, some,

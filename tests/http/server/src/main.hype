@@ -27,8 +27,8 @@ use std.random.Random
 use std.signals.Signals
 use std.tasks.Tasks
 use tls.authorities.Authorities
-use tls.provider.sign.CertifiedKey
-use tls.server.config.{ClientCertificate, ServerConfig}
+use tls.certified_key.CertifiedKey
+use tls.server_config.{ClientCertificate, ServerConfig}
 
 comptime BODY_MAX = 100_000_000_usize
 

@@ -5,15 +5,15 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/verify.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/mod.rs
 
+use certificate_error.CertificateError
 use core.alloc.Heap
 use core.iter.Iterator
 use core.vec.Vec
 use enums.SignatureScheme
 use error.{Error, PeerMisbehaved}
 use msgs.handshake.{CertificateChain, DigitallySignedStruct}
-use pki_types.server_name.ServerName
+use server_name.ServerName
 use std.time.Time
-use verification.error.CertificateError
 use verification.roots.RootCertStore
 use webpki.algs.Algorithm
 use webpki.end_entity.EndEntityCert

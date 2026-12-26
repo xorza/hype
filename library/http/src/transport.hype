@@ -9,9 +9,9 @@ use std.net.{Net, TcpStream}
 use std.net.address.Address
 use std.random.Random
 use std.tasks.Tasks
-use tls.client.config.ClientConfig
-use tls.pki_types.server_name.ServerName
-use tls.server.config.ServerConfig
+use tls.client_config.ClientConfig
+use tls.server_config.ServerConfig
+use tls.server_name.ServerName
 use tls.stream.TlsStream
 
 /// What a connection's bytes go over: of the several there are each is known here, so nothing above is generic.

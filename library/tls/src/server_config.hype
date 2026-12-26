@@ -4,6 +4,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/handy.rs
 
 use authorities.Authorities
+use certified_key.CertifiedKey
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -13,8 +14,7 @@ use core.vec.Vec
 use enums.SignatureScheme
 use msgs.codec.Codec
 use msgs.persist.ServerSessionValue
-use pki_types.server_name.{DnsName, ServerName}
-use provider.sign.CertifiedKey
+use server_name.{DnsName, ServerName}
 use std.clock.Clock
 use std.random.Random
 use ticketer.TicketRotator

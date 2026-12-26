@@ -18,8 +18,8 @@ use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
 use tls.authorities.Authorities
-use tls.provider.sign.CertifiedKey
-use tls.server.config.{ClientCertificate, ServerConfig}
+use tls.certified_key.CertifiedKey
+use tls.server_config.{ClientCertificate, ServerConfig}
 use tls.stream.{TlsError, TlsStream}
 
 async fn main(heap: Heap) -> u8

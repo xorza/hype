@@ -1,7 +1,7 @@
 //! TLS over a connection of `Net`.
 
 use client.common.Sessions
-use client.config.ClientConfig
+use client_config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use conn.{Connection, ConnectionCore}
 use core.alloc.Heap
@@ -17,8 +17,8 @@ use core.vec.Vec
 use enums.ProtocolVersion
 use error.Error
 use msgs.deframer.buffers.DeframerVecBuffer
-use pki_types.server_name.ServerName
-use server.config.ServerConfig
+use server_config.ServerConfig
+use server_name.ServerName
 use state.Traffic
 use std.channel.{Channel, ChannelError}
 use std.clock.{Clock, Duration}

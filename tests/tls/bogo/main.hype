@@ -5,8 +5,9 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: bogo/src/main.rs
 
 use authorities.Authorities
-use client.config.ClientConfig
+use certified_key.CertifiedKey
 use client.handy.ClientSessionMemoryCache
+use client_config.ClientConfig
 use common_state.HandshakeKind
 use conn.Connection
 use core.alloc.Heap
@@ -21,10 +22,9 @@ use enums.{AlertDescription, ProtocolVersion, SignatureScheme}
 use error.{Error, InvalidMessage, PeerMisbehaved}
 use msgs.codec.CodePoint
 use msgs.enums.NamedGroup
-use pki_types.server_name.ServerName
 use provider.kx.KxGroup
-use provider.sign.CertifiedKey
-use server.config.{ClientCertificate, ServerConfig}
+use server_config.{ClientCertificate, ServerConfig}
+use server_name.ServerName
 use std.clock.{Clock, Instant}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}

@@ -2,12 +2,13 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/tls13.rs
 
+use certificate_error.CertificateError
 use check.inappropriate_message
 use client.common.{
     AwaitedVerdict, ClientAuthDetails, ClientHelloDetails, ServerCertDetails, Sessions,
 }
-use client.config.ClientConfig
 use client.hs.{ClientHelloInput, ClientState, misbehaved, process_alpn_protocol}
+use client_config.ClientConfig
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
 use core.alloc.Heap
 use core.iter.Iterator
@@ -25,9 +26,9 @@ use msgs.handshake.{
 }
 use msgs.message.{Message, MessagePayload, PlainMessage}
 use msgs.persist.{ClientSessionCommon, Tls13ClientSessionValue}
-use pki_types.server_name.OwnedServerName
 use provider.kx.{ActiveKeyExchange, KxGroup}
 use provider.secret.SecretBlock
+use server_name.OwnedServerName
 use state
 use std.clock.Clock
 use std.random.Random
@@ -41,7 +42,6 @@ use tls13.key_schedule.{
     KeyScheduleEarly, KeyScheduleHandshake, KeySchedulePreHandshake, KeyScheduleResumption,
 }
 use tls13.traffic.{Tickets, Traffic}
-use verification.error.CertificateError
 use verification.webpki.verify_tls13_signature
 
 // Extensions we expect in plaintext in the ServerHello.
