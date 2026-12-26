@@ -610,13 +610,15 @@ fn leave_out_members(root: &Path) {
         "library/window",
         "tests/window",
         "library/gpu",
+        "tests/gpu",
         "examples/triangle",
     ];
     let of_both = |line: &&str| !apart.iter().any(|folder| line.contains(folder));
     let kept: Vec<&str> = text.lines().filter(of_both).collect();
     // Each package and its entry among the dependencies, two members of `tests/crypto`, three of `tests/tls`, two of `tests/http`, one
-    // of `tests/platform`, one of `tests/window` and one of `examples`.
-    assert_eq!(text.lines().count() - kept.len(), 22);
+    // of `tests/platform`, one of `tests/window`, one of `tests/gpu` and one of
+    // `examples`.
+    assert_eq!(text.lines().count() - kept.len(), 23);
     fs::write(path, kept.join("\n")).unwrap();
 }
 

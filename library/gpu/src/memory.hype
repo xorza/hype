@@ -1,0 +1,403 @@
+//! The memory of the GPU, asked of the driver in large blocks and given out in parts.
+
+use core.alloc.Heap
+use core.cmp.{Eq, max}
+use core.iter.Iterator
+use core.marker.{Copy, Send, Sync}
+use core.{mem, ptr}
+use core.panic.{assert, unreachable}
+use core.vec.Vec
+use gpu_error.{GpuError, check}
+use platform.vulkan
+use platform.vulkan.{
+    DeviceCommands, VkBuffer, VkDevice, VkDeviceMemory, VkImage, VkMemoryRequirements,
+    VkPhysicalDeviceMemoryProperties,
+}
+use pointer.link
+use ranges.{Range, Ranges}
+
+/// Who reads and writes what is there.
+@derive(Copy, Eq)
+export enum Memory {
+    /// The GPU alone, by what is the fastest for it.
+    Gpu,
+    /// The program writes, and the GPU reads. What the program reads there it waits long for.
+    Upload,
+    /// The GPU writes, and the program reads.
+    Readback,
+}
+
+/// As large as a buffer may be, on each device of Vulkan 1.4.
+export comptime BUFFER_SIZE_MAX = 1_073_741_824_usize
+
+/// What a part is a multiple of, which is as much as a buffer or most images have to be aligned to.
+comptime UNIT = 256_u64
+/// What is asked of the driver at once. What is larger than a half of it is asked for alone.
+comptime BLOCK_SIZE = 67_108_864_u64
+/// What a buffer may be used for. All of it, as a program names no use, and no GPU is the faster for it.
+comptime BUFFER_USES = vulkan.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
+    vulkan.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+    vulkan.VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+    vulkan.VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
+    vulkan.VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+    vulkan.VK_BUFFER_USAGE_TRANSFER_DST_BIT
+
+/// Blocks of each kind, one buffer over each of those that hold buffers.
+pub struct Pools {
+    heap: Heap,
+    types: VkPhysicalDeviceMemoryProperties,
+    /// As many as there are kinds.
+    pools: Vec[Pool],
+}
+
+/// What is never beside each other in a block. An image and a buffer would have to be apart by more than two buffers.
+@derive(Copy, Eq)
+enum Kind { Buffers(memory: Memory), Images(memory_type: u32) }
+
+struct Pool {
+    kind: Kind,
+    /// One that was given back leaves its place to another.
+    blocks: Vec[Option[Block]],
+}
+
+struct Block {
+    memory: VkDeviceMemory,
+    /// None where it holds one thing alone.
+    ranges: Option[Ranges],
+    buffer: VkBuffer,
+    address: u64,
+    /// Where the program has it, if it does.
+    mapped: Option[*mut u8],
+}
+
+// What is behind the pointer is the driver's, which gives it to any thread.
+unsafe impl Send for Block { }
+
+/// Where in the memory something is, which gives it back.
+@derive(Copy)
+pub struct Place { pool: usize, block: usize, range: Option[Range] }
+
+/// A part of a buffer.
+@derive(Copy)
+pub struct BufferPlace {
+    pub place: Place,
+    pub buffer: VkBuffer,
+    /// How far it is in `buffer`.
+    pub offset: u64,
+    pub address: u64,
+    pub mapped: Option[*mut u8],
+}
+
+unsafe impl Send for BufferPlace { }
+// Whoever writes through `mapped` has the only reference to what holds it.
+unsafe impl Sync for BufferPlace { }
+
+impl BufferPlace {
+    /// What starts `by` bytes further.
+    pub fn further(self: Self, by: u64) -> BufferPlace {
+        BufferPlace(
+            place: self.place,
+            buffer: self.buffer,
+            offset: self.offset + by,
+            address: self.address + by,
+            mapped: match self.mapped {
+                Some(mapped) => Some(unsafe { mapped.add(usize.from(by)) }),
+                None => None,
+            },
+        )
+    }
+}
+
+/// What asks the driver.
+@derive(Copy)
+pub struct Driver { pub commands: &DeviceCommands, pub device: VkDevice }
+
+impl Pools {
+    pub fn new(heap: Heap, types: VkPhysicalDeviceMemoryProperties) -> Pools {
+        Pools(heap:, types:, pools: Vec.new(heap))
+    }
+
+    /// Gives all of it back to the driver, of which nothing is used any more.
+    pub unsafe fn end(self: &mut Self, driver: Driver) {
+        while self.pools.pop() is Some(pool) {
+            for block in &pool.blocks {
+                if block is Some(block) {
+                    unsafe { block.end(driver) }
+                }
+            }
+        }
+    }
+
+    pub unsafe fn take_buffer(
+        self: &mut Self,
+        driver: Driver,
+        size: u64,
+        memory: Memory,
+    ) -> Result[BufferPlace, GpuError] {
+        let place = unsafe { self.take(driver, Kind.Buffers(memory), size)? }
+        let Block(buffer:, address:, mapped:, ..) = *self.block(place)
+        BufferPlace(place:, buffer:, offset: 0, address:, mapped:).further(offset_of(place))
+    }
+
+    /// Finds a place for `image`, which is there from then on.
+    pub unsafe fn take_image(
+        self: &mut Self,
+        driver: Driver,
+        image: VkImage,
+    ) -> Result[Place, GpuError] {
+        mut needs = VkMemoryRequirements()
+        unsafe { (driver.commands.vkGetImageMemoryRequirements)(driver.device, image, &mut needs) }
+        let local = vulkan.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+        let memory_type = type_of(&self.types, needs.memoryTypeBits, &[local, 0])
+        // Where it has to be aligned to more than a unit, there is room to move it up.
+        let size = needs.size + max(needs.alignment, UNIT) - UNIT
+        let place = unsafe { self.take(driver, Kind.Images(memory_type), size)? }
+        let offset = (offset_of(place) + needs.alignment - 1) / needs.alignment * needs.alignment
+        let memory = self.block(place).memory
+        let code = unsafe {
+            (driver.commands.vkBindImageMemory)(driver.device, image, memory, offset)
+        }
+        if code < 0 {
+            unsafe { self.give_back(driver, place) }
+            fail GpuError.of(code)
+        }
+        place
+    }
+
+    unsafe fn take(
+        self: &mut Self,
+        driver: Driver,
+        kind: Kind,
+        size: u64,
+    ) -> Result[Place, GpuError] {
+        assert(size > 0)
+        let units = u32.from((size + UNIT - 1) / UNIT)
+        let at = match self.pools.iter().position(|it| it.kind == kind) {
+            Some(at) => at,
+            None => {
+                self.pools.push(Pool(kind:, blocks: Vec.new(self.heap)))
+                self.pools.len() - 1
+            },
+        }
+        let is_alone = size > BLOCK_SIZE / 2
+        if !is_alone {
+            let blocks = &mut self.pools[at].blocks
+            for block in 0..blocks.len() {
+                let range = match &mut blocks[block] {
+                    Some(Block(ranges: Some(ranges), ..)) => ranges.take(units),
+                    _ => None,
+                }
+                if range is Some(_) {
+                    return Ok(Place(pool: at, block:, range:))
+                }
+            }
+        }
+        let block_size = if is_alone { u64.from(units) * UNIT } else { BLOCK_SIZE }
+        mut block = unsafe { Block.new(driver, &self.types, kind, block_size)? }
+        let range = if is_alone {
+            None
+        } else {
+            mut ranges = Ranges.new(self.heap, u32.from(BLOCK_SIZE / UNIT))
+            let range = ranges.take(units)
+            assert(range is Some(_))
+            block.ranges = Some(ranges.move())
+            range
+        }
+        let blocks = &mut self.pools[at].blocks
+        let place = match blocks.iter().position(|it| it is None) {
+            Some(place) => {
+                blocks[place] = Some(block.move())
+                place
+            },
+            None => {
+                blocks.push(Some(block.move()))
+                blocks.len() - 1
+            },
+        }
+        Place(pool: at, block: place, range:)
+    }
+
+    /// Takes back what the GPU is done with.
+    pub unsafe fn give_back(self: &mut Self, driver: Driver, place: Place) {
+        let blocks = &mut self.pools[place.pool].blocks
+        let is_unused = match &mut blocks[place.block] {
+            Some(Block(ranges: Some(ranges), ..)) => {
+                let range = place.range else { unreachable() }
+                ranges.give_back(range)
+                ranges.is_unused()
+            },
+            Some(_) => true,
+            None => unreachable(),
+        }
+        // One that is empty is kept, so what comes and goes does not ask the driver each time.
+        let is_spare = place.range is Some(_) &&
+            !blocks.iter().enumerate().any(|(at:, item:)| at != place.block && match item {
+                Some(Block(ranges: Some(ranges), ..)) => ranges.is_unused(),
+                _ => false,
+            })
+        if is_unused && !is_spare {
+            if mem.replace(&mut blocks[place.block], None) is Some(block) {
+                unsafe { block.end(driver) }
+            }
+        }
+    }
+
+    fn block(self: &Self, place: Place) -> &Block {
+        match &self.pools[place.pool].blocks[place.block] {
+            Some(block) => block,
+            None => unreachable(),
+        }
+    }
+}
+
+fn offset_of(place: Place) -> u64 {
+    match place.range {
+        Some(range) => u64.from(range.start) * UNIT,
+        None => 0,
+    }
+}
+
+impl Block {
+    unsafe fn new(
+        driver: Driver,
+        types: &VkPhysicalDeviceMemoryProperties,
+        kind: Kind,
+        size: u64,
+    ) -> Result[Block, GpuError] {
+        mut block = Block(
+            memory: VkDeviceMemory(),
+            ranges: None,
+            buffer: VkBuffer(),
+            address: 0,
+            mapped: None,
+        )
+        match unsafe { block.fill(driver, types, kind, size) } {
+            Ok(_) => block.move(),
+            Err(error) => {
+                unsafe { block.end(driver) }
+                fail error
+            },
+        }
+    }
+
+    unsafe fn fill(
+        self: &mut Self,
+        driver: Driver,
+        types: &VkPhysicalDeviceMemoryProperties,
+        kind: Kind,
+        size: u64,
+    ) -> Result[(), GpuError] {
+        let Driver(commands:, device:) = driver
+        unsafe {
+            let memory = match kind {
+                .Images(memory_type) => {
+                    self.memory = allocate(driver, size, memory_type, 0)?
+                    return Ok(())
+                },
+                .Buffers(memory) => memory,
+            }
+            let info = vulkan.VkBufferCreateInfo(
+                size:,
+                usage: BUFFER_USES,
+                sharingMode: vulkan.VK_SHARING_MODE_EXCLUSIVE,
+            )
+            check((commands.vkCreateBuffer)(device, &info, None, &mut self.buffer))?
+            mut needs = VkMemoryRequirements()
+            (commands.vkGetBufferMemoryRequirements)(device, self.buffer, &mut needs)
+            let memory_type = type_of(types, needs.memoryTypeBits, wishes_of(memory))
+            let flags = vulkan.VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT
+            self.memory = allocate(driver, needs.size, memory_type, flags)?
+            check((commands.vkBindBufferMemory)(device, self.buffer, self.memory, 0))?
+            let of = vulkan.VkBufferDeviceAddressInfo(buffer: self.buffer)
+            self.address = (commands.vkGetBufferDeviceAddress)(device, &of)
+            if memory != Memory.Gpu {
+                mut mapped: *mut u8 = ptr.dangling()
+                check(
+                    (commands.vkMapMemory)(
+                        device,
+                        self.memory,
+                        0,
+                        vulkan.VK_WHOLE_SIZE,
+                        0,
+                        &mut mapped,
+                    ),
+                )?
+                self.mapped = Some(mapped)
+            }
+        }
+    }
+
+    unsafe fn end(self: &Self, driver: Driver) {
+        unsafe {
+            // Of a thing that is none this does nothing.
+            (driver.commands.vkDestroyBuffer)(driver.device, self.buffer, None)
+            (driver.commands.vkFreeMemory)(driver.device, self.memory, None)
+        }
+    }
+}
+
+unsafe fn allocate(
+    driver: Driver,
+    size: u64,
+    memory_type: u32,
+    flags: u32,
+) -> Result[VkDeviceMemory, GpuError] {
+    let of_flags = vulkan.VkMemoryAllocateFlagsInfo(flags:, deviceMask: 0)
+    let info = vulkan.VkMemoryAllocateInfo(
+        pNext: link(&of_flags),
+        allocationSize: size,
+        memoryTypeIndex: memory_type,
+    )
+    mut memory = VkDeviceMemory()
+    check(unsafe { (driver.commands.vkAllocateMemory)(driver.device, &info, None, &mut memory) })?
+    memory
+}
+
+/// What the memory should have, the best first. Each device has a type with the last of each.
+fn wishes_of(memory: Memory) -> &[u32] {
+    comptime SEEN = vulkan.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+        vulkan.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+    comptime GPU: Array[u32, 2] = [vulkan.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0]
+    comptime UPLOAD: Array[u32, 1] = [SEEN]
+    comptime READBACK: Array[u32, 2] = [SEEN | vulkan.VK_MEMORY_PROPERTY_HOST_CACHED_BIT, SEEN]
+    match memory {
+        .Gpu => &GPU,
+        .Upload => &UPLOAD,
+        .Readback => &READBACK,
+    }
+}
+
+/// The first type of those in `allowed` that has all of the first wish, or of the next. A driver lists the faster ones first.
+fn type_of(types: &VkPhysicalDeviceMemoryProperties, allowed: u32, wishes: &[u32]) -> u32 {
+    for wish in wishes {
+        for at in 0..types.memoryTypeCount {
+            let has = types.memoryTypes[usize.from(at)].propertyFlags
+            if allowed >> at & 1 == 1 && has & *wish == *wish {
+                return at
+            }
+        }
+    }
+    // Vulkan has each device have them.
+    unreachable()
+}
+
+test "memory is of the first type that has what is wished, or else of one that has less" {
+    comptime LOCAL = vulkan.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+    comptime SEEN = vulkan.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+        vulkan.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+    comptime CACHED = vulkan.VK_MEMORY_PROPERTY_HOST_CACHED_BIT
+    mut types = VkPhysicalDeviceMemoryProperties(memoryTypeCount: 4)
+    // As a GPU with memory of its own lists them.
+    for (at:, item:) in [0_u32, LOCAL, SEEN, SEEN | CACHED].iter().enumerate() {
+        types.memoryTypes[at].propertyFlags = *item
+    }
+    assert(type_of(&types, 0b1111, wishes_of(Memory.Gpu)) == 1)
+    assert(type_of(&types, 0b1111, wishes_of(Memory.Upload)) == 2)
+    assert(type_of(&types, 0b1111, wishes_of(Memory.Readback)) == 3)
+    // Not each may be used for each thing.
+    assert(type_of(&types, 0b1101, wishes_of(Memory.Gpu)) == 0)
+    assert(type_of(&types, 0b0111, wishes_of(Memory.Readback)) == 2)
+    // What is past the count is none.
+    types.memoryTypeCount = 3
+    assert(type_of(&types, 0b1111, wishes_of(Memory.Readback)) == 2)
+}

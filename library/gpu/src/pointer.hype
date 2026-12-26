@@ -15,3 +15,8 @@ pub fn link_mut[T](value: &mut T) -> Option[*mut u8] {
     let pointer: *mut T = value
     Some(pointer.cast())
 }
+
+/// As C has it for Vulkan.
+pub fn flag(is_set: bool) -> u32 {
+    if is_set { 1 } else { 0 }
+}

@@ -80,7 +80,9 @@ impl Show for GpuError {
             .NoVulkan => out.write("the system has no Vulkan"),
             .NoCommand => out.write("the system's Vulkan lacks commands of its own version"),
             .NotSupported => out.write("no GPU is used on this system yet"),
-            .NoDevice => out.write("no device of this machine has Vulkan 1.4 and draws"),
+            .NoDevice => out.write(
+                "no device of this machine has Vulkan 1.4 with all that is needed of it",
+            ),
             .CannotPresent(lacks) => out.write(
                 "the device cannot present to this surface: ${lacks}",
             ),

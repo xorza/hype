@@ -1,0 +1,78 @@
+//! What every check needs: to run commands to their end, and to compare.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.panic.panic
+use core.vec.Vec
+use gpu.buffer.{Buffer, BufferOptions}
+use gpu.commands.{Commands, Region}
+use gpu.data.GpuData
+use gpu.device.Device
+use gpu.gpu.Gpu
+use gpu.gpu_error.GpuError
+use gpu.memory.Memory
+use gpu.texture.Texture
+
+pub struct Bench { pub heap: Heap, pub device: &Device }
+
+impl Bench {
+    /// Runs what `record` records, and waits for it.
+    pub fn run(self: &Self, record: fn(&mut Commands)) -> Result[(), GpuError]
+            uses Gpu {
+        mut commands = Commands.new(self.device)?
+        record(&mut commands)
+        Gpu.submit(commands.move())?
+        Gpu.wait(self.device)?
+    }
+
+    pub fn buffer[T: GpuData](
+        self: &Self,
+        len: usize,
+        memory: Memory,
+    ) -> Result[Buffer[T], GpuError] {
+        Buffer.new(self.device, BufferOptions(label: "checked", len:, memory:))?
+    }
+
+    /// The first `len` values that `buffer` holds, of a buffer that only the GPU reads.
+    pub fn values[T: GpuData](
+        self: &Self,
+        buffer: &Buffer[T],
+        len: usize,
+        empty: T,
+    ) -> Result[Vec[T], GpuError]
+            uses Gpu {
+        let copy: Buffer[T] = self.buffer(len, Memory.Readback)?
+        self.run(|commands| commands.copy_buffer(buffer, 0, &copy, 0, len))?
+        mut values = Vec.filled(self.heap, len, empty)
+        copy.read(0, values.as_mut_slice())
+        values.move()
+    }
+
+    /// What `region` holds, as `len` values.
+    pub fn pixels[T: GpuData](
+        self: &Self,
+        texture: &Texture,
+        region: &Region,
+        len: usize,
+        empty: T,
+    ) -> Result[Vec[T], GpuError]
+            uses Gpu {
+        let copy: Buffer[T] = self.buffer(len, Memory.Readback)?
+        self.run(|commands| commands.read_texture(texture, region, &copy))?
+        mut values = Vec.filled(self.heap, len, empty)
+        copy.read(0, values.as_mut_slice())
+        values.move()
+    }
+}
+
+pub fn same[T: Eq + Show](what: &Str, got: &[T], want: &[T]) {
+    if got.len() != want.len() {
+        panic("${what}: ${got.len()} values, not ${want.len()}")
+    }
+    for at in 0..want.len() {
+        if got[at] != want[at] {
+            panic("${what}: ${got[at]} at ${at}, not ${want[at]}")
+        }
+    }
+}

@@ -6,16 +6,15 @@
 use core.marker.Copy
 use vulkan_loader.CommandTable
 
+export comptime VK_ACCESS_2_HOST_READ_BIT: u64 = 8192
 export comptime VK_ACCESS_2_MEMORY_READ_BIT: u64 = 32768
 export comptime VK_ACCESS_2_MEMORY_WRITE_BIT: u64 = 65536
 export comptime VK_ATTACHMENT_LOAD_OP_CLEAR: i32 = 1
 export comptime VK_ATTACHMENT_LOAD_OP_DONT_CARE: i32 = 2
 export comptime VK_ATTACHMENT_LOAD_OP_LOAD: i32 = 0
-export comptime VK_ATTACHMENT_STORE_OP_DONT_CARE: i32 = 1
 export comptime VK_ATTACHMENT_STORE_OP_STORE: i32 = 0
 export comptime VK_BLEND_FACTOR_ONE: i32 = 1
 export comptime VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA: i32 = 7
-export comptime VK_BLEND_FACTOR_SRC_ALPHA: i32 = 6
 export comptime VK_BLEND_FACTOR_ZERO: i32 = 0
 export comptime VK_BLEND_OP_ADD: i32 = 0
 export comptime VK_BUFFER_USAGE_INDEX_BUFFER_BIT: u32 = 64
@@ -25,25 +24,25 @@ export comptime VK_BUFFER_USAGE_STORAGE_BUFFER_BIT: u32 = 32
 export comptime VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 2
 export comptime VK_BUFFER_USAGE_TRANSFER_SRC_BIT: u32 = 1
 export comptime VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT: i32 = 1000104002
-export comptime VK_COLOR_SPACE_HDR10_ST2084_EXT: i32 = 1000104008
 export comptime VK_COLOR_SPACE_SRGB_NONLINEAR_KHR: i32 = 0
 export comptime VK_COLOR_COMPONENT_A_BIT: u32 = 8
 export comptime VK_COLOR_COMPONENT_B_BIT: u32 = 4
 export comptime VK_COLOR_COMPONENT_G_BIT: u32 = 2
 export comptime VK_COLOR_COMPONENT_R_BIT: u32 = 1
+export comptime VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK: i32 = 0
 export comptime VK_COMMAND_BUFFER_LEVEL_PRIMARY: i32 = 0
+export comptime VK_COMMAND_BUFFER_LEVEL_SECONDARY: i32 = 1
 export comptime VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT: u32 = 1
+export comptime VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT: u32 = 2
 export comptime VK_COMPARE_OP_ALWAYS: i32 = 7
 export comptime VK_COMPARE_OP_EQUAL: i32 = 2
 export comptime VK_COMPARE_OP_GREATER: i32 = 4
 export comptime VK_COMPARE_OP_GREATER_OR_EQUAL: i32 = 6
 export comptime VK_COMPARE_OP_LESS: i32 = 1
 export comptime VK_COMPARE_OP_LESS_OR_EQUAL: i32 = 3
-export comptime VK_COMPARE_OP_NEVER: i32 = 0
 export comptime VK_COMPARE_OP_NOT_EQUAL: i32 = 5
 export comptime VK_COMPONENT_SWIZZLE_IDENTITY: i32 = 0
 export comptime VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR: u32 = 1
-export comptime VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR: u32 = 2
 export comptime VK_CULL_MODE_BACK_BIT: u32 = 2
 export comptime VK_CULL_MODE_FRONT_BIT: u32 = 1
 export comptime VK_CULL_MODE_NONE: u32 = 0
@@ -65,7 +64,6 @@ export comptime VK_ERROR_SURFACE_LOST_KHR: i32 = -1000000000
 export comptime VK_FILTER_LINEAR: i32 = 1
 export comptime VK_FILTER_NEAREST: i32 = 0
 export comptime VK_FORMAT_A2B10G10R10_UNORM_PACK32: i32 = 64
-export comptime VK_FORMAT_B10G11R11_UFLOAT_PACK32: i32 = 122
 export comptime VK_FORMAT_B8G8R8A8_SRGB: i32 = 50
 export comptime VK_FORMAT_B8G8R8A8_UNORM: i32 = 44
 export comptime VK_FORMAT_BC1_RGBA_SRGB_BLOCK: i32 = 134
@@ -78,18 +76,9 @@ export comptime VK_FORMAT_BC6H_UFLOAT_BLOCK: i32 = 143
 export comptime VK_FORMAT_BC7_SRGB_BLOCK: i32 = 146
 export comptime VK_FORMAT_BC7_UNORM_BLOCK: i32 = 145
 export comptime VK_FORMAT_D32_SFLOAT: i32 = 126
-export comptime VK_FORMAT_FEATURE_2_BLIT_DST_BIT: u64 = 2048
-export comptime VK_FORMAT_FEATURE_2_BLIT_SRC_BIT: u64 = 1024
-export comptime VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BIT: u64 = 128
-export comptime VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BLEND_BIT: u64 = 256
-export comptime VK_FORMAT_FEATURE_2_DEPTH_STENCIL_ATTACHMENT_BIT: u64 = 512
-export comptime VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT: u64 = 1
-export comptime VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_LINEAR_BIT: u64 = 4096
-export comptime VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT: u64 = 2
 export comptime VK_FORMAT_R16G16B16A16_SFLOAT: i32 = 97
 export comptime VK_FORMAT_R16G16_SFLOAT: i32 = 83
 export comptime VK_FORMAT_R16_SFLOAT: i32 = 76
-export comptime VK_FORMAT_R16_UINT: i32 = 74
 export comptime VK_FORMAT_R32G32B32A32_SFLOAT: i32 = 109
 export comptime VK_FORMAT_R32G32_SFLOAT: i32 = 103
 export comptime VK_FORMAT_R32_SFLOAT: i32 = 100
@@ -99,7 +88,6 @@ export comptime VK_FORMAT_R8G8B8A8_UNORM: i32 = 37
 export comptime VK_FORMAT_R8G8_UNORM: i32 = 16
 export comptime VK_FORMAT_R8_UNORM: i32 = 9
 export comptime VK_FORMAT_UNDEFINED: i32 = 0
-export comptime VK_FRONT_FACE_CLOCKWISE: i32 = 1
 export comptime VK_FRONT_FACE_COUNTER_CLOCKWISE: i32 = 0
 export comptime VK_IMAGE_ASPECT_COLOR_BIT: u32 = 1
 export comptime VK_IMAGE_ASPECT_DEPTH_BIT: u32 = 2
@@ -135,20 +123,16 @@ export comptime VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: i32 = 1
 export comptime VK_PIPELINE_BIND_POINT_COMPUTE: i32 = 1
 export comptime VK_PIPELINE_BIND_POINT_GRAPHICS: i32 = 0
 export comptime VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT: u64 = 65536
-export comptime VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT: u64 = 1024
-export comptime VK_PIPELINE_STAGE_2_NONE: u64 = 0
+export comptime VK_PIPELINE_STAGE_2_HOST_BIT: u64 = 16384
 export comptime VK_POLYGON_MODE_FILL: i32 = 0
 export comptime VK_PRESENT_MODE_FIFO_KHR: i32 = 2
-export comptime VK_PRESENT_MODE_IMMEDIATE_KHR: i32 = 0
 export comptime VK_PRESENT_MODE_MAILBOX_KHR: i32 = 1
 export comptime VK_PRIMITIVE_TOPOLOGY_LINE_LIST: i32 = 1
 export comptime VK_PRIMITIVE_TOPOLOGY_POINT_LIST: i32 = 0
 export comptime VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST: i32 = 3
-export comptime VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP: i32 = 4
 export comptime VK_QUEUE_COMPUTE_BIT: u32 = 2
 export comptime VK_QUEUE_GRAPHICS_BIT: u32 = 1
-export comptime VK_RENDERING_RESUMING_BIT: u32 = 4
-export comptime VK_RENDERING_SUSPENDING_BIT: u32 = 2
+export comptime VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT: u32 = 1
 export comptime VK_RESOLVE_MODE_AVERAGE_BIT: u32 = 2
 export comptime VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE: i32 = 2
 export comptime VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT: i32 = 1
@@ -156,9 +140,7 @@ export comptime VK_SAMPLER_ADDRESS_MODE_REPEAT: i32 = 0
 export comptime VK_SAMPLER_MIPMAP_MODE_LINEAR: i32 = 1
 export comptime VK_SAMPLER_MIPMAP_MODE_NEAREST: i32 = 0
 export comptime VK_SAMPLE_COUNT_1_BIT: u32 = 1
-export comptime VK_SAMPLE_COUNT_2_BIT: u32 = 2
 export comptime VK_SAMPLE_COUNT_4_BIT: u32 = 4
-export comptime VK_SAMPLE_COUNT_8_BIT: u32 = 8
 export comptime VK_SEMAPHORE_TYPE_TIMELINE: i32 = 1
 export comptime VK_SHADER_STAGE_ALL: u32 = 2147483647
 export comptime VK_SHADER_STAGE_COMPUTE_BIT: u32 = 32
@@ -167,7 +149,6 @@ export comptime VK_SHADER_STAGE_VERTEX_BIT: u32 = 1
 export comptime VK_SHARING_MODE_EXCLUSIVE: i32 = 0
 export comptime VK_SUBOPTIMAL_KHR: i32 = 1000001003
 export comptime VK_SUCCESS: i32 = 0
-export comptime VK_TIMEOUT: i32 = 2
 export comptime VK_WHOLE_SIZE: u64 = 18446744073709551615
 
 @layout(c)
@@ -382,6 +363,20 @@ export struct VkCommandBufferInheritanceInfo {
 
 @layout(c)
 @derive(Copy)
+export struct VkCommandBufferInheritanceRenderingInfo {
+    export sType: i32 = 1000044004,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export viewMask: u32,
+    export colorAttachmentCount: u32 = 0,
+    export pColorAttachmentFormats: Option[*i32] = None,
+    export depthAttachmentFormat: i32,
+    export stencilAttachmentFormat: i32,
+    export rasterizationSamples: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
 export struct VkCommandBufferSubmitInfo {
     export sType: i32 = 1000314006,
     export pNext: Option[*u8] = None,
@@ -563,22 +558,6 @@ export struct VkFenceCreateInfo {
 
 @layout(c)
 @derive(Copy)
-export struct VkFormatProperties {
-    export linearTilingFeatures: u32 = 0,
-    export optimalTilingFeatures: u32 = 0,
-    export bufferFeatures: u32 = 0,
-}
-
-@layout(c)
-@derive(Copy)
-export struct VkFormatProperties2 {
-    export sType: i32 = 1000059002,
-    export pNext: Option[*mut u8] = None,
-    export formatProperties: VkFormatProperties = VkFormatProperties(),
-}
-
-@layout(c)
-@derive(Copy)
 export struct VkGraphicsPipelineCreateInfo {
     export sType: i32 = 28,
     export pNext: Option[*u8] = None,
@@ -744,36 +723,6 @@ export struct VkOffset2D { export x: i32, export y: i32 }
 @layout(c)
 @derive(Copy)
 export struct VkOffset3D { export x: i32, export y: i32, export z: i32 }
-
-@layout(c)
-@derive(Copy)
-export struct VkPhysicalDeviceDescriptorIndexingProperties {
-    export sType: i32 = 1000161002,
-    export pNext: Option[*mut u8] = None,
-    export maxUpdateAfterBindDescriptorsInAllPools: u32 = 0,
-    export shaderUniformBufferArrayNonUniformIndexingNative: u32 = 0,
-    export shaderSampledImageArrayNonUniformIndexingNative: u32 = 0,
-    export shaderStorageBufferArrayNonUniformIndexingNative: u32 = 0,
-    export shaderStorageImageArrayNonUniformIndexingNative: u32 = 0,
-    export shaderInputAttachmentArrayNonUniformIndexingNative: u32 = 0,
-    export robustBufferAccessUpdateAfterBind: u32 = 0,
-    export quadDivergentImplicitLod: u32 = 0,
-    export maxPerStageDescriptorUpdateAfterBindSamplers: u32 = 0,
-    export maxPerStageDescriptorUpdateAfterBindUniformBuffers: u32 = 0,
-    export maxPerStageDescriptorUpdateAfterBindStorageBuffers: u32 = 0,
-    export maxPerStageDescriptorUpdateAfterBindSampledImages: u32 = 0,
-    export maxPerStageDescriptorUpdateAfterBindStorageImages: u32 = 0,
-    export maxPerStageDescriptorUpdateAfterBindInputAttachments: u32 = 0,
-    export maxPerStageUpdateAfterBindResources: u32 = 0,
-    export maxDescriptorSetUpdateAfterBindSamplers: u32 = 0,
-    export maxDescriptorSetUpdateAfterBindUniformBuffers: u32 = 0,
-    export maxDescriptorSetUpdateAfterBindUniformBuffersDynamic: u32 = 0,
-    export maxDescriptorSetUpdateAfterBindStorageBuffers: u32 = 0,
-    export maxDescriptorSetUpdateAfterBindStorageBuffersDynamic: u32 = 0,
-    export maxDescriptorSetUpdateAfterBindSampledImages: u32 = 0,
-    export maxDescriptorSetUpdateAfterBindStorageImages: u32 = 0,
-    export maxDescriptorSetUpdateAfterBindInputAttachments: u32 = 0,
-}
 
 @layout(c)
 @derive(Copy)
@@ -1564,9 +1513,9 @@ export struct VkWriteDescriptorSet {
     export dstArrayElement: u32,
     export descriptorCount: u32,
     export descriptorType: i32,
-    export pImageInfo: *VkDescriptorImageInfo,
-    export pBufferInfo: *VkDescriptorBufferInfo,
-    export pTexelBufferView: *VkBufferView,
+    export pImageInfo: Option[*VkDescriptorImageInfo] = None,
+    export pBufferInfo: Option[*VkDescriptorBufferInfo] = None,
+    export pTexelBufferView: Option[*VkBufferView] = None,
 }
 
 /// What is asked before there is an instance.
@@ -1578,7 +1527,6 @@ export struct GlobalCommands {
         *mut u32,
         Option[*mut VkExtensionProperties],
     ) -> i32,
-    export vkEnumerateInstanceVersion: extern fn(*mut u32) -> i32,
 }
 
 /// What an instance of 1.4 is asked.
@@ -1606,11 +1554,6 @@ export struct InstanceCommands {
     export vkGetPhysicalDeviceFeatures2: extern fn(
         VkPhysicalDevice,
         *mut VkPhysicalDeviceFeatures2,
-    ),
-    export vkGetPhysicalDeviceFormatProperties2: extern fn(
-        VkPhysicalDevice,
-        i32,
-        *mut VkFormatProperties2,
     ),
     export vkGetPhysicalDeviceMemoryProperties: extern fn(
         VkPhysicalDevice,
@@ -1752,7 +1695,7 @@ export struct DeviceCommands {
         u32,
     ),
     export vkCmdEndRendering: extern fn(VkCommandBuffer),
-    export vkCmdFillBuffer: extern fn(VkCommandBuffer, VkBuffer, u64, u64, u32),
+    export vkCmdExecuteCommands: extern fn(VkCommandBuffer, u32, *VkCommandBuffer),
     export vkCmdPipelineBarrier2: extern fn(VkCommandBuffer, *VkDependencyInfo),
     export vkCmdPushConstants: extern fn(VkCommandBuffer, VkPipelineLayout, u32, u32, u32, *u8),
     export vkCmdSetScissor: extern fn(VkCommandBuffer, u32, u32, *VkRect2D),

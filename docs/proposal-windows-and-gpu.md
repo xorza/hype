@@ -29,8 +29,8 @@ only computes names no window.
   for the one before it unless the program says that the two may overlap, so nothing is tracked and no barrier is forgotten. Wrong use of the API is an
   error that names the object, and safe code never breaks the memory of the CPU. Refused: WebGPU's bind groups and its tracking of each resource, 55,000
   lines in `wgpu-core` with the validation; each barrier written by hand, as `NoGraphicsAPI` has it, where one that is missing shows on some GPUs only.
-  Cost: an overlap that nobody asked for is lost, and a wrong word for one is a wrong picture that no check promises to find. The order by default is
-  tried nowhere yet, so the fourth batch measures it.
+  Cost: an overlap that nobody asked for is lost, and a wrong word for one is a wrong picture that no check promises to find. What the order by
+  default costs is [measured](research/2026-12-26-gpu-order-measured.md): some 4 µs a pass.
 
 ## Mine, to be refused
 
@@ -70,8 +70,7 @@ only computes names no window.
   the GPU in the order of the list that is submitted, whichever thread was done first, and the order by default holds from one to the next. Refused:
   one recorder that threads share, a lock at every draw.
 - **What a window shows is presented from the loop's closure**, on the first thread, as macOS ties a frame to the resize there.
-- **One queue at first.** Work of its own beside the drawing, on a queue for compute or copies, comes with the sixth batch, and so does one large pass
-  recorded by several threads.
+- **One queue at first.** Work of its own beside the drawing, on a queue for compute or copies, comes where there is a device that has one to test it on.
 
 ## What the compiler lacks
 
@@ -85,11 +84,12 @@ only computes names no window.
 
 The first four go through every layer with little in each, so the API meets three event loops and two GPU APIs before it grows.
 
-The first two and the fifth are done, the fifth on Wayland: what it added comes to the other systems with the third and the fourth.
+The first two, the fifth and the sixth are done, on Linux with Wayland and Vulkan: what they added comes to the other systems with the third and the fourth.
+Until then both packages say `NotSupported` there. The third and the fourth wait for a machine with each system, and what the sixth leaves out for a GPU that has it.
 
 3. **The same on Windows**, with the manifest's key.
 4. **The same on macOS**, with Metal 4. After it the API of both packages is looked at again, and may change.
-6. **`hype.gpu` in full**: textures, compute, indirect draws, HDR, and later mesh shaders and ray queries.
+6. **What is left of `hype.gpu`**: mesh shaders, ray queries, and a second queue for compute or copies.
 7. **Shaders in Hype**, by a proposal of its own, which may start at any time.
 
 **How it is tested** on Linux: a compositor with no screen that the repository has itself, `tests/window/compositor.py`, and Mesa's software driver with the
@@ -113,6 +113,13 @@ Taken as the batches were done. Each is in the `AGENTS.md` of its package with w
   without the extension does not present.
 - **On GNOME the package draws the title bar itself**, dark and with no title in it, as letters take a rasterizer that there is none of. Refused:
   [libdecor](https://gitlab.freedesktop.org/libdecor/libdecor), which brings GTK into the program.
+- **What draws, computes and copies runs in turn, and `overlap` is the word that it need not**, for all three alike.
+- **One large pass is recorded into secondary command buffers**, and not into one that is suspended and
+  [resumed](https://docs.vulkan.org/refpages/latest/refpages/source/VkRenderingFlagBits.html), which has to be submitted together.
+- **Memory comes in blocks of 64 MiB, divided by an [offset allocator](https://github.com/sebbbi/OffsetAllocator)** in Hype, so no dependency is added.
+- **HDR is linear 16-bit floats**, which all three systems take. Refused:
+  [HDR10](https://docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html), which each shader has to encode.
+- **A device without the features that shaders may use is passed over**, and there are no capabilities to ask.
 - **Shaders are arrays in a `.hype` file** that a script writes by `glslc`, until the language can put a file into a program.
 - **On macOS and Windows both packages are there and say `NotSupported`**, until the third and the fourth batch.
 - **Proposed, as nothing is installed by a batch**: `vulkan-validation-layers`, `vulkan-swrast` and `weston` on a developer's machine, with which it runs what CI

@@ -8,14 +8,16 @@ use core.alloc.Heap
 use core.cmp.min
 use core.convert.From
 use core.fmt.{Show, Writer}
-use gpu.commands.{ColorTarget, Commands, Load}
+use core.marker.Copy
+use gpu.commands.{ColorTarget, Commands, Load, Targets}
 use gpu.data.GpuData
 use gpu.device.Device
+use gpu.draw_pass.Draw
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
 use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
 use gpu.shader.Shader
-use gpu.swapchain.Swapchain
+use gpu.swapchain.{ColorRange, Swapchain}
 use platform.surface.Pixels
 use shaders
 use std.clock.Clock
@@ -25,7 +27,7 @@ use window.session.Session
 use window.window.WindowOptions
 
 /// What the vertex shader is given for each draw.
-@derive(GpuData)
+@derive(Copy, GpuData)
 struct Root { turn: Array[f32, 2], scale: Array[f32, 2] }
 
 enum Problem { Desktop(error: DesktopError), Gpu(error: GpuError) }
@@ -63,16 +65,16 @@ fn turn(session: &mut Session, device: &Device) -> Result[(), Problem]
         uses Clock, Gpu {
     let window = session.open(&WindowOptions(title: "Triangle"))?
     defer window.close(session)
-    mut swapchain = Swapchain.new(device, window.surface(session))?
+    mut swapchain = Swapchain.new(device, window.surface(session), ColorRange.Standard)?
     defer swapchain.close()
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "triangle",
-        vertex: unsafe { Shader.spirv(&shaders.VERTEX) },
-        fragment: unsafe { Shader.spirv(&shaders.FRAGMENT) },
+        vertex: unsafe { Shader.spirv(&shaders.TRIANGLE_VERT) },
+        fragment: unsafe { Shader.spirv(&shaders.TRIANGLE_FRAG) },
         colors: &colors,
     )
-    let pipeline = DrawPipeline.new(device, &options)?
+    let pipeline = DrawPipeline.new(device, options)?
     let start = Clock.now()
     session.run(|session, event| {
         match event {
@@ -109,9 +111,9 @@ fn draw(
         picture: swapchain.picture(),
         load: Load.Clear([0.02, 0.02, 0.02, 1.0]),
     )
-    commands.draw_pass(&[target], |pass| {
+    commands.draw_pass(&Targets(colors: &[target]), |pass| {
         pass.set_pipeline(pipeline)
-        pass.draw(&root, 3)
+        pass.draw(&root, Draw(vertices: 3))
     })
     swapchain.present(commands.move())?
 }

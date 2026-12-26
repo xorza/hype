@@ -1,0 +1,4 @@
+buffers: ok
+textures: ok
+passes: ok
+the GPU gives back what it has to

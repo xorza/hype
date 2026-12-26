@@ -280,6 +280,7 @@ fn the_code_of_the_repository_is_formatted() {
         "examples/",
         "library/",
         "tests/crypto/",
+        "tests/gpu/",
         "tests/http/",
         "tests/platform/",
         "tests/window/",

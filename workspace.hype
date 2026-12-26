@@ -33,6 +33,7 @@ members = [
     "tests/http/server",
     "tests/platform/layouts",
     "tests/window/events",
+    "tests/gpu",
 ]
 dependencies = (
     std: (path: "library/std"),

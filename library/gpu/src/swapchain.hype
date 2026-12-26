@@ -1,17 +1,17 @@
 //! What a window shows, one picture after another.
 
 use commands.Commands
-use core.cmp.{max, min}
+use core.cmp.{Eq, max, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
 use device.{Device, FOREVER_NS, Presenting, listed}
 use format.Format
 use gpu.Gpu
 use gpu_error.{GpuError, Lack, check}
-use picture.Picture
+use picture.{Picture, Samples}
 use platform.surface.{Pixels, Surface, SystemSurface}
 use platform.vulkan
 use platform.vulkan.{
@@ -33,6 +33,8 @@ comptime WHOLE = vulkan.VkImageSubresourceRange(
     baseArrayLayer: 0,
     layerCount: 1,
 )
+/// The one of `ColorRange.Extended`, which the standard one is never in.
+comptime EXTENDED_FORMAT = Format.Rgba16Float
 comptime NO_PICTURE =
     "the swapchain has no picture before `next` is called, and none once it was presented"
 
@@ -85,16 +87,35 @@ struct Image {
     is_presented: bool,
 }
 
+/// What the colors of a window's pictures may be. They are linear for a shader in both, with the red, green and blue of sRGB.
+@derive(Copy, Eq)
+export enum ColorRange {
+    /// From 0 to 1, where 1 is as bright as white paper.
+    Standard,
+    /// Also above 1, which is brighter than white where the screen can be, and below 0, which is of more than sRGB has. A picture
+    /// takes twice the memory.
+    Extended,
+}
+
 impl Swapchain {
-    /// Has `device` present to `window`, which `hype.window` gives, or another library for windows.
-    export fn new(device: &Device, window: Surface) -> Result[Swapchain, GpuError]
+    /// Has `device` present to `window`, which `hype.window` gives, or another library for windows. Where the system has no
+    /// `ColorRange.Extended`, its `range` is `Standard`.
+    export fn new(
+        device: &Device,
+        window: Surface,
+        range: ColorRange,
+    ) -> Result[Swapchain, GpuError]
             uses Gpu {
-        Gpu.new_swapchain(device, window.move())
+        Gpu.new_swapchain(device, window.move(), range)
     }
 
     /// The format of its pictures, which a pipeline that draws to them names.
     export fn format(self: &Self) -> Format {
         self.format
+    }
+
+    export fn range(self: &Self) -> ColorRange {
+        if self.format == EXTENDED_FORMAT { ColorRange.Extended } else { ColorRange.Standard }
     }
 
     /// Goes on to the next picture, as large as the window now is. It waits while the GPU is more than a frame behind.
@@ -122,11 +143,15 @@ impl Swapchain {
         Gpu.close_swapchain(self.move())
     }
 
-    pub fn open(device: &Device, window: Surface) -> Result[Swapchain, GpuError] {
+    pub fn open(
+        device: &Device,
+        window: Surface,
+        range: ColorRange,
+    ) -> Result[Swapchain, GpuError] {
         let presenting = device.presenting else { fail GpuError.CannotPresent(Lack.Swapchain) }
         unsafe {
             let surface = new_surface(device, &presenting, &window)?
-            match of_surface(device, &presenting, surface) {
+            match of_surface(device, &presenting, surface, range) {
                 Ok(found) => Swapchain(
                     device:,
                     presenting:,
@@ -316,7 +341,7 @@ impl Swapchain {
                 surface: self.surface,
                 minImageCount: min(max(can.minImageCount, 3), count_max),
                 imageFormat: self.format.to_vulkan(),
-                imageColorSpace: vulkan.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+                imageColorSpace: self.range().to_vulkan(),
                 imageExtent: extent,
                 imageArrayLayers: 1,
                 imageUsage: vulkan.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
@@ -371,7 +396,11 @@ impl Swapchain {
                 )
             })?
             mut buffers = Vec.filled(device.heap, images.len() * 2, VkCommandBuffer())
-            device.fill_buffers(chain.pool, buffers.as_mut_slice())?
+            device.fill_buffers(
+                chain.pool,
+                vulkan.VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+                buffers.as_mut_slice(),
+            )?
             chain.images.reserve(images.len())
             for (at:, item: handle) in images.iter().enumerate() {
                 let same = vulkan.VK_COMPONENT_SWIZZLE_IDENTITY
@@ -384,6 +413,7 @@ impl Swapchain {
                 )
                 mut image = Image(
                     picture: Picture(
+                        samples: Samples.One,
                         view: vulkan.VkImageView(),
                         format: self.format,
                         size: Pixels(width: extent.width, height: extent.height),
@@ -538,6 +568,7 @@ unsafe fn of_surface(
     device: &Device,
     presenting: &Presenting,
     surface: VkSurfaceKHR,
+    range: ColorRange,
 ) -> Result[OfSurface, GpuError] {
     let table = &presenting.surface
     unsafe {
@@ -563,14 +594,9 @@ unsafe fn of_surface(
         check(
             (table.vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(device.physical, surface, &mut can),
         )?
-        let format = [Format.Bgra8Srgb, Format.Rgba8Srgb].iter().find(|format| {
-            formats
-                .iter()
-                .any(
-                    |it| it.format == (*format).to_vulkan() &&
-                        it.colorSpace == vulkan.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
-                )
-        }) else { fail GpuError.CannotPresent(Lack.Format) }
+        let format = format_of(formats.as_slice(), range) else {
+            fail GpuError.CannotPresent(Lack.Format)
+        }
         // The second may wait for the screen, and is there on each device.
         let present_mode = if modes.contains(&vulkan.VK_PRESENT_MODE_MAILBOX_KHR) {
             vulkan.VK_PRESENT_MODE_MAILBOX_KHR
@@ -590,12 +616,57 @@ unsafe fn of_surface(
             },
         }
         OfSurface(
-            format: *format,
+            format:,
             present_mode:,
             alpha: opaque,
             slots: [Slot(available: first, done_at: 0), Slot(available: second, done_at: 0)],
         )
     }
+}
+
+/// The first that a surface has of those that `range` can be shown in.
+fn format_of(formats: &[vulkan.VkSurfaceFormatKHR], range: ColorRange) -> Option[Format] {
+    let has = |format: Format, range: ColorRange| formats
+        .iter()
+        .any(|it| it.format == format.to_vulkan() && it.colorSpace == range.to_vulkan())
+    if range == ColorRange.Extended && has(EXTENDED_FORMAT, range) {
+        return Some(EXTENDED_FORMAT)
+    }
+    for format in &[Format.Bgra8Srgb, Format.Rgba8Srgb] {
+        if has(*format, ColorRange.Standard) {
+            return Some(*format)
+        }
+    }
+    None
+}
+
+impl ColorRange {
+    fn to_vulkan(self: Self) -> i32 {
+        match self {
+            .Standard => vulkan.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+            .Extended => vulkan.VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT,
+        }
+    }
+}
+
+test "a surface is asked for the range, and shows the standard one where it has no other" {
+    let srgb = vulkan.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+    let linear = vulkan.VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT
+    let of = |format: Format, colorSpace: i32| vulkan.VkSurfaceFormatKHR(
+        format: format.to_vulkan(),
+        colorSpace:,
+    )
+    let rgba = of(Format.Rgba8Srgb, srgb)
+    let bgra = of(Format.Bgra8Srgb, srgb)
+    let extended = of(Format.Rgba16Float, linear)
+    let all = [rgba, extended, bgra]
+    assert(format_of(&all, ColorRange.Standard) == Some(Format.Bgra8Srgb))
+    assert(format_of(&all, ColorRange.Extended) == Some(Format.Rgba16Float))
+    assert(format_of(&[rgba], ColorRange.Extended) == Some(Format.Rgba8Srgb))
+    // The numbers alone, or their meaning alone, are not enough.
+    let halves = [of(Format.Rgba16Float, srgb), of(Format.Bgra8Srgb, linear)]
+    assert(format_of(&halves, ColorRange.Extended) is None)
+    assert(format_of(&halves, ColorRange.Standard) is None)
 }
 
 /// Records what changes `image` from one layout to another, after all that comes before and before all that comes after. It is run

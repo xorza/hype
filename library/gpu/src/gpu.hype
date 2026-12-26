@@ -5,7 +5,7 @@ use core.alloc.Heap
 use device.Device
 use gpu_error.GpuError
 use platform.surface.{Pixels, Surface}
-use swapchain.Swapchain
+use swapchain.{ColorRange, Swapchain}
 
 /// The GPUs of the machine. What asks one or waits for one uses it. Making something of a `Device` that is open, and recording
 /// what it is to do, is plain code.
@@ -16,6 +16,7 @@ export effect Gpu {
     pub fn close(self: &Self, device: Device)
 
     /// Has the device run the commands after all that was submitted before. It waits while the device is 64 submissions behind.
+    /// Where the device refuses them, it takes no others either.
     export fn submit(self: &Self, commands: Commands) -> Result[(), GpuError]
 
     /// Waits until the device is done with all it was asked.
@@ -25,6 +26,7 @@ export effect Gpu {
         self: &Self,
         device: &Device,
         window: Surface,
+        range: ColorRange,
     ) -> Result[Swapchain, GpuError]
 
     pub fn next_frame(self: &Self, swapchain: &mut Swapchain, size: Pixels) -> Result[(), GpuError]
@@ -58,8 +60,13 @@ impl Gpu for SystemGpu {
         device.wait_idle()
     }
 
-    fn new_swapchain(self: &Self, device: &Device, window: Surface) -> Result[Swapchain, GpuError] {
-        Swapchain.open(device, window.move())
+    fn new_swapchain(
+        self: &Self,
+        device: &Device,
+        window: Surface,
+        range: ColorRange,
+    ) -> Result[Swapchain, GpuError] {
+        Swapchain.open(device, window.move(), range)
     }
 
     fn next_frame(self: &Self, swapchain: &mut Swapchain, size: Pixels) -> Result[(), GpuError] {

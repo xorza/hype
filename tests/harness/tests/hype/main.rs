@@ -308,6 +308,7 @@ fn repository_beside(group: &str) -> PathBuf {
         // The suites are no packages of it.
         let is_package = [
             "tests/crypto/",
+            "tests/gpu/",
             "tests/http/",
             "tests/platform/",
             "tests/window/",

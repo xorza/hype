@@ -1,0 +1,22 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, scalar) buffer Numbers { uint at[]; };
+
+layout(push_constant, scalar) uniform Root {
+    Numbers from;
+    Numbers to;
+    uint count;
+    uint factor;
+} root;
+
+// Each number times the factor, and its place added.
+void main() {
+    uint at = gl_GlobalInvocationID.x;
+    if (at < root.count) {
+        root.to.at[at] = root.from.at[at] * root.factor + at;
+    }
+}

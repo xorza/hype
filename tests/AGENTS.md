@@ -49,6 +49,10 @@ each struct is and where its fields are, and `layouts` print what is declared.
 compositor with no screen that runs `examples/triangle`, resizes it as it draws, and reads each picture, and compares what `events` prints of what it is told. It speaks the protocol itself, as a real one tells nobody
 which picture was for which size.
 
+`gpu/` holds [`hype.gpu`](../library/gpu/AGENTS.md) to what the GPU gives back, in the same job and with the validation layer: a program with no window
+that computes, copies and draws, and compares numbers and pixels. Its shaders are in `gpu/shaders`, and
+[`compile_shaders.py`](../library/gpu/compile_shaders.py) writes them as an array.
+
 `bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.
 
 A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that

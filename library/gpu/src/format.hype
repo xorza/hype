@@ -5,19 +5,137 @@ use core.fmt.Show
 use core.marker.Copy
 use platform.vulkan
 
-/// The channels of a pixel, in the order they have in memory. One in `Srgb` is encoded: a shader reads and writes the
-/// linear value of it.
+/// The channels of a pixel, in the order they have in memory, and their bits. One in `Srgb` is encoded: a shader reads and writes the
+/// linear value of it. Those in `Bc` are compressed, in blocks of 4 pixels by 4.
 @derive(Copy, Eq, Show)
 @non_exhaustive
-export enum Format { Rgba8, Rgba8Srgb, Bgra8, Bgra8Srgb }
+export enum Format {
+    R8,
+    Rg8,
+    Rgba8,
+    Rgba8Srgb,
+    Bgra8,
+    Bgra8Srgb,
+    /// 10 bits a color and 2 of alpha, red the lowest.
+    Rgb10A2,
+    R16Float,
+    Rg16Float,
+    Rgba16Float,
+    R32Float,
+    Rg32Float,
+    Rgba32Float,
+    R32Uint,
+    /// How far away what is drawn there is, which a pass has beside its colors.
+    Depth32,
+    /// Color with one bit of alpha.
+    Bc1,
+    Bc1Srgb,
+    /// Color with alpha.
+    Bc3,
+    Bc3Srgb,
+    /// One channel, and two.
+    Bc4,
+    Bc5,
+    /// Color of more than 1, with no sign and no alpha.
+    Bc6h,
+    /// Color with alpha, of more bits than `Bc3`.
+    Bc7,
+    Bc7Srgb,
+}
+
+/// The least part of a texture that is copied: `bytes` for `side` pixels by as many.
+@derive(Copy)
+pub struct Block { pub side: u32, pub bytes: u32 }
 
 impl Format {
     pub fn to_vulkan(self: Self) -> i32 {
         match self {
+            .R8 => vulkan.VK_FORMAT_R8_UNORM,
+            .Rg8 => vulkan.VK_FORMAT_R8G8_UNORM,
             .Rgba8 => vulkan.VK_FORMAT_R8G8B8A8_UNORM,
             .Rgba8Srgb => vulkan.VK_FORMAT_R8G8B8A8_SRGB,
             .Bgra8 => vulkan.VK_FORMAT_B8G8R8A8_UNORM,
             .Bgra8Srgb => vulkan.VK_FORMAT_B8G8R8A8_SRGB,
+            .Rgb10A2 => vulkan.VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+            .R16Float => vulkan.VK_FORMAT_R16_SFLOAT,
+            .Rg16Float => vulkan.VK_FORMAT_R16G16_SFLOAT,
+            .Rgba16Float => vulkan.VK_FORMAT_R16G16B16A16_SFLOAT,
+            .R32Float => vulkan.VK_FORMAT_R32_SFLOAT,
+            .Rg32Float => vulkan.VK_FORMAT_R32G32_SFLOAT,
+            .Rgba32Float => vulkan.VK_FORMAT_R32G32B32A32_SFLOAT,
+            .R32Uint => vulkan.VK_FORMAT_R32_UINT,
+            .Depth32 => vulkan.VK_FORMAT_D32_SFLOAT,
+            .Bc1 => vulkan.VK_FORMAT_BC1_RGBA_UNORM_BLOCK,
+            .Bc1Srgb => vulkan.VK_FORMAT_BC1_RGBA_SRGB_BLOCK,
+            .Bc3 => vulkan.VK_FORMAT_BC3_UNORM_BLOCK,
+            .Bc3Srgb => vulkan.VK_FORMAT_BC3_SRGB_BLOCK,
+            .Bc4 => vulkan.VK_FORMAT_BC4_UNORM_BLOCK,
+            .Bc5 => vulkan.VK_FORMAT_BC5_UNORM_BLOCK,
+            .Bc6h => vulkan.VK_FORMAT_BC6H_UFLOAT_BLOCK,
+            .Bc7 => vulkan.VK_FORMAT_BC7_UNORM_BLOCK,
+            .Bc7Srgb => vulkan.VK_FORMAT_BC7_SRGB_BLOCK,
+        }
+    }
+
+    pub fn block(self: Self) -> Block {
+        let (side:, bytes:) = match self {
+            .R8 => (side: 1_u32, bytes: 1_u32),
+            .Rg8 => (side: 1, bytes: 2),
+            .R16Float => (side: 1, bytes: 2),
+            .Rgba16Float => (side: 1, bytes: 8),
+            .Rg32Float => (side: 1, bytes: 8),
+            .Rgba32Float => (side: 1, bytes: 16),
+            .Bc1 => (side: 4, bytes: 8),
+            .Bc1Srgb => (side: 4, bytes: 8),
+            .Bc4 => (side: 4, bytes: 8),
+            .Bc3 => (side: 4, bytes: 16),
+            .Bc3Srgb => (side: 4, bytes: 16),
+            .Bc5 => (side: 4, bytes: 16),
+            .Bc6h => (side: 4, bytes: 16),
+            .Bc7 => (side: 4, bytes: 16),
+            .Bc7Srgb => (side: 4, bytes: 16),
+            _ => (side: 1, bytes: 4),
+        }
+        Block(side:, bytes:)
+    }
+
+    export fn is_depth(self: Self) -> bool {
+        self == Format.Depth32
+    }
+
+    /// Whether a pass draws to it, as each device can.
+    export fn is_drawn_to(self: Self) -> bool {
+        self.block().side == 1
+    }
+
+    /// Whether a shader writes it with no pass, as each device can. One that is encoded, or has blue first, is not.
+    export fn is_written(self: Self) -> bool {
+        match self {
+            .Rgba8Srgb => false,
+            .Bgra8 => false,
+            .Bgra8Srgb => false,
+            .Depth32 => false,
+            _ => self.block().side == 1,
+        }
+    }
+
+    /// Whether each device can give a mean of several pixels. One of 32 bits a channel need not have it.
+    export fn is_blended(self: Self) -> bool {
+        match self {
+            .R32Float => false,
+            .Rg32Float => false,
+            .Rgba32Float => false,
+            .R32Uint => false,
+            .Depth32 => false,
+            _ => self.block().side == 1,
+        }
+    }
+
+    pub fn aspect(self: Self) -> u32 {
+        if self.is_depth() {
+            vulkan.VK_IMAGE_ASPECT_DEPTH_BIT
+        } else {
+            vulkan.VK_IMAGE_ASPECT_COLOR_BIT
         }
     }
 }

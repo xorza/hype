@@ -1,0 +1,26 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, scalar) buffer Numbers { uint at[]; };
+
+layout(push_constant, scalar) uniform Root {
+    Numbers from;
+    Numbers to;
+    uint count;
+    uint rounds;
+} root;
+
+// So many steps of a row in which each needs the one before it, which takes as long as they are many.
+void main() {
+    uint at = gl_GlobalInvocationID.x;
+    if (at < root.count) {
+        uint number = root.from.at[at];
+        for (uint nth = 0; nth < root.rounds; nth++) {
+            number = number * 3 + 1;
+        }
+        root.to.at[at] = number;
+    }
+}

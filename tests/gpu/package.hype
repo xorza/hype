@@ -1,0 +1,5 @@
+// Holds `hype.gpu` to what the GPU gives back, with no window.
+name = "tests.gpu"
+// The driver takes the shaders on this program's word.
+unsafe = true
+dependencies = (std: workspace, platform: workspace, gpu: workspace)
