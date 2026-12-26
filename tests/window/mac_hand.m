@@ -310,6 +310,28 @@ static void hold_edge(NSWindow *self, SEL name, NSEvent *event) {
     }
 }
 
+// Of the ticks of the screen since they were last told: how many, and the least time between two of the pictures they are for.
+static void (*own_tick)(id, SEL, CADisplayLink *);
+static NSUInteger tick_count;
+static CFTimeInterval tick_last, tick_gap, tick_duration;
+
+static void count_tick(id self, SEL name, CADisplayLink *link) {
+    if (tick_count++) tick_gap = MIN(tick_gap, link.timestamp - tick_last);
+    tick_last = link.timestamp;
+    tick_duration = link.duration;
+    own_tick(self, name, link);
+}
+
+static void tell_pace(NSView *view) {
+    if (!own_tick) {
+        Method tick = class_getInstanceMethod(object_getClass(view), @selector(tick:));
+        own_tick = (void (*)(id, SEL, CADisplayLink *))method_setImplementation(tick, (IMP)count_tick);
+    }
+    printf("= pace %lu %f %f\n", (unsigned long)tick_count, tick_gap, tick_duration);
+    tick_count = 0;
+    tick_gap = INFINITY;
+}
+
 static void obey(NSString *line) {
     NSArray<NSString *> *word = [line componentsSeparatedByString:@" "];
     NSString *does = word[0];
@@ -335,6 +357,7 @@ static void obey(NSString *line) {
         [view setMarkedText:word[1] selectedRange:range(n(2), n(3)) replacementRange:range(-1, 0)];
     else if ([does isEqual:@"board"]) fill_board(word);
     else if ([does isEqual:@"drag"]) drag(view, word[1], at(of, n(2), n(3)), n(4));
+    else if ([does isEqual:@"pace"]) tell_pace(view);
     else if ([does isEqual:@"menus"]) {
         for (NSUInteger nth = 1; nth < NSApp.mainMenu.itemArray.count; nth++) {
             NSMenu *menu = NSApp.mainMenu.itemArray[nth].submenu;

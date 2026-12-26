@@ -325,6 +325,28 @@ def until_state(program, holds, what):
         time.sleep(0.05)
 
 
+def play_pace(program):
+    """A program that draws without a pause does so once for each picture of the screen, and one that does not has no pace at all."""
+    program.ask("pace")
+    press(program, 4)
+    program.ask("pace")
+    start = time.monotonic()
+    time.sleep(1)
+    _, count, gap, duration = program.ask("pace").split(" ")
+    pictures = (time.monotonic() - start) / float(duration)
+    # No picture twice, where the times of two may be off by a part of one.
+    check(float(gap) > float(duration) * 0.9, f"two ticks are {gap} s apart, and two pictures {duration} s")
+    # A machine that is busy misses some. One more may stand at each end.
+    check(pictures / 2 < int(count) <= pictures + 2, f"{count} ticks in the time of {pictures:.1f} pictures")
+    print(f"the pace is {count} ticks for {pictures:.1f} pictures")
+    press(program, 4, but=("Redraw",))
+    program.rest()
+    program.ask("pace")
+    time.sleep(0.3)
+    count = program.ask("pace").split(" ")[1]
+    check(count == "0", f"{count} ticks while nobody draws")
+
+
 def play_screen(program):
     """What the system does to a window that is seen, each of which takes it a moment."""
 
@@ -491,7 +513,7 @@ def main():
     # Of a function that was given up there is no other that takes the picture of a window without the person's leave.
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
                     "-framework", "Carbon", "-framework", "GameController", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", "-framework", "UniformTypeIdentifiers", HERE / "mac_hand.m", "-o", hand], check=True)
-    parts = [play_keyboard, play_pointer, play_clipboard, play_files, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
+    parts = [play_keyboard, play_pointer, play_clipboard, play_files, play_text, play_state, *([] if has_ticks else [play_pace, play_screen]), play_end]
     for played in (parts, [play_pads], *([[play_drag]] if has_ticks else []), [play_edge], [play_menu], [play_menus], [play_dialogs]):
         # What the program is started with, and what it says of it first.
         more, says = {
