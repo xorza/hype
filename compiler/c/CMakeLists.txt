@@ -240,7 +240,7 @@ if(BUILD_TESTING)
     # How many cases of a suite are Hype's alone, which each run skips.
     set(skipped_check 25)
     set(skipped_mir 2)
-    set(skipped_run 19)
+    set(skipped_run 20)
     set(skipped_build 0)
     set(skipped_interpret 0)
     set(skipped_target 1)

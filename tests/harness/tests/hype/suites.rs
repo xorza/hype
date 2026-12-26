@@ -546,7 +546,7 @@ fn a_program_gives_what_its_case_says() {
     for (nth, (case, expected)) in expected("self/executables", Suite::Run).enumerate() {
         let others = if FOR_EVERY_TARGET.contains(&case.name().as_str()) {
             for_every_target += 1;
-            &others[..]
+            &*others
         } else {
             &others[nth % others.len()..][..1]
         };
