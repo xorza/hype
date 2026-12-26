@@ -172,6 +172,24 @@ static void picture(NSWindow *of, const char *path) {
 
 static NSRange range(int location, int length) { return NSMakeRange(location < 0 ? NSNotFound : location, length); }
 
+static BOOL is_edge;
+static void (*send_event)(id, SEL, NSEvent *);
+
+// Stands in for AppKit, which holds an edge in a loop of its own as this does, but on a lit screen takes only a real pointer for that.
+static void hold_edge(NSWindow *self, SEL name, NSEvent *event) {
+    if (!is_edge || event.type != NSEventTypeLeftMouseDown) {
+        send_event(self, name, event);
+        return;
+    }
+    is_edge = NO;
+    NSEventMask mask = NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp;
+    while ((event = [NSApp nextEventMatchingMask:mask untilDate:NSDate.distantFuture inMode:NSEventTrackingRunLoopMode dequeue:YES]).type
+        != NSEventTypeLeftMouseUp) {
+        NSPoint corner = [self.contentView convertPoint:event.locationInWindow fromView:nil];
+        [self setContentSize:NSMakeSize(corner.x, corner.y)];
+    }
+}
+
 static void obey(NSString *line) {
     NSArray<NSString *> *word = [line componentsSeparatedByString:@" "];
     NSString *does = word[0];
@@ -181,6 +199,7 @@ static void obey(NSString *line) {
     if ([does isEqual:@"layout"]) layout = word[1];
     else if ([does isEqual:@"key"]) press(of, n(1), n(2), n(3));
     else if ([does isEqual:@"point"]) point(of, n(1), n(2), n(3), n(4));
+    else if ([does isEqual:@"edge"]) is_edge = YES;
     else if ([does isEqual:@"scroll"]) scroll(of, n(1), n(2), n(3));
     else if ([does isEqual:@"focus"]) n(1) ? [of becomeKeyWindow] : [of resignKeyWindow];
     else if ([does isEqual:@"resize"]) [of setContentSize:NSMakeSize(n(1), n(2))];
@@ -225,6 +244,8 @@ __attribute__((constructor)) static void start(void) {
     method_setImplementation(class_getInstanceMethod(NSView.class, @selector(addCursorRect:cursor:)), (IMP)keep_cursor);
     Method next = class_getInstanceMethod(CAMetalLayer.class, @selector(nextDrawable));
     next_picture = (id (*)(id, SEL))method_setImplementation(next, (IMP)keep_picture);
+    Method take = class_getInstanceMethod(NSWindow.class, @selector(sendEvent:));
+    send_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(take, (IMP)hold_edge);
     // A screen that is off takes no picture and says so to nobody.
     if (getenv("HAND_TICKS"))
         [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *timer) { [window().contentView tick:nil]; }];

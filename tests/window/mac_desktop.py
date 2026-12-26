@@ -5,8 +5,9 @@ windows by `mac_hand.m`, and compares what `events` prints with what was done, a
     mac_desktop.py [--ticks] <folder> <events> [<triangle>]
 
 `<folder>` is where what is built is kept. A screen that is off or locked has no pace and shows no window: with `--ticks` a timer
-stands in, the picture is read that is presented, and what the system does to no window there is left out. A machine whose GPU has no
-Metal 4 is given `events` alone. It needs `clang` with the system's SDK.
+stands in, the picture is read that is presented, and what the system does to no window there is left out. On a lit
+one the system holds the edge of a window for a real pointer alone, and that is left out. A machine whose GPU has no Metal 4 is given
+`events` alone. It needs `clang` with the system's SDK.
 """
 
 import os
@@ -318,6 +319,12 @@ def play_drag(program):
     program.wait()
 
 
+def play_edge(program):
+    """The same by a loop that stands in for that of the system."""
+    program.act("edge")
+    play_drag(program)
+
+
 def play_triangle(program, folder):
     """What the window shows is the triangle at each size, and it turns."""
     path = folder / "picture"
@@ -365,7 +372,7 @@ def main():
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
                     "-framework", "Carbon", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", HERE / "mac_hand.m", "-o", hand], check=True)
     parts = [play_keyboard, play_pointer, play_clipboard, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
-    for played in (parts, [play_drag], [play_menu]):
+    for played in (parts, *([[play_drag]] if has_ticks else []), [play_edge], [play_menu]):
         program = Program(hand, events, "shown", has_ticks=has_ticks)
         try:
             play_start(program)
