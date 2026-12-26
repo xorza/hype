@@ -327,7 +327,7 @@ static Expr *named_pattern(Pattern p, const Node *n, Type type, Constructor ctor
             return patterns_alone(p, n);
         }
     }
-    if (type.kind == UNKNOWN || type.kind == NEVER || !equate(named, type)) {
+    if (type.kind == UNKNOWN || type.kind == NEVER || !equate(c->arena, named, type)) {
         if (type.kind != UNKNOWN && type.kind != NEVER) {
             type_mismatch(c, n, type, named);
             p.taking = true;

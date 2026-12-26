@@ -225,31 +225,19 @@ Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     return call_expr(c, n, method, value);
 }
 
-Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
-    Tag tag = tag_of(n, R_OP);
+// `right` is an operand of the type `other`, or one of `left`'s type where it is compared.
+static Expr *operator_call(Checker *c, const Node *n, Expr *left, Expr *right, Type other) {
+    const Tag tag = tag_of(n, R_OP);
     const Operator op = operators[tag];
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
-    if (!known_for(c, type, op.lang, left->node)) {
-        return make_expr(c, n, CALL, unknown, left);
-    }
-    if (!op.name) {
-        check_error(c, left->node,
-                    combine(c->arena, "this operator does not take `", type.name, "`"));
-        (void)check_as(c, rhs, unknown, PLACE);
-        return make_expr(c, n, CALL, unknown, NULL);
-    }
-    const bool compare = op.lang == LI_EQ || op.lang == LI_ORD;
-    const OperandHint hint =
-        compare ? (OperandHint){.type = type} : rhs_hint(c, op.lang, type, rhs);
-    Expr *right = check_as(c, rhs, hint.type, PLACE);
-    const Type other = compare ? unknown : operand_type(right, hint);
     Function *decl = operator_decl(c, n, op);
-    if (!decl) {
+    // Of an operand that is wrong nothing states what the other, not known yet, is.
+    if (!decl || (left->type.variable && right->type.kind == UNKNOWN)) {
         left->next = right;
         return call_expr(c, n, NULL, left);
     }
-    if (compare) {
+    if (op.lang == LI_EQ || op.lang == LI_ORD) {
         left = borrow(c, left->node, left, SHARED_REF);
         right = borrow(c, right->node, right, SHARED_REF);
         // A `Never` stands for any value, and a reference to one for no other reference.
@@ -269,7 +257,29 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     Function *method = operator_method(c, n, decl, type, other);
     return call_expr(c, n, method, left);
 }
-
+Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
+    const Operator op = operators[tag_of(n, R_OP)];
+    const Type type = left->type;
+    const Node *rhs = required(n, R_RHS);
+    if (!known_for(c, type, op.lang, left->node)) {
+        return make_expr(c, n, CALL, unknown, left);
+    }
+    if (!op.name) {
+        check_error(c, left->node,
+                    combine(c->arena, "this operator does not take `", type.name, "`"));
+        (void)check_as(c, rhs, unknown, PLACE);
+        return make_expr(c, n, CALL, unknown, NULL);
+    }
+    const bool compare = op.lang == LI_EQ || op.lang == LI_ORD;
+    const OperandHint hint =
+        compare ? (OperandHint){.type = type} : rhs_hint(c, op.lang, type, rhs);
+    Expr *right = check_as(c, rhs, hint.type, PLACE);
+    const Type other = compare ? unknown : operand_type(right, hint);
+    return operator_call(c, n, left, right, other);
+}
+Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right) {
+    return operator_call(c, n, left, right, right->type);
+}
 bool mixed_operator(Checker *c, Tag tag, Type left, Type right) {
     if ((left.kind != SIGNED && left.kind != UNSIGNED && left.kind != FLOAT) ||
         builtin_operand(right)) {

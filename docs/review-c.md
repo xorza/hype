@@ -371,41 +371,6 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Hangs, aborts and other verdicts
 
-#### c-10. An operand is inferred, not guessed
-Files: `sema/check.c`, `sema/overload.c`, `sema/iteration.c`, `sema/generics.c`, `sema/match.c`, `tests/run/operand_forms.hype` (new)
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/check.c:1890`, `sema/overload.c:273`: the right operand is held to the type of the left when `hint` does not
-      know it, so `s * Vec2.zero()` is refused where `s * v` is taken. Target: infer the right side, ask `mixed_operator`
-      of its real type, then `hold`. `binary_trait` takes the checked operand.
-      Test: with `Mul[Vec2] for f32`: `s * v`, `s * Vec2.zero()`, `s * (s * v)` and `n *= Factor.of(2)` for an `i64` 3, which
-      gives 6.
-- [ ] `sema/check.c:2388`: the same for `-` and `!` with an `Output` of another type. Target: the same. Test: `-Angle.of(1)`
-      and `!Angle.of(1)` with `Output = u8`.
-- [ ] `sema/check.c:1326-1371`: 14 names of number methods (`floor`, `trunc`, `mul_add`, `wrapping_add` and others) are taken
-      for the built-in ones on every receiver, so a trait's `floor` is not found. Target: `number_method(op, type)` asks
-      the receiver's type first, else `receiver_method`.
-      Test: `x.floor()` for a `T: Step`, `x.trunc()` for a `&dyn Step`, `v.floor()` for a struct with an impl of `Step`:
-      3, 4 and 5 as each returns.
-- [ ] `sema/check.c:1326`: the receiver is held to the type the place wants. Target: infer it with nothing wanted, and bind a
-      literal without a type to `want`.
-      Test: an own `floor() -> f32` of `Vec2` in a place of type `f32`. `1.5.trunc()` in `tests/check/numbers.hype:26`
-      stays.
-- [ ] `sema/check.c:1368`: a literal without a type as the receiver is refused, where `hype` lets the argument decide it.
-      Target: `number_method` takes an unbound number and holds the receiver to the argument.
-      Test: `5.wrapping_add(x)` with `x: u8` 251 gives 0, `2.0.mul_add(a, b)` with `f32` 3 and 1 gives 7.
-- [ ] `sema/check.c:2418`: the first branch of an `if` is held to a guess of the second, which looks names up in the scope
-      outside of the block. Target: delete the guess.
-      Test: `if c { Set.empty() } else { let n = Set.empty(); n }` below a `let n = 5_i32`, and
-      `if c { Set.empty() } else { s * v }` with `Mul[Set] for f32`: both taken.
-- [ ] `sema/check.c:1701`: `hint` has 13 callers from outside: 8 in `check.c`, `:2097` among them, 3 in `iteration.c`, one
-      each in `generics.c` and `match.c`. Target: after the items above, move the rest to `infer_expression` and `hold`, and
-      delete it with the dead branch for `fits` at `:1812`.
-      Test: `tests/check` and `tests/run` pass; `grep -rn "hint(" compiler/c/src/sema` finds `hint_type` and the hints of
-      markers alone.
-- [ ] No case has these forms. All tests above stand in `tests/run/operand_forms.hype`, which ends with one line for each
-      value.
-
 #### c-13. The lexer
 Files: `syntax/lexer.c`, `tests/syntax/err_numbers.hype`, `tests/syntax/err_docs.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -553,7 +518,7 @@ Needs: c-14      Waits for the owner: nothing
 
 #### c-19. Layers, a move without a change
 Files: `sema/program.h` (new), `sema/hir.h`, `sema/mir.h`, `sema/interpret.h`, `sema/interpret.c`, `driver/system.c`, `sema/type.c`, `sema/callable.c`, `sema/scope.c`, `sema/record.c`, `sema/overload.c`, `sema/lower_operator.c` (new), `base/sha256.h`, `driver/program.h`
-Needs: c-10, c-15      Waits for the owner: nothing
+Needs: c-15      Waits for the owner: nothing
 
 - [ ] `sema/hir.h:2`, `sema/mir.h:2`, `base/sha256.h:2`: lower layers include higher ones. Target: `sema/program.h` as in
       section 2; `sha256(const unsigned char *, size_t, unsigned char[32])`.
@@ -567,7 +532,7 @@ Needs: c-10, c-15      Waits for the owner: nothing
 
 #### c-20. `check.c` in nine files, a move without a change
 Files: `sema/check.c`, `sema/check.h`, `compiler/c/CMakeLists.txt`
-Needs: c-10, c-19      Waits for the owner: nothing
+Needs: c-19      Waits for the owner: nothing
 
 - [ ] `sema/check.c`: 3,035 lines. Target: the files of *Module layout*. No header for each. The six equal walks over all
       items in `check()` become `each_item(Checked *, void (*)(Checker *, Item *))`.

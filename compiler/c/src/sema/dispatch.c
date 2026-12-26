@@ -167,7 +167,7 @@ Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const 
         cannot_infer(c, base, named_record(*owner)->generics.params[fits.differing]->name);
         return NULL;
     }
-    if (fits.first.kind == UNKNOWN || !equate(fits.first, *owner)) {
+    if (fits.first.kind == UNKNOWN || !equate(c->arena, fits.first, *owner)) {
         return NULL;
     }
     *owner = resolve_type(c->arena, *owner);

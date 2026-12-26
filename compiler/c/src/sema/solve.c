@@ -571,25 +571,24 @@ static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
     }
     return valid;
 }
-void require_bounds(Checker *c, const Node *at, Generics args) {
+bool require_bounds(Checker *c, const Node *at, Generics args) {
     if (c->layout && c->layout->derived) {
-        return;
+        return true;
     }
     for (size_t i = 0; i < args.count; ++i) {
         const Parameter *param = args.params[i];
         if (param->node->kind == N_TYPE_PARAM && child(param->node, R_BOUND)) {
             if (c->checked->headers_ready) {
-                (void)satisfies_bounds(c, at, args);
-            } else {
-                // A type can mention a bound before its impl has been read.
-                TypeUse *use = NEW(c->arena, TypeUse, 1);
-                *use = (TypeUse){
-                    .at = at, .module = c->module, .args = args, .next = c->checked->uses};
-                c->checked->uses = use;
+                return satisfies_bounds(c, at, args);
             }
-            return;
+            // A type can mention a bound before its impl has been read.
+            TypeUse *use = NEW(c->arena, TypeUse, 1);
+            *use = (TypeUse){.at = at, .module = c->module, .args = args, .next = c->checked->uses};
+            c->checked->uses = use;
+            return true;
         }
     }
+    return true;
 }
 void check_type_uses(Checker *c) {
     c->checked->headers_ready = true;

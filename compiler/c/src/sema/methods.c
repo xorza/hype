@@ -33,7 +33,7 @@ Function *associated_item(const Checked *checked, Type type, const char *name) {
 
 bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, Generics g) {
     const Type expected = substitute(c->arena, g, f->owner);
-    if (equate(expected, owner)) {
+    if (equate(c->arena, expected, owner)) {
         return true;
     }
     const char *name = copy_text(c->arena, spelling(c->syntax, id));

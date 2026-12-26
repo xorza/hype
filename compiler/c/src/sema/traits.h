@@ -76,7 +76,8 @@ void derive(Checker *c, const Item *item);
 bool derive_marker(const Syntax *s, const Node *attr);
 void resolve_impls(Checker *c);
 void verify_traits(Checker *c);
-void require_bounds(Checker *c, const Node *at, Generics args);
+// Whether the arguments hold their bounds, or are asked once each impl is read.
+bool require_bounds(Checker *c, const Node *at, Generics args);
 void check_type_uses(Checker *c);
 const Bound *bounds_of(Checker *c, Type type);
 void associated_bounds(Checker *c, Parameter *p, const Node *node);

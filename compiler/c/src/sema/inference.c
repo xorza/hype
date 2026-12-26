@@ -78,6 +78,8 @@ typedef struct {
 typedef struct {
     enum { COMPATIBLE, ASSIGN_TYPES, MATCH_WRITTEN } action;
     const Headers *headers;
+    // Where the types that were settled are made, or NULL where none is.
+    Arena *arena;
 } Unification;
 
 static const Argument *parameter_slot(const Headers *headers, const Parameter *p) {
@@ -250,14 +252,18 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         if (x->arity != y->arity || x->effects.passed != y->effects.passed) {
             return false;
         }
+        // Which parameters the result comes from is asked last, of what the rest binds.
+        bool same_sources = true;
         for (size_t i = 0; i < x->arity; i++) {
-            if (x->params[i].source != y->params[i].source ||
-                x->params[i].effect != y->params[i].effect ||
+            same_sources = same_sources && x->params[i].source == y->params[i].source;
+            if (x->params[i].effect != y->params[i].effect ||
                 !unify(x->params[i].type, y->params[i].type, depth + 1, mode)) {
                 return false;
             }
         }
-        return unify(x->result, y->result, depth + 1, mode);
+        return unify(x->result, y->result, depth + 1, mode) && same_sources &&
+               (!mode.arena || same_given(signature_of(resolve_type(mode.arena, a)),
+                                          signature_of(resolve_type(mode.arena, b))));
     }
     if (a.kind == TUPLE_TYPE) {
         if (record_of(a)->count != record_of(b)->count) {
@@ -343,8 +349,8 @@ bool written_alike(Type a, Type b) {
 bool could_be(Type expected, Type found) {
     return found.kind == NEVER || unify(expected, found, 0, (Unification){.action = COMPATIBLE});
 }
-bool equate(Type left, Type right) {
-    return unify(left, right, 0, (Unification){.action = ASSIGN_TYPES});
+bool equate(Arena *arena, Type left, Type right) {
+    return unify(left, right, 0, (Unification){.action = ASSIGN_TYPES, .arena = arena});
 }
 
 void type_needed(Checker *c, Type type, const Node *at) {
@@ -464,6 +470,12 @@ static void apply_use(Checker *c, const Obligation *pending, Type want) {
     if (slot->type.variable || slot->type.kind == UNKNOWN) {
         return;
     }
+    if (pending->use == NEGATE_VALUE) {
+        if (slot->type.kind == UNSIGNED) {
+            wrong_operand(c, pending->node, slot->type);
+        }
+        return;
+    }
     if (pending->use == DISCARD_VALUE) {
         check_discard(c, pending->node, slot->type);
         return;
@@ -519,7 +531,7 @@ static void settle_equalities(Checker *c, Function *f) {
                 *at = p->next;
                 continue;
             }
-            (void)equate(want, actual);
+            (void)equate(c->arena, want, actual);
         }
         at = &(*at)->next;
     }
@@ -567,19 +579,13 @@ static void settle_expr(Checker *c, Expr *expr) {
     const bool number = expr->kind == LITERAL && unbound_number(expr->type);
     const bool inferred_fields =
         expr->type.variable && (expr->kind == STRUCT || expr->kind == VARIANT);
-    // The sign of a number whose type was not known: what it takes is asked now.
-    const bool open_sign =
-        expr->kind == UNARY && expr->value.op == V_NEG && unbound_number(expr->first->type);
     Type type = resolve_type(c->arena, expr->type);
     expr->type = type;
-    if (open_sign && type.kind == UNSIGNED) {
-        wrong_operand(c, expr->first->node, type);
-    }
     if (number && type.kind != UNKNOWN) {
         finish_number(c, expr);
     }
     if (inferred_fields && record_if_any(type) && named_record(type)->item) {
-        require_bounds(c, expr->node, named_record(type)->generics);
+        (void)accepts_arguments(c, expr->node, type);
     }
     if (expr->kind == CALL && expr->value.callee) {
         Function *callee = expr->value.callee;
@@ -709,22 +715,16 @@ void settle_body(Checker *c) {
     }
     settle_types(c, root_fn);
     settle_numbers(c, NULL);
-    bool solved = true;
-    for (const Variable *v = root_fn->variables; v; v = v->next) {
+    for (Variable *v = root_fn->variables; v; v = v->next) {
         if (open_variable(v)) {
             cannot_infer(c, v->site, v->name);
-            solved = false;
+            v->assigned = (Type){.name = "?"};
         }
     }
-    if (solved) {
-        if (!root_fn->invalid) {
-            settle_expr(c, root_fn->body);
-        }
-        obligations(c, root_fn);
-    }
+    settle_expr(c, root_fn->body);
+    obligations(c, root_fn);
     for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
-        if (!solved || f->invalid) {
-            f->invalid = true;
+        if (f->invalid) {
             continue;
         }
         f->result = resolve_type(c->arena, f->result);

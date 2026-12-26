@@ -3,13 +3,13 @@
 #include "inference.h"
 
 static const Type unknown = {.name = "?"};
-bool can_unsize(Type want, Type found) {
+bool can_unsize(Arena *arena, Type want, Type found) {
     if (want.kind == DYN_TYPE && found.kind != UNKNOWN &&
         (found.kind != DYN_TYPE || may_upcast(want, found))) {
         return true;
     }
     return want.kind == SLICE_TYPE && found.kind == ARRAY_TYPE &&
-           equate(*element_of(want), *element_of(found));
+           equate(arena, *element_of(want), *element_of(found));
 }
 static bool allowed(Checker *c, const Node *at, Type item) {
     if (must_close(item)) {

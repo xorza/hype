@@ -11,7 +11,7 @@ Type open_impl_owner(Arena *arena, const Implementation *impl);
 bool overlapping_headers(Arena *arena, const Implementation *a, const Implementation *b);
 bool written_alike(Type a, Type b);
 bool could_be(Type expected, Type found);
-bool equate(Type left, Type right);
+bool equate(Arena *arena, Type left, Type right);
 void abandon_inference(Type type);
 bool known_for(Checker *c, Type type, Lang trait, const Node *at);
 void type_needed(Checker *c, Type type, const Node *at);
@@ -24,7 +24,8 @@ typedef enum {
     WRAP_RESULT,
     CONVERT_ERROR,
     CAPTURE_VALUE,
-    DISCARD_VALUE
+    DISCARD_VALUE,
+    NEGATE_VALUE
 } LateUse;
 void delay_use(Checker *c, LateUse use, Expr *value, Type want);
 void delay_type(Checker *c, const Node *n, Type want, Type found);

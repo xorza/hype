@@ -1,0 +1,177 @@
+src/main.hype:21:46: error: expected an integer, found `Option[u8]`
+    let b = away(|| { if n == 0 { 2 } else { Some(1_u8) } })
+                                             ^^^^^^^^^^
+src/main.hype:22:17: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let c: u8 = 5.count_ones()
+                ^
+src/main.hype:23:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let d = 5.count_ones()
+            ^
+src/main.hype:24:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let e = 5.floor()
+            ^
+src/main.hype:24:15: error: an integer has no method `floor`
+    let e = 5.floor()
+              ^^^^^
+src/main.hype:25:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let f = 5.0.wrapping_add(1.0)
+            ^^^
+src/main.hype:25:17: error: a float has no method `wrapping_add`
+    let f = 5.0.wrapping_add(1.0)
+                ^^^^^^^^^^^^
+src/main.hype:26:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let g = 5.0.floor()
+            ^^^
+src/main.hype:31:44: error: expected `i64`, found `u8`
+    let b = match n { 0 => 1, 1 => m, _ => 2_u8 }
+                                           ^^^^
+src/main.hype:33:16: error: expected `i64`, found `u8`
+    let d = m..0_u8
+               ^^^^
+src/main.hype:36:20: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let g = Two(a: 1, b: m)
+                   ^
+src/main.hype:38:27: error: expected `Two[u8, i64]`, found `Two[i64, {integer}]`
+    let i: Two[u8, i64] = Two(a: m, b: 2)
+                          ^^^^^^^^^^^^^^^
+src/main.hype:42:36: error: expected an integer, found `Option[u8]`
+    let b = if n == 0 { 2 } else { Some(1_u8) }
+                                   ^^^^^^^^^^
+src/main.hype:43:45: error: expected `Option[u8]`, found an integer
+    let c = if n == 0 { Some(1_u8) } else { 2 }
+                                            ^
+src/main.hype:47:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+        Some(2)
+             ^
+src/main.hype:50:23: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let h = away(|| { 2 })
+                      ^
+src/main.hype:52:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let j = 5.from(3)
+            ^
+src/main.hype:52:15: error: an integer has no method `from`
+    let j = 5.from(3)
+              ^^^^
+src/main.hype:53:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let k = 5.sqrt()
+            ^
+src/main.hype:53:15: error: an integer has no method `sqrt`
+    let k = 5.sqrt()
+              ^^^^
+src/main.hype:54:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let l = (-2.5).sqrt()
+             ^^^^
+src/main.hype:58:17: error: `V` is not copyable: `.move()` gives it away
+    let a = s * v
+                ^
+src/main.hype:59:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let b = 2.0 * w
+            ^^^
+src/main.hype:59:19: error: expected a float, found `V`
+    let b = 2.0 * w
+                  ^
+src/main.hype:60:17: error: expected `f32`, found an integer
+    let c = s * 2
+                ^
+src/main.hype:61:17: error: expected `f32`, found `bool`
+    let d = s * true
+                ^^^^
+src/main.hype:62:16: error: `V` does not implement `Mul[f32]`
+    let e: V = s * V(x: 1.0) * s
+               ^^^^^^^^^^^^^^^^^
+src/main.hype:64:10: error: expected `f32`, found `V`
+    f *= w
+         ^
+src/main.hype:71:36: error: this number does not fit `u8`
+fn case_h() -> Result[u8, u8] { Ok(300) }
+                                   ^^^
+src/main.hype:74:37: error: expected `Option[Option[u8]]`, found `Option[bool]`
+fn case_k() -> Option[Option[u8]] { Some(true) }
+                                    ^^^^^^^^^^
+src/main.hype:77:31: error: expected `u8`, found `i32`
+fn case_m(n: i32) -> u8 { 1 + n }
+                              ^
+src/main.hype:78:29: error: expected `bool`, found an integer
+fn case_o(n: i32) -> bool { 1 + 1 }
+                            ^
+src/main.hype:79:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn case_p(n: i32) { 1 + 1 }
+                    ^
+src/main.hype:80:21: error: this value is not used: `.drop()` discards it
+fn case_q(n: i32) { n + 1 }
+                    ^^^^^
+src/main.hype:81:29: error: expected `i64`, found `i32`
+fn case_r(n: i32) -> i64 { -n }
+                            ^
+src/main.hype:84:40: error: expected `i64`, found `i32`
+fn case_v(n: i32) -> Option[i64] { 1 + n }
+                                       ^
+src/main.hype:85:40: error: expected `u8`, found `i32`
+fn case_w(n: i32) -> u8 { (loop { }) + n }
+                                       ^
+src/main.hype:89:13: error: nothing here states the argument of `T`: a call states it in `[]`
+    let a = Vec.new(heap)
+            ^^^
+src/main.hype:91:19: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let c = [Some(1), None]
+                  ^
+src/main.hype:93:23: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let e = id(Two(a: 1, b: None))
+                      ^
+src/main.hype:93:29: error: nothing here states the argument of `T`: a call states it in `[]`
+    let e = id(Two(a: 1, b: None))
+                            ^^^^
+src/main.hype:94:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let f = Later(f: || 1)
+                        ^
+src/main.hype:98:36: error: expected an integer, found `bool`
+    let b = if n == 0 { 2 } else { true }
+                                   ^^^^
+src/main.hype:99:28: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let c = match n { 0 => 2, 1 => true, _ => 3 }
+                           ^
+src/main.hype:99:36: error: expected an integer, found `bool`
+    let c = match n { 0 => 2, 1 => true, _ => 3 }
+                                   ^^^^
+src/main.hype:100:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let d = [2, true]
+             ^
+src/main.hype:100:17: error: expected an integer, found `bool`
+    let d = [2, true]
+                ^^^^
+src/main.hype:101:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let e = 2 + true
+            ^
+src/main.hype:101:17: error: expected an integer, found `bool`
+    let e = 2 + true
+                ^^^^
+src/main.hype:102:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let f = 2 == true
+            ^
+src/main.hype:102:18: error: expected an integer, found `bool`
+    let f = 2 == true
+                 ^^^^
+src/main.hype:103:46: error: expected an integer, found `bool`
+    let g = if n == 0 { 2 } else if n == 1 { true } else { 3 }
+                                             ^^^^
+src/main.hype:104:26: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let i = if n == 0 { [2] } else { [true] }
+                         ^
+src/main.hype:104:39: error: expected an integer, found `bool`
+    let i = if n == 0 { [2] } else { [true] }
+                                      ^^^^
+src/main.hype:105:39: error: expected `bool`, found an integer
+    let j = if n == 0 { true } else { 2 }
+                                      ^
+src/main.hype:106:20: error: expected `bool`, found an integer
+    let k = [true, 2]
+                   ^
+src/main.hype:107:29: error: expected `(a: {integer}, b: {integer})`, found `bool`
+    let l = (a: 1, b: 2) == true
+                            ^^^^
+src/main.hype:108:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let o = 0..true
+            ^
+src/main.hype:108:16: error: expected an integer, found `bool`
+    let o = 0..true
+               ^^^^

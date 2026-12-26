@@ -1,0 +1,147 @@
+//- package
+name = "corpus.operand_forms"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What an operand, a receiver and a branch are of is asked of what they give, however they are
+// written, and never guessed of how they look.
+use core.marker.Copy
+use core.ops.{Mul, MulAssign, Neg, Not}
+use std.out.Out
+
+@derive(Copy)
+struct Vec2 { x: f32, y: f32 }
+
+impl Vec2 {
+    fn zero() -> Self {
+        Self(x: 0.0, y: 0.0)
+    }
+    fn floor(self: &Self) -> f32 {
+        self.x.floor()
+    }
+}
+
+impl Mul[Vec2] for f32 {
+    type Output = Vec2
+    fn mul(self: f32, by: Vec2) -> Vec2 {
+        Vec2(x: self * by.x, y: self * by.y)
+    }
+}
+
+@derive(Copy)
+struct Factor { by: i64 }
+
+impl Factor {
+    fn of(by: i64) -> Self {
+        Self(by:)
+    }
+}
+
+impl MulAssign[Factor] for i64 {
+    fn mul_assign(self: &mut i64, by: Factor) {
+        *self *= by.by
+    }
+}
+
+@derive(Copy)
+struct Angle { turns: u8 }
+
+impl Angle {
+    fn of(turns: u8) -> Self {
+        Self(turns:)
+    }
+}
+
+impl Neg for Angle {
+    type Output = u8
+    fn neg(self: Angle) -> u8 {
+        255 - self.turns
+    }
+}
+
+impl Not for Angle {
+    type Output = u8
+    fn not(self: Angle) -> u8 {
+        self.turns + 10
+    }
+}
+
+trait Step {
+    fn floor(self: &Self) -> i32
+    fn trunc(self: &Self) -> i32
+}
+
+struct Stair { height: i32 }
+
+impl Step for Stair {
+    fn floor(self: &Self) -> i32 {
+        self.height
+    }
+    fn trunc(self: &Self) -> i32 {
+        self.height + 1
+    }
+}
+
+fn floor_of[T: Step](step: &T) -> i32 {
+    step.floor()
+}
+
+fn trunc_of(step: &dyn Step) -> i32 {
+    step.trunc()
+}
+
+struct Set { size: i32 }
+
+impl Set {
+    fn empty() -> Self {
+        Self(size: 0)
+    }
+}
+
+impl Mul[Set] for f32 {
+    type Output = Set
+    fn mul(self: f32, by: Set) -> Set {
+        Set(size: by.size + 1)
+    }
+}
+
+fn shadowed(is_empty: bool) -> i32 {
+    let n = 5_i32
+    let set = if is_empty {
+        Set.empty()
+    } else {
+        let n = Set(size: 7)
+        n.move()
+    }
+    set.size + n
+}
+
+fn scaled(is_empty: bool, s: f32) -> i32 {
+    let set = if is_empty { Set.empty() } else { s * Set(size: 1) }
+    set.size
+}
+
+fn main()
+        uses Out {
+    let s = 2.0_f32
+    let v = Vec2(x: 1.5, y: 2.0)
+    let a = s * v
+    let b = s * Vec2.zero()
+    let c = s * (s * v)
+    Out.print("${a.x} ${a.y} ${b.x} ${b.y} ${c.x} ${c.y}")
+    mut n = 3_i64
+    n *= Factor.of(2)
+    Out.print(n)
+    Out.print("${-Angle.of(1)} ${!Angle.of(1)}")
+    let stair = Stair(height: 3)
+    Out.print("${floor_of(&stair)} ${trunc_of(&stair)} ${Stair(height: 5).floor()}")
+    let least: f32 = v.floor()
+    Out.print(least)
+    let x = 251_u8
+    let p = 3.0_f32
+    let q = 1.0_f32
+    let wrapped = 5.wrapping_add(x)
+    let sum = 2.0.mul_add(p, q)
+    Out.print("${wrapped} ${sum}")
+    Out.print("${shadowed(true)} ${shadowed(false)} ${scaled(true, s)} ${scaled(false, s)}")
+}

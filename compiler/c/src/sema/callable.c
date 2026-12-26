@@ -135,13 +135,17 @@ Type function_type(Checker *c, const Node *n) {
     }
     return thread_type(c->arena, signature_type(c->arena, f), marks);
 }
+// Whether the same references of two signatures of one shape are given, and the same are of each
+// call alone.
+bool same_given(const Function *a, const Function *b) {
+    return a->given_count == b->given_count &&
+           (!a->given_count || !memcmp(a->given, b->given, a->given_count * sizeof(*a->given)));
+}
 bool same_signature(const Function *a, const Function *b) {
     if (a == b) {
         return true;
     }
-    if (a->arity != b->arity || a->effects.passed != b->effects.passed ||
-        a->given_count != b->given_count ||
-        (a->given_count && memcmp(a->given, b->given, a->given_count * sizeof(*a->given)) != 0) ||
+    if (a->arity != b->arity || a->effects.passed != b->effects.passed || !same_given(a, b) ||
         !same_type(a->result, b->result)) {
         return false;
     }

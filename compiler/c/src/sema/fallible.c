@@ -74,13 +74,14 @@ Expr *returned(Checker *c, Expr *e, Type want) {
     if (!same_type(want, resolve_type(c->arena, c->function->result))) {
         return e;
     }
-    if (e->kind == VARIANT && holds(want, LI_RESULT) && same_type(want, e->type) &&
+    // A closure whose result is not known yet has none that `fail` returns an error of.
+    if (e->kind == VARIANT && holds(want, LI_RESULT) && !want.variable && could_be(want, e->type) &&
         e->value.variant->index == 1 && !variant_call(c, e->node)) {
         check_error(c, e->node, "an error is returned by `fail`, as `fail e` in place of `Err(e)`");
     }
     const Type inner = success_type(want);
     if (!same_type(want, inner) && !could_be(want, e->type) && could_be(inner, e->type) &&
-        equate(inner, e->type)) {
+        equate(c->arena, inner, e->type)) {
         return make_variant(c, e->node, resolve_type(c->arena, want), 0, e);
     }
     return e;
@@ -175,7 +176,7 @@ Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
         return held;
     }
     if (same_type(expected, held->type) ||
-        ((expected.variable || held->type.variable) && equate(expected, held->type))) {
+        ((expected.variable || held->type.variable) && equate(c->arena, expected, held->type))) {
         return held;
     }
     const Item *item =

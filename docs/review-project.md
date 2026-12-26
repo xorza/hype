@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 174 batches with 540 items in ten areas. No question for the owner is open.
+There are 173 batches with 532 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 14 | 32 |
-| `c` | the bootstrap, `compiler/c` | 13 | 50 |
+| `c` | the bootstrap, `compiler/c` | 12 | 42 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
@@ -506,7 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-10 | An operand is inferred, not guessed | C refuses right operators and methods | - |
 | sema-tables-2 | The scope of a reader is one value | One value for the scope, under the next three | - |
 | sema-tables-3 | A header is read one way | A header is read in two ways, with two answers | sema-tables-2 |
 | sema-tables-5 | "Not read yet" is not "none" | The errors depend on the order in the file | sema-tables-2 |
@@ -637,8 +636,8 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | front-19 | `server.hype` by its parts | The server by its parts | front-18 |
 | front-20 | Conversations with the server | Conversations hold the parts | front-19 |
 | front-24 | One machinery for the actions | One machinery for the actions | front-15, front-16 |
-| c-19 | Layers, a move without a change | The layers of C, a move | c-10, c-15 |
-| c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-10, c-19 |
+| c-19 | Layers, a move without a change | The layers of C, a move | c-15 |
+| c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-19 |
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | c-17, harness-5 |
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | harness-16 |
 | harness-18 | What an executable states of itself | What an executable says of itself | harness-16 |
