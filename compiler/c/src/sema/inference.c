@@ -135,7 +135,7 @@ static Generics variable_arguments(Type type) {
     if (type.kind == TYPE_PARAM) {
         return projection_goal(parameter_if_any(type))->args;
     }
-    return bound_if_any(type) ? object_bound(type)->args : record_of(type)->generics;
+    return bound_if_any(type) ? object_bound(type)->args : named_record(type)->generics;
 }
 static Type type_of(Type type, const Headers *headers) {
     if (headers && type.kind == TYPE_PARAM) {
@@ -270,13 +270,13 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         }
         return true;
     }
-    if (bound_if_any(a)
-            ? !bound_if_any(b) || object_bound(a)->trait != object_bound(b)->trait
-            : !record_if_any(a) || !record_if_any(b) || record_of(a)->item != record_of(b)->item) {
+    if (bound_if_any(a) ? !bound_if_any(b) || object_bound(a)->trait != object_bound(b)->trait
+                        : !record_if_any(a) || !record_if_any(b) ||
+                              named_record(a)->item != named_record(b)->item) {
         return false;
     }
-    const Generics x = bound_if_any(a) ? object_bound(a)->args : record_of(a)->generics;
-    const Generics y = bound_if_any(b) ? object_bound(b)->args : record_of(b)->generics;
+    const Generics x = bound_if_any(a) ? object_bound(a)->args : named_record(a)->generics;
+    const Generics y = bound_if_any(b) ? object_bound(b)->args : named_record(b)->generics;
     return unify_arguments(x, y, depth + 1, mode);
 }
 
@@ -400,7 +400,7 @@ static bool mentions(Type type, const Parameter *p) {
         return false;
     }
     if (record_if_any(type)) {
-        return mentions_any(record_of(type)->generics, 0, p);
+        return mentions_any(named_record(type)->generics, 0, p);
     }
     return bound_if_any(type) && mentions_any(object_bound(type)->args, 1, p);
 }
@@ -520,8 +520,8 @@ static void settle_expr(Checker *c, Expr *expr) {
     if (number && type.kind != UNKNOWN) {
         finish_number(c, expr);
     }
-    if (inferred_fields && record_if_any(type) && record_of(type)->item) {
-        require_bounds(c, expr->node, record_of(type)->generics);
+    if (inferred_fields && record_if_any(type) && named_record(type)->item) {
+        require_bounds(c, expr->node, named_record(type)->generics);
     }
     if (expr->kind == CALL && expr->value.callee) {
         Function *callee = expr->value.callee;
@@ -673,7 +673,7 @@ void settle_body(Checker *c) {
             f->params[i].type = resolve_type(c->arena, f->params[i].type);
         }
         const Type env = f->params[0].type;
-        Record *r = record_of(without_reference(env))->item->value.record;
+        Record *r = named_record(without_reference(env))->item->value.record;
         for (size_t i = 0; i < r->count; i++) {
             r->members[i].type = resolve_type(c->arena, r->members[i].type);
         }

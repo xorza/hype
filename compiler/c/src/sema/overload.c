@@ -162,7 +162,7 @@ static Type operand_type(const Expr *value, OperandHint hint) {
     Type type = value->type;
     if (hint.candidate &&
         (unbound_number(type) ||
-         (range(type) && unbound_number(record_of(type)->generics.args[0].type)))) {
+         (range(type) && unbound_number(named_record(type)->generics.args[0].type)))) {
         return unknown;
     }
     return type;

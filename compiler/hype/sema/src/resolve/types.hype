@@ -32,6 +32,7 @@ use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
     TyKind,
 }
+use program.types.NODES_MAX
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
 use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, traits, types}
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
@@ -56,8 +57,24 @@ pub fn ty(resolver: &mut Resolver, node: NodeId, audience: Audience) -> TyId {
     resolver.in_instance(ty)
 }
 
-/// The type written at `node`, whose value stands as `behind` says.
+/// The type written at `node`, whose value stands as `behind` says. One past [`NODES_MAX`] is reported,
+/// and is the error, so no walk of a type meets one.
 pub(parent) fn ty_behind(
+    resolver: &mut Resolver,
+    node: NodeId,
+    audience: Audience,
+    behind: Behind,
+) -> TyId {
+    let ty = ty_of_any_size(resolver, node, audience, behind)
+    if resolver.program.types.facts(ty).node_count <= NODES_MAX {
+        return ty
+    }
+    let at = resolver.at(node)
+    resolver.error(SemaError.Resolve(ResolveError.WrittenTypeTooLarge(at))).drop()
+    resolver.intern(TyKind.Error)
+}
+
+fn ty_of_any_size(
     resolver: &mut Resolver,
     node: NodeId,
     audience: Audience,

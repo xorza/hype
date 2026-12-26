@@ -1,9 +1,12 @@
 //! A type written with more than 65,536 types: each here doubles until it is one.
 
 use core.marker.{Copy, Send}
+use core.mem.size_of
 
 fn grow[T: Copy](x: T) { grow((a: x, b: x)) }
 fn grows() { grow(()) }
+fn named[T]() { named[(a: T, b: T)]() }
+fn names() { named[()]() }
 
 // A trait's function, whose impl is looked for with the type.
 trait Climb { fn climb(self: &Self, left: u32) -> u32 }
@@ -41,4 +44,32 @@ fn doubles() {
     let p = (x: &o, y: &o)
     let q = (x: &p, y: &p)
     let r = (x: &q, y: &q)
+}
+
+// What an instance holds or measures is of its own size: `a` is of 1 type and each after it of
+// 2n + 1, so `o` is of 32,767, and what holds two of it in a pair in a pair is of more than 65,536.
+struct Boxed[T] { held: T }
+fn paired[T](x: &T) {
+    let pair = (a: Boxed(held: (a: x, b: x)), b: 1_i32)
+}
+fn measured[T](x: &T) -> usize { size_of[(a: Boxed[(a: T, b: T)], b: i32)]() }
+fn between[T](x: &T) -> usize { measured(x) }
+fn wide() {
+    let a = 1_i32
+    let b = (x: a, y: a)
+    let c = (x: b, y: b)
+    let d = (x: c, y: c)
+    let e = (x: d, y: d)
+    let f = (x: e, y: e)
+    let g = (x: f, y: f)
+    let h = (x: g, y: g)
+    let i = (x: h, y: h)
+    let j = (x: i, y: i)
+    let k = (x: j, y: j)
+    let l = (x: k, y: k)
+    let m = (x: l, y: l)
+    let n = (x: m, y: m)
+    let o = (x: n, y: n)
+    paired(&o)
+    let _ = between(&o)
 }

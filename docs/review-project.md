@@ -2,12 +2,12 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 192 batches with 585 items in ten areas. No question for the owner is open.
+There are 191 batches with 578 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 27 | 79 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 19 | 43 |
 | `c` | the bootstrap, `compiler/c` | 18 | 66 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
@@ -506,7 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-1 | Every walk of a type ends | Both compilers never end on eleven lines | - |
 | front-1 | No text hangs the parser or ends it | A text hangs the parser, the formatter and the editor | - |
 | front-3 | No text ends the language server | A text ends the language server | - |
 | front-2 | The formatter takes what parses | A right program ends the formatter | - |
@@ -618,7 +617,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | sema-tables-16 | A definition has all its rows | A definition is made in one place | sema-tables-5, sema-tables-15 |
 | sema-tables-17 | An instance has one state | Six maps become one state | sema-tables-16, driver-19 |
 | sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | sema-tables-14 |
-| sema-tables-20 | The state of a type is one row | Five maps become one row | sema-tables-1, sema-tables-14 |
+| sema-tables-20 | The state of a type is one row | Five maps become one row | sema-tables-14 |
 | sema-tables-21 | The shape of an intrinsic and the list of lang items stand once | The intrinsics stand in one table | sema-tables-9 |
 | sema-bodies-13 | What is put off has one file | What is put off has one file, a move | sema-bodies-12 |
 | sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | sema-bodies-13 |
@@ -719,7 +718,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-1, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-6, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-1, front-7, front-10 to front-12, front-21, harness-16 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-6, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-1, front-7, front-10 to front-12, front-21, harness-16 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |

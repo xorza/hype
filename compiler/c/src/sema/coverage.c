@@ -203,7 +203,7 @@ static Outcome useful(Query *q, Matrix m, Witness *out) {
         }
     }
     const bool grows = ty->kind == ENUM_TYPE && record_of(*ty)->non_exhaustive &&
-                       record_of(*ty)->item->module->scope->package != q->c->function->package;
+                       named_record(*ty)->item->module->scope->package != q->c->function->package;
     size_t seen_count = 0;
     while (seen_count < total && seen(m, (Head){.bits = candidate(ty, seen_count)})) {
         ++seen_count;
@@ -214,7 +214,7 @@ static Outcome useful(Query *q, Matrix m, Witness *out) {
             if (any && seen_count < total) {
                 *out = (Witness){.type = ty, .bits = candidate(ty, seen_count)};
             } else if (grows && seen_count == total) {
-                out->growing = record_of(*ty)->item;
+                out->growing = named_record(*ty)->item;
             }
         }
         return select_head(q, m, NULL, out);

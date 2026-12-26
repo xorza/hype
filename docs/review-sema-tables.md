@@ -831,24 +831,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-1. Every walk of a type ends
-Files: `program/subst.hype`, `program/types.hype`, `program/instances.hype`, `program/impl_constant.hype`, `resolve/type_names.hype`, `resolve/types.hype`, `tests/check/err_type_bounds.hype`, `tests/check/err_large_types.hype`; `compiler/c/src/sema/instance.c`, `comptime.c`, `type.c`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/subst.hype:200`: after one field proves endless the loop fills the next one, at each of 128 levels on the way out, so a type with two such fields has 2^128 of them and the compiler never ends. Target: `fill_in` with `FillWalk` and `FillEnd`; the first `Endless` ends the walk, every type of `walk.open` is `Broken`, and `Program.filling` goes. The report is made once, at the field found first.
-      Test: `trait Next { type A  type B }`, `struct L[T] { t: T }`, `struct R[T] { t: T }`, `struct Node[T: Next] { a: T.A, b: T.B }`, for `L[T]` `A = Node[L[L[T]]]` and `B = Node[R[L[T]]]`, for `R[T]` `A = Node[L[R[T]]]` and `B = Node[R[R[T]]]`, `fn f(n: Node[L[u8]]) { }`. One error, at the field `a` of `Node`: "this field makes `Node[L[u8]]` hold itself, by what an `impl` gives for its associated type". Shared case, `err_type_bounds`.
-- [ ] `compiler/c/src/sema/instance.c:438`: the same loop. `expanding >= 128` stops one member and not the next. Target: `fill` returns `FillEnd`, and `FILL_ENDLESS` leaves the member loop at each level.
-      Test: the same case, with the same text.
-- [ ] `resolve/type_names.hype:173` and the public `ty` of `resolve/types.hype`: a written type is not held to `NODES_MAX`, so `T0 = (x: u8, y: u8)`, `T1 = (x: T0, y: T0)` … `T40` is walked as a tree of 2^40 parts. Target: both ask `types.facts(ty).node_count` and report `ResolveError.TypeTooLarge(at)` with the error type as the answer, so the names built on it are silent.
-      Test: `T0` … `T40` with `struct S { t: T40 }`, and once more with `fn g(t: T40) { }` in its place. `T14` has 65,535 nodes and `T15` 131,071, so each gives one error, at the value of `T15`. Shared case, `err_large_types`.
-- [ ] `program/subst.hype:182`: the type of a field with its arguments put in is not held to it either. Target: `fill_in` asks the size of `field` after `subst`, reports `TypeTooLarge` at the field's declared type, and answers `Broken`.
-      Test: `struct A0[T] { t: T }`, `struct A1[T] { t: A0[(x: T, y: T)] }` … `A40`, `fn f(a: A40[u8]) { }`. The field of `A40` has 4 nodes and each level down twice as many, so the field of `A26` has 65,536 and passes, and one error stands at the field of `A25`. `A8` in place of `A40` has none. Shared case.
-- [ ] `program/impl_constant.hype:65`: a constant of a block is instantiated with no look at its arguments. Target: the test of `called_of` (`program/instances.hype:521`) becomes `held_to_size(program, args, at) -> Result[(), Reported]`, called by `constant` before `computed`, which reports `TypeTooLarge(at)`.
-      Test: `struct Grid[T] { t: T }`, `impl[T] Grid[T] { comptime N: usize = Grid[(a: T, b: T)].N + 1 }`, `fn main() { let n = Grid[u8].N }`: one error at `Grid[(a: T, b: T)].N`. The sixteenth doubling has 131,071 nodes. Shared case.
-- [ ] `compiler/c/src/sema/type.c:292`, `compiler/c/src/sema/comptime.c:448`: C does not end on the names and on the constant either, though it cuts a tuple at `TYPE_LIMIT` and looks at the size at `comptime.c:111`. Target: a written type past `TYPE_LIMIT` is reported at the type with the text of `check.c:2578`, and is unknown after it; the constant of a block asks `argument_types` before it is computed. Which walk does not end on the names was not found by reading: find it first, with a debugger on the case.
-      Test: the same two cases, with the same text.
-- [ ] `compiler/c/src/sema/instance.c:438`: an instance whose arguments pass `TYPE_LIMIT` gets a layout of `SIZE_MAX` and no error, so `fn f(a: A40[u8])` is taken by C. Target: `fill` asks the size of a member after `substitute`, reports it at the member's type and makes the member unknown.
-      Test: the case of `A40`, one error at the field of `A25`.
-
 #### sema-tables-2. The scope of a reader is one value
 Files: `resolve.hype`, new `resolve/scope.hype`, every file of `resolve/` and `check/` that reads a field of the scope
 Needs: nothing      Waits for the owner: nothing
@@ -1019,7 +1001,7 @@ Needs: sema-tables-18      Waits for the owner: nothing
 
 #### sema-tables-20. The state of a type is one row
 Files: `program/layouts.hype`, `types/{subst,layouts}.hype`, `program/adt.hype`, `drive/frame.hype`
-Needs: sema-tables-1, sema-tables-14      Waits for the owner: nothing
+Needs: sema-tables-14      Waits for the owner: nothing
 - [ ] `program/subst.hype:172`: what `fill` finds of a type is in five maps and lists by `TyId`, a dense number. Target: `Layouts` with `Filled`; `is_broken` reads the row and does not walk.
       Test: in `layouts.hype`, a table over types and their `Filled`: a struct before it is asked for is `Not`, `Option[u8]` is `Held` with a layout of 2 bytes, a struct with a parameter in it `Held` with none, one with an unknown field `Broken`.
 - [ ] `program/layouts.hype:174`, `program/layouts.hype:88`: the layout of a tuple or a closure is worked out again at each question, and at each of its fields. Target: `fill` keeps it in the same row, with its offsets; `layout` still works out one that no body holds.
@@ -1103,3 +1085,10 @@ Needs: sema-tables-11      Waits for the owner: nothing
 - [ ] `program/vtable.hype:195`: nothing holds that a table's slots are those that a call counts. Target: a test.
       Test: a trait with `a`, `b[T]`, `c(self: Self)` and `d` over a supertrait with `s`: for each function in the table, the instance at `dyn_slot` of it is its own.
 
+
+## Changed
+
+- **sema-tables-1.** The type of a field is told of at the field's name, as one that holds itself is. A written type and a constant have a text of their own: "this type is written with more than 65536 types",
+  at the innermost that is, and "`Grid.N` is asked here of a type written with more than 65536 types". In C the walk without an end was not one loop: an instance found its fields when it was named, also what
+  stands behind a pointer, so the right program `struct Tree[T] { value: T, left: Option[&Tree[L[T]]], right: Option[&Tree[R[T]]] }` did not end either. An instance finds its fields when they are first asked for,
+  and what a type refers to, destroys and must close is read from its declaration, as `hype` reads it. An instance that holds a type past the limit, which `hype` met with a panic and C gave a size of 0, is an error at the call.

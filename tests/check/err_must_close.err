@@ -88,3 +88,18 @@ src/main.hype:184:5: error: `File` is must-close, and `T` of `Option.unwrap_or` 
 src/main.hype:188:43: error: `left` is must-close, and is neither closed nor passed on here
 fn left() { let left = Some(File.open(4)) }
                                           ^
+src/main.hype:191:30: error: `Keeps` is must-close, and `T` of `Ends` takes no must-close type: a parameter marked `@must_close` does
+struct Early { behind: &Ends[Keeps], inside: Ends[Keeps] }
+                             ^^^^^
+src/main.hype:191:51: error: `Keeps` is must-close, and `T` of `Ends` takes no must-close type: a parameter marked `@must_close` does
+struct Early { behind: &Ends[Keeps], inside: Ends[Keeps] }
+                                                  ^^^^^
+src/main.hype:194:28: error: `Keeps` is must-close, and `T` of `Ends` takes no must-close type: a parameter marked `@must_close` does
+struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
+                           ^^^^^
+src/main.hype:194:72: error: `Wraps[Keeps]` is must-close, and `T` of `Ends` takes no must-close type: a parameter marked `@must_close` does
+struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
+                                                                       ^^^^^^^^^^^^
+src/main.hype:194:78: error: `Keeps` is must-close, and `T` of `Wraps` takes no must-close type: a parameter marked `@must_close` does
+struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
+                                                                             ^^^^^

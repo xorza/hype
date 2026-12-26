@@ -12,7 +12,7 @@ bool own_region(Type type) {
 
 static Generics arguments_of(Type type) {
     if (record_if_any(type)) {
-        return record_of(type)->generics;
+        return named_record(type)->generics;
     }
     if (type.kind == DYN_TYPE) {
         return trait_arguments(object_bound(type));
@@ -42,6 +42,10 @@ size_t region_count(Type type) {
         }
     }
     return count;
+}
+
+bool holds_reference(Type type) {
+    return region_count(type) != 0;
 }
 
 SourceRegion declared_region(Type pattern, Type type, size_t position) {
@@ -308,7 +312,7 @@ static void info_at(Type type, size_t first, size_t position, RegionInfo *info) 
             if (dynamic) {
                 info->hides = true;
             } else {
-                const Record *r = record_of(type)->item->value.record;
+                const Record *r = named_record(type)->item->value.record;
                 info->invariant = info->invariant || r->invariant;
                 info->hides = r->hides;
             }

@@ -133,7 +133,7 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
     const Token *label = arg->kind == N_LABELED ? token_of(arg, R_NAME) : arg->first;
     const Member *member = variant_field(record_if_any(type), variant, name);
     if (member) {
-        note_use(c->module, label, record_of(type)->item->module, member->at);
+        note_use(c->module, label, named_record(type)->item->module, member->at);
     } else {
         const char *owner = combine(c->arena, declared_name(type), ".", variant->name);
         const char *prefix = combine(c->arena, "`", owner, "` has no field `");

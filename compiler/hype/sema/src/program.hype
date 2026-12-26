@@ -154,8 +154,6 @@ export struct Program {
     pub named_types: Vec[NamedType],
     /// Each associated type with a bound of its own.
     pub bounded_assocs: Vec[BoundedAssoc],
-    /// The types whose fields are being filled in, each held by value by the one before it.
-    pub filling: Vec[TyId],
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
     pub bounds: SideTable[Def, Run],
     /// Each `impl` block's run of `predicates`.
@@ -423,7 +421,6 @@ impl Program {
             unread_bounds: Vec.new(heap),
             named_types: Vec.new(heap),
             bounded_assocs: Vec.new(heap),
-            filling: Vec.new(heap),
             bounds: SideTable.new(heap),
             impl_bounds: SideTable.new(heap),
             unmet_chains: Vec.new(heap),

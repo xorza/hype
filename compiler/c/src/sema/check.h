@@ -22,7 +22,6 @@ typedef struct {
     const Record *layout;
     bool invalid_hint;
     const Node *boxed_arg;
-    const Node *reserved_type, *call_arguments;
     Type boxed_fn;
     Tag exposure;
     bool indirect;
@@ -113,6 +112,7 @@ void check_body(Checked *checked, Function *f);
 void finish_body(Checked *checked, Function *f);
 void check_bodies(Checked *checked, Function *first);
 bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type);
+void check_argument_uses(Checker *c);
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t count);
 Type default_type(Checker *c, const Item *item, Parameter *p);

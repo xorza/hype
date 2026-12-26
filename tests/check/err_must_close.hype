@@ -190,6 +190,13 @@ fn options() {
 
 // An `Option[File]` is must-close.
 fn left() { let left = Some(File.open(4)) }
+
+// A field is told of whether what its argument holds is declared before it or after.
+struct Early { behind: &Ends[Keeps], inside: Ends[Keeps] }
+struct Ends[T] { value: *T }
+struct Keeps { file: File }
+struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
+struct Wraps[T] { value: T }
 //- fs
 @must_close
 pub struct Handle { fd: i32 }

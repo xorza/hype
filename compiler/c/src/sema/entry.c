@@ -179,7 +179,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
     if (called->index == SIZE_MAX) {
         enqueue(checked, called);
         lower_body(checked, entry);
-        instantiate_body(checked, called);
+        (void)instantiate_body(checked, called);
         check_bodies(checked, called->next);
     }
     if (test && (!entry->package->built || !test_present(entry))) {

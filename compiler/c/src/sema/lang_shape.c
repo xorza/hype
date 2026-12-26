@@ -383,7 +383,7 @@ static bool projection(Type type, const char *name) {
            !strcmp(projection_name(parameter_if_any(type)), name);
 }
 static bool item_type(Type type, Lang item, size_t arguments) {
-    return is_lang(type, item) && record_of(type)->generics.count == arguments;
+    return is_lang(type, item) && named_record(type)->generics.count == arguments;
 }
 static bool matches(Form form, Type type, size_t first) {
     if (type.kind == UNKNOWN) {
@@ -408,7 +408,7 @@ static bool matches(Form form, Type type, size_t first) {
                projection(*element_of(type), "Output");
     case NEXT_ITEM:
         return item_type(type, LI_OPTION, 1) &&
-               projection(record_of(type)->generics.args[0].type, "Item");
+               projection(named_record(type)->generics.args[0].type, "Item");
     case INTO_ITER:
         return projection(type, "IntoIter");
     case ORDERING:
@@ -417,7 +417,8 @@ static bool matches(Form form, Type type, size_t first) {
         return type.kind == SHARED_REF && element_of(type)->kind == STR_TYPE;
     case STATE_PTR:
         return type.kind == MUT_PTR && element_of(type)->kind == STRUCT_TYPE &&
-               record_of(*element_of(type))->item && !record_of(*element_of(type))->generics.count;
+               named_record(*element_of(type))->item &&
+               !named_record(*element_of(type))->generics.count;
     case BYTES_PTR:
     case BYTES_MUT:
         return type.kind == (form == BYTES_PTR ? RAW_PTR : MUT_PTR) &&
@@ -426,15 +427,15 @@ static bool matches(Form form, Type type, size_t first) {
         return type.kind == MUT_PTR && same_type(*element_of(type), primitive("u64"));
     case ALLOCATION:
         return item_type(type, LI_OPTION, 1) &&
-               matches(BYTES_MUT, record_of(type)->generics.args[0].type, first);
+               matches(BYTES_MUT, named_record(type)->generics.args[0].type, first);
     case VALUE_PTR:
         return type.kind == MUT_PTR && parameter(*element_of(type), 0);
     case BOX_REF:
     case BOX_MUT:
         return type.kind == (form == BOX_REF ? SHARED_REF : MUT_REF) &&
                item_type(*element_of(type), LI_BOX, 2) &&
-               parameter(record_of(*element_of(type))->generics.args[0].type, 0) &&
-               parameter(record_of(*element_of(type))->generics.args[1].type, 1);
+               parameter(named_record(*element_of(type))->generics.args[0].type, 0) &&
+               parameter(named_record(*element_of(type))->generics.args[1].type, 1);
     case VALUE_REF:
     case VALUE_MUT:
         return type.kind == (form == VALUE_REF ? SHARED_REF : MUT_REF) &&
@@ -459,12 +460,12 @@ static bool matches(Form form, Type type, size_t first) {
                !trait_arguments(object_bound(*element_of(type))).count;
     case PARSED:
         return item_type(type, LI_RESULT, 2) &&
-               parameter(record_of(type)->generics.args[0].type, 0) &&
-               projection(record_of(type)->generics.args[1].type, "Error");
+               parameter(named_record(type)->generics.args[0].type, 0) &&
+               projection(named_record(type)->generics.args[1].type, "Error");
     case NUMBER_RESULT:
         return item_type(type, LI_RESULT, 2) &&
-               parameter(record_of(type)->generics.args[0].type, 0) &&
-               item_type(record_of(type)->generics.args[1].type, LI_PARSE_ERROR, 0);
+               parameter(named_record(type)->generics.args[0].type, 0) &&
+               item_type(named_record(type)->generics.args[1].type, LI_PARSE_ERROR, 0);
     case VOID_FORM:
         return type.kind == UNIT;
     case NEVER_FORM:

@@ -127,46 +127,55 @@ static Mir *body(Arena *arena, Function *f) {
     }
     return mir;
 }
-static void too_deep(Arena *arena, const Function *caller, const Function *callee,
-                     const Instruction *i) {
-    const Function *root = caller;
-    while (root->caller && root->caller->origin) {
-        root = root->caller;
+// The calls that lead to an instance, the outermost first and each once, after `first` other notes.
+static Note *call_chain(Arena *arena, const Function *f, size_t first, size_t *count) {
+    size_t depth = 0;
+    for (const Function *at = f; at && at->origin && at->caller; at = at->caller) {
+        ++depth;
     }
-    const char *name = caller->origin ? caller->origin->name : callee->origin->name;
-    const Function *stated = i->at->kind == CALL ? i->at->value.callee : NULL;
-    const char *called_name =
-        stated && stated->origin ? stated->origin->name : callee->origin->name;
-    Note *again = NEW(arena, Note, 1);
-    *again = (Note){&caller->module->syntax.file, span_of(i->at->node),
-                    combine(arena, "an instance of `", name, "` is made here")};
-    const bool same_module = root->caller && root->caller->module == caller->module;
-    diagnose(
-        &caller->module->syntax,
-        (Problem){.span = again->span,
-                  .text = combine(
-                      arena, "this call makes an instance of `", called_name,
-                      caller->depth >= 128
-                          ? "` deeper than the 128 instances a program may make inside one another"
-                          : "` whose arguments are written with more than 65536 types"),
-                  .note_file = &caller->module->syntax.file,
-                  .note_span = same_module ? span_of(root->called_at) : again->span,
-                  .more_notes = again,
-                  .note_count = same_module ? 1U : 0U,
-                  .note = again->text});
+    const Function **path = (const Function **)NEW(arena, const Function *, depth);
+    Note *chain = NEW(arena, Note, first + depth);
+    size_t length = 0;
+    for (const Function *at = f; length < depth; at = at->caller) {
+        path[length++] = at;
+    }
+    *count = first;
+    while (depth) {
+        const Function *at = path[--depth];
+        const Source *file = &at->caller->module->syntax.file;
+        const Span span = span_of(at->called_at);
+        size_t i = first;
+        while (i < *count && (chain[i].file != file || chain[i].span.start != span.start ||
+                              chain[i].span.end != span.end)) {
+            ++i;
+        }
+        if (i == *count) {
+            chain[(*count)++] = (Note){
+                .file = file,
+                .span = span,
+                .text = combine(arena, "an instance of `", at->origin->name, "` is made here")};
+        }
+    }
+    return chain;
+}
+static void refuse_instance(Arena *arena, const Function *caller, const Function *callee,
+                            const Function *last, const Instruction *call, const char *reason) {
+    const Function *stated = call->at->kind == CALL ? call->at->value.callee : NULL;
+    // The impl of a trait's function is named once the instance is one of the program.
+    const char *name =
+        !callee->caller && stated && stated->origin ? stated->origin->name : callee->origin->name;
+    Problem problem = {.span = span_of(call->at->node),
+                       .text = combine(arena, "this call makes an instance of `", name, reason)};
+    problem.more_notes = call_chain(arena, last, 0, &problem.note_count);
+    diagnose(&caller->module->syntax, problem);
 }
 void note_instance(const Function *f, size_t first) {
     Syntax *s = &f->module->syntax;
     if (first == s->problem_count) {
         return;
     }
-    const Function **path = (const Function **)NEW(s->arena, const Function *, f->depth + 1);
-    size_t depth = 0;
-    for (const Function *at = f->caller; at && at->origin && at->caller; at = at->caller) {
-        assert(depth < f->depth);
-        path[depth++] = at;
-    }
-    Note *chain = NEW(s->arena, Note, depth + 1);
+    size_t count = 0;
+    Note *chain = call_chain(s->arena, f->caller, 1, &count);
     chain[0] = (Note){.text = combine(s->arena, "found in the instance `", f->name, "`")};
     if (f->caller) {
         chain[0].file = &f->caller->module->syntax.file;
@@ -174,23 +183,6 @@ void note_instance(const Function *f, size_t first) {
     } else if (f->called_at && f->default_of) {
         chain[0].file = &f->default_of->module->syntax.file;
         chain[0].span = span_of(f->called_at);
-    }
-    size_t count = 1;
-    while (depth) {
-        const Function *at = path[--depth];
-        const Source *file = &at->caller->module->syntax.file;
-        const Span span = span_of(at->called_at);
-        size_t i = 1;
-        while (i < count && (chain[i].file != file || chain[i].span.start != span.start ||
-                             chain[i].span.end != span.end)) {
-            ++i;
-        }
-        if (i == count) {
-            chain[count++] = (Note){
-                .file = file,
-                .span = span,
-                .text = combine(s->arena, "an instance of `", at->origin->name, "` is made here")};
-        }
     }
     for (size_t i = first; i < s->problem_count; ++i) {
         Problem *issue = &s->problems[i];
@@ -208,13 +200,31 @@ void note_instance(const Function *f, size_t first) {
         issue->note_count += count;
     }
 }
-void instantiate_body(Checked *checked, Function *f) {
-    for (size_t i = 0; i < f->generics.count; ++i) {
-        (void)materialize_argument(checked->program->arena, f->generics.args[i].type);
+static bool too_large(Type type) {
+    return type.nested >= TYPE_LIMIT;
+}
+// Whether a body holds or measures a type past the limit, as one of a generic function may once the
+// arguments are put in.
+static bool holds_too_large(const Mir *mir) {
+    for (const Local *l = mir->locals; l; l = l->next) {
+        if (too_large(l->type)) {
+            return true;
+        }
     }
+    for (const BasicBlock *b = mir->blocks; b; b = b->next) {
+        for (const Instruction *i = b->first; i; i = i->next) {
+            if ((i->kind == QUERY_LAYOUT || i->kind == DYNAMIC_LAYOUT) &&
+                too_large(i->args[0].type)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+bool instantiate_body(Checked *checked, Function *f) {
     if (!f->mir && f->intrinsic == PTR_DROP) {
         drop_method(checked, f);
-        return;
+        return true;
     }
     if (!f->mir && f->trait) {
         const Lang lang = f->trait->lang;
@@ -233,8 +243,14 @@ void instantiate_body(Checked *checked, Function *f) {
     } else if (!f->mir && f->origin->mir) {
         f->body = f->origin->body;
         f->mir = body(checked->program->arena, f);
+        if (holds_too_large(f->mir)) {
+            f->mir = NULL;
+            f->invalid = true;
+            return false;
+        }
         finish_body(checked, f);
     }
+    return true;
 }
 static void pending_bodies(Checked *checked, Function *first) {
     if (first) {
@@ -242,10 +258,11 @@ static void pending_bodies(Checked *checked, Function *first) {
         lower(checked, first);
     }
 }
-static void instantiate(Checked *checked, Function *f) {
+static bool instantiate(Checked *checked, Function *f) {
     Function **pending = checked->tail;
-    instantiate_body(checked, f);
+    const bool made = instantiate_body(checked, f);
     pending_bodies(checked, *pending);
+    return made;
 }
 typedef struct {
     Checked *checked;
@@ -276,16 +293,29 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
         }
     }
     Checked *checked = work->checked;
-    if (caller->depth >= 128 || argument_types(callee->generics) > TYPE_LIMIT) {
+    Arena *arena = checked->program->arena;
+    if (argument_types(callee->generics) > TYPE_LIMIT) {
         caller->invalid = true;
-        too_deep(checked->program->arena, caller, callee, at);
+        refuse_instance(arena, caller, callee, caller, at,
+                        "` whose arguments are written with more than 65536 types");
         return;
     }
     callee->depth = caller->depth + 1;
     callee->caller = caller;
     callee->called_at = at->at->node;
+    if (callee->depth > 128) {
+        caller->invalid = true;
+        refuse_instance(arena, caller, callee, callee, at,
+                        "` deeper than the 128 instances a program may make inside one another");
+        return;
+    }
     enqueue(checked, callee);
-    instantiate(checked, callee);
+    if (!instantiate(checked, callee)) {
+        caller->invalid = true;
+        refuse_instance(arena, caller, callee, caller, at,
+                        "` that holds a type written with more than 65536 types");
+        return;
+    }
     schedule(work, callee);
 }
 static void reach_body(Work *work, Function *caller) {

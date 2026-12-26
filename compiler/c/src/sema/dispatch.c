@@ -99,7 +99,7 @@ static bool states_same(Type one, Type other, size_t index) {
     if (!record_if_any(one) || !record_if_any(other)) {
         return false;
     }
-    const Generics a = record_of(one)->generics, b = record_of(other)->generics;
+    const Generics a = named_record(one)->generics, b = named_record(other)->generics;
     return index < a.count && index < b.count && !argument_variable(a.args[index]) &&
            same_argument(a.args[index], b.args[index]);
 }
@@ -116,7 +116,7 @@ static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
         for (const Implementation *impl = item->value.trait->impls; impl; impl = impl->next) {
             Type pattern = impl->header.args.args[0].type;
             if (record_if_any(owner) && record_if_any(pattern) &&
-                record_of(pattern)->item != record_of(owner)->item) {
+                named_record(pattern)->item != named_record(owner)->item) {
                 continue;
             }
             const Type own = open_impl_owner(c->arena, impl);
@@ -131,7 +131,7 @@ static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
                 continue;
             }
             // Report the first argument in declaration order that the impls do not all state alike.
-            const Generics g = record_of(owner)->generics;
+            const Generics g = named_record(owner)->generics;
             for (size_t j = 0; j < g.count && j < fits.differing; ++j) {
                 if (argument_variable(g.args[j]) && !states_same(fits.first, own, j)) {
                     fits.differing = j;
@@ -163,7 +163,7 @@ Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const 
     }
     const Fits fits = fitting_impls(c, *owner, at);
     if (fits.differing != SIZE_MAX) {
-        cannot_infer(c, base, record_of(*owner)->generics.params[fits.differing]->name);
+        cannot_infer(c, base, named_record(*owner)->generics.params[fits.differing]->name);
         return NULL;
     }
     if (fits.first.kind == UNKNOWN || !equate(fits.first, *owner)) {
@@ -245,7 +245,7 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
         return method;
     }
     const Item *trait = method->trait->item;
-    const char *id = record_if_any(owner) ? record_of(owner)->item->name : owner.name;
+    const char *id = record_if_any(owner) ? named_record(owner)->item->name : owner.name;
     Buffer msg = {.arena = c->arena};
     const char *parts[] = {"`",
                            id,

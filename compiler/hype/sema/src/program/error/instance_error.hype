@@ -8,7 +8,7 @@ use program.{INSTANCE_DEPTH_MAX, Program}
 use program.def.DefId
 use program.entry.Entry
 use program.error.{text_at, told}
-use program.instance.InstanceId
+use program.instance.{Caller, InstanceId}
 use program.names.{item_name, ty_name, ty_phrase}
 use program.ty.TyId
 use program.types.NODES_MAX
@@ -49,6 +49,12 @@ pub enum InstanceError {
     /// An instance of a generic function whose arguments have more than [`NODES_MAX`] nodes, which
     /// the body of `caller` makes at `at`.
     InstanceTooLarge(def: DefId, caller: InstanceId, at: Location),
+    /// An instance of a generic function that holds or measures a type of more than [`NODES_MAX`]
+    /// nodes, at the call that makes it.
+    InstanceHoldsTooLarge(instance: InstanceId),
+    /// A constant of a block, `def`, of arguments that have more than [`NODES_MAX`] nodes, which is
+    /// named at `at`.
+    ConstantTooLarge(def: DefId, at: Location),
     /// The call that makes one instance more than a program may have.
     TooManyInstances(
         at: Location,
@@ -138,13 +144,11 @@ impl InstanceError {
             ),
             .InstanceTooDeep(instance) => {
                 program.note_callers(instance, &mut notes)
-                let caller = program.callers.get(&instance)
-                let at = (caller else { panic("an instance too deep is called") }).at
                 let message = String.from(
                     program.heap,
                     "this call makes an instance of `${item_name(program, program.instances[instance].def)}` deeper than the ${INSTANCE_DEPTH_MAX} instances a program may make inside one another",
                 )
-                (message: message.move(), location: at)
+                (message: message.move(), location: call_of(program, instance))
             },
             .InstanceTooLarge(def:, caller:, at:) => {
                 program.note_callers(caller, &mut notes)
@@ -154,6 +158,23 @@ impl InstanceError {
                 )
                 (message: message.move(), location: at)
             },
+            .InstanceHoldsTooLarge(instance) => {
+                if program.callers.get(&instance) is Some(Caller(instance: Some(caller), ..)) {
+                    program.note_callers(*caller, &mut notes)
+                }
+                let message = String.from(
+                    program.heap,
+                    "this call makes an instance of `${item_name(program, program.instances[instance].def)}` that holds a type written with more than ${NODES_MAX} types",
+                )
+                (message: message.move(), location: call_of(program, instance))
+            },
+            .ConstantTooLarge(def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${item_name(program, def)}` is asked here of a type written with more than ${NODES_MAX} types",
+                ),
+                location: at,
+            ),
             .TooManyInstances(at:, max:) => (
                 message: String.from(
                     program.heap,
@@ -200,3 +221,9 @@ impl InstanceError {
 /// A run in a ring of them: the instance, and where it waits for the next.
 @derive(Copy)
 pub struct RingStep { pub instance: InstanceId, pub at: Location }
+
+/// The call that makes `instance`, which no root of a walk is.
+fn call_of(program: &Program, instance: InstanceId) -> Location {
+    let caller = program.callers.get(&instance)
+    (caller else { panic("an instance with arguments is called") }).at
+}

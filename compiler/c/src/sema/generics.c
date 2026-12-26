@@ -220,8 +220,24 @@ void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t mi
     repeat(&message, 0, 1);
     check_error(c, at, message.data);
 }
+typedef struct ArgumentUse ArgumentUse;
+struct ArgumentUse {
+    const Node *at;
+    Module *module;
+    const char *name;
+    const Parameter *param;
+    Type type;
+    ArgumentUse *next;
+};
 bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type) {
     const bool too_large = unsized(type) && !p->unsized && type.kind != FUNCTION_TYPE;
+    if (!too_large && !p->must_close && !c->checked->holdings_ready) {
+        // A type can be an argument before the fields of what it holds have been read.
+        ArgumentUse *use = NEW(c->arena, ArgumentUse, 1);
+        *use = (ArgumentUse){at, c->module, name, p, type, c->checked->arguments};
+        c->checked->arguments = use;
+        return true;
+    }
     if (!too_large && (p->must_close || !must_close(type))) {
         return true;
     }
@@ -235,6 +251,16 @@ bool accepts_argument(Checker *c, const Node *at, const char *name, const Parame
                             ? "` takes no such type: a parameter marked `@unsized` does"
                             : "` takes no must-close type: a parameter marked `@must_close` does"));
     return false;
+}
+void check_argument_uses(Checker *c) {
+    c->checked->holdings_ready = true;
+    Checker use = {.arena = c->arena, .checked = c->checked};
+    for (const ArgumentUse *a = c->checked->arguments; a; a = a->next) {
+        use.module = a->module;
+        use.syntax = &a->module->syntax;
+        (void)accepts_argument(&use, a->at, a->name, a->param, a->type);
+    }
+    c->checked->arguments = NULL;
 }
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t total) {
@@ -257,12 +283,7 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
         } else {
             const bool outer = c->indirect;
             c->indirect = outer || p->unsized || p->indirect;
-            const Node *reserved = c->reserved_type;
-            if (c->call_arguments == at) {
-                c->reserved_type = n;
-            }
             const Type ty = type_expression(c, n);
-            c->reserved_type = reserved;
             c->indirect = outer;
             if (ty.kind == UNKNOWN) {
                 valid = false;
@@ -311,7 +332,7 @@ static bool gives_parameter(Type type) {
         return false;
     }
     const Generics g = bound_if_any(type)    ? trait_arguments(object_bound(type))
-                       : record_if_any(type) ? record_of(type)->generics
+                       : record_if_any(type) ? named_record(type)->generics
                                              : (Generics){0};
     for (size_t i = 0; i < g.count; ++i) {
         if (gives_parameter(g.args[i].type)) {
@@ -370,9 +391,6 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         args.args[i].type = substitute(c->arena, args, ty);
     }
     require_bounds(c, site, args);
-    if (c->reserved_type == n && (!c->call_arguments || master->derived)) {
-        return reserve_instance(c->arena, master, args);
-    }
     return record_instance(c->arena, master, args);
 }
 void infer_from_expr(Checker *c, Generics g, Type pattern, const Node *n) {
