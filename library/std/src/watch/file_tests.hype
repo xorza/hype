@@ -134,8 +134,9 @@ test "more than the system keeps is found by looking at all" async fn(
     mut watch = start(heap, "build/watch/many", &[]).await()
     defer watch.close()
     write_text("build/watch/many/a", "1")?
-    // Two events each, and Linux keeps 16,384.
-    for _ in 0..4500_u32 {
+    // Four events each. Linux keeps 16,384, and Windows 4,096 of so short a name.
+    let rounds = comptime if target.os == Os.Linux { 4500_u32 } else { 1200 }
+    for _ in 0..rounds {
         Fs.rename("build/watch/many/a", "build/watch/many/b")?
         Fs.rename("build/watch/many/b", "build/watch/many/a")?
     }

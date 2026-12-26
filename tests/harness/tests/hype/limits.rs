@@ -204,13 +204,14 @@ fn a_function_is_longer_than_a_conditional_branch_reaches() {
     assert_eq!(ended(&mut program.native(), &program.above), printed(""));
 }
 
-/// A body that awaits 2,000 calls is built in 120 MB, with 150 bytes a call for a debugger, and goes on after each where it left off: every
+/// A body that awaits 2,000 calls is built in 140 MB, of which the library takes 80 and 14 are left for it to grow, with 150 bytes a call for a
+/// debugger, and goes on after each where it left off: every
 /// third gives its value at once, so a place is come to from the call before it too. On one processor,
 /// as each more has a thread and memory of its own. Only Linux holds a process to that.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
-    const LIMIT_MB: usize = 120;
+    const LIMIT_MB: usize = 140;
 
     if !HOST.ends_with("-linux") {
         return;
