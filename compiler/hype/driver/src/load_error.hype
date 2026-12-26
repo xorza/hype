@@ -211,7 +211,7 @@ fn list(names: &[String], message: &mut String) {
 }
 
 /// Everything wrong in a manifest or a workspace's file.
-pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError]) -> LoadError {
+pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError]) -> Report {
     mut report = Report.new(heap)
     let file = report.file(source.move())
     for error in ast.errors() {
@@ -220,7 +220,7 @@ pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError
     for error in errors {
         report.add(error.diagnostic(heap, file))
     }
-    LoadError.Manifest(report.move())
+    report
 }
 
 test "each error prints as a line, and below it what it leaves out" fn(heap: Heap) {

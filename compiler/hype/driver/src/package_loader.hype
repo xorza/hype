@@ -82,7 +82,7 @@ impl PackageLoader {
         for place in 0..self.workspaces.len() {
             let file = self.workspaces[place] else { continue }
             let workspace = &self.graph.workspaces[place]
-            let stated = workspace.stated.as_ref() else { continue }
+            let stated = workspace.stated() else { continue }
             for nth in 0..stated.dependencies().len() {
                 let dependency = &stated.dependencies()[nth]
                 if self.named(&workspace.folder, dependency) is Some(package) {
@@ -212,7 +212,7 @@ impl PackageLoader {
             uses Fs {
         let heap = self.heap
         let node = &mut self.graph.nodes[place]
-        let manifest = node.take_source()?
+        let manifest = node.take_source(heap)?
         let chooser = node.chooser
         let workspace = match node.workspace {
             Some(workspace) => Some(self.workspace(workspace)),

@@ -85,7 +85,7 @@ fn workspace(heap: Heap, folder: &Str, reader: Reader) -> Result[Option[Workspac
     if workspace is Some(_) {
         return Ok(workspace.move())
     }
-    fail broken(heap, source.move(), &ast, errors.as_slice())
+    fail LoadError.Manifest(broken(heap, source.move(), &ast, errors.as_slice()))
 }
 
 /// The folder of a member of the workspace in `folder`: in it, and in no workspace nearer to the

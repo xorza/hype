@@ -754,6 +754,56 @@ fn a_release_that_cannot_be_used_says_why() {
     assert_eq!(ended(&mut without, &remotes.root), gave(1, "", no_git));
 }
 
+/// Each error of a manifest once, by the line, whoever's it is: also where a release is chosen, which reads the manifests
+/// before the packages are loaded.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn what_is_wrong_in_a_manifest_is_told_once() {
+    let remotes = Remotes::new("manifests");
+    let source = ("src/a.hype", "");
+    let good = remotes.release(
+        "a",
+        "v1.0.0",
+        &[("package.hype", &manifest("a", "1.0.0", "")), source],
+    );
+    let wrong = "colour = 1\nname = \"mona.b\"\nversion = 2\n";
+    let bad = remotes.release("b", "v1.0.0", &[("package.hype", wrong), source]);
+    let told = |path: &str| {
+        format!(
+            "{path}:1:1: error: a manifest has no key of this name\ncolour = 1\n^^^^^^\n\
+             {path}:3:11: error: expected a string with no substitution\nversion = 2\n          ^\n"
+        )
+    };
+    remotes.write(&[
+        ("app/src/main.hype", "fn main() { }\n"),
+        (
+            "app/package.hype",
+            &app(&format!("b: {}", entry("b", "v1.0.0", &bad)), ""),
+        ),
+        ("all/workspace.hype", "members = [\"app\", \"b\"]\n"),
+        (
+            "all/app/package.hype",
+            &app(&format!("a: {}", entry("a", "v1.0.0", &good)), ""),
+        ),
+        ("all/app/src/main.hype", "fn main() { }\n"),
+        ("all/b/package.hype", wrong),
+        ("all/b/src/b.hype", ""),
+        ("b/package.hype", wrong),
+        ("b/src/b.hype", ""),
+    ]);
+    let release = format!(
+        "fetching `https://example.org/b` v1.0.0\n{}",
+        told("https://example.org/b@v1.0.0/package.hype")
+    );
+    for (folder, expected) in [
+        ("app", release),
+        ("all", told("all/b/package.hype")),
+        ("b", told("b/package.hype")),
+    ] {
+        assert_eq!(remotes.hype(&["check", folder]), gave(1, "", &expected));
+    }
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_folder_or_a_pin_takes_the_place_of_a_release() {

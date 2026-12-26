@@ -32,6 +32,7 @@ use reader.Reader
 use release_error.ReleaseError
 use releases.{Releases, unusable}
 use sema.program.package.Chooser
+use source.report.Report
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -49,10 +50,6 @@ pub struct PackageGraph {
     pub workspaces: Vec[WorkspaceNode],
     /// The member that is the package every other sees, of a workspace that lists what is asked for.
     pub core: Option[usize],
-    /// How many of the nodes have their needs, which are the first.
-    followed_count: usize,
-    /// Whether one of these depends on a package of a repository.
-    has_release: bool,
     /// By the real paths of their folders.
     places: Map[String, usize],
     workspace_places: Map[String, usize],
@@ -65,28 +62,38 @@ pub struct PackageGraph {
 /// A package of a build.
 pub struct PackageNode {
     pub folder: Folder,
-    /// Its manifest's text, or why it is not read: `None` once it is given away.
-    source: Option[Result[SourceFile, LoadError]],
+    file: ManifestFile,
     /// Where it is fetched from, where it is.
     pub origin: Option[Origin],
-    /// That of a package in a folder: `None` where it has errors, which the check reports.
-    manifest: Option[Manifest],
     /// The workspace that lists it.
     pub workspace: Option[usize],
     pub chooser: Chooser,
-    /// The node of each dependency, in the order the manifest names them.
+    /// The node of each dependency, in the order the manifest names them, once the graph is resolved.
     pub needs: Vec[usize],
+}
+
+/// The manifest of a package, as far as it came.
+enum ManifestFile {
+    /// It cannot be read, which is told as the package is loaded.
+    Unread(cause: LoadError),
+    /// It has errors, which `report` has too.
+    Wrong(source: SourceFile, report: Report),
+    /// That of a package in a folder.
+    Read(source: SourceFile, manifest: Manifest),
+    /// That of a release, whose manifest the choice goes by.
+    Released(source: SourceFile),
+    /// The program has it, of the package of this name.
+    Given(name: Option[String]),
 }
 
 pub struct WorkspaceNode {
     pub folder: Folder,
     pub source: SourceFile,
-    /// `None` where the file has errors.
-    pub stated: Option[Workspace],
+    stated: Result[Workspace, Report],
 }
 
-/// Where a package in a folder says another is.
-enum Need { Folder(path: String), Release }
+/// A dependency of a package in a folder, as its manifest has it.
+enum AskedAt { Folder(path: String), Release(name: String) }
 
 /// What a package in a folder asks for, before the choice.
 enum Asked {
@@ -94,9 +101,6 @@ enum Asked {
     /// What the choice has of this name: a release, or a folder's package that a pin puts in the place of another.
     Name(name: String),
 }
-
-/// The node of what a repository holds, until it is known which release of it is taken.
-comptime UNKNOWN: usize = 0xffff_ffff
 
 impl PackageGraph {
     pub fn new(heap: Heap, reader: Reader) -> PackageGraph {
@@ -107,8 +111,6 @@ impl PackageGraph {
             nodes: Vec.new(heap),
             workspaces: Vec.new(heap),
             core: None,
-            followed_count: 0,
-            has_release: false,
             places: Map.new(heap),
             workspace_places: Map.new(heap),
             kept: Map.new(heap),
@@ -129,10 +131,19 @@ impl PackageGraph {
             graph.roots.push(root)
         }
         graph.core = graph.member_core()?
-        graph.follow_folders()
+        mut asked: Vec[Vec[Asked]] = Vec.new(heap)
+        graph.follow_folders(&mut asked)
         let has_pins = graph.rules() is Some(rules) && !rules.pins.is_empty()
-        if graph.has_release || has_pins {
-            graph.choose()?
+        if has_pins || asked.iter().any(|all| all.iter().any(|one| *one is .Name(_))) {
+            graph.choose(asked.move())?
+            return Ok(graph.move())
+        }
+        for (at: node, item: all) in asked.iter().enumerate() {
+            for one in all {
+                if *one is .Folder(need) {
+                    graph.nodes[node].needs.push(need)
+                }
+            }
         }
         Ok(graph.move())
     }
@@ -145,7 +156,7 @@ impl PackageGraph {
         for root in &self.roots {
             let workspace = &self.workspaces[(self.nodes[*root].workspace else { continue })]
             // What is wrong with it is reported by the check.
-            let stated = workspace.stated.as_ref() else { continue }
+            let stated = workspace.stated() else { continue }
             for member in stated.members() {
                 let above = workspace.folder.shown.as_str()
                 paths.push(join(heap, above, member.path.as_str()))
@@ -193,21 +204,19 @@ impl PackageGraph {
 
     /// Holds that a workspace's file has no error, as what follows needs its members.
     pub fn require_workspace(self: &mut Self, place: usize) -> Result[(), LoadError] {
-        let heap = self.heap
-        let workspace = &self.workspaces[place]
-        if workspace.stated is None {
-            let text = workspace.source.text()
-            let ast = Ast.parse_manifest(heap, text)
-            mut errors: Vec[ManifestError] = Vec.new(heap)
-            Workspace.read(heap, &ast, text, &mut self.symbols, &mut errors).drop()
-            fail broken(heap, workspace.source.copy(heap), &ast, errors.as_slice())
+        let stated = &mut self.workspaces[place].stated
+        if stated is Ok(_) {
+            return Ok(())
         }
-        Ok(())
+        match replace(stated, Err(Report.new(self.heap))) {
+            Ok(_) => Ok(()),
+            Err(report) => fail LoadError.Manifest(report.move()),
+        }
     }
 
     /// What a workspace's file states, which has no error.
     pub fn whole_workspace(self: &Self, workspace: usize) -> &Workspace {
-        self.workspaces[workspace].stated.as_ref() else { panic("it is required") }
+        self.workspaces[workspace].stated() else { panic("it is required") }
     }
 
     /// The node of the package in `folder`, which is read where it is new.
@@ -223,21 +232,17 @@ impl PackageGraph {
         let source = read_as(self.heap, at.as_str(), shown.move(), self.reader)
         let node = match source.move() {
             Ok(source) => match self.local_workspace(&folder) {
-                Ok(workspace) => {
-                    let manifest = self.manifest(&source, workspace)
-                    (source: Ok(source.move()), manifest: manifest.move(), workspace:)
-                },
-                Err(error) => (source: Err(error.move()), manifest: None, workspace: None),
+                Ok(workspace) => (file: self.manifest_file(source.move(), workspace), workspace:),
+                Err(cause) => (file: ManifestFile.Unread(cause.move()), workspace: None),
             },
-            Err(error) => (source: Err(error.move()), manifest: None, workspace: None),
+            Err(cause) => (file: ManifestFile.Unread(cause.move()), workspace: None),
         }
-        let (source:, manifest:, workspace:) = node.move()
+        let (file:, workspace:) = node.move()
         self.nodes.push(
             PackageNode(
                 folder: folder.move(),
-                source: Some(source.move()),
+                file: file.move(),
                 origin: None,
-                manifest: manifest.move(),
                 workspace:,
                 chooser: Chooser.Root,
                 needs: Vec.new(self.heap),
@@ -246,43 +251,38 @@ impl PackageGraph {
         place
     }
 
-    /// Finds what every package that lies in a folder needs, those it adds among them.
-    fn follow_folders(self: &mut Self)
+    /// Finds what each package that lies in a folder asks for, those that this adds among them: `asked` has it of the first
+    /// nodes, and of all after this.
+    fn follow_folders(self: &mut Self, asked: &mut Vec[Vec[Asked]])
             uses Fs {
-        while self.followed_count < self.nodes.len() {
-            let node = self.followed_count
-            self.followed_count += 1
-            mut nth = 0_usize
-            while self.need(node, nth) is Some(need) {
-                nth += 1
-                let to = match need.move() {
-                    .Folder(path) => self.reach_path(path.move()),
-                    .Release => {
-                        self.has_release = true
-                        UNKNOWN
-                    },
-                }
-                self.nodes[node].needs.push(to)
+        while asked.len() < self.nodes.len() {
+            let node = asked.len()
+            mut all: Vec[Asked] = Vec.new(self.heap)
+            while self.asked_at(node, all.len()) is Some(one) {
+                all.push(match one.move() {
+                    .Folder(path) => Asked.Folder(self.reach_path(path.move())),
+                    .Release(name) => Asked.Name(name.move()),
+                })
             }
+            asked.push(all.move())
         }
     }
 
     /// The `nth` dependency of a package that lies in a folder.
-    fn need(self: &Self, node: usize, nth: usize) -> Option[Need] {
+    fn asked_at(self: &Self, node: usize, nth: usize) -> Option[AskedAt] {
         let node = &self.nodes[node]
-        let dependency = node.manifest.as_ref()?.dependencies().get(nth)?
+        let dependency = node.manifest()?.dependencies().get(nth)?
         Some(match &dependency.source {
             .Folder(path) => {
-                let from = match dependency.stated_by {
-                    .Itself => &node.folder,
-                    .Workspace => match node.workspace {
-                        Some(workspace) => &self.workspaces[workspace].folder,
-                        None => { panic("a member's manifest alone is read with a workspace") },
-                    },
+                let from = match dependency.stated_by, node.workspace {
+                    .Workspace, Some(workspace) => &self.workspaces[workspace].folder,
+                    _, _ => &node.folder,
                 }
-                Need.Folder(join(self.heap, from.shown.as_str(), path.as_str()))
+                AskedAt.Folder(join(self.heap, from.shown.as_str(), path.as_str()))
             },
-            .Repository(_) => Need.Release,
+            .Repository(release) => {
+                AskedAt.Release(String.from(self.heap, release.name.text.as_str()))
+            },
         })
     }
 
@@ -291,7 +291,11 @@ impl PackageGraph {
             uses Fs {
         let folder = Folder.at(self.heap, path.as_str(), self.reader) catch _ { return None }
         let node = self.places.get(&folder.real)?
-        Some(self.nodes[*node].manifest.as_ref()?.name().text.as_str())
+        match &self.nodes[*node].file {
+            .Given(Some(name)) => Some(name.as_str()),
+            .Read(manifest:, ..) => Some(manifest.name().text.as_str()),
+            _ => None,
+        }
     }
 
     /// The node of the package at `path`, which is one with an error where nothing is there.
@@ -303,9 +307,8 @@ impl PackageGraph {
                 self.nodes.push(
                     PackageNode(
                         folder: Folder.nowhere(self.heap, path.move()),
-                        source: Some(Err(error.move())),
+                        file: ManifestFile.Unread(error.move()),
                         origin: None,
-                        manifest: None,
                         workspace: None,
                         chooser: Chooser.Root,
                         needs: Vec.new(self.heap),
@@ -316,16 +319,33 @@ impl PackageGraph {
         }
     }
 
-    /// Reads a manifest, `None` where it has errors.
+    /// Reads the manifest of a package in a folder.
+    fn manifest_file(
+        self: &mut Self,
+        source: SourceFile,
+        workspace: Option[usize],
+    ) -> ManifestFile {
+        match self.manifest(&source, workspace) {
+            Ok(manifest) => ManifestFile.Read(source: source.move(), manifest: manifest.move()),
+            Err(report) => ManifestFile.Wrong(source: source.move(), report: report.move()),
+        }
+    }
+
+    /// Reads a manifest, or tells what is wrong in it.
     fn manifest(
         self: &mut Self,
         source: &SourceFile,
         workspace: Option[usize],
-    ) -> Option[Manifest] {
-        mut errors: Vec[ManifestError] = Vec.new(self.heap)
-        let ast = Ast.parse_manifest(self.heap, source.text())
+    ) -> Result[Manifest, Report] {
+        let heap = self.heap
+        mut errors: Vec[ManifestError] = Vec.new(heap)
+        let ast = Ast.parse_manifest(heap, source.text())
         let standing = standing(&self.workspaces, workspace)
-        Manifest.read(self.heap, &ast, source.text(), standing, &mut self.symbols, &mut errors)
+        let symbols = &mut self.symbols
+        match Manifest.read(heap, &ast, source.text(), standing, symbols, &mut errors) {
+            Some(manifest) => Ok(manifest.move()),
+            None => fail broken(heap, source.copy(heap), &ast, errors.as_slice()),
+        }
     }
 
     /// The workspace that lists a package: the nearest one, where that one does.
@@ -351,7 +371,7 @@ impl PackageGraph {
 
     /// Whether a workspace has the member `inner`.
     fn lists(self: &Self, workspace: usize, inner: &Str) -> bool {
-        match &self.workspaces[workspace].stated {
+        match self.workspaces[workspace].stated() {
             Some(stated) => stated.members().iter().any(|member| member.path.as_str() == inner),
             // Nobody knows, and the check reports why.
             None => true,
@@ -392,6 +412,10 @@ impl PackageGraph {
         mut errors: Vec[ManifestError] = Vec.new(heap)
         let ast = Ast.parse_manifest(heap, source.text())
         let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
+        let stated = match stated.move() {
+            Some(stated) => Ok(stated.move()),
+            None => Err(broken(heap, source.copy(heap), &ast, errors.as_slice())),
+        }
         let place = self.workspaces.len()
         self.workspace_places.insert(String.from(heap, folder.real.as_str()), place).drop()
         self.workspaces.push(
@@ -405,15 +429,15 @@ impl PackageGraph {
     fn rules(self: &Self) -> Option[&RootRules] {
         let root = &self.nodes[*self.roots.as_slice().get(0)?]
         match root.workspace {
-            Some(workspace) => Some(self.workspaces[workspace].stated.as_ref()?.rules()),
-            None => root.manifest.as_ref()?.rules(),
+            Some(workspace) => Some(self.workspaces[workspace].stated()?.rules()),
+            None => root.manifest()?.rules(),
         }
     }
 
     /// Chooses a release of each package that is asked of a repository, and gives each package what it
     /// takes. The choice is over all members of a workspace, so a member is built the same alone and with
     /// the others.
-    fn choose(self: &mut Self) -> Result[(), LoadError]
+    fn choose(self: &mut Self, asked: Vec[Vec[Asked]]) -> Result[(), LoadError]
             uses Clock, Env, Fs, Out, Processes {
         let heap = self.heap
         let workspace = self.nodes[self.roots[0]].workspace
@@ -429,7 +453,8 @@ impl PackageGraph {
         mut roots = Roots.new(heap)
         mut used = self.add_pins(&mut roots, root, workspace, members[0])?
         let pinned_count = used.len()
-        self.follow_folders()
+        mut asked = asked.move()
+        self.follow_folders(&mut asked)
         for member in &members {
             if !used.contains(member) {
                 used.push(*member)
@@ -445,17 +470,20 @@ impl PackageGraph {
                 held(heap, root, roots.add_folder(manifest, shown, node, Naming.Dependency))?
             }
             next += 1
-            for need in &self.nodes[node].needs {
-                if *need != UNKNOWN &&
-                        !used.contains(need) &&
-                        self.replaced_name(&roots, *need) is None {
-                    used.push(*need)
+            for one in &asked[node] {
+                if *one is .Folder(need) &&
+                        !used.contains(&need) &&
+                        self.replaced_name(&roots, need) is None {
+                    used.push(need)
                 }
             }
         }
-        mut asked: Vec[Vec[Asked]] = Vec.new(heap)
         for node in &used {
-            asked.push(self.asked_by(&roots, *node))
+            for one in &mut asked[*node] {
+                if *one is .Folder(need) && self.replaced_name(&roots, need) is Some(name) {
+                    *one = Asked.Name(String.from(heap, name))
+                }
+            }
         }
         let choice = Choice.new(heap, roots.move())
         mut choice = held(heap, root, choice.move())?
@@ -484,9 +512,9 @@ impl PackageGraph {
             .Folder(node) => node,
             .Release(nth) => nodes[nth],
         }
-        for nth in 0..used.len() {
+        for node in &used {
             mut needs: Vec[usize] = Vec.new(heap)
-            for need in &asked[nth] {
+            for need in &asked[*node] {
                 needs.push(match need {
                     .Folder(node) => *node,
                     .Name(name) => match chosen.names.get(name) {
@@ -495,7 +523,7 @@ impl PackageGraph {
                     },
                 })
             }
-            self.nodes[used[nth]].needs = needs.move()
+            self.nodes[*node].needs = needs.move()
         }
         let named = self.named_repositories(workspace, members.as_slice())
         for nth in 0..nodes.len() {
@@ -507,29 +535,6 @@ impl PackageGraph {
             }
         }
         Ok(())
-    }
-
-    /// What a package in a folder asks for, in the order its manifest names it.
-    fn asked_by(self: &Self, roots: &Roots, node: usize) -> Vec[Asked] {
-        let heap = self.heap
-        mut asked: Vec[Asked] = Vec.new(heap)
-        for (at: nth, item: dependency) in self
-            .whole_manifest(node)
-            .dependencies()
-            .iter()
-            .enumerate() {
-            asked.push(match &dependency.source {
-                .Repository(release) => Asked.Name(String.from(heap, release.name.text.as_str())),
-                .Folder(_) => {
-                    let need = self.nodes[node].needs[nth]
-                    match self.replaced_name(roots, need) {
-                        Some(name) => Asked.Name(String.from(heap, name)),
-                        None => Asked.Folder(need),
-                    }
-                },
-            })
-        }
-        asked
     }
 
     /// The nodes of every member of what is built, or that of the one package.
@@ -548,7 +553,7 @@ impl PackageGraph {
         for path in paths.move() {
             let above = self.workspaces[place].folder.shown.as_str()
             let node = self.reach_path(join(heap, above, path.as_str()))
-            if self.nodes[node].source is Some(Ok(_)) && self.nodes[node].workspace != Some(place) {
+            if !(self.nodes[node].file is .Unread(_)) && self.nodes[node].workspace != Some(place) {
                 let (shown:, ..) = self.workspaces[place].folder.file(heap, WORKSPACE_FILE)
                 fail LoadError.StrayMember(workspace: shown.move(), member: path.move())
             }
@@ -590,29 +595,27 @@ impl PackageGraph {
         Ok(nodes.move())
     }
 
-    /// Holds that a package in a folder has a manifest with no error, as a choice needs each.
+    /// Holds that a package has a manifest with no error, as a choice needs each. One that has some is told of and gone.
     pub fn require(self: &mut Self, node: usize) -> Result[(), LoadError] {
-        let heap = self.heap
-        if self.nodes[node].manifest is None {
-            let source = self.nodes[node].take_source()?
-            let standing = standing(&self.workspaces, self.nodes[node].workspace)
-            let ast = Ast.parse_manifest(heap, source.text())
-            mut errors: Vec[ManifestError] = Vec.new(heap)
-            Manifest.read(heap, &ast, source.text(), standing, &mut self.symbols, &mut errors)
-                .drop()
-            fail broken(heap, source.move(), &ast, errors.as_slice())
+        let file = &mut self.nodes[node].file
+        if !(file is .Unread(_) | .Wrong(..)) {
+            return Ok(())
         }
-        Ok(())
+        match replace(file, ManifestFile.Given(None)) {
+            .Unread(cause) => fail cause.move(),
+            .Wrong(report:, ..) => fail LoadError.Manifest(report.move()),
+            _ => Ok(()),
+        }
     }
 
     /// The manifest of a package in a folder, which has no error.
     pub fn whole_manifest(self: &Self, node: usize) -> &Manifest {
-        self.nodes[node].manifest.as_ref() else { panic("it is required") }
+        self.nodes[node].manifest() else { panic("it is required") }
     }
 
     /// The name of a package in a folder, where a pin puts another in its place.
     fn replaced_name(self: &Self, roots: &Roots, node: usize) -> Option[&Str] {
-        let name = self.nodes[node].manifest.as_ref()?.name().text.as_str()
+        let name = self.nodes[node].manifest()?.name().text.as_str()
         if roots.is_replaced(name, node) { Some(name) } else { None }
     }
 
@@ -640,21 +643,33 @@ impl PackageGraph {
                 ReleaseError.NoPackage(folder.move()),
             )
         }
-        let source = kept.read(heap, path.as_str(), String.new(heap), self.reader)?
-        let manifest = self.manifest(&source, workspace)
-        let shown = match &manifest {
-            Some(manifest) => String.from(heap, "${manifest.name().text}@${at}"),
-            None => join(heap, address.as_str(), origin.folder.as_str()),
-        }
-        let folder = match self.reader {
+        let reader = self.reader
+        let named = |shown: String| match reader {
             .Command | .Formatter => Folder(
                 shown: shown.move(),
                 at: String.from(heap, real.as_str()),
-                real: real.move(),
+                real: String.from(heap, real.as_str()),
             ),
-            .Editor(..) => Folder.of_real(heap, real.move()),
+            .Editor(..) => Folder.of_real(heap, String.from(heap, real.as_str())),
         }
-        let (shown:, ..) = folder.file(heap, MANIFEST_FILE)
+        mut folder = named(join(heap, address.as_str(), origin.folder.as_str()))
+        let shown = folder.file(heap, MANIFEST_FILE).shown.move()
+        mut source = kept.read(heap, path.as_str(), shown.move(), reader)?
+        // A reader is told of it by its own name, once that is known.
+        let (manifest:, report:) = match self.manifest(&source, workspace) {
+            Ok(manifest) => {
+                folder = named(String.from(heap, "${manifest.name().text}@${at}"))
+                let shown = folder.file(heap, MANIFEST_FILE).shown.move()
+                source = package_files.source(heap, shown.move(), String.from(heap, source.text()))?
+                (manifest: Some(manifest.move()), report: None)
+            },
+            Err(report) => (manifest: None, report: Some(report.move())),
+        }
+        let file = match report.move() {
+            Some(report) => ManifestFile.Wrong(source: source.move(), report: report.move()),
+            None => ManifestFile.Released(source.move()),
+        }
+        let path = folder.file(heap, MANIFEST_FILE).shown.move()
         let fetched = Fetched(
             manifest: manifest.move(),
             workspace: match workspace {
@@ -665,17 +680,14 @@ impl PackageGraph {
                 },
                 None => String.new(heap),
             },
-            path: String.from(heap, shown.as_str()),
+            path: path.move(),
         )
         let node = self.nodes.len()
         self.nodes.push(
             PackageNode(
                 folder: folder.move(),
-                source: Some(
-                    package_files.source(heap, shown.move(), String.from(heap, source.text())),
-                ),
+                file: file.move(),
                 origin: Some(origin.copy(heap)),
-                manifest: None,
                 workspace:,
                 chooser: Chooser.Others,
                 needs: Vec.new(heap),
@@ -718,12 +730,12 @@ impl PackageGraph {
             lists.push(rules.pins.as_slice())
         }
         if workspace is Some(workspace) {
-            if &self.workspaces[workspace].stated is Some(stated) {
+            if self.workspaces[workspace].stated() is Some(stated) {
                 lists.push(stated.dependencies())
             }
         }
         for member in members {
-            if &self.nodes[*member].manifest is Some(manifest) {
+            if self.nodes[*member].manifest() is Some(manifest) {
                 lists.push(manifest.dependencies())
             }
         }
@@ -743,25 +755,47 @@ fn below(heap: Heap, folder: &Str, inner: &Str) -> String {
     if inner.is_empty() { String.from(heap, folder) } else { join(heap, folder, inner) }
 }
 
+impl WorkspaceNode {
+    /// What its file states: `None` where that has errors.
+    pub fn stated(self: &Self) -> Option[&Workspace] {
+        match &self.stated {
+            Ok(stated) => Some(stated),
+            Err(_) => None,
+        }
+    }
+}
+
 impl PackageNode {
-    /// The text of its manifest, which has no error.
-    pub fn text(self: &Self) -> &Str {
-        match &self.source {
-            Some(Ok(source)) => source.text(),
-            _ => { panic("it is read") },
+    /// The manifest of a package in a folder: `None` where it has errors, which the check reports.
+    fn manifest(self: &Self) -> Option[&Manifest] {
+        match &self.file {
+            .Read(manifest:, ..) => Some(manifest),
+            _ => None,
         }
     }
 
-    /// The text of its manifest, which is asked for once.
-    pub fn take_source(self: &mut Self) -> Result[SourceFile, LoadError] {
-        let source = replace(&mut self.source, None) else { panic("it is taken once") }
-        source.move()
+    /// The text of the manifest of a package in a folder, which has no error.
+    pub fn text(self: &Self) -> &Str {
+        match &self.file {
+            .Read(source:, ..) => source.text(),
+            _ => { panic("it is required") },
+        }
+    }
+
+    /// Its manifest's file, which is asked for once.
+    pub fn take_source(self: &mut Self, heap: Heap) -> Result[SourceFile, LoadError] {
+        let name = self.manifest().map(|manifest| String.from(heap, manifest.name().text.as_str()))
+        match replace(&mut self.file, ManifestFile.Given(name.move())) {
+            .Unread(cause) => fail cause.move(),
+            .Wrong(source:, ..) | .Read(source:, ..) | .Released(source) => Ok(source.move()),
+            .Given(_) => { panic("it is taken once") },
+        }
     }
 }
 
 fn standing(workspaces: &Vec[WorkspaceNode], workspace: Option[usize]) -> Standing {
     match workspace {
-        Some(workspace) => Standing.Member(workspaces[workspace].stated.as_ref()),
+        Some(workspace) => Standing.Member(workspaces[workspace].stated()),
         None => Standing.Alone,
     }
 }

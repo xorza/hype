@@ -601,12 +601,6 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-16. A manifest is read, wrong or not there
-Files: `driver/{package_graph,package_loader,listing,destination}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/package_graph.hype:60-73,99`: `source`, `manifest` and `needs` together say in which state a node is, `UNKNOWN` is a node that is none, and ten `panic(` stand where the types say too little. Target: `ManifestFile`, `Asked`, and `needs` written by `take` alone, also where nothing is chosen. `require` tells `Wrong.report` and parses nothing again. `WorkspaceNode.stated` keeps its report too.
-      Test: a manifest with an error is parsed once: `hype check` of it tells each error once and in one order, for the root, for a member and for a release.
-
 #### driver-17. The member that is `core` is found in one pass
 Files: `driver/package_graph.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -615,7 +609,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### driver-18. A command has one list of its packages
 Files: `driver/{asked,package_graph,destination,main,format_run,editor,session,package_loader}.hype`
-Needs: driver-16, driver-17      Waits for the owner: nothing
+Needs: driver-17      Waits for the owner: nothing
 - [ ] `driver/asked.hype:21-112`, `driver/package_graph.hype:486-514`, `driver/destination.hype:56-88`: the members of a workspace are found twice, "is it a member of this one" is decided twice, and their files are read three times, once more for each program built. Target: `PackageGraph.asked`, `.programs`, `.program`, `.executable_name`. `Session.load` takes the graph. `build` and `run` make one for the command and one for each program. The folder of a test is `node.folder.at`, and `.` where that is empty.
       What stays: a program is checked alone, and a manifest that is not read is told when its package's turn comes.
       Test: `a_workspace_runs_its_program_and_the_tests_of_its_members` as it is, from the root, from `..` and by a path with a link in it; `StrayMember` for a member with a workspace of its own, by `check` and by `build`, with one text; two members with one `executable`, `SameExecutable`, also where the second has a manifest with errors, which is passed over.
