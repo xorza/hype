@@ -10,9 +10,10 @@
 //! padding between them, and every page size a kernel runs keeps them apart.
 
 use core.alloc.Heap
+use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use elf.crc32.crc32
@@ -25,12 +26,15 @@ use elf.section.{
     add_names, put_note, put_sections,
 }
 use error.LinkError
-use file.{File, count_of, next_multiple, put_u32_at}
+use file.{File, count_of, next_multiple, put_u32_at, u32_at, u64_at}
+use frame.Caller
 use identity.{DebugFile, identify}
 use linked.Linked
 use object.Object
 use parts.{DatumKind, FUNCTION_ALIGN, FunctionId}
 use placed.{Addresses, SLOT_LEN, lay_out_data, patch_data, patched_code}
+use relocation.{DataRelocation, DataTarget}
+use row.Row
 use std.threads.Threads
 use target.platform.Target
 
@@ -276,4 +280,83 @@ pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[L
     put_u32_at(file.bytes.as_mut_slice(), checksum_at, checksum)
     let DebugFile(bytes:, ..) = debug.move()
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_name.move()))
+}
+
+/// What a program header says that a test holds.
+@when(test)
+@derive(Copy, Eq)
+struct Said { kind: usize, flags: usize, offset: usize, addr: usize, size: usize }
+
+/// The program headers of the executable of an object.
+@when(test)
+fn said_of(heap: Heap, executable: &[u8]) -> Vec[Said] {
+    // Behind the header, which says after 56 bytes how many there are.
+    (0..usize.from(executable[56]))
+        .map(|nth| {
+            let at = HEADER_LEN + PROGRAM_HEADER_LEN * nth
+            Said(
+                kind: usize.from(u32_at(executable, at)),
+                flags: usize.from(u32_at(executable, at + 4)),
+                offset: u64_at(executable, at + 8),
+                addr: u64_at(executable, at + 16),
+                size: u64_at(executable, at + 32),
+            )
+        })
+        .collect(heap)
+}
+
+test "a kind of data has a segment of its own where there is any" fn(heap: Heap)
+        uses Threads {
+    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+    let stack = Said(kind: PT_GNU_STACK, flags: PF_R | PF_W, offset: 0, addr: 0, size: 0)
+    mut object = Object.new(heap)
+    object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
+    object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
+
+    // 64 bytes and three headers of 56, the id of 32, a table of no address of 32, and the code at a multiple of 16.
+    let bare = link(heap, &object, target, "a") catch _ { panic("it is linked") }
+    let bytes = bare.executable.as_slice()
+    assert(u64_at(bytes, 24) == 304)
+    let expected = [
+        Said(kind: PT_LOAD, flags: PF_R | PF_X, offset: 0, addr: 0, size: 308),
+        Said(kind: PT_NOTE, flags: PF_R, offset: 232, addr: 232, size: 32),
+        stack,
+    ]
+    assert(said_of(heap, bytes).as_slice() == expected.as_slice())
+
+    let text = object.add_datum("abc".as_bytes(), 1, DatumKind.ReadOnly)
+    let addresses = object.add_datum(&[0, 0, 0, 0, 0, 0, 0, 0], 8, DatumKind.Addresses)
+    object.add_datum(&[1, 2, 3, 4], 4, DatumKind.Writable).drop()
+    object.add_data_relocation(
+        DataRelocation(
+            datum: addresses,
+            offset: 0,
+            target: DataTarget.Address(datum: text, offset: 1),
+        ),
+    )
+    // Six headers and one word in the table, so the code is at 480 and ends at 484. What follows is on a page of
+    // 64 KiB of its own at the same place in it, and the addresses start one of 4 KiB in the file too.
+    let all = link(heap, &object, target, "a") catch _ { panic("it is linked") }
+    let bytes = all.executable.as_slice()
+    assert(u64_at(bytes, 24) == 480)
+    let expected = [
+        Said(kind: PT_LOAD, flags: PF_R | PF_X, offset: 0, addr: 0, size: 484),
+        Said(kind: PT_LOAD, flags: PF_R, offset: 484, addr: 0x1_01e4, size: 3),
+        Said(kind: PT_LOAD, flags: PF_R, offset: 0x1000, addr: 0x2_1000, size: 8),
+        Said(kind: PT_LOAD, flags: PF_R | PF_W, offset: 0x1008, addr: 0x3_1008, size: 4),
+        Said(kind: PT_NOTE, flags: PF_R, offset: 400, addr: 400, size: 32),
+        stack,
+    ]
+    assert(said_of(heap, bytes).as_slice() == expected.as_slice())
+    assert(u64_at(bytes, 0x1000) == 0x1_01e5)
+    // Where the table is, what is writable while it is read, and its one word.
+    for (nth:, value:) in &[
+        (nth: 0_usize, value: 432_usize),
+        (nth: 1, value: 0x2_1000),
+        (nth: 2, value: 8),
+        (nth: 3, value: 1),
+        (nth: 4, value: 0x2_1000),
+    ] {
+        assert(u64_at(bytes, 432 + 8 * *nth) == *value)
+    }
 }

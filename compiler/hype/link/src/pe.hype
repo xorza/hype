@@ -24,7 +24,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use error.LinkError
-use file.{File, next_multiple, put_u32_at, u32_at}
+use file.{File, next_multiple, put_u32_at, u32_at, u64_at}
 use frame.Caller
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
@@ -592,4 +592,63 @@ test "a program with windows holds what the system reads of it, and another has 
         let addr = u32_at(file, 64 + 24 + 112 + 8 * RESOURCE_DIRECTORY)
         assert((addr != 0) == *is_windowed)
     }
+}
+
+test "a block of the relocation table is of a page and a multiple of 4 bytes" fn(heap: Heap) {
+    let table = relocation_table(heap, 0x2000, &[0xff8, 0x1000, 0x1010])
+    let expected = [
+        // The page, 12 bytes, an address at its end, and an entry that is of nothing.
+        0_u8, 0x20, 0, 0, 12, 0, 0, 0, 0xf8, 0xaf, 0, 0,
+        // The one after, with two.
+        0, 0x30, 0, 0, 12, 0, 0, 0, 0, 0xa0, 0x10, 0xa0,
+    ]
+    assert(table.bytes.as_slice() == expected.as_slice())
+    assert(relocation_table(heap, 0x2000, &[]).len() == 0)
+}
+
+test "the tables of the imports are those of each library in turn" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    object.add_import("f", None).drop()
+    object.add_import("g", Some("a.dll")).drop()
+    object.add_import("hh", None).drop()
+    let imports = Imports.new(heap, &object, 0x3000)
+    // Five slots, `f`, `hh` and an end, `g` and an end, then as many entries, three descriptors of 20 bytes and
+    // the libraries' names, of 13 and 6 bytes, so the imports' names are from 0x3050 + 60 + 19 on, made even.
+    assert(imports.slots.addr == 0x3000)
+    assert(imports.slots.size == 40)
+    assert(imports.descriptors.addr == 0x3050)
+    assert(imports.descriptors.size == 60)
+    assert(imports.slot_addrs == Vec.from(heap, [BASE + 0x3000, BASE + 0x3018, BASE + 0x3008]))
+    let bytes = imports.file.bytes.as_slice()
+    for table in &[0_usize, 40] {
+        for (nth:, name:) in &[
+            (nth: 0_usize, name: 0x30a0_usize),
+            (nth: 1, name: 0x30a4),
+            (nth: 2, name: 0),
+            (nth: 3, name: 0x30aa),
+            (nth: 4, name: 0),
+        ] {
+            assert(u64_at(bytes, *table + 8 * *nth) == *name)
+        }
+    }
+    // Of each: its entries, its name and its slots, and one of zeros at the end.
+    for (at:, value:) in &[
+        (at: 80_usize, value: 0x3028_u32),
+        (at: 92, value: 0x308c),
+        (at: 96, value: 0x3000),
+        (at: 100, value: 0x3040),
+        (at: 112, value: 0x3099),
+        (at: 116, value: 0x3018),
+        (at: 120, value: 0),
+        (at: 132, value: 0),
+        (at: 136, value: 0),
+    ] {
+        assert(u32_at(bytes, *at) == *value)
+    }
+    let names = "kernel32.dll\0a.dll\0\0\0\0f\0\0\0hh\0\0\0\0g\0"
+    assert(&bytes[140..] == names.as_bytes())
+
+    let none = Imports.new(heap, &Object.new(heap), 0x3000)
+    assert(none.file.len() == 0)
+    assert(none.descriptors.size == 0)
 }

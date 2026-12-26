@@ -1,6 +1,7 @@
 use std::str;
 
 use crate::byte_reader::ByteReader;
+use crate::sha256::DIGEST_LEN;
 
 /// An executable of any of the formats the compiler writes, or the debug file of one, by its sections: read
 /// apart from what wrote it, so a test holds the bytes to the format and not to the writer.
@@ -30,6 +31,16 @@ pub struct Segment {
     pub addr: u64,
     pub file_size: u64,
     pub memory_size: u64,
+}
+
+/// What a Mach-O file says of its own bytes, by which a Mac refuses one that is changed.
+#[derive(Debug)]
+pub struct Signature {
+    /// Where it starts, and what is signed ends.
+    pub start: usize,
+    pub page_len: usize,
+    /// The hash of each page.
+    pub hashes: Vec<[u8; DIGEST_LEN]>,
 }
 
 impl Executable {
@@ -317,6 +328,61 @@ impl Executable {
             libraries[library].1.push(name);
         }
         libraries
+    }
+
+    /// The signature of a Mach-O file, which is held to be the last of it and of all before it.
+    pub fn macho_signature(file: &[u8]) -> Signature {
+        const LC_CODE_SIGNATURE: u32 = 0x1d;
+        const CSMAGIC_EMBEDDED_SIGNATURE: u32 = 0xfade_0cc0;
+        const CSMAGIC_CODEDIRECTORY: u32 = 0xfade_0c02;
+        let mut at = 32;
+        for _ in 0..ByteReader::at(file, 16).u32() {
+            let mut command = ByteReader::at(file, at);
+            let kind = command.u32();
+            at += u64::from(command.u32());
+            if kind != LC_CODE_SIGNATURE {
+                continue;
+            }
+            let [start, len] = [(); 2].map(|()| u64::from(command.u32()));
+            assert_eq!(start + len, file.len() as u64);
+            // Every number has its high byte first.
+            let numbers = |at: u64| {
+                let mut reader = ByteReader::at(file, at);
+                move || reader.u32().swap_bytes()
+            };
+            let mut head = numbers(start);
+            assert_eq!(
+                [head(), head()],
+                [CSMAGIC_EMBEDDED_SIGNATURE, u32::try_from(len).unwrap()]
+            );
+            assert_eq!([head(), head()], [1, 0], "one blob, of the kind 0");
+            let directory = start + u64::from(head());
+            let mut fields = numbers(directory);
+            assert_eq!(fields(), CSMAGIC_CODEDIRECTORY);
+            assert_eq!(directory + u64::from(fields()), file.len() as u64);
+            // The version and the flags.
+            fields();
+            fields();
+            let hashes = directory + u64::from(fields());
+            // Where the identifier is, and how many hashes are of something other than the pages.
+            fields();
+            assert_eq!(fields(), 0);
+            let count = u64::from(fields());
+            assert_eq!(u64::from(fields()), start, "all before it is signed");
+            let mut kinds = ByteReader::at(file, directory + 36);
+            let [hash_len, hash_kind, _, page_bits] = [(); 4].map(|()| kinds.u8());
+            assert_eq!((usize::from(hash_len), hash_kind), (DIGEST_LEN, 2));
+            let mut table = ByteReader::at(file, hashes);
+            let hashes = (0..count).map(|_| table.bytes(DIGEST_LEN as u64).try_into().unwrap());
+            let hashes = hashes.collect();
+            assert!(table.is_empty());
+            return Signature {
+                start: usize::try_from(start).unwrap(),
+                page_len: 1 << page_bits,
+                hashes,
+            };
+        }
+        panic!("it is not signed");
     }
 
     /// Each place of the chains of a Mach-O file that no import is of.

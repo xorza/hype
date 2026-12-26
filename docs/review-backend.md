@@ -566,16 +566,6 @@ Needs: driver-26, for `Table.fitted`      Waits for the owner: nothing
 
 ### Structure
 
-#### backend-21. Hold the bytes that the three writers make
-Files: `link/src/elf.hype`, `link/src/macho/fixups.hype`, `link/src/macho/signature.hype`, `link/src/pe.hype`, `link/src/dwarf/*`, `link/src/pdb/types.hype`, `tests/harness/src/executable.rs`, `tests/harness/tests/hype/self_hosted.rs`
-Needs: backend-7      Waits for the owner: nothing
-- [ ] `link/src/elf.hype:324`, `link/src/pe.hype:279`, `link/src/macho.hype:371`: the harness reads what whole programs give, and no program has a part at its bound. No unit test in Hype holds one. Target: tests of the functions that take plain inputs: `fixups`, `filled_places`, `data_const_bytes`, `signature_len`, `relocation_table`, `Imports.new`. The 19 tests of the deleted compiler in Rust, in the history at `829594b2`, have numbers worked out by hand.
-      Test, the bounds: names of imports that end at 2^23 - 1 and one byte more; the 2,049th import, which starts a chain of its own, as a page of 16 KiB holds 2,048 slots; a relocation table with an odd count of addresses in a page, which is padded to a multiple of 4; an address on each side of a page's end; an ELF file with no data and one with all three kinds.
-- [ ] `tests/harness/src/executable.rs:262`: the reader takes the imports, the chains and the UUID of a Mach-O file, and nothing reads its signature. A wrong one is told by a Mac alone, which kills the program. Target: `Executable::macho_pages(file) -> Vec<[u8; 32]>`, which reads the list of hashes. Test: beside `an_executable_of_the_one_in_hype_lists_each_address_its_data_holds`, for aarch64-macos: hash n is `sha256` of the harness over page n of 4 KiB,
-      the last one of what is left, and their count times 4 KiB reaches the signature's start and no page further.
-- [ ] `link/src/dwarf/functions.hype`, `link/src/dwarf/types.hype`, `link/src/dwarf.hype:344`, `link/src/pdb/types.hype`: an attribute added to an entry and not to its abbreviation breaks all of `.debug_info`. The harness finds it, over two whole programs, and no test in Hype does. Target: two tests over what no program has. Test: `line_program` over rows by hand, with a step of -5, -6, 8 and 9 lines and of the largest and the next number of bytes that one opcode holds, gives the
-      opcodes worked out by hand; a struct whose list of fields passes the limit of a record is split, and the two parts read back are all its fields.
-
 #### backend-22. Say where each part of a file is before it is written
 Files: `link/src/elf.hype`, `link/src/elf/debug_file.hype`, `link/src/macho.hype`, `link/src/macho/debug_file.hype`, `link/src/macho/fixups.hype`, `link/src/pe.hype`, `link/src/dwarf.hype`
 Needs: backend-21      Waits for the owner: nothing

@@ -6,13 +6,15 @@
 use collections.id.{Id, items_of}
 use core.alloc.Heap
 use core.cmp.min
+use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
+use core.string.String
 use core.vec.Vec
-use file.File
+use file.{File, u32_at}
 use object.Object
 use pdb.records.{RECORD_LEN_MAX, Records, pad, put_number}
-use types.{Encoding, Field, Type, Variant}
+use types.{Encoding, Field, Type, TypeKind, Variant}
 
 comptime LF_POINTER: usize = 0x1002
 
@@ -282,4 +284,52 @@ fn simple(encoding: Encoding, size: usize) -> usize {
         .Float, 8 => 0x41,
         _, _ => panic("no number has the size"),
     }
+}
+
+test "the fields that one record has no room for go to another" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    let number = object.add_type("u32", 4)
+    object.describe(number, TypeKind.Number(Encoding.Unsigned))
+    mut fields = Vec.new(heap)
+    for nth in 0..16_usize {
+        mut name = String.from(heap, "f${nth}")
+        while name.len() < NAME_LEN_MAX {
+            name.append('x')
+        }
+        let name = object.add_name(name.as_str())
+        fields.push(Field(name:, ty: number, offset: 4 * nth))
+    }
+    let large = object.add_type("Large", 64)
+    let run = object.add_fields(fields.as_slice())
+    object.describe(large, TypeKind.Struct(run))
+    let types = Types.new(heap, &object)
+    let bytes = types.records.file.bytes.as_slice()
+
+    // A field is two numbers of 2 bytes, one of 4, its offset in 2, its name and the end of that: 4107 bytes, filled
+    // up to 4108. After 15 of them another might pass 0xff00, so the last is told of first.
+    let field_len = 4108_usize
+    mut at = 0_usize
+    mut starts = Vec.new(heap)
+    while at < bytes.len() {
+        starts.push(at)
+        at += 2 + usize.from(u32_at(bytes, at) & 0xffff)
+    }
+    let kinds = starts.iter().map(|at| usize.from(u32_at(bytes, *at) >> 16)).collect(heap)
+    assert(kinds == Vec.from(heap, [LF_STRUCTURE, LF_FIELDLIST, LF_FIELDLIST, LF_STRUCTURE]))
+    assert(starts[2] - starts[1] == 4 + field_len)
+    assert(starts[3] - starts[2] == 4 + 15 * field_len + 8)
+    for nth in 0..16_usize {
+        let at = if nth == 15 { starts[1] + 4 } else { starts[2] + 4 + nth * field_len }
+        assert(u32_at(bytes, at) == 0x0003_150d)
+        assert(u32_at(bytes, at + 4) == 0x75)
+        assert(u32_at(bytes, at + 8) & 0xffff == 4 * u32.from(nth))
+        let name = String.from(heap, "f${nth}x")
+        assert(&bytes[at + 10..at + 10 + name.len()] == name.as_str().as_bytes())
+        assert(bytes[at + 10 + NAME_LEN_MAX] == 0)
+    }
+    // The longer one ends with the number of the other, 0x1001, and the struct has 16 fields from 0x1002 on.
+    assert(u32_at(bytes, starts[3] - 8) == 0x1404)
+    assert(u32_at(bytes, starts[3] - 4) == 0x1001)
+    assert(u32_at(bytes, starts[3] + 4) == 16)
+    assert(u32_at(bytes, starts[3] + 8) == 0x1002)
 }

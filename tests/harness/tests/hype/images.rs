@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use harness::Executable;
+use harness::{Executable, sha256};
 
 use crate::beside::library_beside;
 use crate::bootstrap::bootstrap;
@@ -40,6 +40,15 @@ fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
         let args = ["build", "--target", target, &program.name];
         assert_eq!(compiler(&program.above, &args), printed(""), "{target}");
         let file = executable(&program.executable(target), &mark(target));
+        if target.ends_with("macos") {
+            let signature = Executable::macho_signature(&file);
+            assert_eq!(signature.page_len, 4096);
+            let pages = file[..signature.start].chunks(signature.page_len);
+            assert_eq!(
+                signature.hashes,
+                pages.map(sha256::digest).collect::<Vec<_>>()
+            );
+        }
         let read = Executable::read(&file);
         let word = |bytes: &[u8]| u64::from_le_bytes(bytes[..8].try_into().unwrap());
         let addresses = Executable::addresses(&file).unwrap_or_else(|| {

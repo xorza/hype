@@ -5,7 +5,7 @@
 //! so there is no table of strings.
 
 use core.alloc.Heap
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
 use dwarf.{frames, functions, types, variables}
 use dwarf.functions.Named
@@ -17,8 +17,10 @@ use dwarf.numbers.{
 use dwarf.written.Written
 use error.LinkError
 use file.{File, joined_len}
+use frame.Caller
 use object.Object
 use placed.{Addresses, DataLayout, Placed}
+use row.{Row, SourcePlace}
 use std.threads.Threads
 use target.platform.Arch
 
@@ -320,4 +322,77 @@ fn line_program(object: &Object, text: usize, file: &mut File) {
     file.put_u8(0)
     file.put_uleb(1)
     file.put_u8(DW_LNE_END_SEQUENCE)
+}
+
+test "a row is one opcode where its line and its address are near enough" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    let none = object.add_source("none.hype")
+    let main = object.add_source("main.hype")
+    assert(main.index() == 1)
+    assert(none.index() == 0)
+    for (offset:, line:, is_prologue_end:) in &[
+        (offset: 0_usize, line: 10_usize, is_prologue_end: false),
+        (offset: 4, line: 18, is_prologue_end: true),
+        (offset: 8, line: 13, is_prologue_end: false),
+        (offset: 12, line: 7, is_prologue_end: false),
+        (offset: 28, line: 7, is_prologue_end: false),
+        (offset: 45, line: 7, is_prologue_end: false),
+    ] {
+        let place = Some(SourcePlace(source: main, line: *line, col: 3))
+        object.add_row(Row(offset: *offset, place:, scope: None, is_prologue_end: *is_prologue_end))
+    }
+    object.add_row(Row(offset: 46, place: None, scope: None, is_prologue_end: false))
+    let code = Vec.filled(heap, 50, 0_u8)
+    object.add_function("start", code.as_slice(), Caller.Nobody).drop()
+
+    mut file = File.new(heap)
+    line_program(&object, 0x1000, &mut file)
+    // An opcode is 14 for each byte, and 18 more than the lines.
+    let expected = [
+        0_u8,
+        9,
+        DW_LNE_SET_ADDRESS,
+        0,
+        0x10,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        // From the line 1 to 10, one more than an opcode goes.
+        DW_LNS_SET_COLUMN,
+        3,
+        DW_LNS_ADVANCE_LINE,
+        9,
+        18,
+        // 4 bytes and 8 lines, and 5 lines back.
+        DW_LNS_SET_PROLOGUE_END,
+        4 * 14 + 18 + 8,
+        4 * 14 + 18 - 5,
+        // 6 lines back, one more than it goes.
+        DW_LNS_ADVANCE_LINE,
+        0x7a,
+        4 * 14 + 18,
+        // 16 bytes, the most: 17 would be 256.
+        16 * 14 + 18,
+        DW_LNS_ADVANCE_PC,
+        17,
+        18,
+        // Code of no file.
+        DW_LNS_SET_FILE,
+        0,
+        DW_LNS_SET_COLUMN,
+        0,
+        DW_LNS_ADVANCE_LINE,
+        0x79,
+        14 + 18,
+        // The end, 4 bytes on.
+        DW_LNS_ADVANCE_PC,
+        4,
+        0,
+        1,
+        DW_LNE_END_SEQUENCE,
+    ]
+    assert(file.bytes.as_slice() == expected.as_slice())
 }

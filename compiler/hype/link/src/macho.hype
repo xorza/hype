@@ -427,6 +427,25 @@ test "an executable loads as many libraries as an import can number" fn(heap: He
     assert(link(heap, &object, "a", None) is Err(.TooLarge))
 }
 
+test "the names of the imports fit the bits an import has for them" fn(heap: Heap)
+        uses Threads {
+    // One after a zero, with an underscore and an end.
+    mut text = String.new(heap)
+    for _ in 0..1_u32 << 23 {
+        text.append('a')
+    }
+    for (len:, is_linked:) in &[
+        (len: (1_usize << 23) - 3, is_linked: true),
+        (len: (1 << 23) - 2, is_linked: false),
+    ] {
+        mut object = Object.new(heap)
+        object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
+        object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
+        object.add_import(&text.as_str()[..*len], None).drop()
+        assert((link(heap, &object, "a", None) is Ok(_)) == *is_linked)
+    }
+}
+
 test "a program says the first macOS it runs on, and no earlier one than each needs" fn(
     heap: Heap,
 ) {

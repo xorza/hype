@@ -95,3 +95,10 @@ pub(parent) fn sign(heap: Heap, file: &mut File, text_segment_size: usize) {
     file.put_bytes(hashes.as_slice())
     assert(file.len() == covered + size)
 }
+
+test "a signature has a hash of each 4 KiB and of what is left" fn() {
+    // 12 + 8 + 88 bytes, `a.out` and its end, and 32 for each.
+    assert(signature_len(1) == 114 + 32)
+    assert(signature_len(4096) == 114 + 32)
+    assert(signature_len(4097) == 114 + 2 * 32)
+}

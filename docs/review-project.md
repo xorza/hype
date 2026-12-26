@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-21 | Hold the bytes that the three writers make | The bytes of the writers are held, before their layout changes | - |
-| backend-22 | Say where each part of a file is before it is written | A file is laid out before it is written | backend-21 |
+| backend-22 | Say where each part of a file is before it is written | A file is laid out before it is written | - |
 | backend-23 | Name each library once | A library has one name | backend-22 |
 | backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | - |
 | backend-26 | Say each thing about the form once | Each rule of the form once | backend-25 |
