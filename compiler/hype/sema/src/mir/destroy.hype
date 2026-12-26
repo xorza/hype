@@ -16,7 +16,6 @@ use program.layouts.position_ty
 use program.member_key.MemberKey
 use program.ownership.{has_destructor, may_destroy}
 use program.solve.solve
-use program.trait_ref.TraitRef
 use program.ty.{Arg, TyId, TyKind}
 use program.vtable.{DROP_SLOT, drop_in_place}
 use syntax.node.{Asyncness, Mutability, NodeId}
@@ -144,7 +143,7 @@ impl Destroyer {
         }
         // The impl may be for some arguments alone.
         let generics = self.program.types.args.intern(&[Arg.Ty(ty)])
-        let goal = TraitRef(def: self.trait_def, args: generics)
+        let goal = self.program.trait_ref(self.trait_def, generics)
         if solve(self.program, goal, Run.new(0, 0)) is Err(_) {
             return next
         }

@@ -47,10 +47,8 @@ pub fn conditions(resolver: &mut Resolver) {
     for block in resolver.program.impls.ids() {
         let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
         resolver.scope = Scope.of_module(resolver.program, module)
-        if of is .Trait(derived: Some(def), ..) {
-            resolver.scope.known = condition_of(resolver.program, def)
-            resolver.program.conditions.set_impl(block, resolver.scope.known)
-        } else if resolver.node(node) is .Impl(when: Some(when), ..) {
+        // One of a derived impl is found with its header, as that of any impl of a trait.
+        if resolver.node(node) is .Impl(when: Some(when), ..) {
             if of is .Trait(..) {
                 let at = resolver.at(when)
                 resolver.error(SemaError.Resolve(ResolveError.WhenOfPart(at))).drop()

@@ -56,8 +56,7 @@ static bool provided(Lang lang, Type type) {
 bool builtin_trait(const Bound *goal) {
     const Type type = goal->args.args[0].type;
     const Lang lang = goal->trait->lang;
-    if (lang == LI_COPY && type.kind != TYPE_PARAM && type.kind != STRUCT_TYPE &&
-        type.kind != ENUM_TYPE) {
+    if (lang == LI_COPY && type.kind != STRUCT_TYPE && type.kind != ENUM_TYPE) {
         return copyable(type);
     }
     if (!provided(lang, type)) {

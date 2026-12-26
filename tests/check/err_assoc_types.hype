@@ -140,6 +140,8 @@ trait Holds[T] { }
 impl[I: Iterator] Holds[I.Item] for Held[I] { }
 
 impl[I: Iterator] Held[I.Item] { }
+@derive(Holds[I.Item])
+struct Derives[I: Iterator] { iter: I }
 
 // A trait with a parameter that is wrong bounds nothing, so it alone is reported.
 trait Sized[comptime N: Missing] {

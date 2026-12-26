@@ -102,6 +102,33 @@ fn nested(values: &[i64]) -> i64 {
     sum
 }
 
+/// What the closure returns is known by its first `return`, as nothing else states it.
+fn run[T](n: i64, f: fn(i64) -> T) -> T {
+    f(n)
+}
+fn by_return(given: Option[i64], n: i64) -> Result[i64, ReadError] {
+    run(n, |n| {
+        if given is Some(given) {
+            return read(&[given])
+        }
+        if n > 5 { fail ReadError.Empty } else if n > 4 { return 7 } else { read(&[n])? + 1 }
+    })
+}
+fn unit_by_return(given: Option[i64], n: i64) -> Result[(), ReadError] {
+    run(n, |n| {
+        if given is Some(given) {
+            return negative(given)
+        }
+        if n == 1 {
+            return ()
+        }
+        negative(n)?
+    })
+}
+fn negative(n: i64) -> Result[(), ReadError] {
+    read(&[n])?.drop()
+}
+
 fn main(heap: Heap)
         uses Out {
     Out.print(
@@ -134,5 +161,14 @@ fn main(heap: Heap)
             n
         }) catch _ { 0 }
         Out.print(n)
+    }
+    for n in &[-2_i64, 1, 5, 6] {
+        let given = by_return(Some(*n), 0) catch e { named(e.move()) }
+        let own = by_return(None, *n) catch e { named(e.move()) }
+        let is_unit = (
+            given: unit_by_return(Some(*n), 0) is Ok(_),
+            own: unit_by_return(None, *n) is Ok(_),
+        )
+        Out.print("${given} ${own} ${is_unit.given} ${is_unit.own}")
     }
 }

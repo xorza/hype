@@ -22,8 +22,12 @@ Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *val
     e->value.variant = v;
     return e;
 }
+// What the function or the closure being checked returns, as far as it is known.
+Type result_type(const Checker *c) {
+    return resolve_type(c->arena, c->function->result);
+}
 static bool missing_result(Checker *c, const Token *site) {
-    Type type = resolve_type(c->arena, c->function->result);
+    Type type = result_type(c);
     if (!c->function->enclosing || (type.kind != UNKNOWN && type.kind != INFER_TYPE)) {
         return false;
     }
@@ -41,7 +45,7 @@ static bool missing_result(Checker *c, const Token *site) {
     return true;
 }
 Expr *fail_expr(Checker *c, const Node *n) {
-    Type result = c->function->result;
+    const Type result = result_type(c);
     Expr *value = NULL;
     if (c->deferred) {
         diagnose(c->syntax,
@@ -71,7 +75,7 @@ Type success_type(Type result) {
     return result;
 }
 Expr *returned(Checker *c, Expr *e, Type want) {
-    if (!same_type(want, resolve_type(c->arena, c->function->result))) {
+    if (!same_type(want, result_type(c))) {
         return e;
     }
     // A closure whose result is not known yet has none that `fail` returns an error of.
@@ -231,7 +235,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
         if (missing_result(c, op)) {
             return make_expr(c, n, MATCH, (Type){.name = "?"}, NULL);
         }
-        if (standalone_constant(c->function) || !holds(c->function->result, expected)) {
+        if (standalone_constant(c->function) || !holds(result_type(c), expected)) {
             diagnose(c->syntax,
                      (Problem){.span = op->span,
                                .text = option ? "`?` on an `Option` returns its `None`, and what "
@@ -262,7 +266,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
     Expr *absent = make_variant(c, n, type, 1, error);
     Expr *other = NULL;
     if (n->kind == N_TRY) {
-        other = early_return(c, n, c->function->result, error);
+        other = early_return(c, n, result_type(c), error);
     } else {
         const Role role = n->kind == N_ELSE ? R_OTHERWISE : R_HANDLER;
         other = check_as(c, required(n, role), success, GIVEN);

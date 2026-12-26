@@ -1,0 +1,49 @@
+//- package
+name = "hype.core"
+//- main
+// A bound that names nothing is told of once: what it would give its type is not known, so neither
+// is that the type lacks it, nor that it is not copied.
+@lang(copy)
+trait Copy { }
+trait Equal { }
+trait Shown: Equal { }
+struct Foo[T] { value: T }
+impl[T: Equal] Equal for Foo[T] { }
+impl[T: Missing] Shown for Foo[T] { }
+impl[T: Missing] Copy for Foo[T] { }
+
+enum Maybe[T] { No, Yes(value: T) }
+impl[T: Copy] Copy for Maybe[T] { }
+struct Bar[T] { value: Maybe[T] }
+impl[T: Missing] Copy for Bar[T] { }
+
+trait Makes { fn make(self: Self) -> i32 }
+fn twice[M: Makes + Missing](maker: M) -> (a: i32, b: i32) { (a: maker.make(), b: maker.make()) }
+fn both[M: Missing](a: M) -> (a: M, b: M) { (a:, b: a) }
+fn held[M: Missing](a: M) -> Maybe[M] {
+    let held = Maybe.Yes(a)
+    let again = held
+    held
+}
+
+// By a trait whose own bound names nothing.
+trait Built: Missing { }
+fn built[M: Built](a: M) -> (a: M, b: M) { (a:, b: a) }
+trait Listed {
+    type Item: Missing
+    type Other
+}
+fn items[M: Listed](a: M.Item) -> (a: M.Item, b: M.Item) { (a:, b: a) }
+fn others[M: Listed](a: M.Other) -> (a: M.Other, b: M.Other) { (a:, b: a) }
+
+// By the bound of the block, the trait or the struct around.
+struct Wide[T: Missing] { value: T }
+impl[T: Missing] Wide[T] {
+    fn value(self: &Self) -> T { self.value }
+}
+trait Holds[T: Missing] {
+    fn hold(self: &Self, x: T) -> (a: T, b: T) { (a: x, b: x) }
+}
+
+// One that names something is what it says.
+fn known[M: Equal](a: M) -> (a: M, b: M) { (a:, b: a) }

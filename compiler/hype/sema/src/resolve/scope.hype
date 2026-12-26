@@ -129,7 +129,7 @@ impl Scope {
             .Body(..) => panic("a closure is checked with its body"),
         }
         scope.reading = Some(BoundsOf.Def(def))
-        scope.env = program.bounds[declared]
+        scope.env = program.env_of(BoundsOf.Def(declared), program.bounds[declared])
         scope.generic_scope = program.generics[declared]
         scope.instance_args = instance_args
         scope
@@ -141,7 +141,7 @@ impl Scope {
         mut scope = Scope.of_module(program, program.impls[block].module)
         scope.known = condition_of_impl(program, block)
         scope.reading = Some(BoundsOf.Impl(block))
-        scope.env = program.impl_bounds[block]
+        scope.env = program.env_of(BoundsOf.Impl(block), program.impl_bounds[block])
         scope.generic_scope = program.impl_generics[block]
         scope
     }
@@ -215,6 +215,7 @@ fn block_self(program: &Program, block: ImplId) -> Option[Result[SelfOf, Reporte
             Ok(header) => Ok(SelfOf.Impl(self_arg(program, header))),
             Err(reported) => Err(reported),
         }),
-        .Ty(..) | .Trait(..) => { panic("an item is read after every block's type") },
+        // What is read before every header asks for no `Self`.
+        .Ty(..) | .Trait(..) => None,
     }
 }

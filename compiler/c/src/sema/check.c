@@ -1783,7 +1783,7 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
         has_value = value;
         const Expect usage = value ? expect : DISCARD;
         if (value && usage == RETURNED && want.kind == UNKNOWN && c->function->enclosing) {
-            want = c->function->result;
+            want = result_type(c);
         }
         const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
         const Variable *mark = owner->variables;
@@ -1802,7 +1802,7 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     c->bindings = outer;
     c->turn = saved_turn;
     if (block->type.kind == UNIT && want.kind != UNIT && !has_value) {
-        if (expect == RETURNED && same_type(want, c->function->result) &&
+        if (expect == RETURNED && same_type(want, result_type(c)) &&
             success_type(want).kind == UNIT) {
             return returned(c, block, want);
         } else {
@@ -2318,7 +2318,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
             }
             return make_expr(c, n, RETURN, never, NULL);
         }
-        const Type result = c->function->result;
+        const Type result = result_type(c);
         Expr *value = NULL;
         if (v) {
             const Expect usage =
@@ -2369,7 +2369,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
 
 static Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
     Type inner = want.kind == INFER_TYPE ? unknown : want;
-    if (expect == RETURNED && same_type(want, resolve_type(c->arena, c->function->result)) &&
+    if (expect == RETURNED && same_type(want, result_type(c)) &&
         (n->kind == N_INT || n->kind == N_FLOAT || n->kind == N_UNARY || n->kind == N_BINARY ||
          n->kind == N_ARRAY || n->kind == N_TUPLE)) {
         inner = success_type(want);

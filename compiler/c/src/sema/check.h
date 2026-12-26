@@ -58,6 +58,7 @@ Expr *range_value(Checker *c, const Node *n, Type want);
 Expr *for_loop(Checker *c, const Node *n);
 Expr *match_arm(Checker *c, const Node *n, Expr *pat, Expr *value);
 Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect);
+Type result_type(const Checker *c);
 Type success_type(Type result);
 Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held);
 Expr *returned(Checker *c, Expr *e, Type want);

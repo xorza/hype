@@ -546,7 +546,9 @@ void derive(Checker *c, const Item *item) {
             fields.args = g.args;
             Type owner = record_instance(c->arena, item->value.record, fields);
             c->generics = g;
+            c->reading_header = name;
             Bound header = read_bound(c, owner, name, TRAIT_ONLY);
+            c->reading_header = NULL;
             c->generics = (Generics){0};
             if (!header.trait) {
                 continue;
@@ -556,11 +558,12 @@ void derive(Checker *c, const Item *item) {
                 if (g.params[i]->node->kind != N_TYPE_PARAM) {
                     continue;
                 }
-                // A derive bounds each type parameter by the trait name alone.
+                // By the trait with the arguments the derive gives it.
                 Bound bound = header;
-                bound.args = header.trait->generics;
-                bound.args.count = 1;
-                bound.args.args = &g.args[i];
+                Argument *args = NEW(c->arena, Argument, header.args.count);
+                memcpy(args, header.args.args, header.args.count * sizeof(*args));
+                args[0] = g.args[i];
+                bound.args.args = args;
                 append_bound(c->arena, g.params[i], bound);
                 inherit(c->arena, g.params[i]);
             }

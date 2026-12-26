@@ -831,26 +831,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-3. A header is read one way
-Files: `resolve/traits.hype`, `resolve/conditions.hype`, `resolve/type_names.hype`, `resolve.hype`, `program/trait_ref.hype`, `tests/check/{err_kinds,when,type_names,err_type_bounds}`, new `tests/check/derive_args.hype`; `compiler/c/src/sema/traits.c`, `when.c`, `conformance.c`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `resolve/traits.hype:345`: a derive bounds each type parameter by the trait with its own arguments dropped, `T: Has` for `Has[i32]`. No type meets the bound, and with a supertrait the compiler reads past the list and panics (`program/subst.hype:36`). Target: the header's arguments with the first replaced by the parameter, made by `Program.trait_ref`, which asserts the count.
-      Test: `tests/check/derive_args.hype`, two programs' items in one file. `trait Has[T] { }`, `impl Has[i32] for u32 { }`, `@derive(Has[i32]) struct Holder[T] { value: T }`, `fn need[T: Has[i32]](value: T) { }`, `need(Holder(value: 5_u32))`: no error. `trait Other[T] { }`, `trait Sub[T]: Other[T] { }`, `impl[T] Other[i32] for Held[T] { }`, `@derive(Sub[i32]) struct Held[T] { value: T }`: no error. In `tests/check/err_kinds.err` the error at `need(Holder(value: 5_u32))` says `Has[i32]` for `Has`. Shared cases.
-- [ ] `compiler/c/src/sema/traits.c:446`: `bound.args.count = 1` does the same on purpose. Target: the header's arguments, the first replaced by `g.args[i]`.
-      Test: the same cases.
-- [ ] `resolve/traits.hype:176`: the header of a derive is read outside `gathering`, so no bounds are in scope and its trait has to be known under the condition of the module. Target: one call of `gathering(block, seed, …)` for both kinds, with the condition of the type as the seed of a derive.
-      Test: in `derive_args.hype`, `struct Set[T: Ord] { value: T }` and `@derive(Put[Set[T]]) struct S[T: Ord] { value: T }`: no error.
-- [ ] `resolve/conditions.hype:47`: the condition of a derived impl is set from its type before the conditions of types are read, so it is the module's. Target: the branch goes; `gathering` sets it.
-      Test: in `tests/check/when.hype`, `@when(test) trait Seen { fn seen(self: &Self) -> i32 { 1 } }` with `@when(test) @derive(Seen) struct A { }`, with `@derive(Seen) @when(test) struct B { }`, and with `@derive(Seen) struct C { }`: no error for any. Shared case.
-- [ ] `compiler/c/src/sema/when.c:95`: the condition of a struct starts after its `@when`, so a derive before it is refused and one after it passes. Target: the traits of a derive are left out of the region, and the condition of a derived impl comes from `header` as that of a written one.
-      Test: the same three, no error.
-- [ ] `resolve/type_names.hype:75`: the value of a binding in a block is looked at outside the block, so `pub comptime CAPACITY = N` with `N` a value parameter of the block is taken for a type and refused. Target: `binding_head` enters `Scope.of_def(def)`.
-      Test: `struct Ring[T, comptime N: usize] { items: Array[T, N] }` and `impl[T, comptime N: usize] Ring[T, N] { pub comptime CAPACITY = N }` in `tests/check/type_names.hype`, and a use `Ring[u8, 4].CAPACITY`: no error, a `usize` of 4. C is right. Shared case.
-- [ ] `resolve/traits.hype:688` and `resolve/traits.hype:1144`: `trait_impls` and `impl_types` enter the module and not the block, so nobody asks whether a bound that could not be read is the reason. One mistake gives two errors. Target: both enter `Scope.of_impl(block)`, and the three matches on `solve` (lines 698, 1098, 1144) become `Resolver.hold`.
-      Test: `trait Eq2 { }`, `trait Show2: Eq2 { }`, `struct Foo[T] { value: T }`, `impl[T: Eq2] Eq2 for Foo[T] { }`, `impl[T: Missing] Show2 for Foo[T] { }`: the one error "`Missing` is not declared". Shared case, `err_type_bounds`.
-- [ ] `resolve/traits.hype:1214` and `compiler/c/src/sema/conformance.c:51`: an impl of `Copy` never asks it, in either compiler. Target: before `CopyField`, find the part of the field that is not copied, and ask of that part. Asked of the whole field, `Option[T]` would still give the second error.
-      Test: `impl[T: Missing] Copy for Foo[T] { }`, and the same for `struct Bar[T] { value: Option[T] }`: one error each, at `Missing`. Shared case.
-
 #### sema-tables-5. "Not read yet" is not "none"
 Files: `program/progress.hype`, `program.hype`, `resolve/traits.hype`, `resolve/types.hype`, `resolve/signatures.hype`, `resolve/adts.hype`, `resolve/generics.hype`, `program/solve.hype`, `program/named_values.hype`, `program/shape.hype`; `compiler/c/src/sema/check.c`, `traits.c`, `generics.c`
 Needs: and c-7 (`settle_supertraits`) for the item of C      Waits for the owner: nothing

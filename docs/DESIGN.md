@@ -1229,7 +1229,7 @@ cols.hp.push(100)
 
 There are no macros. Comptime and attributes replace them. An attribute is written with `@`. There are only two kinds, `@derive` and markers, and neither changes the code it is attached to. `@when`, which is written as they are, is neither: it says [where an item is there](#code-under-a-condition).
 
-`@derive(Trait)` is short for an empty `impl Trait for T {}`: the type gets the trait's default methods, which use reflection. A custom derive is an ordinary trait. On a generic type the impl bounds each type parameter by the trait: `@derive(Eq) struct Pair[T]` is `impl[T: Eq] Eq for Pair[T] {}`, and has the type's own bounds beside. `Copy` is refused where a field is not copied. Refused: a bound on each field's type, as precise as can be, which changes with a private field.
+`@derive(Trait)` is short for an empty `impl Trait for T {}`: the type gets the trait's default methods, which use reflection. A custom derive is an ordinary trait. On a generic type the impl bounds each type parameter by the trait: `@derive(Eq) struct Pair[T]` is `impl[T: Eq] Eq for Pair[T] {}`, and has the type's own bounds beside, and a trait is given its arguments in both: `@derive(Has[i32])` bounds `T` by `Has[i32]`. `Copy` is refused where a field is not copied. Refused: a bound on each field's type, as precise as can be, which changes with a private field.
 
 ```
 trait Eq {

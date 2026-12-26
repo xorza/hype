@@ -71,8 +71,8 @@ pub fn find_type_names(resolver: &mut Resolver) {
 }
 
 fn binding_head(resolver: &mut Resolver, def: DefId) -> Head {
-    let Def(module:, node:, ..) = resolver.program.defs[def]
-    resolver.scope = Scope.of_module(resolver.program, module)
+    resolver.scope = Scope.of_def(resolver.program, def)
+    let node = resolver.program.defs[def].node
     match resolver.node(node) {
         .ComptimeLet(ty: None, value:, ..) => head(resolver, value),
         _ => Head.Value,

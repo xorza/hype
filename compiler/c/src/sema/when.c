@@ -1,5 +1,6 @@
 #include "comptime.h"
 #include "condition.h"
+#include "traits.h"
 
 struct Guard {
     Span region;
@@ -134,6 +135,21 @@ static void block(Module *m, const Node *n) {
         annotated(m, n);
     }
 }
+// A type derives each trait where the type is and all that the trait names.
+static void derived(Module *m, const Node *n) {
+    if (n->kind != N_STRUCT && n->kind != N_ENUM) {
+        return;
+    }
+    const BuildCondition *type = known_at(m, token_of(n, R_NAME));
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        if (!derive_marker(m->syntax, a)) {
+            continue;
+        }
+        for (const Node *trait = child(required(a, R_VALUE), R_ARGS); trait; trait = trait->next) {
+            assume(m, trait, both(m, type, header(m, trait)));
+        }
+    }
+}
 void read_conditions(Checked *checked) {
     for (Package *p = checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
@@ -151,6 +167,7 @@ void read_conditions(Checked *checked) {
                 if (n->kind == N_IMPL) {
                     block(m, n);
                 }
+                derived(m, n);
                 for (const Node *method = child(n, R_ITEMS); method; method = method->next) {
                     const Node *when = child(method, R_WHEN);
                     if (when && (n->kind != N_IMPL || child(n, R_IMPLEMENTED))) {

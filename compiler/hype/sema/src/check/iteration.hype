@@ -505,5 +505,6 @@ fn implements(checker: &mut Checker, ty: TyId, item: LangItem) -> bool {
     let def = checker.names.program.lang.get(item) else { return false }
     let args = checker.names.program.types.args.intern(&[Arg.Ty(ty)])
     let env = checker.names.scope.env
-    solve(checker.names.program, TraitRef(def:, args:), env) is Ok(_)
+    let goal = checker.names.program.trait_ref(def, args)
+    solve(checker.names.program, goal, env) is Ok(_)
 }

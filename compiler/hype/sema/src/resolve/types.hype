@@ -596,11 +596,9 @@ fn hold_args(resolver: &mut Resolver, named: NamedType) {
     for nth in resolver.program.bounds[def] {
         let Bound(trait_ref:, node:) = resolver.program.predicates[nth]
         let args = subst_args(resolver.program, trait_ref.args, args)
-        let env = resolver.scope.env
-        if solve(resolver.program, TraitRef(def: trait_ref.def, args:), env) is Err(unmet) {
-            let bound_at = resolver.program.node_location(resolver.program.def_file(def), node)
-            traits.unmet(resolver, unmet.move(), at, Some(bound_at)).drop()
-        }
+        let goal = resolver.program.trait_ref(trait_ref.def, args)
+        let bound_at = resolver.program.node_location(resolver.program.def_file(def), node)
+        resolver.hold(goal, at, bound_at)
     }
 }
 

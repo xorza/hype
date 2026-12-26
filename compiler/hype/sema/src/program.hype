@@ -64,7 +64,7 @@ use program.signature.{Arity, Signature}
 use program.solve.{AssocWalk, Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
-use program.trait_ref.{Bound, BoundedAssoc, UnreadBound}
+use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
 use program.trees.Trees
 use program.ty.{ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId}
 use program.types.Types
@@ -150,6 +150,9 @@ export struct Program {
     pub predicates: Vec[Bound],
     /// The bounds that name no trait, which are reported.
     pub unread_bounds: Vec[UnreadBound],
+    /// The bounds that hold inside an item or a block with an unread one: its own, and that each
+    /// type so bounded is copied, as the one unread may have said.
+    pub assumed_bounds: Map[BoundsOf, Run],
     /// The types named with arguments before every declaration is read, which are still to be held to
     /// the bounds they state.
     pub named_types: Vec[NamedType],
@@ -421,6 +424,7 @@ impl Program {
             trait_impls: Vec.new(heap),
             predicates: Vec.new(heap),
             unread_bounds: Vec.new(heap),
+            assumed_bounds: Map.new(heap),
             named_types: Vec.new(heap),
             bounded_assocs: Vec.new(heap),
             bounds: SideTable.new(heap),
@@ -862,11 +866,25 @@ impl Program {
         Some(nested.move())
     }
 
+    /// The trait `def` with `args`, one for each of its parameters.
+    pub fn trait_ref(self: &Self, def: DefId, args: ArgsId) -> TraitRef {
+        assert(self.types.args.get(args).len() == self.generics[def].len())
+        TraitRef(def:, args:)
+    }
+
     /// Keeps the bounds that one item or `impl` block states, one run.
     pub fn keep_bounds(self: &mut Self, bounds: &[Bound]) -> Run {
         let start = self.predicates.len()
         self.predicates.push_all(bounds)
         Run.new(start, self.predicates.len())
+    }
+
+    /// The bounds that hold inside what `of` says, where its own are the run `stated`.
+    pub fn env_of(self: &Self, of: BoundsOf, stated: Run) -> Run {
+        match self.assumed_bounds.get(&of) {
+            Some(assumed) => *assumed,
+            None => stated,
+        }
     }
 
     /// The bounds `def` states of its parameters.

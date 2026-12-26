@@ -1,0 +1,23 @@
+//- package
+name = "hype.core"
+//- main
+// A derive bounds each type parameter by the trait with the arguments it gives it.
+trait Has[T] { }
+impl Has[i32] for u32 { }
+@derive(Has[i32])
+struct Holder[T] { value: T }
+fn need[T: Has[i32]](value: T) { }
+fn holder() { need(Holder(value: 5_u32)) }
+
+trait Other[T] { }
+trait Sub[T]: Other[T] { }
+impl[T] Other[i32] for Held[T] { }
+@derive(Sub[i32])
+struct Held[T] { value: T }
+
+// What its header names has its bounds from those of the type.
+trait Ord { }
+trait Put[T] { }
+struct Set[T: Ord] { value: T }
+@derive(Put[Set[T]])
+struct Sorted[T: Ord] { value: T }

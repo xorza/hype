@@ -29,5 +29,5 @@ pub struct BoundedAssoc { pub trait_def: DefId, pub item: DefId }
 pub struct UnreadBound { pub of: BoundsOf, pub ty: TyId }
 
 /// What states a bound.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 pub enum BoundsOf { Def(def: DefId), Impl(block: ImplId) }

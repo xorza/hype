@@ -13,7 +13,7 @@ use program.{NO_ARGS, Program}
 use program.adt.variants
 use program.audience.{Audience, audience, audience_of, both, sees}
 use program.builtin.Builtin
-use program.condition.{condition_of, condition_of_impl}
+use program.condition.{ConditionId, condition_of, condition_of_impl}
 use program.cursor.{OfferedLocal, Sense, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.note_use
@@ -33,7 +33,9 @@ use program.ownership.{is_must_close, is_unsized}
 use program.package.Symbol
 use program.record.{Meaning, TokenKey}
 use program.reported.Reported
+use program.solve.solve
 use program.subst.{subst, subst_args, subst_value}
+use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
 use program.used_effect.is_effect
 use program.variant.Variant
@@ -41,6 +43,7 @@ use resolve.adts.enum_variants
 use resolve.effect_uses.effect_named
 use resolve.lang.lang_def
 use resolve.scope.{Scope, SelfOf}
+use resolve.traits
 use resolve.traits.{header_arg, names_each_param, trait_header}
 use resolve.types.ty_behind
 use source.span.{Location, Span}
@@ -280,6 +283,14 @@ impl Resolver {
     /// A generic parameter of the scope here as its definition's argument for itself.
     pub fn param_arg(self: &mut Self, nth: usize) -> Result[Arg, Reported] {
         param_arg(self.program, self.scope.generic_scope, nth)
+    }
+
+    /// That `goal`, asked at `at` by the bound at `bound_at`, holds in the scope: what is unmet is
+    /// told, but where a bound that could not be read may be why.
+    pub fn hold(self: &mut Self, goal: TraitRef, at: Location, bound_at: Location) {
+        if solve(self.program, goal, self.scope.env) is Err(unmet) {
+            traits.unmet(self, unmet.move(), at, Some(bound_at)).drop()
+        }
     }
 
     /// The value parameter at the position `nth` of the scope here, as a body names it.
@@ -636,10 +647,15 @@ impl Resolver {
         }
     }
 
-    /// Reads the header of the `impl` block `block` by `read`: the block is there where its own
-    /// condition holds and all its header names is.
-    pub fn gathering[T](self: &mut Self, block: ImplId, read: fn(&mut Self) -> T) -> T {
-        self.scope.gathered = Some(condition_of_impl(self.program, block))
+    /// Reads the header of the `impl` block `block` by `read`: the block is there where `stated`
+    /// holds, its own condition or that of the type it is derived for, and all its header names is.
+    pub fn gathering[T](
+        self: &mut Self,
+        block: ImplId,
+        stated: ConditionId,
+        read: fn(&mut Self) -> T,
+    ) -> T {
+        self.scope.gathered = Some(stated)
         let result = read(self)
         let gathered = replace(&mut self.scope.gathered, None) else { panic("set above") }
         self.program.conditions.set_impl(block, gathered)
@@ -795,6 +811,7 @@ impl Resolver {
             if self.is_effect_named(written) {
                 let target = self.gathering(
                     block,
+                    self.scope.known,
                     |resolver| resolver.effect_target(written, mark, &scope, module),
                 )
                 self.program.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
@@ -802,6 +819,7 @@ impl Resolver {
             }
             let ty = self.gathering(
                 block,
+                self.scope.known,
                 |resolver| ty_behind(resolver, written, Audience.Module, Behind.Mark),
             )
             let at = self.at(written)
@@ -971,7 +989,7 @@ impl Resolver {
 
 /// The parameter at `nth` of the run `generics` as its definition's argument for itself: a type
 /// parameter as its type, a value parameter as its value.
-fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg, Reported] {
+pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg, Reported] {
     let param = program.generic_params[generics.start() + nth]
     Ok(match param.kind {
         .Ty(marks:, ..) => Arg.Ty(

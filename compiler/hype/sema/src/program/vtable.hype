@@ -189,7 +189,8 @@ pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> Tra
     mut args = Vec.new(program.heap)
     args.push(Arg.Ty(self_ty))
     args.push_all(program.types.args.get(dyn_ty.args))
-    TraitRef(def: dyn_ty.def, args: program.types.args.intern(args.as_slice()))
+    let args = program.types.args.intern(args.as_slice())
+    program.trait_ref(dyn_ty.def, args)
 }
 
 /// The trait of `dyn_ty` and every trait it builds on, in turn, each once, the `dyn`

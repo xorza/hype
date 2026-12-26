@@ -148,7 +148,7 @@ pub(parent) fn read_uses(
 fn effect_bound(resolver: &mut Resolver, effect_def: DefId, nth: usize, node: NodeId) -> Bound {
     let implementation = effect_param(resolver, nth)
     let args = resolver.program.types.args.intern(&[Arg.Ty(implementation)])
-    Bound(trait_ref: TraitRef(def: effect_def, args:), node:)
+    Bound(trait_ref: resolver.program.trait_ref(effect_def, args), node:)
 }
 
 /// The generic parameter `nth` of the scope, one that stands for an implementation.
