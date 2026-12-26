@@ -90,7 +90,7 @@ export enum UsageError { NoCommand, UnknownCommand(...), UnknownOption(...), NoV
 - **An option given twice is an error, and so is a part of a name.** Refused: the last one counts, as GNU's, by which a script hides a mistake; abbreviations, which an option added later [breaks](https://clig.dev/#subcommands).
 - **The nearest name is told where at most two letters differ, and never run.**
 - **`--help`, `-h`, `--version` and `help <command>` are the library's**, and win over any error beside them. A field of such a name or letter, two of one, a `Vec` place before another place, and an `Arg` left out are errors as the program is compiled.
-- **The help is wrapped at 80 columns and has no color**, as `std` does not know a terminal's width.
+- **The help is wrapped at 80 columns and has no color**, as `std` does not know a terminal's width until [`Terminal`](proposal-terminal.md) is there: then at the terminal's, up to 100, and with color.
 - **An error is one line and where to read more**, not the whole help, which hides it.
 - **Left out until a program needs one**: completions for shells, variables of the environment, options that exclude each other, which a program tells of by `UsageError.Other`.
 
