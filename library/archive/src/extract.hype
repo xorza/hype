@@ -15,7 +15,7 @@ use zip.Zip
 export struct ExtractLimits {
     /// How many files, folders and links, with the folders that only a name says.
     export files_max: usize,
-    /// How many bytes, of all files together and of a tar with what stands between them: up to 1 KiB more a file.
+    /// How many bytes, of all files together and of a tar with what stands between them, which is some 1 KiB for each.
     export bytes_max: u64,
     /// How many of the last bytes may have to be kept to unpack zstd or xz. More are asked for only by who packs with the longest reach there is.
     export window_max: usize = 128 << 20,
