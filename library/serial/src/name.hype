@@ -1,0 +1,379 @@
+//! What a field or a variant is called, in each format, and the markers that say so.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+
+/// What a field or a variant was called in older data, which is read as it still is: `@Was(name: "hero_name")`.
+export struct Was { export name: &Str }
+
+/// How the names of a type's fields and variants are spelled in JSON: `@JsonNames(spelling: Spelling.Camel)`.
+export struct JsonNames { export spelling: Spelling }
+
+/// What a field or a variant is called in JSON, whatever the spelling of the others: `@JsonName(name: "$ref")`.
+export struct JsonName { export name: &Str }
+
+/// A variant is told in JSON by a member of this name, which stands first among its fields: with `@JsonTag(name: "type")` on the enum
+/// `{"type": "Potion", "heals": 20}`.
+export struct JsonTag { export name: &Str }
+
+/// A field that is `None` is left out of its object in JSON, where `null` would stand for it: `@JsonOmit note: Option[String]`.
+export struct JsonOmit { }
+
+/// How the words of `user_id` or of `NotFound` are written.
+@derive(Copy, Eq)
+export enum Spelling {
+    /// `userId`, `notFound`
+    Camel,
+    /// `UserId`, `NotFound`
+    Pascal,
+    /// `user-id`, `not-found`
+    Kebab,
+    /// `user_id`, `not_found`
+    Snake,
+}
+
+/// What a field or a variant is called.
+@derive(Copy)
+export struct Name {
+    export own: &Str,
+    export json: &Str,
+    /// What it was called, and how JSON spelled that: empty where it had no other name.
+    was: &Str,
+    json_was: &Str,
+}
+
+/// Which of the names a format goes by.
+@derive(Copy)
+export enum Names { Own, Json }
+
+impl Name {
+    pub fn by(self: &Self, names: Names) -> &Str {
+        match names {
+            .Own => self.own,
+            .Json => self.json,
+        }
+    }
+
+    /// Whether a reader could take the one for the other, by what they are called or were.
+    fn is_like(self: &Self, other: &Name, names: Names) -> bool {
+        let was = match names {
+            .Own => other.was,
+            .Json => other.json_was,
+        }
+        self.is_it(other.by(names), names) || !was.is_empty() && self.is_it(was, names)
+    }
+
+    pub fn is_it(self: &Self, name: &Str, names: Names) -> bool {
+        let was = match names {
+            .Own => self.was,
+            .Json => self.json_was,
+        }
+        self.by(names) == name || !was.is_empty() && was == name
+    }
+}
+
+/// The name of each field of a struct.
+pub struct FieldNames[T] { comptime for f in T.fields { pub f.name: Name } }
+
+/// The name of each variant of an enum.
+pub struct VariantNames[T] { comptime for v in T.variants { pub v.name: Name } }
+
+/// The name of each field of its variant at `N`.
+pub struct FieldNamesOf[T, comptime N: usize] { comptime for v in T.variants {
+    comptime if v.index == N { comptime for f in v.fields { pub f.name: Name } }
+} }
+
+/// What the markers of a field or a variant say of its name.
+@derive(Copy)
+struct Given { own: &Str, spelling: Option[Spelling], json: &Str, was: &Str }
+
+/// A name as it is spelled in JSON.
+@derive(Copy)
+struct Spelled[comptime N: usize] { bytes: Array[u8, N] }
+
+impl[comptime N: usize] Spelled[N] {
+    fn as_str(self: &Self) -> &Str {
+        Str.from_bytes(self.bytes.as_slice()) else { panic("the letters of ASCII alone change") }
+    }
+}
+
+impl Given {
+    fn json_len(self: &Self) -> usize {
+        if self.json.is_empty() { spelled_len(self.own, self.spelling) } else { self.json.len() }
+    }
+
+    fn json_was_len(self: &Self) -> usize {
+        spelled_len(self.was, self.spelling)
+    }
+
+    fn json[comptime N: usize](self: &Self) -> Spelled[N] {
+        if self.json.is_empty() {
+            spelled(self.own, self.spelling)
+        } else {
+            spelled(self.json, None)
+        }
+    }
+
+    fn json_was[comptime N: usize](self: &Self) -> Spelled[N] {
+        spelled(self.was, self.spelling)
+    }
+
+    fn name(self: &Self, json: &Str, json_was: &Str) -> Name from (self, json, json_was) {
+        Name(own: self.own, json:, was: self.was, json_was:)
+    }
+}
+
+fn spelled_len(name: &Str, spelling: Option[Spelling]) -> usize {
+    mut len = 0_usize
+    spell(name, spelling, |_| len += 1)
+    len
+}
+
+fn spelled[comptime N: usize](name: &Str, spelling: Option[Spelling]) -> Spelled[N] {
+    mut bytes: Array[u8, N] = Array.filled(0)
+    mut len = 0_usize
+    spell(name, spelling, |byte| {
+        bytes[len] = byte
+        len += 1
+    })
+    Spelled(bytes:)
+}
+
+/// Gives each byte of `name` as it is spelled. A word starts after a `_`, and at a capital with no capital before it or a small
+/// letter after it, so `HTTPServer` is `HTTP` and `Server`.
+fn spell(name: &Str, spelling: Option[Spelling], mut give: &mut fn(u8)) {
+    let bytes = name.as_bytes()
+    let spelling = spelling else {
+        for byte in bytes {
+            give(*byte)
+        }
+        return
+    }
+    mut words = 0_usize
+    mut is_between = true
+    for at in 0..bytes.len() {
+        let byte = bytes[at]
+        if byte == 0x5f {
+            is_between = true
+            continue
+        }
+        let is_start = is_between ||
+            is_capital(byte) &&
+                (!is_capital(bytes[at - 1]) || at + 1 < bytes.len() && is_small(bytes[at + 1]))
+        is_between = false
+        if is_start {
+            if words > 0 {
+                match spelling {
+                    .Kebab => give(0x2d),
+                    .Snake => give(0x5f),
+                    .Camel | .Pascal => { },
+                }
+            }
+            words += 1
+        }
+        let is_raised = is_start && match spelling {
+            .Camel => words > 1,
+            .Pascal => true,
+            .Kebab | .Snake => false,
+        }
+        give(
+            if is_raised && is_small(byte) {
+                byte - 0x20
+            } else if !is_raised && is_capital(byte) {
+                byte + 0x20
+            } else {
+                byte
+            },
+        )
+    }
+}
+
+fn is_capital(byte: u8) -> bool {
+    byte >= 0x41 && byte <= 0x5a
+}
+
+fn is_small(byte: u8) -> bool {
+    byte >= 0x61 && byte <= 0x7a
+}
+
+fn spelling_of[T]() -> Option[Spelling] {
+    comptime if T.has(JsonNames) { Some(T.attr(JsonNames).spelling) } else { None }
+}
+
+/// The member that tells a variant of `T` in JSON, and empty where none does.
+pub fn tag_of[T]() -> &Str {
+    comptime if T.has(JsonTag) { T.attr(JsonTag).name } else { "" }
+}
+
+pub fn field_names[T]() -> FieldNames[T] {
+    comptime SPELLING: Option[Spelling] = spelling_of[T]()
+    let names = FieldNames[T](comptime for f in T.fields {
+        f.name: {
+            comptime GIVEN: Given = Given(
+                own: f.name,
+                spelling: SPELLING,
+                json: comptime if f.has(JsonName) { f.attr(JsonName).name } else { "" },
+                was: comptime if f.has(Was) { f.attr(Was).name } else { "" },
+            )
+            comptime LEN: usize = GIVEN.json_len()
+            comptime WAS_LEN: usize = GIVEN.json_was_len()
+            comptime JSON: Spelled[LEN] = GIVEN.json()
+            comptime JSON_WAS: Spelled[WAS_LEN] = GIVEN.json_was()
+            GIVEN.name(JSON.as_str(), JSON_WAS.as_str())
+        },
+    })
+    comptime COUNT: usize = T.fields.len()
+    mut all: AllNames[COUNT] = AllNames.new()
+    comptime for f in T.fields {
+        all = all.move().and(&names.field(f.name))
+    }
+    names
+}
+
+pub fn variant_names[T]() -> VariantNames[T] {
+    comptime SPELLING: Option[Spelling] = spelling_of[T]()
+    let names = VariantNames[T](comptime for v in T.variants {
+        v.name: {
+            comptime GIVEN: Given = Given(
+                own: v.name,
+                spelling: SPELLING,
+                json: comptime if v.has(JsonName) { v.attr(JsonName).name } else { "" },
+                was: comptime if v.has(Was) { v.attr(Was).name } else { "" },
+            )
+            comptime LEN: usize = GIVEN.json_len()
+            comptime WAS_LEN: usize = GIVEN.json_was_len()
+            comptime JSON: Spelled[LEN] = GIVEN.json()
+            comptime JSON_WAS: Spelled[WAS_LEN] = GIVEN.json_was()
+            GIVEN.name(JSON.as_str(), JSON_WAS.as_str())
+        },
+    })
+    comptime COUNT: usize = T.variants.len()
+    mut all: AllNames[COUNT] = AllNames.new()
+    comptime for v in T.variants {
+        all = all.move().and(&names.field(v.name))
+    }
+    names
+}
+
+pub fn field_names_of[T, comptime N: usize]() -> FieldNamesOf[T, N] {
+    comptime SPELLING: Option[Spelling] = spelling_of[T]()
+    let names = FieldNamesOf[T, N](comptime for v in T.variants {
+        comptime if v.index == N {
+            comptime for f in v.fields {
+                f.name: {
+                    comptime GIVEN: Given = Given(
+                        own: f.name,
+                        spelling: SPELLING,
+                        json: comptime if f.has(JsonName) { f.attr(JsonName).name } else { "" },
+                        was: comptime if f.has(Was) { f.attr(Was).name } else { "" },
+                    )
+                    comptime LEN: usize = GIVEN.json_len()
+                    comptime WAS_LEN: usize = GIVEN.json_was_len()
+                    comptime JSON: Spelled[LEN] = GIVEN.json()
+                    comptime JSON_WAS: Spelled[WAS_LEN] = GIVEN.json_was()
+                    GIVEN.name(JSON.as_str(), JSON_WAS.as_str())
+                },
+            }
+        }
+    })
+    comptime for v in T.variants {
+        comptime if v.index == N {
+            comptime COUNT: usize = v.fields.len()
+            mut all: AllNames[COUNT] = AllNames.new()
+            comptime for f in v.fields {
+                comptime if T.has(JsonTag) {
+                    if names.field(f.name).is_it(T.attr(JsonTag).name, Names.Json) {
+                        panic("a field has the name of the tag beside it")
+                    }
+                }
+                all = all.move().and(&names.field(f.name))
+            }
+        }
+    }
+    names
+}
+
+/// The names that stand beside each other. Two that a reader could not tell apart are an error as the program is compiled.
+struct AllNames[comptime N: usize] { names: Array[Option[&Name], N], len: usize }
+
+impl[comptime N: usize] AllNames[N] {
+    fn new() -> Self {
+        AllNames(names: Array.filled(None), len: 0)
+    }
+
+    fn and(self: Self, name: &Name) -> Self from (self, name) {
+        mut all = self.move()
+        for at in 0..all.len {
+            let other = all.names[at] else { panic("it was put there") }
+            for names in &[Names.Own, Names.Json] {
+                if name.is_like(other, *names) {
+                    panic("two fields or two variants have one name")
+                }
+            }
+        }
+        all.names[all.len] = Some(name)
+        all.len += 1
+        all.move()
+    }
+}
+
+test "a name is spelled by its words" fn(heap: Heap) {
+    let cases = [
+        (name: "user_id", camel: "userId", pascal: "UserId", kebab: "user-id", snake: "user_id"),
+        (
+            name: "NotFound",
+            camel: "notFound",
+            pascal: "NotFound",
+            kebab: "not-found",
+            snake: "not_found",
+        ),
+        // Capitals in a row are one word, up to the one that starts the next.
+        (
+            name: "HTTPServer",
+            camel: "httpServer",
+            pascal: "HttpServer",
+            kebab: "http-server",
+            snake: "http_server",
+        ),
+        (name: "Utf8", camel: "utf8", pascal: "Utf8", kebab: "utf8", snake: "utf8"),
+        (name: "_a__b_", camel: "aB", pascal: "AB", kebab: "a-b", snake: "a_b"),
+        (name: "X", camel: "x", pascal: "X", kebab: "x", snake: "x"),
+        (name: "größe_ü", camel: "größeü", pascal: "Größeü", kebab: "größe-ü", snake: "größe_ü"),
+    ]
+    for one in &cases {
+        for (spelling:, spelled:) in &[
+            (spelling: Spelling.Camel, spelled: one.camel),
+            (spelling: Spelling.Pascal, spelled: one.pascal),
+            (spelling: Spelling.Kebab, spelled: one.kebab),
+            (spelling: Spelling.Snake, spelled: one.snake),
+        ] {
+            mut bytes: Vec[u8] = Vec.new(heap)
+            spell(one.name, Some(*spelling), |byte| bytes.push(byte))
+            assert(Str.from_bytes(bytes.as_slice()) == Some(*spelled))
+            assert(spelled_len(one.name, Some(*spelling)) == spelled.len())
+        }
+    }
+}
+
+test "names are told apart by what they are and were" {
+    let given = |own: &Str, was: &Str| Name(own:, json: own, was:, json_was: was)
+    assert(given("a", "").is_it("a", Names.Own))
+    assert(given("a", "b").is_it("b", Names.Own))
+    assert(!given("a", "").is_it("", Names.Own))
+    let cases = [
+        (one: given("a", ""), other: given("b", ""), is_like: false),
+        (one: given("a", ""), other: given("a", ""), is_like: true),
+        (one: given("a", ""), other: given("b", "a"), is_like: true),
+        (one: given("a", "b"), other: given("b", ""), is_like: true),
+        (one: given("a", "c"), other: given("b", "c"), is_like: true),
+        (one: given("a", "c"), other: given("b", "d"), is_like: false),
+    ]
+    for (one:, other:, is_like:) in &cases {
+        assert(one.is_like(other, Names.Json) == *is_like)
+        assert(one.is_like(other, Names.Own) == *is_like)
+    }
+}

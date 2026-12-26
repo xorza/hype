@@ -14,9 +14,10 @@ use core.string.String
 use core.vec.Vec
 use std.clock.Clock
 use std.fs.{File, Fs, OpenMode}
-use std.log.{Level, LineLog, Log, NoLog}
+use std.log.{Level, Log, NoLog, Record}
 use std.log.file_log.FileLog
 use std.log.kept_log.KeptLog
+use std.log.log_form.LogForm
 use std.log.logged.Logged
 use std.out.Out
 use std.threads.Threads
@@ -91,6 +92,16 @@ fn told(heap: Heap, text: &Str, from: Time)
     }
 }
 
+/// A form of the program's own.
+struct Short { }
+
+impl LogForm for Short {
+    fn write(self: &Self, time: Time, record: &Record, out: &mut Writer) {
+        assert(time > Time.from_unix(0, 0))
+        out.write("${record.level}: ${record.text}")
+    }
+}
+
 fn read(heap: Heap, path: &Str) -> Result[String, IoError]
         uses Fs {
     let file = File.open(path, OpenMode.Read)?
@@ -114,6 +125,8 @@ fn file(heap: Heap) -> Result[(), IoError]
     for _ in 0..500_u32 {
         long.append("0123456789")
     }
+    // Empty, whatever a run that was stopped has left there.
+    File.open(path, OpenMode.Write)?.close()
     for _ in 0..2_u32 {
         let file = File.open(path, OpenMode.Append)?
         defer file.close()
@@ -140,6 +153,15 @@ fn file(heap: Heap) -> Result[(), IoError]
     }
     told(heap, others.as_str(), start)
     Out.print("${count} long lines are whole")
+    let file = File.open(path, OpenMode.Append)?
+    defer file.close()
+    with Log = FileLog.in_form(&file, Level.Warn, &Short()) {
+        Log.info("not kept", ())
+        Log.warn("in a form", ())
+    }
+    let text = read(heap, path)?
+    Fs.remove(path)?
+    Out.print(text.as_str())
     Ok(())
 }
 

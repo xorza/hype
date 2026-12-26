@@ -1,0 +1,89 @@
+//! Where a value goes, piece by piece.
+
+use json.value.Json
+use name.{JsonOmit, Name}
+
+/// The variant that a value is.
+export struct VariantHead {
+    export name: &Name,
+    /// Its place among those of its enum.
+    export index: usize,
+    /// How many fields it has.
+    export count: usize,
+    /// The member that tells it in JSON, and empty where it is told by its name alone.
+    export tag: &Str,
+}
+
+/// A format that is written. Each value is one call, or a start, its parts and an end.
+export trait Sink {
+    /// Whether a key of a map is a text, a whole number or a variant with no field, and nothing else.
+    fn has_text_keys() -> bool {
+        false
+    }
+
+    /// Whether a field may be left out where it is `None`, as [`JsonOmit`] says.
+    fn may_omit() -> bool {
+        false
+    }
+
+    fn boolean(self: &mut Self, value: bool)
+
+    fn byte(self: &mut Self, value: u8) {
+        self.unsigned(u64.from(value))
+    }
+
+    fn unsigned(self: &mut Self, value: u64)
+
+    fn signed(self: &mut Self, value: i64)
+
+    fn float32(self: &mut Self, value: f32)
+
+    fn float64(self: &mut Self, value: f64)
+
+    fn character(self: &mut Self, value: char)
+
+    fn text(self: &mut Self, value: &Str)
+
+    /// A number as it is written in JSON, with every digit.
+    fn digits(self: &mut Self, number: &Str) {
+        self.text(number)
+    }
+
+    fn none(self: &mut Self)
+
+    /// The value of an `Option` follows.
+    fn some(self: &mut Self)
+
+    /// A list of `len` items, of which each is told by `item` before it.
+    fn list(self: &mut Self, len: usize)
+
+    fn item(self: &mut Self)
+
+    fn list_end(self: &mut Self)
+
+    /// A map of `len` entries: of each `key` and the key, then `value` and the value.
+    fn map(self: &mut Self, len: usize)
+
+    fn key(self: &mut Self)
+
+    fn value(self: &mut Self)
+
+    fn map_end(self: &mut Self)
+
+    /// A struct of `count` fields, of which each is told by `field` before it.
+    fn fields(self: &mut Self, name: &Str, count: usize)
+
+    fn field(self: &mut Self, name: &Name)
+
+    fn fields_end(self: &mut Self)
+
+    /// The fields of a variant follow, told as those of a struct.
+    fn variant(self: &mut Self, head: &VariantHead)
+
+    fn variant_end(self: &mut Self, head: &VariantHead)
+
+    /// Writes a value of any shape as it is, where the format has such. `false` where it has none.
+    fn json(self: &mut Self, _value: &Json) -> bool {
+        false
+    }
+}

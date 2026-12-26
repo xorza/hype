@@ -133,26 +133,9 @@ export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, R
 
 ## Decided
 
-**All of it**
+What is built is decided in the [package's own document](../library/serial/AGENTS.md): what holds for every format, and JSON. Beside that:
 
-- **One derive for each way, and the format is a type parameter.** Refused: a derive for each format, by which a type names every format it is ever written in; a tree of values between, which allocates each value twice.
-- **`Encode` and `Decode` are two**, as a type that holds a `&Str` is written and never read. As Swift's and serde's.
-- **A field that is missing takes its default, `lives: u32 = 3`**, then `None` where it is an `Option`, and is an error else. It is what [arguments](../library/args/AGENTS.md) do, by the same `f.default`.
-- **An `Option` in an `Option` is an error as the program is compiled**, since JSON has one `null` for both.
-- **Reading never panics and never trusts.** 128 values deep at most, as `serde_json`. A length is held to the bytes that are left, and room for at most 1 MiB is made ahead by one, as serde does. A type with nothing in it takes one byte, so a length always costs what it says.
-- **An error says what, where and in which field**, `items[3].heals: expected a number, at 118`, and owns its text.
-- **A type with a rule writes its own `decode`** and fails there. Refused: a marker that names a check.
-- **`Map` and `OrderedMap` are lists of `(key:, value:)`**, as their own methods give entries, and in JSON an object where the key is a text, a whole number or a variant with no field. Any other key is an error as the program is compiled. A `Map` has no order, so for equal bytes of equal values take an `OrderedMap`.
-
-**JSON**
-
-- **What is ambiguous is an error, as in [Go's second version](https://go.dev/blog/jsonv2-exp)**: two members of one name, half a surrogate and anything after the value are errors.
-- **A member that no field has is passed, and `read_strict` makes an error of it.** The user's choice, as serde and Go. Whoever sends it may add to it and break no one. Cost: a misspelled name of an `Option`, or of a field with a default, is told by `read_strict` alone.
-- **A variant is `{"Potion": {"heals": 20}}`, and `"Key"` where it has no field**, as in serde and Swift. `@JsonTag(name: "type")` makes it `{"type": "Potion", "heals": 20}`, for what others define. Refused: `{"Potion": 20}` for one field, which a second field changes.
-- **A number is written with all its digits**, a `u64` past 2^53 too, and read exactly. Cost: JavaScript rounds it, so an id for a browser is a text.
-- **A NaN or an infinity is the error `NotFinite`**, as in Go. Refused: `null`, as serde, by which a number is lost and nothing says so.
-- **`Pretty` breaks at each member by two spaces, and a list of numbers alone stays on its line** up to 100 columns. No option for the width of a step.
-- **`@JsonNames` and `@JsonName` are for JSON alone**: its names are given by others, and those of the other formats are ours.
+- **A type with nothing in it takes one byte** in the formats of bytes, so a length always costs what it says.
 
 **Hype's syntax**
 
@@ -189,8 +172,6 @@ export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, R
 
 ## The plan
 
-2. **The traits and JSON**: `Encode`, `Decode`, `Sink`, `Source`, errors, `json` in both layouts and both ways to read, `Json`. Held to [JSONTestSuite](https://github.com/nst/JSONTestSuite), and each type of `core` there and back by `Made` values.
-3. **JSON of others**: `@JsonNames`, `@JsonName`, `@JsonTag`, maps. The language server goes by it, and its `json.hype` and `json_writer.hype` go. So the bootstrap in C compiles the package too. `JsonLog` writes a record of `Log` as a line of it.
 4. **`packed`**, by rows and by columns, with the copy of whole lists. Its bytes are written down in the documentation and held by tests. Bytes cut short and changed at random give an error or a value, never a panic.
 5. **`saved`**: the schema and its reading, a test for each change above and each that is refused, in both orders of lists, and files of the first version kept in the repository and read for good.
 6. **`text`**: what it writes comes back as it was, and the compiler's parser takes it.

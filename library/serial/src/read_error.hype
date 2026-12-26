@@ -1,0 +1,116 @@
+//! Why what is read is no value of its type.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.string.String
+
+@derive(Eq)
+export struct ReadError {
+    export kind: ReadErrorKind,
+    /// How many bytes stand before what is wrong.
+    export at: usize,
+    /// The field it is in, `items[3].heals`, and empty where that is the value itself.
+    export path: String,
+}
+
+@derive(Copy, Eq)
+export enum ReadErrorKind {
+    /// It ends within a value.
+    CutShort,
+    WrongKind(expected: Kind),
+    /// A number that its type does not hold.
+    OutOfRange,
+    /// A list of more or fewer items than its type has.
+    OtherLen(expected: usize),
+    /// A field that is not there, and has nothing that stands for it.
+    Missing,
+    /// A field or a variant of a name that the type has not.
+    Unknown,
+    /// A field, a key or a value of a set that is there already.
+    Twice,
+    /// More than 128 values in each other.
+    TooDeep,
+    NotUtf8,
+    /// It breaks the rules of its format.
+    Malformed,
+    /// Something follows the value.
+    MoreAfter,
+    /// It does not begin as the format does.
+    OtherFormat,
+}
+
+@derive(Copy, Eq)
+export enum Kind { Bool, WholeNumber, Number, Char, Text, List, Object, Variant }
+
+impl Show for Kind {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write(match self {
+            .Bool => "`true` or `false`",
+            .WholeNumber => "a whole number",
+            .Number => "a number",
+            .Char => "one character",
+            .Text => "a text",
+            .List => "a list",
+            .Object => "an object",
+            .Variant => "the name of a variant",
+        })
+    }
+}
+
+impl Show for ReadErrorKind {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .CutShort => out.write("it ends within a value"),
+            .WrongKind(expected) => {
+                out.write("expected ")
+                expected.show(out)
+            },
+            .OutOfRange => out.write("the number does not fit its type"),
+            .OtherLen(expected) => out.write("expected a list of ${expected}"),
+            .Missing => out.write("it is not there"),
+            .Unknown => out.write("no field or variant has this name"),
+            .Twice => out.write("it is there twice"),
+            .TooDeep => out.write("more than 128 values are in each other"),
+            .NotUtf8 => out.write("the text is not UTF-8"),
+            .Malformed => out.write("it is not written by the rules"),
+            .MoreAfter => out.write("something follows the value"),
+            .OtherFormat => out.write("it is of another format"),
+        }
+    }
+}
+
+impl Show for ReadError {
+    fn show(self: &Self, out: &mut Writer) {
+        if !self.path.is_empty() {
+            self.path.show(out)
+            out.write(": ")
+        }
+        self.kind.show(out)
+        out.write(", at ")
+        self.at.show(out)
+    }
+}
+
+impl ReadError {
+    export fn new(heap: Heap, kind: ReadErrorKind, at: usize) -> ReadError {
+        ReadError(kind:, at:, path: String.new(heap))
+    }
+
+    /// The error of a value that holds the one it is of, in its field `name`.
+    export fn in_field(self: Self, heap: Heap, name: &Str) -> ReadError {
+        let ReadError(kind:, at:, path:) = self.move()
+        let is_last = path.is_empty() || path.as_str().starts_with("[")
+        let between = if is_last { "" } else { "." }
+        ReadError(kind:, at:, path: String.from(heap, "${name}${between}${path}"))
+    }
+
+    /// The error of a list that holds the value it is of, at `index`.
+    export fn in_item(self: Self, heap: Heap, index: usize) -> ReadError {
+        let ReadError(kind:, at:, path:) = self.move()
+        let is_last = path.is_empty() || path.as_str().starts_with("[")
+        let between = if is_last { "" } else { "." }
+        ReadError(kind:, at:, path: String.from(heap, "[${index}]${between}${path}"))
+    }
+}

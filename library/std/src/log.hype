@@ -6,7 +6,8 @@ use core.marker.{Copy, Sync}
 use core.panic.assert
 use core.sync.Mutex
 use core.text_buffer.show_whole
-use log.log_line.{LINE_LEN, LogLine}
+use log.log_form.{FormedLine, LogForm, TextForm}
+use log.log_line.LINE_LEN
 use log.logged.{Fields, LogValue, Named}
 use platform.system
 
@@ -118,24 +119,29 @@ impl Log for SystemLog {
     }
 
     fn write(self: &Self, record: &Record) {
-        print_line(record)
+        print_line(record, &TextForm())
     }
 }
 
-fn print_line(record: &Record) {
-    let line = LogLine(time: Some(unsafe { system.time() }), record:)
-    show_whole[LINE_LEN]("${line}\n", |text| {
+fn print_line(record: &Record, form: &dyn LogForm) {
+    let line = FormedLine(form:, time: unsafe { system.time() }, record:)
+    show_whole[LINE_LEN]("${line}", |text| {
         // There is nobody to tell.
         unsafe { system.print(2, text) }.drop()
     })
 }
 
 /// Lines as those a program starts with, up to a level of its own, each whole also where threads log at once.
-export struct LineLog { most: Level, turn: Mutex[()] }
+export struct LineLog { most: Level, form: &dyn LogForm, turn: Mutex[()] }
 
 impl LineLog {
     export fn new(most: Level) -> LineLog {
-        LineLog(most:, turn: Mutex.new(()))
+        LineLog.in_form(most, &TextForm())
+    }
+
+    /// Lines of another form, as `hype.serial` has one of JSON.
+    export fn in_form(most: Level, form: &dyn LogForm) -> LineLog {
+        LineLog(most:, form:, turn: Mutex.new(()))
     }
 }
 
@@ -145,7 +151,7 @@ impl Log for LineLog {
     }
 
     fn write(self: &Self, record: &Record) {
-        self.turn.lock(|_| print_line(record))
+        self.turn.lock(|_| print_line(record, self.form))
     }
 }
 

@@ -170,7 +170,7 @@ static void read_fields(Declaration *declaration, Variant *variant, const Node *
                     : "expected a name");
             continue;
         }
-        if (!check_name(c->syntax, token, name)) {
+        if (id->kind == N_NAME && !check_name(c->syntax, token, name)) {
             continue;
         }
         const Member *old = !expansion.selected ? NULL

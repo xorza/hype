@@ -1,0 +1,104 @@
+//! What the server can do, as it tells an editor that starts it.
+
+use core.alloc.Heap
+use core.vec.Vec
+use drawn.{COLOR_OPTIONS, SemanticTokensOptions}
+use ide.actions.ACTION_KINDS
+use position.Encoding
+use protocol.action_kind
+use serial.encode.Encode
+use serial.name.{JsonNames, JsonOmit, Spelling}
+
+/// An `InitializeResult`.
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct Introduction { capabilities: ServerCapabilities, server_info: ServerInfo }
+
+@derive(Encode)
+struct ServerInfo { name: &Str }
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct ServerCapabilities {
+    position_encoding: &Str,
+    text_document_sync: TextDocumentSyncOptions = TextDocumentSyncOptions(),
+    document_formatting_provider: bool = true,
+    document_symbol_provider: bool = true,
+    folding_range_provider: bool = true,
+    hover_provider: bool = true,
+    definition_provider: bool = true,
+    type_definition_provider: bool = true,
+    document_highlight_provider: bool = true,
+    references_provider: bool = true,
+    inlay_hint_provider: bool = true,
+    workspace_symbol_provider: bool = true,
+    semantic_tokens_provider: SemanticTokensOptions = COLOR_OPTIONS,
+    rename_provider: RenameOptions = RenameOptions(),
+    @JsonOmit code_action_provider: Option[CodeActionOptions],
+    completion_provider: TriggerOptions = TriggerOptions(trigger_characters: &["."]),
+    signature_help_provider: TriggerOptions = TriggerOptions(trigger_characters: &["(", ","]),
+}
+
+/// Files are told of as they open and close, and a change brings the whole text.
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct TextDocumentSyncOptions { open_close: bool = true, change: u8 = 1, save: bool = true }
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct RenameOptions { prepare_provider: bool = true }
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct CodeActionOptions { code_action_kinds: Vec[&Str], resolve_provider: bool = true }
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct TriggerOptions { trigger_characters: &[&Str] }
+
+impl Introduction {
+    /// An editor that does not ask for the changes of an action once one is picked is offered none.
+    pub fn new(heap: Heap, encoding: Encoding, resolves_actions: bool) -> Introduction {
+        mut kinds: Vec[&Str] = Vec.new(heap)
+        for kind in &ACTION_KINDS {
+            kinds.push(action_kind(*kind))
+        }
+        Introduction(
+            capabilities: ServerCapabilities(
+                position_encoding: match encoding {
+                    .Utf8 => "utf-8",
+                    .Utf16 => "utf-16",
+                },
+                code_action_provider: resolves_actions.then(
+                    move || CodeActionOptions(code_action_kinds: kinds.move()),
+                ),
+            ),
+            server_info: ServerInfo(name: "hype"),
+        )
+    }
+}
+
+/// What the editor is asked to tell of: the files that change on the disk.
+@derive(Encode)
+pub struct RegistrationParams { registrations: Array[Registration, 1] }
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct Registration { id: &Str, method: &Str, register_options: WatchOptions }
+
+@derive(Encode)
+struct WatchOptions { watchers: Array[Watcher, 1] }
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct Watcher { glob_pattern: &Str }
+
+pub comptime FILE_WATCH: RegistrationParams = RegistrationParams(
+    registrations: [
+        Registration(
+            id: "files",
+            method: "workspace/didChangeWatchedFiles",
+            register_options: WatchOptions(watchers: [Watcher(glob_pattern: "**/*.hype")]),
+        ),
+    ],
+)

@@ -2,17 +2,23 @@ use core.sync.Mutex
 use core.text_buffer.show_whole
 use fs.{File, Fs}
 use log.{Level, Log, Record}
-use log.log_line.{LINE_LEN, LogLine}
+use log.log_form.{FormedLine, LogForm, TextForm}
+use log.log_line.LINE_LEN
 use platform.system
 
 /// The lines of `LineLog` in a file, which is opened to `Append`, so that two programs may log to one.
 /// Whoever opened it closes it, once the log is out of force.
-export struct FileLog { file: &File, most: Level, turn: Mutex[()] }
+export struct FileLog { file: &File, most: Level, form: &dyn LogForm, turn: Mutex[()] }
 
 impl FileLog {
     /// Records up to `most` go to `file`.
     export fn new(file: &File, most: Level) -> FileLog {
-        FileLog(file:, most:, turn: Mutex.new(()))
+        FileLog.in_form(file, most, &TextForm())
+    }
+
+    /// Lines of another form.
+    export fn in_form(file: &File, most: Level, form: &dyn LogForm) -> FileLog from (file, form) {
+        FileLog(file:, most:, form:, turn: Mutex.new(()))
     }
 }
 
@@ -23,9 +29,9 @@ impl Log for FileLog
     }
 
     fn write(self: &Self, record: &Record) {
-        let line = LogLine(time: Some(unsafe { system.time() }), record:)
+        let line = FormedLine(form: self.form, time: unsafe { system.time() }, record:)
         self.turn.lock(|_| {
-            show_whole[LINE_LEN]("${line}\n", |text| {
+            show_whole[LINE_LEN]("${line}", |text| {
                 with Fs = self.file.fs { self.file.write(text.as_bytes()).drop() }
             })
         })

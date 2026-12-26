@@ -81,8 +81,12 @@ fn log(heap: Heap, this: &Str) -> Result[(), IoError]
         uses Clock, Out, Processes {
     let given = run(heap, this, &["log"], None)?
     let expected = [" info asked path=\"/a b\" took_ms=1.5", " debug lines bytes=5", " error last"]
+    let (before: lines, after: short) = given.error.as_str().split_once("info: ") else {
+        panic("it is there")
+    }
+    assert(short == "in a form\n")
     mut count = 0_usize
-    for line in given.error.as_str().lines() {
+    for line in lines.lines() {
         // `2026-12-26T09:14:03.127Z`
         assert(line.as_bytes()[10] == 0x54)
         assert(line.as_bytes()[23] == 0x5a)

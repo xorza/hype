@@ -1,6 +1,7 @@
 //! What a child does.
 
 use core.alloc.Heap
+use core.fmt.Writer
 use core.io_error.IoError
 use core.number.Parse
 use core.panic.{assert, panic}
@@ -11,9 +12,20 @@ use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
-use std.log.{Level, LineLog, Log}
+use std.log.{Level, LineLog, Log, Record}
+use std.log.log_form.LogForm
 use std.out.Out
 use std.process.{Child, Command, Ended, Processes, Variable}
+use std.time.Time
+
+/// A form of the program's own.
+struct Short { }
+
+impl LogForm for Short {
+    fn write(self: &Self, _time: Time, record: &Record, out: &mut Writer) {
+        out.write("${record.level}: ${record.text}")
+    }
+}
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
@@ -51,6 +63,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
                     Log.warn("off", ())
                     Log.error("last", ())
                 }
+                with Log = LineLog.in_form(Level.Info, &Short()) { Log.info("in a form", ()) }
             }
         },
         "status" => return Ok(status_of(args[1])),

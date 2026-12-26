@@ -1,0 +1,12 @@
+//! Whether a text is for a person or for a program.
+
+use core.cmp.Eq
+use core.marker.Copy
+
+/// How a text is laid out.
+@derive(Copy, Eq)
+export enum Layout {
+    OneLine,
+    /// Each field and each item on a line of its own, but for a list of numbers that fits on one.
+    Pretty,
+}

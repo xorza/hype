@@ -6,7 +6,7 @@ elsewhere names by this repository and their folder: `std`, in `library/std`, as
 [`crypto`](crypto/README.md) is cryptography translated from Go's, [`tls`](tls/README.md) is rustls and webpki, translated,
 [`http`](http/README.md) is written from the RFCs, [`platform`](platform/AGENTS.md) declares what the systems have for windows
 and the GPU, [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are what a program uses of them, [`linear`](linear/AGENTS.md)
-has vectors and matrices, and [`args`](args/AGENTS.md) reads a command line. What of `core` and `std` a program sees is in
+has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, and [`serial`](serial/AGENTS.md) writes values as text and reads them. What of `core` and `std` a program sees is in
 [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 
 - **An intrinsic that a program names stands in the module it is named by**, as `size_of` in `mem` and `panic` in `panic`,
@@ -706,8 +706,8 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 
 ## The log
 
-`log.hype` has the effect `Log` and those of its implementations that need nothing beside it, `log/logged.hype` what a field is, and `log/log_line.hype` the one form
-of a line, which `LineLog`, `FileLog` and `KeptLog` write.
+`log.hype` has the effect `Log` and those of its implementations that need nothing beside it, `log/logged.hype` what a field is, and `log/log_line.hype` a record as a
+line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 
 - **`std` has a log from the start**, so that all agree on one: Go had [several](https://go.dev/blog/slog) before its library had one.
 - **It is an effect, and a function that logs says `uses Log`.** Swapping it is `with`, for a part of a program or all of it, and a test needs no more. Refused: one
@@ -725,6 +725,8 @@ of a line, which `LineLog`, `FileLog` and `KeptLog` write.
   which the first question is why nothing is shown; the standard output, as twelve-factor has it.
 - **One form of line, in a terminal and in a file**, with no color until [`Terminal`](../docs/proposal-terminal.md) can tell the two apart. What a reader could take for a part of something else
   stands in quotes with escapes, so [no value makes a second record](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html).
+- **Another form of line is a `LogForm`**, which `LineLog` and `FileLog` are given: that of JSON is [`hype.serial`](serial/AGENTS.md)'s. Refused: a log for each pair of a form and a place, and an effect in
+  a package that has a form alone, which each program that names it would have to grant.
 - **A record of up to 4 KiB is one write.** A longer one is several, under the lock of a `LineLog` or a `FileLog`. The log a program starts with keeps no state and has no lock, as a
   `@default` has no fields, so there the parts of two threads may mix.
 - **A record that cannot be written is lost, and the program goes on.** A full disk ends no server. Cost: nobody is told.

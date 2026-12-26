@@ -1,10 +1,14 @@
 use core.alloc.Heap
 use core.cmp.Eq
+use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
-use json_writer.JsonWriter
-use position.{Encoding, write_range}
+use core.vec.Vec
+use position.{Encoding, Range, range}
 use protocol.{SEVERITY_ERROR, SEVERITY_WARNING}
+use said.FilePlace
+use serial.encode.Encode
+use serial.name.{JsonNames, JsonOmit, Spelling}
 use source.diagnostic.{Diagnostic, Severity}
 use source.source_file.SourceFile
 use source.span.Span
@@ -23,17 +27,34 @@ pub struct Style {
     pub has_versions: bool,
 }
 
-/// The errors of one file as a JSON list, that is being written.
-pub struct ErrorList { heap: Heap, style: Style, json: JsonWriter }
+/// A `Diagnostic`.
+@derive(Encode, Eq)
+@JsonNames(spelling: Spelling.Camel)
+pub struct ToldError {
+    range: Range,
+    severity: u8,
+    source: ErrorSource,
+    message: String,
+    @JsonOmit related_information: Option[Vec[RelatedInformation]],
+}
+
+/// Whose the error is, for a person who has more than one tool.
+@derive(Encode, Eq)
+@JsonNames(spelling: Spelling.Kebab)
+enum ErrorSource { Hype }
+
+@derive(Encode, Eq)
+struct RelatedInformation { location: FilePlace, message: String }
+
+/// The errors of one file.
+pub struct ErrorList { heap: Heap, style: Style, errors: Vec[ToldError] }
 
 /// A place that an error is related to.
 pub struct Related { pub uri: String, pub source: &SourceFile, pub at: Span, pub message: &Str }
 
 impl ErrorList {
     pub fn new(heap: Heap, style: Style) -> ErrorList {
-        mut json = JsonWriter.new(heap)
-        json.open_list()
-        ErrorList(heap:, style:, json: json.move())
+        ErrorList(heap:, style:, errors: Vec.new(heap))
     }
 
     /// Adds what is wrong at `at` in `source`.
@@ -42,48 +63,40 @@ impl ErrorList {
         source: &SourceFile,
         at: Span,
         severity: Severity,
-        message: &Str,
+        message: String,
         related: &[Related],
     ) {
-        let json = &mut self.json
-        json.open_object()
-        json.name("range")
-        write_range(source, at, self.style.encoding, json)
-        json.name("severity")
-        json.plain(match severity {
-            .Error => SEVERITY_ERROR,
-            .Warning => SEVERITY_WARNING,
-        })
-        json.name("source")
-        json.text("hype")
-        json.name("message")
-        json.text(message)
-        if !related.is_empty() {
-            json.name("relatedInformation")
-            json.open_list()
-            for one in related {
-                json.open_object()
-                json.name("location")
-                json.open_object()
-                json.name("uri")
-                json.text(one.uri.as_str())
-                json.name("range")
-                write_range(one.source, one.at, self.style.encoding, json)
-                json.close_object()
-                json.name("message")
-                json.text(one.message)
-                json.close_object()
-            }
-            json.close_list()
+        let (heap:, encoding:) = (heap: self.heap, encoding: self.style.encoding)
+        mut places: Vec[RelatedInformation] = Vec.new(heap)
+        for one in related {
+            places.push(
+                RelatedInformation(
+                    location: FilePlace(
+                        uri: String.from(heap, one.uri.as_str()),
+                        range: range(one.source, one.at, encoding),
+                    ),
+                    message: String.from(heap, one.message),
+                ),
+            )
         }
-        json.close_object()
+        self.errors.push(
+            ToldError(
+                range: range(source, at, encoding),
+                severity: match severity {
+                    .Error => SEVERITY_ERROR,
+                    .Warning => SEVERITY_WARNING,
+                },
+                source: ErrorSource.Hype,
+                message: message.move(),
+                related_information: (!places.is_empty()).then(move || places.move()),
+            ),
+        )
     }
 
     /// Adds the errors of a file's syntax.
     pub fn add_syntax(self: &mut Self, source: &SourceFile, ast: &Ast) {
         for error in &in_order(self.heap, ast.errors()) {
-            let message = error.kind.message(self.heap)
-            self.add(source, error.at, Severity.Error, message.as_str(), &[])
+            self.add(source, error.at, Severity.Error, error.kind.message(self.heap), &[])
         }
     }
 
@@ -104,13 +117,11 @@ impl ErrorList {
             }
         }
         let count = if self.style.has_related { notes.len() } else { 0 }
-        self.add(source, at, diagnostic.severity, message.as_str(), &notes[..count])
+        self.add(source, at, diagnostic.severity, message.move(), &notes[..count])
     }
 
-    pub fn finish(mut self: Self) -> String {
-        self.json.close_list()
-        let ErrorList(json:, ..) = self.move()
-        let JsonWriter(out:) = json.move()
-        out.move()
+    pub fn finish(self: Self) -> Vec[ToldError] {
+        let ErrorList(errors:, ..) = self.move()
+        errors.move()
     }
 }

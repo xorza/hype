@@ -1,5 +1,7 @@
 //! What a person picks from a menu, and what it writes once it is picked.
 
+use asked.{ActionData, TextDocument}
+use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.panic
@@ -10,19 +12,31 @@ use error_list.Style
 use ide.actions.{Action, actions}
 use ide.rename.rename
 use ide.trial.Tried
-use json_writer.JsonWriter
-use offers.write_changes
-use position.{Position, offset, write_place}
+use offers.{WorkspaceEdit, workspace_edit}
+use position.{Range, offset, span_of}
 use protocol.action_kind
-use question.{Checked, QuestionKind, span_of}
+use question.{Checked, Question}
+use said
+use serial.encode.Encode
+use serial.name.{JsonNames, JsonOmit, Spelling}
 
-/// What the actions were asked for with, which each has as its `data`, so that the server finds it again.
+/// A `CodeAction`: with `data` as it is offered, and with its `edit` once it is picked.
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct CodeAction {
+    title: &Str,
+    kind: &Str,
+    @JsonOmit is_preferred: Option[bool],
+    @JsonOmit edit: Option[WorkspaceEdit],
+    @JsonOmit data: Option[ActionData],
+}
+
+/// What the actions were asked for with.
 pub struct AskedActions {
     /// The document's name.
     pub name: &Str,
-    pub version: Option[&Str],
-    pub from: Position,
-    pub to: Position,
+    pub version: Option[i32],
+    pub range: Range,
     /// The kinds that are asked for. `None` for all.
     pub only: Option[&Vec[String]],
 }
@@ -38,89 +52,76 @@ impl AskedActions {
     }
 }
 
-/// Writes a list of `CodeAction`, with no `edit`.
-pub fn write_actions(actions: &[Action], asked: &AskedActions, json: &mut JsonWriter) {
-    json.open_list()
+/// Those of `actions` that are asked for, as an editor offers them.
+pub fn offered(
+    heap: Heap,
+    actions: &[Action],
+    asked: &AskedActions,
+) -> Vec[CodeAction] from actions {
+    mut offered: Vec[CodeAction] = Vec.new(heap)
     for action in actions {
-        if !asked.has(action_kind(action.kind)) {
-            continue
+        if asked.has(action_kind(action.kind)) {
+            let text_document = TextDocument(
+                uri: String.from(heap, asked.name),
+                version: asked.version,
+            )
+            let data = ActionData(text_document: text_document.move(), range: asked.range)
+            offered.push(code_action(action, None, Some(data.move())))
         }
-        open_action(action, json)
-        json.name("data")
-        json.open_object()
-        json.name("textDocument")
-        json.open_object()
-        json.name("uri")
-        json.text(asked.name)
-        if asked.version is Some(version) {
-            json.name("version")
-            json.plain(version)
-        }
-        json.close_object()
-        json.name("range")
-        json.open_object()
-        json.name("start")
-        write_place(asked.from, json)
-        json.name("end")
-        write_place(asked.to, json)
-        json.close_object()
-        json.close_object()
-        json.close_object()
     }
-    json.close_list()
+    offered
 }
 
-/// Writes a `CodeAction` up to its last fields, whose object is open.
-fn open_action(action: &Action, json: &mut JsonWriter) {
-    json.open_object()
-    json.name("title")
-    json.text(action.title.as_str())
-    json.name("kind")
-    json.text(action_kind(action.kind))
-    if action.is_preferred {
-        json.name("isPreferred")
-        json.plain(true)
-    }
+fn code_action(
+    action: &Action,
+    edit: Option[WorkspaceEdit],
+    data: Option[ActionData],
+) -> CodeAction {
+    CodeAction(
+        title: action.title.as_str(),
+        kind: action_kind(action.kind),
+        is_preferred: action.is_preferred.then(|| true),
+        edit: edit.move(),
+        data: data.move(),
+    )
 }
 
-/// The changes that a person picked, and what is said once they are tried.
+/// The changes that a person picked, and the message that is said once they are tried.
 pub struct Picked { pub tried: Tried, pub answer: String }
 
 impl Picked {
     /// What `question` asks to be changed, or why nothing is. The places are in the texts as they are.
     pub fn of(
-        question: &QuestionKind,
+        question: &Question,
         checked: Checked,
         documents: &Documents,
         style: Style,
     ) -> Result[Picked, String] {
         let Checked(program:, file:, folder:) = checked
+        let heap = program.heap
         let source = &program.files()[file]
-        mut json = JsonWriter.new(program.heap)
-        let tried = match question {
+        mut answer = String.new(heap)
+        let tried = match &question.kind {
             .OfPlace(at:, what: .Rename(name)) => {
                 let at = offset(source, *at, style.encoding)
                 let tried = rename(program, folder, file, at, name.as_str())?
-                write_changes(program, tried.changes.as_slice(), documents, style, &mut json)
+                let edit = workspace_edit(program, tried.changes.as_slice(), documents, style)
+                said.answer(heap, &question.id, edit.move(), &mut answer)
                 tried.move()
             },
-            .Action(from:, to:, title:, ..) => {
-                let actions = actions(program, file, span_of(source, *from, *to, style.encoding))
+            .Action(range:, title:, ..) => {
+                let actions = actions(program, file, span_of(source, *range, style.encoding))
                 let action = actions.iter().find(|one| one.title == *title) else {
-                    fail String.from(
-                        program.heap,
-                        "the program changed, and this is offered no more",
-                    )
+                    fail String.from(heap, "the program changed, and this is offered no more")
                 }
                 let tried = action.tried(program)?
-                open_action(action, &mut json)
-                json.name("edit")
-                write_changes(program, tried.changes.as_slice(), documents, style, &mut json)
-                json.close_object()
+                let edit = workspace_edit(program, tried.changes.as_slice(), documents, style)
+                let action = code_action(action, Some(edit.move()), None)
+                said.answer(heap, &question.id, action.move(), &mut answer)
                 tried.move()
             },
             _ => { panic("a question that changes nothing") },
         }
-        Ok(Picked(tried: tried.move(), answer: json.out.move()))
+        Ok(Picked(tried: tried.move(), answer: answer.move()))
     }
 }

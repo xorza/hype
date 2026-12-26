@@ -1,0 +1,91 @@
+use core.alloc.Heap
+use core.fmt.Writer
+use core.panic.panic
+use core.string.String
+use encode.Encode
+use json
+use layout.Layout
+use sink.Sink
+use std.log.Record
+use std.log.log_form.LogForm
+use std.log.logged.{Fields, LogValue}
+use std.time.Time
+
+/// Lines of a log for a program that reads them, by `LineLog.in_form(Level.Info, &JsonForm.new(heap))`:
+///
+///     {"time":"2026-12-26T10:21:08.114Z","level":"info","text":"served","fields":{"path":"/a","status":200}}
+///
+/// Of two fields of one name the inner stands, as the one of the record itself before that of a `Log.under` around it.
+export struct JsonForm { heap: Heap }
+
+impl JsonForm {
+    export fn new(heap: Heap) -> JsonForm {
+        JsonForm(heap:)
+    }
+}
+
+impl LogForm for JsonForm {
+    fn write(self: &Self, time: Time, record: &Record, out: &mut Writer) {
+        let heap = self.heap
+        let line = Line(
+            time: String.from(heap, time),
+            level: String.from(heap, record.level),
+            text: String.from(heap, record.text),
+            fields: LineFields(heap:, of: record.fields),
+        )
+        let line = json.write(heap, &line, Layout.OneLine) catch _ {
+            panic("a float that is none of JSON's is a text here")
+        }
+        out.put(line.as_str())
+    }
+}
+
+@derive(Encode)
+struct Line { time: String, level: String, text: String, fields: LineFields }
+
+struct LineFields { heap: Heap, of: &dyn Fields }
+
+impl LineFields {
+    /// Whether a field after the first `count` is called `name` too.
+    fn has_after(self: &Self, count: usize, name: &Str) -> bool {
+        mut at = 0_usize
+        mut has = false
+        self.of.each(|other, _| {
+            at += 1
+            has = has || at > count && other == name
+        })
+        has
+    }
+}
+
+impl Encode for LineFields {
+    fn encode[S: Sink](self: &Self, to: &mut S) {
+        mut len = 0_usize
+        self.of.each(|_, _| len += 1)
+        to.map(len)
+        mut at = 0_usize
+        self.of.each(|name, value| {
+            at += 1
+            if self.has_after(at, name) {
+                return
+            }
+            to.key()
+            name.encode(to)
+            to.value()
+            match value {
+                .Nothing => to.none(),
+                .Bool(is_true) => to.boolean(*is_true),
+                .Signed(value) => to.signed(*value),
+                .Unsigned(value) => to.unsigned(*value),
+                .F32(value) if *value - *value == 0.0 => to.float32(*value),
+                .F64(value) if *value - *value == 0.0 => to.float64(*value),
+                // JSON has no infinity and no NaN.
+                .F32(value) => String.from(self.heap, *value).encode(to),
+                .F64(value) => String.from(self.heap, *value).encode(to),
+                .Text(text) => to.text(*text),
+                .Other(value) => String.from(self.heap, *value).encode(to),
+            }
+        })
+        to.map_end()
+    }
+}

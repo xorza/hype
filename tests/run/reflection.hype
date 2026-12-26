@@ -172,6 +172,13 @@ fn is_skipped[T]() -> bool {
 }
 struct Skipped { }
 
+// A name that a type gives declares nothing, so `Ok` and `Some` are fields here.
+struct Each[T] { comptime for v in T.variants { v.name: usize } }
+
+fn places[T]() -> Each[T] {
+    Each[T](comptime for v in T.variants { v.name: v.index })
+}
+
 fn main()
         uses Out {
     Out.print(name_of[i64]())
@@ -194,6 +201,10 @@ fn main()
     Out.print(Sums.label(&s))
     label_of(&s)
     variants[Shape]()
+    let results = places[Result[u8, i8]]()
+    let options = places[Option[u8]]()
+    Out.print("${options.field("None")} ${options.field("Some")}")
+    Out.print("${results.field("Ok")} ${results.field("Err")}")
     match Result[usize, usize].drawn(0), Result[usize, usize].drawn(1) {
         Ok(first), Err(second) => Out.print("${first} ${second}"),
         _, _ => Out.print("another variant"),

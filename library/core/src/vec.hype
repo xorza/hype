@@ -179,6 +179,18 @@ impl[T, A: Alloc] Vec[T, A] {
         values.move()
     }
 
+    /// The values as an array of as many, and `None` where they are more or fewer, which drops them.
+    export fn into_array[comptime N: usize](self: Self) -> Option[Array[T, N]] {
+        mut list = self.move()
+        if list.len != N {
+            return None
+        }
+        // The list keeps its memory alone, and drops no value.
+        list.len = 0
+        let whole: *mut Array[T, N] = list.start.cast()
+        Some(unsafe { whole.read() })
+    }
+
     /// The values in turn, each lent: `for x in v.iter()`, or `for x in &v`.
     export fn iter(self: &Self) -> Iter[T] {
         self.as_slice().iter()

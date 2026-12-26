@@ -1,0 +1,49 @@
+//! [JSON](https://www.rfc-editor.org/rfc/rfc8259), which other programs read and write.
+//!
+//! A struct is an object, and a variant `{"Potion": {"heals": 20}}`, or `"Key"` where it has no field. `None` is `null`. A map is an object
+//! too, whose keys are texts, whole numbers or variants with no field.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.string.String
+use decode.Decode
+use encode.Encode
+use json.json_sink.JsonSink
+use json.json_source.{Extra, JsonSource}
+use layout.Layout
+use read_error.ReadError
+
+/// Why a value is no JSON: a number in it is infinite or none, and JSON has neither.
+@derive(Copy, Eq)
+export struct NotFinite { }
+
+impl Show for NotFinite {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("JSON has no number that is infinite or none")
+    }
+}
+
+export fn write[T: Encode](heap: Heap, value: &T, layout: Layout) -> Result[String, NotFinite] {
+    mut to = JsonSink.new(heap, layout)
+    value.encode(&mut to)
+    to.finish()
+}
+
+/// The value that `text` is. A member of an object that no field has the name of is passed.
+export fn read[T: Decode](heap: Heap, text: &Str) -> Result[T, ReadError] {
+    read_with(JsonSource.new(heap, text, Extra.Passed))
+}
+
+/// The value that `text` is, where every member of an object is a field.
+export fn read_strict[T: Decode](heap: Heap, text: &Str) -> Result[T, ReadError] {
+    read_with(JsonSource.new(heap, text, Extra.Refused))
+}
+
+fn read_with[T: Decode](source: JsonSource) -> Result[T, ReadError] {
+    mut from = source.move()
+    let value = T.decode(&mut from)?
+    from.finish()?
+    Ok(value.move())
+}

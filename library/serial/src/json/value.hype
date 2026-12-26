@@ -1,0 +1,121 @@
+//! A value of JSON of any shape.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.number.Parse
+use core.ordered_map.OrderedMap
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use decode.Decode
+use encode.Encode
+use json.json_source.{Extra, JsonSource}
+use read_error.{ReadError, ReadErrorKind}
+use sink.Sink
+use source.Source
+
+/// Any JSON, for what has no type of its own. Its members are in the order of their names, whatever order they were read in.
+@derive(Eq)
+export enum Json {
+    Null,
+    Bool(is_true: bool),
+    Number(number: JsonNumber),
+    Text(text: String),
+    List(items: Vec[Json]),
+    Object(members: OrderedMap[String, Json]),
+}
+
+impl Json {
+    /// What the member `name` of an object is. `None` where it has none, or is no object.
+    export fn get(self: &Self, name: &Str) -> Option[&Json] {
+        match self {
+            .Object(members) => members.get(name),
+            _ => None,
+        }
+    }
+}
+
+/// A number with every digit it is written with, as JSON has no bound for them.
+@derive(Eq)
+export struct JsonNumber { text: String }
+
+impl JsonNumber {
+    /// The number that `text` is by the rules of JSON: `-1.5e3`, and not `+1`, `.5` or `inf`.
+    export fn parse(heap: Heap, text: &Str) -> Option[JsonNumber] {
+        mut source = JsonSource.new(heap, text, Extra.Refused)
+        let text = source.digits() catch _ { return None }
+        source.finish() catch _ { return None }
+        Some(JsonNumber(text: text.move()))
+    }
+
+    /// Of a text that is known to be one.
+    pub fn of_checked(text: String) -> JsonNumber {
+        JsonNumber(text: text.move())
+    }
+
+    /// As it is written.
+    export fn as_str(self: &Self) -> &Str {
+        self.text.as_str()
+    }
+
+    /// The nearest `f64`: infinite where it is past them all.
+    export fn to_f64(self: &Self) -> f64 {
+        f64.parse(self.text.as_str()) catch _ { panic("a number of JSON is one of `f64`") }
+    }
+}
+
+impl Show for JsonNumber {
+    fn show(self: &Self, out: &mut Writer) {
+        self.text.show(out)
+    }
+}
+
+impl Encode for JsonNumber {
+    fn encode[S: Sink](self: &Self, to: &mut S) {
+        to.digits(self.text.as_str())
+    }
+}
+
+impl Decode for JsonNumber {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let at = from.at()
+        let text = from.digits()?
+        Ok(JsonNumber.parse(from.heap(), text.as_str()) else {
+            fail ReadError.new(from.heap(), ReadErrorKind.Malformed, at)
+        })
+    }
+}
+
+impl Encode for Json {
+    fn encode[S: Sink](self: &Self, to: &mut S) {
+        if !to.json(self) {
+            self.encode_fields(to)
+        }
+    }
+
+    fn is_like_none() -> bool {
+        true
+    }
+
+    fn is_none(self: &Self) -> bool {
+        self is .Null
+    }
+}
+
+impl Decode for Json {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        match from.json() {
+            Some(json) => json.move(),
+            None => Self.decode_fields(from),
+        }
+    }
+
+    fn where_missing() -> Option[Self] {
+        Some(Json.Null)
+    }
+
+    fn is_like_none() -> bool {
+        true
+    }
+}

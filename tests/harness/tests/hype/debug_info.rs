@@ -103,7 +103,7 @@ impl<'p> Sources<'p> {
                 (name, path) => {
                     let name = name.strip_prefix("hype.").unwrap();
                     let folder = match name {
-                        "args" | "core" | "std" => "library",
+                        "args" | "core" | "serial" | "std" => "library",
                         _ => "compiler/hype",
                     };
                     self.root.join(folder).join(name).join(path)

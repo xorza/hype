@@ -20,7 +20,7 @@ use source.diagnostic.{Diagnostic, Place}
 use source.report.Report
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
-use told.{Told, text_of}
+use told.Told
 use uri
 
 /// Those that have an open file, a workspace of packages or a package that stands alone.
@@ -75,8 +75,7 @@ impl Listener {
         let text = document.source.text()
         mut errors = ErrorList.new(heap, self.style)
         errors.add_syntax(&document.source, &document.kind.parse(heap, text))
-        let version = text_of(&document.version)
-        self.told.tell(name, by, version, errors.finish(), self.out)
+        self.told.tell(name, by, document.version, errors.finish(), self.out)
     }
 }
 
@@ -312,11 +311,10 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
             add_checked(heap, files, diagnostic, documents, &mut errors)
         }
         let version = match document {
-            Some(document) => text_of(&document.version),
+            Some(document) => document.version,
             None => None,
         }
-        let errors = errors.finish()
-        listener.told.tell(name.as_str(), Some(folder), version, errors.move(), listener.out)
+        listener.told.tell(name.as_str(), Some(folder), version, errors.finish(), listener.out)
         still.insert(name.move()).drop()
     }
     tell_others(heap, folder, &mut still, listener)
@@ -382,12 +380,11 @@ fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listene
                     let ast = document.kind.parse(heap, document.source.text())
                     errors.add_syntax(&document.source, &ast)
                 }
-                text_of(&document.version)
+                document.version
             },
             None => None,
         }
-        let errors = errors.finish()
-        listener.told.tell(name.as_str(), Some(folder), version, errors.move(), listener.out)
+        listener.told.tell(name.as_str(), Some(folder), version, errors.finish(), listener.out)
         still.insert(name.move()).drop()
     }
     tell_others(heap, folder, &mut still, listener)

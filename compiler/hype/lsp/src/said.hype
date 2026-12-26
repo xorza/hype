@@ -1,0 +1,93 @@
+//! What the server says: the messages, and the parts that more than one of them has.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.panic.panic
+use core.string.String
+use framing.write_message
+use ide.text_edit.TextEdit
+use position.{Encoding, Range, range}
+use protocol.Failure
+use serial.encode.Encode
+use serial.json
+use serial.json.value.Json
+use serial.layout.Layout
+use serial.name.{JsonNames, JsonOmit, Spelling}
+use source.source_file.SourceFile
+
+comptime VERSION: &Str = "2.0"
+
+@derive(Encode)
+struct Answer[T] { jsonrpc: &Str, id: &Json, result: T }
+
+@derive(Encode)
+struct Refusal { jsonrpc: &Str, id: &Json, error: RefusalError }
+
+@derive(Encode)
+struct RefusalError { code: i32, message: &Str }
+
+@derive(Encode)
+struct Notice[T] { jsonrpc: &Str, method: &Str, params: T }
+
+@derive(Encode)
+struct Request[I, T] { jsonrpc: &Str, id: I, method: &Str, @JsonOmit params: Option[T] }
+
+/// Appends the message `value` to `out`.
+fn say[T: Encode](heap: Heap, value: &T, out: &mut String) {
+    let text = json.write(heap, value, Layout.OneLine) catch _ {
+        panic("no number of the protocol is a float")
+    }
+    write_message(text.as_str(), out)
+}
+
+/// Answers the request `id`.
+pub fn answer[T: Encode](heap: Heap, id: &Json, result: T, out: &mut String) {
+    say(heap, &Answer(jsonrpc: VERSION, id:, result: result.move()), out)
+}
+
+pub fn answer_null(heap: Heap, id: &Json, out: &mut String) {
+    answer(heap, id, Json.Null, out)
+}
+
+pub fn fail_request(heap: Heap, id: &Json, failure: Failure, out: &mut String) {
+    refuse(heap, id, failure.code(), failure.message(), out)
+}
+
+pub fn refuse(heap: Heap, id: &Json, code: i32, message: &Str, out: &mut String) {
+    say(heap, &Refusal(jsonrpc: VERSION, id:, error: RefusalError(code:, message:)), out)
+}
+
+pub fn notify[T: Encode](heap: Heap, method: &Str, params: T, out: &mut String) {
+    say(heap, &Notice(jsonrpc: VERSION, method:, params: params.move()), out)
+}
+
+/// Asks the editor for what `method` is.
+pub fn ask[I: Encode, T: Encode](
+    heap: Heap,
+    id: I,
+    method: &Str,
+    params: Option[T],
+    out: &mut String,
+) {
+    say(heap, &Request(jsonrpc: VERSION, id: id.move(), method:, params: params.move()), out)
+}
+
+@derive(Encode)
+pub struct MarkupContent { kind: &Str, value: &Str }
+
+pub fn markdown(value: &Str) -> MarkupContent {
+    MarkupContent(kind: "markdown", value:)
+}
+
+/// A `Location`.
+@derive(Encode, Eq)
+pub struct FilePlace { pub uri: String, pub range: Range }
+
+/// A `TextEdit`.
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct Edit { pub range: Range, pub new_text: String }
+
+pub fn edit(heap: Heap, source: &SourceFile, edit: &TextEdit, encoding: Encoding) -> Edit {
+    Edit(range: range(source, edit.at, encoding), new_text: String.from(heap, edit.text.as_str()))
+}

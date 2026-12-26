@@ -1,0 +1,264 @@
+//! What an editor sends, as far as the server reads it.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
+use position.{Position, Range}
+use protocol.Failure
+use serial.decode.Decode
+use serial.encode.Encode
+use serial.json
+use serial.json.value.Json
+use serial.name.{JsonName, JsonNames, JsonOmit, Spelling}
+use serial.read_error.{ReadError, ReadErrorKind}
+use serial.source.Source
+
+/// What is read of a message before its method says what its parameters are.
+@derive(Decode)
+pub struct Head { pub id: Json, pub method: Json, pub result: Given, pub error: Given }
+
+/// Whether a member is there, whatever it holds.
+@derive(Eq)
+pub enum Given { Missing, Here }
+
+impl Decode for Given {
+    fn decode[S: Source](from: &mut S) -> Result[Given, ReadError] {
+        Json.decode(from)?.drop()
+        Ok(Given.Here)
+    }
+
+    fn where_missing() -> Option[Given] {
+        Some(Given.Missing)
+    }
+}
+
+impl Head {
+    pub fn read(heap: Heap, message: &Str) -> Result[Head, Failure] {
+        let head: Head = json.read(heap, message) catch error {
+            fail match error.kind {
+                .WrongKind(_) | .Twice => Failure.BadRequest,
+                _ => Failure.NoJson,
+            }
+        }
+        Ok(head.move())
+    }
+
+    /// Whether it answers what the server asked.
+    pub fn is_answer(self: &Self) -> bool {
+        self.result == Given.Here || self.error == Given.Here
+    }
+}
+
+@derive(Decode)
+struct Message[T] { params: T }
+
+/// The parameters of `message`, or that they are not what its method takes.
+pub fn params[T: Decode](heap: Heap, message: &Str) -> Result[T, Failure] {
+    let message: Message[T] = json.read(heap, message) catch _ { fail Failure.BadParams }
+    let Message(params:) = message.move()
+    Ok(params.move())
+}
+
+/// A document, and the editor's number for its text: some say `null`, as
+/// [the protocol once let them](https://microsoft.github.io/language-server-protocol/specifications/specification-3-15/#versionedTextDocumentIdentifier),
+/// and the text is new all the same.
+@derive(Decode, Encode)
+pub struct TextDocument { pub uri: String, @JsonOmit pub version: Option[i32] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct OfDocument { pub text_document: TextDocument }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct OfPlace { pub text_document: TextDocument, pub position: Position }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct OfRange { pub text_document: TextDocument, pub range: Range }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct OfActions {
+    pub text_document: TextDocument,
+    pub range: Range,
+    pub context: ActionContext = ActionContext(),
+}
+
+@derive(Decode)
+pub struct ActionContext {
+    /// The kinds that are asked for. `None` for all.
+    pub only: Option[Vec[String]] = None,
+}
+
+/// What a `codeAction/resolve` gives back of the `CodeAction` it was given.
+@derive(Decode)
+pub struct PickedAction { pub title: String, pub kind: Option[String], pub data: ActionData }
+
+/// What the actions were asked for with, which each has, so that the server finds it again.
+@derive(Decode, Encode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct ActionData { pub text_document: TextDocument, pub range: Range }
+
+@derive(Decode)
+pub struct OfReferences { pub context: ReferenceContext }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct ReferenceContext { pub include_declaration: bool }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct OfRename { pub new_name: String }
+
+@derive(Decode)
+pub struct OfSearch { pub query: String }
+
+@derive(Decode)
+pub struct Cancelled { pub id: Json }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct Opened { pub text_document: OpenedText }
+
+@derive(Decode)
+pub struct OpenedText { pub uri: String, pub version: Option[i32], pub text: String }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct Changed { pub text_document: TextDocument, pub content_changes: Vec[ChangedText] }
+
+/// The whole text.
+@derive(Decode)
+pub struct ChangedText { pub text: String }
+
+@derive(Decode)
+pub struct FilesChanged { pub changes: Vec[FileChange] }
+
+@derive(Decode)
+pub struct FileChange { pub uri: String, @JsonName(name: "type") pub kind: u8 }
+
+/// `FileChangeType.Changed`: neither made nor taken away.
+pub comptime FILE_CHANGED: u8 = 2
+
+@derive(Decode)
+pub struct Started { pub capabilities: Abilities }
+
+/// What the editor can do. What it does not say it cannot.
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct Abilities {
+    general: Option[GeneralAbilities],
+    text_document: Option[TextAbilities],
+    workspace: Option[WorkspaceAbilities],
+}
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct GeneralAbilities { position_encodings: Option[Vec[String]] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct TextAbilities {
+    publish_diagnostics: Option[ErrorAbilities],
+    completion: Option[CompletionAbilities],
+    code_action: Option[ActionAbilities],
+}
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct ErrorAbilities { related_information: Option[bool] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct CompletionAbilities { completion_item: Option[ItemAbilities] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct ItemAbilities { snippet_support: Option[bool] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct ActionAbilities {
+    code_action_literal_support: Given,
+    data_support: Option[bool],
+    resolve_support: Option[ResolveAbilities],
+}
+
+@derive(Decode)
+struct ResolveAbilities { properties: Vec[String] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct WorkspaceAbilities {
+    workspace_edit: Option[EditAbilities],
+    did_change_watched_files: Option[WatchAbilities],
+    semantic_tokens: Option[RedrawAbilities],
+    inlay_hint: Option[RedrawAbilities],
+}
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct EditAbilities { document_changes: Option[bool] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct WatchAbilities { dynamic_registration: Option[bool] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct RedrawAbilities { refresh_support: Option[bool] }
+
+impl Abilities {
+    /// Whether the editor counts places in bytes too, which every one does in units of UTF-16.
+    pub fn offers_utf8(self: &Self) -> bool {
+        let encodings = self.encodings() else { return false }
+        encodings.iter().any(|encoding| encoding.as_str() == "utf-8")
+    }
+
+    fn encodings(self: &Self) -> Option[&Vec[String]] {
+        self.general.as_ref()?.position_encodings.as_ref()
+    }
+
+    /// Whether it takes the places an error is related to beside it.
+    pub fn takes_related(self: &Self) -> Option[bool] {
+        self.text_document.as_ref()?.publish_diagnostics.as_ref()?.related_information
+    }
+
+    pub fn takes_snippets(self: &Self) -> Option[bool] {
+        let completion = self.text_document.as_ref()?.completion.as_ref()?
+        completion.completion_item.as_ref()?.snippet_support
+    }
+
+    /// Whether it takes actions, keeps what each is found by, and asks for its changes. One that does not would
+    /// need all of them at once.
+    pub fn resolves_actions(self: &Self) -> Option[bool] {
+        let action = self.text_document.as_ref()?.code_action.as_ref()?
+        let resolved = &action.resolve_support.as_ref()?.properties
+        Some(
+            action.code_action_literal_support == Given.Here &&
+                action.data_support == Some(true) &&
+                resolved.iter().any(|one| one.as_str() == "edit"),
+        )
+    }
+
+    /// Whether it takes changes with the version of the text that each is of.
+    pub fn takes_versions(self: &Self) -> Option[bool] {
+        self.workspace.as_ref()?.workspace_edit.as_ref()?.document_changes
+    }
+
+    pub fn tells_files(self: &Self) -> Option[bool] {
+        self.workspace.as_ref()?.did_change_watched_files.as_ref()?.dynamic_registration
+    }
+
+    /// Whether it asks again for the colors where it is asked to.
+    pub fn redraws_colors(self: &Self) -> Option[bool] {
+        self.workspace.as_ref()?.semantic_tokens.as_ref()?.refresh_support
+    }
+
+    pub fn redraws_hints(self: &Self) -> Option[bool] {
+        self.workspace.as_ref()?.inlay_hint.as_ref()?.refresh_support
+    }
+}

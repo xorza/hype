@@ -1,12 +1,12 @@
 //! Values found by a key, in the order of the keys.
 
 use alloc.{Alloc, Heap}
-use cmp.{Ord, Ordering}
+use cmp.{Eq, Ord, Ordering}
 use iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use marker.{Copy, Send, Sync}
 use mem.{align_of, replace, size_of}
 use ops.Destroy
-use panic.assert
+use panic.{assert, unreachable}
 use string.String
 use vec.Vec
 
@@ -700,6 +700,22 @@ impl[K, V, A: Alloc] IntoIterator for &mut OrderedMap[K, V, A] {
 
     fn into_iter(self: Self) -> IterMut[K, V, A] {
         self.iter_mut()
+    }
+}
+
+impl[K: Ord, V: Eq, A: Alloc] Eq for OrderedMap[K, V, A] {
+    fn eq(self: &Self, other: &Self) -> bool {
+        if self.len() != other.len() {
+            return false
+        }
+        mut others = other.iter()
+        for (key:, value:) in self {
+            let of = others.next() else unreachable()
+            if key != of.key || value != of.value {
+                return false
+            }
+        }
+        true
     }
 }
 

@@ -1,0 +1,492 @@
+//! Values that come from any format.
+
+use core.box.Box
+use core.cmp.{Eq, Ord, max, min}
+use core.deque.Deque
+use core.hash.Hash
+use core.iter.Iterator
+use core.map.Map
+use core.mem.size_of
+use core.ordered_map.OrderedMap
+use core.panic.panic
+use core.set.Set
+use core.string.String
+use core.vec.Vec
+use encode.{has_only_names, hold_key, hold_option}
+use name.{
+    FieldNames, FieldNamesOf, Names, VariantNames, field_names, field_names_of, tag_of,
+    variant_names,
+}
+use read_error.{ReadError, ReadErrorKind}
+use source.{Source, Tag}
+
+/// The most room, in bytes, that is made ahead for a list by the length it says it has.
+comptime ROOM_MAX: usize = 1 << 20
+
+/// A type whose values are read: `@derive(Decode)` reads each field of a struct, in any order where they have names, and a variant with
+/// its own. A field that is not there is what its default is, `None` where it is an `Option`, and an error else.
+export trait Decode {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        Self.decode_fields(from)
+    }
+
+    /// Reads what the type is made of, for a `decode` that then holds it to a rule.
+    fn decode_fields[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        comptime if Self.is_enum {
+            comptime TAG: &Str = tag_of[Self]()
+            let start = from.at()
+            let found = from.variant(TAG, |name| variant_named[Self](name, S.names()))?
+            let tag = match found.tag_at {
+                Some(at) => Some(Tag(name: TAG, at:)),
+                None => None,
+            }
+            comptime for v in Self.variants {
+                if found.place == v.index {
+                    comptime AT: usize = v.index
+                    comptime FIELDS: FieldNamesOf[Self, AT] = field_names_of[Self, AT]()
+                    let has_fields = from.variant_fields(&found, v.fields.len())?
+                    if S.is_in_order() {
+                        return Ok(
+                            v(comptime for f in v.fields {
+                                f.name: field[f.type, S](from, f.name)?,
+                            }),
+                        )
+                    }
+                    mut slots = VariantSlots[Self, AT](comptime for f in v.fields { f.name: None })
+                    while has_fields {
+                        let place = from.next_field(tag, |name| {
+                            mut place = 0_usize
+                            comptime for f in v.fields {
+                                if FIELDS.field(f.name).is_it(name, S.names()) {
+                                    return Some(place)
+                                }
+                                place += 1
+                            }
+                            None
+                        })?
+                        let place = place else { break }
+                        mut at = 0_usize
+                        comptime for f in v.fields {
+                            if place == at {
+                                fill(
+                                    from,
+                                    FIELDS.field(f.name).by(S.names()),
+                                    &mut slots.field(f.name),
+                                )?
+                            }
+                            at += 1
+                        }
+                    }
+                    from.variant_end(&found)?
+                    return Ok(
+                        v(comptime for f in v.fields {
+                            f.name: slots.field(f.name).move() else {
+                                of_nothing(from, start, FIELDS.field(f.name).by(S.names()))?
+                            },
+                        }),
+                    )
+                }
+            }
+            panic("a source gives the place of a variant")
+        } else {
+            comptime FIELDS: FieldNames[Self] = field_names[Self]()
+            let start = from.at()
+            from.fields(Self.name, Self.fields.len())?
+            if S.is_in_order() {
+                return Ok(
+                    Self(comptime for f in Self.fields { f.name: field[f.type, S](from, f.name)? }),
+                )
+            }
+            mut slots = Slots[Self](comptime for f in Self.fields { f.name: None })
+            loop {
+                let place = from.next_field(None, |name| field_named[Self](name, S.names()))?
+                let place = place else { break }
+                mut at = 0_usize
+                comptime for f in Self.fields {
+                    if place == at {
+                        fill(from, FIELDS.field(f.name).by(S.names()), &mut slots.field(f.name))?
+                    }
+                    at += 1
+                }
+            }
+            Ok(
+                Self(comptime for f in Self.fields {
+                    f.name: match slots.field(f.name).move() {
+                        Some(value) => value.move(),
+                        None => comptime if f.has_default {
+                            f.default
+                        } else {
+                            of_nothing(from, start, FIELDS.field(f.name).by(S.names()))?
+                        },
+                    },
+                }),
+            )
+        }
+    }
+
+    /// What a field of it is of which nothing was written, where it has no default: `None` of an `Option`.
+    fn where_missing() -> Option[Self] {
+        None
+    }
+
+    /// Whether a value of it may stand as `None` does, so that no `Option` holds one.
+    fn is_like_none() -> bool {
+        false
+    }
+
+    /// Whether it is a key in JSON, a text, a whole number or a variant with no field.
+    fn is_key() -> bool {
+        comptime if Self.is_enum { has_only_names[Self]() } else { false }
+    }
+}
+
+/// The fields of a struct as they are found.
+struct Slots[T] { comptime for f in T.fields { f.name: Option[f.type] } }
+
+/// Those of its variant at `N`.
+struct VariantSlots[T, comptime N: usize] { comptime for v in T.variants {
+    comptime if v.index == N { comptime for f in v.fields { f.name: Option[f.type] } }
+} }
+
+fn field[T: Decode, S: Source](from: &mut S, name: &Str) -> Result[T, ReadError] {
+    T.decode(from) catch error { fail error.in_field(from.heap(), name) }
+}
+
+/// Reads the field `name` to `slot`, where nothing is yet.
+fn fill[T: Decode, S: Source](
+    from: &mut S,
+    name: &Str,
+    slot: &mut Option[T],
+) -> Result[(), ReadError] {
+    if *slot is Some(_) {
+        let error = ReadError.new(from.heap(), ReadErrorKind.Twice, from.at())
+        fail error.in_field(from.heap(), name)
+    }
+    *slot = Some(field(from, name)?)
+    Ok(())
+}
+
+/// What the field `name` of a value that starts at `start` is where nothing was written of it.
+fn of_nothing[T: Decode, S: Source](from: &S, start: usize, name: &Str) -> Result[T, ReadError] {
+    Ok(T.where_missing() else {
+        fail ReadError.new(from.heap(), ReadErrorKind.Missing, start).in_field(from.heap(), name)
+    })
+}
+
+fn field_named[T](name: &Str, names: Names) -> Option[usize] {
+    comptime FIELDS: FieldNames[T] = field_names[T]()
+    mut place = 0_usize
+    comptime for f in T.fields {
+        if FIELDS.field(f.name).is_it(name, names) {
+            return Some(place)
+        }
+        place += 1
+    }
+    None
+}
+
+fn variant_named[T](name: &Str, names: Names) -> Option[usize] {
+    comptime VARIANTS: VariantNames[T] = variant_names[T]()
+    comptime for v in T.variants {
+        if VARIANTS.field(v.name).is_it(name, names) {
+            return Some(v.index)
+        }
+    }
+    None
+}
+
+impl Decode for bool {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        from.boolean()
+    }
+}
+
+impl Decode for char {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        from.character()
+    }
+}
+
+impl Decode for String {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        from.text()
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for f32 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        from.float32()
+    }
+}
+
+impl Decode for f64 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        from.float64()
+    }
+}
+
+impl Decode for u8 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        from.byte()
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for u16 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let at = from.at()
+        let value = from.unsigned()?
+        Ok(u16.checked_from(value) else {
+            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
+        })
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for u32 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let at = from.at()
+        let value = from.unsigned()?
+        Ok(u32.checked_from(value) else {
+            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
+        })
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for u64 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        from.unsigned()
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for usize {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let at = from.at()
+        let value = from.unsigned()?
+        Ok(usize.checked_from(value) else {
+            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
+        })
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for i8 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let at = from.at()
+        let value = from.signed()?
+        Ok(i8.checked_from(value) else {
+            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
+        })
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for i16 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let at = from.at()
+        let value = from.signed()?
+        Ok(i16.checked_from(value) else {
+            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
+        })
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for i32 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let at = from.at()
+        let value = from.signed()?
+        Ok(i32.checked_from(value) else {
+            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
+        })
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for i64 {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        from.signed()
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for isize {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let at = from.at()
+        let value = from.signed()?
+        Ok(isize.checked_from(value) else {
+            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
+        })
+    }
+
+    fn is_key() -> bool {
+        true
+    }
+}
+
+impl Decode for () {
+    fn decode[S: Source](from: &mut S) -> Result[(), ReadError] {
+        from.fields("()", 0)?
+        if !S.is_in_order() {
+            // One that holds a name is of another type, and what the format does with it is its own.
+            from.next_field(None, |_| None)?.drop()
+        }
+        Ok(())
+    }
+}
+
+impl[T: Decode, E: Decode] Decode for Result[T, E] { }
+
+impl[T: Decode] Decode for Box[T] {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        Ok(Box.new(from.heap(), T.decode(from)?))
+    }
+
+    fn is_like_none() -> bool {
+        T.is_like_none()
+    }
+
+    fn is_key() -> bool {
+        T.is_key()
+    }
+}
+
+impl[T: Decode] Decode for Option[T] {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        comptime CHECKED: () = hold_option(T.is_like_none())
+        if from.is_some()? { Ok(Some(T.decode(from)?)) } else { Ok(None) }
+    }
+
+    fn where_missing() -> Option[Self] {
+        Some(None)
+    }
+
+    fn is_like_none() -> bool {
+        true
+    }
+}
+
+impl[T: Decode] Decode for Vec[T] {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let len = from.list()?
+        mut list = Vec.new(from.heap())
+        list.reserve(min(len, ROOM_MAX / max(size_of[T](), 1)))
+        while from.has_item(list.len(), len)? {
+            let nth = list.len()
+            list.push(item(from, nth)?)
+        }
+        Ok(list.move())
+    }
+}
+
+impl[T: Decode] Decode for Deque[T] {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let len = from.list()?
+        mut list = Deque.new(from.heap())
+        while from.has_item(list.len(), len)? {
+            let nth = list.len()
+            list.push_back(item(from, nth)?)
+        }
+        Ok(list.move())
+    }
+}
+
+impl[T: Decode, comptime N: usize] Decode for Array[T, N] {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let at = from.at()
+        let items: Vec[T] = Vec.decode(from)?
+        Ok(items.into_array() else {
+            fail ReadError.new(from.heap(), ReadErrorKind.OtherLen(N), at)
+        })
+    }
+}
+
+impl[T: Decode + Hash + Eq] Decode for Set[T] {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        let len = from.list()?
+        mut values = Set.new(from.heap())
+        while from.has_item(values.len(), len)? {
+            let at = from.at()
+            let nth = values.len()
+            if !values.insert(item(from, nth)?) {
+                fail ReadError.new(from.heap(), ReadErrorKind.Twice, at).in_item(from.heap(), nth)
+            }
+        }
+        Ok(values.move())
+    }
+}
+
+impl[K: Decode + Hash + Eq, V: Decode] Decode for Map[K, V] {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
+        let len = from.map()?
+        mut map = Map.new(from.heap())
+        while from.has_key(map.len(), len)? {
+            let at = from.at()
+            let nth = map.len()
+            let key: K = item(from, nth)?
+            if map.contains(&key) {
+                fail ReadError.new(from.heap(), ReadErrorKind.Twice, at).in_item(from.heap(), nth)
+            }
+            from.value()?
+            map.insert(key.move(), item(from, nth)?).drop()
+        }
+        Ok(map.move())
+    }
+}
+
+impl[K: Decode + Ord, V: Decode] Decode for OrderedMap[K, V] {
+    fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
+        comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
+        let len = from.map()?
+        mut map = OrderedMap.new(from.heap())
+        while from.has_key(map.len(), len)? {
+            let at = from.at()
+            let nth = map.len()
+            let key: K = item(from, nth)?
+            if map.contains(&key) {
+                fail ReadError.new(from.heap(), ReadErrorKind.Twice, at).in_item(from.heap(), nth)
+            }
+            from.value()?
+            map.insert(key.move(), item(from, nth)?).drop()
+        }
+        Ok(map.move())
+    }
+}
+
+fn item[T: Decode, S: Source](from: &mut S, nth: usize) -> Result[T, ReadError] {
+    T.decode(from) catch error { fail error.in_item(from.heap(), nth) }
+}

@@ -14,9 +14,13 @@ use core.target.Os
 use core.vec.Vec
 use document.Homed
 use ide.file_kind.FileKind
-use json.{Json, Value}
+use position.Range
 use sema.program.Program
 use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
+use serial.decode.Decode
+use serial.json
+use serial.json.value.Json
+use serial.name.{JsonNames, Spelling}
 use server.{Next, QUESTION_COUNT_MAX, Reason, Server, Work}
 use source.report.Report
 use source.source_file.SourceFile
@@ -290,44 +294,45 @@ test "symbols and folds are written inside each other" fn(heap: Heap) {
     assert(folds.as_str() == "\"result\":[{\"startLine\":0,\"endLine\":2}]")
 }
 
+@derive(Decode)
+struct ToldNotice { params: ToldParams }
+
+@derive(Decode)
+struct ToldParams { uri: String, version: Option[i32], diagnostics: Vec[ToldError] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct ToldError { range: Range, message: String, related_information: Option[Vec[ToldRelated]] }
+
+@derive(Decode)
+struct ToldRelated { location: ToldLocation, message: String }
+
+@derive(Decode)
+struct ToldLocation { uri: String }
+
 /// What `publishDiagnostics` tells, with the parts each has alike left out: `name version: errors`, an
 /// error as its first line, its last and its message, and a line for each file.
 fn told(heap: Heap, said: &Str) -> String {
     mut told = String.new(heap)
     for line in said.lines() {
-        let json = Json.parse(heap, line) else { panic("JSON") }
-        let params = json.root().get("params") else { panic("a notice") }
-        let errors = params.get("diagnostics") else { panic("errors") }
-        told.append(text_at(params, "uri"))
-        let version = params.get("version")
-        if version is Some(version) {
-            told.append(" ${version.number() else ""}")
+        let notice: ToldNotice = json.read(heap, line) catch error { panic("${error}: ${line}") }
+        let params = &notice.params
+        told.append(params.uri.as_str())
+        if params.version is Some(version) {
+            told.append(" ${version}")
         }
         told.append(":")
-        for error in errors.items() {
-            let range = error.get("range") else { panic("a range") }
-            told.append(" ${line_at(range, "start")}-${line_at(range, "end")}")
-            told.append(" ${text_at(error, "message")};")
-            let related = error.get("relatedInformation") else { continue }
-            for one in related.items() {
-                let location = one.get("location") else { panic("a location") }
-                told.append(" ${text_at(location, "uri")}: ${text_at(one, "message")};")
+        for error in &params.diagnostics {
+            told.append(" ${error.range.start.line}-${error.range.end.line} ${error.message};")
+            if &error.related_information is Some(related) {
+                for one in related {
+                    told.append(" ${one.location.uri}: ${one.message};")
+                }
             }
         }
         told.append("\n")
     }
     told
-}
-
-fn text_at(value: Value, name: &Str) -> &Str from value {
-    let value = value.get(name) else { panic("it is there") }
-    value.text() else { panic("a text") }
-}
-
-fn line_at(range: Value, name: &Str) -> &Str from range {
-    let place = range.get(name) else { panic("a place") }
-    let line = place.get("line") else { panic("a line") }
-    line.number() else { panic("a number") }
 }
 
 fn disk_of(heap: Heap, files: &[(path: &Str, text: &Str)]) -> Disk {
@@ -1177,6 +1182,10 @@ test "what is asked of all waits for all" fn(heap: Heap) {
     )
 }
 
+/// One to a request, or a message that is none.
+@derive(Decode)
+struct Answer { id: Option[u32], result: Json }
+
 test "a question waits for its program" fn(heap: Heap) {
     let disk = disk_of(
         heap,
@@ -1223,11 +1232,10 @@ test "a question waits for its program" fn(heap: Heap) {
     }
     mut answers = String.new(heap)
     for line in messages(heap, out.as_str()).as_str().lines() {
-        let json = Json.parse(heap, line) else { panic("JSON") }
-        if json.root().get("id") is Some(id) {
-            let result = json.root().get("result") else { panic("a result") }
-            let is_there = result.get("contents") is Some(_)
-            answers.append("${id.number() else ""}: ${is_there}; ")
+        let answer: Answer = json.read(heap, line) catch error { panic("${error}: ${line}") }
+        if answer.id is Some(id) {
+            let is_there = answer.result.get("contents") is Some(_)
+            answers.append("${id}: ${is_there}; ")
         }
     }
     // `c` is in no program, which is known first.
