@@ -97,8 +97,7 @@ COMMAND_KEY = ("Named(Logo)", "Named(Logo)", "LogoLeft")
 
 
 def play_start(program):
-    first = program.line()
-    said = [told for told in [first, *program.rest()] if not told.startswith(("PointerMoved", "PointerLeft", "Focused"))]
+    said = program.start(("PointerMoved", "PointerLeft", "Focused"))
     start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput")] + ["Redraw", "Woken"]
     # Both threads may have come before the first was told of.
     ends = (["Redraw"], ["Woken", "Redraw"], ["Redraw", "Woken", "Redraw"])

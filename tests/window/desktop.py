@@ -129,7 +129,7 @@ def press(program, number, *lines):
 
 def play_start(program):
     # The pointer is where the person left it, which may be in the window.
-    said = [told for told in program.rest() if not told.startswith(POINTER)]
+    said = program.start(POINTER)
     start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput")]
     start += ["Focused true", "Redraw", "Woken"]
     # Both threads may have come before the first was told of.

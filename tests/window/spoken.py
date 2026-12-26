@@ -64,6 +64,15 @@ class Spoken:
             if told != line:
                 fail(f"told {told!r} and not {line!r}, before {self.rest()}")
 
+    def start(self, but):
+        """What it says as it starts, but what starts with one of `but`. Its other threads take their time on a machine that is busy: one
+        of them wakes it in any case, and has it draw once more."""
+        said = []
+        while "Woken" not in said or said[-1] != "Redraw":
+            said.append(self.line(but))
+            check(said[-1] is not None, f"told {said} as it started")
+        return said + [told for told in self.rest() if not told.startswith(but)]
+
     def expect_quiet(self):
         said = self.rest()
         check(said == [], f"told {said}, where nothing was done")
