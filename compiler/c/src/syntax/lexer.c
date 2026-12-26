@@ -290,7 +290,7 @@ static Kind number(Lexer *l) {
             if (kind == T_FLOAT) {
                 error(l, ERR_INT_SUFFIX_ON_FLOAT, rest, l->pos);
             }
-        } else if (equals(suffix, "f32") || equals(suffix, "f64")) {
+        } else if (equals(suffix, "f16") || equals(suffix, "f32") || equals(suffix, "f64")) {
             if (base != 10) {
                 error(l, ERR_FLOAT_SUFFIX_ON_PREFIXED, rest, l->pos);
             }

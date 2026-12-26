@@ -155,10 +155,6 @@ impl Check {
     }
 
     fn difference_of(&self, runs: Runs) -> String {
-        let runs = Runs {
-            given: without_system_words(runs.given),
-            expected: without_system_words(runs.expected),
-        };
         if runs.agree(self.expects) {
             return String::new();
         }
@@ -251,19 +247,6 @@ impl Batch {
             expects: self.expects,
         }
     }
-}
-
-/// Leaves the path alone of what the system refused: each language's library tells it in its own
-/// words.
-fn without_system_words(mut run: Run) -> Run {
-    if run.is_unread() {
-        let path = run
-            .stderr
-            .split_once(": error: ")
-            .map_or(0, |(path, _)| path.len());
-        run.stderr.truncate(path);
-    }
-    run
 }
 
 /// A build of a package by the compiler in Hype, and what that and the program give.
@@ -528,12 +511,6 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
     let root = repository();
     let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
-        // The parser in C knows no such suffix.
-        .filter(|path| {
-            !fs::read_to_string(root.join(path))
-                .unwrap()
-                .contains("_f16")
-        })
         .partition(|path| is_manifest_path(path) || path.starts_with("tests/manifest/"));
 
     let mut mutator = Mutator::new(SEED);
@@ -1217,6 +1194,17 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
         "version = 1",
         "version = \"${a}\"",
         "version = \"1.0.0\"\nversion = \"1.0.0\"",
+        "version = \"\"",
+        "version = \"1.2\"",
+        "version = \"1.2.3\"",
+        "version = \"1.2.3.4\"",
+        "version = \"01.2.3\"",
+        "version = \"0.10.0\"",
+        "version = \"1.2.3-a\"",
+        "version = \"1.2.3+b\"",
+        "version = \"1.2.4294967295\"",
+        "version = \"1.2.4294967296\"",
+        "version = \"1.2.18446744073709551616\"",
         "executable = \"game\"",
         "executable = \"my-game\"",
         "executable = 1",
@@ -1327,6 +1315,8 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
         "members = [\"a\"]\ndependencies = 1",
         "title = 1\ndependencies = (fn: (path: \"b\"), b: 1)",
         "members = [\"gone\"]",
+        "members = [\"file\"]",
+        "members = [\"file/a\"]",
         // The options of `b` are set for every member, whether or not it takes the entry.
         "members = [\"a\"]\ndependencies = (b: (path: \"b\", options: (loud: true, size: 9)))",
         "members = [\"a\", \"b\"]\ndependencies = (b: (path: \"b\", options: (size: 300, other: 1)))",
@@ -1353,6 +1343,7 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
             &format!("self/workspaces/{nth}"),
             &[
                 ("workspace.hype", workspace.as_bytes()),
+                ("file", b""),
                 ("a/package.hype", member.as_bytes()),
                 ("a/src/main.hype", b"fn main() { 1 }\n"),
                 (
@@ -1420,8 +1411,8 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
         })
     };
     let same = |folder: &Path, args: &[&str]| {
-        let expected = (without_system_words(bootstrap(folder, args)), programs());
-        let given = (without_system_words(hype(folder, args)), programs());
+        let expected = (bootstrap(folder, args), programs());
+        let given = (hype(folder, args), programs());
         assert_eq!(given, expected, "{args:?}");
         expected
             .1
@@ -1755,15 +1746,7 @@ fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
             for nth in 0..MUTANTS_PER_CASE {
                 let changed = nth % case.files().len();
                 let ((_, text), facts) = (&mutants[nth], facts_of_mutants[nth]);
-                // What a version is, the compiler in Hype alone asks, as it alone fetches.
-                let versions = |text: &str| {
-                    let lines = text.lines().filter(|line| line.contains("version"));
-                    lines.map(String::from).collect::<Vec<_>>()
-                };
-                if versions(text) != versions(case.files()[changed].1)
-                    || facts.is_left_out
-                    || names_extern_value(text)
-                {
+                if facts.is_left_out || names_extern_value(text) {
                     continue;
                 }
                 let mutant = format!("{name}_{nth}");

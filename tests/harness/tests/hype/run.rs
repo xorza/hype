@@ -63,11 +63,9 @@ pub(crate) struct Raw {
 }
 
 impl Run {
-    /// Whether a path was missing, or a file where a folder was needed. The bootstrap tells the system's
-    /// error number, and Hype `NotFound` or `NotAFolder` of `core.io_error`.
+    /// Whether a path was missing, or a file where a folder was needed.
     pub(crate) fn is_unread(&self) -> bool {
         let words = [
-            " (os error ",
             ": error: no such file or folder\n",
             ": error: not a folder\n",
         ];

@@ -59,7 +59,6 @@ fn changed[comptime N: i64]() {
     let c = &mut TABLE[0]
     let d = &mut TABLE[0..1]
     let e = &mut PLAIN
-    let first = &mut PLAIN[0..1]
     takes(&mut COUNT)
     takes(&mut N)
     POINT.change()

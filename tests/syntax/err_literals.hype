@@ -3,4 +3,5 @@ fn f() {
     let b = 0b12
     let c = 1_i0
     let d = 0b1_f32
+    let e = 0b1_f16
 }

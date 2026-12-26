@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 194 batches with 597 items in ten areas. No question for the owner is open.
+There are 192 batches with 585 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -15,7 +15,7 @@ There are 194 batches with 597 items in ten areas. No question for the owner is 
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
-| `harness` | tests, CI, editors and documents | 26 | 90 |
+| `harness` | tests, CI, editors and documents | 24 | 78 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -506,8 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-3 | Network checks that could not fail | The same, for the network | - |
-| harness-10 | The two compilers say one thing where the harness looked away | Four filters hide where the two compilers differ | - |
 | sema-tables-1 | Every walk of a type ends | Both compilers never end on eleven lines | - |
 | front-1 | No text hangs the parser or ends it | A text hangs the parser, the formatter and the editor | - |
 | front-3 | No text ends the language server | A text ends the language server | - |
@@ -598,10 +596,10 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-10 | Compare each operation at compile time with a run | The same, for values at compile time | - |
 | c-17 | Lanes that compare every byte | A lane that skips a case is seen, before the moves of C | - |
 | harness-4 | What CI fetches is fetched once | Fetched once, before the scripts change | - |
-| harness-5 | The scripts start and end a program in one way | The scripts report alike; needed by two batches | harness-3, harness-4 |
-| harness-16 | The two large files stand by what they ask | Two files of tests are parted, before others add to them | harness-10 |
+| harness-5 | The scripts start and end a program in one way | The scripts report alike; needed by two batches | harness-4 |
+| harness-16 | The two large files stand by what they ask | Two files of tests are parted, before others add to them | - |
 | harness-15 | Deep texts, and what an accepted program does | Programs that are accepted by mistake are found | - |
-| harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | harness-10 |
+| harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | - |
 | driver-13 | `Standing` in a file of its own | A type out of its file, no change | - |
 | driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | driver-13 |
 | driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-14 |
@@ -662,7 +660,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | c-17, harness-5 |
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | harness-16 |
 | harness-18 | What an executable states of itself | What an executable says of itself | harness-16 |
-| harness-20 | One package for what the test programs share | The helpers of the test programs once | harness-3, harness-16 |
+| harness-20 | One package for what the test programs share | The helpers of the test programs once | harness-16 |
 | front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | front-10, sema-bodies-15, sema-bodies-17, c-19 |
 
 ### Wave 5. Speed and memory
@@ -718,7 +716,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-21 | One grammar | The grammars that nobody uses go | harness-8 |
 | harness-22 | Pins that are one fact | One fact, one pin | harness-4 |
 | harness-24 | The documents say one thing once | The documents say one thing once | - |
-| harness-25 | What the removal left behind | Words about what is gone | harness-10 |
+| harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
 | harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-1, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-6, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-1, front-7, front-10 to front-12, front-21, harness-16 |

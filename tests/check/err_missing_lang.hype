@@ -28,3 +28,5 @@ fn set(held: &mut Box[i32, i32]) { **held = 3 }
 fn main() -> Result[(), i32] { Ok(()) }
 
 fn converted(input: Result[i32, u8]) -> Result[i32, u32] { input? }
+
+fn shown(n: i32) { let text = "${n}" }

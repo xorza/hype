@@ -9,6 +9,9 @@ File
           Int 1_000_000
           Float 1.5
           Float 2.5e-3_f64
+          Float 1.5_f16
+          Int 5_f16
+          Int 0x5_f16
           Char 'a'
           Char '\n'
           True true
