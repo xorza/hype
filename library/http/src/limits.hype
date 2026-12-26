@@ -24,6 +24,8 @@ export struct ClientLimits {
     export connection_count_max: usize = 100,
     /// One that had no request for so long is not used again, as the other end may be about to close it.
     export quiet_time: Duration = Duration(ns: 90_000_000_000),
+    /// For reaching a server, all of its addresses together, as in [Go](https://pkg.go.dev/net/http#DefaultTransport).
+    export connect_time: Duration = Duration(ns: 30_000_000_000),
     /// For agreeing with a server of https on keys.
     export handshake_time: Duration = HANDSHAKE_TIME,
     /// How many redirects of one request it follows. One more is an error.

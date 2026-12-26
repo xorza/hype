@@ -30,6 +30,8 @@ is [here](../../docs/research/2026-12-24-cryptography-tls-http.md).
   too, for a protocol that starts in the clear.
 - **`read` and `write` take `&self`, as a `TcpStream`'s do.** Whoever writes waits for its turn, from the numbering of a record until its last byte is
   sent, as records arrive in the order of their numbers. An answer that a read owes, as to a change of keys, takes a turn too.
+- **A read that fails sends why with no wait**, as far as there is room, and where another task has the turn to write that one sends it as it gives the turn
+  back. Refused: the turn waited for, by which a peer that reads nothing holds up who reads. Cost: a peer that left no room is not told why.
 - **`TlsStream` has `write_some` too, as `TcpStream` has it.** What it has sealed and not sent stays in it, 64 KiB at most, and whoever writes next
   sends it first.
 - **`finish` sends that no more comes, and `close` sends nothing**, as it neither waits nor fails. A connection that ends without the other side's

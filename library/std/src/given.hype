@@ -1,0 +1,28 @@
+//! Where a closure that is run once puts what it gives.
+
+use core.marker.{Send, Sync}
+use core.panic.panic
+
+/// The place of a result, for a closure that is called where nobody knows what it gives. A closure holds no place of a must-close type
+/// itself, as it may never be called.
+pub struct Given[@must_close T] { at: *mut Option[T] }
+
+unsafe impl[@must_close T: Send] Send for Given[T] { }
+unsafe impl[@must_close T: Send] Sync for Given[T] { }
+
+impl[@must_close T] Given[T] {
+    /// `at` outlives each `put`, and nobody reads it before the last.
+    pub unsafe fn new(at: &mut Option[T]) -> Given[T] {
+        Given(at:)
+    }
+
+    /// Panics where the place is taken.
+    pub fn put(self: &Self, value: T) {
+        unsafe {
+            if *self.at is Some(_) {
+                panic("a closure ran more often than it was asked to")
+            }
+            self.at.write(Some(value.move()))
+        }
+    }
+}

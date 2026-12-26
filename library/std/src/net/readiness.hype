@@ -12,7 +12,7 @@ use net.calls.Kind
 use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.{RawAddress, family_number}
-use net.socket.{Received, close, enter, open_stream}
+use net.socket.{Received, close, enter, no_connection, open_stream}
 use tasks.source.{Side, Source}
 use tasks.task.{spend, this_task}
 
@@ -43,13 +43,13 @@ pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError
             Err(.NotYet | .Again) => false,
             Err(failure) => {
                 calls.close_socket(socket)
-                fail NetError.from(failure)
+                fail no_connection(NetError.from(failure))
             },
         }
         let source = open_stream(socket, to.ip.family())?
         if !is_there && connected(source).await() is Err(why) {
             close(source)
-            fail why
+            fail no_connection(why)
         }
         Ok(source)
     }

@@ -35,7 +35,7 @@ touches no network, and the `Mux` reads and writes for it.
   a program makes is checked as it is made, and the length, the chunks and `Connection` are this package's alone to write.
 - **Everything the other end can make this one hold or do has a limit, with a number in one place.** A stream too many is refused alone. A request too long is
   answered 414, 431 or 413, and a late one 408. Past any other limit the connection ends. The numbers: a line 8 KiB; the headers 32 KiB, each counted with 32
-  bytes more, and 100 of them; 30 s for the headers; 60 s for each next piece of a body, read or written; 75 s with no request; 100 streams; 400 refused
+  bytes more, and 100 of them, and 64 KiB as HTTP/2 packs them; 30 s for the headers; 60 s for each next piece of a body, read or written; 75 s with no request; 100 streams, and 200 requests whose handlers have not ended; 400 refused
   streams; 16 KiB of the lines of chunks beyond what small chunks need, by the rule of Go's
   [`chunkedReader`](https://github.com/golang/go/blob/go1.23.0/src/net/http/internal/chunked.go); 1 MiB of a body not yet read, for a stream and for a
   connection; 64 KiB of answers to frames not yet written; 100 frames in a row that carry nothing; 4 KiB for each table of HPACK. They are those of
@@ -75,6 +75,9 @@ touches no network, and the `Mux` reads and writes for it.
   [RFC](https://www.rfc-editor.org/rfc/rfc9113#section-8.7) have it. Refused: a wait between them, for which no server says how long.
 - **The connections of a client lie in a `Leases` of `std`**, as no list of the language holds a must-close value and none is shared but by who outlives its
   users; [why it is no `Arc`](../AGENTS.md#tasks).
+- **A request waits for its turn at a `Monitor`, by a closure that says whether it may go on**, and whoever gives something back changes the state after that, so nobody
+  waits for what is already there. Refused: a hint handed on by who has no use for it, which can be lost between a look and the wait; a counter of changes, by which
+  each that waits wakes at each change and loses its place in line. Cost: a change asks each that waits, and each looks at 100 connections at most.
 - **A client is lent the settings of TLS, `Client.new(heap, &config, limits)`**, and so has its program's `Trust` and its certificate, as Go's
   [`TLSClientConfig`](https://pkg.go.dev/net/http#Transport). Refused: the `Trust` alone, with the settings made by the client, as no struct holds a value
   that refers to another of its own, and none could show a certificate; an `Option`, by which a client that was given nothing learns so at its first `https`.
@@ -108,7 +111,8 @@ touches no network, and the `Mux` reads and writes for it.
   reads what was sent, not what was returned.
 - **A server is one call, `serve(heap, listener, over, limits, until, handler)`, whose handler is an `&async fn(Request) + Sync`**, over `Tasks.each`, so
   connections have a bound. A connection of 2 has one task that always reads, beside the `Tasks.each` of its handlers, which reads nothing while its places
-  are full. A request keeps its place until its handler has ended, also after a reset, which is what stops Rapid Reset. A handler whose client left is told by
+  are full. A request keeps its place until its handler has ended, also after a reset, which is what stops Rapid Reset. One whose answer is whole counts no more
+  for the 100 that the client was told of, as it [does not for the client](https://www.rfc-editor.org/rfc/rfc9113#section-5.1.2). A handler whose client left is told by
   its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream, or its connection of 1.1.
 - **The type of a handler declares the effects a request asks**, `uses dyn Clock, dyn Net, dyn Random, dyn Tasks`, as the connection is of the `Net` that
   `serve` was given; [`Tasks.serve`](../AGENTS.md#tasks) runs it.
@@ -120,7 +124,7 @@ touches no network, and the `Mux` reads and writes for it.
   everywhere. Refused: a `Server` with a `stop()`, for which a second task has to hold it; a stop that cuts all, by which each new version fails requests.
   Cost: one more argument for a server that never stops.
 - **An answer that starts once the server is to stop says `connection: close`**, and a connection on which nobody asks is closed at once.
-- **A listener that has no more room is asked again 10 ms later, and a connection that was gone before it was taken is passed over**. Any other error stops
+- **A listener that has no more room, of open files or of memory, is asked again 10 ms later, and a connection that was gone before it was taken is passed over**. Any other error stops
   the server as `until` does, and is what `serve` gives. As Go's [`Server.Serve`](https://github.com/golang/go/blob/go1.23.0/src/net/http/server.go), which
   waits 5 ms and twice as long each time, up to 1 s.
 - **What is wrong with a request is told by its status**: 400 for what two programs could read apart, 501 for a method or a coding that is unknown, 505 for a

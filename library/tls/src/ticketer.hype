@@ -115,7 +115,7 @@ impl AeadTicketer {
         mut key_name = Array[u8, KEY_NAME_SIZE].filled(0)
         Random.fill(&mut key_name)
         let ticketer = AeadTicketer(key: ChaCha20Poly1305.new(&key), key_name:)
-        wipe(&mut key)
+        wipe(&mut key, 0)
         ticketer
     }
 

@@ -57,13 +57,13 @@ impl[@must_close T] Leases[T] {
     }
 
     /// A lease of the first value that `suits`, which others may have one of too, but not of one that is retired. `suits` is
-    /// asked by one task at a time, so what it changes in a value to have it for itself no other sees free. It
-    /// uses none of these values otherwise.
-    export fn find(self: &Self, suits: &fn(&T) -> bool) -> Option[Lease[T]] {
+    /// told how many leases there are of the value, and is asked by one task at a time, so a value of which it takes the first lease no
+    /// other sees free. It uses none of these values otherwise.
+    export fn find(self: &Self, suits: &mut fn(&T, usize) -> bool) -> Option[Lease[T]] {
         let found: Option[*mut Place[T]] = self.places.lock(|places| unsafe {
             for place in places.iter() {
                 let place: *mut Place[T] = (*place).cast()
-                if !(*place).is_retired && suits(&(*place).value) {
+                if !(*place).is_retired && suits(&(*place).value, (*place).holders) {
                     (*place).holders += 1
                     return Some(place)
                 }
@@ -77,7 +77,7 @@ impl[@must_close T] Leases[T] {
     }
 
     /// Takes out the first value that nobody has a lease of and that `suits`.
-    export fn take(self: &Self, suits: &fn(&T) -> bool) -> Option[T] {
+    export fn take(self: &Self, suits: &mut fn(&T) -> bool) -> Option[T] {
         let found: Option[*mut Place[T]] = self.places.lock(|places| unsafe {
             for nth in 0..places.len() {
                 let place: *mut Place[T] = places[nth].cast()
@@ -194,10 +194,10 @@ test "a value is used by several, and found by what it is" fn(heap: Heap) {
         Err(door) => door.end(),
     }
     assert(ended_is(&ended, &[3]))
-    let same = doors.find(|door| door.number == 1) else { panic("it is there") }
+    let same = doors.find(|door, _| door.number == 1) else { panic("it is there") }
     assert(same.value().number == 1)
     assert(second.value().number == 2)
-    if doors.find(|door| door.number == 3) is Some(lease) {
+    if doors.find(|door, _| door.number == 3) is Some(lease) {
         end_kept(lease.move())
         panic("it is not there")
     }
@@ -212,9 +212,9 @@ test "one that is retired is given to whoever uses it last" fn(heap: Heap) {
     let ended = Mutex.new(Vec.new(heap))
     let doors: Leases[Door] = Leases.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
-    let same = doors.find(|_| true) else { panic("it is there") }
+    let same = doors.find(|_, _| true) else { panic("it is there") }
     first.retire()
-    if doors.find(|_| true) is Some(lease) {
+    if doors.find(|_, _| true) is Some(lease) {
         end_kept(lease.move())
         panic("it is retired")
     }
@@ -245,4 +245,34 @@ test "one that is used is not taken" fn(heap: Heap) {
     end_kept(first.move())
     doors.close(|door| door.end())
     assert(ended_is(&ended, &[2, 1]))
+}
+
+test "who asks for a value is told how many have it" fn(heap: Heap) {
+    let ended = Mutex.new(Vec.new(heap))
+    let doors: Leases[Door] = Leases.new(heap, 2)
+    let first = kept(doors.put(Door(number: 1, ended: &ended)))
+    let same = doors.find(|_, _| true) else { panic("it is there") }
+    end_kept(kept(doors.put(Door(number: 2, ended: &ended))))
+    // The numbers and the counts of those it was asked about, a digit each.
+    mut asked = 0_u32
+    let free = doors.find(|door, count| {
+        asked = asked * 100 + door.number * 10 + u32.wrapping_from(count)
+        count < 2
+    }) else { panic("the second is free") }
+    assert(asked == 1220)
+    assert(free.value().number == 2)
+    end_kept(free.move())
+    end_kept(same.move())
+    end_kept(first.move())
+    mut count = 0_u32
+    let none = doors.take(|_| {
+        count += 1
+        false
+    })
+    if none.move() is Some(door) {
+        door.end()
+        panic("none suits")
+    }
+    assert(count == 2)
+    doors.close(|door| door.end())
 }

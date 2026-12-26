@@ -172,6 +172,31 @@ async fn in_pieces(heap: Heap, listener: &TcpListener) -> Result[(), NetError]
     Ok(())
 }
 
+// The same with a write that waits for nothing: once there is no room it gives 0, and what it said it wrote comes.
+async fn at_once(heap: Heap, listener: &TcpListener) -> Result[(), NetError]
+        uses Net, Tasks, Out {
+    let (near:, far:) = pair(listener).await()?
+    defer near.close()
+    defer far.close()
+    assert(near.try_write(&[]) == Ok(0))
+    let bytes: Vec[u8] = Vec.filled(heap, 100_000, 1)
+    mut written = 0_u64
+    loop {
+        let count = near.try_write(bytes.as_slice())?
+        if count == 0 {
+            break
+        }
+        written += u64.from(count)
+    }
+    near.finish()?
+    mut there: Vec[u8] = Vec.filled(heap, 65536, 0)
+    let (count:, sum:) = read_all(&far, there.as_mut_slice()).await()?
+    assert(count == written)
+    assert(sum == written)
+    tell("at once: ${written > 0}")
+    Ok(())
+}
+
 // Both have what they waited for before either is stopped, or one is stopped: no stream is lost. The
 // listener is its own, as a connection that is not accepted is still there for the next `accept`.
 async fn raced() -> Result[(), NetError]
@@ -439,6 +464,7 @@ async fn all(heap: Heap) -> Result[(), NetError]
     large(heap, &listener).await()?
     stopped(&listener).await()?
     in_pieces(heap, &listener).await()?
+    at_once(heap, &listener).await()?
     raced().await()?
     failures(&listener).await()?
     both_kinds().await()?

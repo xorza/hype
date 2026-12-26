@@ -19,7 +19,7 @@ impl[T] Mutex[T] {
     }
 
     /// What `f` gives of the value, which no other thread reaches until `f` returns.
-    export fn lock[R](self: &Self, f: fn(&mut T) -> R) -> R {
+    export fn lock[@must_close R](self: &Self, f: fn(&mut T) -> R) -> R {
         let word = self.word.at()
         unsafe {
             lock(word)

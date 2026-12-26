@@ -39,8 +39,9 @@ client.close()
   let count = exchange.body.read(&mut room).await()?
   exchange.close()
   ```
-- **`Tasks.timeout` bounds a request**, as it does any other wait. Each wait for the server is bounded without it too, by `ClientLimits`: 60 s for the
-  headers and for each piece of a body.
+- **`Tasks.timeout` bounds a request**, as it does any other wait. Each wait for the server is bounded without it too, by `ClientLimits`: 30 s for reaching it, 60 s
+  for the headers and for each piece of a body. The wait for a turn, where as many connections as may be are in use, is as long as the requests before it take, and
+  has no bound of its own.
 - **An answer that two programs could read apart is an error**, as one with two lengths, or a length beside chunks, and so is one longer than the
   limits.
 - **No header is sent that the program did not give**, but for `host` and those that tell a body's length. Some servers want a `user-agent`.

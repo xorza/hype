@@ -420,53 +420,6 @@ None is open: each answer is among the decisions of section 2.
 
 Batches 1 and 2 come first, in any order; 3 and 4 need the helper of the tests that 2 brings, and stand in no order to each other. No batch needs a change of a compiler.
 
-#### net-libs-5. A read of TLS that fails does not wait for the writer
-Files: `library/tls/src/stream.hype`, `stream_test.hype`
-Needs: core-std-26      Waits for the owner: nothing
-- [ ] `library/tls/src/stream.hype:177`: the error of a read is given only after the alert has gone out, and that waits for the turn of a writer and for room in the socket. By reading. Target: `writing.try_receive()`, and where that gives the queue one `tcp.try_write` of it; the queue goes back with what the socket did not take. Where the turn is taken, the writer sends the alert behind its own.
-      Test: in `stream_test.hype` over a `World`: the other end reads nothing, one task writes until it waits, a record that does not open comes; `read` gives its error with the clock at 0.
-
-#### net-libs-9. HTTP/2 counts and gives back in one place
-Files: `library/http/src/h2/session.hype`, `h2/stream.hype`, `h2/session_test.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/http/src/h2/session.hype:1101`: what came of a body that nobody read is given back to the window of the connection by `close`, and not where the other end resets a request before a handler had it. After 512 KiB of such bytes no body comes any more. Target: `free(nth)` gives back what is unread, and all that empties a place calls it.
-      Test: a `@cases(300)` test of a server over sequences of requests, bodies, resets, reads and ends: once no stream is left, `inbound.left + inbound.owed` is `WINDOW`.
-- [ ] `library/http/src/h2/session.hype:721`: a `WINDOW_UPDATE` for a stream that has ended counts as a frame that says nothing, and the 101st ends the connection of an ordinary client. Target: it is passed over; one of zero, or one that makes a window too large, counts on.
-      Test: 200 of them behind an answered request, and the next request is answered; the rows on zero and on too large a window in "what costs one end little and the other much has a bound" stay as they are.
-- [ ] `library/http/src/h2/session.hype:504`: a block of headers for a stream that this end has reset, or that comes after its goodbye, is decoded and counted nowhere, and sets `empty_count` back. Target: both go to `count_wasted`, and `empty_count` falls only for a block that a stream takes.
-      Test: a row in "what costs one end little and the other much has a bound": the 401st such block ends the connection.
-- [ ] `library/http/src/h2/session.hype:922`: `is_awaited` puts out the word that a client waits for and does not set `is_left`, so it stays if the task is stopped before it writes. Target: it is named `tell_to_go_on` and sets `is_left`.
-      Test: in "a client that waits to be told that its body is read is told so once", `is_left` is true after the call and false after `take_out`.
-
-#### net-libs-10. A write of HTTP/2 that fails ends its message
-Files: `library/http/src/h2/session.hype`, `h2/mux.hype`, `h2/mux_test.hype`, `h2/session_test.hype`
-Needs: net-libs-9      Waits for the owner: nothing
-- [ ] `library/http/src/h2/mux.hype:261`: a write that waited `piece_time` for room gives its error and tells the session nothing, so `answer` goes on waiting without end. After one that was stopped, `finish` says that a body of unknown length is whole. Target: `Session.give_up_on`, called where any step of `write` fails and by a guard where the task is stopped;
-      `finish` and `answer` then give the failure.
-      Test: rows in "a server that says nothing is waited for as long as was said" of a `Post` of 100,000 bytes with the first window, and of one byte with a window of 0: `TimedOut` after 60 s. In `session_test.hype`: a body of unknown length, part of it put, `give_up_on`: `finish` is `Err`, and `RESET 1` goes out and no end of the stream.
-- [ ] `library/http/src/pool.hype:147`: a connection of which nothing is heard is handed out again after a `TimedOut`, so each request behind it waits as long. Target: `Mux.wait` that ends by its time and finds `heard_at_ns` as it was calls `session.end_soon()`.
-      Test: a connection that says nothing after its first answer: the second request gives `TimedOut`, and the third goes over a second connection.
-
-#### net-libs-11. What a server of HTTP/2 grants is what it takes
-Files: `library/http/src/h2/session.hype`, `h2/session_test.hype`, `library/http/AGENTS.md`
-Needs: net-libs-9, and core-std-26 for the last item      Waits for the owner: nothing
-- [ ] `library/http/src/h2/session.hype:509`: a stream that is over on the wire holds a place until its handler has ended, so a client that keeps to the limit is refused. Target: the count for `STREAM_COUNT_MAX` leaves out streams that are over and were not reset; places have a bound of 200. The sentence in the notes changes.
-      Test: in "a request keeps its place until its handler has ended, whoever took it back": 100 answered and not closed, 100 more are taken, the 201st is refused; 100 that were reset and one more is refused, as today.
-- [ ] `library/http/src/h2/session.hype:470`: headers that are a little too long as sent end the connection, where the notes promise 431. Target: the bound for the compressed block is twice that for the headers.
-      Test: a row of 33 KiB of literal headers has `:status=431`; one of 65 KiB has `GOAWAY` with 11.
-- [ ] `library/http/src/server.hype:61`: a lack of memory for a socket ends a server, and a lack of descriptors does not. Target: `Err(.TooManyOpen | .OutOfMemory)` waits, and the sentence on a listener in the notes names both.
-      Test: that of core-std-26 on the table of errors of each system.
-
-#### net-libs-12. A request takes its turn at the pool under one lock
-Files: `library/http/src/pool.hype`, `way.hype`, `h1/connection.hype`, `h2/mux.hype`, `limits.hype`, `library/http/README.md`, `library/http/AGENTS.md`
-Needs: net-libs-10, core-std-26      Waits for the owner: nothing
-- [ ] `library/http/src/pool.hype:194`: a hint that a connection has room can be taken by a request for another server before the one it is for waits, which then waits though there is room. By reading: it takes several threads and a connection of HTTP/2 with all its streams in use. Target: `Monitor[PoolState]` and `Pool.turn`; `Places`, `Trials`, `Seen`, `Kept.is_used`, `has_more_room` and each `tell` go.
-      Test: in `mux_test.hype` over a `World`, `@cases(300)`: places all taken, one request waits for a server Y, one for X whose connection is full; a stream of X ends, and the request for X is answered before any other ends. The tests "a request waits for its turn where each connection is used" and "requests share a connection, and wait where there are no more" hold the rest.
-- [ ] `library/http/src/h1/connection.hype:320`: a look at a kept connection in a task that was stopped fails, is taken for a connection that has ended, and closes every one that is kept for the server. Target: `is_quiet`, `Mux.is_open` and `Way.is_open` give a `Result`; at a stop the pool gives the lease back and fails.
-      Test: in `client_test.hype`: two kept connections, a `send` in a task that is stopped, then two requests at once: no connection is opened.
-- [ ] `library/http/src/pool.hype:272`: connecting has no bound but the system's, and holds a place and, for https, all who ask the same server. By reading: it takes an address that drops packets. Target: `ClientLimits.connect_time` around `Connector.connect`; the README says that the wait for a place is the program's to bound.
-      Test: over a `World` whose network never answers a connect: `TimedOut` after 30 s, and the place is free again.
-
 #### net-libs-15. Two types for whom a server and a client believe
 Files: `library/tls/src/trust.hype`, `server/config.hype`, `server/tls12.hype`, `server/tls13.hype`, `conn.hype`, `stream_test.hype`, `library/tls/README.md`, `library/http/src/{client_test,tls_test,tls_world}.hype`, `tests/tls/{harness,bogo,connect}`, `tests/http/{client,server}`
 Needs: nothing      Waits for the owner: nothing
@@ -477,7 +430,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### net-libs-16. The state of a connection is one value
 Files: `library/http/src/h1/connection.hype`, `h1/writer.hype`, `h2/session.hype`, `h2/stream.hype`, `h2/mux.hype`, `error.hype`, `server.hype`, `client.hype`, `message.hype`
-Needs: net-libs-10, net-libs-12      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/http/src/h2/session.hype:295`: a place that is reserved is a `Stream` with the number 0 and a made-up method, which seven places have to know. Target: `Place`, `Opening` and `Start.NotYet(interim_count)`.
       Test: "a client asks by one stream after another", with a `GOAWAY` between the reserving and the asking: `ask` gives `Refused`.
 - [ ] `library/http/src/h2/session.hype:1143` and `server.hype:185`: which failure has which status is said twice. Target: `HttpError.refusal`, with the rows for 431, 501 and 417; `server.hype` keeps those that only HTTP/1.1 has.
@@ -487,7 +440,7 @@ Needs: net-libs-10, net-libs-12      Waits for the owner: nothing
 
 #### net-libs-17. Tests of HTTP and of TLS 1.2 on what is there
 Files: `library/http/src/{client_test,server_test,script}.hype`, `library/tls/src/stream_test.hype`, `conn.hype`
-Needs: net-libs-12      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/http/src/client_test.hype:810`: the world, the listener, `serve` and the word to stop are written out four times, and the broken pieces of a body are two lists. Target: `served(heap, limits, weather, handler, client)` for all, and one list in `script.hype` for both ends.
       Test: the tests named in batches 6, 7 and 12 stand on it.
 - [ ] `library/tls/src/stream_test.hype:50`: every test agrees on 1.3. Target: `joined` with a server that is held to 1.2.
@@ -503,7 +456,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### net-libs-19. Keys are erased by a rule
 Files: `library/crypto/src/{secret_bytes,ecdh,ecdsa,mlkem,chacha20poly1305,hmac,key_bytes,subtle}.hype`, `aes.hype`, `library/tls/src/provider/kx.hype`, `library/crypto/{AGENTS,README}.md`
-Needs: net-libs-18, core-std-26      Waits for the owner: nothing
+Needs: net-libs-18      Waits for the owner: nothing
 - [ ] `library/crypto/src/ecdh.hype:33`: private keys are `Copy` bytes that stay in memory after their end, though the secret made of them is wiped. Target: `SecretBytes` in both `PrivateKey` and in `SharedSecret`, `Destroy` for `DecapsulationKey`, and `mlkem.SharedKey`, which ends both calls of `wipe` in `kx.hype`. The rule and its limit in the notes.
       Test: `SecretBytes` has `fn wiped(&mut Self)`, which `destroy` calls, held to give zeros; that the types are not `Copy` is held by the compiler.
 - [ ] `library/crypto/src/chacha20poly1305.hype:62`, `hmac.hype:56`, `:66`: `poly_key`, `hashed` and `expected` stay on the stack. Target: a `wipe` of each, and then `Destroy` for `ChaCha20Poly1305`, `aes.Block` and `Hmac`. `HmacDrbg`, `Mac` and the trait `Hash` stay as they are.
@@ -528,7 +481,7 @@ Needs: net-libs-16      Waits for the owner: nothing
 
 #### net-libs-21. The public names, before the first release
 Files: the exported types of the three packages, their README, the programs of `tests/{http,tls,crypto}`, and `tests/harness/tests/hype/releases.rs`
-Needs: net-libs-12, net-libs-15      Waits for the owner: nothing
+Needs: net-libs-15      Waits for the owner: nothing
 - [ ] `library/http/src/error.hype:40`: enums that a protocol extends are closed. Target: `@non_exhaustive` as the decision lists, and a sentence at those that stay closed.
 - [ ] `library/http/src/client.hype:37` and `request.hype:41`: `Exchange` and `Reply` have one exported field and no other, so a program can build one of another's body and meets a panic. Target: `body` is private and `fn body(self: &Self) -> &Body` gives it.
       Test: that such a construction is refused is held by the visibility; the tests of both call `body()`.
@@ -561,3 +514,11 @@ Needs: net-libs-15, net-libs-16      Waits for the owner: nothing
 - **net-libs-7.** `Standing`, the first item of net-libs-16, came with it and is in a `Monitor`, not in a `Mutex`: who waits for an answer beside the task that writes is told when the request
   ends, so the 60 s count from then on and not from the last look.
 - **net-libs-8.** `Transport.write_all` counts what it did in a place of its caller, as a write of HTTP/2 that was stopped is gone on with by the next.
+- **net-libs-10.** `write_of`, by which every part of a message goes out, gives the message up, not `write` alone: a start or an end whose write was stopped left the same doubt.
+  No guard is needed, as a task that is stopped goes on behind its `await`. With it `answer` waits by the clock of each answer that came, as over HTTP/1.1, and who reads for all wakes too by
+  what another task does to the session.
+- **net-libs-5.** Whoever gives back the turn to write looks once more for what this end has to say: a writer of `write_some` sends no word behind its own, so the alert of a reader that found the turn
+  taken would have stayed.
+- **net-libs-11.** As many handlers run at once as there are places, 200, or a request beside 100 answered ones would wait for one of those to end though it is taken.
+- **net-libs-12.** `World.silence` came with it, out of core-std-10, as its test needs an address that never answers. That a request finds room is told where one before it ends, not where the server takes more at once than it
+  said before, as today.

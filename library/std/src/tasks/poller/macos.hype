@@ -8,6 +8,7 @@ use core.ptr.from_address
 use core.target
 use core.target.Os
 use platform.c
+use tasks.poller.System
 use tasks.source.Source
 use tasks.worker.Worker
 
@@ -27,13 +28,13 @@ comptime NOTE_TRIGGER = 0x100_0000_u64
 /// the filter's in 4, a number, and one that is given back.
 comptime WORDS = 4_usize
 
-pub unsafe fn new() -> (queue: usize, alarm: usize) {
+pub unsafe fn new() -> System {
     unsafe {
         let queue = c.kqueue()
         assert(queue >= 0)
         let alarm = [1, EVFILT_USER | (EV_ADD | EV_CLEAR) << 16, 0, 0]
         assert(c.kevent(queue, Some(alarm.as_slice().as_ptr()), 1, 0, 0, 0) == 0)
-        (queue: usize.from(queue), alarm: 0)
+        System(queue: usize.from(queue), alarm: 0, packet: 0)
     }
 }
 

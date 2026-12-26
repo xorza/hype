@@ -68,7 +68,7 @@ pub struct Inbound {
     /// How much it may still send.
     pub left: i64,
     /// How much was read of what it sent, and is not given back.
-    owed: i64,
+    pub owed: i64,
 }
 
 impl Inbound {
@@ -117,6 +117,11 @@ impl Stream {
             interim_count: 0,
             failure: None,
         )
+    }
+
+    /// Whether both messages are whole, by which it counts for neither end any more.
+    pub fn is_over(self: &Self) -> bool {
+        self.rest is .Nothing && self.is_heard
     }
 
     /// Notes how long the body is that comes, and whether there is one.

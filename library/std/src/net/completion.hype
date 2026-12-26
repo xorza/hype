@@ -2,17 +2,22 @@
 
 @when(target.os == Os.Windows) module
 
+use clock.Duration
+use core.alloc.Heap
 use core.convert.From
+use core.panic.{assert, panic}
 use core.target
 use core.target.Os
+use core.vec.Vec
+use net.{Net, TcpStream, calls}
 use net.address.Address
-use net.calls
 use net.calls.{Kind, windows}
 use net.calls.windows.{AcceptRoom, RoomAsked}
 use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.{RawAddress, family_number}
-use net.socket.{Received, close, enter, open_stream}
+use net.socket.{Received, close, enter, no_connection, open_stream}
+use tasks.Tasks
 use tasks.operation.Operation
 use tasks.source.{Family, Side, Source}
 use tasks.task.{spend, this_task}
@@ -73,7 +78,7 @@ pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError
         let source = open_stream(calls.new_socket(family_number(family), Kind.Stream)?, family)?
         if connect_as(source, to).await() is Err(why) {
             close(source)
-            fail why
+            fail no_connection(why)
         }
         Ok(source)
     }
@@ -170,15 +175,23 @@ pub(parent) async unsafe fn write_some(
         defer Source.leave(source, Side.Write)
         let socket = (*source).number
         loop {
-            match windows.write_to(socket, bytes) {
+            match calls.write_to(socket, bytes) {
                 Err(.NotYet) => { },
                 given => return given?,
             }
-            mut room = RoomAsked.new(socket)
-            mut operation = Operation.new(source, this_task().await())
-            let at: *mut Operation = &mut operation
-            end(at, windows.ask_room(socket, &mut room, at.cast())).await()?.drop()
+            wait_for_room(source).await()?
         }
+    }
+}
+
+/// Waits until the system takes bytes, or the connection is cut.
+async unsafe fn wait_for_room(source: *mut Source) -> Result[(), NetError] {
+    unsafe {
+        let socket = (*source).number
+        mut room = RoomAsked.new(socket)
+        mut operation = Operation.new(source, this_task().await())
+        let at: *mut Operation = &mut operation
+        end(at, windows.ask_room(socket, &mut room, at.cast())).await()?.drop()
     }
 }
 
@@ -221,5 +234,44 @@ async unsafe fn end(at: *mut Operation, asked: Result[(), Failure]) -> Result[us
         asked?
         let number = Operation.wait(at).await()
         windows.result_of(number, at.cast())?
+    }
+}
+
+test "who waits for room is told of none because the other end writes no more" async fn()
+        uses Net, Tasks {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.close()
+    let near = unsafe { connect(listener.address()).await() } catch why { panic("${why}") }
+    let far = listener.accept().await() catch why { panic("${why}") }
+    defer far.close()
+    assert(far.finish() is Ok(_))
+    mut bytes: Array[u8, 4096] = Array.filled(1)
+    assert(unsafe { read(near, &mut bytes).await() } == Ok(0))
+    let long = Duration(ns: 50_000_000)
+    // Until nothing more goes, also once the other end has taken what it has room for.
+    loop {
+        let written = Tasks.timeout(long, async || unsafe {
+            write_some(near, &bytes).await()
+        }).await()
+        if written is Err(_) {
+            break
+        }
+    }
+    let told = Tasks.timeout(long, async || unsafe { wait_for_room(near).await() }).await()
+    assert(told == Err(NetError.TimedOut))
+    unsafe { close(near) }
+}
+
+test "as many connections wait to be accepted as were made" async fn(heap: Heap)
+        uses Net, Tasks {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.close()
+    mut streams: Vec[*mut Source] = Vec.new(heap)
+    for _ in 0..300_u32 {
+        let stream = unsafe { connect(listener.address()).await() } catch why { panic("${why}") }
+        streams.push(stream)
+    }
+    for stream in &streams {
+        unsafe { close(*stream) }
     }
 }

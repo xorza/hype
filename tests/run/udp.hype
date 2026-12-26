@@ -52,6 +52,13 @@ async fn all(heap: Heap) -> Result[(), NetError]
     let long: Vec[u8] = Vec.filled(heap, 70_000, 1)
     tell("long: ${one.send(long.as_slice(), other.address()).await() is Err(.TooLong)}")
 
+    // The most that a message has, by the 16 bits of its length and what stands before it.
+    let most = &long[..65_507]
+    one.send(most, other.address()).await()?
+    mut whole: Vec[u8] = Vec.filled(heap, 70_000, 0)
+    let count = other.receive(whole.as_mut_slice()).await()?.count
+    tell("most: ${count} ${&whole[..count] == most}")
+
     mut room = [1_u8, 1, 1, 1]
     let received = Tasks.timeout(SHORT, async || other.receive(&mut room).await()).await()
     tell("nothing: ${received is Err(.TimedOut)}")

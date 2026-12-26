@@ -46,7 +46,7 @@ impl[H: Hash] Hmac[H] {
             *byte ^= 0x36 ^ 0x5c
         }
         outer.write(&pad[..block_size])
-        wipe(&mut pad)
+        wipe(&mut pad, 0)
         Hmac(outer: outer.move(), keyed: inner.clone(), inner: inner.move())
     }
 

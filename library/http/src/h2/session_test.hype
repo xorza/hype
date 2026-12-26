@@ -6,6 +6,7 @@ use core.string.String
 use core.vec.Vec
 use error.{HttpError, Malformed}
 use h2.session.{Awaited, Role, Session}
+use h2.stream.WINDOW
 use h2.wire.Wire
 use headers.{Headers, headers_of}
 use length.Length
@@ -13,6 +14,7 @@ use limits.MessageLimits
 use message.{ReplyHead, RequestHead}
 use method.Method
 use status.Status
+use std.net.net_error.NetError
 use std.time.Time
 use url.Scheme
 
@@ -336,7 +338,7 @@ test "what is left unread and what fills a frame up is given back" fn(heap: Heap
     }
     server.says("")
     server.session.close(nth)
-    server.says("WINDOW 0 524288\nRESET 1 2\n")
+    server.says("RESET 1 2\nWINDOW 0 524288\n")
 }
 
 test "a client reads the answer behind those that say it is to come" fn(heap: Heap) {
@@ -425,15 +427,19 @@ test "a client that waits to be told that its body is read is told so once" fn(h
     mut server = Talk.with_client(heap)
     server.say(asks).drop()
     let (nth:, ..) = server.take_request()
-    assert(server.session.is_awaited(nth))
-    assert(!server.session.is_awaited(nth))
+    server.out().drop()
+    assert(server.session.tell_to_go_on(nth))
+    // Whoever writes next sends it, if this one is stopped.
+    assert(server.session.is_left())
+    assert(!server.session.tell_to_go_on(nth))
     server.says("HEADERS 1 :status=100\n")
+    assert(!server.session.is_left())
     // One that is answered first is not.
     mut other = Talk.with_client(heap)
     other.say(asks).drop()
     let (nth:, ..) = other.take_request()
     assert(other.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
-    assert(!other.session.is_awaited(nth))
+    assert(!other.session.tell_to_go_on(nth))
 }
 
 test "headers that take more than a frame go out in several, and come in so" fn(heap: Heap) {
@@ -599,11 +605,12 @@ test "what a client is told that is not as the RFC has it ends its request, or t
 }
 
 /// A request by the stream `id`, and that it is taken back.
+fn asks(heap: Heap, id: u32) -> String {
+    String.from(heap, "HEADERS+end ${id} :method=GET;:scheme=https;:path=/;:authority=b")
+}
+
 fn again(heap: Heap, id: u32) -> String {
-    String.from(
-        heap,
-        "HEADERS+end ${id} :method=GET;:scheme=https;:path=/;:authority=b\nRESET ${id} 8",
-    )
+    String.from(heap, "${asks(heap, id)}\nRESET ${id} 8")
 }
 
 test "a client that takes back what it asks is borne for so long" fn(heap: Heap) {
@@ -632,20 +639,63 @@ test "a request keeps its place until its handler has ended, whoever took it bac
     // CVE-2025-8671: what is wrong with a stream has the server end it, and its handler goes on.
     for wrong in &["RESET ID 8", "WINDOW ID 0", "DATA ID a"] {
         mut server = Talk.with_client(heap)
-        let asks = "HEADERS+end ID :method=GET;:scheme=https;:path=/;:authority=b"
+        let line = "HEADERS+end ID :method=GET;:scheme=https;:path=/;:authority=b"
         for nth in 0..100_u32 {
             let id = String.from(heap, 2 * nth + 1)
-            server.say(asks.replace(heap, "ID", id.as_str()).as_str()).drop()
+            server.say(line.replace(heap, "ID", id.as_str()).as_str()).drop()
             let (nth:, ..) = server.take_request()
             server.say(wrong.replace(heap, "ID", id.as_str()).as_str()).drop()
             assert(server.reply(nth, Status.OK, Length.Known(0)) is Err(_))
         }
         // One more is refused alone.
-        server.hears(asks.replace(heap, "ID", "201").as_str(), "RESET 201 7\n")
+        server.hears(line.replace(heap, "ID", "201").as_str(), "RESET 201 7\n")
         assert(server.session.next_request() is None)
         server.session.close(7)
-        server.hears(asks.replace(heap, "ID", "203").as_str(), "")
+        server.hears(line.replace(heap, "ID", "203").as_str(), "")
         assert(server.take_request().nth == 7)
+    }
+    // Those that the client has all of the answer to count no more for it, and are 200 with the others.
+    mut server = Talk.with_client(heap)
+    for nth in 0..200_u32 {
+        server.hears(asks(heap, 2 * nth + 1).as_str(), "")
+        let (nth: place, ..) = server.take_request()
+        if nth < 100 {
+            assert(server.reply(place, Status.OK, Length.Known(0)) == Ok(()))
+            server.out().drop()
+        }
+    }
+    server.hears(asks(heap, 401).as_str(), "RESET 401 7\n")
+    assert(server.reply(100, Status.OK, Length.Known(0)) == Ok(()))
+    server.out().drop()
+    server.hears(asks(heap, 403).as_str(), "RESET 403 7\n")
+    server.session.close(100)
+    server.hears(asks(heap, 405).as_str(), "")
+    assert(server.take_request().nth == 100)
+}
+
+test "headers a little too long are answered, and those of twice as many bytes end the connection" fn(
+    heap: Heap,
+) {
+    // `~` goes out as it is, so each frame has some 11,000 bytes.
+    let long = repeated(heap, "~", 11_000)
+    for (count:, says:) in &[
+        (count: 2_u32, says: ""),
+        (count: 3, says: "HEADERS+end 1 :status=431\n"),
+        (count: 5, says: "HEADERS+end 1 :status=431\n"),
+        (count: 6, says: "GOAWAY 0 0 11\n"),
+    ] {
+        mut server = Talk.with_client(heap)
+        mut lines = String.from(
+            heap,
+            "HEADERS+end+open 1 :method=GET;:scheme=https;:path=/;:authority=b",
+        )
+        for nth in 0..*count {
+            let open = if nth + 1 == *count { "" } else { "+open" }
+            lines.append(String.from(heap, "\nCONTINUATION${open} 1 x=${long}"))
+        }
+        let bytes = server.wire.bytes(lines.as_str())
+        assert(server.session.hear(bytes.as_slice()) == bytes.len())
+        server.says(*says)
     }
 }
 
@@ -657,11 +707,15 @@ test "what costs one end little and the other much has a bound" fn(heap: Heap) {
         (line: "PRIORITY 1 3", borne: 100, first: "", out: empty),
         (line: "UNKNOWN 1", borne: 100, first: "", out: empty),
         (line: "CONTINUATION+open 3", borne: 100, first: "HEADERS+open 3 a=b", out: empty),
+        // Room for a stream that has ended, which is none.
+        (line: "WINDOW 1 0", borne: 100, first: "RESET 1 8", out: empty),
+        // Headers for a stream that this end has reset, which counts as well.
+        (line: "HEADERS+end 3 a=b", borne: 399, first: "HEADERS+end 3 a=b", out: "GOAWAY 0 3 11\n"),
         // Answers that the client does not read: 17 bytes each of a ping, 9 of settings, and 13 of a stream that is gone.
         (line: "PING 0 12345678", borne: 3855, first: "", out: empty),
         (line: "SETTINGS 0", borne: 7281, first: "", out: empty),
-        // CVE-2024-27316: headers that never end, 16,384 bytes of them in a frame.
-        (line: "CONTINUATION+open 3 *16384", borne: 1, first: "HEADERS+open 3 *16384", out: empty),
+        // CVE-2024-27316: headers that never end, 16,384 bytes of them in a frame, to twice the 32 KiB they may count for.
+        (line: "CONTINUATION+open 3 *16384", borne: 3, first: "HEADERS+open 3 *16384", out: empty),
     ] {
         mut server = Talk.with_client(heap)
         server.say(POST).drop()
@@ -698,6 +752,100 @@ test "headers that a table makes long are counted at their length" fn(heap: Heap
     assert(server.wire.bytes(again.as_str()).len() < 40)
     server.hears(again.as_str(), "HEADERS+end 3 :status=431\n")
     assert(server.session.end() is None)
+}
+
+test "room for a stream that has ended is passed over" fn(heap: Heap) {
+    mut server = Talk.with_client(heap)
+    server.say(GET).drop()
+    let (nth:, ..) = server.take_request()
+    assert(server.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+    server.session.close(nth)
+    server.out().drop()
+    server.hears(repeated(heap, "WINDOW 1 9\n", 200).as_str(), "")
+    server.say(asks(heap, 3).as_str()).drop()
+    assert(server.session.end() is None)
+    let (nth:, ..) = server.take_request()
+    assert(server.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+}
+
+test "headers behind the goodbye count as wasted" fn(heap: Heap) {
+    mut server = Talk.with_client(heap)
+    server.session.end_soon()
+    server.says("GOAWAY 0 0 0\n")
+    for nth in 0..400_u32 {
+        server.hears(asks(heap, 2 * nth + 1).as_str(), "")
+    }
+    server.hears(asks(heap, 801).as_str(), "GOAWAY 0 801 11\n")
+}
+
+test "a message of which a write failed is over" fn(heap: Heap) {
+    let error = HttpError.Net(NetError.TimedOut)
+    mut client = Talk.with_server(heap, Method.Post, Length.Unknown)
+    assert(client.session.put(0, "ab".as_bytes()) == Ok(2))
+    client.says("DATA 1 ab\n")
+    client.session.give_up_on(0, error)
+    assert(client.session.is_left())
+    assert(client.session.finish(0, None) == Err(error))
+    assert(client.session.answer(0) is Some(Err(.Net(.TimedOut))))
+    client.session.close(0)
+    client.says("RESET 1 8\n")
+
+    mut server = Talk.with_client(heap)
+    server.say(GET).drop()
+    let (nth:, ..) = server.take_request()
+    assert(server.reply(nth, Status.OK, Length.Unknown) == Ok(()))
+    server.out().drop()
+    server.session.give_up_on(nth, error)
+    server.says("RESET 1 2\n")
+    // One that is whole stays so.
+    mut other = Talk.with_client(heap)
+    other.say(GET).drop()
+    let (nth:, ..) = other.take_request()
+    assert(other.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+    other.out().drop()
+    other.session.give_up_on(nth, error)
+    other.says("")
+    assert(other.session.finish(nth, None) == Ok(()))
+}
+
+@cases(300)
+test "with no stream left the client has all of the window again" fn(heap: Heap, picks: Vec[u8]) {
+    mut server = Talk.with_client(heap)
+    mut last_id = 0_u32
+    mut held: Vec[usize] = Vec.new(heap)
+    let say = |server: &mut Talk, line: &Str, id: u32| {
+        server.say(line.replace(heap, "ID", String.from(heap, id).as_str()).as_str()).drop()
+    }
+    for pick in &picks {
+        let which = usize.from(*pick / 8)
+        // Any that was opened, one that is over too.
+        let id = if last_id == 0 { 0 } else { u32.wrapping_from(which) % (last_id / 2 + 1) * 2 + 1 }
+        match *pick % 8 {
+            0 | 1 => {
+                last_id = if last_id == 0 { 1 } else { last_id + 2 }
+                say(
+                    &mut server,
+                    "HEADERS ID :method=POST;:scheme=https;:path=/a;:authority=b",
+                    last_id,
+                )
+            },
+            2 if id > 0 => say(&mut server, "DATA ID *900", id),
+            // Two bytes that fill it up.
+            3 if id > 0 => say(&mut server, "DATA+padded ID #026162630000", id),
+            4 if id > 0 => say(&mut server, "RESET ID 8", id),
+            5 => if server.session.next_request() is Some(Some(next)) { held.push(next.nth) },
+            6 if !held.is_empty() => server.read(held[which % held.len()]).drop(),
+            7 if !held.is_empty() => server.session.close(held.remove(which % held.len())),
+            _ => (),
+        }
+    }
+    while server.session.next_request() is Some(Some(next)) {
+        held.push(next.nth)
+    }
+    for nth in &held {
+        server.session.close(*nth)
+    }
+    assert(server.session.window() == WINDOW)
 }
 
 @cases(300)

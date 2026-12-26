@@ -393,10 +393,14 @@ and all that waits goes on by `Task.call`.
   bound, which hides that the receiver is slower; a value given back where `send` failed, more for each caller to take apart.
 - **`try_send` of a `Channel` waits for nothing**, and gives the value back where it is not taken, as [Tokio's](https://docs.rs/tokio/latest/tokio/sync/mpsc/struct.Sender.html#method.try_send).
   So a turn is a channel of one: who takes the value out has it, and puts it back also where its task was stopped, when each wait fails.
+- **`try_receive` of a `Channel` is the same for who takes, and gives an `Option` that does not tell a closed one from an empty one.** Who has to know asks
+  `receive`. Refused: a `Result` with a case for each, as [Rust's](https://doc.rust-lang.org/std/sync/mpsc/enum.TryRecvError.html), until a caller tells the two
+  apart.
 - **`Leases` keeps what must be closed behind a `&`, as the open connections of a client**: a lease is one use of a value, the last to end one of
   a value that is retired is given it to close, and `close` hands out what is left. It is `unsafe` once for all, as no list holds a must-close
   value and none can be shared but by who outlives its users. Refused: an `Arc`, a second way to own a thing, by which nobody sees who closes it; a `Vec`
-  that takes what is must-close, whose own end would lose it. Cost: an allocation for each value, and one that is looked for is found by asking each.
+  that takes what is must-close, whose own end would lose it. Cost: an allocation for each value, and one that is looked for is found by asking each. `find` tells how many leases a value has, so a pool
+  needs no mark of its own beside the count. Refused: a method of `Lease`, which tells it once the choice is made.
 - **A `Monitor` is a value that a task waits at until it is in some state, which the waiting task states as a closure**, as the connection of HTTP/2 that a hundred
   requests share. Whoever changes the value asks the closures of those that wait, so none misses a change or wakes for nothing, and what is waited for is
   taken in the same moment. It is Brinch Hansen's [`await`](https://dl.acm.org/doi/10.1145/361932.361937) of a monitor, and Tokio's
@@ -428,6 +432,9 @@ and all that waits goes on by `Task.call`.
   worker is busy, each looks at both every 64 turns, as
   [Tokio's `event_interval`](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.event_interval) has it. One has the
   poller at a time, as what ends a wait there ends that of one, and with two it could be the wrong one.
+- **A thread that the system refuses is asked for again by the next call for a worker**, and not by the round that follows the refusal, so a limit that
+  is lifted later is no loss for good. Refused: no more threads after the first refusal, by which a server runs on those it had. Cost: a call that
+  fails for each task made ready while no worker waits.
 - **A task that is called while its turn has not ended is run again after it**: its state says so, and no lock is held for a
   turn. Who calls one holds the lock that the task takes before it leaves what it waits on, so none is called that has ended.
 - **What waits looks again each time it goes on**, at what it waits for and at whether it is stopped, so a call for no reason
@@ -512,6 +519,10 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   goes on from there. On Windows it asks for room by the call that [libuv](https://github.com/libuv/libuv/blob/v1.x/src/win/winsock.c) and
   [mio](https://github.com/tokio-rs/mio/blob/master/src/sys/windows/afd.rs) go by, and then writes at once, since a write that waits there may have sent some where it is
   stopped. Refused: `ProcessSocketNotifications`, which starts with Windows 10's build 20348. Cost: a second call beside `write`, whose number a caller may forget.
+- **`try_write` waits for nothing, and gives 0 where there is no room or another task writes**, for a last word that is no reason to wait. The name is
+  [Tokio's](https://docs.rs/tokio/latest/tokio/net/struct.TcpStream.html#method.try_write), which gives an error there. Refused: that error, which each caller
+  would turn into 0; a `write_some` with a mode, as that is `async` and this is not.
+- **A lack of memory for a socket is `OutOfMemory`**, which a server waits out as it does `TooManyOpen`. Refused: told as that, whose cause is another.
 - **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as
   [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll.go). An operation asks the system first and waits only
   where there is nothing yet. Refused: `io_uring`, which Docker's
@@ -520,6 +531,11 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **The oldest Linux for a task that waits is 5.11, for
   [`epoll_pwait2`](https://man7.org/linux/man-pages/man2/epoll_wait.2.html)**, which takes the time to the nanosecond, as a `sleep` has it.
   Refused: `epoll_wait` as well, a second way that rounds a time up to the millisecond, or a `timerfd` set for each wait.
+- **A sleep on Windows ends by a timer of its own that tells the completion port**, a
+  [waitable timer](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw) of high resolution tied to it by
+  `NtAssociateWaitCompletionPacket`, as in [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll_windows.go): the port's own time is of ticks
+  of 15.6 ms, by which 100 sleeps of 1 ms took 1.6 s. The port's time stays above it, for a system before version 1803 and where the timer of the last
+  wait is on its way. Refused: `timeBeginPeriod`, which has the whole system tick faster.
 - **Windows waits by a completion port, into the program's own buffer.** One that is stopped is canceled and
   [waited for](https://devblogs.microsoft.com/oldnewthing/20110202-00/?p=11613), so the system never writes to a buffer that is
   gone. A future that can be dropped has to copy.
@@ -536,6 +552,11 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   and shows one that came over IPv4 by its plain address. Where the machine has no IPv6 it takes the other alone.
 - **A connection to no machine's address is one to this machine**, as [Go's](https://pkg.go.dev/net#Dial): Linux and macOS take it so and
   Windows refuses it.
+- **An IPv4 address written as IPv6, `::ffff:192.0.2.1`, is the IPv4 one** from where a program hands it over, in `Ip.parse`, `listen`, `bind`,
+  `connect_to` and `send`, so two addresses that lead to one place are equal and are written alike. Refused: two values, as
+  [Rust's](https://doc.rust-lang.org/std/net/enum.IpAddr.html#method.to_canonical), whose caller makes one of them where it remembers to.
+- **A connection for which this machine has no address or no port is `Unreachable`**, where systems say the same as of a `bind` to another machine's address,
+  `NotLocal`, which speaks of an address that the caller named.
 - **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write.
 - **A `TcpStream` asks after 15 s of silence whether the other end is there, again each 15 s, and gives up after 9**, as
   [Go](https://pkg.go.dev/net#KeepAliveConfig) has it unasked, so a `read` from a machine that lost its power ends, with `TimedOut` on every
@@ -549,7 +570,8 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **Each `UdpSocket` may send to a whole network**, which systems refuse until a socket asks, as
   [Go's](https://github.com/golang/go/blob/go1.24.0/src/net/sockopt_linux.go). Refused: a switch for what the address says. Cost: one sent
   there by mistake is no error.
-- **Refused, each until a program needs it**: the sizes of a socket's buffers, which systems choose better by themselves; `SO_REUSEPORT`, whose
+- **Refused, each until a program needs it**: the sizes of a socket's buffers, which systems choose better by themselves, but for the messages of macOS, where it
+  is the longest that may be sent, 9216 bytes unasked; `SO_REUSEPORT`, whose
   meaning differs from system to system; joining a group of receivers; `SO_LINGER`, which
   [Tokio](https://docs.rs/tokio/latest/tokio/net/struct.TcpSocket.html) calls "always incorrect" for its sockets.
 - **A listener takes a port whose last connections are not forgotten yet, `SO_REUSEADDR`**, on Linux and macOS as Go's, so a server starts

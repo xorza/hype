@@ -53,7 +53,7 @@ impl Http {
 
 impl Way {
     /// Whether the other end is there for a request, as far as was heard of it by now.
-    pub async fn is_open(self: Self) -> bool
+    pub async fn is_open(self: Self) -> Result[bool, HttpError]
             uses Clock, Net, Random, Tasks {
         match self {
             .One(http) => http.is_quiet().await(),

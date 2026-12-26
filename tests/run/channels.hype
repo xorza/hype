@@ -132,6 +132,35 @@ async fn hold(turn: &Channel[String]) -> Result[(), Error]
     Ok(slept?)
 }
 
+// What is taken with no wait is of those in it, then of who waits to put one in, who then goes on.
+async fn taken_at_once(heap: Heap)
+        uses Out, Tasks {
+    let three: Channel[u64] = Channel.new(heap, 3)
+    for n in 1..4_u64 {
+        three.try_send(n).drop()
+    }
+    let first = three.try_receive()
+    three.close()
+    let left = [three.try_receive(), three.try_receive(), three.try_receive()]
+    Out.print("taken: ${first}, then ${left[0]} ${left[1]} ${left[2]}")
+    for length in 0..2_usize {
+        let channel: Channel[u64] = Channel.new(heap, length)
+        let both = Tasks.join(
+            async || {
+                for n in 0..length + 1 {
+                    channel.send(u64.from(n)).await() catch _ { return None }
+                }
+                channel.try_receive()
+            },
+            async || {
+                Tasks.sleep(ms(1)).await().drop()
+                channel.try_receive()
+            },
+        ).await()
+        Out.print("of a sender at ${length}: ${both.right}, then ${both.left}")
+    }
+}
+
 // What waits for nothing hands a value to who waits, or puts it in, or gives it back.
 async fn at_once(heap: Heap)
         uses Out, Tasks {
@@ -347,6 +376,7 @@ async fn main(heap: Heap)
     passed(heap, 64, 100_000).await()
     left_over(heap).await()
     at_once(heap).await()
+    taken_at_once(heap).await()
     fair(heap).await()
     each(heap, 1, 5).await()
     each(heap, 8, 100).await()

@@ -13,6 +13,9 @@ full: Some("two")
 late: Err(TimedOut), Ok("one")
 waited: Ok("three") None
 closed: Some("four")
+taken: Some(1), then Some(2) Some(3) None
+of a sender at 0: Some(0), then None
+of a sender at 1: Some(0), then Some(1)
 fair
 each 5 at 1: 15, 1
 each 100 at 8: 5050, 8
@@ -20,5 +23,5 @@ each 0 at 1000: 0, 0
 tickets: true, 0 open, 10 closed, 3 first, 9 seventh
 told: true, 0 left
 --- stderr
-hype.std/src/tasks/scheduler.hype:353:13: panic: every task waits, and nothing can wake one
+hype.std/src/tasks/scheduler.hype:368:13: panic: every task waits, and nothing can wake one
 --- status 101

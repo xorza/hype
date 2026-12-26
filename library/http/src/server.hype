@@ -5,7 +5,7 @@ use core.marker.{Send, Sync}
 use error.{HttpError, Malformed, Part}
 use h1.connection.Connection
 use h2.mux.Mux
-use h2.session.{Role, STREAM_COUNT_MAX}
+use h2.session.{HELD_COUNT_MAX, Role}
 use headers.Headers
 use length.Length
 use limits.ServerLimits
@@ -58,7 +58,8 @@ export async fn serve(
                                 return None
                             },
                             Err(.Stopped) => return None,
-                            Err(.TooManyOpen) => Tasks.sleep(FULL_WAIT).await().drop(),
+                            Err(.TooManyOpen | .OutOfMemory) => Tasks.sleep(FULL_WAIT).await()
+                                .drop(),
                             // One that left before it was accepted.
                             Err(.Reset | .Unreachable) => (),
                             Err(error) => {
@@ -143,7 +144,7 @@ async fn attend_all(
         async || http.run(limits).await(),
         async || Tasks.serve(
             heap,
-            STREAM_COUNT_MAX,
+            HELD_COUNT_MAX,
             async || {
                 let (nth:, asked:) = http.next_request(stop).await()?
                 let way = Way.Two(http:, place: nth)

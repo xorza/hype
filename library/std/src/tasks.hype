@@ -4,13 +4,14 @@
 use clock.{Clock, Duration}
 use core.alloc.Heap
 use core.box.Box
-use core.cmp.{Eq, min}
+use core.cmp.{Eq, max, min}
 use core.convert.From
 use core.fmt.{Show, Writer}
 use core.marker.{Copy, Send, Sync}
 use core.panic.{assert, panic}
 use core.vec.Vec
 use erased.Erased
+use given.Given
 use net.Net
 use random.Random
 use tasks.group.Group
@@ -19,7 +20,7 @@ use tasks.pool.{Call, Request}
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
 use tasks.scope.Scope
-use tasks.task.{BUDGET, Task, let_others, spend, this_task}
+use tasks.task.{BUDGET, Task, begin, let_others, spend, this_task}
 use tasks.timers.{Calls, Deadline, NEVER, Timer}
 
 /// What runs several closures that wait at once, and has what waits return early.
@@ -160,7 +161,7 @@ impl Tasks {
     ) -> Result[T, E]
             uses Tasks {
         mut result: Option[Result[T, E]] = None
-        let given = Given.new(&mut result)
+        let given = unsafe { Given.new(&mut result) }
         let is_late = Tasks.stop_after(time, async || given.put(job().await())).await()
         match result_of(result.move()) {
             Ok(value) => Ok(value.move()),
@@ -173,27 +174,9 @@ impl Tasks {
     export async fn blocking[@must_close T: Send](job: &mut fn() -> T + Send) -> T
             uses Tasks {
         mut result: Option[T] = None
-        let given = Given.new(&mut result)
+        let given = unsafe { Given.new(&mut result) }
         Tasks.block(|| given.put(job())).await()
         result_of(result.move())
-    }
-}
-
-/// Where a closure that is run once puts what it gives: a closure holds no place of a must-close type, as it
-/// may never be called.
-pub struct Given[@must_close T] { at: *mut Option[T] }
-
-unsafe impl[@must_close T: Send] Send for Given[T] { }
-unsafe impl[@must_close T: Send] Sync for Given[T] { }
-
-impl[@must_close T] Given[T] {
-    /// `at` is `None`, and outlives it.
-    pub fn new(at: &mut Option[T]) -> Given[T] {
-        Given(at:)
-    }
-
-    pub fn put(self: &Self, value: T) {
-        unsafe { self.at.write(Some(value.move())) }
     }
 }
 
@@ -209,8 +192,8 @@ async fn run_both[@must_close A: Send, @must_close B: Send](
         uses Tasks {
     mut a: Option[A] = None
     mut b: Option[B] = None
-    let to_a = Given.new(&mut a)
-    let to_b = Given.new(&mut b)
+    let to_a = unsafe { Given.new(&mut a) }
+    let to_b = unsafe { Given.new(&mut b) }
     Tasks.both(async || to_a.put(left().await()), async || to_b.put(right().await()), until).await()
     (left: result_of(a.move()), right: result_of(b.move()))
 }
@@ -256,10 +239,10 @@ impl Tasks for SystemTasks {
             mut b = Task.new((*parent).scheduler, worker, Erased.new(right), Some(at), 1)
             let first: *mut Task = &mut a
             let second: *mut Task = &mut b
-            scheduler.waits.lock(|_| unsafe {
+            scheduler.waits.lock(|waits| unsafe {
                 Group.open(at)
-                Task.settle(first)
-                Task.settle(second)
+                Task.settle(first, waits)
+                Task.settle(second, waits)
             })
             scheduler.put(first)
             scheduler.put(second)
@@ -302,7 +285,7 @@ impl Tasks for SystemTasks {
                     tasks.push(Box.new(heap, made.move()))
                 }
                 let task: *mut Task = &mut *tasks[nth]
-                scheduler.waits.lock(|_| unsafe { Task.settle(task) })
+                scheduler.waits.lock(|waits| unsafe { Task.settle(task, waits) })
                 scheduler.put(task)
             }
             end_group(at).await()
@@ -315,7 +298,7 @@ impl Tasks for SystemTasks {
             let scheduler = &*(*task).scheduler
             mut deadline = Deadline(
                 scope: Scope.new(task, Some((*task).scope)),
-                timer: Timer.new(after(scheduler, time), Calls.Task(task)),
+                timer: Timer.new(after(scheduler.now_ns(), time), Calls.Task(task)),
                 is_late: false,
             )
             let at: *mut Deadline = &mut deadline
@@ -360,9 +343,10 @@ impl Tasks for SystemTasks {
 
     async fn sleep(self: &Self, time: Duration) -> Result[(), Stopped] {
         let task = this_task().await()
+        begin(task).await()?
         unsafe {
             let scheduler = &*(*task).scheduler
-            mut timer = Timer.new(after(scheduler, time), Calls.Task(task))
+            mut timer = Timer.new(after(scheduler.now_ns(), time), Calls.Task(task))
             let at: *mut Timer = &mut timer
             scheduler.set(at, (*task).worker)
             loop {
@@ -425,10 +409,29 @@ async unsafe fn ended_of(group: *mut Group, at_most: usize, count: usize) -> Opt
     }
 }
 
-/// When `time` has passed, by the clock of the scheduler.
-unsafe fn after(scheduler: &Scheduler, time: Duration) -> i64 {
-    let now = unsafe { scheduler.now_ns() }
+/// When `time` has passed after `now`, both of the clock of a scheduler. A time below zero is up at once.
+fn after(now: i64, time: Duration) -> i64 {
     // The last there is comes after 292 years.
-    let left = NEVER - 1 - now
-    now + min(time.ns, left)
+    now + min(max(time.ns, 0), NEVER - 1 - now)
+}
+
+test "a time that has passed is up at once, and the longest never comes" {
+    let time = |ns: i64| Duration(ns:)
+    assert(after(7, time(-1)) == 7)
+    assert(after(7, time(0)) == 7)
+    assert(after(7, time(5)) == 12)
+    assert(after(7, time(NEVER)) == NEVER - 1)
+    assert(after(NEVER - 1, time(5)) == NEVER - 1)
+}
+
+test "a short sleep is shorter than a tick of the system" async fn()
+        uses Clock, Tasks {
+    let start = Clock.now()
+    for _ in 0..50_u32 {
+        Tasks.sleep(Duration(ns: 1_000_000)).await().drop()
+    }
+    let took = Clock.now() - start
+    assert(took >= Duration(ns: 50_000_000))
+    // Windows counts in ticks of 15.6 ms, by which it were 780.
+    assert(took < Duration(ns: 500_000_000))
 }

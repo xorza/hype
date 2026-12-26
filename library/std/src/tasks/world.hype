@@ -9,12 +9,13 @@ use core.panic.{assert, panic}
 use core.ptr.dangling
 use core.sync.{Atomic, Mutex}
 use erased.Erased
+use given.Given
 use net.address.Ip
 use net.network.Network
 use net.world_net.WorldNet
 use random.{Random, SeededRandom}
 use signals.Signals
-use tasks.{Given, Stopped, Tasks, TimedOut, result_of}
+use tasks.{Stopped, Tasks, TimedOut, result_of}
 use tasks.poller.Poller
 use tasks.scheduler.Scheduler
 use tasks.task.{BUDGET, Task}
@@ -95,6 +96,11 @@ impl World {
         self.network(|network| network.name(name, ips))
     }
 
+    /// Has who asks this address for a connection from here on wait without end, as where what is sent there is lost.
+    export fn silence(self: &Self, ip: Ip) {
+        self.network(|network| network.delay_answers(ip, NEVER))
+    }
+
     pub fn network[R](self: &Self, f: fn(&mut Network) -> R) -> R {
         self.network.lock(f.move())
     }
@@ -119,7 +125,7 @@ impl World {
     export fn run[@must_close R](self: &Self, job: &mut async fn() -> R) -> R
             uses Random {
         mut result: Option[R] = None
-        let given = Given.new(&mut result)
+        let given = unsafe { Given.new(&mut result) }
         self.run_all(async || given.put(job().await()))
         result_of(result.move())
     }
@@ -137,7 +143,7 @@ impl World {
             let worker: *mut Worker = &mut worker
             (*scheduler).workers = worker
             mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)
-            Task.settle(&mut task)
+            (*scheduler).waits.lock(|waits| unsafe { Task.settle(&mut task, waits) })
             (*scheduler).put(&mut task)
             self.network(|network| network.start_run(worker))
             loop {
@@ -151,11 +157,8 @@ impl World {
                 let nth = if count > 1 { Random.below(count) } else { 0 }
                 let next = (*worker).queue.lock(|queue| unsafe { queue.take(nth) })
                 // One alone has nobody to leave a turn to.
-                let halved = if (*scheduler).task_count > 1 {
-                    Random.below(HALVED_MAX + 1)
-                } else {
-                    0
-                }
+                let task_count = (*scheduler).waits.lock(|waits| waits.task_count)
+                let halved = if task_count > 1 { Random.below(HALVED_MAX + 1) } else { 0 }
                 if Worker.turn(worker, next, BUDGET >> halved) {
                     break
                 }
@@ -168,9 +171,8 @@ impl World {
     fn pass_time(self: &Self, scheduler: &Scheduler) {
         let next = scheduler.first_ns()
         if next == NEVER {
-            panic(
-                "every task of the world waits, ${scheduler.task_count} in all, and nothing can wake one",
-            )
+            let task_count = scheduler.waits.lock(|waits| waits.task_count)
+            panic("every task of the world waits, ${task_count} in all, and nothing can wake one")
         }
         self.now_ns.store(next)
     }
@@ -374,4 +376,45 @@ test "a test asks a task of a world to stop, and what blocks runs in it" fn(heap
         assert(left)
         assert(right == 10)
     }
+}
+
+@cases(100)
+test "a sleep in a stopped task gives others their turns" fn(heap: Heap)
+        uses Random, Tasks {
+    never_waits(heap)
+}
+
+test "and does where chance picks the first" fn(heap: Heap)
+        uses Tasks {
+    with Random = Zeros() { never_waits(heap) }
+}
+
+/// Has a task that was stopped sleep again and again, until another says that it may end.
+@when(test)
+fn never_waits(heap: Heap)
+        uses Random, Tasks {
+    let may_end: Atomic[bool] = Atomic.new(false)
+    let world = World.new(heap, Weather.USUAL)
+    world.run(async || {
+        Tasks.join(
+            async || Tasks.race(
+                async || {
+                    while !may_end.load() {
+                        Tasks.sleep(Duration(ns: -1)).await().drop()
+                    }
+                },
+                async || (),
+            ).await()
+                .drop(),
+            async || {
+                for _ in 0..20_u32 {
+                    Tasks.join(async || (), async || ()).await().drop()
+                }
+                may_end.store(true)
+            },
+        ).await()
+            .drop()
+    })
+    // No time passed, and none ran back.
+    assert(world.now_ns() == 0)
 }

@@ -4,11 +4,11 @@
 //! A lock is taken inside another in this order alone: `waits` or the `Pool`'s, a worker's timers, a queue's,
 //! `idle`.
 
-use core.cmp.min
-use core.marker.Sync
+use core.cmp.{Eq, min}
+use core.marker.{Copy, Sync}
 use core.mem.size_of
-use core.panic.panic
-use core.ptr.from_address
+use core.panic.{assert, panic}
+use core.ptr.{dangling, from_address}
 use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
@@ -33,7 +33,7 @@ pub struct Scheduler {
     worker_count: usize,
     idle: Mutex[Idle],
     /// The lock of what links the tasks to each other, their scopes and groups, and of whatever stops one.
-    pub waits: Mutex[()],
+    pub waits: Mutex[Waits],
     pub pool: Pool,
     pub poller: Poller,
     pub requests: Requests,
@@ -46,11 +46,12 @@ pub struct Scheduler {
     /// nobody waits there. As the `pollUntil` of
     /// [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go).
     kept_until_ns: Atomic[i64],
-    /// How many tasks there are, under the lock of `waits`.
-    pub task_count: usize,
     /// The clock of the `World` whose tasks it runs, or `None` where they are the program's.
     pub world_ns: Option[*Atomic[i64]],
 }
+
+/// What the lock of the scopes and groups guards beside the links that run through the tasks.
+pub struct Waits { pub task_count: usize }
 
 /// How many bytes of records are made at once.
 comptime SOURCES_SIZE = 65536_usize
@@ -67,8 +68,6 @@ struct Idle {
     searching: usize,
     /// Whether another was not called for that.
     is_missed: bool,
-    /// Whether the system gave no more threads.
-    is_full: bool,
     /// Whether a worker has the poller, and no other goes there: what ends a wait ends that of one, so where
     /// there were two it could be the wrong one.
     is_polled: bool,
@@ -96,6 +95,14 @@ unsafe fn room(size: usize) -> *mut u8 {
     unsafe { system.map(size, 4096) } else { panic("no memory is left to run a task") }
 }
 
+/// Whether a call may start a thread. One that the system has just refused is asked for again by the next that calls, and not at once.
+@derive(Copy, Eq)
+enum MayStart { Yes, No }
+
+/// How a worker with nothing to do goes on.
+@derive(Copy)
+pub enum Idling { Called, BySignal, InPoller }
+
 /// The workers to wake, once the lock is not held.
 struct Woken {
     called: Option[*mut Worker],
@@ -114,7 +121,7 @@ fn runtime_run(job: &mut async fn()) {
         let scheduler = Scheduler.of_program()
         let worker = (*scheduler).workers
         mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)
-        Task.settle(&mut task)
+        (*scheduler).waits.lock(|waits| unsafe { Task.settle(&mut task, waits) })
         (*scheduler).put(&mut task)
         Worker.run(worker)
     }
@@ -132,14 +139,13 @@ impl Scheduler {
             workers:,
             worker_count:,
             idle: Mutex.new(Idle.new()),
-            waits: Mutex.new(()),
+            waits: Mutex.new(Waits(task_count: 0)),
             pool: Pool.new(),
             poller: poller.move(),
             requests: Requests.new(),
             sources: Mutex.new(None),
             outside: Atomic.new(0),
             kept_until_ns: Atomic.new(0),
-            task_count: 0,
             world_ns:,
         )
     }
@@ -246,7 +252,7 @@ impl Scheduler {
             let is_of_main = (*task).is_of_main
             (*worker).queue.lock(|queue| unsafe { queue.push(task) })
             let woken = self.idle.lock(|idle| unsafe {
-                if is_of_main { idle.call(worker) } else { idle.call_any(self) }
+                if is_of_main { idle.call(worker) } else { idle.call_any(self, MayStart.Yes) }
             })
             self.wake(woken.move())
         }
@@ -270,8 +276,7 @@ impl Scheduler {
                 // Who made a task ready meanwhile called nobody.
                 woken = self.idle.lock(|idle| unsafe {
                     idle.started -= 1
-                    idle.is_full = true
-                    idle.found(self, worker, false)
+                    idle.found(self, worker, false, MayStart.No)
                 })
             }
         }
@@ -320,7 +325,11 @@ impl Scheduler {
         unsafe {
             // Its own alone from when it is called on.
             if (*worker).is_searching {
-                self.wake(self.idle.lock(|idle| unsafe { idle.found(self, worker, is_more) }))
+                self.wake(
+                    self.idle.lock(|idle| unsafe {
+                        idle.found(self, worker, is_more, MayStart.Yes)
+                    }),
+                )
             }
         }
     }
@@ -334,16 +343,22 @@ impl Scheduler {
         self.idle.lock(|idle| unsafe { idle.call(worker) }).drop()
     }
 
-    /// Whether nobody called a worker that has looked everywhere. Where no thread runs a task, none can be
+    /// How a worker that has looked everywhere goes on. Where no thread runs a task, none can be
     /// called and nothing else is waited for, the program panics.
-    pub unsafe fn is_still_idle(self: &Self, worker: *mut Worker) -> bool {
-        let (is_idle:, is_dead:) = self.idle.lock(|idle| unsafe {
+    pub unsafe fn idling(self: &Self, worker: *mut Worker) -> Idling {
+        let (idling:, is_dead:) = self.idle.lock(|idle| unsafe {
             if (*worker).is_idle && !(*worker).is_settled {
                 (*worker).is_settled = true
                 idle.settled += 1
             }
             (
-                is_idle: (*worker).is_idle,
+                idling: if !(*worker).is_idle {
+                    Idling.Called
+                } else if (*worker).has_poller {
+                    Idling.InPoller
+                } else {
+                    Idling.BySignal
+                },
                 is_dead: idle.settled == idle.started &&
                     self.outside.load() == 0 &&
                     self.first_ns() == NEVER,
@@ -352,7 +367,7 @@ impl Scheduler {
         if is_dead {
             panic("every task waits, and nothing can wake one")
         }
-        is_idle
+        idling
     }
 
     /// Has a worker that is not idle have the poller, and gives whether it does: no other has it.
@@ -370,11 +385,11 @@ impl Scheduler {
     /// Has the next of those that wait have the poller, where the worker does.
     pub unsafe fn give_poller(self: &Self, worker: *mut Worker) {
         unsafe {
-            if !(*worker).has_poller {
-                return
-            }
-            (*worker).has_poller = false
             let next = self.idle.lock(|idle| unsafe {
+                if !(*worker).has_poller {
+                    return None
+                }
+                (*worker).has_poller = false
                 let next = idle.first
                 if next is Some(next) {
                     idle.first = (*next).next_idle
@@ -455,7 +470,7 @@ impl Scheduler {
 
     /// Has another worker look for work, where one leaves more than it runs next.
     pub unsafe fn share(self: &Self) {
-        unsafe { self.wake(self.idle.lock(|idle| unsafe { idle.call_any(self) })) }
+        unsafe { self.wake(self.idle.lock(|idle| unsafe { idle.call_any(self, MayStart.Yes) })) }
     }
 
     /// Calls what waits for each timer whose time is up, for `worker` to run.
@@ -480,8 +495,8 @@ impl Scheduler {
 
     /// Ends a task that is not `main`'s.
     pub unsafe fn end(self: &Self, task: *mut Task) {
-        self.waits.lock(|_| unsafe {
-            (*(*task).scheduler).task_count -= 1
+        self.waits.lock(|waits| unsafe {
+            waits.task_count -= 1
             let group = (*task).group else { panic("the task of `main` ends the program") }
             Group.end(group, task)
         })
@@ -513,7 +528,6 @@ impl Idle {
             settled: 0,
             searching: 0,
             is_missed: false,
-            is_full: false,
             is_polled: false,
             keeper: None,
             first: None,
@@ -521,7 +535,7 @@ impl Idle {
     }
 
     /// Has one of those that wait look for the task that was made ready, or starts one where none waits.
-    unsafe fn call_any(self: &mut Self, scheduler: &Scheduler) -> Woken {
+    unsafe fn call_any(self: &mut Self, scheduler: &Scheduler, may_start: MayStart) -> Woken {
         if self.searching > 0 {
             self.is_missed = true
             return NOBODY
@@ -531,7 +545,9 @@ impl Idle {
         if worker is Some(worker) {
             return unsafe { self.call(worker) }
         }
-        if self.is_full || self.started == scheduler.worker_count || !runtime.take_place() {
+        if may_start == MayStart.No ||
+                self.started == scheduler.worker_count ||
+                !runtime.take_place() {
             return NOBODY
         }
         let worker = unsafe { scheduler.workers.add(self.started) }
@@ -560,6 +576,7 @@ impl Idle {
         scheduler: &Scheduler,
         worker: *mut Worker,
         is_more: bool,
+        may_start: MayStart,
     ) -> Woken {
         unsafe { (*worker).is_searching = false }
         self.searching -= 1
@@ -567,7 +584,7 @@ impl Idle {
             return NOBODY
         }
         self.is_missed = false
-        unsafe { self.call_any(scheduler) }
+        unsafe { self.call_any(scheduler, may_start) }
     }
 
     unsafe fn enter(self: &mut Self, worker: *mut Worker) {
@@ -614,6 +631,31 @@ impl Idle {
             }
             *place = (*worker).next_idle
             (*worker).next_idle = None
+        }
+    }
+}
+
+test "a thread that the system refuses is asked for again by the next that calls" {
+    unsafe {
+        mut scheduler = Scheduler.new(dangling(), 2, Poller.none(), None)
+        let at: *mut Scheduler = &mut scheduler
+        mut workers = [
+            Worker.new(at, 0, dangling(), dangling()),
+            Worker.new(at, 1, dangling(), dangling()),
+        ]
+        scheduler.workers = &mut workers[0]
+        mut idle = Idle.new()
+        for _ in 0..3_u8 {
+            let woken = idle.call_any(&scheduler, MayStart.Yes)
+            let worker = woken.started else { panic("a second may start") }
+            assert((*worker).nth == 1)
+            runtime.give_place()
+            // As `wake` does once it was refused, with another task made ready meanwhile.
+            assert(idle.call_any(&scheduler, MayStart.Yes).started is None)
+            idle.started -= 1
+            assert(idle.found(&scheduler, worker, false, MayStart.No).started is None)
+            assert(idle.started == 1)
+            assert(idle.searching == 0)
         }
     }
 }

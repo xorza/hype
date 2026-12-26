@@ -88,14 +88,20 @@ impl Requests {
 
     /// Has those that wait go on, where a request was made since the last call.
     pub unsafe fn tell(self: &Self) {
-        let made = self.made.load()
-        if made == self.told.load() {
+        // Asked at each look of a worker, so with no lock where there is none.
+        if self.made.load() == self.told.load() {
             return
         }
-        self.state.lock(|state| unsafe {
+        self.state.lock(|state| unsafe { self.tell_all(state) })
+    }
+
+    /// Has those that wait go on, where they were not called for each that was made.
+    unsafe fn tell_all(self: &Self, state: &mut State) {
+        let made = self.made.load()
+        if made != self.told.load() {
             self.told.store(made)
-            state.waiters.end_all()
-        })
+            unsafe { state.waiters.end_all() }
+        }
     }
 
     /// Waits for a request past the number `last`.
@@ -111,8 +117,10 @@ impl Requests {
         let at: *mut Waiter[()] = &mut waiter
         unsafe {
             let is_made = self.state.lock(|state| unsafe {
-                // One that is made after this look is told of once the lock is free.
-                let is_made = self.made.load() > last
+                // Those before this look are told of here, as who comes after them waits for none of them. One that is made after it
+                // is told of once the lock is free.
+                self.tell_all(state)
+                let is_made = self.told.load() > last
                 if !is_made {
                     state.waiters.push(at)
                 }

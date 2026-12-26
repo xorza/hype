@@ -51,6 +51,8 @@ pub struct Network {
     /// The number of a socket is its place here.
     sockets: Vec[Option[Box[Socket]]],
     names: Vec[Name],
+    /// The addresses that answer late, or never.
+    late: Vec[Late],
     port: u16,
     /// The one that runs the tasks of this run.
     worker: *mut Worker,
@@ -60,6 +62,8 @@ pub struct Network {
 
 // Its pointers lead to what lies in it, and to the worker of a `run`, which nothing outside of that asks for.
 unsafe impl Send for Network { }
+
+struct Late { ip: Ip, after_ns: i64 }
 
 struct Name { name: String, ips: Vec[Ip] }
 
@@ -137,6 +141,7 @@ impl Network {
             losses: 0,
             sockets: Vec.new(heap),
             names: Vec.new(heap),
+            late: Vec.new(heap),
             port: FREE_PORT_MIN,
             worker: dangling(),
             sent: Vec.new(heap),
@@ -290,8 +295,37 @@ impl Network {
     }
 
     /// Asks for a connection to an address, which `connected` tells of.
-    pub fn connect(self: &mut Self, to: Address) -> usize {
+    pub fn connect(self: &mut Self, to: Address, now: i64) -> usize {
+        for late in &self.late {
+            if late.ip == to.ip {
+                let at_ns = if late.after_ns == NEVER { NEVER } else { now + late.after_ns }
+                return self.open(Kind.Asked(to: Place.Port(to), at_ns:))
+            }
+        }
         self.ask(Place.Port(to))
+    }
+
+    /// Has an address answer who asks for a connection after so long each time, or `NEVER`.
+    pub fn delay_answers(self: &mut Self, ip: Ip, after_ns: i64) {
+        let ip = ip.plain()
+        for late in &mut self.late {
+            if late.ip == ip {
+                late.after_ns = after_ns
+                return
+            }
+        }
+        self.late.push(Late(ip:, after_ns:))
+    }
+
+    @when(test)
+    pub fn open_count(self: &Self) -> usize {
+        mut count = 0_usize
+        for socket in &self.sockets {
+            if socket is Some(_) {
+                count += 1
+            }
+        }
+        count
     }
 
     pub fn connect_at(self: &mut Self, path: &Str) -> Result[usize, NetError] {
@@ -686,4 +720,40 @@ impl Stream {
         }
         self.pieces.push_back(Piece(at_ns:, holds:))
     }
+}
+
+test "who listens at an address is reached by what is sent there" {
+    let one = Ip.V4([192, 0, 2, 1])
+    let other = Ip.V4([192, 0, 2, 2])
+    let wide = Ip.V6([0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+    let any = Address.any(0).ip
+    let any_v4 = Ip.V4([0, 0, 0, 0])
+    for (at:, to:, is_reached:) in &[
+        (at: one, to: one, is_reached: true),
+        (at: one, to: other, is_reached: false),
+        (at: wide, to: wide, is_reached: true),
+        (at: wide, to: one, is_reached: false),
+        // One at any address of IPv6 takes both kinds, and one at any of IPv4 its own.
+        (at: any, to: one, is_reached: true),
+        (at: any, to: wide, is_reached: true),
+        (at: any_v4, to: one, is_reached: true),
+        (at: any_v4, to: wide, is_reached: false),
+        // One address alone is taken by no more than that.
+        (at: one, to: any_v4, is_reached: false),
+    ] {
+        assert(takes(Address(ip: *at, port: 80), Address(ip: *to, port: 80)) == *is_reached)
+        assert(!takes(Address(ip: *at, port: 80), Address(ip: *to, port: 81)))
+    }
+}
+
+test "a message that cannot be sent is an error" fn(heap: Heap) {
+    mut network = Network.new(heap, Weather.USUAL)
+    let from = Address(ip: Ip.V4([192, 0, 2, 1]), port: 53)
+    let bound = network.bind(from) catch why { panic("${why}") }
+    let socket = bound.socket
+    let wide = Address(ip: Address.any(0).ip, port: 53)
+    let bytes: Vec[u8] = Vec.filled(heap, MESSAGE_MAX + 1, 1)
+    assert(network.send(socket, &bytes[..1], wide) == Err(NetError.Unreachable))
+    assert(network.send(socket, bytes.as_slice(), from) == Err(NetError.TooLong))
+    assert(network.send(socket, &bytes[..MESSAGE_MAX], from) == Ok(()))
 }

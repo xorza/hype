@@ -146,7 +146,7 @@ impl SharedSecret {
 
 impl Destroy for SharedSecret {
     fn destroy(self: &mut Self) {
-        wipe(self.bytes.as_mut_slice())
+        wipe(self.bytes.as_mut_slice(), 0)
     }
 }
 

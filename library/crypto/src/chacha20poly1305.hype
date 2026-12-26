@@ -50,12 +50,12 @@ impl Aead for ChaCha20Poly1305 {
     ) -> Result[(), OpenError] {
         // The other side chose the length, which `seal` gives no text.
         if is_too_long(text.len()) {
-            wipe(text)
+            wipe(text, 0)
             fail OpenError()
         }
         (mut stream:, let mac:) = started(&self.key, nonce)
         if constant_time_compare(tag, &tag_of(mac.move(), text, additional_data)) != 1 {
-            wipe(text)
+            wipe(text, 0)
             fail OpenError()
         }
         stream.xor_key_stream(text)

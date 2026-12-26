@@ -9,6 +9,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
+use core.sync.Atomic
 use core.vec.Vec
 use enums.AlertDescription
 use error.{Error, PeerMisbehaved}
@@ -465,6 +466,98 @@ test "the other end is told that a connection closes as its key wore out" fn(hea
                 let text = both.left.move() catch why { panic("${why}") }
                 assert(text.as_str() == "all")
             })
+        }
+    }
+}
+
+/// How whoever writes goes on until a read failed.
+@derive(Copy)
+enum Writes { Whole, InPart }
+
+/// Writes until it was told that a read failed.
+async fn write_until(tls: &TlsStream, how: Writes, bytes: &[u8], has_failed: &Atomic[bool])
+        uses Net {
+    while !has_failed.load() {
+        match how {
+            .Whole => tls.write(bytes).await().drop(),
+            .InPart => tls.write_some(bytes).await().drop(),
+        }
+    }
+}
+
+test "a read that fails waits for no room, and whoever has the turn to write says why" fn(
+    heap: Heap,
+)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let client = with Clock = NOW { ClientConfig.new(heap, &trust) }
+    let server = with Clock = NOW { cast.server("example.com", 2) }
+    let weather = Weather(delay_max: Duration(ns: 0), cuts_max: 0, losses_max: 0)
+    for how in &[Writes.Whole, Writes.InPart] {
+        let world = World.new(heap, weather)
+        with Net = world.net() {
+            with Clock = world.clock() {
+                world.run(async || {
+                    let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                    defer listener.close()
+                    let has_failed = Atomic.new(false)
+                    Tasks.join(
+                        async || {
+                            let tcp = listener.accept().await() catch why { panic("${why}") }
+                            let tls = TlsStream.accept(
+                                heap,
+                                tcp.move(),
+                                &server,
+                                &[],
+                                TIME,
+                            ).await() catch why { panic("${why}") }
+                            defer tls.close()
+                            let bytes = Vec.filled(heap, 1_000_000, 7_u8)
+                            let since = Clock.now()
+                            mut word = [0_u8]
+                            Tasks.join(
+                                async || {
+                                    write_until(&tls, *how, bytes.as_slice(), &has_failed).await()
+                                },
+                                async || {
+                                    let read = tls.read(&mut word).await()
+                                    has_failed.store(true)
+                                    assert(read == Err(TlsError.Tls(Error.DecryptError)))
+                                    assert(Clock.now() - since < Duration(ns: 2_000_000_000))
+                                },
+                            ).await()
+                                .drop()
+                        },
+                        async || {
+                            let at = Address(ip: Ip.V4([192, 0, 2, 7]), port: 443)
+                            let tcp = Net.connect_to(at).await() catch why { panic("${why}") }
+                            let tls = TlsStream.connect(
+                                heap,
+                                tcp.move(),
+                                &client,
+                                some(ServerName.parse("example.com")),
+                                &[],
+                                TIME,
+                            ).await() catch why { panic("${why}") }
+                            defer tls.close()
+                            Tasks.sleep(Duration(ns: 1_000_000_000)).await().drop()
+                            // A record that no key opens.
+                            mut record: Array[u8, 25] = Array.filled(0)
+                            record[0] = 23
+                            record[1] = 3
+                            record[2] = 3
+                            record[4] = 20
+                            assert(tls.beneath().write(&record).await() == Ok(()))
+                            Tasks.sleep(TIME).await().drop()
+                            assert(has_failed.load())
+                            let why = Error.AlertReceived(AlertDescription.BadRecordMac)
+                            assert(read_all(heap, &tls).await() is Err(.Tls(told)) && told == why)
+                        },
+                    ).await()
+                        .drop()
+                })
+            }
         }
     }
 }

@@ -77,6 +77,12 @@ pub(parent) unsafe extern fn CreateThread(
     flags: u32,
     id: usize,
 ) -> isize
+pub unsafe extern fn CreateWaitableTimerExW(
+    security: usize,
+    name: usize,
+    flags: u32,
+    rights: u32,
+) -> isize
 pub(parent) unsafe extern fn DeleteProcThreadAttributeList(list: *mut u8)
 @when(test)
 pub(parent) unsafe extern fn DeviceIoControl(
@@ -201,6 +207,14 @@ pub(parent) unsafe extern fn SetFileInformationByHandle(
 ) -> i32
 pub(parent) unsafe extern fn SetStdHandle(stream: u32, file: isize) -> i32
 pub(parent) unsafe extern fn SetThreadStackGuarantee(size: *mut u32) -> i32
+pub unsafe extern fn SetWaitableTimer(
+    timer: isize,
+    at: *i64,
+    period_ms: i32,
+    called: usize,
+    argument: usize,
+    resumes: i32,
+) -> i32
 pub unsafe extern fn Sleep(ms: u32)
 pub(parent) unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32
 pub(parent) unsafe extern fn UpdateProcThreadAttribute(
