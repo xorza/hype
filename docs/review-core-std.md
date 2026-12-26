@@ -463,29 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-6. The scheduler: turns, timers and what waits
-Files: `std/tasks.hype`, `std/tasks/{scheduler,worker,requests,poller/linux,poller/windows,world}.hype`, `std/monitor.hype`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/tasks.hype:361`: `sleep` in a stopped task never ends its turn, so a loop round it hangs a `World` and a program on one processor. Target: `begin(task).await()?` is its first line.
-      Test: `tasks/world.hype`, `@cases(100)` and once with zeros: a race whose loser loops on `sleep` until a flag that a third task sets after 20 joins; `run` returns.
-- [ ] `std/tasks.hype:429`: a time below zero is before the clock of a world, which wakes a poller that is not there: 8 bytes go to file 0. Near the least `i64` a program's own scheduler panics. Target: `after` gives `now + clamp(time.ns, 0, NEVER - 1 - now)`.
-      Test: a `World` sleeps -1 ns with file 0 a pipe: nothing is in the pipe. `after` at the ends: -1 gives `now`, the longest gives `NEVER - 1`.
-- [ ] `std/tasks/scheduler.hype:273`: one thread that the system refuses sets `is_full` for good, and a server runs on the workers it had. Target: the flag goes; `call_any` takes a `MayStart`, and only the round after a refusal passes `No`.
-      Test: `tests/packages` with a limit of processes set by the shell and lifted after the first refusal: a second worker runs a task then.
-- [ ] `std/tasks/poller/linux.hype:50`: whether the alarm was added to the queue is not looked at, and without it no task is ever woken. Target: a panic with the message of the two checks above it.
-      Test: `add` of a closed file's number gives an error; the panic by reading.
-- [ ] `std/tasks/requests.hype:90`: a request that `wait` finds at once is told a second time: who listens after it is woken with none made. Target: `State.tell(made)` does the work under the lock and reads `made` there; `Requests.tell` calls it where the numbers differ, and `wait` before it enters the line.
-      Test: `tests/run/stop_requests.hype`: listen, ask, wait, close, listen, then a `timeout` of 50 ms round `wait` is up.
-- [ ] `std/tasks/scheduler.hype:480`: `task_count` is written through a pointer while a `&Scheduler` is live, which `DESIGN.md` calls undefined. Target: `Mutex[Waits]`, and `Task.settle` and `end` take the `&mut Waits`.
-      Test: the tests of `World`, whose message at a stop names the count.
-- [ ] `std/tasks/worker.hype:199`: `has_poller` is read with no lock while another thread may write it. Target: `is_still_idle` gives `Idling { Called, BySignal, InPoller }` from under its lock, and `wait` matches on it.
-      Test: none by itself; batch 20 drives it.
-- [ ] `std/monitor.hype:118`: three tests hold tasks to an order by sleeps of 1, 2 and 3 ns on real threads: 131,010 wrong orders of 804,063. Target: each body runs in a `World` under `@cases(100)`. New rows: the middle one of three that wait is stopped; one change serves two.
-      Test: the tests are it.
-- [ ] `std/tasks/poller/windows.hype:43`: a time is rounded up to 1 ms and then to the system's tick, up to 15.6 ms. By reading, on Windows. Target: `CreateWaitableTimerExW` with `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`, tied to the port by `NtAssociateWaitCompletionPacket`, and the wait has no time of its own; the tick where
-      the system has no such timer.
-      Test: 100 sleeps of 1 ms take under 400 ms.
-
 #### core-std-7. Times, dates and random numbers
 Files: `std/{time,date,random}.hype`, `std/random/made.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -562,7 +539,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### core-std-11. Conditions on a caller are said by the types
 Files: `std/{tasks,threads,env}.hype`, `std/tasks/{pool,task,scheduler}.hype`, `std/platform/{system,linux,macos,windows,windows_child,windows_start,text_list}.hype`, `core/deque.hype`
-Needs: core-std-6      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `std/tasks/pool.hype:43`: `Call.new` drops the `+ Send` of the closure it is given, and `Request.new` and `run_job` the `+ Sync`, so the checker cannot see a wrong one. Target: `new(job: &mut fn() + Send)` over a `*mut fn() + Send`, and `&dyn ThreadWork + Sync`.
       Test: `tests/check` cannot reach it; a closure over an `Rc`-like type inside `std` was refused by `hype check` once by hand.
 - [ ] `std/threads.hype:101`, `std/tasks/task.hype:95`, `std/tasks/scheduler.hype:124`, `std/platform/linux.hype:170`, `macos.hype:160`, `windows.hype:401`, `windows_child.hype:187`, `:296`, `text_list.hype:79`, `:86`, `windows_start.hype:29`, `std/threads.hype:187`, `core/deque.hype:133`: functions that are safe only under a condition are not
@@ -583,7 +560,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### core-std-13. Errors, open enums and what an implementation is handed
 Files: `std/{fs,process,channel,monitor,signals,tasks}.hype`, `std/tasks/world.hype`, callers in `library/http`, `library/tls` and `compiler/hype/driver`, `library/AGENTS.md`
-Needs: core-std-6, core-std-12, c-11      Waits for the owner: nothing
+Needs: core-std-12, c-11      Waits for the owner: nothing
 - [ ] `std/fs.hype:14`, `std/process.hype:40`, `:180`, `std/channel.hype:20`: enums that will grow are closed. Target: the marks and the comments of the decision on open enums, the rule in `library/AGENTS.md`, and `OpenMode.WriteNew` (`O_EXCL`, `CREATE_NEW`), which `whole_file.make_scratch` then uses. The bootstrap in C refuses a derived impl of such an
       enum outside `core` until c-11 lands, so no enum of `std` is marked before.
       Test: `WriteNew` where a file, a folder and a link to nothing are is `AlreadyExists`, and the file's bytes stay.
@@ -655,7 +632,7 @@ Needs: core-std-10      Waits for the owner: nothing
 
 #### core-std-20. The idle workers as a type that is tested
 Files: `std/tasks/idle.hype` (new), `std/tasks/{scheduler,worker,poller,pool,waiters,requests,source}.hype`, `std/{given (new),tasks,threads,channel,monitor}.hype`
-Needs: core-std-6, core-std-11      Waits for the owner: nothing
+Needs: core-std-11      Waits for the owner: nothing
 - [ ] `std/tasks/scheduler.hype:60`, `worker.hype:35`: who waits is five flags of a worker, eight fields of `Idle` and three of `Woken`, most of whose combinations never are, and no test drives them. Target: `Idle`, `Standing`, `Look`, `Wake` of 2.1; `scheduler.wake(Wake)` does what they say.
       Test: `@cases(1000)` over 1 to 8 workers and chance: after each step the counts are those of `standings`, one worker at most is the keeper, and a task that was made ready is seen by a worker that does not wait or is being called. `Dead` only where every started worker is settled.
 - [ ] `std/tasks/pool.hype:16`: the pool's bound is never met in a test. Target: `Pool.new(threads_max, start)`.
@@ -739,3 +716,5 @@ Needs: core-std-23      Waits for the owner: nothing
   other program of the same person.
 - **core-std-26.** `Given` has its file and its panic from here on, as `Monitor.wait` puts a must-close value where only it can; `Threads` takes it up in its own batch. A `wait` tells a stop by the place being
   empty and not by a case of its own. `State.try_receive` is the half of `receive` that waits for nothing, as `try_send` is of `send`. `calls.write_to` is asked one way on the three systems.
+- **core-std-6.** The port keeps a time of its own above the timer's, as a timer that is on its way cannot be set again, and one that is up at once needs no case. The refused thread is tested by
+  `Idle` alone, as a limit of processes counts all of a user's and binds no administrator. `Idling` is what `Scheduler.idling` gives.

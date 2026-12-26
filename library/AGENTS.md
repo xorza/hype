@@ -432,6 +432,9 @@ and all that waits goes on by `Task.call`.
   worker is busy, each looks at both every 64 turns, as
   [Tokio's `event_interval`](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.event_interval) has it. One has the
   poller at a time, as what ends a wait there ends that of one, and with two it could be the wrong one.
+- **A thread that the system refuses is asked for again by the next call for a worker**, and not by the round that follows the refusal, so a limit that
+  is lifted later is no loss for good. Refused: no more threads after the first refusal, by which a server runs on those it had. Cost: a call that
+  fails for each task made ready while no worker waits.
 - **A task that is called while its turn has not ended is run again after it**: its state says so, and no lock is held for a
   turn. Who calls one holds the lock that the task takes before it leaves what it waits on, so none is called that has ended.
 - **What waits looks again each time it goes on**, at what it waits for and at whether it is stopped, so a call for no reason
@@ -528,6 +531,11 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **The oldest Linux for a task that waits is 5.11, for
   [`epoll_pwait2`](https://man7.org/linux/man-pages/man2/epoll_wait.2.html)**, which takes the time to the nanosecond, as a `sleep` has it.
   Refused: `epoll_wait` as well, a second way that rounds a time up to the millisecond, or a `timerfd` set for each wait.
+- **A sleep on Windows ends by a timer of its own that tells the completion port**, a
+  [waitable timer](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw) of high resolution tied to it by
+  `NtAssociateWaitCompletionPacket`, as in [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll_windows.go): the port's own time is of ticks
+  of 15.6 ms, by which 100 sleeps of 1 ms took 1.6 s. The port's time stays above it, for a system before version 1803 and where the timer of the last
+  wait is on its way. Refused: `timeBeginPeriod`, which has the whole system tick faster.
 - **Windows waits by a completion port, into the program's own buffer.** One that is stopped is canceled and
   [waited for](https://devblogs.microsoft.com/oldnewthing/20110202-00/?p=11613), so the system never writes to a buffer that is
   gone. A future that can be dropped has to copy.

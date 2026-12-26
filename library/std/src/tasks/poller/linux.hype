@@ -9,6 +9,7 @@ use core.target
 use core.target.{Arch, Os}
 use intrinsics.syscall
 use platform.linux.number
+use tasks.poller.System
 use tasks.source.Source
 use tasks.worker.Worker
 
@@ -38,7 +39,7 @@ comptime ENOSYS = 38_isize
 /// has right after it and others at a multiple of 8.
 comptime WORDS: usize = if target.arch == Arch.X86_64 { 3 } else { 4 }
 
-pub unsafe fn new() -> (queue: usize, alarm: usize) {
+pub unsafe fn new() -> System {
     unsafe {
         let queue = syscall(EPOLL_CREATE1, CLOEXEC, 0, 0, 0, 0, 0)
         let alarm = syscall(EVENTFD2, 0, CLOEXEC | NONBLOCK, 0, 0, 0, 0)
@@ -47,8 +48,11 @@ pub unsafe fn new() -> (queue: usize, alarm: usize) {
         }
         let queue = usize.from(queue)
         let alarm = usize.from(alarm)
-        add(queue, alarm, IN | ET, 0).drop()
-        (queue:, alarm:)
+        let given = add(queue, alarm, IN | ET, 0)
+        if given < 0 {
+            panic("the system does not let a task be woken: error ${-given} of `epoll_ctl`")
+        }
+        System(queue:, alarm:, packet: 0)
     }
 }
 

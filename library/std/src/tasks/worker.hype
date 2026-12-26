@@ -195,10 +195,14 @@ impl Worker {
             if scheduler.has_ready(worker) {
                 scheduler.leave_idle(worker)
             } else {
-                while scheduler.is_still_idle(worker) {
-                    if !(*worker).has_poller {
-                        system.wait_signal(&mut (*worker).signal)
-                        continue
+                loop {
+                    match scheduler.idling(worker) {
+                        .Called => break,
+                        .BySignal => {
+                            system.wait_signal(&mut (*worker).signal)
+                            continue
+                        },
+                        .InPoller => { },
                     }
                     let ns = scheduler.start_wait()
                     if ns is Some(ns) && ns <= 0 {

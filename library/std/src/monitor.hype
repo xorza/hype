@@ -1,15 +1,18 @@
 //! A value that several tasks change, and that one waits at until it is as that one needs it.
 
 use clock.Duration
+use core.alloc.Heap
 use core.marker.{Send, Sync}
 use core.panic.{assert, panic, unreachable}
 use core.sync.Mutex
 use erased.Erased
 use given.Given
+use random.Random
 use tasks.{Stopped, Tasks}
 use tasks.run.end_turn
 use tasks.task.{begin, this_task}
 use tasks.waiters.{Waiter, Waiters}
+use tasks.world.{Weather, World}
 
 /// A value that one task at a time has, as in a `Mutex`, where a task can wait until it is in some state.
 export struct Monitor[@exact T] { state: Mutex[State[T]] }
@@ -121,61 +124,94 @@ fn take_one(count: &mut u32) -> Option[u32] {
 }
 
 @when(test)
+fn is_seven(count: &mut u32) -> Option[()] {
+    if *count == 7 { Some(()) } else { None }
+}
+
+@when(test)
 async fn sleep(count_ns: i64)
         uses Tasks {
     Tasks.sleep(Duration(ns: count_ns)).await().drop()
 }
 
-test "those that wait are served in the order they came" async fn()
-        uses Tasks {
-    let count = Monitor.new(1_u32)
-    // It is so at once.
-    assert(count.wait(take_one).await() == Ok(0))
-    let both = Tasks.join(
-        async || {
-            sleep(1).await()
-            count.wait(take_one).await()
-        },
-        async || Tasks.join(
-            async || {
-                sleep(2).await()
-                count.wait(take_one).await()
-            },
-            async || {
-                sleep(3).await()
-                count.lock(|count| *count = 2)
-            },
-        ).await().left,
-    ).await()
-    assert(both.left == Ok(1))
-    assert(both.right == Ok(0))
+/// Runs `job` in a world, where who sleeps less goes on first.
+@when(test)
+fn in_a_world(heap: Heap, job: &mut async fn() uses dyn Tasks)
+        uses Random, Tasks {
+    World.new(heap, Weather.USUAL).run(async || job().await())
 }
 
-test "what a wait changes may be what another waits for" async fn()
-        uses Tasks {
-    let count = Monitor.new(0_u32)
-    let is_seven: &mut fn(&mut u32) -> Option[()] + Send = |count| {
-        if *count == 7 { Some(()) } else { None }
+@cases(100)
+test "those that wait are served in the order they came" fn(heap: Heap)
+        uses Random, Tasks {
+    // Where the one in the middle is stopped as it waits, those around it are served all the same.
+    for is_stopped in &[false, true] {
+        in_a_world(heap, async || {
+            let count = Monitor.new(1_u32)
+            // It is so at once.
+            assert(count.wait(take_one).await() == Ok(0))
+            let (left: first, right: others) = Tasks.join(
+                async || {
+                    sleep(1).await()
+                    count.wait(take_one).await()
+                },
+                async || Tasks.join(
+                    async || Tasks.race(
+                        async || {
+                            sleep(2).await()
+                            count.wait(take_one).await()
+                        },
+                        async || sleep(if *is_stopped { 4 } else { 9 }).await(),
+                    ).await().left,
+                    async || Tasks.join(
+                        async || {
+                            sleep(3).await()
+                            count.wait(take_one).await()
+                        },
+                        async || {
+                            sleep(5).await()
+                            count.lock(|count| *count = 3)
+                        },
+                    ).await().left,
+                ).await(),
+            ).await()
+            assert(first == Ok(2))
+            assert(others.left == if *is_stopped { Err(Stopped()) } else { Ok(1) })
+            assert(others.right == if *is_stopped { Ok(1) } else { Ok(0) })
+        })
     }
-    let (left:, right:) = Tasks.join(
-        async || count.wait(is_seven).await(),
-        async || Tasks.join(
-            async || count.wait(|count| {
-                if *count != 3 {
-                    return None
-                }
-                *count = 7
-                Some(())
-            }).await(),
-            async || {
-                sleep(1).await()
-                count.lock(|count| *count = 3)
-            },
-        ).await().left,
-    ).await()
-    assert(left == Ok(()))
-    assert(right == Ok(()))
-    assert(count.lock(|count| *count) == 7)
+}
+
+@cases(100)
+test "what a wait changes may be what another waits for" fn(heap: Heap)
+        uses Random, Tasks {
+    // One change has the first go on, whose own has two others do.
+    in_a_world(heap, async || {
+        let count = Monitor.new(0_u32)
+        let (left:, right:) = Tasks.join(
+            async || Tasks.join(
+                async || count.wait(is_seven).await(),
+                async || count.wait(is_seven).await(),
+            ).await(),
+            async || Tasks.join(
+                async || count.wait(|count| {
+                    if *count != 3 {
+                        return None
+                    }
+                    *count = 7
+                    Some(())
+                }).await(),
+                async || {
+                    sleep(1).await()
+                    count.lock(|count| *count = 3)
+                },
+            ).await().left,
+        ).await()
+        assert(left.left == Ok(()))
+        assert(left.right == Ok(()))
+        assert(right == Ok(()))
+        assert(count.lock(|count| *count) == 7)
+    })
 }
 
 /// What is to be closed, by which the count goes up again.

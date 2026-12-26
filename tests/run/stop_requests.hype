@@ -118,6 +118,18 @@ async fn kid(this: &Str, name: &Str, signal: &Str) -> u8
             Out.print("the last: ${is_asked(&third).await()}")
             third.close()
         },
+        "late" => {
+            // What was made before the second listens has nothing of its go on, whether anybody was told of it yet or not.
+            for _ in 0..20_u8 {
+                let first = Signals.listen()
+                ask(signal)
+                assert(is_asked(&first).await())
+                first.close()
+                let second = Signals.listen()
+                assert(Tasks.timeout(SHORT, async || waited(&second).await()).await() is Err(_))
+                second.close()
+            }
+        },
         "busy" => {
             // There is always a task to run, and no socket is open.
             let stop = Signals.listen()
@@ -196,7 +208,7 @@ async fn main() -> Result[u8, IoError]
         }
     }
     assert(started(this, &["again", SURE])? == ENDED)
-    for name in &["several", "busy", "parent"] {
+    for name in &["several", "late", "busy", "parent"] {
         assert(started(this, &[*name, SURE])? == Ended.Exited(0))
     }
     if target.os == Os.Windows {

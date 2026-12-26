@@ -9,6 +9,7 @@ use core.target
 use core.target.Os
 use platform.kernel32
 use tasks.operation.Operation
+use tasks.poller.System
 use tasks.source.Source
 use tasks.worker.Worker
 
@@ -19,10 +20,41 @@ comptime INFINITE = 0xffff_ffff_u32
 /// used.
 comptime WORDS = 4_usize
 
-pub unsafe fn new() -> (queue: usize, alarm: usize) {
+/// Of `CreateWaitableTimerExW`: since Windows 10's version 1803.
+comptime HIGH_RESOLUTION = 2_u32
+/// The rights to wait by a timer, and to ask it and to set it.
+comptime TIMER_RIGHTS = 0x10_0003_u32
+comptime GENERIC_ALL = 0x1000_0000_u32
+
+comptime STATUS_CANCELLED = -0x3fff_fee0_i32
+
+unsafe extern "ntdll.dll" fn NtCreateWaitCompletionPacket(
+    into: *mut isize,
+    rights: u32,
+    attributes: usize,
+) -> i32
+unsafe extern "ntdll.dll" fn NtAssociateWaitCompletionPacket(
+    packet: isize,
+    port: isize,
+    of: isize,
+    key: usize,
+    operation: usize,
+    status: i32,
+    information: usize,
+    is_signaled: *mut u8,
+) -> i32
+unsafe extern "ntdll.dll" fn NtCancelWaitCompletionPacket(packet: isize, is_removed: u8) -> i32
+
+pub unsafe fn new() -> System {
     let port = unsafe { kernel32.CreateIoCompletionPort(INVALID_HANDLE, 0, 0, 0) }
     assert(port != 0)
-    (queue: usize.wrapping_from(port), alarm: 0)
+    let queue = usize.wrapping_from(port)
+    let timer = unsafe { kernel32.CreateWaitableTimerExW(0, 0, HIGH_RESOLUTION, TIMER_RIGHTS) }
+    mut packet = 0_isize
+    if timer == 0 || unsafe { NtCreateWaitCompletionPacket(&mut packet, GENERIC_ALL, 0) } != 0 {
+        return System(queue:, alarm: 0, packet: 0)
+    }
+    System(queue:, alarm: usize.wrapping_from(timer), packet: usize.wrapping_from(packet))
 }
 
 pub unsafe fn attach(queue: usize, source: *mut Source) -> Result[(), i32] {
@@ -40,7 +72,11 @@ pub unsafe fn wake(queue: usize) {
     unsafe { kernel32.PostQueuedCompletionStatus(isize.wrapping_from(queue), 0, 0, 0) }.drop()
 }
 
-pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option[i64]) -> usize {
+/// The wait's own time is of whole ticks, up to 15.6 ms each, so the timer ends it before that.
+pub unsafe fn wait(system: System, events: *mut u64, most: usize, ns: Option[i64]) -> usize {
+    if ns is Some(ns) && ns > 0 && system.alarm != 0 && unsafe { set_alarm(system, ns) } {
+        return 0
+    }
     let ms = match ns {
         // Not before the time is up. A longer wait than it takes ends for no reason.
         Some(ns) => if ns <= 0 {
@@ -51,11 +87,42 @@ pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option[i64])
         None => INFINITE,
     }
     mut count = 0_u32
-    let port = isize.wrapping_from(queue)
+    let port = isize.wrapping_from(system.queue)
     let is_told = unsafe {
         kernel32.GetQueuedCompletionStatusEx(port, events, u32.from(most), &mut count, ms, 0)
     }
     if is_told == 0 { 0 } else { usize.from(count) }
+}
+
+/// Has the queue be told once `ns` have passed, by an event of no operation, and gives whether they have already. As
+/// [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll_windows.go) does.
+unsafe fn set_alarm(system: System, ns: i64) -> bool {
+    let timer = isize.wrapping_from(system.alarm)
+    let packet = isize.wrapping_from(system.packet)
+    unsafe {
+        // The one of the last wait, which another event may have ended. Where it is on its way just now the wait goes by the tick.
+        let status = NtCancelWaitCompletionPacket(packet, 1)
+        if status != 0 && status != STATUS_CANCELLED {
+            return false
+        }
+        // In units of 100 ns, and below zero as it is from now on.
+        let at = -((ns - 1) / 100 + 1)
+        assert(kernel32.SetWaitableTimer(timer, &at, 0, 0, 0, 0) != 0)
+        mut is_signaled = 0_u8
+        let port = isize.wrapping_from(system.queue)
+        let status = NtAssociateWaitCompletionPacket(
+            packet,
+            port,
+            timer,
+            0,
+            0,
+            0,
+            0,
+            &mut is_signaled,
+        )
+        assert(status == 0)
+        is_signaled != 0
+    }
 }
 
 pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {

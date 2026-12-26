@@ -2,6 +2,7 @@
 //! completion port on Windows. The first two tell that a socket has something to read or room to
 //! write, and Windows that what was asked of one is done.
 
+use core.marker.Copy
 use core.sync.Atomic
 use core.target
 use core.target.Os
@@ -10,10 +11,19 @@ use tasks.source.Source
 use tasks.worker.Worker
 
 pub struct Poller {
-    /// The system's numbers of the queue, and of what ends a wait on Linux.
-    system: (queue: usize, alarm: usize),
+    system: System,
     /// Whether it has had a socket, or the program listened for a request to stop.
     is_used: Atomic[bool],
+}
+
+/// The system's numbers, each 0 where it has none.
+@derive(Copy)
+pub struct System {
+    pub queue: usize,
+    /// What ends a wait: a file on Linux, and on Windows a timer finer than the system's tick.
+    pub alarm: usize,
+    /// What has that timer tell the queue.
+    pub packet: usize,
 }
 
 /// How many events one wait gives at most, each of 32 bytes at most.
@@ -36,7 +46,7 @@ impl Poller {
 
     /// One for what never asks it, as a `World`.
     pub fn none() -> Poller {
-        Poller(system: (queue: 0, alarm: 0), is_used: Atomic.new(false))
+        Poller(system: System(queue: 0, alarm: 0, packet: 0), is_used: Atomic.new(false))
     }
 
     /// Has workers that are busy look at it too, from here on.
@@ -84,7 +94,7 @@ impl Poller {
             comptime match target.os {
                 .Linux => linux.wait(self.system.queue, events, EVENTS_MAX, ns),
                 .Macos => macos.wait(self.system.queue, events, EVENTS_MAX, ns),
-                .Windows => windows.wait(self.system.queue, events, EVENTS_MAX, ns),
+                .Windows => windows.wait(self.system, events, EVENTS_MAX, ns),
             }
         }
     }

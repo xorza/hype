@@ -7,7 +7,7 @@ use erased.Erased
 use tasks.Stopped
 use tasks.group.Group
 use tasks.run.{current_task, end_turn, start_run}
-use tasks.scheduler.Scheduler
+use tasks.scheduler.{Scheduler, Waits}
 use tasks.scope.Scope
 use tasks.timers.Deadline
 use tasks.worker.Worker
@@ -144,8 +144,8 @@ impl Task {
     }
 
     /// Has it know where it lies, which it stays at, and makes its run ready. It is stopped where the scope
-    /// is that its group was opened in. The lock of `Scheduler.waits` is held.
-    pub unsafe fn settle(task: *mut Task) {
+    /// is that its group was opened in.
+    pub unsafe fn settle(task: *mut Task, waits: &mut Waits) {
         unsafe {
             (*task).scope = &mut (*task).whole
             (*task).whole.task = task
@@ -153,7 +153,7 @@ impl Task {
                 (*task).whole.is_stopped.store((*(*group).scope).is_stopped.load())
                 Group.add(group, task)
             }
-            (*(*task).scheduler).task_count += 1
+            waits.task_count += 1
             start_run((*task).job.get())
         }
     }
