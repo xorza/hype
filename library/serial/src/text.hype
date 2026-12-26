@@ -1,0 +1,42 @@
+//! The syntax of Hype, for what people write and read: settings, assets, a dump of a value.
+//!
+//! ```
+//! // A comment may stand anywhere.
+//! Save(
+//!     level: 7,
+//!     name: "Ann",
+//!     items: [Key, Potion(20), Map(of: "north", folds: Some(2))],
+//!     colors: [0xff, 0x20],
+//!     scores: [(key: "Bo", value: 1_000)],
+//! )
+//! ```
+//!
+//! Each value stands as it does in a program: a struct with its name, a variant of one field without the name of that, and of no field as its
+//! name alone. `Item.Potion(20)` is read too. A map is a list of its entries, and a float may be `inf` or `NaN`. A number may be
+//! `0xff`, `0o17` or `0b11`, and have a `_` between two digits, and a comma may follow the last of a list or of the fields.
+//!
+//! A name that the type has not is an error, a struct's own among them, as a person wrote it. A field that is left out is its
+//! default, and `None` where it is an `Option`.
+
+use core.alloc.Heap
+use core.string.String
+use decode.Decode
+use encode.Encode
+use layout.Layout
+use read_error.ReadError
+use text.text_sink.TextSink
+use text.text_source.TextSource
+
+export fn write[T: Encode](heap: Heap, value: &T, layout: Layout) -> String {
+    mut to = TextSink.new(heap, layout)
+    value.encode(&mut to)
+    to.move().finish()
+}
+
+/// The value that `text` is.
+export fn read[T: Decode](heap: Heap, text: &Str) -> Result[T, ReadError] {
+    mut from = TextSource.new(heap, text)
+    let value = T.decode(&mut from)?
+    from.finish()?
+    Ok(value.move())
+}

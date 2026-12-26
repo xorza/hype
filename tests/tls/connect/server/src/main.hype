@@ -1,11 +1,11 @@
-//! Prints a port of this machine, and gives those who connect to it, one after the other, back what they send. Its arguments are
-//! how many come, how many bytes each sends, the files of a certificate and its key, a protocol to speak, and the file of the
-//! certificate of whom it trusts to say who a client is, each of which two may be empty. It prints a line for each: what sort of
-//! handshake it was, the protocol that was agreed on, and whether the client showed a certificate. An error is one line on the
-//! standard error, and the status 1.
+//! Prints a port of this machine, and gives those who connect to it, one after the other, back what they send. It prints a line for
+//! each: what sort of handshake it was, the protocol that was agreed on, and whether the client showed a certificate. An error is
+//! one line on the standard error, and the status 1.
 
+use args.about.About
+use args.arg.{Arg, Place}
+use args.args.Args
 use core.alloc.Heap
-use core.number.Parse
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
@@ -17,29 +17,50 @@ use std.net.address.{Address, Ip}
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
+use std.terminal.Terminal
 use tls.authorities.Authorities
 use tls.certified_key.CertifiedKey
 use tls.server_config.{ClientCertificate, ServerConfig}
 use tls.stream.{TlsError, TlsStream}
 
+@derive(Args)
+struct Asked {
+    @Place @Arg(help: "The file of its certificate") certificate: String,
+    @Place @Arg(help: "The file of the certificate's key") key: String,
+    @Place @Arg(help: "How many bytes each client sends") len: usize,
+    @Arg(help: "How many clients come") count: u32 = 1,
+    @Arg(help: "What it speaks", value: "name") protocol: Option[String],
+    @Arg(
+        help:
+            "The file of the certificate of whom it trusts to say who a client is: it asks no client where none is named",
+        value: "file",
+    ) trusted: Option[String],
+}
+
+comptime ABOUT: About = About(
+    name: "server",
+    version: "0.1.0",
+    says: "Speaks TLS by `hype.tls` as a server",
+)
+
 async fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, Net, Out, Random, Tasks {
-    let args = Env.args() catch _ { panic("no arguments") }
-    if args.len() != 7 {
-        panic("six arguments: a count, a length, a certificate, a key, a protocol and an authority")
-    }
-    let count = u32.parse(args[1]) catch _ { panic("no count") }
-    let len = usize.parse(args[2]) catch _ { panic("no length") }
-    let certificate = read_file(heap, args[3])
-    let key = read_file(heap, args[4])
+        uses Clock, Env, Fs, Net, Out, Random, Tasks, Terminal {
+    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    let certificate = read_file(heap, asked.certificate.as_str())
+    let key = read_file(heap, asked.key.as_str())
     let certified = CertifiedKey.from_pem(heap, certificate.as_slice(), key.as_slice()) catch why {
         panic("${why}")
     }
     mut config = ServerConfig.new(heap, certified.move())
-    let protocols = &args[5..if args[5].is_empty() { 5 } else { 6 }]
-    if !args[6].is_empty() {
+    mut protocols: Vec[&Str] = Vec.new(heap)
+    if &asked.protocol is Some(protocol) {
+        protocols.push(protocol.as_str())
+    }
+    if &asked.trusted is Some(trusted) {
         mut authorities = Authorities.new(heap)
-        authorities.add_der(read_file(heap, args[6]).as_slice()) catch _ { panic("no authority") }
+        authorities.add_der(read_file(heap, trusted.as_str()).as_slice()) catch _ {
+            panic("no authority")
+        }
         config.ask_certificate(authorities.move(), ClientCertificate.Required)
     }
 
@@ -48,9 +69,9 @@ async fn main(heap: Heap) -> u8
     }
     defer listener.close()
     Out.print("${listener.address().port}")
-    for _ in 0..count {
+    for _ in 0..asked.count {
         let tcp = listener.accept().await() catch _ { panic("nobody came") }
-        serve(heap, tcp.move(), &config, protocols, len).await() catch error {
+        serve(heap, tcp.move(), &config, protocols.as_slice(), asked.len).await() catch error {
             Out.write_error(String.from(heap, "${error}\n").as_str().as_bytes()) catch _ { }
             return 1
         }

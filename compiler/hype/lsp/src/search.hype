@@ -1,51 +1,52 @@
 //! A question of what the open workspaces declare, which is of no document.
 
 use core.alloc.Heap
+use core.iter.Iterator
 use core.string.String
+use core.vec.Vec
 use documents.Documents
 use ide.symbols.found
-use json_writer.JsonWriter
-use position.{Encoding, write_range}
+use position.{Encoding, range}
 use protocol.symbol_kind
+use said.{FilePlace, answer}
 use sema.program.Program
+use serial.encode.Encode
+use serial.json.value.Json
+use serial.name.{JsonNames, Spelling}
 use workspaces.name_of
 
 /// One that waits where a program is not read yet. No change ends it, as it has no place in a text.
-pub struct Search {
-    /// The editor's, as JSON has it.
-    pub id: String,
-    pub asked: String,
-}
+pub struct Search { pub id: Json, pub asked: String }
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct SymbolInformation { name: &Str, kind: u8, container_name: &Str, location: FilePlace }
 
 impl Search {
-    /// Writes a list of `SymbolInformation`.
-    pub fn write_answer(
+    pub fn answer(
         self: &Self,
         heap: Heap,
         programs: &[&Program],
         documents: &Documents,
         encoding: Encoding,
-        json: &mut JsonWriter,
+        out: &mut String,
     ) {
-        json.open_list()
-        for one in &found(heap, programs, self.asked.as_str()) {
+        let found = found(heap, programs, self.asked.as_str())
+        mut all: Vec[SymbolInformation] = Vec.new(heap)
+        for one in &found {
             let uri = name_of(heap, documents, one.source) else { continue }
-            json.open_object()
-            json.name("name")
-            json.text(one.name.as_str())
-            json.name("kind")
-            json.plain(symbol_kind(one.kind))
-            json.name("containerName")
-            json.text(one.module.as_str())
-            json.name("location")
-            json.open_object()
-            json.name("uri")
-            json.text(uri.as_str())
-            json.name("range")
-            write_range(one.source, one.name_at, encoding, json)
-            json.close_object()
-            json.close_object()
+            all.push(
+                SymbolInformation(
+                    name: one.name.as_str(),
+                    kind: symbol_kind(one.kind),
+                    container_name: one.module.as_str(),
+                    location: FilePlace(
+                        uri: uri.move(),
+                        range: range(one.source, one.name_at, encoding),
+                    ),
+                ),
+            )
         }
-        json.close_list()
+        answer(heap, &self.id, all.move(), out)
     }
 }

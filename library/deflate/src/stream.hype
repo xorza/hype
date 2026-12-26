@@ -1,0 +1,276 @@
+//! What Deflate packed with what stands around it, read piece by piece.
+
+use adler32.Adler32
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use crc32.Crc32
+use format.Format
+use inflate.{Inflate, Run, Stop}
+use unpack_error.UnpackError
+
+pub struct Stream {
+    format: Format,
+    stage: Stage,
+    /// Of a part of fixed length, what was read of it.
+    held: Array[u8, 8],
+    held_len: usize,
+    inflate: Inflate,
+    crc: Crc32,
+    adler: Adler32,
+    /// How many bytes came, up to 4 GiB and then from 0 on again, as gzip has it.
+    len: u32,
+    /// How many bytes were read by the calls before.
+    read_before: u64,
+}
+
+@derive(Copy)
+enum Stage {
+    ZlibHead,
+    GzipHead,
+    GzipTime(flags: u8),
+    /// What may stand there by the flags that are left: a part of its own, a name, a comment and a checksum.
+    GzipMore(flags: u8),
+    GzipExtraLen(flags: u8),
+    GzipExtra(flags: u8, left: usize),
+    GzipName(flags: u8),
+    GzipSum(flags: u8),
+    Body,
+    Adler,
+    Crc,
+    Len,
+    End,
+}
+
+/// The flags of gzip. The lowest says that it is a text, which changes nothing.
+comptime HAS_SUM = 2_u8
+comptime HAS_EXTRA = 4_u8
+comptime HAS_NAME = 8_u8
+comptime HAS_COMMENT = 16_u8
+comptime UNKNOWN = 0xe0_u8
+
+fn first(format: Format) -> Stage {
+    match format {
+        Format.Raw => Stage.Body,
+        Format.Zlib => Stage.ZlibHead,
+        Format.Gzip => Stage.GzipHead,
+    }
+}
+
+impl Stream {
+    pub fn new(heap: Heap, format: Format) -> Stream {
+        Stream(
+            format:,
+            stage: first(format),
+            held: Array.filled(0),
+            held_len: 0,
+            inflate: Inflate.new(heap),
+            crc: Crc32.new(),
+            adler: Adler32.new(),
+            len: 0,
+            read_before: 0,
+        )
+    }
+
+    /// Whether it may end here.
+    pub fn is_at_end(self: &Self) -> bool {
+        self.stage is Stage.End
+    }
+
+    /// Goes to the next gzip file behind one that ended.
+    pub fn restart(self: &mut Self) {
+        self.stage = first(self.format)
+        self.inflate.restart()
+        self.crc = Crc32.new()
+        self.adler = Adler32.new()
+        self.len = 0
+    }
+
+    /// As `Inflate.run`, up to the end of what stands around it. It never stops as `Malformed`.
+    pub fn run(
+        self: &mut Self,
+        input: &[u8],
+        output: &mut [u8],
+        at: usize,
+        begin: usize,
+    ) -> Result[Run, UnpackError] {
+        mut run = Run(read: 0, at:, stop: Stop.MoreInput)
+        run.stop = self.run_on(input, output, begin, &mut run)?
+        if run.stop is Stop.Malformed {
+            fail UnpackError.Malformed(self.read_before + u64.from(run.read))
+        }
+        self.read_before += u64.from(run.read)
+        run
+    }
+
+    fn run_on(
+        self: &mut Self,
+        input: &[u8],
+        output: &mut [u8],
+        begin: usize,
+        run: &mut Run,
+    ) -> Result[Stop, UnpackError] {
+        loop {
+            match self.stage {
+                Stage.ZlibHead => {
+                    if !self.hold(2, input, &mut run.read) {
+                        return Stop.MoreInput
+                    }
+                    let head = u32.from(self.held[0]) << 8 | u32.from(self.held[1])
+                    // Deflate with a history of 32 KiB at the most, and none that both sides had before.
+                    if head % 31 != 0 || head >> 8 & 15 != 8 || head >> 12 > 7 || head & 0x20 != 0 {
+                        return Stop.Malformed
+                    }
+                    self.stage = Stage.Body
+                },
+                Stage.GzipHead => {
+                    if !self.hold(4, input, &mut run.read) {
+                        return Stop.MoreInput
+                    }
+                    let flags = self.held[3]
+                    if self.held[0] != 0x1f ||
+                            self.held[1] != 0x8b ||
+                            self.held[2] != 8 ||
+                            flags & UNKNOWN != 0 {
+                        return Stop.Malformed
+                    }
+                    self.crc.add(&self.held[..4])
+                    self.stage = Stage.GzipTime(flags)
+                },
+                Stage.GzipTime(flags) => {
+                    if !self.hold(6, input, &mut run.read) {
+                        return Stop.MoreInput
+                    }
+                    self.crc.add(&self.held[..6])
+                    self.stage = Stage.GzipMore(flags)
+                },
+                Stage.GzipMore(flags) => {
+                    self.stage = if flags & HAS_EXTRA != 0 {
+                        Stage.GzipExtraLen(flags ^ HAS_EXTRA)
+                    } else if flags & HAS_NAME != 0 {
+                        Stage.GzipName(flags ^ HAS_NAME)
+                    } else if flags & HAS_COMMENT != 0 {
+                        Stage.GzipName(flags ^ HAS_COMMENT)
+                    } else if flags & HAS_SUM != 0 {
+                        Stage.GzipSum(flags ^ HAS_SUM)
+                    } else {
+                        self.crc = Crc32.new()
+                        Stage.Body
+                    }
+                },
+                Stage.GzipExtraLen(flags) => {
+                    if !self.hold(2, input, &mut run.read) {
+                        return Stop.MoreInput
+                    }
+                    self.crc.add(&self.held[..2])
+                    self.stage = Stage.GzipExtra(flags:, left: usize.from(self.held_number(2)))
+                },
+                Stage.GzipExtra(flags:, left:) => {
+                    let len = min(left, input.len() - run.read)
+                    self.crc.add(&input[run.read..run.read + len])
+                    run.read += len
+                    if len < left {
+                        self.stage = Stage.GzipExtra(flags:, left: left - len)
+                        return Stop.MoreInput
+                    }
+                    self.stage = Stage.GzipMore(flags)
+                },
+                Stage.GzipName(flags) => {
+                    let rest = &input[run.read..]
+                    let end = rest.position(&0) else {
+                        self.crc.add(rest)
+                        run.read = input.len()
+                        return Stop.MoreInput
+                    }
+                    self.crc.add(&rest[..=end])
+                    run.read += end + 1
+                    self.stage = Stage.GzipMore(flags)
+                },
+                Stage.GzipSum(flags) => {
+                    if !self.hold(2, input, &mut run.read) {
+                        return Stop.MoreInput
+                    }
+                    if self.held_number(2) != self.crc.get() & 0xffff {
+                        fail UnpackError.WrongChecksum
+                    }
+                    self.stage = Stage.GzipMore(flags)
+                },
+                Stage.Body => {
+                    let from = run.at
+                    let more = self.inflate.run(&input[run.read..], output, from, begin)
+                    run.read += more.read
+                    run.at = more.at
+                    let bytes = &output[from..run.at]
+                    match self.format {
+                        Format.Raw => (),
+                        Format.Zlib => self.adler.add(bytes),
+                        Format.Gzip => {
+                            self.crc.add(bytes)
+                            self.len = self.len.wrapping_add(u32.wrapping_from(bytes.len()))
+                        },
+                    }
+                    if !(more.stop is Stop.End) {
+                        return more.stop
+                    }
+                    self.stage = match self.format {
+                        Format.Raw => Stage.End,
+                        Format.Zlib => Stage.Adler,
+                        Format.Gzip => Stage.Crc,
+                    }
+                },
+                Stage.Adler => {
+                    if !self.hold(4, input, &mut run.read) {
+                        return Stop.MoreInput
+                    }
+                    // Alone of all numbers here its highest byte comes first.
+                    (&mut self.held[..4]).reverse()
+                    if self.held_number(4) != self.adler.get() {
+                        fail UnpackError.WrongChecksum
+                    }
+                    self.stage = Stage.End
+                },
+                Stage.Crc => {
+                    if !self.hold(4, input, &mut run.read) {
+                        return Stop.MoreInput
+                    }
+                    if self.held_number(4) != self.crc.get() {
+                        fail UnpackError.WrongChecksum
+                    }
+                    self.stage = Stage.Len
+                },
+                Stage.Len => {
+                    if !self.hold(4, input, &mut run.read) {
+                        return Stop.MoreInput
+                    }
+                    if self.held_number(4) != self.len {
+                        fail UnpackError.WrongChecksum
+                    }
+                    self.stage = Stage.End
+                },
+                Stage.End => return Stop.End,
+            }
+        }
+    }
+
+    /// Whether the next `count` bytes are there, which `held` then has.
+    fn hold(self: &mut Self, count: usize, input: &[u8], read: &mut usize) -> bool {
+        while self.held_len < count {
+            if *read == input.len() {
+                return false
+            }
+            self.held[self.held_len] = input[*read]
+            self.held_len += 1
+            *read += 1
+        }
+        self.held_len = 0
+        true
+    }
+
+    fn held_number(self: &Self, len: usize) -> u32 {
+        mut number = 0_u32
+        for at in 0..len {
+            number |= u32.from(self.held[at]) << 8 * u32.wrapping_from(at)
+        }
+        number
+    }
+}

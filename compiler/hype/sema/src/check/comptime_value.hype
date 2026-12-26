@@ -474,7 +474,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     // A type, or a field of one, is no value: the name stands for it.
     if ty is None {
         match reflected(&mut checker.names, value) {
-            Some(Ok(.Text(..) | .Bool(..) | .Index(..))) | None => { },
+            Some(Ok(.Text(..) | .Bool(..) | .Index(..) | .Id(..) | .Default(..))) | None => { },
             Some(reflected) => {
                 match checker.names.declarable(name), reflected {
                     Ok(()), Ok(reflected) => {

@@ -1,0 +1,4 @@
+// Values to text and bytes, and back.
+name = "hype.serial"
+version = "0.1.0"
+dependencies = (std: workspace)

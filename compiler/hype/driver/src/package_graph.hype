@@ -33,6 +33,7 @@ use reader.Reader
 use release_error.ReleaseError
 use releases.{Releases, unusable}
 use sema.program.package.Chooser
+use source.page.Page
 use source.report.Report
 use source.source_file.SourceFile
 use std.clock.Clock
@@ -1084,6 +1085,6 @@ test "two programs of a workspace have two names" fn(heap: Heap) {
 @when(test)
 fn told(heap: Heap, error: LoadError) -> String {
     mut text = String.new(heap)
-    error.report(heap).render(&mut text)
+    error.report(heap).render(Page(), &mut text)
     text
 }

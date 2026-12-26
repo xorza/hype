@@ -4,6 +4,7 @@ use core.panic.assert
 use core.string.String
 use manifest.content_hash.ContentHash
 use source.hidden_char.Untrusted
+use source.page.Page
 use source.readable.readable
 use source.report.Report
 
@@ -103,6 +104,6 @@ test "what a release is refused for is told below it" fn(heap: Heap) {
     mut report = Report.nowhere(heap, String.from(heap, "wrong"))
     ReleaseError.Git(said.move()).remark(heap, &mut report)
     mut out = String.new(heap)
-    report.render(&mut out)
+    report.render(Page(), &mut out)
     assert(out.as_str() == "error: wrong\nnote: \u{4d0}\\u{001B}[A\u{fffd}\nnote: b\n")
 }

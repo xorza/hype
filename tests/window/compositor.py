@@ -20,6 +20,7 @@ Pictures come by `wl_shm`, as Mesa's software driver gives them, or as a dma-buf
 """
 
 import array
+import contextlib
 import fcntl
 import mmap
 import os
@@ -32,6 +33,8 @@ import tempfile
 import time
 
 import picture
+import portal
+import virtual_pad
 
 # What the program is offered, each in the version that is spoken here.
 GLOBALS = {
@@ -51,6 +54,7 @@ MORE = {
     "wp_pointer_warp_v1": 1,
     "wl_data_device_manager": 3,
     "zwp_text_input_manager_v3": 1,
+    "zxdg_exporter_v2": 1,
 }
 # One with nothing but what each has, one as GNOME's, where a program draws its own title bar, and one that wants the same with
 # whole scales.
@@ -103,7 +107,7 @@ WITH_SHIFT = NO_MODIFIERS.replace("shift: false", "shift: true")
 WITH_CONTROL = NO_MODIFIERS.replace("control: false", "control: true")
 # What a program ends before it goes, by interface.
 ENDED = ("wl_surface", "xdg_surface", "xdg_toplevel", "xdg_wm_base", "wp_viewport", "wl_buffer", "wp_fractional_scale_v1", "wl_seat", "wl_keyboard", "wl_pointer", "wl_touch",
-         "wp_cursor_shape_device_v1", "wl_data_device", "wl_data_source", "wl_data_offer", "zwp_text_input_v3", "wl_output", "wl_subsurface", "wl_shm_pool")
+         "wp_cursor_shape_device_v1", "wl_data_device", "wl_data_source", "wl_data_offer", "zwp_text_input_v3", "wl_output", "wl_subsurface", "wl_shm_pool", "zxdg_exported_v2")
 # What `events` gives to the clipboard, and what a program may say it is.
 GIVEN = "é" * 100_000
 TEXT_KINDS = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
@@ -202,6 +206,10 @@ class Compositor:
         # What was said of the text area since the last commit, and each commit of it.
         self.area = []
         self.areas = []
+        # How often a window was given to another program.
+        self.exported = 0
+        # What was done with something that is dragged.
+        self.dragged = []
 
     # What the wire carries.
 
@@ -469,9 +477,31 @@ class Compositor:
     def wl_data_offer(self, target, opcode, body):
         if opcode == 1:
             self.readers.append((read_text(body, 0)[0], self.fds.pop(0)))
+        elif opcode == 0:
+            (serial, length) = struct.unpack_from("=II", body)
+            self.dragged.append(("accept", serial, read_text(body, 4)[0] if length else None))
+        elif opcode == 3:
+            self.dragged.append(("finish",))
+        elif opcode == 4:
+            self.dragged.append(("set_actions", *struct.unpack("=II", body)))
         else:
+            self.dragged.append(("destroy",))
             # Its number is of the compositor, which tells nobody that it is free.
             del self.objects[target]
+
+    def zxdg_exporter_v2(self, target, opcode, body):
+        if opcode == 0:
+            self.deleted(target)
+        else:
+            new, surface = struct.unpack("=II", body)
+            expect(surface == self.surface, "another surface than the window's is exported")
+            self.objects[new] = "zxdg_exported_v2"
+            self.exported += 1
+            self.send(new, 0, text(f"hand {self.exported}"))
+
+    def zxdg_exported_v2(self, target, opcode, _):
+        expect(opcode == 0, "what is exported is asked for more")
+        self.deleted(target)
 
     def zwp_text_input_manager_v3(self, target, opcode, body):
         if opcode == 0:
@@ -679,8 +709,10 @@ class Compositor:
 
     def check_picture(self):
         shown = self.buffers[self.surfaces[self.surface].buffer]
-        wrong = picture.wrong_with(shown.rows(), shown.width, shown.height)
-        expect(wrong is None, wrong)
+        rows = shown.rows()
+        wrong = picture.wrong_with(rows, shown.width, shown.height)
+        if wrong is not None:
+            raise Failure(f"{wrong}, in {picture.kept(rows, shown.width, shown.height)}")
 
 
 def render_node():
@@ -760,8 +792,8 @@ def check_validation(program):
 class Said:
     """What the program printed, line by line."""
 
-    def __init__(self, compositor, program, file):
-        self.compositor, self.program, self.file = compositor, program, file
+    def __init__(self, compositor, program, file, pads, bus):
+        self.compositor, self.program, self.file, self.pads, self.bus = compositor, program, file, pads, bus
         self.at = 0
 
     def rest(self):
@@ -789,7 +821,7 @@ class Said:
 
 def play_little(compositor, program, said):
     """Without what a compositor may lack, a program that asks for it goes on."""
-    said.expect("Cursors false", "PointerWarp false", "Clipboard false", "TextInput false", "Redraw", "Woken", "Redraw")
+    said.expect("Cursors false", "PointerWarp false", "Clipboard false", "TextInput false", "DroppedFiles false", "Redraw", "Woken", "Redraw")
     pointer = compositor.seat["wl_pointer"]
     start_keyboard(compositor, said)
     compositor.send(pointer, 0, struct.pack("=IIii", 41, compositor.surface, 0, 0))
@@ -805,7 +837,7 @@ def play_little(compositor, program, said):
 
 
 def play_events(compositor, program, said):
-    said.expect("Cursors true", "PointerWarp true", "Clipboard true", "TextInput true", "Redraw", "Woken", "Redraw")
+    said.expect("Cursors true", "PointerWarp true", "Clipboard true", "TextInput true", "DroppedFiles true", "Redraw", "Woken", "Redraw")
     # One that asked for a size, and one for each draw.
     run_until(compositor, program, lambda: compositor.commits == 3, "two draws")
     compositor.configure((500, 400), 150)
@@ -813,6 +845,7 @@ def play_events(compositor, program, said):
     said.expect("Resized 625 500 1.25", "Redraw")
     play_keyboard(compositor, said)
     play_clipboard(compositor, program, said)
+    play_files(compositor, program, said)
     play_text_input(compositor, program, said)
     play_pointer(compositor, program, said)
     play_touch(compositor, said)
@@ -1024,6 +1057,255 @@ def play_clipboard(compositor, program, said):
     said.expect("ClipboardRead None")
 
 
+def drag_over(compositor, *kinds, target=None):
+    """Something with these kinds comes over the window, or over another surface of it."""
+    device = compositor.seat["wl_data_device"]
+    compositor.offer += 1
+    compositor.objects[compositor.offer] = "wl_data_offer"
+    compositor.dragged.clear()
+    number = struct.pack("=I", compositor.offer)
+    named = b"".join(event(compositor.offer, 0, text(kind)) for kind in kinds)
+    body = struct.pack("=IIii", 60, target or compositor.surface, 2688, 20 * 256) + number
+    compositor.send_all(event(device, 0, number) + named + event(device, 1, body))
+
+
+def play_files(compositor, program, said):
+    device = compositor.seat["wl_data_device"]
+    taken = [("accept", 60, "text/uri-list"), ("set_actions", 1, 1)]
+
+    def done(*expected):
+        run_until(compositor, program, lambda: len(compositor.dragged) >= len(expected), f"{expected} of what is dragged")
+        expect(compositor.dragged == [*expected], f"what is dragged is told {compositor.dragged}")
+
+    def over(action=1):
+        drag_over(compositor, "text/plain", "text/uri-list")
+        said.expect("FilesOver 10.5 20.0")
+        done(*taken)
+        compositor.send(compositor.offer, 2, struct.pack("=I", action))
+
+    def drop():
+        """The compositor says that it left as well, as some do."""
+        compositor.readers.clear()
+        compositor.send_all(event(device, 4) + event(device, 2))
+        run_until(compositor, program, lambda: compositor.readers, "a reader of what was dropped")
+        kind, pipe = compositor.readers.pop()
+        expect(kind == "text/uri-list", f"what was dropped is read as {kind}")
+        return pipe
+
+    # What is no file is given back at once.
+    drag_over(compositor, "text/plain")
+    done(("destroy",))
+    compositor.send(device, 2)
+    # It moves and leaves.
+    over()
+    compositor.send(device, 3, struct.pack("=Iii", 1, 11 * 256, 21 * 256))
+    said.expect("FilesOver 11.0 21.0")
+    compositor.send(device, 2)
+    said.expect("FilesLeft")
+    done(*taken, ("destroy",))
+    # It is dropped, and the names take their time, in which the program is told of all else.
+    over()
+    pipe = drop()
+    os.write(pipe, b"file:///a/b%20c\r\nfile:///%C3")
+    press(compositor, said, 3)
+    done(*taken)
+    os.write(pipe, b"%A9\r\nhttps://example.org/\r\n")
+    os.close(pipe)
+    said.expect('FilesDropped 10.5 20.0 ["/a/b c", "/é"]')
+    done(*taken, ("finish",), ("destroy",))
+    # None of them is a file of this machine.
+    over()
+    pipe = drop()
+    os.write(pipe, b"https://example.org/\r\n")
+    os.close(pipe)
+    said.expect("FilesLeft")
+    done(*taken, ("finish",), ("destroy",))
+    # Nobody agreed on what is to be done with them, which is an error to finish.
+    over(action=0)
+    compositor.send(device, 4)
+    said.expect("FilesLeft")
+    done(*taken, ("destroy",))
+    # Others are dropped while the first are still to come.
+    over()
+    first = drop()
+    over()
+    second = drop()
+    said.expect("FilesLeft")
+    os.write(second, b"file:///d")
+    os.close(second)
+    said.expect('FilesDropped 10.5 20.0 ["/d"]')
+    os.close(first)
+
+
+def play_no_files(compositor, program, said):
+    """A window that takes no files."""
+    while said.line() != "Woken":
+        pass
+    said.expect("Redraw")
+    drag_over(compositor, "text/uri-list")
+    run_until(compositor, program, lambda: compositor.dragged, "what becomes of the files")
+    expect(compositor.dragged == [("destroy",)], f"what is dragged is told {compositor.dragged}")
+    compositor.send(compositor.seat["wl_data_device"], 2)
+    close(compositor, program)
+    said.expect("CloseAsked")
+
+
+def start_dialogs(compositor, said, has_files):
+    expect([said.line() for _ in range(5)][-1].startswith("DroppedFiles"), "it says something else first")
+    said.expect(f"FileDialogs {has_files}", "Redraw", "Woken", "Redraw")
+    start_keyboard(compositor, said)
+
+
+def called(compositor, said):
+    """The next call of the portal, for which the program may ask the compositor first."""
+    end = time.monotonic() + STEP_S
+    while said.bus.calls.empty():
+        expect(time.monotonic() < end, "the desktop is not asked")
+        if select.select([compositor.connection], [], [], 0.002)[0]:
+            expect(compositor.receive(), "the program ended as it was to ask the desktop")
+    return said.bus.call()
+
+
+def play_dialogs(compositor, program, said):
+    start_dialogs(compositor, said, "true")
+    bus = said.bus
+    folder = b"/usr\0"
+    pictures = ("Pictures", [(0, "*.[pP][nN][gG]"), (0, "*.[hH]5")])
+    everything = ("All é", [(0, "*")])
+    kinds = (
+        (1, "OpenFile", "Which é?", {"current_folder": folder, "filters": [pictures, everything]}),
+        (6, "OpenFile", "", {"multiple": 1}),
+        (3, "SaveFile", "Where?", {"current_name": "a b.png", "current_folder": folder, "filters": [pictures]}),
+        (5, "OpenFile", "", {"directory": 1, "current_folder": folder}),
+    )
+    # What becomes of each: the answer, and what the program is told.
+    good = ("(sa(us))", ("Pictures", [(0, "*")]))
+    ends = (
+        ((0, {"current_filter": good, "uris": ("as", ["file:///a%20b/%C3%A9"])}), '["/a b/é"]'),
+        ((0, {"uris": ("as", ["file:///a", "file:///b", "https://c"]), "choices": ("a(ss)", [])}), '["/a", "/b"]'),
+        ((1, {}), "[]"),
+        ((2, {"uris": ("as", ["file:///a"])}), "[]"),
+    )
+    tokens = set()
+    for nth, ((number, method, title, options), (answer, told)) in enumerate(zip(kinds, ends, strict=True), 1):
+        press(compositor, said, number)
+        path, member, (parent, words, given), serial = called(compositor, said)
+        token = given.pop("handle_token")
+        if "current_folder" in given:
+            given["current_folder"] = bytes(given["current_folder"])
+        expect((path, member) == ("/org/freedesktop/portal/desktop", method), f"{method} is called as {member} of {path}")
+        expect((parent, words, given) == (f"wayland:hand {nth}", title, options), f"it is given {(parent, words, given)}")
+        handle = f"/org/freedesktop/portal/desktop/request/1_42/{token}"
+        # The answer to another is nothing to it.
+        bus.respond(handle + "0", 0, {"uris": ("as", ["file:///x"])})
+        bus.reply(serial, "o", handle)
+        expect(list(compositor.objects.values()).count("zxdg_exported_v2") == 1, "the window is not held for the dialog")
+        bus.respond(handle, *answer)
+        said.expect(f"FilesChosen {told}")
+        tokens.add(token)
+    expect(len(tokens) == 4, f"it asks by {tokens}")
+    # The desktop fails, and then it goes and comes back.
+    press(compositor, said, 2)
+    bus.fail(called(compositor, said)[3])
+    said.expect("FilesChosen []")
+    press(compositor, said, 2)
+    bus.reply(called(compositor, said)[3], "o", "/a")
+    for old, new in (("", ":1.8"), (portal.OWNER, "")):
+        bus.signal("/org/freedesktop/DBus", portal.BUS, "NameOwnerChanged", "sss", portal.DESKTOP, old, new)
+    said.expect("FilesChosen []")
+    expect(said.rest() == "", f"it says too:\n{said.rest()}")
+    expect(sorted(bus.rules) == [
+        "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.portal.Desktop'",
+        "type='signal',sender='org.freedesktop.portal.Desktop',interface='org.freedesktop.portal.Request',member='Response'",
+    ], f"it listens to {bus.rules}")
+    close(compositor, program)
+    said.expect("CloseAsked")
+
+
+def play_no_dialogs(compositor, program, said):
+    """A desktop of an older version, a bus with none, and no bus at all."""
+    start_dialogs(compositor, said, "false")
+    for _ in range(2):
+        press(compositor, said, 1)
+        said.expect("FilesChosen []")
+    close(compositor, program)
+    said.expect("CloseAsked")
+
+
+def play_lost_bus(compositor, program, said):
+    """A compositor that gives no window to others, and a bus that goes, and is there again."""
+    start_dialogs(compositor, said, "true")
+    press(compositor, said, 1)
+    expect(called(compositor, said)[2][0] == "", "the dialog is told of a window")
+    said.bus.leave()
+    said.expect("FilesChosen []")
+    press(compositor, said, 2)
+    path, _, (_, _, given), _ = called(compositor, said)
+    said.bus.respond(f"{path}/request/1_42/{given['handle_token']}", 0, {"uris": ("as", ["file:///a"])})
+    said.expect('FilesChosen ["/a"]')
+    close(compositor, program)
+    said.expect("CloseAsked")
+
+
+def play_closed_dialog(compositor, program, said):
+    """The window is closed before the dialog is."""
+    start_dialogs(compositor, said, "true")
+    press(compositor, said, 1)
+    path, _, (_, _, given), _ = called(compositor, said)
+    close(compositor, program)
+    said.expect("CloseAsked")
+    closed = said.bus.call()[:3]
+    expect(closed == (f"{path}/request/1_42/{given['handle_token']}", "Close", []), f"it ends the dialog by {closed}")
+
+
+def play_pads(compositor, program, said):
+    """Gamepads that are plugged in before the program starts and later, one as `xpad` has it and one by the kernel's rules."""
+    first = said.pads[0]
+    plugged = "PadPlugged 1 a pad of old"
+    started = [said.line() for _ in range(10)]
+    # It is told as the loop starts, and the draws may come before it.
+    expect(sorted(started[5:]) == sorted(["Gamepads true", plugged, "Redraw", "Woken", "Redraw"]), f"it says as it starts {started}")
+    # No window has the keys yet.
+    first.say((virtual_pad.KEY, 0x130, 1), (virtual_pad.ABS, 0, 32767))
+    first.say((virtual_pad.KEY, 0x130, 0))
+    first.say((virtual_pad.KEY, 0x131, 1))
+    # It took them once it has them all, and no event is lost by the time that this waits.
+    time.sleep(0.2)
+    expect(said.rest() == "", f"it says with no keys:\n{said.rest()}")
+    start_keyboard(compositor, said)
+    said.expect("PadMoved 1 LeftX 1.0")
+    first.say((virtual_pad.KEY, 0x131, 0), (virtual_pad.KEY, 0x133, 1))
+    said.expect("PadPressed 1 West true")
+    first.say((virtual_pad.KEY, 0x133, 0), (virtual_pad.ABS, 1, 32767), (virtual_pad.ABS, 2, 255), (virtual_pad.ABS, 0x11, -1))
+    said.expect("PadPressed 1 West false", "PadPressed 1 Up true", "PadMoved 1 LeftY -1.0", "PadMoved 1 LeftTrigger 1.0")
+    # One that comes while the program runs, whose file is the system's alone for a moment.
+    second = virtual_pad.Pad("a pad of rules", 0x54C, [*PAD_KEYS, 0x220, 0x221, 0x222, 0x223], {0x15: (0, 100)})
+    said.pads.append(second)
+    said.expect("PadPlugged 2 a pad of rules")
+    second.say((virtual_pad.KEY, 0x133, 1), (virtual_pad.KEY, 0x223, 1), (virtual_pad.ABS, 0x15, 25))
+    said.expect("PadPressed 2 North true", "PadPressed 2 Right true", "PadMoved 2 LeftTrigger 0.25")
+    # What is held then the kernel lets go of, and whether that is still read is a matter of moments.
+    second.say((virtual_pad.KEY, 0x133, 0), (virtual_pad.KEY, 0x223, 0), (virtual_pad.ABS, 0x15, 0))
+    said.expect("PadPressed 2 North false", "PadPressed 2 Right false", "PadMoved 2 LeftTrigger 0.0")
+    second.end()
+    said.pads.remove(second)
+    said.expect("PadUnplugged 2")
+    # The keys go, and with them the gamepads.
+    compositor.send(compositor.seat["wl_keyboard"], 2, struct.pack("=II", 9, compositor.surface))
+    said.expect("Focused false")
+    first.say((virtual_pad.ABS, 0, -32768))
+    time.sleep(0.2)
+    expect(said.rest() == "", f"it says once the keys are gone:\n{said.rest()}")
+    close(compositor, program)
+    said.expect("CloseAsked")
+
+
+PAD_KEYS = [0x130, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13A, 0x13B, 0x13C, 0x13D, 0x13E]
+STICK, TRIGGER, CROSS = (-32768, 32767), (0, 255), (-1, 1)
+# An Xbox 360's.
+OLD_AXES = {0: STICK, 1: STICK, 2: TRIGGER, 3: STICK, 4: STICK, 5: TRIGGER, 0x10: CROSS, 0x11: CROSS}
+
+
 def play_text_input(compositor, program, said):
     target = compositor.seat["zwp_text_input_v3"]
     compositor.areas.clear()
@@ -1212,7 +1494,7 @@ def play_bar(compositor, program, said):
     """What a person does to a title bar and to the edges that a program has for itself."""
     seat, pointer = compositor.seat["wl_seat"], compositor.seat["wl_pointer"]
     has_edges = not compositor.has_whole_scales
-    for _ in range(4):
+    for _ in range(5):
         said.line()
     said.expect("Redraw", "Woken", "Redraw")
     run_until(compositor, program, lambda: compositor.commits == 3, "two draws")
@@ -1226,6 +1508,11 @@ def play_bar(compositor, program, said):
         return number
 
     bar = surface(False)
+    # Files are for what the program draws.
+    drag_over(compositor, "text/uri-list", target=bar)
+    run_until(compositor, program, lambda: compositor.dragged, "what becomes of the files")
+    expect(compositor.dragged == [("destroy",)], f"what is dragged is told {compositor.dragged}")
+    compositor.send(compositor.seat["wl_data_device"], 2)
     scale = 150 if has_edges else 240
     pixels = "625 500 1.25" if has_edges else "1000 800 2.0"
 
@@ -1402,7 +1689,7 @@ def ended(compositor, program):
     expect(left == [], f"the program left {left}")
 
 
-def run(program_path, script, lacks, is_validated):
+def run(program_path, script, lacks, is_validated, arguments=(), pads=(), bus=None):
     with tempfile.TemporaryDirectory() as folder, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         path = os.path.join(folder, "wayland")
         listener.bind(path)
@@ -1412,10 +1699,12 @@ def run(program_path, script, lacks, is_validated):
         with open(compose, "w") as file:
             file.write(COMPOSE)
         environment = {**os.environ, "WAYLAND_DISPLAY": path, "XCOMPOSEFILE": compose, "LC_ALL": "C.UTF-8"}
+        # Never the one of the person at this machine.
+        environment["DBUS_SESSION_BUS_ADDRESS"] = bus.address if bus else f"unix:path={folder}/none"
         if is_validated:
             environment["VK_INSTANCE_LAYERS"] = "VK_LAYER_KHRONOS_validation"
         said = tempfile.TemporaryFile(dir=folder)
-        program = subprocess.Popen([program_path], env=environment, stdout=said, stderr=said)
+        program = subprocess.Popen([program_path, *arguments], env=environment, stdout=said, stderr=said)
         try:
             while True:
                 connection, _ = listener.accept()
@@ -1427,7 +1716,7 @@ def run(program_path, script, lacks, is_validated):
                     break
             if is_validated:
                 check_validation(program)
-            script(compositor, program, Said(compositor, program, said))
+            script(compositor, program, Said(compositor, program, said, pads, bus))
             return compositor.pictures
         finally:
             program.kill()
@@ -1449,10 +1738,33 @@ def main():
             pictures = run(triangle, play_triangle, lacks, is_validated)
             print(f"{name}: {pictures} pictures are as large as the window and hold the triangle")
         run(events, play_events, set(), False)
+        run(events, play_no_files, set(), False, ["--no-files"])
+        with tempfile.TemporaryDirectory() as folder:
+            for script, version, lacks in (
+                (play_dialogs, 3, set()),
+                (play_no_dialogs, 2, set()),
+                (play_no_dialogs, None, set()),
+                (play_lost_bus, 4, PLAIN),
+                (play_closed_dialog, 4, set()),
+            ):
+                bus = portal.Portal(tempfile.mkdtemp(dir=folder), version)
+                with contextlib.closing(bus):
+                    run(events, script, lacks, False, ["--dialogs", "/usr"], bus=bus)
+            run(events, play_no_dialogs, set(), False, ["--dialogs", "/usr"])
         run(events, play_little, PLAIN, False)
         run(events, play_bar, OWN_BAR, False)
         run(events, play_bar, OWN_WHOLE_BAR, False)
         print("each event is told")
+        if virtual_pad.can_make():
+            pads = [virtual_pad.Pad("a pad of old", 0x45E, PAD_KEYS, OLD_AXES)]
+            try:
+                run(events, play_pads, set(), False, ["--pads"], pads)
+            finally:
+                for pad in pads:
+                    pad.end()
+            print("a gamepad is told")
+        else:
+            print(f"no gamepad is played, as {virtual_pad.PATH} is not there for this person")
     except (Failure, TimeoutError) as failure:
         sys.exit(f"failed: {failure}")
 

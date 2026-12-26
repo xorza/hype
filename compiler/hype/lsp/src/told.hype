@@ -5,8 +5,10 @@ use core.map.Map
 use core.set.Set
 use core.string.String
 use core.vec.Vec
-use framing.write_message
-use json_writer.JsonWriter
+use error_list.ToldError
+use said.notify
+use serial.encode.Encode
+use serial.name.JsonOmit
 
 /// What the editor was told is wrong with each file, by its names for them. A file with nothing wrong is
 /// here while it is open.
@@ -15,52 +17,52 @@ pub struct Told { heap: Heap, files: Map[String, Telling] }
 struct Telling {
     /// The folder of the workspace whose check it is of: none of a file by itself.
     by: Option[String],
-    version: Option[String],
-    /// The errors as JSON.
-    errors: String,
+    version: Option[i32],
+    errors: Vec[ToldError],
 }
 
-comptime NO_ERRORS: &Str = "[]"
+@derive(Encode)
+struct PublishDiagnosticsParams {
+    uri: &Str,
+    @JsonOmit version: Option[i32],
+    diagnostics: &[ToldError],
+}
 
 impl Told {
     pub fn new(heap: Heap) -> Told {
         Told(heap:, files: Map.new(heap))
     }
 
-    /// Tells the errors of the file `name`, a JSON list, in the place of those told before. Of what the
-    /// editor knows already nothing is said.
+    /// Tells the errors of the file `name` in the place of those told before. Of what the editor knows
+    /// already nothing is said.
     pub fn tell(
         self: &mut Self,
         name: &Str,
         by: Option[&Str],
-        version: Option[&Str],
-        errors: String,
+        version: Option[i32],
+        errors: Vec[ToldError],
         out: &mut String,
     ) {
         let heap = self.heap
         let is_known = match self.files.get(name) {
-            Some(known) => text_of(&known.version) == version && known.errors == errors,
-            None => version is None && errors.as_str() == NO_ERRORS,
+            Some(known) => known.version == version && known.errors == errors,
+            None => version is None && errors.is_empty(),
         }
         if !is_known {
-            write(heap, name, version, errors.as_str(), out)
+            write(heap, name, version, errors.as_slice(), out)
         }
-        if version is None && errors.as_str() == NO_ERRORS {
+        if version is None && errors.is_empty() {
             self.files.remove(name).drop()
             return
         }
-        let telling = Telling(
-            by: kept(heap, by),
-            version: kept(heap, version),
-            errors: errors.move(),
-        )
+        let telling = Telling(by: kept(heap, by), version:, errors: errors.move())
         self.files.insert(String.from(heap, name), telling.move()).drop()
     }
 
     /// Takes back what was told of the file `name`.
     pub fn take_back(self: &mut Self, name: &Str, out: &mut String) {
         if self.files.remove(name) is Some(_) {
-            write(self.heap, name, None, NO_ERRORS, out)
+            write(self.heap, name, None, &[], out)
         }
     }
 
@@ -97,24 +99,7 @@ pub fn kept(heap: Heap, text: Option[&Str]) -> Option[String] {
     Some(String.from(heap, text?))
 }
 
-fn write(heap: Heap, name: &Str, version: Option[&Str], errors: &Str, out: &mut String) {
-    mut json = JsonWriter.new(heap)
-    json.open_object()
-    json.name("jsonrpc")
-    json.text("2.0")
-    json.name("method")
-    json.text("textDocument/publishDiagnostics")
-    json.name("params")
-    json.open_object()
-    json.name("uri")
-    json.text(name)
-    if version is Some(version) {
-        json.name("version")
-        json.plain(version)
-    }
-    json.name("diagnostics")
-    json.plain(errors)
-    json.close_object()
-    json.close_object()
-    write_message(json.out.as_str(), out)
+fn write(heap: Heap, name: &Str, version: Option[i32], errors: &[ToldError], out: &mut String) {
+    let params = PublishDiagnosticsParams(uri: name, version:, diagnostics: errors)
+    notify(heap, "textDocument/publishDiagnostics", params.move(), out)
 }

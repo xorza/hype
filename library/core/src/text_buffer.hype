@@ -1,12 +1,12 @@
-//! Text on its way to where it goes, a few hundred bytes at a time and not piece by piece.
+//! Text on its way to where it goes, some hundred bytes at a time and not piece by piece.
 
 use fmt.{Show, Writer}
 
-/// Text on its way to where it goes, 512 bytes at most at a time.
-struct TextBuffer { bytes: Array[u8, 512], len: usize }
+/// Text on its way to where it goes, `N` bytes at most at a time.
+struct TextBuffer[comptime N: usize] { bytes: Array[u8, N], len: usize }
 
-impl TextBuffer {
-    fn new() -> TextBuffer {
+impl[comptime N: usize] TextBuffer[N] {
+    fn new() -> TextBuffer[N] {
         TextBuffer(bytes: Array.filled(0), len: 0)
     }
 
@@ -25,7 +25,12 @@ impl TextBuffer {
 
 /// Hands the text of `text` to `sink`, in few pieces.
 export fn show_buffered(text: Fmt, sink: &mut fn(&Str)) {
-    mut buffer = TextBuffer.new()
+    show_whole[512](text, sink)
+}
+
+/// As `show_buffered`, and in one piece where it has no more than `N` bytes.
+export fn show_whole[comptime N: usize](text: Fmt, sink: &mut fn(&Str)) {
+    mut buffer = TextBuffer[N].new()
     text.show(
         &mut Writer.new(|piece| {
             if piece.len() > buffer.bytes.len() - buffer.len {

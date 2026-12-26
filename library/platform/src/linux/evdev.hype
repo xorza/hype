@@ -1,0 +1,145 @@
+//! What is used of the kernel's devices of input, by the names of `linux/input.h`, `linux/input-event-codes.h` and `sys/inotify.h`.
+
+@when(target.os == Os.Linux) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+
+export unsafe extern "libc.so.6" fn open(path: *u8, flags: i32) -> i32
+/// Below 0 where it fails. What `argument` points to is told by `request`.
+export unsafe extern "libc.so.6" fn ioctl(file: i32, request: u64, argument: *mut u8) -> i32
+export unsafe extern "libc.so.6" fn inotify_init1(flags: i32) -> i32
+export unsafe extern "libc.so.6" fn inotify_add_watch(file: i32, path: *u8, mask: u32) -> i32
+export unsafe extern "libc.so.6" fn opendir(path: *u8) -> Option[*mut u8]
+export unsafe extern "libc.so.6" fn readdir(folder: *mut u8) -> Option[*dirent]
+export unsafe extern "libc.so.6" fn closedir(folder: *mut u8) -> i32
+
+@layout(c)
+@derive(Copy)
+export struct input_event {
+    /// Since when, in seconds and what is left of one in microseconds.
+    export tv_sec: i64 = 0,
+    export tv_usec: i64 = 0,
+    export type: u16 = 0,
+    export code: u16 = 0,
+    export value: i32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct input_id {
+    export bustype: u16 = 0,
+    export vendor: u16 = 0,
+    export product: u16 = 0,
+    export version: u16 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct input_absinfo {
+    export value: i32 = 0,
+    export minimum: i32 = 0,
+    export maximum: i32 = 0,
+    export fuzz: i32 = 0,
+    export flat: i32 = 0,
+    export resolution: i32 = 0,
+}
+
+/// What stands before a name of `len` bytes, the zeros after it among them.
+@layout(c)
+@derive(Copy)
+export struct inotify_event {
+    export wd: i32,
+    export mask: u32,
+    export cookie: u32,
+    export len: u32,
+}
+
+/// `d_name` ends with a zero.
+@layout(c)
+@derive(Copy)
+export struct dirent {
+    export d_ino: u64,
+    export d_off: i64,
+    export d_reclen: u16,
+    export d_type: u8,
+    export d_name: Array[u8, 256],
+}
+
+export comptime O_RDONLY = 0_i32
+export comptime ENODEV = 19_i32
+export comptime IN_ATTRIB = 4_u32
+export comptime IN_CREATE = 0x100_u32
+export comptime IN_Q_OVERFLOW = 0x4000_u32
+
+export comptime EV_SYN = 0_u16
+export comptime EV_KEY = 1_u16
+export comptime EV_ABS = 3_u16
+export comptime SYN_REPORT = 0_u16
+export comptime SYN_DROPPED = 3_u16
+
+export comptime BTN_SOUTH = 0x130_u16
+export comptime BTN_EAST = 0x131_u16
+export comptime BTN_NORTH = 0x133_u16
+export comptime BTN_WEST = 0x134_u16
+export comptime BTN_TL = 0x136_u16
+export comptime BTN_TR = 0x137_u16
+export comptime BTN_TL2 = 0x138_u16
+export comptime BTN_TR2 = 0x139_u16
+export comptime BTN_SELECT = 0x13a_u16
+export comptime BTN_START = 0x13b_u16
+export comptime BTN_MODE = 0x13c_u16
+export comptime BTN_THUMBL = 0x13d_u16
+export comptime BTN_THUMBR = 0x13e_u16
+export comptime BTN_DPAD_UP = 0x220_u16
+export comptime BTN_DPAD_DOWN = 0x221_u16
+export comptime BTN_DPAD_LEFT = 0x222_u16
+export comptime BTN_DPAD_RIGHT = 0x223_u16
+export comptime BTN_TRIGGER_HAPPY1 = 0x2c0_u16
+export comptime BTN_TRIGGER_HAPPY2 = 0x2c1_u16
+export comptime BTN_TRIGGER_HAPPY3 = 0x2c2_u16
+export comptime BTN_TRIGGER_HAPPY4 = 0x2c3_u16
+
+export comptime ABS_X = 0_u16
+export comptime ABS_Y = 1_u16
+export comptime ABS_Z = 2_u16
+export comptime ABS_RX = 3_u16
+export comptime ABS_RY = 4_u16
+export comptime ABS_RZ = 5_u16
+export comptime ABS_GAS = 9_u16
+export comptime ABS_BRAKE = 10_u16
+export comptime ABS_HAT0X = 16_u16
+export comptime ABS_HAT0Y = 17_u16
+export comptime ABS_HAT1X = 18_u16
+export comptime ABS_HAT1Y = 19_u16
+export comptime ABS_HAT2X = 20_u16
+export comptime ABS_HAT2Y = 21_u16
+
+/// Who made it and what it is, an `input_id`.
+export comptime EVIOCGID = 0x8008_4502_u64
+
+/// Its name, of up to `len` bytes, and a zero where there is room for one. The call gives how many bytes were written.
+export fn EVIOCGNAME(len: usize) -> u64 {
+    asks(0x06, len)
+}
+
+/// Which keys are down, a bit for each.
+export fn EVIOCGKEY(len: usize) -> u64 {
+    asks(0x18, len)
+}
+
+/// Which codes it has of the kind `type`, a bit for each.
+export fn EVIOCGBIT(type: u16, len: usize) -> u64 {
+    asks(0x20 + u64.from(type), len)
+}
+
+/// Where an axis is and how far it goes, an `input_absinfo`.
+export fn EVIOCGABS(axis: u16) -> u64 {
+    asks(0x40 + u64.from(axis), 24)
+}
+
+/// `_IOC(_IOC_READ, 'E', number, len)`.
+fn asks(number: u64, len: usize) -> u64 {
+    0x8000_4500 | u64.from(len) << 16 | number
+}

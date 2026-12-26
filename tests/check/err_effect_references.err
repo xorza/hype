@@ -52,12 +52,6 @@ src/main.hype:46:48: error: `close` is private to its module
 src/files.hype:2:8: note: declared here
     fn close(self: &Self, number: i64) -> i64
        ^^^^^
-src/main.hype:58:15: error: this holds what uses an effect, and an implementation of `Fs` uses none
-    with Fs = Over(fs: Fs) { Fs.size() }
-              ^^^^^^^^^^^^
-src/main.hype:62:15: error: what `fs` holds may use an effect, and an implementation of `Fs` uses none
-    with Fs = Over(fs:) { Fs.size() }
-              ^^^^^^^^^
 src/main.hype:71:35: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
 fn changed() uses Out { let out = Out }
                                   ^^^

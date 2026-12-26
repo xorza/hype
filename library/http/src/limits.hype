@@ -1,5 +1,6 @@
 //! What the other end may have this one hold or wait for, each a number of its own.
 
+use core.cmp.Eq
 use core.marker.Copy
 use std.clock.Duration
 
@@ -30,6 +31,17 @@ export struct ClientLimits {
     export handshake_time: Duration = HANDSHAKE_TIME,
     /// How many redirects of one request it follows. One more is an error.
     export redirect_count_max: usize = 10,
+    export packing: Packing = Packing.AsSent,
+}
+
+/// Who has to do with it that a server may pack what it answers.
+@derive(Copy, Eq)
+export enum Packing {
+    /// The program, by its own headers. It is given each body as it was sent.
+    AsSent,
+    /// The client. `send` and `get` ask for gzip and give what was packed: then the answer has neither a `content-encoding` nor a
+    /// `length`, as both told of what was sent. A request with an `accept-encoding` or a `range`, and a `Head`, is left as it is.
+    Gzip,
 }
 
 /// What a server holds for those who ask.

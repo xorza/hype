@@ -165,6 +165,10 @@ unsafe impl[T: Send, @must_close U] Send for Vec[T] {
     type Output = Vec[T]
 }
 impl[T] [T] { }
+impl Log for FileLog
+        uses Fs, std.net.Net {
+    fn write(self: &Self) { }
+}
 impl Pair[i32, i32] { }
 
 fn none() { }

@@ -1,0 +1,50 @@
+use core.alloc.Heap
+use core.iter.Iterator
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+use log.{Level, Log, Record}
+use log.log_line.LogLine
+
+/// Keeps each record, for a test to look at.
+export struct KeptLog { heap: Heap, kept: Mutex[Vec[Kept]] }
+
+struct Kept { level: Level, text: String, line: String }
+
+impl KeptLog {
+    export fn new(heap: Heap) -> KeptLog {
+        KeptLog(heap:, kept: Mutex.new(Vec.new(heap)))
+    }
+
+    /// Whether there is a record of `level` with this text, whatever its fields.
+    export fn has(self: &Self, level: Level, text: &Str) -> bool {
+        self.kept.lock(|kept| {
+            kept.iter().any(|record| record.level == level && record.text.as_str() == text)
+        })
+    }
+
+    /// Every record in its order, each a line as `LineLog` writes it, with no time: `info served path=/a status=200`.
+    export fn lines(self: &Self) -> String {
+        self.kept.lock(|kept| {
+            mut lines = String.new(self.heap)
+            for record in kept.iter() {
+                lines.append("${record.line}\n")
+            }
+            lines.move()
+        })
+    }
+}
+
+impl Log for KeptLog {
+    fn is_on(self: &Self, _level: Level) -> bool {
+        true
+    }
+
+    fn write(self: &Self, record: &Record) {
+        let text = String.from(self.heap, record.text)
+        let line = String.from(self.heap, LogLine(time: None, record:))
+        self.kept.lock(move |kept| {
+            kept.push(Kept(level: record.level, text: text.move(), line: line.move()))
+        })
+    }
+}

@@ -1,0 +1,238 @@
+//! Gamepads by GameController, which calls on the first thread, in the loops of AppKit too.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.mem.size_of
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use macos.session_state.State
+use pad.PadId
+use pads.{PadReading, Pads}
+use placed.{end_placed, room}
+use platform.macos.app_kit.AppKitMethods
+use platform.macos.game_controller.{
+    GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, PadHandler,
+    PadMethods,
+}
+use platform.macos.metal.{BLOCK_IS_GLOBAL, BlockDescriptor, _NSConcreteGlobalBlock}
+use platform.macos.objective_c.{
+    Id, Method, MethodTable, Selector, class, objc_release, objc_retain, selector,
+}
+
+/// The methods of the program's delegate that are called with a notification.
+pub comptime CAME = "padCame:\0"
+pub comptime WENT = "padWent:\0"
+
+/// What GameController calls, at an address of its own.
+struct Handler { block: PadHandler, descriptor: BlockDescriptor }
+
+struct Device {
+    id: PadId,
+    controller: Id,
+    /// Its `GCExtendedGamepad`, which lives as long.
+    gamepad: Id,
+}
+
+pub struct PadDevices {
+    heap: Heap,
+    methods: PadMethods,
+    /// Who is told of what comes and goes.
+    delegate: Id,
+    handler: *mut Handler,
+    open: Vec[Device],
+}
+
+impl PadDevices {
+    pub unsafe fn new(heap: Heap, state: *mut State, delegate: Id) -> PadDevices {
+        unsafe {
+            let methods = PadMethods.load()
+            let handler: *mut Handler = room(heap)
+            handler.write(
+                Handler(
+                    block: PadHandler(
+                        isa: &_NSConcreteGlobalBlock,
+                        flags: BLOCK_IS_GLOBAL,
+                        invoke: changed,
+                        descriptor: &(*handler).descriptor,
+                        context: state.cast(),
+                    ),
+                    descriptor: BlockDescriptor(size: size_of[PadHandler]()),
+                ),
+            )
+            let center = center_of(&methods)
+            let add = methods.addObserver_selector_name_object_
+            let came = GCControllerDidConnectNotification
+            let went = GCControllerDidDisconnectNotification
+            (add.call)(center, add.name, delegate, selector(CAME), came, Id())
+            (add.call)(center, add.name, delegate, selector(WENT), went, Id())
+            PadDevices(heap:, methods:, delegate:, handler:, open: Vec.new(heap))
+        }
+    }
+
+    pub unsafe fn end(self: Self) {
+        let PadDevices(heap:, methods:, delegate:, handler:, open:) = self.move()
+        unsafe {
+            let remove = methods.removeObserver_
+            (remove.call)(center_of(&methods), remove.name, delegate)
+            for device in open.move() {
+                forget(&methods, device.move())
+            }
+            end_placed(heap, handler)
+        }
+    }
+
+    /// Takes those that are there already.
+    pub unsafe fn find_all(
+        self: &mut Self,
+        app_kit: &AppKitMethods,
+        pads: &mut Pads,
+        events: &mut Deque[Event],
+    ) {
+        unsafe {
+            let list = self.methods.controllers
+            let list = (list.call)(class("GCController\0"), list.name)
+            let count = app_kit.foundation.count
+            for nth in 0..(count.call)(list, count.name) {
+                self.add(app_kit, app_kit.object.item(list, nth), pads, events)
+            }
+        }
+    }
+
+    /// Takes the controller that a notification tells of.
+    pub unsafe fn come(
+        self: &mut Self,
+        app_kit: &AppKitMethods,
+        note: Id,
+        pads: &mut Pads,
+        events: &mut Deque[Event],
+    ) {
+        unsafe { self.add(app_kit, get(note, &self.methods.object), pads, events) }
+    }
+
+    pub unsafe fn go(self: &mut Self, note: Id, pads: &mut Pads, events: &mut Deque[Event]) {
+        unsafe {
+            let controller = get(note, &self.methods.object).number
+            let at = self.open.iter().position(|it| it.controller.number == controller) else {
+                return
+            }
+            let device = self.open.remove(at)
+            pads.unplug(device.id, events)
+            forget(&self.methods, device.move())
+        }
+    }
+
+    unsafe fn add(
+        self: &mut Self,
+        app_kit: &AppKitMethods,
+        controller: Id,
+        pads: &mut Pads,
+        events: &mut Deque[Event],
+    ) {
+        // One that is there may be told of again.
+        if self.open.iter().any(|it| it.controller.number == controller.number) {
+            return
+        }
+        unsafe {
+            let gamepad = get(controller, &self.methods.extendedGamepad)
+            // A remote is a controller too.
+            if gamepad.number == 0 {
+                return
+            }
+            objc_retain(controller).drop()
+            let name = app_kit.object.text(get(controller, &self.methods.vendorName))
+            let reading = reading_of(&self.methods, gamepad)
+            let id = pads.plug(String.from(self.heap, name), &reading, events)
+            let set = self.methods.setValueChangedHandler_
+            let block: *PadHandler = &(*self.handler).block
+            (set.call)(gamepad, set.name, Some(block))
+            self.open.push(Device(id:, controller:, gamepad:))
+        }
+    }
+
+    /// Takes where each stands now. While the program was not at the front it was told nothing.
+    pub unsafe fn renew(self: &Self, pads: &mut Pads, events: &mut Deque[Event]) {
+        for device in &self.open {
+            pads.read(device.id, &unsafe { reading_of(&self.methods, device.gamepad) }, events)
+        }
+    }
+
+    unsafe fn read(self: &Self, gamepad: Id, pads: &mut Pads, events: &mut Deque[Event]) {
+        let device = self.open.iter().find(|it| it.gamepad.number == gamepad.number) else { return }
+        pads.read(device.id, &unsafe { reading_of(&self.methods, gamepad) }, events)
+    }
+}
+
+unsafe fn center_of(methods: &PadMethods) -> Id {
+    unsafe { get(class("NSNotificationCenter\0"), &methods.defaultCenter) }
+}
+
+unsafe fn forget(methods: &PadMethods, device: Device) {
+    unsafe {
+        let set = methods.setValueChangedHandler_
+        (set.call)(device.gamepad, set.name, None)
+        objc_release(device.controller)
+    }
+}
+
+/// It is called for each part that changed, and what else did is taken with the first.
+unsafe extern fn changed(block: *PadHandler, gamepad: Id, _part: Id) {
+    unsafe {
+        let state: *mut State = (*block).context.cast()
+        let State(pads:, pad_devices:, events:, ..) = &mut *state
+        if pad_devices is Some(devices) {
+            devices.read(gamepad, pads, events)
+        }
+    }
+}
+
+unsafe fn get(of: Id, method: &Method[extern fn(Id, Selector) -> Id]) -> Id {
+    unsafe { (method.call)(of, method.name) }
+}
+
+/// A part that the gamepad lacks is none, and what none is asked is 0.
+unsafe fn reading_of(methods: &PadMethods, gamepad: Id) -> PadReading {
+    unsafe {
+        let cross = get(gamepad, &methods.dpad)
+        let buttons = [
+            get(gamepad, &methods.buttonA),
+            get(gamepad, &methods.buttonB),
+            get(gamepad, &methods.buttonX),
+            get(gamepad, &methods.buttonY),
+            get(cross, &methods.up),
+            get(cross, &methods.down),
+            get(cross, &methods.left),
+            get(cross, &methods.right),
+            get(gamepad, &methods.leftShoulder),
+            get(gamepad, &methods.rightShoulder),
+            get(gamepad, &methods.leftThumbstickButton),
+            get(gamepad, &methods.rightThumbstickButton),
+            get(gamepad, &methods.buttonOptions),
+            get(gamepad, &methods.buttonMenu),
+            get(gamepad, &methods.buttonHome),
+        ]
+        let left = get(gamepad, &methods.leftThumbstick)
+        let right = get(gamepad, &methods.rightThumbstick)
+        let axes = [
+            get(left, &methods.xAxis),
+            get(left, &methods.yAxis),
+            get(right, &methods.xAxis),
+            get(right, &methods.yAxis),
+            get(gamepad, &methods.leftTrigger),
+            get(gamepad, &methods.rightTrigger),
+        ]
+        mut reading = PadReading()
+        for nth in 0..buttons.len() {
+            reading.are_down[nth] = (methods.isPressed.call)(buttons[nth], methods.isPressed.name)
+        }
+        for nth in 0..axes.len() {
+            reading.places[nth] = (methods.value.call)(axes[nth], methods.value.name)
+        }
+        reading
+    }
+}

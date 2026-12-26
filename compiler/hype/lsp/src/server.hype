@@ -1,5 +1,10 @@
 //! What the server knows and what it answers, a message at a time.
 
+use abilities.{FILE_WATCH, Introduction}
+use asked.{
+    Cancelled, Changed, FILE_CHANGED, FileChange, FilesChanged, Head, OfDocument, OfSearch, Opened,
+    OpenedText, Started, params,
+}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -11,10 +16,7 @@ use core.string.String
 use core.vec.Vec
 use document.{Document, Homed, Place}
 use documents.Documents
-use drawn.write_color_options
 use error_list.Style
-use framing.write_message
-use ide.actions.ACTION_KINDS
 use ide.change.changed
 use ide.completion.{AskedText, CURSOR_NAME, Completion, completion}
 use ide.file_kind.FileKind
@@ -22,21 +24,24 @@ use ide.folding.folds
 use ide.outline.{Symbol, outline}
 use ide.text_edit.format
 use ide.trial.{Trial, Tried}
-use json.{Json, Value}
-use json_writer.JsonWriter
-use offers.{write_completion, write_edit}
+use offers.completion_list
 use picked.Picked
-use position.{Encoding, offset, write_range}
-use protocol.{Failure, REQUEST_FAILED, action_kind, fold_kind, symbol_kind}
-use question.{Checked, Question, QuestionKind, Reach, version_of}
+use position.{Encoding, Range, offset, range}
+use protocol.{Failure, REQUEST_FAILED, fold_kind, symbol_kind}
+use question.{AskedQuestion, Checked, Question, QuestionKind, Reach}
+use said.{Edit, answer, answer_null, ask, edit, fail_request, refuse}
 use search.Search
 use sema.drive.check_cursor
 use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
+use serial.decode.Decode
+use serial.encode.Encode
+use serial.json.value.Json
+use serial.name.{JsonNames, JsonOmit, Spelling}
 use source.report.Report
 use source.source_file.SourceFile
-use told.{Told, text_of}
+use told.Told
 use uri
 use workspaces.{Listener, Workspaces, file_at}
 
@@ -49,8 +54,6 @@ export struct Server {
     /// Whether the editor asks again for the colors, and for the hints, where it is asked to.
     redraws_colors: bool,
     redraws_hints: bool,
-    /// Whether the editor asks for the changes of an action once one is picked.
-    resolves_actions: bool,
     /// How many times it was asked to.
     ask_count: usize,
     documents: Documents,
@@ -120,7 +123,6 @@ impl Server {
             tells_files: false,
             redraws_colors: false,
             redraws_hints: false,
-            resolves_actions: false,
             ask_count: 0,
             documents: Documents.new(heap),
             workspaces: Workspaces.new(heap),
@@ -217,7 +219,7 @@ impl Server {
                 )
             },
             _, _, _ => {
-                self.answer_null(question.id.as_str(), out)
+                answer_null(heap, &question.id, out)
                 None
             },
         }
@@ -227,7 +229,7 @@ impl Server {
     /// wait.
     fn changes_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
         let heap = self.heap
-        let id = question.id.as_str()
+        let id = &question.id
         let reach = match &question.kind {
             .Action(reach:, ..) => *reach,
             _ => Reach.Program,
@@ -244,7 +246,7 @@ impl Server {
             },
             .Checked(checked) => checked,
         }
-        let picked = Picked.of(&question.kind, checked, &self.documents, self.style)
+        let picked = Picked.of(&question, checked, &self.documents, self.style)
         let Picked(tried: Tried(changes:, trial:, ..), answer:) = match picked.move() {
             Ok(picked) => picked.move(),
             Err(why) => {
@@ -320,12 +322,12 @@ impl Server {
             },
             .Trial(question:, trial:, answer:, file_count:) => {
                 let program = given.move() catch _ {
-                    return self.refuse(question.id.as_str(), FILES_CHANGED, out)
+                    return self.refuse(&question.id, FILES_CHANGED, out)
                 }
                 if program.sources.files().len() != file_count {
                     return self.outdated(folder, program.move(), question.move(), out)
                 }
-                let id = question.id.as_str()
+                let id = &question.id
                 return self.finish_trial(folder, id, &trial, answer.as_str(), program.move(), out)
             },
         }
@@ -348,15 +350,13 @@ impl Server {
         given: Result[Program, Report],
         out: &mut String,
     ) {
-        mut program = given.move() catch _ { return self.answer_null(question.id.as_str(), out) }
+        mut program = given.move() catch _ { return answer_null(self.heap, &question.id, out) }
         let document = question.document(&self.documents)
         if completion_in(&mut program, document, asked) is Some(completion) {
-            mut json = self.answer(question.id.as_str())
-            write_completion(self.heap, &document.source, &completion, self.style, &mut json)
-            json.close_object()
-            write_message(json.out.as_str(), out)
+            let list = completion_list(self.heap, &document.source, &completion, self.style)
+            answer(self.heap, &question.id, list.move(), out)
         } else {
-            self.answer_null(question.id.as_str(), out)
+            answer_null(self.heap, &question.id, out)
         }
         self.workspaces.take_back(folder, program.move())
     }
@@ -372,17 +372,17 @@ impl Server {
     ) {
         self.workspaces.take_back(folder, program.move())
         if question.outdated_count == OUTDATED_COUNT_MAX {
-            return self.refuse(question.id.as_str(), FILES_CHANGED, out)
+            return self.refuse(&question.id, FILES_CHANGED, out)
         }
         question.outdated_count += 1
         self.questions.push(question.move())
     }
 
-    /// Gives `answer`, where the program that has the changes is what it is to be.
+    /// Gives the message `answer`, where the program that has the changes is what it is to be.
     fn finish_trial(
         self: &mut Self,
         folder: &Str,
-        id: &Str,
+        id: &Json,
         trial: &Trial,
         answer: &Str,
         mut program: Program,
@@ -391,10 +391,7 @@ impl Server {
         if trial.refusal(&mut program) is Some(why) {
             self.refuse(id, why.as_str(), out)
         } else {
-            mut json = self.answer(id)
-            json.plain(answer)
-            json.close_object()
-            write_message(json.out.as_str(), out)
+            out.append(answer)
         }
         self.workspaces.take_back(folder, program.move())
     }
@@ -418,22 +415,14 @@ impl Server {
     /// Has the editor ask for the colors and the hints again: what it has may be from before a change of another
     /// file, or before a body that reflects was checked.
     fn ask_to_draw(self: &mut Self, out: &mut String) {
+        let nothing: Option[()] = None
         for (is_known:, method:) in &[
             (is_known: self.redraws_colors, method: "workspace/semanticTokens/refresh"),
             (is_known: self.redraws_hints, method: "workspace/inlayHint/refresh"),
         ] {
             if *is_known {
                 self.ask_count += 1
-                mut json = JsonWriter.new(self.heap)
-                json.open_object()
-                json.name("jsonrpc")
-                json.text("2.0")
-                json.name("id")
-                json.plain(self.ask_count)
-                json.name("method")
-                json.text(*method)
-                json.close_object()
-                write_message(json.out.as_str(), out)
+                ask(self.heap, self.ask_count, *method, nothing, out)
             }
         }
     }
@@ -493,111 +482,92 @@ impl Server {
     /// as one that is no JSON, and the next is read.
     export fn receive(self: &mut Self, message: &[u8], out: &mut String) -> Next {
         let heap = self.heap
-        let parsed = if Str.from_bytes(message) is Some(text) {
-            Json.parse(heap, text)
-        } else {
-            None
-        }
-        let json = parsed.move() else {
-            self.fail_request("null", Failure.NoJson, out)
+        let message = Str.from_bytes(message) else {
+            fail_request(heap, &Json.Null, Failure.NoJson, out)
             return Next.Message
         }
-        let message = json.root()
-        let id = message.get("id")
-        let named = message.get("method")
-        let method = if named is Some(named) { named.text() } else { None }
-        let method = method else {
-            // An answer to what the server asked, which is nothing.
-            if message.get("result") is None && message.get("error") is None {
-                self.fail_request(id_text(heap, id).as_str(), Failure.BadRequest, out)
-            }
+        let head = Head.read(heap, message) catch failure {
+            fail_request(heap, &Json.Null, failure, out)
             return Next.Message
         }
-        let params = message.get("params")
-        if id is Some(_) {
-            self.request(id_text(heap, id).as_str(), method, params, out)
+        let is_answer = head.is_answer()
+        let Head(id:, method:, ..) = head.move()
+        let method = match &method {
+            .Text(method) => method.as_str(),
+            _ => {
+                if !is_answer {
+                    fail_request(heap, &id, Failure.BadRequest, out)
+                }
+                return Next.Message
+            },
+        }
+        if !(id is .Null) {
+            self.request(id.move(), method, message, out)
             return Next.Message
         }
         if method == "exit" {
             return Next.Exit(if self.stage == Stage.Ended { 0 } else { 1 })
         }
-        if self.stage == Stage.Started && method == "initialized" && self.tells_files {
-            self.ask_for_files(out)
-        }
-        if self.stage == Stage.Started && params is Some(params) {
+        if self.stage == Stage.Started {
+            if method == "initialized" && self.tells_files {
+                self.ask_for_files(out)
+            }
             // One that is not well formed has nobody to tell.
-            self.notice(method, params, out).drop()
+            self.notice(method, message, out).drop()
         }
         Next.Message
     }
 
-    fn request(self: &mut Self, id: &Str, method: &Str, params: Option[Value], out: &mut String) {
-        match self.stage, method {
-            .New, "initialize" => { },
-            .New, _ => return self.fail_request(id, Failure.NotStarted, out),
-            .Ended, _ => return self.fail_request(id, Failure.BadRequest, out),
-            .Started, "initialize" => return self.fail_request(id, Failure.BadRequest, out),
-            .Started, _ => { },
+    fn request(self: &mut Self, id: Json, method: &Str, message: &Str, out: &mut String) {
+        let heap = self.heap
+        let is_first = method == "initialize"
+        let wrong = match self.stage {
+            .New => (!is_first).then(|| Failure.NotStarted),
+            .Started => is_first.then(|| Failure.BadRequest),
+            .Ended => Some(Failure.BadRequest),
         }
-        if QuestionKind.of_method(self.heap, method, params) is Some(kind) {
-            return match kind.move() {
-                Ok(kind) => self.ask(id, kind.move(), params, out),
-                Err(failure) => self.fail_request(id, failure, out),
-            }
+        if wrong is Some(failure) {
+            return fail_request(heap, &id, failure, out)
         }
-        if method == "workspace/symbol" {
-            return self.search(id, params, out)
+        let question = QuestionKind.of_method(heap, method, message) catch failure {
+            return fail_request(heap, &id, failure, out)
         }
-        mut json = self.answer(id)
+        if question.move() is Some(AskedQuestion(uri:, kind:)) {
+            return self.ask(id.move(), uri.move(), kind.move(), out)
+        }
         let done = match method {
-            "initialize" => self.start(params, &mut json),
+            "initialize" => self.start(&id, message, out),
             "shutdown" => {
                 self.stage = Stage.Ended
-                json.plain("null")
+                answer_null(heap, &id, out)
                 Ok(())
             },
-            "textDocument/formatting" => self.formatting(params, &mut json),
-            "textDocument/documentSymbol" => self.symbols(params, &mut json),
-            "textDocument/foldingRange" => self.folding(params, &mut json),
+            "workspace/symbol" => return self.search(id.move(), message, out),
+            "textDocument/formatting" => self.formatting(&id, message, out),
+            "textDocument/documentSymbol" => self.symbols(&id, message, out),
+            "textDocument/foldingRange" => self.folding(&id, message, out),
             _ => Err(Failure.UnknownMethod),
         }
-        match done {
-            Ok(_) => {
-                json.close_object()
-                write_message(json.out.as_str(), out)
-            },
-            Err(failure) => self.fail_request(id, failure, out),
+        if done is Err(failure) {
+            fail_request(heap, &id, failure, out)
         }
     }
 
-    /// Answers a question, or keeps it until it can be.
-    fn ask(self: &mut Self, id: &Str, kind: QuestionKind, params: Option[Value], out: &mut String) {
-        let asked = if kind is .Action(..) { data_of(params) } else { params }
-        match uri_of(asked) {
-            Some(name) if self.documents.get(name) is Some(_) => {
-                if self.is_full() {
-                    return self.fail_request(id, Failure.TooMany, out)
-                }
-                if &kind is .Action(version:, ..) {
-                    let document = self.documents.get(name) else { return }
-                    if text_of(version) != text_of(&document.version) {
-                        return self.fail_request(id, Failure.Changed, out)
-                    }
-                }
-                let id = String.from(self.heap, id)
-                let name = String.from(self.heap, name)
-                self.questions.push(
-                    Question(
-                        id: id.move(),
-                        kind: kind.move(),
-                        name: name.move(),
-                        outdated_count: 0,
-                    ),
-                )
-                self.answer_questions(out)
-            },
-            _ => self.fail_request(id, Failure.BadParams, out),
+    /// Answers a question of the document `name`, or keeps it until it can be.
+    fn ask(self: &mut Self, id: Json, name: String, kind: QuestionKind, out: &mut String) {
+        let document = self.documents.get(name.as_str()) else {
+            return fail_request(self.heap, &id, Failure.BadParams, out)
         }
+        if self.is_full() {
+            return fail_request(self.heap, &id, Failure.TooMany, out)
+        }
+        if &kind is .Action(version:, ..) && *version != document.version {
+            return fail_request(self.heap, &id, Failure.Changed, out)
+        }
+        self.questions.push(
+            Question(id: id.move(), kind: kind.move(), name: name.move(), outdated_count: 0),
+        )
+        self.answer_questions(out)
     }
 
     /// Whether as many wait as are kept.
@@ -606,13 +576,14 @@ impl Server {
     }
 
     /// Answers what the workspaces declare, or keeps the question until they are read.
-    fn search(self: &mut Self, id: &Str, params: Option[Value], out: &mut String) {
-        let asked = query_of(params) else { return self.fail_request(id, Failure.BadParams, out) }
-        if self.is_full() {
-            return self.fail_request(id, Failure.TooMany, out)
+    fn search(self: &mut Self, id: Json, message: &Str, out: &mut String) {
+        let OfSearch(query:) = params(self.heap, message) catch failure {
+            return fail_request(self.heap, &id, failure, out)
         }
-        let id = String.from(self.heap, id)
-        self.searches.push(Search(id: id.move(), asked: String.from(self.heap, asked)))
+        if self.is_full() {
+            return fail_request(self.heap, &id, Failure.TooMany, out)
+        }
+        self.searches.push(Search(id: id.move(), asked: query.move()))
         self.answer_questions(out)
     }
 
@@ -622,17 +593,8 @@ impl Server {
         }
         let programs = self.workspaces.programs() else { return }
         for search in &self.searches {
-            mut json = self.answer(search.id.as_str())
             let encoding = self.style.encoding
-            search.write_answer(
-                self.heap,
-                programs.as_slice(),
-                &self.documents,
-                encoding,
-                &mut json,
-            )
-            json.close_object()
-            write_message(json.out.as_str(), out)
+            search.answer(self.heap, programs.as_slice(), &self.documents, encoding, out)
         }
         self.searches.clear()
     }
@@ -645,24 +607,17 @@ impl Server {
                 self.questions.push(question.move())
                 continue
             }
-            mut json = self.answer(question.id.as_str())
             match self.workspaces.checked(question.document(&self.documents), reach) {
-                .Waits => {
-                    self.questions.push(question.move())
-                    continue
-                },
-                .Alone => json.plain("null"),
+                .Waits => self.questions.push(question.move()),
+                .Alone => answer_null(self.heap, &question.id, out),
                 .Checked(checked) => {
                     let encoding = self.style.encoding
-                    let said = question.write_answer(checked, &self.documents, encoding, &mut json)
+                    let said = question.answer(checked, &self.documents, encoding, out)
                     if said.move() is Err(why) {
-                        self.refuse(question.id.as_str(), why.as_str(), out)
-                        continue
+                        self.refuse(&question.id, why.as_str(), out)
                     }
                 },
             }
-            json.close_object()
-            write_message(json.out.as_str(), out)
         }
     }
 
@@ -670,7 +625,7 @@ impl Server {
     fn end_questions(self: &mut Self, name: &Str, out: &mut String) {
         for question in replace(&mut self.questions, Vec.new(self.heap)) {
             if question.name.as_str() == name {
-                self.fail_request(question.id.as_str(), Failure.Changed, out)
+                fail_request(self.heap, &question.id, Failure.Changed, out)
             } else {
                 self.questions.push(question.move())
             }
@@ -678,222 +633,80 @@ impl Server {
     }
 
     /// Ends the request `id` where it waits still. One that has its answer says nothing.
-    fn cancel(self: &mut Self, id: &Str, out: &mut String) {
-        if self.questions.iter().position(|question| question.id.as_str() == id) is Some(at) {
+    fn cancel(self: &mut Self, id: &Json, out: &mut String) {
+        if self.questions.iter().position(|question| question.id == *id) is Some(at) {
             self.questions.remove(at).drop()
-        } else if self.searches.iter().position(|search| search.id.as_str() == id) is Some(at) {
+        } else if self.searches.iter().position(|search| search.id == *id) is Some(at) {
             self.searches.remove(at).drop()
         } else {
             return
         }
-        self.fail_request(id, Failure.Cancelled, out)
-    }
-
-    /// An answer to the request `id` up to its result, whose object is open.
-    fn answer(self: &Self, id: &Str) -> JsonWriter {
-        mut json = self.said_to(id)
-        json.name("result")
-        json
-    }
-
-    fn said_to(self: &Self, id: &Str) -> JsonWriter {
-        mut json = JsonWriter.new(self.heap)
-        json.open_object()
-        json.name("jsonrpc")
-        json.text("2.0")
-        json.name("id")
-        json.plain(id)
-        json
-    }
-
-    fn answer_null(self: &Self, id: &Str, out: &mut String) {
-        mut json = self.answer(id)
-        json.plain("null")
-        json.close_object()
-        write_message(json.out.as_str(), out)
-    }
-
-    fn fail_request(self: &Self, id: &Str, failure: Failure, out: &mut String) {
-        self.write_error(id, failure.code(), failure.message(), out)
+        fail_request(self.heap, id, Failure.Cancelled, out)
     }
 
     /// Says to a person why what they ask for is not done.
-    fn refuse(self: &Self, id: &Str, why: &Str, out: &mut String) {
-        self.write_error(id, REQUEST_FAILED, why, out)
+    fn refuse(self: &Self, id: &Json, why: &Str, out: &mut String) {
+        refuse(self.heap, id, REQUEST_FAILED, why, out)
     }
 
-    fn write_error(self: &Self, id: &Str, code: i32, message: &Str, out: &mut String) {
-        mut json = self.said_to(id)
-        json.name("error")
-        json.open_object()
-        json.name("code")
-        json.plain(code)
-        json.name("message")
-        json.text(message)
-        json.close_object()
-        json.close_object()
-        write_message(json.out.as_str(), out)
-    }
-
-    fn start(self: &mut Self, params: Option[Value], json: &mut JsonWriter) -> Result[(), Failure] {
+    fn start(self: &mut Self, id: &Json, message: &Str, out: &mut String) -> Result[(), Failure] {
+        let Started(capabilities: abilities) = params(self.heap, message)?
         self.stage = Stage.Started
-        if offers_utf8(params) {
+        if abilities.offers_utf8() {
             self.style.encoding = Encoding.Utf8
         }
-        self.style.has_related = takes_related(params) is Some(_)
-        self.style.has_snippets = takes_snippets(params) is Some(_)
-        self.style.has_versions = takes_versions(params) is Some(_)
-        self.tells_files = tells_files(params) is Some(_)
-        self.redraws_colors = redraws(params, "semanticTokens") is Some(_)
-        self.redraws_hints = redraws(params, "inlayHint") is Some(_)
-        self.resolves_actions = resolves_actions(params) is Some(_)
-        json.open_object()
-        json.name("capabilities")
-        json.open_object()
-        json.name("positionEncoding")
-        json.text(match self.style.encoding {
-            .Utf8 => "utf-8",
-            .Utf16 => "utf-16",
-        })
-        // Files are told of as they open and close, and a change brings the whole text.
-        json.name("textDocumentSync")
-        json.open_object()
-        json.name("openClose")
-        json.plain(true)
-        json.name("change")
-        json.plain(1_u8)
-        json.name("save")
-        json.plain(true)
-        json.close_object()
-        for name in &[
-            "documentFormattingProvider",
-            "documentSymbolProvider",
-            "foldingRangeProvider",
-            "hoverProvider",
-            "definitionProvider",
-            "typeDefinitionProvider",
-            "documentHighlightProvider",
-            "referencesProvider",
-            "inlayHintProvider",
-            "workspaceSymbolProvider",
-        ] {
-            json.name(*name)
-            json.plain(true)
-        }
-        json.name("semanticTokensProvider")
-        write_color_options(json)
-        json.name("renameProvider")
-        json.open_object()
-        json.name("prepareProvider")
-        json.plain(true)
-        json.close_object()
-        if self.resolves_actions {
-            json.name("codeActionProvider")
-            json.open_object()
-            json.name("codeActionKinds")
-            json.open_list()
-            for kind in &ACTION_KINDS {
-                json.text(action_kind(*kind))
-            }
-            json.close_list()
-            json.name("resolveProvider")
-            json.plain(true)
-            json.close_object()
-        }
-        json.name("completionProvider")
-        json.open_object()
-        json.name("triggerCharacters")
-        json.open_list()
-        json.text(".")
-        json.close_list()
-        json.close_object()
-        json.name("signatureHelpProvider")
-        json.open_object()
-        json.name("triggerCharacters")
-        json.open_list()
-        json.text("(")
-        json.text(",")
-        json.close_list()
-        json.close_object()
-        json.close_object()
-        json.name("serverInfo")
-        json.open_object()
-        json.name("name")
-        json.text("hype")
-        json.close_object()
-        json.close_object()
+        self.style.has_related = abilities.takes_related() == Some(true)
+        self.style.has_snippets = abilities.takes_snippets() == Some(true)
+        self.style.has_versions = abilities.takes_versions() == Some(true)
+        self.tells_files = abilities.tells_files() == Some(true)
+        self.redraws_colors = abilities.redraws_colors() == Some(true)
+        self.redraws_hints = abilities.redraws_hints() == Some(true)
+        let resolves_actions = abilities.resolves_actions() == Some(true)
+        answer(
+            self.heap,
+            id,
+            Introduction.new(self.heap, self.style.encoding, resolves_actions),
+            out,
+        )
         Ok(())
     }
 
     /// Asks the editor to tell of the files that change on the disk, which it does only where it is asked.
     fn ask_for_files(self: &Self, out: &mut String) {
-        mut json = JsonWriter.new(self.heap)
-        json.open_object()
-        json.name("jsonrpc")
-        json.text("2.0")
-        json.name("id")
-        json.text("files")
-        json.name("method")
-        json.text("client/registerCapability")
-        json.name("params")
-        json.open_object()
-        json.name("registrations")
-        json.open_list()
-        json.open_object()
-        json.name("id")
-        json.text("files")
-        json.name("method")
-        json.text("workspace/didChangeWatchedFiles")
-        json.name("registerOptions")
-        json.open_object()
-        json.name("watchers")
-        json.open_list()
-        json.open_object()
-        json.name("globPattern")
-        json.text("**/*.hype")
-        json.close_object()
-        json.close_list()
-        json.close_object()
-        json.close_object()
-        json.close_list()
-        json.close_object()
-        json.close_object()
-        write_message(json.out.as_str(), out)
+        ask(self.heap, "files", "client/registerCapability", Some(FILE_WATCH), out)
     }
 
     /// Takes a message that asks for no answer; one that is not known says nothing to the server.
-    fn notice(self: &mut Self, method: &Str, params: Value, out: &mut String) -> Option[()] {
-        if method == "workspace/didChangeWatchedFiles" {
-            if params.get("changes")?.items().any(|change| self.is_news(change)) {
-                self.ask_again()
-            }
-            return Some(())
-        }
-        if method == "$/cancelRequest" {
-            self.cancel(id_text(self.heap, params.get("id")).as_str(), out)
-            return Some(())
-        }
-        let document = params.get("textDocument")?
-        let name = document.get("uri")?.text()?
+    fn notice(self: &mut Self, method: &Str, message: &Str, out: &mut String) -> Option[()] {
+        let heap = self.heap
         match method {
+            "workspace/didChangeWatchedFiles" => {
+                let FilesChanged(changes:) = noticed(heap, message)?
+                if changes.iter().any(|change| self.is_news(change)) {
+                    self.ask_again()
+                }
+            },
+            "$/cancelRequest" => {
+                let Cancelled(id:) = noticed(heap, message)?
+                self.cancel(&id, out)
+            },
             "textDocument/didOpen" => {
-                let version = version_of(document)
-                let text = document.get("text")?.text()?
-                let document = Document.new(self.heap, name, version, text)?
+                let Opened(text_document:) = noticed(heap, message)?
+                let OpenedText(uri:, version:, text:) = text_document.move()
+                let name = uri.as_str()
+                let document = Document.new(heap, name, version, text.as_str())?
                 let kind = document.kind
                 self.documents.insert(name, document.move())
                 self.text_changed(name, kind, out)
                 self.tell_alone(name, out)
             },
             "textDocument/didChange" => {
-                let version = version_of(document)
+                let Changed(text_document:, content_changes:) = noticed(heap, message)?
+                let name = text_document.uri.as_str()
                 // Each is the whole text, so the last is what counts.
-                mut text: Option[&Str] = None
-                for change in params.get("contentChanges")?.items() {
-                    text = change.get("text")?.text()
-                }
+                let text = content_changes.last()?.text.as_str()
                 let document = self.documents.get_mut(name)?
-                document.change(self.heap, version, text?)?
+                document.change(heap, text_document.version, text)?
                 let kind = document.kind
                 self.text_changed(name, kind, out)
                 self.tell_alone(name, out)
@@ -901,7 +714,8 @@ impl Server {
             // The text is known, but what is new on the disk may say what is read, and an editor tells only of the
             // folders it has open.
             "textDocument/didSave" => {
-                let document = self.documents.get(name)?
+                let OfDocument(text_document:) = noticed(heap, message)?
+                let document = self.documents.get(text_document.uri.as_str())?
                 let is_known = self.tells_files &&
                     document.kind != FileKind.Manifest &&
                     self.workspaces.may_hold(document)
@@ -910,6 +724,8 @@ impl Server {
                 }
             },
             "textDocument/didClose" => {
+                let OfDocument(text_document:) = noticed(heap, message)?
+                let name = text_document.uri.as_str()
                 let document = self.documents.remove(name)?
                 self.told.take_back(name, out)
                 self.text_changed(name, document.kind, out)
@@ -922,105 +738,109 @@ impl Server {
 
     /// Whether a change of a file on the disk is of more than the text of an open one, whose text is the
     /// editor's.
-    fn is_news(self: &Self, change: Value) -> bool {
-        let is_text = match change.get("type") {
-            Some(kind) => kind.number() == Some(FILE_CHANGED),
-            None => false,
-        }
-        let uri = change.get("uri") else { return false }
-        let uri = uri.text() else { return false }
-        !(is_text && self.documents.get(uri) is Some(_))
+    fn is_news(self: &Self, change: &FileChange) -> bool {
+        change.kind != FILE_CHANGED || self.documents.get(change.uri.as_str()) is None
     }
 
-    /// The open file that the parameters of a request name.
-    fn document(self: &Self, params: Option[Value]) -> Result[&Document, Failure] {
-        let uri = uri_of(params) else { fail Failure.BadParams }
-        match self.documents.get(uri) {
+    /// The open file that a request names.
+    fn document(self: &Self, message: &Str) -> Result[&Document, Failure] {
+        let OfDocument(text_document:) = params(self.heap, message)?
+        match self.documents.get(text_document.uri.as_str()) {
             Some(document) => Ok(document),
             None => fail Failure.BadParams,
         }
     }
 
-    fn formatting(
-        self: &Self,
-        params: Option[Value],
-        json: &mut JsonWriter,
-    ) -> Result[(), Failure] {
-        let document = self.document(params)?
+    fn formatting(self: &Self, id: &Json, message: &Str, out: &mut String) -> Result[(), Failure] {
+        let document = self.document(message)?
         let text = document.source.text()
         let ast = document.kind.parse(self.heap, text)
         // A text with an error has no style, and its errors are told already.
         if !ast.errors().is_empty() {
-            json.plain("null")
+            answer_null(self.heap, id, out)
             return Ok(())
         }
-        json.open_list()
-        if format(self.heap, &ast, text) is Some(edit) {
-            write_edit(&document.source, &edit, self.style.encoding, json)
+        mut edits: Vec[Edit] = Vec.new(self.heap)
+        if format(self.heap, &ast, text) is Some(found) {
+            edits.push(edit(self.heap, &document.source, &found, self.style.encoding))
         }
-        json.close_list()
+        answer(self.heap, id, edits.move(), out)
         Ok(())
     }
 
-    fn symbols(self: &Self, params: Option[Value], json: &mut JsonWriter) -> Result[(), Failure] {
-        let document = self.document(params)?
+    fn symbols(self: &Self, id: &Json, message: &Str, out: &mut String) -> Result[(), Failure] {
+        let document = self.document(message)?
         let text = document.source.text()
         let symbols = outline(self.heap, &document.kind.parse(self.heap, text), text)
-        self.write_symbols(&document.source, symbols.as_slice(), 0, symbols.len(), json)
+        let encoding = self.style.encoding
+        let (all:, end:) = (all: symbols.as_slice(), end: symbols.len())
+        answer(self.heap, id, nested(self.heap, &document.source, all, 0, end, encoding), out)
         Ok(())
     }
 
-    /// Writes the symbols from `start` to `end`, those inside another within it.
-    fn write_symbols(
-        self: &Self,
-        file: &SourceFile,
-        symbols: &[Symbol],
-        start: usize,
-        end: usize,
-        json: &mut JsonWriter,
-    ) {
-        json.open_list()
-        mut at = start
-        while at < end {
-            let symbol = &symbols[at]
-            json.open_object()
-            json.name("name")
-            json.text(symbol.name.as_str())
-            json.name("kind")
-            json.plain(symbol_kind(symbol.kind))
-            json.name("range")
-            write_range(file, symbol.at, self.style.encoding, json)
-            json.name("selectionRange")
-            write_range(file, symbol.name_at, self.style.encoding, json)
-            if symbol.end > at + 1 {
-                json.name("children")
-                self.write_symbols(file, symbols, at + 1, symbol.end, json)
-            }
-            json.close_object()
-            at = symbol.end
-        }
-        json.close_list()
-    }
-
-    fn folding(self: &Self, params: Option[Value], json: &mut JsonWriter) -> Result[(), Failure] {
-        let document = self.document(params)?
+    fn folding(self: &Self, id: &Json, message: &Str, out: &mut String) -> Result[(), Failure] {
+        let document = self.document(message)?
         let ast = document.kind.parse(self.heap, document.source.text())
-        json.open_list()
-        for fold in &folds(self.heap, &document.source, ast.tokens()) {
-            json.open_object()
-            json.name("startLine")
-            json.plain(fold.first)
-            json.name("endLine")
-            json.plain(fold.last)
-            if fold_kind(fold.kind) is Some(kind) {
-                json.name("kind")
-                json.text(kind)
-            }
-            json.close_object()
+        let folds = folds(self.heap, &document.source, ast.tokens())
+        mut ranges: Vec[FoldingRange] = Vec.new(self.heap)
+        for fold in &folds {
+            let kind = fold_kind(fold.kind)
+            ranges.push(FoldingRange(start_line: fold.first, end_line: fold.last, kind:))
         }
-        json.close_list()
+        answer(self.heap, id, ranges.move(), out)
         Ok(())
     }
+}
+
+/// The parameters of a message that asks for no answer.
+fn noticed[T: Decode](heap: Heap, message: &Str) -> Option[T] {
+    match params[T](heap, message) {
+        Ok(params) => Some(params.move()),
+        Err(_) => None,
+    }
+}
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct FoldingRange { start_line: usize, end_line: usize, @JsonOmit kind: Option[&Str] }
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct DocumentSymbol {
+    name: &Str,
+    kind: u8,
+    range: Range,
+    selection_range: Range,
+    @JsonOmit children: Option[Vec[DocumentSymbol]],
+}
+
+/// The symbols from `start` to `end`, those inside another within it.
+fn nested(
+    heap: Heap,
+    file: &SourceFile,
+    symbols: &[Symbol],
+    start: usize,
+    end: usize,
+    encoding: Encoding,
+) -> Vec[DocumentSymbol] from symbols {
+    mut all: Vec[DocumentSymbol] = Vec.new(heap)
+    mut at = start
+    while at < end {
+        let symbol = &symbols[at]
+        all.push(
+            DocumentSymbol(
+                name: symbol.name.as_str(),
+                kind: symbol_kind(symbol.kind),
+                range: range(file, symbol.at, encoding),
+                selection_range: range(file, symbol.name_at, encoding),
+                children: (symbol.end > at + 1).then(
+                    || nested(heap, file, symbols, at + 1, symbol.end, encoding),
+                ),
+            ),
+        )
+        at = symbol.end
+    }
+    all
 }
 
 /// What may be written in the document, of a program that has the text of `asked` for it.
@@ -1038,83 +858,4 @@ fn completion_in(
     read_program(program, RUN)
     check_cursor(program, file, asked.word.start())
     completion(program, file, asked, document.source.text())
-}
-
-/// The number or the text of a request, as JSON has it.
-fn id_text(heap: Heap, id: Option[Value]) -> String {
-    mut json = JsonWriter.new(heap)
-    let id = id else {
-        json.plain("null")
-        return json.out
-    }
-    if id.text() is Some(text) {
-        json.text(text)
-    } else {
-        json.plain(id.number() else "null")
-    }
-    json.out
-}
-
-/// What an action has of the server's.
-fn data_of(action: Option[Value]) -> Option[Value] {
-    action?.get("data")
-}
-
-fn uri_of(params: Option[Value]) -> Option[&Str] {
-    params?.get("textDocument")?.get("uri")?.text()
-}
-
-fn query_of(params: Option[Value]) -> Option[&Str] {
-    params?.get("query")?.text()
-}
-
-/// Whether the editor counts places in bytes too, which every one does in units of UTF-16.
-fn offers_utf8(params: Option[Value]) -> bool {
-    let encodings = encodings(params) else { return false }
-    encodings.items().any(|encoding| encoding.text() == Some("utf-8"))
-}
-
-fn encodings(params: Option[Value]) -> Option[Value] {
-    params?.get("capabilities")?.get("general")?.get("positionEncodings")
-}
-
-/// `FileChangeType.Changed`: neither made nor taken away.
-comptime FILE_CHANGED: &Str = "2"
-
-fn takes_related(params: Option[Value]) -> Option[()] {
-    let document = params?.get("capabilities")?.get("textDocument")?
-    document.get("publishDiagnostics")?.get("relatedInformation")?.is_true().then(|| ())
-}
-
-fn takes_snippets(params: Option[Value]) -> Option[()] {
-    let document = params?.get("capabilities")?.get("textDocument")?
-    document.get("completion")?.get("completionItem")?.get("snippetSupport")?.is_true().then(|| ())
-}
-
-/// Whether the editor takes actions, keeps what each is found by, and asks for its changes. One that does not would
-/// need all of them at once.
-fn resolves_actions(params: Option[Value]) -> Option[()] {
-    let document = params?.get("capabilities")?.get("textDocument")?
-    let action = document.get("codeAction")?
-    action.get("codeActionLiteralSupport")?.drop()
-    let is_found = action.get("dataSupport")?.is_true()
-    let resolved = action.get("resolveSupport")?.get("properties")?
-    (is_found && resolved.items().any(|one| one.text() == Some("edit"))).then(|| ())
-}
-
-/// Whether the editor takes changes with the version of the text that each is of.
-fn takes_versions(params: Option[Value]) -> Option[()] {
-    let workspace = params?.get("capabilities")?.get("workspace")?
-    workspace.get("workspaceEdit")?.get("documentChanges")?.is_true().then(|| ())
-}
-
-fn tells_files(params: Option[Value]) -> Option[()] {
-    let workspace = params?.get("capabilities")?.get("workspace")?
-    workspace.get("didChangeWatchedFiles")?.get("dynamicRegistration")?.is_true().then(|| ())
-}
-
-/// Whether the editor asks again for `what` where it is asked to.
-fn redraws(params: Option[Value], what: &Str) -> Option[()] {
-    let workspace = params?.get("capabilities")?.get("workspace")?
-    workspace.get(what)?.get("refreshSupport")?.is_true().then(|| ())
 }

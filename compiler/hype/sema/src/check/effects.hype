@@ -8,6 +8,7 @@ use check.closure.capture
 use check.fit.{is_same, known_or_assoc}
 use check.pattern.push_pat
 use check.statement.held
+use check.traits.impls_that_may_be
 use collections.id.Run
 use core.iter.DoubleEndedIterator
 use core.marker.Copy
@@ -19,11 +20,11 @@ use program.def.{Def, DefId}
 use program.effect_packages.note_effect_use
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
-use program.error.effect_error.{EffectCallee, EffectDynWhy, EffectError, EffectUser}
+use program.error.effect_error.{EffectCallee, EffectDynWhy, EffectError, EffectUser, UnpassedUser}
 use program.error.resolve_error.ResolveError
 use program.names.def_path
 use program.reported.Reported
-use program.ty.{Arg, ArgsId, TyId}
+use program.ty.{Arg, ArgsId, DynTy, TyId}
 use program.used_effect.{
     EffectsId, effect_pair, effect_reference, is_shared_effect, operation_visibility,
 }
@@ -34,10 +35,20 @@ use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.token.TokenId
 use value.symbol.Symbol
 
-/// An effect the code being checked may use, and the binding that holds what it passes for it:
-/// a `&` to the implementation, or its pair. A function that C calls is handed none.
+/// An effect the code being checked may use, and what stands for it there.
 @derive(Copy)
-pub struct InForce { pub effect_def: DefId, pub binding: Option[BindingId] }
+pub struct InForce { pub effect_def: DefId, pub source: InForceBy }
+
+@derive(Copy)
+pub enum InForceBy {
+    /// The binding that holds what is passed for it: a `&` to the implementation, or its pair.
+    Passed(binding: BindingId),
+    /// An implementation whose `impl` names it is passed none, and asks those that this binding, its
+    /// `self`, keeps.
+    Kept(binding: BindingId),
+    /// A function that C calls is handed none.
+    Nothing,
+}
 
 /// Puts `effect` in force, with the implementation a binding of the type `ty`, new here, is
 /// passed. `token` is where an error would show the binding, which no name reaches.
@@ -48,7 +59,7 @@ pub(parent) fn enter_effect(
     token: TokenId,
 ) -> BindingId {
     let binding = hidden(checker, Role.Effect(effect_def), effect_def, ty, token)
-    checker.walk.in_force.push(InForce(effect_def:, binding: Some(binding)))
+    checker.walk.in_force.push(InForce(effect_def:, source: InForceBy.Passed(binding)))
     binding
 }
 
@@ -119,20 +130,21 @@ pub(parent) fn in_force(
 }
 
 /// Holds the code being checked to have in force the `effect` that `callee`, which is passed nothing
-/// for it, uses at `node`. A closure holds the implementation all the same, so it does not outlive
-/// the function that uses the effect.
+/// for it, uses at `node`. A closure holds the implementation all the same, or the `self` that keeps
+/// it, so it does not outlive the function that uses the effect.
 pub(parent) fn hold_in_force(
     checker: &mut Checker,
     effect_def: DefId,
     callee: EffectCallee,
     node: NodeId,
 ) -> Result[(), Reported] {
-    let InForce(binding:, ..) = in_force(checker, effect_def, callee, node)?
-    if binding is Some(binding) {
-        capture(checker, binding, node)
-    } else if !checker.walk.closure_frames.is_empty() {
-        let at = checker.names.at(node)
-        fail checker.names.error(SemaError.Effect(EffectError.EffectNotHeld(effect_def:, at:)))
+    match in_force(checker, effect_def, callee, node)?.source {
+        .Passed(binding) | .Kept(binding) => capture(checker, binding, node),
+        .Nothing if !checker.walk.closure_frames.is_empty() => {
+            let at = checker.names.at(node)
+            fail checker.names.error(SemaError.Effect(EffectError.EffectNotHeld(effect_def:, at:)))
+        },
+        .Nothing => { },
     }
     Ok(())
 }
@@ -144,15 +156,18 @@ fn effect_value(
     callee: EffectCallee,
     node: NodeId,
 ) -> Result[ExprId, Reported] {
-    let InForce(binding:, ..) = in_force(checker, effect_def, callee, node)?
-    let binding = binding else {
-        let at = checker.names.at(node)
-        fail checker.names.error(
-            SemaError.Effect(EffectError.EffectNotPassed(effect_def:, callee:, at:)),
-        )
+    let user = match in_force(checker, effect_def, callee, node)?.source {
+        .Passed(binding) => {
+            capture(checker, binding, node)
+            return checker.push(Expr.Binding(binding), checker.body.bindings[binding].ty, node)
+        },
+        .Kept(_) => UnpassedUser.Implementation,
+        .Nothing => UnpassedUser.OfC,
     }
-    capture(checker, binding, node)
-    Ok(checker.push(Expr.Binding(binding), checker.body.bindings[binding].ty, node))
+    let at = checker.names.at(node)
+    fail checker.names.error(
+        SemaError.Effect(EffectError.EffectNotPassed(effect_def:, callee:, user:, at:)),
+    )
 }
 
 /// What the code being checked passes for `effect` as a pair, at `node`.
@@ -351,7 +366,7 @@ fn operation_receiver(
 }
 
 /// `with Clock = value { … }`: the block, with `value`, which lives as long, what
-/// `Clock` is in it.
+/// `Clock` is in it, or what `value` refers to.
 pub(parent) fn with_(
     checker: &mut Checker,
     effect_def: NodeId,
@@ -369,7 +384,19 @@ pub(parent) fn with_(
         Ok(effect_def), true => effect_def,
         _, _ => { return checker.error_expr(node) },
     }
-    let args = checker.names.program.types.args.intern(&[Arg.Ty(ty)])
+    let referred = implementation_behind(checker, effect_def, ty)
+    let is_changed = !is_shared_effect(checker.names.program, effect_def)
+    if referred is Some(_) && is_changed {
+        let at = checker.names.at(value_node)
+        let why = EffectDynWhy.Changed
+        checker.names.error(SemaError.Effect(EffectError.EffectDyn(effect_def:, why:, at:))).drop()
+        return checker.error_expr(node)
+    }
+    let implementation = referred else ty
+    if holds_what_it_asks(checker, effect_def, implementation, value_node) is Err(_) {
+        return checker.error_expr(node)
+    }
+    let args = checker.names.program.types.args.intern(&[Arg.Ty(implementation)])
     let bound = checker.names.program.traits.effect_bounds.get(&effect_def)
     checker.body.obligations.push(
         Obligation(
@@ -384,9 +411,16 @@ pub(parent) fn with_(
     let mark = checker.walk.stack.len()
     let kept = hidden(checker, Role.Implementation(effect_def), effect_def, ty, token)
     let place = checker.push(Expr.Binding(kept), ty, value_node)
-    let ty = reference(&mut checker.names, Mutability.Shared, ty)
-    let borrow = Borrow.Shared
-    let lent = checker.push(Expr.Ref(borrow:, place:), ty, value_node)
+    let (lent:, ty:) = if referred is None {
+        let ty = reference(&mut checker.names, Mutability.Shared, ty)
+        let borrow = Borrow.Shared
+        (lent: checker.push(Expr.Ref(borrow:, place:), ty, value_node), ty:)
+    } else if checker.kind(implementation) is .Dyn(..) {
+        let ty = effect_pair(checker.names.program, effect_def)
+        (lent: checker.push(Expr.Unmark(place), ty, value_node), ty:)
+    } else {
+        (lent: place, ty:)
+    }
     let passed = enter_effect(checker, effect_def, ty, token)
     let_hidden(checker, passed, lent, value_node)
     let stmts = checker.take_list(mark)
@@ -396,6 +430,47 @@ pub(parent) fn with_(
     let tail = Some(tail)
     let block = checker.push(Expr.Block(stmts:, tail:), ty, node)
     held(checker, value, kept, block, node)
+}
+
+/// The type of the implementation of `effect` that a value of the type `ty` refers to: `None` where the
+/// value is one itself, or nothing implements the effect.
+fn implementation_behind(checker: &mut Checker, effect_def: DefId, ty: TyId) -> Option[TyId] {
+    let pointee = match checker.kind(ty) {
+        .Ref(mutability: .Shared, pointee:) => checker.resolved(pointee),
+        _ => return None,
+    }
+    let is_one = match checker.kind(pointee) {
+        .Dyn(DynTy(def:, ..)) => def == effect_def,
+        _ => !impls_that_may_be(checker, effect_def, pointee).is_empty(),
+    }
+    is_one.then(|| pointee)
+}
+
+/// Holds the code being checked to use each effect that an implementation of `effect`, of the type `ty` and
+/// put in force at `node`, asks through what it keeps.
+fn holds_what_it_asks(
+    checker: &mut Checker,
+    effect_def: DefId,
+    ty: TyId,
+    node: NodeId,
+) -> Result[(), Reported] {
+    if checker.kind(ty) is .Dyn(..) {
+        return hold_in_force(checker, effect_def, EffectCallee.Reference, node)
+    }
+    mut result = Ok(())
+    // Where more than one still may be the type's, what each asks counts.
+    for (block:, ..) in impls_that_may_be(checker, effect_def, ty) {
+        let effects = checker.names.program.traits.impl_effects.get(&block) else { continue }
+        let effects = *effects
+        for nth in 0..checker.names.program.types.effects.get(effects).len() {
+            let used = checker.names.program.types.effects.get(effects)[nth]
+            let callee = EffectCallee.Implementation(effect_def)
+            if hold_in_force(checker, used.def, callee, node) is Err(reported) {
+                result = Err(reported)
+            }
+        }
+    }
+    result
 }
 
 /// Pushes the statement that gives `binding`, which no name reaches, its value.

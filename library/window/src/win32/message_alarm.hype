@@ -14,18 +14,22 @@ use platform.windows.user32.PostMessageW
 
 /// The first that is for a program's own use.
 pub comptime WM_ALARM = 0x8000_u32
+pub comptime WM_PADS = 0x8001_u32
+/// Posted with no alarm, as it comes from the first thread.
+pub comptime WM_FILES = 0x8002_u32
 
 struct MessageAlarm {
     heap: Heap,
+    message: u32,
     /// The window and whether the message is on its way to it, so there is one at most. None once the window is gone, whose
     /// number may be another's by then.
     window: Mutex[Option[(handle: isize, is_raised: bool)]],
 }
 
 /// Its address, by which the others are called.
-pub fn open(heap: Heap, window: isize) -> isize {
+pub fn open(heap: Heap, window: isize, message: u32) -> isize {
     let window = Mutex.new(Some((handle: window, is_raised: false)))
-    isize.from(place(heap, MessageAlarm(heap:, window: window.move())).address())
+    isize.from(place(heap, MessageAlarm(heap:, message:, window: window.move())).address())
 }
 
 fn at(alarm: isize) -> *mut MessageAlarm {
@@ -33,10 +37,12 @@ fn at(alarm: isize) -> *mut MessageAlarm {
 }
 
 pub fn raise(alarm: isize) {
+    let alarm = at(alarm)
     unsafe {
-        (*at(alarm)).window.lock(|window| {
+        let message = (*alarm).message
+        (*alarm).window.lock(|window| {
             if window is Some(window) && !window.is_raised {
-                window.is_raised = PostMessageW(window.handle, WM_ALARM, 0, 0) != 0
+                window.is_raised = PostMessageW(window.handle, message, 0, 0) != 0
             }
         })
     }

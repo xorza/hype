@@ -10,11 +10,12 @@ use std.clock.Clock
 use std.net.Net
 use std.random.Random
 use std.tasks.Tasks
+use unpacking.Unpacking
 use way.Way
 
 /// What the other end sends behind its headers, read as it comes. One task may read it as another writes.
 @must_close
-export struct Body { of: Source }
+export struct Body { of: Source, unpacking: Option[Unpacking] }
 
 /// The connection it comes over.
 @must_close
@@ -27,7 +28,13 @@ pub enum Source {
 
 impl Body {
     pub fn new(of: Source) -> Body {
-        Body(of: of.move())
+        Body(of: of.move(), unpacking: None)
+    }
+
+    /// The same, unpacked as it is read.
+    pub fn unpacked(self: Self, heap: Heap) -> Body {
+        let Body(of:, ..) = self.move()
+        Body(of: of.move(), unpacking: Some(Unpacking.new(heap)))
     }
 
     pub fn way(self: &Self) -> Way {
@@ -41,7 +48,10 @@ impl Body {
     /// of the body.
     export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
             uses Clock, Net, Random, Tasks {
-        self.way().read(into).await()
+        match &self.unpacking {
+            Some(unpacking) => unpacking.read(self.way(), into).await(),
+            None => self.way().read(into).await(),
+        }
     }
 
     /// All that comes, `TooLong` where that is more than `length_max` bytes.
@@ -79,7 +89,7 @@ impl Body {
     /// Ends it, read or not. It neither waits nor fails.
     export fn close(self: Self)
             uses Net {
-        let Body(of:) = self.move()
+        let Body(of:, ..) = self.move()
         match of.move() {
             .Held(held) => held.end(),
             .Lent(way) => way.leave(),

@@ -1,0 +1,119 @@
+use core.alloc.Heap
+use core.vec.Vec
+
+/// Codes that fit how often each symbol comes, by [K.2](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) of the standard, as `cjpeg -optimize` makes them.
+pub struct MadeCodes {
+    /// How many there are of each length, from 1 on.
+    pub counts: Array[u8, 16],
+    /// In the order of their codes.
+    pub symbols: Vec[u8],
+    /// By the symbol, the code above 8 bits that say its length.
+    pub words: Array[u32, 256],
+}
+
+/// As long as a code may be before it is made to fit.
+comptime LONGEST = 32_usize
+/// A symbol that comes once and is never written, for no code to be all ones.
+comptime NOBODY = 256_usize
+
+impl MadeCodes {
+    /// By how often each of the 256 symbols comes.
+    pub fn new(heap: Heap, times: &Array[u32, 256]) -> MadeCodes {
+        let lens = lens_of(times)
+        mut counts: Array[usize, 33] = Array.filled(0)
+        for len in &lens {
+            counts[usize.from(*len)] += 1
+        }
+        counts[0] = 0
+        fit(&mut counts)
+        // The longest one is nobody's.
+        mut longest = 16_usize
+        while counts[longest] == 0 {
+            longest -= 1
+        }
+        counts[longest] -= 1
+
+        mut made = MadeCodes(
+            counts: Array.filled(0),
+            symbols: Vec.new(heap),
+            words: Array.filled(0),
+        )
+        for len in 1..LONGEST + 1 {
+            for symbol in 0..NOBODY {
+                if usize.from(lens[symbol]) == len {
+                    made.symbols.push(u8.from(symbol))
+                }
+            }
+        }
+        mut code = 0_u32
+        mut place = 0_usize
+        for len in 1..17_usize {
+            made.counts[len - 1] = u8.from(counts[len])
+            for _ in 0..counts[len] {
+                made.words[usize.from(made.symbols[place])] = code << 8 | u32.from(len)
+                code += 1
+                place += 1
+            }
+            code <<= 1
+        }
+        made.move()
+    }
+}
+
+/// The lengths of a Huffman code, 0 for a symbol that never comes. Of two that are as rare the later one goes first.
+fn lens_of(times: &Array[u32, 256]) -> Array[u8, 257] {
+    mut left: Array[u32, 257] = Array.filled(0)
+    (&mut left.as_mut_slice()[..NOBODY]).copy_from(times.as_slice())
+    left[NOBODY] = 1
+    // The tree that each symbol is in, by its first one.
+    mut trees: Array[usize, 257] = Array.filled(0)
+    for symbol in 0..NOBODY + 1 {
+        trees[symbol] = symbol
+    }
+    mut lens: Array[u8, 257] = Array.filled(0)
+    loop {
+        mut rarest: Option[usize] = None
+        mut next: Option[usize] = None
+        for symbol in 0..NOBODY + 1 {
+            if left[symbol] == 0 {
+                continue
+            }
+            if rarest is Some(a) && left[symbol] > left[a] {
+                if next is Some(b) && left[symbol] > left[b] {
+                    continue
+                }
+                next = Some(symbol)
+            } else {
+                next = rarest
+                rarest = Some(symbol)
+            }
+        }
+        let a = rarest else { return lens }
+        let b = next else { return lens }
+        left[a] += left[b]
+        left[b] = 0
+        for symbol in 0..NOBODY + 1 {
+            if trees[symbol] == a || trees[symbol] == b {
+                trees[symbol] = a
+                lens[symbol] += 1
+            }
+        }
+    }
+}
+
+/// Makes none longer than 16: of two that are too long and differ by their last bit one takes what both had before it, and the other goes beside a shorter one.
+fn fit(counts: &mut Array[usize, 33]) {
+    for back in 0..LONGEST - 16 {
+        let len = LONGEST - back
+        while counts[len] > 0 {
+            mut shorter = len - 2
+            while counts[shorter] == 0 {
+                shorter -= 1
+            }
+            counts[len] -= 2
+            counts[len - 1] += 1
+            counts[shorter + 1] += 2
+            counts[shorter] -= 1
+        }
+    }
+}

@@ -1,0 +1,119 @@
+//! Bytes with the names and types of what is in them before it, so that a later version of a program reads them: for files, and
+//! messages between versions.
+//!
+//! The type that is read may be another one than was written:
+//!
+//! - A field may be added that has a default or is an `Option`, and any may be taken out or stand elsewhere.
+//! - A field or a variant may have another name, where [`Was`](name.Was) says its old one.
+//! - A field may become an `Option`, and a number wider, `u8` to `u32`, `f32` to `f64`, a whole number to a float that holds each.
+//! - A variant may be added, and stand elsewhere. One that is no longer there is an error where a value is it.
+//!
+//! Any other change is an error, [`OtherType`](read_error.ReadErrorKind), whatever the values are. It goes in both ways: an
+//! older program reads what a newer one wrote by the same rules.
+//!
+//! What the bytes are:
+//!
+//! - 0x93, and `HSV`, which no text starts with. Then 1, the version of this format, and 0 where lists go by rows and 1 where they go by columns.
+//! - How many bytes the schema has, and the schema.
+//! - The value, as [`packed`](packed) has it.
+//!
+//! A schema is how many types it has, those, and the place among them of the one that is the value's, each a whole number of
+//! `packed`. A type is a byte that says which it is, and what it is made of, by the places of those:
+//!
+//! - From 0 on: `bool`, `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64`, `f32`, `f64`, `char` and a text. A `usize` is a `u64`, and an `isize` an `i64`.
+//! - 13, an `Option`, and 14, a list or a set: the type of what is in it. 15, an array: that and its length. 16, a map: the types of its keys and of its values.
+//! - 17, a struct or the fields of a variant: how many there are, and of each the text of its name and its type. 18, an enum, in the same way: the
+//!   names of its variants, and the type of the fields of each.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.mem.replace
+use core.vec.Vec
+use decode
+use decode.Decode
+use encode
+use encode.Encode
+use lists.Lists
+use packed.byte_source.ByteSource
+use read_error.{ReadError, ReadErrorKind}
+use saved.checked_sink.CheckedSink
+use saved.old_source.OldSource
+use saved.plan.Plan
+use saved.read_schema.ReadSchema
+use saved.stated.{Sizes, Stated}
+use source.Source
+
+/// What a file starts with: what it is, and its version.
+comptime HEAD: Array[u8, 5] = [0x93, 0x48, 0x53, 0x56, 1]
+
+export fn write[T: Encode](heap: Heap, value: &T, lists: Lists) -> Vec[u8] {
+    mut out = Vec.new(heap)
+    write_to(heap, value, lists, &mut out)
+    out.move()
+}
+
+/// Writes after what is in `out`, whose room is kept from one value to the next.
+export fn write_to[T: Encode](heap: Heap, value: &T, lists: Lists, out: &mut Vec[u8]) {
+    comptime SIZES = fn(heap: Heap) -> Sizes { Sizes.of(heap, |to| encode.shape_of[T, Heap](to)) }
+    comptime NODES: usize = SIZES.nodes
+    comptime MEMBERS: usize = SIZES.members
+    comptime LEN: usize = SIZES.bytes
+    comptime STATED = fn(heap: Heap) -> Stated[NODES, MEMBERS, LEN] {
+        Stated.of(heap, |to| encode.shape_of[T, Heap](to))
+    }
+    let stated = &STATED
+    out.push_all(HEAD.as_slice())
+    out.push(match lists {
+        .ByRows => 0,
+        .ByColumns => 1,
+    })
+    let written = replace(out, Vec.new(heap))
+    mut to = CheckedSink.new(heap, written.move(), lists, stated.schema(), stated.as_slice())
+    value.encode(&mut to)
+    *out = to.move().finish()
+}
+
+/// The value that `bytes` are, all of them, written by any version of `T`.
+export fn read[T: Decode](heap: Heap, bytes: &[u8]) -> Result[T, ReadError] {
+    comptime SIZES = fn(heap: Heap) -> Sizes { Sizes.of(heap, |to| decode.shape_of[T, Heap](to)) }
+    comptime NODES: usize = SIZES.nodes
+    comptime MEMBERS: usize = SIZES.members
+    comptime LEN: usize = SIZES.bytes
+    comptime STATED = fn(heap: Heap) -> Stated[NODES, MEMBERS, LEN] {
+        Stated.of(heap, |to| decode.shape_of[T, Heap](to))
+    }
+    let stated = &STATED
+    let lists = head(heap, bytes)?
+    mut from = ByteSource.new(heap, bytes, HEAD.len() + 1, lists)
+    let schema = from.counted()?
+    let start = from.at()
+    if schema == stated.as_slice() {
+        let value = T.decode(&mut from)?
+        from.finish()?
+        return Ok(value.move())
+    }
+    let end = start - schema.len()
+    let was = ReadSchema.read(ByteSource.new(heap, &bytes[..start], end, Lists.ByRows))?
+    let plan = Plan.new(heap, &was, stated.schema())?
+    mut from = OldSource.new(from.move(), was.schema(), &plan)
+    let value = T.decode(&mut from)?
+    from.finish()?
+    Ok(value.move())
+}
+
+/// How the lists go in a file that starts with `bytes`, which it is an error of any other to do.
+fn head(heap: Heap, bytes: &[u8]) -> Result[Lists, ReadError] {
+    for at in 0..HEAD.len() {
+        let byte = bytes.get(at) else { fail ReadError.new(heap, ReadErrorKind.CutShort, at) }
+        if *byte != HEAD[at] {
+            fail ReadError.new(heap, ReadErrorKind.OtherFormat, at)
+        }
+    }
+    let at = HEAD.len()
+    let lists = bytes.get(at) else { fail ReadError.new(heap, ReadErrorKind.CutShort, at) }
+    match *lists {
+        0 => Ok(Lists.ByRows),
+        1 => Ok(Lists.ByColumns),
+        _ => { fail ReadError.new(heap, ReadErrorKind.OtherFormat, at) },
+    }
+}

@@ -1,0 +1,165 @@
+//! Where a value comes from, piece by piece.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use json.value.Json
+use name.{Names, TypeName}
+use read_error.{ReadError, ReadErrorKind}
+
+/// The variant that is found.
+@derive(Copy)
+export struct Found {
+    /// Its place in its enum.
+    export place: usize,
+    /// Where the member stands that told it.
+    export tag_at: Option[usize],
+    /// Whether it stands in braces with its fields, which end after them.
+    export is_wrapped: bool,
+}
+
+/// The member that tells a variant, and where it stands.
+@derive(Copy)
+export struct Tag { export name: &Str, export at: usize }
+
+/// Numbers that may be read many at once.
+@derive(Copy, Eq)
+export enum Run { Bytes, Floats32, Floats64 }
+
+impl Run {
+    pub fn size(self: Self) -> usize {
+        match self {
+            .Bytes => 1,
+            .Floats32 => 4,
+            .Floats64 => 8,
+        }
+    }
+}
+
+/// A format that is read. Each value is one call, or a start and its parts, whose end is told by what gives the next.
+export trait Source {
+    fn heap(self: &Self) -> Heap
+
+    /// Where in what is read it is.
+    fn at(self: &Self) -> usize
+
+    /// By which of its names a field or a variant is told.
+    fn names() -> Names {
+        Names.Own
+    }
+
+    /// Whether every field stands where its type has it, and no name with it: each is then told by `field`, and none by `next_field`.
+    fn is_in_order() -> bool {
+        false
+    }
+
+    /// Whether a key of a map is a text, a whole number or a variant with no field, and nothing else.
+    fn has_text_keys() -> bool {
+        false
+    }
+
+    fn boolean(self: &mut Self) -> Result[bool, ReadError]
+
+    fn byte(self: &mut Self) -> Result[u8, ReadError]
+
+    fn unsigned(self: &mut Self) -> Result[u64, ReadError]
+
+    fn signed(self: &mut Self) -> Result[i64, ReadError]
+
+    fn signed_byte(self: &mut Self) -> Result[i8, ReadError] {
+        let at = self.at()
+        let value = self.signed()?
+        Ok(i8.checked_from(value) else {
+            fail ReadError.new(self.heap(), ReadErrorKind.OutOfRange, at)
+        })
+    }
+
+    fn float32(self: &mut Self) -> Result[f32, ReadError]
+
+    fn float64(self: &mut Self) -> Result[f64, ReadError]
+
+    fn character(self: &mut Self) -> Result[char, ReadError]
+
+    fn text(self: &mut Self) -> Result[String, ReadError]
+
+    /// A number as it was written, which may be any text where the format has no such.
+    fn digits(self: &mut Self) -> Result[String, ReadError] {
+        self.text()
+    }
+
+    /// Whether the value of an `Option` follows.
+    fn is_some(self: &mut Self) -> Result[bool, ReadError]
+
+    /// That value ended.
+    fn some_end(self: &mut Self) -> Result[(), ReadError] {
+        Ok(())
+    }
+
+    /// A list starts: how many items it says it has, 0 where it says nothing.
+    fn list(self: &mut Self) -> Result[usize, ReadError]
+
+    /// An array of `len` items starts, as the type says.
+    fn array(self: &mut Self, _len: usize) -> Result[(), ReadError] {
+        self.list()?.drop()
+        Ok(())
+    }
+
+    /// The bytes of the `len` items of the list or the array that was started, where the format has them one after another as they
+    /// are, the lowest byte of each first. `None` where it has them otherwise, and nothing is read.
+    fn run(self: &mut Self, _of: Run, _len: usize) -> Result[Option[&[u8]], ReadError] {
+        Ok(None)
+    }
+
+    /// Whether another item follows the `count` that were read of a list that says `len`.
+    fn has_item(self: &mut Self, count: usize, len: usize) -> Result[bool, ReadError]
+
+    /// A map starts: how many entries it says it has, 0 where it says nothing.
+    fn map(self: &mut Self) -> Result[usize, ReadError]
+
+    /// Whether another key follows the `count` entries that were read of a map that says `len`.
+    fn has_key(self: &mut Self, count: usize, len: usize) -> Result[bool, ReadError]
+
+    /// The value of the key that was read follows.
+    fn value(self: &mut Self) -> Result[(), ReadError]
+
+    /// A struct starts, whose type has the name `name` and `count` fields. `()` has no name.
+    fn fields(self: &mut Self, name: &TypeName, count: usize) -> Result[(), ReadError]
+
+    /// The value of the next field follows, where every field stands in its place.
+    fn field(self: &mut Self) -> Result[(), ReadError] {
+        Ok(())
+    }
+
+    /// Every field of a struct was read by `field`.
+    fn fields_end(self: &mut Self) -> Result[(), ReadError] {
+        Ok(())
+    }
+
+    /// The place in its type of the next field, whose value follows: `None` at the end of the fields. `place_of` tells it of a
+    /// name. What the format does with a name of no field is its own, but for `tag`, which it passes.
+    fn next_field(
+        self: &mut Self,
+        tag: Option[Tag],
+        place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[Option[usize], ReadError]
+
+    /// Which of the `count` variants of the enum `name` is there, by `place_of` where it has a name. `tag` is the member that tells it, and empty where none does.
+    fn variant(
+        self: &mut Self,
+        name: &TypeName,
+        tag: &Str,
+        count: usize,
+        place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[Found, ReadError]
+
+    /// Whether the fields of the variant follow, `count` of them by its type.
+    fn variant_fields(self: &mut Self, found: &Found, count: usize) -> Result[bool, ReadError]
+
+    fn variant_end(self: &mut Self, found: &Found) -> Result[(), ReadError]
+
+    /// A value of any shape, where the format has such.
+    fn json(self: &mut Self) -> Option[Result[Json, ReadError]] {
+        None
+    }
+}

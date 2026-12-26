@@ -100,11 +100,13 @@ impl<'p> Sources<'p> {
         if !self.lens.contains_key(path) {
             let file = match path.split_once('/').unwrap() {
                 ("src", _) => self.package.join(path),
-                ("hype.core", path) => self.root.join("library/core").join(path),
-                ("hype.std", path) => self.root.join("library/std").join(path),
                 (name, path) => {
-                    let folder = name.strip_prefix("hype.").unwrap();
-                    self.root.join("compiler/hype").join(folder).join(path)
+                    let name = name.strip_prefix("hype.").unwrap();
+                    let folder = match name {
+                        "args" | "core" | "serial" | "std" => "library",
+                        _ => "compiler/hype",
+                    };
+                    self.root.join(folder).join(name).join(path)
                 }
             };
             let text = fs::read_to_string(file).unwrap_or_else(|error| panic!("{path}: {error}"));

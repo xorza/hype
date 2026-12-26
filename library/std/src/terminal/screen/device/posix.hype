@@ -1,0 +1,162 @@
+//! A terminal of Linux and macOS.
+
+@when(target.os != Os.Windows) module
+
+use core.io_error.IoError
+use core.target
+use core.target.Os
+use env.{Env, SystemEnv}
+use platform.{linux, macos, system}
+use process.ChildFiles
+use terminal.screen.{OpenError, ScreenOptions}
+use terminal.screen.device.{Came, Device, Mode, REST_NS}
+
+comptime SIGWINCH = 28_i32
+comptime SIGTTOU = 22_i32
+
+pub(parent) unsafe fn find(
+    options: ScreenOptions,
+    last: Option[Device],
+) -> Result[Device, OpenError] {
+    unsafe {
+        let output = first(&[1, 2]) else { fail OpenError.NoTerminal }
+        // Whatever shows the program's text gives what is typed too, where the standard input is a file or a pipe: `less` reads so.
+        let input = first(&[0, 2, 1]) else { fail OpenError.NoTerminal }
+        let has_sequences = with Env = SystemEnv() {
+            match Env.var("TERM") {
+                Ok(Some("dumb")) | Ok(Some("")) | Ok(None) => false,
+                _ => true,
+            }
+        }
+        if !has_sequences {
+            fail OpenError.NoSequences
+        }
+        let before = mode_of(input) catch why { fail OpenError.Io(why) }
+        let (woken:, wakes:) = match last {
+            Some(last) => (woken: last.woken, wakes: last.wakes),
+            None => {
+                let pipe = system.new_pipe() catch why { fail OpenError.Io(why) }
+                (woken: isize.from(pipe.from), wakes: isize.from(pipe.to))
+            },
+        }
+        Ok(
+            Device(
+                input: isize.from(input),
+                output:,
+                woken:,
+                wakes:,
+                before:,
+                at_size: action_of(SIGWINCH),
+                is_full: options.is_full,
+            ),
+        )
+    }
+}
+
+/// The first of the standard streams that is a terminal.
+unsafe fn first(streams: &[i32]) -> Option[i32] {
+    for stream in streams {
+        if unsafe { system.terminal_size(*stream) } is Some(_) {
+            return Some(*stream)
+        }
+    }
+    None
+}
+
+unsafe fn mode_of(file: i32) -> Result[Mode, IoError] {
+    unsafe {
+        comptime if target.os == Os.Linux { linux.mode_of(file) } else { macos.mode_of(file) }
+    }
+}
+
+unsafe fn set_mode(file: isize, mode: &Mode) -> Result[(), IoError] {
+    let file = i32.wrapping_from(file)
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.set_mode(file, mode)
+        } else {
+            macos.set_mode(file, mode)
+        }
+    }
+}
+
+pub(parent) unsafe fn change(device: &Device, resized: extern fn(i32)) -> Result[(), IoError] {
+    let raw = comptime if target.os == Os.Linux {
+        linux.raw_mode(&device.before)
+    } else {
+        macos.raw_mode(&device.before)
+    }
+    let at: *extern fn(i32) = &resized
+    unsafe {
+        set_mode(device.input, &raw)?
+        comptime if target.os == Os.Linux {
+            linux.set_handler(usize.from(SIGWINCH), at.cast().read())
+        } else {
+            macos.set_handler(SIGWINCH, at.cast().read())
+        }
+    }
+    Ok(())
+}
+
+/// A program that a shell holds in the background may change its terminal too: the system would stop it for that.
+pub(parent) unsafe fn put_back(device: &Device) {
+    unsafe {
+        let before = action_of(SIGTTOU)
+        mut ignored = before
+        ignored[0] = 1
+        set_action(SIGTTOU, &ignored)
+        set_mode(device.input, &device.before).drop()
+        set_action(SIGTTOU, &before)
+    }
+}
+
+pub(parent) unsafe fn forget(device: &Device) {
+    unsafe { set_action(SIGWINCH, &device.at_size) }
+}
+
+unsafe fn action_of(signal: i32) -> Array[u64, 4] {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.action_of(usize.from(signal))
+        } else {
+            macos.action_of(signal)
+        }
+    }
+}
+
+unsafe fn set_action(signal: i32, action: &Array[u64, 4]) {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.set_action(usize.from(signal), action)
+        } else {
+            macos.set_action(signal, action)
+        }
+    }
+}
+
+pub(parent) unsafe fn wait(device: &Device, into: &mut [u8], is_waiting: bool) -> Came {
+    unsafe {
+        let input = i32.wrapping_from(device.input)
+        let woken = i32.wrapping_from(device.woken)
+        // It waits for two files, whichever they are.
+        let files = ChildFiles(process: 0, output: Some(input), error: Some(woken))
+        let ready = system.wait_ready(&files, if is_waiting { Some(REST_NS) } else { None })
+        let ready = ready catch _ { return Came.Gone }
+        if ready.is_error {
+            // Each byte says the same.
+            system.read(woken, into).drop()
+            return Came.Woken
+        }
+        if !ready.is_output {
+            return Came.Nothing
+        }
+        match system.read(input, into) {
+            Ok(0) | Err(_) => Came.Gone,
+            Ok(len) => Came.Typed(len),
+        }
+    }
+}
+
+pub(parent) unsafe fn wake(file: isize) {
+    unsafe { system.write(i32.wrapping_from(file), &[0]) }.drop()
+}

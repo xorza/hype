@@ -18,8 +18,7 @@ struct Restriction {
 
 static void restrict_value(Loans *loans, Restriction **list, Operand arg, const Trait *effect,
                            const Node *at, Use use) {
-    const EffectQuery query = use == OPERATION_ARGUMENT ? MAY_CALL : MAY_HOLD;
-    if (arg.slot == SIZE_MAX || !holds_value(loans->function, arg.type, query)) {
+    if (arg.slot == SIZE_MAX || !holds_value(loans->function, arg.type, MAY_CALL)) {
         return;
     }
     const size_t count = region_count(arg.type);
@@ -42,9 +41,12 @@ static void restrict_value(Loans *loans, Restriction **list, Operand arg, const 
     }
 }
 
-static const Trait *installed(const Instruction *i) {
+// The effect whose implementation `i` lends to a `with`, where an operation changes it. What
+// implements one made for sharing is `Sync`, so it holds no closure that uses such an effect.
+static const Trait *lends_exclusive(const Instruction *i) {
     if (i->kind == ADDRESS && i->at->first && i->at->first->kind == BINDING) {
-        return i->at->first->value.binding->effect;
+        const Trait *effect = i->at->first->value.binding->effect;
+        return effect && effect->exclusive ? effect : NULL;
     }
     return NULL;
 }
@@ -65,7 +67,7 @@ static Restriction *restrictions(Loans *loans) {
                     }
                 }
             } else {
-                const Trait *trait = installed(i);
+                const Trait *trait = lends_exclusive(i);
                 if (trait) {
                     restrict_value(loans, &list, i->args[0], trait, i->at->node,
                                    IMPLEMENTATION_VALUE);
@@ -101,7 +103,8 @@ static void trace(Loans *loans, Restriction *list, Lifetime *from, const Trait *
 
 static void trace_given(Loans *loans, Restriction *list, Lifetime *from, Type type,
                         const Binding *binding) {
-    if (!binding->effect && !holds_value(binding->function, type, MAY_HOLD)) {
+    if (binding->effect ? !binding->effect->exclusive
+                        : !holds_value(binding->function, type, MAY_CALL)) {
         return;
     }
     const size_t count = region_count(type);
@@ -133,7 +136,7 @@ static void trace_inputs(Loans *loans, Restriction *list) {
     }
     for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
-            const Trait *effect = installed(i);
+            const Trait *effect = lends_exclusive(i);
             if (effect) {
                 const LocalInfo *local = &loans->locals[i->dest];
                 for (size_t j = 0; j < local->count; ++j) {
@@ -161,17 +164,18 @@ static void refused(Loans *loans, const Restriction *r) {
     const char *why = NULL;
     if (r->held == USED_EFFECT) {
         why = op ? combine(arena, "what is passed here uses `", effect, "`")
-                 : "this holds what uses an effect";
+                 : "this holds a closure that uses an effect";
     } else {
         const char *what =
             r->name ? combine(arena, "what `", r->name, "` holds") : "a value of a type parameter";
         why = op ? combine(arena, what, " may be a closure that uses `",
                            combine(arena, effect, "`", ""))
-                 : combine(arena, what, " may use an effect", "");
+                 : combine(arena, what, " may be a closure that uses an effect", "");
     }
     const char *reason = op ? combine(arena, ", and an operation of `", effect,
                                       "` changes its implementation as it runs")
-                            : combine(arena, ", and an implementation of `", effect, "` uses none");
+                            : combine(arena, ", and an implementation of `", effect,
+                                      "` may run while an operation changes that effect's");
     diagnose(loans->syntax,
              (Problem){.span = span_of(r->at), .text = combine(arena, why, reason, "")});
 }

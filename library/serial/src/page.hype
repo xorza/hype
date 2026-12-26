@@ -1,0 +1,154 @@
+//! Lists and fields between brackets, on one line or one below another.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.string.String
+use layout.Layout
+
+/// How far a list of numbers goes on one line.
+comptime COLUMNS_MAX: usize = 100
+
+/// What a format lays out in its own way.
+@derive(Copy)
+pub struct Style {
+    /// How many spaces a line is further in than what it is in.
+    pub step: usize,
+    /// What stands after a comma where all is on one line.
+    pub space: &Str,
+    /// Whether a comma stands after the last where each has its line.
+    pub has_last_comma: bool,
+}
+
+/// A text as it is laid out.
+pub struct Page {
+    pub out: String,
+    style: Style,
+    pub layout: Layout,
+    depth: usize,
+    /// Whether nothing stands yet after the last bracket that was opened.
+    pub is_first: bool,
+    line_start: usize,
+    /// The list that is open last, while it may still go on one line.
+    held: Option[Held],
+}
+
+/// The items of a list of numbers alone, with a comma and a space between, and how many characters they may take.
+struct Held { items: String, room: usize }
+
+impl Page {
+    pub fn new(heap: Heap, layout: Layout, style: Style) -> Page {
+        Page(
+            out: String.new(heap),
+            style:,
+            layout:,
+            depth: 0,
+            is_first: true,
+            line_start: 0,
+            held: None,
+        )
+    }
+
+    /// Writes a number.
+    pub fn number[T: Show](self: &mut Self, value: T) {
+        let held = self.held.as_mut() else {
+            self.out.append(value.move())
+            return
+        }
+        if !held.items.is_empty() {
+            held.items.append(", ")
+        }
+        held.items.append(value.move())
+        if held.items.len() > held.room {
+            self.spill()
+        }
+    }
+
+    /// Writes any other value that is in one piece, or the start of one.
+    pub fn put[T: Show](self: &mut Self, value: T) {
+        self.other()
+        self.out.append(value.move())
+    }
+
+    pub fn open(self: &mut Self, bracket: &Str) {
+        self.put(bracket)
+        self.depth += 1
+        self.is_first = true
+    }
+
+    /// Opens a list, whose items may all be numbers.
+    pub fn open_list(self: &mut Self, heap: Heap) {
+        self.open("[")
+        if self.layout == Layout.Pretty {
+            let column = self.out.as_str()[self.line_start..].chars().count()
+            // The bracket after them and a comma.
+            let room = COLUMNS_MAX - min(column + 2, COLUMNS_MAX)
+            self.held = Some(Held(items: String.new(heap), room:))
+        }
+    }
+
+    pub fn close(self: &mut Self, bracket: &Str) {
+        self.depth -= 1
+        if replace(&mut self.held, None) is Some(held) {
+            self.out.append(held.items.as_str())
+        } else if !self.is_first {
+            if self.style.has_last_comma && self.layout == Layout.Pretty {
+                self.out.append(",")
+            }
+            self.start_line()
+        }
+        self.out.append(bracket)
+        self.is_first = false
+    }
+
+    /// Goes to where the next item of the list stands.
+    pub fn item(self: &mut Self) {
+        if self.held is None {
+            self.next()
+        }
+    }
+
+    /// Goes to where the next field stands.
+    pub fn next(self: &mut Self) {
+        if !self.is_first {
+            self.out.append(",")
+            if self.layout == Layout.OneLine {
+                self.out.append(self.style.space)
+            }
+        }
+        self.is_first = false
+        self.start_line()
+    }
+
+    fn start_line(self: &mut Self) {
+        if self.layout == Layout.Pretty {
+            self.out.append("\n")
+            self.line_start = self.out.len()
+            for _ in 0..self.depth * self.style.step {
+                self.out.append(" ")
+            }
+        }
+    }
+
+    /// Something else than a number follows: where that is an item, its list has a line for each.
+    fn other(self: &mut Self) {
+        if self.held is Some(_) {
+            self.spill()
+            self.next()
+        }
+    }
+
+    fn spill(self: &mut Self) {
+        let held = replace(&mut self.held, None) else { return }
+        if held.items.is_empty() {
+            return
+        }
+        for item in held.items.as_str().split(", ") {
+            self.next()
+            self.out.append(item)
+        }
+    }
+}

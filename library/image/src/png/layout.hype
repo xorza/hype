@@ -1,0 +1,87 @@
+use core.iter.Iterator
+use image.Channels
+use png.header.{Header, Kind}
+
+/// What makes pixels of the bytes of a row.
+pub struct Layout {
+    pub header: Header,
+    pub palette: Palette,
+    /// The one gray or color that is clear.
+    pub clear: Option[Array[u16, 3]],
+}
+
+/// The colors by their numbers. One past the last is black, as libpng and Go have it.
+pub struct Palette {
+    pub colors: Array[Array[u8, 4], 256],
+    /// How many a file gave, none where it has none.
+    pub count: usize,
+    pub has_alpha: bool,
+}
+
+impl Layout {
+    pub fn new(header: Header) -> Layout {
+        Layout(
+            header:,
+            palette: Palette(colors: Array.filled([0, 0, 0, 255]), count: 0, has_alpha: false),
+            clear: None,
+        )
+    }
+
+    /// Takes what says how clear it is. What does not fit the header is passed over.
+    pub fn set_clear(self: &mut Self, data: &[u8]) {
+        let count = match self.header.kind {
+            .Palette => {
+                self.palette.set_alpha(data)
+                return
+            },
+            .Gray => 1_usize,
+            .Rgb => 3,
+            _ => return,
+        }
+        if data.len() != count * 2 {
+            return
+        }
+        mut clear: Array[u16, 3] = Array.filled(0)
+        for nth in 0..count {
+            // Those bits count that a sample has.
+            let sample = u16.from(data[nth * 2]) << 8 | u16.from(data[nth * 2 + 1])
+            clear[nth] = sample & 0xffff >> 16 - u16.from(self.header.depth)
+        }
+        self.clear = Some(clear)
+    }
+
+    pub fn channels(self: &Self) -> Channels {
+        match self.header.kind {
+            .Gray => if self.clear is Some(_) { Channels.GrayAlpha } else { Channels.Gray },
+            .Rgb => if self.clear is Some(_) { Channels.Rgba } else { Channels.Rgb },
+            .Palette => if self.palette.has_alpha { Channels.Rgba } else { Channels.Rgb },
+            .GrayAlpha => Channels.GrayAlpha,
+            .Rgba => Channels.Rgba,
+        }
+    }
+}
+
+impl Palette {
+    /// Whether they are colors, and the first ones.
+    pub fn set(self: &mut Self, data: &[u8]) -> bool {
+        if self.count > 0 || data.is_empty() || data.len() % 3 != 0 || data.len() > 768 {
+            return false
+        }
+        self.count = data.len() / 3
+        for nth in 0..self.count {
+            self.colors[nth] = [data[nth * 3], data[nth * 3 + 1], data[nth * 3 + 2], 255]
+        }
+        true
+    }
+
+    /// The alphas of the first colors, the others having all of it.
+    fn set_alpha(self: &mut Self, data: &[u8]) {
+        if data.len() > self.count {
+            return
+        }
+        for nth in 0..data.len() {
+            self.colors[nth][3] = data[nth]
+        }
+        self.has_alpha = true
+    }
+}

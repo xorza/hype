@@ -2,11 +2,12 @@
 //! stages in order; no stage does I/O.
 
 use add_run.add
+use args.commands.Commands
 use bench_run
 use bench_run.OlderBuild
 use collections.table.Table
 use command
-use command.{Dump, USAGE}
+use command.{Command, Dump, text}
 use core.alloc.Heap
 use core.iter.Iterator
 use core.path
@@ -30,6 +31,7 @@ use sema.program.instance.InstanceId
 use sema.program.names.test_name
 use sema.program.package.PackageId
 use session.Session
+use source.page.Page
 use source.report.Report
 use source.source_file.SourceFile
 use std.clock.Clock
@@ -38,8 +40,9 @@ use std.fs.Fs
 use std.input.In
 use std.out.Out
 use std.process.Processes
+use std.terminal.Terminal
 use std.threads.Threads
-use streams.{print_all, tell, tell_report}
+use streams.{page, print_all, tell, tell_report}
 use syntax.ast.Ast
 use syntax.node.TestKind
 use syntax.syntax_errors.render_errors
@@ -48,49 +51,52 @@ use test_run
 use test_run.TestOptions
 use update_run.update
 
-/// The status of a command that failed, and that of a command line that is none.
+/// The status of a command that failed.
 comptime FAILURE: u8 = 1
-comptime NO_COMMAND: u8 = 2
 
 fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Out, Processes, Threads {
-    let args = match Env.args() {
-        Ok(args) => args,
-        Err(error) => {
-            tell_report(heap, &Report.nowhere(heap, String.from(heap, "${error}")))
-            return NO_COMMAND
+        uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
+    let asked = Command.from_env(heap, &command.about()) catch stop { return stop.tell(heap) }
+    match &asked {
+        .Check(asked) => {
+            let target = command.target(asked.target) else host()
+            check(heap, command.folder(&asked.package), target, asked.dump)
         },
-    }
-    match command.parse(heap, &args[1..]) {
-        Ok(.Check(package:, target:, dump:)) => { check(heap, package, target else host(), dump) },
-        Ok(.Build(package:, target:, output:, verify:)) => {
-            build(heap, package, target else host(), output, verify)
+        .Build(asked) => {
+            let target = command.target(asked.target) else host()
+            let verify = if asked.verify { Verify.Every } else { Verify.Skip }
+            build(heap, command.folder(&asked.package), target, text(&asked.output), verify)
         },
-        Ok(.Run(package:, args:)) => run(heap, package, args),
-        Ok(.Test(package:, only:, options:)) => test(heap, package, only, options),
-        Ok(.Bench(package:, only:, against:)) => bench(heap, package, only, against),
-        Ok(.Format(package:, mode:)) => {
-            match format_packages(heap, package, mode) {
+        .Run(asked) => {
+            let args = command.texts(heap, asked.args.as_slice())
+            run(heap, command.folder(&asked.package), args.as_slice())
+        },
+        .Test(asked) => {
+            test(heap, command.folder(&asked.package), text(&asked.only), asked.options())
+        },
+        .Bench(asked) => {
+            bench(heap, command.folder(&asked.package), text(&asked.only), text(&asked.against))
+        },
+        .Format(asked) => {
+            let is_well = match asked.formatted(heap) {
+                Ok(.Package(folder:, mode:)) => format_packages(heap, folder, mode),
+                Ok(.Input) => format_input(heap),
+                Err(stop) => return stop.tell(heap),
+            }
+            match is_well.move() {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
                 Err(error) => not_read(heap, error.move()),
             }
         },
-        Ok(.FormatInput) => {
-            match format_input(heap) {
-                Ok(is_well) => if is_well { 0 } else { FAILURE },
-                Err(error) => not_read(heap, error.move()),
-            }
+        .Add(asked) => ended(heap, add(heap, asked.wanted(heap))),
+        .Update(asked) => {
+            let labels = command.texts(heap, asked.labels.as_slice())
+            ended(heap, update(heap, labels.as_slice()))
         },
-        Ok(.Add(wanted)) => ended(heap, add(heap, wanted.move())),
-        Ok(.Update(labels)) => ended(heap, update(heap, labels)),
-        Ok(.Serve) => serve(heap),
-        Ok(.Help) => { ended(heap, print_all(heap, USAGE)) },
-        Ok(.Syntax(files:, is_manifest:)) => syntax(heap, files, is_manifest),
-        Err(error) => {
-            tell_report(heap, &Report.nowhere(heap, String.from(heap, "${error}")))
-            tell("\n")
-            tell(USAGE)
-            NO_COMMAND
+        .Lsp => serve(heap),
+        .Syntax(asked) => {
+            let files = command.texts(heap, asked.files.as_slice())
+            syntax(heap, files.as_slice(), asked.manifest)
         },
     }
 }
@@ -98,7 +104,7 @@ fn main(heap: Heap) -> u8
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
 /// asked for where nothing is wrong.
 fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
     let graph = match PackageGraph.asked(heap, package, Reader.Command) {
@@ -121,7 +127,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
                     mut told = String.new(heap)
                     error
                         .diagnostic(&session.program)
-                        .render(session.program.sources.files(), &mut told)
+                        .render(session.program.sources.files(), page(), &mut told)
                     tell(told.as_str())
                     return FAILURE
                 },
@@ -133,7 +139,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
 
 /// Prints why a command did not do its work, where it did not, and gives the status.
 fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
-        uses Out {
+        uses Out, Terminal {
     match done.move() {
         Ok(_) => 0,
         Err(error) => not_read(heap, error.move()),
@@ -142,7 +148,7 @@ fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
 
 /// Prints what was not read or written, and gives the status of that.
 fn not_read(heap: Heap, error: LoadError) -> u8
-        uses Out {
+        uses Out, Terminal {
     tell_report(heap, &error.report(heap))
     FAILURE
 }
@@ -157,7 +163,7 @@ fn checked(
     tests: Option[TestKind],
     hir: Option[&mut String],
 ) -> Option[(session: Session, roots: Vec[PackageId])]
-        uses Clock, Env, Fs, Out, Processes {
+        uses Clock, Env, Fs, Out, Processes, Terminal {
     mut session = Session.new(heap, target, tests)
     let roots = match session.load(graph.move()) {
         Ok(roots) => roots.move(),
@@ -171,7 +177,7 @@ fn checked(
         None => drive.check(&mut session.program),
     }
     mut report = String.new(heap)
-    let error_count = session.report(&mut report)
+    let error_count = session.report(page(), &mut report)
     tell(report.as_str())
     if error_count > 0 { None } else { Some((session: session.move(), roots: roots.move())) }
 }
@@ -179,7 +185,7 @@ fn checked(
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
 /// program of `folder` to `output`, where that is given.
 fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], verify: Verify) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     match PackageGraph.asked(heap, folder, Reader.Command) {
         Ok(graph) => build_programs(heap, graph.move(), target, output, verify),
         Err(error) => not_read(heap, error.move()),
@@ -193,7 +199,7 @@ fn build_programs(
     output: Option[&Str],
     verify: Verify,
 ) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut graph = graph.move()
     let programs = match output {
         Some(_) => match graph.program() {
@@ -226,7 +232,7 @@ fn build_package(
     output: Option[&Str],
     verify: Verify,
 ) -> Option[String]
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let folder = &graph.nodes[node].folder
     let alone = PackageGraph.of_package(heap, folder.copy(heap), Reader.Command)
     let (session:, roots:) = checked(heap, alone.move(), target, None, None)?
@@ -257,12 +263,12 @@ fn write_executable(
     output: String,
     verify: Verify,
 ) -> Option[String]
-        uses Clock, Fs, Out, Threads {
+        uses Clock, Fs, Out, Terminal, Threads {
     match executable.write(heap, &session.program, entry, output.as_str(), verify) {
         Ok(_) => Some(output.move()),
         Err(error) => {
             mut told = String.new(heap)
-            error.render(heap, &session.program, &mut told)
+            error.render(heap, &session.program, page(), &mut told)
             tell(told.as_str())
             None
         },
@@ -272,7 +278,7 @@ fn write_executable(
 /// Builds a package's program where `build` writes it, runs it with `args` and this program's
 /// streams, and gives its status.
 fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let graph = PackageGraph.asked(heap, folder, Reader.Command)
     mut graph = match graph.move() {
         Ok(graph) => graph.move(),
@@ -300,7 +306,7 @@ comptime CORE_ALONE: &Str =
 /// Runs the tests of the packages of `folder` whose name holds `only`. The
 /// status is a failure where one fails, or where none has such a name.
 fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let found = found_tests(heap, folder, only, TestKind.Test) else { return FAILURE }
     let left_out = found.left_out
     let packages = built_tests(heap, found.move()) else { return FAILURE }
@@ -313,7 +319,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions) -> u
 /// Times the benches of the packages of `folder` whose name holds `only`, against those of the older
 /// executable `against`, where one is given. The status is a failure as that of a run of tests.
 fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str]) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let found = found_tests(heap, folder, only, TestKind.Bench) else { return FAILURE }
     // Nothing is written before the older build has told what it has.
     let older = match against {
@@ -373,7 +379,7 @@ struct FoundPackage { package: PackageId, of: PackageTests, entry: InstanceId }
 /// Checks the packages of `folder` and finds their tests, or their benches, whose name holds `only`. `None` with
 /// anything wrong, or where none has such a name, which is printed.
 fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> Option[FoundTests]
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let graph = match PackageGraph.asked(heap, folder, Reader.Command) {
         Ok(graph) => graph.move(),
         Err(error) => {
@@ -437,7 +443,7 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
 
 /// Writes the executable of each package. `None` with anything in the way, which is printed.
 fn built_tests(heap: Heap, found: FoundTests) -> Option[Vec[PackageTests]]
-        uses Clock, Fs, Out, Threads {
+        uses Clock, Fs, Out, Terminal, Threads {
     let FoundTests(session:, packages: found, ..) = found.move()
     mut packages: Vec[PackageTests] = Vec.new(heap)
     for FoundPackage(of:, entry:, ..) in found.move() {
@@ -450,14 +456,14 @@ fn built_tests(heap: Heap, found: FoundTests) -> Option[Vec[PackageTests]]
 
 /// Prints the tree of each file, after what is wrong with it.
 fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
-        uses Fs, Out {
+        uses Fs, Out, Terminal {
     for path in files {
         let source = match package_files.read(heap, String.from(heap, *path), Reader.Command) {
             Ok(source) => source.move(),
             Err(error) => return not_read(heap, error.move()),
         }
         mut out = String.new(heap)
-        describe(heap, source.move(), is_manifest, &mut out)
+        describe(heap, source.move(), is_manifest, Page(), &mut out)
         if print_all(heap, out.as_str()) is Err(error) {
             return not_read(heap, error.move())
         }
@@ -466,12 +472,12 @@ fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
 }
 
 /// Appends the tree of a file, after what is wrong with it.
-fn describe(heap: Heap, source: SourceFile, is_manifest: bool, out: &mut String) {
+fn describe(heap: Heap, source: SourceFile, is_manifest: bool, page: Page, out: &mut String) {
     let text = source.text()
     let ast = if is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
     mut files = Table.new(heap)
     let file = files.push(source.move())
-    render_errors(heap, &ast, &files, file, out)
+    render_errors(heap, &ast, &files, file, page, out)
     if !ast.errors().is_empty() {
         out.append("\n")
     }

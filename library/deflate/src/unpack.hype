@@ -1,0 +1,61 @@
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
+use core.vec.Vec
+use format.Format
+use inflate.Stop
+use stream.Stream
+use unpack_error.UnpackError
+
+/// The most bytes that one packed byte gives: a copy of 258 takes two bits.
+comptime GROWTH_MAX = 1_032_usize
+
+pub fn unpack(
+    heap: Heap,
+    format: Format,
+    bytes: &[u8],
+    bytes_max: usize,
+) -> Result[Vec[u8], UnpackError] {
+    mut stream = Stream.new(heap, format)
+    mut output = Vec.filled(heap, min(len_guessed(format, bytes), bytes_max), 0_u8)
+    mut read = 0_usize
+    mut at = 0_usize
+    mut begin = 0_usize
+    loop {
+        let run = stream.run(&bytes[read..], output.as_mut_slice(), at, begin)?
+        read += run.read
+        at = run.at
+        match run.stop {
+            Stop.MoreRoom => {
+                if output.len() == bytes_max {
+                    fail UnpackError.TooLarge
+                }
+                output.resize(min(max(output.len(), 512) * 2, bytes_max), 0)
+            },
+            Stop.End => {
+                if read == bytes.len() {
+                    output.truncate(at)
+                    return output.move()
+                }
+                if format != Format.Gzip {
+                    fail UnpackError.Malformed(u64.from(read))
+                }
+                stream.restart()
+                begin = at
+            },
+            _ => fail UnpackError.CutShort,
+        }
+    }
+}
+
+/// How much room is made at first. A gzip file says at its end how much it needs, which is believed as far as it can be true.
+fn len_guessed(format: Format, bytes: &[u8]) -> usize {
+    let len = bytes.len()
+    if format == Format.Gzip && len >= 4 {
+        mut said = 0_usize
+        for at in 0..4_usize {
+            said |= usize.from(bytes[len - 4 + at]) << 8 * at
+        }
+        return min(said, len * GROWTH_MAX)
+    }
+    max(len * 4, 1_024)
+}

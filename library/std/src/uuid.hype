@@ -1,0 +1,126 @@
+//! Names that nobody else gives, by [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562).
+
+use clock.Clock
+use core.cmp.{Eq, Ord, Ordering, max, min}
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.Parse
+use hex
+use random.Random
+use text_error.TextError
+
+/// 16 bytes, which are shown as `01a2b15c-da29-75bd-8361-49f9721f8458`. Its order is that of its bytes, so of two by `by_time` that of when they
+/// were made. It is no secret, however it was made: a token is made by `Random.fill`.
+@derive(Copy, Eq, Hash)
+export struct Uuid { bytes: Array[u8, 16] }
+
+/// Where a hyphen stands in the text, before which so many bytes are written.
+comptime HYPHENS = [
+    (at: 8_usize, bytes: 4_usize),
+    (at: 13, bytes: 6),
+    (at: 18, bytes: 8),
+    (at: 23, bytes: 10),
+]
+comptime TEXT_LEN = 36_usize
+
+/// The most milliseconds that 48 bits hold, in the year 10889.
+comptime MS_MAX = 0xffff_ffff_ffff_i64
+
+impl Uuid {
+    /// One for the key of a row: it tells when it was made, so those that are made one after another stand together. Two that one
+    /// thread makes are in order as far as the clock of the world tells them apart, by 0.25 µs at best. It is of the version 7.
+    export fn by_time() -> Uuid
+            uses Clock, Random {
+        let time = Clock.time()
+        let ns = i64.from(time.ns())
+        // What no time in 48 bits is, is the nearest that there is.
+        let s = min(max(time.unix_s(), 0), MS_MAX / 1000)
+        let ms = u64.from(s * 1000 + ns / 1_000_000)
+        // The part of the millisecond, in 4096ths.
+        let part = u32.from(ns % 1_000_000 * 4096 / 1_000_000)
+        mut bytes = by_chance_alone()
+        for nth in 0..6_usize {
+            bytes[nth] = u8.wrapping_from(ms >> u64.from(40 - nth * 8))
+        }
+        bytes[6] = u8.from(part >> 8)
+        bytes[7] = u8.wrapping_from(part)
+        Uuid.of_version(7, bytes)
+    }
+
+    /// One that tells nothing. It is of the version 4.
+    export fn by_chance() -> Uuid
+            uses Random {
+        Uuid.of_version(4, by_chance_alone())
+    }
+
+    fn of_version(version: u8, given: Array[u8, 16]) -> Uuid {
+        mut bytes = given
+        bytes[6] = bytes[6] & 0xf | version << 4
+        bytes[8] = bytes[8] & 0x3f | 0x80
+        Uuid(bytes:)
+    }
+
+    /// Any 16 bytes are one, of whatever version.
+    export fn from_bytes(bytes: Array[u8, 16]) -> Uuid {
+        Uuid(bytes:)
+    }
+
+    export fn as_bytes(self: &Self) -> &[u8] {
+        self.bytes.as_slice()
+    }
+}
+
+fn by_chance_alone() -> Array[u8, 16]
+        uses Random {
+    mut bytes: Array[u8, 16] = Array.filled(0)
+    Random.fill(bytes.as_mut_slice())
+    bytes
+}
+
+impl Ord for Uuid {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.as_bytes().cmp(other.as_bytes())
+    }
+}
+
+impl Show for Uuid {
+    fn show(self: &Self, out: &mut Writer) {
+        let bytes = self.bytes.as_slice()
+        mut start = 0_usize
+        for hyphen in &HYPHENS {
+            out.write("${hex.of(&bytes[start..hyphen.bytes])}-")
+            start = hyphen.bytes
+        }
+        out.write("${hex.of(&bytes[start..])}")
+    }
+}
+
+/// With its hyphens, in letters of either case, and in no other form.
+impl Parse for Uuid {
+    type Error = TextError
+
+    fn parse(text: &Str) -> Result[Uuid, TextError] {
+        let all = text.as_bytes()
+        mut bytes: Array[u8, 16] = Array.filled(0)
+        mut nth = 0_usize
+        mut at = 0_usize
+        while at < TEXT_LEN {
+            if HYPHENS.iter().any(|hyphen| hyphen.at == at) {
+                if all.get(at) != Some(&0x2d_u8) {
+                    fail TextError(at: min(at, all.len()))
+                }
+                at += 1
+            } else {
+                bytes[nth] = hex.digit(all, at)? << 4 | hex.digit(all, at + 1)?
+                nth += 1
+                at += 2
+            }
+        }
+        if all.len() > TEXT_LEN {
+            fail TextError(at: TEXT_LEN)
+        }
+        Ok(Uuid(bytes:))
+    }
+}

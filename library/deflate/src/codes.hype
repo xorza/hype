@@ -1,0 +1,208 @@
+//! Tables by which the codes of a block are read, after [libdeflate](https://github.com/ebiggers/libdeflate/blob/master/lib/deflate_decompress.c)
+//! and [fdeflate](https://github.com/image-rs/fdeflate/blob/main/src/huffman.rs), by [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951#section-3.2).
+//!
+//! A table is looked into by the next bits, the first one the lowest. What stands there says all of the symbol:
+//! - bits 0 to 7: how many bits it takes, those that follow its code too
+//! - bits 24 to 27: how many of those are its code
+//! - `LITERAL`: bits 8 to 15 are a byte, and bits 16 to 23 the byte of the next symbol where bits 28 and 29 say 2
+//! - `SPECIAL`: with `LONGER` the rest is in a further table, that starts at bits 8 to 23 and takes the bits that 24 to 27 say; with `END` the block ends;
+//!   with neither the code is no code
+//! - else bits 8 to 23 are a length or a distance, to which the bits after the code are added
+
+use core.iter.Iterator
+use core.panic.assert
+
+pub comptime LITERAL = 0x8000_0000_u32
+pub comptime SPECIAL = 0x4000_0000_u32
+pub comptime LONGER = 0x2000_0000_u32
+pub comptime END = 0x1000_0000_u32
+
+/// How many literals an entry with `LITERAL` has is `entry >> COUNT_AT & 3`.
+pub comptime COUNT_AT = 28_u32
+comptime LEN_AT = 24_u32
+
+/// By how many bits the first table is looked into.
+pub comptime SYMBOL_BITS = 11_u32
+pub comptime DISTANCE_BITS = 8_u32
+pub comptime LEN_BITS = 7_u32
+
+/// The most entries that a table and its further ones take, by `enough 288 11 15` and `enough 32 8 15` of zlib's
+/// [`enough.c`](https://github.com/madler/zlib/blob/master/examples/enough.c).
+pub comptime SYMBOLS_ROOM = 2_342_usize
+pub comptime DISTANCES_ROOM = 402_usize
+pub comptime LENS_ROOM = 128_usize
+
+/// The longest code.
+comptime LEN_MAX = 15_usize
+/// An entry for bits that are no code.
+comptime NONE = SPECIAL | 1
+
+/// What each symbol says, but for its code's length.
+pub comptime SYMBOLS: Array[u32, 288] = symbols()
+pub comptime DISTANCES: Array[u32, 32] = distances()
+pub comptime LENS: Array[u32, 19] = lens()
+
+fn symbols() -> Array[u32, 288] {
+    mut entries: Array[u32, 288] = Array.filled(SPECIAL)
+    for byte in 0..256_u32 {
+        entries[usize.from(byte)] = LITERAL | 1 << COUNT_AT | byte << 8
+    }
+    entries[256] = SPECIAL | END
+    mut base = 3_u32
+    for nth in 0..28_u32 {
+        let more = if nth < 8 { 0 } else { nth / 4 - 1 }
+        entries[usize.from(257 + nth)] = base << 8 | more
+        base += 1 << more
+    }
+    entries[285] = 258 << 8
+    entries
+}
+
+fn distances() -> Array[u32, 32] {
+    mut entries: Array[u32, 32] = Array.filled(SPECIAL)
+    mut base = 1_u32
+    for nth in 0..30_u32 {
+        let more = if nth < 4 { 0 } else { nth / 2 - 1 }
+        entries[usize.from(nth)] = base << 8 | more
+        base += 1 << more
+    }
+    entries
+}
+
+fn lens() -> Array[u32, 19] {
+    mut entries: Array[u32, 19] = Array.filled(0)
+    for nth in 0..19_u32 {
+        entries[usize.from(nth)] = nth << 8
+    }
+    entries
+}
+
+/// Fills `table`, looked into by `bits`, with the code whose symbols have these lengths. False where there is no such code: one with too many or too few, but
+/// for a lone symbol of one bit where `may_be_lone`.
+pub fn fill(table: &mut [u32], bits: u32, lens: &[u8], entries: &[u32], may_be_lone: bool) -> bool {
+    let bits = usize.from(bits)
+    mut counts: Array[usize, LEN_MAX_AND_ONE] = Array.filled(0)
+    for len in lens {
+        counts[usize.from(*len)] += 1
+    }
+    counts[0] = 0
+    // How many codes of the length are free, of which each makes two of the next.
+    mut free = 1_usize
+    mut len_max = 0_usize
+    mut starts: Array[usize, LEN_MAX_AND_ONE] = Array.filled(0)
+    mut start = 0_usize
+    for len in 1..=LEN_MAX {
+        free *= 2
+        if counts[len] > free {
+            return false
+        }
+        free -= counts[len]
+        starts[len] = start
+        start += counts[len]
+        if counts[len] > 0 {
+            len_max = len
+        }
+    }
+    mut sorted: Array[u16, 288] = Array.filled(0)
+    for (at: symbol, item: len) in lens.iter().enumerate() {
+        if *len > 0 {
+            sorted[starts[usize.from(*len)]] = u16.wrapping_from(symbol)
+            starts[usize.from(*len)] += 1
+        }
+    }
+    if free > 0 {
+        if len_max > 1 || !may_be_lone && len_max > 0 {
+            return false
+        }
+        // Bits that are no code are an error once they are met, as zlib has it.
+        for at in 0..1 << bits {
+            table[at] = if len_max == 1 && at & 1 == 0 {
+                entry_of(entries[usize.from(sorted[0])], 1)
+            } else {
+                NONE
+            }
+        }
+        return true
+    }
+
+    // The code with its first bit the lowest, as it is met.
+    mut code = 0_usize
+    mut next = 0_usize
+    mut used = 1 << bits
+    mut prefix = 0xffff_ffff_usize
+    mut from = 0_usize
+    mut more = 0_usize
+    for len in 1..=LEN_MAX {
+        if len <= bits {
+            let half = 1 << len - 1
+            table.copy_within(0..half, half)
+        }
+        for nth in 0..counts[len] {
+            let symbol = entries[usize.from(sorted[next])]
+            next += 1
+            if len <= bits {
+                table[code] = entry_of(symbol, len)
+            } else {
+                if code & (1 << bits) - 1 != prefix {
+                    prefix = code & (1 << bits) - 1
+                    from = used
+                    // As many bits as the codes that start alike take, of which the shortest come first.
+                    more = len - bits
+                    mut held = counts[len] - nth
+                    while held < 1 << more {
+                        more += 1
+                        held = held * 2 + counts[bits + more]
+                    }
+                    used += 1 << more
+                    table[prefix] = SPECIAL |
+                        LONGER |
+                        u32.from(from) << 8 |
+                        u32.from(more) << LEN_AT |
+                        u32.from(bits)
+                }
+                let entry = entry_of(symbol, len - bits)
+                mut at = from + (code >> bits)
+                while at < used {
+                    table[at] = entry
+                    at += 1 << len - bits
+                }
+            }
+            code = next_code(code, len)
+        }
+    }
+    true
+}
+
+comptime LEN_MAX_AND_ONE = 16_usize
+
+fn entry_of(symbol: u32, len: usize) -> u32 {
+    symbol + u32.from(len) * (1 << LEN_AT | 1)
+}
+
+/// The code after this one, both with their first bit the lowest. After the last it is the last.
+fn next_code(code: usize, len: usize) -> usize {
+    let free = code ^ (1 << len) - 1
+    if free == 0 {
+        return code
+    }
+    let bit = 1 << 63 - usize.from(free.leading_zeros())
+    code & bit - 1 | bit
+}
+
+/// Has an entry give two literals where the bits of the first table hold both.
+pub fn pair(table: &mut [u32]) {
+    let table = &mut table[..1 << usize.from(SYMBOL_BITS)]
+    // The second stands lower, where nothing was put together yet.
+    mut at = table.len()
+    while at > 0 {
+        at -= 1
+        let first = table[at]
+        if first & LITERAL != 0 {
+            let len = first & 0xff
+            let second = table[at >> usize.from(len)]
+            if second & LITERAL != 0 && len + (second & 0xff) <= SYMBOL_BITS {
+                table[at] = first + (1 << COUNT_AT) + (second & 0xff) + ((second & 0xff00) << 8)
+            }
+        }
+    }
+}

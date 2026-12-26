@@ -1,4 +1,4 @@
 // HTTP/1.1 and HTTP/2, written from the RFCs.
 name = "hype.http"
 version = "0.1.0"
-dependencies = (std: workspace, tls: workspace)
+dependencies = (std: workspace, deflate: workspace, tls: workspace)

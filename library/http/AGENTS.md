@@ -97,6 +97,13 @@ touches no network, and the `Mux` reads and writes for it.
   as [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout) waits as a client. Refused: no
   bound, as Go's, for which a program that forgot one hangs.
 - **No header is added that a program did not give**, as `user-agent`, by which a program tells of itself what it did not mean to.
+- **A client asks for gzip and unpacks it where its limits say `packing: Packing.Gzip`, and else does neither**, as no header is added unasked. So do
+  [curl](https://curl.se/docs/manpage.html#--compressed) and [reqwest](https://docs.rs/reqwest/latest/reqwest/struct.ClientBuilder.html#method.gzip), and
+  [Go](https://pkg.go.dev/net/http#Transport) unasked. The answer then has no `length` and no `content-encoding`, as in Go, since both tell of what was
+  sent and not of what `read` gives. A `length_max` counts what is unpacked, so a small body that gives a [large
+  one](https://cwe.mitre.org/data/definitions/409.html) stops there. An `Exchange` never unpacks, as it changes nothing of what is sent or answered. Refused: `deflate`, by
+  which [two formats](https://www.rfc-editor.org/rfc/rfc9110#section-8.4.1.2) are sent; `br` and `zstd`, which no package here unpacks. Cost: some 300 KiB for each such
+  answer that is open.
 - **A client closes a connection with no word to the server**, where the [RFC](https://www.rfc-editor.org/rfc/rfc9112#section-9.8) demands one, as `close`
   neither waits nor fails, and the word is a write. The server loses nothing by it, as no request is under way then. Refused: a `close` that waits, in each
   place where a kept connection is let go.
@@ -150,7 +157,7 @@ touches no network, and the `Mux` reads and writes for it.
   window.
 - **Trailers are read and written, and a body goes both ways at once**, as [gRPC](https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md) needs. `100
   Continue` is sent as a handler first reads the body. A request of 1.0 is answered, and its connection closed. Without TLS it is 1.1 alone. A status is no
-  error. Left out: server push, priorities, `CONNECT` and WebSocket. A cookie jar, a proxy, a cache and unpacking gzip wait for a program.
+  error. Left out: server push, priorities, `CONNECT` and WebSocket. A cookie jar, a proxy and a cache wait for a program.
 
 ## HTTPS
 

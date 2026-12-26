@@ -1,0 +1,151 @@
+//! What a record holds beside its text.
+
+use core.alloc.Alloc
+use core.fmt.Show
+use core.iter.Iterator
+use core.string.String
+use time.Time
+
+/// The fields of a record.
+export trait Fields {
+    /// Gives each field's name and its value, in order.
+    fn each(self: &Self, give: &mut fn(&Str, &LogValue))
+}
+
+/// What a field is, so that a number is one also where records are kept as JSON.
+export enum LogValue {
+    /// An `Option` with nothing.
+    Nothing,
+    Bool(is_true: bool),
+    Signed(value: i64),
+    Unsigned(value: u64),
+    F32(value: f32),
+    F64(value: f64),
+    Text(value: &Str),
+    Other(value: &dyn Show),
+}
+
+/// A type that a field may be. By `@derive(Logged)` it is any with a `Show`, which is what the log says of it.
+export trait Logged: Show {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Other(self)
+    }
+}
+
+impl Logged for bool {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Bool(*self)
+    }
+}
+
+impl Logged for i8 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Signed(i64.from(*self))
+    }
+}
+
+impl Logged for i16 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Signed(i64.from(*self))
+    }
+}
+
+impl Logged for i32 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Signed(i64.from(*self))
+    }
+}
+
+impl Logged for i64 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Signed(*self)
+    }
+}
+
+impl Logged for isize {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Signed(i64.from(*self))
+    }
+}
+
+impl Logged for u8 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Unsigned(u64.from(*self))
+    }
+}
+
+impl Logged for u16 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Unsigned(u64.from(*self))
+    }
+}
+
+impl Logged for u32 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Unsigned(u64.from(*self))
+    }
+}
+
+impl Logged for u64 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Unsigned(*self)
+    }
+}
+
+impl Logged for usize {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Unsigned(u64.from(*self))
+    }
+}
+
+impl Logged for f32 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.F32(*self)
+    }
+}
+
+impl Logged for f64 {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.F64(*self)
+    }
+}
+
+impl Logged for char { }
+
+impl Logged for Time { }
+
+impl Logged for &Str {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Text(*self)
+    }
+}
+
+impl[A: Alloc] Logged for String[A] {
+    fn logged(self: &Self) -> LogValue {
+        LogValue.Text(self.as_str())
+    }
+}
+
+impl[T: Logged] Logged for Option[T] {
+    fn logged(self: &Self) -> LogValue {
+        match self {
+            Some(value) => value.logged(),
+            None => LogValue.Nothing,
+        }
+    }
+}
+
+/// A tuple whose names are the fields'.
+pub struct Named[T] { pub of: &T }
+
+impl[T] Fields for Named[T] {
+    fn each(self: &Self, give: &mut fn(&Str, &LogValue)) {
+        comptime for f in T.fields {
+            give(f.name, &logged_of[f.type](&self.of.get(f)))
+        }
+    }
+}
+
+fn logged_of[T: Logged](value: &T) -> LogValue {
+    value.logged()
+}

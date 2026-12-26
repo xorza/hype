@@ -6,7 +6,8 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
+use std.percent
+use std.percent.Keep
 
 /// The URI of the file at `path`, a path from the root: one for each path, whichever way an editor
 /// would escape it.
@@ -23,29 +24,18 @@ comptime SCHEME: &Str = "file://"
 
 fn of_path_on(os: &Os, heap: Heap, path: &Str) -> String {
     mut uri = String.from(heap, SCHEME)
-    if !path.starts_with('/') {
-        // One of Windows, from a drive.
-        uri.append("/")
+    if *os != Os.Windows {
+        uri.append("${percent.of(path, Keep.Slashes)}")
+        return uri
     }
-    let bytes = path.as_bytes()
-    mut start = 0_usize
-    for at in 0..bytes.len() {
-        let c = char.from(bytes[at])
-        if c.is_ascii_letter() || c.is_ascii_digit() || c is '-' | '.' | '_' | '~' | '/' | ':' {
-            continue
-        }
-        // One inside a character ends no run.
-        if start < at {
-            uri.append(&path[start..at])
-        }
-        start = at + 1
-        if c == '\\' && *os == Os.Windows {
-            uri.append("/")
-        } else {
-            uri.append("%${bytes[at] >> 4:x}${bytes[at] & 0xf:x}")
-        }
+    let path = path.replace(heap, '\\', "/")
+    mut rest = path.as_str()
+    if has_drive(rest) {
+        // Its colon stays as it is.
+        uri.append("/${&rest[..2]}")
+        rest = &rest[2..]
     }
-    uri.append(&path[start..])
+    uri.append("${percent.of(rest, Keep.Slashes)}")
     uri
 }
 
@@ -55,31 +45,21 @@ fn path_on(os: &Os, heap: Heap, uri: &Str) -> Option[String] {
     if !path.starts_with('/') {
         return None
     }
-    let bytes = path.as_bytes()
-    mut decoded: Vec[u8] = Vec.new(heap)
-    mut at = 0_usize
-    while at < bytes.len() {
-        if char.from(bytes[at]) != '%' {
-            decoded.push(bytes[at])
-            at += 1
-            continue
-        }
-        let high = char.from(*bytes.get(at + 1)?).digit(16)?
-        let low = char.from(*bytes.get(at + 2)?).digit(16)?
-        decoded.push(u8.from(high << 4 | low))
-        at += 3
-    }
-    let path = String.from_bytes(decoded.move())?
+    let path = percent.read(heap, path) catch _ { return None }
     let path = path.as_str()
-    let has_drive = path.as_bytes().get(2) == Some(&0x3a_u8)
-    Some(String.from(heap, if has_drive && *os == Os.Windows { &path[1..] } else { path }))
+    let is_from_drive = *os == Os.Windows && has_drive(&path[1..])
+    Some(String.from(heap, if is_from_drive { &path[1..] } else { path }))
+}
+
+fn has_drive(path: &Str) -> bool {
+    path.as_bytes().get(1) == Some(&0x3a_u8)
 }
 
 test "a path has one URI and comes back from any" fn(heap: Heap) {
     let cases = [
         (os: Os.Linux, path: "/a/b-c_d.hype", uri: "file:///a/b-c_d.hype"),
-        (os: Os.Linux, path: "/a b/é%\\", uri: "file:///a%20b/%c3%a9%25%5c"),
-        (os: Os.Linux, path: "/c:/a", uri: "file:///c:/a"),
+        (os: Os.Linux, path: "/a b/é%\\", uri: "file:///a%20b/%C3%A9%25%5C"),
+        (os: Os.Linux, path: "/c:/a", uri: "file:///c%3A/a"),
         (os: Os.Windows, path: "C:/a/b.hype", uri: "file:///C:/a/b.hype"),
     ]
     for one in &cases {

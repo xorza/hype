@@ -1,0 +1,525 @@
+//! What a terminal sends, as events. It asks nothing of a system, so its tests run on any.
+//!
+//! Characters are their UTF-8, Ctrl and a letter is a byte below 32, Alt an ESC before the key, and a key with no character a sequence: the forms of
+//! [xterm](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html), and those of [kitty](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), which tell every key
+//! from every other.
+
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use terminal.event.{Event, Key, Modifiers}
+
+comptime ESC = 0x1b_u8
+/// `[`, which an ESC before it makes the start of a sequence.
+comptime BRACKET = 0x5b_u8
+/// `O`, after which a key without anything held is one letter.
+comptime LETTER_O = 0x4f_u8
+/// A longer sequence is none that is known, and is passed over.
+comptime SEQUENCE_MAX = 64_usize
+/// The most bytes of one `Pasted`.
+pub(parent) comptime PASTED_MAX = 0x10_0000_usize
+comptime PASTE_END: &[u8] = "\x1b[201~".as_bytes()
+
+/// Of which keys a terminal is asked to tell, and it does so where it knows how: that text is pasted, and by kitty's protocol
+/// every key with Alt or Ctrl and Esc, with what Shift makes of it. A terminal that does not know one passes over it.
+pub(parent) comptime START: &Str = "\x1b[?2004h\x1b[>5u"
+pub(parent) comptime END: &Str = "\x1b[<u\x1b[?2004l"
+
+/// The bytes that came and are no event yet.
+pub(parent) struct Sequences {
+    heap: Heap,
+    bytes: Vec[u8],
+    /// Those before it are done with.
+    at: usize,
+    /// What was pasted so far, where the end of that did not come.
+    pasted: Option[Paste],
+    /// Whether it is inside a sequence that is too long to be known.
+    is_passing: bool,
+}
+
+struct Paste {
+    bytes: Vec[u8],
+    /// The end does not start before it.
+    looked: usize,
+}
+
+/// What the first bytes are.
+enum Step {
+    /// The start of something.
+    More,
+    /// So many bytes that are no key.
+    Nothing(len: usize),
+    Pressed(len: usize, key: Key, held: Modifiers),
+    /// What is pasted comes next.
+    Paste(len: usize),
+}
+
+impl Sequences {
+    pub(parent) fn new(heap: Heap) -> Sequences {
+        Sequences(heap:, bytes: Vec.new(heap), at: 0, pasted: None, is_passing: false)
+    }
+
+    /// Takes what came. Each event of it is taken by `next` before more comes, so it holds less than a sequence beside a paste.
+    pub(parent) fn push(self: &mut Self, bytes: &[u8]) {
+        let len = self.bytes.len()
+        let left = len - self.at
+        self.bytes.as_mut_slice().copy_within(self.at..len, 0)
+        self.bytes.truncate(left)
+        self.at = 0
+        self.bytes.push_all(bytes)
+    }
+
+    /// Whether it holds the start of what may be a key: an ESC is one by itself where nothing follows it soon.
+    pub(parent) fn is_waiting(self: &Self) -> bool {
+        self.pasted is None && self.at < self.bytes.len()
+    }
+
+    /// The next event that is whole. Where `is_all` nothing followed soon, so what is there is taken for what it is.
+    pub(parent) fn next(self: &mut Self, is_all: bool) -> Option[Event] {
+        loop {
+            if self.pasted is Some(_) {
+                return self.next_pasted()
+            }
+            if self.at == self.bytes.len() {
+                return None
+            }
+            if self.is_passing {
+                self.pass()
+                continue
+            }
+            match step(&self.bytes.as_slice()[self.at..], is_all) {
+                .More => return None,
+                .Nothing(len) => {
+                    self.is_passing = !is_all && len > SEQUENCE_MAX
+                    self.at += len
+                },
+                .Pressed(len:, key:, held:) => {
+                    self.at += len
+                    return Some(Event.Pressed(key:, held:))
+                },
+                .Paste(len) => {
+                    self.at += len
+                    self.pasted = Some(Paste(bytes: Vec.new(self.heap), looked: 0))
+                },
+            }
+        }
+    }
+
+    /// Goes past the end of the sequence, or up to what cannot be in one.
+    fn pass(self: &mut Self) {
+        while self.at < self.bytes.len() {
+            let byte = self.bytes[self.at]
+            if !is_inside(byte) {
+                self.is_passing = false
+                if is_final(byte) {
+                    self.at += 1
+                }
+                return
+            }
+            self.at += 1
+        }
+    }
+
+    fn next_pasted(self: &mut Self) -> Option[Event] {
+        let paste = self.pasted.as_mut()?
+        paste.bytes.push_all(&self.bytes.as_slice()[self.at..])
+        self.bytes.clear()
+        self.at = 0
+        let bytes = paste.bytes.as_slice()
+        mut end = paste.looked
+        while end < bytes.len() && !bytes[end..].starts_with(PASTE_END) {
+            end += 1
+        }
+        if end < bytes.len() && end <= PASTED_MAX {
+            self.bytes.push_all(&bytes[end + PASTE_END.len()..])
+            let text = text_of(self.heap, &bytes[..end])
+            self.pasted = None
+            return Some(Event.Pasted(text.move()))
+        }
+        if bytes.len() < PASTED_MAX + PASTE_END.len() {
+            // It may have begun.
+            paste.looked = bytes.len() - min(bytes.len(), PASTE_END.len() - 1)
+            return None
+        }
+        mut len = PASTED_MAX
+        while bytes[len] & 0xc0 == 0x80 && len > PASTED_MAX - 3 {
+            len -= 1
+        }
+        if bytes[len - 1] == 0x0d {
+            len -= 1
+        }
+        let text = text_of(self.heap, &bytes[..len])
+        let all = bytes.len()
+        paste.bytes.as_mut_slice().copy_within(len..all, 0)
+        paste.bytes.truncate(all - len)
+        paste.looked = 0
+        Some(Event.Pasted(text.move()))
+    }
+}
+
+/// What was pasted, with `\n` for each end of a line: terminals send the `\r` that Enter types.
+fn text_of(heap: Heap, bytes: &[u8]) -> String {
+    mut text = String.new(heap)
+    mut at = 0_usize
+    while at < bytes.len() {
+        let (c:, len:) = match first_char(&bytes[at..]) {
+            .Char(c:, len:) => (c:, len:),
+            .Start | .Wrong => (c: '\u{fffd}', len: 1_usize),
+        }
+        at += len
+        if c != '\r' {
+            text.append(c)
+        } else if at == bytes.len() || bytes[at] != 0x0a {
+            text.append("\n")
+        }
+    }
+    text
+}
+
+enum First {
+    Char(c: char, len: usize),
+    /// The start of a character.
+    Start,
+    /// A byte that no character starts with, or that what follows does not go with.
+    Wrong,
+}
+
+fn first_char(bytes: &[u8]) -> First {
+    let first = bytes[0]
+    let len = if first < 0x80 {
+        1_usize
+    } else if first < 0xc2 || first > 0xf4 {
+        return First.Wrong
+    } else if first < 0xe0 {
+        2
+    } else if first < 0xf0 {
+        3
+    } else {
+        4
+    }
+    if bytes.len() < len {
+        for byte in &bytes[1..] {
+            if *byte & 0xc0 != 0x80 {
+                return First.Wrong
+            }
+        }
+        return First.Start
+    }
+    let text = Str.from_bytes(&bytes[..len]) else return First.Wrong
+    match text.chars().next() {
+        Some(c) => First.Char(c:, len:),
+        None => First.Wrong,
+    }
+}
+
+/// Whether a byte stands before the last of a sequence.
+fn is_inside(byte: u8) -> bool {
+    byte >= 0x20 && byte < 0x40
+}
+
+fn is_final(byte: u8) -> bool {
+    byte >= 0x40 && byte < 0x7f
+}
+
+/// What `bytes` start with, of which there is one or more.
+fn step(bytes: &[u8], is_all: bool) -> Step {
+    let alone = Step.Pressed(len: 1, key: Key.Escape, held: Modifiers())
+    if bytes[0] != ESC {
+        return plain(bytes, is_all)
+    }
+    if bytes.len() == 1 {
+        return if is_all { alone } else { Step.More }
+    }
+    match bytes[1] {
+        byte if byte == ESC => {
+            // One terminal puts an ESC before the sequence of a key for Alt, and a person may press Esc twice.
+            if bytes.len() == 2 {
+                if is_all { alone } else { Step.More }
+            } else if bytes[2] == BRACKET || bytes[2] == LETTER_O {
+                with_alt(step(&bytes[1..], is_all))
+            } else {
+                alone
+            }
+        },
+        byte if byte == BRACKET => sequence(bytes, is_all),
+        byte if byte == LETTER_O => {
+            if bytes.len() == 2 && !is_all {
+                return Step.More
+            }
+            if bytes.len() > 2 && key_of_letter(bytes[2]) is Some(key) {
+                return Step.Pressed(len: 3, key:, held: Modifiers())
+            }
+            with_alt(plain(&bytes[1..], is_all))
+        },
+        _ => with_alt(plain(&bytes[1..], is_all)),
+    }
+}
+
+/// What comes after an ESC, which is one byte more.
+fn with_alt(step: Step) -> Step {
+    match step {
+        .Pressed(len:, key:, held: given) => {
+            mut held = given
+            held.has_alt = true
+            Step.Pressed(len: len + 1, key:, held:)
+        },
+        .Nothing(len) => Step.Nothing(len + 1),
+        .Paste(len) => Step.Paste(len + 1),
+        .More => Step.More,
+    }
+}
+
+fn plain(bytes: &[u8], is_all: bool) -> Step {
+    match first_char(bytes) {
+        .Char(c:, len:) => {
+            let (key:, held:) = key_of_char(c)
+            Step.Pressed(len:, key:, held:)
+        },
+        .Start => if is_all {
+            Step.Pressed(len: bytes.len(), key: Key.Char('\u{fffd}'), held: Modifiers())
+        } else {
+            Step.More
+        },
+        .Wrong => Step.Pressed(len: 1, key: Key.Char('\u{fffd}'), held: Modifiers()),
+    }
+}
+
+/// The key that a character comes from, by the [codes of a VT100](https://vt100.net/docs/vt100-ug/chapter3.html#T3-5).
+fn key_of_char(c: char) -> (key: Key, held: Modifiers) {
+    let ctrl = |key: char| (key: Key.Char(key), held: Modifiers(has_ctrl: true))
+    match u32.from(c) {
+        0 => ctrl(' '),
+        9 => (key: Key.Tab, held: Modifiers()),
+        13 => (key: Key.Enter, held: Modifiers()),
+        code if code < 27 => ctrl(char.from(code + 0x60)),
+        27 => (key: Key.Escape, held: Modifiers()),
+        code if code < 32 => ctrl(char.from(code + 0x40)),
+        127 => (key: Key.Backspace, held: Modifiers()),
+        _ => (key: Key.Char(c), held: Modifiers()),
+    }
+}
+
+/// What the sequence is that `bytes` start with, `ESC [` and more.
+fn sequence(bytes: &[u8], is_all: bool) -> Step {
+    if bytes.len() == 2 {
+        // It is what Alt and that key give too.
+        return if is_all { with_alt(plain(&bytes[1..], is_all)) } else { Step.More }
+    }
+    if bytes[2] == BRACKET {
+        // The console of Linux has `ESC [ [ A` to `E` for F1 to F5.
+        return if bytes.len() == 3 {
+            if is_all { Step.Nothing(3) } else { Step.More }
+        } else if bytes[3] >= 0x41 && bytes[3] <= 0x45 {
+            Step.Pressed(len: 4, key: Key.F(bytes[3] - 0x40), held: Modifiers())
+        } else {
+            Step.Nothing(3)
+        }
+    }
+    mut end = 2_usize
+    while end < bytes.len() && is_inside(bytes[end]) {
+        end += 1
+    }
+    if end > SEQUENCE_MAX || end == bytes.len() {
+        return if end > SEQUENCE_MAX || is_all { Step.Nothing(end) } else { Step.More }
+    }
+    if !is_final(bytes[end]) {
+        return Step.Nothing(end)
+    }
+    let len = end + 1
+    let numbers = Numbers.read(&bytes[2..end]) else return Step.Nothing(len)
+    if bytes[end] == 0x7e && numbers.get(0, 0) == Some(200) {
+        return Step.Paste(len)
+    }
+    match key_of_sequence(bytes[end], &numbers) {
+        Some(found) => Step.Pressed(len:, key: found.key, held: found.held),
+        None => Step.Nothing(len),
+    }
+}
+
+/// The numbers of a sequence, `1;5` or `97:65;2`: at most three with a `;` between them, each of at most three with a `:` between.
+struct Numbers { all: Array[Array[Option[u32], 3], 3] }
+
+impl Numbers {
+    /// `None` where there is anything else, as in the answer to a question that was not asked.
+    fn read(bytes: &[u8]) -> Option[Numbers] {
+        mut all: Array[Array[Option[u32], 3], 3] = Array.filled(Array.filled(None))
+        mut nth = 0_usize
+        mut part = 0_usize
+        for byte in bytes {
+            match *byte {
+                0x3b => {
+                    nth += 1
+                    part = 0
+                },
+                0x3a => { part += 1 },
+                digit if digit >= 0x30 && digit <= 0x39 => {
+                    if nth < 3 && part < 3 {
+                        let before = match all[nth][part] {
+                            Some(number) => number,
+                            None => 0,
+                        }
+                        // More digits than a number of any key has.
+                        all[nth][part] = Some(min(before, 0xff_ffff) * 10 + u32.from(digit - 0x30))
+                    }
+                },
+                _ => return None,
+            }
+        }
+        Some(Numbers(all: all.move()))
+    }
+
+    fn get(self: &Self, nth: usize, part: usize) -> Option[u32] {
+        self.all[nth][part]
+    }
+
+    /// What is held, the second number: 1 and a bit for each.
+    fn modifiers(self: &Self) -> Modifiers {
+        let bits = match self.get(1, 0) {
+            Some(number) if number > 0 => number - 1,
+            _ => 0,
+        }
+        Modifiers(
+            has_shift: bits & 1 != 0,
+            has_alt: bits & 2 != 0,
+            has_ctrl: bits & 4 != 0,
+            // Super, Hyper and Meta.
+            has_super: bits & 0x38 != 0,
+        )
+    }
+}
+
+fn key_of_sequence(last: u8, numbers: &Numbers) -> Option[(key: Key, held: Modifiers)] {
+    // Of a key that is let go, which nobody asked for.
+    if numbers.get(1, 1) == Some(3) {
+        return None
+    }
+    mut held = numbers.modifiers()
+    let first = numbers.get(0, 0)
+    let key = match last {
+        // `u`
+        0x75 => return key_of_code(first?, numbers.get(0, 1), held),
+        // `~`, where xterm tells of any key with 27 before what is held.
+        0x7e => match first {
+            Some(27) => return key_of_code(numbers.get(2, 0)?, None, held),
+            Some(number) => key_of_number(number)?,
+            None => return None,
+        },
+        // `Z`
+        0x5a => {
+            held.has_shift = true
+            Key.Tab
+        },
+        // Any other has a 1, or nothing where nothing is held. `R` with more tells where the cursor is.
+        letter => if first is None | Some(1) { key_of_letter(letter)? } else { return None },
+    }
+    Some((key:, held:))
+}
+
+fn key_of_letter(letter: u8) -> Option[Key] {
+    Some(match letter {
+        0x41 => Key.Up,
+        0x42 => Key.Down,
+        0x43 => Key.Right,
+        0x44 => Key.Left,
+        0x46 => Key.End,
+        0x48 => Key.Home,
+        // `P` to `S`
+        _ if letter >= 0x50 && letter <= 0x53 => Key.F(letter - 0x4f),
+        _ => return None,
+    })
+}
+
+fn key_of_number(number: u32) -> Option[Key] {
+    let function = |before: u32| Key.F(u8.wrapping_from(number - before))
+    Some(match number {
+        1 | 7 => Key.Home,
+        2 => Key.Insert,
+        3 => Key.Delete,
+        4 | 8 => Key.End,
+        5 => Key.PageUp,
+        6 => Key.PageDown,
+        _ => {
+            // As the rows of a VT220's keys were numbered, with one left out between two.
+            let before = if number >= 11 && number <= 15 {
+                10_u32
+            } else if number >= 17 && number <= 21 {
+                11
+            } else if number >= 23 && number <= 26 {
+                12
+            } else if number == 28 || number == 29 {
+                13
+            } else if number >= 31 && number <= 34 {
+                14
+            } else {
+                return None
+            }
+            function(before)
+        },
+    })
+}
+
+/// The key of a code of kitty's: the character it has with nothing held, and `shifted` with Shift.
+fn key_of_code(
+    code: u32,
+    shifted: Option[u32],
+    given: Modifiers,
+) -> Option[(key: Key, held: Modifiers)] {
+    mut held = given
+    let key = match code {
+        9 => Key.Tab,
+        13 => Key.Enter,
+        27 => Key.Escape,
+        8 | 127 => Key.Backspace,
+        // Those with no character have codes that Unicode leaves to whoever wants them.
+        _ if code >= 57344 && code <= 63743 => match code - 57344 {
+            nth if nth >= 32 && nth <= 54 => Key.F(u8.wrapping_from(nth - 19)),
+            nth if nth >= 55 && nth <= 64 => Key.Char(char.from(0x30 + nth - 55)),
+            65 => Key.Char('.'),
+            66 => Key.Char('/'),
+            67 => Key.Char('*'),
+            68 => Key.Char('-'),
+            69 => Key.Char('+'),
+            70 => Key.Enter,
+            71 => Key.Char('='),
+            72 => Key.Char(','),
+            73 => Key.Left,
+            74 => Key.Right,
+            75 => Key.Up,
+            76 => Key.Down,
+            77 => Key.PageUp,
+            78 => Key.PageDown,
+            79 => Key.Home,
+            80 => Key.End,
+            81 => Key.Insert,
+            82 => Key.Delete,
+            _ => return None,
+        },
+        _ => {
+            let c = character(code)?
+            if !given.has_shift {
+                Key.Char(c)
+            } else if shifted is Some(shifted) {
+                Key.Char(character(shifted)?)
+            } else {
+                // One letter for most, and the same for what is none.
+                mut upper = c.to_upper()
+                match (first: upper.next(), more: upper.next()) {
+                    (first: Some(only), more: None) => Key.Char(only),
+                    _ => Key.Char(c),
+                }
+            }
+        },
+    }
+    if key is .Char(_) {
+        held.has_shift = false
+    }
+    Some((key:, held:))
+}
+
+fn character(code: u32) -> Option[char] {
+    let is_one = code >= 0x20 && code <= 0x10_ffff && !(code >= 0xd800 && code <= 0xdfff)
+    is_one.then(|| char.from(code))
+}

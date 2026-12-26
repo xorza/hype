@@ -1,33 +1,69 @@
 // Presents nothing, prints each event, and does what a function key says. It draws once more as it is woken, which two threads
-// do at once. With an argument it says that it presented, as a desktop shows no window before that, nor has the pointer in it.
+// do at once. With `--shown` it says that it presented, as a desktop shows no window before that, nor has the pointer in it.
+use args.about.About
+use args.arg.Arg
+use args.args.Args
 use core.alloc.Heap
 use core.panic.panic
 use core.string.String
+use core.target
+use core.target.Os
 use std.env.Env
 use std.out.Out
+use std.terminal.Terminal
 use std.threads.Threads
 use window.cursor.Cursor
 use window.desktop.Desktop
 use window.desktop_error.DesktopError
 use window.feature.Feature
+use window.file_dialog.{FileDialog, FileDialogKind, FileFilter}
 use window.geometry.Points
 use window.keyboard.{KeyCode, KeyPress, KeyState}
+use window.macos.menu_bar
+use window.macos.menu_bar.{Menu, MenuChoice, MenuItem, MenuKey}
 use window.pointer.Place
 use window.session.Session
 use window.text_area.{Around, Caret, TextArea, TextPurpose}
 use window.window.{Window, WindowOptions}
 
-fn main(heap: Heap) -> Result[(), DesktopError]
-        uses Desktop, Env, Out, Threads {
-    let args = Env.args() catch _ { panic("an argument is not UTF-8") }
-    let is_shown = args.len() > 1
+@derive(Args)
+struct Asked {
+    @Arg(help: "Say that it presented") shown: bool,
+    @Arg(help: "Take no files") no_files: bool,
+    @Arg(help: "Listen to gamepads") pads: bool,
+    @Arg(help: "Show menus in the bar of a Mac") menus: bool,
+    @Arg(help: "Ask for files of this folder by the function keys") dialogs: Option[String],
+}
+
+comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
+
+fn main(heap: Heap) -> Result[u8, DesktopError]
+        uses Desktop, Env, Out, Terminal, Threads {
+    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     Desktop.run(heap, |session| {
-        let window = session.open(&WindowOptions(title: "Events", app: "org.example.Events"))?
+        let window = session.open(
+            &WindowOptions(
+                title: "Events",
+                app: "org.example.Events",
+                takes_files: !asked.no_files,
+            ),
+        )?
         defer window.close(session)
         Out.print("Cursors ${session.has(Feature.Cursors)}")
         Out.print("PointerWarp ${session.has(Feature.PointerWarp)}")
         Out.print("Clipboard ${session.has(Feature.Clipboard)}")
         Out.print("TextInput ${session.has(Feature.TextInput)}")
+        Out.print("DroppedFiles ${session.has(Feature.DroppedFiles)}")
+        if asked.pads {
+            Out.print("Gamepads ${session.has(Feature.Gamepads)}")
+            session.listen_to_pads()
+        }
+        if asked.menus {
+            show_menus(session, false)
+        }
+        if asked.dialogs is Some(_) {
+            Out.print("FileDialogs ${session.has(Feature.FileDialogs)}")
+        }
         let waker = session.waker()
         mut is_woken = false
         // Draws without a pause and says nothing of it, from one F4 to the next.
@@ -35,7 +71,7 @@ fn main(heap: Heap) -> Result[(), DesktopError]
         session.run(|session, event| {
             match event {
                 .Redraw(_) => {
-                    if is_shown {
+                    if asked.shown {
                         window.surface(session).presented()
                     }
                     if is_busy {
@@ -64,6 +100,10 @@ fn main(heap: Heap) -> Result[(), DesktopError]
                     let KeyPress(state:, key:, shortcut:, code:, modifiers:, ..) = *press
                     Out.print("Key ${state} ${key} ${shortcut} ${code} ${modifiers}")
                     if state == KeyState.Pressed && code is .Function(number) {
+                        if &asked.dialogs is Some(folder) {
+                            ask_files(number, folder.as_str(), &window, session)
+                            return Ok(())
+                        }
                         if number == 4 {
                             is_busy = !is_busy
                             window.ask_redraw(session)
@@ -82,12 +122,85 @@ fn main(heap: Heap) -> Result[(), DesktopError]
                 .Composing(text:, caret:, ..) => Out.print("Composing ${text} ${caret}"),
                 .DeleteAround(before:, after:, ..) => Out.print("DeleteAround ${before} ${after}"),
                 .ClipboardRead(text) => Out.print("ClipboardRead ${text}"),
+                .FilesOver(place:, ..) => Out.print("FilesOver ${place.x} ${place.y}"),
+                .FilesLeft(_) => Out.print("FilesLeft"),
+                .FilesDropped(place:, paths:, ..) => {
+                    Out.print("FilesDropped ${place.x} ${place.y} ${paths}")
+                },
+                .FilesChosen(paths:, ..) => Out.print("FilesChosen ${paths}"),
+                .PadPlugged(pad:, name:) => Out.print("PadPlugged ${pad.number} ${name}"),
+                .PadUnplugged(pad) => Out.print("PadUnplugged ${pad.number}"),
+                .PadPressed(pad:, button:, is_down:) => {
+                    Out.print("PadPressed ${pad.number} ${button} ${is_down}")
+                },
+                .PadMoved(pad:, axis:, to:) => Out.print("PadMoved ${pad.number} ${axis} ${to}"),
+                .MenuChosen(id) => {
+                    Out.print("MenuChosen ${id}")
+                    if *id == 2 {
+                        show_menus(session, true)
+                    }
+                },
                 .MonitorsChanged => Out.print("MonitorsChanged"),
                 _ => Out.print("another"),
             }
             Ok(())
         })
-    })
+    })?
+    0
+}
+
+/// One for each kind of dialog, of which the first and the third have all that one can.
+fn ask_files(number: u32, folder: &Str, window: &Window, session: &mut Session) {
+    let filters = [
+        FileFilter(name: "Pictures", extensions: &["png", "h5"]),
+        FileFilter(name: "All é", extensions: &[]),
+    ]
+    let dialog = match number {
+        1 => FileDialog(kind: FileDialogKind.Open, title: "Which é?", filters: &filters, folder:),
+        2 => FileDialog(kind: FileDialogKind.OpenMany, folder:),
+        3 => {
+            let kind = FileDialogKind.Save("a b.png")
+            FileDialog(kind: kind.move(), title: "Where?", filters: &filters[..1], folder:)
+        },
+        5 => FileDialog(kind: FileDialogKind.Folder, folder:, filters: &filters),
+        6 => FileDialog(kind: FileDialogKind.OpenMany),
+        _ => return,
+    }
+    window.ask_files(session, &dialog)
+}
+
+/// Menus of two depths, and one of nothing but what `is_changed` says.
+fn show_menus(session: &mut Session, is_changed: bool) {
+    comptime if target.os == Os.Macos {
+        let deep = [
+            MenuItem.Choice(MenuChoice(id: 3, title: "é", is_checked: true)),
+            MenuItem.Choice(MenuChoice(id: 4, title: "Not now", is_enabled: false)),
+        ]
+        let file = [
+            MenuItem.Choice(MenuChoice(id: 1, title: "Open", key: Some(MenuKey(key: 'o')))),
+            MenuItem.Line,
+            MenuItem.Under(Menu(title: "More", items: &deep)),
+            MenuItem.Choice(
+                MenuChoice(
+                    id: 2,
+                    title: "Change",
+                    key: Some(MenuKey(key: 'c', has_shift: true, has_option: true)),
+                ),
+            ),
+        ]
+        let changed = [MenuItem.Choice(MenuChoice(id: 4_294_967_295, title: "Last"))]
+        if is_changed {
+            menu_bar.set(session, &[Menu(title: "Changed", items: &changed)])
+        } else {
+            menu_bar.set(
+                session,
+                &[Menu(title: "File", items: &file), Menu(title: "Empty", items: &[])],
+            )
+        }
+    } else {
+        let _ = session
+        let _ = is_changed
+    }
 }
 
 fn obey(heap: Heap, number: u32, window: &Window, session: &mut Session)

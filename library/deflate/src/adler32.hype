@@ -1,0 +1,102 @@
+//! The checksum of zlib, [Adler-32](https://www.rfc-editor.org/rfc/rfc1950#section-9).
+
+use core.cmp.min
+use core.panic.assert
+use core.simd.Simd
+
+/// The sum of the bytes and one, and the sum of what that was after each byte.
+export struct Adler32 { a: u32, b: u32 }
+
+/// The largest prime below 65536.
+comptime BASE = 65_521_u32
+/// How many bytes a step sums.
+comptime STEP = 32_usize
+/// How many steps come before a column of 16 bits may outgrow them, 257 at 255 each.
+comptime STEPS_MAX = 256_usize
+
+impl Adler32 {
+    export fn new() -> Adler32 {
+        Adler32(a: 1, b: 0)
+    }
+
+    export fn add(self: &mut Self, bytes: &[u8]) {
+        mut at = 0_usize
+        while bytes.len() - at >= STEP {
+            let len = min((bytes.len() - at) / STEP, STEPS_MAX) * STEP
+            self.add_steps(&bytes[at..at + len])
+            at += len
+        }
+        for byte in &bytes[at..] {
+            self.a = (self.a + u32.from(*byte)) % BASE
+            self.b = (self.b + self.a) % BASE
+        }
+    }
+
+    /// As [Chromium's zlib](https://chromium.googlesource.com/chromium/src/third_party/zlib/+/refs/heads/main/adler32_simd.c) does it: a byte counts in `b` once for itself and
+    /// for each that follows it, so it is known from the sums of what stands at each place of a step, and from what the steps before gave.
+    fn add_steps(self: &mut Self, bytes: &[u8]) {
+        mut even: Simd[u16, 16] = Simd.filled(0)
+        mut odd: Simd[u16, 16] = Simd.filled(0)
+        // The bytes of the steps before, and the sum of that over the steps.
+        mut before: Simd[u32, 8] = Simd.filled(0)
+        mut of_before: Simd[u32, 8] = Simd.filled(0)
+        mut at = 0_usize
+        while at < bytes.len() {
+            let pairs = Simd[u16, 16].from_bits(Simd[u8, STEP].load(&bytes[at..]))
+            let low = pairs & Simd.filled(0xff)
+            let high = pairs >> 8
+            even = even.wrapping_add(low)
+            odd = odd.wrapping_add(high)
+            of_before = of_before.wrapping_add(before)
+            let fours = Simd[u32, 8].from_bits(low.wrapping_add(high))
+            before = before.wrapping_add(fours & Simd.filled(0xffff)).wrapping_add(fours >> 16)
+            at += STEP
+        }
+        let even = even.to_array()
+        let odd = odd.to_array()
+        mut sum = 0_u64
+        mut of_sums = u64.from(self.b) + u64.from(self.a) * u64.from(bytes.len())
+        for pair in 0..STEP / 2 {
+            let left = u64.from(STEP - pair * 2)
+            sum += u64.from(even[pair]) + u64.from(odd[pair])
+            of_sums += left * u64.from(even[pair]) + (left - 1) * u64.from(odd[pair])
+        }
+        of_sums += u64.from(STEP) * u64.from(of_before.wrapping_sum())
+        self.a = u32.from((u64.from(self.a) + sum) % u64.from(BASE))
+        self.b = u32.from(of_sums % u64.from(BASE))
+    }
+
+    /// The sum of what was added so far.
+    export fn get(self: &Self) -> u32 {
+        self.b << 16 | self.a
+    }
+}
+
+test "a sum is that of every other tool, in whatever parts it is made" {
+    mut bytes: Array[u8, 300] = Array.filled(0)
+    for at in 0..300_usize {
+        bytes[at] = u8.wrapping_from(at * at)
+    }
+    // By Python's `zlib.adler32`: of bytes that are each their place squared.
+    for (len:, sum:) in &[
+        (len: 0_usize, sum: 1_u32),
+        (len: 1, sum: 0x1_0001),
+        (len: 31, sum: 0x8a6f_0af0),
+        (len: 32, sum: 0x9620_0bb1),
+        (len: 300, sum: 0x28d8_7aab),
+    ] {
+        for cut in 0..*len + 1 {
+            mut adler = Adler32.new()
+            adler.add(&bytes[..cut])
+            adler.add(&bytes[cut..*len])
+            assert(adler.get() == *sum)
+        }
+    }
+}
+
+test "the largest bytes do not outgrow the sums" {
+    let bytes: Array[u8, 40_000] = Array.filled(255)
+    mut adler = Adler32.new()
+    adler.add(&bytes)
+    assert(adler.get() == 0x0ab0_acd6)
+}

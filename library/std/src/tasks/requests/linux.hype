@@ -4,13 +4,10 @@
 
 use core.target
 use core.target.Os
-use intrinsics.signal_return
-use platform.linux.{SA_ONSTACK, SA_RESTART, SA_RESTORER, SIG_IGN, STOPS, action_of, set_action}
+use platform.linux.{SIG_IGN, STOPS, action_of, end_by, set_action, set_handler}
+use runtime
 use tasks.requests.Before
 use tasks.scheduler.Scheduler
-
-/// A system call that the signal cuts short is begun again, but for the few that never are.
-comptime FLAGS = SA_RESTORER | SA_ONSTACK | SA_RESTART
 
 pub unsafe fn start(before: &mut Before) {
     let entry: extern fn(i32) = requested
@@ -21,7 +18,7 @@ pub unsafe fn start(before: &mut Before) {
             before[nth] = action_of(signal)
             // `nohup` has one ignored, and it stays so.
             if before[nth][0] != SIG_IGN {
-                set_action(signal, &[at.cast().read(), FLAGS, u64.from(signal_return()), 0])
+                set_handler(signal, at.cast().read())
             }
         }
     }
@@ -37,6 +34,13 @@ pub unsafe fn stop(before: &Before) {
     }
 }
 
-extern fn requested(_signal: i32) {
-    unsafe { Scheduler.request() }
+extern fn requested(signal: i32) {
+    unsafe {
+        if Scheduler.is_heard() {
+            Scheduler.request()
+        } else {
+            runtime.put_back()
+            end_by(usize.from(signal))
+        }
+    }
 }

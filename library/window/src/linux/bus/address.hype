@@ -1,0 +1,109 @@
+//! Where the bus of the person's session is, by the [form of its addresses](https://dbus.freedesktop.org/doc/dbus-specification.html#addresses).
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.assert
+use core.string.String
+use core.target
+use core.target.Os
+use linux.pipe.File
+use platform.linux.system
+use platform.linux.system.{sockaddr_un, text}
+use std.percent
+
+/// How many bytes stand before a path.
+comptime PATH_AT = 2_u32
+
+/// Connects to the first that answers of those that the environment names, or to where systemd has it where it names none.
+pub fn connect(heap: Heap) -> Option[File] {
+    unsafe {
+        if system.getenv("DBUS_SESSION_BUS_ADDRESS\0".as_bytes().as_ptr()) is Some(named) {
+            for one in text(named).split(';') {
+                if socket_of(heap, one) is Some((address:, len:)) &&
+                        connect_to(&address, len) is Some(file) {
+                    return Some(file.move())
+                }
+            }
+            return None
+        }
+        let folder = text(system.getenv("XDG_RUNTIME_DIR\0".as_bytes().as_ptr())?)
+        let path = String.from(heap, "${folder}/bus")
+        let (address:, len:) = address_of(path.as_str(), false)?
+        connect_to(&address, len)
+    }
+}
+
+unsafe fn connect_to(address: &sockaddr_un, len: u32) -> Option[File] {
+    unsafe {
+        let kind = system.SOCK_STREAM | system.SOCK_CLOEXEC
+        let file = File(number: system.socket(system.AF_UNIX, kind, 0))
+        if file.number < 0 || system.connect(file.number, address, len) < 0 {
+            return None
+        }
+        // Not before, as a bus that has many who wait to connect would then turn it away.
+        if system.fcntl(file.number, system.F_SETFL, system.O_NONBLOCK) < 0 {
+            return None
+        }
+        Some(file.move())
+    }
+}
+
+/// None of one that is no socket of this machine by a name.
+fn socket_of(heap: Heap, one: &Str) -> Option[(address: sockaddr_un, len: u32)] {
+    for part in one.strip_prefix("unix:")?.split(',') {
+        let (before:, after:) = part.split_once('=')?
+        let is_abstract = before == "abstract"
+        if before == "path" || is_abstract {
+            let path = percent.read(heap, after) catch _ { return None }
+            return address_of(path.as_str(), is_abstract)
+        }
+    }
+    None
+}
+
+/// An abstract name follows a zero and ends where the address does.
+fn address_of(path: &Str, is_abstract: bool) -> Option[(address: sockaddr_un, len: u32)] {
+    mut address = sockaddr_un()
+    let start = if is_abstract { 1_usize } else { 0 }
+    // A path has a zero after it.
+    if path.is_empty() || path.len() + 1 > address.sun_path.len() {
+        return None
+    }
+    let end = start + path.len()
+    address.sun_path.as_mut_slice()[start..end].copy_from(path.as_bytes())
+    Some((address:, len: PATH_AT + u32.from(if is_abstract { end } else { end + 1 })))
+}
+
+test "an address names a socket" fn(heap: Heap) {
+    for (one:, start:, len:) in &[
+        (one: "unix:path=/run/a%20b,guid=01", start: "/run/a b", len: 11_u32),
+        (one: "unix:guid=01,path=/r", start: "/r", len: 5),
+        (one: "unix:abstract=/tmp/x", start: "\0/tmp/x", len: 9),
+    ] {
+        let (address:, len: found) = socket_of(heap, *one) else { return assert(false) }
+        assert(address.sun_family == 1)
+        assert(address.sun_path.as_slice().starts_with(start.as_bytes()))
+        assert(address.sun_path[start.len()] == 0)
+        assert(found == *len)
+    }
+    for one in &[
+        "",
+        "tcp:host=a",
+        "unix:",
+        "unix:dir=/tmp",
+        "unix:path=",
+        "unix:path=%zz",
+        "path=/a",
+    ] {
+        assert(socket_of(heap, *one) is None)
+    }
+    mut long = String.from(heap, "unix:path=")
+    for _ in 0_i32..107 {
+        long.append("a")
+    }
+    assert(socket_of(heap, long.as_str()) is Some((len: 110, ..)))
+    long.append("a")
+    assert(socket_of(heap, long.as_str()) is None)
+}

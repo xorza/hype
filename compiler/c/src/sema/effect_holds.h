@@ -1,7 +1,7 @@
 #pragma once
 #include "effects.h"
 
-typedef enum { MAY_CALL, MAY_HOLD, HAS_PARAMETER } EffectQuery;
+typedef enum { MAY_CALL, HAS_PARAMETER } EffectQuery;
 bool holds_value(const Function *body, Type type, EffectQuery query);
 bool declares_effect(const Function *f, const Trait *effect);
 

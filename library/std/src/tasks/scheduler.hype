@@ -183,8 +183,7 @@ impl Scheduler {
         }
     }
 
-    /// Whether anybody listens for a request to stop, asked on a thread of the system's.
-    @when(target.os == Os.Windows)
+    /// Whether anybody listens for a request to stop, asked where the system calls the program: it takes no lock.
     pub unsafe fn is_heard() -> bool {
         unsafe { (*Scheduler.of_program()).requests.is_heard() }
     }

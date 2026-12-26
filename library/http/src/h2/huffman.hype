@@ -4,6 +4,7 @@ use core.alloc.Heap
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
+use std.hex
 
 /// How many bits stand for each byte, and for the end, which no text has.
 ///
@@ -141,11 +142,7 @@ fn coded(heap: Heap, text: &Str) -> String {
     mut back = Vec.new(heap)
     assert(decode(bytes.as_slice(), &mut back))
     assert(back.as_slice() == text.as_bytes())
-    mut hex = String.new(heap)
-    for byte in &bytes {
-        hex.append(String.from(heap, "${*byte / 16:x}${*byte % 16:x}").as_str())
-    }
-    hex
+    String.from(heap, hex.of(bytes.as_slice()))
 }
 
 test "a text is coded as RFC 7541 shows it" fn(heap: Heap) {

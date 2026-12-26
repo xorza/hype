@@ -1,0 +1,130 @@
+//! The terminal of an open `Screen`: what is typed there as bytes, and the way it was before.
+
+use core.cmp.Eq
+use core.io_error.IoError
+use core.marker.Copy
+use core.target
+use core.target.Os
+use platform.system
+use terminal.Size
+use terminal.screen.{OpenError, ScreenOptions, sequences}
+use terminal.screen.device.{posix, windows}
+
+/// How a system has it, each number that of a file, or of a handle on Windows.
+@derive(Copy)
+pub(parent) struct Device {
+    /// What is typed comes from it.
+    pub(parent) input: isize,
+    /// The stream that shows what the program prints, by its number.
+    pub(parent) output: i32,
+    /// What ends a wait.
+    pub(parent) woken: isize,
+    pub(parent) wakes: isize,
+    pub(parent) before: Mode,
+    /// What the system did at a new size.
+    pub(parent) at_size: Array[u64, 4],
+    pub(parent) is_full: bool,
+}
+
+/// How a terminal goes about what is typed and shown: a `termios`, or the modes of the two sides of a console.
+pub comptime Mode = Array[u64, 9]
+
+@derive(Copy, Eq)
+pub(parent) enum Came {
+    /// So many bytes.
+    Typed(len: usize),
+    /// Nothing for as long as the rest of a sequence may take.
+    Nothing,
+    /// Somebody woke it, or the size may be another.
+    Woken,
+    /// The terminal is gone.
+    Gone,
+}
+
+/// How long the rest of a sequence may take, as Vim has [`ttimeoutlen`](https://vimhelp.org/options.txt.html#%27ttimeoutlen%27) by its own defaults.
+pub(parent) comptime REST_NS = 50_000_000_i64
+
+/// The other screen, which a window has beside the one with its lines, and back to that.
+comptime FULL_START: &Str = "\x1b[?1049h"
+comptime FULL_END: &Str = "\x1b[?1049l"
+/// With a cursor that is seen and no color, whatever the program left there.
+comptime PLAIN: &Str = "\x1b[0m\x1b[?25h"
+
+impl Device {
+    /// The terminal the program has, unchanged. `before` is the one that it had for the last `Screen`, whose files serve again.
+    pub(parent) unsafe fn find(
+        options: ScreenOptions,
+        before: Option[Device],
+    ) -> Result[Device, OpenError] {
+        unsafe {
+            comptime if target.os == Os.Windows {
+                windows.find(options, before)
+            } else {
+                posix.find(options, before)
+            }
+        }
+    }
+
+    /// Has it give each key as it is pressed, and show none. A system that tells of a new size by a signal calls `resized`.
+    pub(parent) unsafe fn change(self: &Self, resized: extern fn(i32)) -> Result[(), IoError] {
+        unsafe {
+            comptime if target.os == Os.Windows {
+                windows.change(self)?
+            } else {
+                posix.change(self, resized)?
+            }
+            if self.is_full {
+                system.print(self.output, FULL_START.as_bytes())?
+            }
+            system.print(self.output, sequences.START.as_bytes())
+        }
+    }
+
+    /// Puts it back as it was. A panic and the handler of a signal call it, so it takes no lock and no memory. Nobody is told
+    /// where it cannot be: the terminal is gone.
+    pub(parent) unsafe fn put_back(self: &Self) {
+        unsafe {
+            for text in &[sequences.END, PLAIN, if self.is_full { FULL_END } else { "" }] {
+                system.print(self.output, text.as_bytes()).drop()
+            }
+            comptime if target.os == Os.Windows {
+                windows.put_back(self)
+            } else {
+                posix.put_back(self)
+            }
+        }
+    }
+
+    /// Has the system tell of a new size no more.
+    pub(parent) unsafe fn forget(self: &Self) {
+        comptime if target.os != Os.Windows {
+            unsafe { posix.forget(self) }
+        }
+    }
+
+    /// Waits for what comes next: where `is_waiting`, for no longer than the rest of a sequence takes.
+    pub(parent) unsafe fn wait(self: &Self, into: &mut [u8], is_waiting: bool) -> Came {
+        unsafe {
+            comptime if target.os == Os.Windows {
+                windows.wait(self, into, is_waiting)
+            } else {
+                posix.wait(self, into, is_waiting)
+            }
+        }
+    }
+
+    /// Ends a wait, or the next.
+    pub(parent) unsafe fn wake(self: &Self) {
+        unsafe {
+            comptime if target.os == Os.Windows {
+                windows.wake(self.wakes)
+            } else {
+                posix.wake(self.wakes)
+            }
+        }
+    }
+
+    pub(parent) unsafe fn size(self: &Self) -> Option[Size] {
+        unsafe { system.terminal_size(self.output) }
+    }
+}

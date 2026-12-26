@@ -157,3 +157,9 @@ src/main.hype:98:45: error: `f.attr(Range)` is known at compile time and never c
 src/main.hype:102:15: note: found in the instance `changes[Wide]`
 fn change() { changes[Wide]() }
               ^^^^^^^^^^^^^^^
+src/main.hype:106:24: error: the field `size` is missing
+struct Reads { a: u8, @Other(sise: 1) b: u8, c: u8 }
+                       ^^^^^^^^^^^^^^
+src/main.hype:106:30: error: `Other` has no field `sise`
+struct Reads { a: u8, @Other(sise: 1) b: u8, c: u8 }
+                             ^^^^

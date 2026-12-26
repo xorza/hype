@@ -1,0 +1,35 @@
+use core.marker.Copy
+use core.simd.FloatPart
+use mat3.Mat3
+use mat4.Mat4
+use parts.number
+use vec3.Vec3
+
+/// An eye at `eye` that looks at `target`, with `up` upwards in its picture.
+@derive(Copy)
+export struct View[T: FloatPart = f32] {
+    export eye: Vec3[T],
+    export target: Vec3[T],
+    export up: Vec3[T] = Vec3.Y,
+}
+
+impl[T: FloatPart] View[T] {
+    /// What gives each place as the eye sees it: x to the right, y up, and −z ahead, the axes of a right hand and of
+    /// [glTF](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#coordinate-system-and-units). `None` where the eye is at its target or
+    /// looks along `up`, which leaves open what is right.
+    export fn matrix(self: &Self) -> Option[Mat4[T]] {
+        let ahead = (self.target - self.eye).normalized()?
+        let right = ahead.cross(self.up).normalized()?
+        let turn = Mat3.of_columns([right, right.cross(ahead), -ahead]).transposed()
+        Some(
+            Mat4.of_columns(
+                [
+                    turn.column(0).with_w(number(0)),
+                    turn.column(1).with_w(number(0)),
+                    turn.column(2).with_w(number(0)),
+                    (-(turn * self.eye)).with_w(number(1)),
+                ],
+            ),
+        )
+    }
+}

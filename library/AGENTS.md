@@ -5,7 +5,8 @@ theirs. `core` asks the system for nothing, and its text is in the compiler. The
 elsewhere names by this repository and their folder: `std`, in `library/std`, asks the system, 
 [`crypto`](crypto/README.md) is cryptography translated from Go's, [`tls`](tls/README.md) is rustls and webpki, translated,
 [`http`](http/README.md) is written from the RFCs, [`platform`](platform/AGENTS.md) declares what the systems have for windows
-and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are what a program uses of them. What of `core` and `std` a program sees is in
+and the GPU, [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are what a program uses of them, [`linear`](linear/AGENTS.md)
+has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`serial`](serial/AGENTS.md) writes values as text and bytes and reads them, [`deflate`](deflate/AGENTS.md) packs and unpacks bytes, and [`image`](image/AGENTS.md) reads and writes pictures. What of `core` and `std` a program sees is in
 [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 
 - **An intrinsic that a program names stands in the module it is named by**, as `size_of` in `mem` and `panic` in `panic`,
@@ -722,3 +723,93 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   stops writing holds nobody. Refused: reading until the pipes are empty for a moment.
 - **The interpreter starts no child**, and says so. Refused: answers for three systems' calls, in a compiler that is to
   stay small. What holds the code is `tests/packages/children`, a program that starts itself, and the tests here.
+
+## The log
+
+`log.hype` has the effect `Log` and those of its implementations that need nothing beside it, `log/logged.hype` what a field is, and `log/log_line.hype` a record as a
+line for people, which `LineLog`, `FileLog` and `KeptLog` write.
+
+- **`std` has a log from the start**, so that all agree on one: Go had [several](https://go.dev/blog/slog) before its library had one.
+- **It is an effect, and a function that logs says `uses Log`.** Swapping it is `with`, for a part of a program or all of it, and a test needs no more. Refused: one
+  logger for the process that is set once, as Rust's `log`, which two tests share; an effect that no signature names, the one exception in the language. Cost: the first `Log.debug`
+  deep in a program adds a word to each function above it.
+- **Fields for all that a request does are put around it**, `with Log = Log.under((request: id))`, so they stand on a library's records too. Refused: a value `log` that is handed on,
+  which no library sees, and by which there are two ways to log.
+- **Fields are a tuple**, `(path:, status: 200_u16)`, so a name is written once and a wrong one is no text. They stand in the order of their names, as
+  [a tuple's do](../docs/DESIGN.md), so the lines of two calls agree. Refused: names and values in turn, as `slog`, where a missing one is found as the program runs; fields in the text alone, which no
+  program can search.
+- **A field's type has `Logged`**, which says whether it is a number, a `bool` or a text, so that it is one in JSON too. `f32` and `f64` stand apart, as the one is not the other's shortest text.
+- **Four levels**, as Go and Zig. Refused: `Trace` and more, between which nobody chooses alike.
+- **What is off costs one call**, [2.3 ns](../docs/research/2026-12-26-encodings-log-terminal.md). Its fields are worked out all the same, so what is dear stands under `if Log.is_on(Level.Debug)`.
+- **`main` starts with a log on the standard error, of `Info` and above.** A tool's result is on the standard output, and nobody has to set up anything. Refused: none until one is set, as Rust, by
+  which the first question is why nothing is shown; the standard output, as twelve-factor has it.
+- **One form of line, in a terminal and in a file**, told apart by the color alone. What a reader could take for a part of something else
+  stands in quotes with escapes, so [no value makes a second record](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html).
+- **Another form of line is a `LogForm`**, which `LineLog` and `FileLog` are given: that of JSON is [`hype.serial`](serial/AGENTS.md)'s. Refused: a log for each pair of a form and a place, and an effect in
+  a package that has a form alone, which each program that names it would have to grant.
+- **The level has a color where the standard error shows some**, and the time and the names of the fields are dim, so that what the program says stands out. A file never has any, as the form that a `FileLog` takes has no `Paint`.
+- **A record of up to 4 KiB is one write.** A longer one is several, under the lock of a `LineLog` or a `FileLog`. The log a program starts with keeps no state and has no lock, as a
+  `@default` has no fields, so there the parts of two threads may mix.
+- **A record that cannot be written is lost, and the program goes on.** A full disk ends no server. Cost: nobody is told.
+- **The time is the system's own, in UTC**, and no `Clock` in force changes it. No variable of the environment is read: a program takes the level from its own arguments. Refused: `RUST_LOG`, a
+  setting that no program's help shows.
+- **`FileLog` asks the `Fs` that opened its file**, so [whoever puts it in force](../docs/DESIGN.md#side-effects) says `uses Fs`, and what logs does not.
+- **No package of the library logs yet, `hype.http` neither.** Each that does puts `uses Log` on the functions of its callers, and a program has to grant it by `allow_effects`. It waits for
+  somebody who misses it.
+- **Left out until a program needs one**: files that turn over, sending over a network, records kept and written later, levels for each library, spans with a start and an end.
+
+## The terminal
+
+`terminal.hype` has the effect `Terminal`, `terminal/colors.hype` which colors a stream shows, `terminal/paint.hype` text in them, and `terminal/width.hype` the cells that text takes.
+`terminal/screen.hype` has the effect `Screens`, by which a program has each key: `screen/device` is the terminal of each system, `screen/sequences.hype` makes events of its bytes, and
+`screen/shown.hype` reads it and puts it back.
+
+- **It is an effect of its own.** Refused: a part of `Out`, whose every implementation would answer it, as `In` is none. A test puts in a terminal of a size.
+- **Color is off where the stream is no terminal, `TERM` is `dumb` or not set, or [`NO_COLOR`](https://no-color.org/) is set, and on by [`FORCE_COLOR`](https://force-color.org/)**, both to whatever is not empty.
+  `NO_COLOR` wins over the other, as [CLICOLOR](https://bixense.com/clicolors/) has it. A program's own argument comes before all, by a `Paint` made of a `Colors`.
+- **A terminal on Windows shows all colors**, as none sets `TERM` there and [each that knows the sequences](https://devblogs.microsoft.com/commandline/24-bit-color-in-the-windows-console/) shows them.
+- **`Rgb` becomes the nearest color that there is**, so a program names one color for every terminal. The sixteen with a name follow the theme that a person has picked, so the library's own lines and the compiler's take no others.
+- **`Painted` writes nothing but the text where there is no color.** So a line is written once for a person and for a file, and no text of a program holds an escape sequence.
+- **On Windows by escape sequences too**, which `Out` turns on in the console, as [Microsoft advises](https://learn.microsoft.com/en-us/windows/console/classic-vs-vt). A console that cannot has no color. Refused:
+  the old calls for each color, a second way for consoles before 2016.
+- **`cells` goes by each character alone**, by the table that the compiler has for its messages. Cost: a family of emoji joined into one is counted for each of its members, as terminals differ in it.
+- **`Screens` is an effect beside `Terminal`**, so who asks for a width does not say that it takes the keys, and a test with a width answers for no key. Refused: `Terminal.open`, one effect for both, which the bootstrap
+  would [leave out](../compiler/c/AGENTS.md) too, and with it the colors of the compiler's own messages.
+- **It is in `std`, as a panic has to put the terminal back.** A panic unwinds nothing, and leaves a shell that shows nothing of what is typed. What a program changed outside itself is a `Change`, whose place is
+  [one of the words the program starts with](std/src/platform/system.hype): a panic, a fault and a request to stop that nobody listens to put it back before the program says or does anything more. A program without a `Screen`
+  holds nothing of it. No other package can do so, and nothing helps against `SIGKILL`.
+- **A panic, a signal and `close` may all put it back at once**: whoever is first does, with no lock and no memory, as a signal comes at any place.
+- **What is typed is read by a thread of [the pool](std/src/tasks/pool.hype), for one `next` at a time.** So what is typed after `close` is the next program's, and the system holds what waits, as it does for each program.
+  Refused: a thread that reads ahead into a queue, which takes from the shell what was typed for it, and has to be ended; the poller of the tasks, with a way of its own for each system, as Windows' terminal does not go through its port.
+- **A `next` that is stopped loses nothing**: it ends the wait of its thread by a byte in a pipe, by an event on Windows, and what it has of a sequence stays. A new size ends the wait so too, by `SIGWINCH`, and the size is
+  asked for then. So many sizes at once are one event, and one byte is in the pipe at most.
+- **Every key is a sequence that one reader takes, on Windows too**: `ReadConsoleInputW` with the sequences turned on, as that alone tells of a new size. The reader has no system in it, so its tests cut each sequence at each byte.
+- **[Kitty's protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/) is asked for, and no answer waited for**: a terminal without it passes over that. With it Esc is itself at once, and Ctrl-I is no Tab. Without it an Esc after
+  which nothing comes for 50 ms is the key, as [Vim's `ttimeoutlen`](https://vimhelp.org/options.txt.html#%27ttimeoutlen%27). Refused: a question first, by which a terminal that does not answer has each program start late.
+- **Shift is in the character**, `A` and no `a` with Shift, as many terminals tell nothing else. What is held is `held`, as `with` is a word of the language.
+- **Ctrl-C is a key while a `Screen` is open**, as in [crossterm](https://docs.rs/crossterm/latest/crossterm/terminal/index.html#raw-mode).
+- **A line that is printed still starts at the left**, unlike after `cfmakeraw`, so `Out.print` does what it does everywhere, on Windows too.
+- **Pasted text comes whole**, up to 1 MiB in one event and the rest in more, so a line end in it presses no Enter. Its lines end with `\n`.
+- **The keys come from whichever standard stream is a terminal**, the input first, so `ls | pick` has both. Refused: `/dev/tty`, for which macOS has [no `poll`](https://github.com/crossterm-rs/crossterm/issues/500).
+- **A terminal whose `TERM` is `dumb` or not set gives an error**, as sequences would stand there as text. Windows, where nothing sets it, is asked whether it takes them.
+- **Left out until a program needs one**: the mouse, lines with a history, a secret typed unseen, a key held or let go, and all that draws. Widgets are a package's, over this. A program that is stopped by `SIGSTOP`
+  finds the terminal as the shell left it.
+
+## The small encodings
+
+`hex.hype`, `base64.hype` and `percent.hype` write bytes and text for another place and read them back, `uuid.hype` makes names. The facts are [here](../docs/research/2026-12-26-encodings-log-terminal.md).
+
+- **They are in `std`**, as the compiler, the language server, `hype.tls` and `hype.http` all need one of them. As Go. Refused: a package of its own, which each of those then depends on for a page of code.
+- **What is written is a `Show` over the bytes**, `hex.of(&digest)`. It goes into a line, a `String` or a file with one way to write it, and allocates nothing. Refused: a function that gives a `String`, a second way.
+- **One value has one text in base 64.** The `=` have to be there in `Standard` and may not be in `Url`, as tokens have it; bits that no byte has are 0; a space or a line end is an error. Refused: to read it loosely, by which two texts that differ are
+  [one value](https://eprint.iacr.org/2022/361). Cost: a text broken into lines is joined first.
+- **Base 16 is read in either case**, as people paste both. Two texts of one value are then possible, and a program that compares does so by the bytes.
+- **`percent.of` leaves letters, digits and `-._~`, and by `Keep.Slashes` the `/` too**, with capitals after the `%`, as [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-2.3). Refused: the eight sets of the URL Standard, one for each place, of which the wrong one is
+  easily picked: what is escaped too much is still read right.
+- **A `+` is a `+`.** That it is a space holds in what a form sends alone, which waits for a program.
+- **`Uuid.by_time` is the one for the key of a row**, with 12 bits of the time below the millisecond, so those of one thread come in order as far as the clock tells them apart. Nothing is kept between two calls. Refused: a counter, which is state for all of the program.
+  **`by_chance` is for an id that shall not tell when it was made.** Neither is a secret, as [the RFC](https://www.rfc-editor.org/rfc/rfc9562#section-8) has it: a token is made by `Random.fill`.
+- **No name `Uuid.new`**, by which nobody chooses. Versions 1, 3, 5, 6 and 8 are read and shown, as any 16 bytes are, and not made.
+- **A UUID is read with its hyphens, in either case, and in no other form.** Refused: braces and `urn:uuid:`, as [Go's package](https://pkg.go.dev/github.com/google/uuid) reads.
+- **`hype.tls` keeps its base 64**, translated and held to its source, which reads keys and looks nothing up by them.
+- **Left out until a program needs one**: base 32 and 58, a text written or read as it comes, vector code.

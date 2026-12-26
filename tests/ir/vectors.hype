@@ -37,6 +37,15 @@ name = "hype.core"
 
 @cold fn rounded(a: Simd[f32, 16]) -> Simd[f16, 16] { simd_converted(a) }
 
+// The first part is in the low bits of the register, and another is read from memory.
+@cold fn first(a: Simd[u64, 2]) -> u64 { a.parts[0] }
+
+@cold fn first_byte(a: Simd[i8, 32]) -> i8 { a.parts[0] }
+
+@cold fn first_float(a: Simd[f32, 4]) -> f32 { a.parts[0] }
+
+@cold fn second(a: Simd[u64, 2]) -> u64 { a.parts[1] }
+
 fn main() {
     let words: Simd[i32, 8] = Simd(parts: [1, 2, 3, 4, 5, 6, 7, 8])
     sum(words, words).drop()
@@ -57,6 +66,10 @@ fn main() {
     half_product(simd_filled(1.0)).drop()
     widened(simd_filled(1.0)).drop()
     rounded(simd_filled(1.0)).drop()
+    first(simd_filled(1)).drop()
+    first_byte(simd_filled(1)).drop()
+    first_float(simd_filled(1.0)).drop()
+    second(simd_filled(1)).drop()
 }
 
 @lang(simd)

@@ -17,18 +17,23 @@ use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
 use feature.Feature
+use file_dialog.{ASKED, FileDialog}
 use linux.alarm
 use linux.globals.Globals
 use linux.listener.Listener
 use linux.monitors.{Monitors, OUTPUT_VERSION_MIN}
+use linux.pad_devices.PadDevices
+use linux.portal.Portal
 use linux.seat.{SEAT_VERSION_MIN, Seat}
 use linux.shared_surface.{SharedDisplay, SharedSurface}
 use linux.text_input.KeptArea
 use linux.toplevel.Toplevel
 use monitor.{Monitor, MonitorId}
+use pads.Pads
 use placed.{end_placed, room}
 use platform.linux.{system, wayland, wayland_protocol}
-use platform.linux.wayland.{bind, text, wl_argument, wl_message}
+use platform.linux.system.text
+use platform.linux.wayland.{bind, wl_argument, wl_message}
 use platform.linux.wayland_protocol.{Object, WlDisplay, WlRegistry, WlRegistryEvent}
 use platform.surface.{Pixels, Surface}
 use pointer.Place
@@ -50,6 +55,13 @@ struct State {
     /// The first there is: a second one is for a second person at the same screen.
     seat: Option[Seat],
     monitors: Monitors,
+    pads: Pads,
+    /// Once the program asked for them.
+    pad_devices: Option[PadDevices],
+    /// Once the program asked for a dialog or whether there are any.
+    portal: Option[Portal],
+    /// What the compositor calls the last window that was exported, once it said it.
+    exported: Option[String],
     windows: Vec[Toplevel],
     events: Deque[Event],
     waker: Waker,
@@ -115,13 +127,19 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         files.clear()
         files.push(system.pollfd(fd: wayland.wl_display_get_fd(display), events: of_display))
         files.push(system.pollfd(fd: alarm_file, events: system.POLLIN))
-        if &(*state).seat is Some(seat) && &seat.clipboard is Some(clipboard) {
-            clipboard.watch(files)
+        if &(*state).seat is Some(seat) && &seat.data is Some(data) {
+            data.watch(files)
+        }
+        if &(*state).pad_devices is Some(devices) {
+            devices.watch(files)
+        }
+        if &(*state).portal is Some(portal) {
+            portal.watch(files)
         }
         // A signal ends it early, and the caller waits again.
         let ready = system.poll(files.as_mut_slice().as_mut_ptr(), files.len(), timeout_ms)
         let has_display = ready > 0 && files[0].revents & !system.POLLOUT != 0
-        let has_pipe = ready > 0 && files.as_slice()[2..].iter().any(|it| it.revents != 0)
+        let has_other = ready > 0 && files.as_slice()[2..].iter().any(|it| it.revents != 0)
         // An end of the connection is read too, which tells why.
         if has_display {
             if wayland.wl_display_read_events(display) < 0 {
@@ -136,8 +154,18 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         // After what was read: the key may be up.
         if &mut (*state).seat is Some(seat) {
             seat.repeat(system.monotonic_ns(), &mut (*state).events)
-            if has_pipe && &mut seat.clipboard is Some(clipboard) {
-                clipboard.go_on(&mut (*state).events)
+            if has_other && &mut seat.data is Some(data) {
+                data.go_on(&mut (*state).events)
+            }
+        }
+        if has_other {
+            let State(pads:, pad_devices:, events:, ..) = &mut *state
+            if pad_devices is Some(devices) {
+                devices.go_on(pads, events)
+            }
+            let State(portal:, events:, ..) = &mut *state
+            if portal is Some(there) && !there.go_on(events) {
+                *portal = None
             }
         }
         if alarm.take(alarm_file) {
@@ -180,6 +208,10 @@ impl State {
                     globals: Globals.new(),
                     seat: None,
                     monitors: Monitors.new(heap),
+                    pads: Pads.new(heap),
+                    pad_devices: None,
+                    portal: None,
+                    exported: None,
                     windows: Vec.new(heap),
                     events: Deque.new(heap),
                     waker: Waker.new(heap, raised.move()),
@@ -196,6 +228,9 @@ impl State {
     unsafe fn end(state: *mut State) {
         unsafe {
             (*state).end_seat()
+            if mem.replace(&mut (*state).portal, None) is Some(portal) {
+                portal.move().end()
+            }
             (*state).monitors.end()
             (*state).globals.end()
             (*state).registry.destroy()
@@ -251,6 +286,9 @@ impl State {
                 .WlDataOffer(..) => self.tell_seat(&event),
                 .WlDataSource(..) => self.tell_seat(&event),
                 .ZwpTextInputV3(..) => self.tell_seat(&event),
+                .ZxdgExportedV2(event: .Handle(handle), ..) => {
+                    self.exported = Some(String.from(self.heap, text(handle)))
+                },
                 .XdgWmBase(object:, event: .Ping(serial)) => object.pong(serial),
                 _ => match self.windows.iter_mut().find(|it| it.is_of(&event)) {
                     Some(window) => window.take(&event),
@@ -302,7 +340,7 @@ impl State {
                 Some(id) => self.windows.iter().any(|it| it.id == id),
                 None => true,
             }
-            if is_told {
+            if is_told && self.pads.hear(&event, &mut self.events) {
                 return Some(event.move())
             }
         }
@@ -316,6 +354,16 @@ impl State {
 
     fn has_event(self: &Self) -> bool {
         !self.events.is_empty() || self.windows.iter().any(|it| it.has_event())
+    }
+
+    fn has_files(self: &mut Self) -> bool {
+        if self.portal is None {
+            self.portal = Portal.open(self.heap)
+        }
+        match &mut self.portal {
+            Some(portal) => portal.has_files(&mut self.events),
+            None => false,
+        }
     }
 
     fn window(self: &Self, id: WindowId) -> &Toplevel {
@@ -384,6 +432,9 @@ impl Windows for LinuxWindows {
             .PointerWarp => globals.pointer_warp is Some(_),
             .Clipboard => globals.data_devices is Some(_),
             .TextInput => globals.text_inputs is Some(_),
+            .DroppedFiles => globals.data_devices is Some(_),
+            .FileDialogs => unsafe { (*self.state).has_files() },
+            .Gamepads => PadDevices.are_there(),
         }
     }
 
@@ -402,11 +453,18 @@ impl Windows for LinuxWindows {
     fn ask_clipboard(self: &mut Self) {
         unsafe {
             let state = &mut *self.state
-            if &mut state.seat is Some(seat) && &mut seat.clipboard is Some(clipboard) {
-                clipboard.ask(&mut state.events)
+            if &mut state.seat is Some(seat) && &mut seat.data is Some(data) {
+                data.clipboard.ask(&mut state.events)
             } else {
                 state.events.push_back(Event.ClipboardRead(None))
             }
+        }
+    }
+
+    fn listen_to_pads(self: &mut Self) {
+        let State(heap:, pads:, pad_devices:, events:, ..) = unsafe { &mut *self.state }
+        if pad_devices is None {
+            *pad_devices = PadDevices.new(*heap, pads, events)
         }
     }
 
@@ -445,6 +503,10 @@ impl Windows for LinuxWindows {
                 panic("${FOREIGN}")
             }
             state.windows.remove(at).close()
+            state.pads.forget(window)
+            if &mut state.portal is Some(portal) {
+                portal.forget(window)
+            }
         }
     }
 
@@ -528,6 +590,49 @@ impl Windows for LinuxWindows {
             window.text_area = kept.move()
             if &mut state.seat is Some(seat) {
                 seat.set_text_area(window, &mut state.events)
+            }
+        }
+    }
+
+    fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog) {
+        unsafe {
+            let state = &mut *self.state
+            let surface = state.window(window).surface
+            if !state.has_files() {
+                state.events.push_back(Event.FilesChosen(window:, paths: Vec.new(state.heap)))
+                return
+            }
+            if &state.portal is Some(portal) && portal.has_asked(window) {
+                panic("${ASKED}")
+            }
+            state.exported = None
+            let exported = match state.globals.exporter {
+                Some(exporter) => {
+                    let exported = exporter.export_toplevel(surface)
+                    state.listener.listen(exported)
+                    Some(exported)
+                },
+                None => None,
+            }
+            while exported is Some(_) && (*self.state).exported is None {
+                if wait(self.state, |state| state.exported is Some(_)) is Err(_) {
+                    // Which `run` is told of too.
+                    break
+                }
+            }
+            let State(portal:, exported: handle, events:, heap:, ..) = &mut *self.state
+            let handle = match handle {
+                Some(handle) => handle.as_str(),
+                None => "",
+            }
+            // The bus may have gone meanwhile.
+            if portal is Some(portal) {
+                portal.ask(window, handle, exported, dialog)
+            } else {
+                if exported is Some(exported) {
+                    exported.destroy()
+                }
+                events.push_back(Event.FilesChosen(window:, paths: Vec.new(*heap)))
             }
         }
     }

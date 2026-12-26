@@ -4,7 +4,7 @@ use cmp.{Eq, Ord, Ordering}
 use copy.{copy_values, copy_values_down, copy_values_up}
 use iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use marker.Copy
-use panic.assert
+use panic.{assert, panic}
 use range.Range
 use sort
 
@@ -41,6 +41,15 @@ impl[T] [T] {
 
     @intrinsic
     export fn as_mut_ptr(self: &mut Self) -> *mut T
+
+    /// The same values, where they are numbers of the type `U`, for a generic body that has one way for them and another for the rest.
+    export fn as_numbers[U](self: &Self) -> Option[&[U]] {
+        comptime HELD: () = held_number(U.is_number)
+        if T.id != U.id {
+            return None
+        }
+        Some(unsafe { from_parts(self.as_ptr().cast(), self.len()) })
+    }
 
     /// The values in turn, each lent.
     export fn iter(self: &Self) -> Iter[T] {
@@ -148,6 +157,13 @@ impl[T: Copy] [T] {
     }
 }
 
+/// Stops the compiler where values are asked for as those of a type that is no number.
+fn held_number(is_number: bool) {
+    if !is_number {
+        panic("the values of a slice are given as numbers alone")
+    }
+}
+
 @lang
 impl[T: Copy, comptime N: usize] Array[T, N] {
     /// An array whose every value is `value`.
@@ -249,4 +265,14 @@ impl[T] DoubleEndedIterator for IterMut[T] {
         // No value is given twice.
         Some(unsafe { &mut *self.items.as_mut_ptr().add(self.end) })
     }
+}
+
+test "the values are numbers of their own type alone" {
+    let list = [1_u8, 2, 3]
+    let same: Option[&[u8]] = list.as_slice()[1..].as_numbers()
+    assert(same == Some(&list.as_slice()[1..]))
+    let signed: Option[&[i8]] = list.as_slice().as_numbers()
+    assert(signed is None)
+    let floats: Option[&[u32]] = [1.0_f32].as_slice().as_numbers()
+    assert(floats is None)
 }

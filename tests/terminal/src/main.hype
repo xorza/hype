@@ -1,0 +1,106 @@
+// Writes each event to a file, as the terminal has the rest, and does what a letter says: `q` closes the `Screen` and ends, `p`
+// panics, `a` opens another, `r` closes it and opens it again, `t` waits for a while.
+use args.about.About
+use args.arg.{Arg, Place}
+use args.args.Args
+use core.alloc.Heap
+use core.fmt.Show
+use core.io_error.IoError
+use core.panic.panic
+use core.string.String
+use std.clock.Duration
+use std.env.Env
+use std.fs.{File, Fs, OpenMode}
+use std.out.Out
+use std.signals.Signals
+use std.tasks.{Stopped, Tasks, TimedOut}
+use std.terminal.{Stream, Terminal}
+use std.terminal.event.{Event, Key}
+use std.terminal.screen.{Screen, ScreenOptions, Screens}
+
+@derive(Args)
+struct Asked {
+    @Place @Arg(help: "Where the events go") file: String,
+    @Arg(help: "Have the window alone") full: bool,
+    @Arg(help: "Listen for a request to stop") listens: bool,
+}
+
+comptime ABOUT: About = About(
+    name: "terminal",
+    version: "0.1.0",
+    says: "Tells what a terminal tells",
+)
+
+comptime WHILE: Duration = Duration(ns: 100_000_000)
+
+async fn main(heap: Heap) -> Result[u8, IoError]
+        uses Env, Fs, Out, Screens, Signals, Tasks, Terminal {
+    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    let file = File.open(asked.file.as_str(), OpenMode.Append)?
+    defer file.close()
+    for stream in &[Stream.Output, Stream.Error] {
+        match Terminal.size(*stream) {
+            Some(size) => say(heap, &file, &"${size.columns} columns, ${size.rows} rows"),
+            None => say(heap, &file, &"no size"),
+        }
+        say(heap, &file, &Terminal.colors(*stream))
+    }
+    let options = ScreenOptions(is_full: asked.full)
+    mut screen = Screens.open(heap, options) catch error {
+        say(heap, &file, &error)
+        return Ok(3)
+    }
+    if asked.listens {
+        let stop = Signals.listen()
+        defer stop.close()
+        say(heap, &file, &"listens")
+        stop.wait().await() catch _ { }
+        say(heap, &file, &"asked to stop")
+        screen.close()
+        return Ok(0)
+    }
+    say(heap, &file, &"open")
+    Out.print("one\ntwo")
+    loop {
+        let event = screen.next().await() catch _ { panic("nobody stops it") }
+        say(heap, &file, &event)
+        match event {
+            .Pressed(key: .Char('q'), held: _) | .Ended => break,
+            .Pressed(key: .Char('p'), held: _) => panic("as it was asked"),
+            .Pressed(key: .Char('a'), held: _) => match Screens.open(heap, options) {
+                Ok(second) => second.close(),
+                Err(error) => say(heap, &file, &error),
+            },
+            .Pressed(key: .Char('r'), held: _) => {
+                screen.close()
+                say(heap, &file, &"closed")
+                screen = Screens.open(heap, options) catch error {
+                    say(heap, &file, &error)
+                    return Ok(3)
+                }
+                say(heap, &file, &"open")
+            },
+            .Pressed(key: .Char('t'), held: _) => {
+                match Tasks.timeout(WHILE, async || late(&mut screen).await()).await() {
+                    Ok(event) => say(heap, &file, &event),
+                    Err(_) => say(heap, &file, &"nothing for a while"),
+                }
+            },
+            _ => { },
+        }
+    }
+    screen.close()
+    Ok(0)
+}
+
+async fn late(screen: &mut Screen) -> Result[Event, TimedOut]
+        uses Screens {
+    screen.next().await() catch _ { fail TimedOut() }
+}
+
+/// At once, as the program may end at any time.
+fn say(heap: Heap, file: &File, what: &dyn Show)
+        uses Fs {
+    let line = String.from(heap, "${what}\n")
+    file.write(line.as_str().as_bytes()) catch why { panic("${why}") }
+}

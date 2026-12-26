@@ -3,6 +3,7 @@
 
 use check.{Checker, Expect, FieldName, FieldsOf}
 use check.closure.capture
+use check.comptime_value.named_constant
 use check.construct.{field_position, field_visible_ty, struct_fields}
 use check.fit.known
 use check.flow.LoopFrame
@@ -22,7 +23,7 @@ use program.ty.{TyId, TyKind}
 use resolve.reflection
 use resolve.reflection.{Turns, field_type, reflected, turns}
 use syntax.node.{NodeId, NodeList}
-use syntax.number_type.IntType
+use syntax.number_type.{IntType, U64}
 use syntax.token.TokenId
 use types.reflects.sees_as_impl
 use value.{Value, int_value}
@@ -37,6 +38,24 @@ pub(parent) fn reflected_value(
         .Text(text) => constant(checker, Value.Text(text), checker.text_ref, node),
         .Bool(holds) => constant(checker, Value.Bool(holds), checker.bool_ty, node),
         .Index(index) => counted(checker, index, node),
+        .Id(ty) => {
+            let u64_ty = checker.names.intern(TyKind.Int(U64))
+            let ids = &mut checker.names.program.type_ids
+            let id = match ids.get(&ty) {
+                Some(id) => *id,
+                None => {
+                    let next = u64.from(ids.len())
+                    ids.insert(ty, next).drop()
+                    next
+                },
+            }
+            let id = int_value(U64, id, false) else { panic("a `u64` holds the number of a type") }
+            constant(checker, id, u64_ty, node)
+        },
+        .Default(ty:, def:) => match checker.kind(ty) {
+            .Adt(args:, ..) => named_constant(checker, def, args, node),
+            _ => panic("a struct's field alone has a default"),
+        },
         .OfParam => {
             panic("a body that asks what a type parameter is, is read in an instance of it")
         },
@@ -118,10 +137,12 @@ pub(parent) fn each_turn(
     Ok(())
 }
 
-/// Whether `inner`, after a `comptime`, holds the fields of a value: no expression.
-pub(parent) fn holds_fields(checker: &Checker, inner: NodeId) -> bool {
+/// Whether `inner`, after a `comptime`, holds the fields of a value or the arms of a `match`: no expression.
+pub(parent) fn holds_items(checker: &Checker, inner: NodeId) -> bool {
     match checker.names.node(inner) {
-        .If(then: body, ..) | .For(body:, ..) => { checker.names.node(body) is .Fields(..) },
+        .If(then: body, ..) | .For(body:, ..) => {
+            checker.names.node(body) is .Fields(..) | .Arms(..)
+        },
         _ => false,
     }
 }

@@ -1,0 +1,596 @@
+//! Values that are read from JSON.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.Parse
+use core.ordered_map.OrderedMap
+use core.string.String
+use core.vec.Vec
+use cursor.{Cursor, Rules, is_digit}
+use json.value.{Json, JsonNumber}
+use name.{Names, TypeName}
+use read_error.{Kind, ReadError, ReadErrorKind}
+use source.{Found, Source, Tag}
+
+/// What is done with a member that no field has the name of.
+@derive(Copy, Eq)
+pub enum Extra { Passed, Refused }
+
+pub struct JsonSource {
+    cursor: Cursor,
+    extra: Extra,
+    /// Whether what is read next is the name of a member.
+    is_key: bool,
+    /// The text that was read last, where an escape stands in it.
+    unescaped: String,
+}
+
+/// What a value is by its first character.
+@derive(Copy, Eq)
+enum Start { Null, Bool, Number, Text, List, Object }
+
+/// A text between its quotes.
+@derive(Copy)
+enum Quoted {
+    /// As it stands there, from `start` to before `end`.
+    Plain(start: usize, end: usize),
+    /// In `unescaped`.
+    Unescaped,
+}
+
+impl JsonSource {
+    pub fn new(heap: Heap, text: &Str, extra: Extra) -> JsonSource {
+        JsonSource(
+            cursor: Cursor.new(heap, text, Rules.Json),
+            extra:,
+            is_key: false,
+            unescaped: String.new(heap),
+        )
+    }
+
+    pub fn finish(self: &mut Self) -> Result[(), ReadError] {
+        self.cursor.finish()
+    }
+
+    /// What stands here is no `expected`.
+    fn other(self: &Self, expected: Kind) -> ReadError {
+        if self.start() is None {
+            self.cursor.broken()
+        } else {
+            self.cursor.error(ReadErrorKind.WrongKind(expected))
+        }
+    }
+
+    fn start(self: &Self) -> Option[Start] {
+        let byte = self.cursor.peek()?
+        match char.from(byte) {
+            'n' => Some(Start.Null),
+            't' | 'f' => Some(Start.Bool),
+            '-' => Some(Start.Number),
+            '"' => Some(Start.Text),
+            '[' => Some(Start.List),
+            '{' => Some(Start.Object),
+            _ => if is_digit(byte) { Some(Start.Number) } else { None },
+        }
+    }
+
+    fn open(self: &mut Self, bracket: u8, expected: Kind) -> Result[(), ReadError] {
+        if !self.cursor.open(bracket)? {
+            fail self.other(expected)
+        }
+        Ok(())
+    }
+
+    /// The name of a member and the colon after it.
+    fn member(self: &mut Self) -> Result[Quoted, ReadError] {
+        self.cursor.skip_space()
+        if self.cursor.peek() != Some(0x22) {
+            fail self.cursor.broken()
+        }
+        let name = self.quoted()?
+        self.cursor.pass(0x3a)?
+        Ok(name)
+    }
+
+    fn shown(self: &Self, quoted: Quoted) -> &Str {
+        match quoted {
+            .Plain(start:, end:) => &self.cursor.text[start..end],
+            .Unescaped => self.unescaped.as_str(),
+        }
+    }
+
+    /// Reads a text, whose first quote is next.
+    fn quoted(self: &mut Self) -> Result[Quoted, ReadError] {
+        self.cursor.at += 1
+        let from = self.cursor.at
+        mut start = from
+        mut is_plain = true
+        let bytes = self.cursor.text.as_bytes()
+        loop {
+            // The run up to a quote or an escape, which are one byte each.
+            while self.cursor.at < bytes.len() &&
+                    bytes[self.cursor.at] >= 0x20 &&
+                    bytes[self.cursor.at] != 0x22 &&
+                    bytes[self.cursor.at] != 0x5c {
+                self.cursor.at += 1
+            }
+            let end = self.cursor.at
+            let byte = self.cursor.peek() else { fail self.cursor.broken() }
+            if byte < 0x20 {
+                fail self.cursor.broken()
+            }
+            if byte == 0x22 && is_plain {
+                self.cursor.at += 1
+                return Ok(Quoted.Plain(start:, end:))
+            }
+            if is_plain {
+                self.unescaped.clear()
+                is_plain = false
+            }
+            self.unescaped.append(&self.cursor.text[start..end])
+            self.cursor.at += 1
+            if byte == 0x22 {
+                return Ok(Quoted.Unescaped)
+            }
+            let c = self.escape()?
+            self.unescaped.append(c)
+            start = self.cursor.at
+        }
+    }
+
+    /// Reads an escape from after its backslash.
+    fn escape(self: &mut Self) -> Result[char, ReadError] {
+        let byte = self.cursor.peek() else { fail self.cursor.broken() }
+        let c = match char.from(byte) {
+            '"' => '"',
+            '\\' => '\\',
+            '/' => '/',
+            'b' => '\u{8}',
+            'f' => '\u{c}',
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'u' => {
+                self.cursor.at += 1
+                return self.unicode()
+            },
+            _ => { fail self.cursor.broken() },
+        }
+        self.cursor.at += 1
+        Ok(c)
+    }
+
+    /// Reads the digits after `\u`, and the second half of a pair after the first.
+    fn unicode(self: &mut Self) -> Result[char, ReadError] {
+        let at = self.cursor.at
+        let first = self.unit()?
+        if first < 0xd800 || first > 0xdfff {
+            return Ok(char.from(first))
+        }
+        if first < 0xdc00 && self.cursor.eat(0x5c) && self.cursor.eat(0x75) {
+            let second = self.unit()?
+            if second >= 0xdc00 && second <= 0xdfff {
+                return Ok(char.from(0x10000 + (first - 0xd800) * 0x400 + second - 0xdc00))
+            }
+        }
+        // Half of a pair is no character.
+        if self.cursor.at < self.cursor.text.len() {
+            self.cursor.at = at
+        }
+        fail self.cursor.broken()
+    }
+
+    /// Four hex digits.
+    fn unit(self: &mut Self) -> Result[u32, ReadError] {
+        mut value = 0_u32
+        for _ in 0..4_usize {
+            let byte = self.cursor.peek() else { fail self.cursor.broken() }
+            let digit = char.from(byte).digit(16) else { fail self.cursor.broken() }
+            value = value * 16 + digit
+            self.cursor.at += 1
+        }
+        Ok(value)
+    }
+
+    /// Goes past a number, and says whether it is a whole one.
+    fn pass_number(self: &mut Self) -> Result[bool, ReadError] {
+        self.cursor.eat(0x2d).drop()
+        if !self.cursor.eat(0x30) {
+            self.pass_digits()?
+        }
+        mut is_whole = true
+        if self.cursor.eat(0x2e) {
+            is_whole = false
+            self.pass_digits()?
+        }
+        if self.cursor.eat(0x65) || self.cursor.eat(0x45) {
+            is_whole = false
+            if !self.cursor.eat(0x2b) {
+                self.cursor.eat(0x2d).drop()
+            }
+            self.pass_digits()?
+        }
+        Ok(is_whole)
+    }
+
+    fn pass_digits(self: &mut Self) -> Result[(), ReadError] {
+        let start = self.cursor.at
+        while self.cursor.peek() is Some(byte) && is_digit(byte) {
+            self.cursor.at += 1
+        }
+        if self.cursor.at == start {
+            fail self.cursor.broken()
+        }
+        Ok(())
+    }
+
+    /// Goes to a number, past the quote before it in the name of a member, and says where it starts.
+    fn number_start(self: &mut Self, expected: Kind) -> Result[usize, ReadError] {
+        self.cursor.skip_space()
+        if self.is_key {
+            if !self.cursor.eat(0x22) {
+                fail self.cursor.broken()
+            }
+        }
+        if self.start() != Some(Start.Number) {
+            fail self.other(expected)
+        }
+        Ok(self.cursor.at)
+    }
+
+    fn number_end(self: &mut Self) -> Result[(), ReadError] {
+        if self.is_key && !self.cursor.eat(0x22) {
+            fail self.cursor.error(ReadErrorKind.WrongKind(Kind.WholeNumber))
+        }
+        Ok(())
+    }
+
+    /// Goes past a whole number, and gives it as it is written.
+    fn whole(self: &mut Self) -> Result[&Str, ReadError] from inner(self) {
+        let start = self.number_start(Kind.WholeNumber)?
+        let is_whole = self.pass_number()?
+        let end = self.cursor.at
+        if !is_whole {
+            self.cursor.at = start
+            fail self.cursor.error(ReadErrorKind.WrongKind(Kind.WholeNumber))
+        }
+        self.number_end()?
+        Ok(&self.cursor.text[start..end])
+    }
+
+    fn past_range(self: &Self, start: usize) -> ReadError {
+        ReadError.new(self.cursor.heap, ReadErrorKind.OutOfRange, start)
+    }
+
+    /// Goes past a value of any shape.
+    fn skip(self: &mut Self) -> Result[(), ReadError] {
+        self.cursor.skip_space()
+        let start = self.start() else { fail self.cursor.broken() }
+        match start {
+            .Object => {
+                self.open(0x7b, Kind.Object)?
+                while self.cursor.has_next(0x7d)? {
+                    self.member()?.drop()
+                    self.skip()?
+                }
+            },
+            .List => {
+                self.open(0x5b, Kind.List)?
+                while self.cursor.has_next(0x5d)? {
+                    self.skip()?
+                }
+            },
+            .Text => self.quoted()?.drop(),
+            .Number => self.pass_number()?.drop(),
+            .Bool => self.boolean()?.drop(),
+            .Null => self.cursor.word("null")?,
+        }
+        Ok(())
+    }
+
+    fn of_member(self: &Self, kind: ReadErrorKind, at: usize, name: &Str) -> ReadError {
+        ReadError.new(self.cursor.heap, kind, at).in_field(self.cursor.heap, name)
+    }
+
+    /// The place of the variant `name`, which stands at `at`.
+    fn named(
+        self: &Self,
+        at: usize,
+        name: Quoted,
+        place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[usize, ReadError] {
+        Ok(place_of(self.shown(name)) else {
+            fail ReadError.new(self.cursor.heap, ReadErrorKind.Unknown, at)
+        })
+    }
+
+    /// Looks for the member `tag` of the object that starts here, and goes back to where that starts.
+    fn tagged(
+        self: &mut Self,
+        tag: &Str,
+        place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[Found, ReadError] {
+        let (start:, depth:) = (start: self.cursor.at, depth: self.cursor.depth)
+        self.open(0x7b, Kind.Object)?
+        while self.cursor.has_next(0x7d)? {
+            let tag_at = self.cursor.at
+            let name = self.member()?
+            if self.shown(name) != tag {
+                self.skip()?
+                continue
+            }
+            self.cursor.skip_space()
+            let at = self.cursor.at
+            if self.cursor.peek() != Some(0x22) {
+                fail self.other(Kind.Variant).in_field(self.cursor.heap, tag)
+            }
+            let name = self.quoted()?
+            let place = self.named(at, name, place_of) catch error {
+                fail error.in_field(self.cursor.heap, tag)
+            }
+            self.cursor.at = start
+            self.cursor.depth = depth
+            return Ok(Found(place:, tag_at: Some(tag_at), is_wrapped: false))
+        }
+        fail self.of_member(ReadErrorKind.Missing, start, tag)
+    }
+
+    fn any(self: &mut Self) -> Result[Json, ReadError] {
+        self.cursor.skip_space()
+        let start = self.start() else { fail self.cursor.broken() }
+        match start {
+            .Object => {
+                self.open(0x7b, Kind.Object)?
+                mut members = OrderedMap.new(self.cursor.heap)
+                while self.cursor.has_next(0x7d)? {
+                    let at = self.cursor.at
+                    let name = self.member()?
+                    let name = String.from(self.cursor.heap, self.shown(name))
+                    if members.contains(&name) {
+                        let error = ReadError.new(self.cursor.heap, ReadErrorKind.Twice, at)
+                        fail error.in_field(self.cursor.heap, name.as_str())
+                    }
+                    let value = self.any() catch error {
+                        fail error.in_field(self.cursor.heap, name.as_str())
+                    }
+                    members.insert(name.move(), value.move()).drop()
+                }
+                Ok(Json.Object(members.move()))
+            },
+            .List => {
+                self.open(0x5b, Kind.List)?
+                mut items = Vec.new(self.cursor.heap)
+                while self.cursor.has_next(0x5d)? {
+                    let value = self.any() catch error {
+                        fail error.in_item(self.cursor.heap, items.len())
+                    }
+                    items.push(value.move())
+                }
+                Ok(Json.List(items.move()))
+            },
+            .Text => Ok(Json.Text(self.text()?)),
+            .Number => Ok(Json.Number(JsonNumber.of_checked(self.digits()?))),
+            .Bool => Ok(Json.Bool(self.boolean()?)),
+            .Null => {
+                self.cursor.word("null")?
+                Ok(Json.Null)
+            },
+        }
+    }
+}
+
+impl Source for JsonSource {
+    fn heap(self: &Self) -> Heap {
+        self.cursor.heap
+    }
+
+    fn at(self: &Self) -> usize {
+        self.cursor.next_at()
+    }
+
+    fn names() -> Names {
+        Names.Json
+    }
+
+    fn has_text_keys() -> bool {
+        true
+    }
+
+    fn boolean(self: &mut Self) -> Result[bool, ReadError] {
+        self.cursor.skip_space()
+        match self.cursor.peek() {
+            Some(0x74) => {
+                self.cursor.word("true")?
+                Ok(true)
+            },
+            Some(0x66) => {
+                self.cursor.word("false")?
+                Ok(false)
+            },
+            _ => { fail self.other(Kind.Bool) },
+        }
+    }
+
+    fn byte(self: &mut Self) -> Result[u8, ReadError] {
+        self.cursor.skip_space()
+        let start = self.cursor.at
+        let value = self.unsigned()?
+        Ok(u8.checked_from(value) else { fail self.past_range(start) })
+    }
+
+    fn unsigned(self: &mut Self) -> Result[u64, ReadError] {
+        self.cursor.skip_space()
+        let start = self.cursor.at
+        let text = self.whole()?
+        let magnitude = text.strip_prefix("-")
+        let value = u64.parse(magnitude else text) catch _ { fail self.past_range(start) }
+        if magnitude is Some(_) && value != 0 {
+            fail self.past_range(start)
+        }
+        Ok(value)
+    }
+
+    fn signed(self: &mut Self) -> Result[i64, ReadError] {
+        self.cursor.skip_space()
+        let start = self.cursor.at
+        let value = i64.parse(self.whole()?) catch _ { fail self.past_range(start) }
+        Ok(value)
+    }
+
+    fn float32(self: &mut Self) -> Result[f32, ReadError] {
+        let start = self.number_start(Kind.Number)?
+        self.pass_number()?.drop()
+        let value = f32.parse(&self.cursor.text[start..self.cursor.at]) catch _ {
+            fail self.past_range(start)
+        }
+        if value - value == 0.0 { Ok(value) } else { fail self.past_range(start) }
+    }
+
+    fn float64(self: &mut Self) -> Result[f64, ReadError] {
+        let start = self.number_start(Kind.Number)?
+        self.pass_number()?.drop()
+        let value = f64.parse(&self.cursor.text[start..self.cursor.at]) catch _ {
+            fail self.past_range(start)
+        }
+        if value - value == 0.0 { Ok(value) } else { fail self.past_range(start) }
+    }
+
+    fn character(self: &mut Self) -> Result[char, ReadError] {
+        self.cursor.skip_space()
+        if self.cursor.peek() != Some(0x22) {
+            fail self.other(Kind.Char)
+        }
+        let start = self.cursor.at
+        let text = self.quoted()?
+        mut chars = self.shown(text).chars()
+        match (one: chars.next(), more: chars.next()) {
+            (one: Some(c), more: None) => Ok(c),
+            _ => {
+                fail ReadError.new(self.cursor.heap, ReadErrorKind.WrongKind(Kind.Char), start)
+            },
+        }
+    }
+
+    fn text(self: &mut Self) -> Result[String, ReadError] {
+        self.cursor.skip_space()
+        if self.cursor.peek() != Some(0x22) {
+            fail self.other(Kind.Text)
+        }
+        let text = self.quoted()?
+        Ok(String.from(self.cursor.heap, self.shown(text)))
+    }
+
+    fn digits(self: &mut Self) -> Result[String, ReadError] {
+        let start = self.number_start(Kind.Number)?
+        self.pass_number()?.drop()
+        Ok(String.from(self.cursor.heap, &self.cursor.text[start..self.cursor.at]))
+    }
+
+    fn is_some(self: &mut Self) -> Result[bool, ReadError] {
+        self.cursor.skip_space()
+        if self.cursor.peek() != Some(0x6e) {
+            return Ok(true)
+        }
+        self.cursor.word("null")?
+        Ok(false)
+    }
+
+    fn list(self: &mut Self) -> Result[usize, ReadError] {
+        self.open(0x5b, Kind.List)?
+        Ok(0)
+    }
+
+    fn has_item(self: &mut Self, _count: usize, _len: usize) -> Result[bool, ReadError] {
+        self.cursor.has_next(0x5d)
+    }
+
+    fn map(self: &mut Self) -> Result[usize, ReadError] {
+        self.open(0x7b, Kind.Object)?
+        Ok(0)
+    }
+
+    fn has_key(self: &mut Self, _count: usize, _len: usize) -> Result[bool, ReadError] {
+        self.is_key = self.cursor.has_next(0x7d)?
+        if self.is_key && self.cursor.peek() != Some(0x22) {
+            fail self.cursor.broken()
+        }
+        Ok(self.is_key)
+    }
+
+    fn value(self: &mut Self) -> Result[(), ReadError] {
+        self.is_key = false
+        self.cursor.pass(0x3a)
+    }
+
+    fn fields(self: &mut Self, _name: &TypeName, _count: usize) -> Result[(), ReadError] {
+        self.open(0x7b, Kind.Object)
+    }
+
+    fn next_field(
+        self: &mut Self,
+        tag: Option[Tag],
+        place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[Option[usize], ReadError] {
+        while self.cursor.has_next(0x7d)? {
+            let at = self.cursor.at
+            let name = self.member()?
+            if tag is Some(tag) && self.shown(name) == tag.name {
+                if at != tag.at {
+                    fail self.of_member(ReadErrorKind.Twice, at, tag.name)
+                }
+            } else if place_of(self.shown(name)) is Some(place) {
+                return Ok(Some(place))
+            } else if self.extra == Extra.Refused {
+                fail self.of_member(ReadErrorKind.Unknown, at, self.shown(name))
+            }
+            self.skip()?
+        }
+        Ok(None)
+    }
+
+    fn variant(
+        self: &mut Self,
+        _name: &TypeName,
+        tag: &Str,
+        _count: usize,
+        place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[Found, ReadError] {
+        self.cursor.skip_space()
+        if !tag.is_empty() {
+            return self.tagged(tag, place_of)
+        }
+        let is_wrapped = self.cursor.peek() == Some(0x7b) && !self.is_key
+        if is_wrapped {
+            self.open(0x7b, Kind.Variant)?
+            self.cursor.is_first = false
+            self.cursor.skip_space()
+        } else if self.cursor.peek() != Some(0x22) {
+            fail self.other(Kind.Variant)
+        }
+        let at = self.cursor.at
+        let name = if is_wrapped { self.member()? } else { self.quoted()? }
+        Ok(Found(place: self.named(at, name, place_of)?, tag_at: None, is_wrapped:))
+    }
+
+    fn variant_fields(self: &mut Self, found: &Found, _count: usize) -> Result[bool, ReadError] {
+        let has_fields = found.is_wrapped || found.tag_at is Some(_)
+        if has_fields {
+            self.open(0x7b, Kind.Object)?
+        }
+        Ok(has_fields)
+    }
+
+    fn variant_end(self: &mut Self, found: &Found) -> Result[(), ReadError] {
+        if found.is_wrapped {
+            self.cursor.pass(0x7d)?
+            self.cursor.depth -= 1
+        }
+        Ok(())
+    }
+
+    fn json(self: &mut Self) -> Option[Result[Json, ReadError]] {
+        Some(self.any())
+    }
+}

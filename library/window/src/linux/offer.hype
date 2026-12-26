@@ -1,0 +1,78 @@
+//! What another program has to give, by the clipboard or as something that is dragged.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.target
+use core.target.Os
+use linux.pipe.{File, Reading}
+use platform.linux.system
+use platform.linux.wayland_protocol.WlDataOffer
+
+/// The kinds of a text, the best first. The second is X's name for the first.
+pub comptime KINDS = ["text/plain;charset=utf-8\0", "UTF8_STRING\0", "text/plain\0"]
+/// The kind of files, by their [names in a URL](https://www.rfc-editor.org/rfc/rfc2483#section-5).
+pub comptime FILES = "text/uri-list\0"
+
+@derive(Copy)
+pub struct Offer {
+    pub object: WlDataOffer,
+    /// The best kind of `KINDS` that it has.
+    pub kind: Option[usize],
+    pub has_files: bool,
+}
+
+impl Offer {
+    pub fn new(object: WlDataOffer) -> Offer {
+        Offer(object:, kind: None, has_files: false)
+    }
+
+    /// It has a kind of this name too.
+    pub fn add(self: &mut Self, name: &Str) {
+        self.kind = better(self.kind, name)
+        if FILES.strip_suffix("\0") == Some(name) {
+            self.has_files = true
+        }
+    }
+
+    /// Asks for what it has of a kind, whose name ends with a zero.
+    pub unsafe fn read(self: Self, heap: Heap, kind: &Str) -> Option[Reading] {
+        unsafe {
+            mut ends = [0_i32, 0_i32]
+            if system.pipe2(ends.as_mut_slice().as_mut_ptr(), system.O_CLOEXEC) != 0 {
+                return None
+            }
+            let pipe = File(number: ends[0])
+            // The other end stays as programs expect one, and is theirs alone, or the text never ends.
+            let theirs = File(number: ends[1])
+            system.fcntl(pipe.number, system.F_SETFL, system.O_NONBLOCK).drop()
+            self.object.receive(kind.as_bytes().as_ptr(), theirs.number)
+            Some(Reading.new(heap, pipe.move()))
+        }
+    }
+
+    pub unsafe fn end(self: Self) {
+        unsafe { self.object.destroy() }
+    }
+}
+
+/// The better one of a kind that an offer has and one more, whose name has no zero at its end.
+fn better(has: Option[usize], name: &Str) -> Option[usize] {
+    let new = KINDS.iter().position(|it| it.strip_suffix("\0") == Some(name)) else { return has }
+    match has {
+        Some(old) => Some(min(old, new)),
+        None => Some(new),
+    }
+}
+
+test "the best kind of text is taken, in whatever order they are offered" {
+    assert(better(None, "image/png") == None)
+    assert(better(None, "text/plain") == Some(2))
+    assert(better(Some(2), "text/plain;charset=utf-8") == Some(0))
+    assert(better(Some(0), "UTF8_STRING") == Some(0))
+    assert(better(Some(1), "text/html") == Some(1))
+}

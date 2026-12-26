@@ -1,6 +1,7 @@
 //! What a child does.
 
 use core.alloc.Heap
+use core.fmt.Writer
 use core.io_error.IoError
 use core.number.Parse
 use core.panic.{assert, panic}
@@ -11,12 +12,25 @@ use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
+use std.log.{Level, LineLog, Log, Record}
+use std.log.log_form.LogForm
 use std.out.Out
 use std.process.{Child, Command, Ended, Processes, Variable}
+use std.terminal.Terminal
+use std.time.Time
+
+/// A form of the program's own.
+struct Short { }
+
+impl LogForm for Short {
+    fn write(self: &Self, _time: Time, record: &Record, out: &mut Writer) {
+        out.write("${record.level}: ${record.text}")
+    }
+}
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
-        uses Clock, Env, Fs, In, Out, Processes {
+        uses Clock, Env, Fs, In, Log, Out, Processes, Terminal {
     match args[0] {
         "say" => {
             Out.print("one")
@@ -40,6 +54,18 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
             }
             let child = Child.start(&Command(program: this, args: &names, vars: &vars))?
             assert(child.wait()? == Ended.Exited(0))
+        },
+        "log" => {
+            Log.info("asked", (path: "/a b", took_ms: 1.5_f32))
+            Log.debug("off", ())
+            with Log = LineLog.new(Level.Debug) {
+                Log.debug("lines", (bytes: 5_u8))
+                with Log = LineLog.new(Level.Error) {
+                    Log.warn("off", ())
+                    Log.error("last", ())
+                }
+                with Log = LineLog.in_form(Level.Info, &Short()) { Log.info("in a form", ()) }
+            }
         },
         "status" => return Ok(status_of(args[1])),
         "panic" => panic("it was asked to"),

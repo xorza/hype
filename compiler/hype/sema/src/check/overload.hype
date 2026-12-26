@@ -4,7 +4,7 @@
 use check.{Change, Checker, Expect}
 use check.body_tables.Lending
 use check.call.declared
-use check.fit.{given, held_to}
+use check.fit.{could_be, given, held_to, is_same}
 use check.iteration.{range_index, range_item, range_of}
 use check.place.{changeable, place}
 use check.traits.oblige
@@ -15,7 +15,6 @@ use hir.{Borrow, Expr, ExprId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.lang_error.{LangError, LangUse}
-use program.goal.self_arg
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
 use program.reported.Reported
@@ -24,8 +23,8 @@ use resolve.lang.lang_def
 use resolve.signatures.signature
 use resolve.types.reference
 use syntax.node.{Mutability, NodeId}
-use types.solve.{fits_impl_self, impls_of, solve}
-use types.subst.is_concrete
+use types.solve.{impls_of, self_bindings, solve}
+use types.subst.subst
 use value.bin_op.BinOp
 
 /// Whether an operator on a value of the type is the compiler's: a number's, a `char`'s, a `bool`'s,
@@ -61,6 +60,7 @@ pub(parent) fn binary_trait(
     }
     let hint = rhs_hint(checker, def, left_ty, |_| true)
     let right = place(checker, rhs, hint)
+    settle_operand(checker, def, left_ty, right)
     binary_call(checker, def, left, right, node)
 }
 
@@ -146,6 +146,7 @@ pub(parent) fn assign_trait(
     }
     let hint = rhs_hint(checker, def, ty, |_| true)
     let value = checker.argument(rhs, hint)
+    settle_operand(checker, def, ty, value)
     assign_call(checker, def, target, value, node)
 }
 
@@ -207,6 +208,7 @@ fn index_value(checker: &mut Checker, method: DefId, ty: TyId, arg: NodeId) -> E
     let hint = rhs_hint(checker, method, ty, |found| found is None)
     let index = checker.infer_expr(arg, hint)
     let index = given(checker, index, hint, Borrow.TwoPhase)
+    settle_operand(checker, method, ty, index)
     // A range that has a name is one still.
     let found = checker.ty(index)
     if range_of(checker, found) is Some(_) { index } else { held_to(checker, index, hint) }
@@ -254,41 +256,25 @@ pub(parent) fn lent_mut(
     Some(lending)
 }
 
-/// What the operand after `Self` takes where the program has one impl for `ty` of the
-/// trait of `method` that states that parameter as a type `fits`, by which of the library's
-/// ranges it is, takes: so `grid[0]` indexes by the `usize` of `Index[usize]`, as Rust infers
-/// a trait's parameter from its one impl. In an impl for a generic type that is so where it takes
-/// what `Self` is. Else nothing: a literal is told its type by something else.
+/// What the operand after `Self` takes where the program has one impl for `ty` of the trait of
+/// `method` whose type for that parameter `fits`, by which of the library's ranges it is: so
+/// `grid[0]` indexes by the `usize` of `Index[usize]`, as Rust infers a trait's parameter from its one
+/// impl. Else nothing: a literal is told its type by something else.
 fn rhs_hint(
-    checker: &Checker,
+    checker: &mut Checker,
     method: DefId,
     ty: TyId,
     fits: &fn(Option[LangItem]) -> bool,
 ) -> Expect {
-    let program = &*checker.names.program
-    let trait_def = match program.defs[method].parent {
-        .Trait(trait_def) => trait_def,
-        _ => { panic("an operator calls a trait's function") },
-    }
-    if checker.kind(ty) is .Param(..) | .Assoc(..) {
-        return Expect.Anything
-    }
     mut hint: Option[Expect] = None
-    for (block:, header:) in impls_of(program, trait_def) {
-        if !fits_impl_self(program, block, ty) {
-            continue
-        }
-        let own = match program.types.args.get(header.args).get(1) {
-            Some(.Ty(stated)) => if !fits(range_of(checker, *stated)) {
-                continue
-            } else if is_concrete(program, *stated) {
-                Expect.Ty(*stated)
-            } else if *stated == self_arg(program, header) {
-                Expect.Ty(ty)
+    for stated in stated_operands(checker, method, ty).iter() {
+        let own = match *stated {
+            Some(stated) => if fits(range_of(checker, stated)) {
+                Expect.Ty(stated)
             } else {
-                Expect.Anything
+                continue
             },
-            _ => Expect.Anything,
+            None => Expect.Anything,
         }
         if hint is Some(_) {
             return Expect.Anything
@@ -296,6 +282,67 @@ fn rhs_hint(
         hint = Some(own)
     }
     hint else Expect.Anything
+}
+
+/// Has `operand`, given after a value of `ty`, be of what the one impl takes that takes what it could be: so
+/// `v * 2.0` is of the `Mul[f32]` of a vector that has a `Mul[Vec3]` too.
+fn settle_operand(checker: &mut Checker, method: DefId, ty: TyId, operand: ExprId) {
+    let found = checker.ty(operand)
+    mut only: Option[TyId] = None
+    for stated in stated_operands(checker, method, ty).iter() {
+        let stated = *stated else { return }
+        if could_be(checker, found, stated) {
+            if only is Some(_) {
+                return
+            }
+            only = Some(stated)
+        }
+    }
+    if only is Some(only) {
+        let at = checker.names.at(checker.node(operand))
+        is_same(checker, found, only, at).drop()
+    }
+}
+
+/// The type of the parameter after `Self` in each impl for `ty` of the trait of `method`: `None` where
+/// `Self` leaves an argument of the impl to it. None at all for a type parameter's `ty`.
+fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec[Option[TyId]] {
+    let trait_def = match checker.names.program.defs[method].parent {
+        .Trait(trait_def) => trait_def,
+        _ => { panic("an operator calls a trait's function") },
+    }
+    mut found = Vec.new(checker.heap)
+    if checker.kind(ty) is .Param(..) | .Assoc(..) {
+        return found
+    }
+    mut fitting = Vec.new(checker.heap)
+    for (block:, header:) in impls_of(checker.names.program, trait_def) {
+        if self_bindings(checker.names.program, block, ty) is Some(bindings) {
+            fitting.push((header:, bindings: bindings.move()))
+        }
+    }
+    for (header:, bindings:) in fitting.move() {
+        let stated = match checker.names.program.types.args.get(header.args).get(1) {
+            Some(.Ty(stated)) => *stated,
+            _ => panic("an operand has a type"),
+        }
+        mut args = Vec.new(checker.heap)
+        for binding in &bindings {
+            if binding is Some(arg) {
+                args.push(*arg)
+            }
+        }
+        let is_open = args.len() < bindings.len()
+        found.push(
+            if is_open {
+                None
+            } else {
+                let args = checker.names.program.types.args.intern(args.as_slice())
+                Some(subst(checker.names.program, stated, args))
+            },
+        )
+    }
+    found
 }
 
 /// `&place`, as an operator lends it.

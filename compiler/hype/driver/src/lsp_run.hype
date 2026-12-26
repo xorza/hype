@@ -16,12 +16,13 @@ use std.fs.Fs
 use std.input.In
 use std.out.Out
 use std.process.Processes
+use std.terminal.Terminal
 use streams.tell_report
 
 /// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
 /// message can be read from, is an editor that is gone.
 pub fn serve(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Out, Processes {
+        uses Clock, Env, Fs, In, Out, Processes, Terminal {
     // It is asked for at each read of a program, and stays the same.
     let core = core_hash(heap)
     mut server = Server.new(heap)

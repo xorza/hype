@@ -3,7 +3,9 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.string.String
+use core.vec.Vec
 use keyboard.KeyPress
+use pad.{PadAxis, PadButton, PadId}
 use platform.surface.Pixels
 use pointer.{Button, Place, Scroll, TouchPhase}
 use text_area.Caret
@@ -38,8 +40,29 @@ export enum Event {
     Scrolled(window: WindowId, by: Scroll),
     /// A finger, by a number it has from `TouchPhase.Down` to `Up` or `Cancelled`.
     Touched(window: WindowId, finger: i32, phase: TouchPhase, place: Place),
+    /// Files are held over a window of `WindowOptions.takes_files`, at a place where they may be dropped.
+    FilesOver(window: WindowId, place: Place),
+    /// They are over it no longer, or were dropped and cannot be had.
+    FilesLeft(window: WindowId),
+    /// They were dropped, and are to be read and left as they are. One whose path is no UTF-8, or that is on no disk, is not among
+    /// them. macOS gives a letter and its accent apart, and opens the file by either.
+    FilesDropped(window: WindowId, place: Place, paths: Vec[String]),
+    /// What the person picked in the dialog of `Window.ask_files`, and nothing where they closed it. One whose path is no UTF-8 is not
+    /// among them.
+    FilesChosen(window: WindowId, paths: Vec[String]),
     /// What `Session.ask_clipboard` asked for: None where the clipboard has no text, or it cannot be read.
     ClipboardRead(text: Option[String]),
+    /// A gamepad is there, by what its maker or its driver calls it, once `Session.listen_to_pads` was called. This and that it
+    /// is gone are told whether a window has the keys or not.
+    PadPlugged(pad: PadId, name: String),
+    PadUnplugged(pad: PadId),
+    /// A button of a gamepad went down or up while a window has the keys. As with keys, one that is down as the window loses them
+    /// is not told to go up.
+    PadPressed(pad: PadId, button: PadButton, is_down: bool),
+    /// An axis is at another place, while a window has the keys. Each starts at 0, and again as a window gets the keys.
+    PadMoved(pad: PadId, axis: PadAxis, to: f32),
+    /// The person chose something in a menu of `macos.menu_bar`, by its `id`. No other system tells it.
+    MenuChosen(id: u32),
     /// A monitor was plugged in or out, or is another than it was: `Session.monitors` has them.
     MonitorsChanged,
     /// A `Waker` of the session was called, once or more often.
@@ -63,7 +86,16 @@ impl Event {
             .Pressed(window:, ..) => Some(*window),
             .Scrolled(window:, ..) => Some(*window),
             .Touched(window:, ..) => Some(*window),
+            .FilesOver(window:, ..) => Some(*window),
+            .FilesLeft(window) => Some(*window),
+            .FilesDropped(window:, ..) => Some(*window),
+            .FilesChosen(window:, ..) => Some(*window),
             .ClipboardRead(_) => None,
+            .PadPlugged(..) => None,
+            .PadUnplugged(_) => None,
+            .PadPressed(..) => None,
+            .PadMoved(..) => None,
+            .MenuChosen(_) => None,
             .MonitorsChanged => None,
             .Woken => None,
         }

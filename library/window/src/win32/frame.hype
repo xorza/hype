@@ -13,6 +13,7 @@ use platform.surface.Pixels
 use platform.windows.user32
 use platform.windows.user32.{AdjustWindowRectExForDpi, POINT, RECT, WINDOWPLACEMENT}
 use pointer.Place
+use win32.drop_target.DropTarget
 use win32.shared_window.SharedWindow
 use win32.text_input.KeptArea
 use window.WindowState
@@ -31,6 +32,8 @@ pub struct Frame {
     pub cursor: Cursor,
     /// Where the person types in it.
     pub text_area: Option[KeptArea],
+    /// What takes the files that are dropped on it, where it takes any.
+    pub drops: Option[*mut DropTarget],
     pub state: WindowState,
     /// What it goes back to, while it is fullscreen.
     pub before: Option[Before],

@@ -1,0 +1,144 @@
+//! Bytes in base 16, two digits each: `00a9ff`.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use text_error.TextError
+
+/// Bytes that are shown by their digits. By `of`.
+@derive(Copy)
+export struct Hex { bytes: &[u8] }
+
+comptime DIGITS: &Str = "0123456789abcdef"
+
+/// How many bytes are written at once.
+comptime PIECE = 64_usize
+comptime PIECE_DIGITS = 128_usize
+
+/// The bytes as text, in small letters: `Out.print("${hex.of(&digest)}  ${path}")`.
+export fn of(bytes: &[u8]) -> Hex {
+    Hex(bytes:)
+}
+
+impl Show for Hex {
+    fn show(self: &Self, out: &mut Writer) {
+        let digits = DIGITS.as_bytes()
+        mut room: Array[u8, PIECE_DIGITS] = Array.filled(0)
+        mut at = 0_usize
+        while at < self.bytes.len() {
+            let piece = &self.bytes[at..at + min(self.bytes.len() - at, PIECE)]
+            for nth in 0..piece.len() {
+                room[nth * 2] = digits[usize.from(piece[nth] >> 4)]
+                room[nth * 2 + 1] = digits[usize.from(piece[nth] & 0xf)]
+            }
+            // Digits are ASCII.
+            out.put(unsafe { Str.from_bytes_unchecked(&room[..piece.len() * 2]) })
+            at += piece.len()
+        }
+    }
+}
+
+/// The bytes that a text writes, in letters of either case, so two texts may write the same: whoever compares does it by the bytes.
+export fn read(heap: Heap, text: &Str) -> Result[Vec[u8], TextError] {
+    // Of an odd one the last digit has no byte, and the text is told to end too early.
+    mut bytes = Vec.filled(heap, text.len() / 2 + text.len() % 2, 0_u8)
+    read_into(text, bytes.as_mut_slice())?
+    Ok(bytes.move())
+}
+
+/// As `read`, of a text that writes just as many bytes as `into` has. It may have written some where it fails.
+export fn read_into(text: &Str, into: &mut [u8]) -> Result[(), TextError] {
+    let digits = text.as_bytes()
+    if digits.len() != into.len() * 2 {
+        // The first that is no digit, or else where one is missing or too many.
+        let end = min(digits.len(), into.len() * 2)
+        for at in 0..end {
+            let _ = digit(digits, at)?
+        }
+        fail TextError(at: end)
+    }
+    for at in 0..into.len() {
+        let high = VALUES[usize.from(digits[at * 2])]
+        let low = VALUES[usize.from(digits[at * 2 + 1])]
+        if (high | low) & NONE != 0 {
+            fail TextError(at: at * 2 + if high == NONE { 0 } else { 1 })
+        }
+        into[at] = high << 4 | low
+    }
+    Ok(())
+}
+
+/// What the digit at `at` stands for.
+pub fn digit(digits: &[u8], at: usize) -> Result[u8, TextError] {
+    if digits.get(at) is Some(byte) {
+        let value = VALUES[usize.from(*byte)]
+        if value != NONE {
+            return Ok(value)
+        }
+    }
+    fail TextError(at: min(at, digits.len()))
+}
+
+/// What stands for no digit.
+comptime NONE = 0x80_u8
+comptime VALUES: Array[u8, 256] = values()
+
+fn values() -> Array[u8, 256] {
+    mut values: Array[u8, 256] = Array.filled(NONE)
+    let digits = DIGITS.as_bytes()
+    for at in 0..digits.len() {
+        values[usize.from(digits[at])] = u8.from(at)
+        if at >= 10 {
+            // A capital is 0x20 below its small letter.
+            values[usize.from(digits[at] - 0x20)] = u8.from(at)
+        }
+    }
+    values
+}
+
+test "two digits are a byte" fn(heap: Heap) {
+    let bytes = [0x00_u8, 0x09, 0x90, 0xa9, 0xff]
+    assert(String.from(heap, of(&bytes)).as_str() == "000990a9ff")
+    assert(String.from(heap, of(&[])).as_str() == "")
+    for text in &["000990a9ff", "000990A9fF"] {
+        assert(read(heap, *text) == Ok(Vec.from_slice(heap, &bytes)))
+    }
+    assert(read(heap, "") == Ok(Vec.new(heap)))
+    mut two = [0_u8, 0]
+    assert(read_into("0a0B", &mut two) == Ok(()))
+    assert(two == [0x0a_u8, 0x0b])
+    let wrong = [
+        (text: "0g00", at: 1_usize),
+        (text: "g000", at: 0),
+        (text: "00 0", at: 2),
+        (text: "0x00", at: 1),
+        (text: "00é", at: 2),
+        (text: "000", at: 3),
+    ]
+    for (text:, at:) in &wrong {
+        assert(read(heap, *text) == Err(TextError(at: *at)))
+        assert(read_into(*text, &mut two) == Err(TextError(at: *at)))
+    }
+    assert(read_into("00", &mut two) == Err(TextError(at: 2)))
+    assert(read_into("000000", &mut two) == Err(TextError(at: 4)))
+}
+
+test "a text longer than a piece is whole" fn(heap: Heap) {
+    for len in 0..200_usize {
+        mut bytes: Vec[u8] = Vec.new(heap)
+        mut one_by_one = String.new(heap)
+        for nth in 0..len {
+            let byte = u8.wrapping_from(nth * 37 + 11)
+            bytes.push(byte)
+            one_by_one.append("${byte >> 4:x}${byte & 0xf:x}")
+        }
+        let text = String.from(heap, of(bytes.as_slice()))
+        assert(text.as_str() == one_by_one.as_str())
+        assert(read(heap, text.as_str()) == Ok(bytes.move()))
+    }
+}

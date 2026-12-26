@@ -3,7 +3,7 @@ use core.alloc.Heap
 use core.target
 use core.target.Os
 use layout.print_layout
-use platform.linux.wayland
+use platform.linux.{evdev, system, wayland}
 use std.out.Out
 use vulkan_structs
 use win32_structs
@@ -16,6 +16,12 @@ fn main(heap: Heap)
         print_layout[wayland.wl_array](heap)
         print_layout[wayland.wl_interface](heap)
         print_layout[wayland.wl_message](heap)
+        print_layout[evdev.input_event](heap)
+        print_layout[evdev.input_id](heap)
+        print_layout[evdev.input_absinfo](heap)
+        print_layout[evdev.inotify_event](heap)
+        print_layout[evdev.dirent](heap)
+        print_layout[system.sockaddr_un](heap)
     }
     comptime if target.os == Os.Windows {
         win32_structs.print_structs(heap)

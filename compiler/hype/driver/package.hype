@@ -3,6 +3,7 @@ name = "hype.compiler"
 executable = "hype"
 dependencies = (
     std: workspace,
+    args: workspace,
     collections: workspace,
     source: workspace,
     target: workspace,

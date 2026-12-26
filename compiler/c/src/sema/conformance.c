@@ -575,6 +575,7 @@ void verify_traits(Checker *c) {
         c->module = impl->module;
         c->syntax = impl->module->syntax;
         if (impl->node->kind == N_IMPL) {
+            read_impl_effects(c, impl);
             check_default(c, impl);
         }
         if (impl->module->scope->package->embedded) {

@@ -3,9 +3,11 @@
 // person's Mac has for a keyboard, a layout, a pointer and a pace of its screen is put in the place of its own, so it is the same on each.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
+#import <GameController/GameController.h>
 #import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <dlfcn.h>
 #include <objc/runtime.h>
 
@@ -49,6 +51,22 @@ static NSWindow *window(void) {
     for (NSWindow *each in NSApp.windows)
         if ((each.isVisible || each.isMiniaturized) && [each.contentView respondsToSelector:@selector(tick:)]) return each;
     return nil;
+}
+
+// AppKit gives keys to the window that has them. In a program that no person went to there is none, and it then drops some, or has the menu take
+// what is the window's. There they go to the program's window, or to the sheet before it, in AppKit's order.
+static void (*give_event)(id, SEL, NSEvent *);
+static void give_keys(NSApplication *self, SEL name, NSEvent *event) {
+    BOOL is_key = event.type == NSEventTypeKeyDown || event.type == NSEventTypeKeyUp || event.type == NSEventTypeFlagsChanged;
+    NSWindow *of = window();
+    if (!is_key || self.keyWindow || !of) {
+        give_event(self, name, event);
+        return;
+    }
+    of = of.attachedSheet ?: of;
+    BOOL is_shortcut = event.type == NSEventTypeKeyDown && event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl);
+    if (is_shortcut && ([of performKeyEquivalent:event] || [self.mainMenu performKeyEquivalent:event])) return;
+    [of sendEvent:event];
 }
 
 static void press(NSWindow *of, unsigned code, int is_down, int is_repeat) {
@@ -170,6 +188,108 @@ static void picture(NSWindow *of, const char *path) {
     printf("= picture %zu %zu\n", width, height);
 }
 
+// What is dragged over the window, as the system tells a view of it.
+@interface HandDrag : NSObject
+@property(readonly) NSPasteboard *draggingPasteboard;
+@property NSPoint draggingLocation;
+@property NSDragOperation draggingSourceOperationMask;
+@end
+
+@implementation HandDrag
+- (instancetype)init {
+    if ((self = [super init])) _draggingPasteboard = [NSPasteboard pasteboardWithUniqueName];
+    return self;
+}
+@end
+
+static HandDrag *dragged;
+
+static void fill_board(NSArray<NSString *> *word) {
+    if (!dragged) dragged = [HandDrag new];
+    [dragged.draggingPasteboard clearContents];
+    if ([word[1] isEqual:@"text"]) {
+        [dragged.draggingPasteboard setString:@"/a" forType:NSPasteboardTypeString];
+        return;
+    }
+    NSMutableArray<NSURL *> *urls = [NSMutableArray new];
+    for (NSUInteger nth = 2; nth < word.count; nth++) [urls addObject:[NSURL fileURLWithPath:word[nth].stringByRemovingPercentEncoding isDirectory:NO]];
+    [dragged.draggingPasteboard writeObjects:urls];
+}
+
+static void drag(NSView *view, NSString *how, NSPoint place, NSUInteger allowed) {
+    dragged.draggingLocation = place;
+    dragged.draggingSourceOperationMask = allowed;
+    id<NSDraggingInfo> info = (id)dragged;
+    if (![view.registeredDraggedTypes containsObject:NSPasteboardTypeFileURL]) printf("= the view takes no files\n");
+    else if ([how isEqual:@"enter"]) printf("= drag %lu\n", (unsigned long)[view draggingEntered:info]);
+    else if ([how isEqual:@"move"]) printf("= drag %lu\n", (unsigned long)[view draggingUpdated:info]);
+    else if ([how isEqual:@"leave"]) [view draggingExited:info];
+    else printf("= drag %d\n", [view performDragOperation:info]);
+}
+
+static void tell_menu(NSMenu *menu, NSString *before) {
+    for (NSMenuItem *item in menu.itemArray) {
+        if (item.separatorItem) printf("= %s-\n", before.UTF8String);
+        else if (item.submenu) {
+            printf("= %s%s\n", before.UTF8String, item.submenu.title.UTF8String);
+            tell_menu(item.submenu, [before stringByAppendingString:@" "]);
+        } else
+            printf("= %s%s '%s' %lx %d %d\n", before.UTF8String, item.title.UTF8String, item.keyEquivalent.UTF8String,
+                (unsigned long)item.keyEquivalentModifierMask, item.state == NSControlStateValueOn, item.isEnabled);
+    }
+}
+
+static BOOL choose(NSMenu *menu, NSString *title) {
+    for (NSMenuItem *item in menu.itemArray) {
+        if (item.submenu && choose(item.submenu, title)) return YES;
+        if (!item.submenu && [item.title isEqual:title]) {
+            [menu performActionForItemAtIndex:[menu indexOfItem:item]];
+            return YES;
+        }
+    }
+    return NO;
+}
+
+// The dialog for files that is before the window.
+static void sheet(NSWindow *of, NSString *does) {
+    NSSavePanel *panel = (NSSavePanel *)of.attachedSheet;
+    if (![panel isKindOfClass:NSSavePanel.class]) printf("= no sheet\n");
+    else if ([does isEqual:@"ok"]) [of endSheet:panel returnCode:NSModalResponseOK];
+    else if ([does isEqual:@"cancel"]) [panel cancel:nil];
+    else {
+        printf("= sheet '%s' '%s' %s", panel.message.UTF8String, [panel isKindOfClass:NSOpenPanel.class] ? "" : panel.nameFieldStringValue.UTF8String,
+            panel.directoryURL.path.UTF8String);
+        for (UTType *type in panel.allowedContentTypes) printf(" .%s", type.preferredFilenameExtension.UTF8String);
+        if ([panel isKindOfClass:NSOpenPanel.class]) {
+            NSOpenPanel *open = (NSOpenPanel *)panel;
+            printf(" %d%d%d", open.canChooseFiles, open.canChooseDirectories, open.allowsMultipleSelection);
+        }
+        printf("\n");
+    }
+}
+
+static GCController *controller;
+
+static void play_pad(NSArray<NSString *> *word) {
+    NSString *does = word[1];
+    if ([does isEqual:@"make"]) {
+        controller = [GCController controllerWithExtendedGamepad];
+        printf("= pad '%s'\n", controller.vendorName.UTF8String ?: "");
+        return;
+    }
+    if ([does isEqual:@"come"] || [does isEqual:@"go"]) {
+        NSNotificationName name = [does isEqual:@"come"] ? GCControllerDidConnectNotification : GCControllerDidDisconnectNotification;
+        [NSNotificationCenter.defaultCenter postNotificationName:name object:controller];
+        return;
+    }
+    GCExtendedGamepad *gamepad = controller.extendedGamepad;
+    id part = [gamepad valueForKeyPath:does];
+    // A button and an axis have it alike.
+    [(GCControllerAxisInput *)part setValue:word[2].floatValue];
+    // Of one that no hardware moves nobody may be told, and to be told twice is no news.
+    if (gamepad.valueChangedHandler) gamepad.valueChangedHandler(gamepad, part);
+}
+
 static NSRange range(int location, int length) { return NSMakeRange(location < 0 ? NSNotFound : location, length); }
 
 static BOOL is_edge;
@@ -204,12 +324,26 @@ static void obey(NSString *line) {
     else if ([does isEqual:@"focus"]) n(1) ? [of becomeKeyWindow] : [of resignKeyWindow];
     else if ([does isEqual:@"resize"]) [of setContentSize:NSMakeSize(n(1), n(2))];
     else if ([does isEqual:@"close"]) [of performClose:nil];
+    // As its button does, which the system turns off while a sheet is there.
+    else if ([does isEqual:@"leave"]) [of.delegate windowShouldClose:of];
+    else if ([does isEqual:@"sheet"]) sheet(of, word[1]);
     else if ([does isEqual:@"quit"]) [NSApp terminate:nil];
     else if ([does isEqual:@"screens"])
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp];
     else if ([does isEqual:@"insert"]) [view insertText:word[1] replacementRange:range(n(2), n(3))];
     else if ([does isEqual:@"mark"])
         [view setMarkedText:word[1] selectedRange:range(n(2), n(3)) replacementRange:range(-1, 0)];
+    else if ([does isEqual:@"board"]) fill_board(word);
+    else if ([does isEqual:@"drag"]) drag(view, word[1], at(of, n(2), n(3)), n(4));
+    else if ([does isEqual:@"menus"]) {
+        for (NSUInteger nth = 1; nth < NSApp.mainMenu.itemArray.count; nth++) {
+            NSMenu *menu = NSApp.mainMenu.itemArray[nth].submenu;
+            printf("= %s\n", menu.title.UTF8String);
+            tell_menu(menu, @" ");
+        }
+    } else if ([does isEqual:@"choose"]) {
+        if (!choose(NSApp.mainMenu, word[1])) printf("= there is no such choice\n");
+    } else if ([does isEqual:@"pad"]) play_pad(word);
     else if ([does isEqual:@"unmark"]) [view unmarkText];
     else if ([does isEqual:@"text"]) {
         NSRange selected = view.selectedRange, marked = view.markedRange;
@@ -246,6 +380,8 @@ __attribute__((constructor)) static void start(void) {
     next_picture = (id (*)(id, SEL))method_setImplementation(next, (IMP)keep_picture);
     Method take = class_getInstanceMethod(NSWindow.class, @selector(sendEvent:));
     send_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(take, (IMP)hold_edge);
+    Method give = class_getInstanceMethod(NSApplication.class, @selector(sendEvent:));
+    give_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(give, (IMP)give_keys);
     // A screen that is off takes no picture and says so to nobody.
     if (getenv("HAND_TICKS"))
         [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *timer) { [window().contentView tick:nil]; }];

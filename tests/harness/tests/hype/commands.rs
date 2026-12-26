@@ -1036,38 +1036,43 @@ fn a_program_is_there_while_it_is_built_again() {
     assert_eq!(scratch_left_in(&folder), [""; 0]);
 }
 
-/// The first line of what is told, as the usage below it names each compiler's own commands.
+/// The driver's own tests hold every command line to what it asks for. This is what the program does with one that asks for nothing.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_command_line_is_refused_as_the_bootstrap_refuses_it() {
-    let lines: [&[&str]; 14] = [
-        &[],
-        &["nope"],
-        &["--check"],
-        &["check", "a", "b"],
-        &["check", "-"],
-        &["check", "--fast"],
-        &["check", "--target"],
-        &["check", "--target", "x"],
-        &["check", "--dump", "x"],
-        &["check", "--dump", "hir", "--dump", "mir"],
-        &["build", "--check"],
-        &["build", "--output", "a", "--output", "b"],
-        &["help", "x"],
-        &["help", "--x"],
-    ];
+fn a_command_line_that_runs_nothing_says_so() {
     let folder = SCRATCH.folder("self/usage", &[]);
-    for args in lines {
-        let refused = |mut run: Run| {
-            let (error, usage) = run.stderr.split_once("\n\n").unwrap();
-            assert!(usage.starts_with("Usage: "), "{usage}");
-            run.stderr.truncate(error.len());
-            run
-        };
-        let expected = refused(bootstrap(&folder, args));
-        assert_eq!(expected.end, End::Status(2), "{args:?}");
-        assert_eq!(refused(hype(&folder, args)), expected, "{args:?}");
-    }
+    let refused = |error: &str, command: &str| {
+        gave(
+            2,
+            "",
+            &format!("error: {error}\nfor more: {command} --help\n"),
+        )
+    };
+    assert_eq!(hype(&folder, &[]), refused("no command", "hype"));
+    assert_eq!(
+        hype(&folder, &["chek", "a"]),
+        refused("no command `chek`: `check` is one", "hype")
+    );
+    assert_eq!(
+        hype(&folder, &["fmt", "--stdin", "--check"]),
+        refused("`--stdin` goes without `--check`", "hype fmt")
+    );
+    let help = hype(&folder, &["--help"]);
+    assert_eq!(help.end, End::Status(0));
+    assert_eq!(help.stderr, "");
+    assert!(
+        help.stdout
+            .contains("\n  check   Report every error in a package\n"),
+        "{}",
+        help.stdout
+    );
+    // What only the harness asks for.
+    assert!(!help.stdout.contains("syntax"), "{}", help.stdout);
+    let version = hype(&folder, &["--version"]);
+    let library = fs::read_to_string(repository().join("library/core/package.hype")).unwrap();
+    let (_, stated) = library.split_once("\nversion = \"").unwrap();
+    let (stated, _) = stated.split_once('"').unwrap();
+    assert_eq!(version, gave(0, &format!("hype {stated}\n"), ""));
 }
 
 /// What a manifest gets wrong, which no case of a suite holds.

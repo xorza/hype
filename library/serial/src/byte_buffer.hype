@@ -1,0 +1,136 @@
+//! Bytes that are written one value after another.
+
+use core.alloc.Heap
+use core.cmp.max
+use core.float.{f32_bits, f64_bits}
+use core.iter.Iterator
+use core.panic.assert
+use core.simd.Simd
+use core.vec.Vec
+
+/// How many bytes a store writes, of which no more than eight count.
+comptime WIDTH: usize = 16
+
+/// How many floats go at once.
+comptime LANES: usize = 8
+
+/// A list of bytes whose room is there before what fills it, so a number is a store and no call.
+pub struct ByteBuffer {
+    /// Those that are written, and room after them.
+    bytes: Vec[u8],
+    len: usize,
+}
+
+impl ByteBuffer {
+    pub fn new(heap: Heap) -> ByteBuffer {
+        ByteBuffer.after(Vec.new(heap))
+    }
+
+    /// Writes after what is in `bytes`, in the room that has.
+    pub fn after(bytes: Vec[u8]) -> ByteBuffer {
+        let len = bytes.len()
+        ByteBuffer(bytes: bytes.move(), len:)
+    }
+
+    pub fn finish(self: Self) -> Vec[u8] {
+        let ByteBuffer(bytes: all, len:) = self.move()
+        mut bytes = all.move()
+        bytes.truncate(len)
+        bytes.move()
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.len
+    }
+
+    pub fn as_slice(self: &Self) -> &[u8] {
+        &self.bytes.as_slice()[..self.len]
+    }
+
+    pub fn truncate(self: &mut Self, len: usize) {
+        assert(len <= self.len)
+        self.len = len
+    }
+
+    /// Has room for `more`, and at least twice as much as there was, so what is made ahead is made once for each byte.
+    fn grow(self: &mut Self, more: usize) {
+        self.bytes.resize(max(self.len + more, self.bytes.len() * 2), 0)
+    }
+
+    fn reserve(self: &mut Self, more: usize) {
+        if self.bytes.len() - self.len < more {
+            self.grow(more)
+        }
+    }
+
+    /// Writes the lowest `len` bytes of `value`, the lowest first.
+    fn put(self: &mut Self, value: u64, len: usize) {
+        self.reserve(WIDTH)
+        // All of them and what is no number of its own after, which the next ones go over.
+        let two = Simd[u8, WIDTH].from_bits(Simd[u64, 2].filled(value))
+        two.store(&mut self.bytes.as_mut_slice()[self.len..])
+        self.len += len
+    }
+
+    pub fn push(self: &mut Self, byte: u8) {
+        self.reserve(1)
+        self.bytes[self.len] = byte
+        self.len += 1
+    }
+
+    pub fn push_all(self: &mut Self, bytes: &[u8]) {
+        self.reserve(bytes.len())
+        self.bytes.as_mut_slice()[self.len..self.len + bytes.len()].copy_from(bytes)
+        self.len += bytes.len()
+    }
+
+    pub fn float32(self: &mut Self, value: f32) {
+        self.put(u64.from(f32_bits(value)), 4)
+    }
+
+    pub fn float64(self: &mut Self, value: f64) {
+        self.put(f64_bits(value), 8)
+    }
+
+    pub fn floats32(self: &mut Self, values: &[f32]) {
+        self.reserve(values.len() * 4)
+        let whole = values.len() - values.len() % LANES
+        mut at = 0_usize
+        while at < whole {
+            let bytes = Simd[u8, 32].from_bits(Simd[f32, LANES].load(&values[at..]))
+            bytes.store(&mut self.bytes.as_mut_slice()[self.len..])
+            self.len += 32
+            at += LANES
+        }
+        for value in &values[whole..] {
+            self.float32(*value)
+        }
+    }
+
+    pub fn floats64(self: &mut Self, values: &[f64]) {
+        for value in values {
+            self.float64(*value)
+        }
+    }
+
+    /// Writes a whole number in 1 to 9 bytes. As many ones as stand highest in the first, so many follow it. What is left of the first
+    /// has the lowest bits of the number, and the others have the next ones, the lowest first.
+    pub fn number(self: &mut Self, value: u64) {
+        if value < 0x80 {
+            self.push(u8.wrapping_from(value))
+            return
+        }
+        let bits = u64.from(64 - value.leading_zeros())
+        if bits > 56 {
+            self.push(0xff)
+            self.put(value, 8)
+            return
+        }
+        // Seven bits for each byte.
+        let more = (bits - 1) / 7
+        let low = 7 - more
+        let ones = 0xff00_u64 >> more
+        self.push(u8.wrapping_from(ones) | u8.wrapping_from(value & ((1 << low) - 1)))
+        self.put(value >> low, usize.from(more))
+    }
+}

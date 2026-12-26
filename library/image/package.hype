@@ -1,0 +1,4 @@
+// Pictures read from the bytes of their files, and written to them.
+name = "hype.image"
+version = "0.1.0"
+dependencies = (std: workspace, deflate: workspace)

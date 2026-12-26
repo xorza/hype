@@ -92,6 +92,8 @@ export struct Program {
     /// The library items the compiler must find, each where a package declares it.
     pub lang: LangItems,
     pub lang_shapes: LangShapes,
+    /// What `T.id` is of each type it was asked of: its place among them, as in the bootstrap.
+    pub type_ids: Map[TyId, u64],
     pub options: Options,
     export types: Types,
     pub adts: Adts,
@@ -159,6 +161,7 @@ impl Program {
             members: Members.new(heap),
             lang: LangItems.new(heap),
             lang_shapes: LangShapes.new(heap),
+            type_ids: Map.new(heap),
             options: Options.new(heap),
             types: Types.new(heap),
             adts: Adts.new(heap),

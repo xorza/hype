@@ -1,0 +1,216 @@
+//! Values that are written as JSON.
+
+use core.alloc.Heap
+use core.fmt.Show
+use core.iter.Iterator
+use core.string.String
+use json.NotFinite
+use json.value.Json
+use layout.Layout
+use name.Name
+use page.{Page, Style}
+use sink.{Sink, VariantHead}
+
+comptime STYLE: Style = Style(step: 2, space: "", has_last_comma: false)
+
+pub struct JsonSink {
+    heap: Heap,
+    page: Page,
+    /// Whether what is written next is the name of a member.
+    is_key: bool,
+    is_finite: bool,
+}
+
+impl JsonSink {
+    pub fn new(heap: Heap, layout: Layout) -> JsonSink {
+        JsonSink(heap:, page: Page.new(heap, layout, STYLE), is_key: false, is_finite: true)
+    }
+
+    pub fn finish(self: Self) -> Result[String, NotFinite] {
+        if !self.is_finite {
+            fail NotFinite()
+        }
+        Ok(self.move().page.out.move())
+    }
+
+    fn number[T: Show](self: &mut Self, value: T) {
+        if self.is_key { self.page.put("\"${value}\"") } else { self.page.number(value.move()) }
+    }
+
+    fn name(self: &mut Self, name: &Str) {
+        self.page.next()
+        self.quoted(name)
+        self.colon()
+    }
+
+    fn colon(self: &mut Self) {
+        self.page.put(if self.page.layout == Layout.Pretty { ": " } else { ":" })
+    }
+
+    fn quoted(self: &mut Self, value: &Str) {
+        self.page.put("\"")
+        let out = &mut self.page.out
+        mut start = 0_usize
+        let bytes = value.as_bytes()
+        for at in 0..bytes.len() {
+            let byte = bytes[at]
+            if byte >= 0x20 && byte != 0x22 && byte != 0x5c {
+                continue
+            }
+            out.append(&value[start..at])
+            start = at + 1
+            match char.from(byte) {
+                '"' => out.append("\\\""),
+                '\\' => out.append("\\\\"),
+                '\n' => out.append("\\n"),
+                '\r' => out.append("\\r"),
+                '\t' => out.append("\\t"),
+                _ => out.append("\\u00${byte >> 4:x}${byte & 0xf:x}"),
+            }
+        }
+        out.append(&value[start..])
+        out.append("\"")
+    }
+}
+
+impl Sink for JsonSink {
+    fn has_text_keys() -> bool {
+        true
+    }
+
+    fn may_omit() -> bool {
+        true
+    }
+
+    fn boolean(self: &mut Self, value: bool) {
+        self.page.put(value)
+    }
+
+    fn unsigned(self: &mut Self, value: u64) {
+        self.number(value)
+    }
+
+    fn signed(self: &mut Self, value: i64) {
+        self.number(value)
+    }
+
+    fn float32(self: &mut Self, value: f32) {
+        self.is_finite = self.is_finite && value - value == 0.0
+        self.number(value)
+    }
+
+    fn float64(self: &mut Self, value: f64) {
+        self.is_finite = self.is_finite && value - value == 0.0
+        self.number(value)
+    }
+
+    fn character(self: &mut Self, value: char) {
+        let text = String.from(self.heap, value)
+        self.quoted(text.as_str())
+    }
+
+    fn text(self: &mut Self, value: &Str) {
+        self.quoted(value)
+    }
+
+    fn digits(self: &mut Self, number: &Str) {
+        self.page.number(number)
+    }
+
+    fn none(self: &mut Self) {
+        self.page.put("null")
+    }
+
+    fn some(self: &mut Self) { }
+
+    fn list(self: &mut Self, _len: usize) {
+        self.page.open_list(self.heap)
+    }
+
+    fn item(self: &mut Self) {
+        self.page.item()
+    }
+
+    fn list_end(self: &mut Self) {
+        self.page.close("]")
+    }
+
+    fn map(self: &mut Self, _len: usize) {
+        self.page.open("{")
+    }
+
+    fn key(self: &mut Self) {
+        self.page.next()
+        self.is_key = true
+    }
+
+    fn value(self: &mut Self) {
+        self.is_key = false
+        self.colon()
+    }
+
+    fn map_end(self: &mut Self) {
+        self.page.close("}")
+    }
+
+    fn fields(self: &mut Self, _name: &Str, _count: usize) {
+        self.page.open("{")
+    }
+
+    fn field(self: &mut Self, name: &Name) {
+        self.name(name.json)
+    }
+
+    fn fields_end(self: &mut Self) {
+        self.page.close("}")
+    }
+
+    fn variant(self: &mut Self, head: &VariantHead) {
+        if !head.tag.is_empty() {
+            self.page.open("{")
+            self.name(head.tag)
+            self.quoted(head.name.json)
+        } else if head.count == 0 {
+            self.quoted(head.name.json)
+        } else {
+            self.page.open("{")
+            self.name(head.name.json)
+            self.page.open("{")
+        }
+    }
+
+    fn variant_end(self: &mut Self, head: &VariantHead) {
+        if !head.tag.is_empty() {
+            self.page.close("}")
+        } else if head.count != 0 {
+            self.page.close("}")
+            self.page.close("}")
+        }
+    }
+
+    fn json(self: &mut Self, value: &Json) -> bool {
+        match value {
+            .Null => self.none(),
+            .Bool(value) => self.boolean(*value),
+            .Number(value) => self.digits(value.as_str()),
+            .Text(value) => self.text(value.as_str()),
+            .List(items) => {
+                self.list(items.len())
+                for item in items {
+                    self.item()
+                    self.json(item).drop()
+                }
+                self.list_end()
+            },
+            .Object(members) => {
+                self.map(members.len())
+                for (key:, value:) in members {
+                    self.name(key.as_str())
+                    self.json(value).drop()
+                }
+                self.map_end()
+            },
+        }
+        true
+    }
+}

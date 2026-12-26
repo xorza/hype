@@ -297,7 +297,7 @@ Node *uses(Parser *p, Uses of) {
             effect = leaf(p, p->at, N_ERROR);
         }
         add(&effects, MAKE(p, start, USED_EFFECT, TAG_OF(FORM, form), CHILD_OF(EFFECT, effect)));
-    } while ((of == FUNCTION || nth(p, 1) == T_DYN) && eat(p, T_COMMA));
+    } while ((of == ITEM_USES || nth(p, 1) == T_DYN) && eat(p, T_COMMA));
     return effects.head;
 }
 Node *marks(Parser *p) {
@@ -369,7 +369,7 @@ static Node *function(Parser *p, const Token *start, Marks m, Words w) {
     Node *ret = eat(p, T_ARROW) ? ty(p) : NULL;
     refuse_unit(p, ret);
     Node *from = borrowed(p, ret);
-    Node *effects = uses(p, FUNCTION);
+    Node *effects = uses(p, ITEM_USES);
     Node *body = peek(p) == T_LC ? block(p) : NULL;
     return MAKE(p, start, FN, MARKS(m), TAG_OF(VISIBILITY, w.visibility),
                 TAG_OF(ASYNCNESS, w.asyncness), TAG_OF(SAFETY, w.safety),
@@ -409,7 +409,7 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
             ret = ty(p);
             refuse_unit(p, ret);
         }
-        effects = uses(p, FUNCTION);
+        effects = uses(p, ITEM_USES);
     }
     if (peek(p) != T_LC) {
         expected(p, EXPECT_TOKEN, T_LC);
@@ -568,9 +568,11 @@ static Node *item_after(Parser *p, Node *doc) {
         Node *first = ty(p);
         Node *implemented = eat(p, T_FOR) ? first : NULL;
         Node *type = implemented ? ty(p) : first;
+        Node *effects = uses(p, ITEM_USES);
         Node *items = item_body(p);
         return MAKE(p, start, IMPL, MARKS(m), TAG_OF(SAFETY, safety), LIST_OF(GENERICS, types),
-                    CHILD_OF(IMPLEMENTED, implemented), CHILD_OF(TY, type), LIST_OF(ITEMS, items));
+                    CHILD_OF(IMPLEMENTED, implemented), CHILD_OF(TY, type), LIST_OF(USES, effects),
+                    LIST_OF(ITEMS, items));
     }
     if (at_test(p)) {
         return test_item(p, start, m);

@@ -11,6 +11,7 @@ use link.error.LinkError
 use link.object.Output
 use sema.program.Program
 use sema.program.instance.InstanceId
+use source.page.Page
 use source.report.Report
 use std.clock.Clock
 use std.fs.{FileInfo, Fs, OpenMode}
@@ -30,12 +31,12 @@ pub enum BuildError {
 
 impl BuildError {
     /// Appends the error as it prints: what `program` is refused for is told at its place in it.
-    pub fn render(self: &Self, heap: Heap, program: &Program, out: &mut String) {
+    pub fn render(self: &Self, heap: Heap, program: &Program, page: Page, out: &mut String) {
         let of = |path: &String| String.from(heap, path.as_str())
         let report = match self {
             .Codegen(cause) => return cause
                 .diagnostic(program)
-                .render(program.sources.files(), out),
+                .render(program.sources.files(), page, out),
             .Link(cause) => Report.nowhere(heap, String.from(heap, "${*cause}")),
             .Output(path:, cause:) => Report.of_path(
                 heap,
@@ -44,7 +45,7 @@ impl BuildError {
             ),
             .NoFile(path) => Report.of_path(heap, of(path), String.from(heap, "is no file")),
         }
-        report.render(out)
+        report.render(page, out)
     }
 }
 

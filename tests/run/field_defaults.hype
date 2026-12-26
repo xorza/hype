@@ -98,6 +98,32 @@ fn show(options: &Options)
     }
 }
 
+// What reflection tells of a default is the value a struct is given by it.
+fn defaults[T]()
+        uses Out {
+    comptime for f in T.fields {
+        comptime if f.has_default {
+            comptime if f.type.is_number {
+                comptime TWICE = f.default + f.default
+                let own: f.type = f.default
+                Out.print("${f.name} ${own} ${TWICE}")
+            } else if f.type.is_copy {
+                Out.print("${f.name} is copied")
+            } else {
+                let own = f.default
+                Out.print("${f.name} ${own is None}")
+            }
+        } else {
+            Out.print("${f.name} has none")
+        }
+    }
+}
+
+// In a derived struct, a field for each that has none.
+struct Asked[T] { comptime for f in T.fields {
+    comptime if f.has_default { } else { f.name: f.type }
+} }
+
 fn from_static() -> &[&Str] {
     Options().tags
 }
@@ -133,4 +159,10 @@ fn main(heap: Heap)
     let outer = Outer(inner: Inner(a: 9))
     let next = Outer(next: Some(&outer))
     Out.print("${next.inner.a} ${next.inner.b} ${outer.inner.a} ${outer.next is None}")
+
+    defaults[Lists[u16]]()
+    defaults[Options]()
+    defaults[(a: i32)]()
+    let asked = Asked[Lists[u16]](count: 7)
+    Out.print(asked.count)
 }

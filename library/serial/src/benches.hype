@@ -1,0 +1,209 @@
+//! What each format takes for the log of a web server and for a mesh.
+@when(bench) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use decode.Decode
+use encode.Encode
+use json
+use layout.Layout
+use lists.Lists
+use packed
+use saved
+use std.bench.Bench
+use text
+
+/// A line of the log of a web server, as in the [benchmark for Rust](https://github.com/djkoloski/rust_serialization_benchmark).
+@derive(Decode, Encode)
+struct Line {
+    from: Array[u8, 4],
+    identity: String,
+    user: String,
+    date: Date,
+    request: String,
+    status: u16,
+    size: u64,
+}
+
+@derive(Copy, Decode, Encode)
+struct Date { year: u16, month: u8, day: u8, hour: u8, minute: u8, second: u8 }
+
+@derive(Copy, Decode, Encode)
+struct Triangle { corners: Array[Point, 3], normal: Point }
+
+@derive(Copy, Decode, Encode)
+struct Point { x: f32, y: f32, z: f32 }
+
+fn lines(heap: Heap) -> Vec[Line] {
+    mut list = Vec.new(heap)
+    for nth in 0..10_000_u32 {
+        list.push(line(heap, nth))
+    }
+    list.move()
+}
+
+fn line(heap: Heap, nth: u32) -> Line {
+    // The product scatters the numbers over all 32 bits.
+    let any = nth.wrapping_mul(0x9e37_79b1)
+    let user = if nth % 3 == 0 { "-" } else { "CrucifixFi" }
+    let request = if nth % 2 == 0 {
+        "GET /dot-net/a HTTP/2.0"
+    } else {
+        "POST /follow/subscribe HTTP/1.1"
+    }
+    Line(
+        from: [
+            u8.wrapping_from(any),
+            u8.wrapping_from(any >> 8),
+            u8.wrapping_from(any >> 16),
+            u8.wrapping_from(any >> 24),
+        ],
+        identity: String.from(heap, "-"),
+        user: String.from(heap, user),
+        date: Date(
+            year: 2026,
+            month: 5,
+            day: 12,
+            hour: 10,
+            minute: u8.wrapping_from(any >> 8) % 60,
+            second: u8.wrapping_from(any >> 16) % 60,
+        ),
+        request: String.from(heap, request),
+        status: 200 + u16.wrapping_from(any >> 16) % 300,
+        size: u64.from(any) % 100_000_000,
+    )
+}
+
+/// 6 MB of floats.
+fn mesh(heap: Heap) -> Vec[Triangle] {
+    let point = Point(x: 1.5, y: 2.5, z: -3.25)
+    Vec.filled(heap, 125_000, Triangle(corners: [point, point, point], normal: point))
+}
+
+fn write_packed[T: Encode](heap: Heap, bench: Bench, value: &T, lists: Lists) {
+    mut out = Vec.new(heap)
+    bench.run(|| {
+        out.clear()
+        packed.write_to(heap, value, lists, &mut out)
+        out.len()
+    })
+}
+
+fn read_packed[T: Encode + Decode](heap: Heap, bench: Bench, value: &T, lists: Lists) {
+    let bytes = packed.write(heap, value, lists)
+    bench.run(|| {
+        let read: T = packed.read(heap, bytes.as_slice(), lists) catch _ { panic("it is one") }
+        read.move()
+    })
+}
+
+bench "10,000 lines of a log to `packed` by rows" fn(heap: Heap, bench: Bench) {
+    write_packed(heap, bench.move(), &lines(heap), Lists.ByRows)
+}
+
+bench "10,000 lines of a log from `packed` by rows" fn(heap: Heap, bench: Bench) {
+    read_packed(heap, bench.move(), &lines(heap), Lists.ByRows)
+}
+
+bench "10,000 lines of a log to `packed` by columns" fn(heap: Heap, bench: Bench) {
+    write_packed(heap, bench.move(), &lines(heap), Lists.ByColumns)
+}
+
+bench "10,000 lines of a log from `packed` by columns" fn(heap: Heap, bench: Bench) {
+    read_packed(heap, bench.move(), &lines(heap), Lists.ByColumns)
+}
+
+bench "125,000 triangles to `packed`" fn(heap: Heap, bench: Bench) {
+    write_packed(heap, bench.move(), &mesh(heap), Lists.ByRows)
+}
+
+bench "125,000 triangles from `packed`" fn(heap: Heap, bench: Bench) {
+    read_packed(heap, bench.move(), &mesh(heap), Lists.ByRows)
+}
+
+bench "1,500,000 floats to `packed`" fn(heap: Heap, bench: Bench) {
+    write_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32), Lists.ByRows)
+}
+
+bench "1,500,000 floats from `packed`" fn(heap: Heap, bench: Bench) {
+    read_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32), Lists.ByRows)
+}
+
+/// A later `Line`: `identity` is gone, `status` is wider and stands first, and `referrer` is new.
+@derive(Decode)
+struct LaterLine {
+    status: u32,
+    from: Array[u8, 4],
+    user: String,
+    date: Date,
+    request: String,
+    size: u64,
+    referrer: Option[String],
+}
+
+bench "10,000 lines of a log to `saved`" fn(heap: Heap, bench: Bench) {
+    let list = lines(heap)
+    mut out = Vec.new(heap)
+    bench.run(|| {
+        out.clear()
+        saved.write_to(heap, &list, Lists.ByRows, &mut out)
+        out.len()
+    })
+}
+
+fn read_saved[T: Decode](heap: Heap, bench: Bench) {
+    let bytes = saved.write(heap, &lines(heap), Lists.ByRows)
+    bench.run(|| {
+        let read: Vec[T] = saved.read(heap, bytes.as_slice()) catch _ { panic("it is one") }
+        read.move()
+    })
+}
+
+bench "10,000 lines of a log from `saved`" fn(heap: Heap, bench: Bench) {
+    read_saved[Line](heap, bench.move())
+}
+
+bench "10,000 lines of a log from `saved` as a later type" fn(heap: Heap, bench: Bench) {
+    read_saved[LaterLine](heap, bench.move())
+}
+
+bench "one line of a log to `saved` and back" fn(heap: Heap, bench: Bench) {
+    let one = line(heap, 7)
+    mut out = Vec.new(heap)
+    bench.run(|| {
+        out.clear()
+        saved.write_to(heap, &one, Lists.ByRows, &mut out)
+        let read: Line = saved.read(heap, out.as_slice()) catch _ { panic("it is one") }
+        read.move()
+    })
+}
+
+bench "10,000 lines of a log to `text`" fn(heap: Heap, bench: Bench) {
+    let list = lines(heap)
+    bench.run(|| text.write(heap, &list, Layout.OneLine))
+}
+
+bench "10,000 lines of a log from `text`" fn(heap: Heap, bench: Bench) {
+    let written = text.write(heap, &lines(heap), Layout.OneLine)
+    bench.run(|| {
+        let read: Vec[Line] = text.read(heap, written.as_str()) catch _ { panic("it is one") }
+        read.move()
+    })
+}
+
+bench "10,000 lines of a log to JSON" fn(heap: Heap, bench: Bench) {
+    let list = lines(heap)
+    bench.run(|| json.write(heap, &list, Layout.OneLine))
+}
+
+bench "10,000 lines of a log from JSON" fn(heap: Heap, bench: Bench) {
+    let text = json.write(heap, &lines(heap), Layout.OneLine) catch _ { panic("it is finite") }
+    bench.run(|| {
+        let read: Vec[Line] = json.read(heap, text.as_str()) catch _ { panic("it is one") }
+        read.move()
+    })
+}

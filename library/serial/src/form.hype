@@ -1,0 +1,60 @@
+//! What a value is, in the words of an error.
+
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+
+/// What a value is, whatever it is made of.
+@derive(Copy, Eq)
+export enum Form {
+    Bool,
+    Unsigned(bits: u8),
+    Signed(bits: u8),
+    Float(bits: u8),
+    Char,
+    Text,
+    Maybe,
+    List,
+    /// An array.
+    Row(len: usize),
+    Map,
+    Struct,
+    Enum,
+}
+
+impl Show for Form {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Bool => out.write("a `bool`"),
+            .Unsigned(bits) => out.write("a `u${bits}`"),
+            .Signed(bits) => out.write("an `i${bits}`"),
+            .Float(bits) => out.write("an `f${bits}`"),
+            .Char => out.write("a `char`"),
+            .Text => out.write("a text"),
+            .Maybe => out.write("an `Option`"),
+            .List => out.write("a list"),
+            .Row(len) => out.write("an array of ${len}"),
+            .Map => out.write("a map"),
+            .Struct => out.write("a struct"),
+            .Enum => out.write("an enum"),
+        }
+    }
+}
+
+impl Form {
+    /// Whether every value of this type is one of `wide`, to the last digit.
+    pub fn fits(self: Self, wide: Form) -> bool {
+        if self == wide {
+            return true
+        }
+        match (from: self, to: wide) {
+            (from: .Unsigned(a), to: .Unsigned(b)) |
+            (from: .Signed(a), to: .Signed(b)) |
+            (from: .Float(a), to: .Float(b)) |
+            (from: .Unsigned(a), to: .Signed(b)) => a < b,
+            // Of 32 bits a float has 24 for the digits, and 53 of 64.
+            (from: .Unsigned(bits) | .Signed(bits), to: .Float(b)) => bits * 2 <= b,
+            _ => false,
+        }
+    }
+}

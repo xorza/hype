@@ -6,6 +6,7 @@ use core.alloc.Heap
 use core.box.Box
 use core.deque.Deque
 use core.iter.Iterator
+use core.mem.replace
 use core.ops.Destroy
 use core.panic.{assert, panic}
 use core.target
@@ -15,15 +16,18 @@ use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
 use feature.Feature
-use macos.{clipboard, cursors, loop_alarm, menu, monitors, view}
-use macos.frame.{Frame, Wish}
+use file_dialog.{ASKED, FileDialog}
+use macos.{clipboard, cursors, drag, file_panel, loop_alarm, menu, monitors, view}
+use macos.frame.{Frame, Minimizing, Wish}
 use macos.keyboard.Keyboard
+use macos.pad_devices.PadDevices
 use macos.session_state.{FOREIGN, Listener, State}
 use macos.shared_window.SharedWindow
 use macos.text_input.{Composition, KeptArea}
 use monitor.{Monitor, MonitorId}
 use mouse.Mouse
 use news.News
+use pads.Pads
 use placed.{end_placed, room}
 use platform.macos.{app_kit, core_foundation}
 use platform.macos.app_kit.{AppKitMethods, NSDefaultRunLoopMode, NSRunLoopCommonModes}
@@ -61,7 +65,7 @@ pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
 }
 
 /// Calls `run`, and lets go of what methods gave meanwhile without being asked to make it.
-fn in_pool[T](run: fn() -> T) -> T {
+pub fn in_pool[T](run: fn() -> T) -> T {
     let pool = unsafe { objc_autoreleasePoolPush() }
     let result = run()
     unsafe { objc_autoreleasePoolPop(pool) }
@@ -88,7 +92,10 @@ unsafe fn new_session(heap: Heap) -> MacWindows {
                 events: Deque.new(heap),
                 keyboard: Keyboard.new(heap),
                 mouse: Mouse.new(),
+                dragged: None,
                 composition: Composition.new(heap),
+                pads: Pads.new(heap),
+                pad_devices: None,
                 hidden: cursors.new_hidden(&methods),
                 // So no window of an earlier session has the number of one of this.
                 window_next: mach_absolute_time(),
@@ -154,6 +161,9 @@ impl Destroy for MacWindows {
         unsafe {
             // A `Window` is closed before it ends, or the program does not compile.
             assert((*state).windows.is_empty())
+            if replace(&mut (*state).pad_devices, None) is Some(devices) {
+                devices.move().end()
+            }
             loop_alarm.mute((*state).waker.alarm().number)
             CFRunLoopObserverInvalidate((*state).observer)
             CFRelease((*state).observer)
@@ -265,11 +275,15 @@ impl MacWindows {
                 shared:,
                 cursor: Cursor.Default,
                 text_area: None,
+                panel: None,
                 state: WindowState(),
                 wish: Wish(),
             )
             (*state).windows.push(frame.move())
             (of.setDelegate_.call)(window, of.setDelegate_.name, view)
+            if options.takes_files {
+                drag.take_files(&methods, view)
+            }
             State.measure(state, view)
             let frame = (*state).window_mut(id)
             frame.news.open(frame.news.pixels, scale)
@@ -384,6 +398,20 @@ impl Windows for MacWindows {
         })
     }
 
+    fn listen_to_pads(self: &mut Self) {
+        let state = self.state
+        in_pool(|| unsafe {
+            if (*state).pad_devices is None {
+                let devices = PadDevices.new((*state).heap, state, (*state).delegate)
+                (*state).pad_devices = Some(devices.move())
+                let State(methods:, pads:, pad_devices:, events:, ..) = &mut *state
+                if pad_devices is Some(devices) {
+                    devices.find_all(methods, pads, events)
+                }
+            }
+        })
+    }
+
     fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError] {
         let id = in_pool(|| unsafe { self.new_window(options) })
         self.set_title(id, options.title)
@@ -396,10 +424,10 @@ impl Windows for MacWindows {
             let at = (*state).windows.iter().position(|it| it.news.id == window) else {
                 panic("${FOREIGN}")
             }
-            let Frame(window: handle, view:, link:, input:, shared:, ..) = (*state).windows.remove(
-                at,
-            )
+            let frame = (*state).windows.remove(at)
+            let Frame(window: handle, view:, link:, input:, panel:, shared:, ..) = frame.move()
             (*state).mouse.forget(window)
+            (*state).pads.forget(window)
             // The keys were its own, or go to another that says so.
             (*state).composition.end(window, &mut (*state).events)
             (*state).keyboard.leave()
@@ -409,6 +437,9 @@ impl Windows for MacWindows {
             objc_release(link)
             objc_release(input)
             (methods.window.setDelegate_.call)(handle, methods.window.setDelegate_.name, Id())
+            if panel is Some(panel) {
+                file_panel.end(handle, panel)
+            }
             (methods.window.close.call)(handle, methods.window.close.name)
             (*shared).is_closed = true
             SharedWindow.release(shared)
@@ -511,7 +542,12 @@ impl Windows for MacWindows {
 
     fn minimize(self: &mut Self, window: WindowId) {
         let state = self.state
-        unsafe { (*state).window_mut(window).wish.is_minimized = true }
+        unsafe {
+            let wish = &mut (*state).window_mut(window).wish
+            if !(wish.minimized is .Waiting(_)) {
+                wish.minimized = Minimizing.Asked(0)
+            }
+        }
         in_pool(|| unsafe { State.grant(state, window) })
     }
 
@@ -535,6 +571,21 @@ impl Windows for MacWindows {
                 (of.discardMarkedText.call)(input, of.discardMarkedText.name)
                 (*state).composition.end(window, &mut (*state).events)
             }
+        })
+    }
+
+    fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog) {
+        let state = self.state
+        in_pool(|| unsafe {
+            let (handle:, view:, is_asked:) = {
+                let frame = (*state).window(window)
+                (handle: frame.window, view: frame.view, is_asked: frame.panel is Some(_))
+            }
+            if is_asked {
+                panic("${ASKED}")
+            }
+            let panel = file_panel.show(&(*state).methods, handle, view, dialog)
+            (*state).window_mut(window).panel = Some(panel)
         })
     }
 

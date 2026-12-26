@@ -2,11 +2,12 @@
 //! as Hype's do, at a line feed: editors keep a lone carriage return in no text.
 
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, max}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
-use json_writer.JsonWriter
+use serial.decode.Decode
+use serial.encode.Encode
 use source.source_file.{SourceFile, file_of}
 use source.span.Span
 
@@ -14,8 +15,12 @@ use source.span.Span
 @derive(Copy, Eq)
 pub enum Encoding { Utf8, Utf16 }
 
-@derive(Copy, Eq)
+@derive(Copy, Decode, Encode, Eq)
 pub struct Position { pub line: usize, pub character: usize }
+
+/// What is between two places.
+@derive(Copy, Decode, Encode, Eq)
+pub struct Range { pub start: Position, pub end: Position }
 
 /// The place of an offset, that of its character's start where it is inside one.
 pub fn position(file: &SourceFile, offset: usize, encoding: Encoding) -> Position {
@@ -55,31 +60,15 @@ pub fn offset(file: &SourceFile, at: Position, encoding: Encoding) -> usize {
     offset
 }
 
-/// Writes a `Range` of the protocol.
-pub fn write_range(file: &SourceFile, at: Span, encoding: Encoding, json: &mut JsonWriter) {
-    json.open_object()
-    for (name:, offset:) in &[
-        (name: "start", offset: at.start()),
-        (name: "end", offset: at.end()),
-    ] {
-        json.name(*name)
-        write_position(file, *offset, encoding, json)
-    }
-    json.close_object()
+/// Where `at` starts and ends.
+pub fn range(file: &SourceFile, at: Span, encoding: Encoding) -> Range {
+    Range(start: position(file, at.start(), encoding), end: position(file, at.end(), encoding))
 }
 
-/// Writes a `Position` of the protocol.
-pub fn write_position(file: &SourceFile, offset: usize, encoding: Encoding, json: &mut JsonWriter) {
-    write_place(position(file, offset, encoding), json)
-}
-
-pub fn write_place(place: Position, json: &mut JsonWriter) {
-    json.open_object()
-    json.name("line")
-    json.plain(place.line)
-    json.name("character")
-    json.plain(place.character)
-    json.close_object()
+/// What `range` is of the text. A client may give its places the wrong way round, which is a range of nothing.
+pub fn span_of(file: &SourceFile, range: Range, encoding: Encoding) -> Span {
+    let start = offset(file, range.start, encoding)
+    Span.new(start, max(start, offset(file, range.end, encoding)))
 }
 
 /// How much a text counts for.

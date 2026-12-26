@@ -1,9 +1,10 @@
-//! Asks for one address, with the input as the body. Its arguments are the file of the certificate that is trusted, those of a certificate
-//! to show and its key, which may be empty, how the body goes out, how many requests there are, how many of them at once, the
-//! method and the address. The body goes out `whole`, or in pieces while the answer is read, by a length that is `known` or
-//! `unknown`. For each request it prints the status, the trailer `sum` or a `-`, and in the next line what came. An error is one
-//! line on the standard error, and the status 1.
+//! Asks for one address, with the input as the body. For each request it prints the status, the trailer `sum` or a `-`, and in the next
+//! line what came. An error is one line on the standard error, and the status 1.
 
+use args.about.About
+use args.arg.{Arg, Place}
+use args.args.Args
+use args.value.Value
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
@@ -17,7 +18,7 @@ use http.client.{Client, Exchange}
 use http.error.HttpError
 use http.headers.Headers
 use http.length.Length
-use http.limits.ClientLimits
+use http.limits.{ClientLimits, Packing}
 use http.method.Method
 use http.status.Status
 use http.url.Url
@@ -29,6 +30,7 @@ use std.net.Net
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
+use std.terminal.Terminal
 use tls.authorities.Authorities
 use tls.certified_key.CertifiedKey
 use tls.client_config.ClientConfig
@@ -36,6 +38,31 @@ use tls.trust.Trust
 
 comptime PIECE = 10_000_usize
 comptime BODY_MAX = 100_000_000_usize
+
+@derive(Args)
+struct Line {
+    @Place @Arg(help: "The method") method: String,
+    @Place @Arg(help: "The address") url: String,
+    @Arg(help: "The file of the certificate that is trusted", value: "file") trusted: Option[
+        String,
+    ],
+    @Arg(help: "The file of a certificate to show", value: "file") certificate: Option[String],
+    @Arg(help: "The file of its key", value: "file") key: Option[String],
+    @Arg(help: "How the body goes out", value: "way") body: Way = Way.Whole,
+    @Arg(help: "Ask for gzip, and unpack it") unpack: bool,
+    @Arg(help: "How many requests there are") count: u32 = 1,
+    @Arg(help: "How many of them at once", value: "count") at_once: usize = 1,
+}
+
+@derive(Copy, Value)
+enum Way {
+    Whole,
+    /// In pieces while the answer is read, by a length that is told before.
+    Known,
+    Unknown,
+}
+
+comptime ABOUT: About = About(name: "client", version: "0.1.0", says: "Asks by `hype.http`")
 
 /// What is asked for each time.
 @derive(Copy)
@@ -49,19 +76,19 @@ struct Asked {
 }
 
 async fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Net, Out, Random, Tasks {
-    let args = Env.args() catch _ { panic("no arguments") }
-    if args.len() != 9 {
-        panic(
-            "eight arguments: an authority, a certificate, a key, a way, a count, how many at once, a method and an address",
-        )
-    }
+        uses Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal {
+    let line = Line.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     mut trust = Trust.of(Authorities.new(heap))
-    trust.add_der(read_file(heap, args[1]).as_slice()) catch _ { panic("not a certificate") }
+    if &line.trusted is Some(trusted) {
+        trust.add_der(read_file(heap, trusted.as_str()).as_slice()) catch _ {
+            panic("not a certificate")
+        }
+    }
     mut config = ClientConfig.new(heap, &trust)
-    if !args[2].is_empty() {
-        let certificate = read_file(heap, args[2])
-        let key = read_file(heap, args[3])
+    if &line.certificate is Some(certificate) {
+        let certificate = read_file(heap, certificate.as_str())
+        let key = line.key.as_ref() else { panic("a certificate has a key") }
+        let key = read_file(heap, key.as_str())
         let certified = CertifiedKey.from_pem(
             heap,
             certificate.as_slice(),
@@ -70,25 +97,26 @@ async fn main(heap: Heap) -> u8
         config.present_certificate(certified.move())
     }
     let input = In.read_text(heap) catch _ { panic("no input") }
-    let length = match args[4] {
-        "whole" => None,
-        "known" => Some(Length.Known(u64.from(input.len()))),
-        "unknown" => Some(Length.Unknown),
-        _ => panic("a body is whole, known or unknown"),
+    let length = match line.body {
+        .Whole => None,
+        .Known => Some(Length.Known(u64.from(input.len()))),
+        .Unknown => Some(Length.Unknown),
     }
-    let count = u32.parse(args[5]) catch _ { panic("no count") }
-    let at_once = usize.parse(args[6]) catch _ { panic("not how many at once") }
-    let method = Method.parse(args[7]) catch _ { panic("no method") }
-    let url = Url.parse(heap, args[8]) catch why { panic("${why}") }
+    let method = Method.parse(line.method.as_str()) catch _ { panic("no method") }
+    let url = Url.parse(heap, line.url.as_str()) catch why { panic("${why}") }
     let turn = Mutex.new(())
     let asked = Asked(method:, url: &url, length:, input: input.as_str(), turn: &turn)
 
-    let client = Client.new(heap, &config, ClientLimits())
+    let client = Client.new(
+        heap,
+        &config,
+        ClientLimits(packing: if line.unpack { Packing.Gzip } else { Packing.AsSent }),
+    )
     let has_failed = Atomic.new(false)
-    mut left = count
+    mut left = line.count
     Tasks.each(
         heap,
-        at_once,
+        line.at_once,
         async || {
             if left == 0 {
                 return None

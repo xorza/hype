@@ -1,0 +1,174 @@
+use color.Color
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+
+/// A picture, upright. By `Image.new`, or as a file of one is read.
+export struct Image {
+    width: u32,
+    height: u32,
+    channels: Channels,
+    samples: Samples,
+    /// What the numbers mean. Nothing here converts them by it.
+    export color: Color,
+}
+
+/// What each pixel is, its numbers in this order. An alpha of 0 is clear, and the others are not multiplied by it.
+@derive(Copy, Eq, Show)
+export enum Channels { Gray, GrayAlpha, Rgb, Rgba }
+
+/// The numbers, row by row from the top, with nothing between the rows.
+export enum Samples { Bits8(samples: Vec[u8]), Bits16(samples: Vec[u16]) }
+
+impl Channels {
+    export fn count(self: Self) -> usize {
+        match self {
+            .Gray => 1,
+            .GrayAlpha => 2,
+            .Rgb => 3,
+            .Rgba => 4,
+        }
+    }
+
+    export fn has_alpha(self: Self) -> bool {
+        self == Channels.GrayAlpha || self == Channels.Rgba
+    }
+}
+
+impl Samples {
+    export fn len(self: &Self) -> usize {
+        match self {
+            .Bits8(samples) => samples.len(),
+            .Bits16(samples) => samples.len(),
+        }
+    }
+}
+
+impl Image {
+    /// One with these samples, of which there have to be as many as the size and the channels ask.
+    export fn new(width: u32, height: u32, channels: Channels, samples: Samples) -> Image {
+        assert(width > 0)
+        assert(height > 0)
+        assert(samples.len() == usize.from(width) * usize.from(height) * channels.count())
+        Image(width:, height:, channels:, samples: samples.move(), color: Color.Unsaid)
+    }
+
+    export fn width(self: &Self) -> u32 {
+        self.width
+    }
+
+    export fn height(self: &Self) -> u32 {
+        self.height
+    }
+
+    export fn channels(self: &Self) -> Channels {
+        self.channels
+    }
+
+    export fn samples(self: &Self) -> &Samples {
+        &self.samples
+    }
+
+    export fn into_samples(self: Self) -> Samples {
+        self.samples.move()
+    }
+
+    /// The same picture with four bytes a pixel, as a GPU takes them: 16 bits as the nearest of 8, and gray as three equal numbers.
+    export fn into_rgba8(self: Self, heap: Heap) -> Image {
+        let Image(width:, height:, channels:, samples:, color:) = self.move()
+        let bytes = match samples.move() {
+            .Bits8(bytes) => bytes.move(),
+            .Bits16(wide) => {
+                mut bytes = Vec.filled(heap, wide.len(), 0_u8)
+                for (at:, item: sample) in wide.iter().enumerate() {
+                    bytes[at] = of_wide(*sample)
+                }
+                bytes.move()
+            },
+        }
+        let count = channels.count()
+        let pixels = bytes.len() / count
+        let bytes = if channels == Channels.Rgba {
+            bytes.move()
+        } else {
+            mut wide = Vec.filled(heap, pixels * 4, 255_u8)
+            for at in 0..pixels {
+                let from = &bytes.as_slice()[at * count..(at + 1) * count]
+                let to = &mut wide.as_mut_slice()[at * 4..at * 4 + 4]
+                match channels {
+                    .Gray => (&mut to[..3]).copy_from(&[from[0], from[0], from[0]]),
+                    .GrayAlpha => { to.copy_from(&[from[0], from[0], from[0], from[1]]) },
+                    _ => (&mut to[..3]).copy_from(from),
+                }
+            }
+            wide.move()
+        }
+        Image(
+            width:,
+            height:,
+            channels: Channels.Rgba,
+            samples: Samples.Bits8(bytes.move()),
+            color: color.move(),
+        )
+    }
+}
+
+/// The nearest to `sample * 255 / 65535`, which is never halfway between two.
+pub fn of_wide(sample: u16) -> u8 {
+    u8.wrapping_from((u32.from(sample) + 128) / 257)
+}
+
+test "16 bits become the nearest of 8" {
+    for (wide:, narrow:) in &[
+        (wide: 0_u16, narrow: 0_u8),
+        // 128 / 257 is under a half, and 129 / 257 over it.
+        (wide: 128, narrow: 0),
+        (wide: 129, narrow: 1),
+        (wide: 0x8080, narrow: 0x80),
+        (wide: 65_535 - 129, narrow: 254),
+        (wide: 65_535 - 128, narrow: 255),
+        (wide: 65_535, narrow: 255),
+    ] {
+        assert(of_wide(*wide) == *narrow)
+    }
+}
+
+test "each kind of picture becomes four bytes a pixel" fn(heap: Heap) {
+    for (channels:, samples:, wanted:) in &[
+        (
+            channels: Channels.Gray,
+            samples: (&[7_u8, 9]).as_slice(),
+            wanted: [7_u8, 7, 7, 255, 9, 9, 9, 255],
+        ),
+        (
+            channels: Channels.GrayAlpha,
+            samples: (&[7_u8, 1, 9, 2]).as_slice(),
+            wanted: [7, 7, 7, 1, 9, 9, 9, 2],
+        ),
+        (
+            channels: Channels.Rgb,
+            samples: (&[1_u8, 2, 3, 4, 5, 6]).as_slice(),
+            wanted: [1, 2, 3, 255, 4, 5, 6, 255],
+        ),
+        (
+            channels: Channels.Rgba,
+            samples: (&[1_u8, 2, 3, 4, 5, 6, 7, 8]).as_slice(),
+            wanted: [1, 2, 3, 4, 5, 6, 7, 8],
+        ),
+    ] {
+        let narrow = Image.new(2, 1, *channels, Samples.Bits8(Vec.from_slice(heap, *samples)))
+        mut wide: Vec[u16] = Vec.new(heap)
+        for sample in *samples {
+            wide.push(u16.from(*sample) * 257)
+        }
+        let wide = Image.new(2, 1, *channels, Samples.Bits16(wide.move()))
+        for image in &[narrow.into_rgba8(heap), wide.into_rgba8(heap)] {
+            assert(image.channels() == Channels.Rgba)
+            assert(image.samples() is Samples.Bits8(bytes) && bytes.as_slice() == wanted.as_slice())
+        }
+    }
+}

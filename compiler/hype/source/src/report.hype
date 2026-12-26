@@ -8,6 +8,7 @@ use core.string.String
 use core.vec.Vec
 use diagnostic.{Diagnostic, Note, Place}
 use hidden_char.Untrusted
+use page.Page
 use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
 
@@ -97,9 +98,9 @@ impl Report {
         self.errors.as_slice()
     }
 
-    export fn render(self: &Self, out: &mut String) {
+    export fn render(self: &Self, page: Page, out: &mut String) {
         for error in &self.errors {
-            error.render(&self.files, out)
+            error.render(&self.files, page, out)
         }
     }
 }
@@ -133,7 +134,7 @@ test "errors are in the order of their places" fn(heap: Heap) {
 test "a file of which the name alone is known prints with its message" fn(heap: Heap) {
     let report = Report.of_path(heap, String.from(heap, "a/b"), String.from(heap, "it is gone"))
     mut out = String.new(heap)
-    report.render(&mut out)
+    report.render(Page(), &mut out)
     assert(out.as_str() == "a/b: error: it is gone\n")
 }
 
@@ -141,7 +142,7 @@ test "an error about no file, or about another, is told of the file it is shown 
     let text = |text: &Str| String.from(heap, text)
     let shown = |report: Report| {
         mut out = String.new(heap)
-        report.render(&mut out)
+        report.render(Page(), &mut out)
         out
     }
     mut nowhere = Report.nowhere(heap, text("no `git`"))

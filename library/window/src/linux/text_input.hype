@@ -12,7 +12,7 @@ use core.string.String
 use core.target.Os
 use event.Event
 use linux.toplevel.{Toplevel, window_of}
-use platform.linux.wayland.text
+use platform.linux.system.text
 use platform.linux.wayland_protocol
 use platform.linux.wayland_protocol.{ZwpTextInputV3, ZwpTextInputV3Event}
 use text_area.{Around, Caret, TextArea, TextPurpose}

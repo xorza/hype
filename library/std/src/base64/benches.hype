@@ -1,0 +1,32 @@
+@when(bench) module
+
+use base64.{Alphabet, of, read}
+use bench.Bench
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
+use hex
+
+comptime LEN = 65_536_usize
+
+bench "64 KiB into base 64" fn(heap: Heap, bench: Bench) {
+    let bytes = Vec.filled(heap, LEN, 0xa7_u8)
+    bench.run(|| String.from(heap, of(bytes.as_slice(), Alphabet.Standard)))
+}
+
+bench "64 KiB out of base 64" fn(heap: Heap, bench: Bench) {
+    let bytes = Vec.filled(heap, LEN, 0xa7_u8)
+    let text = String.from(heap, of(bytes.as_slice(), Alphabet.Standard))
+    bench.run(|| read(heap, text.as_str(), Alphabet.Standard))
+}
+
+bench "64 KiB into base 16" fn(heap: Heap, bench: Bench) {
+    let bytes = Vec.filled(heap, LEN, 0xa7_u8)
+    bench.run(|| String.from(heap, hex.of(bytes.as_slice())))
+}
+
+bench "64 KiB out of base 16" fn(heap: Heap, bench: Bench) {
+    let bytes = Vec.filled(heap, LEN, 0xa7_u8)
+    let text = String.from(heap, hex.of(bytes.as_slice()))
+    bench.run(|| hex.read(heap, text.as_str()))
+}

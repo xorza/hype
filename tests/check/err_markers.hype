@@ -100,3 +100,15 @@ fn changes[T]() {
     widen(&mut mine)
 }
 fn change() { changes[Wide]() }
+
+// A wrong marker is told of where it stands, and not where it is asked for.
+struct Other { size: u8 }
+struct Reads { a: u8, @Other(sise: 1) b: u8, c: u8 }
+trait Filled {
+    fn filled() -> Self {
+        Self(comptime for f in Self.fields {
+            comptime if f.has(Other) { f.name: 1 } else { f.name: 2 }
+        })
+    }
+}
+impl Filled for Reads { }

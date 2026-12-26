@@ -1,0 +1,236 @@
+//! JPEG, held to what libjpeg-turbo makes of the same files.
+@when(test) module
+
+use color.Color
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+use image.{Image, Samples}
+use image_error.{ImageError, Unsupported}
+use jpeg.read
+use jpeg.suite.SUITE
+use read_limits.ReadLimits
+use suite.{Case, hold}
+
+test "each picture is what libjpeg makes of it, to the bit" fn(heap: Heap) {
+    hold(heap, SUITE, &read)
+}
+
+fn case(name: &Str) -> Case {
+    for case in SUITE {
+        if case.name == name {
+            return *case
+        }
+    }
+    panic("there is no such file")
+}
+
+fn bytes_of(image: &Image) -> &[u8] {
+    match image.samples() {
+        .Bits8(samples) => samples.as_slice(),
+        .Bits16(_) => panic("it has 16 bits"),
+    }
+}
+
+/// The file with segments put in before its own.
+fn with_segments(heap: Heap, file: &[u8], segments: &[(marker: u8, data: &[u8])]) -> Vec[u8] {
+    mut made: Vec[u8] = Vec.from_slice(heap, &file[..2])
+    for segment in segments {
+        let len = u16.from(segment.data.len() + 2)
+        made.push_all(&[0xff, segment.marker, u8.from(len >> 8), u8.wrapping_from(len & 0xff)])
+        made.push_all(segment.data)
+    }
+    made.push_all(&file[2..])
+    made.move()
+}
+
+/// Where the first segment of a kind starts.
+fn place(file: &[u8], marker: u8) -> usize {
+    mut at = 2_usize
+    while file[at + 1] != marker {
+        at += 2 + usize.from(file[at + 2]) * 256 + usize.from(file[at + 3])
+    }
+    at
+}
+
+test "a file cut anywhere is cut short" fn(heap: Heap) {
+    for name in &["gray", "progressive full", "restarts"] {
+        let file = case(*name).bytes(heap)
+        for len in 1..file.len() {
+            assert(read(heap, &file.as_slice()[..len], &ReadLimits()) is Err(ImageError.CutShort))
+        }
+    }
+    assert(read(heap, &[], &ReadLimits()) is Err(ImageError.NotThisFormat))
+    assert(read(heap, &[0xff, 0xd9], &ReadLimits()) is Err(ImageError.NotThisFormat))
+}
+
+test "nothing that is wrong stops the program" fn(heap: Heap) {
+    // Of each file every fifth byte, and of the next one those beside them.
+    for nth in 0..SUITE.len() {
+        mut file = SUITE[nth].bytes(heap)
+        for fifth in 1..file.len() / 5 {
+            let at = fifth * 5 + nth % 5
+            let was = file[at]
+            for byte in &[0_u8, was ^ 1, was ^ 0x10, 0xff] {
+                file[at] = *byte
+                match read(heap, file.as_slice(), &ReadLimits(pixels_max: 10_000)) {
+                    Ok(image) => assert(image.width() > 0),
+                    Err(_) => (),
+                }
+            }
+            file[at] = was
+        }
+    }
+}
+
+test "no room is made for what is too large, or cannot be there" fn(heap: Heap) {
+    // 17 by 11.
+    mut file = case("gray").bytes(heap)
+    assert(read(heap, file.as_slice(), &ReadLimits(pixels_max: 187)) is Ok(_))
+    assert(read(heap, file.as_slice(), &ReadLimits(pixels_max: 186)) is Err(ImageError.TooLarge))
+    let size = place(file.as_slice(), 0xc0) + 5
+    file[size] = 0x30
+    file[size + 2] = 0x30
+    assert(read(heap, file.as_slice(), &ReadLimits()) is Err(ImageError.CutShort))
+    // Six of a gray picture, as `cjpeg` has them.
+    let progressive = case("gray progressive").bytes(heap)
+    assert(read(heap, progressive.as_slice(), &ReadLimits(scans_max: 6)) is Ok(_))
+    assert(
+        read(heap, progressive.as_slice(), &ReadLimits(scans_max: 5)) is Err(ImageError.TooLarge),
+    )
+}
+
+test "what is not read is told" fn(heap: Heap) {
+    let file = case("full").bytes(heap)
+    let head = place(file.as_slice(), 0xc0)
+    // The marker is at 1, then come the length, the bits at 4, the height, the width, the count and three bytes a component.
+    for (at:, byte:, wanted:) in &[
+        (at: 1_usize, byte: 0xc9_u8, wanted: ImageError.Unsupported(Unsupported.JpegArithmetic)),
+        (at: 1, byte: 0xca, wanted: ImageError.Unsupported(Unsupported.JpegArithmetic)),
+        (at: 1, byte: 0xc3, wanted: ImageError.Unsupported(Unsupported.JpegLossless)),
+        (at: 1, byte: 0xc5, wanted: ImageError.Unsupported(Unsupported.JpegLossless)),
+        (at: 4, byte: 12, wanted: ImageError.Unsupported(Unsupported.JpegBits)),
+        (at: 6, byte: 0, wanted: ImageError.Unsupported(Unsupported.JpegLateHeight)),
+        (at: 8, byte: 0, wanted: ImageError.Malformed(head)),
+        (at: 9, byte: 4, wanted: ImageError.Malformed(head)),
+        (at: 11, byte: 0x51, wanted: ImageError.Malformed(head)),
+        (at: 11, byte: 0x10, wanted: ImageError.Malformed(head)),
+        (at: 12, byte: 4, wanted: ImageError.Malformed(head)),
+    ] {
+        mut wrong: Vec[u8] = Vec.from_slice(heap, file.as_slice())
+        wrong[head + *at] = *byte
+        match read(heap, wrong.as_slice(), &ReadLimits()) {
+            Ok(_) => panic("it is read"),
+            Err(error) => assert(error == *wanted),
+        }
+    }
+    // Four of them, and one that is as large as three halves of another.
+    let four = [8_u8, 0, 9, 0, 17, 4, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0]
+    let made = with_segments(heap, file.as_slice(), &[(marker: 0xc0, data: four.as_slice())])
+    assert(
+        read(heap, made.as_slice(), &ReadLimits()) is
+            Err(ImageError.Unsupported(Unsupported.JpegColors)),
+    )
+    mut odd = case("one pixel").bytes(heap)
+    let head = place(odd.as_slice(), 0xc0)
+    odd[head + 11] = 0x32
+    odd[head + 14] = 0x21
+    match read(heap, odd.as_slice(), &ReadLimits()) {
+        Ok(_) => panic("it is read"),
+        Err(error) => assert(error == ImageError.Unsupported(Unsupported.JpegSampling)),
+    }
+}
+
+test "a scan says each bit once, and needs its tables" fn(heap: Heap) {
+    let file = case("gray").bytes(heap)
+    let bytes = file.as_slice()
+    let scan = place(bytes, 0xda)
+    let end = bytes.len() - 2
+    // The scan comes twice.
+    mut twice: Vec[u8] = Vec.from_slice(heap, &bytes[..end])
+    twice.push_all(&bytes[scan..])
+    match read(heap, twice.as_slice(), &ReadLimits()) {
+        Ok(_) => panic("it is read"),
+        Err(error) => assert(error == ImageError.Malformed(end)),
+    }
+    // No codes, no divisors, no picture before the scan, and none at all.
+    for (marker:, at:) in &[
+        (marker: 0xc4_u8, at: scan),
+        (marker: 0xdb, at: scan),
+        (marker: 0xc0, at: scan),
+        (marker: 0xda, at: end),
+    ] {
+        mut without: Vec[u8] = Vec.from_slice(heap, bytes)
+        mut missing = 0_usize
+        while missing < without.len() - 4 {
+            if without[missing] == 0xff && without[missing + 1] == *marker {
+                // Words, which nobody reads.
+                without[missing + 1] = if *marker == 0xda { 0xd9 } else { 0xfe }
+            }
+            missing += 1
+        }
+        let at = if *marker == 0xda { scan } else { *at }
+        match read(heap, without.as_slice(), &ReadLimits()) {
+            Ok(_) => panic("it is read"),
+            Err(error) => assert(error == ImageError.Malformed(at)),
+        }
+    }
+}
+
+test "what others let pass passes here" fn(heap: Heap) {
+    let file = case("restarts").bytes(heap)
+    let whole = read(heap, file.as_slice(), &ReadLimits()) catch _ { panic("it is read") }
+    // Something after the end, more of what fills before a marker, and bytes before the one that ends the last scan.
+    mut made = with_segments(heap, file.as_slice(), &[(marker: 0xfe, data: "words".as_bytes())])
+    made.push_all(&[1, 2, 3])
+    let end = made.len() - 5
+    assert(made.as_slice()[end..].starts_with(&[0xff, 0xd9]))
+    mut filled: Vec[u8] = Vec.from_slice(heap, &made.as_slice()[..2])
+    filled.push_all(&[0xff, 0xff])
+    filled.push_all(&made.as_slice()[2..end])
+    filled.push_all(&[0, 7, 0xff, 0, 0xff, 0xff])
+    filled.push_all(&made.as_slice()[end..])
+    let found = read(heap, filled.as_slice(), &ReadLimits()) catch error { panic("${error}") }
+    assert(bytes_of(&found) == bytes_of(&whole))
+}
+
+test "a picture is turned as Exif says, and its profile is put together" fn(heap: Heap) {
+    let file = case("full").bytes(heap)
+    let whole = read(heap, file.as_slice(), &ReadLimits()) catch _ { panic("it is read") }
+    // Its first column is what was its last row.
+    let exif = [
+        0x45_u8, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0,
+        0, 1, 0, 6, 0, 0, 0, 0, 0, 0,
+    ]
+    let first = "ICC_PROFILE\0\x01\x02ab".as_bytes()
+    let second = "ICC_PROFILE\0\x02\x02cd".as_bytes()
+    let made = with_segments(
+        heap,
+        file.as_slice(),
+        &[
+            (marker: 0xe1, data: exif.as_slice()),
+            (marker: 0xe2, data: second),
+            (marker: 0xe2, data: first),
+        ],
+    )
+    let turned = read(heap, made.as_slice(), &ReadLimits()) catch error { panic("${error}") }
+    assert(turned.width() == 9)
+    assert(turned.height() == 17)
+    let before = bytes_of(&whole)
+    let found = bytes_of(&turned)
+    for y in 0..17_usize {
+        for x in 0..9_usize {
+            let from = ((8 - x) * 17 + y) * 3
+            assert(&found[(y * 9 + x) * 3..(y * 9 + x) * 3 + 3] == &before[from..from + 3])
+        }
+    }
+    match &turned.color {
+        .Profile(bytes) => assert(bytes.as_slice() == "abcd".as_bytes()),
+        _ => panic("it has no profile"),
+    }
+    // One part is missing.
+    let made = with_segments(heap, file.as_slice(), &[(marker: 0xe2, data: first)])
+    let found = read(heap, made.as_slice(), &ReadLimits()) catch error { panic("${error}") }
+    assert(found.color is Color.Unsaid)
+}

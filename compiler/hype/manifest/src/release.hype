@@ -9,9 +9,9 @@ use core.string.String
 use entries.Reader
 use error.{Form, ManifestError}
 use folder_path.is_inward
-use hex
 use package_name.PackageName
 use repository.Repository
+use std.hex
 use syntax.node.NodeId
 use syntax.tokens.token_text
 use version.Version
@@ -54,7 +54,8 @@ comptime SHORT_LEN: usize = 12
 impl CommitId {
     export fn new(text: &Str) -> Option[Self] {
         mut commit = CommitId(digest: Array.filled(0))
-        hex.read(text, commit.digest.as_mut_slice()).then(|| commit)
+        hex.read_into(text, commit.digest.as_mut_slice()) catch _ { return None }
+        Some(commit)
     }
 }
 
@@ -79,7 +80,7 @@ impl At {
 
 impl Show for CommitId {
     fn show(self: &Self, out: &mut Writer) {
-        hex.write(self.digest.as_slice(), out)
+        hex.of(self.digest.as_slice()).show(out)
     }
 }
 

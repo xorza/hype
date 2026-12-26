@@ -12,7 +12,9 @@ typedef struct {
         REFLECT_VARIANTS,
         REFLECT_TEXT,
         REFLECT_BOOL,
-        REFLECT_INDEX
+        REFLECT_INDEX,
+        REFLECT_ID,
+        REFLECT_DEFAULT
     } kind;
     Type owner;
     union {

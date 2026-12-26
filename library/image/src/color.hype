@@ -1,0 +1,27 @@
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.vec.Vec
+
+/// What the numbers of a picture mean, as its file says it.
+export enum Color {
+    /// [IEC 61966-2-1](https://www.w3.org/TR/css-color-4/#predefined-sRGB), as a program that knows of no other takes every picture to be.
+    Srgb,
+    Coded(cicp: Cicp),
+    /// An [ICC profile](https://www.color.org/specification/ICC.1-2022-05.pdf), as it stands in the file.
+    Profile(icc: Vec[u8]),
+    /// A sample is the light to this power, and what the primaries are is not told.
+    Gamma(power: f64),
+    /// The file says nothing. The web takes it as sRGB.
+    Unsaid,
+}
+
+/// The numbers of [ITU-T H.273](https://www.itu.int/rec/T-REC-H.273) for the primaries, the curve and the matrix: 9, 16 and 0 are BT.2020 with PQ.
+@derive(Copy, Eq, Show)
+export struct Cicp {
+    export primaries: u8,
+    export transfer: u8,
+    export matrix: u8,
+    /// Else black and white lie inside of the least and the most number.
+    export is_full_range: bool,
+}

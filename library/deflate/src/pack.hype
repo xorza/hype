@@ -1,0 +1,156 @@
+use adler32.Adler32
+use bit_writer.BitWriter
+use block.Block
+use code_lengths.CodeLengths
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.marker.Copy
+use core.vec.Vec
+use crc32.Crc32
+use format.{Effort, Format}
+use matches.{Matches, Prices, Search}
+
+/// How many literals and copies a block has at the most: more have one code for what differs, and fewer more codes than they are worth. As zlib has it.
+comptime STEPS_MAX = 16_384_usize
+/// How many bits a literal takes that is not among the bytes that are looked at for it.
+comptime UNSEEN = 12_u8
+/// How many bytes ahead say how many bits each literal takes.
+comptime SAMPLE = 4_096_usize
+
+/// After each so many literals in a row it looks at half as many places, as what is like this has seldom been there.
+comptime ALONE = 16_usize
+
+/// How each effort searches: as levels 1, 6 and 9 of others, it looks at so many places, and again from the next byte on unless what it has is long.
+@derive(Copy)
+struct Way { search: Search, len_lazy: usize }
+
+fn way_of(effort: Effort) -> Way {
+    match effort {
+        .Fast => Way(search: Search(depth: 2, len_enough: 32), len_lazy: 0),
+        .Default => Way(search: Search(depth: 32, len_enough: 64), len_lazy: 32),
+        .Best => Way(search: Search(depth: 1_024, len_enough: 258), len_lazy: 258),
+    }
+}
+
+pub fn pack(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> Vec[u8] {
+    mut writer = BitWriter.new(heap)
+    writer.reserve(80)
+    match format {
+        .Raw => (),
+        // The last bits of the second byte say how hard it was tried, and the others make both a multiple of 31.
+        .Zlib => writer.put_bytes(match effort {
+            .Fast => &[0x78, 0x01],
+            .Default => &[0x78, 0x9c],
+            .Best => &[0x78, 0xda],
+        }),
+        // No name and no time, and of no system that is known.
+        .Gzip => writer.put_bytes(
+            &[
+                0x1f,
+                0x8b,
+                8,
+                0,
+                0,
+                0,
+                0,
+                0,
+                match effort {
+                    .Fast => 4,
+                    .Default => 0,
+                    .Best => 2,
+                },
+                255,
+            ],
+        ),
+    }
+    deflate(heap, &mut writer, bytes, way_of(effort))
+    writer.end_byte()
+    writer.reserve(64)
+    match format {
+        .Raw => (),
+        .Zlib => {
+            mut adler = Adler32.new()
+            adler.add(bytes)
+            let sum = adler.get()
+            for at in 0_u32..4 {
+                writer.put(u64.from(sum >> 24 - at * 8 & 0xff), 8)
+            }
+        },
+        .Gzip => {
+            mut crc = Crc32.new()
+            crc.add(bytes)
+            writer.put(u64.from(crc.get()), 32)
+            writer.put(u64.from(u32.wrapping_from(bytes.len())), 32)
+        },
+    }
+    writer.into_bytes()
+}
+
+fn deflate(heap: Heap, writer: &mut BitWriter, bytes: &[u8], way: Way) {
+    mut matches = Matches.new(heap)
+    mut block = Block.new(heap)
+    mut lengths = CodeLengths.new(heap)
+    mut at = 0_usize
+    // How many literals stand in a row.
+    mut alone = 0_usize
+    mut prices = prices_of(&mut lengths, &bytes[..min(SAMPLE, bytes.len())])
+    mut found = matches.find(bytes, at, way.search, &prices, 0)
+    loop {
+        let start = at
+        while at < bytes.len() && block.len() < STEPS_MAX {
+            let now = found else {
+                block.literal(bytes[at])
+                at += 1
+                alone += 1
+                let depth = max(
+                    way.search.depth >> u32.from(min(alone / ALONE, 31)),
+                    min(way.search.depth, 4),
+                )
+                found = matches.find(
+                    bytes,
+                    at,
+                    Search(depth:, len_enough: way.search.len_enough),
+                    &prices,
+                    0,
+                )
+                continue
+            }
+            if now.len < way.len_lazy {
+                let next = matches.find(bytes, at + 1, way.search, &prices, now.gain)
+                if next is Some(next) {
+                    block.literal(bytes[at])
+                    at += 1
+                    found = Some(next)
+                    continue
+                }
+            }
+            alone = 0
+            block.copy(now.len, now.distance)
+            at += now.len
+            matches.learn_to(bytes, at)
+            found = matches.find(bytes, at, way.search, &prices, 0)
+        }
+        block.end(writer, &bytes[start..at], at == bytes.len())
+        if at == bytes.len() {
+            return
+        }
+        prices = prices_of(&mut lengths, &bytes[at..min(at + SAMPLE, bytes.len())])
+    }
+}
+
+/// What literals take, if these bytes are all of them. One that is not among them takes what the rarest may.
+fn prices_of(lengths: &mut CodeLengths, bytes: &[u8]) -> Prices {
+    mut counts: Array[u32, 256] = Array.filled(0)
+    for byte in bytes {
+        counts[usize.from(*byte)] += 1
+    }
+    mut lens: Array[u8, 256] = Array.filled(0)
+    lengths.find(&counts, UNSEEN, &mut lens)
+    mut prices: Prices = Array.filled(i64.from(UNSEEN))
+    for symbol in 0..256_usize {
+        if lens[symbol] > 0 {
+            prices[symbol] = i64.from(lens[symbol])
+        }
+    }
+    prices
+}

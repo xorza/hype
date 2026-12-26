@@ -1,0 +1,76 @@
+//! Files, and what is to come of each.
+@when(test) module
+
+use color.Color
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use deflate.adler32.Adler32
+use image.{Image, Samples}
+use image_error.ImageError
+use read_limits.ReadLimits
+use std.base64
+use std.base64.Alphabet
+
+@derive(Copy)
+pub struct Case {
+    pub name: &Str,
+    /// Its width, height, numbers a pixel and bits a number, the Adler-32 of them all, the higher byte first, and what the colors are. Or the error.
+    pub wanted: &Str,
+    /// In base 64.
+    pub file: &Str,
+}
+
+impl Case {
+    pub fn bytes(self: Self, heap: Heap) -> Vec[u8] {
+        base64.read(heap, self.file, Alphabet.Standard) catch _ { panic("the suite is in base 64") }
+    }
+}
+
+/// Holds what is read of each file to what is wanted.
+pub fn hold(
+    heap: Heap,
+    suite: &[Case],
+    read: &fn(Heap, &[u8], &ReadLimits) -> Result[Image, ImageError],
+) {
+    for case in suite {
+        let found = match read(heap, case.bytes(heap).as_slice(), &ReadLimits()) {
+            Ok(image) => told(heap, &image),
+            Err(error) => String.from(heap, "${error}"),
+        }
+        let name = case.name
+        let wanted = case.wanted
+        let said = String.from(heap, "${name}: ${found}")
+        assert(said.as_str() == String.from(heap, "${name}: ${wanted}").as_str())
+    }
+}
+
+/// What a suite says of a picture.
+fn told(heap: Heap, image: &Image) -> String {
+    mut sum = Adler32.new()
+    let bits = match image.samples() {
+        .Bits8(samples) => {
+            sum.add(samples.as_slice())
+            8_u32
+        },
+        .Bits16(samples) => {
+            for sample in samples {
+                sum.add(&[u8.wrapping_from(*sample >> 8), u8.wrapping_from(*sample & 0xff)])
+            }
+            16
+        },
+    }
+    let color = match &image.color {
+        .Unsaid => String.from(heap, "Unsaid"),
+        .Srgb => String.from(heap, "Srgb"),
+        .Profile(_) => String.from(heap, "Profile"),
+        .Gamma(power) => String.from(heap, "Gamma ${*power:.4}"),
+        .Coded(cicp) => String.from(heap, "${*cicp}"),
+    }
+    String.from(
+        heap,
+        "${image.width()}x${image.height()}x${image.channels().count()} ${bits} ${sum.get()} ${color}",
+    )
+}

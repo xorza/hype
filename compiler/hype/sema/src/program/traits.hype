@@ -48,6 +48,8 @@ pub struct Traits {
     /// The impl of each effect marked `@default`, on a type with no fields: what a program
     /// starts with.
     pub effect_defaults: Map[DefId, ImplId],
+    /// The effects that the `uses` of an effect's impl names, where it has one.
+    pub impl_effects: Map[ImplId, EffectsId],
     /// Each bound that states an associated type, until what it states is held to its trait.
     pub stated_written: Vec[StatedWritten],
     /// Each `dyn` written whose trait is not asked yet whether it has one.
@@ -72,6 +74,7 @@ impl Traits {
             used_effects: Map.new(heap),
             effect_bounds: Map.new(heap),
             effect_defaults: Map.new(heap),
+            impl_effects: Map.new(heap),
             stated_written: Vec.new(heap),
             dyns_written: Vec.new(heap),
             dyn_refusals: Map.new(heap),

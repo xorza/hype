@@ -59,6 +59,12 @@ b0:
     v86: v128, v87: v128, v88: v128, v89: v128 = Call main.widened(v76, v76)
     v90: v128 = Splat[f32](1.0)
     v92: v128, v93: v128 = Call main.rounded(v90, v90, v90, v90)
+    v94: v128 = Splat[u64](1)
+    v96: word = Call main.first(v94)
+    v97: v128 = Splat[i8](1)
+    v99: word = Call main.first_byte(v97, v97)
+    v101: f32 = Call main.first_float(v90)
+    v103: word = Call main.second(v94)
     return
 main.sum
 b0(v0: v128, v1: v128, v2: v128, v3: v128):
@@ -205,3 +211,30 @@ b0(v0: v128, v1: v128, v2: v128, v3: v128):
     v4: v128 = Narrowed(v0, v1)
     v5: v128 = Narrowed(v2, v3)
     return v4, v5
+main.first
+b0(v0: v128):
+    ; a = v0
+    v1: word = Bits(v0)
+    return v1
+main.first_byte
+b0(v0: v128, v1: v128):
+    ; a[0..16] = v0
+    ; a[16..32] = v1
+    v2: word = Bits(v0)
+    v3: word = Extend[i8](v2)
+    return v3
+main.first_float
+b0(v0: v128):
+    ; a = v0
+    v1: f32 = Bits(v0)
+    return v1
+main.second
+    s0: 16 align 8
+    ; a in s0
+b0(v0: v128):
+    ; a = v0
+    Store[v128](s0, v0)
+    ; a[8..16] = home
+    ; a = home
+    v3: word = Load[word](s0 + 8)
+    return v3

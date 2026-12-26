@@ -1,0 +1,65 @@
+//- main
+// A loop that counts up and does nothing else is left out, and any other stays.
+struct Plain { value: u8 }
+
+fn end(_value: Plain) { }
+
+// As a list ends its values, each of which needs nothing done.
+@cold fn ended(count: usize) -> usize {
+    mut at = 0_usize
+    while at < count {
+        end(Plain(value: 1))
+        at += 1
+    }
+    count
+}
+
+@cold fn turned(from: u32, count: u32) {
+    mut at = from
+    while count > at { at += 1 }
+}
+
+// How far it came is read.
+@cold fn counted(from: usize, count: usize) -> usize {
+    mut at = from
+    while at < count { at += 1 }
+    at
+}
+
+// It panics at the last number.
+@cold fn signed(count: i64) {
+    mut at = 0_i64
+    while at <= count { at += 1 }
+}
+
+// These may have no end, or none that is seen.
+@cold fn unequal(count: usize) {
+    mut at = 0_usize
+    while at != count { at += 1 }
+}
+
+@cold fn moved(count: usize) {
+    mut at = 0_usize
+    mut to = count
+    while at < to {
+        at += 1
+        to += 1
+    }
+}
+
+@cold fn by_two(count: usize) {
+    mut at = 0_usize
+    while at < count { at += 2 }
+}
+
+fn main() {
+    ended(4).drop()
+    turned(1, 4)
+    counted(1, 4).drop()
+    signed(4)
+    unequal(4)
+    if ended(0) > 0 {
+        moved(4)
+    }
+    by_two(4)
+}

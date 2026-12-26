@@ -1,0 +1,390 @@
+//! What one argument says.
+
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use name.Typed
+
+/// What an argument is read as. A number, a `char` and a `String` are each a value. So is an enum with no fields by `@derive(Value)`, whose
+/// variants are typed as commands are, `DryRun` as `dry-run`, and a type of a program that has a `read` and a `takes` of its own.
+///
+/// `bool`, `Option[T]` and `Vec[T]` say how often it may stand, and are the types of a field alone.
+export trait Value {
+    /// What `text` says, or `None` where it says nothing of this type.
+    fn read(_heap: Heap, text: &Str) -> Option[Self] {
+        comptime for v in Self.variants {
+            if Typed(name: v.name).is_text(text) {
+                return Some(v())
+            }
+        }
+        None
+    }
+
+    /// Writes what is asked for, as an error says it after "takes": "a number from 0 to 255".
+    fn takes(out: &mut Writer) {
+        mut names = 0_usize
+        comptime for v in Self.variants {
+            names += 1
+        }
+        mut nth = 0_usize
+        comptime for v in Self.variants {
+            if nth > 0 {
+                out.put(if nth + 1 == names { " or " } else { ", " })
+            }
+            nth += 1
+            out.write("`${Typed(name: v.name)}`")
+        }
+    }
+
+    /// Writes the value as it is typed, for the help to say what a field's default is.
+    fn write(self: &Self, out: &mut Writer) {
+        match self {
+            comptime for v in Self.variants {
+                v(_) => out.write("${Typed(name: v.name)}"),
+            }
+        }
+    }
+
+    /// How often it stands on a line. That of a field's type alone is another than once.
+    fn times() -> Times {
+        Times.Once
+    }
+
+    /// What a field is that is not given.
+    fn unset(_heap: Heap) -> Option[Self] {
+        None
+    }
+
+    /// Whether it is what a field is that is not given and has no default.
+    fn is_unset(self: &Self) -> bool {
+        false
+    }
+
+    /// What `texts` say, of which there are as many as `times` allows. An error is the one that says nothing.
+    fn read_all(heap: Heap, texts: &[&Str]) -> Result[Self, usize] {
+        Self.read(heap, texts[0]) else { fail 0 }
+    }
+}
+
+/// How often a field may be given.
+@derive(Copy)
+export enum Times {
+    /// Its name alone, with no value.
+    Flag,
+    /// Once, and it has to be where it has no default.
+    Once,
+    AtMostOnce,
+    Any,
+}
+
+impl Value for bool {
+    fn read(_heap: Heap, _text: &Str) -> Option[bool] {
+        None
+    }
+
+    fn takes(_out: &mut Writer) { }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+
+    fn times() -> Times {
+        Times.Flag
+    }
+
+    fn unset(_heap: Heap) -> Option[bool] {
+        Some(false)
+    }
+
+    fn is_unset(self: &Self) -> bool {
+        !*self
+    }
+
+    fn read_all(_heap: Heap, _texts: &[&Str]) -> Result[bool, usize] {
+        true
+    }
+}
+
+impl[T: Value] Value for Option[T] {
+    fn read(heap: Heap, text: &Str) -> Option[Option[T]] {
+        comptime ONCE: () = held_once[T]()
+        Some(Some(T.read(heap, text)?))
+    }
+
+    fn takes(out: &mut Writer) {
+        T.takes(out)
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        if self is Some(value) {
+            value.write(out)
+        }
+    }
+
+    fn times() -> Times {
+        Times.AtMostOnce
+    }
+
+    fn unset(_heap: Heap) -> Option[Option[T]] {
+        Some(None)
+    }
+
+    fn is_unset(self: &Self) -> bool {
+        self is None
+    }
+}
+
+impl[T: Value] Value for Vec[T] {
+    fn read(heap: Heap, text: &Str) -> Option[Vec[T]] {
+        Self.read_all(heap, &[text]) catch _ { return None }
+    }
+
+    fn takes(out: &mut Writer) {
+        T.takes(out)
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        for (at:, item:) in self.iter().enumerate() {
+            if at > 0 {
+                out.put(" ")
+            }
+            item.write(out)
+        }
+    }
+
+    fn times() -> Times {
+        Times.Any
+    }
+
+    fn unset(heap: Heap) -> Option[Vec[T]] {
+        Some(Vec.new(heap))
+    }
+
+    fn is_unset(self: &Self) -> bool {
+        self.is_empty()
+    }
+
+    fn read_all(heap: Heap, texts: &[&Str]) -> Result[Vec[T], usize] {
+        comptime ONCE: () = held_once[T]()
+        mut values = Vec.new(heap)
+        for (at:, item: text) in texts.iter().enumerate() {
+            values.push(T.read(heap, *text) else { fail at })
+        }
+        values
+    }
+}
+
+fn held_once[T: Value]() {
+    if !(T.times() is .Once) {
+        panic(
+            "an `Option` and a `Vec` of a field of `Args` hold a value, and no `bool`, `Option` or `Vec`",
+        )
+    }
+}
+
+impl Value for String {
+    fn read(heap: Heap, text: &Str) -> Option[String] {
+        String.from(heap, text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a text")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.put(self.as_str())
+    }
+}
+
+impl Value for char {
+    fn read(_heap: Heap, text: &Str) -> Option[char] {
+        mut chars = text.chars()
+        let first = chars.next()?
+        if chars.next() is None { Some(first) } else { None }
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("one character")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+fn number[T: Parse](text: &Str) -> Option[T] {
+    Some(T.parse(text) catch _ { return None })
+}
+
+impl Value for i8 {
+    fn read(_heap: Heap, text: &Str) -> Option[i8] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from -128 to 127")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for i16 {
+    fn read(_heap: Heap, text: &Str) -> Option[i16] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from -32768 to 32767")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for i32 {
+    fn read(_heap: Heap, text: &Str) -> Option[i32] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from -2147483648 to 2147483647")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for i64 {
+    fn read(_heap: Heap, text: &Str) -> Option[i64] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from -9223372036854775808 to 9223372036854775807")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for isize {
+    fn read(_heap: Heap, text: &Str) -> Option[isize] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from -9223372036854775808 to 9223372036854775807")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for u8 {
+    fn read(_heap: Heap, text: &Str) -> Option[u8] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from 0 to 255")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for u16 {
+    fn read(_heap: Heap, text: &Str) -> Option[u16] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from 0 to 65535")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for u32 {
+    fn read(_heap: Heap, text: &Str) -> Option[u32] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from 0 to 4294967295")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for u64 {
+    fn read(_heap: Heap, text: &Str) -> Option[u64] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from 0 to 18446744073709551615")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for usize {
+    fn read(_heap: Heap, text: &Str) -> Option[usize] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a whole number from 0 to 18446744073709551615")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for f32 {
+    fn read(_heap: Heap, text: &Str) -> Option[f32] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a number")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}
+
+impl Value for f64 {
+    fn read(_heap: Heap, text: &Str) -> Option[f64] {
+        number(text)
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a number")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${*self}")
+    }
+}

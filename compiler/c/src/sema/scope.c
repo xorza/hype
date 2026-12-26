@@ -419,7 +419,6 @@ static void collect(LangItems *lang, Package *package, Module *m) {
     Scope *scope = NEW(arena, Scope, 1);
     m->scope = scope;
     *scope = (Scope){.package = package, .lang = lang, .capacity = names * 2 + 1};
-    scope->marker_tail = &scope->markers;
     scope->slots = NEW(arena, Item, scope->capacity);
     memset(scope->slots, 0, scope->capacity * sizeof(Item));
     Item **next = &scope->first;

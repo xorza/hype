@@ -2,4 +2,10 @@
 name = "tests.gpu"
 // The driver takes the shaders on this program's word.
 unsafe = true
-dependencies = (std: workspace, platform: workspace, gpu: workspace)
+dependencies = (
+    std: workspace,
+    args: workspace,
+    platform: workspace,
+    gpu: workspace,
+    linear: workspace,
+)

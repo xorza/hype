@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use crate::SCRATCH;
-use crate::beside::{library_beside, package_beside, workspace};
+use crate::beside::{library_beside, package_beside, repository_beside, workspace};
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
@@ -64,6 +64,29 @@ test "waits" async fn() -> Result[(), Stopped] uses Tasks {
 test "waits and fails" async fn() -> Result[(), u8] uses Tasks {
     Tasks.sleep(Duration.from_us(1)).await().drop()
     fail 9
+}
+"#;
+
+/// A type that says it is written as a struct, and is a text.
+const MISTOLD: &str = r#"//- package
+name = "mona.mistold"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"), serial: (path: "../library/serial"))
+//- main
+use core.alloc.Heap
+use serial.encode.Encode
+use serial.lists.Lists
+use serial.saved
+use serial.sink.Sink
+
+struct Color { red: u8 }
+
+impl Encode for Color {
+    fn encode[S: Sink](self: &Self, to: &mut S) { to.text("red") }
+}
+
+fn main(heap: Heap) {
+    saved.write(heap, &Color(red: 1), Lists.ByRows).drop()
 }
 "#;
 
@@ -643,4 +666,16 @@ test "passes" { }
         hype(&above, &["run", &name, "--", "crash"]),
         gave(1, "", "error: the program was ended: signal 11\n")
     );
+}
+
+/// Nobody could read the file, so it is told where it would be written.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_type_that_writes_what_it_does_not_tell_is_a_panic() {
+    repository_beside("self/mistold");
+    let program = Program::of_case("self/mistold", "mistold", MISTOLD);
+    let run = hype(&program.above, &["run", &program.name]);
+    assert_eq!((run.end, &*run.stdout), (End::Status(101), ""));
+    let told = "a type tells by its `shape` that it is a struct, and writes a text\n";
+    assert!(run.stderr.ends_with(told), "{}", run.stderr);
 }

@@ -1,0 +1,94 @@
+//! Files that a person drags from another program over a window: what is asked of the system's `NSDraggingInfo`.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use platform.macos.app_kit.{
+    AppKitMethods, NSDragOperationCopy, NSPasteboardTypeFileURL,
+    NSPasteboardURLReadingFileURLsOnlyKey,
+}
+use platform.macos.core_graphics.CGPoint
+use platform.macos.objective_c.{Id, class}
+use pointer.Place
+use window.WindowId
+
+/// Where files are held over a window now.
+@derive(Copy)
+pub struct Over { pub window: WindowId, pub place: Place }
+
+/// Has the system tell `view` of files. It tells no other of anything.
+pub unsafe fn take_files(methods: &AppKitMethods, view: Id) {
+    let list = methods.object.arrayWithObject_
+    let set = methods.drag.registerForDraggedTypes_
+    unsafe {
+        let types = (list.call)(class("NSArray\0"), list.name, NSPasteboardTypeFileURL)
+        (set.call)(view, set.name, types)
+    }
+}
+
+/// Whether there are files among it that whoever drags them lets be copied.
+pub unsafe fn has_files(methods: &AppKitMethods, info: Id) -> bool {
+    let allowed = methods.drag.draggingSourceOperationMask
+    let can = methods.drag.canReadObjectForClasses_options_
+    unsafe {
+        let Asked(board:, classes:, options:) = asked_of(methods, info)
+        (allowed.call)(info, allowed.name) & NSDragOperationCopy != 0 &&
+            (can.call)(board, can.name, classes, options)
+    }
+}
+
+pub unsafe fn paths(heap: Heap, methods: &AppKitMethods, info: Id) -> Vec[String] {
+    let read = methods.drag.readObjectsForClasses_options_
+    unsafe {
+        let Asked(board:, classes:, options:) = asked_of(methods, info)
+        paths_of(heap, methods, (read.call)(board, read.name, classes, options))
+    }
+}
+
+/// The paths of a list of `NSURL`s, or of no list.
+pub unsafe fn paths_of(heap: Heap, methods: &AppKitMethods, urls: Id) -> Vec[String] {
+    let count = methods.foundation.count
+    let path = methods.drag.path
+    mut paths = Vec.new(heap)
+    unsafe {
+        // Of no list it is 0 too.
+        for nth in 0..(count.call)(urls, count.name) {
+            let url = methods.object.item(urls, nth)
+            let text = methods.object.text((path.call)(url, path.name))
+            if !text.is_empty() {
+                paths.push(String.from(heap, text))
+            }
+        }
+    }
+    paths
+}
+
+/// In the window, as AppKit counts it.
+pub unsafe fn location(methods: &AppKitMethods, info: Id) -> CGPoint {
+    let asked = methods.drag.draggingLocation
+    unsafe { (asked.call)(info, asked.name) }
+}
+
+/// Where what is dragged stands, and what is asked of it: `NSURL`s, of files alone.
+struct Asked { board: Id, classes: Id, options: Id }
+
+unsafe fn asked_of(methods: &AppKitMethods, info: Id) -> Asked {
+    let board = methods.drag.draggingPasteboard
+    let list = methods.object.arrayWithObject_
+    let number = methods.drag.numberWithBool_
+    let entry = methods.drag.dictionaryWithObject_forKey_
+    unsafe {
+        let yes = (number.call)(class("NSNumber\0"), number.name, true)
+        let key = NSPasteboardURLReadingFileURLsOnlyKey
+        Asked(
+            board: (board.call)(info, board.name),
+            classes: (list.call)(class("NSArray\0"), list.name, class("NSURL\0")),
+            options: (entry.call)(class("NSDictionary\0"), entry.name, yes, key),
+        )
+    }
+}

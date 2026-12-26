@@ -1,0 +1,140 @@
+//! The menus of a program in the bar of a Mac. No other system has one, so a program calls this under `comptime if target.os == Os.Macos`.
+
+@when(target.os == Os.Macos) module
+
+use core.character.encode
+use core.marker.Copy
+use core.target
+use core.target.Os
+use macos.mac_windows.in_pool
+use platform.macos.app_kit
+use platform.macos.app_kit.{ApplicationMethods, MenuMethods}
+use platform.macos.objective_c.{Id, MethodTable, ObjectMethods, class, objc_release, selector}
+use session.Session
+
+export struct Menu { export title: &Str, export items: &[MenuItem] }
+
+export enum MenuItem {
+    Choice(choice: MenuChoice),
+    /// What parts those above it from those below.
+    Line,
+    /// A menu that opens beside its title.
+    Under(menu: Menu),
+}
+
+export struct MenuChoice {
+    /// What `Event.MenuChosen` tells. Two may have the same.
+    export id: u32,
+    export title: &Str,
+    export key: Option[MenuKey] = None,
+    export is_checked: bool = false,
+    export is_enabled: bool = true,
+}
+
+/// What is typed with Command in the place of a choice, as the menu shows it. A window is told of it as a `Key`, and of no
+/// `MenuChosen`, so a program has one place for its shortcuts.
+@derive(Copy)
+export struct MenuKey {
+    /// As it is with no other key down, a small letter.
+    export key: char,
+    export has_shift: bool = false,
+    export has_option: bool = false,
+}
+
+/// The method of the program's delegate that a choice calls.
+pub comptime CHOSEN = "menuChosen:\0"
+
+/// Shows `menus` after the program's own, in the place of those that were shown before.
+export fn set(_session: &mut Session, menus: &[Menu]) {
+    let methods = Methods(
+        object: ObjectMethods.load(),
+        application: ApplicationMethods.load(),
+        menu: MenuMethods.load(),
+    )
+    in_pool(|| unsafe {
+        let ask = &methods.application
+        let application = (ask.sharedApplication.call)(
+            class("NSApplication\0"),
+            ask.sharedApplication.name,
+        )
+        let bar = (ask.mainMenu.call)(application, ask.mainMenu.name)
+        let count = methods.menu.numberOfItems
+        let remove = methods.menu.removeItemAtIndex_
+        while (count.call)(bar, count.name) > 1 {
+            (remove.call)(bar, remove.name, 1)
+        }
+        let target = (ask.delegate.call)(application, ask.delegate.name)
+        for menu in menus {
+            methods.add_menu(bar, menu, target)
+        }
+    })
+}
+
+struct Methods { object: ObjectMethods, application: ApplicationMethods, menu: MenuMethods }
+
+impl Methods {
+    /// Adds an item to `whole` that opens `menu`.
+    unsafe fn add_menu(self: &Self, whole: Id, menu: &Menu, target: Id) {
+        let ask = &self.menu
+        unsafe {
+            let title = self.object.string(menu.title)
+            let made = self.object.of(class("NSMenu\0"))
+            (ask.setTitle_.call)(made, ask.setTitle_.name, title)
+            // Else AppKit enables what the target has a method for.
+            (ask.setAutoenablesItems_.call)(made, ask.setAutoenablesItems_.name, false)
+            for item in menu.items {
+                match item {
+                    .Choice(choice) => self.add_choice(made, choice, target),
+                    .Line => {
+                        let line = ask.separatorItem
+                        let line = (line.call)(class("NSMenuItem\0"), line.name)
+                        (ask.addItem_.call)(made, ask.addItem_.name, line)
+                    },
+                    .Under(menu) => self.add_menu(made, menu, target),
+                }
+            }
+            let item = self.object.of(class("NSMenuItem\0"))
+            (ask.setTitle_.call)(item, ask.setTitle_.name, title)
+            (ask.setSubmenu_.call)(item, ask.setSubmenu_.name, made)
+            (ask.addItem_.call)(whole, ask.addItem_.name, item)
+            objc_release(item)
+            objc_release(made)
+            objc_release(title)
+        }
+    }
+
+    unsafe fn add_choice(self: &Self, menu: Id, choice: &MenuChoice, target: Id) {
+        let ask = &self.menu
+        mut room: Array[u8, 4] = Array.filled(0)
+        let typed = match choice.key {
+            Some(key) => encode(key.key, &mut room),
+            None => "",
+        }
+        unsafe {
+            let title = self.object.string(choice.title)
+            let typed = self.object.string(typed)
+            let add = ask.addItemWithTitle_action_keyEquivalent_
+            let item = (add.call)(menu, add.name, title, selector(CHOSEN), typed)
+            if choice.key is Some(key) {
+                mut held = app_kit.NSEventModifierFlagCommand
+                if key.has_shift {
+                    held |= app_kit.NSEventModifierFlagShift
+                }
+                if key.has_option {
+                    held |= app_kit.NSEventModifierFlagOption
+                }
+                (ask.setKeyEquivalentModifierMask_.call)(
+                    item,
+                    ask.setKeyEquivalentModifierMask_.name,
+                    held,
+                )
+            }
+            (ask.setTarget_.call)(item, ask.setTarget_.name, target)
+            (ask.setTag_.call)(item, ask.setTag_.name, isize.from(choice.id))
+            (ask.setState_.call)(item, ask.setState_.name, if choice.is_checked { 1 } else { 0 })
+            (ask.setEnabled_.call)(item, ask.setEnabled_.name, choice.is_enabled)
+            objc_release(title)
+            objc_release(typed)
+        }
+    }
+}

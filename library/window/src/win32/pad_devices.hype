@@ -1,0 +1,324 @@
+//! Gamepads by GameInput, which calls on threads of its own. There no more is done than to raise an alarm, and the rest is by the loop.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.mem.replace
+use core.panic.assert
+use core.ptr.from_address
+use core.string.String
+use core.sync.Mutex
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use pad.PadId
+use pads.{PadReading, Pads}
+use placed.{end_placed, place}
+use platform.windows.game_input
+use platform.windows.game_input.{
+    GameInputGamepadState, IGameInput, IGameInputDevice, IGameInputReading,
+}
+use win32.message_alarm
+
+/// Of a gamepad, and of the button with the sign of Xbox.
+comptime KINDS = game_input.GameInputKindGamepad | game_input.GameInputKindSystemButton
+/// As many readings are taken of one gamepad in a turn, which is what it makes in half a second at the most.
+comptime READINGS_MAX = 1024_u32
+comptime NAME_LEN = 256_usize
+
+/// What the threads of GameInput have.
+struct Shared {
+    alarm: isize,
+    /// Devices that came or went, by their addresses, each held for it.
+    changed: Mutex[Vec[(device: usize, is_there: bool)]],
+}
+
+pub struct PadDevices {
+    heap: Heap,
+    input: *mut IGameInput,
+    shared: *mut Shared,
+    of_devices: u64,
+    of_readings: u64,
+    open: Vec[Device],
+}
+
+struct Device {
+    id: PadId,
+    device: *mut IGameInputDevice,
+    /// The one that was taken last.
+    last: Option[*mut IGameInputReading],
+    reading: PadReading,
+}
+
+/// Whether there is a GameInput that this knows.
+pub fn are_there(heap: Heap) -> bool {
+    unsafe {
+        let input = game_input.create(heap) else { return false }
+        ((*(*input).lpVtbl).Release)(input).drop()
+        true
+    }
+}
+
+impl PadDevices {
+    /// `window` is told by `WM_PADS` that there is news.
+    pub unsafe fn new(heap: Heap, window: isize) -> Option[PadDevices] {
+        unsafe {
+            let input = game_input.create(heap)?
+            let alarm = message_alarm.open(heap, window, message_alarm.WM_PADS)
+            let shared = place(heap, Shared(alarm:, changed: Mutex.new(Vec.new(heap))))
+            mut of_devices = 0_u64
+            mut of_readings = 0_u64
+            let table = (*input).lpVtbl
+            // Where one is refused, there is nothing to hear of it.
+            ((*table).RegisterDeviceCallback)(
+                input,
+                0,
+                game_input.GameInputKindGamepad,
+                shared.cast(),
+                hear_device,
+                &mut of_devices,
+            ).drop()
+            ((*table).RegisterReadingCallback)(
+                input,
+                0,
+                KINDS,
+                shared.cast(),
+                hear_reading,
+                &mut of_readings,
+            ).drop()
+            Some(PadDevices(heap:, input:, shared:, of_devices:, of_readings:, open: Vec.new(heap)))
+        }
+    }
+
+    pub unsafe fn end(self: Self) {
+        let PadDevices(heap:, input:, shared:, of_devices:, of_readings:, open:) = self.move()
+        unsafe {
+            let table = (*input).lpVtbl
+            for token in &[of_devices, of_readings] {
+                if *token != 0 {
+                    ((*table).UnregisterCallback)(input, *token).drop()
+                }
+            }
+            for device in open.move() {
+                device.move().end()
+            }
+            for (device:, ..) in taken(heap, shared) {
+                release_device(device)
+            }
+            message_alarm.mute((*shared).alarm)
+            message_alarm.close((*shared).alarm)
+            end_placed(heap, shared)
+            ((*table).Release)(input).drop()
+        }
+    }
+
+    /// Takes what is news, which `WM_PADS` told of.
+    pub unsafe fn go_on(self: &mut Self, pads: &mut Pads, events: &mut Deque[Event]) {
+        unsafe {
+            message_alarm.take((*self.shared).alarm)
+            for (device: address, is_there:) in taken(self.heap, self.shared) {
+                let at = self.open.iter().position(|it| it.device.address() == address)
+                if is_there && at is None && from_address(address) is Some(device) {
+                    self.open.push(Device.new(self.heap, self.input, device, pads, events))
+                    continue
+                }
+                if !is_there && at is Some(at) {
+                    let gone = self.open.remove(at)
+                    pads.unplug(gone.id, events)
+                    gone.move().end()
+                }
+                release_device(address)
+            }
+            for device in &mut *self.open.as_mut_slice() {
+                device.go_on(self.input, pads, events)
+            }
+        }
+    }
+
+    /// Takes where each stands now. While the program was not at the front it was told nothing.
+    pub unsafe fn renew(self: &mut Self, pads: &mut Pads, events: &mut Deque[Event]) {
+        for device in &mut *self.open.as_mut_slice() {
+            unsafe {
+                device.take_current(self.input).drop()
+                pads.read(device.id, &device.reading, events)
+            }
+        }
+    }
+}
+
+unsafe fn taken(heap: Heap, shared: *mut Shared) -> Vec[(device: usize, is_there: bool)] {
+    unsafe { (*shared).changed.lock(|changed| replace(changed, Vec.new(heap))) }
+}
+
+unsafe fn release_device(address: usize) {
+    let device: *mut IGameInputDevice = from_address(address) else { return }
+    unsafe { ((*(*device).lpVtbl).Release)(device) }.drop()
+}
+
+extern fn hear_reading(_token: u64, info: *mut u8, _reading: *mut IGameInputReading) {
+    let shared: *mut Shared = info.cast()
+    unsafe { message_alarm.raise((*shared).alarm) }
+}
+
+extern fn hear_device(_token: u64, info: *mut u8, what: i32, device: *mut IGameInputDevice) {
+    let is_there = what == game_input.GameInputDeviceEventConnected
+    if !is_there && what != game_input.GameInputDeviceEventDisconnected {
+        return
+    }
+    let shared: *mut Shared = info.cast()
+    unsafe {
+        ((*(*device).lpVtbl).AddRef)(device).drop()
+        (*shared).changed.lock(|changed| changed.push((device: device.address(), is_there:)))
+        message_alarm.raise((*shared).alarm)
+    }
+}
+
+impl Device {
+    /// Takes `device` as its own.
+    unsafe fn new(
+        heap: Heap,
+        input: *mut IGameInput,
+        device: *mut IGameInputDevice,
+        pads: &mut Pads,
+        events: &mut Deque[Event],
+    ) -> Device {
+        mut made = Device(id: PadId(number: 0), device:, last: None, reading: PadReading())
+        unsafe {
+            made.take_current(input).drop()
+            made.id = pads.plug(name_of(heap, device), &made.reading, events)
+        }
+        made.move()
+    }
+
+    unsafe fn end(self: Self) {
+        let Device(device:, last:, ..) = self.move()
+        unsafe {
+            if last is Some(last) {
+                ((*(*last).lpVtbl).Release)(last).drop()
+            }
+            release_device(device.address())
+        }
+    }
+
+    unsafe fn go_on(
+        self: &mut Self,
+        input: *mut IGameInput,
+        pads: &mut Pads,
+        events: &mut Deque[Event],
+    ) {
+        for _ in 0..READINGS_MAX {
+            let is_new = unsafe { self.take_next(input) }
+            if !is_new {
+                break
+            }
+            pads.read(self.id, &self.reading, events)
+        }
+    }
+
+    /// Whether there was one after the last.
+    unsafe fn take_next(self: &mut Self, input: *mut IGameInput) -> bool {
+        let last = self.last else { return unsafe { self.take_current(input) } }
+        mut next: Option[*mut IGameInputReading] = None
+        let result = unsafe {
+            ((*(*input).lpVtbl).GetNextReading)(input, last, KINDS, self.device, &mut next)
+        }
+        if result == game_input.GAMEINPUT_E_REFERENCE_READING_TOO_OLD {
+            // It keeps them for half a second. What came between is over.
+            return unsafe { self.take_current(input) }
+        }
+        unsafe { self.keep(next) }
+    }
+
+    unsafe fn take_current(self: &mut Self, input: *mut IGameInput) -> bool {
+        mut next: Option[*mut IGameInputReading] = None
+        unsafe {
+            ((*(*input).lpVtbl).GetCurrentReading)(input, KINDS, self.device, &mut next).drop()
+            self.keep(next)
+        }
+    }
+
+    unsafe fn keep(self: &mut Self, next: Option[*mut IGameInputReading]) -> bool {
+        let next = next else { return false }
+        unsafe {
+            let table = (*next).lpVtbl
+            // One may be of the gamepad or of the button alone.
+            mut state = GameInputGamepadState()
+            if ((*table).GetGamepadState)(next, &mut state) {
+                read_state(&state, &mut self.reading)
+            }
+            mut buttons = 0_u32
+            if ((*table).GetSystemButtonState)(next, &mut buttons) {
+                self.reading.are_down[14] = buttons & game_input.GameInputSystemButtonGuide != 0
+            }
+            if replace(&mut self.last, Some(next)) is Some(last) {
+                ((*(*last).lpVtbl).Release)(last).drop()
+            }
+        }
+        true
+    }
+}
+
+/// The buttons of GameInput in the order of `BUTTONS`, but for the last.
+comptime BITS = [
+    game_input.GameInputGamepadA,
+    game_input.GameInputGamepadB,
+    game_input.GameInputGamepadX,
+    game_input.GameInputGamepadY,
+    game_input.GameInputGamepadDPadUp,
+    game_input.GameInputGamepadDPadDown,
+    game_input.GameInputGamepadDPadLeft,
+    game_input.GameInputGamepadDPadRight,
+    game_input.GameInputGamepadLeftShoulder,
+    game_input.GameInputGamepadRightShoulder,
+    game_input.GameInputGamepadLeftThumbstick,
+    game_input.GameInputGamepadRightThumbstick,
+    game_input.GameInputGamepadView,
+    game_input.GameInputGamepadMenu,
+]
+
+fn read_state(state: &GameInputGamepadState, into: &mut PadReading) {
+    for nth in 0..BITS.len() {
+        into.are_down[nth] = state.buttons & BITS[nth] != 0
+    }
+    into.places = [
+        state.leftThumbstickX,
+        state.leftThumbstickY,
+        state.rightThumbstickX,
+        state.rightThumbstickY,
+        state.leftTrigger,
+        state.rightTrigger,
+    ]
+}
+
+unsafe fn name_of(heap: Heap, device: *mut IGameInputDevice) -> String {
+    mut name: Array[u8, NAME_LEN] = Array.filled(0)
+    unsafe {
+        let at = name.as_mut_slice().as_mut_ptr()
+        ((*(*device).lpVtbl).GetDisplayName)(device, u32.from(NAME_LEN), at).drop()
+    }
+    let len = name.as_slice().iter().position(|it| *it == 0) else NAME_LEN
+    String.from(heap, Str.from_bytes(&name.as_slice()[..len]) else "")
+}
+
+test "a state of GameInput is told by what is where" {
+    mut reading = PadReading()
+    // B, the cross to the left and Menu.
+    let state = GameInputGamepadState(
+        buttons: 0x109,
+        leftTrigger: 0.5,
+        rightTrigger: 0.25,
+        leftThumbstickX: -1.0,
+        leftThumbstickY: 1.0,
+        rightThumbstickX: 0.125,
+        rightThumbstickY: -0.125,
+    )
+    read_state(&state, &mut reading)
+    mut wanted = PadReading(places: [-1.0, 1.0, 0.125, -0.125, 0.5, 0.25])
+    wanted.are_down[1] = true
+    wanted.are_down[6] = true
+    wanted.are_down[13] = true
+    assert(reading == wanted)
+}

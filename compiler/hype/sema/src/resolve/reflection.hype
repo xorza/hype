@@ -18,7 +18,7 @@ use program.error.resolve_error.Expected
 use program.impl_block.OwnerRef
 use program.local.Local
 use program.names.ty_name
-use program.reflected.{FieldsIn, Reflected, is_of_type, reflected_symbol}
+use program.reflected.{FieldsIn, Reflected, default_of, is_of_type, reflected_symbol}
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use resolve.Resolver
@@ -154,10 +154,13 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
                 ),
                 "is_enum" => Some(Reflected.Bool(is_enum(resolver.program, ty))),
                 "is_number" => Some(Reflected.Bool(kind is .Int(..) | .Float(..))),
+                "id" => Some(Reflected.Id(ty)),
                 _ => None,
             }
             let found = match found {
-                Some(.Text(..) | .Bool(..)) if kind is .Param(..) => Some(Reflected.OfParam),
+                Some(.Text(..) | .Bool(..) | .Id(..)) if kind is .Param(..) => Some(
+                    Reflected.OfParam,
+                ),
                 _ => found,
             }
             (what: Reflecting.Ty, found:)
@@ -166,6 +169,21 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
             let found = match read {
                 "name" => Some(Reflected.Text(name_of_field(resolver.program, of, nth))),
                 "type" => Some(Reflected.Ty(field_type(resolver, of, nth))),
+                "has_default" | "default" if resolver.program.types[of.ty()] is .Param(..) => {
+                    Some(Reflected.OfParam)
+                },
+                "has_default" => {
+                    Some(Reflected.Bool(default_of(resolver.program, of, nth) is Some(_)))
+                },
+                "default" => match default_of(resolver.program, of, nth) {
+                    Some(def) => Some(Reflected.Default(ty: of.ty(), def:)),
+                    None => {
+                        let field = name_of_field(resolver.program, of, nth)
+                        fail resolver.error(
+                            SemaError.Comptime(ComptimeError.NoDefault(field:, at:)),
+                        )
+                    },
+                },
                 _ => None,
             }
             (what: Reflecting.Field, found:)
@@ -185,7 +203,9 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
             (what: Reflecting.Variant, found:)
         },
         .Fields(..) | .Variants(..) => (what: Reflecting.List, found: None),
-        .Text(..) | .Bool(..) | .Index(..) | .OfParam => (what: Reflecting.Value, found: None),
+        .Text(..) | .Bool(..) | .Index(..) | .Id(..) | .Default(..) | .OfParam => {
+            (what: Reflecting.Value, found: None)
+        },
     }
     match found {
         Some(found) => {

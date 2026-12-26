@@ -40,12 +40,14 @@ Decisions:
 - **A stage does no I/O**: the driver reads each file and hands over its text, as [sans-I/O](https://sans-io.readthedocs.io/)
   libraries are built, so a stage runs the same in a test, in the compiler and in the server.
 - **Data the compiler needs from a standard is a table in this repository**, written by a script beside it and committed, as the
-  grammars' parsers are: `source`'s `width/table.py` writes the cells of each character, for the bootstrap too, and the upper
+  grammars' parsers are: `std`'s `terminal/width/table.py` writes the cells of each character, for the bootstrap too, and the upper
   and lower case of `core`, from the files of the Unicode Character Database it is handed. It runs by hand, when the table moves
   to a new Unicode version. Refused: the files read as the compiler is built, a download each build would wait on.
 - **It has a SHA-256 of its own**, `collections.sha256`, beside the one of `hype.crypto`, so it depends on no library but `core` and
   `std`. Refused: `hype.crypto`, a hundred times the code in each step of the bootstrap, and a package that the bootstrap
   does not build. Cost: two implementations, each held to the published examples.
+- **A diagnostic is laid out for a `Page`**: its colors and its width, which the driver asks of the terminal, so a long line is cut before the terminal breaks it and moves the carets. Where the standard
+  error is a file, as for whatever reads what is wrong, it has no color and lines of up to 140 cells, just as the bootstrap's.
 - **`build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages beside it.
   Refused: one program for all, where a type's number does. Cost: a package they share is checked once for each.
 - **A module's path does not repeat its package's name**: `link.macho` is `src/macho.hype` of `link`. What would have the

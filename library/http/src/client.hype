@@ -3,12 +3,13 @@
 use answer_head.AnswerHead
 use body.{Body, Source}
 use core.alloc.Heap
-use core.panic.{assert, panic}
+use core.iter.Iterator
+use core.panic.unreachable
 use core.string.String
 use error.HttpError
 use headers.Headers
 use length.Length
-use limits.ClientLimits
+use limits.{ClientLimits, Packing}
 use message.{PIECE_MAX, RequestHead}
 use method.Method
 use pool.{Choice, Pool}
@@ -81,10 +82,16 @@ impl Client {
         mut url = url.copied(self.heap)
         mut headers = headers.copied(self.heap)
         mut body = body
+        let unpacks = self.limits.packing == Packing.Gzip && may_ask_for_gzip(method, &headers)
+        if unpacks {
+            headers.add("accept-encoding", "gzip") catch _ { unreachable() }
+        }
         for _ in 0..=self.limits.redirect_count_max {
             let answer = self.send_once(method, &url, &headers, body).await()?
             let next = match next_url(self.heap, &url, &answer) {
-                Ok(None) => return Ok(answer.move()),
+                Ok(None) => return Ok(
+                    if unpacks { answer.unpacked(self.heap) } else { answer.move() },
+                ),
                 Ok(Some(next)) => next.move(),
                 Err(error) => {
                     answer.close()
@@ -205,6 +212,17 @@ impl Answer {
         body.close()
     }
 
+    /// What it was before the server packed it, where it did, and as it is where it is in another coding, or in several.
+    fn unpacked(self: Self, heap: Heap) -> Answer {
+        if !is_gzip(&self.headers) {
+            return self.move()
+        }
+        let Answer(status:, headers:, body:, ..) = self.move()
+        mut headers = headers.move()
+        headers.remove("content-encoding")
+        Answer(status:, headers: headers.move(), length: None, body: body.unpacked(heap))
+    }
+
     /// Ends one whose body nobody asked for, and reads a short one that has come, so the connection is kept.
     async fn leave(self: Self)
             uses Clock, Net, Random, Tasks {
@@ -313,6 +331,20 @@ async fn write_rest(way: Way, rest: &[u8]) -> Result[(), HttpError]
         uses Clock, Net, Random, Tasks {
     way.write(rest).await()?
     way.finish(None).await()
+}
+
+/// Whether an answer that comes packed is what the program asked for. A `Head` tells of what a `Get` as the program's own gives, and the
+/// bytes that a `range` counts are those that are sent.
+fn may_ask_for_gzip(method: Method, headers: &Headers) -> bool {
+    method != Method.Head && headers.get("accept-encoding") is None && headers.get("range") is None
+}
+
+/// Whether the body is packed by gzip, once, which [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-8.4.1.3) has two names for.
+fn is_gzip(headers: &Headers) -> bool {
+    mut codings = headers.all("content-encoding")
+    let first = codings.next() else { return false }
+    let is_known = first.eq_ignoring_ascii_case("gzip") || first.eq_ignoring_ascii_case("x-gzip")
+    is_known && codings.next() is None
 }
 
 /// Where the answer sends the request next, if it does.

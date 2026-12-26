@@ -172,3 +172,12 @@ src/main.hype:108:13: error: a number needs a type here: a suffix, as `5_i32`, o
 src/main.hype:108:16: error: expected an integer, found `bool`
     let o = 0..true
                ^^^^
+src/main.hype:125:24: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let d = a.move() * 2.0
+                       ^^^
+src/main.hype:126:24: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let e = b.move() * 2
+                       ^
+src/main.hype:127:24: error: expected `Option[i64]`, found an integer
+    let f = c.move() * 2
+                       ^

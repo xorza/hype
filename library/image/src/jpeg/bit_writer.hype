@@ -1,0 +1,67 @@
+use core.cmp.min
+use core.vec.Vec
+
+/// Writes the bits of a scan, the highest of each byte first.
+pub struct BitWriter {
+    pub file: Vec[u8],
+    /// The bits that are not written yet, the first one the highest.
+    held: u64,
+    count: u32,
+}
+
+impl BitWriter {
+    /// After what a file has by then.
+    pub fn new(file: Vec[u8]) -> BitWriter {
+        BitWriter(file: file.move(), held: 0, count: 0)
+    }
+
+    /// Writes the low `count` bits, 32 at the most, above which are none.
+    pub fn put(self: &mut Self, bits: u32, count: u32) {
+        self.held |= u64.from(bits) << 64 - u64.from(self.count) - u64.from(count)
+        self.count += count
+        if self.count >= 32 {
+            self.put_word()
+        }
+    }
+
+    fn put_word(self: &mut Self) {
+        let word = u32.wrapping_from(self.held >> 32)
+        self.held <<= 32
+        self.count -= 32
+        // Whether any byte is 0xff.
+        let is_plain = (!word).wrapping_sub(0x0101_0101) & word & 0x8080_8080 == 0
+        let bytes = [
+            u8.wrapping_from(word >> 24),
+            u8.wrapping_from(word >> 16),
+            u8.wrapping_from(word >> 8),
+            u8.wrapping_from(word),
+        ]
+        if is_plain {
+            self.file.push_all(bytes.as_slice())
+            return
+        }
+        for byte in &bytes {
+            self.put_byte(*byte)
+        }
+    }
+
+    /// A 0 follows what would be the start of a marker.
+    fn put_byte(self: &mut Self, byte: u8) {
+        self.file.push(byte)
+        if byte == 0xff {
+            self.file.push(0)
+        }
+    }
+
+    /// Fills the last byte with ones, and gives the file.
+    pub fn end(self: Self) -> Vec[u8] {
+        mut writer = self.move()
+        writer.held |= (!0_u64) >> u64.from(writer.count)
+        while writer.count > 0 {
+            writer.put_byte(u8.wrapping_from(writer.held >> 56))
+            writer.held <<= 8
+            writer.count -= min(writer.count, 8)
+        }
+        writer.file.move()
+    }
+}

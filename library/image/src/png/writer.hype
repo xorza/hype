@@ -1,0 +1,134 @@
+use color.Color
+use core.alloc.Heap
+use core.cmp.min
+use core.iter.Iterator
+use core.vec.Vec
+use deflate.format.{Effort, Format}
+use image.{Channels, Image, Samples}
+use png.chunk.{put_chunk, put_number}
+use png.filter
+use png.filter.{BEFORE, SPARE}
+use png.parts.SIGNATURE
+
+/// The filter of every row where it is to be quick.
+comptime FAST = 4_u8
+
+pub fn write_file(heap: Heap, image: &Image, effort: Effort) -> Vec[u8] {
+    mut file: Vec[u8] = Vec.from_slice(heap, SIGNATURE)
+    mut header: Vec[u8] = Vec.new(heap)
+    put_number(&mut header, image.width())
+    put_number(&mut header, image.height())
+    let depth = match image.samples() {
+        .Bits8(_) => 8_u8,
+        .Bits16(_) => 16,
+    }
+    let kind = match image.channels() {
+        .Gray => 0_u8,
+        .GrayAlpha => 4,
+        .Rgb => 2,
+        .Rgba => 6,
+    }
+    header.push_all(&[depth, kind, 0, 0, 0])
+    put_chunk(&mut file, "IHDR", header.as_slice())
+    put_color(heap, &mut file, &image.color)
+    let packed = Format.Zlib.pack(heap, filtered(heap, image, effort).as_slice(), effort)
+    // A chunk may not be longer.
+    mut at = 0_usize
+    while at < packed.len() {
+        let end = min(packed.len(), at + 0x7fff_ffff)
+        put_chunk(&mut file, "IDAT", &packed.as_slice()[at..end])
+        at = end
+    }
+    put_chunk(&mut file, "IEND", &[])
+    file.move()
+}
+
+fn put_color(heap: Heap, file: &mut Vec[u8], color: &Color) {
+    match color {
+        .Unsaid => (),
+        // To be shown as a photo is.
+        .Srgb => put_chunk(file, "sRGB", &[0]),
+        .Gamma(power) => {
+            mut data: Vec[u8] = Vec.new(heap)
+            put_number(&mut data, u32.from((100_000.0 / *power).round()))
+            put_chunk(file, "gAMA", data.as_slice())
+        },
+        .Profile(icc) => {
+            // Its name, and that it is packed as the only way there is.
+            mut data: Vec[u8] = Vec.from_slice(heap, "icc\0\0".as_bytes())
+            data.push_all(Format.Zlib.pack(heap, icc.as_slice(), Effort.Default).as_slice())
+            put_chunk(file, "iCCP", data.as_slice())
+        },
+        .Coded(cicp) => {
+            put_chunk(
+                file,
+                "cICP",
+                &[
+                    cicp.primaries,
+                    cicp.transfer,
+                    cicp.matrix,
+                    if cicp.is_full_range { 1 } else { 0 },
+                ],
+            )
+        },
+    }
+}
+
+/// The rows as they are packed, each with the filter before it that leaves the least, by the sum of how far each byte is from 0. For `Fast` they all have one.
+fn filtered(heap: Heap, image: &Image, effort: Effort) -> Vec[u8] {
+    let count = usize.from(image.width()) * image.channels().count()
+    let sample_len = match image.samples() {
+        .Bits8(_) => 1_usize,
+        .Bits16(_) => 2,
+    }
+    let row_len = count * sample_len
+    let pixel_len = image.channels().count() * sample_len
+    mut row = Vec.filled(heap, BEFORE + row_len + SPARE, 0_u8)
+    mut above = Vec.filled(heap, BEFORE + row_len + SPARE, 0_u8)
+    mut trial = Vec.filled(heap, row_len + SPARE, 0_u8)
+    let height = usize.from(image.height())
+    mut raw = Vec.filled(heap, height * (1 + row_len) + SPARE, 0_u8)
+    for y in 0..height {
+        let bytes = &mut row.as_mut_slice()[BEFORE..BEFORE + row_len]
+        match image.samples() {
+            .Bits8(samples) => bytes.copy_from(&samples.as_slice()[y * count..(y + 1) * count]),
+            .Bits16(samples) => {
+                for (at:, item: sample) in (&samples.as_slice()[y * count..(y + 1) * count])
+                    .iter()
+                    .enumerate() {
+                    bytes[at * 2] = u8.wrapping_from(*sample >> 8)
+                    bytes[at * 2 + 1] = u8.wrapping_from(*sample)
+                }
+            },
+        }
+        mut best = FAST
+        if !(effort is Effort.Fast) {
+            mut least = u64.wrapping_from(-1_i64)
+            for kind in 0_u8..5 {
+                let sum = filter.apply(
+                    kind,
+                    row.as_slice(),
+                    above.as_slice(),
+                    pixel_len,
+                    trial.as_mut_slice(),
+                )
+                if sum < least {
+                    least = sum
+                    best = kind
+                }
+            }
+        }
+        let start = y * (1 + row_len)
+        raw[start] = best
+        let _ = filter.apply(
+            best,
+            row.as_slice(),
+            above.as_slice(),
+            pixel_len,
+            &mut raw.as_mut_slice()[start + 1..start + 1 + row_len + SPARE],
+        )
+        above.as_mut_slice().copy_from(row.as_slice())
+    }
+    raw.truncate(height * (1 + row_len))
+    raw.move()
+}

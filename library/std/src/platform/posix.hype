@@ -9,6 +9,7 @@ use core.target.Os
 use fs.FileKind
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use process.{ChildFiles, Command, Ended, Ready}
+use terminal.Size
 
 /// `ENOTEMPTY`.
 comptime NOT_EMPTY: i32 = if target.os == Os.Linux { 39 } else { 66 }
@@ -78,6 +79,13 @@ pub(parent) fn whole(call: &mut fn() -> Result[usize, IoError]) -> Result[usize,
             return given
         }
     }
+}
+
+/// A `winsize`: the rows, the columns, and the size in pixels.
+pub(parent) comptime NO_WINDOW: Array[u16, 4] = [0, 0, 0, 0]
+
+pub(parent) fn size_of_window(window: &Array[u16, 4]) -> Size {
+    Size(columns: usize.from(window[1]), rows: usize.from(window[0]))
 }
 
 /// Of a `poll`: there is something to read, and there is room to write.

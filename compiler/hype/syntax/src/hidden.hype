@@ -7,7 +7,7 @@ use core.marker.Copy
 use core.panic.assert
 use core.string.String
 use source.hidden_char.{BYTE_ORDER_MARK, put_code}
-use source.width
+use std.terminal.width.cells_of
 
 /// A character, and where in the text the next one is.
 @derive(Copy)
@@ -36,7 +36,7 @@ pub fn describe_invalid(c: char, out: &mut Writer) {
         out.put("U+")
         put_code(c, out)
         out.put(", which looks like a space")
-    } else if width.cells(c) == 0 {
+    } else if cells_of(c) == 0 {
         out.put("U+")
         put_code(c, out)
         out.put(", which has no width")

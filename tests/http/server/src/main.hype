@@ -1,14 +1,17 @@
-//! Prints a port of this machine, and answers there until it is asked to stop. Its arguments are the files of a certificate, of its key,
-//! and of the certificate of whom it trusts to say who a client is, each of which may be empty: without the first it speaks no
-//! TLS, and without the last it asks no client who it is.
+//! Prints a port of this machine, and answers there until it is asked to stop.
 //!
 //! `/hello` is a line, `/heard` the same once all of the body has come, `/redirect` leads to the first, `/who` tells the port that is
 //! asked from and how many certificates the client showed, `/back` gives the body back once all of it has come, and `/echo` as it comes, with its length as the trailer `sum`.
+//! `/packed` is a long text by gzip, for who asks for that alone.
 
+use args.about.About
+use args.arg.Arg
+use args.args.Args
 use core.alloc.Heap
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use deflate.format.{Effort, Format}
 use http.error.HttpError
 use http.headers.Headers
 use http.length.Length
@@ -26,31 +29,47 @@ use std.out.Out
 use std.random.Random
 use std.signals.Signals
 use std.tasks.Tasks
+use std.terminal.Terminal
 use tls.authorities.Authorities
 use tls.certified_key.CertifiedKey
 use tls.server_config.{ClientCertificate, ServerConfig}
 
 comptime BODY_MAX = 100_000_000_usize
+comptime NUMBER_COUNT = 400_000_u32
 
-async fn main(heap: Heap)
-        uses Clock, Env, Fs, Net, Out, Random, Signals, Tasks {
-    let args = Env.args() catch _ { panic("no arguments") }
-    if args.len() != 4 {
-        panic("three arguments: a certificate, a key and an authority")
-    }
+@derive(Args)
+struct Asked {
+    @Arg(
+        help: "The file of its certificate: it speaks no TLS where none is named",
+        value: "file",
+    ) certificate: Option[String],
+    @Arg(help: "The file of the certificate's key", value: "file") key: Option[String],
+    @Arg(
+        help:
+            "The file of the certificate of whom it trusts to say who a client is: it asks no client where none is named",
+        value: "file",
+    ) trusted: Option[String],
+}
+
+comptime ABOUT: About = About(name: "server", version: "0.1.0", says: "Answers by `hype.http`")
+
+async fn main(heap: Heap) -> u8
+        uses Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal {
+    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     mut config: Option[ServerConfig] = None
-    if !args[1].is_empty() {
-        let certificate = read_file(heap, args[1])
-        let key = read_file(heap, args[2])
+    if &asked.certificate is Some(certificate) {
+        let certificate = read_file(heap, certificate.as_str())
+        let key = asked.key.as_ref() else { panic("a certificate has a key") }
+        let key = read_file(heap, key.as_str())
         let certified = CertifiedKey.from_pem(
             heap,
             certificate.as_slice(),
             key.as_slice(),
         ) catch why { panic("${why}") }
         mut of_tls = ServerConfig.new(heap, certified.move())
-        if !args[3].is_empty() {
+        if &asked.trusted is Some(trusted) {
             mut authorities = Authorities.new(heap)
-            authorities.add_der(read_file(heap, args[3]).as_slice()) catch _ {
+            authorities.add_der(read_file(heap, trusted.as_str()).as_slice()) catch _ {
                 panic("no authority")
             }
             of_tls.ask_certificate(authorities.move(), ClientCertificate.Required)
@@ -78,6 +97,7 @@ async fn main(heap: Heap)
     signals.close()
     listener.close()
     result catch why { panic("${why}") }
+    0
 }
 
 async fn answer(heap: Heap, request: Request) -> Result[(), HttpError]
@@ -92,6 +112,16 @@ async fn answer(heap: Heap, request: Request) -> Result[(), HttpError]
             }
             body.drop()
             request.answer(Status.OK, "hello\n".as_bytes()).await()
+        },
+        "/packed" => {
+            if request.headers.get("accept-encoding") != Some("gzip") {
+                let status = Status.new(406) else { panic("it is one") }
+                return request.answer(status, "".as_bytes()).await()
+            }
+            request.answer_headers.add("content-encoding", "gzip") catch _ { panic("it is one") }
+            let text = numbers(heap)
+            let packed = Format.Gzip.pack(heap, text.as_str().as_bytes(), Effort.Fast)
+            request.answer(Status.OK, packed.as_slice()).await()
         },
         "/redirect" => {
             request.answer_headers.add("location", "/hello") catch _ { panic("it is one") }
@@ -113,6 +143,15 @@ async fn answer(heap: Heap, request: Request) -> Result[(), HttpError]
         "/echo" => echo(heap, request.move()).await(),
         _ => request.answer(Status.NOT_FOUND, "".as_bytes()).await(),
     }
+}
+
+/// A line of seven digits for each number.
+fn numbers(heap: Heap) -> String {
+    mut text = String.new(heap)
+    for number in 0..NUMBER_COUNT {
+        text.append(String.from(heap, "${number:07}\n").as_str())
+    }
+    text
 }
 
 async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]

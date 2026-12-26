@@ -1,0 +1,67 @@
+use core.alloc.Heap
+use core.marker.Copy
+use core.simd.Simd
+use core.vec.Vec
+
+/// Bytes, written by bits, the first one the lowest.
+pub struct BitWriter {
+    bytes: Vec[u8],
+    /// Up to where they are written: what follows is room.
+    at: usize,
+    /// Under 8 bits that are no byte yet.
+    word: u64,
+    count: u64,
+}
+
+/// How many bytes a write may touch past the bits it writes.
+comptime PAST = 16_usize
+
+impl BitWriter {
+    pub fn new(heap: Heap) -> BitWriter {
+        BitWriter(bytes: Vec.new(heap), at: 0, word: 0, count: 0)
+    }
+
+    /// Makes room for so many bits more, without which nothing may be written.
+    pub fn reserve(self: &mut Self, bits: u64) {
+        let len = self.at + usize.from(bits / 8) + 1 + PAST
+        if len > self.bytes.len() {
+            self.bytes.resize(len, 0)
+        }
+    }
+
+    /// Writes the low `count` bits, 56 at the most, above which are none.
+    pub fn put(self: &mut Self, bits: u64, count: u32) {
+        self.word |= bits << (self.count & 63)
+        self.count += u64.from(count)
+        Simd[u8, 16].from_bits(Simd[u64, 2].filled(self.word))
+            .store(&mut self.bytes.as_mut_slice()[self.at..])
+        self.at += usize.from(self.count / 8)
+        self.word >>= self.count & 56
+        self.count &= 7
+    }
+
+    /// Goes on at a whole byte.
+    pub fn end_byte(self: &mut Self) {
+        if self.count > 0 {
+            self.put(0, 8 - u32.from(self.count))
+        }
+    }
+
+    /// Whole bytes, where one starts.
+    pub fn put_bytes(self: &mut Self, bytes: &[u8]) {
+        (&mut self.bytes.as_mut_slice()[self.at..self.at + bytes.len()]).copy_from(bytes)
+        self.at += bytes.len()
+    }
+
+    /// How many bits of the last byte are written.
+    pub fn bits_of_byte(self: &Self) -> u64 {
+        self.count
+    }
+
+    pub fn into_bytes(self: Self) -> Vec[u8] {
+        mut writer = self.move()
+        writer.end_byte()
+        writer.bytes.truncate(writer.at)
+        writer.bytes.move()
+    }
+}

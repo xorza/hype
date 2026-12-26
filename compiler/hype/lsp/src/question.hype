@@ -1,15 +1,18 @@
 //! The requests that take a checked file to answer.
 
+use asked.{
+    ActionContext, ActionData, OfActions, OfDocument, OfPlace, OfRange, OfReferences, OfRename,
+    PickedAction, TextDocument, params,
+}
 use core.alloc.Heap
-use core.cmp.{Eq, max}
+use core.cmp.Eq
 use core.marker.Copy
-use core.number.Parse
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use document.Document
 use documents.Documents
-use drawn.{write_colors, write_hints}
+use drawn.{drawn_colors, drawn_hints}
 use ide.actions.{ActionKind, actions}
 use ide.colors.colors
 use ide.hints.hints
@@ -18,22 +21,22 @@ use ide.names.{definitions, type_definitions, uses_in_file}
 use ide.parameters.parameters
 use ide.references.references
 use ide.rename.renamable
-use json.Value
-use json_writer.JsonWriter
-use offers.{write_markdown, write_parameters}
-use picked.{AskedActions, write_actions}
-use position.{Encoding, Position, offset, write_range}
+use offers.signature_help
+use picked.{AskedActions, offered}
+use position.{Encoding, Position, Range, offset, range, span_of}
 use protocol.{Failure, action_kind}
+use said.{FilePlace, MarkupContent, answer, answer_null, markdown}
 use sema.program.Program
-use source.source_file.{FileId, SourceFile}
-use source.span.{Location, Span}
-use told.{kept, text_of}
+use serial.encode.Encode
+use serial.json.value.Json
+use source.source_file.FileId
+use source.span.Location
+use told.text_of
 use workspaces.name_of
 
 /// A request about a document, which waits where the document's program is not read yet.
 export struct Question {
-    /// The editor's, as JSON has it.
-    pub id: String,
+    pub id: Json,
     pub kind: QuestionKind,
     /// The document's name.
     pub name: String,
@@ -46,17 +49,16 @@ pub enum QuestionKind {
     /// What each name is.
     Colors,
     /// The types that are not written, of the names between two places.
-    Hints(from: Position, to: Position),
+    Hints(range: Range),
     OfPlace(at: Position, what: PlaceQuestion),
     /// What may be written between two places.
-    Actions(from: Position, to: Position, only: Option[Vec[String]]),
+    Actions(range: Range, only: Option[Vec[String]]),
     /// The changes of the action with this title, one of those between two places of the text that the editor calls
     /// `version`. They are tried in a program of its own.
     Action(
-        from: Position,
-        to: Position,
+        range: Range,
         title: String,
-        version: Option[String],
+        version: Option[i32],
         /// What is checked before it is known what it does.
         reach: Reach,
     ),
@@ -97,41 +99,58 @@ pub struct Checked {
 }
 
 impl QuestionKind {
-    /// What `method` asks with `params`. `None` where it is no method of these, and an error where the
-    /// parameters lack what it takes.
+    /// What `method` asks with the parameters in `message`. `None` where it is no method of these, and an error where
+    /// the parameters lack what it takes.
     pub fn of_method(
         heap: Heap,
         method: &Str,
-        params: Option[Value],
-    ) -> Option[Result[QuestionKind, Failure]] {
-        let kind = match method {
-            "textDocument/semanticTokens/full" => Some(QuestionKind.Colors),
-            "textDocument/inlayHint" => match between(params) {
-                Some((from:, to:)) => Some(QuestionKind.Hints(from:, to:)),
-                None => None,
+        message: &Str,
+    ) -> Result[Option[AskedQuestion], Failure] {
+        let what = match method {
+            "textDocument/semanticTokens/full" => {
+                let OfDocument(text_document:) = params(heap, message)?
+                return asked(text_document.move(), QuestionKind.Colors)
             },
-            "textDocument/codeAction" => match between(params) {
-                Some((from:, to:)) => {
-                    Some(QuestionKind.Actions(from:, to:, only: kinds_of(heap, params)))
-                },
-                None => None,
+            "textDocument/inlayHint" => {
+                let OfRange(text_document:, range:) = params(heap, message)?
+                return asked(text_document.move(), QuestionKind.Hints(range))
             },
-            "codeAction/resolve" => action_of(heap, params),
-            "textDocument/hover" => of_place(params, Some(PlaceQuestion.Hover)),
-            "textDocument/definition" => of_place(params, Some(PlaceQuestion.Definition)),
-            "textDocument/typeDefinition" => of_place(params, Some(PlaceQuestion.TypeDefinition)),
-            "textDocument/documentHighlight" => of_place(params, Some(PlaceQuestion.Uses)),
-            "textDocument/signatureHelp" => of_place(params, Some(PlaceQuestion.Parameters)),
-            "textDocument/prepareRename" => of_place(params, Some(PlaceQuestion.Renamable)),
-            "textDocument/completion" => of_place(params, Some(PlaceQuestion.Completion)),
-            "textDocument/references" => of_place(params, references_with(params)),
-            "textDocument/rename" => of_place(params, rename_to(heap, params)),
-            _ => return None,
+            "textDocument/codeAction" => {
+                let OfActions(text_document:, range:, context:) = params(heap, message)?
+                let ActionContext(only:) = context.move()
+                return asked(text_document.move(), QuestionKind.Actions(range:, only: only.move()))
+            },
+            "codeAction/resolve" => {
+                let PickedAction(title:, kind:, data:) = params(heap, message)?
+                let ActionData(text_document:, range:) = data.move()
+                // Only what writes something missing is held to its file alone.
+                let is_fix = text_of(&kind) == Some(action_kind(ActionKind.Fix))
+                let reach = if is_fix { Reach.File } else { Reach.Program }
+                let version = text_document.version
+                return asked(
+                    text_document.move(),
+                    QuestionKind.Action(range:, title: title.move(), version:, reach:),
+                )
+            },
+            "textDocument/hover" => PlaceQuestion.Hover,
+            "textDocument/definition" => PlaceQuestion.Definition,
+            "textDocument/typeDefinition" => PlaceQuestion.TypeDefinition,
+            "textDocument/documentHighlight" => PlaceQuestion.Uses,
+            "textDocument/signatureHelp" => PlaceQuestion.Parameters,
+            "textDocument/prepareRename" => PlaceQuestion.Renamable,
+            "textDocument/completion" => PlaceQuestion.Completion,
+            "textDocument/references" => {
+                let OfReferences(context:) = params(heap, message)?
+                PlaceQuestion.References(context.include_declaration)
+            },
+            "textDocument/rename" => {
+                let OfRename(new_name:) = params(heap, message)?
+                PlaceQuestion.Rename(new_name.move())
+            },
+            _ => return Ok(None),
         }
-        Some(match kind.move() {
-            Some(kind) => Ok(kind.move()),
-            None => Err(Failure.BadParams),
-        })
+        let OfPlace(text_document:, position:) = params(heap, message)?
+        asked(text_document.move(), QuestionKind.OfPlace(at: position, what: what.move()))
     }
 
     /// What it is answered from. `None` of one that has a program of its own.
@@ -150,70 +169,24 @@ impl QuestionKind {
     }
 }
 
-fn between(params: Option[Value]) -> Option[(from: Position, to: Position)] {
-    let range = params?.get("range")?
-    Some((from: position_of(range.get("start")?)?, to: position_of(range.get("end")?)?))
+/// What a request asks, and of which document.
+pub struct AskedQuestion { pub uri: String, pub kind: QuestionKind }
+
+fn asked(document: TextDocument, kind: QuestionKind) -> Result[Option[AskedQuestion], Failure] {
+    let TextDocument(uri:, ..) = document.move()
+    Ok(Some(AskedQuestion(uri: uri.move(), kind: kind.move())))
 }
 
-/// The kinds of actions that are asked for. `None` for all.
-fn kinds_of(heap: Heap, params: Option[Value]) -> Option[Vec[String]] {
-    mut kinds: Vec[String] = Vec.new(heap)
-    for kind in params?.get("context")?.get("only")?.items() {
-        kinds.push(String.from(heap, kind.text()?))
-    }
-    Some(kinds.move())
-}
+/// A `Hover`.
+@derive(Encode)
+struct HoverAnswer { contents: MarkupContent, range: Range }
 
-/// The action that is picked, whose `data` is what it was asked for with.
-fn action_of(heap: Heap, action: Option[Value]) -> Option[QuestionKind] {
-    let data = action?.get("data")
-    let (from:, to:) = between(data)?
-    let title = String.from(heap, action?.get("title")?.text()?)
-    let version = kept(heap, version_of(data?.get("textDocument")?))
-    // Only what writes something missing is held to its file alone.
-    let kind = match action?.get("kind") {
-        Some(kind) => kind.text(),
-        None => None,
-    }
-    let is_fix = kind == Some(action_kind(ActionKind.Fix))
-    Some(
-        QuestionKind.Action(
-            from:,
-            to:,
-            title: title.move(),
-            version: version.move(),
-            reach: if is_fix { Reach.File } else { Reach.Program },
-        ),
-    )
-}
+@derive(Encode)
+struct DocumentHighlight { range: Range }
 
-/// The editor's number for the text of a document: some say `null`, as
-/// [the protocol once let them](https://microsoft.github.io/language-server-protocol/specifications/specification-3-15/#versionedTextDocumentIdentifier),
-/// and the text is new all the same.
-pub fn version_of(document: Value) -> Option[&Str] {
-    document.get("version")?.number()
-}
-
-fn of_place(params: Option[Value], what: Option[PlaceQuestion]) -> Option[QuestionKind] {
-    let at = position_of(params?.get("position")?)?
-    Some(QuestionKind.OfPlace(at:, what: what.move()?))
-}
-
-fn references_with(params: Option[Value]) -> Option[PlaceQuestion] {
-    let has_declaration = params?.get("context")?.get("includeDeclaration")?.is_true()
-    Some(PlaceQuestion.References(has_declaration))
-}
-
-fn rename_to(heap: Heap, params: Option[Value]) -> Option[PlaceQuestion] {
-    let name = String.from(heap, params?.get("newName")?.text()?)
-    Some(PlaceQuestion.Rename(name.move()))
-}
-
-fn position_of(at: Value) -> Option[Position] {
-    let line = usize.parse(at.get("line")?.number()?) catch _ { return None }
-    let character = usize.parse(at.get("character")?.number()?) catch _ { return None }
-    Some(Position(line:, character:))
-}
+/// What a name that may be changed is now.
+@derive(Encode)
+struct Placeholder { range: Range, placeholder: &Str }
 
 impl Question {
     /// The document it is of.
@@ -221,40 +194,40 @@ impl Question {
         documents.get(self.name.as_str()) else { panic("the questions of a document end with it") }
     }
 
-    /// Writes the answer of a kind that has a reach, `null` where there is nothing to say, or gives why there is
-    /// none.
-    pub fn write_answer(
+    /// Appends the answer of a kind that has a reach to `out`, `null` where there is nothing to say, or gives why there
+    /// is none.
+    pub fn answer(
         self: &Self,
         checked: Checked,
         documents: &Documents,
         encoding: Encoding,
-        json: &mut JsonWriter,
+        out: &mut String,
     ) -> Result[(), String] {
         let Checked(program:, file:, folder:) = checked
+        let (heap:, id:) = (heap: program.heap, id: &self.id)
         let source = &program.sources.files()[file]
         let (at:, what:) = match &self.kind {
             .Colors => {
-                write_colors(source, colors(program, file).as_slice(), encoding, json)
+                let colors = colors(program, file)
+                let drawn = drawn_colors(heap, source, colors.as_slice(), encoding)
+                answer(heap, id, drawn.move(), out)
                 return Ok(())
             },
-            .Hints(from:, to:) => {
-                let hints = hints(program, file, span_of(source, *from, *to, encoding))
-                write_hints(source, hints.as_slice(), encoding, json)
+            .Hints(range) => {
+                let hints = hints(program, file, span_of(source, *range, encoding))
+                let drawn = drawn_hints(heap, source, hints.as_slice(), encoding)
+                answer(heap, id, drawn.move(), out)
                 return Ok(())
             },
-            .Actions(from:, to:, only:) => {
-                let actions = actions(program, file, span_of(source, *from, *to, encoding))
-                let of = documents.get(self.name.as_str()) else {
-                    panic("the questions of a document end with it")
-                }
+            .Actions(range:, only:) => {
+                let actions = actions(program, file, span_of(source, *range, encoding))
                 let asked = AskedActions(
                     name: self.name.as_str(),
-                    version: text_of(&of.version),
-                    from: *from,
-                    to: *to,
+                    version: self.document(documents).version,
+                    range: *range,
                     only: only.as_ref(),
                 )
-                write_actions(actions.as_slice(), &asked, json)
+                answer(heap, id, offered(heap, actions.as_slice(), &asked), out)
                 return Ok(())
             },
             .Action(..) => panic("it is answered of a program of its own"),
@@ -262,54 +235,48 @@ impl Question {
         }
         match what {
             .Hover => {
-                let hover = hover(program, file, at) else {
-                    json.plain("null")
-                    return Ok(())
+                if hover(program, file, at) is Some(hover) {
+                    let contents = markdown(hover.text.as_str())
+                    let range = range(source, hover.at, encoding)
+                    answer(heap, id, HoverAnswer(contents: contents.move(), range:), out)
+                } else {
+                    answer_null(heap, id, out)
                 }
-                json.open_object()
-                json.name("contents")
-                write_markdown(hover.text.as_str(), json)
-                json.name("range")
-                write_range(source, hover.at, encoding, json)
-                json.close_object()
             },
             .Definition => {
                 let places = definitions(program, file, at)
-                write_locations(program, places.as_slice(), documents, encoding, json)
+                let places = file_places(program, places.as_slice(), documents, encoding)
+                answer(heap, id, places.move(), out)
             },
             .TypeDefinition => {
                 let places = type_definitions(program, file, at)
-                write_locations(program, places.as_slice(), documents, encoding, json)
+                let places = file_places(program, places.as_slice(), documents, encoding)
+                answer(heap, id, places.move(), out)
             },
             .Uses => {
-                json.open_list()
-                for place in &uses_in_file(program, file, at) {
-                    json.open_object()
-                    json.name("range")
-                    write_range(source, *place, encoding, json)
-                    json.close_object()
+                let places = uses_in_file(program, file, at)
+                mut highlights: Vec[DocumentHighlight] = Vec.new(heap)
+                for place in &places {
+                    highlights.push(DocumentHighlight(range: range(source, *place, encoding)))
                 }
-                json.close_list()
+                answer(heap, id, highlights.move(), out)
             },
             .Parameters => {
                 if parameters(program, file, at) is Some(parameters) {
-                    write_parameters(&parameters, json)
+                    answer(heap, id, signature_help(heap, &parameters), out)
                 } else {
-                    json.plain("null")
+                    answer_null(heap, id, out)
                 }
             },
             .Renamable => {
                 let of = renamable(program, folder, file, at)?
-                json.open_object()
-                json.name("range")
-                write_range(source, of.at, encoding, json)
-                json.name("placeholder")
-                json.text(of.name.as_str())
-                json.close_object()
+                let range = range(source, of.at, encoding)
+                answer(heap, id, Placeholder(range:, placeholder: of.name.as_str()), out)
             },
             .References(has_declaration) => {
                 let places = references(program, file, at, *has_declaration)
-                write_locations(program, places.as_slice(), documents, encoding, json)
+                let places = file_places(program, places.as_slice(), documents, encoding)
+                answer(heap, id, places.move(), out)
             },
             .Completion | .Rename(_) => panic("it is answered of a program of its own"),
         }
@@ -317,29 +284,18 @@ impl Question {
     }
 }
 
-/// What is between two places. A client may give them the wrong way round, which is a range of nothing.
-pub fn span_of(source: &SourceFile, from: Position, to: Position, encoding: Encoding) -> Span {
-    let start = offset(source, from, encoding)
-    Span.new(start, max(start, offset(source, to, encoding)))
-}
-
-fn write_locations(
+/// The places that an editor can be led to.
+fn file_places(
     program: &Program,
     places: &[Location],
     documents: &Documents,
     encoding: Encoding,
-    json: &mut JsonWriter,
-) {
-    json.open_list()
+) -> Vec[FilePlace] {
+    mut all: Vec[FilePlace] = Vec.new(program.heap)
     for place in places {
         let source = &program.sources.files()[place.file]
         let uri = name_of(program.heap, documents, source) else { continue }
-        json.open_object()
-        json.name("uri")
-        json.text(uri.as_str())
-        json.name("range")
-        write_range(source, place.span, encoding, json)
-        json.close_object()
+        all.push(FilePlace(uri: uri.move(), range: range(source, place.span, encoding)))
     }
-    json.close_list()
+    all
 }

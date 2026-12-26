@@ -467,6 +467,7 @@ module.exports = grammar({
           seq(field("implemented", $._operand), "for", field("ty", $._operand)),
           field("ty", $._operand),
         ),
+        optional($._uses),
         $._item_body,
       ),
 

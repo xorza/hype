@@ -1,0 +1,51 @@
+src/main.hype:30:43: error: `<FileLog as Log>.line` does not declare `Fs`, which `Fs.put` uses
+    fn line(self: &Self, n: i64) -> i64 { self.fs.put(n) }
+                                          ^^^^^^^^^^^^^^
+src/main.hype:38:43: error: `Fs.put` takes the implementation of `Fs` that is in force, and an implementation is passed none: a `with` puts one in force, and a call through a reference to one takes none
+    fn line(self: &Self, n: i64) -> i64 { Fs.put(n) + self.file.write(n) }
+                                          ^^^^^^^^^
+src/main.hype:38:55: error: `File.write` takes the implementation of `Fs` that is in force, and an implementation is passed none: a `with` puts one in force, and a call through a reference to one takes none
+    fn line(self: &Self, n: i64) -> i64 { Fs.put(n) + self.file.write(n) }
+                                                      ^^^^^^^^^^^^^^^^^^
+src/main.hype:41:50: error: an implementation asks the `Fs` it keeps, and what `file` holds may ask its caller's
+        with Fs = self.fs { self.file.write(1) + file.write(1) }
+                                                 ^^^^^^^^^^^^^
+src/main.hype:46:16: error: `puts_in_force` does not declare `Fs`, which this implementation of `Log` uses
+    with Log = log.move() { Log.line(1) }
+               ^^^^^^^^^^
+src/main.hype:51:20: error: `under_another` does not declare `Fs`, and what `log` holds may ask its caller's, which no `with` replaces
+        with Log = log.move() { Log.line(1) }
+                   ^^^
+src/main.hype:63:15: error: `by_reference` does not declare `Fs`, which a reference to its implementation uses
+    with Fs = fs { Fs.put(1) }
+              ^^
+src/main.hype:68:19: error: `by_reference_under` does not declare `Fs`, and what `fs` holds may ask its caller's, which no `with` replaces
+        with Fs = fs { Fs.put(1) }
+                  ^^
+src/main.hype:75:26: error: the impl of a trait declares no effect: each of its functions has those that the trait gives it
+impl Shape for Disk uses Fs { fn area(self: &Self) -> i64 { 0 } }
+                         ^^
+src/main.hype:77:16: error: an `impl` block declares no effect: each of its functions says its own
+impl Disk uses Fs { fn area(self: &Self) -> i64 { 0 } }
+               ^^
+src/main.hype:82:25: error: a `@default` implementation uses no effect: a program starts with it, and it keeps nothing to ask
+impl Log for Start uses Fs {
+                        ^^
+src/main.hype:89:25: error: an implementation is passed no other, and names the effect that it asks alone, as `uses Fs`
+impl Log for Forms uses dyn Fs, Fs, Shape {
+                        ^^^^^^
+src/main.hype:89:33: error: this effect is already in the list
+impl Log for Forms uses dyn Fs, Fs, Shape {
+                                ^^
+src/main.hype:89:37: error: expected an effect
+impl Log for Forms uses dyn Fs, Fs, Shape {
+                                    ^^^^^
+src/main.hype:99:33: error: a reference from `self` is stored in what `held` reaches, which no `fn` type can show: the closure returns a new value instead
+        self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n))) })
+                                ^^^^
+src/main.hype:123:28: error: a closure that uses `Out` does not implement `Sync`: an operation of the effect changes what implements it
+    with Log = Calls(then: || Out.print(1)) { let n = Log.line(1) }
+                           ^^^^^^^^^^^^^^^
+src/main.hype:131:16: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
+    with Out = screen { Out.print(1) }
+               ^^^^^^

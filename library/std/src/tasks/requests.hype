@@ -18,12 +18,14 @@ pub struct Requests {
     made: Atomic[usize],
     /// How many of them those that wait were called for.
     told: Atomic[usize],
+    /// How many listen.
+    listening: Atomic[usize],
     state: Mutex[State],
 }
 
 struct State {
-    /// How many listen.
-    listening: usize,
+    /// How many listen, or have a `Screen` that is put back first.
+    users: usize,
     waiters: Waiters[()],
     /// What Linux and macOS did on each signal before anybody listened, and do again once nobody does.
     before: Before,
@@ -34,50 +36,80 @@ struct State {
 /// An action for each of three signals, as `set_action` of either system takes one.
 pub comptime Before = Array[Array[u64, 4], 3]
 
+impl State {
+    unsafe fn start(self: &mut Self, poller: &Poller) {
+        if self.users == 0 {
+            poller.start_use()
+            unsafe {
+                comptime match target.os {
+                    .Linux => linux.start(&mut self.before),
+                    .Macos => macos.start(poller, &mut self.before),
+                    .Windows => windows.start(&mut self.is_called),
+                }
+            }
+        }
+        self.users += 1
+    }
+
+    unsafe fn stop(self: &mut Self, poller: &Poller) {
+        self.users -= 1
+        if self.users == 0 {
+            unsafe {
+                comptime match target.os {
+                    .Linux => linux.stop(&self.before),
+                    .Macos => macos.stop(poller, &self.before),
+                    // What it calls stays, and asks `is_heard`.
+                    .Windows => { },
+                }
+            }
+        }
+    }
+}
+
 impl Requests {
     pub fn new() -> Requests {
         let state = State(
-            listening: 0,
+            users: 0,
             waiters: Waiters.new(),
             before: Array.filled(Array.filled(0)),
             is_called: false,
         )
-        Requests(made: Atomic.new(0), told: Atomic.new(0), state: Mutex.new(state.move()))
+        Requests(
+            made: Atomic.new(0),
+            told: Atomic.new(0),
+            listening: Atomic.new(0),
+            state: Mutex.new(state.move()),
+        )
     }
 
     /// Listens from here on, until `close`, and gives the number of the last request that is none of this one's.
     pub unsafe fn listen(self: &Self, poller: &Poller) -> usize {
         self.state.lock(|state| unsafe {
             let last = self.made.load()
-            if state.listening == 0 {
-                poller.start_use()
-                comptime match target.os {
-                    .Linux => linux.start(&mut state.before),
-                    .Macos => macos.start(poller, &mut state.before),
-                    .Windows => windows.start(&mut state.is_called),
-                }
-            }
-            state.listening += 1
+            state.start(poller)
+            self.listening.add(1).drop()
             last
         })
     }
 
     pub unsafe fn close(self: &Self, poller: &Poller) {
         self.state.lock(|state| unsafe {
-            state.listening -= 1
-            if state.listening == 0 {
-                comptime match target.os {
-                    .Linux => linux.stop(&state.before),
-                    .Macos => macos.stop(poller, &state.before),
-                    // What it calls stays, and asks `is_heard`.
-                    .Windows => { },
-                }
-            }
+            self.listening.sub(1).drop()
+            state.stop(poller)
         })
     }
 
+    /// Has a request that nobody listens to put the terminal back before it ends the program, until `unguard`.
+    pub unsafe fn guard(self: &Self, poller: &Poller) {
+        self.state.lock(|state| unsafe { state.start(poller) })
+    }
+
+    pub unsafe fn unguard(self: &Self, poller: &Poller) {
+        self.state.lock(|state| unsafe { state.stop(poller) })
+    }
+
     pub fn is_heard(self: &Self) -> bool {
-        self.state.lock(|state| state.listening > 0)
+        self.listening.load() > 0
     }
 
     /// Counts a request, which `tell` is to follow on a worker. The handler of a signal calls it, so it takes no

@@ -9,11 +9,15 @@ A machine with no GPU is given `events` alone. With --validated the validation l
 
 import ctypes
 import ctypes.wintypes as w
+import faulthandler
 import os
+import pathlib
 import subprocess
 import sys
+import tempfile
 import time
 
+import drag_source
 import picture
 from spoken import ALT, CONTROL, PATIENCE_S, SHIFT, Spoken, check, fail, line
 
@@ -127,11 +131,11 @@ def press(program, number, *lines):
     function_key(program, number, False)
 
 
-def play_start(program):
+def play_start(program, *more):
     # The pointer is where the person left it, which may be in the window.
     said = program.start(POINTER)
-    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput")]
-    start += ["Focused true", "Redraw", "Woken"]
+    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput", "DroppedFiles")]
+    start += [*more, "Focused true", "Redraw", "Woken"]
     # Both threads may have come before the first was told of.
     ends = (["Redraw"], ["Woken", "Redraw"], ["Redraw", "Woken", "Redraw"])
     check(said in [start + end for end in ends], f"told {said} as it started")
@@ -405,6 +409,119 @@ def play_clipboard(program):
             set_clipboard(had)
 
 
+def play_files(program):
+    left, top, _, _ = program.rect()
+    scale = user32.GetDpiForWindow(program.window) / 96
+    drag = drag_source.Drag(program, move, lambda is_down: send(mouse(2 if is_down else 4)), POINTER)
+
+    def over(x, y):
+        return (left + x, top + y), f"FilesOver {x / scale} {y / scale}"
+
+    # A text is nothing for it.
+    data = drag_source.words("a")
+    check(drag.run(data, [((left + 100, top + 50), None)], True) == 0, "a text was taken")
+    # They leave, and are given up over the window.
+    data = drag_source.files("C:\\a")
+    drag.run(data, [over(100, 50), over(120, 60), ((left - 30, top + 60), "FilesLeft")], False)
+    drag.run(drag_source.files("C:\\a"), [over(100, 50)], False)
+    program.expect("FilesLeft", but=POINTER)
+    # Of a name that is no text nothing is said.
+    data = drag_source.files("C:\\a b\\é.txt", "C:\\\ud800", "D:\\c")
+    check(drag.run(data, [over(100, 50), over(140, 70)], True) == 1, "the files were not copied")
+    named = r'["C:\\a b\\é.txt", "D:\\c"]'
+    program.expect(f"FilesDropped {140 / scale} {70 / scale} {named}", but=POINTER)
+    check(drag.run(drag_source.files("C:\\\ud800"), [over(100, 50)], True) == 0, "a file of no name was copied")
+    program.expect("FilesLeft", but=POINTER)
+    said = [it for it in program.rest() if not it.startswith(POINTER)]
+    check(said == [], f"told {said} after the files")
+
+
+def class_of(window):
+    name = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(window, name, len(name))
+    return name.value
+
+
+def words_of(window):
+    words = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(window, words, len(words))
+    return words.value
+
+
+def type_words(words):
+    units = words.encode("utf-16-le")
+    for at in range(0, len(units), 2):
+        unit = int.from_bytes(units[at : at + 2], "little")
+        send(*(Input(type=1, any=AnyInput(key=KeyInput(scan=unit, flags=4 | up))) for up in (0, 2)))
+
+
+class Dialog:
+    """A dialog for files, which a function key of `number` opened."""
+
+    def __init__(self, program, number):
+        self.program = program
+        send(key(0x3A + number, True), key(0x3A + number, False))
+        of = f"Named(F({number}))"
+        program.expect(line("Pressed", of, of, f"Function({number})"), but=self.ASIDE)
+        # The dialog of the system has this class, and the window as its owner.
+        wait_until(self.find, "no dialog came")
+        wait_until(lambda: user32.GetForegroundWindow() == self.window, "the dialog does not get the keys")
+        # It takes keys once it has filled itself.
+        time.sleep(1)
+
+    # What the window is told as another gets the keys and gives them back.
+    ASIDE = ("Focused", "Key Released", "Redraw", *POINTER)
+
+    def find(self):
+        found = []
+
+        @VISIT
+        def visit(window, _):
+            if user32.GetWindow(window, 4) == self.program.window and user32.IsWindowVisible(window) and class_of(window) == "#32770":
+                found.append(window)
+            return True
+
+        user32.EnumWindows(visit, 0)
+        self.window = found[0] if found else None
+        return self.window
+
+    def pick(self, words, told):
+        """Types it as the name and picks it. What is a folder may first be gone to."""
+        type_words(words)
+        until = time.monotonic() + PATIENCE_S
+        while user32.IsWindow(self.window) and user32.IsWindowVisible(self.window):
+            check(time.monotonic() < until, f"{words!r} is not taken")
+            send(key(0x1C, True), key(0x1C, False))
+            time.sleep(1)
+        self.program.expect(told, but=self.ASIDE)
+
+    def leave(self):
+        send(key(0x01, True), key(0x01, False))
+        self.program.expect("FilesChosen []", but=self.ASIDE)
+
+
+def play_dialogs(program, folder):
+    def told(*names):
+        paths = ", ".join(str(folder / name).replace("\\", "\\\\").join('""') for name in names)
+        return f"FilesChosen [{paths}]"
+
+    play_start(program, "FileDialogs true")
+    dialog = Dialog(program, 1)
+    check(words_of(dialog.window) == "Which é?", f"its title is {words_of(dialog.window)!r}")
+    dialog.pick("one é.ini", told("one é.ini"))
+    Dialog(program, 1).leave()
+    Dialog(program, 2).pick('"one é.ini" "two.ini"', told("one é.ini", "two.ini"))
+    # The name that it has, and one that is given the filter's extension.
+    Dialog(program, 3).pick("", told("a b.png"))
+    Dialog(program, 3).pick("c", told("c.png"))
+    Dialog(program, 5).pick(str(folder / "sub"), told("sub"))
+    # The window is closed before its dialog, by which the program goes on meanwhile.
+    Dialog(program, 1)
+    program.post(WM_CLOSE)
+    program.expect("CloseAsked", but=Dialog.ASIDE)
+    program.wait()
+
+
 def play_state(program):
     monitor = MonitorInfo(size=ctypes.sizeof(MonitorInfo))
     handle = user32.MonitorFromWindow(program.window, 2)
@@ -532,6 +649,7 @@ def play_triangle(program):
         until = time.monotonic() + PATIENCE_S
         while True:
             x, y, width, height = program.rect()
+            rows = None
             if wanted in (None, (width, height)):
                 rows = screen_of(x, y, width, height)
                 # Windows rounds the lower corners of a window.
@@ -540,7 +658,8 @@ def play_triangle(program):
                 wrong = f"the window is {width} by {height}"
             if wrong is None:
                 return rows
-            check(time.monotonic() < until, f"{what}: {wrong}")
+            if time.monotonic() >= until:
+                fail(f"{what}: {wrong}" + (f", in {picture.kept(rows, width, height)}" if rows else ""))
 
     user32.SetWindowPos(program.window, None, 100, 50, 0, 0, 0x5)
     first = shows("as it starts")
@@ -591,6 +710,8 @@ def screen_of(x, y, width, height):
     return [rows.raw[at * width * 4 : (at + 1) * width * 4] for at in range(height)]
 
 
+# As long as all of it may take. Then it says where it stands still.
+WHOLE_S = 420
 WM_CLOSE = 0x10
 WM_INPUTLANGCHANGEREQUEST = 0x50
 CF_UNICODETEXT = 13
@@ -623,6 +744,7 @@ def play_events(program):
         play_pointer(program)
         play_touch(program)
         play_clipboard(program)
+        play_files(program)
         play_state(program)
         with WholeWindows():
             play_resizing(program)
@@ -649,13 +771,20 @@ def main():
         sys.exit(__doc__)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
+    faulthandler.dump_traceback_later(WHOLE_S, exit=True)
     # In pixels, as the programs are.
     user32.SetProcessDpiAwarenessContext(w.HANDLE(-4))
     for triangle in arguments[:-1]:
         with WholeWindows():
             run(play_triangle, triangle)
         print("the triangle is as large as its window")
-    run(play_events, arguments[-1], "shown")
+    run(play_events, arguments[-1], "--shown")
+    with tempfile.TemporaryDirectory() as folder:
+        folder = pathlib.Path(folder).resolve()
+        for name in ("one é.ini", "two.ini"):
+            (folder / name).touch()
+        (folder / "sub").mkdir()
+        run(lambda program: play_dialogs(program, folder), arguments[-1], "--shown", "--dialogs", str(folder))
     print("each event is told")
 
 

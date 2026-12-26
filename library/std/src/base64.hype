@@ -1,0 +1,197 @@
+//! Bytes in base 64, four letters for each three, by [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648). It is not for secrets: how long it takes may tell of them.
+
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use text_error.TextError
+
+/// The letters, and whether `=` fills the last four.
+@derive(Copy, Eq)
+export enum Alphabet {
+    /// With `+` and `/`, and filled.
+    Standard,
+    /// With `-` and `_`, and not filled, as in tokens and in what stands in a URL.
+    Url,
+}
+
+/// Bytes that are shown in base 64. By `of`.
+@derive(Copy)
+export struct Base64 { bytes: &[u8], alphabet: Alphabet }
+
+comptime STANDARD: &Str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+comptime URL: &Str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+/// `=`
+comptime FILL = 0x3d_u8
+
+/// What stands for no letter.
+comptime NONE = 0x80_u8
+comptime VALUES: Array[Array[u8, 256], 2] = [values_of(STANDARD), values_of(URL)]
+
+fn values_of(letters: &Str) -> Array[u8, 256] {
+    mut values: Array[u8, 256] = Array.filled(NONE)
+    for at in 0..64_usize {
+        values[usize.from(letters.as_bytes()[at])] = u8.from(at)
+    }
+    values
+}
+
+/// How many bytes are written at once.
+comptime PIECE = 48_usize
+comptime PIECE_LETTERS = 64_usize
+
+/// The bytes as text: `String.from(heap, base64.of(&bytes, Alphabet.Url))`.
+export fn of(bytes: &[u8], alphabet: Alphabet) -> Base64 {
+    Base64(bytes:, alphabet:)
+}
+
+impl Show for Base64 {
+    fn show(self: &Self, out: &mut Writer) {
+        let letters = match self.alphabet {
+            .Standard => STANDARD.as_bytes(),
+            .Url => URL.as_bytes(),
+        }
+        mut room: Array[u8, PIECE_LETTERS] = Array.filled(0)
+        mut at = 0_usize
+        while at < self.bytes.len() {
+            let piece = &self.bytes[at..at + min(self.bytes.len() - at, PIECE)]
+            mut len = 0_usize
+            mut from = 0_usize
+            while from < piece.len() {
+                let byte = |nth: usize| match piece.get(from + nth) {
+                    Some(byte) => u32.from(*byte),
+                    None => 0,
+                }
+                let word = byte(0) << 16 | byte(1) << 8 | byte(2)
+                room[len] = letters[usize.from(word >> 18)]
+                room[len + 1] = letters[usize.from(word >> 12 & 63)]
+                room[len + 2] = letters[usize.from(word >> 6 & 63)]
+                room[len + 3] = letters[usize.from(word & 63)]
+                len += 4
+                from += 3
+            }
+            let missing = (3 - piece.len() % 3) % 3
+            match self.alphabet {
+                .Standard => for nth in 0..missing {
+                    room[len - 1 - nth] = FILL
+                },
+                .Url => len -= missing,
+            }
+            // Letters are ASCII.
+            out.put(unsafe { Str.from_bytes_unchecked(&room[..len]) })
+            at += piece.len()
+        }
+    }
+}
+
+/// The bytes that a text writes. Each value has one text alone, which `of` gives: any other is an error, as one broken into lines
+/// is, one with bits that no byte has, and one whose `=` are missing or not to be there.
+export fn read(heap: Heap, text: &Str, alphabet: Alphabet) -> Result[Vec[u8], TextError] {
+    let all = text.as_bytes()
+    let bytes = read_letters(heap, all, alphabet) else {
+        fail TextError(at: first_wrong(all, alphabet))
+    }
+    Ok(bytes.move())
+}
+
+fn read_letters(heap: Heap, all: &[u8], alphabet: Alphabet) -> Option[Vec[u8]] {
+    let letters = match alphabet {
+        .Url => all,
+        .Standard => if all.len() % 4 != 0 {
+            return None
+        } else if all.ends_with(&[FILL, FILL]) {
+            &all[..all.len() - 2]
+        } else if all.ends_with(&[FILL]) {
+            &all[..all.len() - 1]
+        } else {
+            all
+        },
+    }
+    let values = &VALUES[match alphabet {
+        .Standard => 0_usize,
+        .Url => 1,
+    }]
+    let value = |at: usize| values[usize.from(letters[at])]
+    let whole = letters.len() / 4
+    mut bytes = Vec.filled(heap, whole * 3, 0_u8)
+    let into = bytes.as_mut_slice()
+    for nth in 0..whole {
+        let (a:, b:, c:, d:) = (
+            a: value(nth * 4),
+            b: value(nth * 4 + 1),
+            c: value(nth * 4 + 2),
+            d: value(nth * 4 + 3),
+        )
+        if (a | b | c | d) & NONE != 0 {
+            return None
+        }
+        into[nth * 3] = a << 2 | b >> 4
+        into[nth * 3 + 1] = (b & 0xf) << 4 | c >> 2
+        into[nth * 3 + 2] = (c & 3) << 6 | d
+    }
+    let last = whole * 4
+    match letters.len() - last {
+        0 => { },
+        2 => {
+            let (a:, b:) = (a: value(last), b: value(last + 1))
+            if (a | b) & NONE != 0 || b & 0xf != 0 {
+                return None
+            }
+            bytes.push(a << 2 | b >> 4)
+        },
+        3 => {
+            let (a:, b:, c:) = (a: value(last), b: value(last + 1), c: value(last + 2))
+            if (a | b | c) & NONE != 0 || c & 3 != 0 {
+                return None
+            }
+            bytes.push(a << 2 | b >> 4)
+            bytes.push((b & 0xf) << 4 | c >> 2)
+        },
+        _ => return None,
+    }
+    Some(bytes.move())
+}
+
+/// Where a text goes wrong that `read_letters` does not read.
+fn first_wrong(all: &[u8], alphabet: Alphabet) -> usize {
+    let letters = match alphabet {
+        .Standard => STANDARD,
+        .Url => URL,
+    }
+    let value = |at: usize| letters.as_bytes().iter().position(|letter| *letter == all[at])
+    // Whether the letter before `end`, the last of a group that is not whole, has bits that no byte has.
+    let has_more = |end: usize| match end % 4 {
+        2 => value(end - 1) is Some(value) && value & 0xf != 0,
+        3 => value(end - 1) is Some(value) && value & 3 != 0,
+        _ => false,
+    }
+    for at in 0..all.len() {
+        if value(at) is Some(_) {
+            continue
+        }
+        if alphabet == Alphabet.Url || all[at] != FILL || at % 4 < 2 {
+            return at
+        }
+        if has_more(at) {
+            return at - 1
+        }
+        let end = at + 4 - at % 4
+        for nth in at..end {
+            if nth == all.len() || all[nth] != FILL {
+                return nth
+            }
+        }
+        // Nothing goes on after them.
+        return end
+    }
+    if alphabet == Alphabet.Url && has_more(all.len()) {
+        return all.len() - 1
+    }
+    if all.len() % 4 != 0 {
+        return all.len()
+    }
+    panic("a text that is right was not read")
+}

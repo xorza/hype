@@ -39,6 +39,8 @@ pub enum ComptimeError {
     FieldsOfEnum(ty: TyId, at: Location),
     /// The name at `at`, read of a `what`, which has nothing of the name.
     NoReflection(what: Reflecting, at: Location),
+    /// The default of the field `field`, which has none, asked at `at`.
+    NoDefault(field: Symbol, at: Location),
     /// `x.get(f)`, at `at`, where `f` is a field of `of`, and `x` a `found`.
     GetOfOther(of: FieldsIn, found: FieldsIn, at: Location),
     /// `x.field(name)` with a name known only as the program runs.
@@ -174,12 +176,12 @@ impl ComptimeError {
                 }
                 let has = match what {
                     .Ty => {
-                        "`name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are read of one"
+                        "`name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one"
                     },
-                    .Field => "`name` and `type` are read of one",
+                    .Field => "`name`, `type`, `has_default` and `default` are read of one",
                     .Variant => "`name`, `index` and `fields` are read of one",
                     .List => "`len()` counts one, and a `comptime for` goes through it",
-                    .Value => "it is a text, a `bool` or a number",
+                    .Value => "it is a text, a `bool`, a number or the default of a field",
                 }
                 (
                     message: String.from(
@@ -189,6 +191,13 @@ impl ComptimeError {
                     location: at,
                 )
             },
+            .NoDefault(field:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the field `${program.symbols.text(field)}` has no default: `has_default` asks whether there is",
+                ),
+                location: at,
+            ),
             .GetOfOther(of:, found:, at:) => {
                 let shown = match found {
                     .Ty(ty) => ty_phrase(program, ty),

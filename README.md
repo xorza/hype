@@ -69,6 +69,6 @@ at your option. What is translated of other projects has their licenses, beside 
 The functions of an `f32` in `library/core/src/elementary.hype`, and so in each `hype`, are ported from
 [CORE-MATH](https://core-math.gitlabpages.inria.fr/), under the MIT license that stands in that file.
 
-The widths of characters in `compiler/hype/source/src/width/table.hype` and `compiler/c/src/source/width.inc`, and the upper and lower
+The widths of characters in `library/std/src/terminal/width/table.hype` and `compiler/c/src/source/width.inc`, and the upper and lower
 cases in `library/core/src/unicode.hype`, are derived from the Unicode Character Database, under the
-[Unicode License v3](LICENSE-UNICODE).
+[Unicode License v3](LICENSE-UNICODE). What `library/platform` declares of GameInput is from Microsoft's header, under [its license](library/platform/LICENSE-GameInput).

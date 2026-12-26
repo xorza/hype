@@ -1,0 +1,113 @@
+//! From samples to frequencies, by the whole numbers of libjpeg's [`jfdctint.c`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jfdctint.c), so that a file is that of `cjpeg` to the
+//! byte. It is the way back of `transform.hype`.
+
+use core.simd.Simd
+use jpeg.colors.eight
+use jpeg.scan.ZIGZAG
+use jpeg.transform.{KEPT, Row, SCALE, turn}
+
+comptime Floats = Simd[f32, 8]
+
+/// What each frequency is multiplied by, for it to be divided.
+pub comptime Shares = Array[f32, 64]
+
+comptime FIRST_DROPPED = SCALE - KEPT
+comptime SECOND_DROPPED = SCALE + KEPT
+
+/// One of these and a number under 2^23 are, as bits, the float of their sum.
+comptime WHOLE_BITS = 0x4b00_0000_i32
+comptime WHOLE = 8_388_608.0_f32
+
+/// What the frequencies of a block are to be divided by, in the order of its rows, as `Shares`. They come 8 times as large out of the transform.
+pub fn shares_of(steps: &Array[u8, 64]) -> Shares {
+    mut shares: Shares = Array.filled(0.0)
+    for nth in 0..64_usize {
+        shares[nth] = 1.0 / (f32.from(steps[nth]) * 8.0)
+    }
+    shares
+}
+
+/// The frequencies of the 8 by 8 samples that start here, `stride` bytes a row and 8 more after the last, in the order they are coded in.
+pub fn frequencies(samples: &[u8], stride: usize, shares: &Shares) -> Array[i16, 64] {
+    let row = |y: usize| eight(&samples[y * stride..]).wrapping_sub(Row.filled(128))
+    mut rows = [row(0), row(1), row(2), row(3), row(4), row(5), row(6), row(7)]
+    turn(&mut rows)
+    pass[FIRST_DROPPED, 0](&mut rows)
+    turn(&mut rows)
+    pass[SECOND_DROPPED, KEPT](&mut rows)
+    mut found: Array[i16, 64] = Array.filled(0)
+    for v in 0..8_usize {
+        let row = divided(rows[v], Floats.load(&shares.as_slice()[v * 8..])).to_array()
+        for u in 0..8_usize {
+            found[usize.from(PLACES[v * 8 + u])] = i16.wrapping_from(row[u])
+        }
+    }
+    found
+}
+
+/// Where each frequency is in the order they are coded in, by its place in the rows.
+comptime PLACES: Array[u8, 64] = places()
+
+fn places() -> Array[u8, 64] {
+    mut places: Array[u8, 64] = Array.filled(0)
+    for nth in 0..64_usize {
+        places[usize.from(ZIGZAG[nth])] = u8.from(nth)
+    }
+    places
+}
+
+/// The nearest whole numbers, and of two that are as near the one further from 0. A share is that of an even number, so half a whole more than what is
+/// divided is never between two, and the float next to the right one is as good.
+fn divided(row: Row, shares: Floats) -> Row {
+    let sign = row >> 31
+    let size = (row ^ sign).wrapping_sub(sign)
+    let halves = Floats.from_bits(size.wrapping_add(Row.filled(WHOLE_BITS))) -
+        Floats.filled(WHOLE - 0.5)
+    let whole = Row.from_bits(halves * shares + Floats.filled(WHOLE))
+        .wrapping_sub(Row.filled(WHOLE_BITS))
+    (whole ^ sign).wrapping_sub(sign)
+}
+
+/// Transforms each column, and leaves out `DROPPED` bits. The first two sums have no fraction: `WHOLE_DROPPED` are left out of them, and with none of these `KEPT` are
+/// put in.
+fn pass[comptime DROPPED: u32, comptime WHOLE_DROPPED: u32](rows: &mut Array[Row, 8]) {
+    let by = |row: Row, number: i32| row.wrapping_mul(Row.filled(number))
+    let less = |row: Row| row.wrapping_add(Row.filled(1 << i32.from(DROPPED) - 1)) >> DROPPED
+    let whole = |row: Row| {
+        comptime if WHOLE_DROPPED == 0 {
+            row << KEPT
+        } else {
+            row.wrapping_add(Row.filled(1 << i32.from(KEPT) - 1)) >> KEPT
+        }
+    }
+    let sum_0 = rows[0].wrapping_add(rows[7])
+    let sum_1 = rows[1].wrapping_add(rows[6])
+    let sum_2 = rows[2].wrapping_add(rows[5])
+    let sum_3 = rows[3].wrapping_add(rows[4])
+    let odd_0 = rows[3].wrapping_sub(rows[4])
+    let odd_1 = rows[2].wrapping_sub(rows[5])
+    let odd_2 = rows[1].wrapping_sub(rows[6])
+    let odd_3 = rows[0].wrapping_sub(rows[7])
+
+    let even_0 = sum_0.wrapping_add(sum_3)
+    let even_1 = sum_1.wrapping_add(sum_2)
+    let even_2 = sum_1.wrapping_sub(sum_2)
+    let even_3 = sum_0.wrapping_sub(sum_3)
+    let both = by(even_2.wrapping_add(even_3), 4433)
+    rows[0] = whole(even_0.wrapping_add(even_1))
+    rows[4] = whole(even_0.wrapping_sub(even_1))
+    rows[2] = less(both.wrapping_add(by(even_3, 6270)))
+    rows[6] = less(both.wrapping_sub(by(even_2, 15_137)))
+
+    let z_3 = odd_0.wrapping_add(odd_2)
+    let z_4 = odd_1.wrapping_add(odd_3)
+    let z_5 = by(z_3.wrapping_add(z_4), 9633)
+    let z_1 = by(odd_0.wrapping_add(odd_3), -7373)
+    let z_2 = by(odd_1.wrapping_add(odd_2), -20_995)
+    let z_3 = z_5.wrapping_sub(by(z_3, 16_069))
+    let z_4 = z_5.wrapping_sub(by(z_4, 3196))
+    rows[7] = less(by(odd_0, 2446).wrapping_add(z_1).wrapping_add(z_3))
+    rows[5] = less(by(odd_1, 16_819).wrapping_add(z_2).wrapping_add(z_4))
+    rows[3] = less(by(odd_2, 25_172).wrapping_add(z_2).wrapping_add(z_3))
+    rows[1] = less(by(odd_3, 12_299).wrapping_add(z_1).wrapping_add(z_4))
+}

@@ -1,0 +1,106 @@
+//! The cells that text takes in a row of a terminal.
+
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use terminal.width.table.RUNS
+
+/// The characters from `first` to `last`, each of `cells`.
+@derive(Copy)
+pub struct Run { pub first: char, pub last: char, pub cells: u8 }
+
+/// How many cells `text` takes, which has nothing that drives the terminal: the sum of those of its characters, as `cells_of` has
+/// them. Terminals differ on emoji that are joined into one, which are counted each.
+export fn cells(text: &Str) -> usize {
+    mut sum = 0_usize
+    for c in text.chars() {
+        sum += cells_of(c)
+    }
+    sum
+}
+
+/// How many cells `c` takes: none for one drawn over the one before it or not at all, two for an East
+/// Asian wide or fullwidth one, most emoji among them, else one.
+///
+/// By the rules of Markus Kuhn's [`wcwidth`](https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c), over the
+/// Unicode version the table names. A character is measured alone. A
+/// control character has no width, as a terminal acts on it: it is not asked about.
+export fn cells_of(c: char) -> usize {
+    // Before the table's first run, where most text is.
+    if c < '\u{300}' {
+        return 1
+    }
+    // The first run that ends at `c` or after it is in `low..high`, or there is none.
+    mut low = 0_usize
+    mut high = RUNS.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if RUNS[middle].last < c { low = middle + 1 } else { high = middle }
+    }
+    if low < RUNS.len() && RUNS[low].first <= c { usize.from(RUNS[low].cells) } else { 1 }
+}
+
+test "a width is the first rule that holds" {
+    let cases = [
+        (c: 'a', cells: 1_usize),
+        (c: '~', cells: 1),
+        // The soft hyphen, a format character the rules name as one cell.
+        (c: '\u{ad}', cells: 1),
+        // Each side of the first run of combining marks, U+0300 to U+036F.
+        (c: '\u{2ff}', cells: 1),
+        (c: '\u{300}', cells: 0),
+        (c: '\u{36f}', cells: 0),
+        (c: '\u{370}', cells: 1),
+        // Hangul: a leading consonant is wide, a vowel and a trailing consonant none.
+        (c: '\u{10ff}', cells: 1),
+        (c: '\u{1100}', cells: 2),
+        (c: '\u{115f}', cells: 2),
+        (c: '\u{1160}', cells: 0),
+        (c: '\u{11ff}', cells: 0),
+        (c: '\u{1200}', cells: 1),
+        (c: '\u{d7b0}', cells: 0),
+        // Format characters: the zero width space, the joiner, the byte order mark.
+        (c: '\u{200b}', cells: 0),
+        (c: '\u{200d}', cells: 0),
+        (c: '\u{2010}', cells: 1),
+        (c: '\u{feff}', cells: 0),
+        // The ideographic space is fullwidth, `日` wide.
+        (c: '\u{3000}', cells: 2),
+        (c: '日', cells: 2),
+        // A mark that is East Asian wide too: no cell, by the earlier rule.
+        (c: '\u{3099}', cells: 0),
+        // Fullwidth `！` to `｠`, then the halfwidth forms.
+        (c: '\u{ff01}', cells: 2),
+        (c: '\u{ff60}', cells: 2),
+        (c: '\u{ff61}', cells: 1),
+        (c: '😀', cells: 2),
+        // Code points of planes 2 and 3 are wide, assigned or not, up to U+2FFFD.
+        (c: '\u{2fffd}', cells: 2),
+        (c: '\u{2fffe}', cells: 1),
+        // The last variation selector, a mark.
+        (c: '\u{e01ef}', cells: 0),
+        (c: '\u{e01f0}', cells: 1),
+        (c: '\u{10ffff}', cells: 1),
+    ]
+    for (c:, cells: expected) in &cases {
+        assert(cells_of(*c) == *expected)
+    }
+}
+
+test "a text takes the cells of its characters" {
+    assert(cells("") == 0)
+    // 1 + 2, and a mark over the `a`.
+    assert(cells("a\u{301}日") == 3)
+}
+
+test "the table is in order" {
+    assert(RUNS[0].first == '\u{300}')
+    for at in 0..RUNS.len() {
+        assert(RUNS[at].first <= RUNS[at].last)
+        assert(RUNS[at].cells != 1)
+        if at > 0 {
+            assert(RUNS[at - 1].last < RUNS[at].first)
+        }
+    }
+}

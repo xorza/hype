@@ -17,6 +17,12 @@ fn visit(f: &mut fn(i64), input: &i64) {
     f(*x)
 }
 
+// It is computed for each instance, and its closure has no type arguments of its own.
+fn kept[T]() -> i64 {
+    comptime KEPT: i64 = read(|x| x + comptime if T.is_copy { 1 } else { 2 })
+    KEPT
+}
+
 fn main() {
     let bonus = 10_i64
     let a = read(|x| x + bonus)
@@ -27,4 +33,5 @@ fn main() {
     let b = own(move || bonus + total)
     change(|x| change(|y| total += x + y))
     let c = pair(|(a:, b: _)| a)
+    let d = kept[i64]()
 }

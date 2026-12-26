@@ -1,0 +1,108 @@
+@when(test) module
+
+use base64.{Alphabet, of, read}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use text_error.TextError
+
+test "the examples of RFC 4648 go there and back" fn(heap: Heap) {
+    let cases = [
+        (bytes: "", standard: "", url: ""),
+        (bytes: "f", standard: "Zg==", url: "Zg"),
+        (bytes: "fo", standard: "Zm8=", url: "Zm8"),
+        (bytes: "foo", standard: "Zm9v", url: "Zm9v"),
+        (bytes: "foob", standard: "Zm9vYg==", url: "Zm9vYg"),
+        (bytes: "fooba", standard: "Zm9vYmE=", url: "Zm9vYmE"),
+        (bytes: "foobar", standard: "Zm9vYmFy", url: "Zm9vYmFy"),
+        // 0x3e, 0x3f, 0x3e, 0x3f in 6 bits each are 0xfb, 0xff, 0xbf: the letters that differ.
+        (bytes: "\u{3ffff}", standard: "8L+/vw==", url: "8L-_vw"),
+    ]
+    for case in &cases {
+        for (text:, alphabet:) in &[
+            (text: case.standard, alphabet: Alphabet.Standard),
+            (text: case.url, alphabet: Alphabet.Url),
+        ] {
+            assert(String.from(heap, of(case.bytes.as_bytes(), *alphabet)).as_str() == *text)
+            let bytes = Vec.from_slice(heap, case.bytes.as_bytes())
+            assert(read(heap, *text, *alphabet) == Ok(bytes.move()))
+        }
+    }
+}
+
+test "a text that is not the one of its bytes is told of by its place" fn(heap: Heap) {
+    let wrong = [
+        (text: "Zg", alphabet: Alphabet.Standard, at: 2_usize),
+        (text: "Zg=", alphabet: Alphabet.Standard, at: 3),
+        (text: "Zg=v", alphabet: Alphabet.Standard, at: 3),
+        // `h` is 33, whose last bit no byte has.
+        (text: "Zh==", alphabet: Alphabet.Standard, at: 1),
+        (text: "Zm9=", alphabet: Alphabet.Standard, at: 2),
+        (text: "Z===", alphabet: Alphabet.Standard, at: 1),
+        (text: "=m9v", alphabet: Alphabet.Standard, at: 0),
+        (text: "Zm9v====", alphabet: Alphabet.Standard, at: 4),
+        (text: "Zg==Zg==", alphabet: Alphabet.Standard, at: 4),
+        (text: "Zm9v\n", alphabet: Alphabet.Standard, at: 4),
+        (text: "Zm 9v", alphabet: Alphabet.Standard, at: 2),
+        (text: "8L-_", alphabet: Alphabet.Standard, at: 2),
+        (text: "Zm9vé", alphabet: Alphabet.Standard, at: 4),
+        (text: "Zg==", alphabet: Alphabet.Url, at: 2),
+        (text: "8L+/", alphabet: Alphabet.Url, at: 2),
+        (text: "Zh", alphabet: Alphabet.Url, at: 1),
+        (text: "Zm9", alphabet: Alphabet.Url, at: 2),
+        (text: "Zm9vY", alphabet: Alphabet.Url, at: 5),
+    ]
+    for (text:, alphabet:, at:) in &wrong {
+        assert(read(heap, *text, *alphabet) == Err(TextError(at: *at)))
+    }
+}
+
+test "each length goes there and back" fn(heap: Heap) {
+    mut bytes: Vec[u8] = Vec.new(heap)
+    for len in 0..200_usize {
+        for alphabet in &[Alphabet.Standard, Alphabet.Url] {
+            let text = String.from(heap, of(bytes.as_slice(), *alphabet))
+            let expected = match alphabet {
+                .Standard => (len + 2) / 3 * 4,
+                .Url => (len * 4 + 2) / 3,
+            }
+            assert(text.len() == expected)
+            assert(
+                read(heap, text.as_str(), *alphabet) == Ok(Vec.from_slice(heap, bytes.as_slice())),
+            )
+        }
+        bytes.push(u8.wrapping_from(len * 73 + 5))
+    }
+}
+
+test "a changed letter is an error or another value" fn(heap: Heap) {
+    for bytes in &["foobar", "fooba", "foob"] {
+        for alphabet in &[Alphabet.Standard, Alphabet.Url] {
+            let text = String.from(heap, of(bytes.as_bytes(), *alphabet))
+            for at in 0..text.len() {
+                for byte in 0..128_u8 {
+                    if byte == text.as_str().as_bytes()[at] {
+                        continue
+                    }
+                    mut changed = Vec.from_slice(heap, text.as_str().as_bytes())
+                    changed[at] = byte
+                    let changed = String.from_bytes(changed.move()) else { continue }
+                    match read(heap, changed.as_str(), *alphabet) {
+                        Ok(other) => {
+                            assert(other.as_slice() != bytes.as_bytes())
+                            // And that has this text alone.
+                            assert(
+                                String.from(heap, of(other.as_slice(), *alphabet)).as_str() ==
+                                    changed.as_str(),
+                            )
+                        },
+                        Err(error) => assert(error.at <= text.len()),
+                    }
+                }
+            }
+        }
+    }
+}

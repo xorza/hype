@@ -220,11 +220,22 @@ jobs:
           compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
       - run: tests/platform/layouts.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+      # So a test makes gamepads, and has them as the person at a machine has.
+      - run: |
+          printf 'KERNEL=="uinput", MODE="0666"\nKERNEL=="event*", MODE="0666"\n' | sudo tee /etc/udev/rules.d/99-gamepads.rules
+          sudo udevadm control --reload
+          sudo modprobe uinput
+          sudo udevadm trigger --name-match=uinput --settle
+          test -w /dev/uinput
       - name: a window and a triangle
         run: |
           "$RUNNER_TEMP/hype" build examples/triangle --output "$RUNNER_TEMP/triangle"
           "$RUNNER_TEMP/hype" build tests/window/events --output "$RUNNER_TEMP/events"
           XDG_RUNTIME_DIR="$RUNNER_TEMP" tests/window/compositor.py --validated "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/events"
+      - name: a terminal
+        run: |
+          "$RUNNER_TEMP/hype" build tests/terminal --output "$RUNNER_TEMP/keys"
+          tests/terminal/terminal.py "$RUNNER_TEMP/keys"
       # The layer prints what it finds among what the program does.
       - name: what a GPU gives back
         env:
@@ -270,6 +281,11 @@ jobs:
         run: |
           "$RUNNER_TEMP/hype.exe" build tests/window/events --output "$RUNNER_TEMP/events.exe"
           python tests/window/desktop.py "$RUNNER_TEMP/events.exe"
+      - name: a terminal
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/hype.exe" build tests/terminal --output "$RUNNER_TEMP/keys.exe"
+          python tests/terminal/terminal.py "$RUNNER_TEMP/keys.exe"
 
   # The GPU of these machines is a pretended one without Metal 4, so nothing is drawn here.
   desktop-macos:
@@ -290,6 +306,11 @@ jobs:
         run: |
           "$RUNNER_TEMP/hype" build tests/window/events --output "$RUNNER_TEMP/events"
           tests/window/mac_desktop.py "$RUNNER_TEMP/window" "$RUNNER_TEMP/events"
+      - name: a terminal
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/hype" build tests/terminal --output "$RUNNER_TEMP/keys"
+          tests/terminal/terminal.py "$RUNNER_TEMP/keys"
 
   workflows:
     name: workflow checks

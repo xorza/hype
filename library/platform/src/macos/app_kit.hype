@@ -16,6 +16,7 @@ export struct ApplicationMethods {
     export sharedApplication: Method[extern fn(Id, Selector) -> Id],
     export setActivationPolicy_: Method[extern fn(Id, Selector, isize) -> bool],
     export activateIgnoringOtherApps_: Method[extern fn(Id, Selector, bool)],
+    export delegate: Method[extern fn(Id, Selector) -> Id],
     export setDelegate_: Method[extern fn(Id, Selector, Id)],
     export mainMenu: Method[extern fn(Id, Selector) -> Id],
     export setMainMenu_: Method[extern fn(Id, Selector, Id)],
@@ -79,6 +80,11 @@ export struct WindowMethods {
     export zoom_: Method[extern fn(Id, Selector, Id)],
     export toggleFullScreen_: Method[extern fn(Id, Selector, Id)],
     export miniaturize_: Method[extern fn(Id, Selector, Id)],
+    export standardWindowButton_: Method[extern fn(Id, Selector, usize) -> Id],
+    export isEnabled: Method[extern fn(Id, Selector) -> bool],
+    export performSelector_withObject_afterDelay_: Method[
+        extern fn(Id, Selector, Selector, Id, f64),
+    ],
     export invalidateCursorRectsForView_: Method[extern fn(Id, Selector, Id)],
     export convertPointToScreen_: Method[extern fn(Id, Selector, CGPoint) -> CGPoint],
     export convertRectToScreen_: Method[extern fn(Id, Selector, CGRect) -> CGRect],
@@ -142,7 +148,7 @@ export struct CursorMethods {
 
 impl MethodTable for CursorMethods { }
 
-/// What the screens are asked, the lists and texts that the frameworks give, the clipboard and the menu.
+/// What the screens are asked, the lists and texts that the frameworks give, and the clipboard.
 @derive(Copy)
 export struct FoundationMethods {
     export screens: Method[extern fn(Id, Selector) -> Id],
@@ -166,16 +172,51 @@ export struct FoundationMethods {
     export clearContents: Method[extern fn(Id, Selector) -> isize],
     export setString_forType_: Method[extern fn(Id, Selector, Id, Id) -> bool],
     export stringForType_: Method[extern fn(Id, Selector, Id) -> Id],
+}
+
+impl MethodTable for FoundationMethods { }
+
+/// What an `NSMenu` and an `NSMenuItem` are asked.
+@derive(Copy)
+export struct MenuMethods {
     export addItem_: Method[extern fn(Id, Selector, Id)],
     export addItemWithTitle_action_keyEquivalent_: Method[
         extern fn(Id, Selector, Id, Selector, Id) -> Id,
     ],
-    export setKeyEquivalentModifierMask_: Method[extern fn(Id, Selector, usize)],
     export cancelTracking: Method[extern fn(Id, Selector)],
+    export itemAtIndex_: Method[extern fn(Id, Selector, isize) -> Id],
+    export numberOfItems: Method[extern fn(Id, Selector) -> isize],
+    export removeItemAtIndex_: Method[extern fn(Id, Selector, isize)],
+    export separatorItem: Method[extern fn(Id, Selector) -> Id],
+    export setAutoenablesItems_: Method[extern fn(Id, Selector, bool)],
+    export setEnabled_: Method[extern fn(Id, Selector, bool)],
+    export setKeyEquivalentModifierMask_: Method[extern fn(Id, Selector, usize)],
+    export setState_: Method[extern fn(Id, Selector, isize)],
     export setSubmenu_: Method[extern fn(Id, Selector, Id)],
+    export setTag_: Method[extern fn(Id, Selector, isize)],
+    export setTarget_: Method[extern fn(Id, Selector, Id)],
+    export setTitle_: Method[extern fn(Id, Selector, Id)],
+    export submenu: Method[extern fn(Id, Selector) -> Id],
+    export tag: Method[extern fn(Id, Selector) -> isize],
 }
 
-impl MethodTable for FoundationMethods { }
+impl MethodTable for MenuMethods { }
+
+/// What a view is asked to hear of what is dragged over it, and what is asked of that and of its files.
+@derive(Copy)
+export struct DragMethods {
+    export registerForDraggedTypes_: Method[extern fn(Id, Selector, Id)],
+    export draggingPasteboard: Method[extern fn(Id, Selector) -> Id],
+    export draggingLocation: Method[extern fn(Id, Selector) -> CGPoint],
+    export draggingSourceOperationMask: Method[extern fn(Id, Selector) -> usize],
+    export canReadObjectForClasses_options_: Method[extern fn(Id, Selector, Id, Id) -> bool],
+    export readObjectsForClasses_options_: Method[extern fn(Id, Selector, Id, Id) -> Id],
+    export numberWithBool_: Method[extern fn(Id, Selector, bool) -> Id],
+    export dictionaryWithObject_forKey_: Method[extern fn(Id, Selector, Id, Id) -> Id],
+    export path: Method[extern fn(Id, Selector) -> Id],
+}
+
+impl MethodTable for DragMethods { }
 
 /// All of them.
 @derive(Copy)
@@ -187,6 +228,8 @@ export struct AppKitMethods {
     export view: ViewMethods,
     export cursor: CursorMethods,
     export foundation: FoundationMethods,
+    export menu: MenuMethods,
+    export drag: DragMethods,
     export layer: LayerMethods,
 }
 
@@ -200,6 +243,8 @@ impl AppKitMethods {
             view: ViewMethods.load(),
             cursor: CursorMethods.load(),
             foundation: FoundationMethods.load(),
+            menu: MenuMethods.load(),
+            drag: DragMethods.load(),
             layer: LayerMethods.load(),
         )
     }
@@ -209,17 +254,22 @@ impl AppKitMethods {
 export comptime NOWHERE = NSRange(location: NSNotFound, length: 0)
 
 export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardTypeString: Id
+export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardTypeFileURL: Id
+export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardURLReadingFileURLsOnlyKey: Id
 export unsafe extern "/System/Library/Frameworks/Foundation.framework/Foundation" let NSDefaultRunLoopMode: Id
 export unsafe extern "/System/Library/Frameworks/Foundation.framework/Foundation" let NSRunLoopCommonModes: Id
 
 export comptime NSNotFound = 0x7fff_ffff_ffff_ffff_usize
 export comptime NSApplicationActivationPolicyRegular = 0_isize
 export comptime NSTerminateCancel = 0_usize
+export comptime NSDragOperationNone = 0_usize
+export comptime NSDragOperationCopy = 1_usize
 export comptime NSBackingStoreBuffered = 2_usize
 export comptime NSWindowStyleMaskTitled = 1_usize
 export comptime NSWindowStyleMaskClosable = 2_usize
 export comptime NSWindowStyleMaskMiniaturizable = 4_usize
 export comptime NSWindowStyleMaskResizable = 8_usize
+export comptime NSWindowMiniaturizeButton = 1_usize
 export comptime NSWindowTabbingModeDisallowed = 2_isize
 export comptime NSWindowCollectionBehaviorFullScreenPrimary = 128_usize
 export comptime NSViewLayerContentsRedrawDuringViewResize = 2_isize

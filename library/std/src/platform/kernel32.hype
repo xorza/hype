@@ -109,7 +109,8 @@ pub(parent) unsafe extern fn FindFirstFileW(pattern: *u16, found: *mut u8) -> is
 pub(parent) unsafe extern fn FindNextFileW(find: isize, found: *mut u8) -> i32
 pub(parent) unsafe extern fn GetActiveProcessorCount(group: u32) -> u32
 pub(parent) unsafe extern fn GetCommandLineW() -> *u16
-pub(parent) unsafe extern fn GetConsoleMode(console: isize, mode: *mut u32) -> i32
+pub unsafe extern fn GetConsoleMode(console: isize, mode: *mut u32) -> i32
+pub(parent) unsafe extern fn GetConsoleScreenBufferInfo(console: isize, into: *mut u16) -> i32
 pub(parent) unsafe extern fn GetCurrentProcess() -> isize
 pub(parent) unsafe extern fn GetCurrentProcessId() -> u32
 pub(parent) unsafe extern fn GetCurrentThreadId() -> u32
@@ -137,6 +138,7 @@ pub(parent) unsafe extern fn GetFullPathNameW(
     name: usize,
 ) -> u32
 pub unsafe extern fn GetLastError() -> u32
+pub unsafe extern fn GetNumberOfConsoleInputEvents(console: isize, count: *mut u32) -> i32
 pub(parent) unsafe extern fn GetOverlappedResult(
     file: isize,
     overlapped: *mut u64,
@@ -181,6 +183,12 @@ pub unsafe extern fn PostQueuedCompletionStatus(
 ) -> i32
 pub(parent) unsafe extern fn QueryPerformanceCounter(count: *mut i64) -> i32
 pub(parent) unsafe extern fn QueryPerformanceFrequency(count: *mut i64) -> i32
+pub unsafe extern fn ReadConsoleInputW(
+    console: isize,
+    into: *mut u32,
+    len: u32,
+    read: *mut u32,
+) -> i32
 pub(parent) unsafe extern fn ReadConsoleW(
     console: isize,
     into: *mut u16,
@@ -197,6 +205,7 @@ pub(parent) unsafe extern fn ReadFile(
 ) -> i32
 pub(parent) unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
 pub(parent) unsafe extern fn RemoveDirectoryW(path: *u16) -> i32
+pub unsafe extern fn SetConsoleMode(console: isize, mode: u32) -> i32
 pub unsafe extern fn SetEvent(event: isize) -> i32
 pub(parent) unsafe extern fn SetFileAttributesW(path: *u16, attributes: u32) -> i32
 pub(parent) unsafe extern fn SetFileInformationByHandle(

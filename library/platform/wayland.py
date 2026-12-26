@@ -46,6 +46,7 @@ INTERFACES = {
     "fractional-scale-v1": {"wp_fractional_scale_manager_v1": 1, "wp_fractional_scale_v1": 1},
     "cursor-shape-v1": {"wp_cursor_shape_device_v1": 1, "wp_cursor_shape_manager_v1": 1},
     "pointer-warp-v1": {"wp_pointer_warp_v1": 1},
+    "xdg-foreign-unstable-v2": {"zxdg_exported_v2": 1, "zxdg_exporter_v2": 1},
     "text-input-unstable-v3": {"zwp_text_input_manager_v3": 1, "zwp_text_input_v3": 1},
 }
 

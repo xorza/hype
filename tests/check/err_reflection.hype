@@ -48,6 +48,27 @@ fn of_enum[E]() {
     comptime for v in E.variants { let a = v.type }
     comptime for f in E.fields { }
 }
+// A default is a struct's field's, where it is written.
+struct Given { given: i32 = 2, without: i32, wrong: i32 = missing }
+fn defaults[T]() {
+    comptime for f in T.fields {
+        let a: bool = f.default
+        comptime D = f.default
+        let b = f.default.size
+        let c = f.has_default()
+        let d: f.default = 1
+    }
+}
+fn variant_defaults[T]() {
+    comptime for v in T.variants {
+        comptime for f in v.fields { let a = f.default }
+    }
+}
+fn ids[T]() {
+    let a: u32 = T.id
+    let b = T.id.size
+    comptime for f in T.fields { let c = f.id }
+}
 // A list is counted by `len()`, and gives nothing else.
 fn lists[E]() {
     let a = E.variants.count()
@@ -94,6 +115,10 @@ fn main() {
     forms(&v)
     of_enum[Shape]()
     lists[Shape]()
+    defaults[Given]()
+    defaults[(a: i32)]()
+    variant_defaults[Shape]()
+    ids[Vec2]()
     mix(&v, &(a: 1_i32))
     pick("a", "b").drop()
     mut t = "x"

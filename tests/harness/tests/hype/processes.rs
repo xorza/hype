@@ -150,6 +150,7 @@ fn starts_others(package: &Path) {
     const SEEN: &str = "\
 both outputs
 bytes
+a log
 19 arguments
 variables
 each end

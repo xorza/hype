@@ -12,17 +12,20 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use event.Event
-use macos.frame.Frame
+use macos.drag.Over
+use macos.frame.{Frame, Minimizing}
 use macos.keyboard.Keyboard
 use macos.mac_windows.MacWindows
 use macos.monitors
+use macos.pad_devices.PadDevices
 use macos.text_input.Composition
 use mouse.Mouse
+use pads.Pads
 use platform.macos.app_kit
 use platform.macos.app_kit.AppKitMethods
 use platform.macos.core_foundation.{CFRunLoopGetMain, CFRunLoopWakeUp}
 use platform.macos.core_graphics.{CGPoint, CGRect}
-use platform.macos.objective_c.{Id, class}
+use platform.macos.objective_c.{Id, class, selector}
 use platform.surface.Pixels
 use pointer.Place
 use waker.Waker
@@ -46,7 +49,11 @@ pub struct State {
     pub events: Deque[Event],
     pub keyboard: Keyboard,
     pub mouse: Mouse,
+    pub dragged: Option[Over],
     pub composition: Composition,
+    pub pads: Pads,
+    /// Once the program asked for them.
+    pub pad_devices: Option[PadDevices],
     /// The pointer that is not seen, an `NSCursor`.
     pub hidden: Id,
     pub window_next: u64,
@@ -151,7 +158,7 @@ impl State {
             (post.call)(application, post.name, event, true)
             let menu = methods.application.mainMenu
             let menu = (menu.call)(application, menu.name)
-            let cancel = methods.foundation.cancelTracking
+            let cancel = methods.menu.cancelTracking
             (cancel.call)(menu, cancel.name)
         }
     }
@@ -224,17 +231,45 @@ impl State {
                 return
             }
             if wants == is_fullscreen {
-                let is_minimized = replace(&mut (*state).window_mut(id).wish.is_minimized, false)
-                // It has no place for one that is fullscreen.
-                if is_minimized && !is_fullscreen {
-                    (methods.miniaturize_.call)(window, methods.miniaturize_.name, Id())
-                }
+                State.minimize(state, id)
                 return
             }
             if wants {
                 State.go_to_monitor(state, id)
             }
             (methods.toggleFullScreen_.call)(window, methods.toggleFullScreen_.name, Id())
+        }
+    }
+
+    /// Minimizes the window if that is asked for.
+    ///
+    /// AppKit passes over it while the button for it in the window's title is off, as it is for
+    /// [some 200 ms](https://github.com/libsdl-org/SDL/commit/4d9e6e5f7098a47181e4a367c293715f12960c32) after the window was fullscreen, and
+    /// tells nobody once it is on.
+    unsafe fn minimize(state: *mut State, id: WindowId) {
+        unsafe {
+            let frame = (*state).window_mut(id)
+            let look_count = match frame.wish.minimized {
+                .Asked(look_count) => look_count,
+                _ => return,
+            }
+            frame.wish.minimized = Minimizing.No
+            // It has no place for one that is fullscreen.
+            if frame.state.is_fullscreen {
+                return
+            }
+            let window = frame.window
+            let methods = &(*state).methods.window
+            let find = methods.standardWindowButton_
+            let button = (find.call)(window, find.name, app_kit.NSWindowMiniaturizeButton)
+            if (methods.isEnabled.call)(button, methods.isEnabled.name) {
+                (methods.miniaturize_.call)(window, methods.miniaturize_.name, Id())
+            } else if look_count < LOOK_COUNT_MAX {
+                frame.wish.minimized = Minimizing.Waiting(look_count + 1)
+                let perform = methods.performSelector_withObject_afterDelay_
+                let again = selector("minimizeAgain:\0")
+                (perform.call)(frame.view, perform.name, again, Id(), LOOK_S)
+            }
         }
     }
 
@@ -274,7 +309,7 @@ impl State {
                 Some(id) => self.windows.iter().any(|it| it.news.id == id),
                 None => true,
             }
-            if is_told {
+            if is_told && self.pads.hear(&event, &mut self.events) {
                 return Some(Next(event: event.move(), demanded: None))
             }
         }
@@ -312,6 +347,10 @@ impl State {
         self.find(id) else { panic("${FOREIGN}") }
     }
 }
+
+/// How long to wait between two looks at whether a window can be minimized, and how often to look: for 3 s, after which it stays as it is.
+comptime LOOK_S = 0.05_f64
+comptime LOOK_COUNT_MAX = 60_u32
 
 struct Next {
     event: Event,

@@ -6,39 +6,22 @@
 use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.deque.Deque
-use core.iter.Iterator
-use core.marker.Copy
 use core.{mem, target}
-use core.ops.Destroy
-use core.panic.assert
 use core.string.String
 use core.target.Os
 use core.vec.Vec
 use event.Event
-use linux.listener.Listener
-use platform.linux.{system, wayland_protocol}
+use linux.offer.{KINDS, Offer}
+use linux.pipe.{End, File, Reading, TURN_LEN, is_later}
+use platform.linux.system
 use platform.linux.system.pollfd
-use platform.linux.wayland.text
-use platform.linux.wayland_protocol.{
-    Object, WlDataDevice, WlDataDeviceManager, WlDataOffer, WlDataSource,
-}
+use platform.linux.wayland_protocol.{Object, WlDataDevice, WlDataSource, WlDataSourceEvent}
 
-/// The kinds of a text, the best first. The second is X's name for the first.
-comptime KINDS = ["text/plain;charset=utf-8\0", "UTF8_STRING\0", "text/plain\0"]
-/// How many bytes go through a pipe in one turn of the loop, which is as many as Linux keeps in one.
-comptime TURN_LEN = 65_536_usize
-/// The longest text that is read, so a program that never ends its text does not take all the memory.
-comptime READ_LEN_MAX = 268_435_456_usize
 /// How many programs may read at once what this one gave.
 comptime SENDS_MAX = 16_usize
 
 pub struct Clipboard {
     heap: Heap,
-    listener: Listener,
-    manager: WlDataDeviceManager,
-    device: WlDataDevice,
-    /// What the compositor speaks of, until it says what it is of.
-    offered: Option[Offer],
     /// What another program gave.
     selection: Option[Offer],
     /// What this one gave.
@@ -47,91 +30,42 @@ pub struct Clipboard {
     sendings: Vec[Sending],
 }
 
-/// By `kind` it is of `KINDS`, the best that it has.
-@derive(Copy)
-struct Offer { object: WlDataOffer, kind: Option[usize] }
-
 struct Given { source: WlDataSource, text: String }
-
-struct Reading { pipe: File, bytes: Vec[u8] }
 
 /// `text` from its byte `at` on is still to be sent.
 struct Sending { pipe: File, text: String, at: usize }
 
-struct File { number: i32 }
-
-impl Destroy for File {
-    fn destroy(self: &mut Self) {
-        unsafe { system.close(self.number) }.drop()
-    }
-}
-
 impl Clipboard {
-    pub unsafe fn new(
-        heap: Heap,
-        listener: Listener,
-        manager: WlDataDeviceManager,
-        device: WlDataDevice,
-    ) -> Clipboard {
-        unsafe { listener.listen(device) }
-        Clipboard(
-            heap:,
-            listener:,
-            manager:,
-            device:,
-            offered: None,
-            selection: None,
-            given: None,
-            reading: None,
-            sendings: Vec.new(heap),
-        )
+    pub fn new(heap: Heap) -> Clipboard {
+        Clipboard(heap:, selection: None, given: None, reading: None, sendings: Vec.new(heap))
     }
 
     pub unsafe fn end(self: Self) {
         unsafe {
-            for offer in &[self.offered, self.selection] {
-                if *offer is Some(offer) {
-                    offer.object.destroy()
-                }
+            if self.selection is Some(offer) {
+                offer.end()
             }
             if &self.given is Some(given) {
                 given.source.destroy()
             }
-            self.device.release()
         }
     }
 
-    pub unsafe fn take(self: &mut Self, event: &wayland_protocol.Event) {
+    /// Another program gave this, or nobody gives anything any more.
+    pub unsafe fn select(self: &mut Self, offer: Option[Offer]) {
+        if mem.replace(&mut self.selection, offer) is Some(earlier) {
+            unsafe { earlier.end() }
+        }
+    }
+
+    pub unsafe fn take(self: &mut Self, source: WlDataSource, event: &WlDataSourceEvent) {
         unsafe {
             match *event {
-                .WlDataDevice(event: .DataOffer(id), ..) => {
-                    let object = id else { return }
-                    self.listener.listen(object)
-                    let offer = Some(Offer(object:, kind: None))
-                    end_offer(mem.replace(&mut self.offered, offer))
-                },
-                .WlDataOffer(object:, event: .Offer(mime_type)) => {
-                    if &mut self.offered is Some(offer) && offer.object.is_same(object) {
-                        offer.kind = better(offer.kind, text(mime_type))
-                    }
-                },
-                .WlDataDevice(event: .Selection(_), ..) => {
-                    // The one it names is what was offered last, and where it names none nothing was.
-                    let offered = mem.replace(&mut self.offered, None)
-                    end_offer(mem.replace(&mut self.selection, offered))
-                },
-                // Something is dragged over a window, of which nothing is taken.
-                .WlDataDevice(event: .Enter(..), ..) => {
-                    end_offer(mem.replace(&mut self.offered, None))
-                },
-                .WlDataSource(object:, event: .Send(fd:, ..)) => self.send(
-                    object,
-                    File(number: fd),
-                ),
+                .Send(fd:, ..) => self.send(source, File(number: fd)),
                 // Another program gave something.
-                .WlDataSource(object:, event: .Cancelled) => {
-                    if &self.given is Some(given) && given.source.is_same(object) {
-                        object.destroy()
+                .Cancelled => {
+                    if &self.given is Some(given) && given.source.is_same(source) {
+                        source.destroy()
                         self.given = None
                     }
                 },
@@ -150,15 +84,19 @@ impl Clipboard {
         }
     }
 
-    /// Gives `text` to the other programs. By `serial` the compositor knows that the person did something here.
-    pub unsafe fn give(self: &mut Self, text: &Str, serial: u32) {
+    /// Gives `text` to the other programs, by a new `source`.
+    pub unsafe fn give(
+        self: &mut Self,
+        text: &Str,
+        source: WlDataSource,
+        device: WlDataDevice,
+        serial: u32,
+    ) {
         unsafe {
-            let source = self.manager.create_data_source()
-            self.listener.listen(source)
             for kind in &KINDS {
                 source.offer(kind.as_bytes().as_ptr())
             }
-            self.device.set_selection(Some(source), serial)
+            device.set_selection(Some(source), serial)
             let given = Given(source:, text: String.from(self.heap, text))
             if mem.replace(&mut self.given, Some(given.move())) is Some(earlier) {
                 earlier.source.destroy()
@@ -182,19 +120,7 @@ impl Clipboard {
 
     unsafe fn start_reading(self: &Self) -> Option[Reading] {
         let offer = self.selection?
-        let kind = offer.kind?
-        unsafe {
-            mut ends = [0_i32, 0_i32]
-            if system.pipe2(ends.as_mut_slice().as_mut_ptr(), system.O_CLOEXEC) != 0 {
-                return None
-            }
-            let pipe = File(number: ends[0])
-            // The other end stays as programs expect one, and is theirs alone, or the text never ends.
-            let theirs = File(number: ends[1])
-            system.fcntl(pipe.number, system.F_SETFL, system.O_NONBLOCK).drop()
-            offer.object.receive(KINDS[kind].as_bytes().as_ptr(), theirs.number)
-            Some(Reading(pipe: pipe.move(), bytes: Vec.new(self.heap)))
-        }
+        unsafe { offer.read(self.heap, KINDS[offer.kind?]) }
     }
 
     /// Adds the pipes that something is to be done with to what `poll` waits for.
@@ -228,34 +154,6 @@ impl Clipboard {
     }
 }
 
-/// How a text ended.
-@derive(Copy, Eq)
-enum End { Whole, Broken }
-
-impl Reading {
-    unsafe fn go_on(self: &mut Self) -> Option[End] {
-        let len = self.bytes.len()
-        if len >= READ_LEN_MAX {
-            return Some(End.Broken)
-        }
-        self.bytes.resize(len + TURN_LEN, 0)
-        let room = &mut self.bytes.as_mut_slice()[len..]
-        let count = unsafe { system.read(self.pipe.number, room.as_mut_ptr(), TURN_LEN) }
-        let has_failed = count < 0 && !is_later()
-        self.bytes.truncate(len + if count > 0 { usize.from(count) } else { 0 })
-        if has_failed { Some(End.Broken) } else if count == 0 { Some(End.Whole) } else { None }
-    }
-
-    /// Nothing where it has none: a compositor that lets no program read ends the text at once.
-    fn text(self: Self) -> Option[String] {
-        if self.bytes.is_empty() {
-            return None
-        }
-        let Reading(bytes:, ..) = self.move()
-        String.from_bytes(bytes.move())
-    }
-}
-
 impl Sending {
     unsafe fn go_on(self: &mut Self) -> Option[End] {
         let left = &self.text.as_str().as_bytes()[self.at..]
@@ -272,33 +170,4 @@ impl Sending {
         }
         if self.at == self.text.len() { Some(End.Whole) } else { None }
     }
-}
-
-/// Whether the last call failed only as the pipe is not ready.
-fn is_later() -> bool {
-    let code = unsafe { system.errno() }
-    code == system.EAGAIN || code == system.EINTR
-}
-
-unsafe fn end_offer(offer: Option[Offer]) {
-    if offer is Some(offer) {
-        unsafe { offer.object.destroy() }
-    }
-}
-
-/// The better one of a kind that an offer has and one more, whose name has no zero at its end.
-fn better(has: Option[usize], name: &Str) -> Option[usize] {
-    let new = KINDS.iter().position(|it| it.strip_suffix("\0") == Some(name)) else { return has }
-    match has {
-        Some(old) => Some(min(old, new)),
-        None => Some(new),
-    }
-}
-
-test "the best kind of text is taken, in whatever order they are offered" {
-    assert(better(None, "image/png") == None)
-    assert(better(None, "text/plain") == Some(2))
-    assert(better(Some(2), "text/plain;charset=utf-8") == Some(0))
-    assert(better(Some(0), "UTF8_STRING") == Some(0))
-    assert(better(Some(1), "text/html") == Some(1))
 }

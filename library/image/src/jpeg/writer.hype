@@ -1,0 +1,289 @@
+use color.Color
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.panic.assert
+use core.simd.Simd
+use core.vec.Vec
+use image.{Channels, Image, Samples}
+use image_error.UnwritableError
+use jpeg.bit_writer.BitWriter
+use jpeg.code_maker.MadeCodes
+use jpeg.forward.{Shares, frequencies, shares_of}
+use jpeg.planes.Planes
+use jpeg.scan.ZIGZAG
+
+/// What the frequencies are divided by at a quality of 50, row by row, of brightness and of the differences, by K.1 of the standard.
+comptime STEPS: Array[Array[u8, 64], 2] = [
+    [
+        16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69,
+        56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81,
+        104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
+    ],
+    [
+        17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99,
+        99, 47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+        99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+    ],
+]
+
+/// From here on the differences have as many samples as the brightness.
+comptime FULL_FROM = 90_u8
+/// The most that a part of a profile may have in a segment, beside what says that it is one.
+comptime PROFILE_PART = 65_519_usize
+
+/// The blocks of a picture, 64 numbers each, in the order that the file has them.
+struct Blocks {
+    numbers: Vec[i16],
+    /// How many of brightness there are in a unit, before one of each difference.
+    bright: usize,
+    /// How many there are in a unit.
+    of_unit: usize,
+}
+
+pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result[Vec[u8], UnwritableError] {
+    assert(quality >= 1)
+    assert(quality <= 100)
+    if image.width() > 0xffff || image.height() > 0xffff {
+        fail UnwritableError.TooLarge
+    }
+    if image.channels().has_alpha() && !is_opaque(image) {
+        fail UnwritableError.HasAlpha
+    }
+    let is_gray = image.channels() == Channels.Gray || image.channels() == Channels.GrayAlpha
+    let count = if is_gray { 1_u8 } else { 3 }
+    let is_halved = !is_gray && quality < FULL_FROM
+    let tables = if is_gray { 1_usize } else { 2 }
+
+    mut file: Vec[u8] = Vec.from_slice(heap, &[0xff, 0xd8])
+    // Version 1.1, with no size of a pixel but that it is square, and no small picture.
+    put_segment(&mut file, 0xe0, &["JFIF\0".as_bytes(), &[1, 1, 0, 0, 1, 0, 1, 0, 0]])
+    match &image.color {
+        // Which is what one that says nothing is taken for.
+        .Unsaid | .Srgb => (),
+        .Profile(icc) => put_profile(&mut file, icc.as_slice())?,
+        .Coded(_) | .Gamma(_) => fail UnwritableError.Color,
+    }
+    mut shares: Array[Shares, 2] = Array.filled(Array.filled(0.0))
+    for nth in 0..tables {
+        let steps = steps_of(&STEPS[nth], quality)
+        shares[nth] = shares_of(&steps)
+        mut ordered: Array[u8, 64] = Array.filled(0)
+        for at in 0..64_usize {
+            ordered[at] = steps[usize.from(ZIGZAG[at])]
+        }
+        put_segment(&mut file, 0xdb, &[&[u8.from(nth)], ordered.as_slice()])
+    }
+    let size = [
+        8,
+        u8.wrapping_from(image.height() >> 8),
+        u8.wrapping_from(image.height()),
+        u8.wrapping_from(image.width() >> 8),
+        u8.wrapping_from(image.width()),
+        count,
+    ]
+    let parts = [1_u8, if is_halved { 0x22 } else { 0x11 }, 0, 2, 0x11, 1, 3, 0x11, 1]
+    put_segment(&mut file, 0xc0, &[size.as_slice(), &parts.as_slice()[..usize.from(count) * 3]])
+
+    let blocks = blocks_of(heap, image, is_halved, is_gray, &shares)
+    let codes = codes_of(heap, &blocks, tables)
+    for at in 0..codes.len() {
+        // The kind above the number of the table.
+        let head = u8.from(at % 2 << 4 | at / 2)
+        put_segment(
+            &mut file,
+            0xc4,
+            &[&[head], codes[at].counts.as_slice(), codes[at].symbols.as_slice()],
+        )
+    }
+    // All frequencies, and all of their bits.
+    let of_parts = [1_u8, 0, 2, 0x11, 3, 0x11]
+    put_segment(
+        &mut file,
+        0xda,
+        &[&[count], &of_parts.as_slice()[..usize.from(count) * 2], &[0, 63, 0]],
+    )
+    file = put_blocks(file.move(), &blocks, codes.as_slice())
+    file.push_all(&[0xff, 0xd9])
+    file.move()
+}
+
+fn put_segment(file: &mut Vec[u8], marker: u8, parts: &[&[u8]]) {
+    mut len = 2_usize
+    for part in parts {
+        len += part.len()
+    }
+    let len = u16.from(len)
+    file.push_all(&[0xff, marker, u8.wrapping_from(len >> 8), u8.wrapping_from(len)])
+    for part in parts {
+        file.push_all(*part)
+    }
+}
+
+fn put_profile(file: &mut Vec[u8], icc: &[u8]) -> Result[(), UnwritableError] {
+    let count = (icc.len() + PROFILE_PART - 1) / PROFILE_PART
+    if count > 255 {
+        fail UnwritableError.Color
+    }
+    for nth in 0..count {
+        let part = &icc[nth * PROFILE_PART..min((nth + 1) * PROFILE_PART, icc.len())]
+        put_segment(
+            file,
+            0xe2,
+            &["ICC_PROFILE\0".as_bytes(), &[u8.from(nth + 1), u8.from(count)], part],
+        )
+    }
+}
+
+fn is_opaque(image: &Image) -> bool {
+    let count = image.channels().count()
+    let pixels = image.samples().len() / count
+    for nth in 1..pixels + 1 {
+        let is_full = match image.samples() {
+            .Bits8(samples) => samples[nth * count - 1] == 0xff,
+            .Bits16(samples) => samples[nth * count - 1] == 0xffff,
+        }
+        if !is_full {
+            return false
+        }
+    }
+    true
+}
+
+/// What the frequencies are divided by, by the scale that libjpeg made usual.
+fn steps_of(usual: &Array[u8, 64], quality: u8) -> Array[u8, 64] {
+    let percent = if quality < 50 { 5000 / u32.from(quality) } else { 200 - u32.from(quality) * 2 }
+    mut steps: Array[u8, 64] = Array.filled(0)
+    for nth in 0..64_usize {
+        steps[nth] = u8.from(min(max((u32.from(usual[nth]) * percent + 50) / 100, 1), 255))
+    }
+    steps
+}
+
+fn blocks_of(
+    heap: Heap,
+    image: &Image,
+    is_halved: bool,
+    is_gray: bool,
+    shares: &Array[Shares, 2],
+) -> Blocks {
+    let across = if is_halved { 2_usize } else { 1 }
+    let width = usize.from(image.width())
+    let height = usize.from(image.height())
+    let side = 8 * across
+    let units_across = (width + side - 1) / side
+    let units_down = (height + side - 1) / side
+    let bright = across * across
+    let of_unit = bright + if is_gray { 0 } else { 2 }
+    mut numbers = Vec.filled(heap, units_across * units_down * of_unit * 64, 0_i16)
+    mut planes = Planes.new(heap, image, is_halved)
+    mut at = 0_usize
+    for down in 0..units_down {
+        planes.read(image, down * side)
+        for unit in 0..units_across {
+            for nth in 0..bright {
+                let x = unit * across + nth % across
+                let y = nth / across
+                let start = at * 64
+                if (down * across + y) * 8 >= height {
+                    // What lies below the picture is as short as can be: the brightness of the block that is written before, with nothing else.
+                    // That is the last one of the row above.
+                    let before = numbers[start - (nth % across + 1) * 64]
+                    numbers[start] = before
+                } else if x * 8 >= width {
+                    let before = numbers[start - 64]
+                    numbers[start] = before
+                } else {
+                    let samples = &planes.component(0)[y * 8 * planes.stride + x * 8..]
+                    (&mut numbers.as_mut_slice()[start..start + 64]).copy_from(
+                        frequencies(samples, planes.stride, &shares[0]).as_slice(),
+                    )
+                }
+                at += 1
+            }
+            for nth in 1..of_unit - bright + 1 {
+                let samples = &planes.component(nth)[unit * 8..]
+                (&mut numbers.as_mut_slice()[at * 64..at * 64 + 64]).copy_from(
+                    frequencies(samples, planes.stride, &shares[1]).as_slice(),
+                )
+                at += 1
+            }
+        }
+    }
+    Blocks(numbers: numbers.move(), bright:, of_unit:)
+}
+
+/// Those of the first frequencies and of the others, of brightness and then of the differences.
+fn codes_of(heap: Heap, blocks: &Blocks, tables: usize) -> Vec[MadeCodes] {
+    mut times: Array[Array[u32, 256], 4] = Array.filled(Array.filled(0))
+    blocks.each_symbol(
+        &mut |table: usize, symbol: u8, _bits: u32| times[table][usize.from(symbol)] += 1,
+    )
+    mut codes: Vec[MadeCodes] = Vec.new(heap)
+    for table in 0..tables * 2 {
+        codes.push(MadeCodes.new(heap, &times[table]))
+    }
+    codes.move()
+}
+
+fn put_blocks(file: Vec[u8], blocks: &Blocks, codes: &[MadeCodes]) -> Vec[u8] {
+    mut writer = BitWriter.new(file.move())
+    blocks.each_symbol(&mut |table: usize, symbol: u8, bits: u32| {
+        let word = codes[table].words[usize.from(symbol)]
+        let len = u32.from(symbol & 15)
+        writer.put((word >> 8) << len | bits, (word & 0xff) + len)
+    })
+    writer.end()
+}
+
+impl Blocks {
+    /// Calls `put` with each symbol, the table it is of, and the bits of the number after it, whose count are the symbol's low 4.
+    fn each_symbol(self: &Self, put: &mut fn(usize, u8, u32)) {
+        mut before: Array[i32, 3] = Array.filled(0)
+        for at in 0..self.numbers.len() / 64 {
+            let nth = at % self.of_unit
+            let part = if nth < self.bright { 0 } else { nth - self.bright + 1 }
+            let table = min(part, 1) * 2
+            let block = &self.numbers.as_slice()[at * 64..at * 64 + 64]
+            let (len:, bits:) = number(i32.from(block[0]) - before[part])
+            before[part] = i32.from(block[0])
+            put(table, u8.from(len), bits)
+            mut left = others(block)
+            mut last = 0_u64
+            while left != 0 {
+                let place = u64.from(left.trailing_zeros())
+                left &= left - 1
+                mut zeros = place - last - 1
+                last = place
+                while zeros > 15 {
+                    put(table + 1, 0xf0, 0)
+                    zeros -= 16
+                }
+                let (len:, bits:) = number(i32.from(block[usize.from(place)]))
+                put(table + 1, u8.wrapping_from(zeros << 4) | u8.wrapping_from(len), bits)
+            }
+            if last < 63 {
+                put(table + 1, 0, 0)
+            }
+        }
+    }
+}
+
+comptime Eight = Simd[i16, 8]
+
+/// A bit for each number of a block that is not 0, without the first one.
+fn others(block: &[i16]) -> u64 {
+    mut found = 0_u64
+    for nth in 0..8_usize {
+        found |= Eight.load(&block[nth * 8..]).ne_each(Eight.filled(0)).to_bits() <<
+            u64.from(nth) * 8
+    }
+    found & !1
+}
+
+/// How many bits a number has, and those, by F.1.2.1 of the standard: one below 0 has each of its bits the other way.
+fn number(number: i32) -> (len: u32, bits: u32) {
+    let sign = number >> 31
+    let size = u32.wrapping_from((number ^ sign) - sign)
+    let len = 32 - size.leading_zeros()
+    (len:, bits: u32.wrapping_from(number + sign) & (1 << len) - 1)
+}

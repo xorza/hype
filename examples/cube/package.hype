@@ -1,0 +1,10 @@
+name = "examples.cube"
+// The driver takes the shaders on this program's word.
+unsafe = true
+dependencies = (
+    std: workspace,
+    platform: workspace,
+    window: workspace,
+    gpu: workspace,
+    linear: workspace,
+)

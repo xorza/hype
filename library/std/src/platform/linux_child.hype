@@ -11,8 +11,8 @@ use core.target.Os
 use intrinsics.{clone_child, syscall}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.linux.{
-    CLONE, LSEEK, SIGPIPE, SIG_DFL, SIG_IGN, STOPS, action_of, close, hold_stops, let_through, map,
-    number, on_signal, poll, result, unmap,
+    CLONE, KILL, LSEEK, SIGPIPE, SIG_DFL, SIG_IGN, STOPS, action_of, close, hold_stops, let_through,
+    map, number, on_signal, poll, result, unmap,
 }
 use platform.{posix, system}
 use platform.text_list.TextList
@@ -23,7 +23,6 @@ comptime DUP3 = number(24, 292)
 comptime IOCTL = number(29, 16)
 comptime CHDIR = number(49, 80)
 comptime PIPE2 = number(59, 293)
-comptime KILL = number(129, 62)
 comptime EXECVE = number(221, 59)
 comptime WAIT4 = number(260, 61)
 comptime MEMFD_CREATE = number(279, 319)

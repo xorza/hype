@@ -228,6 +228,7 @@ test "what else is missing is written" fn(heap: Heap) {
                 n: Wide) -> Self
         }
         pub effect Out { fn put(self: &mut Self, n: u8) }
+        pub effect Far { pub fn go(self: &Self, n: u8) }
         pub fn put(n: u8) uses Out { Out.put(n) }
         pub trait Drawn { fn drawn(self: &Self) uses Out }
         pub async fn waited() -> u8 { 1 }
@@ -301,6 +302,14 @@ test "what else is missing is written" fn(heap: Heap) {
             title: "Add `uses Out` to `drawn`",
             written:
                 "use shapes.{Drawn, Out, put}\nstruct S { }\nimpl Drawn for S {\n    fn drawn(self: &Self)\n            uses Out {\n        put(1)\n    }\n}\n",
+        ),
+        // An operation's `impl` says it.
+        (
+            text:
+                "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl Out for S { fn put(self: &mut Self, n: u8) { ‹self.far.go(n) } }\n",
+            title: "Add `uses Far` to the implementation",
+            written:
+                "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl Out for S\n        uses Far {\n    fn put(self: &mut Self, n: u8) {\n        self.far.go(n)\n    }\n}\n",
         ),
         (
             text: "use shapes.waited\nasync fn f() -> u8 { ‹waited() + 1 }\n",

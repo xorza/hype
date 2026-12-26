@@ -19,7 +19,8 @@ use std.clock.Clock
 use std.fs.Fs
 use std.input.In
 use std.out.Out
-use streams.{print_all, tell}
+use std.terminal.Terminal
+use streams.{page, print_all, tell}
 use syntax.ast.Ast
 use syntax.syntax_errors.render_errors
 
@@ -61,7 +62,7 @@ fn push(
 /// error, and none is to be changed that is not. A file with an error stays as it is, and the
 /// others are formatted. Every file is read before one is written.
 pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[bool, LoadError]
-        uses Clock, Fs, Out {
+        uses Clock, Fs, Out, Terminal {
     mut files = Table.new(heap)
     // A row a file.
     mut rows: Vec[Row] = Vec.new(heap)
@@ -92,7 +93,7 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
             Ast.parse(heap, text)
         }
         if !ast.errors().is_empty() {
-            render_errors(heap, &ast, &files, id, &mut report)
+            render_errors(heap, &ast, &files, id, page(), &mut report)
             continue
         }
         let formatted = format(heap, &ast, text)
@@ -141,7 +142,7 @@ comptime INPUT: &Str = "<stdin>"
 /// module's by which of the two it is with no error, and one of comments alone is both and is
 /// written alike.
 pub fn format_input(heap: Heap) -> Result[bool, LoadError]
-        uses In, Out {
+        uses In, Out, Terminal {
     let text = of_path(heap, INPUT, In.read_text(heap))?
     mut files = Table.new(heap)
     let bare = String.from(heap, unmarked(text.as_str()))
@@ -154,7 +155,7 @@ pub fn format_input(heap: Heap) -> Result[bool, LoadError]
     let ast = if is_module { &module } else { &manifest }
     if !ast.errors().is_empty() {
         mut report = String.new(heap)
-        render_errors(heap, ast, &files, file, &mut report)
+        render_errors(heap, ast, &files, file, page(), &mut report)
         tell(report.as_str())
         return Ok(false)
     }

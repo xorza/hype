@@ -19,7 +19,7 @@ use check.place.{
     through_references,
 }
 use check.reflection.{
-    field_by_name, get, holds_fields, payload_field, reflected_len, variant_of_name,
+    field_by_name, get, holds_items, payload_field, reflected_len, variant_of_name,
 }
 use check.traits.{
     has_bound_method, infer_stated, may_have_method, no_method, oblige, trait_call,
@@ -635,7 +635,7 @@ pub(parent) fn arguments_alone(checker: &mut Checker, args: NodeList) {
         let arg = match checker.names.node(checker.names.nth(args, nth)) {
             .Labeled(value:, ..) => value,
             // Its fields may be right, were what takes them known.
-            .Comptime(inner) if holds_fields(checker, inner) => { continue },
+            .Comptime(inner) if holds_items(checker, inner) => { continue },
             _ => checker.names.nth(args, nth),
         }
         // Nothing takes it, so a place is not held to how it is given.

@@ -37,7 +37,7 @@ use program.types.NO_ITEMS
 use program.used_effect.{is_effect, is_shared_effect, outer_generic_count}
 use resolve.{Behind, Named, Resolver, Wanted, traits, types}
 use resolve.borrowed_from.{Returned, reports_several}
-use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
+use resolve.effect_uses.{effect_bounds, effect_default, impl_effects, read_uses}
 use resolve.scope.Scope
 use resolve.signatures.signature
 use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
@@ -845,6 +845,7 @@ pub fn trait_signatures(resolver: &mut Resolver) {
 /// parameters by holds of the impl's arguments; and an impl of `Copy` is of a struct or an
 /// enum whose every field is copied.
 pub fn trait_impls(resolver: &mut Resolver) {
+    impl_effects(resolver)
     for block in resolver.program.defs.impls.ids() {
         let header = resolver.program.defs.impls[block].header() else { continue }
         // One coherence refused says nothing more.

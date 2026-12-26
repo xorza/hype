@@ -218,7 +218,10 @@ def wrong_of_client(case, folder):
         if server.port is None:
             return f"the other end says no port: {server.ended()}"
         trusted = folder / f"{case.trusted}.der"
-        client = [folder / "client", len(case.kinds), server.port, case.name, trusted, case.protocol, *pair_of(folder, case.shown)]
+        options = ["--count", len(case.kinds), *(["--protocol", case.protocol] if case.protocol else [])]
+        if case.shown:
+            options += ["--certificate", folder / case.shown, "--key", folder / f"{case.shown}-key"]
+        client = [folder / "client", server.port, case.name, trusted, *options]
         ran = peers.run(client, case.text)
         # A server whose client did not come waits for it.
         other = server.ended() if ran.status is not None else server.stopped()
@@ -229,9 +232,11 @@ def wrong_of_client(case, folder):
 
 
 def wrong_of_server(case, folder):
-    trusted = folder / f"{case.asked}.der" if case.asked else ""
-    pair = pair_of(folder, case.certificate)
-    with peers.Program([folder / "server", len(case.kinds), len(case.text), *pair, case.protocol, trusted], says_port=True) as server:
+    options = ["--count", len(case.kinds), *(["--protocol", case.protocol] if case.protocol else [])]
+    if case.asked:
+        options += ["--trusted", folder / f"{case.asked}.der"]
+    command = [folder / "server", *pair_of(folder, case.certificate), len(case.text), *options]
+    with peers.Program(command, says_port=True) as server:
         if server.port is None:
             return f"it says no port: {server.ended()}"
         others = [peers.run(client, case.text) for client in peer_clients(case, folder, server.port)]

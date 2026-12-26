@@ -84,6 +84,8 @@ export enum Malformed {
     OldHeader,
     /// The body is not as long as was said.
     WrongLength,
+    /// The body is not what gzip makes, as it was said to be, or is cut short.
+    BadPacking,
     /// The frames of HTTP/2 are not as they have to be, or not in their order, or more of them say nothing than is borne.
     BadFrame,
 }
@@ -182,6 +184,7 @@ impl Show for Malformed {
             .BadInterim => "an answer to come never does",
             .OldHeader => "a header is of HTTP/1.1",
             .WrongLength => "its body is not as long as it says",
+            .BadPacking => "its body is not the gzip that it says",
             .BadFrame => "its frames are not in order",
         })
     }

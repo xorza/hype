@@ -1,0 +1,47 @@
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+
+/// Why bytes give no picture. Nothing is given of one that is broken in part.
+@derive(Copy, Eq, Show)
+export enum ImageError {
+    /// They do not start as this format does.
+    NotThisFormat,
+    /// What starts at this byte, counted from 0, or lies in the data that does, is not what the format has there.
+    Malformed(at: usize),
+    /// The end is missing.
+    CutShort,
+    /// It asks for more than `ReadLimits` allow.
+    TooLarge,
+    Unsupported(what: Unsupported),
+}
+
+/// What a right file may ask for that is not read here.
+@derive(Copy, Eq, Show)
+export enum Unsupported {
+    /// A part of a PNG that says it is needed, and that no version of the format so far has.
+    PngChunk,
+    /// A JPEG that is coded by arithmetic and not by Huffman's codes.
+    JpegArithmetic,
+    /// One without loss, or in layers.
+    JpegLossless,
+    /// One with other than 8 bits a sample.
+    JpegBits,
+    /// One of two or of four colors, as printers have it.
+    JpegColors,
+    /// One that says how high it is only after its first scan.
+    JpegLateHeight,
+    /// One whose components are not a whole number of times as large as each other.
+    JpegSampling,
+}
+
+/// Why a picture cannot be a file of a format that has less than it.
+@derive(Copy, Eq, Show)
+export enum UnwritableError {
+    /// A side is longer than the format has numbers for, which for a JPEG is 65,535.
+    TooLarge,
+    /// Something shows through it, and the format has no alpha.
+    HasAlpha,
+    /// The format cannot say what the numbers mean.
+    Color,
+}

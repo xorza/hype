@@ -284,21 +284,35 @@ fn fitting_impls(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[TyId] {
         if is_effect(program, def) || !is_in_scope(program, module_id, def) {
             continue
         }
-        mut blocks = Vec.new(checker.heap)
-        for found in impls_of(program, def) {
-            blocks.push(found)
-        }
-        for found in &blocks {
-            let own = self_arg(checker.names.program, found.header)
-            if fresh_args(checker, found.block) is Some(args) {
-                let own = subst(checker.names.program, own, args)
-                if could_be(checker, ty, own) {
-                    fitting.push(own)
-                }
-            }
+        for (own:, ..) in impls_that_may_be(checker, def, ty) {
+            fitting.push(own)
         }
     }
     fitting.move()
+}
+
+/// The impls of the trait `def` that may be the one of `ty`, as far as its arguments are known, each with
+/// its type, whose arguments nothing states yet.
+pub(parent) fn impls_that_may_be(
+    checker: &mut Checker,
+    def: DefId,
+    ty: TyId,
+) -> Vec[(block: ImplId, own: TyId)] {
+    mut found = Vec.new(checker.heap)
+    mut blocks = Vec.new(checker.heap)
+    for each in impls_of(checker.names.program, def) {
+        blocks.push(each)
+    }
+    for (block:, header:) in &blocks {
+        let own = self_arg(checker.names.program, *header)
+        if fresh_args(checker, *block) is Some(args) {
+            let own = subst(checker.names.program, own, args)
+            if could_be(checker, ty, own) {
+                found.push((block: *block, own:))
+            }
+        }
+    }
+    found
 }
 
 /// Arguments of the parameters of the impl `block` that nothing states: `None` where a parameter's

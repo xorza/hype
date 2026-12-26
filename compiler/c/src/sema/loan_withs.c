@@ -85,10 +85,39 @@ static void asking(Withs *w, const Instruction *i, const Trait *effect, size_t s
     remember(w, effect, call);
 }
 
+static void installed(Withs *w, const Installed *i) {
+    Loans *loans = w->loans;
+    if (!i->binding->slot) {
+        return;
+    }
+    for (size_t j = 0; j < i->asks.count; ++j) {
+        const Trait *effect = i->asks.items[j].trait;
+        if (effect->exclusive || permitted(loans->function, effect)) {
+            continue;
+        }
+        Call call = {.at = i->at};
+        const Type type = i->binding->type;
+        const EffectHold *held = effect_holds(w->scratch, loans->function, effect, type);
+        for (const EffectHold *h = held; h; h = h->next) {
+            if (h->region == SIZE_MAX) {
+                call.parameter = true;
+            } else if (h->region == h->of) {
+                through(w, &call, &loans->locals[i->binding->slot].regions[h->region]);
+            }
+        }
+        remember(w, effect, call);
+    }
+}
+
 static void direct(Withs *w, const Instruction *i) {
     const Invocation *call = i->data.call;
     const Function *f = call->contract ? call->contract : call->callee;
     if (operation(f)) {
+        // What a `with` put in force was held to answer there.
+        const Expr *of = i->at->first;
+        if (of && of->kind == BINDING && of->value.binding->effect) {
+            return;
+        }
         const Trait *effect = is_effect(f->trait) ? f->trait : f->implementation->header.trait;
         asking(w, i, effect, 0, 1);
         return;
@@ -206,18 +235,31 @@ static void found(Withs *w, const Outside *outside, const Call *call, ClosureUse
         }
         return;
     }
+    // What the implementation keeps, whoever puts it in force answers for: its operation has no
+    // other type with a parameter.
+    const bool kept = f->implementation && names_effect(&f->implementation->effects, use.effect);
+    if (kept && (use.kind == ASK_PARAMETER || use.position < w->loans->locals[1].count)) {
+        return;
+    }
 
     // One diagnostic per call and effect, preferring the first named input.
     if (recorded(w, &w->told, (ClosureUse){.at = use.at, .effect = use.effect})) {
         return;
     }
     Arena *arena = w->loans->arena;
-    const char *name = combine(arena, "`", f->name, "` does not declare `");
-    const char *prefix = combine(arena, name, outside->effect->item->name, "`, and ");
+    const char *effect = outside->effect->item->name;
     const char *what =
         use.name ? combine(arena, "what `", use.name, "` holds") : "a value of a type parameter";
-    const char *message =
-        combine(arena, prefix, what, " may ask its caller's, which no `with` replaces");
+    const char *message = NULL;
+    if (kept) {
+        const char *prefix =
+            combine(arena, "an implementation asks the `", effect, "` it keeps, and ");
+        message = combine(arena, prefix, what, " may ask its caller's");
+    } else {
+        const char *name = combine(arena, "`", f->name, "` does not declare `");
+        const char *prefix = combine(arena, name, effect, "`, and ");
+        message = combine(arena, prefix, what, " may ask its caller's, which no `with` replaces");
+    }
     diagnose(w->loans->syntax, (Problem){.span = span_of(call->at), .text = message});
 }
 
@@ -315,6 +357,9 @@ const ClosureUse *check_withs(Loans *loans, Arena *scratch) {
                 closure(&w, i);
             }
         }
+    }
+    for (const Installed *i = f->installed; i; i = i->next) {
+        installed(&w, i);
     }
     for (Outside *o = w.outside; o; o = o->next) {
         bool *holders = NEW(scratch, bool, f->mir->count);

@@ -1,0 +1,144 @@
+//! Text in a URL, whose other characters are a `%` and two digits for each byte, by [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-2.1).
+
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use hex.digit
+use text_error.TextError
+
+/// What stands as it is beside letters, digits and `-._~`.
+@derive(Copy, Eq)
+export enum Keep {
+    /// For one part of a URL, as a name or a value of what it asks for.
+    Nothing,
+    /// For a path, whose `/` part its folders.
+    Slashes,
+}
+
+/// A text that is shown as it stands in a URL. By `of`.
+@derive(Copy)
+export struct Percent { text: &Str, keep: Keep }
+
+comptime DIGITS: &Str = "0123456789ABCDEF"
+
+/// The text for a URL: `"/find?q=${percent.of(words, Keep.Nothing)}"`.
+export fn of(text: &Str, keep: Keep) -> Percent {
+    Percent(text:, keep:)
+}
+
+impl Show for Percent {
+    fn show(self: &Self, out: &mut Writer) {
+        let bytes = self.text.as_bytes()
+        mut start = 0_usize
+        for at in 0..bytes.len() {
+            let c = char.from(bytes[at])
+            if c.is_ascii_letter() || c.is_ascii_digit() || c is '-' | '.' | '_' | '~' {
+                continue
+            }
+            if c == '/' && self.keep == Keep.Slashes {
+                continue
+            }
+            // One inside a character ends no run.
+            if start < at {
+                out.put(&self.text[start..at])
+            }
+            start = at + 1
+            let digits = DIGITS.as_bytes()
+            let written = [
+                0x25_u8,
+                digits[usize.from(bytes[at] >> 4)],
+                digits[usize.from(bytes[at] & 0xf)],
+            ]
+            // They are ASCII.
+            out.put(unsafe { Str.from_bytes_unchecked(&written) })
+        }
+        out.put(&self.text[start..])
+    }
+}
+
+/// The text that one in a URL stands for, whatever is written there by a `%`. A `+` is a `+`. Bytes that are no UTF-8 are an
+/// error at the first of them.
+export fn read(heap: Heap, text: &Str) -> Result[String, TextError] {
+    let bytes = text.as_bytes()
+    mut read: Vec[u8] = Vec.new(heap)
+    read.reserve(bytes.len())
+    mut at = 0_usize
+    while at < bytes.len() {
+        if bytes[at] == 0x25 {
+            read.push(digit(bytes, at + 1)? << 4 | digit(bytes, at + 2)?)
+            at += 3
+        } else {
+            read.push(bytes[at])
+            at += 1
+        }
+    }
+    if Str.from_bytes(read.as_slice()) is None {
+        fail TextError(at: written_at(bytes, valid_len(read.as_slice())))
+    }
+    let read = String.from_bytes(read.move()) else { panic("its bytes are UTF-8") }
+    Ok(read.move())
+}
+
+/// How many bytes from the start are UTF-8.
+fn valid_len(bytes: &[u8]) -> usize {
+    mut at = 0_usize
+    while at < bytes.len() {
+        let is_whole = |len: usize| Str.from_bytes(&bytes[at..at + min(len, bytes.len() - at)]) is
+            Some(_)
+        let len = (1..5_usize).find(|len| is_whole(*len)) else { break }
+        at += len
+    }
+    at
+}
+
+/// Where in a text in a URL its `nth` byte is written.
+fn written_at(bytes: &[u8], nth: usize) -> usize {
+    mut at = 0_usize
+    for _ in 0..nth {
+        at += if bytes[at] == 0x25 { 3 } else { 1 }
+    }
+    at
+}
+
+test "a text goes into a URL and back" fn(heap: Heap) {
+    let cases = [
+        (text: "", all: "", path: ""),
+        (text: "aZ09-._~", all: "aZ09-._~", path: "aZ09-._~"),
+        (text: "a b/é%\\", all: "a%20b%2F%C3%A9%25%5C", path: "a%20b/%C3%A9%25%5C"),
+        (text: "1+1=2&x", all: "1%2B1%3D2%26x", path: "1%2B1%3D2%26x"),
+        (text: "\n\u{7f}", all: "%0A%7F", path: "%0A%7F"),
+        (text: "😀", all: "%F0%9F%98%80", path: "%F0%9F%98%80"),
+    ]
+    for (text:, all:, path:) in &cases {
+        assert(String.from(heap, of(*text, Keep.Nothing)).as_str() == *all)
+        assert(String.from(heap, of(*text, Keep.Slashes)).as_str() == *path)
+        for written in &[*all, *path] {
+            assert(read(heap, *written) == Ok(String.from(heap, *text)))
+        }
+    }
+    // What needs no `%` may stand as it is or not, and its digits are of either case.
+    assert(read(heap, "a+b %2f%2F%41é") == Ok(String.from(heap, "a+b //Aé")))
+}
+
+test "what stands for no text is told of by its place" fn(heap: Heap) {
+    let wrong = [
+        (text: "a%", at: 2_usize),
+        (text: "a%2", at: 3),
+        (text: "a%zz", at: 2),
+        (text: "a%2z", at: 3),
+        (text: "%%41", at: 1),
+        // Of `é` the first byte alone, then its second one, and one that no text has.
+        (text: "%41%C3", at: 3),
+        (text: "%41%C3b", at: 3),
+        (text: "é%A9", at: 2),
+        (text: "%C3%A9%ff", at: 6),
+    ]
+    for (text:, at:) in &wrong {
+        assert(read(heap, *text) == Err(TextError(at: *at)))
+    }
+}

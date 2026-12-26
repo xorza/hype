@@ -1,0 +1,162 @@
+//! Rows of a component that has fewer samples than the picture has pixels, by the filters of libjpeg's
+//! [`jdsample.c`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jdsample.c), to the bit: a pixel is three parts of the nearest sample and one of the next nearest, each way
+//! that has half as many.
+
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.marker.Copy
+use core.simd.Simd
+use core.vec.Vec
+use jpeg.colors.SPARE
+use jpeg.frame.{Component, Frame}
+
+/// How a component is made as large as the picture.
+@derive(Copy, Eq)
+pub enum Widening {
+    /// It is as large.
+    Same,
+    /// Half as many across.
+    Across,
+    /// Half as many down.
+    Down,
+    /// Half as many both ways.
+    Both,
+    /// Each sample stands so many times across and down.
+    Repeated(across: usize, down: usize),
+}
+
+/// Reads the rows of a component as wide as the picture.
+pub struct Widener {
+    widening: Widening,
+    /// The samples that a row is made of, one more on both sides and room behind them.
+    numbers: Vec[u16],
+    /// The last row that was read, and spare bytes after it.
+    pub row: Vec[u8],
+}
+
+comptime Sixteen = Simd[u16, 16]
+
+/// Which bytes make sixteen numbers of 16 bits of as many of 8.
+comptime LOWER: Array[u8, 32] = [
+    0, 255, 1, 255, 2, 255, 3, 255, 4, 255, 5, 255, 6, 255, 7, 255, 8, 255, 9, 255, 10, 255, 11,
+    255, 12, 255, 13, 255, 14, 255, 15, 255,
+]
+
+impl Widening {
+    fn of(frame: &Frame, part: &Component) -> Widening {
+        let across = usize.from(frame.across / part.across)
+        let down = usize.from(frame.down / part.down)
+        // As narrow as this there is no sample between two others.
+        let is_wide = part.width > 2
+        if across == 1 && down == 1 {
+            Widening.Same
+        } else if across == 2 && down == 1 && is_wide {
+            Widening.Across
+        } else if across == 1 && down == 2 {
+            Widening.Down
+        } else if across == 2 && down == 2 && is_wide {
+            Widening.Both
+        } else {
+            Widening.Repeated(across:, down:)
+        }
+    }
+}
+
+impl Widener {
+    pub fn new(heap: Heap, frame: &Frame, part: &Component) -> Widener {
+        Widener(
+            widening: Widening.of(frame, part),
+            numbers: Vec.filled(heap, 1 + part.width + SPARE, 0),
+            row: Vec.filled(heap, usize.from(frame.width) + 2 * SPARE, 0),
+        )
+    }
+
+    /// Reads the row `y` of the picture.
+    pub fn read(self: &mut Self, part: &Component, y: usize) {
+        match self.widening {
+            .Same => {
+                let from = line(part, y)
+                (&mut self.row.as_mut_slice()[..from.len()]).copy_from(from)
+            },
+            .Repeated(across:, down:) => {
+                let samples = line(part, y / down)
+                for at in 0..samples.len() * across {
+                    self.row[at] = samples[at / across]
+                }
+            },
+            .Across => {
+                self.add(line(part, y), line(part, y), 1, 0)
+                // A half is rounded once down and once up.
+                self.widen(part.width, 1, 2, 2)
+            },
+            .Down => {
+                let half = if y % 2 == 0 { 1_u16 } else { 2 }
+                self.add_near(part, y)
+                for x in 0..part.width {
+                    self.row[x] = u8.from((self.numbers[1 + x] + half) >> 2)
+                }
+            },
+            .Both => {
+                self.add_near(part, y)
+                self.widen(part.width, 8, 7, 4)
+            },
+        }
+    }
+
+    /// Three times the row that is nearest to the row `y` of the picture and once the next nearest, which past an edge is the same one.
+    fn add_near(self: &mut Self, part: &Component, y: usize) {
+        let near = y / 2
+        let next = if y % 2 == 0 { near - min(near, 1) } else { min(near + 1, part.height - 1) }
+        self.add(line(part, near), line(part, next), 3, 1)
+    }
+
+    /// Sets the numbers to so many times `near` and so many times `next`, and those beside them to the first and the last.
+    fn add(self: &mut Self, near: &[u8], next: &[u8], times_near: u16, times_next: u16) {
+        let len = near.len()
+        mut x = 0_usize
+        while len - x >= 16 {
+            let sum = sixteen(&near[x..]).wrapping_mul(Sixteen.filled(times_near)) +
+                sixteen(&next[x..]).wrapping_mul(Sixteen.filled(times_next))
+            sum.store(&mut self.numbers.as_mut_slice()[1 + x..])
+            x += 16
+        }
+        while x < len {
+            self.numbers[1 + x] = u16.from(near[x]) * times_near + u16.from(next[x]) * times_next
+            x += 1
+        }
+        let first = self.numbers[1]
+        let last = self.numbers[len]
+        self.numbers[0] = first
+        self.numbers[1 + len] = last
+    }
+
+    /// Two pixels of each of so many numbers: three times it and once the one to the left or to the right, over `1 << bits`.
+    fn widen(self: &mut Self, len: usize, half_left: u16, half_right: u16, bits: u32) {
+        let numbers = self.numbers.as_slice()
+        let row = self.row.as_mut_slice()
+        mut x = 0_usize
+        while x < len {
+            let near = Sixteen.load(&numbers[1 + x..]).wrapping_mul(Sixteen.filled(3))
+            let left = near
+                .wrapping_add(Sixteen.load(&numbers[x..]))
+                .wrapping_add(Sixteen.filled(half_left)) >>
+                bits
+            let right = near
+                .wrapping_add(Sixteen.load(&numbers[2 + x..]))
+                .wrapping_add(Sixteen.filled(half_right)) >>
+                bits
+            Simd[u8, 32].from_bits(left | right << 8).store(&mut row[x * 2..])
+            x += 16
+        }
+    }
+}
+
+fn sixteen(bytes: &[u8]) -> Sixteen {
+    Sixteen.from_bits(Simd[u8, 16].load(bytes).lookup(Simd.of(LOWER)))
+}
+
+/// The samples of a row, without those that fill its last block.
+fn line(part: &Component, y: usize) -> &[u8] {
+    let start = y * part.blocks_across * 8
+    &part.samples.as_slice()[start..start + part.width]
+}

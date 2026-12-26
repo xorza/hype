@@ -46,7 +46,7 @@ impl Opener {
     fn close(self: &Self) uses Fs { let n = Fs.close(1) }
 }
 
-// An implementation holds no effect.
+// What an implementation keeps is not asked by an operation whose `impl` names no effect.
 struct Over { fs: &dyn Fs }
 
 impl Fs for Over {

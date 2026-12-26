@@ -14,6 +14,7 @@ use manifest.error.ManifestError
 use manifest.release.At
 use release_error.ReleaseError
 use source.hidden_char.Untrusted
+use source.page.Page
 use source.report.Report
 use source.source_file.{SourceError, SourceFile}
 use syntax.ast.Ast
@@ -332,7 +333,7 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
     )
     for (error:, shown:) in cases.move() {
         mut out = String.new(heap)
-        error.report(heap).render(&mut out)
+        error.report(heap).render(Page(), &mut out)
         assert(out.as_str() == shown)
     }
 }

@@ -1,0 +1,14 @@
+//! In which order lists go to bytes.
+
+use core.cmp.Eq
+use core.marker.Copy
+
+/// How a list of structs goes to bytes.
+@derive(Copy, Eq)
+export enum Lists {
+    /// A struct after another: for messages, and for what is read often.
+    ByRows,
+    /// The first field of all of them, then the second: for long lists that are packed after, by gzip or its like, which come out
+    /// smaller so. It holds for the outermost list, and those in its structs go by rows.
+    ByColumns,
+}

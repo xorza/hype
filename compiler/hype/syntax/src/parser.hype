@@ -84,8 +84,8 @@ pub struct Marks {
 /// What a `uses` list is written on, which says where it ends.
 @derive(Copy)
 pub enum UsesOf {
-    /// A function: its effects go on past every comma.
-    Function,
+    /// A function or an `impl`: its effects go on past every comma.
+    Item,
     /// A function type, which may stand in a list: a comma is the effects' only before
     /// `dyn`, so `f: fn() uses dyn Out, n: i32` is two parameters and
     /// `Box[fn() uses dyn Out, dyn Net]` one type.
@@ -1052,7 +1052,7 @@ impl Parser {
         let ret = self.ty_after(TokenKind.Arrow)
         self.refuse_unit(ret)
         let from = self.from(ret)
-        let effects = self.used_effects(UsesOf.Function)
+        let effects = self.used_effects(UsesOf.Item)
         let body = self.at(TokenKind.LBrace).then(|| expression.block(self))
         self.finish(
             start,
@@ -1095,7 +1095,7 @@ impl Parser {
             }
             ret = self.ty_after(TokenKind.Arrow)
             self.refuse_unit(ret)
-            used_effects = self.used_effects(UsesOf.Function)
+            used_effects = self.used_effects(UsesOf.Item)
         }
         if !self.at(TokenKind.LBrace) {
             self.expected(Expected.Token(TokenKind.LBrace))
@@ -1253,7 +1253,7 @@ impl Parser {
             let used = self.used_effect()
             self.scratch.push(used)
             let is_ours = match of {
-                .Function => true,
+                .Item => true,
                 .FnType => self.nth(1) == TokenKind.KwDyn,
             }
             if !self.at(TokenKind.Comma) || !is_ours {
@@ -1360,6 +1360,7 @@ impl Parser {
         let generics = self.generics()
         let first = expression.ty(self)
         let second = self.ty_after(TokenKind.KwFor)
+        let used_effects = self.used_effects(UsesOf.Item)
         let items = self.item_body()
         self.finish(
             start,
@@ -1371,6 +1372,7 @@ impl Parser {
                 generics:,
                 implemented: (second is Some(_)).then(|| first),
                 ty: second else first,
+                used_effects:,
                 items:,
             ),
         )

@@ -10,11 +10,13 @@ one the system holds the edge of a window for a real pointer alone, and that is 
 `events` alone. It needs `clang` with the system's SDK.
 """
 
+import faulthandler
 import os
 import pathlib
 import subprocess
 import sys
 import time
+import unicodedata
 
 import picture
 from spoken import ALT, CONTROL, LOGO, PATIENCE_S, SHIFT, Spoken, check, fail, line
@@ -34,7 +36,11 @@ class Program(Spoken):
 
     # The system says so of its own accord too, as a menu bar goes away or comes back, and to a program that starts just then.
     def line(self, but=(), wanted=None):
-        return super().line((*([but] if isinstance(but, str) else but), "MonitorsChanged"), wanted)
+        told = super().line((*([but] if isinstance(but, str) else but), "MonitorsChanged"), wanted)
+        if told is None:
+            # What it says now was there before, and nothing had it look.
+            self.do("state")
+        return told
 
     def rest(self):
         return [told for told in super().rest() if told != "MonitorsChanged"]
@@ -96,9 +102,9 @@ OPTION_KEY = ("Named(Alt)", "Named(Alt)", "AltLeft")
 COMMAND_KEY = ("Named(Logo)", "Named(Logo)", "LogoLeft")
 
 
-def play_start(program):
+def play_start(program, *more):
     said = program.start(("PointerMoved", "PointerLeft", "Focused"))
-    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput")] + ["Redraw", "Woken"]
+    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput", "DroppedFiles")] + [*more, "Redraw", "Woken"]
     # Both threads may have come before the first was told of.
     ends = (["Redraw"], ["Woken", "Redraw"], ["Redraw", "Woken", "Redraw"])
     check(said in [start + end for end in ends], f"told {said} as it started")
@@ -219,6 +225,57 @@ def play_clipboard(program):
         subprocess.run(["pbcopy"], input=had, check=True)
 
 
+def play_files(program):
+    def quiet():
+        said = [told for told in program.rest() if told != "= done"]
+        check(said == [], f"told {said}, where nothing was done")
+
+    # What is no file, and files that are to be moved and not copied.
+    program.act("board", "text")
+    check(program.ask("drag", "enter", 10, 20, 1) == "drag 0", "a text is taken")
+    check(program.ask("drag", "drop", 10, 20, 1) == "drag 0", "a text is taken")
+    program.act("board", "files", "/a")
+    check(program.ask("drag", "enter", 10, 20, 16) == "drag 0", "files that may not be copied are taken")
+    quiet()
+    # They move and leave.
+    program.act("drag", "enter", 10.5, 20, 1, says=["= drag 1", "FilesOver 10.5 20.0"])
+    program.act("drag", "move", 10.5, 20, 1, says=["= drag 1"])
+    program.act("drag", "move", 11, 21, 1, says=["= drag 1", "FilesOver 11.0 21.0"])
+    program.act("drag", "leave", says=["FilesLeft"])
+    quiet()
+    program.act("board", "files", "/a%20b", "/%C3%A9")
+    program.act("drag", "enter", 10, 20, 17, says=["= drag 1", "FilesOver 10.0 20.0"])
+    # The system gives a letter and its accent apart in the path of a file, and opens it by either.
+    paths = unicodedata.normalize("NFD", '["/a b", "/é"]')
+    program.act("drag", "drop", 12, 22, says=["= drag 1", f"FilesDropped 12.0 22.0 {paths}"])
+    # There is nothing left to drop.
+    check(program.ask("drag", "drop", 12, 22) == "drag 0", "files are dropped twice")
+    quiet()
+
+
+def play_pads(program):
+    """One that is there and moved by nobody but the hand, which macOS makes for tests."""
+    name = program.ask("pad", "make").removeprefix("pad '").removesuffix("'")
+    program.act("pad", "come", says=[f"PadPlugged 1 {name}"])
+    # It is told of again, and is there already.
+    program.act("pad", "come")
+    program.act("pad", "buttonA", 1, says=["PadPressed 1 South true"])
+    program.act("pad", "buttonA", 0, says=["PadPressed 1 South false"])
+    program.act("pad", "buttonY", 1, says=["PadPressed 1 North true"])
+    program.act("pad", "leftShoulder", 1, says=["PadPressed 1 LeftShoulder true"])
+    program.act("pad", "leftThumbstick.yAxis", 0.5, says=["PadMoved 1 LeftY 0.5"])
+    program.act("pad", "rightThumbstick.xAxis", -1, says=["PadMoved 1 RightX -1.0"])
+    program.act("focus", 0, says=["Focused false"])
+    program.act("pad", "buttonB", 1)
+    # What is down already is not told as pressed, and each axis is.
+    program.act("focus", 1, says=["Focused true", "PadMoved 1 LeftY 0.5", "PadMoved 1 RightX -1.0"])
+    program.act("pad", "buttonB", 0)
+    program.act("pad", "go", says=["PadUnplugged 1"])
+    program.act("pad", "buttonX", 1)
+    said = [told for told in program.rest() if told != "= done"]
+    check(said == [], f"told {said} after the gamepad")
+
+
 def play_text(program):
     """The program says that the text is `a é`, whose last two characters are selected, by a method of input as the system calls one."""
     nowhere = "{9223372036854775807, 0}"
@@ -307,6 +364,61 @@ def play_menu(program):
     program.wait()
 
 
+def play_menus(program):
+    """Those that the program shows beside the system's own."""
+    program.act("menus", says=[
+        "= File", "=  Open 'o' 100000 0 1", "=  -", "=  More", "=   é '' 100000 1 1", "=   Not now '' 100000 0 0", "=  Change 'c' 1a0000 0 1", "= Empty",
+    ])
+    program.act("choose", "é", says=["MenuChosen 3"])
+    # A key that a menu shows is the window's.
+    key(program, 0x37, line("Pressed", *COMMAND_KEY))
+    O = ("Char('o')", "Char('o')", "O")
+    key(program, 0x1F, line("Pressed", *O, LOGO))
+    key(program, 0x1F, line("Released", *O, LOGO), is_down=False)
+    key(program, 0x37, line("Released", *COMMAND_KEY, LOGO), is_down=False)
+    program.act("choose", "Change", says=["MenuChosen 2"])
+    program.act("menus", says=["= Changed", "=  Last '' 100000 0 1"])
+    program.act("choose", "Last", says=["MenuChosen 4294967295"])
+    # The system's own is still there.
+    play_menu(program)
+
+
+def play_dialogs(program):
+    folder = program.folder
+    aside = ("Focused", "Key Released", "Redraw")
+
+    def dialog(number, state):
+        code, of = function_key(number)
+        program.act("key", code, 1, says=[line("Pressed", *of)], but=aside)
+        program.act("key", code, 0, but=aside)
+        until = time.monotonic() + PATIENCE_S
+        while (told := program.ask("sheet", "state")) == "no sheet":
+            check(time.monotonic() < until, "no dialog came")
+            time.sleep(0.05)
+        check(told == state, f"the dialog is {told!r}, not {state!r}")
+
+    def end(how, told):
+        program.act("sheet", how, says=[told], but=aside)
+        until = time.monotonic() + PATIENCE_S
+        while program.ask("sheet", "state") != "no sheet":
+            check(time.monotonic() < until, "the dialog stays")
+            time.sleep(0.05)
+
+    # Of filters of which one has every file, none is left.
+    dialog(1, f"sheet 'Which é?' '' {folder} 100")
+    end("cancel", "FilesChosen []")
+    dialog(2, f"sheet '' '' {folder} 101")
+    end("cancel", "FilesChosen []")
+    dialog(3, f"sheet 'Where?' 'a b.png' {folder} .png .h5")
+    end("ok", f'FilesChosen ["{folder}/a b.png"]')
+    dialog(5, f"sheet '' '' {folder} 010")
+    end("ok", f'FilesChosen ["{folder}"]')
+    # The window is closed before its dialog.
+    dialog(1, f"sheet 'Which é?' '' {folder} 100")
+    program.act("leave", says=["CloseAsked"], but=aside)
+    program.wait()
+
+
 def play_drag(program):
     """The person holds the edge as the program goes on, which draws each size, and ends it."""
     program.act("point", LEFT_DOWN, 799, 599)
@@ -332,6 +444,7 @@ def play_triangle(program, folder):
         until = time.monotonic() + PATIENCE_S
         while True:
             told = program.ask("picture", path)
+            lines = None
             if told.startswith("picture "):
                 columns, rows = (int(it) for it in told.split(" ")[1:])
                 scale = columns // width
@@ -344,7 +457,8 @@ def play_triangle(program, folder):
                 wrong = told
             if wrong is None:
                 return data
-            check(time.monotonic() < until, f"{what}: {wrong}")
+            if time.monotonic() >= until:
+                fail(f"{what}: {wrong}" + (f", in {picture.kept(lines, columns, rows)}" if lines else ""))
             time.sleep(0.05)
 
     until = time.monotonic() + PATIENCE_S
@@ -362,19 +476,33 @@ def play_triangle(program, folder):
     check(said == [], f"the triangle says {said}")
 
 
+# As long as all of it may take. Then it says where it stands still.
+WHOLE_S = 420
+
+
 def main():
+    faulthandler.dump_traceback_later(WHOLE_S, exit=True)
     has_ticks = "--ticks" in sys.argv[1:]
     folder, events, *triangle = (pathlib.Path(it).resolve() for it in sys.argv[1:] if not it.startswith("--"))
     folder.mkdir(parents=True, exist_ok=True)
     hand = folder / "hand.dylib"
+    files = folder / "files"
+    files.mkdir(exist_ok=True)
     # Of a function that was given up there is no other that takes the picture of a window without the person's leave.
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
-                    "-framework", "Carbon", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", HERE / "mac_hand.m", "-o", hand], check=True)
-    parts = [play_keyboard, play_pointer, play_clipboard, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
-    for played in (parts, *([[play_drag]] if has_ticks else []), [play_edge], [play_menu]):
-        program = Program(hand, events, "shown", has_ticks=has_ticks)
+                    "-framework", "Carbon", "-framework", "GameController", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", "-framework", "UniformTypeIdentifiers", HERE / "mac_hand.m", "-o", hand], check=True)
+    parts = [play_keyboard, play_pointer, play_clipboard, play_files, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
+    for played in (parts, [play_pads], *([[play_drag]] if has_ticks else []), [play_edge], [play_menu], [play_menus], [play_dialogs]):
+        # What the program is started with, and what it says of it first.
+        more, says = {
+            play_pads: (["--pads"], ["Gamepads true"]),
+            play_menus: (["--menus"], []),
+            play_dialogs: (["--dialogs", files], ["FileDialogs true"]),
+        }.get(played[0], ([], []))
+        program = Program(hand, events, "--shown", *more, has_ticks=has_ticks)
+        program.folder = files
         try:
-            play_start(program)
+            play_start(program, *says)
             for play in played:
                 play(program)
         finally:

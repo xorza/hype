@@ -25,7 +25,7 @@ typedef struct {
     Node *head, *tail;
 } List;
 typedef enum { STATEMENTS, MEMBERS, FIELDS, ARMS } Body;
-typedef enum { FUNCTION, FN_TYPE } Uses;
+typedef enum { ITEM_USES, FN_TYPE_USES } Uses;
 typedef enum { COMMA_LIST, BRACE_LIST } Delimiter;
 typedef enum { SKIP_LINE, SKIP_STATEMENT, SKIP_COMMA, SKIP_BRACE, SKIP_SUBST } Recovery;
 typedef Node *(*ParseOne)(Parser *);

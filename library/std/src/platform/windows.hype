@@ -27,6 +27,7 @@ use platform.windows_command.is_batch
 use platform.windows_path.{
     Marked, is_given_as_it_is, is_marked, is_separator, mark_of, start_of_names, without_mark,
 }
+use terminal.Size
 use time.Time
 
 pub(parent) comptime GENERIC_READ = 0x80000000_u32
@@ -62,6 +63,9 @@ pub(parent) comptime ERROR_NO_MORE_FILES = 18_u32
 comptime ERROR_FILE_EXISTS = 80_u32
 comptime ERROR_ALREADY_EXISTS = 183_u32
 pub(parent) comptime ERROR_BROKEN_PIPE = 109_u32
+
+/// Of a console that shows text, `ENABLE_PROCESSED_OUTPUT` and `ENABLE_VIRTUAL_TERMINAL_PROCESSING`.
+comptime SEQUENCES = 0x5_u32
 
 comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
 /// A thread's stack, as large as the first thread's: the size is of what is set aside for it, and
@@ -630,11 +634,50 @@ pub(parent) unsafe fn close(file: i32) {
 }
 
 /// The console a standard stream is, or `None` where it is a file or a pipe.
-pub(parent) unsafe fn console(stream: i32) -> Option[isize] {
+pub unsafe fn console(stream: i32) -> Option[isize] {
     let stream = handle(stream)
     mut mode = 0_u32
     let is_console = unsafe { kernel32.GetConsoleMode(stream, &mut mode) } != 0
     is_console.then(|| stream)
+}
+
+/// The side of the program's console where a person types, whatever its standard input is.
+pub unsafe fn typed_at() -> Option[isize] {
+    // `CONIN$`
+    let name = [0x43_u16, 0x4f, 0x4e, 0x49, 0x4e, 0x24, 0]
+    let access = GENERIC_READ | GENERIC_WRITE
+    let at = name.as_slice().as_ptr()
+    let input = unsafe { kernel32.CreateFileW(at, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
+    // `INVALID_HANDLE_VALUE`
+    (input != -1).then(|| input)
+}
+
+/// Has a console that shows text go by escape sequences, as [every new program should](https://learn.microsoft.com/en-us/windows/console/classic-vs-vt),
+/// and says whether it does: one before Windows 10 cannot.
+pub unsafe fn turn_on_sequences(console: isize) -> bool {
+    mut mode = 0_u32
+    if unsafe { kernel32.GetConsoleMode(console, &mut mode) } == 0 {
+        return false
+    }
+    mode & SEQUENCES == SEQUENCES ||
+        unsafe { kernel32.SetConsoleMode(console, mode | SEQUENCES) } != 0
+}
+
+/// The size of the part of a console that its window shows.
+pub(parent) unsafe fn terminal_size(console: isize) -> Option[Size] {
+    // A `CONSOLE_SCREEN_BUFFER_INFO`: the buffer's size and the cursor in 2 each, the look of the text in 1, then the window's
+    // first column and row and its last ones, and its greatest size in 2.
+    mut words: Array[u16, 11] = Array.filled(0)
+    let into = words.as_mut_slice().as_mut_ptr()
+    if unsafe { kernel32.GetConsoleScreenBufferInfo(console, into) } == 0 {
+        return None
+    }
+    Some(
+        Size(
+            columns: usize.from(words[7].wrapping_sub(words[5])) + 1,
+            rows: usize.from(words[8].wrapping_sub(words[6])) + 1,
+        ),
+    )
 }
 
 /// Writes every byte to a console as UTF-16, as it reads bytes in a code page that may lack the characters.
@@ -817,12 +860,12 @@ pub(parent) fn handle(file: i32) -> isize {
     unsafe { kernel32.GetStdHandle(STREAMS[usize.from(file)]) }
 }
 
-pub(parent) unsafe fn last_error() -> u32 {
+pub unsafe fn last_error() -> u32 {
     unsafe { kernel32.GetLastError() }
 }
 
 /// The error a number of `GetLastError` stands for.
-pub(parent) fn error(code: u32) -> IoError {
+pub fn error(code: u32) -> IoError {
     match code {
         2 => IoError.NotFound,
         3 => IoError.NotFound,

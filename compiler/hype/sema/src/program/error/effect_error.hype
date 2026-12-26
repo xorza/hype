@@ -1,4 +1,5 @@
 use core.cmp.Eq
+use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
@@ -7,6 +8,7 @@ use program.def.DefId
 use program.entry.Entry
 use program.error.{note, told}
 use program.names.item_name
+use program.used_effect.effects_of_impl
 use source.diagnostic.Diagnostic
 use source.span.Location
 use value.symbol.Symbol
@@ -20,6 +22,8 @@ pub enum EffectError {
     EffectForm(why: EffectFormWhy, at: Location),
     /// An effect a `uses` list names twice. `at` is the second.
     EffectTwice(at: Location),
+    /// A `uses` on an `impl` that has none, as `why` says. `at` is its first effect.
+    ImplUses(why: ImplUsesWhy, at: Location),
     /// A function of an effect that every implementation cannot be called with, or one of an
     /// implementation that declares an effect.
     OperationForm(why: OperationWhy, at: Location),
@@ -33,9 +37,9 @@ pub enum EffectError {
     EffectDyn(effect_def: DefId, why: EffectDynWhy, at: Location),
     /// A call at `at` of `callee`, which uses `effect`, in code of `user` that does not.
     EffectUndeclared(effect_def: DefId, callee: EffectCallee, user: EffectUser, at: Location),
-    /// A call at `at` of `callee`, which takes the implementation of `effect` in force, in a function
-    /// that C calls, which is handed none.
-    EffectNotPassed(effect_def: DefId, callee: EffectCallee, at: Location),
+    /// A call at `at` of `callee`, which takes the implementation of `effect` in force, in `user`,
+    /// which is handed none.
+    EffectNotPassed(effect_def: DefId, callee: EffectCallee, user: UnpassedUser, at: Location),
     /// A use of `effect` at `at`, which is passed nothing for it, by a closure in a function that C
     /// calls, which has none for the closure to hold.
     EffectNotHeld(effect_def: DefId, at: Location),
@@ -47,8 +51,8 @@ pub enum EffectError {
     /// An argument of an operation of `effect`, called at `at`, that may call the operation's
     /// own implementation as it runs.
     OperationReached(effect_def: DefId, held: EffectHeld, at: Location),
-    /// An implementation of `effect`, given to a `with` at `at`, that may call another
-    /// effect's as an operation of it runs.
+    /// An implementation of `effect`, given to a `with` at `at`, that may call an effect whose operations
+    /// change its implementation: while one of that runs.
     ImplementationReaches(effect_def: DefId, held: EffectHeld, at: Location),
     /// A call at `at` that may ask an implementation of the effect of whoever calls `user`, which does
     /// not declare it: through what its parameter `name` holds, or through a value of a type
@@ -77,6 +81,10 @@ impl EffectError {
                             program.heap,
                             "an external function is passed no implementation, and names its effect alone, as `uses Out`",
                         ),
+                        .Impl => String.from(
+                            program.heap,
+                            "an implementation is passed no other, and names the effect that it asks alone, as `uses Fs`",
+                        ),
                         .FnTy(name) => String.from(
                             program.heap,
                             "the effect of a `fn` type is a `dyn`, `uses dyn ${program.symbols.text(name)}`, as its code is reached through a table",
@@ -87,6 +95,19 @@ impl EffectError {
             },
             .EffectTwice(at) => (
                 message: String.from(program.heap, "this effect is already in the list"),
+                location: at,
+            ),
+            .ImplUses(why:, at:) => (
+                message: String.from(program.heap, match why {
+                    .OfTrait => {
+                        "the impl of a trait declares no effect: each of its functions has those that the trait gives it"
+                    },
+                    .OfType =>
+                        "an `impl` block declares no effect: each of its functions says its own",
+                    .Default => {
+                        "a `@default` implementation uses no effect: a program starts with it, and it keeps nothing to ask"
+                    },
+                }),
                 location: at,
             ),
             .OperationForm(why:, at:) => {
@@ -171,12 +192,16 @@ impl EffectError {
                 }
                 (message: message.move(), location: at)
             },
-            .EffectNotPassed(effect_def:, callee:, at:) => {
+            .EffectNotPassed(effect_def:, callee:, user:, at:) => {
                 let callee = callee_phrase(program, callee)
                 let effect_def = program.name(effect_def)
+                let user = match user {
+                    .OfC => "C hands this function none",
+                    .Implementation => "an implementation is passed none",
+                }
                 let message = String.from(
                     program.heap,
-                    "${callee} takes the implementation of `${effect_def}` that is in force, and C hands this function none: a `with` puts one in force, and a call through a reference to one takes none",
+                    "${callee} takes the implementation of `${effect_def}` that is in force, and ${user}: a `with` puts one in force, and a call through a reference to one takes none",
                 )
                 (message: message.move(), location: at)
             },
@@ -227,20 +252,20 @@ impl EffectError {
             .ImplementationReaches(effect_def:, held:, at:) => {
                 let effect_def = program.name(effect_def)
                 let what = match held {
-                    .Used => String.from(program.heap, "this holds what uses an effect"),
+                    .Used => String.from(program.heap, "this holds a closure that uses an effect"),
                     .Unknown(name) => String.from(
                         program.heap,
-                        "what `${program.symbols.text(name)}` holds may use an effect",
+                        "what `${program.symbols.text(name)}` holds may be a closure that uses an effect",
                     ),
                     .Param => String.from(
                         program.heap,
-                        "a value of a type parameter may use an effect",
+                        "a value of a type parameter may be a closure that uses an effect",
                     ),
                 }
                 (
                     message: String.from(
                         program.heap,
-                        "${what}, and an implementation of `${effect_def}` uses none",
+                        "${what}, and an implementation of `${effect_def}` may run while an operation changes that effect's",
                     ),
                     location: at,
                 )
@@ -253,13 +278,22 @@ impl EffectError {
                     ),
                     None => String.from(program.heap, "a value of a type parameter"),
                 }
-                (
-                    message: String.from(
+                let effect_name = program.name(effect_def)
+                let is_named = effects_of_impl(program, user)
+                    .iter()
+                    .any(|used| used.def == effect_def)
+                let message = if is_named {
+                    String.from(
                         program.heap,
-                        "`${item_name(program, user)}` does not declare `${program.name(effect_def)}`, and ${what} may ask its caller's, which no `with` replaces",
-                    ),
-                    location: at,
-                )
+                        "an implementation asks the `${effect_name}` it keeps, and ${what} may ask its caller's",
+                    )
+                } else {
+                    String.from(
+                        program.heap,
+                        "`${item_name(program, user)}` does not declare `${effect_name}`, and ${what} may ask its caller's, which no `with` replaces",
+                    )
+                }
+                (message: message.move(), location: at)
             },
             .AskedOfCaller(effect_def:, name:, at:) => (
                 message: String.from(
@@ -279,6 +313,10 @@ fn callee_phrase(program: &Program, callee: EffectCallee) -> String {
         .Function(callee) => String.from(program.heap, "`${item_name(program, callee)}`"),
         .Fn => String.from(program.heap, "this `fn`"),
         .Reference => String.from(program.heap, "a reference to its implementation"),
+        .Implementation(effect_def) => String.from(
+            program.heap,
+            "this implementation of `${program.name(effect_def)}`",
+        ),
     }
 }
 
@@ -287,8 +325,30 @@ fn callee_phrase(program: &Program, callee: EffectCallee) -> String {
 pub enum EffectFormWhy {
     /// An external function's is a `dyn`, and it is passed none.
     Extern,
+    /// So is an `impl`'s.
+    Impl,
     /// A `fn` type's, of this name, is no `dyn`.
     FnTy(name: Symbol),
+}
+
+/// Why an `impl` has no `uses`.
+@derive(Copy, Eq)
+pub enum ImplUsesWhy {
+    /// It is of a trait that is no effect.
+    OfTrait,
+    /// It is a block of a type's or an effect's own functions.
+    OfType,
+    /// It is marked `@default`.
+    Default,
+}
+
+/// Code that uses an effect and is passed no implementation of it.
+@derive(Copy, Eq)
+pub enum UnpassedUser {
+    /// A function that C calls.
+    OfC,
+    /// An operation, by what its `impl` names.
+    Implementation,
 }
 
 /// Why `dyn` of an effect is no type.
@@ -342,8 +402,10 @@ pub enum EffectCallee {
     Function(def: DefId),
     /// A `fn`, whose type names the effect.
     Fn,
-    /// The effect's name where a value is: a reference to what is in force.
+    /// The effect's name where a value is, or a reference that a `with` puts in force.
     Reference,
+    /// What a `with` puts in force for this effect, whose `impl` names the one used.
+    Implementation(effect_def: DefId),
 }
 
 /// What an operation, or an implementation, holds of an effect's implementation.

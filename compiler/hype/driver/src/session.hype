@@ -9,6 +9,7 @@ use package_loader
 use sema.program.Program
 use sema.program.package.PackageId
 use source.diagnostic.Severity
+use source.page.Page
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -45,10 +46,10 @@ impl Session {
 
     /// Appends every error and warning of the program as it prints, in the program's order, and
     /// counts the errors.
-    pub fn report(self: &Self, out: &mut String) -> usize {
+    pub fn report(self: &Self, page: Page, out: &mut String) -> usize {
         mut error_count = 0_usize
         for diagnostic in self.program.diagnostics() {
-            diagnostic.render(self.program.sources.files(), out)
+            diagnostic.render(self.program.sources.files(), page, out)
             if diagnostic.severity == Severity.Error {
                 error_count += 1
             }

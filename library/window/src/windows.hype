@@ -6,6 +6,7 @@ use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
 use feature.Feature
+use file_dialog.FileDialog
 use monitor.{Monitor, MonitorId}
 use platform.surface.{Pixels, Surface}
 use pointer.Place
@@ -29,6 +30,8 @@ export trait Windows {
     fn set_clipboard(self: &mut Self, text: &Str)
 
     fn ask_clipboard(self: &mut Self)
+
+    fn listen_to_pads(self: &mut Self)
 
     fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError]
 
@@ -57,6 +60,8 @@ export trait Windows {
     fn minimize(self: &mut Self, window: WindowId)
 
     fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea])
+
+    fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog)
 
     fn ask_redraw(self: &mut Self, window: WindowId)
 

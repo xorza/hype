@@ -1,7 +1,7 @@
 # A command line, vectors, images, and what a window lacks
 
-2026-12-26. For the proposals on [arguments](../proposal-args.md), [linear algebra](../proposal-linear.md), [images](../proposal-images.md) and [the rest of
-`hype.window`](../proposal-window-rest.md).
+2026-12-26. For [`hype.linear`](../../library/linear/AGENTS.md), [`hype.args`](../../library/args/AGENTS.md), [`hype.window`](../../library/window/AGENTS.md)
+and [`hype.image`](../../library/image/AGENTS.md).
 
 ## What reflection reads today
 
@@ -57,6 +57,73 @@ So a matrix is worth holding as `Simd`, and a vector is not.
   integers by default, `JDCT_ISLOW`, and spreads the colors by a [triangle filter](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jdsample.c), so its pixels can be had exactly.
 - [PngSuite](http://www.schaik.com/pngsuite/PngSuite.LICENSE) may be copied "for any purpose and without fee".
 - A browser turns a picture as its metadata says, by [default](https://www.w3.org/TR/css-images-3/#the-image-orientation).
+
+### Unpacking, measured
+
+2026-12-26, the best of 27 runs on one fast core of a high-end laptop processor, in MB of what comes out a second. Ours makes its room anew each time, and the other two write to one that is there. The streams are zlib's, by its levels 1 and 6: 6 MB
+of source text, 11.7 MB of a program for x86-64, and 9 MB of small noise as a filter of PNG leaves of a photo.
+
+| | text, 1 | text, 6 | program, 1 | program, 6 | photo, 1 | photo, 6 |
+|-|-|-|-|-|-|-|
+| `hype.deflate` | 700 | 727 | 477 | 527 | 405 | 578 |
+| zlib-ng 2, with vectors | 866 | 1,055 | 606 | 687 | 505 | 673 |
+| libdeflate | 1,258 | 1,544 | 823 | 951 | 768 | 1,074 |
+
+What it took from a first 110 MB/s: the sum of Adler-32 by columns of 16 bits, as to widen a byte to 32 bits is no instruction here; sums and shifts that wrap in the inner loop, as each place is checked where it is used; and two rules of the
+compiler, by which a load of the first part of a vector is a move between registers, and a loop that only counts is left out, as was run for each byte of a `Vec[u8]` that ended. With those two the compiler checks itself with 2.0% fewer
+instructions, in 3% less time, and is 6.6% smaller.
+
+### Packing, measured
+
+2026-12-26, on the same core and of the same three files: how many bytes of a hundred are left, and how many MB go in a second, by `Effort.Fast`, `Default` and `Best` and by the others' levels 1, 6 and 9.
+
+| | text, 1 | text, 6 | text, 9 | program, 1 | program, 6 | program, 9 | photo, 1 | photo, 6 | photo, 9 |
+|-|-|-|-|-|-|-|-|-|-|
+| `hype.deflate` | 26.1, 86 | 23.7, 45 | 23.4, 20 | 37.8, 68 | 35.4, 35 | 35.1, 15 | 36.7, 32 | 36.7, 22 | 36.7, 13 |
+| zlib-ng 2 | 35.7, 326 | 23.6, 91 | 23.5, 43 | 47.0, 264 | 35.4, 71 | 34.5, 24 | 68.8, 252 | 42.5, 39 | 42.3, 7 |
+| libdeflate | 26.3, 239 | 23.5, 113 | 23.1, 37 | 38.0, 201 | 34.7, 91 | 34.3, 26 | 43.8, 275 | 39.8, 39 | 39.5, 14 |
+
+Half of zlib-ng's speed by `Default`, most of it spent where the chain of places goes through memory. The photo is smaller, as a copy is taken there only if it saves bits. To price each byte by itself, and not all of them by their mean, made
+text and programs up to 1% smaller and pictures 1 to 7%. Copies of three bytes, which zlib and libdeflate find too, gave 0.2 to 1.5% more for a tenth of the time, and are left out.
+
+### PNG, measured
+
+2026-12-26, on the same core, beside libpng 1.6 on zlib-ng, in MB of pixels a second. Pictures of 2,400 by 1,600: a photo, the same with an alpha, a drawing of a few shapes, and the photo with 200 colors, read from a palette and written without.
+
+| | photo | with alpha | drawing | 200 colors |
+|-|-|-|-|-|
+| read, `hype.image` | 348 | 333 | 1,501 | 670 |
+| read, libpng | 234 | 262 | 2,434 | 1,105 |
+| written, `Fast` | 4,544 KB, 30 | 5,012 KB, 28 | 17.2 KB, 267 | 2,316 KB, 65 |
+| written, `Default` | 4,519 KB, 19 | 4,982 KB, 16 | 17.5 KB, 237 | 2,293 KB, 32 |
+| written, libpng, level 1 and one filter | 7,757 KB, 187 | 9,209 KB, 230 | 126 KB, 4,588 | 3,285 KB, 315 |
+| written, libpng, level 6 | 4,882 KB, 29 | 5,497 KB, 33 | 17.4 KB, 311 | 2,243 KB, 71 |
+
+What it took from a first 66 MB/s: Paeth's filter by bytes alone, a pixel a turn in one vector. `Fast` with that one filter for all rows is as small as every row by its best, so it is the one it has.
+
+### JPEG, measured
+
+2026-12-26, on the same core, beside libjpeg-turbo 3.2.1, in MB of pixels a second. A photo of 2,400 by 1,600, and one of 11 megapixels as its author wrote it, at 0.93 bytes a pixel.
+
+| | quality 85, half colors | the same, progressive | quality 95, all colors | the large one |
+|-|-|-|-|-|
+| read, `hype.image` | 546 | 233 | 295 | 190 |
+| read, libjpeg-turbo without its assembly | 690 | 362 | 392 | 255 |
+| read, libjpeg-turbo | 1,435 | 510 | 692 | 361 |
+
+Written, the photo of 2,400 by 1,600 with codes made for it:
+
+| | quality 75, half colors | quality 95, all colors |
+|-|-|-|
+| `hype.image` | 319 | 185 |
+| libjpeg-turbo without its assembly | 272 | 142 |
+| libjpeg-turbo | 701 | 334 |
+
+The files are the same to the byte: 490,126 and 1,156,346 bytes. So are 2,592 others, of 143 sizes in gray and color at 9 qualities. `cjpeg -progressive` makes that photo 2.7% smaller at 75 and 5.4% at 95.
+
+The pixels that are read are the same in these, in 660 files that `cjpeg` made, of 16 ways to sample, 10 sizes, and 4 qualities, and in 139 others that were at hand.
+
+What it took from a first 95 MB/s: the transform's turns by whole vectors, the colors by eight with no check for overflow, and a table that gives a short code and its number at once.
 
 ## The desktop
 

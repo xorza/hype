@@ -1,0 +1,271 @@
+//! What is used of GameInput 4, by the names of `GameInput.h`, whose license is in `LICENSE-GameInput`. It is no part of Windows: a program
+//! has it by Microsoft's installer or brings `GameInputRedist.dll`.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use windows.advapi32
+use windows.advapi32.RegGetValueW
+use windows.ole32.GUID
+use windows.utf16.{narrow, wide}
+
+unsafe extern "kernel32.dll" fn GetProcAddress(
+    library: isize,
+    name: *u8,
+) -> Option[extern fn(*GUID, *mut Option[*mut IGameInput]) -> i32]
+unsafe extern "kernel32.dll" fn LoadLibraryW(path: *u16) -> isize
+unsafe extern "kernel32.dll" fn GetSystemDirectoryW(path: *mut u16, len: u32) -> u32
+unsafe extern "kernel32.dll" fn GetModuleFileNameW(library: isize, path: *mut u16, len: u32) -> u32
+unsafe extern "version.dll" fn GetFileVersionInfoSizeW(path: *u16, unused: usize) -> u32
+unsafe extern "version.dll" fn GetFileVersionInfoW(
+    path: *u16,
+    unused: u32,
+    len: u32,
+    into: *mut u8,
+) -> i32
+unsafe extern "version.dll" fn VerQueryValueW(
+    block: *u8,
+    path: *u16,
+    value: *mut Option[*VS_FIXEDFILEINFO],
+    len: *mut u32,
+) -> i32
+
+@layout(c)
+@derive(Copy)
+struct VS_FIXEDFILEINFO {
+    dwSignature: u32,
+    dwStrucVersion: u32,
+    dwFileVersionMS: u32,
+    dwFileVersionLS: u32,
+}
+
+export comptime IID_IGameInput = GUID(
+    Data1: 0xf2da_ae4c,
+    Data2: 0x4d21,
+    Data3: 0x4250,
+    Data4: [0x89, 0x53, 0x4f, 0x79, 0x1e, 0x62, 0x79, 0xab],
+)
+
+export comptime GameInputKindGamepad = 0x4_0000_u32
+export comptime GameInputKindSystemButton = 0x20_0000_u32
+export comptime GameInputDeviceEventConnected = 0_i32
+export comptime GameInputDeviceEventDisconnected = 1_i32
+
+export comptime GameInputGamepadMenu = 1_u32
+export comptime GameInputGamepadView = 2_u32
+export comptime GameInputGamepadA = 4_u32
+export comptime GameInputGamepadB = 8_u32
+export comptime GameInputGamepadX = 0x10_u32
+export comptime GameInputGamepadY = 0x20_u32
+export comptime GameInputGamepadDPadUp = 0x40_u32
+export comptime GameInputGamepadDPadDown = 0x80_u32
+export comptime GameInputGamepadDPadLeft = 0x100_u32
+export comptime GameInputGamepadDPadRight = 0x200_u32
+export comptime GameInputGamepadLeftShoulder = 0x400_u32
+export comptime GameInputGamepadRightShoulder = 0x800_u32
+export comptime GameInputGamepadLeftThumbstick = 0x1000_u32
+export comptime GameInputGamepadRightThumbstick = 0x2000_u32
+export comptime GameInputSystemButtonGuide = 1_u32
+export comptime GAMEINPUT_E_REFERENCE_READING_TOO_OLD = i32.wrapping_from(0x838a_0004_u32)
+
+@layout(c)
+@derive(Copy)
+export struct GameInputGamepadState {
+    export buttons: u32 = 0,
+    export leftTrigger: f32 = 0.0,
+    export rightTrigger: f32 = 0.0,
+    export leftThumbstickX: f32 = 0.0,
+    export leftThumbstickY: f32 = 0.0,
+    export rightThumbstickX: f32 = 0.0,
+    export rightThumbstickY: f32 = 0.0,
+}
+
+@layout(c)
+export struct IGameInput { export lpVtbl: *IGameInputVtbl }
+
+@layout(c)
+export struct IGameInputReading { export lpVtbl: *IGameInputReadingVtbl }
+
+@layout(c)
+export struct IGameInputDevice { export lpVtbl: *IGameInputDeviceVtbl }
+
+/// Of the functions those that are used have their types, and the others are there for their place in the table.
+@layout(c)
+export struct IGameInputVtbl {
+    export QueryInterface: usize,
+    export AddRef: extern fn(*mut IGameInput) -> u32,
+    export Release: extern fn(*mut IGameInput) -> u32,
+    export GetCurrentTimestamp: usize,
+    export GetCurrentReading: extern fn(
+        *mut IGameInput,
+        u32,
+        *mut IGameInputDevice,
+        *mut Option[*mut IGameInputReading],
+    ) -> i32,
+    export GetNextReading: extern fn(
+        *mut IGameInput,
+        *mut IGameInputReading,
+        u32,
+        *mut IGameInputDevice,
+        *mut Option[*mut IGameInputReading],
+    ) -> i32,
+    export GetPreviousReading: usize,
+    /// Of every device where the first number is 0. The function is called on a thread of GameInput's own.
+    export RegisterReadingCallback: extern fn(
+        *mut IGameInput,
+        usize,
+        u32,
+        *mut u8,
+        extern fn(u64, *mut u8, *mut IGameInputReading),
+        *mut u64,
+    ) -> i32,
+    /// The same, of what a device does, and `GameInputDeviceEventConnected` for each that is there already too.
+    export RegisterDeviceCallback: extern fn(
+        *mut IGameInput,
+        usize,
+        u32,
+        *mut u8,
+        extern fn(u64, *mut u8, i32, *mut IGameInputDevice),
+        *mut u64,
+    ) -> i32,
+    /// The callback does not run once it is back.
+    export UnregisterCallback: extern fn(*mut IGameInput, u64) -> bool,
+}
+
+@layout(c)
+export struct IGameInputReadingVtbl {
+    export QueryInterface: usize,
+    export AddRef: extern fn(*mut IGameInputReading) -> u32,
+    export Release: extern fn(*mut IGameInputReading) -> u32,
+    export of_others: Array[usize, 15],
+    export GetGamepadState: extern fn(*mut IGameInputReading, *mut GameInputGamepadState) -> bool,
+    export GetRacingWheelState: usize,
+    export GetRawReport: usize,
+    export GetSystemButtonState: extern fn(*mut IGameInputReading, *mut u32) -> bool,
+}
+
+@layout(c)
+export struct IGameInputDeviceVtbl {
+    export QueryInterface: usize,
+    export AddRef: extern fn(*mut IGameInputDevice) -> u32,
+    export Release: extern fn(*mut IGameInputDevice) -> u32,
+    export of_others: Array[usize, 15],
+    /// In UTF-8 with a zero, and how many bytes that takes.
+    export GetDisplayName: extern fn(*mut IGameInputDevice, u32, *mut u8) -> u32,
+}
+
+/// GameInput, where there is one of version 4, by the rules of Microsoft's own
+/// [loader](https://www.nuget.org/packages/Microsoft.GameInput): the newest of what Windows has, what the installer brought, and what lies
+/// beside the program, which wins against one as new. The library stays open.
+export unsafe fn create(heap: Heap) -> Option[*mut IGameInput] {
+    unsafe {
+        let library = LoadLibraryW(newest(heap)?.as_slice().as_ptr())
+        if library == 0 {
+            return None
+        }
+        let start = GetProcAddress(library, "GameInputInitialize\0".as_bytes().as_ptr())?
+        mut input: Option[*mut IGameInput] = None
+        if start(&IID_IGameInput, &mut input) < 0 {
+            return None
+        }
+        input
+    }
+}
+
+unsafe fn newest(heap: Heap) -> Option[Vec[u16]] {
+    unsafe {
+        let system = folder_of_system(heap)
+        let installed = String.from(heap, "${system}\\GameInputRedist.dll")
+        let installed = match version_of(heap, installed.as_str()) {
+            Some(_) => installed.move(),
+            None => String.from(heap, "${folder_of_installer(heap)}\\GameInputRedist.dll"),
+        }
+        mut found: Option[String] = None
+        mut version = 0_u64
+        for path in Vec.from(
+            heap,
+            [
+                String.from(heap, "${system}\\GameInput.dll"),
+                installed.move(),
+                String.from(heap, "${folder_of_program(heap)}\\GameInputRedist.dll"),
+            ],
+        ) {
+            if version_of(heap, path.as_str()) is Some(own) && own >= version {
+                found = Some(path.move())
+                version = own
+            }
+        }
+        let found = found.move()?
+        Some(wide(heap, found.as_str()))
+    }
+}
+
+/// None where there is no such file.
+unsafe fn version_of(heap: Heap, path: &Str) -> Option[u64] {
+    let path = wide(heap, path)
+    let path = path.as_slice().as_ptr()
+    unsafe {
+        let len = GetFileVersionInfoSizeW(path, 0)
+        if len == 0 {
+            return None
+        }
+        mut block = Vec.filled(heap, usize.from(len), 0_u8)
+        if GetFileVersionInfoW(path, 0, len, block.as_mut_slice().as_mut_ptr()) == 0 {
+            return None
+        }
+        mut about: Option[*VS_FIXEDFILEINFO] = None
+        mut about_len = 0_u32
+        let all = [0x5c_u16, 0]
+        let start = block.as_slice().as_ptr()
+        VerQueryValueW(start, all.as_slice().as_ptr(), &mut about, &mut about_len).drop()
+        let about = about?
+        Some(u64.from((*about).dwFileVersionMS) << 32 | u64.from((*about).dwFileVersionLS))
+    }
+}
+
+/// The longest path that Windows has.
+comptime PATH_LEN_MAX = 32_768_usize
+
+unsafe fn folder_of_system(heap: Heap) -> String {
+    mut path = Vec.filled(heap, PATH_LEN_MAX, 0_u16)
+    unsafe { GetSystemDirectoryW(path.as_mut_slice().as_mut_ptr(), u32.from(PATH_LEN_MAX)).drop() }
+    narrow(heap, path.as_slice())
+}
+
+unsafe fn folder_of_program(heap: Heap) -> String {
+    mut path = Vec.filled(heap, PATH_LEN_MAX, 0_u16)
+    let len = unsafe {
+        GetModuleFileNameW(0, path.as_mut_slice().as_mut_ptr(), u32.from(PATH_LEN_MAX))
+    }
+    mut end = usize.from(len)
+    while end > 0 && path[end] != 0x5c {
+        end -= 1
+    }
+    narrow(heap, &path.as_slice()[..end])
+}
+
+/// Where the installer says that it put it, or nothing.
+unsafe fn folder_of_installer(heap: Heap) -> String {
+    let key = wide(heap, "SOFTWARE\\Microsoft\\GameInput")
+    let name = wide(heap, "RedistDir")
+    mut path = Vec.filled(heap, PATH_LEN_MAX, 0_u16)
+    mut size = u32.from(PATH_LEN_MAX * 2)
+    let result = unsafe {
+        RegGetValueW(
+            advapi32.HKEY_LOCAL_MACHINE,
+            key.as_slice().as_ptr(),
+            name.as_slice().as_ptr(),
+            advapi32.RRF_RT_REG_SZ | advapi32.RRF_SUBKEY_WOW6432KEY,
+            0,
+            path.as_mut_slice().as_mut_ptr().cast(),
+            &mut size,
+        )
+    }
+    if result == 0 { narrow(heap, path.as_slice()) } else { String.new(heap) }
+}

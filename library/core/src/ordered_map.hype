@@ -9,7 +9,7 @@ use map.show_pair
 use marker.{Copy, Send, Sync}
 use mem.{align_of, replace, size_of}
 use ops.Destroy
-use panic.assert
+use panic.{assert, unreachable}
 use string.String
 use vec.Vec
 

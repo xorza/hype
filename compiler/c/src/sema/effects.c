@@ -92,39 +92,32 @@ static void check_operation(Checker *c, const Function *f) {
     }
 }
 
-void read_effects(Checker *c, Function *f) {
-    const Node *n = f->node;
-    const Node *uses = child(n, R_USES);
-    if (is_effect(f->trait)) {
-        check_operation(c, f);
-    }
-    if (!uses) {
-        return;
-    }
-    if (operation(f)) {
-        check_error(c, uses, "an operation of an effect declares no effect");
-        return;
-    }
-    const bool external = n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN;
-    Effects *effects = &f->effects;
+typedef enum { OF_FUNCTION, OF_EXTERNAL, OF_FN_TYPE, OF_IMPL } UsesOf;
+// Gives whether every effect of the list is one.
+static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects) {
+    bool whole = true;
     effects->items = NEW(c->arena, UsedEffect, node_count(uses));
     for (const Node *use = uses; use; use = use->next) {
         bool dyn = tag_of(use, R_FORM) == V_DYN;
-        if (n->kind == N_FN_TYPE && !dyn) {
+        const bool passed = of == OF_FUNCTION || of == OF_FN_TYPE;
+        if (of == OF_FN_TYPE && !dyn) {
             check_error(c, use,
                         combine(c->arena, "the effect of a `fn` type is a `dyn`, `uses dyn ",
                                 copy_text(c->arena, spelling(c->syntax, use->last)),
                                 "`, as its code is reached through a table"));
             dyn = true;
         }
-        if (external && dyn) {
+        if (!passed && dyn) {
             check_error(c, use,
-                        "an external function is passed no implementation, and names its effect "
-                        "alone, as `uses Out`");
+                        of == OF_IMPL
+                            ? "an implementation is passed no other, and names the effect that it "
+                              "asks alone, as `uses Fs`"
+                            : "an external function is passed no implementation, and names its "
+                              "effect alone, as `uses Out`");
         }
         Trait *trait = read_bound(c, unknown, required(use, R_EFFECT), EFFECT_ONLY).trait;
         if (!trait) {
-            f->unread_signature = true;
+            whole = false;
             continue;
         }
         size_t i = 0;
@@ -139,17 +132,76 @@ void read_effects(Checker *c, Function *f) {
                 sizeof(*effects->items) * (effects->count - i));
         effects->items[i] = (UsedEffect){.trait = trait,
                                          .at = use,
-                                         .passing = external ? EXTERNAL_EFFECT
-                                                    : dyn    ? TABLE_EFFECT
-                                                             : DIRECT_EFFECT};
+                                         .passing = !passed ? EXTERNAL_EFFECT
+                                                    : dyn   ? TABLE_EFFECT
+                                                            : DIRECT_EFFECT};
         effects->count++;
-        if (!external) {
+        if (passed) {
             ++effects->passed;
             if (!dyn) {
                 ++effects->direct;
             }
         }
     }
+    return whole;
+}
+
+void read_effects(Checker *c, Function *f) {
+    const Node *n = f->node;
+    const Node *uses = child(n, R_USES);
+    if (is_effect(f->trait)) {
+        check_operation(c, f);
+    }
+    if (!uses) {
+        return;
+    }
+    if (operation(f)) {
+        check_error(c, uses, "an operation of an effect declares no effect");
+        return;
+    }
+    const UsesOf of = n->kind == N_FN_TYPE                                  ? OF_FN_TYPE
+                      : n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN ? OF_EXTERNAL
+                                                                            : OF_FUNCTION;
+    if (!read_uses(c, uses, of, &f->effects)) {
+        f->unread_signature = true;
+    }
+}
+
+void no_impl_effects(Checker *c, const Node *impl) {
+    const Node *uses = child(impl, R_USES);
+    if (uses) {
+        check_error(c, uses,
+                    "an `impl` block declares no effect: each of its functions says its own");
+    }
+}
+
+void read_impl_effects(Checker *c, Implementation *impl) {
+    const Node *uses = child(impl->node, R_USES);
+    if (!uses) {
+        return;
+    }
+    const char *why = NULL;
+    if (!is_effect(impl->header.trait)) {
+        why = "the impl of a trait declares no effect: each of its functions has those that the "
+              "trait gives it";
+    } else if (child(impl->node, R_ATTRIBUTES)) {
+        why = "a `@default` implementation uses no effect: a program starts with it, and it keeps "
+              "nothing to ask";
+    }
+    if (why) {
+        check_error(c, uses, why);
+        return;
+    }
+    (void)read_uses(c, uses, OF_IMPL, &impl->effects);
+}
+
+bool names_effect(const Effects *effects, const Trait *effect) {
+    for (size_t i = 0; i < effects->count; i++) {
+        if (effects->items[i].trait == effect) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static Type direct_type(Checker *c, Generics *g, const UsedEffect *use) {
@@ -228,40 +280,71 @@ static Expr *binding(Checker *c, const Node *n, Binding *b) {
     ref->value.binding = b;
     return ref;
 }
-static Expr *implementation(Checker *c, const Node *n, Trait *effect, const Function *callee) {
-    Function *caller = c->function;
-    const char *name = effect->item->name;
-    if (!caller->constant) {
-        for (Binding *b = c->bindings; b; b = b->outer) {
-            if (b->effect == effect && reference(b->type)) {
-                return binding(c, n, b);
-            }
+static Binding *in_force(const Checker *c, const Trait *effect) {
+    for (Binding *b = c->function->constant ? NULL : c->bindings; b; b = b->outer) {
+        if (b->effect == effect && reference(b->type)) {
+            return b;
         }
     }
-    const char *prefix = NULL, *text = NULL;
-    if (caller->constant) {
-        prefix = combine(c->arena, "`", callee ? callee->name : name, "` uses `");
-        text = combine(c->arena, prefix, name,
-                       "`, and what is computed as the program is compiled has no effects");
-    } else {
-        prefix = combine(c->arena, "`", caller->name, "` does not declare `");
-        const char *suffix = callee && callee->node->kind == N_FN_TYPE ? "`, which this `fn` uses"
-                             : callee ? combine(c->arena, "`, which `", callee->name, "` uses")
-                                      : "`, which a reference to its implementation uses";
-        text = combine(c->arena, prefix, name, suffix);
+    return NULL;
+}
+// The `self` of the operation being checked, where its `impl` names the effect: it asks the
+// implementations that it keeps, and is passed none.
+static Binding *keeper(const Checker *c, const Trait *effect) {
+    const Function *f = c->function;
+    while (f->enclosing) {
+        f = f->enclosing;
     }
-    check_error(c, n, text);
+    return f->implementation && names_effect(&f->implementation->effects, effect) ? &f->params[0]
+                                                                                  : NULL;
+}
+static const char *callee_text(Checker *c, const Function *callee) {
+    return callee->node->kind == N_FN_TYPE ? "this `fn`"
+                                           : combine(c->arena, "`", callee->name, "`");
+}
+static void undeclared(Checker *c, const Node *n, const Trait *effect, const char *callee) {
+    const char *prefix = combine(c->arena, "`", c->function->name, "` does not declare `");
+    const char *suffix = combine(c->arena, "`, which ", callee, " uses");
+    check_error(c, n, combine(c->arena, prefix, effect->item->name, suffix));
+}
+static Expr *implementation(Checker *c, const Node *n, const Trait *effect, const char *callee) {
+    Function *caller = c->function;
+    const char *name = effect->item->name;
+    Binding *b = in_force(c, effect);
+    if (b) {
+        return binding(c, n, b);
+    }
+    if (caller->constant) {
+        const char *prefix = combine(c->arena, callee, " uses `", "");
+        check_error(c, n,
+                    combine(c->arena, prefix, name,
+                            "`, and what is computed as the program is compiled has no effects"));
+    } else if (keeper(c, effect)) {
+        const char *prefix = combine(c->arena, callee, " takes the implementation of `", name);
+        check_error(c, n,
+                    combine(c->arena, prefix,
+                            "` that is in force, and an implementation is passed none: a `with` "
+                            "puts one in force, and a call through a reference to one takes none",
+                            ""));
+    } else {
+        undeclared(c, n, effect, callee);
+    }
     return NULL;
 }
 
-bool hold_effect(Checker *c, const Node *n, const Function *callee, Trait *effect) {
-    Expr *ref = implementation(c, n, effect, callee);
+static bool hold_effect(Checker *c, const Node *n, const char *callee, Trait *effect) {
+    Binding *kept = in_force(c, effect) ? NULL : keeper(c, effect);
+    Expr *ref = kept ? binding(c, n, kept) : implementation(c, n, effect, callee);
     Function *f = c->function;
     if (ref && f->enclosing && ref->value.binding->function != f) {
         ref->next = f->held;
         f->held = ref;
     }
     return ref != NULL;
+}
+
+bool hold_operation(Checker *c, const Node *n, const Function *f) {
+    return hold_effect(c, n, callee_text(c, f), f->trait);
 }
 
 static Expr *as_table(Checker *c, const Node *n, Trait *trait, Expr *ref) {
@@ -276,7 +359,7 @@ Expr *effect_value(Checker *c, const Node *at, Trait *trait) {
         no_reference(c, at, trait);
         return make_expr(c, at, LITERAL, unknown, NULL);
     }
-    Expr *ref = implementation(c, at, trait, NULL);
+    Expr *ref = implementation(c, at, trait, "a reference to its implementation");
     if (!ref) {
         return make_expr(c, at, LITERAL, unknown, NULL);
     }
@@ -285,7 +368,7 @@ Expr *effect_value(Checker *c, const Node *at, Trait *trait) {
 }
 
 Expr *effect_receiver(Checker *c, const Node *n, Function *f) {
-    Expr *ref = implementation(c, n, f->trait, f);
+    Expr *ref = implementation(c, n, f->trait, callee_text(c, f));
     if (!ref || !f->arity || f->params[0].type.kind == UNKNOWN) {
         return NULL;
     }
@@ -302,10 +385,10 @@ bool pass_effects(Checker *c, const Node *n, const Function *f, Generics g, Expr
     for (size_t i = 0; i < effects.count; i++) {
         const UsedEffect *use = &effects.items[i];
         if (use->passing == EXTERNAL_EFFECT) {
-            valid = hold_effect(c, n, f, use->trait) && valid;
+            valid = hold_effect(c, n, callee_text(c, f), use->trait) && valid;
             continue;
         }
-        Expr *value = implementation(c, n, use->trait, f);
+        Expr *value = implementation(c, n, use->trait, callee_text(c, f));
         if (!value) {
             valid = false;
             continue;
@@ -321,6 +404,41 @@ bool pass_effects(Checker *c, const Node *n, const Function *f, Generics g, Expr
     return valid;
 }
 
+// The implementation that a value given to a `with` refers to, where it is a reference to one.
+static bool refers_to_one(Checker *c, Trait *effect, Type type) {
+    if (type.kind != SHARED_REF) {
+        return false;
+    }
+    const Type behind = *element_of(type);
+    if (behind.kind == DYN_TYPE) {
+        return object_bound(behind)->trait == effect;
+    }
+    const Bound goal = goal_for(c->arena, effect, behind);
+    return matching_impl(c->arena, &goal).impl != NULL;
+}
+
+// Holds the code to use what the implementation at `n`, of the type `type`, asks through what it
+// keeps.
+static bool hold_asked(Checker *c, const Node *n, Trait *effect, Type type, Effects *asks) {
+    if (type.kind == DYN_TYPE) {
+        *asks = (Effects){.items = NEW(c->arena, UsedEffect, 1), .count = 1};
+        *asks->items = (UsedEffect){.trait = effect, .passing = EXTERNAL_EFFECT};
+        return hold_effect(c, n, "a reference to its implementation", effect);
+    }
+    const Bound goal = goal_for(c->arena, effect, type);
+    const Implementation *impl = matching_impl(c->arena, &goal).impl;
+    if (!impl) {
+        return true;
+    }
+    *asks = impl->effects;
+    const char *callee = combine(c->arena, "this implementation of `", effect->item->name, "`");
+    bool held = true;
+    for (size_t i = 0; i < asks->count; ++i) {
+        held = hold_effect(c, n, callee, asks->items[i].trait) && held;
+    }
+    return held;
+}
+
 Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
     const Node *name = required(n, R_EFFECT);
     const Node *source = required(n, R_VALUE);
@@ -329,14 +447,34 @@ Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
     if (!effect || value->type.kind == UNKNOWN) {
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
-    const Bound goal = goal_for(c->arena, effect, value->type);
+    const bool referred = refers_to_one(c, effect, value->type);
+    if (referred && effect->exclusive) {
+        no_reference(c, source, effect);
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    const Type owner = referred ? *element_of(value->type) : value->type;
+    Effects asks = {0};
+    if (!hold_asked(c, source, effect, owner, &asks)) {
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    const Bound goal = goal_for(c->arena, effect, owner);
     const bool given = check_requirement(c, source, &goal);
     Binding *outer = c->bindings;
     Binding *stored = bind_name(c, name->last, value->type);
     stored->effect = effect;
+    Installed *installed = NEW(c->arena, Installed, 1);
+    *installed = (Installed){
+        .binding = stored, .at = value->node, .asks = asks, .next = c->function->installed};
+    c->function->installed = installed;
     Expr *pattern = make_expr(c, source, BOUND, value->type, NULL);
     pattern->value.binding = stored;
-    Expr *ref = borrow(c, source, binding(c, source, stored), SHARED_REF);
+    Expr *ref = binding(c, source, stored);
+    if (!referred) {
+        ref = borrow(c, source, ref, SHARED_REF);
+    } else if (owner.kind == DYN_TYPE) {
+        ref = make_expr(c, source, UNMARK,
+                        reference_to(c->arena, SHARED_REF, erased(c->arena, effect)), ref);
+    }
     // What is no implementation is told of once: the body is checked as with one that is hidden.
     const Type in_force =
         given ? ref->type : reference_to(c->arena, SHARED_REF, erased(c->arena, effect));

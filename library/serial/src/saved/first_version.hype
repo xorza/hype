@@ -1,0 +1,106 @@
+//! Files as the first version of the format has them. A later version that changes the format still reads these bytes, which are never
+//! written anew.
+@when(test) module
+
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.Eq
+use core.fmt.Show
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use decode.Decode
+use encode.Encode
+use read_error.ReadError
+use saved
+
+@derive(Decode, Encode, Eq, Show)
+struct Hero {
+    name: String,
+    level: u16,
+    is_new: bool,
+    place: Array[f32, 2],
+    health: f64,
+    gold: i64,
+    grade: char,
+    skills: Vec[i8],
+    items: Vec[Item],
+    under: Option[Box[Hero]],
+}
+
+@derive(Decode, Encode, Eq, Show)
+enum Item { Key, Potion(heals: u8), Map(of: String, folds: Option[u32]) }
+
+fn heroes(heap: Heap) -> Vec[Hero] {
+    let under = Hero(
+        name: String.from(heap, ""),
+        level: 0,
+        is_new: true,
+        place: [0.5, -1.0],
+        health: 1.0,
+        gold: 4_294_967_296,
+        grade: 'é',
+        skills: Vec.new(heap),
+        items: Vec.from(heap, [Item.Key]),
+        under: None,
+    )
+    let first = Hero(
+        name: String.from(heap, "Ann"),
+        level: 300,
+        is_new: false,
+        place: [1.5, 2.0],
+        health: 0.1,
+        gold: -7,
+        grade: 'A',
+        skills: Vec.from(heap, [1, -1]),
+        items: Vec.from(
+            heap,
+            [
+                Item.Potion(20),
+                Item.Map(of: String.from(heap, "north"), folds: Some(3)),
+                Item.Map(of: String.from(heap, ""), folds: None),
+            ],
+        ),
+        under: Some(Box.new(heap, under.move())),
+    )
+    Vec.from(heap, [first.move()])
+}
+
+/// How many bytes it has, and it: 21 types, from the struct on.
+comptime SCHEMA: Array[u8, 144] = [
+    142, 2, 21, 17, 10, 4, 110, 97, 109, 101, 1, 5, 108, 101, 118, 101, 108, 2, 6, 105, 115, 95,
+    110, 101, 119, 3, 5, 112, 108, 97, 99, 101, 5, 6, 104, 101, 97, 108, 116, 104, 6, 4, 103, 111,
+    108, 100, 7, 5, 103, 114, 97, 100, 101, 8, 6, 115, 107, 105, 108, 108, 115, 10, 5, 105, 116,
+    101, 109, 115, 18, 5, 117, 110, 100, 101, 114, 19, 12, 2, 0, 9, 15, 4, 2, 10, 8, 11, 5, 14, 9,
+    18, 3, 3, 75, 101, 121, 12, 6, 80, 111, 116, 105, 111, 110, 13, 3, 77, 97, 112, 15, 17, 0, 17,
+    1, 5, 104, 101, 97, 108, 115, 14, 1, 17, 2, 2, 111, 102, 1, 5, 102, 111, 108, 100, 115, 17, 3,
+    13, 16, 14, 11, 13, 0, 14, 0, 20,
+]
+
+comptime ROWS: Array[u8, 75] = [
+    1, 3, 65, 110, 110, 172, 4, 0, 0, 0, 192, 63, 0, 0, 0, 64, 154, 153, 153, 153, 153, 153, 185,
+    63, 13, 65, 2, 1, 255, 3, 1, 20, 2, 5, 110, 111, 114, 116, 104, 1, 3, 2, 0, 0, 1, 0, 0, 1, 0, 0,
+    0, 63, 0, 0, 128, 191, 0, 0, 0, 0, 0, 0, 240, 63, 240, 0, 0, 0, 64, 169, 3, 0, 1, 0, 0,
+]
+
+/// 10 columns.
+comptime COLUMNS: Array[u8, 86] = [
+    1, 10, 4, 2, 1, 8, 8, 1, 1, 3, 15, 31, 3, 65, 110, 110, 172, 4, 0, 0, 0, 192, 63, 0, 0, 0, 64,
+    154, 153, 153, 153, 153, 153, 185, 63, 13, 65, 2, 1, 255, 3, 1, 20, 2, 5, 110, 111, 114, 116,
+    104, 1, 3, 2, 0, 0, 1, 0, 0, 1, 0, 0, 0, 63, 0, 0, 128, 191, 0, 0, 0, 0, 0, 0, 240, 63, 240, 0,
+    0, 0, 64, 169, 3, 0, 1, 0, 0,
+]
+
+test "a file of the first version is read" fn(heap: Heap) {
+    for (lists:, value:) in &[
+        (lists: 0_u8, value: ROWS.as_slice()),
+        (lists: 1, value: COLUMNS.as_slice()),
+    ] {
+        let head = [0x93, 0x48, 0x53, 0x56, 1, *lists]
+        mut bytes = Vec.from(heap, head)
+        bytes.push_all(SCHEMA.as_slice())
+        bytes.push_all(*value)
+        let read: Result[Vec[Hero], ReadError] = saved.read(heap, bytes.as_slice())
+        assert(read == Ok(heroes(heap)))
+    }
+}

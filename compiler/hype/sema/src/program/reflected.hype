@@ -4,6 +4,8 @@ use core.panic.panic
 use core.string.String
 use program.Program
 use program.adt.{field_symbol, variant_fields, variant_name}
+use program.def.DefId
+use program.member_key.MemberKey
 use program.names.ty_name
 use program.ty.TyId
 use value.symbol.Symbol
@@ -37,6 +39,10 @@ pub enum Reflected {
     Bool(value: bool),
     /// `v.index`: a value, a `usize`.
     Index(value: usize),
+    /// `T.id`: a value, a `u64` that no other type of the program has.
+    Id(ty: TyId),
+    /// `f.default`: a value, that of the default `def` of a field of `ty`.
+    Default(ty: TyId, def: DefId),
     /// A value that is asked of a type parameter, where a declaration is read: an instance alone has it.
     OfParam,
 }
@@ -71,9 +77,26 @@ pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Symbol {
     }
 }
 
+/// The default of the field at the position `nth` of `of`, whose fields are read: a struct's alone has one.
+pub fn default_of(program: &Program, of: FieldsIn, nth: usize) -> Option[DefId] {
+    let ty = match of {
+        .Ty(ty) => ty,
+        .Variant(..) => { return None },
+    }
+    match program.types[ty] {
+        .Adt(def:, ..) => match program.members.field_defaults.get(
+            &MemberKey(def:, name: field_symbol(program, ty, nth)),
+        ) {
+            Some(default) => Some(*default),
+            None => None,
+        },
+        _ => None,
+    }
+}
+
 /// Whether `name` is read of a type after its dot.
 pub fn is_of_type(name: &Str) -> bool {
-    name is "name" | "fields" | "variants" | "is_copy" | "is_enum" | "is_number"
+    name is "name" | "fields" | "variants" | "is_copy" | "is_enum" | "is_number" | "id"
 }
 
 /// Whether `name` is a function that reads the markers of a type, a variant or a field.

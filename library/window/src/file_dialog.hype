@@ -1,0 +1,69 @@
+//! The system's own windows in which a person picks files.
+
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+
+/// Two for one window at a time.
+pub comptime ASKED = "a window that has a dialog for files is asked for another"
+
+/// What `Window.ask_files` asks for.
+export struct FileDialog {
+    export kind: FileDialogKind,
+    /// What stands above it. Where it is empty, the system has words of its own.
+    export title: &Str = "",
+    /// Kinds of files, of which the person has one shown at a time, the first at first. It is a help and no promise: the
+    /// person may pick another file. With none of them every file is shown, and for a folder they say nothing.
+    export filters: &[FileFilter] = &[],
+    /// The path of the folder that it starts in, or nothing where that is the system's choice. The system may start elsewhere.
+    export folder: &Str = "",
+}
+
+export enum FileDialogKind {
+    /// A file that is there.
+    Open,
+    /// One or more of them.
+    OpenMany,
+    /// Where to write a file, which has this name unless the person gives it another. The system asks the person before it
+    /// takes one that is there. It may put the first extension of a filter after the name.
+    Save(name: &Str),
+    /// A folder that is there.
+    Folder,
+}
+
+@derive(Copy)
+export struct FileFilter {
+    /// What the person reads, as `Pictures`.
+    export name: &Str,
+    /// What the names of its files end with, after a dot and in letters of any case, as `png`. Each is of the letters and digits
+    /// of ASCII. With none, it is every file.
+    export extensions: &[&Str],
+}
+
+impl FileDialog {
+    /// Panics where the program asks for what no system can show.
+    pub fn check(self: &Self) {
+        for filter in self.filters {
+            for extension in filter.extensions {
+                assert(!extension.is_empty())
+                assert(extension.as_bytes().iter().all(|it| is_plain(*it)))
+            }
+        }
+    }
+}
+
+fn is_plain(byte: u8) -> bool {
+    let letter = char.from(byte).to_ascii_lower()
+    letter >= 'a' && letter <= 'z' || letter >= '0' && letter <= '9'
+}
+
+test "an extension is of letters and digits" {
+    for (text:, is_plain: wanted) in &[
+        (text: "09azAZ", is_plain: true),
+        (text: "/:@[`{.*?é ", is_plain: false),
+    ] {
+        for byte in text.as_bytes() {
+            assert(is_plain(*byte) == *wanted)
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # The language server
 
-`hype lsp`: messages in, messages out, with the JSON they need. What it answers is [`ide`](../ide/AGENTS.md)'s. The driver has
+`hype lsp`: messages in, messages out. What it answers is [`ide`](../ide/AGENTS.md)'s. The driver has
 the streams, the files and the clock. The times are
 [measured](../../../docs/research/2026-12-23-language-server.md).
 
@@ -55,8 +55,8 @@ the streams, the files and the clock. The times are
   another file, or before a body that reflects was checked.
 - **UTF-8 positions where the client offers them, UTF-16 where not**, as every client has the second. The whole text comes
   at each change, not pieces.
-- **A JSON text is read into a flat list, and written with no tree.** Refused: reflection from structs of the protocol, as
-  most fields of a message are not read, and a tree of values, an allocation each.
+- **A message is a struct of what the server reads of it, or says in it**, by [`hype.serial`](../../../library/serial/AGENTS.md), which passes the members that no struct has. A
+  message is gone through twice, for its method and then for the parameters of that method. Refused: a tree of values, an allocation each, and a name misspelled in one place is found by nobody.
 - **A server that panics ends, and the editor starts it again**, as gopls and clangd do. VS Code does so by itself, and Zed
   by its command. Refused: a small process before the server, which has to read every message and keep every text.
 - **The gate holds the server to changed copies of each case**, by a fixed sequence, and to few, as each takes long.

@@ -3298,6 +3298,136 @@ impl ZxdgDecorationManagerV1 {
     }
 }
 
+comptime ZXDG_EXPORTED_V2_REQUESTS: Array[wl_message, 1] = [message("destroy\0", "\0", &NO_TYPES)]
+comptime ZXDG_EXPORTED_V2_EVENTS: Array[wl_message, 1] = [message("handle\0", "s\0", &NO_TYPES)]
+comptime ZXDG_EXPORTED_V2: wl_interface = interface(
+    "zxdg_exported_v2\0",
+    1,
+    &ZXDG_EXPORTED_V2_REQUESTS,
+    &ZXDG_EXPORTED_V2_EVENTS,
+)
+
+@derive(Copy)
+export struct ZxdgExportedV2 { export proxy: *mut u8 }
+
+impl Object for ZxdgExportedV2 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> ZxdgExportedV2 {
+        ZxdgExportedV2(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &ZXDG_EXPORTED_V2
+    }
+
+    fn kind() -> usize {
+        33
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl ZxdgExportedV2 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum ZxdgExportedV2Event { Handle(handle: *u8) }
+
+impl ZxdgExportedV2Event {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> ZxdgExportedV2Event {
+        unsafe {
+            match opcode {
+                0 => ZxdgExportedV2Event.Handle(arguments.add(0).read().as_pointer()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime ZXDG_EXPORTER_V2_REQUESTS: Array[wl_message, 2] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("export_toplevel\0", "no\0", &NO_TYPES),
+]
+comptime ZXDG_EXPORTER_V2: wl_interface = interface(
+    "zxdg_exporter_v2\0",
+    1,
+    &ZXDG_EXPORTER_V2_REQUESTS,
+    &[],
+)
+
+@derive(Copy)
+export struct ZxdgExporterV2 { export proxy: *mut u8 }
+
+impl Object for ZxdgExporterV2 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> ZxdgExporterV2 {
+        ZxdgExporterV2(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &ZXDG_EXPORTER_V2
+    }
+
+    fn kind() -> usize {
+        34
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl ZxdgExporterV2 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn export_toplevel(self: Self, surface: WlSurface) -> ZxdgExportedV2 {
+        unsafe {
+            ZxdgExportedV2(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&ZXDG_EXPORTED_V2),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        surface.proxy,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
 comptime ZXDG_TOPLEVEL_DECORATION_V1_REQUESTS: Array[wl_message, 3] = [
     message("destroy\0", "\0", &NO_TYPES),
     message("set_mode\0", "u\0", &NO_TYPES),
@@ -3330,7 +3460,7 @@ impl Object for ZxdgToplevelDecorationV1 {
     }
 
     fn kind() -> usize {
-        33
+        35
     }
 
     fn version_max() -> u32 {
@@ -3426,6 +3556,7 @@ export enum Event {
     XdgToplevel(object: XdgToplevel, event: XdgToplevelEvent),
     XdgWmBase(object: XdgWmBase, event: XdgWmBaseEvent),
     ZwpTextInputV3(object: ZwpTextInputV3, event: ZwpTextInputV3Event),
+    ZxdgExportedV2(object: ZxdgExportedV2, event: ZxdgExportedV2Event),
     ZxdgToplevelDecorationV1(
         object: ZxdgToplevelDecorationV1,
         event: ZxdgToplevelDecorationV1Event,
@@ -3511,7 +3642,11 @@ impl Event {
                     object: ZwpTextInputV3(proxy:),
                     event: ZwpTextInputV3Event.read(opcode, arguments),
                 ),
-                33 => Event.ZxdgToplevelDecorationV1(
+                33 => Event.ZxdgExportedV2(
+                    object: ZxdgExportedV2(proxy:),
+                    event: ZxdgExportedV2Event.read(opcode, arguments),
+                ),
+                35 => Event.ZxdgToplevelDecorationV1(
                     object: ZxdgToplevelDecorationV1(proxy:),
                     event: ZxdgToplevelDecorationV1Event.read(opcode, arguments),
                 ),

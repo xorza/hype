@@ -24,15 +24,22 @@ HAVE = {
     "LayerMethods": ["@CAMetalLayer", "CAMetalDrawable", "MTLDrawable"],
     "ApplicationMethods": ["@NSApplication", "@NSMenu"],
     "EventMethods": ["@NSEvent"],
-    "WindowMethods": ["@NSWindow", "@NSScreen"],
+    "WindowMethods": ["@NSWindow", "@NSScreen", "@NSButton"],
     "ViewMethods": ["@NSView", "@NSTrackingArea", "@NSTextInputContext", "@CADisplayLink"],
     "CursorMethods": ["@NSCursor", "@NSImage"],
     "FoundationMethods": [
-        "@NSArray", "@NSAttributedString", "@NSBundle", "@NSDate", "@NSDictionary", "@NSMenu", "@NSMenuItem", "@NSNumber",
+        "@NSArray", "@NSAttributedString", "@NSBundle", "@NSDate", "@NSDictionary", "@NSNumber",
         "@NSObject", "@NSPasteboard", "@NSProcessInfo", "@NSRunLoop", "@NSScreen",
     ],
+    "PanelMethods": ["@NSOpenPanel", "@NSSavePanel", "@NSWindow", "@NSURL", "@UTType", "@NSMutableArray"],
+    "MenuMethods": ["@NSMenu", "@NSMenuItem"],
+    "DragMethods": ["NSDraggingInfo", "@NSDictionary", "@NSNumber", "@NSPasteboard", "@NSURL", "@NSView"],
+    "PadMethods": [
+        "@GCController", "@GCExtendedGamepad", "@GCControllerButtonInput", "@GCControllerDirectionPad", "@GCControllerAxisInput",
+        "@NSNotificationCenter", "@NSNotification",
+    ],
     # Those that the library has and AppKit calls.
-    "called": ["@NSView", "NSTextInputClient", "NSWindowDelegate", "NSApplicationDelegate"],
+    "called": ["@NSView", "NSTextInputClient", "NSWindowDelegate", "NSApplicationDelegate", "NSDraggingDestination"],
     "QueueMethods": ["MTL4CommandQueue", "MTLSharedEvent", "MTLResidencySet", "MTL4CommitFeedback", "@MTL4CommitOptions"],
     "CommandMethods": ["MTL4CommandBuffer", "MTL4CommandAllocator", "MTL4ComputeCommandEncoder", "MTL4ArgumentTable"],
     "PassMethods": ["MTL4RenderCommandEncoder"],
@@ -51,7 +58,7 @@ HAVE = {
 # As the runtime writes a type down, https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/.
 CODES = {
     "Id": "@", "Selector": ":", "u16": "S", "i16": "s", "usize": "Q", "u64": "Q", "isize": "q", "i32": "i", "u32": "I", "bool": "B", "f64": "d", "f32": "f",
-    "*u8": "*", "*mut u8": "^", "*Id": "^", "*mut Id": "^", "*CommitHandler": "@?",
+    "*u8": "*", "*mut u8": "^", "*Id": "^", "*mut Id": "^", "*CommitHandler": "@?", "*PanelHandler": "@?", "Option[*PadHandler]": "@?",
     "*mut NSRange": "^",
 }
 # Of these each object may be of another class, which the class itself makes.
@@ -62,8 +69,10 @@ NAMELESS = {"MTLResourceID", "CommitHandler", "BlockDescriptor"}
 PROGRAM = """
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
+#import <GameController/GameController.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 #include <stdio.h>
 
@@ -131,8 +140,8 @@ def called():
             assert [plain(it) for it in said[:1] + said[3:]] == [plain(it) for it in own], (name, said, own)
             methods["called", name.removesuffix("\\0")] = own
     assert len(methods) > 40, len(methods)
-    # The library's own, by the name that it gives the screen's pace.
-    del methods["called", "tick:"]
+    # The library's own, by the names that it gives the screen's pace and a timer.
+    del methods["called", "tick:"], methods["called", "minimizeAgain:"]
     return methods
 
 
@@ -178,7 +187,7 @@ def main():
     source = folder / "methods.m"
     source.write_text(PROGRAM.replace("@ASKED@\n", "".join(lines)))
     program = folder / "methods"
-    frameworks = [part for it in ("AppKit", "Carbon", "Metal", "QuartzCore") for part in ("-framework", it)]
+    frameworks = [part for it in ("AppKit", "Carbon", "GameController", "Metal", "QuartzCore", "UniformTypeIdentifiers") for part in ("-framework", it)]
     subprocess.run(["clang", "-fobjc-arc", "-Wno-objc-method-access", *frameworks, source, "-o", program], check=True)
     said = subprocess.run([program.resolve()], check=True, capture_output=True, text=True).stdout.splitlines()
 

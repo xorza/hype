@@ -311,6 +311,25 @@ fn compared(heap: Heap)
     Out.print("${map_of(heap, &turned)} ${ordered_of(heap, &turned)} ${ordered_of(heap, &[])}")
 }
 
+// Equal by what is in them, whichever way it came there.
+fn equal(heap: Heap)
+        uses Out {
+    mut up: OrderedMap[i32, &Str] = OrderedMap.new(heap)
+    mut down: OrderedMap[i32, &Str] = OrderedMap.new(heap)
+    Out.print(up == down)
+    for key in 0..100_i32 {
+        up.insert(key, "a").drop()
+        down.insert(99 - key, "a").drop()
+    }
+    Out.print(up == down)
+    down.insert(50, "b").drop()
+    Out.print(up == down)
+    down.remove(&50_i32).drop()
+    Out.print(up == down)
+    down.insert(100, "a").drop()
+    Out.print(up == down)
+}
+
 fn main(heap: Heap)
         uses Out {
     sets(heap)
@@ -319,4 +338,5 @@ fn main(heap: Heap)
     ends(heap)
     given(heap)
     compared(heap)
+    equal(heap)
 }

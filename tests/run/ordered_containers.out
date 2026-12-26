@@ -21,4 +21,9 @@ ann 16
 {"b", "a, c"} {}
 ["b", "a, c"]
 {"b": 2, "a": 1} {"a": 1, "b": 2} {}
+true
+true
+false
+false
+false
 --- status 0

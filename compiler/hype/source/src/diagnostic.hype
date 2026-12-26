@@ -3,28 +3,31 @@
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, Ordering, max, min}
-use core.fmt.Writer
+use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use hidden_char.{CODE_DIGITS, Untrusted, put_hidden}
+use page.Page
 use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
-use width
+use std.terminal.color.Color
+use std.terminal.colors.Colors
+use std.terminal.paint.{Paint, Painted, Style}
+use std.terminal.width.cells_of
+
+comptime NOTE: Style = Style(color: Color.Cyan, is_bold: true)
 
 /// What a tab prints as.
 comptime TAB: &Str = "    "
 
-/// The most cells of a source line that print, as rustc's: a longer line prints in part, or many errors in
-/// one print it as many times.
-comptime CELLS_MAX = 140_usize
-
 /// What stands for the rest of it.
 comptime CUT: &Str = "..."
 
-comptime PART_CELLS: usize = CELLS_MAX - 2 * CUT.len()
+/// As wide a page is taken to be that is narrower, so that some of the line is seen.
+comptime COLUMNS_MIN = 20_usize
 
 /// What a person or a tool reads about one error or one warning.
 export struct Diagnostic {
@@ -43,6 +46,13 @@ impl Severity {
         match self {
             .Error => "error",
             .Warning => "warning",
+        }
+    }
+
+    fn style(self: Self) -> Style {
+        match self {
+            .Error => Style(color: Color.Red, is_bold: true),
+            .Warning => Style(color: Color.Yellow, is_bold: true),
         }
     }
 }
@@ -115,30 +125,38 @@ impl Diagnostic {
     /// message and the name of a file too, so a file's bytes can neither drive the terminal nor show a line
     /// in another order than it is read in. Carets are counted in the cells a terminal gives each
     /// character, so they stay under East Asian wide characters; a character with no cell, as a
-    /// combining mark, is marked with the one it follows. Of a line longer than `CELLS_MAX` the part around
+    /// combining mark, is marked with the one it follows. Of a line longer than the page is wide the part around
     /// the place prints, with `...` for the rest.
-    export fn render(self: &Self, files: &Table[SourceFile], out: &mut String) {
-        let label = self.severity.label()
+    export fn render(self: &Self, files: &Table[SourceFile], page: Page, out: &mut String) {
+        let label = Label(text: self.severity.label(), style: self.severity.style())
         match self.place {
             .Nowhere => {
-                out.append("${label}: ")
+                out.append("${label.on(page)}: ")
                 push_line(self.message.as_str(), out)
             },
             .File(file) => {
-                out.append("${Untrusted(text: files[file].name())}: ${label}: ")
+                out.append("${Untrusted(text: files[file].name())}: ${label.on(page)}: ")
                 push_line(self.message.as_str(), out)
             },
             .Span(at) => {
-                render_place(&files[at.file], at.span, label, self.message.as_str(), out)
+                render_place(&files[at.file], at.span, label, self.message.as_str(), page, out)
             },
         }
+        let note_label = Label(text: "note", style: NOTE)
         for note in &self.notes {
             match note.location {
                 Some(at) => {
-                    render_place(&files[at.file], at.span, "note", note.message.as_str(), out)
+                    render_place(
+                        &files[at.file],
+                        at.span,
+                        note_label,
+                        note.message.as_str(),
+                        page,
+                        out,
+                    )
                 },
                 None => {
-                    out.append("note: ")
+                    out.append("${note_label.on(page)}: ")
                     push_line(note.message.as_str(), out)
                 },
             }
@@ -146,8 +164,25 @@ impl Diagnostic {
     }
 }
 
-fn render_place(file: &SourceFile, span: Span, label: &Str, message: &Str, out: &mut String) {
-    out.append("${file.position(span.start())}: ${label}: ")
+/// What a message begins with.
+@derive(Copy)
+struct Label { text: &Str, style: Style }
+
+impl Label {
+    fn on(self: &Self, page: Page) -> Painted {
+        page.paint.of(&self.text, self.style)
+    }
+}
+
+fn render_place(
+    file: &SourceFile,
+    span: Span,
+    label: Label,
+    message: &Str,
+    page: Page,
+    out: &mut String,
+) {
+    out.append("${file.position(span.start())}: ${label.on(page)}: ")
     push_line(message, out)
 
     let line_span = file.line_span(file.line_col(span.start()).line)
@@ -159,11 +194,11 @@ fn render_place(file: &SourceFile, span: Span, label: &Str, message: &Str, out: 
     let start = first - line_span.start()
     let last = if span.end() < line_span.end() { span.end() } else { line_span.end() }
     let end = if last < line_span.start() + start { start } else { last - line_span.start() }
-    push_marked(line, Span.new(start, end), out)
+    push_marked(line, Span.new(start, end), label.style, page, out)
 }
 
 /// Appends `line` and the carets under its bytes `marked`, or the part of a long one that has them.
-fn push_marked(line: &Str, marked: Span, out: &mut String) {
+fn push_marked(line: &Str, marked: Span, style: Style, page: Page, out: &mut String) {
     mut before = 0_usize
     mut marked_cells = 0_usize
     mut total = 0_usize
@@ -179,11 +214,13 @@ fn push_marked(line: &Str, marked: Span, out: &mut String) {
     }
     mut part_start = 0_usize
     mut part_end = total
-    if total > CELLS_MAX {
-        let shown = max(min(marked_cells, PART_CELLS), 1)
-        let room = (PART_CELLS - shown) / 2
-        part_start = min(before - min(before, room), total - PART_CELLS)
-        part_end = part_start + PART_CELLS
+    let columns = max(page.columns, COLUMNS_MIN)
+    if total > columns {
+        let part_cells = columns - 2 * CUT.len()
+        let shown = max(min(marked_cells, part_cells), 1)
+        let room = (part_cells - shown) / 2
+        part_start = min(before - min(before, room), total - part_cells)
+        part_end = part_start + part_cells
     }
 
     // A character that the part cuts in two is left out.
@@ -224,10 +261,18 @@ fn push_marked(line: &Str, marked: Span, out: &mut String) {
     }
     // One for an empty span, one at the line's end, and one of characters with no cell before the line's
     // first that has any.
-    for _ in 0..max(min(marked_cells, shown_end - before), 1) {
-        out.append("^")
+    let carets = Carets(count: max(min(marked_cells, shown_end - before), 1))
+    out.append("${page.paint.of(&carets, style)}\n")
+}
+
+struct Carets { count: usize }
+
+impl Show for Carets {
+    fn show(self: &Self, out: &mut Writer) {
+        for _ in 0..self.count {
+            out.put("^")
+        }
     }
-    out.append("\n")
 }
 
 /// What is drawn in one place: a character and those after it that have no cell.
@@ -278,7 +323,7 @@ fn cells(c: char) -> usize {
     } else if c.is_hidden() {
         "\\u{}".len() + CODE_DIGITS
     } else {
-        width.cells(c)
+        cells_of(c)
     }
 }
 
@@ -294,7 +339,7 @@ fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
         notes: Vec.new(heap),
     )
     mut out = String.new(heap)
-    diagnostic.render(&files, &mut out)
+    diagnostic.render(&files, Page(), &mut out)
     assert(out.as_str() == expected)
 }
 
@@ -448,11 +493,42 @@ test "a note follows with a place or without" fn(heap: Heap) {
         ),
     )
     mut out = String.new(heap)
-    diagnostic.render(&files, &mut out)
+    diagnostic.render(&files, Page(), &mut out)
     assert(
         out.as_str() ==
             "a.hype: warning: one    two\\u{001B}\na.hype:2:1: note: here\ncd\n^^\nnote: a remark\n",
     )
+}
+
+test "a page has colors and a width" fn(heap: Heap) {
+    mut files = Table.new(heap)
+    let file = files.push(file_of(heap, "a.hype", "0123456789012345678901234567\n"))
+    let at = |start: usize, end: usize| Location(file:, span: Span.new(start, end))
+    let diagnostic = Diagnostic(
+        severity: Severity.Warning,
+        message: String.from(heap, "one"),
+        place: Place.Span(at(0, 2)),
+        notes: Vec.from(
+            heap,
+            [Note(message: String.from(heap, "two"), location: Some(at(27, 28)))],
+        ),
+    )
+    let rendered = |page: Page| {
+        mut out = String.new(heap)
+        diagnostic.render(&files, page, &mut out)
+        out
+    }
+    let page = Page(paint: Paint(colors: Colors.Sixteen), columns: 28)
+    let painted =
+        "a.hype:1:1: \x1b[1;33mwarning\x1b[0m: one\n0123456789012345678901234567\n\x1b[1;33m^^\x1b[0m\na.hype:1:28: \x1b[1;36mnote\x1b[0m: two\n0123456789012345678901234567\n                           \x1b[1;36m^\x1b[0m\n"
+    assert(rendered(page).as_str() == painted)
+    // One less leaves room for 27 - 2 * 3 = 21, and a page of no width is one of 20, so of 14.
+    let narrow =
+        "a.hype:1:1: warning: one\n012345678901234567890...\n^^\na.hype:1:28: note: two\n...789012345678901234567\n                       ^\n"
+    assert(rendered(Page(columns: 27)).as_str() == narrow)
+    let least =
+        "a.hype:1:1: warning: one\n01234567890123...\n^^\na.hype:1:28: note: two\n...45678901234567\n                ^\n"
+    assert(rendered(Page(columns: 0)).as_str() == least)
 }
 
 test "the name of a file moves no cursor" fn(heap: Heap) {
@@ -461,7 +537,7 @@ test "the name of a file moves no cursor" fn(heap: Heap) {
     let rendered = |place: Place| {
         let diagnostic = Diagnostic.error(heap, place, String.from(heap, "wrong"))
         mut out = String.new(heap)
-        diagnostic.render(&files, &mut out)
+        diagnostic.render(&files, Page(), &mut out)
         out
     }
     let at = Location(file:, span: Span.new(1, 2))

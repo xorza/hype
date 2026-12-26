@@ -6,7 +6,8 @@ use core.alloc.Heap
 use core.io_error.IoError
 use core.string.String
 use operations.answer
-use request.{Request, push_hex}
+use request.Request
+use std.hex
 use std.input.In
 use std.out.Out
 
@@ -16,7 +17,7 @@ fn main(heap: Heap) -> Result[(), IoError]
     mut output = String.new(heap)
     for line in input.as_str().lines() {
         match answer(heap, &Request.parse(heap, line)) {
-            Some(bytes) => push_hex(&mut output, bytes.as_slice()),
+            Some(bytes) => output.append("${hex.of(bytes.as_slice())}"),
             None => output.append("error"),
         }
         output.append("\n")

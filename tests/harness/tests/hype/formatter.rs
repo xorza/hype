@@ -283,6 +283,7 @@ fn the_code_of_the_repository_is_formatted() {
         "tests/http/",
         "tests/platform/",
         "tests/window/",
+        "tests/terminal/",
         "tests/tls/",
         "tests/packages/",
         "tests/run/",

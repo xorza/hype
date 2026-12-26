@@ -96,8 +96,8 @@ pub(parent) fn attribute(f: &mut Formatter, attribute: NodeId) {
     }
 }
 
-/// The effects of a function on a line of their own, and its body.
-fn uses_and_body(f: &mut Formatter, used_effects: NodeList, body: Option[NodeId]) {
+/// The effects of a function or of an `impl` on a line of their own.
+fn uses_line(f: &mut Formatter, used_effects: NodeList) {
     if !used_effects.is_empty() {
         f.trailing()
         let mark = f.layout.open(GroupKind.Whole)
@@ -107,6 +107,10 @@ fn uses_and_body(f: &mut Formatter, used_effects: NodeList, body: Option[NodeId]
         f.layout.push(Op.Dedent(2))
         f.close(mark, None)
     }
+}
+
+fn uses_and_body(f: &mut Formatter, used_effects: NodeList, body: Option[NodeId]) {
+    uses_line(f, used_effects)
     if body is Some(body) {
         f.space()
         block(f, body, Place.Statement).drop()
@@ -179,21 +183,23 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             type_head(f, docs, attributes, when, TokenKind.KwEffect, NO_NODES)
             item_body(f, items)
         },
-        .Impl(docs:, attributes:, when:, generics:, implemented:, ty:, items:, ..) => {
-            write_docs(f, docs)
-            write_attributes(f, attributes, when)
-            f.eat_word(TokenKind.KwUnsafe)
-            f.take(TokenKind.KwImpl)
-            write_generics(f, generics)
-            f.space()
-            if implemented is Some(implemented) {
-                value(f, implemented)
+        .Impl(docs:, attributes:, when:, generics:, implemented:, ty:, used_effects:, items:, ..) =>
+            {
+                write_docs(f, docs)
+                write_attributes(f, attributes, when)
+                f.eat_word(TokenKind.KwUnsafe)
+                f.take(TokenKind.KwImpl)
+                write_generics(f, generics)
                 f.space()
-                f.word(TokenKind.KwFor)
-            }
-            value(f, ty)
-            item_body(f, items)
-        },
+                if implemented is Some(implemented) {
+                    value(f, implemented)
+                    f.space()
+                    f.word(TokenKind.KwFor)
+                }
+                value(f, ty)
+                uses_line(f, used_effects)
+                item_body(f, items)
+            },
         .AssocType(docs:, attributes:, bounds:, ty:, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes, None)

@@ -13,6 +13,7 @@ use manifest.workspace.{ROOT, WORKSPACE_FILE}
 use reader.Reader
 use sema.program.module.{EXTENSION, FOLDER}
 use source.hidden_char.BYTE_ORDER_MARK
+use source.page.Page
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.fs.{File, FileKind, Fs, OpenMode}
@@ -278,7 +279,7 @@ test "a file that another program wrote is left as it is" fn(heap: Heap) -> Resu
     mut told = String.new(heap)
     match replace(heap, path, "ours", "new") {
         Ok(()) => panic("it is theirs"),
-        Err(error) => error.report(heap).render(&mut told),
+        Err(error) => error.report(heap).render(Page(), &mut told),
     }
     let left = read_text(heap, path)?
     Fs.remove(path)?

@@ -17,6 +17,7 @@ use intrinsics.{
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
 use platform.system.{FAULT_STACK, Itself, Tried, Wanted}
+use terminal.Size
 use time.Time
 
 comptime FCNTL = number(25, 72)
@@ -35,6 +36,7 @@ pub(parent) comptime LSEEK = number(62, 8)
 comptime PPOLL = number(73, 271)
 comptime READ = number(63, 0)
 comptime WRITE = number(64, 1)
+comptime IOCTL = number(29, 16)
 comptime READLINKAT = number(78, 267)
 comptime FUTEX = number(98, 202)
 comptime SCHED_GETAFFINITY = number(123, 204)
@@ -42,6 +44,8 @@ comptime SIGALTSTACK = number(132, 131)
 comptime RT_SIGACTION = number(134, 13)
 comptime RT_SIGPROCMASK = number(135, 14)
 comptime GETTID = number(178, 186)
+comptime GETPID = number(172, 39)
+pub(parent) comptime KILL = number(129, 62)
 comptime CLOCK_GETTIME = number(113, 228)
 comptime STATX = number(291, 332)
 comptime MUNMAP = number(215, 11)
@@ -93,6 +97,15 @@ comptime STOPS_SET = 0x4003_u64
 pub(parent) comptime SIGSEGV = 11_usize
 pub(parent) comptime SIGPIPE = 13_usize
 comptime SIGCHLD = 17_usize
+comptime TCGETS = 0x5401_usize
+comptime TCSETS = 0x5402_usize
+/// `IGNBRK`, `BRKINT`, `PARMRK`, `ISTRIP`, `INLCR`, `IGNCR`, `ICRNL` and `IXON`.
+comptime RAW_INPUT = 0x5eb_u64
+/// `CSIZE` and `PARENB`, and `CS8`.
+comptime RAW_LINE = 0x130_u64
+comptime CS8 = 0x30_u64
+/// `ISIG`, `ICANON`, `ECHO`, `ECHONL` and `IEXTEN`.
+comptime RAW_LOCAL = 0x804b_u64
 /// What the system does by itself: `SIGPIPE` ends the program, and `SIGCHLD` does nothing.
 pub(parent) comptime SIG_DFL = 0_u64
 pub comptime SIG_IGN = 1_u64
@@ -125,6 +138,9 @@ comptime CLONE_FLAGS = 0x250f00_usize
 /// A thread's stack, as large as the first thread's is by default.
 comptime STACK = 0x800000_usize
 comptime PAGE = 4096_usize
+
+/// Of `asm-generic/ioctls.h`: gives a `winsize`.
+comptime TIOCGWINSZ = 0x5413_usize
 
 comptime PROT_READ_WRITE = 3_usize
 comptime MAP_PRIVATE_ANONYMOUS = 0x22_usize
@@ -517,7 +533,7 @@ pub(parent) unsafe fn this_thread() -> u64 {
 @when(test)
 pub(parent) unsafe fn cut_short(thread: u64) {
     unsafe {
-        let process = usize.from(syscall(number(172, 39), 0, 0, 0, 0, 0, 0))
+        let process = usize.from(syscall(GETPID, 0, 0, 0, 0, 0, 0))
         syscall(number(131, 234), process, usize.from(thread), 10, 0, 0, 0).drop()
     }
 }
@@ -564,6 +580,54 @@ pub(parent) unsafe fn set_fault_stack(stack: Option[*mut u8]) {
 pub(parent) unsafe fn fault_of(info: *mut u8, context: *mut u8) -> (address: usize, stack: usize) {
     unsafe {
         (address: info.add(16).cast().read(), stack: context.add(CONTEXT_STACK).cast().read())
+    }
+}
+
+pub(parent) unsafe fn terminal_size(file: i32) -> Option[Size] {
+    mut size = posix.NO_WINDOW
+    let into = size.as_mut_slice().as_mut_ptr().address()
+    let given = unsafe { syscall(IOCTL, usize.wrapping_from(file), TIOCGWINSZ, into, 0, 0, 0) }
+    (given == 0).then(|| posix.size_of_window(&size))
+}
+
+/// The `termios` of a terminal: four words of flags, a byte, and the characters it goes by.
+pub unsafe fn mode_of(file: i32) -> Result[Array[u64, 9], IoError] {
+    mut mode: Array[u64, 9] = Array.filled(0)
+    let at = mode.as_mut_slice().as_mut_ptr().address()
+    result(unsafe { syscall(IOCTL, usize.wrapping_from(file), TCGETS, at, 0, 0, 0) })?.drop()
+    Ok(mode)
+}
+
+/// It holds at once: what is left to show does not wait for a terminal that a person has stopped.
+pub unsafe fn set_mode(file: i32, mode: &Array[u64, 9]) -> Result[(), IoError] {
+    let at = mode.as_slice().as_ptr().address()
+    result(unsafe { syscall(IOCTL, usize.wrapping_from(file), TCSETS, at, 0, 0, 0) })?.drop()
+    Ok(())
+}
+
+/// As `cfmakeraw`, but that a line that is printed still starts at the left. A read gives what there is, a byte or more.
+pub fn raw_mode(mode: &Array[u64, 9]) -> Array[u64, 9] {
+    mut raw = *mode
+    // Of what is typed and what is shown, 4 bytes each, then of the line and of the terminal's way.
+    raw[0] = raw[0] & !RAW_INPUT
+    raw[1] = (raw[1] & !(RAW_LINE | RAW_LOCAL << 32)) | CS8
+    // The characters begin at the byte 17: `VTIME` is the 5th from there, and `VMIN` the 6th.
+    raw[2] = (raw[2] & !(0xffff << 48)) | 1 << 56
+    raw
+}
+
+/// Has the system call `entry` on a signal.
+pub unsafe fn set_handler(signal: usize, entry: u64) {
+    let flags = SA_RESTORER | SA_ONSTACK | SA_RESTART
+    unsafe { set_action(signal, &[entry, flags, u64.from(signal_return()), 0]) }
+}
+
+/// Has the system end the program by a signal, once its handler returns.
+pub unsafe fn end_by(signal: usize) {
+    unsafe {
+        set_action(signal, &[SIG_DFL, 0, 0, 0])
+        let process = usize.from(syscall(GETPID, 0, 0, 0, 0, 0, 0))
+        syscall(KILL, process, signal, 0, 0, 0, 0).drop()
     }
 }
 

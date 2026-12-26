@@ -15,6 +15,7 @@ use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.{atomic_compare_swap, atomic_load, fault_entry, start_data}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
 use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX, Pipe, Ready, Started}
+use terminal.Size
 use time.Time
 
 /// The most bytes of a path, with a zero that ends it.
@@ -175,7 +176,7 @@ pub unsafe fn forget_faults() {
 }
 
 /// The words a program starts with: how many arguments it has, where their pointers are,
-/// where the environment's are, a null after them, and six that are the library's.
+/// where the environment's are, a null after them, and seven that are the library's.
 pub unsafe fn start_words() -> *mut usize {
     let words: *mut usize = unsafe { start_data() }.cast()
     comptime if target.os == Os.Windows {
@@ -198,6 +199,8 @@ pub comptime FREE = 5_usize
 pub comptime SCHEDULER = 6_usize
 /// The first of two: a lock, and where the list of the arguments is behind it, `None` until the first call for it.
 pub comptime LIST = 7_usize
+/// Where what the program changed outside itself is, 0 until it changes something.
+pub comptime CHANGE = 9_usize
 
 /// One of the words that are the library's, which threads change.
 pub unsafe fn shared_word(which: usize) -> *mut u64 {
@@ -595,10 +598,36 @@ pub unsafe fn print(stream: i32, bytes: &[u8]) -> Result[(), IoError] {
     unsafe {
         comptime if target.os == Os.Windows {
             if windows.console(stream) is Some(console) {
+                windows.turn_on_sequences(console).drop()
                 return windows.print(console, bytes)
             }
         }
         write(stream, bytes)
+    }
+}
+
+/// The size of the terminal that a stream is, or `None` where it is none. One that does not know has no columns.
+pub unsafe fn terminal_size(stream: i32) -> Option[Size] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.terminal_size(stream),
+            .Macos => macos.terminal_size(stream),
+            .Windows => windows.terminal_size(windows.console(stream)?),
+        }
+    }
+}
+
+/// Whether a stream is a terminal that goes by escape sequences.
+pub unsafe fn has_sequences(stream: i32) -> bool {
+    unsafe {
+        comptime if target.os == Os.Windows {
+            match windows.console(stream) {
+                Some(console) => windows.turn_on_sequences(console),
+                None => false,
+            }
+        } else {
+            terminal_size(stream) is Some(_)
+        }
     }
 }
 

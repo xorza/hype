@@ -124,45 +124,86 @@ typedef struct {
     bool candidate;
 } OperandHint;
 
-static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
+// What an impl states of the operand after `Self`, where it is one for `owner`: `open` where the
+// owner leaves an argument of the impl to that operand.
+typedef struct {
+    Type type;
+    bool fits, open;
+} StatedOperand;
+
+static StatedOperand stated_operand(Checker *c, const Implementation *impl, Type owner) {
+    const Generics header = impl->header.args;
+    Generics args = fresh_arguments(c->arena, impl->generics);
+    infer(args, header.args[0].type, owner);
+    if (!same_type(substitute(c->arena, args, header.args[0].type), owner)) {
+        return (StatedOperand){0};
+    }
+    if (!inferred(args)) {
+        return (StatedOperand){.type = unknown, .fits = true, .open = true};
+    }
+    return (StatedOperand){.type = substitute(c->arena, args, header.args[1].type), .fits = true};
+}
+
+static const Trait *operand_trait(const Checker *c, Lang lang) {
     const Item *item = c->checked->lang.items[lang];
+    return item && item->value.trait->generics.count == 2 ? item->value.trait : NULL;
+}
+
+static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
+    const Trait *trait = operand_trait(c, lang);
     OperandHint hint = {.type = unknown};
-    if (!item || item->value.trait->generics.count != 2) {
+    if (!trait) {
         return hint;
     }
     if (owner.kind == TYPE_PARAM) {
         for (const Bound *b = type_parameter(owner)->bounds; b; b = b->next) {
-            if (b->trait == item->value.trait) {
+            if (b->trait == trait) {
                 hint.candidate = true;
             }
         }
         return hint;
     }
-    for (const Implementation *impl = item->value.trait->impls; impl; impl = impl->next) {
-        const Generics header = impl->header.args;
-        Generics args = fresh_arguments(c->arena, impl->generics);
-        infer(args, header.args[0].type, owner);
-        if (!inferred(args) || !same_type(substitute(c->arena, args, header.args[0].type), owner)) {
+    size_t found = 0;
+    for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
+        const StatedOperand stated = stated_operand(c, impl, owner);
+        if (!stated.fits) {
             continue;
         }
         hint.candidate = true;
-        const Type ty = substitute(c->arena, args, header.args[1].type);
-        if (lang == LI_INDEX &&
-            (at->kind == N_RANGE ? !is_lang(ty, range_kind(at)) : at->kind == N_INT && range(ty))) {
+        if (lang == LI_INDEX && (at->kind == N_RANGE ? !is_lang(stated.type, range_kind(at))
+                                                     : at->kind == N_INT && range(stated.type))) {
             continue;
         }
-        if (hint.type.kind != UNKNOWN) {
-            hint.type = unknown;
-            return hint;
-        }
-        hint.type = ty;
+        hint.type = found++ ? unknown : stated.type;
     }
     return hint;
 }
 
+// Where several impls take an operand and `value` could be of one alone, it is of that.
+static void settle_operand(Checker *c, Lang lang, Type owner, Expr *value) {
+    const Trait *trait = operand_trait(c, lang);
+    if (!trait || owner.kind == TYPE_PARAM || value->type.kind == UNKNOWN) {
+        return;
+    }
+    Type only = unknown;
+    for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
+        const StatedOperand stated = stated_operand(c, impl, owner);
+        if (!stated.fits || (!stated.open && !could_be(stated.type, value->type))) {
+            continue;
+        }
+        if (stated.open || only.kind != UNKNOWN) {
+            return;
+        }
+        only = stated.type;
+    }
+    if (only.kind != UNKNOWN) {
+        (void)equate(c->arena, only, value->type);
+    }
+}
+
 // Only an impossible receiver rules out the operator before a number has a type.
-static Type operand_type(const Expr *value, OperandHint hint) {
-    Type type = value->type;
+static Type operand_type(Arena *arena, const Expr *value, OperandHint hint) {
+    const Type type = resolve_type(arena, value->type);
     if (hint.candidate &&
         (unbound_number(type) ||
          (range(type) && unbound_number(named_record(type)->generics.args[0].type)))) {
@@ -190,7 +231,8 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     c->invalid_hint = false;
     Expr *value = check_as(c, index, hint.type, PLACE);
     c->invalid_hint = outer;
-    const Type other = operand_type(value, hint);
+    settle_operand(c, LI_INDEX, owner, value);
+    const Type other = operand_type(c->arena, value, hint);
     place->next = given(c, value, other, GIVEN);
     Function *method = operator_method(c, n, decl, owner, other);
     Expr *call = call_expr(c, n, method, place);
@@ -277,7 +319,10 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     const OperandHint hint =
         compare ? (OperandHint){.type = type} : rhs_hint(c, op.lang, type, rhs);
     Expr *right = check_as(c, rhs, hint.type, PLACE);
-    const Type other = compare ? unknown : operand_type(right, hint);
+    if (!compare) {
+        settle_operand(c, op.lang, type, right);
+    }
+    const Type other = compare ? unknown : operand_type(c->arena, right, hint);
     return operator_call(c, n, left, right, other);
 }
 Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right) {

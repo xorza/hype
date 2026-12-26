@@ -7,6 +7,7 @@ use core.cmp.Ord
 use core.string.String
 use core.vec.Vec
 use error.SyntaxError
+use source.page.Page
 use source.source_file.{FileId, SourceFile}
 
 /// Appends the errors of a file, whose tree is `ast`, as they print, in the order of the text.
@@ -15,10 +16,11 @@ export fn render_errors(
     ast: &Ast,
     files: &Table[SourceFile],
     file: FileId,
+    page: Page,
     out: &mut String,
 ) {
     for error in &in_order(heap, ast.errors()) {
-        error.diagnostic(heap, file).render(files, out)
+        error.diagnostic(heap, file).render(files, page, out)
     }
 }
 

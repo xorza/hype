@@ -1,0 +1,72 @@
+//! What an eye sees, as `hype.gpu` draws it: x and y from −1 to 1, to the right and up, and a depth of 1 near and
+//! 0 far away, as floats are the closest together near 0, where the division by the distance needs it. **So a
+//! program clears its depth to 0 and draws what is `Greater`.** They are of `f32`, as the GPU takes no other.
+
+use core.marker.Copy
+use core.panic.assert
+use mat4.Mat4
+use vec4.Vec4
+
+/// What is far is small. There is no farthest place: its depth goes to 0.
+@derive(Copy)
+export struct Perspective {
+    /// The angle between the lowest and the highest that is seen, in radians, above 0 and below half a turn.
+    export fov_y: f32,
+    /// The width of the picture over its height.
+    export aspect: f32,
+    /// How far ahead the nearest thing is that is seen, above 0. The larger, the more of the depth is left for the rest.
+    export near: f32,
+}
+
+impl Perspective {
+    export fn matrix(self: &Self) -> Mat4 {
+        assert(self.fov_y > 0.0)
+        assert(self.fov_y < 3.1415927)
+        assert(self.near > 0.0)
+        let scale = 1.0 / (self.fov_y * 0.5).tan()
+        Mat4.of_columns(
+            [
+                Vec4(x: scale / self.aspect, y: 0.0, z: 0.0, w: 0.0),
+                Vec4(x: 0.0, y: scale, z: 0.0, w: 0.0),
+                Vec4(x: 0.0, y: 0.0, z: 0.0, w: -1.0),
+                Vec4(x: 0.0, y: 0.0, z: self.near, w: 0.0),
+            ],
+        )
+    }
+}
+
+/// What is far is as large as what is near: the box from `left` to `right`, `bottom` to `top` and `near` to `far` ahead.
+/// For what is flat, `Orthographic(left: 0.0, right: width, bottom: height, top: 0.0)` has a place for each pixel, from the top left.
+@derive(Copy)
+export struct Orthographic {
+    export left: f32,
+    export right: f32,
+    export bottom: f32,
+    export top: f32,
+    export near: f32 = -1.0,
+    export far: f32 = 1.0,
+}
+
+impl Orthographic {
+    export fn matrix(self: &Self) -> Mat4 {
+        assert(self.left != self.right)
+        assert(self.bottom != self.top)
+        assert(self.near != self.far)
+        let width = self.right - self.left
+        let height = self.top - self.bottom
+        let depth = self.far - self.near
+        Mat4.of_columns(
+            [
+                Vec4(x: 2.0 / width, y: 0.0, z: 0.0, w: 0.0),
+                Vec4(x: 0.0, y: 2.0 / height, z: 0.0, w: 0.0),
+                Vec4(x: 0.0, y: 0.0, z: 1.0 / depth, w: 0.0),
+                Vec4(
+                    x: -(self.right + self.left) / width,
+                    y: -(self.top + self.bottom) / height,
+                    z: self.far / depth,
+                    w: 1.0,
+                ),
+            ],
+        )
+    }
+}

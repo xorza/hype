@@ -1,0 +1,539 @@
+//! Values that are read from the syntax of Hype.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.{Parse, parse_digits}
+use core.string.String
+use core.vec.Vec
+use cursor.{Cursor, Rules, is_digit}
+use name.TypeName
+use read_error.{Kind, ReadError, ReadErrorKind}
+use source.{Found, Source, Tag}
+
+pub struct TextSource {
+    cursor: Cursor,
+    /// What was read last: a text with its escapes as their characters, or the digits of a number with no `_`.
+    plain: String,
+    /// How many brackets are open where each variant of one field starts, whose value has no name.
+    bare: Vec[usize],
+}
+
+/// A number whose digits are in `plain`.
+@derive(Copy)
+struct Written {
+    /// Where it stands, with its sign.
+    at: usize,
+    is_negative: bool,
+    is_whole: bool,
+    base: u32,
+}
+
+impl TextSource {
+    pub fn new(heap: Heap, text: &Str) -> TextSource {
+        TextSource(
+            cursor: Cursor.new(heap, text, Rules.Hype),
+            plain: String.new(heap),
+            bare: Vec.new(heap),
+        )
+    }
+
+    pub fn finish(self: &mut Self) -> Result[(), ReadError] {
+        self.cursor.finish()
+    }
+
+    /// What stands here is no `expected`.
+    fn other(self: &Self, expected: Kind) -> ReadError {
+        let starts_value = self.cursor.peek() is Some(byte) &&
+            (is_word(byte) || byte is 0x22 | 0x27 | 0x28 | 0x2d | 0x5b)
+        if starts_value {
+            self.cursor.error(ReadErrorKind.WrongKind(expected))
+        } else {
+            self.cursor.broken()
+        }
+    }
+
+    /// The name that is next, and empty where none is.
+    fn peek_name(self: &Self) -> &Str from inner(self) {
+        let start = self.cursor.at
+        let bytes = &self.cursor.text.as_bytes()[start..]
+        if bytes.get(0) is Some(byte) && is_digit(*byte) {
+            return ""
+        }
+        let len = bytes.iter().position(|byte| !is_word(*byte)) else bytes.len()
+        &self.cursor.text[start..start + len]
+    }
+
+    /// Goes past `name`, where that is next.
+    fn eat_name(self: &mut Self, name: &Str) -> bool {
+        let is_there = self.peek_name() == name
+        if is_there {
+            self.cursor.at += name.len()
+        }
+        is_there
+    }
+
+    /// Goes past `name`, which must stand here, and the colon after it.
+    fn label(self: &mut Self, name: &Str) -> Result[(), ReadError] {
+        self.cursor.skip_space()
+        if !self.eat_name(name) {
+            fail self.cursor.broken()
+        }
+        self.cursor.pass(0x3a)
+    }
+
+    fn open(self: &mut Self, bracket: u8, expected: Kind) -> Result[(), ReadError] {
+        if !self.cursor.open(bracket)? {
+            fail self.other(expected)
+        }
+        Ok(())
+    }
+
+    /// Opens the brackets that hold the fields of what was named.
+    fn brackets(self: &mut Self) -> Result[(), ReadError] {
+        if self.cursor.open(0x28)? { Ok(()) } else { fail self.cursor.broken() }
+    }
+
+    /// The type that is next is not `name`.
+    fn other_type(self: &Self, name: &TypeName) -> ReadError {
+        self.other(Kind.TypeName).expecting(self.cursor.heap, name.own)
+    }
+
+    /// Reads the digits of `base` that are next to `plain`, and any `_` between two of them.
+    fn digits_of(self: &mut Self, base: u32) -> Result[(), ReadError] {
+        loop {
+            let start = self.cursor.at
+            while self.cursor.peek() is Some(byte) && char.from(byte).digit(base) is Some(_) {
+                self.cursor.at += 1
+            }
+            if self.cursor.at == start {
+                fail self.cursor.broken()
+            }
+            self.plain.append(&self.cursor.text[start..self.cursor.at])
+            if !self.cursor.eat(0x5f) {
+                return Ok(())
+            }
+        }
+    }
+
+    /// Reads the number that is next, by the rules of a literal, but for a suffix.
+    fn number(self: &mut Self, expected: Kind) -> Result[Written, ReadError] {
+        self.cursor.skip_space()
+        let at = self.cursor.at
+        let is_negative = self.cursor.eat(0x2d)
+        if !(self.cursor.peek() is Some(byte) && is_digit(byte)) {
+            self.cursor.at = at
+            fail self.other(expected)
+        }
+        self.plain.clear()
+        let rest = &self.cursor.text[self.cursor.at..]
+        let base = if rest.starts_with("0x") {
+            16_u32
+        } else if rest.starts_with("0o") {
+            8
+        } else if rest.starts_with("0b") {
+            2
+        } else {
+            10
+        }
+        mut is_whole = true
+        if base != 10 {
+            self.cursor.at += 2
+            self.digits_of(base)?
+        } else {
+            self.digits_of(10)?
+            if self.plain.len() > 1 && self.plain.as_str().starts_with("0") {
+                fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, at)
+            }
+            if self.cursor.eat(0x2e) {
+                is_whole = false
+                self.plain.append(".")
+                self.digits_of(10)?
+            }
+            if self.cursor.eat(0x65) {
+                is_whole = false
+                self.plain.append("e")
+                if self.cursor.eat(0x2d) {
+                    self.plain.append("-")
+                }
+                self.digits_of(10)?
+            }
+        }
+        if self.cursor.peek() is Some(byte) && is_word(byte) {
+            fail self.cursor.broken()
+        }
+        Ok(Written(at:, is_negative:, is_whole:, base:))
+    }
+
+    /// Reads a whole number: how far it is from zero.
+    fn whole(self: &mut Self) -> Result[(written: Written, magnitude: u64), ReadError] {
+        let written = self.number(Kind.WholeNumber)?
+        if !written.is_whole {
+            let kind = ReadErrorKind.WrongKind(Kind.WholeNumber)
+            fail ReadError.new(self.cursor.heap, kind, written.at)
+        }
+        let magnitude = parse_digits(self.plain.as_str(), written.base) catch _ {
+            fail self.past_range(written)
+        }
+        Ok((written:, magnitude:))
+    }
+
+    fn past_range(self: &Self, written: Written) -> ReadError {
+        ReadError.new(self.cursor.heap, ReadErrorKind.OutOfRange, written.at)
+    }
+
+    /// Reads a number that may have a point.
+    fn decimal(self: &mut Self) -> Result[Written, ReadError] {
+        let written = self.number(Kind.Number)?
+        if written.base != 10 {
+            fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, written.at)
+        }
+        Ok(written)
+    }
+
+    /// Goes past `inf`, `-inf` or `NaN`, where one is next.
+    fn past_numbers(self: &mut Self) -> Option[f32] {
+        self.cursor.skip_space()
+        let start = self.cursor.at
+        let is_negative = self.cursor.eat(0x2d)
+        if self.eat_name("inf") {
+            return Some(if is_negative { -1.0 / 0.0 } else { 1.0 / 0.0 })
+        }
+        if !is_negative && self.eat_name("NaN") {
+            return Some(0.0 / 0.0)
+        }
+        self.cursor.at = start
+        None
+    }
+
+    /// Goes past a character within `quote`s, and gives it: `None` past the last quote.
+    fn quoted(self: &mut Self, quote: u8) -> Result[Option[char], ReadError] {
+        let start = self.cursor.at
+        mut rest = self.cursor.text[start..].chars()
+        let c = rest.next() else { fail self.cursor.broken() }
+        self.cursor.at = self.cursor.text.len() - rest.as_str().len()
+        if u32.from(c) == u32.from(quote) {
+            return Ok(None)
+        }
+        let is_name = quote == 0x22 && c == '$' && self.cursor.peek() == Some(0x7b)
+        if is_name || c == '\n' || c == '\r' {
+            self.cursor.at = start
+            fail self.cursor.broken()
+        }
+        Ok(Some(if c == '\\' { self.escape()? } else { c }))
+    }
+
+    /// Reads an escape from after its backslash.
+    fn escape(self: &mut Self) -> Result[char, ReadError] {
+        let byte = self.cursor.peek() else { fail self.cursor.broken() }
+        let c = match char.from(byte) {
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            '0' => '\0',
+            '\\' => '\\',
+            '"' => '"',
+            '\'' => '\'',
+            '$' => '$',
+            'x' => {
+                self.cursor.at += 1
+                return self.code(2, 0x7f)
+            },
+            'u' => {
+                self.cursor.at += 1
+                if !self.cursor.eat(0x7b) {
+                    fail self.cursor.broken()
+                }
+                let c = self.code(6, 0x10ffff)?
+                if !self.cursor.eat(0x7d) {
+                    fail self.cursor.broken()
+                }
+                return Ok(c)
+            },
+            _ => { fail self.cursor.broken() },
+        }
+        self.cursor.at += 1
+        Ok(c)
+    }
+
+    /// The character whose number is next, no more than `max` in hex, of at most `len` digits, and of just two where that is 2.
+    fn code(self: &mut Self, len: usize, max: u32) -> Result[char, ReadError] {
+        let start = self.cursor.at
+        mut value = 0_u32
+        while self.cursor.at < start + len {
+            let byte = self.cursor.peek() else { fail self.cursor.broken() }
+            value = value * 16 + (char.from(byte).digit(16) else break)
+            self.cursor.at += 1
+        }
+        let count = self.cursor.at - start
+        if count == 0 || len == 2 && count < 2 {
+            fail self.cursor.broken()
+        }
+        let c = if value <= max { char.checked_from(value) } else { None }
+        Ok(c else { fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, start) })
+    }
+}
+
+fn is_word(byte: u8) -> bool {
+    char.from(byte).is_ascii_letter() || is_digit(byte) || byte == 0x5f
+}
+
+/// Whether a type is called `name` now, or was.
+fn is_type(name: &TypeName, found: &Str) -> bool {
+    found == name.own || !name.was.is_empty() && found == name.was
+}
+
+impl Source for TextSource {
+    fn heap(self: &Self) -> Heap {
+        self.cursor.heap
+    }
+
+    fn at(self: &Self) -> usize {
+        self.cursor.next_at()
+    }
+
+    fn boolean(self: &mut Self) -> Result[bool, ReadError] {
+        self.cursor.skip_space()
+        if self.eat_name("true") {
+            Ok(true)
+        } else if self.eat_name("false") {
+            Ok(false)
+        } else {
+            fail self.other(Kind.Bool)
+        }
+    }
+
+    fn byte(self: &mut Self) -> Result[u8, ReadError] {
+        let at = self.at()
+        let value = self.unsigned()?
+        Ok(u8.checked_from(value) else {
+            fail ReadError.new(self.cursor.heap, ReadErrorKind.OutOfRange, at)
+        })
+    }
+
+    fn unsigned(self: &mut Self) -> Result[u64, ReadError] {
+        let (written:, magnitude:) = self.whole()?
+        if written.is_negative && magnitude != 0 {
+            fail self.past_range(written)
+        }
+        Ok(magnitude)
+    }
+
+    fn signed(self: &mut Self) -> Result[i64, ReadError] {
+        let (written:, magnitude:) = self.whole()?
+        let max = 1_u64 << 63
+        if magnitude > max || magnitude == max && !written.is_negative {
+            fail self.past_range(written)
+        }
+        let value = i64.wrapping_from(magnitude)
+        Ok(if written.is_negative { 0_i64.wrapping_sub(value) } else { value })
+    }
+
+    fn float32(self: &mut Self) -> Result[f32, ReadError] {
+        if self.past_numbers() is Some(value) {
+            return Ok(value)
+        }
+        let written = self.decimal()?
+        let value = f32.parse(self.plain.as_str()) catch _ { fail self.past_range(written) }
+        Ok(if written.is_negative { -value } else { value })
+    }
+
+    fn float64(self: &mut Self) -> Result[f64, ReadError] {
+        if self.past_numbers() is Some(value) {
+            return Ok(f64.from(value))
+        }
+        let written = self.decimal()?
+        let value = f64.parse(self.plain.as_str()) catch _ { fail self.past_range(written) }
+        Ok(if written.is_negative { -value } else { value })
+    }
+
+    fn character(self: &mut Self) -> Result[char, ReadError] {
+        self.cursor.skip_space()
+        if !self.cursor.eat(0x27) {
+            fail self.other(Kind.Char)
+        }
+        let c = self.quoted(0x27)?
+        let c = c else { fail self.cursor.broken() }
+        if !self.cursor.eat(0x27) {
+            fail self.cursor.broken()
+        }
+        Ok(c)
+    }
+
+    fn text(self: &mut Self) -> Result[String, ReadError] {
+        self.cursor.skip_space()
+        if !self.cursor.eat(0x22) {
+            fail self.other(Kind.Text)
+        }
+        self.plain.clear()
+        loop {
+            // The run up to a quote, or to what may be another thing than itself.
+            let start = self.cursor.at
+            let rest = &self.cursor.text.as_bytes()[start..]
+            let len = rest.iter().position(|byte| *byte is 0x22 | 0x5c | 0x24 | 0x0a | 0x0d)
+            self.cursor.at += len else rest.len()
+            let run = &self.cursor.text[start..self.cursor.at]
+            if self.plain.is_empty() && self.cursor.peek() == Some(0x22) {
+                let text = String.from(self.cursor.heap, run)
+                self.cursor.at += 1
+                return Ok(text.move())
+            }
+            self.plain.append(run)
+            let c = self.quoted(0x22)? else {
+                return Ok(String.from(self.cursor.heap, self.plain.as_str()))
+            }
+            self.plain.append(c)
+        }
+    }
+
+    fn digits(self: &mut Self) -> Result[String, ReadError] {
+        let written = self.number(Kind.Number)?
+        if written.base != 10 {
+            fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, written.at)
+        }
+        let sign = if written.is_negative { "-" } else { "" }
+        Ok(String.from(self.cursor.heap, "${sign}${self.plain.as_str()}"))
+    }
+
+    fn is_some(self: &mut Self) -> Result[bool, ReadError] {
+        self.cursor.skip_space()
+        if self.eat_name("None") {
+            return Ok(false)
+        }
+        if !self.eat_name("Some") {
+            fail self.other(Kind.Maybe)
+        }
+        self.cursor.pass(0x28)?
+        Ok(true)
+    }
+
+    fn some_end(self: &mut Self) -> Result[(), ReadError] {
+        self.end()
+    }
+
+    fn list(self: &mut Self) -> Result[usize, ReadError] {
+        self.open(0x5b, Kind.List)?
+        Ok(0)
+    }
+
+    fn has_item(self: &mut Self, _count: usize, _len: usize) -> Result[bool, ReadError] {
+        self.cursor.has_next(0x5d)
+    }
+
+    fn map(self: &mut Self) -> Result[usize, ReadError] {
+        self.list()
+    }
+
+    fn has_key(self: &mut Self, count: usize, _len: usize) -> Result[bool, ReadError] {
+        if count > 0 {
+            self.end()?
+        }
+        if !self.cursor.has_next(0x5d)? {
+            return Ok(false)
+        }
+        self.cursor.pass(0x28)?
+        self.label("key")?
+        Ok(true)
+    }
+
+    fn value(self: &mut Self) -> Result[(), ReadError] {
+        self.cursor.pass(0x2c)?
+        self.label("value")
+    }
+
+    fn fields(self: &mut Self, name: &TypeName, _count: usize) -> Result[(), ReadError] {
+        self.cursor.skip_space()
+        let found = self.peek_name()
+        if name.own.is_empty() {
+            return self.open(0x28, Kind.Nothing)
+        }
+        if !is_type(name, found) {
+            fail self.other_type(name)
+        }
+        self.cursor.at += found.len()
+        self.brackets()
+    }
+
+    fn next_field(
+        self: &mut Self,
+        _tag: Option[Tag],
+        place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[Option[usize], ReadError] {
+        let is_first = self.cursor.is_first
+        let is_bare = self.bare.last() == Some(&self.cursor.depth)
+        if !self.cursor.has_next(0x29)? {
+            if is_bare {
+                self.bare.pop().drop()
+            }
+            return Ok(None)
+        }
+        if is_bare {
+            return if is_first { Ok(Some(0)) } else { fail self.cursor.broken() }
+        }
+        let at = self.cursor.at
+        let name = self.peek_name()
+        if name.is_empty() {
+            fail self.cursor.broken()
+        }
+        let place = place_of(name) else {
+            let error = ReadError.new(self.cursor.heap, ReadErrorKind.Unknown, at)
+            fail error.in_field(self.cursor.heap, name)
+        }
+        self.label(name)?
+        Ok(Some(place))
+    }
+
+    fn variant(
+        self: &mut Self,
+        name: &TypeName,
+        _tag: &Str,
+        _count: usize,
+        place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[Found, ReadError] {
+        self.cursor.skip_space()
+        mut found = self.peek_name()
+        if found.is_empty() {
+            fail self.other(Kind.Variant)
+        }
+        let start = self.cursor.at
+        self.cursor.at += found.len()
+        if self.cursor.eat(0x2e) {
+            if !is_type(name, found) {
+                self.cursor.at = start
+                fail self.other_type(name)
+            }
+            found = self.peek_name()
+            self.cursor.at += found.len()
+        }
+        let place = place_of(found) else {
+            self.cursor.at -= found.len()
+            fail self.cursor.error(ReadErrorKind.Unknown)
+        }
+        Ok(Found(place:, tag_at: None, is_wrapped: false))
+    }
+
+    fn variant_fields(self: &mut Self, _found: &Found, count: usize) -> Result[bool, ReadError] {
+        if count == 0 {
+            return Ok(false)
+        }
+        self.brackets()?
+        if count == 1 {
+            self.bare.push(self.cursor.depth)
+        }
+        Ok(true)
+    }
+
+    fn variant_end(self: &mut Self, _found: &Found) -> Result[(), ReadError] {
+        Ok(())
+    }
+}
+
+impl TextSource {
+    /// Goes past the bracket that ends one value, and a comma before it.
+    fn end(self: &mut Self) -> Result[(), ReadError] {
+        self.cursor.skip_space()
+        self.cursor.eat(0x2c).drop()
+        self.cursor.pass(0x29)
+    }
+}

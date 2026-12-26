@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -103,6 +104,19 @@ func answer(args []string) {
 		check(err)
 		_, err = w.Write(body)
 		check(err)
+	})
+	mux.HandleFunc("/packed", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("accept-encoding") != "gzip" {
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
+		w.Header().Set("content-encoding", "gzip")
+		packed := gzip.NewWriter(w)
+		for number := range 400_000 {
+			_, err := fmt.Fprintf(packed, "%07d\n", number)
+			check(err)
+		}
+		check(packed.Close())
 	})
 	mux.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
 		check(http.NewResponseController(w).EnableFullDuplex())

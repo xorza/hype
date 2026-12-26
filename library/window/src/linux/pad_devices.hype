@@ -1,0 +1,243 @@
+//! The gamepads that the kernel has, by evdev.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.number.Parse
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use linux.pad_layout.{AXIS_COUNT, Abilities, KEYS_LEN, PadLayout, Raw}
+use linux.pipe.{File, is_later}
+use pad.PadId
+use pads.Pads
+use platform.linux.{evdev, system}
+use platform.linux.evdev.{dirent, inotify_event, input_absinfo, input_event, input_id}
+use platform.linux.system.{pollfd, text}
+
+/// How many events are read of a gamepad in one turn of the loop, which none makes in one.
+comptime EVENTS_MAX = 64_usize
+/// How many bytes of news of the folder are read at once, in numbers of 8 bytes. A name has 256 bytes at the most.
+comptime NEWS_LEN = 512_usize
+comptime NAME_LEN = 256_usize
+
+/// Those that are open, and the folder where others come.
+pub struct PadDevices { heap: Heap, folder: File, open: Vec[Device] }
+
+impl PadDevices {
+    /// Whether the system has a folder of devices, which it keeps from a program in a sandbox.
+    pub fn are_there() -> bool {
+        watched() is Some(_)
+    }
+
+    /// None where the system has none.
+    pub fn new(heap: Heap, pads: &mut Pads, events: &mut Deque[Event]) -> Option[PadDevices] {
+        // It is watched first, so none that comes meanwhile is missed.
+        mut devices = PadDevices(heap:, folder: watched()?, open: Vec.new(heap))
+        devices.find_all(pads, events)
+        Some(devices.move())
+    }
+
+    pub fn watch(self: &Self, files: &mut Vec[pollfd]) {
+        files.push(pollfd(fd: self.folder.number, events: system.POLLIN))
+        for device in &self.open {
+            files.push(pollfd(fd: device.file.number, events: system.POLLIN))
+        }
+    }
+
+    /// Reads what there is, of a gamepad before what comes in its place.
+    pub fn go_on(self: &mut Self, pads: &mut Pads, events: &mut Deque[Event]) {
+        mut nth = 0_usize
+        while nth < self.open.len() {
+            if self.open[nth].read(pads, events) {
+                nth += 1
+            } else {
+                pads.unplug(self.open.remove(nth).id, events)
+            }
+        }
+        self.read_folder(pads, events)
+    }
+
+    fn read_folder(self: &mut Self, pads: &mut Pads, events: &mut Deque[Event]) {
+        mut news: Array[u64, NEWS_LEN] = Array.filled(0)
+        loop {
+            let start: *mut u8 = news.as_mut_slice().as_mut_ptr().cast()
+            let count = unsafe { system.read(self.folder.number, start, NEWS_LEN * 8) }
+            if count <= 0 {
+                return
+            }
+            mut at = 0_usize
+            while at < usize.from(count) {
+                // The kernel writes whole ones, each at a multiple of 4.
+                let one = unsafe { start.add(at).cast[inotify_event]().read() }
+                if one.mask & evdev.IN_Q_OVERFLOW != 0 {
+                    self.find_all(pads, events)
+                } else if one.len > 0 {
+                    let name: *u8 = unsafe { start.add(at + 16) }
+                    self.find(unsafe { text(name) }, pads, events)
+                }
+                at += 16 + usize.from(one.len)
+            }
+        }
+    }
+
+    fn find_all(self: &mut Self, pads: &mut Pads, events: &mut Deque[Event]) {
+        unsafe {
+            let folder = evdev.opendir(FOLDER.as_bytes().as_ptr()) else { return }
+            while evdev.readdir(folder) is Some(entry) {
+                let name: *u8 = (&(*entry).d_name).as_slice().as_ptr()
+                self.find(text(name), pads, events)
+            }
+            evdev.closedir(folder).drop()
+        }
+    }
+
+    /// Opens the device of this name, where it is a gamepad that is not open yet and the system lets the person have it. A new one is
+    /// the system's alone for a moment, and is news again once it is not.
+    fn find(self: &mut Self, name: &Str, pads: &mut Pads, events: &mut Deque[Event]) {
+        let number = name.strip_prefix("event") else { return }
+        let number = u32.parse(number) catch _ { return }
+        if self.open.iter().any(|it| it.number == number) {
+            return
+        }
+        if Device.open(self.heap, number, pads, events) is Some(device) {
+            self.open.push(device.move())
+        }
+    }
+}
+
+comptime FOLDER = "/dev/input\0"
+
+fn watched() -> Option[File] {
+    unsafe {
+        let folder = File(number: evdev.inotify_init1(system.O_NONBLOCK | system.O_CLOEXEC))
+        if folder.number < 0 {
+            return None
+        }
+        let news = evdev.IN_CREATE | evdev.IN_ATTRIB
+        if evdev.inotify_add_watch(folder.number, FOLDER.as_bytes().as_ptr(), news) < 0 {
+            return None
+        }
+        Some(folder.move())
+    }
+}
+
+struct Device {
+    id: PadId,
+    /// Of its file, `event` and this.
+    number: u32,
+    file: File,
+    layout: PadLayout,
+    raw: Raw,
+    /// The kernel had no room for some of the events, up to the end of the ones that belong together.
+    has_lost: bool,
+}
+
+impl Device {
+    fn open(heap: Heap, number: u32, pads: &mut Pads, events: &mut Deque[Event]) -> Option[Device] {
+        let path = String.from(heap, "/dev/input/event${number}\0")
+        let how = evdev.O_RDONLY | system.O_NONBLOCK | system.O_CLOEXEC
+        let file = File(number: unsafe { evdev.open(path.as_str().as_bytes().as_ptr(), how) })
+        if file.number < 0 {
+            return None
+        }
+        let has = unsafe { abilities(file.number) }
+        if !has.is_gamepad() {
+            return None
+        }
+        mut raw = Raw()
+        unsafe { read_state(file.number, &mut raw) }
+        let layout = PadLayout.new(&has)
+        let id = pads.plug(unsafe { name_of(heap, file.number) }, &layout.read(&raw), events)
+        Some(Device(id:, number:, file: file.move(), layout:, raw:, has_lost: false))
+    }
+
+    /// Whether it is still there.
+    fn read(self: &mut Self, pads: &mut Pads, events: &mut Deque[Event]) -> bool {
+        mut news: Array[input_event, EVENTS_MAX] = Array.filled(input_event())
+        let start: *mut u8 = news.as_mut_slice().as_mut_ptr().cast()
+        let count = unsafe { system.read(self.file.number, start, EVENTS_MAX * 24) }
+        if count < 0 {
+            return is_later()
+        }
+        for one in &news[..usize.from(count) / 24] {
+            if one.type == evdev.EV_SYN && one.code == evdev.SYN_DROPPED {
+                self.has_lost = true
+            } else if one.type == evdev.EV_SYN && one.code == evdev.SYN_REPORT {
+                if self.has_lost {
+                    self.has_lost = false
+                    unsafe { read_state(self.file.number, &mut self.raw) }
+                }
+                pads.read(self.id, &self.layout.read(&self.raw), events)
+            } else if self.has_lost {
+                // As the kernel's rules have it, what comes up to the next report is of no use.
+            } else if one.type == evdev.EV_KEY {
+                self.raw.set_key(one.code, one.value != 0)
+            } else if one.type == evdev.EV_ABS {
+                self.raw.set_axis(one.code, one.value)
+            }
+        }
+        true
+    }
+}
+
+unsafe fn abilities(file: i32) -> Abilities {
+    mut id = input_id()
+    unsafe {
+        let at: *mut input_id = &mut id
+        evdev.ioctl(file, evdev.EVIOCGID, at.cast()).drop()
+        mut has = Abilities(vendor: id.vendor)
+        evdev
+            .ioctl(
+                file,
+                evdev.EVIOCGBIT(evdev.EV_KEY, KEYS_LEN),
+                has.keys.as_mut_slice().as_mut_ptr(),
+            )
+            .drop()
+        if !has.is_gamepad() {
+            return has
+        }
+        mut axes: Array[u8, 8] = Array.filled(0)
+        evdev.ioctl(file, evdev.EVIOCGBIT(evdev.EV_ABS, 8), axes.as_mut_slice().as_mut_ptr()).drop()
+        for axis in 0..u16.from(AXIS_COUNT) {
+            if axes[usize.from(axis / 8)] >> u8.from(axis % 8) & 1 != 0 {
+                has.axes[usize.from(axis)] = axis_of(file, axis)
+            }
+        }
+        has
+    }
+}
+
+/// How it stands now, which its events go on from.
+unsafe fn read_state(file: i32, raw: &mut Raw) {
+    unsafe {
+        evdev.ioctl(file, evdev.EVIOCGKEY(KEYS_LEN), raw.keys.as_mut_slice().as_mut_ptr()).drop()
+        for axis in 0..u16.from(AXIS_COUNT) {
+            if axis_of(file, axis) is Some(about) {
+                raw.set_axis(axis, about.value)
+            }
+        }
+    }
+}
+
+unsafe fn axis_of(file: i32, axis: u16) -> Option[input_absinfo] {
+    mut about = input_absinfo()
+    let at: *mut input_absinfo = &mut about
+    if unsafe { evdev.ioctl(file, evdev.EVIOCGABS(axis), at.cast()) } < 0 {
+        None
+    } else {
+        Some(about)
+    }
+}
+
+unsafe fn name_of(heap: Heap, file: i32) -> String {
+    mut name: Array[u8, NAME_LEN] = Array.filled(0)
+    unsafe {
+        evdev.ioctl(file, evdev.EVIOCGNAME(NAME_LEN - 1), name.as_mut_slice().as_mut_ptr()).drop()
+        String.from(heap, text(name.as_slice().as_ptr()))
+    }
+}

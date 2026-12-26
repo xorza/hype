@@ -5,7 +5,6 @@
 
 use collections.sha256.digest
 use core.alloc.Heap
-use core.fmt.{Show, Writer}
 use core.panic.assert
 use core.{path, target}
 use core.path.{join, parent}
@@ -16,13 +15,13 @@ use kept.Kept
 use load_error.LoadError
 use manifest.content_hash.ContentHash
 use manifest.content_list.{ContentFile, ContentList}
-use manifest.hex
 use manifest.release.{At, CommitId, Origin}
 use manifest.repository.Repository
 use package_files.{exists, of_path, read_bytes, read_text}
 use std.clock.Clock
 use std.env.Env
 use std.fs.{Fs, OpenMode}
+use std.hex
 use whole_file
 
 /// The folder of the repositories that were fetched, each one's files in a folder named by their hash.
@@ -217,7 +216,7 @@ impl Cache {
 
     fn tag_name(self: &Self, repository: &Repository, tag: At, hash: ContentHash) -> String {
         let asked = String.from(self.heap, "${*repository}\n${tag} ${hash}")
-        String.from(self.heap, Digits(bytes: &digest(asked.as_str().as_bytes())))
+        String.from(self.heap, hex.of(&digest(asked.as_str().as_bytes())))
     }
 }
 
@@ -243,15 +242,6 @@ fn core_contents(heap: Heap) -> Vec[ContentFile] {
 
 comptime YES: &Str = "yes"
 comptime NO: &Str = "no"
-
-/// Bytes as hexadecimal digits.
-struct Digits { bytes: &[u8] }
-
-impl Show for Digits {
-    fn show(self: &Self, out: &mut Writer) {
-        hex.write(self.bytes, out)
-    }
-}
 
 /// Where the cache lies: where this system keeps what programs may lose.
 fn root(heap: Heap) -> Result[String, LoadError]

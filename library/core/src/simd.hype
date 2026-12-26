@@ -30,7 +30,7 @@ export trait IntegerPart: Part +
     Not { }
 
 /// A part that is a float.
-export trait FloatPart: Part { }
+export trait FloatPart: Part + Neg { }
 
 impl Part for u8 {
     type Bits = u8

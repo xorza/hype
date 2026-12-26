@@ -24,6 +24,7 @@ use reader.Reader
 use sema.program.Program
 use sema.program.module.{EXTENSION, FOLDER}
 use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
+use source.page.Page
 use source.source_file.{FileId, SourceFile}
 use std.clock.Clock
 use std.env.Env
@@ -402,7 +403,7 @@ test "the files of a program are in the order its packages need each other" fn(h
                 }
                 assert(core_count == core_files().len() / 2)
             },
-            Err(error) => error.report(heap).render(&mut told),
+            Err(error) => error.report(heap).render(Page(), &mut told),
         }
         assert(told.as_str() == *expected)
     }

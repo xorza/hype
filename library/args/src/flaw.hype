@@ -1,0 +1,234 @@
+//! What no command line can fill, found as a program is compiled.
+
+use arg.{Arg, Place, Rest, Sub}
+use args.times_of
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use name.Typed
+use value.Value
+
+/// Why a struct cannot have `Args`, or an enum `Commands`.
+@derive(Copy, Eq)
+pub enum Flaw {
+    NoArg(name: &Str),
+    /// `help` and `version`, and the command `help`.
+    Taken(name: &Str),
+    /// A name that an `Arg` gives and that is not of small letters, digits and dashes, a letter first.
+    NoName(field: &Str, name: &Str),
+    /// Two options, or two commands, that are typed alike.
+    SameName(field: &Str, other: &Str),
+    NoLetter(field: &Str, short: &Str),
+    SameLetter(field: &Str, other: &Str),
+    /// A place, or what follows `--`, with a letter.
+    PlaceWithLetter(field: &Str),
+    /// A place, or what follows `--`, that is a `bool`.
+    PlaceOfNoValue(field: &Str),
+    PlaceAndRest(field: &Str),
+    AfterAll(field: &Str),
+    RequiredAfterOptional(field: &Str),
+    OneRest(field: &Str),
+    NoVec(field: &Str),
+    AlwaysTrue(field: &Str),
+    OneSub(field: &Str),
+    PlaceBesideSub,
+    /// A command with several fields.
+    NoStruct(command: &Str),
+}
+
+impl Show for Flaw {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .NoArg(name) => out.write("`${name}` has no `Arg`"),
+            .Taken(name) => out.write("`${name}` is a name of the library's own"),
+            .NoName(field:, name:) => out.write(
+                "`${name}` of `${field}` is not made of small letters, digits and dashes, a letter first",
+            ),
+            .SameName(field:, other:) => out.write("`${other}` and `${field}` have one name"),
+            .NoLetter(field:, short:) => out.write(
+                "`${short}` of `${field}` is not one letter of `a` to `z` or `A` to `Z`, but for `h`",
+            ),
+            .SameLetter(field:, other:) => out.write("`${other}` and `${field}` have one letter"),
+            .PlaceWithLetter(field) => out.write(
+                "`${field}` is told by its place, and has no letter",
+            ),
+            .PlaceOfNoValue(field) => out.write(
+                "`${field}` is told by its place, and a `bool` by its name",
+            ),
+            .PlaceAndRest(field) => out.write("`${field}` is a `Place` or a `Rest`"),
+            .AfterAll(field) => out.write(
+                "nothing is left for `${field}`, as the place before it takes all",
+            ),
+            .RequiredAfterOptional(field) => out.write(
+                "`${field}` has to be given, and the place before it may be left out",
+            ),
+            .OneRest(field) => out.write("`${field}` is a second `Rest`"),
+            .NoVec(field) => out.write("`${field}` is a `Rest` and no `Vec`"),
+            .AlwaysTrue(field) => out.write("`${field}` is `true` whether it is given or not"),
+            .OneSub(field) => out.write("`${field}` is a second `Sub`"),
+            .PlaceBesideSub => out.put(
+                "a struct with a `Sub` has no `Place`, as a word would be either",
+            ),
+            .NoStruct(command) => out.write(
+                "`${command}` holds more than one struct, that of its arguments",
+            ),
+        }
+    }
+}
+
+/// Stops the compiler where there is a flaw.
+pub fn hold(flaw: Option[Flaw]) {
+    if flaw is Some(flaw) {
+        panic("${flaw}")
+    }
+}
+
+/// The first of `T`, a struct.
+pub fn flaw_of_fields[T]() -> Option[Flaw] {
+    mut has_sub = false
+    mut has_rest = false
+    mut has_place = false
+    // Of the last place.
+    mut is_all = false
+    mut is_optional = false
+    comptime for f in T.fields {
+        comptime if f.has(Sub) {
+            if has_sub {
+                return Flaw.OneSub(f.name)
+            }
+            has_sub = true
+        } else if f.has(Arg) {
+            comptime ARG: Arg = f.attr(Arg)
+            let times = times_of[f.type]()
+            let is_place = f.has(Place)
+            let is_rest = f.has(Rest)
+            if !is_name(ARG.name) {
+                return Flaw.NoName(field: f.name, name: ARG.name)
+            }
+            let typed = Typed(name: f.name, given: ARG.name)
+            if is_place && is_rest {
+                return Flaw.PlaceAndRest(f.name)
+            }
+            if is_place || is_rest {
+                if times is .Flag {
+                    return Flaw.PlaceOfNoValue(f.name)
+                }
+                if !ARG.short.is_empty() {
+                    return Flaw.PlaceWithLetter(f.name)
+                }
+            } else {
+                if typed.is_text("help") || typed.is_text("version") {
+                    return Flaw.Taken(f.name)
+                }
+                if !ARG.short.is_empty() && !is_letter(ARG.short) {
+                    return Flaw.NoLetter(field: f.name, short: ARG.short)
+                }
+            }
+            if is_place {
+                if is_all {
+                    return Flaw.AfterAll(f.name)
+                }
+                let is_required = times is .Once && !f.has_default
+                if is_required && is_optional {
+                    return Flaw.RequiredAfterOptional(f.name)
+                }
+                has_place = true
+                is_all = times is .Any
+                is_optional = !is_required
+            }
+            if is_rest {
+                if has_rest {
+                    return Flaw.OneRest(f.name)
+                }
+                if !(times is .Any) {
+                    return Flaw.NoVec(f.name)
+                }
+                has_rest = true
+            }
+            comptime if f.has_default {
+                comptime DEFAULT: f.type = f.default
+                if times is .Flag && !DEFAULT.is_unset() {
+                    return Flaw.AlwaysTrue(f.name)
+                }
+            }
+            mut is_before = true
+            comptime for g in T.fields {
+                if g.name == f.name {
+                    is_before = false
+                }
+                comptime if g.has(Arg) {
+                    comptime OTHER: Arg = g.attr(Arg)
+                    let is_typed = !is_place && !is_rest && !g.has(Place) && !g.has(Rest)
+                    if is_before &&
+                            is_typed &&
+                            typed.is_that_of(Typed(name: g.name, given: OTHER.name)) {
+                        return Flaw.SameName(field: f.name, other: g.name)
+                    }
+                    if is_before && !ARG.short.is_empty() && OTHER.short == ARG.short {
+                        return Flaw.SameLetter(field: f.name, other: g.name)
+                    }
+                }
+            }
+        } else {
+            return Flaw.NoArg(f.name)
+        }
+    }
+    if has_sub && has_place { Flaw.PlaceBesideSub } else { None }
+}
+
+/// The first of `T`, an enum.
+pub fn flaw_of_variants[T]() -> Option[Flaw] {
+    comptime for v in T.variants {
+        comptime if v.has(Arg) {
+            comptime ARG: Arg = v.attr(Arg)
+            if !is_name(ARG.name) {
+                return Flaw.NoName(field: v.name, name: ARG.name)
+            }
+            let typed = Typed(name: v.name, given: ARG.name)
+            if typed.is_text("help") {
+                return Flaw.Taken(v.name)
+            }
+            mut is_before = true
+            comptime for w in T.variants {
+                if w.name == v.name {
+                    is_before = false
+                }
+                comptime if w.has(Arg) {
+                    comptime OTHER: Arg = w.attr(Arg)
+                    if is_before && typed.is_that_of(Typed(name: w.name, given: OTHER.name)) {
+                        return Flaw.SameName(field: v.name, other: w.name)
+                    }
+                }
+            }
+        } else {
+            return Flaw.NoArg(v.name)
+        }
+        mut fields = 0_usize
+        comptime for f in v.fields {
+            fields += 1
+        }
+        if fields > 1 {
+            return Flaw.NoStruct(v.name)
+        }
+    }
+    None
+}
+
+/// Whether an `Arg` may give it: also none.
+fn is_name(name: &Str) -> bool {
+    for (at:, item: c) in name.chars().enumerate() {
+        if !(c >= 'a' && c <= 'z' || at > 0 && (c >= '0' && c <= '9' || c == '-')) {
+            return false
+        }
+    }
+    true
+}
+
+/// Whether it is a letter that an option may have: `-h` is the library's.
+fn is_letter(short: &Str) -> bool {
+    mut chars = short.chars()
+    let letter = chars.next() else { return false }
+    chars.next() is None && letter.is_ascii_letter() && letter != 'h'
+}

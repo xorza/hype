@@ -203,6 +203,30 @@ fn leaked(heap: Heap, say: &fn(i64))
     Out.print(unsafe { *counted.held })
 }
 
+// The values move to the array, which ends them, and the list gives its memory back. One of another length ends its own.
+fn arrays(heap: Heap, say: &fn(i64))
+        uses Out {
+    mut held = 0_i64
+    let counted = Counted(heap:, held: &mut held, say:)
+    {
+        mut list = Vec.new(&counted)
+        for side in 1_i64..4 {
+            list.push(Square(side:, say:))
+        }
+        let squares: Array[Square, 3] = list.into_array() else { return }
+        Out.print(unsafe { *counted.held })
+        Out.print(squares[0].area() + squares[2].area())
+        mut short = Vec.new(&counted)
+        short.push(Square(side: 9, say:))
+        let none: Option[Array[Square, 2]] = short.into_array()
+        Out.print(if none is None { 1_i64 } else { 0 })
+        let empty: Vec[i64, &Counted] = Vec.new(&counted)
+        let nothing: Option[Array[i64, 0]] = empty.into_array()
+        Out.print(if nothing is Some(_) { 1_i64 } else { 0 })
+    }
+    Out.print(unsafe { *counted.held })
+}
+
 // The value comes out of its box, which gives its memory back and does not end it: that is its new place's.
 fn taken_out(heap: Heap, say: &fn(i64))
         uses Out {
@@ -232,5 +256,6 @@ fn all(heap: Heap, say: &fn(i64))
     slices(heap, say)
     sizes(heap, say)
     leaked(heap, say)
+    arrays(heap, say)
     taken_out(heap, say)
 }

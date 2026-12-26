@@ -38,7 +38,7 @@ Valgrind runs, with each secret marked as undefined.
 `http/` holds [`hype.http`](../library/http/README.md) to others there too:
 
 - **`connect.py`** has `client` and `server` speak with Go, curl and nginx, each case without TLS, and with it by HTTP/1.1 and by HTTP/2. nginx passes what it is
-  asked on to `server`, so one case holds both ends to it.
+  asked on to `server`, so one case holds both ends to it. Both servers have a body that is packed by gzip.
 - **`h2spec.py`** has `server` answer [h2spec](https://github.com/summerwind/h2spec), which asks what RFC 9113 and RFC 7541 forbid. `h2spec/go.mod` pins a commit behind
   its last release, whose tests take a closed connection for the refusal it is.
 
@@ -55,6 +55,10 @@ which picture was for which size. **`desktop.py`** does the same on the desktop 
 and minimizes, and reads the screen. It takes the keys and the pointer of whoever sits there for half a minute. In CI it runs with no triangle, as nothing draws one there.
 **`mac_desktop.py`** does it on a Mac, by `mac_hand.m`, a library in the program that gives AppKit the events. It needs nobody's leave and no screen, by
 `--ticks`. In CI it has no triangle either.
+
+`terminal/` holds `std.terminal` to a terminal, in the jobs `graphics` and `desktop`: **`terminal.py`** types at a pseudo one, as a person does, and compares what the program there tells of
+in a file, as the terminal has the rest. It looks at what the terminal was sent, and whether it is as it was after the end, after a panic and after a signal. On Windows it goes by a
+pseudo-console, which has the keys of any terminal and takes the rest for itself.
 
 `gpu/` holds [`hype.gpu`](../library/gpu/AGENTS.md) to what the GPU gives back, in the same job and with the validation layer: a program with no window
 that computes, copies and draws, and compares numbers and pixels. Its shaders are in `gpu/shaders`, and

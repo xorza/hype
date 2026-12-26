@@ -1,0 +1,436 @@
+//! What is where on a gamepad, by what the kernel says it has.
+
+@when(target.os == Os.Linux) module
+
+use core.cmp.{max, min}
+use core.marker.Copy
+use core.panic.assert
+use core.target
+use core.target.Os
+use pads.PadReading
+use platform.linux.evdev
+use platform.linux.evdev.input_absinfo
+
+/// As many bytes as there are keys and buttons, a bit for each: up to `KEY_MAX`, 0x2ff.
+pub comptime KEYS_LEN = 96_usize
+/// The axes up to `ABS_HAT2Y`. None after it is of a gamepad.
+pub comptime AXIS_COUNT = 22_usize
+
+/// How it stands, as the kernel has it.
+@derive(Copy)
+pub struct Raw {
+    pub keys: Array[u8, KEYS_LEN] = Array.filled(0),
+    pub axes: Array[i32, AXIS_COUNT] = Array.filled(0),
+}
+
+impl Raw {
+    pub fn set_key(self: &mut Self, code: u16, is_down: bool) {
+        let at = usize.from(code / 8)
+        if at < KEYS_LEN {
+            let bit = 1_u8 << u8.from(code % 8)
+            self.keys[at] = if is_down { self.keys[at] | bit } else { self.keys[at] & !bit }
+        }
+    }
+
+    pub fn set_axis(self: &mut Self, code: u16, value: i32) {
+        if usize.from(code) < AXIS_COUNT {
+            self.axes[usize.from(code)] = value
+        }
+    }
+}
+
+/// What a device has: a bit for each key, and each axis by how far it goes.
+@derive(Copy)
+pub struct Abilities {
+    pub vendor: u16,
+    pub keys: Array[u8, KEYS_LEN] = Array.filled(0),
+    pub axes: Array[Option[input_absinfo], AXIS_COUNT] = Array.filled(None),
+}
+
+impl Abilities {
+    /// Each [has this one](https://docs.kernel.org/input/gamepad.html#detection), and nothing else is to have it.
+    pub fn is_gamepad(self: &Self) -> bool {
+        self.has_key(evdev.BTN_SOUTH)
+    }
+
+    fn has_key(self: &Self, code: u16) -> bool {
+        is_set(&self.keys, code)
+    }
+
+    /// An axis that goes nowhere is none.
+    fn axis(self: &Self, code: u16) -> Option[input_absinfo] {
+        let axis = self.axes[usize.from(code)]?
+        if axis.minimum < axis.maximum { Some(axis) } else { None }
+    }
+
+    fn has_axes(self: &Self, one: u16, other: u16) -> bool {
+        self.axis(one) is Some(_) && self.axis(other) is Some(_)
+    }
+}
+
+fn is_set(keys: &Array[u8, KEYS_LEN], code: u16) -> bool {
+    keys[usize.from(code / 8)] >> u8.from(code % 8) & 1 != 0
+}
+
+/// Where the kernel has a button or an axis of a gamepad.
+@derive(Copy)
+enum Source {
+    Nothing,
+    Key(code: u16),
+    /// An axis of three places, or a button that says how far it is down: it counts as down below 0, or above it.
+    Below(axis: u16),
+    Above(axis: u16),
+    Stick(axis: u16, least: i32, most: i32),
+    /// One that counts down, where the gamepad's goes up.
+    Turned(axis: u16, least: i32, most: i32),
+    Trigger(axis: u16, least: i32, most: i32),
+}
+
+impl Source {
+    fn is_down(self: Self, raw: &Raw) -> bool {
+        match self {
+            .Key(code) => is_set(&raw.keys, code),
+            .Below(axis) => raw.axes[usize.from(axis)] < 0,
+            .Above(axis) => raw.axes[usize.from(axis)] > 0,
+            _ => false,
+        }
+    }
+
+    fn place(self: Self, raw: &Raw) -> f32 {
+        match self {
+            .Stick(axis:, least:, most:) => tilt(raw, axis, least, most),
+            .Turned(axis:, least:, most:) => 0.0 - tilt(raw, axis, least, most),
+            .Trigger(axis:, least:, most:) => {
+                part(
+                    i64.from(raw.axes[usize.from(axis)]) - i64.from(least),
+                    i64.from(most) - i64.from(least),
+                )
+            },
+            _ => if self.is_down(raw) { 1.0 } else { 0.0 },
+        }
+    }
+}
+
+/// How far a stick is from its middle, from -1 to 1. Of an even count of places it is the upper one in the middle, 0 of 16 bits and
+/// 128 of 8, so that is 0 and both ends are whole.
+fn tilt(raw: &Raw, axis: u16, least: i32, most: i32) -> f32 {
+    let value = i64.from(raw.axes[usize.from(axis)])
+    let middle = i64.from(least) + (i64.from(most) - i64.from(least) + 1) / 2
+    if value < middle {
+        -part(middle - value, middle - i64.from(least))
+    } else {
+        part(value - middle, i64.from(most) - middle)
+    }
+}
+
+/// `value` of `all`, from 0 to 1.
+fn part(value: i64, all: i64) -> f32 {
+    f32.from(f64.from(min(max(value, 0), all)) / f64.from(all))
+}
+
+/// Where each of `BUTTONS` and of `AXES` is, in their order.
+@derive(Copy)
+pub struct PadLayout { buttons: Array[Source, 15], axes: Array[Source, 6] }
+
+impl PadLayout {
+    /// By the kernel's [rules](https://docs.kernel.org/input/gamepad.html), and by what drivers that are older than these do, as SDL's
+    /// [`LINUX_JoystickGetGamepadMapping`](https://github.com/libsdl-org/SDL/blob/main/src/joystick/linux/SDL_sysjoystick.c) has it.
+    pub fn new(has: &Abilities) -> PadLayout {
+        let key = |code: u16| { if has.has_key(code) { Source.Key(code) } else { Source.Nothing } }
+        // The rules go by the place, and the drivers of these two makers with them. The others, `xpad` first, go by the letter of an
+        // Xbox's, whose X is in the west, and `BTN_X` is another name of `BTN_NORTH`.
+        let (north:, west:) = if has.vendor == SONY || has.vendor == NINTENDO {
+            (north: evdev.BTN_NORTH, west: evdev.BTN_WEST)
+        } else {
+            (north: evdev.BTN_WEST, west: evdev.BTN_NORTH)
+        }
+        let (up:, down:, left:, right:) = crossed(has)
+        let pressed = |code: u16, axis: u16| {
+            if has.has_key(code) {
+                Source.Key(code)
+            } else if has.axis(axis) is Some(_) {
+                Source.Above(axis)
+            } else {
+                Source.Nothing
+            }
+        }
+        let stick = |axis: u16| {
+            match has.axis(axis) {
+                Some(it) => Source.Stick(axis:, least: it.minimum, most: it.maximum),
+                None => Source.Nothing,
+            }
+        }
+        let turned = |axis: u16| {
+            match has.axis(axis) {
+                Some(it) => Source.Turned(axis:, least: it.minimum, most: it.maximum),
+                None => Source.Nothing,
+            }
+        }
+        // These two axes are the right stick where a gamepad follows Android, and else the triggers.
+        let is_right_z = !has.has_axes(evdev.ABS_RX, evdev.ABS_RY)
+        let trigger = |rules: u16, android: u16, older: u16, code: u16| {
+            for axis in &[rules, android, older] {
+                let axis = *axis
+                if axis == older && is_right_z {
+                    break
+                }
+                if has.axis(axis) is Some(it) {
+                    return Source.Trigger(axis:, least: it.minimum, most: it.maximum)
+                }
+            }
+            if has.has_key(code) { Source.Key(code) } else { Source.Nothing }
+        }
+        PadLayout(
+            buttons: [
+                key(evdev.BTN_SOUTH),
+                key(evdev.BTN_EAST),
+                key(west),
+                key(north),
+                up,
+                down,
+                left,
+                right,
+                pressed(evdev.BTN_TL, evdev.ABS_HAT1Y),
+                pressed(evdev.BTN_TR, evdev.ABS_HAT1X),
+                key(evdev.BTN_THUMBL),
+                key(evdev.BTN_THUMBR),
+                key(evdev.BTN_SELECT),
+                key(evdev.BTN_START),
+                key(evdev.BTN_MODE),
+            ],
+            axes: [
+                stick(evdev.ABS_X),
+                turned(evdev.ABS_Y),
+                stick(if is_right_z { evdev.ABS_Z } else { evdev.ABS_RX }),
+                turned(if is_right_z { evdev.ABS_RZ } else { evdev.ABS_RY }),
+                trigger(evdev.ABS_HAT2Y, evdev.ABS_BRAKE, evdev.ABS_Z, evdev.BTN_TL2),
+                trigger(evdev.ABS_HAT2X, evdev.ABS_GAS, evdev.ABS_RZ, evdev.BTN_TR2),
+            ],
+        )
+    }
+
+    pub fn read(self: &Self, raw: &Raw) -> PadReading {
+        mut reading = PadReading()
+        for nth in 0..self.buttons.len() {
+            reading.are_down[nth] = self.buttons[nth].is_down(raw)
+        }
+        for nth in 0..self.axes.len() {
+            reading.places[nth] = self.axes[nth].place(raw)
+        }
+        reading
+    }
+}
+
+/// The four of the cross, as buttons where there are such.
+fn crossed(has: &Abilities) -> (up: Source, down: Source, left: Source, right: Source) {
+    if has.has_key(evdev.BTN_DPAD_UP) {
+        return (
+            up: Source.Key(evdev.BTN_DPAD_UP),
+            down: Source.Key(evdev.BTN_DPAD_DOWN),
+            left: Source.Key(evdev.BTN_DPAD_LEFT),
+            right: Source.Key(evdev.BTN_DPAD_RIGHT),
+        )
+    }
+    if has.has_axes(evdev.ABS_HAT0X, evdev.ABS_HAT0Y) {
+        return (
+            up: Source.Below(evdev.ABS_HAT0Y),
+            down: Source.Above(evdev.ABS_HAT0Y),
+            left: Source.Below(evdev.ABS_HAT0X),
+            right: Source.Above(evdev.ABS_HAT0X),
+        )
+    }
+    // So `xpad` has it of a wireless Xbox 360's.
+    if has.has_key(evdev.BTN_TRIGGER_HAPPY4) {
+        return (
+            up: Source.Key(evdev.BTN_TRIGGER_HAPPY3),
+            down: Source.Key(evdev.BTN_TRIGGER_HAPPY4),
+            left: Source.Key(evdev.BTN_TRIGGER_HAPPY1),
+            right: Source.Key(evdev.BTN_TRIGGER_HAPPY2),
+        )
+    }
+    (up: Source.Nothing, down: Source.Nothing, left: Source.Nothing, right: Source.Nothing)
+}
+
+comptime SONY = 0x54c_u16
+comptime NINTENDO = 0x57e_u16
+
+@when(test)
+fn has_all(vendor: u16, keys: &[u16], axes: &[(code: u16, least: i32, most: i32)]) -> Abilities {
+    mut bits = Raw()
+    for code in keys {
+        bits.set_key(*code, true)
+    }
+    mut has = Abilities(vendor:, keys: bits.keys)
+    for (code:, least:, most:) in axes {
+        has.axes[usize.from(*code)] = Some(input_absinfo(minimum: *least, maximum: *most))
+    }
+    has
+}
+
+/// Which of `BUTTONS` is down, alone, with only this key down.
+@when(test)
+fn button_of(layout: &PadLayout, code: u16) -> Option[usize] {
+    mut raw = Raw()
+    raw.set_key(code, true)
+    let reading = layout.read(&raw)
+    mut found = None
+    for nth in 0..reading.are_down.len() {
+        if reading.are_down[nth] {
+            assert(found is None)
+            found = Some(nth)
+        }
+    }
+    found
+}
+
+@when(test)
+fn places_of(layout: &PadLayout, axes: &[(code: u16, value: i32)]) -> Array[f32, 6] {
+    mut raw = Raw()
+    for (code:, value:) in axes {
+        raw.set_axis(*code, *value)
+    }
+    layout.read(&raw).places
+}
+
+@when(test)
+comptime COMMON = [0x130_u16, 0x131, 0x133, 0x134, 0x136, 0x137, 0x13a, 0x13b, 0x13c, 0x13d, 0x13e]
+
+test "a button is where it is, whatever its driver goes by" {
+    // An Xbox's has X, 0x133, in the west, and Sony's and Nintendo's the north there.
+    for (vendor:, west:, north:) in &[
+        (vendor: 0x45e_u16, west: 0x133_u16, north: 0x134_u16),
+        (vendor: SONY, west: 0x134, north: 0x133),
+        (vendor: NINTENDO, west: 0x134, north: 0x133),
+    ] {
+        let layout = PadLayout.new(&has_all(*vendor, &COMMON, &[]))
+        assert(button_of(&layout, *west) == Some(2))
+        assert(button_of(&layout, *north) == Some(3))
+        for (code:, nth:) in &[
+            (code: 0x130_u16, nth: 0_usize),
+            (code: 0x131, nth: 1),
+            (code: 0x136, nth: 8),
+            (code: 0x137, nth: 9),
+            (code: 0x13d, nth: 10),
+            (code: 0x13e, nth: 11),
+            (code: 0x13a, nth: 12),
+            (code: 0x13b, nth: 13),
+            (code: 0x13c, nth: 14),
+        ] {
+            assert(button_of(&layout, *code) == Some(*nth))
+        }
+        // It has no cross.
+        assert(button_of(&layout, 0x220) is None)
+        assert(layout.read(&Raw()) == PadReading())
+    }
+    assert(has_all(0, &[0x130], &[]).is_gamepad())
+    assert(!has_all(0, &[0x120, 0x131], &[]).is_gamepad())
+}
+
+test "a cross is of buttons, of two axes, or of the buttons that xpad has for it" {
+    let axes = [(code: 0x10_u16, least: -1_i32, most: 1_i32), (code: 0x11, least: -1, most: 1)]
+    let by_keys = PadLayout.new(&has_all(0, &[0x130, 0x220, 0x221, 0x222, 0x223], &axes))
+    let by_axes = PadLayout.new(&has_all(0, &[0x130, 0x2c0, 0x2c1, 0x2c2, 0x2c3], &axes))
+    let by_happy = PadLayout.new(&has_all(0, &[0x130, 0x2c0, 0x2c1, 0x2c2, 0x2c3], &[]))
+    for nth in 0..4_usize {
+        assert(button_of(&by_keys, [0x220_u16, 0x221, 0x222, 0x223][nth]) == Some(4 + nth))
+        assert(button_of(&by_happy, [0x2c2_u16, 0x2c3, 0x2c0, 0x2c1][nth]) == Some(4 + nth))
+        assert(button_of(&by_axes, [0x2c2_u16, 0x2c3, 0x2c0, 0x2c1][nth]) is None)
+        let (code:, value:) = [
+            (code: 0x11_u16, value: -1_i32),
+            (code: 0x11, value: 1),
+            (code: 0x10, value: -1),
+            (code: 0x10, value: 1),
+        ][nth]
+        mut raw = Raw()
+        raw.set_axis(code, value)
+        mut wanted = PadReading()
+        wanted.are_down[4 + nth] = true
+        assert(by_axes.read(&raw) == wanted)
+        assert(by_keys.read(&raw) == PadReading())
+    }
+}
+
+test "sticks go right and up, and triggers from 0 to 1, by each of the axes they are known by" {
+    // An Xbox 360's: all sticks of 16 bits, and the triggers of 8 at Z and RZ.
+    let wide = (least: -32768_i32, most: 32767_i32)
+    let sticks = [
+        (code: 0_u16, least: wide.least, most: wide.most),
+        (code: 1, least: wide.least, most: wide.most),
+        (code: 3, least: wide.least, most: wide.most),
+        (code: 4, least: wide.least, most: wide.most),
+        (code: 2, least: 0, most: 255),
+        (code: 5, least: 0, most: 255),
+    ]
+    let xbox = PadLayout.new(&has_all(0x45e, &[0x130], &sticks))
+    let far = [
+        (code: 0_u16, value: 32767_i32),
+        (code: 1, value: 32767),
+        (code: 3, value: -32768),
+        (code: 4, value: -32768),
+        (code: 2, value: 51),
+        (code: 5, value: 255),
+    ]
+    // 51 / 255 = 0.2.
+    assert(places_of(&xbox, &far) == [1.0, -1.0, -1.0, 1.0, 0.2, 1.0])
+    // At rest nothing is told of it.
+    assert(places_of(&xbox, &[]) == [0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    // One by Android's rules has the right stick there, and two pedals. (192 - 128) / 128 = 0.5, and what is beyond the end is at it.
+    let android = PadLayout.new(
+        &has_all(
+            0,
+            &[0x130, 0x138, 0x139],
+            &[
+                (code: 2, least: 0, most: 256),
+                (code: 5, least: 0, most: 256),
+                (code: 9, least: 0, most: 1023),
+                (code: 10, least: 0, most: 1023),
+            ],
+        ),
+    )
+    let far = [
+        (code: 2_u16, value: 192_i32),
+        (code: 5, value: 192),
+        (code: 9, value: 1023),
+        (code: 10, value: -5),
+    ]
+    assert(places_of(&android, &far) == [0.0, 0.0, 0.5, -0.5, 0.0, 1.0])
+    // Of 8 bits, as a PlayStation's: (64 - 128) / 128 = -0.5, and (255 - 128) / 127 = 1.
+    let bytes = [(code: 0_u16, least: 0_i32, most: 255_i32), (code: 1, least: 0, most: 255)]
+    let play_station = PadLayout.new(&has_all(SONY, &[0x130], &bytes))
+    let ends = [(code: 0_u16, value: 64_i32), (code: 1, value: 255)]
+    assert(places_of(&play_station, &ends)[0] == -0.5)
+    assert(places_of(&play_station, &ends)[1] == -1.0)
+    assert(
+        places_of(&play_station, &[(code: 0, value: 128), (code: 1, value: 128)]) ==
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    )
+    // Triggers that are buttons, and one that is an axis that goes nowhere.
+    let switch = PadLayout.new(
+        &has_all(NINTENDO, &[0x130, 0x138, 0x139], &[(code: 0, least: 7, most: 7)]),
+    )
+    mut raw = Raw()
+    raw.set_key(0x138, true)
+    assert(switch.read(&raw).places == [0.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+    raw.set_key(0x138, false)
+    raw.set_key(0x139, true)
+    // Codes that are no gamepad's are of nothing.
+    raw.set_key(0xffff, true)
+    raw.set_axis(0x3f, 9)
+    assert(switch.read(&raw).places == [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+    // By the kernel's own rules shoulders and triggers are axes that start at 0.
+    let axes = [
+        (code: 0x12_u16, least: 0_i32, most: 200_i32),
+        (code: 0x13, least: 0, most: 200),
+        (code: 0x14, least: 0, most: 200),
+        (code: 0x15, least: 0, most: 200),
+    ]
+    let rules = PadLayout.new(&has_all(0, &[0x130], &axes))
+    raw = Raw()
+    raw.set_axis(0x12, 1)
+    raw.set_axis(0x14, 50)
+    raw.set_axis(0x15, 100)
+    let reading = rules.read(&raw)
+    assert(!reading.are_down[8])
+    assert(reading.are_down[9])
+    assert(reading.places == [0.0, 0.0, 0.0, 0.0, 0.5, 0.25])
+}

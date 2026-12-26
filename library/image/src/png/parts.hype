@@ -1,0 +1,164 @@
+use color.{Cicp, Color}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.vec.Vec
+use deflate.format.Format
+use image_error.{ImageError, Unsupported}
+use png.chunk.{Chunk, ChunkKind, number}
+use png.header.{Header, Kind}
+use png.layout.Layout
+use read_limits.ReadLimits
+use turn.{Turn, UPRIGHT}
+
+/// What a file has for its still picture.
+pub struct Parts {
+    pub layout: Layout,
+    pub color: Color,
+    pub turn: Turn,
+    /// Those with the pixels, one after the other.
+    pub data: Vec[Chunk],
+}
+
+pub comptime SIGNATURE: &[u8] = &[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+/// The most that one byte of Deflate gives: 258 bytes by two bits.
+comptime GROWTH_MAX = 1_032_usize
+
+/// The most bytes of an ICC profile. Those of printers have a few MiB.
+comptime PROFILE_MAX = 16_777_216_usize
+
+impl Parts {
+    pub fn of(
+        heap: Heap,
+        bytes: &[u8],
+        limits: &ReadLimits,
+    ) -> Result[Parts, ImageError] from bytes {
+        if !bytes.starts_with(SIGNATURE) {
+            // What is as far as it goes is cut short.
+            fail if !bytes.is_empty() && SIGNATURE.starts_with(bytes) {
+                ImageError.CutShort
+            } else {
+                ImageError.NotThisFormat
+            }
+        }
+        let first = Chunk.read(bytes, SIGNATURE.len())?
+        if first.kind != ChunkKind.Header || !first.is_whole {
+            fail ImageError.Malformed(first.at)
+        }
+        let header = Header.of(first.data) else { fail ImageError.Malformed(first.at) }
+        if u64.from(header.width) * u64.from(header.height) > limits.pixels_max {
+            fail ImageError.TooLarge
+        }
+        mut parts = Parts(
+            layout: Layout.new(header),
+            color: Color.Unsaid,
+            turn: UPRIGHT,
+            data: Vec.new(heap),
+        )
+        mut packed_len = 0_usize
+        // Whether another chunk followed the data.
+        mut is_past = false
+        mut at = first.end()
+        loop {
+            let chunk = Chunk.read(bytes, at)?
+            at = chunk.end()
+            match chunk.kind {
+                .Header => fail ImageError.Malformed(chunk.at),
+                .Data => {
+                    if is_past || !chunk.is_whole {
+                        fail ImageError.Malformed(chunk.at)
+                    }
+                    packed_len += chunk.data.len()
+                    parts.data.push(chunk)
+                    continue
+                },
+                .End => {
+                    if !chunk.is_whole || parts.data.is_empty() {
+                        fail ImageError.Malformed(chunk.at)
+                    }
+                    break
+                },
+                .Palette => {
+                    if header.kind == Kind.Palette &&
+                            !(chunk.is_whole &&
+                                parts.data.is_empty() &&
+                                parts.layout.palette.set(chunk.data)) {
+                        fail ImageError.Malformed(chunk.at)
+                    }
+                },
+                .Other(false) => {
+                    fail if chunk.is_whole {
+                        ImageError.Unsupported(Unsupported.PngChunk)
+                    } else {
+                        ImageError.Malformed(chunk.at)
+                    }
+                },
+                // The picture can be shown without what is broken here.
+                _ => {
+                    if chunk.is_whole {
+                        parts.add(heap, chunk)
+                    }
+                },
+            }
+            is_past = !parts.data.is_empty()
+        }
+        if header.kind == Kind.Palette && parts.layout.palette.count == 0 {
+            fail ImageError.Malformed(parts.data[0].at)
+        }
+        // No room is made for what so few bytes cannot give.
+        if header.raw_len() / GROWTH_MAX > packed_len {
+            fail ImageError.CutShort
+        }
+        parts.move()
+    }
+
+    /// Takes one that says more of the picture. Where two say what the colors mean, the later here goes before the others, by [4.3](https://www.w3.org/TR/png-3/#4Concepts.ColourSpaces).
+    fn add(self: &mut Self, heap: Heap, chunk: Chunk) {
+        let data = chunk.data
+        let is_first = self.data.is_empty()
+        match chunk.kind {
+            .Clear if is_first => self.layout.set_clear(data),
+            .Gamma if is_first &&
+                    data.len() == 4 &&
+                    number(data) > 0 &&
+                    self.color is Color.Unsaid => {
+                self.color = Color.Gamma(100_000.0 / f64.from(number(data)))
+            },
+            .Srgb if is_first &&
+                    data.len() == 1 &&
+                    (self.color is Color.Unsaid || self.color is Color.Gamma(_)) => {
+                self.color = Color.Srgb
+            },
+            .Profile if is_first && !(self.color is Color.Coded(_)) => {
+                if profile_of(heap, data) is Some(profile) {
+                    self.color = Color.Profile(profile.move())
+                }
+            },
+            .Cicp if is_first && data.len() == 4 && data[3] < 2 => {
+                self.color = Color.Coded(
+                    Cicp(
+                        primaries: data[0],
+                        transfer: data[1],
+                        matrix: data[2],
+                        is_full_range: data[3] == 1,
+                    ),
+                )
+            },
+            .Exif => self.turn = Turn.of_exif(data),
+            _ => (),
+        }
+    }
+}
+
+/// What a chunk has after a name that ends by a 0 and one more for how it is packed.
+fn profile_of(heap: Heap, data: &[u8]) -> Option[Vec[u8]] {
+    let name_len = data.iter().position(|byte| *byte == 0)?
+    if data.len() < name_len + 2 || data[name_len + 1] != 0 {
+        return None
+    }
+    match Format.Zlib.unpack(heap, &data[name_len + 2..], PROFILE_MAX) {
+        Ok(profile) => Some(profile.move()),
+        Err(_) => None,
+    }
+}

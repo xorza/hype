@@ -1,0 +1,109 @@
+//! From frequencies to samples, by the whole numbers of libjpeg's [`jidctint.c`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jidctint.c), so that they are the same
+//! to the bit. It is the algorithm of Loeffler, Ligtenberg and Moschytz with 12 multiplications.
+
+use core.cmp.{max, min}
+use core.simd.{Simd, rotated}
+
+pub comptime Row = Simd[i32, 8]
+
+/// What each frequency of a block was divided by, row by row.
+pub comptime Steps = Array[i32, 64]
+
+/// How many bits the numbers below are multiplied by, and how many are kept between both passes.
+pub comptime SCALE = 13_u32
+pub comptime KEPT = 2_u32
+comptime FIRST_DROPPED = SCALE - KEPT
+/// Three bits more are of both transforms' scale, the root of 8 each.
+comptime SECOND_DROPPED = SCALE + KEPT + 3
+
+/// Which bytes make eight numbers of 32 bits of as many of 16, each in the upper half.
+comptime UPPER: Array[u8, 32] = [
+    255, 255, 0, 1, 255, 255, 2, 3, 255, 255, 4, 5, 255, 255, 6, 7, 255, 255, 8, 9, 255, 255, 10,
+    11, 255, 255, 12, 13, 255, 255, 14, 15,
+]
+
+/// Writes the samples of a block, whose frequencies are multiplied by `steps` first, to `into` and each `stride` bytes on.
+pub fn put_block(block: &Array[i16, 64], steps: &Steps, into: &mut [u8], stride: usize) {
+    let row = |y: usize| {
+        let narrow = Simd[u8, 16].from_bits(Simd[i16, 8].load(&block.as_slice()[y * 8..]))
+        let wide = Row.from_bits(narrow.lookup(Simd.of(UPPER))) >> 16
+        wide.wrapping_mul(Row.load(&steps.as_slice()[y * 8..]))
+    }
+    mut rows = [row(0), row(1), row(2), row(3), row(4), row(5), row(6), row(7)]
+    pass[FIRST_DROPPED](&mut rows)
+    turn(&mut rows)
+    pass[SECOND_DROPPED](&mut rows)
+    // Each vector is a column now, so four of them side by side are half of each row.
+    for x in 0..8_usize {
+        rows[x] = rows[x].wrapping_add(Row.filled(128)).max(Row.filled(0)).min(Row.filled(255))
+    }
+    let left = (rows[0] | rows[1] << 8 | rows[2] << 16 | rows[3] << 24).to_array()
+    let right = (rows[4] | rows[5] << 8 | rows[6] << 16 | rows[7] << 24).to_array()
+    for y in 0..8_usize {
+        Simd[u8, 8].from_bits(Simd[i32, 2].of([left[y], right[y]])).store(&mut into[y * stride..])
+    }
+}
+
+/// The same of a block that has but the first frequency.
+pub fn put_flat(first: i16, step: i32, into: &mut [u8], stride: usize) {
+    let sample = (i32.from(first).wrapping_mul(step).wrapping_add(4) >> 3) + 128
+    let row = Simd[u8, 8].filled(u8.wrapping_from(min(max(sample, 0), 255)))
+    for y in 0..8_usize {
+        row.store(&mut into[y * stride..])
+    }
+}
+
+/// Transforms each column, and leaves out `DROPPED` bits.
+fn pass[comptime DROPPED: u32](rows: &mut Array[Row, 8]) {
+    let by = |row: Row, number: i32| row.wrapping_mul(Row.filled(number))
+    let both = by(rows[2].wrapping_add(rows[6]), 4433)
+    let even_2 = both.wrapping_sub(by(rows[6], 15_137))
+    let even_3 = both.wrapping_add(by(rows[2], 6270))
+    let even_0 = rows[0].wrapping_add(rows[4]) << SCALE
+    let even_1 = rows[0].wrapping_sub(rows[4]) << SCALE
+    let half = Row.filled(1 << i32.from(DROPPED) - 1)
+    let sum_0 = even_0.wrapping_add(even_3).wrapping_add(half)
+    let sum_3 = even_0.wrapping_sub(even_3).wrapping_add(half)
+    let sum_1 = even_1.wrapping_add(even_2).wrapping_add(half)
+    let sum_2 = even_1.wrapping_sub(even_2).wrapping_add(half)
+
+    let z_3 = rows[7].wrapping_add(rows[3])
+    let z_4 = rows[5].wrapping_add(rows[1])
+    let z_5 = by(z_3.wrapping_add(z_4), 9633)
+    let z_1 = by(rows[7].wrapping_add(rows[1]), -7373)
+    let z_2 = by(rows[5].wrapping_add(rows[3]), -20_995)
+    let z_3 = z_5.wrapping_sub(by(z_3, 16_069))
+    let z_4 = z_5.wrapping_sub(by(z_4, 3196))
+    let odd_0 = by(rows[7], 2446).wrapping_add(z_1).wrapping_add(z_3)
+    let odd_1 = by(rows[5], 16_819).wrapping_add(z_2).wrapping_add(z_4)
+    let odd_2 = by(rows[3], 25_172).wrapping_add(z_2).wrapping_add(z_3)
+    let odd_3 = by(rows[1], 12_299).wrapping_add(z_1).wrapping_add(z_4)
+
+    rows[0] = sum_0.wrapping_add(odd_3) >> DROPPED
+    rows[7] = sum_0.wrapping_sub(odd_3) >> DROPPED
+    rows[1] = sum_1.wrapping_add(odd_2) >> DROPPED
+    rows[6] = sum_1.wrapping_sub(odd_2) >> DROPPED
+    rows[2] = sum_2.wrapping_add(odd_1) >> DROPPED
+    rows[5] = sum_2.wrapping_sub(odd_1) >> DROPPED
+    rows[3] = sum_3.wrapping_add(odd_0) >> DROPPED
+    rows[4] = sum_3.wrapping_sub(odd_0) >> DROPPED
+}
+
+/// Makes the rows the columns: halves change places, then quarters, then single numbers.
+pub fn turn(rows: &mut Array[Row, 8]) {
+    swap[4, 4](rows, Row.of([-1, -1, -1, -1, 0, 0, 0, 0]))
+    swap[2, 6](rows, Row.of([-1, -1, 0, 0, -1, -1, 0, 0]))
+    swap[1, 7](rows, Row.of([-1, 0, -1, 0, -1, 0, -1, 0]))
+}
+
+/// `BY` and `BACK` are 8 together, and `firsts` is all ones where a place is of a first half.
+fn swap[comptime BY: usize, comptime BACK: usize](rows: &mut Array[Row, 8], firsts: Row) {
+    for y in 0..8_usize {
+        if y & BY == 0 {
+            let upper = rows[y]
+            let lower = rows[y + BY]
+            rows[y] = upper & firsts | rotated[BY](lower) & !firsts
+            rows[y + BY] = rotated[BACK](upper) & firsts | lower & !firsts
+        }
+    }
+}

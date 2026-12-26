@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // What an operand, a receiver and a branch are of is asked of what they give, however they are
 // written, and never guessed of how they look.
 use core.marker.Copy
-use core.ops.{Mul, MulAssign, Neg, Not}
+use core.ops.{Index, Mul, MulAssign, Neg, Not}
 use std.out.Out
 
 @derive(Copy)
@@ -121,6 +121,108 @@ fn scaled(is_empty: bool, s: f32) -> i32 {
     set.size
 }
 
+// A literal is of the one impl that takes a number of its kind.
+@derive(Copy)
+struct Pair[T] { x: T, y: T }
+
+impl[T: Copy + Mul[T]] Mul[T] for Pair[T] {
+    type Output = Pair[T.Output]
+    fn mul(self: Self, by: T) -> Pair[T.Output] {
+        Pair(x: self.x * by, y: self.y * by)
+    }
+}
+
+impl[T: Copy + Mul[T]] Mul[Pair[T]] for Pair[T] {
+    type Output = Pair[T.Output]
+    fn mul(self: Self, by: Pair[T]) -> Pair[T.Output] {
+        Pair(x: self.x * by.x, y: self.y * by.y)
+    }
+}
+
+struct Length { mm: i64 }
+
+impl Mul[i16] for Length {
+    type Output = i64
+    fn mul(self: Self, by: i16) -> i64 {
+        self.mm * i64.from(by)
+    }
+}
+
+impl Mul[f32] for Length {
+    type Output = f32
+    fn mul(self: Self, by: f32) -> f32 {
+        f32.from(self.mm) * by
+    }
+}
+
+impl Index[u8] for Length {
+    type Output = i64
+    fn index(self: &Self, at: u8) -> &i64 {
+        if at == 0 { &self.mm } else { &-1 }
+    }
+}
+
+impl Index[&Str] for Length {
+    type Output = i64
+    fn index(self: &Self, at: &Str) -> &i64 {
+        if at == "mm" { &self.mm } else { &-1 }
+    }
+}
+
+@derive(Copy)
+struct Grid[T] { by: T }
+
+impl Mul[Pair[f32]] for Grid[f32] {
+    type Output = Pair[f32]
+    fn mul(self: Self, by: Pair[f32]) -> Pair[f32] {
+        by * self.by
+    }
+}
+
+impl Mul[Grid[f32]] for Grid[f32] {
+    type Output = Grid[f32]
+    fn mul(self: Self, by: Grid[f32]) -> Grid[f32] {
+        Grid(by: self.by * by.by)
+    }
+}
+
+impl MulAssign[f32] for Grid[f32] {
+    fn mul_assign(self: &mut Self, by: f32) {
+        self.by *= by
+    }
+}
+
+impl MulAssign[Pair[f32]] for Grid[f32] {
+    fn mul_assign(self: &mut Self, by: Pair[f32]) {
+        self.by *= by.x + by.y
+    }
+}
+
+// What of an operand is open is of the one impl that takes what the rest of it is.
+fn beside_open_operands()
+        uses Out {
+    let grid = Grid(by: 2.0_f32)
+    let a = grid * Pair(x: 3.0, y: 0.5)
+    let b = grid * Grid(by: 3.0) * Pair(x: 1.0, y: 0.5)
+    mut c = grid
+    c *= Pair(x: 1.0, y: 0.5)
+    c *= 0.5
+    Out.print("${a.x} ${a.y} ${b.x} ${b.y} ${c.by}")
+}
+
+fn beside_literals()
+        uses Out {
+    let pair = Pair(x: 1.5_f32, y: 2.0)
+    let a = pair * 3.0
+    let b = pair * -(0.5)
+    let c = pair * pair
+    let d = Pair(x: 2_u8, y: 5) * 3
+    Out.print("${a.x} ${a.y} ${b.x} ${b.y} ${c.x} ${c.y} ${d.x} ${d.y}")
+    let length = Length(mm: 4)
+    Out.print("${length[0]} ${length[1]} ${length["mm"]}")
+    Out.print("${Length(mm: 4) * -3} ${Length(mm: 4) * 0.5}")
+}
+
 fn main()
         uses Out {
     let s = 2.0_f32
@@ -144,4 +246,6 @@ fn main()
     let sum = 2.0.mul_add(p, q)
     Out.print("${wrapped} ${sum}")
     Out.print("${shadowed(true)} ${shadowed(false)} ${scaled(true, s)} ${scaled(false, s)}")
+    beside_literals()
+    beside_open_operands()
 }

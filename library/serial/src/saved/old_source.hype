@@ -1,0 +1,394 @@
+//! Values that are read as those of a later type.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use form.Form
+use name.{NAMELESS, TypeName}
+use packed.byte_source.ByteSource
+use read_error.{ReadError, ReadErrorKind}
+use saved.plan.{Plan, Step}
+use schema.{Node, Schema}
+use source.{Found, Run, Source, Tag}
+
+/// How deep what is passed lies in itself, which bounds the stack: 128 structs in each other, with lists and options between.
+comptime PASS_MAX: usize = 512
+
+pub struct OldSource {
+    bytes: ByteSource,
+    /// That of what was written.
+    schema: Schema,
+    plan: &Plan,
+    /// What the next value is read by.
+    step: usize,
+    /// What is open, the outermost first.
+    open: Vec[Open],
+}
+
+@derive(Copy)
+struct Open {
+    step: usize,
+    /// Which field is next.
+    next: usize,
+    is_variant: bool,
+}
+
+impl OldSource {
+    pub fn new(
+        bytes: ByteSource,
+        schema: Schema,
+        plan: &Plan,
+    ) -> OldSource from (bytes, schema, plan) {
+        let heap = bytes.heap()
+        OldSource(bytes: bytes.move(), schema:, plan:, step: plan.root, open: Vec.new(heap))
+    }
+
+    pub fn finish(self: &Self) -> Result[(), ReadError] {
+        self.bytes.finish()
+    }
+
+    /// What was written, where a type reads itself by the one call it was planned for.
+    fn form(self: &Self) -> Form {
+        match self.plan.step(self.step) {
+            .Plain(form) => form,
+            _ => other_shape(),
+        }
+    }
+
+    fn start(self: &mut Self, is_variant: bool) {
+        self.open.push(Open(step: self.step, next: 0, is_variant:))
+    }
+
+    fn last(self: &mut Self) -> &mut Open {
+        self.open.last_mut() else { other_shape() }
+    }
+
+    /// A whole number that is no more than 64 bits with its sign.
+    fn whole(self: &mut Self) -> Result[Option[i64], ReadError] {
+        Ok(
+            Some(match self.form() {
+                .Unsigned(8) => i64.from(self.bytes.byte()?),
+                .Unsigned(_) => {
+                    let at = self.bytes.at()
+                    i64.checked_from(self.bytes.unsigned()?) else {
+                        fail ReadError.new(self.bytes.heap(), ReadErrorKind.OutOfRange, at)
+                    }
+                },
+                .Signed(8) => i64.from(self.bytes.signed_byte()?),
+                .Signed(_) => self.bytes.signed()?,
+                _ => { return Ok(None) },
+            }),
+        )
+    }
+
+    /// Goes past a value of the type `node`.
+    fn pass(self: &mut Self, node: usize, depth: usize) -> Result[(), ReadError] {
+        if depth == PASS_MAX {
+            fail ReadError.new(self.bytes.heap(), ReadErrorKind.TooDeep, self.bytes.at())
+        }
+        match self.schema.nodes[node] {
+            .Plain(form) => match form {
+                .Bool => self.bytes.boolean()?.drop(),
+                .Unsigned(8) | .Signed(8) => self.bytes.byte()?.drop(),
+                .Unsigned(_) | .Signed(_) => self.bytes.unsigned()?.drop(),
+                .Float(bits) => self.bytes.take(usize.from(bits) / 8)?.drop(),
+                .Char => self.bytes.character()?.drop(),
+                .Text => self.bytes.str()?.drop(),
+                .Maybe | .List | .Row(_) | .Map | .Struct | .Enum => other_shape(),
+            },
+            .Maybe(of) => if self.bytes.is_some()? { self.pass(of, depth + 1)? },
+            .List(of) => {
+                let len = self.bytes.list()?
+                self.pass_items(of, len, depth)?
+            },
+            .Row(of:, len:) => {
+                self.bytes.array(len)?
+                self.pass_items(of, len, depth)?
+            },
+            .Map(key:, value:) => {
+                let len = self.bytes.map()?
+                mut count = 0_usize
+                while self.bytes.has_key(count, len)? {
+                    self.pass(key, depth + 1)?
+                    self.bytes.value()?
+                    self.pass(value, depth + 1)?
+                    count += 1
+                }
+            },
+            .Fields(start:, len:) => {
+                self.bytes.fields(&NAMELESS, len)?
+                self.pass_fields(start, len, depth)?
+                self.bytes.fields_end()?
+            },
+            .Variants(start:, len:) => {
+                let found = self.bytes.variant(&NAMELESS, "", len, |_| None)?
+                if self.schema.nodes[self.schema.members[start + found.place].of.at] is
+                        .Fields(start:, len:) {
+                    self.pass_fields(start, len, depth)?
+                }
+                self.bytes.variant_end(&found)?
+            },
+        }
+        Ok(())
+    }
+
+    fn pass_items(self: &mut Self, of: usize, len: usize, depth: usize) -> Result[(), ReadError] {
+        mut count = 0_usize
+        while self.bytes.has_item(count, len)? {
+            self.pass(of, depth + 1)?
+            count += 1
+        }
+        Ok(())
+    }
+
+    fn pass_fields(
+        self: &mut Self,
+        start: usize,
+        len: usize,
+        depth: usize,
+    ) -> Result[(), ReadError] {
+        for at in start..start + len {
+            self.bytes.field()?
+            self.pass(self.schema.members[at].of.at, depth + 1)?
+        }
+        Ok(())
+    }
+}
+
+fn other_shape() -> Never {
+    panic("a type tells by its `shape` another one than it reads")
+}
+
+impl Source for OldSource {
+    fn heap(self: &Self) -> Heap {
+        self.bytes.heap()
+    }
+
+    fn at(self: &Self) -> usize {
+        self.bytes.at()
+    }
+
+    fn boolean(self: &mut Self) -> Result[bool, ReadError] {
+        if self.form() != Form.Bool {
+            other_shape()
+        }
+        self.bytes.boolean()
+    }
+
+    fn byte(self: &mut Self) -> Result[u8, ReadError] {
+        if self.form() != Form.Unsigned(8) {
+            other_shape()
+        }
+        self.bytes.byte()
+    }
+
+    fn unsigned(self: &mut Self) -> Result[u64, ReadError] {
+        match self.form() {
+            .Unsigned(8) => Ok(u64.from(self.bytes.byte()?)),
+            .Unsigned(_) => self.bytes.unsigned(),
+            _ => other_shape(),
+        }
+    }
+
+    fn signed(self: &mut Self) -> Result[i64, ReadError] {
+        Ok(self.whole()? else { other_shape() })
+    }
+
+    fn signed_byte(self: &mut Self) -> Result[i8, ReadError] {
+        if self.form() != Form.Signed(8) {
+            other_shape()
+        }
+        self.bytes.signed_byte()
+    }
+
+    fn float32(self: &mut Self) -> Result[f32, ReadError] {
+        if self.form() == Form.Float(32) {
+            return self.bytes.float32()
+        }
+        Ok(f32.from(self.whole()? else { other_shape() }))
+    }
+
+    fn float64(self: &mut Self) -> Result[f64, ReadError] {
+        match self.form() {
+            .Float(32) => Ok(f64.from(self.bytes.float32()?)),
+            .Float(_) => self.bytes.float64(),
+            _ => Ok(f64.from(self.whole()? else { other_shape() })),
+        }
+    }
+
+    fn character(self: &mut Self) -> Result[char, ReadError] {
+        if self.form() != Form.Char {
+            other_shape()
+        }
+        self.bytes.character()
+    }
+
+    fn text(self: &mut Self) -> Result[String, ReadError] {
+        if self.form() != Form.Text {
+            other_shape()
+        }
+        self.bytes.text()
+    }
+
+    fn is_some(self: &mut Self) -> Result[bool, ReadError] {
+        match self.plan.step(self.step) {
+            .Maybe(of) => {
+                self.step = of
+                self.bytes.is_some()
+            },
+            .Always(of) => {
+                self.step = of
+                Ok(true)
+            },
+            _ => other_shape(),
+        }
+    }
+
+    fn list(self: &mut Self) -> Result[usize, ReadError] {
+        if !(self.plan.step(self.step) is .List(_)) {
+            other_shape()
+        }
+        self.start(false)
+        self.bytes.list()
+    }
+
+    fn array(self: &mut Self, len: usize) -> Result[(), ReadError] {
+        if !(self.plan.step(self.step) is .Row(..)) {
+            other_shape()
+        }
+        self.start(false)
+        self.bytes.array(len)
+    }
+
+    fn run(self: &mut Self, of: Run, len: usize) -> Result[Option[&[u8]], ReadError] {
+        let form = match of {
+            .Bytes => Form.Unsigned(8),
+            .Floats32 => Form.Float(32),
+            .Floats64 => Form.Float(64),
+        }
+        match self.plan.step(self.item_step()) {
+            .Plain(was) if was == form => {
+                self.open.pop().drop()
+                self.bytes.run(of, len)
+            },
+            _ => Ok(None),
+        }
+    }
+
+    fn has_item(self: &mut Self, count: usize, len: usize) -> Result[bool, ReadError] {
+        self.step = self.item_step()
+        let has_more = self.bytes.has_item(count, len)?
+        if !has_more {
+            self.open.pop().drop()
+        }
+        Ok(has_more)
+    }
+
+    fn map(self: &mut Self) -> Result[usize, ReadError] {
+        if !(self.plan.step(self.step) is .Map(..)) {
+            other_shape()
+        }
+        self.start(false)
+        self.bytes.map()
+    }
+
+    fn has_key(self: &mut Self, count: usize, len: usize) -> Result[bool, ReadError] {
+        if self.plan.step(self.last().step) is .Map(key:, ..) {
+            self.step = key
+        }
+        let has_more = self.bytes.has_key(count, len)?
+        if !has_more {
+            self.open.pop().drop()
+        }
+        Ok(has_more)
+    }
+
+    fn value(self: &mut Self) -> Result[(), ReadError] {
+        if self.plan.step(self.last().step) is .Map(value:, ..) {
+            self.step = value
+        }
+        self.bytes.value()
+    }
+
+    fn fields(self: &mut Self, name: &TypeName, _count: usize) -> Result[(), ReadError] {
+        if self.plan.step(self.step) is .Fields(len:, ..) {
+            self.start(false)
+            self.bytes.fields(name, len)
+        } else {
+            other_shape()
+        }
+    }
+
+    fn next_field(
+        self: &mut Self,
+        _tag: Option[Tag],
+        _place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[Option[usize], ReadError] {
+        loop {
+            let open = self.last()
+            let (nth:, is_variant:) = (nth: open.next, is_variant: open.is_variant)
+            open.next += 1
+            let step = open.step
+            if self.plan.step(step) is .Fields(start:, len:) {
+                if nth == len {
+                    if !is_variant {
+                        self.open.pop().drop()
+                        self.bytes.fields_end()?
+                    }
+                    return Ok(None)
+                }
+                self.bytes.field()?
+                let moved = self.plan.moved(start + nth)
+                if moved.to is Some(to) {
+                    self.step = to.step
+                    return Ok(Some(to.place))
+                }
+                self.pass(moved.was, 0)?
+            } else {
+                other_shape()
+            }
+        }
+    }
+
+    fn variant(
+        self: &mut Self,
+        name: &TypeName,
+        tag: &Str,
+        _count: usize,
+        place_of: &fn(&Str) -> Option[usize],
+    ) -> Result[Found, ReadError] {
+        let (start:, len:) = match self.plan.step(self.step) {
+            .Variants(start:, len:) => (start:, len:),
+            _ => other_shape(),
+        }
+        let at = self.bytes.at()
+        let found = self.bytes.variant(name, tag, len, place_of)?
+        let to = self.plan.moved(start + found.place).to else {
+            fail ReadError.new(self.bytes.heap(), ReadErrorKind.Unknown, at)
+        }
+        self.step = to.step
+        self.start(true)
+        Ok(Found(place: to.place, tag_at: None, is_wrapped: false))
+    }
+
+    fn variant_fields(self: &mut Self, _found: &Found, _count: usize) -> Result[bool, ReadError] {
+        Ok(true)
+    }
+
+    fn variant_end(self: &mut Self, found: &Found) -> Result[(), ReadError] {
+        self.open.pop().drop()
+        self.bytes.variant_end(found)
+    }
+}
+
+impl OldSource {
+    fn item_step(self: &mut Self) -> usize {
+        match self.plan.step(self.last().step) {
+            .List(of) | .Row(of:, ..) => of,
+            _ => other_shape(),
+        }
+    }
+}

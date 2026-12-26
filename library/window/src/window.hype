@@ -4,6 +4,7 @@ use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
 use cursor.Cursor
+use file_dialog.FileDialog
 use geometry.Points
 use monitor.MonitorId
 use platform.surface.{Pixels, Surface}
@@ -28,6 +29,9 @@ export struct WindowOptions {
     export size: Points = Points(width: 800.0, height: 600.0),
     /// The least the person can make of it.
     export size_min: Points = Points(width: 1.0, height: 1.0),
+    /// Whether files may be dropped on it, of which `Event.FilesOver`, `FilesLeft` and `FilesDropped` tell. Elsewhere the pointer
+    /// shows that nothing will happen.
+    export takes_files: bool = false,
 }
 
 /// How a window is shown. After a change of it comes a `Redraw`.
@@ -105,6 +109,13 @@ impl Window {
     /// whenever the caret moves or the text changes.
     export fn set_text_area(self: &Self, session: &mut Session, area: Option[&TextArea]) {
         session.windows.set_text_area(self.id, area)
+    }
+
+    /// Opens the system's dialog for files, which the person has to be done with before the window hears of them again. The program
+    /// goes on meanwhile, and an `Event.FilesChosen` tells what they picked. It panics where the window has one already.
+    export fn ask_files(self: &Self, session: &mut Session, dialog: &FileDialog) {
+        dialog.check()
+        session.windows.ask_files(self.id, dialog)
     }
 
     /// Has the program told to draw it, by one `Event.Redraw`, when the system next wants a picture. A program that

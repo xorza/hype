@@ -7,9 +7,11 @@ use core.string.String
 use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId, DefKind}
+use program.used_effect.operation_of
 use source.diagnostic.Diagnostic
 use source.source_file.FileId
 use source.span.Span
+use syntax.node.NodeId
 use value.symbol.Symbol
 
 /// What is missing at `at` of a file, where the check tells `message`.
@@ -126,8 +128,17 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec[Missing]
     missing
 }
 
+/// Where the `uses` stands that says what the function `user` uses: its own, or that of the `impl` whose
+/// operation it is.
+export fn uses_of(program: &Program, user: DefId) -> NodeId {
+    match program.defs[user].parent {
+        .Impl(block) if operation_of(program, user) is Some(_) => program.defs.impls[block].node,
+        _ => program.defs[user].node,
+    }
+}
+
 /// The function that `user` is written in, or is, where it may declare that it uses `effect_def`. One that a trait declares does
-/// so where the trait does.
+/// so where the trait does, and an operation where the implementation is no default.
 fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option[DefId] {
     mut user = user
     // Each is written in the one after it.
@@ -139,6 +150,9 @@ fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option[DefId]
         return None
     }
     let declared = match parent {
+        .Impl(block) if operation_of(program, user) is Some(effect_of) => {
+            return (program.traits.effect_defaults.get(&effect_of) != Some(&block)).then(|| user)
+        },
         .Impl(block) => match program.defs.impls[block].header() {
             Some(header) => program.members.item(header.def, name)?,
             None => return Some(user),

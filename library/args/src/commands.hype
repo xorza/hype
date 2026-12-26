@@ -1,0 +1,87 @@
+use about.About
+use arg.Arg
+use args.{Args, args_of_env}
+use core.alloc.Heap
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use flaw.{flaw_of_variants, hold}
+use line.Line
+use name.Typed
+use page.Page
+use shape.{Command, Shape, Told}
+use std.env.Env
+use std.terminal.Terminal
+use stop.Stop
+use usage_error.UsageError
+
+/// An enum whose variants are the commands of a program, each with a struct of its own arguments, that has `Args`, or with nothing:
+/// `@derive(Commands)` gives it all of this. `DryRun` is typed as `dry-run`.
+export trait Commands {
+    /// What the line says that the program was started with.
+    fn from_env(heap: Heap, about: &About) -> Result[Self, Stop]
+            uses Env, Terminal {
+        Self.parse_for(heap, Page.of_output(), about, args_of_env(heap, about)?)
+    }
+
+    /// What `args` say, a line with no name of a program before them. The help has lines of up to 80 columns and no color.
+    fn parse(heap: Heap, about: &About, args: &[&Str]) -> Result[Self, Stop] {
+        Self.parse_for(heap, Page(), about, args)
+    }
+
+    /// The library's own: what `args` say, with the help laid out for `page`.
+    fn parse_for(heap: Heap, page: Page, about: &About, args: &[&Str]) -> Result[Self, Stop] {
+        let shape = Self.shape(heap)
+        let line = Line.read(heap, page, about, &shape, args)?
+        Self.of_line(heap, &shape, &line, 0) catch error { fail line.wrong(heap, error.move()) }
+    }
+
+    /// The library's own: what a line may hold.
+    fn shape(heap: Heap) -> Shape {
+        comptime CHECKED: () = hold(flaw_of_variants[Self]())
+        mut commands = Vec.new(heap)
+        comptime for v in Self.variants {
+            comptime if v.has(Arg) {
+                comptime ARG: Arg = v.attr(Arg)
+                mut shape = Shape(parts: Vec.new(heap), commands: Vec.new(heap))
+                comptime for f in v.fields {
+                    shape = shape_of[f.type](heap)
+                }
+                commands.push(
+                    Command(
+                        name: String.from(heap, "${Typed(name: v.name, given: ARG.name)}"),
+                        told: Told.new(heap, ARG),
+                        shape: shape.move(),
+                    ),
+                )
+            }
+        }
+        Shape(parts: Vec.new(heap), commands: commands.move())
+    }
+
+    /// The library's own: the command that `line` names below `level` others.
+    fn of_line(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result[Self, UsageError] {
+        let chosen = line.commands[level]
+        let below = &shape.commands[chosen].shape
+        mut nth = 0_usize
+        comptime for v in Self.variants {
+            if nth == chosen {
+                return Ok(
+                    v(comptime for f in v.fields {
+                        f.name: args_of[f.type](heap, below, line, level + 1)?,
+                    }),
+                )
+            }
+            nth += 1
+        }
+        panic("a line names one of the commands")
+    }
+}
+
+fn shape_of[T: Args](heap: Heap) -> Shape {
+    T.shape(heap)
+}
+
+fn args_of[T: Args](heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result[T, UsageError] {
+    T.of_line(heap, shape, line, level)
+}

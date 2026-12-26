@@ -11,7 +11,7 @@ use platform.linux.wayland.bind
 use platform.linux.wayland_protocol.{
     WlCompositor, WlDataDeviceManager, WlRegistry, WlShm, WlSubcompositor, WpCursorShapeManagerV1,
     WpFractionalScaleManagerV1, WpPointerWarpV1, WpViewporter, XdgWmBase, ZwpTextInputManagerV3,
-    ZxdgDecorationManagerV1,
+    ZxdgDecorationManagerV1, ZxdgExporterV2,
 }
 
 pub struct Globals {
@@ -26,6 +26,7 @@ pub struct Globals {
     pub shm: Option[WlShm],
     pub subcompositor: Option[WlSubcompositor],
     pub text_inputs: Option[ZwpTextInputManagerV3],
+    pub exporter: Option[ZxdgExporterV2],
 }
 
 impl Globals {
@@ -42,6 +43,7 @@ impl Globals {
             shm: None,
             subcompositor: None,
             text_inputs: None,
+            exporter: None,
         )
     }
 
@@ -82,6 +84,7 @@ impl Globals {
                 "zwp_text_input_manager_v3" => {
                     self.text_inputs = Some(bind(registry, name, version))
                 },
+                "zxdg_exporter_v2" => self.exporter = Some(bind(registry, name, version)),
                 _ => { },
             }
         }
@@ -131,6 +134,9 @@ impl Globals {
             }
             if self.text_inputs is Some(inputs) {
                 inputs.destroy()
+            }
+            if self.exporter is Some(exporter) {
+                exporter.destroy()
             }
         }
     }

@@ -268,6 +268,31 @@ fn parse_part(text: &Str) -> Option[u32] {
 
 impl Show for Date {
     fn show(self: &Self, out: &mut Writer) {
+        self.put_to_second(out)
+        if self.ns > 0 {
+            mut part = self.ns
+            mut count = 9_u32
+            while part % 10 == 0 {
+                part /= 10
+                count -= 1
+            }
+            out.put(".")
+            put_digits(u64.from(part), count, out)
+        }
+        out.put("Z")
+    }
+}
+
+impl Date {
+    /// As its `Show`, but with three digits of the second, so the texts of dates stand below each other.
+    pub fn put_with_ms(self: Self, out: &mut Writer) {
+        self.put_to_second(out)
+        out.put(".")
+        put_digits(u64.from(self.ns / 1_000_000), 3, out)
+        out.put("Z")
+    }
+
+    fn put_to_second(self: Self, out: &mut Writer) {
         if self.year < 0 || self.year > 9999 {
             out.put(if self.year < 0 { "-" } else { "+" })
             put_digits(u64.from(self.year.abs()), 6, out)
@@ -284,17 +309,6 @@ impl Show for Date {
             out.put(*mark)
             put_digits(u64.from(*value), 2, out)
         }
-        if self.ns > 0 {
-            mut part = self.ns
-            mut count = 9_u32
-            while part % 10 == 0 {
-                part /= 10
-                count -= 1
-            }
-            out.put(".")
-            put_digits(u64.from(part), count, out)
-        }
-        out.put("Z")
     }
 }
 

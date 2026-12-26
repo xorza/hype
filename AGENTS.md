@@ -14,7 +14,8 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
 - **`compiler/c/`** — the C bootstrap, `bootstrap-c`, which builds the first `hype` from source, with its own
   [build and checks](compiler/c/AGENTS.md). Keep it and the compiler in Hype in agreement: change both
   together when the bootstrap language or its diagnostics change, and cover the change in the shared tests.
-- **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto`, `tls`, `http`, `platform`, `window` and `gpu`,
+- **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto`, `tls`, `http`, `platform`, `window`, `gpu`
+  `linear`, `args`, `serial`, `deflate` and `image`,
   ordinary packages a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
   [`AGENTS.md`](tests/AGENTS.md), and the [harness](tests/harness/AGENTS.md) that runs them, a cargo package.
@@ -41,7 +42,7 @@ Run the [harness's gate](tests/harness/AGENTS.md#verification) for every change,
 - **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which
   `HYPE_BLESS=1 cargo gate-self` has write it: the library, the compiler, the examples, `tests/run/`,
-  `tests/packages/`, `tests/crypto/`, `tests/gpu/`, `tests/tls/`, `tests/http/`, `tests/platform/` and `tests/window/`. The other suites are not: how a case is laid out is what it tests.
+  `tests/packages/`, `tests/crypto/`, `tests/gpu/`, `tests/tls/`, `tests/http/`, `tests/platform/`, `tests/window/` and `tests/terminal/`. The other suites are not: how a case is laid out is what it tests.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
   holds the decisions its callers share. `tests/harness/rust-toolchain.toml` pins the Rust compiler
   for CI and every machine.

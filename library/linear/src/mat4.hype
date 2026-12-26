@@ -1,0 +1,178 @@
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.ops.Mul
+use core.panic.{assert, panic}
+use core.simd.{FloatPart, Simd}
+use vec3.Vec3
+use vec4.Vec4
+
+/// Four columns of four. A vector stands at its right, so `a * b * v` does what `b` says first, as in GLSL.
+/// It lies in memory as its sixteen numbers, column by column.
+@derive(Copy, Eq)
+export struct Mat4[T: FloatPart = f32] {
+    x: Simd[T, 4],
+    y: Simd[T, 4],
+    z: Simd[T, 4],
+    w: Simd[T, 4],
+}
+
+impl[T: FloatPart] Mat4[T] {
+    /// What changes nothing.
+    export comptime ONE: Self = Self.of_columns([Vec4.X, Vec4.Y, Vec4.Z, Vec4.W])
+
+    export fn of_columns(columns: Array[Vec4[T], 4]) -> Self {
+        Mat4(x: wide(columns[0]), y: wide(columns[1]), z: wide(columns[2]), w: wide(columns[3]))
+    }
+
+    /// Column `at`, from 0 on. One past 3 is a panic.
+    export fn column(self: &Self, at: usize) -> Vec4[T] {
+        narrow(match at {
+            0 => self.x,
+            1 => self.y,
+            2 => self.z,
+            3 => self.w,
+            _ => panic("a matrix has 4 columns, and none ${at}"),
+        })
+    }
+
+    /// Where it puts the place `v`: `self * v.with_w(1)` with no fourth part, which a projection alone
+    /// needs.
+    export fn point(self: &Self, v: Vec3[T]) -> Vec3[T] {
+        let sum = Simd.filled(v.x).mul_add(self.x, self.w)
+        let sum = Simd.filled(v.y).mul_add(self.y, sum)
+        narrow(Simd.filled(v.z).mul_add(self.z, sum)).xyz()
+    }
+
+    /// What it makes of the direction `v`, which has no place: `self * v.with_w(0)` with no fourth part.
+    export fn direction(self: &Self, v: Vec3[T]) -> Vec3[T] {
+        let sum = Simd.filled(v.y).mul_add(self.y, Simd.filled(v.x) * self.x)
+        narrow(Simd.filled(v.z).mul_add(self.z, sum)).xyz()
+    }
+
+    export fn transposed(self: &Self) -> Self {
+        let x = self.column(0)
+        let y = self.column(1)
+        let z = self.column(2)
+        let w = self.column(3)
+        Self.of_columns(
+            [
+                Vec4(x: x.x, y: y.x, z: z.x, w: w.x),
+                Vec4(x: x.y, y: y.y, z: z.y, w: w.y),
+                Vec4(x: x.z, y: y.z, z: z.z, w: w.z),
+                Vec4(x: x.w, y: y.w, z: z.w, w: w.w),
+            ],
+        )
+    }
+
+    export fn determinant(self: &Self) -> T {
+        Products.of(self).determinant()
+    }
+
+    /// What undoes it: `None` where nothing does, as its determinant is 0, or `T` holds no number that is one over
+    /// it.
+    export fn inverse(self: &Self) -> Option[Self] {
+        let products = Products.of(self)
+        let by = one_over(products.determinant())?
+        let Products(a:, b:, c:, d:, last:, ab:, cd:, u:, v:) = products
+        let rows = Self.of_columns(
+            [
+                (b.cross(v) + cd * last.y).with_w((-b).dot(cd)),
+                (v.cross(a) - cd * last.x).with_w(a.dot(cd)),
+                (d.cross(u) + ab * last.w).with_w((-d).dot(ab)),
+                (u.cross(c) - ab * last.z).with_w(c.dot(ab)),
+            ],
+        )
+        let by = Simd.filled(by)
+        Some(Mat4(x: rows.x * by, y: rows.y * by, z: rows.z * by, w: rows.w * by).transposed())
+    }
+
+    /// `self` times the column `v`.
+    fn times(self: &Self, v: Simd[T, 4]) -> Simd[T, 4] {
+        let parts = v.to_array()
+        let sum = Simd.filled(parts[1]).mul_add(self.y, Simd.filled(parts[0]) * self.x)
+        let sum = Simd.filled(parts[2]).mul_add(self.z, sum)
+        Simd.filled(parts[3]).mul_add(self.w, sum)
+    }
+}
+
+/// As what makes it.
+impl[T: FloatPart] Show for Mat4[T] {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write(
+            "${Self.name}.of_columns(${[self.column(0), self.column(1), self.column(2), self.column(3)]})",
+        )
+    }
+}
+
+impl[T: FloatPart] Mul[Mat4[T]] for Mat4[T] {
+    type Output = Self
+
+    fn mul(self: Self, b: Self) -> Self {
+        Mat4(x: self.times(b.x), y: self.times(b.y), z: self.times(b.z), w: self.times(b.w))
+    }
+}
+
+impl[T: FloatPart] Mul[Vec4[T]] for Mat4[T] {
+    type Output = Vec4[T]
+
+    fn mul(self: Self, v: Vec4[T]) -> Vec4[T] {
+        narrow(self.times(wide(v)))
+    }
+}
+
+/// The products that a determinant and an inverse are made of, as in Lengyel's Foundations of Game Engine Development:
+/// the first three parts of each column, `a` to `d`, the fourth parts, and what pairs of columns give.
+struct Products[T: FloatPart] {
+    a: Vec3[T],
+    b: Vec3[T],
+    c: Vec3[T],
+    d: Vec3[T],
+    last: Vec4[T],
+    ab: Vec3[T],
+    cd: Vec3[T],
+    u: Vec3[T],
+    v: Vec3[T],
+}
+
+impl[T: FloatPart] Products[T] {
+    fn of(m: &Mat4[T]) -> Self {
+        let x = m.column(0)
+        let y = m.column(1)
+        let z = m.column(2)
+        let w = m.column(3)
+        Products(
+            a: x.xyz(),
+            b: y.xyz(),
+            c: z.xyz(),
+            d: w.xyz(),
+            last: Vec4(x: x.w, y: y.w, z: z.w, w: w.w),
+            ab: x.xyz().cross(y.xyz()),
+            cd: z.xyz().cross(w.xyz()),
+            u: x.xyz() * y.w - y.xyz() * x.w,
+            v: z.xyz() * w.w - w.xyz() * z.w,
+        )
+    }
+
+    fn determinant(self: &Self) -> T {
+        comptime HELD: () = assert(T.is_number)
+        self.ab.dot(self.v) + self.cd.dot(self.u)
+    }
+}
+
+/// `None` where it is no number that is divided by.
+pub fn one_over[T: FloatPart](of: T) -> Option[T] {
+    comptime ONE: T = T.from(1_u8)
+    let by = ONE / of
+    // An infinity and a NaN are no `by`, and neither is what an infinity gives.
+    (by - by == T.from(0_u8) && by != T.from(0_u8)).then(|| by)
+}
+
+pub fn wide[T: FloatPart](v: Vec4[T]) -> Simd[T, 4] {
+    Simd.of([v.x, v.y, v.z, v.w])
+}
+
+pub fn narrow[T: FloatPart](v: Simd[T, 4]) -> Vec4[T] {
+    let parts = v.to_array()
+    Vec4(x: parts[0], y: parts[1], z: parts[2], w: parts[3])
+}

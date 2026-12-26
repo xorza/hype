@@ -1,0 +1,50 @@
+//! The fewest bytes, with nothing in them that says what they are: for memory, a cache, and two halves of one program.
+//!
+//! **They are read as the very type that was written, and by the same [`Lists`].** Read as any other, one that gained a field among them,
+//! they are an error or a wrong value, and nothing else. What is kept, or sent to another version of a program, goes by
+//! [`saved`](saved).
+//!
+//! What the bytes are:
+//!
+//! - A whole number takes 1 to 9 of them. As many ones as stand highest in the first, so many follow it. The bits after those ones and the zero that ends them are the
+//!   lowest of the number, and the bytes that follow are the next ones, the lowest first. Below 128 it is itself.
+//! - A number with a sign is `2n` where it is not negative and `-2n - 1` where it is.
+//! - A `u8` and an `i8` are one byte, `true` is 1 and `false` 0, a float is its 4 or 8 bytes, the lowest first, and a `char` is its number.
+//! - A text is how many bytes it has, and those.
+//! - `None` is 0, and `Some` is 1 and its value.
+//! - A list, a set and a map are how many items they have, and those, a key before its value. An array is its items alone.
+//! - A struct is its fields as they are declared, with no name. A variant is its place among those of its enum, from 0, and its fields.
+//! - A struct with no field and an array of no item are one 0, so nothing takes no byte, and no length says more than there may be.
+//! - By columns, the first struct that is an item of an outermost list has before it how many columns the list has, how long
+//!   each is, and the columns: the first field of each struct, then the second.
+
+use core.alloc.Heap
+use core.mem.replace
+use core.vec.Vec
+use decode.Decode
+use encode.Encode
+use lists.Lists
+use packed.byte_sink.ByteSink
+use packed.byte_source.ByteSource
+use read_error.ReadError
+
+export fn write[T: Encode](heap: Heap, value: &T, lists: Lists) -> Vec[u8] {
+    mut out = Vec.new(heap)
+    write_to(heap, value, lists, &mut out)
+    out.move()
+}
+
+/// Writes after what is in `out`, whose room is kept from one value to the next. `heap` is for columns alone.
+export fn write_to[T: Encode](heap: Heap, value: &T, lists: Lists, out: &mut Vec[u8]) {
+    mut to = ByteSink.new(heap, replace(out, Vec.new(heap)), lists)
+    value.encode(&mut to)
+    *out = to.finish()
+}
+
+/// The value that `bytes` are, all of them, where a `T` was written by the same `lists`.
+export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, ReadError] {
+    mut from = ByteSource.new(heap, bytes, 0, lists)
+    let value = T.decode(&mut from)?
+    from.finish()?
+    Ok(value.move())
+}

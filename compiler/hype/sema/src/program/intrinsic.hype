@@ -139,7 +139,7 @@ export enum Intrinsic {
     Filled,
     /// `fn forget[T](value: T)`: takes `value`, whose destructor does not run.
     Forget,
-    /// `unsafe fn start_data() -> *mut Array[usize, 9]`: the words a program starts with, each zero but
+    /// `unsafe fn start_data() -> *mut Array[usize, 10]`: the words a program starts with, each zero but
     /// those the system gave: how many arguments, where their pointers are, and where the
     /// environment's are. The rest are the library's own, whose declaration says how many it uses: one
     /// that counts on another number than `START_WORDS` is an error, and writes past none.
@@ -167,7 +167,7 @@ export enum Intrinsic {
 }
 
 /// The words `start_data` gives.
-export comptime START_WORDS: u64 = 9
+export comptime START_WORDS: u64 = 10
 
 impl Intrinsic {
     /// The intrinsic of the name `name` declared in a module, `owner` `None`, or in the
@@ -295,7 +295,7 @@ impl Intrinsic {
             .RandomWord => "unsafe fn random_word() -> u64",
             .Filled => "fn filled(value: T) -> Array[T, N]",
             .Forget => "fn forget[T](value: T)",
-            .StartData => "unsafe fn start_data() -> *mut Array[usize, 9]",
+            .StartData => "unsafe fn start_data() -> *mut Array[usize, 10]",
             .OutOfMemory => "fn out_of_memory() -> Never",
             .Unreachable => "fn unreachable() -> Never",
             .NotImplemented => "fn not_implemented() -> Never",

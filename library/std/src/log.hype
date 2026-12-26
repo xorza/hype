@@ -1,0 +1,218 @@
+//! What a program did, for whoever has to see to it.
+
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.{Show, Writer}
+use core.marker.{Copy, Sync}
+use core.panic.assert
+use core.sync.Mutex
+use core.text_buffer.show_whole
+use log.log_form.{FormedLine, LogForm, TextForm}
+use log.log_line.LINE_LEN
+use log.logged.{Fields, LogValue, Named}
+use platform.system
+use terminal.{Stream, SystemTerminal, Terminal}
+use terminal.colors.Colors
+use terminal.paint.Paint
+
+/// How much a record matters, the most first, so that `level <= Level.Info` is all that `Info` lets through.
+@derive(Copy, Eq)
+export enum Level {
+    /// What a person has to see to.
+    Error,
+    /// What a person may see to.
+    Warn,
+    /// What the program did.
+    Info,
+    /// What only who looks into the program asks for.
+    Debug,
+}
+
+impl Level {
+    fn rank(self: Self) -> u8 {
+        match self {
+            .Error => 0,
+            .Warn => 1,
+            .Info => 2,
+            .Debug => 3,
+        }
+    }
+}
+
+impl Ord for Level {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.rank().cmp(&other.rank())
+    }
+}
+
+/// `error`, `warn`, `info`, `debug`.
+impl Show for Level {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match self {
+            .Error => "error",
+            .Warn => "warn",
+            .Info => "info",
+            .Debug => "debug",
+        })
+    }
+}
+
+/// What is logged at once.
+export struct Record { export level: Level, export text: &dyn Show, export fields: &dyn Fields }
+
+/// Where records go. What starts a program writes those up to `Info` on the standard error, each a line:
+///
+///     2026-12-26T10:21:08.114Z info served path=/a status=200
+///
+/// A library logs at `Debug`, and gives back an error in the place of logging it, as its caller knows how much that matters.
+/// A record that cannot be written is lost, and the program goes on.
+export effect Log {
+    /// Whether anything becomes of a record of `level`. What is dear to work out for one stands under an `if` of this.
+    export fn is_on(self: &Self, level: Level) -> bool
+
+    /// Takes a record of a level that is on. `error` and the others ask that first.
+    export fn write(self: &Self, record: &Record)
+}
+
+impl Log {
+    /// Logs `text` with `fields`, a tuple whose names are theirs: `Log.error("not saved", (path:, why: error))`. `()` is for none.
+    /// They stand in the order of their names, whichever they are written in.
+    export fn error[M: Show, T](text: M, fields: T)
+            uses Log {
+        Log.put(Level.Error, &text, &fields)
+    }
+
+    export fn warn[M: Show, T](text: M, fields: T)
+            uses Log {
+        Log.put(Level.Warn, &text, &fields)
+    }
+
+    export fn info[M: Show, T](text: M, fields: T)
+            uses Log {
+        Log.put(Level.Info, &text, &fields)
+    }
+
+    export fn debug[M: Show, T](text: M, fields: T)
+            uses Log {
+        Log.put(Level.Debug, &text, &fields)
+    }
+
+    fn put[M: Show, T](level: Level, text: &M, fields: &T)
+            uses Log {
+        if Log.is_on(level) {
+            Log.write(&Record(level:, text:, fields: &Named(of: fields)))
+        }
+    }
+
+    /// The log in force, with `fields` before those of each record, also of the records of libraries:
+    /// `with Log = Log.under((request: id)) { ... }`.
+    export fn under[T](fields: T) -> Under[T] from Log
+            uses Log {
+        Under(log: Log, fields: fields.move())
+    }
+}
+
+/// The lines of a program that says nothing of its log. It keeps nothing, so it holds no lock: of two threads that each
+/// log more than 4 KiB at once the pieces may mix.
+struct SystemLog { }
+
+@default
+impl Log for SystemLog {
+    fn is_on(self: &Self, level: Level) -> bool {
+        level <= Level.Info
+    }
+
+    fn write(self: &Self, record: &Record) {
+        with Terminal = SystemTerminal() { print_line(record, text_form()) }
+    }
+}
+
+fn print_line(record: &Record, form: &dyn LogForm) {
+    let line = FormedLine(form:, time: unsafe { system.time() }, record:)
+    show_whole[LINE_LEN]("${line}", |text| {
+        // There is nobody to tell.
+        unsafe { system.print(2, text.as_bytes()) }.drop()
+    })
+}
+
+/// The form that people read, with colors where the standard error shows some.
+fn text_form() -> &dyn LogForm
+        uses Terminal {
+    if Terminal.colors(Stream.Error) == Colors.Plain {
+        &TextForm()
+    } else {
+        // Those of the person's own theme alone.
+        &TextForm(paint: Paint(colors: Colors.Sixteen))
+    }
+}
+
+/// Lines as those a program starts with, up to a level of its own, each whole also where threads log at once.
+export struct LineLog { most: Level, form: &dyn LogForm, turn: Mutex[()] }
+
+impl LineLog {
+    export fn new(most: Level) -> LineLog
+            uses Terminal {
+        LineLog.in_form(most, text_form())
+    }
+
+    /// Lines of another form, as `hype.serial` has one of JSON.
+    export fn in_form(most: Level, form: &dyn LogForm) -> LineLog {
+        LineLog(most:, form:, turn: Mutex.new(()))
+    }
+}
+
+impl Log for LineLog {
+    fn is_on(self: &Self, level: Level) -> bool {
+        level <= self.most
+    }
+
+    fn write(self: &Self, record: &Record) {
+        self.turn.lock(|_| print_line(record, self.form))
+    }
+}
+
+/// Logs nothing.
+export struct NoLog { }
+
+impl Log for NoLog {
+    fn is_on(self: &Self, _level: Level) -> bool {
+        false
+    }
+
+    fn write(self: &Self, _record: &Record) { }
+}
+
+/// Another log, with fields before those of each record. By `Log.under`.
+export struct Under[T] { log: &dyn Log, fields: T }
+
+impl[T: Sync] Log for Under[T]
+        uses Log {
+    fn is_on(self: &Self, level: Level) -> bool {
+        with Log = self.log { Log.is_on(level) }
+    }
+
+    fn write(self: &Self, record: &Record) {
+        let own = Named(of: &self.fields)
+        let fields = Both(first: &own, then: record.fields)
+        with Log = self.log {
+            Log.write(&Record(level: record.level, text: record.text, fields: &fields))
+        }
+    }
+}
+
+struct Both { first: &dyn Fields, then: &dyn Fields }
+
+impl Fields for Both {
+    fn each(self: &Self, give: &mut fn(&Str, &LogValue)) {
+        self.first.each(give)
+        self.then.each(give)
+    }
+}
+
+test "what matters more is the less" {
+    let levels = [Level.Error, Level.Warn, Level.Info, Level.Debug]
+    for a in 0..4_usize {
+        for b in 0..4_usize {
+            assert((levels[a] <= levels[b]) == (a <= b))
+        }
+    }
+}

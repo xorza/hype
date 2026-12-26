@@ -1,0 +1,129 @@
+//! What a seat has of other programs, and gives to them.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.{mem, target}
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use linux.clipboard.Clipboard
+use linux.drag.Drag
+use linux.listener.Listener
+use linux.offer.Offer
+use linux.toplevel.Toplevel
+use platform.linux.system.{pollfd, text}
+use platform.linux.wayland_protocol
+use platform.linux.wayland_protocol.{Object, WlDataDevice, WlDataDeviceManager}
+use pointer.Place
+
+pub struct DataDevice {
+    listener: Listener,
+    manager: WlDataDeviceManager,
+    object: WlDataDevice,
+    /// What the compositor speaks of, until it says what it is of.
+    offered: Option[Offer],
+    pub clipboard: Clipboard,
+    drag: Drag,
+}
+
+impl DataDevice {
+    pub unsafe fn new(
+        heap: Heap,
+        listener: Listener,
+        manager: WlDataDeviceManager,
+        object: WlDataDevice,
+    ) -> DataDevice {
+        unsafe { listener.listen(object) }
+        DataDevice(
+            listener:,
+            manager:,
+            object:,
+            offered: None,
+            clipboard: Clipboard.new(heap),
+            drag: Drag.new(heap),
+        )
+    }
+
+    pub unsafe fn end(self: Self) {
+        let DataDevice(object:, offered:, clipboard:, drag:, ..) = self.move()
+        unsafe {
+            if offered is Some(offer) {
+                offer.end()
+            }
+            clipboard.move().end()
+            drag.move().end()
+            object.release()
+        }
+    }
+
+    pub unsafe fn take(
+        self: &mut Self,
+        event: &wayland_protocol.Event,
+        windows: &[Toplevel],
+        events: &mut Deque[Event],
+    ) {
+        unsafe {
+            match event {
+                .WlDataDevice(event: .DataOffer(id), ..) => {
+                    let object = *id else { return }
+                    self.listener.listen(object)
+                    let earlier = mem.replace(&mut self.offered, Some(Offer.new(object)))
+                    if earlier is Some(offer) {
+                        offer.end()
+                    }
+                },
+                .WlDataOffer(object:, event: .Offer(mime_type)) => {
+                    if &mut self.offered is Some(offer) && offer.object.is_same(*object) {
+                        offer.add(text(*mime_type))
+                    }
+                },
+                // The one it names is what was offered last, and where it names none nothing was.
+                .WlDataDevice(event: .Selection(_), ..) => {
+                    let offered = mem.replace(&mut self.offered, None)
+                    self.clipboard.select(offered)
+                },
+                .WlDataDevice(event: .Enter(serial:, surface:, x:, y:, ..), ..) => {
+                    if mem.replace(&mut self.offered, None) is Some(offer) {
+                        let place = Place(x: *x, y: *y)
+                        self.drag.enter(offer, *serial, *surface, place, windows, events)
+                    }
+                },
+                .WlDataDevice(event: .Motion(x:, y:, ..), ..) => {
+                    self.drag.move_to(Place(x: *x, y: *y), events)
+                },
+                .WlDataDevice(event: .Leave, ..) => self.drag.leave(events),
+                .WlDataDevice(event: .Drop, ..) => self.drag.drop_files(events),
+                .WlDataOffer(object:, event: .Action(action)) => {
+                    self.drag.set_action(*object, *action)
+                },
+                .WlDataSource(object:, event:) => self.clipboard.take(*object, event),
+                _ => { },
+            }
+        }
+    }
+
+    /// Adds the pipes that something is to be done with to what `poll` waits for.
+    pub fn watch(self: &Self, files: &mut Vec[pollfd]) {
+        self.clipboard.watch(files)
+        self.drag.watch(files)
+    }
+
+    /// Goes on with each pipe that is ready.
+    pub unsafe fn go_on(self: &mut Self, events: &mut Deque[Event]) {
+        unsafe {
+            self.clipboard.go_on(events)
+            self.drag.go_on(events)
+        }
+    }
+
+    /// Gives `text` to the other programs. By `serial` the compositor knows that the person did something here.
+    pub unsafe fn give(self: &mut Self, text: &Str, serial: u32) {
+        unsafe {
+            let source = self.manager.create_data_source()
+            self.listener.listen(source)
+            self.clipboard.give(text, source, self.object, serial)
+        }
+    }
+}
