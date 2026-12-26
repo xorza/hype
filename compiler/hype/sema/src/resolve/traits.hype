@@ -40,7 +40,7 @@ use program.ty.{Arg, ArgsId, AssocTy, Closing, DynTy, Marks, Sizing, ThreadTrait
 use program.used_effect.{is_effect, is_shared_effect}
 use resolve.{Behind, Named, Resolver, Wanted, own_args, param_arg, traits, types}
 use resolve.borrowed_from.{Returned, reports_several}
-use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
+use resolve.effect_uses.{effect_bounds, effect_default, impl_effects, read_uses}
 use resolve.scope.Scope
 use resolve.signatures.signature
 use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
@@ -787,6 +787,7 @@ pub fn trait_signatures(resolver: &mut Resolver) {
 /// parameters by holds of the impl's arguments; and an impl of `Copy` is of a struct or an
 /// enum whose every field is copied.
 pub fn trait_impls(resolver: &mut Resolver) {
+    impl_effects(resolver)
     for block in resolver.program.impls.ids() {
         let header = resolver.program.impls[block].header() else { continue }
         // One coherence refused says nothing more.

@@ -10,6 +10,8 @@
 - **Text on Windows was never typed by a method of input.** `hype.window` composes it by `imm32`, and the machine it was tried on has no such method.
 - **On a Mac nobody has looked at the pace of a window, or at what is seen as it is resized.** The Mac it was tried on had its screen locked, and those of CI have no
   Metal 4, so nothing is drawn there. On a lit screen the test's own loop stands in for the system's as an edge is held.
+- **`editors/tree-sitter-hype/src/` is of an older `grammar.js`**, in which an `impl` has no `uses`, so an editor marks `impl Log for FileLog uses Fs` as an error.
+- **`run.input` of the C tests reads the input that `ctest` was started with**, so where that is open and nothing is written to it, the case waits its 30 seconds and fails.
 
 ## Decide
 

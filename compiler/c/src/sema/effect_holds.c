@@ -3,12 +3,7 @@
 #include <assert.h>
 
 bool declares_effect(const Function *f, const Trait *effect) {
-    for (size_t i = 0; i < f->effects.count; i++) {
-        if (f->effects.items[i].trait == effect) {
-            return true;
-        }
-    }
-    return false;
+    return names_effect(&f->effects, effect);
 }
 
 static bool written(const Function *body, const Parameter *p) {
@@ -95,7 +90,7 @@ static bool contains(Type type, Search search, bool argument) {
             return trait_asks(bound->trait, search) ||
                    arguments_hold(trait_arguments(bound), search, false);
         }
-        return search.query == MAY_HOLD || (search.query == MAY_CALL && !is_effect(bound->trait));
+        return search.query == MAY_CALL && !is_effect(bound->trait);
     }
     Record *r = whole_record(type);
     if (!r) {

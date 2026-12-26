@@ -10,3 +10,12 @@ fn nested(heap: Heap) -> Box[fn(i32)] uses Out { Box.new(heap, |n| run(|| unsafe
 src/main.hype:14:63: error: the result refers to `Out`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
 fn lent(heap: Heap, out: &dyn Out) -> Box[fn(i32)] uses Out { Box.new(heap, move |n| out.print(n)) }
                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:33:9: error: the result refers to `self`, and an operation's result depends on its one other parameter that holds a reference
+        Box.new(heap, |n| unsafe { says(n) })
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:33:36: error: the result refers to `says(n)`, which ends with the call
+        Box.new(heap, |n| unsafe { says(n) })
+                                   ^^^^^^^
+src/main.hype:34:5: note: it ends here
+    }
+    ^

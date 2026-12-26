@@ -177,6 +177,16 @@ File
       implemented: Name Clock
       ty: Name SystemClock
     Impl safety=Safe
+      implemented: Name Log
+      ty: Name FileLog
+      uses:
+        UsedEffect form=Plain
+          effect: Name Fs
+        UsedEffect form=Plain
+          effect: Field name=Net
+            base: Field name=net
+              base: Name std
+    Impl safety=Safe
       generics:
         TypeParam name=T
         ValueParam name=N

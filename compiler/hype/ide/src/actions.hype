@@ -16,7 +16,7 @@ use sema.code.tested.Fallible
 use sema.program.Program
 use sema.program.audience.sees
 use sema.program.def.DefId
-use sema.program.missing.{Missing, MissingField, missing}
+use sema.program.missing.{Missing, MissingField, missing, uses_of}
 use sema.program.module.ModuleId
 use sema.program.package.PackageId
 use source.source_file.FileId
@@ -246,8 +246,9 @@ impl Offers {
                 ),
             ),
             .Effect(used:, user:) => {
-                let of = match ast.node(program.defs[user].node) {
+                let of = match ast.node(uses_of(program, user)) {
                     .Test(..) => String.from(heap, "the test"),
+                    .Impl(..) => String.from(heap, "the implementation"),
                     _ => String.from(heap, "`${program.name(user)}`"),
                 }
                 (

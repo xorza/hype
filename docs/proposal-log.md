@@ -79,9 +79,6 @@ export struct NoLog { }
 
 ## Decided
 
-- **An implementation may call effects, which its impl names: `impl Log for FileLog uses Fs`.** The function that puts it in force by `with` says `uses Fs` in turn, so a signature hides nothing. It calls them only through references that it keeps, as the `File` here: by name is an error, so none calls itself for ever. An operation's own signature
-  stays as it is, and what is marked `@default` names none. This takes the place of the rule in [`DESIGN.md`](DESIGN.md) that an implementation declares no effects, by which a program can send its log to no file. It serves each effect: an `Fs` that counts, a `Net` that is slow. Refused: the effect it implements alone, by which `std` would
-  have to bring every destination.
 - **A function that logs says `uses Log`**, as for every effect. Cost: the first `Log.debug` deep in a program adds a word to each function above it. Refused: an effect that no signature names, the one exception in the language.
 - **Fields for all that a request does are put around it**, `with Log = Log.under((request: id))`, so they stand on a library's records too. Refused: a value `log` that is handed on, which no library sees, and by which there are two ways to log.
 - **It is an effect.** Swapping it is `with`, for a part of the program or all of it, and a test needs no more. Refused: one logger for the process that is set once, as Rust's `log`, which two tests share.
@@ -99,9 +96,12 @@ export struct NoLog { }
 - **No package of the library logs yet, `hype.http` neither.** Each that does puts `uses Log` on the functions of its callers, and a program has to [grant it](DESIGN.md) by `allow_effects = (Log: ["hype.http"])`. It waits for somebody who misses it.
 - **Left out until a program needs one**: files that turn over, sending over a network, records kept and written later, levels for each library, spans with a start and an end.
 
+## Decisions
+
+- **`FileLog` writes under `with Fs = self.fs`.** An implementation asks the effects [that its `impl` names](DESIGN.md#side-effects) through what it keeps, so `FileLog` and `Under` each keep the reference that was in force where they were made, and `with` takes a `&` for it.
+
 ## The plan
 
-1. **`uses` on the impl of an effect**, in `hype` and `bootstrap-c`, with cases in `tests/check/`: a call that the impl does not name, a `with` whose function does not say it, a call by name inside, one on a `@default`. `DESIGN.md` gets the rule. It stands by itself, and other effects can use it at once.
 2. **`Log`, `Record`, `Logged`, `LineLog` and the default**, each held to its exact lines, with values that try to break them.
 3. **`FileLog`, `KeptLog`, `NoLog` and `Log.under`**, one `under` inside another among the tests.
 4. **A server in `examples/`** logs each request with fields put around it. `serial.JsonLog` comes with `hype.serial`.

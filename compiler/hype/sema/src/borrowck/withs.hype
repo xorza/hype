@@ -7,7 +7,7 @@
 use borrowck.Borrowck
 use borrowck.closure_facts.ClosureFacts
 use borrowck.effects.hidden_params
-use borrowck.regions.RegionId
+use borrowck.regions.{PlaceRegions, RegionId}
 use collections.bit_set.BitSet
 use collections.id.Run
 use core.alloc.Heap
@@ -18,6 +18,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use mir.{Local, Mir, Operand, Place, Point}
+use mir.lower.Implementation
 use program.Program
 use program.def.DefId
 use program.effect_holds.EffectHolds
@@ -25,9 +26,11 @@ use program.error.SemaError
 use program.error.effect_error.EffectError
 use program.package.Symbol
 use program.regions.{fn_regions, region_count}
-use program.ty.FnTy
+use program.solve.match_impl
+use program.ty.{Arg, FnTy, TyId}
 use program.used_effect.{
-    effect_of_pair, fn_written_count, is_shared_effect, operation_of, written_count,
+    effect_of_pair, effects_of_impl, fn_written_count, is_shared_effect, operation_of,
+    written_count,
 }
 use syntax.node.NodeId
 
@@ -51,6 +54,24 @@ enum AskedOf {
 /// A call of the body that asks an implementation, through what is of `regions`, or of a type
 /// parameter's type.
 struct Ask { effect_def: DefId, node: NodeId, regions: Vec[RegionId], of_param: bool }
+
+impl Ask {
+    /// Adds what may ask it in a value of the type `ty`, which has the regions `of_value`.
+    fn add(self: &mut Self, borrowck: &Borrowck, ty: TyId, of_value: PlaceRegions) {
+        for hold in EffectHolds.new(borrowck.program, self.effect_def, borrowck.body.def).of(ty) {
+            match hold.region {
+                None => { self.of_param = true },
+                Some(region) => if hold.is_own() {
+                    self.regions.push(borrowck.regions.nth(of_value, region))
+                },
+            }
+        }
+    }
+
+    fn is_none(self: &Self) -> bool {
+        !self.of_param && self.regions.is_empty()
+    }
+}
 
 /// What a body did not make that may ask one effect.
 struct Outside {
@@ -76,6 +97,7 @@ pub(parent) fn check_withs(
 ) -> Vec[Asked] {
     mut asks = calls_asking(borrowck, heap)
     closures_asking(borrowck, heap, closures, &mut asks, errors)
+    implementations_asking(borrowck, heap, &mut asks)
     mut outsides: Vec[Outside] = Vec.new(heap)
     mut found: Vec[Asked] = Vec.new(heap)
     for ask in &asks {
@@ -89,8 +111,20 @@ pub(parent) fn check_withs(
             },
         }
         let declares = declares(borrowck, *effect_def)
+        let is_kept = asks_what_it_keeps(borrowck, *effect_def)
         for of in askers(borrowck, heap, ask, &outsides[nth]) {
             if declares && of is .Given(..) {
+                continue
+            }
+            // Of an implementation's operation, `self` comes first, and it alone is of a type with parameters.
+            if is_kept &&
+                    (match of {
+                        .Given(position:, ..) => {
+                            position < borrowck.regions.of_local(Mir.param(0)).len()
+                        },
+                        .Param => true,
+                        .Captured(_) => false,
+                    }) {
                 continue
             }
             let asked = Asked(effect_def: *effect_def, of:, node: *node)
@@ -128,6 +162,15 @@ fn declares(borrowck: &Borrowck, effect_def: DefId) -> bool {
     effects.iter().any(|used| used.def == effect_def)
 }
 
+/// Whether the body is of an operation whose `impl` names the effect: it asks what the
+/// implementation keeps, for which whoever puts it in force answers. For what an operation is given
+/// nobody does.
+fn asks_what_it_keeps(borrowck: &Borrowck, effect_def: DefId) -> bool {
+    let program = borrowck.program
+    borrowck.body.root is .Function(_) &&
+        effects_of_impl(program, borrowck.body.def).iter().any(|used| used.def == effect_def)
+}
+
 /// Whether the body may ask any implementation of the effect. The type of a closure says so of what
 /// the closure is given alone: for what it captured its writer answers.
 fn is_free(borrowck: &Borrowck, effect_def: DefId) -> bool {
@@ -150,7 +193,11 @@ fn calls_asking(borrowck: &mut Borrowck, heap: Heap) -> Vec[Ask] {
         let given = match callee {
             .Item(def:, ..) => {
                 if operation_of(program, def) is Some(effect_def) {
-                    // An implementation declares no effect, so it asks nothing it is given.
+                    // What a `with` put in force was held to answer there.
+                    if is_in_force(borrowck, mir.operands(args)[0]) {
+                        continue
+                    }
+                    // An implementation asks nothing it is given.
                     asked.push(effect_def)
                     Run.new(0, 1)
                 } else {
@@ -178,27 +225,69 @@ fn calls_asking(borrowck: &mut Borrowck, heap: Heap) -> Vec[Ask] {
             if is_free(borrowck, *effect_def) || !is_shared_effect(program, *effect_def) {
                 continue
             }
-            let holds = EffectHolds.new(program, *effect_def, borrowck.body.def)
-            mut regions = Vec.new(heap)
-            mut of_param = false
+            let node = mir.blocks[block].node
+            mut ask = Ask(effect_def: *effect_def, node:, regions: Vec.new(heap), of_param: false)
             for arg in &mir.operands(args)[given.start()..given.end()] {
-                let (ty:, regions: of_arg) = borrowck.operand(*arg, at) else { continue }
-                for hold in holds.of(ty) {
-                    match hold.region {
-                        None => { of_param = true },
-                        Some(region) => if hold.is_own() {
-                            regions.push(borrowck.regions.nth(of_arg, region))
-                        },
-                    }
-                }
+                let (ty:, regions:) = borrowck.operand(*arg, at) else { continue }
+                ask.add(borrowck, ty, regions)
             }
-            if of_param || !regions.is_empty() {
-                let node = mir.blocks[block].node
-                asks.push(Ask(effect_def: *effect_def, node:, regions: regions.move(), of_param:))
+            if !ask.is_none() {
+                asks.push(ask.move())
             }
         }
     }
     asks
+}
+
+/// Whether `operand` is what is in force for an effect, by the effect's name.
+fn is_in_force(borrowck: &Borrowck, operand: Operand) -> bool {
+    let place = match operand {
+        .Copy(place) | .Move(place) => place,
+        .Const(_) => return false,
+    }
+    borrowck.lowered.given.iter().any(|one| one.given is .Effect(_) && one.place == place)
+}
+
+/// Adds what each implementation that the body puts in force asks through what it keeps, and what a
+/// reference to one that it puts in force refers to.
+fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec[Ask]) {
+    let program = borrowck.program
+    for Implementation(effect_def:, local:, node:) in &borrowck.lowered.implementations {
+        let ty = borrowck.mir.locals[*local].ty
+        let implementation = match program.types[ty] {
+            .Ref(pointee:, ..) => pointee,
+            _ => ty,
+        }
+        mut asked: Vec[DefId] = Vec.new(heap)
+        if program.types[implementation] is .Dyn(..) {
+            asked.push(*effect_def)
+        } else {
+            let of = |ty: TyId| match_impl(program, *effect_def, &[Arg.Ty(ty)])
+            let found = match of(implementation) {
+                Some(found) => Some(found.move()),
+                None => of(ty),
+            }
+            let effects = match found {
+                Some((block:, ..)) => program.impl_effects.get(&block),
+                None => None,
+            }
+            if effects is Some(effects) {
+                for used in program.effects.get(*effects) {
+                    asked.push(used.def)
+                }
+            }
+        }
+        for effect_def in asked.move() {
+            if is_free(borrowck, effect_def) || !is_shared_effect(program, effect_def) {
+                continue
+            }
+            mut ask = Ask(effect_def:, node: *node, regions: Vec.new(heap), of_param: false)
+            ask.add(borrowck, ty, borrowck.regions.of_local(*local))
+            if !ask.is_none() {
+                asks.push(ask.move())
+            }
+        }
+    }
 }
 
 /// Adds what the closures written in the body ask of it, each where it is made and where it is taken

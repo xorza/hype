@@ -1,0 +1,137 @@
+// An implementation asks other effects through what it keeps alone, its `impl` names them, and whoever puts it
+// in force says that they are used.
+use core.alloc.Heap
+use core.box.Box
+use core.marker.{Send, Sync}
+use core.sync.Mutex
+use core.vec.Vec
+
+effect Fs { fn put(self: &Self, n: i64) -> i64 }
+
+struct Disk { base: i64 }
+
+impl Fs for Disk { fn put(self: &Self, n: i64) -> i64 { self.base + n } }
+
+struct File { number: i64, fs: &dyn Fs }
+
+impl File {
+    fn write(self: &Self, n: i64) -> i64 uses Fs { self.fs.put(self.number + n) }
+}
+
+effect Log {
+    fn line(self: &Self, n: i64) -> i64
+    fn also(self: &Self, file: &File) -> i64
+}
+
+struct FileLog { file: &File, fs: &dyn Fs }
+
+// Each says what it asks, and none is passed any.
+impl Log for FileLog {
+    fn line(self: &Self, n: i64) -> i64 { self.fs.put(n) }
+    fn also(self: &Self, file: &File) -> i64 { 0 }
+}
+
+struct Named { file: &File, fs: &dyn Fs }
+
+impl Log for Named uses Fs {
+    // By name there is none, to a function that takes one neither.
+    fn line(self: &Self, n: i64) -> i64 { Fs.put(n) + self.file.write(n) }
+    // What it is given is its caller's.
+    fn also(self: &Self, file: &File) -> i64 {
+        with Fs = self.fs { self.file.write(1) + file.write(1) }
+    }
+}
+
+fn puts_in_force(log: Named) -> i64 {
+    with Log = log.move() { Log.line(1) }
+}
+
+fn under_another(log: Named) -> i64 {
+    with Fs = Disk(base: 0) {
+        with Log = log.move() { Log.line(1) }
+    }
+}
+
+fn of_its_own(file: &File) -> i64 {
+    with Fs = Disk(base: 0) {
+        let own = File(number: 1, fs: Fs)
+        with Log = Named(file: &own, fs: Fs) { Log.line(1) }
+    }
+}
+
+fn by_reference(fs: &dyn Fs) -> i64 {
+    with Fs = fs { Fs.put(1) }
+}
+
+fn by_reference_under(fs: &dyn Fs) -> i64 {
+    with Fs = Disk(base: 0) {
+        with Fs = fs { Fs.put(1) }
+    }
+}
+
+// The effects of an `impl` are an effect's alone, of what may keep one.
+trait Shape { fn area(self: &Self) -> i64 }
+
+impl Shape for Disk uses Fs { fn area(self: &Self) -> i64 { 0 } }
+
+impl Disk uses Fs { fn area(self: &Self) -> i64 { 0 } }
+
+struct Start { }
+
+@default
+impl Log for Start uses Fs {
+    fn line(self: &Self, n: i64) -> i64 { 0 }
+    fn also(self: &Self, file: &File) -> i64 { 0 }
+}
+
+struct Forms { }
+
+impl Log for Forms uses dyn Fs, Fs, Shape {
+    fn line(self: &Self, n: i64) -> i64 { 0 }
+    fn also(self: &Self, file: &File) -> i64 { 0 }
+}
+
+// A closure of an operation's stays with what it asks.
+struct Later { fs: &dyn Fs, held: Mutex[Vec[Box[fn() -> i64 + Send]]], heap: Heap }
+
+impl Log for Later uses Fs {
+    fn line(self: &Self, n: i64) -> i64 {
+        self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n))) })
+        0
+    }
+    fn also(self: &Self, file: &File) -> i64 { 0 }
+}
+
+// An operation that changes its implementation runs alone.
+effect Out { fn print(self: &mut Self, n: i64) }
+
+struct Screen { last: i64 }
+
+impl Out for Screen { fn print(self: &mut Self, n: i64) { self.last = n } }
+
+struct Calls { then: &(fn() + Sync) }
+
+impl Log for Calls {
+    fn line(self: &Self, n: i64) -> i64 {
+        (self.then)()
+        n
+    }
+    fn also(self: &Self, file: &File) -> i64 { 0 }
+}
+
+fn keeps_changed() uses Out {
+    with Log = Calls(then: || Out.print(1)) { let n = Log.line(1) }
+}
+
+fn keeps_given(then: &(fn() + Sync)) {
+    with Log = Calls(then:) { let n = Log.line(1) }
+}
+
+fn changed_by_reference(screen: &Screen) {
+    with Out = screen { Out.print(1) }
+}
+
+// It may keep what asks an effect made for sharing.
+fn keeps_shared() uses Fs {
+    with Log = Calls(then: || { let n = Fs.put(1) }) { let n = Log.line(1) }
+}

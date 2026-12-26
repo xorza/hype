@@ -8,7 +8,7 @@ use check.comptime_value.{
     built_word, comptime_if, comptime_match, comptime_value, constant_body, settle_constant,
 }
 use check.construct.{array_value, tuple_value, unit_variant}
-use check.effects.{InForce, enter_effect, reference_to_effect, with_}
+use check.effects.{InForce, InForceBy, enter_effect, reference_to_effect, with_}
 use check.fallible.{catch_, else_, fail_, try_}
 use check.fit.{given, held_to, settle_asked, settle_put_off, settled_given}
 use check.flow.Flow
@@ -77,7 +77,7 @@ use program.trait_ref.BoundedAssoc
 use program.ty.{
     Arg, ArgsId, AssocTy, DynTy, FnTy, InferVar, TupleField, TyId, TyKind, TysId, VarKind,
 }
-use program.used_effect.{Passing, written_count}
+use program.used_effect.{Passing, effects_of_impl, written_count}
 use resolve.{Named, Resolver}
 use resolve.dyn_types.refuse_dyns
 use resolve.imports.imported_module
@@ -526,13 +526,20 @@ impl Checker {
                 mut nth_next = first
                 for used in &passed {
                     if used.passing == Passing.Nothing {
-                        self.walk.in_force.push(InForce(effect_def: used.def, binding: None))
+                        self.walk.in_force.push(
+                            InForce(effect_def: used.def, source: InForceBy.Nothing),
+                        )
                         continue
                     }
                     let nth = nth_next
                     nth_next += 1
                     let ty = self.names.program.types.lists.get(signature.params)[nth]
                     enter_effect(self, used.def, ty, token).drop()
+                }
+                let kept = Vec.from_slice(self.heap, effects_of_impl(self.names.program, def))
+                for used in &kept {
+                    let source = InForceBy.Kept(BindingId.new(0))
+                    self.walk.in_force.push(InForce(effect_def: used.def, source:))
                 }
                 let root = self.expr(body, expect)
                 self.walk.in_force.clear()

@@ -10,7 +10,7 @@ use rewrite.Rewrite
 use sema.program.Program
 use sema.program.def.{DefId, Parent}
 use sema.program.member_key.NodeKey
-use sema.program.missing.MissingField
+use sema.program.missing.{MissingField, uses_of}
 use sema.program.record.{Meaning, TokenKey}
 use sema.program.ty.TyKind
 use source.source_file.FileId
@@ -120,7 +120,7 @@ pub fn write_fields(
     Ok(())
 }
 
-/// Adds `used` to what the function or the test `user` says it uses.
+/// Adds `used` to what the function or the test `user` says it uses, or the `impl` that an operation is of.
 pub fn write_effect(
     program: &Program,
     used: DefId,
@@ -132,26 +132,32 @@ pub fn write_effect(
     let ast = program.ast(file)
     let text = program.files()[file].text()
     let name = program.name(used)
-    let (effects:, body:, is_plain:) = match ast.node(program.defs[user].node) {
+    let (effects:, at:, first:) = match ast.node(uses_of(program, user)) {
         .Fn(used_effects:, body: Some(body), ..) => (
             effects: ast.list(used_effects),
-            body:,
-            is_plain: false,
+            at: ast.span(text, body).start(),
+            first: String.from(heap, "uses ${name} "),
         ),
         // `test "a" { }`, with no `fn` to say it after.
-        .Test(used_effects:, body:, ..) => (
+        .Test(used_effects:, body:, ..) => {
+            let is_plain = ast.tokens().kind_at(ast.first_token(body).index() - 1) ==
+                TokenKind.StrEnd
+            (
+                effects: ast.list(used_effects),
+                at: ast.span(text, body).start(),
+                first: String.from(heap, "${if is_plain { "fn() " } else { "" }}uses ${name} "),
+            )
+        },
+        .Impl(ty:, used_effects:, ..) => (
             effects: ast.list(used_effects),
-            body:,
-            is_plain: ast.tokens().kind_at(ast.first_token(body).index() - 1) == TokenKind.StrEnd,
+            at: ast.span(text, ty).end(),
+            first: String.from(heap, " uses ${name}"),
         ),
         _ => panic("a body uses it"),
     }
     let (at:, text: put) = match effects.last() {
         Some(last) => (at: ast.span(text, *last).end(), text: String.from(heap, ", ${name}")),
-        None => (
-            at: ast.span(text, body).start(),
-            text: String.from(heap, "${if is_plain { "fn() " } else { "" }}uses ${name} "),
-        ),
+        None => (at:, text: first.move()),
     }
     rewrite.put(Span.new(at, at), put.move())
     rewrite.name(used)

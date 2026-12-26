@@ -27,3 +27,13 @@ fn inside(heap: Heap, out: &dyn Out) uses Out {
     run(|| out.print(2))
 }
 fn passed(heap: Heap) -> Box[fn(i32) uses dyn Out] { Box.new(heap, |n| unsafe { says(n) }) }
+
+// Nor the implementation whose `impl` names it.
+effect Later { fn later(self: &Self, heap: Heap) -> Box[fn(i32)] }
+struct Says { }
+impl Later for Says uses Out {
+    fn later(self: &Self, heap: Heap) -> Box[fn(i32)] {
+        run(|| unsafe { says(1) })
+        Box.new(heap, |n| unsafe { says(n) })
+    }
+}

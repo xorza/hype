@@ -65,13 +65,13 @@ src/main.hype:108:5: error: a value of a type parameter may be a closure that us
 src/main.hype:109:5: error: what `y` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
     Out.show(y)
     ^^^^^^^^^^^
-src/main.hype:129:15: error: this holds what uses an effect, and an implementation of `Fs` uses none
+src/main.hype:129:15: error: this holds a closure that uses an effect, and an implementation of `Fs` may run while an operation changes that effect's
     with Fs = Wrapped(f: get) { let n = Fs.read() }
               ^^^^^^^^^^^^^^^
-src/main.hype:130:15: error: what `f` holds may use an effect, and an implementation of `Fs` uses none
+src/main.hype:130:15: error: what `f` holds may be a closure that uses an effect, and an implementation of `Fs` may run while an operation changes that effect's
     with Fs = Wrapped(f:) { let n = Fs.read() }
               ^^^^^^^^^^^
-src/main.hype:131:15: error: a value of a type parameter may use an effect, and an implementation of `Fs` uses none
+src/main.hype:131:15: error: a value of a type parameter may be a closure that uses an effect, and an implementation of `Fs` may run while an operation changes that effect's
     with Fs = Held(x: x.move()) { let n = Fs.read() }
               ^^^^^^^^^^^^^^^^^
 src/main.hype:139:13: error: a reference from `Fs` is stored in what `rule` reaches, which no `fn` type can show: the closure returns a new value instead

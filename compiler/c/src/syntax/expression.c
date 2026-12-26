@@ -647,7 +647,7 @@ static Node *function_expression(Parser *p) {
         Node *ret = eat(p, T_ARROW) ? binary(p, PREFIX) : NULL;
         refuse_unit(p, ret);
         Node *from = borrowed(p, ret);
-        Node *effects = uses(p, FN_TYPE);
+        Node *effects = uses(p, FN_TYPE_USES);
         Node *traits = marks(p);
         return MAKE(p, start, FN_TYPE, TAG_OF(ASYNCNESS, asyncness), LIST_OF(PARAMS, params),
                     CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(USES, effects),

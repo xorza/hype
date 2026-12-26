@@ -460,7 +460,8 @@ export enum Node {
         name: TokenId,
         items: NodeList,
     ),
-    /// `impl[T] Trait for Type { … }`, or without `Trait for`, and `unsafe impl`.
+    /// `impl[T] Trait for Type { … }`, or without `Trait for`, and `unsafe impl`. The `uses` of an
+    /// effect's names those that the implementation asks.
     Impl(
         docs: NodeList,
         attributes: NodeList,
@@ -469,6 +470,7 @@ export enum Node {
         generics: NodeList,
         implemented: Option[NodeId],
         ty: NodeId,
+        used_effects: NodeList,
         items: NodeList,
     ),
     /// `use world.map`, or `use world.{map, Tile}`, whose `names` stand after `path` each. With no

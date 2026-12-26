@@ -12,9 +12,9 @@ use program.audience.Audience
 use program.condition.{condition_of, condition_of_impl}
 use program.def.{DefId, DefKind}
 use program.error.SemaError
-use program.error.effect_error.{EffectError, EffectFormWhy, OperationWhy}
+use program.error.effect_error.{EffectError, EffectFormWhy, ImplUsesWhy, OperationWhy}
 use program.generic_param.GenericParam
-use program.impl_block.ImplId
+use program.impl_block.{ImplBlock, ImplId}
 use program.reported.Reported
 use program.signature.Signature
 use program.solve.{is_self, self_arg}
@@ -32,7 +32,7 @@ use syntax.node.{EffectForm, Mutability, NodeId, NodeList}
 
 /// What a `uses` list is written on, which says how its effects may be passed.
 @derive(Copy, Eq)
-pub(parent) enum UsesOf { Fn, ExternFn, FnTy }
+pub(parent) enum UsesOf { Fn, ExternFn, FnTy, Impl }
 
 /// The effect named at `node`, which an item that `audience` sees names only where it is
 /// seen as far.
@@ -63,9 +63,9 @@ pub(parent) fn used_effects(
         let passing = match of, form {
             .Fn, .Plain => Passing.Direct,
             .Fn | .FnTy, .Dyn => Passing.Table,
-            .ExternFn, .Plain => Passing.Nothing,
-            .ExternFn, .Dyn => {
-                let why = EffectFormWhy.Extern
+            .ExternFn | .Impl, .Plain => Passing.Nothing,
+            .ExternFn | .Impl, .Dyn => {
+                let why = if of == UsesOf.Impl { EffectFormWhy.Impl } else { EffectFormWhy.Extern }
                 result = Err(resolver.error(SemaError.Effect(EffectError.EffectForm(why:, at:))))
                 Passing.Nothing
             },
@@ -220,6 +220,48 @@ pub(parent) fn operation_form(resolver: &mut Resolver, def: DefId, signature: Si
     }
     if why is Some(why) {
         resolver.error(SemaError.Effect(EffectError.OperationForm(why:, at:))).drop()
+    }
+}
+
+/// Reads the `uses` of every `impl`, which that of an effect alone has: the effects that the
+/// implementation asks through what it keeps. What a program starts with keeps nothing.
+pub(parent) fn impl_effects(resolver: &mut Resolver) {
+    for block in resolver.program.impls.ids() {
+        let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
+        let (attributes:, used_effects:) = match resolver.program.asts[
+            resolver.program.module(module).file(),
+        ].node(node) {
+            .Impl(attributes:, used_effects:, ..) => (attributes:, used_effects:),
+            // What `@derive` stands for.
+            _ => continue,
+        }
+        if used_effects.is_empty() {
+            continue
+        }
+        resolver.scope = Scope.of_impl(resolver.program, block)
+        let why = match of {
+            .Trait(header:, ..) => match header {
+                .Done(Ok(header)) if is_effect(resolver.program, header.def) => {
+                    (!attributes.is_empty()).then(|| ImplUsesWhy.Default)
+                },
+                .Done(Ok(_)) => Some(ImplUsesWhy.OfTrait),
+                _ => continue,
+            },
+            .Ty(..) => Some(ImplUsesWhy.OfType),
+        }
+        if why is Some(why) {
+            let at = resolver.at(resolver.nth(used_effects, 0))
+            resolver.error(SemaError.Effect(EffectError.ImplUses(why:, at:))).drop()
+            continue
+        }
+        let read = effect_uses.used_effects(resolver, used_effects, UsesOf.Impl, Audience.Module)
+        mut effects = match read.move() {
+            Ok(effects) => effects.move(),
+            Err(_) => continue,
+        }
+        effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
+        let effects = resolver.program.effects.intern(effects.as_slice())
+        resolver.program.impl_effects.insert(block, effects).drop()
     }
 }
 

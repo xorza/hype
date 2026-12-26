@@ -27,6 +27,8 @@ struct Implementation {
     Bound header;
     Association *associated;
     Function *methods;
+    // The effects that the implementation of one asks through what it keeps.
+    Effects effects;
     Implementation *next, *next_block;
 };
 typedef struct ObjectType ObjectType;

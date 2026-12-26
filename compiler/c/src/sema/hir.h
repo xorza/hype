@@ -163,6 +163,14 @@ typedef struct {
     UsedEffect *items;
     size_t count, direct, passed;
 } Effects;
+// What a body puts in force by a `with`, and the effects it asks through what it keeps.
+typedef struct Installed Installed;
+struct Installed {
+    const Binding *binding;
+    const Node *at;
+    Effects asks;
+    const Installed *next;
+};
 typedef struct {
     const Function *declaration;
     Generics arguments;
@@ -198,6 +206,7 @@ struct Function {
     Expr *body;
     // What a closure's code needs in force and passes to nothing, which it captures all the same.
     Expr *held;
+    const Installed *installed;
     Trait *trait, *effect_owner;
     Effects effects;
     const Implementation *implementation, *default_of;

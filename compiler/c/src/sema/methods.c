@@ -181,6 +181,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                       : record ? &record->methods
                                : &c->checked->builtin_methods;
     const char *owner_name = item ? item->name : owner.kind == ARRAY_TYPE ? "Array" : owner.name;
+    no_impl_effects(c, block);
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
         if (n->kind != N_FN && n->kind != N_COMPTIME_LET) {
             continue;

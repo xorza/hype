@@ -45,6 +45,19 @@ pub fn operation_of(program: &Program, def: DefId) -> Option[DefId] {
     is_effect(program, owner).then(|| owner)
 }
 
+/// The effects that the implementation whose operation `def` is may ask through what it keeps, as its `impl`
+/// names them: none of any other function.
+pub fn effects_of_impl(program: &Program, def: DefId) -> &[UsedEffect] {
+    let block = match program.defs[def].parent {
+        .Impl(block) => block,
+        _ => return &[],
+    }
+    match program.impl_effects.get(&block) {
+        Some(effects) => program.effects.get(*effects),
+        None => &[],
+    }
+}
+
 /// Whether an effect is made for sharing between threads: each of its operations takes
 /// `self` by a shared reference. It is read as written, as a type may name the effect before
 /// any signature is known.

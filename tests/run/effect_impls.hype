@@ -1,0 +1,118 @@
+//- package
+name = "corpus.effect_impls"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// An implementation asks the effects that its `impl` names, through what it keeps.
+use core.sync.Mutex
+use std.out.Out
+
+effect Fs {
+    fn put(self: &Self, number: i64) -> i64
+    pub fn size(self: &Self) -> i64
+}
+
+struct Disk { base: i64 }
+
+impl Fs for Disk {
+    fn put(self: &Self, number: i64) -> i64 {
+        self.base + number
+    }
+    fn size(self: &Self) -> i64 {
+        self.base
+    }
+}
+
+struct File { number: i64, fs: &dyn Fs }
+
+impl File {
+    fn open(number: i64) -> File from Fs
+            uses Fs {
+        File(number:, fs: Fs)
+    }
+    fn write(self: &Self, n: i64) -> i64
+            uses Fs {
+        self.fs.put(self.number + n)
+    }
+}
+
+effect Log {
+    pub fn line(self: &Self, n: i64) -> i64
+}
+
+struct FileLog { file: &File, fs: &dyn Fs }
+
+impl FileLog {
+    fn new(file: &File) -> FileLog from (file, Fs)
+            uses Fs {
+        FileLog(file:, fs: Fs)
+    }
+}
+
+impl Log for FileLog
+        uses Fs {
+    fn line(self: &Self, n: i64) -> i64 {
+        with Fs = self.fs { self.file.write(n) }
+    }
+}
+
+struct Under { log: &dyn Log, add: i64 }
+
+impl Log for Under
+        uses Log {
+    fn line(self: &Self, n: i64) -> i64 {
+        twice(|| self.log.line(self.add + n))
+    }
+}
+
+fn twice(f: &fn() -> i64) -> i64 {
+    f() + f()
+}
+
+fn under(add: i64) -> Under from Log
+        uses Log {
+    Under(log: Log, add:)
+}
+
+struct Kept { last: Mutex[i64] }
+
+impl Log for Kept {
+    fn line(self: &Self, n: i64) -> i64 {
+        self.last.lock(|last| { *last = n })
+        n
+    }
+}
+
+fn logs(n: i64) -> i64
+        uses Log {
+    Log.line(n)
+}
+
+fn nested(n: i64) -> i64
+        uses dyn Log {
+    with Log = under(1) { with Log = under(10) { logs(n) } }
+}
+
+fn by_reference(log: &dyn Log) -> i64
+        uses Log {
+    with Log = log { logs(5) }
+}
+
+fn main()
+        uses Out {
+    let disk = Disk(base: 1000)
+    with Fs = &disk {
+        let file = File.open(100)
+        with Log = FileLog.new(&file) {
+            Out.print(logs(7))
+            Out.print(nested(7))
+            Out.print(by_reference(Log))
+            with Fs = Disk(base: 0) { Out.print(logs(7) + Fs.size()) }
+        }
+    }
+    let kept = Kept(last: Mutex.new(0))
+    with Log = &kept {
+        Out.print(nested(3))
+    }
+    Out.print(kept.last.lock(|last| *last))
+}

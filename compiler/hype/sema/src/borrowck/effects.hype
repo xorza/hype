@@ -38,9 +38,10 @@ pub(parent) enum OriginOf {
 pub(parent) enum Refused { One(def: DefId), Any }
 
 /// Holds each operation the body calls to be given no closure that may use its effect, and
-/// the value of each `with` to hold none that uses any: an operation of one effect could
-/// call it while another's runs. Both go by the regions, which each value a closure is
-/// put in shares with what the closure holds.
+/// the value of a `with` for such an effect to hold none that uses another such: an operation of
+/// one could call it while another's runs. Both go by the regions, which each value a closure is
+/// put in shares with what the closure holds. What implements an effect made for sharing is
+/// `Sync`, as no closure is that uses one whose operations change its implementation.
 pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
     let program = borrowck.program
     let mir = borrowck.mir
@@ -69,7 +70,8 @@ pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut V
     }
     mut implementations: Vec[Implementation] = Vec.new(heap)
     for item in &borrowck.lowered.implementations {
-        if may_hold_effect(program, mir.locals[item.local].ty) {
+        if !is_shared_effect(program, item.effect_def) &&
+                may_reach(program, mir.locals[item.local].ty) {
             implementations.push(*item)
         }
     }
@@ -115,9 +117,14 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
     for Given(place:, given:) in &lowered.given {
         let (ty:, regions:) = borrowck.place(*place, start)
         let held = match *given {
-            .Effect(effect_def) => OriginOf.Effect(effect_def),
+            .Effect(effect_def) => {
+                if is_shared_effect(program, effect_def) {
+                    continue
+                }
+                OriginOf.Effect(effect_def)
+            },
             .Value(name) => {
-                if !may_hold_effect(program, ty) {
+                if !may_reach(program, ty) {
                     continue
                 }
                 OriginOf.Unknown(EffectHeld.Unknown(name))
@@ -195,14 +202,6 @@ pub(parent) fn held(
         }
     }
     found
-}
-
-/// Whether a value of the type may use an effect: it holds a reference to an implementation, or
-/// may hold a closure.
-fn may_hold_effect(program: &Program, ty: TyId) -> bool {
-    any_held(program, ty, true, &mut Vec.new(program.heap), |kind, _| {
-        kind is .Dyn(..) || may_be_closure(kind)
-    })
 }
 
 /// Whether a value of the type may reach an effect whose operations change its
