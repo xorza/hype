@@ -7,8 +7,10 @@ use core.iter.IntoIterator
 use core.marker.Copy
 use core.mem.replace
 use core.ops.Index
+use core.panic.{assert, panic}
 use core.slice.Iter
 use core.string.String
+use core.sync.Atomic
 use core.vec.Vec
 use id.{Id, Run, items_of}
 use table.Table
@@ -17,12 +19,20 @@ use table.Table
 /// the caller hashes and compares through the index, so no key is stored twice.
 ///
 /// Open addressing with linear probing over a power of two of slots, doubled when an insert would
-/// pass 7/8 full. Nothing is removed, so there is no tombstone.
+/// pass three in four, as in `core.map`. Nothing is removed, so there is no tombstone.
 struct IdTable {
-    /// Zero for an empty slot, else an index + 1.
-    slots: Vec[u32],
+    slots: Vec[Slot],
     /// How many are taken.
     len: usize,
+}
+
+@derive(Copy)
+struct Slot {
+    /// The high half of the row's hash, the bits that place it, so a table grows and most rows are told apart with no
+    /// row read.
+    hash: u32,
+    /// Zero for an empty slot.
+    index_plus_one: u32,
 }
 
 comptime SLOTS_MIN = 8_usize
@@ -37,51 +47,64 @@ impl IdTable {
         if self.slots.is_empty() {
             return None
         }
+        let hash = kept(hash)
         let mask = self.slots.len() - 1
-        mut slot = home(hash, self.slots.len())
-        while self.slots[slot] != 0 {
-            let index = usize.from(self.slots[slot] - 1)
-            if is_match(index) {
+        mut place = home(hash, self.slots.len())
+        loop {
+            let slot = self.slots[place]
+            if slot.index_plus_one == 0 {
+                return None
+            }
+            let index = usize.from(slot.index_plus_one - 1)
+            if slot.hash == hash && is_match(index) {
                 return Some(index)
             }
-            slot = (slot + 1) & mask
+            place = (place + 1) & mask
         }
-        None
     }
 
-    /// Adds `index`, which must not be in the table. `hash_of` gives the hash of an index that is.
-    fn insert(self: &mut Self, heap: Heap, hash: u64, index: usize, hash_of: &fn(usize) -> u64) {
-        if (self.len + 1) * 8 > self.slots.len() * 7 {
-            self.grow(heap, hash_of)
+    /// Adds `index`, which must not be in the table.
+    fn insert(self: &mut Self, heap: Heap, hash: u64, index: usize) {
+        if (self.len + 1) * 4 > self.slots.len() * 3 {
+            self.grow(heap)
         }
-        self.place(hash, index)
+        self.place(Slot(hash: kept(hash), index_plus_one: u32.from(index) + 1))
         self.len += 1
     }
 
-    fn grow(self: &mut Self, heap: Heap, hash_of: &fn(usize) -> u64) {
+    fn grow(self: &mut Self, heap: Heap) {
         let count = if self.slots.is_empty() { SLOTS_MIN } else { self.slots.len() * 2 }
-        let old = replace(&mut self.slots, Vec.filled(heap, count, 0))
+        let empty = Slot(hash: 0, index_plus_one: 0)
+        let old = replace(&mut self.slots, Vec.filled(heap, count, empty))
         for slot in &old {
-            if *slot != 0 {
-                let index = usize.from(*slot - 1)
-                self.place(hash_of(index), index)
+            if slot.index_plus_one != 0 {
+                self.place(*slot)
             }
         }
     }
 
-    fn place(self: &mut Self, hash: u64, index: usize) {
+    fn place(self: &mut Self, slot: Slot) {
         let mask = self.slots.len() - 1
-        mut slot = home(hash, self.slots.len())
-        while self.slots[slot] != 0 {
-            slot = (slot + 1) & mask
+        mut place = home(slot.hash, self.slots.len())
+        while self.slots[place].index_plus_one != 0 {
+            place = (place + 1) & mask
         }
-        self.slots[slot] = u32.from(index) + 1
+        self.slots[place] = slot
+    }
+
+    fn copied(self: &Self, heap: Heap) -> IdTable {
+        IdTable(slots: Vec.from_slice(heap, self.slots.as_slice()), len: self.len)
     }
 }
 
-/// The slot a hash starts its probe at: by its high bits, the best mixed.
-fn home(hash: u64, slots: usize) -> usize {
-    usize.from((hash >> 32) * u64.from(slots) >> 32)
+/// The bits of a hash that a slot keeps: the high ones, the best mixed.
+fn kept(hash: u64) -> u32 {
+    u32.wrapping_from(hash >> 32)
+}
+
+/// The slot a hash starts its probe at.
+fn home(hash: u32, slots: usize) -> usize {
+    usize.from(u64.from(hash) * u64.from(slots) >> 32)
 }
 
 fn hash_of[@unsized T: Hash](value: &T) -> u64 {
@@ -105,18 +128,21 @@ impl[T: Hash + Eq] Interner[T] {
 
     /// The id of a value interned, or `None` where it is not.
     export fn get(self: &Self, value: &T) -> Option[Id[T]] {
-        let index = self.index.find(hash_of(value), |index| self.rows[Id[T].new(index)] == *value)?
+        self.find_hashed(hash_of(value), value)
+    }
+
+    fn find_hashed(self: &Self, hash: u64, value: &T) -> Option[Id[T]] {
+        let index = self.index.find(hash, |index| self.rows[Id[T].new(index)] == *value)?
         Some(Id.new(index))
     }
 
     export fn intern(self: &mut Self, value: T) -> Id[T] {
-        if self.get(&value) is Some(id) {
+        let hash = hash_of(&value)
+        if self.find_hashed(hash, &value) is Some(id) {
             return id
         }
-        let hash = hash_of(&value)
         let id = self.rows.push(value.move())
-        let rows = &self.rows
-        self.index.insert(self.heap, hash, id.index(), |index| hash_of(&rows[Id[T].new(index)]))
+        self.index.insert(self.heap, hash, id.index())
         id
     }
 }
@@ -154,24 +180,18 @@ impl[T: Hash + Eq + Copy] SliceInterner[T] {
         self.items.push_all(slice)
         let index = self.runs.len()
         self.runs.push(Run.new(start, self.items.len()))
-        let items = &self.items
-        let runs = &self.runs
-        self.index.insert(
-            self.heap,
-            hash,
-            index,
-            |index| hash_of(items_of(items.as_slice(), runs[index])),
-        )
+        self.index.insert(self.heap, hash, index)
         Id.new(index)
     }
 
     /// Another that gives the same ids.
     export fn copied(self: &Self, heap: Heap) -> SliceInterner[T] {
-        mut copy = SliceInterner.new(heap)
-        for index in 0..self.runs.len() {
-            copy.intern(self.row(index)).drop()
-        }
-        copy
+        SliceInterner(
+            items: Vec.from_slice(heap, self.items.as_slice()),
+            runs: Vec.from_slice(heap, self.runs.as_slice()),
+            index: self.index.copied(heap),
+            heap:,
+        )
     }
 
     /// How many slices there are.
@@ -202,29 +222,114 @@ impl StrInterner {
 
     /// The id of `text`, where it is interned.
     export fn find(self: &Self, text: &Str) -> Option[Id[Str]] {
-        let index = self.index.find(hash_of(text), |index| self.row(index) == text)?
+        self.find_hashed(hash_of(text), text)
+    }
+
+    fn find_hashed(self: &Self, hash: u64, text: &Str) -> Option[Id[Str]] {
+        let index = self.index.find(hash, |index| self.row(index) == text)?
         Some(Id.new(index))
     }
 
     export fn intern(self: &mut Self, text: &Str) -> Id[Str] {
-        if self.find(text) is Some(id) {
+        let hash = hash_of(text)
+        if self.find_hashed(hash, text) is Some(id) {
             return id
         }
         let start = self.text.len()
         self.text.append(text)
         let index = self.runs.len()
         self.runs.push(Run.new(start, self.text.len()))
-        let all = self.text.as_str()
-        let runs = &self.runs
-        self.index.insert(self.heap, hash_of(text), index, |index| hash_of(part(all, runs[index])))
+        self.index.insert(self.heap, hash, index)
         Id.new(index)
     }
 
     fn row(self: &Self, index: usize) -> &Str {
-        part(self.text.as_str(), self.runs[index])
+        let run = self.runs[index]
+        &self.text.as_str()[run.start()..run.end()]
     }
 }
 
-fn part(text: &Str, run: Run) -> &Str {
-    &text[run.start()..run.end()]
+test "a table finds each row where all start at its last slot" fn(heap: Heap) {
+    let last = 0xffff_ffff_ffff_ffff_u64
+    mut table = IdTable.new(heap)
+    assert(table.find(last, |_| true) is None)
+    // Three slots in four, so the 7th, the 13th and the 25th row each make it twice as large.
+    mut slot_count = 8_usize
+    for count in 1_usize..26 {
+        if count == 7 || count == 13 || count == 25 {
+            slot_count *= 2
+        }
+        table.insert(heap, last, count - 1)
+        assert(table.slots.len() == slot_count)
+        for row in 0..count {
+            assert(table.find(last, |index| index == row) == Some(row))
+        }
+        assert(table.find(last, |index| index == count) is None)
+        // A row whose hash is another is not compared.
+        assert(table.find(last - (1 << 32), |_| panic("another hash")) is None)
+    }
+}
+
+/// A value that counts how often it is hashed.
+@when(test)
+@derive(Copy)
+struct Counted { value: u32, count: &Atomic[usize] }
+
+impl Eq for Counted {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.value == other.value
+    }
+}
+
+impl Hash for Counted {
+    fn hash(self: &Self, hasher: &mut Hasher) {
+        self.count.add(1).drop()
+        self.value.hash(hasher)
+    }
+}
+
+test "a value is hashed once each time it is interned" fn(heap: Heap) {
+    let count = Atomic.new(0_usize)
+    mut values = Interner.new(heap)
+    mut slices = SliceInterner.new(heap)
+    for value in 0_u32..1000 {
+        // Those that are there already come between the new ones.
+        for value in &[value, value / 2] {
+            let one = Counted(value: *value, count: &count)
+            assert(values.intern(one).index() == usize.from(*value))
+            assert(slices.intern(&[one]).index() == usize.from(*value))
+        }
+    }
+    assert(count.load() == 4000)
+    let absent = Counted(value: 1000, count: &count)
+    assert(values.get(&absent) is None)
+    assert(count.load() == 4001)
+    assert(values.len() == 1000)
+    assert(slices.len() == 1000)
+
+    // A copy hashes nothing, gives the same ids, and grows by itself.
+    mut copy = slices.copied(heap)
+    assert(count.load() == 4001)
+    assert(copy.len() == 1000)
+    assert(copy.intern(&[Counted(value: 7, count: &count)]).index() == 7)
+    assert(copy.intern(&[absent]).index() == 1000)
+    assert(slices.len() == 1000)
+    assert(slices.intern(&[absent, absent]).index() == 1000)
+    assert(copy.intern(&[absent, absent]).index() == 1001)
+    assert(copy.get(Id.new(1000)).len() == 1)
+    assert(slices.get(Id.new(1000)).len() == 2)
+}
+
+test "a text has the id of its first time" fn(heap: Heap) {
+    mut texts = StrInterner.new(heap)
+    for _ in 0_u32..2 {
+        for nth in 0_usize..1000 {
+            assert(texts.intern(String.from(heap, "${nth}").as_str()).index() == nth)
+        }
+    }
+    assert(texts.text(Id.new(999)) == "999")
+    assert(texts.find("0").map(|id| id.index()) == Some(0))
+    assert(texts.find("") is None)
+    assert(texts.intern("").index() == 1000)
+    assert(texts.text(Id.new(1000)) == "")
 }

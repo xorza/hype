@@ -3,6 +3,7 @@
 use core.alloc.Heap
 use core.iter.{IntoIterator, Iterator}
 use core.ops.{Index, IndexMut}
+use core.panic.assert
 use core.slice.Iter
 use core.vec.Vec
 use id.{Id, Run}
@@ -151,4 +152,28 @@ impl[T, V] IntoIterator for &SideTable[T, V] {
     fn into_iter(self: Self) -> Iter[V] {
         self.values.iter()
     }
+}
+
+test "a row has the id of its place" fn(heap: Heap) {
+    mut rows = Table.new(heap)
+    mut beside = SideTable.new(heap)
+    assert(rows.ids().next() is None)
+    for nth in 0_usize..20 {
+        let id = rows.push(nth * 2)
+        assert(id.index() == nth)
+        assert(beside.push(nth * 3) == id)
+    }
+    // A row that is pushed meanwhile is not visited.
+    mut seen = 0_usize
+    for id in rows.ids() {
+        assert(id.index() == seen)
+        assert(rows[id] == seen * 2)
+        assert(beside[id] == seen * 3)
+        rows.push(1).drop()
+        seen += 1
+    }
+    assert(seen == 20)
+    assert(rows.len() == 40)
+    assert(beside.ids().count() == 20)
+    assert(beside.into_values().len() == 20)
 }

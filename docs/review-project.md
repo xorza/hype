@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 104 batches with 312 items in nine areas. No question for the owner is open.
+There are 103 batches with 309 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 104 batches with 312 items in nine areas. No question for the owner is
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
-| `driver` | the driver, manifests, collections and targets | 6 | 15 |
+| `driver` | the driver, manifests, collections and targets | 5 | 12 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
 | `harness` | tests, CI, editors and documents | 14 | 44 |
@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-19 | The interners' table keeps the hash | The interners' table, before `sema-tables` writes into the file | - |
 | sema-tables-10 | The modules stand in an order | The order of the modules is written and checked | - |
 | sema-tables-11 | Three folders for `program/` | Three folders, moves alone | sema-tables-10 |
 | sema-tables-12 | One way to tell an error | One way to tell an error | sema-tables-11 |
@@ -523,7 +522,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | sema-tables-14 | Sources, types, and what declarations state | The large parts; the loader gives a tree | sema-tables-13 |
 | sema-tables-15 | The items of a trait and of an impl | Thirteen loops become two lists | sema-tables-14 |
 | sema-tables-16 | A definition has all its rows | A definition is made in one place | sema-tables-15 |
-| sema-tables-17 | An instance has one state | Six maps become one state | sema-tables-16, driver-19 |
+| sema-tables-17 | An instance has one state | Six maps become one state | sema-tables-16 |
 | sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | sema-tables-14 |
 | sema-tables-20 | The state of a type is one row | Five maps become one row | sema-tables-14 |
 | sema-tables-21 | The shape of an intrinsic and the list of lang items stand once | The intrinsics stand in one table | - |
@@ -581,7 +580,7 @@ Each has its number before and after, measured on the final shape.
 | c-21 | Instances are found by hash | Half of the time of the bootstrap | - |
 | c-22 | A type with nothing to put in stays as it is | The rest of the same walk | c-21 |
 | c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | - |
-| sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | sema-tables-17, driver-19 |
+| sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | sema-tables-17 |
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |
 | sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | sema-bodies-15, sema-bodies-19 |
 | sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | sema-tables-18 |
@@ -627,7 +626,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | - |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
 | harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
-| driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
+| driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | - |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8, backend-25 |

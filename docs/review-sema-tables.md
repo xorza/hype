@@ -880,7 +880,7 @@ Needs: sema-tables-15      Waits for the owner: nothing
 
 #### sema-tables-17. An instance has one state
 Files: `program/instances.hype`, `program/specialize.hype`, `program/impl_constant.hype`, `program.hype`, `check.hype`, `drive/instances.hype`, `compiler/hype/collections/src/interner.hype`, `compiler/hype/ir/src/{leaves,c_rules}.hype`
-Needs: sema-tables-16; driver-19, which writes `interner.hype` anew      Waits for the owner: nothing
+Needs: sema-tables-16      Waits for the owner: nothing
 - [ ] `program/instances.hype:348`: whether an instance is named, being made, made or failed is read from which of six maps lacks it, and one that failed is tried again by each root. Target: `Instances` with `InstanceBody` and `MadeInstance`; `Interner.intern_new` for the new one. The parameters as a call passes them are found before the body is checked, so `Making` has the whole signature.
       Test: in `instances.hype`, a name asked twice gives one id and `is_new` once. A program whose two functions call one instance that fails tells its error once, and its row is `Failed`. The order of functions in `tests/ir/` stays.
 - [ ] `program/instances.hype:435`: that a function reflects is concluded from three tables. Target: `bodies: SideTable[Def, Lazy[BodyState]]`; the check of a body says `OfEachInstance`, and a body that names a value which failed is `Err(Reported)`. Today such a body records `Done(Ok(()))` (`check.hype:398`), which others read as "each instance checks its own".
@@ -941,7 +941,7 @@ Needs: sema-tables-16      Waits for the owner: nothing
 
 #### sema-tables-24. The body of an instance is written once
 Files: `mir.hype`, `program/instances.hype`, `program.hype`
-Needs: sema-tables-17, driver-19      Waits for the owner: nothing
+Needs: sema-tables-17      Waits for the owner: nothing
 - [ ] `mir.hype:558`: a generic body is copied by interning each of its lists, and `substitute` interns each list again. Target: `Mir.instance_of`: tables reserved for the generic's length, projections and cases copied as they are, each list of operands interned once with the arguments in. What `copied` of the interner itself costs is driver-19.
       Test: the `.mir` files as they are. The time of a check of `compiler/hype/driver` before and after is noted in `docs/research/`: instances are 12 % of it.
 - [ ] `program.hype:1605`: the index of each list stays with a finished body, though nothing is added to it. Target: `keep` turns it into its rows, and gives back what its lists hold too much.

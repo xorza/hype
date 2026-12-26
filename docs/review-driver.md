@@ -607,18 +607,9 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `collections/table.hype:12`: a table that grew by doubling cannot be kept without the room it does not use. backend-14 keeps 3,628 functions of the compiler so, with 253 MiB that hold nothing. Target: `Table.fitted`.
       Test: five rows pushed, where a table has room for 8: `fitted` has the same rows under the same ids, and a row pushed to the copy is not in the first; an empty table gives an empty one. A `Heap` is one type that no test can put a counter into, so the room is held where it is made: in `vec.hype`, `Vec.from_slice` of 5 values has `room` 5, of one 4, of none 0.
 
-#### driver-19. The interners' table keeps the hash
-Files: `collections/interner.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] First the tests, over today's code: `IdTable` with 20 values whose hash is `0xffff_ffff_ffff_ffff`, so each starts at the last slot and goes round: every id before and after each growth, and one that is absent. `Interner`, `SliceInterner` and `StrInterner` with 1,000 values: ids in the order they came, and the same again. `copied` gives the same ids, and the two then grow apart. `Table` and `SideTable`: ids in order.
-- [ ] `collections/interner.hype:21-91`: interning is 7.4 % of a check. A probe reads each row it passes, the table fills to 7/8, growth hashes every row again and a new value is hashed twice. Target: `Slot`, three in four, `insert` with no closure.
-      Test: a hash that counts its calls: one for each `intern`, new or not, over 1,000 values. The table has 8 slots with 6 values, 16 with 7 to 12, 32 with 13 to 24.
-- [ ] `collections/interner.hype:169`: `copied` interns every slice again. Target: three buffers copied. sema-tables-17 adds `Interner.intern_new` to the file afterwards, and what else a copied body costs is `Mir.instance_of` of sema-tables-24.
-      Test: as above, with the count of hashes 0.
-
 #### driver-20. An interner is read one way
 Files: `collections/interner.hype`, and the callers in `compiler/hype`
-Needs: driver-19      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `collections/interner.hype:107,182,199,204`: `get` is a search in one interner and a read in another, and a read is `[id]`, `get(id)` or `text(id)`. Target: `find(value)` and `[id]` in all three. `Interner.get`, `SliceInterner.get`, `StrInterner.text` go, 86 calls of `symbols.text(` among them. A change of names alone, by itself, right after the merge of what else touches `sema`.
 
 #### driver-22. The search runs nothing twice
