@@ -70,7 +70,7 @@ pub(parent) unsafe fn start(
     let args = TextList.args(command)
     let vars = TextList.vars(command)
     let folder = match command.folder {
-        Some(folder) => Some(posix.zero_ended(folder)),
+        Some(folder) => Some(posix.zero_ended(folder.as_bytes())),
         None => None,
     }
     mut task = Task(

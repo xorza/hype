@@ -14,7 +14,7 @@ use core.target.Os
 use core.vec.Vec
 use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.{fault_entry, start_data}
-use platform.{linux, linux_child, macos, macos_child, windows, windows_child}
+use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
 use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started}
 use time.Time
 
@@ -372,6 +372,117 @@ pub unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
             .Linux => linux.remove_folder(path),
             .Macos => macos.remove_folder(path),
             .Windows => windows.remove_folder(path),
+        }
+    }
+}
+
+/// A folder that is held open: a file's number on Linux, a `DIR` on macOS, a handle on Windows.
+@derive(Copy)
+pub struct OpenFolder { place: usize }
+
+/// What is taken out of an open folder. A link is a file, whatever it leads to.
+@derive(Copy, Eq)
+pub enum Removed { File, Folder }
+
+/// Opens the folder at a path, to read its names and to go on from. A link at the path's end is `NotAFolder`.
+pub unsafe fn open_top(path: &Str) -> Result[OpenFolder, IoError] {
+    check_path(path)?
+    let place = unsafe {
+        comptime match target.os {
+            .Linux => linux.open_top(path),
+            .Macos => macos.open_top(path),
+            .Windows => windows_folder.open_top(path),
+        }
+    }?
+    Ok(OpenFolder(place:))
+}
+
+/// As `open_top`, of a name that `read_names` gave of `folder`.
+pub unsafe fn open_below(folder: OpenFolder, name: &[u8]) -> Result[OpenFolder, IoError] {
+    let place = unsafe {
+        comptime match target.os {
+            .Linux => linux.open_below(folder.place, name),
+            .Macos => macos.open_below(folder.place, name),
+            .Windows => windows_folder.open_below(folder.place, name),
+        }
+    }?
+    Ok(OpenFolder(place:))
+}
+
+/// Gives the name of each thing in a folder, in no order, and whether it is a folder and no link, until `give` fails.
+/// A folder that was read is read again from its start where `is_again`. What is taken out of it meanwhile
+/// may keep another name from being given.
+pub unsafe fn read_names(
+    folder: OpenFolder,
+    is_again: bool,
+    give: &mut fn(&[u8], bool) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    mut give_name = |name: &[u8], is_folder: bool| {
+        if name == ".".as_bytes() || name == "..".as_bytes() {
+            return Ok(())
+        }
+        // What another machine's disk says is its own.
+        if !is_one_name(name) {
+            fail IoError.InvalidPath
+        }
+        give(name, is_folder)
+    }
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.read_names(folder.place, is_again, &mut give_name),
+            .Macos => macos.read_names(folder.place, is_again, &mut give_name),
+            .Windows => windows_folder.read_names(folder.place, is_again, &mut give_name),
+        }
+    }
+}
+
+/// Whether a byte of a path parts two names.
+pub fn is_separator(byte: u8) -> bool {
+    byte == 0x2f || target.os == Os.Windows && byte == 0x5c
+}
+
+/// Whether no system takes a name for more than one, or for none.
+fn is_one_name(name: &[u8]) -> bool {
+    for byte in name {
+        if is_separator(*byte) || *byte == 0 {
+            return false
+        }
+    }
+    !name.is_empty()
+}
+
+/// Takes what has a name in an open folder out of it. A folder is `IsAFolder` where a file is wanted, and the
+/// other way round `NotAFolder`.
+pub unsafe fn remove_below(folder: OpenFolder, name: &[u8], what: Removed) -> Result[(), IoError] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.remove_below(folder.place, name, what),
+            .Macos => macos.remove_below(folder.place, name, what),
+            .Windows => windows_folder.remove_below(folder.place, name, what),
+        }
+    }
+}
+
+pub unsafe fn close_folder(folder: OpenFolder) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.close_folder(folder.place),
+            .Macos => macos.close_folder(folder.place),
+            .Windows => windows_folder.close_folder(folder.place),
+        }
+    }
+}
+
+/// Makes a link at a path to the folder `to`, whose path is from the root.
+@when(test)
+pub unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
+    check_path(to)?
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.make_link(to, path),
+            .Macos => macos.make_link(to, path),
+            .Windows => windows_folder.make_link(to, path),
         }
     }
 }

@@ -463,35 +463,9 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-1. The console read of Windows stays in its room
-Files: `std/platform/console_text.hype` (new), `std/platform/windows.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/platform/windows.hype:672`: `read_console` asks for `(into.len() - 1) / 3` units and one more after a high half, and writes them through a raw `Utf8Writer`. Where the second is no low half, 4 bytes of room get 6, and the 4096 of
-      `read_text` get 4098. By reading, on Windows, with a console that gives a lone half. Target: `read_console_text` of 2.1, called with a closure over `read_units`; `Utf8Writer` is not used there.
-      Test: a table in `console_text.hype` over units handed out by a script, `(room, units, text)`: `(4, D83D 20AC, "€")`; `(6, D83D 20AC, U+FFFD "€")`; `(4, D83D DE00, "😀")`; `(4, D83D D83D DE00, "😀")`; `(6, DE00, U+FFFD)`;
-      `(4096, 1363 of 20AC then D83D then 20AC, 4095 bytes)`, of which 1364 units are asked for first (4096 / 3 - 1); Ctrl-Z after `a` gives `a`, and alone 0 bytes. Each row's room stands in the middle of a larger array whose other bytes stay as they were.
-
-#### core-std-2. `Fs.remove_all` stays inside its tree
-Files: `std/fs.hype`, `std/platform/{remove_tree,windows_folder}.hype` (new), `std/platform/{system,linux,macos,windows,kernel32,c,utf16}.hype`, `tests/run/{files,handles}.hype`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/fs.hype:110`: each step resolves the whole path again, and a folder is listed through a link that was put in its place, so a file outside the tree is deleted: seen after 171 tries of a race on Linux.
-      Target: the operation `Fs.remove_all` and the walk `remove_tree` of 2.1. `SystemFs` strips separators at the end of the path, as `link/` would be followed, then asks `remove`, `remove_folder` and the walk in turn. A path with nothing there is
-      `NotFound`, as now; what is gone below the top counts as removed. Where `open_below` says `NotAFolder`, the name is removed as a file.
-      Linux: `openat` with `O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`, `getdents64`, `unlinkat`, and `statx` with `AT_SYMLINK_NOFOLLOW` for a kind the disk does not tell. macOS: `openat`, `fdopendir`, `readdir`, `unlinkat`. Windows: `GetFileInformationByHandleEx`
-      over the held handle, `open_below` as decided in 2.5, `SetFileInformationByHandle` with `FileDispositionInfoEx` (delete, POSIX, also what is only to be read) and `FileDispositionInfo` where a disk lacks it, 50 tries at most for a file that another holds.
-      The two fakes, `Memory` and `Disk`, get the operation.
-      Test: in `fs.hype`, one thread swaps `tree/a` between a folder and a link to `outside` while another calls `remove_all`, 2,000 rounds: `outside/kept` is there after each. It runs on every system in CI, on Windows with a junction.
-- [ ] `std/fs.hype:110`: a tree deeper than a path may be long, and a folder that holds a name which is no UTF-8, cannot be removed at all. Target: the same walk, which takes names as bytes.
-      Test: 100 folders of 200-byte names, one in another, made by going down name by name; a file named by the byte `0xff` on Linux. Both are gone after one call.
-- [ ] `std/fs.hype:122`: on Windows a folder given with `\\?\` is listed and then fails at its first name, as `join` puts a `/` after it. By reading, on Windows. Target: the walk joins nothing. `core.path.join` follows in batch 3.
-      Test: `remove_all` of a folder made as `\\?\…` with one file, in `platform/windows.hype`.
-- [ ] Tests that are missing for the function: a link to a folder inside the tree goes and what it leads to stays (`symlinkat` under `@when(test)` in `linux.hype` and `macos.hype`); a folder of 300 names of 30 bytes, more than one buffer; a tree 40 folders deep with
-      two files at each level, which passes the limit of 32 open folders.
-- [ ] `library/AGENTS.md`: the decisions of 2.5 on the walk, and why Windows is not asked through `ntdll.dll` here.
-
 #### core-std-3. Files: the right one, on every system
 Files: `std/platform/{system,linux,macos,windows,kernel32}.hype`, `std/fs.hype`, `core/path.hype`, `std/platform/windows_path.hype`, `tests/target/paths.hype`, `library/AGENTS.md`
-Needs: core-std-2      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `std/platform/system.hype:338`: `rename` follows links to say what `from` and `to` are. A link to nothing cannot be moved, a link to a folder is taken for the folder, a file cannot replace a link to a folder, and on macOS and Windows a folder cannot change the case of
       its own name. Target: `rename(from, to)` of each system moves first with "not where something is", and asks after `AlreadyExists` with no follow: `from` is a folder → `AlreadyExists`, unless both are one folder by their numbers, which is moved; else it moves again and
       replaces, and a folder at `to` is `AlreadyExists`. The check before the move stays for a disk that has no such move. `Moved` and `is_taken` go. Whether `RENAME_EXCL` lets a folder change its case is by reading, on macOS.
@@ -514,7 +488,7 @@ Needs: core-std-2      Waits for the owner: nothing
 
 #### core-std-4. The standard streams
 Files: `std/platform/{system,linux,macos,posix,windows,kernel32}.hype`, `library/AGENTS.md`
-Needs: core-std-1      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `std/platform/system.hype:91`: on Windows a program with no standard streams, as a service or a child this library starts with none, panics at its first `print`. By reading, on Windows. Target: `windows.start()` opens `NUL` for each stream whose handle is 0 or -1 and sets it by
       `SetStdHandle`, as `posix` does with `/dev/null`. `inheritable` loses its case for 0.
       Test: the case of closed streams in `tests/packages/children` runs on Windows, by a starter that passes no handles.
@@ -825,3 +799,9 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `core/mem.hype:25`: `wipe` takes bytes alone, and the keys of `crypto` are lists of numbers too. Target: that of 2.1; its 22 callers hand over a `0`.
       Test: `[u8]`, `[u64]` and `[Simd[u32, 4]]` of three values with the middle one wiped: it alone is zero.
 
+
+## Changed
+
+- **core-std-2.** `read_names` gives every name of a folder and lets the caller fail in between, instead of one buffer at a time with a flag for more: the caller had nothing to do between two
+  buffers. The place of an open folder on Windows is asked by its drive's letter, `VOLUME_NAME_DOS`, and not by `VOLUME_NAME_NT`, as a path of the first kind opens the file too. Where the folder moved meanwhile it is asked again,
+  50 times at most. `Removal` counts no open folders: which are open follows from the depth.

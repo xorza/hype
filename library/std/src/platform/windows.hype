@@ -37,11 +37,11 @@ pub(parent) comptime SHARE_ALL = 7_u32
 comptime CREATE_ALWAYS = 2_u32
 pub(parent) comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
-comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
-comptime FILE_ATTRIBUTE_READONLY = 1_u32
-comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
+pub(parent) comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
+pub(parent) comptime FILE_ATTRIBUTE_READONLY = 1_u32
+pub(parent) comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
 /// What a folder is opened with.
-comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
+pub(parent) comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
 comptime MOVEFILE_REPLACE_EXISTING = 1_u32
 comptime INVALID_ATTRIBUTES = 0xffffffff_u32
 
@@ -51,7 +51,7 @@ comptime PAGE_READWRITE = 4_u32
 
 comptime ERROR_PATH_NOT_FOUND = 3_u32
 pub(parent) comptime ERROR_ACCESS_DENIED = 5_u32
-comptime ERROR_NO_MORE_FILES = 18_u32
+pub(parent) comptime ERROR_NO_MORE_FILES = 18_u32
 pub(parent) comptime ERROR_BROKEN_PIPE = 109_u32
 
 comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
@@ -402,7 +402,7 @@ fn close_find(find: isize) {
 comptime GIVEN_MAX = 3 * SIZE
 
 /// Gives units as UTF-8.
-fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
+pub(parent) fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
     mut bytes: Array[u8, GIVEN_MAX] = Array.filled(0)
     let start = bytes.as_mut_slice().as_mut_ptr()
     assert(units.len() <= bytes.len() / 3)
@@ -727,7 +727,7 @@ pub(parent) fn error(code: u32) -> IoError {
     }
 }
 
-test "a folder is listed by each path it has" fn(heap: Heap) -> Result[(), IoError]
+test "a folder is listed and taken away by each path it has" fn(heap: Heap) -> Result[(), IoError]
         uses Fs {
     Fs.make_folders("build/fs-listed/a")?
     let real = Fs.real_path(heap, "build/fs-listed")?
@@ -746,7 +746,8 @@ test "a folder is listed by each path it has" fn(heap: Heap) -> Result[(), IoErr
     // The folder the program is in, and not the root of its drive.
     let drive = &real.as_str()[..2]
     assert(Fs.list(heap, drive)? == Fs.list(heap, ".")?)
-    Fs.remove_all(heap, "build/fs-listed")
+    Fs.remove_all(heap, paths[4].as_str())?
+    assert(Fs.info("build/fs-listed") == Err(IoError.NotFound))
 }
 
 @when(test)

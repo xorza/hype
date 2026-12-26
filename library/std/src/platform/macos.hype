@@ -11,7 +11,7 @@ use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.thread_entry
 use platform.buffer.new_buffer
 use platform.{c, posix, system}
-use platform.system.{FAULT_STACK, Moved}
+use platform.system.{FAULT_STACK, Moved, Removed}
 use time.Time
 
 /// Of `renamex_np`.
@@ -21,6 +21,14 @@ comptime O_RDWR = 0x2_i32
 comptime O_APPEND = 0x8_i32
 comptime O_CREAT = 0x200_i32
 comptime O_TRUNC = 0x400_i32
+/// Of what is no link.
+comptime O_NOFOLLOW = 0x100_i32
+/// Of a folder alone.
+comptime O_DIRECTORY = 0x100000_i32
+/// The folder a path with no `/` first starts at: the program's own.
+comptime AT_FDCWD = -2_i32
+comptime AT_SYMLINK_NOFOLLOW = 0x20_i32
+comptime AT_REMOVEDIR = 0x80_i32
 /// A program this one starts does not get the file.
 comptime O_CLOEXEC = 0x1000000_i32
 /// Whom a new file is read and written by: everyone, less what the user's mask takes away.
@@ -113,13 +121,13 @@ unsafe fn time_of(at: *mut i64) -> Time {
 }
 
 fn open_by(path: &Str, flags: i32, mode: i32) -> Result[i32, IoError] {
-    let path = posix.zero_ended(path)
+    let path = posix.zero_ended(path.as_bytes())
     let file = unsafe { c.open(path.as_slice().as_ptr(), flags | O_CLOEXEC, mode) }
     if file < 0 { fail unsafe { error() } } else { Ok(file) }
 }
 
 pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
-    let path = posix.zero_ended(path)
+    let path = posix.zero_ended(path.as_bytes())
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     unsafe {
@@ -130,44 +138,147 @@ pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
 
 /// Whether this program may run the file at a path.
 pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
-    let path = posix.zero_ended(path)
+    let path = posix.zero_ended(path.as_bytes())
     posix.is_allowed(unsafe { done(c.access(path.as_slice().as_ptr(), X_OK)) })
 }
 
 pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
-    let path = posix.zero_ended(path)
+    let path = posix.zero_ended(path.as_bytes())
     let folder = unsafe { c.opendir(path.as_slice().as_ptr()) }
     if folder == 0 {
         fail unsafe { error() }
     }
-    defer close_folder(folder)
+    unsafe {
+        defer close_folder(folder)
+        read_entries(folder, |name, _| {
+            give(name)
+            Ok(())
+        })
+    }
+}
+
+/// Gives each name in an open folder, from where it was read to, and the kind the disk tells of it, a `DT_`.
+fn read_entries(
+    folder: usize,
+    give: &mut fn(&[u8], u8) -> Result[(), IoError],
+) -> Result[(), IoError] {
     mut buffer = new_buffer()
     loop {
-        // A `struct dirent`, 1048 bytes: 21 of numbers, and the name.
+        // A `struct dirent`, 1048 bytes: 20 of numbers, one of its kind, and the name.
         mut found = 0_usize
         let code = unsafe { c.readdir_r(folder, buffer.as_mut_slice().as_mut_ptr(), &mut found) }
         if code != 0 {
             fail posix.error(code)
         }
         if found == 0 {
-            break
+            return Ok(())
         }
-        give(posix.text_in(&buffer, 21))
+        give(posix.text_in(&buffer, 21), buffer.as_slice()[20])?
     }
-    Ok(())
 }
 
-fn close_folder(folder: usize) {
+/// Of `dirent.h`.
+comptime DT_UNKNOWN = 0_u8
+comptime DT_DIR = 4_u8
+
+/// Opens a folder below another, or below the program's own, to read its names. A link is `NotAFolder`.
+fn open_folder(folder: i32, path: &[u8]) -> Result[usize, IoError] {
+    let path = posix.zero_ended(path)
+    let flags = O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    let file = unsafe { c.openat(folder, path.as_slice().as_ptr(), flags) }
+    if file < 0 {
+        // `ELOOP`.
+        fail match unsafe { error() } {
+            .Other(62) => IoError.NotAFolder,
+            why => why,
+        }
+    }
+    // It has the file from here on.
+    let opened = unsafe { c.fdopendir(file) }
+    if opened == 0 {
+        let why = unsafe { error() }
+        unsafe { close(file) }
+        fail why
+    }
+    Ok(opened)
+}
+
+pub(parent) unsafe fn open_top(path: &Str) -> Result[usize, IoError] {
+    open_folder(AT_FDCWD, path.as_bytes())
+}
+
+pub(parent) unsafe fn open_below(folder: usize, name: &[u8]) -> Result[usize, IoError] {
+    open_folder(unsafe { c.dirfd(folder) }, name)
+}
+
+pub(parent) unsafe fn read_names(
+    folder: usize,
+    is_again: bool,
+    give: &mut fn(&[u8], bool) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    if is_again {
+        unsafe { c.rewinddir(folder) }
+    }
+    read_entries(folder, |name, kind| {
+        let is_folder = if kind == DT_UNKNOWN {
+            is_folder_below(folder, name)?
+        } else {
+            kind == DT_DIR
+        }
+        give(name, is_folder)
+    })
+}
+
+/// Whether what has a name in an open folder is a folder, and no link to one.
+fn is_folder_below(folder: usize, name: &[u8]) -> Result[bool, IoError] {
+    let name = posix.zero_ended(name)
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    let told = unsafe {
+        done(c.fstatat(c.dirfd(folder), name.as_slice().as_ptr(), start, AT_SYMLINK_NOFOLLOW))
+    }
+    match told {
+        Ok(_) => Ok(unsafe { info_of(start) }.kind == FileKind.Folder),
+        Err(.NotFound) => Ok(false),
+        Err(why) => fail why,
+    }
+}
+
+pub(parent) unsafe fn remove_below(
+    folder: usize,
+    name: &[u8],
+    what: Removed,
+) -> Result[(), IoError] {
+    let flags = if what == Removed.Folder { AT_REMOVEDIR } else { 0 }
+    let ended = posix.zero_ended(name)
+    let removed = unsafe { done(c.unlinkat(c.dirfd(folder), ended.as_slice().as_ptr(), flags)) }
+    // As in `remove`.
+    if removed == Err(IoError.NoPermission) &&
+            what == Removed.File &&
+            is_folder_below(folder, name)? {
+        fail IoError.IsAFolder
+    }
+    removed.move()
+}
+
+@when(test)
+pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
+    let to = posix.zero_ended(to.as_bytes())
+    let path = posix.zero_ended(path.as_bytes())
+    unsafe { done(c.symlink(to.as_slice().as_ptr(), path.as_slice().as_ptr())) }
+}
+
+pub(parent) unsafe fn close_folder(folder: usize) {
     unsafe { c.closedir(folder) }.drop()
 }
 
 pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
-    let path = posix.zero_ended(path)
+    let path = posix.zero_ended(path.as_bytes())
     unsafe { done(c.mkdir(path.as_slice().as_ptr(), u16.from(MODE_RUN))) }
 }
 
 pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
-    let ended = posix.zero_ended(path)
+    let ended = posix.zero_ended(path.as_bytes())
     let removed = unsafe { done(c.unlink(ended.as_slice().as_ptr())) }
     // One error is of a folder too, which Linux tells apart.
     if removed == Err(IoError.NoPermission) && unsafe { system.is_folder(path) }? {
@@ -177,13 +288,13 @@ pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
 }
 
 pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
-    let path = posix.zero_ended(path)
+    let path = posix.zero_ended(path.as_bytes())
     unsafe { done(c.rmdir(path.as_slice().as_ptr())) }
 }
 
 pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
-    let from = posix.zero_ended(from)
-    let to = posix.zero_ended(to)
+    let from = posix.zero_ended(from.as_bytes())
+    let to = posix.zero_ended(to.as_bytes())
     let from = from.as_slice().as_ptr()
     let to = to.as_slice().as_ptr()
     unsafe {
@@ -199,7 +310,7 @@ pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), Io
 }
 
 pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
-    let path = posix.zero_ended(path)
+    let path = posix.zero_ended(path.as_bytes())
     // At most 1024 bytes, the zero at the end among them.
     mut buffer = new_buffer()
     if unsafe { c.realpath(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr()) } == 0 {

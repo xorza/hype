@@ -1,5 +1,6 @@
 //! Files.
 
+use clock.{Clock, Duration}
 use core.alloc.{Alloc, Heap}
 use core.cmp.Eq
 use core.fmt.Show
@@ -9,6 +10,7 @@ use core.panic.{assert, panic}
 use core.path
 use core.string.String
 use core.vec.Vec
+use platform.remove_tree.remove_tree
 use platform.system
 use reading.{all_bytes, all_text}
 use threads.Threads
@@ -77,6 +79,10 @@ export effect Fs {
     /// Takes a folder away that holds nothing.
     export fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError]
 
+    /// Takes away a file, or a folder with all it holds. A link goes, and what it leads to stays, also where another
+    /// program puts one in a folder's place meanwhile.
+    export fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError]
+
     /// Gives a file or a folder another path of the same disk. A file takes the place of one that is
     /// there, at once: whoever opens the path meanwhile has the one or the other. A folder is
     /// `AlreadyExists` where there is anything, and so is a file where there is a folder.
@@ -104,27 +110,6 @@ impl Fs {
         // since.
         let is_there = made is Err(_) && Fs.info(folder) is Ok(info) && info.kind == FileKind.Folder
         if is_there { Ok(()) } else { made.move() }
-    }
-
-    /// Takes away a file, or a folder with all it holds. A link goes, and what it leads to stays.
-    export fn remove_all(heap: Heap, whole: &Str) -> Result[(), IoError]
-            uses Fs {
-        if Fs.remove(whole) is Err(why) {
-            if why != IoError.IsAFolder {
-                fail why
-            }
-            // Before it is listed, as a link to a folder is itself taken away by this on Windows.
-            if Fs.remove_folder(whole) is Err(why) {
-                if why != IoError.NotEmpty {
-                    fail why
-                }
-                for name in &Fs.list(heap, whole)? {
-                    Fs.remove_all(heap, path.join(heap, whole, name.as_str()).as_str())?
-                }
-                Fs.remove_folder(whole)?
-            }
-        }
-        Ok(())
     }
 }
 
@@ -192,6 +177,21 @@ impl Fs for SystemFs {
         unsafe { system.remove_folder(path) }
     }
 
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError] {
+        let path = without_separators(path)
+        unsafe {
+            match system.remove(path) {
+                Err(.IsAFolder) => { },
+                removed => return removed,
+            }
+            // Before it is opened, as a link to a folder is itself taken away by this on Windows.
+            match system.remove_folder(path) {
+                Err(.NotEmpty) => remove_tree(heap, path),
+                removed => removed,
+            }
+        }
+    }
+
     fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
         unsafe { system.rename(from, to) }
     }
@@ -204,6 +204,18 @@ impl Fs for SystemFs {
             None => fail IoError.NotUtf8,
         }
     }
+}
+
+/// A path without those after its last name, as with one a link is what it leads to.
+fn without_separators(whole: &Str) -> &Str {
+    if path.name(whole) is None {
+        return whole
+    }
+    mut len = whole.len()
+    while system.is_separator(whole.as_bytes()[len - 1]) {
+        len -= 1
+    }
+    &whole[..len]
 }
 
 fn text_of(heap: Heap, bytes: &[u8]) -> Option[String] {
@@ -327,6 +339,98 @@ test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(),
     Fs.remove_all(heap, "build/fs-test")?
     assert(Fs.info("build/fs-test") == Err(IoError.NotFound))
     assert(Fs.remove_all(heap, "build/fs-test") == none)
+}
+
+// A link that is put in a folder's place while the tree goes. As many rounds as half a second has, some 2,000 on
+// Linux, as few find the moment.
+test "what is taken away is never outside of the tree" fn(heap: Heap) -> Result[(), IoError]
+        uses Clock, Fs, Threads {
+    Fs.remove_all(heap, "build/fs-swap").drop()
+    Fs.make_folders("build/fs-swap/outside")?
+    write_text("build/fs-swap/outside/kept", "")?
+    let real = Fs.real_path(heap, "build/fs-swap/outside")?
+    let end = Clock.now() + Duration(ns: 500_000_000)
+    while Clock.now() < end {
+        Fs.make_folders("build/fs-swap/tree/a")?
+        write_text("build/fs-swap/tree/a/kept", "")?
+        unsafe { system.make_link(real.as_str(), "build/fs-swap/link") }?
+        Threads.join(
+            || {
+                for _ in 0..8_u8 {
+                    Fs.rename("build/fs-swap/tree/a", "build/fs-swap/folder").drop()
+                    Fs.rename("build/fs-swap/link", "build/fs-swap/tree/a").drop()
+                    Fs.rename("build/fs-swap/tree/a", "build/fs-swap/link").drop()
+                    Fs.rename("build/fs-swap/folder", "build/fs-swap/tree/a").drop()
+                }
+            },
+            // It may fail, as what it takes away comes back.
+            || Fs.remove_all(heap, "build/fs-swap/tree").drop(),
+        )
+            .drop()
+        assert(Fs.info("build/fs-swap/outside/kept") is Ok(_))
+        for left in &["tree", "folder", "link"] {
+            let gone = Fs.remove_all(heap, path.join(heap, "build/fs-swap", *left).as_str())
+            assert(gone == Ok(()) || gone == Err(IoError.NotFound))
+        }
+    }
+    Fs.remove_all(heap, "build/fs-swap")
+}
+
+test "a link goes, and what it leads to stays" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    Fs.remove_all(heap, "build/fs-link").drop()
+    Fs.make_folders("build/fs-link/tree/a")?
+    Fs.make_folders("build/fs-link/outside")?
+    write_text("build/fs-link/outside/kept", "1")?
+    let real = Fs.real_path(heap, "build/fs-link/outside")?
+    for at in &["build/fs-link/tree/link", "build/fs-link/tree/a/link", "build/fs-link/alone"] {
+        unsafe { system.make_link(real.as_str(), *at) }?
+    }
+    Fs.remove_all(heap, "build/fs-link/tree")?
+    assert(Fs.info("build/fs-link/tree") == Err(IoError.NotFound))
+    // With a separator after it too.
+    Fs.remove_all(heap, "build/fs-link/alone/")?
+    assert(Fs.info("build/fs-link/alone") == Err(IoError.NotFound))
+    assert(read_whole(heap, "build/fs-link/outside/kept")?.as_str() == "1")
+    Fs.remove_all(heap, "build/fs-link//")?
+    assert(Fs.info("build/fs-link") == Err(IoError.NotFound))
+}
+
+// More names than one buffer of any system has, and more folders in one another than are held open.
+test "a wide and a deep tree is taken away" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    Fs.remove_all(heap, "build/fs-tree").drop()
+    Fs.make_folders("build/fs-tree/wide")?
+    for nth in 0..300_u32 {
+        let path = String.from(heap, "build/fs-tree/wide/a-name-of-thirty-bytes-${1000 + nth}")
+        write_text(path.as_str(), "")?
+    }
+    mut folder = String.from(heap, "build/fs-tree")
+    for _ in 0..40_u32 {
+        folder.append("/deep")
+        Fs.make_folder(folder.as_str())?
+        Fs.make_folder(String.from(heap, "${folder}/beside").as_str())?
+        write_text(String.from(heap, "${folder}/a").as_str(), "")?
+        write_text(String.from(heap, "${folder}/z").as_str(), "")?
+    }
+    Fs.remove_all(heap, "build/fs-tree")?
+    assert(Fs.info("build/fs-tree") == Err(IoError.NotFound))
+}
+
+// Each folder is put into the next, as no path to the last is taken: 100 names of 200 bytes.
+test "a tree deeper than a path is long is taken away" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    Fs.remove_all(heap, "build/fs-deep").drop()
+    Fs.make_folders("build/fs-deep/tree")?
+    write_text("build/fs-deep/tree/file", "")?
+    let into = String.from(heap, "build/fs-deep/next/${FIFTY}${FIFTY}${FIFTY}${FIFTY}")
+    for _ in 0..100_u32 {
+        Fs.make_folder("build/fs-deep/next")?
+        Fs.rename("build/fs-deep/tree", into.as_str())?
+        Fs.rename("build/fs-deep/next", "build/fs-deep/tree")?
+    }
+    Fs.remove_all(heap, "build/fs-deep")?
+    assert(Fs.info("build/fs-deep") == Err(IoError.NotFound))
 }
 
 // Windows has other calls of a path from 248 units on, and of one of 260.

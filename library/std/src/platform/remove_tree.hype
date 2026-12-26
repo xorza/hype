@@ -1,0 +1,221 @@
+//! Takes a folder away with all it holds, on every system. It goes by folders that it holds open and names nothing below
+//! the first by a path, so a link that another program puts in a folder's place leads it nowhere.
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use platform.system
+use platform.system.{OpenFolder, Removed}
+
+/// The folders that are open at once, at most. Past it the one nearest the top is closed, and is reached again by the
+/// names that lead to it.
+comptime FOLDERS_OPEN_MAX = 32_usize
+/// How often a folder is listed, as a system may pass over names while others go.
+comptime PASSES_MAX = 16_u32
+
+/// Takes away the folder at `path`, which is no link. What is gone below it when its turn comes counts as taken away.
+pub unsafe fn remove_tree(heap: Heap, path: &Str) -> Result[(), IoError] {
+    mut removal = Removal(heap:, path:, names: Vec.new(heap), levels: Vec.new(heap))
+    let removed = removal.run()
+    for at in 0..removal.levels.len() {
+        removal.close(at)
+    }
+    removed.move()
+}
+
+struct Removal {
+    heap: Heap,
+    path: &Str,
+    /// The names of the folders still to go into, each with a zero after it, those of the deepest level last.
+    names: Vec[u8],
+    /// From the top down to where it is. The top is open from its first opening on, and of the others those that are
+    /// open stand in a row that ends with the last.
+    levels: Vec[Level],
+}
+
+struct Level {
+    /// `None` until it is opened, and once it was closed to stay within `FOLDERS_OPEN_MAX`.
+    folder: Option[OpenFolder],
+    /// Where its own name starts in `names`, and where those of the folders in it start.
+    name: usize,
+    below: usize,
+    /// How often it was listed.
+    passes: u32,
+    /// Whether what it holds is to be listed, again or for the first time.
+    is_unread: bool,
+    /// Whether something of it went since it was listed last.
+    has_removed: bool,
+}
+
+impl Level {
+    fn new(name: usize, below: usize) -> Level {
+        Level(folder: None, name:, below:, passes: 0, is_unread: true, has_removed: false)
+    }
+}
+
+impl Removal {
+    fn run(self: &mut Self) -> Result[(), IoError] {
+        self.levels.push(Level.new(0, 0))
+        while !self.levels.is_empty() {
+            let last = self.levels.len() - 1
+            let level = &self.levels[last]
+            if level.folder is None {
+                self.reach(last)?
+            } else if level.is_unread {
+                self.list(last)?
+            } else if level.below < self.names.len() {
+                self.levels.push(Level.new(self.last_name(), self.names.len()))
+            } else {
+                self.leave(last)?
+            }
+        }
+        Ok(())
+    }
+
+    /// Opens the level `last` and those above it that are closed. Where one is there no more, it and what is below it
+    /// are done with.
+    fn reach(self: &mut Self, last: usize) -> Result[(), IoError] {
+        mut at = last
+        while at > 0 && self.levels[at - 1].folder is None {
+            at -= 1
+        }
+        while at <= last {
+            if at >= FOLDERS_OPEN_MAX {
+                self.close(at - (FOLDERS_OPEN_MAX - 1))
+            }
+            match self.open(at) {
+                Ok(folder) => self.levels[at].folder = Some(folder),
+                Err(.NotFound) => {
+                    self.forget(at)
+                    return Ok(())
+                },
+                // Since it was listed, a file or a link took its place.
+                Err(.NotAFolder) if at > 0 => {
+                    match self.remove(at, Removed.File) {
+                        Ok(_) | Err(.NotFound) => self.forget(at),
+                        Err(why) => fail why,
+                    }
+                    return Ok(())
+                },
+                Err(why) => fail why,
+            }
+            at += 1
+        }
+        Ok(())
+    }
+
+    fn open(self: &Self, at: usize) -> Result[OpenFolder, IoError] {
+        if at == 0 {
+            return unsafe { system.open_top(self.path) }
+        }
+        let folder = self.folder(at - 1)
+        unsafe { system.open_below(folder, self.name(self.levels[at].name)) }
+    }
+
+    /// Takes what the level `at` stands for out of the one above it, which is open.
+    fn remove(self: &Self, at: usize, what: Removed) -> Result[(), IoError] {
+        let folder = self.folder(at - 1)
+        unsafe { system.remove_below(folder, self.name(self.levels[at].name), what) }
+    }
+
+    /// Takes away what a level holds that is no folder, and keeps the names of those that are.
+    fn list(self: &mut Self, at: usize) -> Result[(), IoError] {
+        let folder = self.folder(at)
+        let level = &mut self.levels[at]
+        let is_again = level.passes > 0
+        level.passes += 1
+        level.is_unread = false
+        level.has_removed = false
+        unsafe {
+            system.read_names(folder, is_again, |name, is_folder| {
+                if !is_folder {
+                    match unsafe { system.remove_below(folder, name, Removed.File) } {
+                        Ok(_) | Err(.NotFound) => {
+                            self.levels[at].has_removed = true
+                            return Ok(())
+                        },
+                        // Since it was listed, a folder took its place.
+                        Err(.IsAFolder) => { },
+                        Err(why) => fail why,
+                    }
+                }
+                self.names.push_all(name)
+                self.names.push(0)
+                Ok(())
+            })
+        }
+    }
+
+    /// Takes away a level that nothing is left of, or has it listed again where something is.
+    fn leave(self: &mut Self, at: usize) -> Result[(), IoError] {
+        let removed = if at == 0 {
+            unsafe { system.remove_folder(self.path) }
+        } else if self.levels[at - 1].folder is None {
+            // Both are opened by the names that lead to them.
+            self.close(at)
+            return Ok(())
+        } else {
+            self.remove(at, Removed.Folder)
+        }
+        let level = &mut self.levels[at]
+        match removed {
+            Ok(_) | Err(.NotFound) => self.forget(at),
+            Err(.NotEmpty) if level.has_removed && level.passes < PASSES_MAX => {
+                level.is_unread = true
+            },
+            // Something else took its place, which opening it again tells of.
+            Err(.NotAFolder) if at > 0 && level.passes < PASSES_MAX => {
+                level.is_unread = true
+                self.close(at)
+            },
+            Err(why) => fail why,
+        }
+        Ok(())
+    }
+
+    /// The level `at` and what is below it are gone.
+    fn forget(self: &mut Self, at: usize) {
+        for below in at..self.levels.len() {
+            self.close(below)
+        }
+        self.names.truncate(self.levels[at].name)
+        self.levels.truncate(at)
+        if at > 0 {
+            self.levels[at - 1].has_removed = true
+        }
+    }
+
+    fn close(self: &mut Self, at: usize) {
+        if self.levels[at].folder is Some(folder) {
+            unsafe { system.close_folder(folder) }
+            self.levels[at].folder = None
+        }
+    }
+
+    fn folder(self: &Self, at: usize) -> OpenFolder {
+        match self.levels[at].folder {
+            Some(folder) => folder,
+            None => panic("the folder is closed"),
+        }
+    }
+
+    /// The name that starts at `start`, without the zero after it.
+    fn name(self: &Self, start: usize) -> &[u8] {
+        mut end = start
+        while self.names[end] != 0 {
+            end += 1
+        }
+        &self.names.as_slice()[start..end]
+    }
+
+    /// Where the last of the names starts.
+    fn last_name(self: &Self) -> usize {
+        mut start = self.names.len() - 1
+        while start > 0 && self.names[start - 1] != 0 {
+            start -= 1
+        }
+        start
+    }
+}

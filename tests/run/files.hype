@@ -106,6 +106,10 @@ impl Fs for Memory {
         fail IoError.NoPermission
     }
 
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
     fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
         fail IoError.NoPermission
     }

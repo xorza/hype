@@ -147,6 +147,19 @@ elsewhere names by this repository and their folder: `std`, in `library/std`, as
   [replaces an empty folder](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html) and Windows does not.
 - **A folder opened to be read is `IsAFolder`**, on every system. Refused: what each does, as Linux and macOS open it and fail the first
   read.
+- **`Fs.remove_all` is an operation, and the walk goes by open folders and follows no link**, as Rust's does since
+  [CVE-2022-21658](https://blog.rust-lang.org/2022/01/20/cve-2022-21658.html) and
+  [Go's](https://github.com/golang/go/blob/go1.25.0/src/os/removeall_at.go). Refused: a function beside `Fs`, which would name each file by a
+  path that another program may lead elsewhere; operations to open and list a folder by its number, three more for every fake; a
+  check before each step, which is old when the step comes.
+- **It holds 32 folders open at most, and reaches one that was closed again from the top.** Refused: one for each level, which ends
+  at the limit of open files, 256 by default on macOS; `..` with a check of where it leads, which Windows has no form of.
+- **A folder that is not empty once its names are gone is listed again, 16 times at most and only while something went**, as a system may pass over
+  names of a folder that changes under the reader ([Go issue 20841](https://github.com/golang/go/issues/20841)).
+- **On Windows a name in an open folder is opened by its whole path, without following a link at its end, and is then asked where it is**:
+  what is not in the folder is left alone. Refused: `NtOpenFile` from a handle on, as Rust and Go have it, which is in
+  `ntdll.dll`, where the C bootstrap links `kernel32.dll` alone. Cost: three calls more for each name, and a tree deeper
+  than 32,767 units is an error.
 - **`Fs` names an open file by a number, and `File` is a struct over it and the `Fs` that gave it.** The operations
   that take the number are private, so `File` alone calls them. Refused: an effect that gives a
   `File`, which only the library could implement, or whose exported field lets any code end a file unclosed.
