@@ -16,6 +16,7 @@ use program.adt.{result_variants, variant_field_ty}
 use program.bench.bench_ty
 use program.def.DefId
 use program.entry.StartError
+use program.filled.NO_BOUNDS
 use program.instance.{Instance, InstanceId}
 use program.lang.{FillKind, LangItem, PieceKind}
 use program.lang_operator.LangOperator
@@ -670,6 +671,7 @@ fn empty(heap: Heap, param_count: usize) -> Mir {
         cases: SliceInterner.new(heap),
         param_count:,
         captured: Vec.new(heap),
+        env: NO_BOUNDS,
     )
 }
 

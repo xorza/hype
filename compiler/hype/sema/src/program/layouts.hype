@@ -8,13 +8,14 @@ use core.panic.panic
 use mir.{Mir, Place, Slot}
 use program.Program
 use program.adt.{
-    adt_field_ty, adt_fields, field_count, field_ty, option_inner, variant_field_index,
-    variant_field_ty, variants_of,
+    adt_field_ty, adt_fields, field_count, field_ty, field_ty_in, option_inner, variant_field_index,
+    variant_field_ty, variant_field_ty_in, variants_of,
 }
 use program.closure.captures
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
+use program.filled.NO_BOUNDS
 use program.frame.room
 use program.lang.LangItem
 use program.layout_marker.LayoutMarker
@@ -260,18 +261,26 @@ export fn array_len(program: &Program, ty: TyId) -> Option[u64] {
 pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Reported] {
     let errors = program.errors.len()
     for local in &mir.locals {
-        prepare_ty(program, local.ty, def, errors)?
+        prepare_ty(program, local.ty, &mir.env, def, errors)?
     }
     for statement in &mir.statements {
         match *statement {
-            .Assign(value: .Measure(ty:, ..), ..) => { prepare_ty(program, ty, def, errors)? },
+            .Assign(value: .Measure(ty:, ..), ..) => {
+                prepare_ty(program, ty, &mir.env, def, errors)?
+            },
             // What a pointer steps over, or a table tells the size of.
             .Assign(value: .Offset(pointer:, ..), ..) |
             .Assign(value: .Distance(pointer:, ..), ..) |
             .Assign(value: .Erase(operand: pointer, ..), ..) => {
                 // A constant's value is held, so it is not too large.
                 if pointer is .Copy(place) | .Move(place) {
-                    prepare_ty(program, program.pointee(mir.place_ty(program, place)), def, errors)?
+                    prepare_ty(
+                        program,
+                        program.pointee(mir.place_ty(program, place)),
+                        &mir.env,
+                        def,
+                        errors,
+                    )?
                 }
             },
             _ => { },
@@ -284,11 +293,17 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Repor
     prepared
 }
 
-/// Finds the layout of `ty`, or reports that it has none for its size at the function `def`:
-/// once, among the errors from `errors` on. An error where it holds one.
-fn prepare_ty(program: &mut Program, ty: TyId, def: DefId, errors: usize) -> Result[(), Reported] {
-    fill(program, ty)
-    if program.types.facts(ty).holds_error || is_broken(program, ty) {
+/// Finds the layout of `ty`, held where the bounds `env` hold, or reports that it has none for its size
+/// at the function `def`: once, among the errors from `errors` on. An error where it holds one.
+fn prepare_ty(
+    program: &mut Program,
+    ty: TyId,
+    env: &Run,
+    def: DefId,
+    errors: usize,
+) -> Result[(), Reported] {
+    fill(program, ty, env)
+    if program.types.facts(ty).holds_error || is_broken(program, ty, env) {
         fail Reported()
     }
     if !is_concrete(program, ty) || layout(program, ty) is Some(_) || has_reported(program, ty) {
@@ -320,15 +335,21 @@ fn prepare_place(
             .Index(..) | .Range(..), .Slice(elem) => elem,
             _, _ => ty,
         }
-        prepare_ty(program, sized, def, errors)?
+        prepare_ty(program, sized, &mir.env, def, errors)?
         ty = match *step {
             .Deref => {
                 let pointee = program.pointee(ty)
-                fill(program, pointee)
+                fill(program, pointee, &mir.env)
                 pointee
             },
-            .Field(field) => field_ty(program, ty, field),
-            .VariantField(variant:, field:) => variant_field_ty(program, ty, variant, field),
+            .Field(field) => field_ty_in(program, ty, field, &mir.env),
+            .VariantField(variant:, field:) => variant_field_ty_in(
+                program,
+                ty,
+                variant,
+                field,
+                &mir.env,
+            ),
             .Index(..) => elem(program, ty),
             .Range(..) => {
                 if program.types[ty] != TyKind.StrTy {
@@ -340,7 +361,7 @@ fn prepare_place(
         }
     }
     match program.types[ty] {
-        .Ptr(pointee:, ..) => fill(program, pointee),
+        .Ptr(pointee:, ..) => fill(program, pointee, &mir.env),
         _ => { },
     }
     Ok(())
@@ -484,7 +505,7 @@ fn lay_out_as_c(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
 }
 
 fn adt_field_layout(program: &Program, ty: TyId, field: usize) -> Result[Layout, Unlaid] {
-    let field_ty = adt_field_ty(program, ty, field)
+    let field_ty = adt_field_ty(program, ty, field, &NO_BOUNDS)
     match layout(program, field_ty) {
         Some(layout) => Ok(layout),
         None => fail if has_reported(program, field_ty) {
@@ -500,7 +521,7 @@ fn adt_field_layout(program: &Program, ty: TyId, field: usize) -> Result[Layout,
 fn fields_spare(program: &Program, ty: TyId, fields: Run, start: usize) -> Option[Spare] {
     mut found: Option[Spare] = None
     for nth in 0..fields.len() {
-        let field_ty = adt_field_ty(program, ty, fields.start() + nth)
+        let field_ty = adt_field_ty(program, ty, fields.start() + nth, &NO_BOUNDS)
         let slot = Slot(offset: program.field_offsets[start + nth], ty: field_ty)
         found = most(found, spare_at(program, slot))
     }

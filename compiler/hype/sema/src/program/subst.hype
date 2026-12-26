@@ -14,6 +14,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.error.resolve_error.ResolveError
+use program.filled.Filled
 use program.layouts.lay_out
 use program.shape.held_fields
 use program.solve.{normalize, normalize_in}
@@ -168,10 +169,11 @@ pub fn is_concrete(program: &Program, ty: TyId) -> bool {
 /// enum with arguments, and of each type it holds by value, which a body's places reach:
 /// and the layout of each of them that is concrete. A struct or an enum of no
 /// parameters has its found so once every one is read. No declaration holds itself by value,
-/// but what an impl gives for an associated type may, which is reported.
-pub fn fill(program: &mut Program, ty: TyId) {
+/// but what an impl gives for an associated type may, which is reported. The bounds `env` hold where
+/// `ty` is held.
+pub fn fill(program: &mut Program, ty: TyId, env: &Run) {
     mut open = Vec.new(program.heap)
-    let _ = fill_in(program, ty, &mut open)
+    let _ = fill_in(program, ty, env, &mut open)
 }
 
 /// How a walk of what a type holds by value ended.
@@ -184,24 +186,25 @@ enum FillEnd {
 }
 
 /// What [`fill`] does, inside the types `open`, each held by value by the one before it.
-fn fill_in(program: &mut Program, ty: TyId, open: &mut Vec[TyId]) -> FillEnd {
+fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec[TyId]) -> FillEnd {
     match program.types[ty] {
         .Adt(def:, args:) => {
-            if program.field_tys.contains(&ty) {
+            let filled = Filled.new(program, ty, env)
+            if program.field_tys.contains(&filled) {
                 if open.as_slice().position(&ty) is Some(nth) &&
                         holds_itself(program, &open.as_slice()[nth..]) {
-                    program.broken_tys.insert(ty).drop()
+                    program.broken_tys.insert(filled).drop()
                 }
                 return FillEnd.Filled
             }
             // One too large is told of where it is written or made.
             if program.types.facts(ty).is_too_large() {
-                program.broken_tys.insert(ty).drop()
+                program.broken_tys.insert(filled).drop()
                 return FillEnd.Filled
             }
             // One whose fields are an error holds what is reported.
             let fields = held_fields(program, ty) else {
-                program.broken_tys.insert(ty).drop()
+                program.broken_tys.insert(filled).drop()
                 return FillEnd.Filled
             }
             // To find one may compute a value, which fills types of its own.
@@ -209,14 +212,14 @@ fn fill_in(program: &mut Program, ty: TyId, open: &mut Vec[TyId]) -> FillEnd {
             let are_concrete = program.types.args_facts(args).is_concrete()
             for field in fields {
                 let declared = program.fields[field]
-                let ty_of_field = subst(program, declared.ty, args)
+                let ty_of_field = subst_in(program, declared.ty, args, Some(env))
                 let facts = program.types.facts(ty_of_field)
                 let is_too_large = facts.is_too_large()
                 if is_too_large {
                     let at = program.field_location(def, &declared)
                     let error = SemaError.Resolve(ResolveError.TypeTooLarge(at))
                     program.report(error).drop()
-                    program.broken_tys.insert(ty).drop()
+                    program.broken_tys.insert(filled).drop()
                 }
                 // An argument has not the trait, which is reported where the type is named.
                 let is_unmet = are_concrete && facts.holds_assoc
@@ -233,7 +236,7 @@ fn fill_in(program: &mut Program, ty: TyId, open: &mut Vec[TyId]) -> FillEnd {
                 program.substituted.push(*field)
             }
             let run = Run.new(start, program.substituted.len())
-            program.field_tys.insert(ty, run).drop()
+            program.field_tys.insert(filled, run).drop()
             open.push(ty)
             mut end = FillEnd.Filled
             for nth in run {
@@ -241,12 +244,12 @@ fn fill_in(program: &mut Program, ty: TyId, open: &mut Vec[TyId]) -> FillEnd {
                 end = if open.len() >= FILL_DEPTH_MAX && holds_itself(program, open.as_slice()) {
                     FillEnd.Endless
                 } else {
-                    fill_in(program, field, open)
+                    fill_in(program, field, env, open)
                 }
                 if end == FillEnd.Endless ||
                         program.types.facts(field).holds_error ||
-                        is_broken(program, field) {
-                    program.broken_tys.insert(ty).drop()
+                        is_broken(program, field, env) {
+                    program.broken_tys.insert(filled).drop()
                 }
                 if end == FillEnd.Endless {
                     break
@@ -261,16 +264,16 @@ fn fill_in(program: &mut Program, ty: TyId, open: &mut Vec[TyId]) -> FillEnd {
         .Tuple(fields) => {
             for nth in 0..program.types.tuples.get(fields).len() {
                 let field = program.types.tuples.get(fields)[nth].ty
-                if fill_in(program, field, open) == FillEnd.Endless {
+                if fill_in(program, field, env, open) == FillEnd.Endless {
                     return FillEnd.Endless
                 }
             }
             FillEnd.Filled
         },
-        .ArrayTy(elem:, ..) | .Slice(elem) => fill_in(program, elem, open),
+        .ArrayTy(elem:, ..) | .Slice(elem) => fill_in(program, elem, env, open),
         .Closure(..) => {
             fill_closure(program, ty)
-            fill_in(program, captures(program, ty), open)
+            fill_in(program, captures(program, ty), env, open)
         },
         _ => FillEnd.Filled,
     }
@@ -310,18 +313,19 @@ fn holds_itself(program: &mut Program, open: &[TyId]) -> bool {
 }
 
 /// Whether the fields of `ty`, a type [`fill`](Self::fill) has met, or of one it holds by
-/// value, are an error: nothing reads them, so no body that holds one runs.
-pub fn is_broken(program: &Program, ty: TyId) -> bool {
+/// value, are an error where the bounds `env` hold: nothing reads them, so no body that holds one
+/// runs.
+pub fn is_broken(program: &Program, ty: TyId, env: &Run) -> bool {
     if program.broken_tys.is_empty() {
         return false
     }
     match program.types[ty] {
-        .Adt(..) => program.broken_tys.contains(&ty),
+        .Adt(..) => program.broken_tys.contains(&Filled.new(program, ty, env)),
         .Tuple(fields) => {
-            program.types.tuples.get(fields).iter().any(|field| is_broken(program, field.ty))
+            program.types.tuples.get(fields).iter().any(|field| is_broken(program, field.ty, env))
         },
-        .ArrayTy(elem:, ..) | .Slice(elem) => is_broken(program, elem),
-        .Closure(..) => is_broken(program, captures(program, ty)),
+        .ArrayTy(elem:, ..) | .Slice(elem) => is_broken(program, elem, env),
+        .Closure(..) => is_broken(program, captures(program, ty), env),
         _ => false,
     }
 }

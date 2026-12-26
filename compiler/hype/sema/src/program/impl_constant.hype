@@ -13,6 +13,7 @@ use program.comptime_value.{Comptime, ComptimeOf, Constant, GlobalId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
+use program.filled.NO_BOUNDS
 use program.instance.{Instance, InstanceId}
 use program.instances.instantiate
 use program.layouts.layout
@@ -125,7 +126,7 @@ fn value_global(program: &mut Program, ty: TyId, value: ValueId) -> GlobalId {
     if program.value_globals.get(&value) is Some(global) {
         return *global
     }
-    fill(program, ty)
+    fill(program, ty, &NO_BOUNDS)
     let layout = layout(program, ty) else { panic("a value's type has a size") }
     mut data = Constant.zeroed(program.heap, layout.size)
     data.write_value(program, 0, program.types.values[value])

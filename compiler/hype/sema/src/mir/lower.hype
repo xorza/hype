@@ -159,7 +159,7 @@ impl Lowered {
                 return
             }
             if depth < projection.len() {
-                ty = Projection.ty_of(program, ty, &projection[depth..depth + 1])
+                ty = Projection.ty_of(program, ty, &projection[depth..depth + 1], &self.mir.env)
             }
         }
     }
@@ -3041,7 +3041,7 @@ impl Lowerer {
 
     fn is_text(self: &Self, place: Place) -> bool {
         let projection = self.projections.get(place.projection)
-        let ty = Projection.ty_of(self.program, self.locals[place.local].ty, projection)
+        let ty = Projection.ty_of(self.program, self.locals[place.local].ty, projection, &self.env)
         self.program.types[ty] == TyKind.StrTy
     }
 
@@ -3101,7 +3101,7 @@ impl Lowerer {
         for nth in 0..steps {
             let step = self.projections.get(place.projection)[nth]
             let of = ty
-            ty = Projection.ty_of(self.program, of, &[step])
+            ty = Projection.ty_of(self.program, of, &[step], &self.env)
             let is_of_slice = self.program.types[of] is .Slice(..) | .StrTy
             if !is_of_slice || !(step is .Index(..) | .Range(..)) {
                 continue
@@ -3251,6 +3251,7 @@ impl Lowerer {
             cases: cases.move(),
             param_count: self.param_count,
             captured: replace(&mut self.captured, Vec.new(heap)),
+            env: self.env,
         )
         Lowered(
             mir: mir.move(),

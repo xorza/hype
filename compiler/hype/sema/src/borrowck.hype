@@ -418,6 +418,7 @@ impl Borrowck {
                                 whole,
                                 dest,
                                 step,
+                                &mir.env,
                                 at,
                             )
                             self.regions.relate(program, ty, given, field, Variance.Covariant, at)
@@ -440,6 +441,7 @@ impl Borrowck {
                                 whole,
                                 dest,
                                 step,
+                                &mir.env,
                                 at,
                             )
                             self.regions.relate(program, ty, given, elem, Variance.Covariant, at)
@@ -1740,7 +1742,7 @@ impl Borrowck {
                 }
                 is_through = is_through || steps[nth] == Projection.Deref
             }
-            ty = Projection.ty_of(self.program, ty, &steps[nth..nth + 1])
+            ty = Projection.ty_of(self.program, ty, &steps[nth..nth + 1], &self.mir.env)
         }
         is_owned && is_through
     }

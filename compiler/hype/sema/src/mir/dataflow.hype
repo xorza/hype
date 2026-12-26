@@ -1,4 +1,5 @@
 use collections.bit_set.BitSet
+use collections.id.Run
 use collections.sparse_map.SparseMap
 use core.alloc.Heap
 use core.cmp.Eq
@@ -11,7 +12,7 @@ use mir.entry_states.EntryStates
 use mir.lower.Lowered
 use mir.move_paths.{Effect, Found, MovePath, MovePathId, MovePaths}
 use program.Program
-use program.adt.{field_count, field_ty}
+use program.adt.{field_count, field_ty_in}
 use program.def.DefKind
 use program.must_close.MustClose
 use program.ownership.{is_must_close, may_destroy}
@@ -237,7 +238,7 @@ impl Dataflow {
         self.walk(program.heap, mir, |at, _, effect_def, state| match effect_def {
             .Drop(place) => {
                 let ty = mir.place_ty(program, place)
-                if self.is_open(program, self.paths.find(mir, place), ty, state) {
+                if self.is_open(program, self.paths.find(mir, place), ty, &mir.env, state) {
                     let name = match mir.locals[place.local].name {
                         Some(name) => Some(name.text()),
                         None => None,
@@ -251,8 +252,16 @@ impl Dataflow {
 
     /// Whether a place of the type `ty`, at `at`, may hold a must-close value where `state`
     /// holds: one marked, or an enum that holds one, while any part of it may hold a value;
-    /// a struct or a tuple that holds one where a field of such a type may.
-    fn is_open(self: &Self, program: &Program, at: Found, ty: TyId, state: &State) -> bool {
+    /// a struct or a tuple that holds one where a field of such a type may. The bounds `env` hold in
+    /// the body.
+    fn is_open(
+        self: &Self,
+        program: &Program,
+        at: Found,
+        ty: TyId,
+        env: &Run,
+        state: &State,
+    ) -> bool {
         let is_by_field = match program.types[ty] {
             // A struct that holds one, by a field or by an argument, is open where a field is.
             .Adt(def:, ..) => program.defs[def].kind == DefKind.Struct &&
@@ -284,7 +293,7 @@ impl Dataflow {
                     inner = Found(path:, is_exact: true)
                 }
             }
-            if self.is_open(program, inner, field_ty(program, ty, field), state) {
+            if self.is_open(program, inner, field_ty_in(program, ty, field, env), env, state) {
                 return true
             }
         }

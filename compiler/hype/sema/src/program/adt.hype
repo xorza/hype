@@ -6,6 +6,7 @@ use program.{Program, adt}
 use program.closure.captures
 use program.def.{DefId, DefKind}
 use program.field.Field
+use program.filled.{Filled, NO_BOUNDS}
 use program.lang.LangItem
 use program.package.Symbol
 use program.ty.{Arg, TyId}
@@ -66,17 +67,33 @@ export fn field_count(program: &Program, ty: TyId) -> usize {
 /// The type of the field at a position in a struct whose fields are read, or a tuple:
 /// a struct's with its arguments put in, for a type a body holds.
 pub fn field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
+    field_ty_in(program, ty, field, &NO_BOUNDS)
+}
+
+/// What [`field_ty`] gives in a body where the bounds `env` hold.
+pub fn field_ty_in(program: &Program, ty: TyId, field: usize, env: &Run) -> TyId {
     match program.types[ty] {
         .Tuple(fields) => program.types.tuples.get(fields)[field].ty,
-        .Closure(..) => field_ty(program, captures(program, ty), field),
-        _ => adt_field_ty(program, ty, field),
+        .Closure(..) => field_ty_in(program, captures(program, ty), field, env),
+        _ => adt_field_ty(program, ty, field, env),
     }
 }
 
 /// The type of the field at a position of a variant of an enum, `ty`, whose variants
 /// are read: with its arguments put in, for a type a body holds.
 pub fn variant_field_ty(program: &Program, ty: TyId, variant: usize, field: usize) -> TyId {
-    adt_field_ty(program, ty, variant_field_index(program, ty, variant, field))
+    variant_field_ty_in(program, ty, variant, field, &NO_BOUNDS)
+}
+
+/// What [`variant_field_ty`] gives in a body where the bounds `env` hold.
+pub fn variant_field_ty_in(
+    program: &Program,
+    ty: TyId,
+    variant: usize,
+    field: usize,
+    env: &Run,
+) -> TyId {
+    adt_field_ty(program, ty, variant_field_index(program, ty, variant, field), env)
 }
 
 /// The position of a variant's field among the fields of every variant of its enum.
@@ -89,9 +106,10 @@ pub fn variant_field_index(program: &Program, ty: TyId, variant: usize, field: u
     variants_of(program, ty)[variant].fields.start() + field - all.start()
 }
 
-/// The type of the field at a position of the run of a struct's or an enum's fields.
-pub(parent) fn adt_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
-    let run = program.field_tys.get(&ty) else {
+/// The type of the field at a position of the run of a struct's or an enum's fields, where the bounds
+/// `env` hold.
+pub(parent) fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run) -> TyId {
+    let run = program.field_tys.get(&Filled.new(program, ty, env)) else {
         panic("a type that a body holds has its fields' types")
     }
     program.substituted[run.start() + field]

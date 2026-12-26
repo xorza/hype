@@ -18,6 +18,7 @@ use program.adt.{adt_field_ty, adt_fields}
 use program.closure.captures
 use program.error.SemaError
 use program.error.instance_error.{InstanceError, RingStep}
+use program.filled.NO_BOUNDS
 use program.instance.{Instance, InstanceId}
 use program.layouts.{known_layout, lay_out, layout}
 use program.reported.Reported
@@ -334,7 +335,7 @@ impl Framer {
                 .Adt(def:, ..) => {
                     let fields = adt_fields(self.program, def) else { fail Reported() }
                     for field in 0..fields.len() {
-                        self.settle(adt_field_ty(self.program, ty, field))?
+                        self.settle(adt_field_ty(self.program, ty, field, &NO_BOUNDS))?
                     }
                     self.program.laid.remove(&ty).drop()
                     lay_out(self.program, ty)

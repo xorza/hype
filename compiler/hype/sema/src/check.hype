@@ -615,12 +615,13 @@ impl Checker {
         // A missing bound can leave a field's associated type without a layout.
         settle_obligations(self)
         // What is read of the fields of a type with arguments, from here on, is found once.
+        let env = self.names.scope.env
         let program = &mut *self.names.program
         for ty in &self.body.tys {
-            fill(program, *ty)
+            fill(program, *ty, &env)
         }
         for ty in &self.body.pat_tys {
-            fill(program, *ty)
+            fill(program, *ty, &env)
         }
         self.check_matched()
         settle_hidings(self)
@@ -644,13 +645,14 @@ impl Checker {
         let hir = self.body.take_hir(self.heap, param_count, root)
         // Only a body with nothing wrong goes on: one with an error says less than was
         // written.
+        let env = self.names.scope.env
         let program = &mut *self.names.program
-        fill(program, signature.ret)
+        fill(program, signature.ret, &env)
         for binding in &hir.bindings {
-            fill(program, binding.ty)
+            fill(program, binding.ty, &env)
         }
         let program = &*self.names.program
-        if program.errors.len() != error_count || !hir.is_whole(program, signature.ret) {
+        if program.errors.len() != error_count || !hir.is_whole(program, signature.ret, &env) {
             program.assert_reported()
             return None
         }
@@ -848,6 +850,7 @@ impl Checker {
             }
             let usefulness = Usefulness(
                 program: self.names.program,
+                env: self.names.scope.env,
                 package: self.names.program.modules[self.names.scope.module].package,
                 pats: &self.body.pats,
                 tys: &self.body.pat_tys,

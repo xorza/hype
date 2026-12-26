@@ -38,6 +38,7 @@ use program.error.instance_error.RingStep
 use program.error.package_error.PackageError
 use program.error.trait_error.NoDyn
 use program.field.Field
+use program.filled.{Filled, NO_BOUNDS}
 use program.frame.Frame
 use program.generic_param.GenericParam
 use program.impl_block.{ImplBlock, ImplId}
@@ -220,10 +221,10 @@ export struct Program {
     /// The type of each field of a struct or an enum with arguments, its arguments put in
     /// for its parameters, as a run of `substituted`, in the order of its fields' run: a type
     /// a body holds, and every one it holds by value.
-    pub field_tys: Map[TyId, Run],
+    pub field_tys: Map[Filled, Run],
     /// Each struct and enum [`fill`](Self::fill) met whose fields are an error, or that holds
     /// one of those by value.
-    pub broken_tys: Set[TyId],
+    pub broken_tys: Set[Filled],
     pub substituted: Vec[TyId],
     /// How each struct and enum of no parameter that has a layout lies. Any other type has
     /// its own by what it is: [`layout`](Self::layout) gives both.
@@ -837,7 +838,7 @@ impl Program {
         for def in nested.move() {
             let args = NO_ARGS
             let ty = self.types.intern(TyKind.Adt(def:, args:))
-            fill(self, ty)
+            fill(self, ty, &NO_BOUNDS)
         }
         refuse_dyns(&mut Resolver.new(self, first), 0)
         settle_values(&mut Resolver.new(self, first))
@@ -1536,7 +1537,7 @@ impl Program {
     fn push_list(self: &mut Self, elem: TyId, len: u64, values: &Constant) -> GlobalId {
         let len = self.types.values.intern(Value.Int(ty: IntType.Usize, bits: len))
         let array = self.types.intern(TyKind.ArrayTy(elem:, len:))
-        fill(self, array)
+        fill(self, array, &NO_BOUNDS)
         self.push_global(None, array, values)
     }
 
@@ -1554,7 +1555,7 @@ impl Program {
         let array = self.push_list(text, u64.from(texts.len()), &value)
         mut value = Constant(bytes: Vec.new(self.heap), links: Vec.new(self.heap))
         push_wide(&mut value, LinkTarget.Global(array), texts.len())
-        fill(self, ty)
+        fill(self, ty, &NO_BOUNDS)
         self.push_global(None, ty, &value)
     }
 
