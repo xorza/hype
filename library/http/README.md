@@ -26,7 +26,7 @@ client.close()
 
 - **A program has one `Client`** and lends it to each task that asks, as it keeps the connections for the requests that come after.
 - **The settings of TLS are the program's**, lent to the client: whom it trusts to say who a server is, here whom the system does, and a certificate of its own
-  where a server asks for one. A client of `http` alone is lent those of `Trust.new(heap)`, which trusts nobody and reads no file.
+  where a server asks for one. A client of `http` alone is lent those of `Trust.of(Authorities.new(heap))`, which trusts nobody and reads no file.
 - **A status is no error**: `answer.status` tells what became of the request, and an error that nothing did.
 - **`client.send` takes a method, headers and a whole body**, and follows redirects. `client.start` gives an `Exchange`, whose body is written piece by
   piece, while another task may read the answer:

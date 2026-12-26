@@ -40,10 +40,12 @@ is [here](../../docs/research/2026-12-24-cryptography-tls-http.md).
   `Tasks.blocking`, as they may ask the network, which would hold up every other task. Refused: a call from within, as rustls has it.
 - **There are ALPN, a server's name, resumption, and certificates of a client.** The sessions lie in the client's settings, of 256 names at most, as
   rustls'. Left out too: early data, which can be sent again by whoever recorded it, a log of the keys, and compressed certificates.
-- **`Trust.new` trusts nobody but who is added, and webpki judges it on every system**, as an empty
+- **`Trust.of(authorities)` trusts these alone, and webpki judges it on every system**, as an empty
   [`RootCertStore`](https://docs.rs/rustls/latest/rustls/struct.RootCertStore.html), for a program whose one authority is its own and for a server
   that asks a client's certificate. `Trust.system` is the other way to make one. Refused: a `Trust` of the system's alone, by which such a program takes
   each public authority too.
+- **`add_pem` adds all of a text or none of it**, so a file with a mistake far down trusts nobody of it. Refused: those before the mistake, by which who is trusted
+  hangs on the order of a file.
 - **`SSL_CERT_FILE` is not read**, as `Trust.system` says `uses Fs` and no `Env`. A program that wants it gives the file to `add_pem`. Refused: `Env` in the
   signature of every program that connects, for the few that are told another list so. Cost: Go, OpenSSL and
   [rustls-native-certs](https://docs.rs/rustls-native-certs/latest/rustls_native_certs/) read it, so a system that sets it for all is not followed.
@@ -83,7 +85,8 @@ is [here](../../docs/research/2026-12-24-cryptography-tls-http.md).
   it. Refused: the settings shared by an `Arc`, as rustls has them, a count that each connection changes.
 - **A server's protocols go by its order, and a client that offers none of them is refused**, as [RFC 7301](https://www.rfc-editor.org/rfc/rfc7301#section-3.2) has it.
   One that offers no protocol at all is served.
-- **`ask_certificate` takes a `Trust` of the program's own and refuses `Trust.system`**, which would let in whoever has a certificate for a name of the
+- **Whom a program lists by itself is a type of its own, `Authorities`, and `ask_certificate` takes one and no `Trust`**, as rustls has a
+  `RootCertStore` and two verifiers. So a server cannot ask its clients by the system's list, which would let in whoever has a certificate for a name of the
   internet, and which only two of the systems could be asked about. So a server judges a client as it comes, and never stops at a certificate as a client does.
 - **A certificate is judged again as a session goes on, or the session ends**: a server judges its client's at each connection, and a client's sessions end
   seven days after the server showed itself, however many followed, as [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-4.6.1) recommends.

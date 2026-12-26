@@ -1,0 +1,169 @@
+//! The authorities that a program lists by itself.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use msgs.deframer.buffers.MAX_HANDSHAKE_SIZE
+use msgs.handshake.{CertificateChain, DistinguishedName}
+use pki_types.pem.{Error, SectionKind, SliceIter}
+use std.time.Time
+use verification.error.CertificateError
+use verification.roots.RootCertStore
+use verification.webpki
+use webpki.test_pki.{Party, authority, pem, some}
+
+/// The names in a request for a certificate stand in a list whose length has two bytes, in an extension beside another by 1.3, and a
+/// message of 64 KiB is the longest that this side would take itself. All else in it takes less than the rest.
+comptime HINTS_SIZE_MAX: usize = MAX_HANDSHAKE_SIZE - 1024
+
+/// Those whose word on a certificate counts: on a server's by `Trust.of`, and on a client's by `ServerConfig.ask_certificate`.
+export struct Authorities { heap: Heap, pub roots: RootCertStore }
+
+/// Why a certificate is not added to those trusted.
+@non_exhaustive
+@derive(Copy, Eq)
+export enum AddError {
+    /// The text of PEM has something wrong.
+    Pem(error: Error),
+    /// The text has no certificate.
+    NoCertificate,
+    /// A certificate is none that can be read.
+    Certificate(error: CertificateError),
+}
+
+impl Authorities {
+    /// None.
+    export fn new(heap: Heap) -> Authorities {
+        Authorities(heap:, roots: RootCertStore.empty(heap))
+    }
+
+    /// Adds the authority of a certificate, given as DER.
+    export fn add_der(self: &mut Self, certificate: &[u8]) -> Result[(), AddError] {
+        self.roots.add(certificate) catch error { fail AddError.Certificate(error) }
+    }
+
+    /// Adds the authority of each certificate in a text of PEM, as a file with one has it, or of none where one is an error.
+    export fn add_pem(self: &mut Self, text: &[u8]) -> Result[(), AddError] {
+        let before = self.roots.mark()
+        let added = each_certificate(self.heap, text, |der| self.add_der(der))
+        if added is Err(_) {
+            self.roots.cut_to(before)
+        }
+        added
+    }
+
+    /// How many there are.
+    pub fn len(self: &Self) -> usize {
+        self.roots.len()
+    }
+
+    /// Whether these certificates of a client, its own first, are by an authority trusted here.
+    pub fn verify_client(
+        self: &Self,
+        heap: Heap,
+        chain: &CertificateChain,
+        now: Time,
+    ) -> Result[(), CertificateError] {
+        webpki.verify_client_cert(heap, &self.roots, chain, now)
+    }
+
+    /// The names of the authorities, by which a client knows which of its certificates to show: none where they do not fit in the
+    /// request for one.
+    pub fn root_hint_subjects(self: &Self, heap: Heap) -> Vec[DistinguishedName] {
+        let names = self.roots.subjects(heap)
+        mut size = 0_usize
+        for name in &names {
+            size += 2 + name.bytes.len()
+        }
+        if size > HINTS_SIZE_MAX { Vec.new(heap) } else { names }
+    }
+}
+
+/// Hands `add` each certificate of a text of PEM, as DER, up to one that is an error.
+pub fn each_certificate(
+    heap: Heap,
+    text: &[u8],
+    add: &mut fn(&[u8]) -> Result[(), AddError],
+) -> Result[(), AddError] {
+    mut count = 0_usize
+    for section in SliceIter.new(heap, text) {
+        let section = section.move() catch error { fail AddError.Pem(error) }
+        if section.kind == SectionKind.Certificate {
+            add(section.der.as_slice())?
+            count += 1
+        }
+    }
+    if count == 0 {
+        fail AddError.NoCertificate
+    }
+}
+
+impl Show for AddError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Pem(error) => out.write("${error}"),
+            .NoCertificate => out.put("there is no certificate in the text"),
+            .Certificate(error) => out.write("${error}"),
+        }
+    }
+}
+
+test "the names of authorities are said where a request has room for all of them" fn(heap: Heap) {
+    let issuer = Party.new(heap, "issuer", 1)
+    // What stands around a name of so many bytes: two of its length in the list, four in each of the sequence, the set and the attribute
+    // of DER around it and of the text itself, and five of the attribute's kind.
+    let around = 2 + 4 * 4 + 5_usize
+    for (len:, count:) in &[
+        (len: HINTS_SIZE_MAX - around, count: 1_usize),
+        (len: HINTS_SIZE_MAX - around + 1, count: 0),
+    ] {
+        let name = Vec.filled(heap, *len, 0x61_u8)
+        let name = some(Str.from_bytes(name.as_slice()))
+        mut authorities = Authorities.new(heap)
+        let long = authority(heap, &Party.new(heap, name, 2), &issuer)
+        assert(authorities.add_der(long.as_slice()) is Ok(_))
+        assert(authorities.root_hint_subjects(heap).len() == *count)
+    }
+}
+
+/// A certificate that is none.
+@when(test)
+pub comptime BAD_PEM = "-----BEGIN CERTIFICATE-----\nMAEA\n-----END CERTIFICATE-----\n"
+
+test "a file of certificates is trusted, or none of it" fn(heap: Heap) {
+    let one = Party.new(heap, "one", 1)
+    let two = Party.new(heap, "two", 2)
+    let text = pem(heap, authority(heap, &one, &one).as_slice())
+    let other = pem(heap, authority(heap, &two, &two).as_slice())
+    let both = String.from(heap, "${text}between\n${other}")
+
+    mut authorities = Authorities.new(heap)
+    assert(authorities.add_pem(both.as_str().as_bytes()) is Ok(_))
+    assert(authorities.len() == 2)
+    let names = authorities.root_hint_subjects(heap)
+
+    let no_certificate = authorities.add_pem("no certificate".as_bytes())
+    assert(no_certificate == Err(AddError.NoCertificate))
+    let expected = AddError.Certificate(CertificateError.BadEncoding)
+    assert(authorities.add_pem(BAD_PEM.as_bytes()) == Err(expected))
+    let cut = &text.as_str().as_bytes()[..text.len() - 10]
+    assert(authorities.add_pem(cut) == Err(AddError.Pem(Error.MissingSectionEnd)))
+    // One that is right before the one that is not.
+    let half = String.from(heap, "${text}${BAD_PEM}")
+    assert(authorities.add_pem(half.as_str().as_bytes()) == Err(expected))
+    assert(authorities.len() == 2)
+
+    // What was taken back is no part of what comes after it.
+    assert(authorities.add_pem(text.as_str().as_bytes()) is Ok(_))
+    let after = authorities.root_hint_subjects(heap)
+    assert(after.len() == 3)
+    for nth in 0..2_usize {
+        assert(after[nth].bytes == names[nth].bytes)
+    }
+    assert(after[2].bytes == names[0].bytes)
+}

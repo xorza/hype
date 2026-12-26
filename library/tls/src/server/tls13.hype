@@ -398,7 +398,7 @@ fn emit_certificate_req(
     common: &CommonState,
     client_auth: &ClientAuth,
 ) {
-    let names = client_auth.trust.root_hint_subjects(common.heap)
+    let names = client_auth.authorities.root_hint_subjects(common.heap)
     let request = CertificateRequestPayloadTls13(
         context: PayloadU8.new(Vec.new(common.heap)),
         extensions: CertificateRequestExtensions(
@@ -514,7 +514,7 @@ impl ExpectCertificate {
                 Error.NoCertificatesPresented,
             )
         }
-        client_auth.trust.verify_client(common.heap, &chain, Clock.time()) catch error {
+        client_auth.authorities.verify_client(common.heap, &chain, Clock.time()) catch error {
             fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
         }
         ServerState.ExpectCertificateVerify(

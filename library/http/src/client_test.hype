@@ -26,6 +26,7 @@ use std.random.Random
 use std.random.handed.HandedRandom
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
+use tls.authorities.Authorities
 use tls.client.config.ClientConfig
 use tls.trust.Trust
 use url.Url
@@ -42,7 +43,7 @@ fn met[R: Send](
     job: &mut async fn(&Client) -> R uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
 ) -> R
         uses Random, Tasks {
-    let trust = Trust.new(heap)
+    let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
     let world = World.new(heap, Weather.USUAL)
     for name in &["a", "b"] {
@@ -921,7 +922,7 @@ test "a server that is not reached is given up, and so is its place" fn(heap: He
 @cases(20)
 test "a request that is stopped takes no connection from another" fn(heap: Heap)
         uses Random, Tasks {
-    let trust = Trust.new(heap)
+    let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
     let world = World.new(heap, Weather.USUAL)
     world.name("a", &[Ip.V4([192, 0, 2, 1])])

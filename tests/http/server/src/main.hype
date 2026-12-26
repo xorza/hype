@@ -26,9 +26,9 @@ use std.out.Out
 use std.random.Random
 use std.signals.Signals
 use std.tasks.Tasks
+use tls.authorities.Authorities
 use tls.provider.sign.CertifiedKey
 use tls.server.config.{ClientCertificate, ServerConfig}
-use tls.trust.Trust
 
 comptime BODY_MAX = 100_000_000_usize
 
@@ -49,9 +49,11 @@ async fn main(heap: Heap)
         ) catch why { panic("${why}") }
         mut of_tls = ServerConfig.new(heap, certified.move())
         if !args[3].is_empty() {
-            mut trust = Trust.new(heap)
-            trust.add(heap, read_file(heap, args[3]).as_slice()) catch _ { panic("no authority") }
-            of_tls.ask_certificate(trust.move(), ClientCertificate.Required)
+            mut authorities = Authorities.new(heap)
+            authorities.add_der(read_file(heap, args[3]).as_slice()) catch _ {
+                panic("no authority")
+            }
+            of_tls.ask_certificate(authorities.move(), ClientCertificate.Required)
         }
         config = Some(of_tls.move())
     }

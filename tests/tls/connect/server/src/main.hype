@@ -17,10 +17,10 @@ use std.net.address.{Address, Ip}
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
+use tls.authorities.Authorities
 use tls.provider.sign.CertifiedKey
 use tls.server.config.{ClientCertificate, ServerConfig}
 use tls.stream.{TlsError, TlsStream}
-use tls.trust.Trust
 
 async fn main(heap: Heap) -> u8
         uses Clock, Env, Fs, Net, Out, Random, Tasks {
@@ -38,9 +38,9 @@ async fn main(heap: Heap) -> u8
     mut config = ServerConfig.new(heap, certified.move())
     let protocols = &args[5..if args[5].is_empty() { 5 } else { 6 }]
     if !args[6].is_empty() {
-        mut trust = Trust.new(heap)
-        trust.add(heap, read_file(heap, args[6]).as_slice()) catch _ { panic("no authority") }
-        config.ask_certificate(trust.move(), ClientCertificate.Required)
+        mut authorities = Authorities.new(heap)
+        authorities.add_der(read_file(heap, args[6]).as_slice()) catch _ { panic("no authority") }
+        config.ask_certificate(authorities.move(), ClientCertificate.Required)
     }
 
     let listener = Net.listen(Address(ip: Ip.V4([127, 0, 0, 1]), port: 0)) catch _ {

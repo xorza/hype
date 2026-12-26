@@ -16,6 +16,7 @@ use std.net.address.{Address, Ip}
 use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
+use tls.authorities.Authorities
 use tls.provider.sign.CertifiedKey
 use tls.server.config.ServerConfig
 use tls.trust.Trust
@@ -48,11 +49,16 @@ pub fn certificate(heap: Heap) -> CertifiedKey {
     }
 }
 
+/// Those by whose word the certificate is right.
+pub fn its_authorities(heap: Heap) -> Authorities {
+    mut authorities = Authorities.new(heap)
+    authorities.add_der(bytes_of(heap, CERTIFICATE).as_slice()) catch why { panic("${why}") }
+    authorities
+}
+
 /// Trusts who has the certificate.
 pub fn trust_in_it(heap: Heap) -> Trust {
-    mut trust = Trust.new(heap)
-    trust.add(heap, bytes_of(heap, CERTIFICATE).as_slice()) catch why { panic("${why}") }
-    trust
+    Trust.of(its_authorities(heap))
 }
 
 /// The bytes that a text of hexadecimal digits is.

@@ -29,6 +29,7 @@ use std.net.Net
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
+use tls.authorities.Authorities
 use tls.client.config.ClientConfig
 use tls.provider.sign.CertifiedKey
 use tls.trust.Trust
@@ -55,8 +56,8 @@ async fn main(heap: Heap) -> u8
             "eight arguments: an authority, a certificate, a key, a way, a count, how many at once, a method and an address",
         )
     }
-    mut trust = Trust.new(heap)
-    trust.add(heap, read_file(heap, args[1]).as_slice()) catch _ { panic("not a certificate") }
+    mut trust = Trust.of(Authorities.new(heap))
+    trust.add_der(read_file(heap, args[1]).as_slice()) catch _ { panic("not a certificate") }
     mut config = ClientConfig.new(heap, &trust)
     if !args[2].is_empty() {
         let certificate = read_file(heap, args[2])

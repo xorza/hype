@@ -1,42 +1,36 @@
 //! Whom a program trusts to say who a server is.
 
+use authorities.{AddError, Authorities, BAD_PEM, each_certificate}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, unreachable}
+use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use msgs.base.PayloadU24
-use msgs.deframer.buffers.MAX_HANDSHAKE_SIZE
-use msgs.handshake.{CertificateChain, DistinguishedName}
+use msgs.handshake.CertificateChain
 use native_certs.{CERTIFICATE_DIRS, CERTIFICATE_FILE_NAMES, load_native_certs}
-use pki_types.pem.{Error, SectionKind, SliceIter}
 use pki_types.server_name.ServerName
 use std.fs.Fs
 use std.time.Time
 use verification.error.CertificateError
-use verification.roots.RootCertStore
 use verification.{system, webpki}
 use webpki.test_pki.{
     IS_CLIENT, IS_SERVER, Params, Party, authority, certificate, dns_name, pem, some,
 }
 
-/// The names in a request for a certificate stand in a list whose length has two bytes, in an extension beside another by 1.3, and a
-/// message of 64 KiB is the longest that this side would take itself. All else in it takes less than the rest.
-comptime HINTS_SIZE_MAX: usize = MAX_HANDSHAKE_SIZE - 1024
-
-/// The authorities whose word on a certificate counts. It is made once, and lent to each connection.
-export struct Trust { judge: Judge, is_system: bool }
+/// Whom a client trusts to say who a server is. It is made once, and lent to each connection.
+export struct Trust { judge: Judge }
 
 /// Who says whether a certificate is to be trusted.
 enum Judge {
     /// webpki, by these authorities.
-    WebPki(roots: RootCertStore),
+    WebPki(authorities: Authorities),
     /// The system, which trusts these certificates beside its own.
-    System(extra_roots: Vec[Vec[u8]]),
+    System(heap: Heap, extra_roots: Vec[Vec[u8]]),
 }
 
 /// Why no authority of the system's is known.
@@ -49,22 +43,10 @@ export enum TrustError {
     Unreadable(error: IoError),
 }
 
-/// Why a certificate is not added to those trusted.
-@non_exhaustive
-@derive(Copy, Eq)
-export enum AddError {
-    /// The text of PEM has something wrong.
-    Pem(error: Error),
-    /// The text has no certificate.
-    NoCertificate,
-    /// A certificate is none that can be read.
-    Certificate(error: CertificateError),
-}
-
 impl Trust {
-    /// Trusts nobody but who is added, on every system.
-    export fn new(heap: Heap) -> Trust {
-        Trust(judge: Judge.WebPki(RootCertStore.empty(heap)), is_system: false)
+    /// Trusts these authorities alone, on every system.
+    export fn of(authorities: Authorities) -> Trust {
+        Trust(judge: Judge.WebPki(authorities.move()))
     }
 
     /// Trusts whom the system trusts, and who is added. On macOS and Windows the system is asked about each certificate, and on Linux
@@ -72,84 +54,47 @@ impl Trust {
     export fn system(heap: Heap) -> Result[Trust, TrustError]
             uses Fs {
         if system.IS_ASKED {
-            return Trust(judge: Judge.System(Vec.new(heap)), is_system: true)
+            return Trust(judge: Judge.System(heap:, extra_roots: Vec.new(heap)))
         }
         let found = load_native_certs(heap, &CERTIFICATE_FILE_NAMES, &CERTIFICATE_DIRS)
-        mut roots = RootCertStore.empty(heap)
+        mut authorities = Authorities.new(heap)
         for cert in found.certs.iter() {
             // "Parse the given DER-encoded certificates and add all that can be parsed in a best-effort fashion", as rustls does:
             // the lists of the systems often include very old or otherwise nonstandard certificates.
-            let _ = roots.add(cert.as_slice())
+            let _ = authorities.add_der(cert.as_slice())
         }
-        if roots.len() == 0 {
+        if authorities.len() == 0 {
             fail if found.error is Some(error) {
                 TrustError.Unreadable(error)
             } else {
                 TrustError.NoAuthorities
             }
         }
-        Trust(judge: Judge.WebPki(roots.move()), is_system: true)
+        Trust.of(authorities.move())
     }
 
     /// Trusts the authority of a certificate too, given as DER.
-    export fn add(self: &mut Self, heap: Heap, certificate: &[u8]) -> Result[(), CertificateError] {
+    export fn add_der(self: &mut Self, certificate: &[u8]) -> Result[(), AddError] {
         match &mut self.judge {
-            .WebPki(roots) => roots.add(certificate),
-            .System(extra_roots) => {
-                // The system would tell of one that it cannot read only as it is asked about another.
-                RootCertStore.empty(heap).add(certificate)?
-                extra_roots.push(Vec.from_slice(heap, certificate))
+            .WebPki(authorities) => authorities.add_der(certificate),
+            .System(heap:, extra_roots:) => add_extra(*heap, extra_roots, certificate),
+        }
+    }
+
+    /// Trusts the authority of each certificate too that is in a text of PEM, as a file with one has it, or of none where one is an
+    /// error.
+    export fn add_pem(self: &mut Self, text: &[u8]) -> Result[(), AddError] {
+        match &mut self.judge {
+            .WebPki(authorities) => authorities.add_pem(text),
+            .System(heap:, extra_roots:) => {
+                let before = extra_roots.len()
+                let added = each_certificate(*heap, text, |der| add_extra(*heap, extra_roots, der))
+                if added is Err(_) {
+                    extra_roots.truncate(before)
+                }
+                added
             },
         }
-    }
-
-    /// Trusts the authority of each certificate too that is in a text of PEM, as a file with one has it. Where one is an error, those
-    /// before it are added.
-    export fn add_pem(self: &mut Self, heap: Heap, text: &[u8]) -> Result[(), AddError] {
-        mut count = 0_usize
-        for section in SliceIter.new(heap, text) {
-            let section = section.move() catch error { fail AddError.Pem(error) }
-            if section.kind == SectionKind.Certificate {
-                let _ = self.add(heap, section.der.as_slice()) catch error {
-                    fail AddError.Certificate(error)
-                }
-                count += 1
-            }
-        }
-        if count == 0 {
-            fail AddError.NoCertificate
-        }
-    }
-
-    pub fn is_system(self: &Self) -> bool {
-        self.is_system
-    }
-
-    /// Whether these certificates of a client, its own first, are by an authority trusted here, which is not `Trust.system`.
-    pub fn verify_client(
-        self: &Self,
-        heap: Heap,
-        chain: &CertificateChain,
-        now: Time,
-    ) -> Result[(), CertificateError] {
-        match &self.judge {
-            .WebPki(roots) => webpki.verify_client_cert(heap, roots, chain, now),
-            .System(_) => unreachable(),
-        }
-    }
-
-    /// The names of the authorities, by which a client knows which of its certificates to show: none where they do not fit in the
-    /// request for one.
-    pub fn root_hint_subjects(self: &Self, heap: Heap) -> Vec[DistinguishedName] {
-        let names = match &self.judge {
-            .WebPki(roots) => roots.subjects(heap),
-            .System(_) => unreachable(),
-        }
-        mut size = 0_usize
-        for name in &names {
-            size += 2 + name.bytes.len()
-        }
-        if size > HINTS_SIZE_MAX { Vec.new(heap) } else { names }
     }
 
     /// Whether the certificate `end_entity` is that of the server `server_name`, by an authority trusted here, at the time `now`.
@@ -166,10 +111,11 @@ impl Trust {
         now: Time,
     ) -> Result[(), CertificateError] {
         match &self.judge {
-            .WebPki(roots) => {
+            .WebPki(authorities) => {
+                let roots = &authorities.roots
                 webpki.verify_server_cert(heap, roots, end_entity, intermediates, server_name, now)
             },
-            .System(extra_roots) => {
+            .System(extra_roots:, ..) => {
                 system.verify_server_cert(
                     heap,
                     extra_roots.as_slice(),
@@ -195,14 +141,14 @@ impl Show for TrustError {
     }
 }
 
-impl Show for AddError {
-    fn show(self: &Self, out: &mut Writer) {
-        match *self {
-            .Pem(error) => out.write("${error}"),
-            .NoCertificate => out.put("there is no certificate in the text"),
-            .Certificate(error) => out.write("${error}"),
-        }
-    }
+/// The system would tell of one that it cannot read only as it is asked about another.
+fn add_extra(
+    heap: Heap,
+    extra_roots: &mut Vec[Vec[u8]],
+    certificate: &[u8],
+) -> Result[(), AddError] {
+    Authorities.new(heap).add_der(certificate)?
+    extra_roots.push(Vec.from_slice(heap, certificate))
 }
 
 /// Holds a trust that trusts nobody of the test to who is added to it.
@@ -232,8 +178,8 @@ fn hold(heap: Heap, mut trust: Trust) {
     let of_server = of_server.as_slice()
 
     assert(verify(&trust, of_server, "example.com", now) is Err(.UnknownIssuer))
-    assert(trust.add(heap, &[0x30, 1, 0]) is Err(.BadEncoding))
-    assert(trust.add(heap, trusted.as_slice()) is Ok(_))
+    assert(trust.add_der(&[0x30, 1, 0]) is Err(.Certificate(.BadEncoding)))
+    assert(trust.add_der(trusted.as_slice()) is Ok(_))
 
     assert(verify(&trust, of_server, "example.com", now) == Ok(()))
     assert(verify(&trust, of_server, "EXAMPLE.com.", now) == Ok(()))
@@ -246,7 +192,23 @@ fn hold(heap: Heap, mut trust: Trust) {
 }
 
 test "a server is trusted by the word of who is added" fn(heap: Heap) {
-    hold(heap, Trust.new(heap))
+    hold(heap, Trust.of(Authorities.new(heap)))
+}
+
+test "a text of certificates is trusted by the system too, or none of it" fn(heap: Heap) {
+    let one = Party.new(heap, "one", 1)
+    let text = pem(heap, authority(heap, &one, &one).as_slice())
+    mut trust = Trust(judge: Judge.System(heap:, extra_roots: Vec.new(heap)))
+    let count = |trust: &Trust| match &trust.judge {
+        .WebPki(_) => 0,
+        .System(extra_roots:, ..) => extra_roots.len(),
+    }
+    assert(trust.add_pem(text.as_str().as_bytes()) is Ok(_))
+    assert(count(&trust) == 1)
+    let bad = String.from(heap, "${text}${BAD_PEM}")
+    let expected = AddError.Certificate(CertificateError.BadEncoding)
+    assert(trust.add_pem(bad.as_str().as_bytes()) == Err(expected))
+    assert(count(&trust) == 1)
 }
 
 test "a server is trusted by the word of who is added beside the system's" fn(heap: Heap)
@@ -261,8 +223,11 @@ test "a server is trusted by the word of who is added beside the system's" fn(he
 test "a certificate is for whom it says, or for all where it says nothing" fn(heap: Heap) {
     let root = Party.new(heap, "root", 1)
     let someone = Party.new(heap, "someone", 2)
-    mut trust = Trust.new(heap)
-    assert(trust.add(heap, authority(heap, &root, &root).as_slice()) is Ok(_))
+    let of_root = authority(heap, &root, &root)
+    mut authorities = Authorities.new(heap)
+    assert(authorities.add_der(of_root.as_slice()) is Ok(_))
+    mut trust = Trust.of(Authorities.new(heap))
+    assert(trust.add_der(of_root.as_slice()) is Ok(_))
     let san = dns_name(heap, "example.com")
     let name = some(ServerName.parse("example.com"))
     let now = Time.from_unix(1_750_000_000, 0)
@@ -278,48 +243,6 @@ test "a certificate is for whom it says, or for all where it says nothing" fn(he
         let verified = trust.verify_server(heap, der.as_slice(), &[], name, &[], now)
         assert(verified == *as_server)
         let chain = CertificateChain.from(heap, [PayloadU24.new(der.move())])
-        assert(trust.verify_client(heap, &chain, now) == *as_client)
+        assert(authorities.verify_client(heap, &chain, now) == *as_client)
     }
-}
-
-test "the names of authorities are said where a request has room for all of them" fn(heap: Heap) {
-    let issuer = Party.new(heap, "issuer", 1)
-    // What stands around a name of so many bytes: two of its length in the list, four in each of the sequence, the set and the attribute
-    // of DER around it and of the text itself, and five of the attribute's kind.
-    let around = 2 + 4 * 4 + 5_usize
-    for (len:, count:) in &[
-        (len: HINTS_SIZE_MAX - around, count: 1_usize),
-        (len: HINTS_SIZE_MAX - around + 1, count: 0),
-    ] {
-        let name = Vec.filled(heap, *len, 0x61_u8)
-        let name = some(Str.from_bytes(name.as_slice()))
-        mut trust = Trust.new(heap)
-        let long = authority(heap, &Party.new(heap, name, 2), &issuer)
-        assert(trust.add(heap, long.as_slice()) is Ok(_))
-        assert(trust.root_hint_subjects(heap).len() == *count)
-    }
-}
-
-test "a file of certificates is trusted" fn(heap: Heap) {
-    let one = Party.new(heap, "one", 1)
-    let two = Party.new(heap, "two", 2)
-    let text = pem(heap, authority(heap, &one, &one).as_slice())
-    let other = pem(heap, authority(heap, &two, &two).as_slice())
-    let both = String.from(heap, "${text}between\n${other}")
-
-    mut trust = Trust.new(heap)
-    assert(trust.add_pem(heap, both.as_str().as_bytes()) is Ok(_))
-    let count = |trust: &Trust| match &trust.judge {
-        .WebPki(roots) => roots.len(),
-        .System(extra_roots) => extra_roots.len(),
-    }
-    assert(count(&trust) == 2)
-
-    assert(trust.add_pem(heap, "no certificate".as_bytes()) == Err(AddError.NoCertificate))
-    let bad = "-----BEGIN CERTIFICATE-----\nMAEA\n-----END CERTIFICATE-----\n"
-    let expected = AddError.Certificate(CertificateError.BadEncoding)
-    assert(trust.add_pem(heap, bad.as_bytes()) == Err(expected))
-    let cut = &text.as_str().as_bytes()[..text.len() - 10]
-    assert(trust.add_pem(heap, cut) == Err(AddError.Pem(Error.MissingSectionEnd)))
-    assert(count(&trust) == 2)
 }

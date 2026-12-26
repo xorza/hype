@@ -13,6 +13,7 @@ use core.vec.Vec
 use std.input.In
 use std.out.Out
 use std.time.Time
+use tls.authorities.Authorities
 use tls.pki_types.server_name.ServerName
 use tls.trust.Trust
 use tls.verification.error.CertificateError
@@ -37,10 +38,10 @@ fn answer(heap: Heap, line: &Str) -> &Str from static {
     let name = ServerName.parse(word()) else { return "NoName" }
     let now = i64.parse(word()) catch _ { panic("a time is no number") }
 
-    mut trust = Trust.new(heap)
+    mut trust = Trust.of(Authorities.new(heap))
     for authority in authorities.iter() {
         // One that cannot be read is left out, as `RootCertStore.add_parsable_certificates` does.
-        let _ = trust.add(heap, authority.as_slice())
+        let _ = trust.add_der(authority.as_slice())
     }
     mut views = Vec.new(heap)
     for intermediate in intermediates.iter() {

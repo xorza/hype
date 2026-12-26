@@ -67,7 +67,7 @@ let stream = TlsStream.accept(heap, tcp.move(), &config, &["http/1.1"], Duration
   every six hours, so two processes that share a name do not know each other's. By 1.3 each connection has fresh keys all the same. By 1.2 it goes on
   with those of the session, so who steals the key of a server's sessions reads the connections of the hours it counts for.
 - **`ServerConfig.add_certificate` serves another name**, chosen by the one that the client asks for.
-- **`ServerConfig.ask_certificate` has clients show who they are**, by an authority of the program's own, and `peer_certificates` gives what one showed.
+- **`ServerConfig.ask_certificate` has clients show who they are**, by one of the `Authorities` that the program lists, and `peer_certificates` gives what one showed.
   A client shows its own by `ClientConfig.present_certificate`.
 - **`conn.Connection` is the same with no input or output**, for a protocol that starts in the clear or runs over something else.
 - **`Trust.verify_server` answers about a certificate alone.**
@@ -86,7 +86,7 @@ allow_effects = (
 
 macOS and Windows are asked about each certificate, so who the machine's owner trusts or distrusts counts, and what was revoked is refused. On Linux
 webpki decides by the list that the distribution keeps, and nobody is asked what was revoked, as in Go. `SSL_CERT_FILE` is not read: a program
-that wants it gives the file to `add_pem`. `Trust.new` trusts nobody but who is added, and is judged by webpki on every system.
+that wants it gives the file to `add_pem`. `Trust.of(authorities)` trusts the `Authorities` that a program lists and nobody else, and is judged by webpki on every system.
 
 ## What differs from its sources
 

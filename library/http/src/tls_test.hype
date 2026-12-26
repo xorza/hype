@@ -20,6 +20,7 @@ use std.net.{Net, TcpListener, TcpStream}
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
+use tls.authorities.Authorities
 use tls.client.config.ClientConfig
 use tls.error.Error
 use tls.pki_types.server_name.ServerName
@@ -27,7 +28,9 @@ use tls.server.config.{ClientCertificate, ServerConfig}
 use tls.stream.{TlsError, TlsStream}
 use tls.trust.Trust
 use tls.verification.error.CertificateError
-use tls_world.{AT, CERTIFICATE, at_home, bytes_of, certificate, served, trust_in_it}
+use tls_world.{
+    AT, CERTIFICATE, at_home, bytes_of, certificate, its_authorities, served, trust_in_it,
+}
 use transport.Transport
 use url.Url
 
@@ -58,7 +61,7 @@ test "https goes over one connection as http does, and each end knows the other"
     at_home(heap, async |listener| {
         let known = ServerConfig.new(heap, certificate(heap))
         mut asks = ServerConfig.new(heap, certificate(heap))
-        asks.ask_certificate(trust_in_it(heap), ClientCertificate.Required)
+        asks.ask_certificate(its_authorities(heap), ClientCertificate.Required)
         let nobody = ClientConfig.new(heap, &trust)
         mut somebody = ClientConfig.new(heap, &trust)
         somebody.present_certificate(certificate(heap))
@@ -95,7 +98,7 @@ test "https goes over one connection as http does, and each end knows the other"
 
 test "a server that nobody trusts, or that is no name, is not asked" fn(heap: Heap)
         uses Random, Tasks {
-    let of_none = Trust.new(heap)
+    let of_none = Trust.of(Authorities.new(heap))
     let of_it = trust_in_it(heap)
     at_home(heap, async |listener| {
         let server = ServerConfig.new(heap, certificate(heap))

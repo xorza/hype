@@ -3,12 +3,12 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/server_conn.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/handy.rs
 
+use authorities.Authorities
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.wipe
-use core.panic.assert
 use core.vec.Vec
 use enums.SignatureScheme
 use msgs.codec.Codec
@@ -18,7 +18,6 @@ use provider.sign.CertifiedKey
 use std.clock.Clock
 use std.random.Random
 use ticketer.TicketRotator
-use trust.Trust
 use webpki.end_entity.EndEntityCert
 
 /// What a server's connections have in common. It is made once, and lent to each connection: the sessions of one are known to
@@ -32,7 +31,7 @@ export struct ServerConfig {
 }
 
 /// What a client has to show of itself.
-pub struct ClientAuth { pub trust: Trust, pub need: ClientCertificate }
+pub struct ClientAuth { pub authorities: Authorities, pub need: ClientCertificate }
 
 /// Whether a client may do without a certificate.
 @derive(Copy, Eq)
@@ -61,11 +60,10 @@ impl ServerConfig {
         self.certified.push(certified.move())
     }
 
-    /// Asks each client for a certificate by an authority of `trust`, which `peer_certificates` gives then. `trust` is not
-    /// `Trust.system`: that says of the servers of the world who they are, and a program would let in whoever has a name.
-    export fn ask_certificate(self: &mut Self, trust: Trust, need: ClientCertificate) {
-        assert(!trust.is_system())
-        self.client_auth = Some(ClientAuth(trust: trust.move(), need:))
+    /// Asks each client for a certificate by one of `authorities`, which `peer_certificates` gives then. The system's are not
+    /// among them: they say of the servers of the world who they are, and a program would let in whoever has a name.
+    export fn ask_certificate(self: &mut Self, authorities: Authorities, need: ClientCertificate) {
+        self.client_auth = Some(ClientAuth(authorities: authorities.move(), need:))
     }
 
     /// The ticket that a client keeps `session` as, or `None` where it is too long for one.
@@ -93,7 +91,8 @@ impl ServerConfig {
         // into account the lifetime of the peer's certificate" - RFC8446 4.6.1
         let client_auth = self.client_auth.as_ref() else { return true }
         match session.client_cert_chain.as_ref() {
-            Some(chain) => client_auth.trust.verify_client(heap, chain, Clock.time()) is Ok(_),
+            Some(chain) => client_auth.authorities.verify_client(heap, chain, Clock.time()) is
+                Ok(_),
             // It is of before certificates were asked for.
             None => client_auth.need != ClientCertificate.Required,
         }

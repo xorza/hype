@@ -420,14 +420,6 @@ None is open: each answer is among the decisions of section 2.
 
 Batches 1 and 2 come first, in any order; 3 and 4 need the helper of the tests that 2 brings, and stand in no order to each other. No batch needs a change of a compiler.
 
-#### net-libs-15. Two types for whom a server and a client believe
-Files: `library/tls/src/trust.hype`, `server/config.hype`, `server/tls12.hype`, `server/tls13.hype`, `conn.hype`, `stream_test.hype`, `library/tls/README.md`, `library/http/src/{client_test,tls_test,tls_world}.hype`, `tests/tls/{harness,bogo,connect}`, `tests/http/{client,server}`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/tls/src/server/config.hype:66`: that a server does not ask for clients by the system's list is an `assert` and two `unreachable()` over a flag that `Judge` could contradict. Target: `Authorities`, `Trust.of` and `ask_certificate(authorities, need)`.
-      Test: "a server is trusted by the word of who is added" by `Trust.of`, and the tests of `ask_certificate` by `Authorities`.
-- [ ] `library/tls/src/trust.hype:87`: `add` and `add_pem` take a heap that the value holds, give two types of error for one failure, and `add_pem` leaves the first half of a text that is wrong further on. Target: `add_der` and `add_pem`, both with `AddError`, and nothing added at an error.
-      Test: in "a file of certificates is trusted": a text of one right and one wrong certificate is an error, and the count stays 2.
-
 #### net-libs-16. The state of a connection is one value
 Files: `library/http/src/h1/connection.hype`, `h1/writer.hype`, `h2/session.hype`, `h2/stream.hype`, `h2/mux.hype`, `error.hype`, `server.hype`, `client.hype`, `message.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -464,7 +456,7 @@ Needs: net-libs-16      Waits for the owner: nothing
 
 #### net-libs-21. The public names, before the first release
 Files: the exported types of the three packages, their README, the programs of `tests/{http,tls,crypto}`, and `tests/harness/tests/hype/releases.rs`
-Needs: net-libs-15      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/http/src/error.hype:40`: enums that a protocol extends are closed. Target: `@non_exhaustive` as the decision lists, and a sentence at those that stay closed.
 - [ ] `library/http/src/client.hype:37` and `request.hype:41`: `Exchange` and `Reply` have one exported field and no other, so a program can build one of another's body and meets a panic. Target: `body` is private and `fn body(self: &Self) -> &Body` gives it.
       Test: that such a construction is refused is held by the visibility; the tests of both call `body()`.
@@ -478,7 +470,7 @@ Needs: net-libs-15      Waits for the owner: nothing
 
 #### net-libs-22. What nothing uses
 Files: `library/tls/src/{error,conn,common_state}.hype`, `msgs/handshake.hype`, `client/`, `server/`, `webpki/cert.hype`, `tls13/auth.hype`, `library/http/src/`, `library/crypto/src/ecdh.hype`, `tests/tls/bogo/main.hype`
-Needs: net-libs-15, net-libs-16      Waits for the owner: nothing
+Needs: net-libs-16      Waits for the owner: nothing
 - [ ] `library/tls/src/error.hype:172`, `:174`, `:202`, `:214`, `:216`, `:223`: six variants that nothing makes, and `CertificatePayloadTls13.new` has a parameter that is always empty (`msgs/handshake.hype:1164`). Target: they go, with the arm at `tests/tls/bogo/main.hype:743`.
 - [ ] `library/tls/src/msgs/handshake.hype:672`: the count of the extensions of a hello is a 16 that nothing ties to the struct. Target: `Self.fields.len()`.
 - [ ] `library/tls/src/server/hs.hype:336`, `:389`, `client/hs.hype:632`, `server/config.hype:31`: a parameter `config` that is not read, a function that stands twice, a field that nobody reads. Target: `CommonState.misbehaved`, and the others go.

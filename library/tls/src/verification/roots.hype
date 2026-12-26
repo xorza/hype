@@ -27,6 +27,10 @@ struct Root {
     name_constraints_end: Option[usize],
 }
 
+/// How much a store had at some time.
+@derive(Copy)
+pub struct Mark { byte_count: usize, root_count: usize }
+
 impl RootCertStore {
     /// Create a new, empty `RootCertStore`.
     pub fn empty(heap: Heap) -> RootCertStore {
@@ -49,6 +53,17 @@ impl RootCertStore {
             name_constraints_end = Some(self.bytes.len())
         }
         self.roots.push(Root(start:, subject_end:, spki_end:, name_constraints_end:))
+    }
+
+    /// How much there is, for `cut_to`.
+    pub fn mark(self: &Self) -> Mark {
+        Mark(byte_count: self.bytes.len(), root_count: self.roots.len())
+    }
+
+    /// Takes back what was added after `mark`.
+    pub fn cut_to(self: &mut Self, mark: Mark) {
+        self.bytes.truncate(mark.byte_count)
+        self.roots.truncate(mark.root_count)
     }
 
     /// The number of certificates in the store.

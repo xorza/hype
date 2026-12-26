@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 127 batches with 378 items in nine areas. No question for the owner is open.
+There are 126 batches with 376 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -13,7 +13,7 @@ There are 127 batches with 378 items in nine areas. No question for the owner is
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
-| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 6 | 28 |
+| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 5 | 26 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
@@ -509,8 +509,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | - |
-| net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | net-libs-15 |
+| net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | - |
 | harness-9 | What the documents state wrongly of the language | The design says what is not so | - |
 | harness-11 | Rules and limits that no case shows | Rules that no case shows, before others build on them | harness-9 |
 | harness-13 | The examples of the design are read by both parsers | The examples of the design are parsed | - |
@@ -655,7 +654,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8, backend-25 |
-| net-libs-22 | What nothing uses | What nothing uses in the libraries | net-libs-15, net-libs-16 |
+| net-libs-22 | What nothing uses | What nothing uses in the libraries | net-libs-16 |
 | sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | sema-tables-11, backend-37, front-25, driver-24, core-std-18, net-libs-22 |
 
 ## 5. Decisions of the owner

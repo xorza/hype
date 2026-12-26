@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/conn.rs
 
+use authorities.Authorities
 use client.common.Sessions
 use client.config.ClientConfig
 use client.hs.ClientHelloInput
@@ -612,7 +613,7 @@ test "a message in parts is whole after a record that is passed over" fn(heap: H
     let iv = Iv(bytes: Array.filled(0))
     let typ = ContentType.Handshake
     let version = ProtocolVersion.Tls12
-    let trust = Trust.new(heap)
+    let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
     let name = ServerName.parse("example.com") else { panic("no name") }
     mut connection = with Clock = At(unix_s: 0) { Connection.client(heap, &config, name, &[]) }

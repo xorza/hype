@@ -348,7 +348,7 @@ fn emit_certificate_req(
             [ClientCertificateType.RsaSign, ClientCertificateType.EcdsaSign],
         ),
         sigschemes: Vec.from_slice(common.heap, &SUPPORTED_VERIFY_SCHEMES),
-        canames: client_auth.trust.root_hint_subjects(common.heap),
+        canames: client_auth.authorities.root_hint_subjects(common.heap),
     )
     flight.add(transcript, &HandshakePayload.CertificateRequest(request.move()))
 }
@@ -381,7 +381,7 @@ impl ExpectCertificate {
             hs.transcript.take_messages().drop()
             return Tls12State.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None))
         }
-        client_auth.trust.verify_client(common.heap, &cert_chain, Clock.time()) catch error {
+        client_auth.authorities.verify_client(common.heap, &cert_chain, Clock.time()) catch error {
             fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
         }
         Tls12State.ExpectClientKx(

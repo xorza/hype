@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use authorities.Authorities
 use client.config.ClientConfig
 use common_state.HandshakeKind
 use core.alloc.Heap
@@ -298,7 +299,7 @@ test "a server asks a client who it is" fn(heap: Heap)
     let server = |need: ClientCertificate| {
         with Clock = NOW {
             mut server = cast.server("example.com", 2)
-            server.ask_certificate(cast.trust(), need)
+            server.ask_certificate(cast.authorities(), need)
             server.move()
         }
     }
@@ -365,7 +366,7 @@ test "a session of a client with no certificate is over once one is required" fn
         let client = ClientConfig.new(heap, &trust)
         mut server = cast.server("example.com", 2)
         hold(meet(heap, &client, &server, "example.com"), HandshakeKind.Full).drop()
-        server.ask_certificate(cast.trust(), ClientCertificate.Required)
+        server.ask_certificate(cast.authorities(), ClientCertificate.Required)
         let (server: why, ..) = wrong(meet(heap, &client, &server, "example.com"))
         assert(why == TlsError.Tls(Error.NoCertificatesPresented))
     }
@@ -374,7 +375,7 @@ test "a session of a client with no certificate is over once one is required" fn
 test "a server that no authority vouches for is refused, and told so" fn(heap: Heap)
         uses Random, Tasks {
     let cast = Cast.new(heap)
-    let nobody = Trust.new(heap)
+    let nobody = Trust.of(Authorities.new(heap))
     with Clock = NOW {
         let client = ClientConfig.new(heap, &nobody)
         let server = cast.server("example.com", 2)

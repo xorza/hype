@@ -18,6 +18,7 @@ use std.net.address.{Address, Ip}
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
+use tls.authorities.Authorities
 use tls.client.config.ClientConfig
 use tls.pki_types.server_name.ServerName
 use tls.provider.sign.CertifiedKey
@@ -37,8 +38,8 @@ async fn main(heap: Heap) -> u8
     let server_name = ServerName.parse(args[3]) else { panic("no name of a server") }
     let input = In.read_text(heap) catch _ { panic("no input") }
 
-    mut trust = Trust.new(heap)
-    trust.add(heap, read_file(heap, args[4]).as_slice()) catch _ { panic("not a certificate") }
+    mut trust = Trust.of(Authorities.new(heap))
+    trust.add_der(read_file(heap, args[4]).as_slice()) catch _ { panic("not a certificate") }
     mut config = ClientConfig.new(heap, &trust)
     let protocols = &args[5..if args[5].is_empty() { 5 } else { 6 }]
     if !args[6].is_empty() {
