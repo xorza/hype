@@ -137,7 +137,10 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
   process's own block that Go sets, which nobody documents; the manifest's `longPathAware`, which works only where the machine's owner has set the
   registry too; the mark on every path, after which `/` and `..` mean something else. Cost: a call for each relative path, which asks no disk.
 - **What is only to be read is moved over and taken away on Windows too**, as on the other systems the rights of its folder
-  alone say so: the mark is taken off first, and put back where the system refuses for another reason.
+  alone say so: the system is told to pass over the mark, and a disk that knows no such way has it taken off first and put back.
+  Refused: to take it off on every disk, by which the file's other names lose it.
+- **A file of Windows that is written from its start is opened and then cut**, [as Rust does](https://github.com/rust-lang/rust/issues/115745),
+  since the system makes none anew that is hidden.
 - **A file may be run as a program where the system says so, `Fs.is_program`**, by which `find_program` passes over the others as a
   shell does. On Windows every file may, as none is marked.
 - **A file is made one a program is run from as it is opened**, by `OpenMode.WriteProgram`, as Windows has no such mark.
@@ -146,6 +149,9 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
 - **`Fs.rename` puts a file in the place of a file, and nothing in that of a folder**, on every system. Refused:
   what each system does, as POSIX
   [replaces an empty folder](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html) and Windows does not.
+- **It moves first and asks after a refusal, and a link is a file, whatever it leads to.** Refused: a check before the move, which
+  is old when the move comes. Cost: on Windows a link to a folder is taken away before a file comes in its place, as the
+  system does not do the two at once.
 - **A folder opened to be read is `IsAFolder`**, on every system. Refused: what each does, as Linux and macOS open it and fail the first
   read.
 - **`Fs.remove_all` is an operation, and the walk goes by open folders and follows no link**, as Rust's does since

@@ -463,29 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-3. Files: the right one, on every system
-Files: `std/platform/{system,linux,macos,windows,kernel32}.hype`, `std/fs.hype`, `core/path.hype`, `std/platform/windows_path.hype`, `tests/target/paths.hype`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/platform/system.hype:338`: `rename` follows links to say what `from` and `to` are. A link to nothing cannot be moved, a link to a folder is taken for the folder, a file cannot replace a link to a folder, and on macOS and Windows a folder cannot change the case of
-      its own name. Target: `rename(from, to)` of each system moves first with "not where something is", and asks after `AlreadyExists` with no follow: `from` is a folder → `AlreadyExists`, unless both are one folder by their numbers, which is moved; else it moves again and
-      replaces, and a folder at `to` is `AlreadyExists`. The check before the move stays for a disk that has no such move. `Moved` and `is_taken` go. Whether `RENAME_EXCL` lets a folder change its case is by reading, on macOS.
-      Test: a table in `fs.hype` over `from` and `to` as nothing, file, folder, link to nothing, link to a folder, and what stands at each path after; on macOS and Windows `Foo` to `foo` lists `foo`.
-- [ ] `std/platform/windows.hype:307`: `CREATE_ALWAYS` with `FILE_ATTRIBUTE_NORMAL` fails with `NoPermission` for a hidden or a system file. By reading, on Windows. Target: `OPEN_ALWAYS`, then the file is cut to nothing by `FileEndOfFileInfo` where `ERROR_ALREADY_EXISTS` says
-      that it was there, as [Rust](https://github.com/rust-lang/rust/issues/115745).
-      Test: `windows.hype`: a file made hidden is written over with `ab` after `abc` and reads `ab`, and is hidden still.
-- [ ] `std/platform/windows.hype:452`: `change` takes the mark "only to be read" off after any error, and leaves it off the other names of the file. By reading, on Windows. Target: only after `ERROR_ACCESS_DENIED`. A removal asks `remove_opened` of `windows_folder.hype` first, which ignores the mark. The way
-      back holds the file open and sets the mark again through the handle where the file has another name.
-      Test: `windows.hype`: of two names of one file marked so, `Fs.remove` of the first leaves the second marked; a `remove` that fails as another holds the file leaves the mark.
-- [ ] `std/platform/windows.hype:328`: `info` gives `File` for a device and a pipe, or an error for `NUL`. By reading, on Windows. Target: `GetFileType` first; what is no disk's is `FileKind.Other` with the size 0 and the time 0. `driver` rests on it.
-      Test: `Fs.info("NUL")` is `Ok` with `Other`.
-- [ ] `core/path.hype:68`: `join` puts a `/` after a folder that starts with `\\?\`, where Windows takes no `/`. `volume_len` (`:115`) does not know the mark, so `parent` goes above a share. Target: `join` puts `\` there; `volume_len` counts the mark and the drive or the `UNC\server\share` after it.
-      Test: rows in `tests/target/paths.hype`: `join("\\\\?\\C:\\a", "b")` is `\\?\C:\a\b`; `parent("\\\\?\\UNC\\server\\share")` is `None`; `parent("\\\\?\\C:\\a")` is `\\?\C:\`.
-- [ ] `core/path.hype:76`: `is_inside("", "C:\\x")` is true on Windows, and `is_inside("/w", "/w//")` is true. Target: an empty folder holds no absolute path, and what follows has to hold a byte that is no separator.
-      Test: those two rows beside `("", "/a")`.
-- [ ] `std/fs.hype:286`: two tests of files leave their folder where they fail and then fail for good. Target: `@when(test) pub fn emptied(heap: Heap, name: &Str) -> Result[String, IoError] uses Fs`, which every test of files in `std` starts with.
-      Test: the tests themselves, run twice with the folder left as a failure leaves it.
-- [ ] Test: two `File`s opened by `OpenMode.Append` write `a` and `b` in turn 100 times, and the file holds 200 bytes, none written over.
-
 #### core-std-4. The standard streams
 Files: `std/platform/{system,linux,macos,posix,windows,kernel32}.hype`, `library/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
@@ -805,3 +782,6 @@ Needs: nothing      Waits for the owner: nothing
 - **core-std-2.** `read_names` gives every name of a folder and lets the caller fail in between, instead of one buffer at a time with a flag for more: the caller had nothing to do between two
   buffers. The place of an open folder on Windows is asked by its drive's letter, `VOLUME_NAME_DOS`, and not by `VOLUME_NAME_NT`, as a path of the first kind opens the file too. Where the folder moved meanwhile it is asked again,
   50 times at most. `Removal` counts no open folders: which are open follows from the depth.
+- **core-std-3.** On Windows a file that the system refuses to replace is moved through its open handle, `FileRenameInfoEx` with the flags that pass over the mark and over who has the other open, and the mark is
+  taken off by its path only where a disk lacks that: `MoveFileExW` replaces no file that is held open, so the mark could not be put back through one. `Fs.remove` of a link to a folder takes the link on Windows too, as on the
+  other systems. The tests start with `make_empty`, which gives nothing back, as each names its files by whole paths.

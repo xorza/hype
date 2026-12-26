@@ -10,13 +10,13 @@ use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use fs.{FileInfo, FileKind, Fs, OpenMode}
+use fs.{FileInfo, FileKind, Fs, OpenMode, make_empty}
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
 }
-use platform.buffer.{Buffer, SIZE, new_buffer}
+use platform.buffer.{SIZE, new_buffer}
 use platform.posix
-use platform.system.{FAULT_STACK, Moved, Removed}
+use platform.system.{FAULT_STACK, Itself, Tried, Wanted}
 use time.Time
 
 comptime FCNTL = number(25, 72)
@@ -198,17 +198,16 @@ pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     at_path(STATX, path, 0, STATX_BASIC_STATS, start.address())?.drop()
-    Ok(info_in(&mut buffer))
-}
-
-/// What a `struct statx` says.
-fn info_in(statx: &mut Buffer) -> FileInfo {
-    let start = statx.as_mut_slice().as_mut_ptr()
     unsafe {
-        FileInfo(
-            kind: posix.kind_of(start.add(28).cast().read()),
-            size: start.add(40).cast().read(),
-            modified: Time.from_unix(start.add(112).cast().read(), start.add(120).cast().read()),
+        Ok(
+            FileInfo(
+                kind: posix.kind_of(start.add(28).cast().read()),
+                size: start.add(40).cast().read(),
+                modified: Time.from_unix(
+                    start.add(112).cast().read(),
+                    start.add(120).cast().read(),
+                ),
+            ),
         )
     }
 }
@@ -295,10 +294,8 @@ pub(parent) unsafe fn read_names(
 
 /// Whether what has a name in an open folder is a folder, and no link to one.
 fn is_folder_below(folder: i32, name: &[u8]) -> Result[bool, IoError] {
-    mut buffer = new_buffer()
-    let start = buffer.as_mut_slice().as_mut_ptr().address()
-    match below(folder, STATX, name, AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS, start) {
-        Ok(_) => Ok(info_in(&mut buffer).kind == FileKind.Folder),
+    match itself_below(folder, name) {
+        Ok(there) => Ok(there.is_folder),
         Err(.NotFound) => Ok(false),
         Err(why) => fail why,
     }
@@ -307,9 +304,9 @@ fn is_folder_below(folder: i32, name: &[u8]) -> Result[bool, IoError] {
 pub(parent) unsafe fn remove_below(
     folder: usize,
     name: &[u8],
-    what: Removed,
+    what: Wanted,
 ) -> Result[(), IoError] {
-    let flags = if what == Removed.Folder { AT_REMOVEDIR } else { 0 }
+    let flags = if what == Wanted.Folder { AT_REMOVEDIR } else { 0 }
     below(i32.from(folder), UNLINKAT, name, flags, 0, 0)?.drop()
 }
 
@@ -339,18 +336,45 @@ pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0)?.drop()
 }
 
-pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
+pub(parent) unsafe fn rename_new(from: &Str, to: &Str) -> Result[Tried, IoError] {
+    match rename(from, to, RENAME_NOREPLACE) {
+        Ok(_) => Ok(Tried.Moved),
+        Err(.AlreadyExists) => Ok(Tried.Taken),
+        // `EINVAL`.
+        Err(.Other(22)) => Ok(Tried.Unknown),
+        Err(why) => fail why,
+    }
+}
+
+pub(parent) unsafe fn rename_over(from: &Str, to: &Str) -> Result[(), IoError] {
+    rename(from, to, 0)
+}
+
+fn rename(from: &Str, to: &Str, flags: usize) -> Result[(), IoError] {
     let to = posix.zero_ended(to.as_bytes())
     let to = to.as_slice().as_ptr().address()
-    let folder = usize.wrapping_from(AT_FDCWD)
-    if what == Moved.Folder {
-        match at_path(RENAMEAT2, from, folder, to, RENAME_NOREPLACE) {
-            // `EINVAL`, of a file system that has no such move.
-            Err(.Other(22)) => { },
-            moved => return moved?.drop(),
-        }
+    at_path(RENAMEAT2, from, usize.wrapping_from(AT_FDCWD), to, flags)?.drop()
+}
+
+pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
+    itself_below(AT_FDCWD, path.as_bytes())
+}
+
+/// What a path that starts at an open folder leads to, but no link at its end.
+fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    below(folder, STATX, path, AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS, start.address())?.drop()
+    unsafe {
+        Ok(
+            Itself(
+                is_folder: posix.kind_of(start.add(28).cast().read()) == FileKind.Folder,
+                // The two halves of a disk's number.
+                disk: start.add(136).cast().read(),
+                file: start.add(32).cast().read(),
+            ),
+        )
     }
-    at_path(RENAMEAT2, from, folder, to, 0)?.drop()
 }
 
 /// The kernel says where an open file is by a link in `/proc`.
@@ -621,7 +645,7 @@ test "a file whose name is no text is taken away with its folder" fn(
     heap: Heap,
 ) -> Result[(), IoError]
         uses Fs {
-    Fs.make_folders("build/fs-bytes")?
+    make_empty(heap, "build/fs-bytes")?
     let folder = open_folder(AT_FDCWD, "build/fs-bytes".as_bytes())?
     let file = below(folder, OPENAT, &[0xff], O_WRONLY | O_CREAT, MODE, 0)?
     unsafe {

@@ -45,6 +45,9 @@ fn main(heap: Heap)
         "//server/share/a/b",
         "\\\\server\\share\\a",
         "///a/b",
+        "\\\\?\\C:\\a",
+        "\\\\?\\UNC\\server\\share",
+        "\\\\?\\UNC\\server\\share\\a",
     ]
     for p in &paths {
         show(*p)
@@ -66,6 +69,9 @@ fn main(heap: Heap)
         (folder: "//server/share", path: "/a"),
         (folder: "//server/share/b", path: "/a"),
         (folder: "c:/work", path: "//server/share"),
+        (folder: "\\\\?\\C:\\a", path: "b"),
+        (folder: "\\\\?\\C:\\", path: "b"),
+        (folder: "\\\\?\\UNC\\server\\share", path: "a"),
     ]
     for (folder:, path: p) in &joined {
         Out.print("'${*folder}' '${*p}': '${path.join(heap, *folder, *p)}'")

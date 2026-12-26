@@ -11,7 +11,7 @@ use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.thread_entry
 use platform.buffer.new_buffer
 use platform.{c, posix, system}
-use platform.system.{FAULT_STACK, Moved, Removed}
+use platform.system.{FAULT_STACK, Itself, Tried, Wanted}
 use time.Time
 
 /// Of `renamex_np`.
@@ -231,14 +231,8 @@ pub(parent) unsafe fn read_names(
 
 /// Whether what has a name in an open folder is a folder, and no link to one.
 fn is_folder_below(folder: usize, name: &[u8]) -> Result[bool, IoError] {
-    let name = posix.zero_ended(name)
-    mut buffer = new_buffer()
-    let start = buffer.as_mut_slice().as_mut_ptr()
-    let told = unsafe {
-        done(c.fstatat(c.dirfd(folder), name.as_slice().as_ptr(), start, AT_SYMLINK_NOFOLLOW))
-    }
-    match told {
-        Ok(_) => Ok(unsafe { info_of(start) }.kind == FileKind.Folder),
+    match itself_below(unsafe { c.dirfd(folder) }, name) {
+        Ok(there) => Ok(there.is_folder),
         Err(.NotFound) => Ok(false),
         Err(why) => fail why,
     }
@@ -247,14 +241,14 @@ fn is_folder_below(folder: usize, name: &[u8]) -> Result[bool, IoError] {
 pub(parent) unsafe fn remove_below(
     folder: usize,
     name: &[u8],
-    what: Removed,
+    what: Wanted,
 ) -> Result[(), IoError] {
-    let flags = if what == Removed.Folder { AT_REMOVEDIR } else { 0 }
+    let flags = if what == Wanted.Folder { AT_REMOVEDIR } else { 0 }
     let ended = posix.zero_ended(name)
     let removed = unsafe { done(c.unlinkat(c.dirfd(folder), ended.as_slice().as_ptr(), flags)) }
     // As in `remove`.
     if removed == Err(IoError.NoPermission) &&
-            what == Removed.File &&
+            what == Wanted.File &&
             is_folder_below(folder, name)? {
         fail IoError.IsAFolder
     }
@@ -281,7 +275,7 @@ pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
     let ended = posix.zero_ended(path.as_bytes())
     let removed = unsafe { done(c.unlink(ended.as_slice().as_ptr())) }
     // One error is of a folder too, which Linux tells apart.
-    if removed == Err(IoError.NoPermission) && unsafe { system.is_folder(path) }? {
+    if removed == Err(IoError.NoPermission) && unsafe { itself(path) }?.is_folder {
         fail IoError.IsAFolder
     }
     removed.move()
@@ -292,20 +286,45 @@ pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     unsafe { done(c.rmdir(path.as_slice().as_ptr())) }
 }
 
-pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
+pub(parent) unsafe fn rename_new(from: &Str, to: &Str) -> Result[Tried, IoError] {
+    match rename(from, to, RENAME_EXCL) {
+        Ok(_) => Ok(Tried.Moved),
+        Err(.AlreadyExists) => Ok(Tried.Taken),
+        // `ENOTSUP`.
+        Err(.Other(45)) => Ok(Tried.Unknown),
+        Err(why) => fail why,
+    }
+}
+
+pub(parent) unsafe fn rename_over(from: &Str, to: &Str) -> Result[(), IoError] {
+    rename(from, to, 0)
+}
+
+fn rename(from: &Str, to: &Str, flags: u32) -> Result[(), IoError] {
     let from = posix.zero_ended(from.as_bytes())
     let to = posix.zero_ended(to.as_bytes())
-    let from = from.as_slice().as_ptr()
-    let to = to.as_slice().as_ptr()
+    unsafe { done(c.renamex_np(from.as_slice().as_ptr(), to.as_slice().as_ptr(), flags)) }
+}
+
+pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
+    itself_below(AT_FDCWD, path.as_bytes())
+}
+
+/// What a path that starts at an open folder leads to, but no link at its end.
+fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
+    let path = posix.zero_ended(path)
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
     unsafe {
-        if what == Moved.Folder {
-            match done(c.renamex_np(from, to, RENAME_EXCL)) {
-                // `ENOTSUP`, of a file system that has no such move.
-                Err(.Other(45)) => { },
-                moved => return moved,
-            }
-        }
-        done(c.renamex_np(from, to, 0))
+        done(c.fstatat(folder, path.as_slice().as_ptr(), start, AT_SYMLINK_NOFOLLOW))?
+        let disk: u32 = start.cast().read()
+        Ok(
+            Itself(
+                is_folder: info_of(start).kind == FileKind.Folder,
+                disk: u64.from(disk),
+                file: start.add(8).cast().read(),
+            ),
+        )
     }
 }
 

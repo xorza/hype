@@ -33,6 +33,8 @@ pub(parent) unsafe extern fn CreateFileW(
     flags: u32,
     template: isize,
 ) -> isize
+@when(test)
+pub(parent) unsafe extern fn CreateHardLinkW(path: *u16, to: *u16, security: usize) -> i32
 pub unsafe extern fn CreateIoCompletionPort(
     file: isize,
     port: isize,

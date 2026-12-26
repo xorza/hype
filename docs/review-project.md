@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 228 batches with 738 items in ten areas. No question for the owner is open.
+There are 227 batches with 730 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -13,7 +13,7 @@ There are 228 batches with 738 items in ten areas. No question for the owner is 
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
 | `driver` | the driver, manifests, collections and targets | 26 | 55 |
-| `core-std` | `library/core` and `library/std` | 23 | 124 |
+| `core-std` | `library/core` and `library/std` | 22 | 116 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
 
@@ -499,7 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-3 | Files: the right one, on every system | A move and a replace take the wrong file | - |
 | core-std-4 | The standard streams | A stream that does not wait, or is not there, ends a program | - |
 | core-std-5 | Children and programs | A batch file starts with arguments that nobody checked | core-std-4 |
 | driver-1 | Nothing of a person or of another `git` is run or asked | A script or a hook of somebody else runs | - |

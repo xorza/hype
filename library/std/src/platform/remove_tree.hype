@@ -7,7 +7,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use platform.system
-use platform.system.{OpenFolder, Removed}
+use platform.system.{OpenFolder, Wanted}
 
 /// The folders that are open at once, at most. Past it the one nearest the top is closed, and is reached again by the
 /// names that lead to it.
@@ -93,7 +93,7 @@ impl Removal {
                 },
                 // Since it was listed, a file or a link took its place.
                 Err(.NotAFolder) if at > 0 => {
-                    match self.remove(at, Removed.File) {
+                    match self.remove(at, Wanted.File) {
                         Ok(_) | Err(.NotFound) => self.forget(at),
                         Err(why) => fail why,
                     }
@@ -115,7 +115,7 @@ impl Removal {
     }
 
     /// Takes what the level `at` stands for out of the one above it, which is open.
-    fn remove(self: &Self, at: usize, what: Removed) -> Result[(), IoError] {
+    fn remove(self: &Self, at: usize, what: Wanted) -> Result[(), IoError] {
         let folder = self.folder(at - 1)
         unsafe { system.remove_below(folder, self.name(self.levels[at].name), what) }
     }
@@ -131,7 +131,7 @@ impl Removal {
         unsafe {
             system.read_names(folder, is_again, |name, is_folder| {
                 if !is_folder {
-                    match unsafe { system.remove_below(folder, name, Removed.File) } {
+                    match unsafe { system.remove_below(folder, name, Wanted.File) } {
                         Ok(_) | Err(.NotFound) => {
                             self.levels[at].has_removed = true
                             return Ok(())
@@ -157,7 +157,7 @@ impl Removal {
             self.close(at)
             return Ok(())
         } else {
-            self.remove(at, Removed.Folder)
+            self.remove(at, Wanted.Folder)
         }
         let level = &mut self.levels[at]
         match removed {

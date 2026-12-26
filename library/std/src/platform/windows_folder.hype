@@ -8,16 +8,17 @@ use core.cmp.Eq
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.assert
 use core.{slice, target}
 use core.target.Os
 use platform.buffer.{SIZE, new_buffer}
-use platform.kernel32
-use platform.system.Removed
+use platform.{kernel32, system}
+use platform.system.{Itself, Wanted}
 use platform.utf16.Units
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_NO_MORE_FILES, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
-    FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS, GENERIC_WRITE, OPEN_EXISTING, SHARE_ALL,
-    WidePath, error, give_bytes, last_error, new_wide_path,
+    FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS, GENERIC_WRITE, OPEN_EXISTING, PATH_MAX,
+    SHARE_ALL, WidePath, error, give_bytes, last_error, new_wide_path,
 }
 
 /// Rights to an open file.
@@ -40,10 +41,14 @@ comptime FILE_ATTRIBUTE_TAG_INFO = 9_u32
 comptime FILE_FULL_DIRECTORY_INFO = 14_u32
 comptime FILE_FULL_DIRECTORY_RESTART_INFO = 15_u32
 comptime FILE_DISPOSITION_INFO_EX = 21_u32
+comptime FILE_RENAME_INFO_EX = 22_u32
 
 /// The name goes at once, whoever holds the file, and one that is only to be read goes too: `DELETE`, `POSIX_SEMANTICS` and
 /// `IGNORE_READONLY_ATTRIBUTE`.
 comptime REMOVED_AT_ONCE = 0x13_u32
+/// The same of a file that another takes the place of: `REPLACE_IF_EXISTS`, `POSIX_SEMANTICS` and
+/// `IGNORE_READONLY_ATTRIBUTE`.
+comptime REPLACED_AT_ONCE = 0x43_u32
 
 comptime ERROR_INVALID_FUNCTION = 1_u32
 comptime ERROR_FILE_NOT_FOUND = 2_u32
@@ -51,8 +56,8 @@ comptime ERROR_SHARING_VIOLATION = 32_u32
 comptime ERROR_NOT_SUPPORTED = 50_u32
 comptime ERROR_INVALID_PARAMETER = 87_u32
 
-/// How often a file is asked for that another program holds, a millisecond or more apart, as one that looks for viruses does
-/// for a moment.
+/// How often a file is asked for that another program holds, as one that looks for viruses does for a moment, or whose
+/// folder one moves, a millisecond or more apart.
 comptime TRIES_MAX = 50_u32
 
 /// The most units of a path, with the zero at its end.
@@ -117,6 +122,11 @@ impl Kind {
             self.tag & NAME_SURROGATE != 0
         self.attributes & FILE_ATTRIBUTE_DIRECTORY != 0 && !is_link
     }
+
+    /// Whether it is only to be read.
+    fn is_marked(self: &Self) -> bool {
+        self.attributes & FILE_ATTRIBUTE_READONLY != 0
+    }
 }
 
 unsafe fn kind_of(file: isize) -> Result[Kind, IoError] {
@@ -129,23 +139,19 @@ unsafe fn kind_of(file: isize) -> Result[Kind, IoError] {
     Ok(Kind(attributes: words[0], tag: words[1]))
 }
 
-/// Opens what is at a path, and no link as what it leads to.
-unsafe fn open_itself(path: *u16, access: u32) -> Result[isize, IoError] {
+/// Opens what is at a path, and no link as what it leads to: `None` where `last_error` tells why.
+unsafe fn open_itself(path: *u16, access: u32) -> Option[isize] {
     let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
-    mut tries = 0_u32
-    loop {
-        let file = unsafe {
-            kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, flags, 0)
-        }
-        if file != -1 {
-            return Ok(file)
-        }
-        let code = unsafe { last_error() }
-        tries += 1
-        if code != ERROR_SHARING_VIOLATION || tries == TRIES_MAX {
-            fail error(code)
-        }
-        unsafe { kernel32.Sleep(1) }
+    let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, flags, 0) }
+    (file != -1).then(|| file)
+}
+
+/// As `open_itself`, of a path of the program's, where an error is told as each system has it.
+unsafe fn open_at(path: &Str, access: u32, wanted: Wanted) -> Result[isize, IoError] {
+    mut path = new_wide_path(path)?
+    match unsafe { open_itself(path.start(), access) } {
+        Some(file) => Ok(file),
+        None => fail path.error(unsafe { last_error() }, wanted),
     }
 }
 
@@ -158,13 +164,21 @@ unsafe fn open_in(folder: isize, name: &[u8], access: u32) -> Result[isize, IoEr
             wanted.find(folder)?
             let folder_len = wanted.len
             wanted.push_name(name)?
-            let file = open_itself(wanted.units.as_slice().as_ptr(), access)?
-            let is_there = is_in(folder, folder_len, file, &wanted)
-            if is_there == Ok(true) {
-                return Ok(file)
+            let path = wanted.units.as_slice().as_ptr()
+            if open_itself(path, access) is Some(file) {
+                let is_there = is_in(folder, folder_len, file, &wanted)
+                if is_there == Ok(true) {
+                    return Ok(file)
+                }
+                kernel32.CloseHandle(file).drop()
+                is_there?.drop()
+            } else {
+                let code = last_error()
+                if code != ERROR_SHARING_VIOLATION {
+                    fail error(code)
+                }
             }
-            kernel32.CloseHandle(file).drop()
-            is_there?.drop()
+            kernel32.Sleep(1)
         }
     }
     fail error(ERROR_SHARING_VIOLATION)
@@ -200,8 +214,7 @@ unsafe fn checked_folder(file: isize) -> Result[usize, IoError] {
 }
 
 pub(parent) unsafe fn open_top(path: &Str) -> Result[usize, IoError] {
-    mut path = new_wide_path(path)?
-    unsafe { checked_folder(open_itself(path.start(), READ_FOLDER)?) }
+    unsafe { checked_folder(open_at(path, READ_FOLDER, Wanted.Folder)?) }
 }
 
 pub(parent) unsafe fn open_below(folder: usize, name: &[u8]) -> Result[usize, IoError] {
@@ -260,11 +273,23 @@ pub(parent) unsafe fn read_names(
 pub(parent) unsafe fn remove_below(
     folder: usize,
     name: &[u8],
-    what: Removed,
+    what: Wanted,
 ) -> Result[(), IoError] {
     let folder = isize.wrapping_from(folder)
+    unsafe { remove(what, |access| unsafe { open_in(folder, name, access) }) }
+}
+
+pub(parent) unsafe fn remove_at(path: &Str, what: Wanted) -> Result[(), IoError] {
+    unsafe { remove(what, |access| unsafe { open_at(path, access, what) }) }
+}
+
+/// Takes away what `open` opens, where it is what is wanted.
+unsafe fn remove(
+    what: Wanted,
+    open: &mut fn(u32) -> Result[isize, IoError],
+) -> Result[(), IoError] {
     unsafe {
-        let file = open_in(folder, name, DELETE | FILE_READ_ATTRIBUTES)?
+        let file = open(DELETE | FILE_READ_ATTRIBUTES)?
         defer kernel32.CloseHandle(file).drop()
         let kind = kind_of(file)?
         match what {
@@ -272,45 +297,96 @@ pub(parent) unsafe fn remove_below(
             .Folder if !kind.is_folder() => fail IoError.NotAFolder,
             _ => { },
         }
-        let code = remove_opened(file)
-        if code == ERROR_ACCESS_DENIED && kind.attributes & FILE_ATTRIBUTE_READONLY != 0 {
-            return remove_marked(folder, name, kind.attributes)
+        let how = REMOVED_AT_ONCE
+        mut code = set_info(file, FILE_DISPOSITION_INFO_EX, &how, 4)
+        // A disk that has no such way.
+        if is_no_way(code) {
+            code = remove_once_closed(file)
+            if code == ERROR_ACCESS_DENIED && kind.is_marked() {
+                let file = open(DELETE | FILE_WRITE_ATTRIBUTES)?
+                defer kernel32.CloseHandle(file).drop()
+                code = remove_marked(file, kind.attributes)
+            }
         }
         if code == 0 { Ok(()) } else { fail error(code) }
     }
 }
 
 /// Has an open file go once nobody holds it, and gives the system's error, or 0.
-unsafe fn remove_opened(file: isize) -> u32 {
+unsafe fn remove_once_closed(file: isize) -> u32 {
+    let is_removed = 1_u32
+    unsafe { set_info(file, FILE_DISPOSITION_INFO, &is_removed, 1) }
+}
+
+/// As `remove_once_closed`, of a file that is only to be read. The mark is taken off for it and put back, as the file may have
+/// other names.
+unsafe fn remove_marked(file: isize, attributes: u32) -> u32 {
     unsafe {
-        let how = REMOVED_AT_ONCE
-        let code = set_info(file, FILE_DISPOSITION_INFO_EX, &how, 4)
-        let is_unknown = code == ERROR_INVALID_PARAMETER ||
-            code == ERROR_NOT_SUPPORTED ||
-            code == ERROR_INVALID_FUNCTION
-        if !is_unknown {
-            return code
+        mut code = set_attributes(file, FILE_ATTRIBUTE_NORMAL)
+        if code == 0 {
+            code = remove_once_closed(file)
+            set_attributes(file, attributes).drop()
         }
-        // A disk that has no such way.
-        let is_removed = 1_u32
-        set_info(file, FILE_DISPOSITION_INFO, &is_removed, 1)
+        code
     }
 }
 
-/// As `remove_below`, of what is only to be read, on a disk where the mark keeps it: it is taken off first.
-unsafe fn remove_marked(folder: isize, name: &[u8], attributes: u32) -> Result[(), IoError] {
+@when(test)
+pub(parent) unsafe fn remove_marked_at(path: &Str) -> Result[(), IoError] {
     unsafe {
-        let file = open_in(folder, name, DELETE | FILE_WRITE_ATTRIBUTES)?
+        let access = DELETE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES
+        let file = open_at(path, access, Wanted.File)?
         defer kernel32.CloseHandle(file).drop()
-        mut code = set_attributes(file, FILE_ATTRIBUTE_NORMAL)
-        if code == 0 {
-            code = remove_opened(file)
-            if code == 0 {
-                return Ok(())
-            }
-            set_attributes(file, attributes).drop()
+        assert(remove_once_closed(file) == ERROR_ACCESS_DENIED)
+        assert(remove_marked(file, kind_of(file)?.attributes) == 0)
+        Ok(())
+    }
+}
+
+/// Moves a file to the place of another, whoever has that open, and gives the system's error, or 0. One that is only to be read
+/// goes too.
+pub(parent) unsafe fn rename_opened(from: &mut WidePath, to: &WidePath) -> u32 {
+    unsafe {
+        let file = open_itself(from.start(), DELETE) else { return last_error() }
+        defer kernel32.CloseHandle(file).drop()
+        // A `FILE_RENAME_INFO`: how, a folder to start at, none, the bytes of the path, and the path from the 20th on.
+        mut info: Array[u64, RENAME_WORDS] = Array.filled(0)
+        let start: *mut u32 = info.as_mut_slice().as_mut_ptr().cast()
+        start.write(REPLACED_AT_ONCE)
+        let units = to.as_units()
+        let bytes = u32.from(units.len() * 2)
+        start.add(4).write(bytes)
+        slice.from_parts_mut(start.add(5).cast(), units.len()).copy_from(units)
+        set_info(file, FILE_RENAME_INFO_EX, start.cast(), bytes + 24)
+    }
+}
+
+/// The words of a `FILE_RENAME_INFO` with the longest path.
+comptime RENAME_WORDS: usize = PATH_MAX / 4 + 4
+
+/// Whether an error is of a disk or a system that lacks what it was asked by a class that ends with `Ex`.
+pub(parent) fn is_no_way(code: u32) -> bool {
+    code == ERROR_INVALID_PARAMETER || code == ERROR_NOT_SUPPORTED || code == ERROR_INVALID_FUNCTION
+}
+
+pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
+    unsafe {
+        let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File)?
+        defer kernel32.CloseHandle(file).drop()
+        let kind = kind_of(file)?
+        // A `BY_HANDLE_FILE_INFORMATION`.
+        mut words: Array[u32, 13] = Array.filled(0)
+        let at: *mut Array[u32, 13] = &mut words
+        if kernel32.GetFileInformationByHandle(file, at.cast()) == 0 {
+            fail error(last_error())
         }
-        fail error(code)
+        Ok(
+            Itself(
+                is_folder: kind.is_folder(),
+                disk: u64.from(words[7]),
+                file: u64.from(words[11]) << 32 | u64.from(words[12]),
+            ),
+        )
     }
 }
 
@@ -337,11 +413,8 @@ pub(parent) unsafe fn close_folder(folder: usize) {
 @when(test)
 pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
     unsafe {
-        mut path = new_wide_path(path)?
-        if kernel32.CreateDirectoryW(path.start(), 0) == 0 {
-            fail error(last_error())
-        }
-        let file = open_itself(path.start(), GENERIC_WRITE)?
+        system.make_folder(path)?
+        let file = open_at(path, GENERIC_WRITE, Wanted.Folder)?
         defer kernel32.CloseHandle(file).drop()
         // A `REPARSE_DATA_BUFFER` of a mount point: the tag, the length from the 8th byte on, where the path starts and
         // its bytes, the same of the path that is shown, none, and the two, each with a zero after it.

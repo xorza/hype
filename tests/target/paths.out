@@ -25,6 +25,9 @@
 '//server/share/a/b' true '//server/share/a' 'b' 'b' 'none'
 '\\server\share\a' false '' '\\server\share\a' '\\server\share\a' 'none'
 '///a/b' true '///a' 'b' 'b' 'none'
+'\\?\C:\a' false '' '\\?\C:\a' '\\?\C:\a' 'none'
+'\\?\UNC\server\share' false '' '\\?\UNC\server\share' '\\?\UNC\server\share' 'none'
+'\\?\UNC\server\share\a' false '' '\\?\UNC\server\share\a' '\\?\UNC\server\share\a' 'none'
 'a' 'b/c': 'a/b/c'
 'a/' 'b': 'a/b'
 '' 'b': 'b'
@@ -41,6 +44,9 @@
 '//server/share' '/a': '/a'
 '//server/share/b' '/a': '/a'
 'c:/work' '//server/share': '//server/share'
+'\\?\C:\a' 'b': '\\?\C:\a/b'
+'\\?\C:\' 'b': '\\?\C:\/b'
+'\\?\UNC\server\share' 'a': '\\?\UNC\server\share/a'
 --- status 0
 === aarch64-macos: build
 --- status 0
@@ -69,6 +75,9 @@
 '//server/share/a/b' true '//server/share/a' 'b' 'b' 'none'
 '\\server\share\a' false '' '\\server\share\a' '\\server\share\a' 'none'
 '///a/b' true '///a' 'b' 'b' 'none'
+'\\?\C:\a' false '' '\\?\C:\a' '\\?\C:\a' 'none'
+'\\?\UNC\server\share' false '' '\\?\UNC\server\share' '\\?\UNC\server\share' 'none'
+'\\?\UNC\server\share\a' false '' '\\?\UNC\server\share\a' '\\?\UNC\server\share\a' 'none'
 'a' 'b/c': 'a/b/c'
 'a/' 'b': 'a/b'
 '' 'b': 'b'
@@ -85,6 +94,9 @@
 '//server/share' '/a': '/a'
 '//server/share/b' '/a': '/a'
 'c:/work' '//server/share': '//server/share'
+'\\?\C:\a' 'b': '\\?\C:\a/b'
+'\\?\C:\' 'b': '\\?\C:\/b'
+'\\?\UNC\server\share' 'a': '\\?\UNC\server\share/a'
 --- status 0
 === x86_64-linux: build
 --- status 0
@@ -113,6 +125,9 @@
 '//server/share/a/b' true '//server/share/a' 'b' 'b' 'none'
 '\\server\share\a' false '' '\\server\share\a' '\\server\share\a' 'none'
 '///a/b' true '///a' 'b' 'b' 'none'
+'\\?\C:\a' false '' '\\?\C:\a' '\\?\C:\a' 'none'
+'\\?\UNC\server\share' false '' '\\?\UNC\server\share' '\\?\UNC\server\share' 'none'
+'\\?\UNC\server\share\a' false '' '\\?\UNC\server\share\a' '\\?\UNC\server\share\a' 'none'
 'a' 'b/c': 'a/b/c'
 'a/' 'b': 'a/b'
 '' 'b': 'b'
@@ -129,6 +144,9 @@
 '//server/share' '/a': '/a'
 '//server/share/b' '/a': '/a'
 'c:/work' '//server/share': '//server/share'
+'\\?\C:\a' 'b': '\\?\C:\a/b'
+'\\?\C:\' 'b': '\\?\C:\/b'
+'\\?\UNC\server\share' 'a': '\\?\UNC\server\share/a'
 --- status 0
 === x86_64-windows: build
 --- status 0
@@ -157,6 +175,9 @@
 '//server/share/a/b' true '//server/share/a' 'b' 'b' 'none'
 '\\server\share\a' true '\\server\share\' 'a' 'a' 'none'
 '///a/b' false '///a' 'b' 'b' 'none'
+'\\?\C:\a' true '\\?\C:\' 'a' 'a' 'none'
+'\\?\UNC\server\share' true 'none' 'none' 'none' 'none'
+'\\?\UNC\server\share\a' true '\\?\UNC\server\share\' 'a' 'a' 'none'
 'a' 'b/c': 'a/b/c'
 'a/' 'b': 'a/b'
 '' 'b': 'b'
@@ -173,4 +194,7 @@
 '//server/share' '/a': '//server/share/a'
 '//server/share/b' '/a': '//server/share/a'
 'c:/work' '//server/share': '//server/share'
+'\\?\C:\a' 'b': '\\?\C:\a\b'
+'\\?\C:\' 'b': '\\?\C:\b'
+'\\?\UNC\server\share' 'a': '\\?\UNC\server\share\a'
 --- status 0

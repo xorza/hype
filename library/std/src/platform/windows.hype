@@ -13,15 +13,15 @@ use core.panic.assert
 use core.{slice, target}
 use core.string.String
 use core.target.Os
-use fs.{File, FileInfo, FileKind, Fs, OpenMode}
+use fs.{File, FileInfo, FileKind, Fs, OpenMode, make_empty}
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, heap_alloc, heap_free, out_of_memory,
     thread_entry,
 }
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.console_text.{CTRL_Z, read_console_text}
-use platform.{kernel32, system, windows_start}
-use platform.system.{FAULT_STACK, Moved}
+use platform.{kernel32, system, windows_folder, windows_start}
+use platform.system.{FAULT_STACK, Tried, Wanted}
 use platform.utf16.{Units, Utf8Writer}
 use platform.windows_path.{
     Marked, is_given_as_it_is, is_separator, mark_of, start_of_names, without_mark,
@@ -34,7 +34,6 @@ pub(parent) comptime GENERIC_WRITE = 0x40000000_u32
 comptime APPEND = 0x120114_u32
 /// Others may read the file, write it and remove it while it is open, as on every other system.
 pub(parent) comptime SHARE_ALL = 7_u32
-comptime CREATE_ALWAYS = 2_u32
 pub(parent) comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
 pub(parent) comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
@@ -43,6 +42,10 @@ pub(parent) comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
 /// What a folder is opened with.
 pub(parent) comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
 comptime MOVEFILE_REPLACE_EXISTING = 1_u32
+/// Of `FILE_INFO_BY_HANDLE_CLASS`.
+comptime FILE_END_OF_FILE_INFO = 6_u32
+/// Of a file on a disk, and of a folder.
+comptime FILE_TYPE_DISK = 1_u32
 comptime INVALID_ATTRIBUTES = 0xffffffff_u32
 
 comptime MEM_COMMIT_RESERVE = 0x3000_u32
@@ -52,6 +55,8 @@ comptime PAGE_READWRITE = 4_u32
 comptime ERROR_PATH_NOT_FOUND = 3_u32
 pub(parent) comptime ERROR_ACCESS_DENIED = 5_u32
 pub(parent) comptime ERROR_NO_MORE_FILES = 18_u32
+comptime ERROR_FILE_EXISTS = 80_u32
+comptime ERROR_ALREADY_EXISTS = 183_u32
 pub(parent) comptime ERROR_BROKEN_PIPE = 109_u32
 
 comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
@@ -148,13 +153,8 @@ impl Wide {
     }
 }
 
-/// What an operation wants at its path. A folder where a file is wanted is `IsAFolder`, and else what the system
-/// says.
-@derive(Copy, Eq)
-enum Wanted { File, Folder }
-
 /// The most units of a path: one of less than `SIZE` after the longest folder a program runs in, with a mark.
-comptime PATH_MAX = 4400_usize
+pub(parent) comptime PATH_MAX = 4400_usize
 
 /// A path as UTF-16, with a zero after it.
 pub(parent) struct WidePath { units: Array[u16, PATH_MAX], len: usize }
@@ -229,7 +229,7 @@ impl WidePath {
         *self = marked.move()
     }
 
-    fn as_units(self: &Self) -> &[u16] {
+    pub(parent) fn as_units(self: &Self) -> &[u16] {
         &self.units[..self.len]
     }
 
@@ -246,11 +246,8 @@ impl WidePath {
 
     /// Why the system did not do what it was asked of the path. Two of its errors are of more cases
     /// than one, which the other systems tell apart.
-    fn error(self: &mut Self, wanted: Wanted) -> IoError {
-        let code = unsafe { last_error() }
-        if code == ERROR_ACCESS_DENIED && wanted == Wanted.File && unsafe {
-            is_a_folder(self.start())
-        } {
+    pub(parent) fn error(self: &mut Self, code: u32, wanted: Wanted) -> IoError {
+        if code == ERROR_ACCESS_DENIED && wanted == Wanted.File && self.is_a_folder() {
             return IoError.IsAFolder
         }
         if code == ERROR_PATH_NOT_FOUND {
@@ -262,6 +259,17 @@ impl WidePath {
             }
         }
         error(code)
+    }
+
+    /// The attributes of what is there, and of no more than a link, or `INVALID_ATTRIBUTES`.
+    fn attributes(self: &mut Self) -> u32 {
+        unsafe { kernel32.GetFileAttributesW(self.start()) }
+    }
+
+    /// Whether a folder is there, or a link that Windows has made as one.
+    fn is_a_folder(self: &mut Self) -> bool {
+        let attributes = self.attributes()
+        attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY != 0
     }
 
     /// Whether a name is longer than any file's.
@@ -283,7 +291,7 @@ impl WidePath {
             let unit = self.units[at]
             if is_separator(unit) {
                 self.units[at] = 0
-                let attributes = unsafe { kernel32.GetFileAttributesW(self.start()) }
+                let attributes = self.attributes()
                 self.units[at] = unit
                 if attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
                     return true
@@ -300,31 +308,58 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
         .Append => APPEND,
         _ => GENERIC_WRITE,
     }
-    let disposition = match mode {
-        .Read => OPEN_EXISTING,
-        .Append => OPEN_ALWAYS,
-        _ => CREATE_ALWAYS,
-    }
-    open_by(path, access, disposition, FILE_ATTRIBUTE_NORMAL)
-}
-
-fn open_by(path: &Str, access: u32, disposition: u32, flags: u32) -> Result[i32, IoError] {
+    // One that is there is cut to nothing once it is open: made anew, it could not be a hidden one, nor of the system.
+    let disposition = if mode is .Read { OPEN_EXISTING } else { OPEN_ALWAYS }
     mut path = new_wide_path(path)?
-    let file = unsafe {
-        kernel32.CreateFileW(path.start(), access, SHARE_ALL, 0, disposition, flags, 0)
+    unsafe {
+        let file = kernel32.CreateFileW(
+            path.start(),
+            access,
+            SHARE_ALL,
+            0,
+            disposition,
+            FILE_ATTRIBUTE_NORMAL,
+            0,
+        )
+        let code = last_error()
+        if file == -1 {
+            fail path.error(code, Wanted.File)
+        }
+        if mode is .Write | .WriteProgram && code == ERROR_ALREADY_EXISTS {
+            let len = 0_u64
+            let start: *u64 = &len
+            if kernel32.SetFileInformationByHandle(file, FILE_END_OF_FILE_INFO, start.cast(), 8) ==
+                    0 {
+                let code = last_error()
+                kernel32.CloseHandle(file).drop()
+                fail error(code)
+            }
+        }
+        Ok(i32.wrapping_from(file))
     }
-    if file == -1 { fail path.error(Wanted.File) } else { Ok(i32.wrapping_from(file)) }
 }
 
 /// Opens what is at a path, a folder too, to ask of it and no more: what a link leads to.
 fn open_to_ask(path: &Str) -> Result[i32, IoError] {
-    open_by(path, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS)
+    mut path = new_wide_path(path)?
+    unsafe {
+        let flags = FILE_FLAG_BACKUP_SEMANTICS
+        let file = kernel32.CreateFileW(path.start(), 0, SHARE_ALL, 0, OPEN_EXISTING, flags, 0)
+        if file == -1 {
+            fail path.error(last_error(), Wanted.File)
+        }
+        Ok(i32.wrapping_from(file))
+    }
 }
 
 pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
     unsafe {
         let file = open_to_ask(path)?
         defer close(file)
+        // A device or a pipe, which has no more to tell.
+        if kernel32.GetFileType(handle(file)) != FILE_TYPE_DISK {
+            return Ok(FileInfo(kind: FileKind.Other, size: 0, modified: Time.from_unix(0, 0)))
+        }
         // A `BY_HANDLE_FILE_INFORMATION`, 13 words of 4 bytes.
         mut words: Array[u32, 13] = Array.filled(0)
         let at: *mut Array[u32, 13] = &mut words
@@ -369,7 +404,7 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
     let found = buffer.as_mut_slice().as_mut_ptr()
     let find = unsafe { kernel32.FindFirstFileW(pattern.start(), found) }
     if find == -1 {
-        let why = pattern.error(Wanted.Folder)
+        let why = pattern.error(unsafe { last_error() }, Wanted.Folder)
         // The root of a disk with nothing on it has no `.` either.
         return if why == IoError.NotFound && unsafe { system.is_folder(path) } == Ok(true) {
             Ok(())
@@ -419,54 +454,78 @@ pub(parent) fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
 pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)?
     let made = unsafe { kernel32.CreateDirectoryW(path.start(), 0) }
-    if made == 0 { fail path.error(Wanted.Folder) } else { Ok(()) }
+    if made == 0 { fail path.error(unsafe { last_error() }, Wanted.Folder) } else { Ok(()) }
 }
 
 pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
-    mut path = new_wide_path(path)?
-    unsafe { change(&mut path, Wanted.File, |path| unsafe { kernel32.DeleteFileW(path) }) }
+    unsafe { windows_folder.remove_at(path, Wanted.File) }
 }
 
 pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
-    mut path = new_wide_path(path)?
-    unsafe { change(&mut path, Wanted.Folder, |path| unsafe { kernel32.RemoveDirectoryW(path) }) }
+    unsafe { windows_folder.remove_at(path, Wanted.Folder) }
 }
 
-pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
+pub(parent) unsafe fn rename_new(from: &Str, to: &Str) -> Result[Tried, IoError] {
     mut from = new_wide_path(from)?
     mut to = new_wide_path(to)?
-    let from = from.start()
-    let (wanted:, flags:) = match what {
-        .File => (wanted: Wanted.File, flags: MOVEFILE_REPLACE_EXISTING),
-        .Folder => (wanted: Wanted.Folder, flags: 0_u32),
+    unsafe {
+        if kernel32.MoveFileExW(from.start(), to.start(), 0) != 0 {
+            return Ok(Tried.Moved)
+        }
+        let code = last_error()
+        // The system may tell of no right to a folder that is there.
+        if code == ERROR_ALREADY_EXISTS ||
+                code == ERROR_FILE_EXISTS ||
+                code == ERROR_ACCESS_DENIED && to.attributes() != INVALID_ATTRIBUTES {
+            Ok(Tried.Taken)
+        } else {
+            fail to.error(code, Wanted.Folder)
+        }
     }
-    unsafe { change(&mut to, wanted, |to| unsafe { kernel32.MoveFileExW(from, to, flags) }) }
 }
 
-/// Has `act` take away or replace what is at a path, and gives 0 where it did not. One that is only to be read is no
-/// obstacle on the other systems, as it is its folder that changes.
-unsafe fn change(
-    path: &mut WidePath,
-    wanted: Wanted,
-    act: &mut fn(*mut u16) -> i32,
-) -> Result[(), IoError] {
+pub(parent) unsafe fn rename_over(from: &Str, to: &Str) -> Result[(), IoError] {
+    mut wide_from = new_wide_path(from)?
+    mut wide_to = new_wide_path(to)?
     unsafe {
-        if act(path.start()) != 0 {
+        // The system puts nothing in the place of a link that it made as a folder, or such a link in that of a file.
+        if wide_from.is_a_folder() || wide_to.is_a_folder() {
+            if windows_folder.itself(from)? != windows_folder.itself(to)? {
+                remove(to)?
+            }
+            return move_over(&mut wide_from, &mut wide_to, 0)
+        }
+        let moved = move_over(&mut wide_from, &mut wide_to, MOVEFILE_REPLACE_EXISTING)
+        if moved != Err(IoError.NoPermission) {
+            return moved.move()
+        }
+        // One that is only to be read is no obstacle on the other systems, as it is its folder that changes, nor is one
+        // that another program has open.
+        let code = windows_folder.rename_opened(&mut wide_from, &wide_to)
+        if code == 0 {
             return Ok(())
         }
-        let why = path.error(wanted)
-        let attributes = kernel32.GetFileAttributesW(path.start())
-        let is_folder = attributes & FILE_ATTRIBUTE_DIRECTORY != 0
-        let is_locked = attributes != INVALID_ATTRIBUTES &&
-            attributes & FILE_ATTRIBUTE_READONLY != 0 &&
-            is_folder == (wanted == Wanted.Folder)
-        if !is_locked || kernel32.SetFileAttributesW(path.start(), FILE_ATTRIBUTE_NORMAL) == 0 {
-            fail why
+        // A disk that has no such way: the mark is taken off first.
+        let attributes = wide_to.attributes()
+        let is_marked = attributes != INVALID_ATTRIBUTES &&
+            attributes & FILE_ATTRIBUTE_READONLY != 0
+        if !windows_folder.is_no_way(code) ||
+                !is_marked ||
+                kernel32.SetFileAttributesW(wide_to.start(), FILE_ATTRIBUTE_NORMAL) == 0 {
+            return moved.move()
         }
-        if act(path.start()) == 0 {
-            let why = path.error(wanted)
-            kernel32.SetFileAttributesW(path.start(), attributes).drop()
-            fail why
+        let moved = move_over(&mut wide_from, &mut wide_to, MOVEFILE_REPLACE_EXISTING)
+        if moved is Err(_) {
+            kernel32.SetFileAttributesW(wide_to.start(), attributes).drop()
+        }
+        moved.move()
+    }
+}
+
+unsafe fn move_over(from: &mut WidePath, to: &mut WidePath, flags: u32) -> Result[(), IoError] {
+    unsafe {
+        if kernel32.MoveFileExW(from.start(), to.start(), flags) == 0 {
+            fail to.error(last_error(), Wanted.File)
         }
         Ok(())
     }
@@ -489,11 +548,6 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
         give_bytes(without_mark(&mut units[..usize.from(len)]), give)
         Ok(())
     }
-}
-
-unsafe fn is_a_folder(path: *u16) -> bool {
-    let attributes = unsafe { kernel32.GetFileAttributesW(path) }
-    attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY != 0
 }
 
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
@@ -729,7 +783,8 @@ pub(parent) fn error(code: u32) -> IoError {
 
 test "a folder is listed and taken away by each path it has" fn(heap: Heap) -> Result[(), IoError]
         uses Fs {
-    Fs.make_folders("build/fs-listed/a")?
+    make_empty(heap, "build/fs-listed")?
+    Fs.make_folder("build/fs-listed/a")?
     let real = Fs.real_path(heap, "build/fs-listed")?
     let paths = [
         String.from(heap, "build/fs-listed/"),
@@ -751,21 +806,33 @@ test "a folder is listed and taken away by each path it has" fn(heap: Heap) -> R
 }
 
 @when(test)
-fn make_read_only(path: &Str) {
+fn give_mark(path: &Str, mark: u32) {
     mut path = WidePath.as_written(path)
-    assert(unsafe { kernel32.SetFileAttributesW(path.start(), FILE_ATTRIBUTE_READONLY) } != 0)
+    assert(unsafe { kernel32.SetFileAttributesW(path.start(), mark) } != 0)
+}
+
+@when(test)
+fn has_mark(path: &Str, mark: u32) -> bool {
+    WidePath.as_written(path).attributes() & mark != 0
+}
+
+@when(test)
+fn write_text(path: &Str, text: &Str) -> Result[(), IoError]
+        uses Fs {
+    let file = File.open(path, OpenMode.Write)?
+    defer file.close()
+    file.write(text.as_bytes())
 }
 
 test "what is only to be read is replaced and removed" fn(heap: Heap) -> Result[(), IoError]
         uses Fs {
-    Fs.make_folders("build/fs-read-only/a")?
+    make_empty(heap, "build/fs-read-only")?
+    Fs.make_folder("build/fs-read-only/a")?
     for path in &["build/fs-read-only/b", "build/fs-read-only/c"] {
-        let file = File.open(*path, OpenMode.Write)?
-        defer file.close()
-        file.write((*path).as_bytes())?
-        make_read_only(*path)
+        write_text(*path, *path)?
+        give_mark(*path, FILE_ATTRIBUTE_READONLY)
     }
-    make_read_only("build/fs-read-only/a")
+    give_mark("build/fs-read-only/a", FILE_ATTRIBUTE_READONLY)
     // A folder is not told to be one where it is to be taken away.
     Fs.rename("build/fs-read-only/b", "build/fs-read-only/c")?
     Fs.remove("build/fs-read-only/c")?
@@ -773,4 +840,68 @@ test "what is only to be read is replaced and removed" fn(heap: Heap) -> Result[
     assert(Fs.list(heap, "build/fs-read-only")?.is_empty())
     Fs.make_folders("C:/")?
     Fs.remove_folder("build/fs-read-only")
+}
+
+// The mark is the file's, and not that of the name that goes.
+test "a file keeps the mark that it is only to be read under its other name" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs {
+    make_empty(heap, "build/fs-names")?
+    let (one:, other:) = (one: "build/fs-names/one", other: "build/fs-names/other")
+    let new = "build/fs-names/new"
+    write_text(other, "")?
+    for way in 0..3_u8 {
+        mut wide_other = new_wide_path(other)?
+        mut wide_one = new_wide_path(one)?
+        let is_made = unsafe { kernel32.CreateHardLinkW(wide_one.start(), wide_other.start(), 0) }
+        assert(is_made != 0)
+        give_mark(one, FILE_ATTRIBUTE_READONLY)
+        match way {
+            0 => Fs.remove(one)?,
+            // As on a disk where the mark keeps a file.
+            1 => assert(unsafe { windows_folder.remove_marked_at(one) } == Ok(())),
+            _ => {
+                write_text(new, "")?
+                Fs.rename(new, one)?
+                Fs.remove(one)?
+            },
+        }
+        assert(Fs.info(one) == Err(IoError.NotFound))
+        assert(has_mark(other, FILE_ATTRIBUTE_READONLY))
+    }
+
+    // One that another holds stays as it is.
+    mut wide = new_wide_path(other)?
+    let held = unsafe {
+        kernel32.CreateFileW(wide.start(), GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0)
+    }
+    assert(held != -1)
+    write_text(new, "")?
+    assert(Fs.remove(other) is Err(_))
+    assert(Fs.rename(new, other) is Err(_))
+    unsafe { kernel32.CloseHandle(held) }.drop()
+    assert(has_mark(other, FILE_ATTRIBUTE_READONLY))
+    Fs.remove_all(heap, "build/fs-names")
+}
+
+test "a hidden file is written over and stays hidden" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    make_empty(heap, "build/fs-hidden")?
+    let path = "build/fs-hidden/a"
+    write_text(path, "abc")?
+    give_mark(path, FILE_ATTRIBUTE_HIDDEN)
+    write_text(path, "ab")?
+    assert(Fs.info(path)?.size == 2)
+    assert(has_mark(path, FILE_ATTRIBUTE_HIDDEN))
+    Fs.remove_all(heap, "build/fs-hidden")
+}
+
+@when(test)
+comptime FILE_ATTRIBUTE_HIDDEN = 2_u32
+
+test "a device is no file" fn()
+        uses Fs {
+    let device = FileInfo(kind: FileKind.Other, size: 0, modified: Time.from_unix(0, 0))
+    assert(Fs.info("NUL") == Ok(device))
 }
