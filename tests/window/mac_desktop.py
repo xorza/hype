@@ -35,7 +35,11 @@ class Program(Spoken):
 
     # The system says so of its own accord too, as a menu bar goes away or comes back, and to a program that starts just then.
     def line(self, but=(), wanted=None):
-        return super().line((*([but] if isinstance(but, str) else but), "MonitorsChanged"), wanted)
+        told = super().line((*([but] if isinstance(but, str) else but), "MonitorsChanged"), wanted)
+        if told is None:
+            # What it says now was there before, and nothing had it look.
+            self.do("state")
+        return told
 
     def rest(self):
         return [told for told in super().rest() if told != "MonitorsChanged"]

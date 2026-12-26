@@ -1119,6 +1119,7 @@ def play_files(compositor, program, said):
     os.write(pipe, b"https://example.org/\r\n")
     os.close(pipe)
     said.expect("FilesLeft")
+    done(*taken, ("finish",), ("destroy",))
     # Nobody agreed on what is to be done with them, which is an error to finish.
     over(action=0)
     compositor.send(device, 4)

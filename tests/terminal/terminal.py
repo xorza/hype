@@ -22,6 +22,8 @@ else:
 PATIENCE_S = 10
 # As long as all of it may take. Then it says where it stands still.
 WHOLE_S = 180
+# As long as the program waits for the rest of a sequence.
+REST_S = 0.05
 IS_WINDOWS = os.name == "nt"
 
 FULL = ("\x1b[?1049h", "\x1b[?1049l")
@@ -121,10 +123,22 @@ def keys_of_a_terminal(program):
     run.type("\x1b[97;6u", pressed("Char('A')", "ctrl"))
     run.type("\x1bz", pressed("Char('z')", "alt"))
     run.type("ab", pressed("Char('a')"), "the terminal is open already", pressed("Char('b')"))
-    # Its end is late, and it is one key all the same where that is not by more than a hand is.
-    run.terminal.type("\x1b[1;")
-    time.sleep(0.01)
-    run.type("2B", pressed("Down", "shift"))
+    # Its end is late, and it is one key all the same where that is not by more than a hand is. A machine that is busy may
+    # hold this program up for longer, and then its end is keys of its own.
+    until = time.monotonic() + PATIENCE_S
+    while True:
+        began = time.monotonic()
+        run.terminal.type("\x1b[1;")
+        time.sleep(0.01)
+        run.terminal.type("2B")
+        if time.monotonic() - began < REST_S:
+            break
+        if time.monotonic() > until:
+            fail("no sequence could be typed in time")
+        run.terminal.type("z")
+        while run.next() != pressed("Char('z')"):
+            pass
+    run.expect(pressed("Down", "shift"))
     run.type("q", pressed("Char('q')"))
     shown = run.end(0)
     if shown != f"{ASKED}one\r\ntwo\r\n{BACK}\x1b[0m\x1b[?25h":
