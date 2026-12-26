@@ -36,7 +36,7 @@ use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.instance_error.RingStep
 use program.error.package_error.PackageError
-use program.error.trait_error.DynWhy
+use program.error.trait_error.NoDyn
 use program.field.Field
 use program.frame.Frame
 use program.generic_param.GenericParam
@@ -258,7 +258,7 @@ export struct Program {
     pub dyns_written: Vec[DynWritten],
     /// Whether each trait a `dyn` is written of is one a table holds every function of, and
     /// where not, the first function it cannot hold and why.
-    pub dyn_refusals: Map[DefId, Option[(def: DefId, why: DynWhy)]],
+    pub dyn_refusals: Map[DefId, Option[NoDyn]],
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
     pub trait_fns: Map[DefId, Instance],

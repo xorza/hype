@@ -11,8 +11,7 @@ use source.span.Location
 /// one may take the `dyn` itself, as a node's next does.
 pub struct DynWritten { pub(parent) ty: DynTy, pub(parent) at: Location }
 
-/// Reports each `dyn` written since there were `start` of them whose trait has a function no table
-/// holds.
+/// Reports each `dyn` written since there were `start` of them whose trait has none.
 pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
     loop {
         let written = &mut resolver.program.dyns_written
@@ -20,14 +19,8 @@ pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
             return
         }
         let DynWritten(ty:, at:) = written.pop() else { return }
-        if dyn_refusal(resolver.program, ty) is Some((def: function, why:)) {
-            resolver
-                .error(
-                    SemaError.Trait(
-                        TraitError.NotDynCompatible(dyn_def: ty.def, function:, why:, at:),
-                    ),
-                )
-                .drop()
+        if dyn_refusal(resolver.program, ty) is Some(why) {
+            resolver.error(SemaError.Trait(TraitError.NoDyn(dyn_def: ty.def, why:, at:))).drop()
         }
     }
 }

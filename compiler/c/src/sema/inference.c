@@ -369,39 +369,55 @@ bool known_for(Checker *c, Type type, Lang trait, const Node *at) {
     return false;
 }
 
-bool contains_projection(Type type) {
+static bool mentions_any(Generics args, size_t first, const Parameter *p);
+// Whether a type names the parameter, or an associated type where none is given.
+static bool mentions(Type type, const Parameter *p) {
     if (type.kind == TYPE_PARAM) {
-        return type_parameter(type)->projection != NULL;
+        const Parameter *named = type_parameter(type);
+        if (!p || !named->projection) {
+            return p ? named == p : named->projection != NULL;
+        }
+        return mentions_any(projection_goal(named)->args, 0, p);
     }
     if (element_if_any(type)) {
-        return contains_projection(*element_of(type));
+        return mentions(*element_of(type), p);
     }
     if (type.kind == FUNCTION_TYPE) {
         const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; ++i) {
-            if (contains_projection(f->params[i].type)) {
+            if (mentions(f->params[i].type, p)) {
                 return true;
             }
         }
-        return contains_projection(f->result);
+        return mentions(f->result, p);
     }
     if (type.kind == TUPLE_TYPE) {
         for (size_t i = 0; i < record_of(type)->count; ++i) {
-            if (contains_projection(record_of(type)->members[i].type)) {
+            if (mentions(record_of(type)->members[i].type, p)) {
                 return true;
             }
         }
         return false;
     }
-    if (record_if_any(type) || bound_if_any(type)) {
-        Generics args = record_if_any(type) ? record_of(type)->generics : object_bound(type)->args;
-        for (size_t i = bound_if_any(type) ? 1U : 0U; i < args.count; ++i) {
-            if (contains_projection(args.args[i].type)) {
-                return true;
-            }
+    if (record_if_any(type)) {
+        return mentions_any(record_of(type)->generics, 0, p);
+    }
+    return bound_if_any(type) && mentions_any(object_bound(type)->args, 1, p);
+}
+static bool mentions_any(Generics args, size_t first, const Parameter *p) {
+    for (size_t i = first; i < args.count; ++i) {
+        if (mentions(args.args[i].type, p)) {
+            return true;
         }
     }
     return false;
+}
+bool contains_projection(Type type) {
+    return mentions(type, NULL);
+}
+bool mentions_parameter(Type type, const Parameter *p) {
+    assert(p);
+    return mentions(type, p);
 }
 
 bool unresolved_projection(Type type) {

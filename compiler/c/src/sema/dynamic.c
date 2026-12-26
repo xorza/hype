@@ -78,33 +78,64 @@ static const char *unavailable(const Syntax *syntax, const Node *method) {
     return NULL;
 }
 
-static void check_methods(Checker *c, const Node *at, Type object) {
+// Whether a trait states a bound by a trait that is given its `Self`, beside the type it bounds.
+static bool gives_self(const Trait *trait) {
+    const Parameter *self = trait->generics.params[0];
+    for (size_t i = 0; i < trait->generics.count; ++i) {
+        for (const Bound *b = i ? trait->generics.params[i]->bounds : trait->supers; b;
+             b = b->next) {
+            for (size_t j = i ? 0 : 1; !b->inherited && j < b->args.count; ++j) {
+                if (mentions_parameter(b->args.args[j].type, self)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+static void no_dyn(Checker *c, const Node *at, const Item *owner, const Token *name,
+                   const char *text) {
+    diagnose(c->syntax, (Problem){.span = span_of(at),
+                                  .text = text,
+                                  .note_file = &owner->module->syntax.file,
+                                  .note_span = name->span,
+                                  .note = "declared here"});
+}
+
+static void check_declared(Checker *c, const Node *at, Type object) {
     const Bound *root = object_bound(object);
+    const char *of = combine(c->arena, "`dyn ", root->trait->item->name, "`");
+    const char *table =
+        combine(c->arena, of, " calls its trait's functions through a table, and `", "");
     for (const Bound *b = root; b; b = b->next) {
         const Item *item = b->trait->item;
         if (is_effect(b->trait)) {
             continue;
         }
+        if (gives_self(b->trait)) {
+            const char *id = qualified_name(c->arena, c->checked, item->module, item->name);
+            no_dyn(c, at, item, token_of(item->node, R_NAME),
+                   combine(c->arena, table, id, "` asks a trait that is given its `Self`"));
+            return;
+        }
         const Syntax *syntax = &item->module->syntax;
-        for (const Node *method = child(item->node, R_ITEMS); method; method = method->next) {
-            if (method->kind != N_FN) {
-                continue;
+        for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+            const Token *name = token_of(n, R_NAME);
+            if (n->kind == N_ASSOC_TYPE) {
+                const char *text = combine(c->arena, of, " does not say what its `",
+                                           copy_text(c->arena, spelling(syntax, name)));
+                no_dyn(c, at, item, name, combine(c->arena, text, "` is", ""));
+                return;
             }
-            const char *why = unavailable(syntax, method);
+            const char *why = n->kind == N_FN ? unavailable(syntax, n) : NULL;
             if (!why) {
                 continue;
             }
-            const Token *name = token_of(method, R_NAME);
             const char *id =
                 combine(c->arena, item->name, ".", copy_text(c->arena, spelling(syntax, name)));
             const char *qualified = qualified_name(c->arena, c->checked, item->module, id);
-            const char *start = combine(c->arena, "`dyn ", root->trait->item->name,
-                                        "` calls its trait's functions through a table, and `");
-            diagnose(c->syntax, (Problem){.span = span_of(at),
-                                          .text = combine(c->arena, start, qualified, why),
-                                          .note_file = &syntax->file,
-                                          .note_span = name->span,
-                                          .note = "declared here"});
+            no_dyn(c, at, item, name, combine(c->arena, table, qualified, why));
             return;
         }
     }
@@ -138,7 +169,7 @@ Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
             return unknown;
         }
     }
-    check_methods(c, n, type);
+    check_declared(c, n, type);
     return thread_type(c->arena, type, marks);
 }
 static Bound concrete(Arena *arena, const Bound *bound, Type owner) {

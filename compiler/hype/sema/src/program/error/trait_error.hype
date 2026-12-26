@@ -125,9 +125,8 @@ pub enum TraitError {
     DestroyOfFewer(def: DefId, at: Location),
     /// An impl of `Destroy` for `def` that asks `trait_ref`, at `at`, which `def` does not state.
     DestroyAsksMore(def: DefId, trait_ref: TraitRef, at: Location),
-    /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
-    /// builds on, a table cannot hold, as `why` says.
-    NotDynCompatible(dyn_def: DefId, function: DefId, why: DynWhy, at: Location),
+    /// A `dyn` of the trait `dyn_def`, which has none, as `why` says.
+    NoDyn(dyn_def: DefId, why: NoDyn, at: Location),
     /// A struct with a `comptime if` or a `comptime for`, `at`, among its members, and no
     /// generic parameter for one to ask of.
     DerivedOfNothing(at: Location),
@@ -538,20 +537,50 @@ impl TraitError {
                     location: at,
                 )
             },
-            .NotDynCompatible(dyn_def:, function:, why:, at:) => {
-                notes = note(program, "declared here", program.def_location(function))
-                let does = match why {
-                    .Generic => "has parameters of its own",
-                    .NoSelf => "takes no `self`",
-                    .SelfType => "names `Self` past its `self`",
-                    .Effect => "uses an effect with no `dyn`, compiled for each",
-                    .Async =>
-                        "is `async`, and each implementation needs room of its own size to run",
-                }
-                let message = String.from(
+            .NoDyn(dyn_def:, why:, at:) => {
+                let of = program.name(dyn_def)
+                let table = String.from(
                     program.heap,
-                    "`dyn ${program.name(dyn_def)}` calls its trait's functions through a table, and `${def_path(program, function)}` ${does}",
+                    "`dyn ${of}` calls its trait's functions through a table",
                 )
+                let (declared:, message:) = match why {
+                    .Function(def:, why:) => {
+                        let does = match why {
+                            .Generic => "has parameters of its own",
+                            .NoSelf => "takes no `self`",
+                            .SelfType => "names `Self` past its `self`",
+                            .Effect => "uses an effect with no `dyn`, compiled for each",
+                            .Async =>
+                                "is `async`, and each implementation needs room of its own size to run",
+                        }
+                        let function = def_path(program, def)
+                        (
+                            declared: def,
+                            message: String.from(
+                                program.heap,
+                                "${table}, and `${function}` ${does}",
+                            ),
+                        )
+                    },
+                    .SelfGiven(def) => {
+                        let asks = def_path(program, def)
+                        (
+                            declared: def,
+                            message: String.from(
+                                program.heap,
+                                "${table}, and `${asks}` asks a trait that is given its `Self`",
+                            ),
+                        )
+                    },
+                    .AssocType(def) => (
+                        declared: def,
+                        message: String.from(
+                            program.heap,
+                            "`dyn ${of}` does not say what its `${program.name(def)}` is",
+                        ),
+                    ),
+                }
+                notes = note(program, "declared here", program.def_location(declared))
                 (message: message.move(), location: at)
             },
             .DerivedOfNothing(at) => (
@@ -603,9 +632,21 @@ impl TraitError {
     }
 }
 
-/// Why a table of a `dyn` cannot hold a function of its trait, as Rust's dyn compatibility
-/// rules say
+/// Why a trait has no `dyn`, by what it declares or one that it builds on does, as Rust's dyn
+/// compatibility rules say
 /// ([reference: dyn compatibility](https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility)).
+@derive(Copy, Eq)
+pub enum NoDyn {
+    /// A function no table can hold.
+    Function(def: DefId, why: DynWhy),
+    /// A trait that bounds its `Self`, or a parameter of its, by a trait that is given `Self`: for
+    /// the `dyn` that is a trait of the `dyn` itself, which no implementation answers.
+    SelfGiven(def: DefId),
+    /// A type that each implementation states.
+    AssocType(def: DefId),
+}
+
+/// Why a table of a `dyn` cannot hold a function of its trait.
 @derive(Copy, Eq)
 pub enum DynWhy {
     /// It has parameters of its own, a table a slot for each of their arguments.

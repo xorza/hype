@@ -2,11 +2,11 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 245 batches with 775 items in ten areas. No question for the owner is open.
+There are 244 batches with 772 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `soundness` | rules of the language that are broken, in both compilers | 7 | 22 |
+| `soundness` | rules of the language that are broken, in both compilers | 6 | 19 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 29 | 82 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 21 | 49 |
 | `c` | the bootstrap, `compiler/c` | 24 | 80 |
@@ -499,7 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| soundness-11 | Which trait has a `dyn` | Two kinds of `dyn` end either compiler, or pass the check and fail to build | - |
 | soundness-13 | Reflection and bounds by what is meant | A generic body gives the wrong text, and an effect the wrong call | - |
 | soundness-14 | A closure holds the effect it needs, passed or not | A function with an effect leaves with no `uses` to show it | - |
 | backend-1 | Lead one way past a test, and not both | A right program takes the wrong branch | - |
@@ -613,7 +612,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 |---|---|---|---|
 | soundness-15 | What the compiler calls is plain, and what `@exact` is for | A program may not rest on what the compiler calls in secret | - |
 | soundness-16 | A zero before a width is written | `${n:05}` gives spaces where every reader expects zeros | - |
-| soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | soundness-11, sema-tables-8 |
+| soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | sema-tables-8 |
 | soundness-19 | A bound states an associated type | `I: Iterator[Item = i32]`, which no generic function can ask for today | soundness-18 |
 | sema-bodies-10 | One NaN for every host | One source gives one program on every host | - |
 | sema-bodies-11 | A returned value is held to what the `Option` holds | A rule of the language that is not written | sema-bodies-5 |
@@ -756,7 +755,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | sema-tables-23 | One key for no bounds | One key for no bounds | sema-tables-16 |
 | sema-tables-26 | Small things in `resolve/` | Small things | sema-tables-2 |
 | sema-tables-27 | Small things in `program/` and `check/` | Small things | sema-tables-11 |
-| sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | soundness-11, sema-tables-11 |
+| sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | sema-tables-11 |
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |
 | backend-35 | Small things of the linker | Small things | backend-7 |
 | backend-36 | Small things of the assemblers | Small things | backend-30, backend-31 |

@@ -362,14 +362,6 @@ by the bootstrap after each batch: a count over the repository found nothing tha
 
 Each case below is one package. "Refused" cases end in `tests/check/*.err`, with the place given; "accepted" ones in `tests/run/*.out`, with the status.
 
-#### soundness-11. Which trait has a `dyn`
-Files: `program/vtable.hype`, `program/error/trait_error.hype`, `resolve/dyn_types.hype`, `dynamic.c`, `docs/DESIGN.md`, `tests/check/err_dyn.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/vtable.hype:231`, `dynamic.c:81`: `trait Both: Put[Self]` has a `dyn` in both compilers, whose table is of a `Put[dyn Both]` that no type implements. `hype` ends in an assertion, and C says at `build` that it "calls a function with no generated body". Target: `find_dyn_refusal` asks `names_self` of the arguments of each trait held after its first, and gives `DynWhy.SelfInSuper`: "`dyn Both` calls its trait's functions through a table, and
-      `main.Both` builds on a trait of its own `Self`". C: the same question in `check_methods`. Test: refused in `err_dyn.hype`, at the `dyn`: `&mut dyn Both`, and a `trait Over: Both`. Accepted: `trait Both: Put[i64]`. The error for `Self` past `self` in a function keeps its words.
-- [ ] `program/vtable.hype:233`, `dynamic.c:55`: a `&dyn Tagged` of `trait Tagged { type Tag … }` given to a generic function that names `X.Tag` panics `hype` (`mir/destroy.hype:136`); C takes it in `check` and says in `build` that a function with no generated body is called. Target: `DynWhy.AssocType`, "`dyn Tagged` does not say what its `Tag` is", with a note at the type; the same in C. Batch 18 gives the way to say it. Test: refused in `err_dyn.hype`, at the `dyn`, for the trait itself and for one that builds on it.
-- [ ] `docs/DESIGN.md:771`: Target: the sentence of batches 8 and 11. Test: none, a document.
-
 #### soundness-13. Reflection and bounds by what is meant
 Files: `program/specialize.hype`, `resolve/reflection.hype`, `check/traits.hype`, `reflection.c`, `traits.c`, `tests/run/reflection.hype`, `tests/run/effects.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -401,7 +393,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### soundness-18. A `dyn` states its associated types
 Files: `compiler/hype/syntax/src/{node,parser/expression}.hype`, `compiler/hype/fmt/src/formatter/expression.hype`, `program/ty.hype`, `program/stated_type.hype` (new), `program/{solve,subst,vtable,regions,names,cpp_names}.hype`, `program/error/trait_error.hype`, `resolve/{types,dyn_types,type_names}.hype`, `check/fit.hype`, `borrowck/same_regions.hype`, `compiler/c/src/syntax/`, `compiler/c/src/sema/{dynamic,traits,associated,same_regions}.c`, `editors/`, `docs/DESIGN.md`, `tests/syntax/`, `tests/fmt/`, `tests/check/err_dyn.hype`, `tests/run/dyn_args.hype`
-Needs: soundness-11, sema-tables-8      Waits for the owner: nothing
+Needs: sema-tables-8      Waits for the owner: nothing
 - [ ] `parser/expression.hype`, the C parser, `editors/`: `dyn Tagged[Tag = i32]` is "an assignment gives no value". Target: in the brackets after a name, `NAME = type` is a node `StatedType(name, value)`, after every argument that has none. Where the brackets are not a trait's in a `dyn` or a bound, the resolver says "only a trait's associated type is stated". The formatter writes one space on each side of the `=`. The grammars take it.
       Test: `tests/syntax/` with one, two, and one after an argument; refused: one before an argument, `xs[i = 1]` in a body and `Vec[T = u8]`, in the new words. `tests/fmt/` with one that has to be broken over lines.
 - [ ] `program/ty.hype:100`, `resolve/dyn_types.hype`: a `DynTy` has no room for it. Target: `stated`, filled in order whatever order it is written in, each held to the bounds and the marks of the associated type. One missing is `DynWhy.AssocType`; `StatedUnknown` and `StatedTwice` as declared. `subst` puts in for the parameters in it, `names` and `type_names` print it.
@@ -430,3 +422,4 @@ Needs: soundness-18      Waits for the owner: nothing
   cannot hide a value through a closure either; the target kept the closure's rule, which let it.
 - **soundness-6**: each parameter that a bound names is exact, where the target left out one of a bound with no argument beside `Self`: an `impl[X] Run for Two[X, X]` makes two lifetimes one there too, and a destructor stored a reference that had ended.
   A destructor's parameter is also held to the marks of its type's, `@must_close` and `@unsized`, without which values of some types ended with no destructor.
+- **soundness-11**: a trait that bounds one of its parameters by a trait given `Self` has no `dyn` either, `trait Beside[T: Put[Self]]`, as in Rust; the target asked only the traits it builds on.
