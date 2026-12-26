@@ -145,3 +145,15 @@ main.passes_structs(points: Array3) -> Point
         Move: Point
           Binding point: Point
         Literal 1: u8
+main.of_u8(p: *u8) -> i32
+  Block: i32
+    value: Literal 1: i32
+main.same(f: extern fn(*T) -> i32) -> extern fn(*T) -> i32
+  Block: extern fn(*T) -> i32
+    value: Binding f: extern fn(*T) -> i32
+main.kept_of_u8() -> ()
+  Block: ()
+    Let kept: Option[extern fn(*u8) -> i32]
+      Variant Some: Option[extern fn(*u8) -> i32]
+        value: Call same[u8]: extern fn(*u8) -> i32
+          Function of_u8: extern fn(*u8) -> i32

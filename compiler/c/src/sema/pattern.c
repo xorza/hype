@@ -369,7 +369,11 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             return make_expr(c, n, WILD, (Type){.name = "?"}, NULL);
         }
     }
-    if (!known_for(c, type, LI_NONE, n)) {
+    // Only these say nothing of the type they match.
+    const Node *callee = n->kind == N_CALL ? required(n, R_CALLEE) : n;
+    const bool of_variant = callee->kind == N_VARIANT_NAME;
+    if ((type.kind != INFER_TYPE || of_variant || n->kind == N_TUPLE) &&
+        !known_for(c, type, LI_NONE, of_variant ? callee : n)) {
         return make_expr(c, n, WILD, (Type){.name = "?"}, NULL);
     }
     if (reference(type)) {
@@ -459,8 +463,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         if (ctor.variant) {
             return named_pattern(p, n, type, ctor);
         } else if (!ctor.base) {
-            const Node *callee = n->kind == N_CALL ? required(n, R_CALLEE) : n;
-            if (callee->kind == N_VARIANT_NAME) {
+            if (of_variant) {
                 if (type.kind == UNKNOWN) {
                     return patterns_alone(p, n);
                 }

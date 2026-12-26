@@ -269,3 +269,148 @@ main.closures.{closure#3}(x#1: i32) -> Never
                 Variant Text: Piece
                   value: Literal "later": &Str
                   width: Literal 0: usize
+main.arrays(n: Never) -> ()
+  Block: ()
+    Let views: Array[Never, 2]
+      Array: Array[Never, 2]
+        Binding n: Never
+        Binding n: Never
+    Let later: Array[Never, 1]
+      Array: Array[Never, 1]
+        Call panic: Never
+          Struct: Fmt
+            pieces: Unsize: &[Piece]
+              Ref: &Array[Piece, 1]
+                Array: Array[Piece, 1]
+                  Variant Text: Piece
+                    value: Literal "later": &Str
+                    width: Literal 0: usize
+    Let mixed: Array[u8, 2]
+      Array: Array[u8, 2]
+        Binding n: Never
+        Literal 1: u8
+    Let nested: Array[Array[Never, 1], 2]
+      Array: Array[Array[Never, 1], 2]
+        Array: Array[Never, 1]
+          Binding n: Never
+        Array: Array[Never, 1]
+          Binding n: Never
+    Let first: Never
+      Index: Never
+        Array: Array[Never, 1]
+          Binding n: Never
+        index: Literal 0: usize
+main.same(value: T) -> T
+  Block: T
+    value: Move: T
+      Binding value: T
+main.both(gives: &fn() -> T, value: T) -> ()
+  Block: ()
+main.fails() -> Result[i32, i32]
+  Block: Never
+    value: Return: Never
+      Variant Err: Result[i32, i32]
+        error: Literal 1: i32
+main.everywhere(n: Never) -> ()
+  Block: ()
+    Let stated: (a: i32, b: i32)
+      Tuple: (a: i32, b: i32)
+        a: Binding n: Never
+        b: Literal 1: i32
+    Let inside: (a: (b: u8), c: u8)
+      Tuple: (a: (b: u8), c: u8)
+        a: Tuple: (b: u8)
+          b: Binding n: Never
+        c: Literal 2: u8
+    Let unstated: (a: Never, b: u8)
+      Tuple: (a: Never, b: u8)
+        a: Binding n: Never
+        b: Literal 1: u8
+    Let field: Kept[u8]
+      Struct: Kept[u8]
+        value: Binding n: Never
+        count: Binding n: Never
+    Let point: Point
+      Struct: Point
+        x: Binding n: Never
+        y: Literal 1: i32
+    Let variant: Shape
+      Variant Square: Shape
+        width: Binding n: Never
+        height: Literal 1.0: f32
+    Let optional: Option[u8]
+      Variant Some: Option[u8]
+        value: Binding n: Never
+    Let values: Array[u8, 2]
+      Array: Array[u8, 2]
+        Binding n: Never
+        Literal 1: u8
+    Let argument: u8
+      Call same[u8]: u8
+        Binding n: Never
+    Let operand: u8
+      Add: u8
+        Literal 1: u8
+        Binding n: Never
+    Let other: u8
+      Add: u8
+        Binding n: Never
+        Literal 1: u8
+    Let chosen: u8
+      If: u8
+        cond: Literal true: bool
+        then: Block: u8
+          value: Literal 1: u8
+        else: Block: Never
+          value: Binding n: Never
+    Let some: u8
+      Match: u8
+        Arm: u8
+          Variant Some: Option[u8]
+            value: Binding else: u8
+          Binding else: u8
+        Arm: Never
+          Variant None: Option[u8]
+          Binding n: Never
+        Binding optional: Option[u8]
+    Let caught: i32
+      Match: i32
+        Arm: i32
+          Variant Ok: Result[i32, i32]
+            value: Binding catch: i32
+          Binding catch: i32
+        Arm: Never
+          Variant Err: Result[i32, i32]
+            error: Wild: i32
+          Block: Never
+            value: Binding n: Never
+        Call fails: Result[i32, i32]
+    Let from_other: Range[u8]
+      Struct: Range[u8]
+        start: Binding n: Never
+        end: Literal 1: u8
+    Let to_other: Range[u8]
+      Struct: Range[u8]
+        start: Literal 1: u8
+        end: Binding n: Never
+    Let neither: RangeInclusive[Never]
+      Struct: RangeInclusive[Never]
+        start: Binding n: Never
+        end: Binding n: Never
+    Call both[u8]: ()
+      Unsize: &fn() -> u8
+        Ref: &main.everywhere.{closure#0}
+          Closure: main.everywhere.{closure#0}
+            n: Ref: &Never
+              Binding n: Never
+      Literal 1: u8
+    value: Call both[u8]: ()
+      Unsize: &fn() -> u8
+        Ref: &main.everywhere.{closure#1}
+          Closure: main.everywhere.{closure#1}
+      Binding n: Never
+main.everywhere.{closure#0}() -> u8
+  captures &n
+  Binding n: Never
+main.everywhere.{closure#1}() -> u8
+  Literal 1: u8

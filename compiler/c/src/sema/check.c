@@ -132,7 +132,10 @@ static Type tuple(Checker *c, const Node *n, Expr *value, Type want) {
             const Member *hint = member_of(want, name);
             Expr *item = check_expr(c, element, hint ? hint->type : unknown);
             expressions[length] = item;
-            m->type = hint && unresolved_projection(item->type) ? hint->type : item->type;
+            // A `Never` fits the type that is stated.
+            const bool fits = hint && item->type.kind == NEVER &&
+                              resolve_type(c->arena, hint->type).kind != INFER_TYPE;
+            m->type = hint && (fits || unresolved_projection(item->type)) ? hint->type : item->type;
             *tail = item;
             tail = &item->next;
         } else {
@@ -1619,6 +1622,9 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
         type = fn->type;
     }
     Type target = without_reference(type);
+    if (!known_for(c, target, LI_NONE, callee)) {
+        return make_expr(c, n, CALL_FN, unknown, NULL);
+    }
     if (target.kind != FUNCTION_TYPE) {
         if (type.kind != UNKNOWN) {
             check_error(c, required(n, R_CALLEE), "expected a function");
@@ -2238,8 +2244,10 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
                 of = head;
             }
         }
-        Expr *base = auto_deref(c, check_as(c, of, unknown, PLACE));
-        if (!known_for(c, base->type, LI_NONE, of)) {
+        Expr *base = check_as(c, of, unknown, PLACE);
+        const Node *written = base->node;
+        base = auto_deref(c, base);
+        if (!known_for(c, base->type, LI_NONE, written)) {
             return make_expr(c, n, PROJECT, unknown, base);
         }
         if (is_lang(base->type, LI_BOX) && named_record(base->type)->item->module != c->module) {

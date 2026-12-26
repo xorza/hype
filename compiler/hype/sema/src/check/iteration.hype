@@ -62,8 +62,14 @@ pub(parent) fn range_value(
     let range = lang_def(&mut checker.names, range_item(Some(limits)), LangUse.Range, at)
     let hint = bound_hint(checker, range, expect)
     let start = checker.expr(start, hint)
-    let bound = checker.ty(start)
-    let end = checker.expr(end, Expect.Ty(bound))
+    let started = checker.ty(start)
+    if started != checker.never {
+        let end = checker.expr(end, Expect.Ty(started))
+        return range_struct(checker, range, started, &[start, end], node)
+    }
+    // A `Never` fits what is stated, or what the other is.
+    let end = checker.expr(end, hint)
+    let bound = hint.ty() else checker.ty(end)
     range_struct(checker, range, bound, &[start, end], node)
 }
 
@@ -86,7 +92,8 @@ pub(parent) fn range_index(
     if start is Some(start) {
         let hint = bound_hint(checker, range, expect)
         let start = checker.expr(start, hint)
-        let bound = checker.ty(start)
+        let started = checker.ty(start)
+        let bound = if started == checker.never { hint.ty() else started } else { started }
         return range_struct(checker, range, bound, &[start], node)
     }
     let end = end else { panic("a range in brackets has a start or an end") }
@@ -163,14 +170,12 @@ pub(parent) fn for_(
     let ty = known_or_assoc(checker, checker.body.tys[value], iterable)
     let through = through(checker, ty, iterable)
     let expr = match through {
-        Some(.Range(ty: int, limits:)) => {
-            count(checker, value, int, limits, pattern, body, node)
-        },
-        Some(.Items(elem:, borrow:)) => {
+        Ok(.Range(ty: int, limits:)) => { count(checker, value, int, limits, pattern, body, node) },
+        Ok(.Items(elem:, borrow:)) => {
             positions(checker, value, elem, borrow, pattern, body, node)
         },
-        Some(.Iterator) => iterate(checker, value, pattern, body, node),
-        Some(.IntoIterator) => {
+        Ok(.Iterator) => iterate(checker, value, pattern, body, node),
+        Ok(.IntoIterator) => {
             let ty = checker.ty(value)
             match lang_method(checker, LangItem.IntoIterator, "into_iter", LangUse.Operator, node) {
                 Ok(into_iter) => {
@@ -180,28 +185,28 @@ pub(parent) fn for_(
                 Err(_) => unlooped(checker, pattern, body, node),
             }
         },
-        Some(.Unmade) => never_looped(checker, value, pattern, body, node),
-        None => unlooped(checker, pattern, body, node),
+        Ok(.Unmade) => never_looped(checker, value, pattern, body, node),
+        Err(_) => unlooped(checker, pattern, body, node),
     }
     checker.names.leave(scope)
     expr
 }
 
-/// How a `for` loop goes through a value of `ty`, written at `iterable`: `None` where it
-/// goes through none, which is reported.
-fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through] {
+/// How a `for` loop goes through a value of `ty`, written at `iterable`: an error where it
+/// goes through none.
+fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result[Through, Reported] {
     match checker.kind(ty) {
-        .Error => return None,
-        .NeverTy => return Some(Through.Unmade),
+        .Error => fail Reported(),
+        .NeverTy => return Through.Unmade,
         .Adt(def:, args:) => {
             if limits_of(checker, def) is Some(limits) &&
                     range_bound(checker, args) is Some(bound) {
-                let bound = checker.resolved(bound)
+                let bound = known_or_assoc(checker, bound, iterable)
                 match checker.kind(bound) {
-                    .Int(int) => return Some(Through.Range(ty: int, limits:)),
-                    // A literal with no type is reported, and so is an error.
-                    .Infer(..) | .Error => return None,
-                    .NeverTy => return Some(Through.Unmade),
+                    .Int(int) => return Through.Range(ty: int, limits:),
+                    // A literal with no type is reported as the body ends.
+                    .Infer(..) | .Error => fail Reported(),
+                    .NeverTy => return Through.Unmade,
                     _ => { },
                 }
             }
@@ -209,7 +214,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through]
         .Ref(mutability:, pointee:) => {
             match checker.kind(pointee) {
                 .ArrayTy(elem:, ..) | .Slice(elem) => {
-                    return Some(Through.Items(elem:, borrow: Borrow.of(mutability)))
+                    return Through.Items(elem:, borrow: Borrow.of(mutability))
                 },
                 _ => { },
             }
@@ -217,18 +222,17 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through]
         _ => { },
     }
     if implements(checker, ty, LangItem.Iterator) {
-        return Some(Through.Iterator)
+        return Through.Iterator
     }
     if implements(checker, ty, LangItem.IntoIterator) {
-        return Some(Through.IntoIterator)
+        return Through.IntoIterator
     }
     if is_open_assoc(checker, ty) {
         not_known(checker, ty, iterable).drop()
-        return None
+        fail Reported()
     }
     let at = checker.names.at(iterable)
-    checker.names.error(SemaError.Check(CheckError.NotIterable(ty:, at:))).drop()
-    None
+    fail checker.names.error(SemaError.Check(CheckError.NotIterable(ty:, at:)))
 }
 
 /// Which of the library's ranges `def` is.

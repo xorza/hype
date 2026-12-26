@@ -32,26 +32,37 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     } else if (end && hint(c, start).kind == UNKNOWN) {
         bound = hint(c, end);
     }
+    if (bound.kind == NEVER) {
+        bound = unknown;
+    }
     Expr *last = NULL;
     if (start && end && end->kind != N_INT && end->kind != N_FLOAT && bound.kind == UNKNOWN &&
         (start->kind == N_INT || start->kind == N_FLOAT) && hint(c, start).kind == UNKNOWN) {
         last = check_as(c, end, unknown, GIVEN);
-        bound = last->type;
+        bound = last->type.kind == NEVER ? unknown : last->type;
     }
-    const Expect usage = last && bound.kind == UNKNOWN ? INVALID_HINT : GIVEN;
+    const Expect usage = last && last->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
     Expr *first = start ? check_as(c, start, bound, usage) : make_expr(c, n, LITERAL, bound, NULL);
     if (bound.kind != UNKNOWN && !could_be(bound, first->type)) {
         return make_expr(c, n, STRUCT, unknown, first);
     }
     if (end) {
         const Expect end_usage = first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
-        first->next = last ? last : check_as(c, end, first->type, end_usage);
+        const Type beside = first->type.kind == NEVER ? bound : first->type;
+        first->next = last ? last : check_as(c, end, beside, end_usage);
     }
-    if (first->type.kind == UNKNOWN) {
+    // One of a `Never` fits what is stated, or what the other is.
+    Type limit = first->type;
+    if (limit.kind == NEVER && bound.kind != UNKNOWN) {
+        limit = bound;
+    } else if (limit.kind == NEVER && end) {
+        limit = first->next->type;
+    }
+    if (limit.kind == UNKNOWN) {
         return make_expr(c, n, STRUCT, unknown, first);
     }
     Generics args = fresh_arguments(c->arena, record->generics);
-    args.args[0].type = first->type;
+    args.args[0].type = limit;
     const Type type = record_instance(c->arena, record, args);
     first->label = &record_of(type)->members[0];
     if (end) {
@@ -199,7 +210,8 @@ Expr *for_loop(Checker *c, const Node *n) {
     Type type = value->type;
     if (!known_for(c, type, LI_INTO_ITERATOR, source) ||
         ((is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) &&
-         unbound_number(named_record(type)->generics.args[0].type))) {
+         (unbound_number(named_record(type)->generics.args[0].type) ||
+          !known_for(c, named_record(type)->generics.args[0].type, LI_NONE, source)))) {
         return make_expr(c, n, LOOP, unknown, NULL);
     }
     Binding *outer = c->bindings;

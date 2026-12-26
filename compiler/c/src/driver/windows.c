@@ -168,12 +168,44 @@ static wchar_t *wide_path(Arena *arena, const char *path) {
     return resolved - 4;
 }
 
+static wchar_t *after_root(wchar_t *path) {
+    wchar_t *p = path + 4;
+    if (!wcsncmp(p, L"UNC\\", 4)) {
+        p = wcschr(p + 4, L'\\');
+        if (p) {
+            p = wcschr(p + 1, L'\\');
+        }
+    } else {
+        p = wcschr(p, L'\\');
+    }
+    return p ? p + 1 : NULL;
+}
+
+// Windows says of a file's name in the middle of a path that the path is not found, which the other
+// systems tell apart.
+static bool path_failed(wchar_t *path, DWORD error) {
+    if (error == ERROR_PATH_NOT_FOUND) {
+        for (wchar_t *p = after_root(path); p && *p; ++p) {
+            if (*p != L'\\') {
+                continue;
+            }
+            *p = 0;
+            const DWORD attributes = GetFileAttributesW(path);
+            *p = L'\\';
+            if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+                return failed(ERROR_DIRECTORY);
+            }
+        }
+    }
+    return failed(error);
+}
+
 FILE *open_input(Arena *arena, const char *path) {
     const ArenaMark mark = arena_mark(arena);
-    const wchar_t *name = wide_path(arena, path);
+    wchar_t *name = wide_path(arena, path);
     FILE *file = NULL;
-    if (name) {
-        (void)_wfopen_s(&file, name, L"rb");
+    if (name && _wfopen_s(&file, name, L"rb") == ENOENT) {
+        path_failed(name, ERROR_PATH_NOT_FOUND);
     }
     const int saved = errno;
     arena_rewind(arena, mark);
@@ -198,14 +230,14 @@ PathKind path_kind(Arena *arena, const char *path) {
 }
 
 const char *canonical(Arena *arena, const char *path) {
-    const wchar_t *name = wide_path(arena, path);
+    wchar_t *name = wide_path(arena, path);
     if (!name) {
         return NULL;
     }
     HANDLE file = CreateFileW(name, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
     if (file == INVALID_HANDLE_VALUE) {
-        failed(GetLastError());
+        path_failed(name, GetLastError());
         return NULL;
     }
     const DWORD size = GetFinalPathNameByHandleW(file, NULL, 0, 0);
@@ -231,7 +263,7 @@ const char *canonical(Arena *arena, const char *path) {
 }
 
 bool directory_entries(Arena *arena, const char *path, Directory *dir) {
-    const wchar_t *glob = wide_path(arena, combine(arena, path, "/", "*"));
+    wchar_t *glob = wide_path(arena, combine(arena, path, "/", "*"));
     if (!glob) {
         return false;
     }
@@ -239,7 +271,7 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir) {
     HANDLE it = FindFirstFileW(glob, &data);
     if (it == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
-        return error == ERROR_FILE_NOT_FOUND || failed(error);
+        return error == ERROR_FILE_NOT_FOUND || path_failed(glob, error);
     }
     do {
         if (wcscmp(data.cFileName, L".") && wcscmp(data.cFileName, L"..")) {
@@ -264,19 +296,6 @@ void system_error(Buffer *out, int number) {
     write_string(out, " (os error ");
     decimal(out, (size_t)number);
     repeat(out, ')', 1);
-}
-
-static wchar_t *after_root(wchar_t *path) {
-    wchar_t *p = path + 4;
-    if (!wcsncmp(p, L"UNC\\", 4)) {
-        p = wcschr(p + 4, L'\\');
-        if (p) {
-            p = wcschr(p + 1, L'\\');
-        }
-    } else {
-        p = wcschr(p, L'\\');
-    }
-    return p ? p + 1 : NULL;
 }
 
 bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {

@@ -558,6 +558,16 @@ pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId, at: L
     is_same
 }
 
+/// Makes `Never` of `ty`, the type of what a value of its own makes, where every such value is a
+/// `Never`: one fits any type, and no other says which. One that a call states is left to the
+/// arguments after this.
+pub(parent) fn never_where_unstated(checker: &mut Checker, ty: TyId, at: Location) {
+    let ty = checker.resolved(ty)
+    if checker.kind(ty) is .Infer(..) {
+        is_same(checker, checker.never, ty, at).drop()
+    }
+}
+
 /// As [`is_same`], which leaves to its caller what an argument not known yet decides, and sets
 /// `is_open` then.
 pub(parent) fn unify(

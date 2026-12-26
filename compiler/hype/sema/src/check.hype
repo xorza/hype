@@ -73,7 +73,7 @@ use program.solve.{normalize_in, own_assoc_bounds}
 use program.specialize.reflects
 use program.subst.fill
 use program.trait_ref.BoundedAssoc
-use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind, TysId}
 use program.types.NODES_MAX
 use program.used_effect.{Passing, written_count}
 use resolve.{Local, Named, Resolver}
@@ -1018,19 +1018,14 @@ impl Checker {
                 Err(_) => self.error,
             },
             .Fn(FnTy(head:, params:, ret:, given:, given_params:)) => {
-                let count = self.names.program.types.lists.get(params).len()
-                mut resolved = Vec.new(self.heap)
-                for nth in 0..count {
-                    let param = self.names.program.types.lists.get(params)[nth]
-                    resolved.push(self.resolved(param))
-                }
+                let resolved = self.resolved_list(params)
                 let given = settled_given(self, ret, given)
                 let ret = self.resolved(ret)
-                if resolved.contains(&self.error) || ret == self.error {
+                let declared = params
+                let params = resolved catch _ { return self.error }
+                if ret == self.error {
                     return self.error
                 }
-                let declared = params
-                let params = self.names.program.types.lists.intern(resolved.as_slice())
                 let program = &mut *self.names.program
                 let given_params = given_params_through(program, declared, given_params, params)
                 self.names.intern(TyKind.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
@@ -1058,6 +1053,19 @@ impl Checker {
                     self.names.intern(TyKind.Slice(resolved))
                 },
             },
+            .ExternFn(params:, ret:) => {
+                let resolved = self.resolved_list(params)
+                let resolved_ret = self.resolved(ret)
+                match resolved {
+                    Ok(_) if resolved_ret == self.error => self.error,
+                    Ok(resolved) => if resolved == params && resolved_ret == ret {
+                        ty
+                    } else {
+                        self.names.intern(TyKind.ExternFn(params: resolved, ret: resolved_ret))
+                    },
+                    Err(_) => self.error,
+                }
+            },
             // What its arguments are known as may name the impl that states it.
             .Assoc(AssocTy(item:, args:)) => match self.resolved_args(args) {
                 Ok(resolved) => {
@@ -1071,6 +1079,19 @@ impl Checker {
             },
             _ => ty,
         }
+    }
+
+    /// The types of a list, each resolved: an error where one is.
+    fn resolved_list(self: &mut Self, tys: TysId) -> Result[TysId, Reported] {
+        mut resolved = Vec.new(self.heap)
+        for nth in 0..self.names.program.types.lists.get(tys).len() {
+            let ty = self.names.program.types.lists.get(tys)[nth]
+            resolved.push(self.resolved(ty))
+        }
+        if resolved.contains(&self.error) {
+            fail Reported()
+        }
+        self.names.program.types.lists.intern(resolved.as_slice())
     }
 
     /// Generic arguments as far as they are known now, each resolved: an error where one is.

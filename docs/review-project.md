@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 186 batches with 562 items in ten areas. No question for the owner is open.
+There are 184 batches with 558 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 19 | 43 |
-| `c` | the bootstrap, `compiler/c` | 16 | 57 |
+| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 17 | 38 |
+| `c` | the bootstrap, `compiler/c` | 16 | 58 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
@@ -506,10 +506,8 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-bodies-1 | `Never` and `extern fn` leave a type variable behind | A right program ends the compiler | - |
-| sema-bodies-3 | A `for` over a range nobody typed yet panics | The same | - |
 | sema-bodies-8 | A comptime run pays for what it moves | A comptime value of a few lines takes hours | - |
-| sema-bodies-12 | No type at the end of a body holds a variable | No variable may pass the end of a body, so the class of the two above is closed | sema-bodies-1, sema-bodies-3 |
+| sema-bodies-12 | No type at the end of a body holds a variable | No variable may pass the end of a body, so the class of the two above is closed | - |
 | backend-5 | Leave out a dead part with a loop that has two entries | A function that waits in a dead loop ends the compiler | - |
 | backend-17 | Pass many words in time that grows with their number | A large struct passed to C takes seconds | - |
 | backend-19 | Let a function for aarch64 be as long as elsewhere | A right program is refused for one processor | - |

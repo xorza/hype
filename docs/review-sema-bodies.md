@@ -584,26 +584,6 @@ Order against the area `soundness`:
   `state_contract` in `borrowck/contract.hype`, which soundness-9 makes and which stays there.
 - The rest has no order against it.
 
-#### sema-bodies-1. `Never` and `extern fn` leave a type variable behind
-Files: `check/construct.hype`, `check/closure.hype`, `check/fit.hype`, `check.hype`, `compiler/c/src/sema/array.c`, `check.c`, `tests/check/never.hype`, `tests/check/called_by_c.hype`, `tests/run/`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `check/construct.hype:115`: an array whose every value is `Never` keeps the fresh variable of its element, and a build panics with "a type of a checked body has its layout". Target: after the values, `never_where_unstated(checker, elem, at)` binds a variable of the kind `Any` that is still free to `Never` where every value's type is `Never`; `check/closure.hype:195-200` calls the same function. In C, `[panic("later"), 1_u8]` is refused: `array_literal` (`compiler/c/src/sema/array.c:73-76`) takes the first value's type, and is to take the first that is not `Never`, as the `if` does at `check.c:2435`.
-      Test: `tests/check/never.hype`, `let views = [n, n]` with the type `Array[Never, 2]`, `let later = [panic("later")]` with `Array[Never, 1]`, `let mixed = [n, 1_u8]` with `Array[u8, 2]`. A case `tests/run/never_values.hype` that builds `fn main() { if false { let a = [panic("later")] } }` and gives the status 0.
-- [ ] `check.hype:1072`: `resolved` returns an `extern fn` as it is, so `Some(same(of_u8))` stays `Option[extern fn(*?0) -> i32]` and a build panics. Target: an arm `.ExternFn` that resolves the parameters and the result, or gives the error where one is it; the loop over a list is `resolved_list(checker, tys: TysId) -> Result[TysId, Reported]`, which the arm `.Fn` uses too.
-      Test: in `tests/check/called_by_c.hype`, `fn same[T](f: extern fn(*T) -> i32) -> extern fn(*T) -> i32 { f }` and `let kept = Some(same(of_u8))`, whose type is `Option[extern fn(*u8) -> i32]`; the same two lines in a case of `tests/run/` that is built. `bootstrap-c` has to print the same type.
-- [ ] `check/construct.hype:189`: a tuple's field that is given a `Never` takes the type `Never`, so `let t: (a: i32, b: i32) = (a: not_implemented(), b: 1)` is a mismatch. Target: the field takes the stated type where the value's type is `Never` and a type is stated. C refuses it in the same words: `check.c:135` takes `hint->type` where `item->type.kind == NEVER` too.
-      Test: that line in `tests/check/never.hype`, with the type `(a: i32, b: i32)`, and `(a: n, b: 1_u8)` with no type stated, which stays `(a: Never, b: u8)`.
-- [ ] `tests/check/never.hype:46`: the case has a `Never` in some of the forms that take a value and not in all. Target: one function `everywhere(n: Never)` with it as a field of a struct, a variant and a tuple, a value of an array with and without a stated type, an argument, an operand, an `else`, a `catch` and a closure's result.
-      Test: the `.hir` of that function.
-
-#### sema-bodies-3. A `for` over a range nobody typed yet panics
-Files: `check/iteration.hype`, `compiler/c/src/sema/iteration.c`, `tests/check/err_later_types.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `check/iteration.hype:203`: `through` answers `None` for every variable, and `None` means "told". For the bound of `a..a` with `a` of an unknown type nothing is told, and `assert_reported` stops the compiler. Target: `.Infer(InferVar(kind: .Any, ..))` goes to `not_known(checker, bound, iterable)`; `through` returns `Result[Through, Reported]`, made by `not_known` and by `names.error`. C tells the error of another mistake there, "`for` takes a range of integers, …, and this is `Range[_]`": `for_loop` (`iteration.c:200`) asks `known_for(c, bound, LI_NONE, source)` for the bound of a range too, which gives the text of `not_known`.
-      Test: `tests/check/err_later_types.hype`: `mut v = Vec.new(heap)`, `let a = v.pop() else { return }`, `for i in a..a { }`, `v.push(1_i32)`: one error, at `a..a`: "nothing before this states its type: write it where the value is made".
-
 #### sema-bodies-5. One walk says whether two types could be one
 Files: `check/fit.hype`, `check/fallible.hype`, `check/construct.hype`, `check/closure.hype`, `check/traits.hype`, `tests/check/errors.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -652,7 +632,7 @@ Needs: sema-bodies-5      Waits for the owner: nothing
 
 #### sema-bodies-12. No type at the end of a body holds a variable
 Files: `check.hype`, `check/fit.hype`, `program/subst.hype`, `check/infer.hype`
-Needs: sema-bodies-1, sema-bodies-3      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `check.hype:577`: the assert looks at the outermost kind, so `Array[?0]` passes. Target: `settled(checker, ty)`: where the type still holds a variable, the program has an error, which is asserted, and the type is the error; else the type. Every type written back goes through it.
       Test: every case of `tests/check` and the repository's packages pass with it. Beside it, a `test` in `check/resolved.hype`: a free variable inside an `Array` with an error told gives the error type.
@@ -772,3 +752,14 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `mir/held.hype:131`: for each write of a kept local every local of the body is asked. Target: `for other in among.iter()`.
       Test: `program/frame.hype`, its test of `Held`, unchanged.
 
+## Changed
+
+- **sema-bodies-1**: a type that `Never` leaves open becomes `Never` only where the value itself makes it, an array with no stated type or a closure's own result. `both(|| n, 1_u8)` was refused by `hype`, as the closure took `T` for `Never` before the
+  argument that states it. A range takes a `Never` for either bound too, by the type of the other.
+- **sema-bodies-3**: `through` tells an error by `Reported()` where a literal of no type is told of as the body ends. The bootstrap says that a type is not known yet wherever `hype` does: at a `for`, an index, a call, a substitution, a field, a tuple's pattern and `.Name`. Of two types
+  not known that are one, both now tell of the first.
+
+## Decisions
+
+- **`f(|| n)` with `n: Never` states no `T`**, as `f(n)` states none, and is refused: the caller writes it. Refused: `T` as `Never` once nothing else states it, as [Rust falls back](https://doc.rust-lang.org/edition-guide/rust-2024/never-type-fallback.html) since its edition of 2024; it can be taken later with no program broken,
+  and a type the reader does not see is what Rust's change had to repair.

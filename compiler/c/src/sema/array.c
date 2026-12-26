@@ -65,18 +65,24 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
                     "Array[u8, 0] = []`");
     }
     Expr *result = make_expr(c, n, ARRAY, unknown, NULL);
+    // Until a value that is no `Never`, which fits any type, states it.
+    bool open = item.kind == UNKNOWN;
     Expr **tail = &result->first;
     size_t length = 0;
     for (const Node *p = values; p; p = p->next) {
-        const bool invalid = p != values && resolve_type(c->arena, item).kind == UNKNOWN;
+        const bool invalid = !open && resolve_type(c->arena, item).kind == UNKNOWN;
         const Expect usage = expect == INVALID_HINT || invalid ? INVALID_HINT : GIVEN;
         Expr *value = check_as(c, p, item, usage);
-        if (p == values && item.kind == UNKNOWN) {
+        if (open && value->type.kind != NEVER) {
             item = value->type;
+            open = false;
         }
         *tail = value;
         tail = &value->next;
         ++length;
+    }
+    if (open && values) {
+        item = result->first->type;
     }
     if (allowed(c, n, resolve_type(c->arena, item))) {
         result->type =

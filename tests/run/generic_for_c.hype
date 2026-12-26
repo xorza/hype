@@ -1,0 +1,25 @@
+//- package
+name = "corpus.generic_for_c"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A function that C may call, given through a generic one: its type is known once it is.
+use std.out.Out
+
+extern fn is_there(p: *u8) -> bool {
+    p.address() != 0
+}
+
+fn same[T](f: extern fn(*T) -> bool) -> extern fn(*T) -> bool {
+    f
+}
+
+fn main()
+        uses Out {
+    let kept = Some(same(is_there))
+    let byte = 1_u8
+    if kept is Some(asks) {
+        Out.print(unsafe { asks(&byte) })
+    }
+}
