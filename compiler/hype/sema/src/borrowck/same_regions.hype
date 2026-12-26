@@ -16,7 +16,7 @@ use core.panic.panic
 use core.vec.Vec
 use mir.{Mir, Statement}
 use program.{Program, assoc_regions}
-use program.assoc_regions.ArgRegions
+use program.assoc_regions.{ArgRegions, OfRegion}
 use program.def.{DefId, Parent}
 use program.error.SemaError
 use program.error.trait_error.TraitError
@@ -36,6 +36,8 @@ use source.span.Location
 pub struct Same {
     /// Each region that is one with a region before it, and the first of those.
     pub(parent) joined: Vec[Joined],
+    /// Each region that is one with the program's constant data, which an impl gives in its own words.
+    pub(parent) constant: Vec[RegionId],
     /// A bound that writes a reference, which stands for any, and is met for one alone.
     narrow: Option[TraitRef],
 }
@@ -586,10 +588,19 @@ impl Classes {
                 mut found = Vec.new(heap)
                 let assoc = AssocTy(item:, args: own)
                 assoc_regions.regions(assoc, program, ty, held.args.as_slice(), 0, &mut found)
-                for each in &found {
-                    if each.region is Some(Some(region)) {
-                        self.join(stated[nth].regions[each.position], region)
+                for OfRegion(position:, region:) in &found {
+                    let region = match *region {
+                        Some(Some(region)) => region,
+                        // Of a reference that a trait writes of one it builds on.
+                        Some(None) => {
+                            let region = self.add()
+                            let bound = held.trait_ref
+                            self.any.push(AnyRegion(region:, bound:, told: Told.Here))
+                            region
+                        },
+                        None => self.every(heap, item, ty, *position, &[]),
                     }
+                    self.join(stated[nth].regions[*position], region)
                 }
             }
         }
@@ -687,6 +698,15 @@ impl Classes {
                 joined.push(Joined(region:, first:))
             }
         }
+        mut constant = Vec.new(program.heap)
+        for nth in 0..own {
+            let first = self.first(RegionId.new(nth))
+            if self.every
+                .iter()
+                .any(|each| each.of.is_empty() && self.first(each.region) == first) {
+                constant.push(RegionId.new(nth))
+            }
+        }
         mut narrow = None
         for any in &self.any {
             if any.told == Told.Here && sizes[self.first(any.region).index()] > 1 {
@@ -694,7 +714,7 @@ impl Classes {
                 break
             }
         }
-        Same(joined: joined.move(), narrow:)
+        Same(joined: joined.move(), constant: constant.move(), narrow:)
     }
 }
 

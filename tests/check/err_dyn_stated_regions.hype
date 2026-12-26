@@ -109,4 +109,40 @@ fn by_generic_bad(x: &u8) -> &u8 {
     let it: &dyn Labelled[Tag = &u8] = &held
     tag_of(it)
 }
+// An impl that writes a reference of its own gives constant data, which a `dyn` takes and gives too.
+trait Change { type From
+    type To
+    fn change(self: &Self, from: Self.From) -> Self.To }
+struct Same { }
+impl Change for Same { type From = &u8
+    type To = &u8
+    fn change(self: &Self, from: &u8) -> &u8 { from } }
+fn constant_ok() -> &u8 {
+    let same = Same()
+    let by: &dyn Change[From = &u8, To = &u8] = &same
+    by.change(&5)
+}
+fn constant_bad() -> u8 {
+    let same = Same()
+    let by: &dyn Change[From = &u8, To = &u8] = &same
+    let kept = {
+        let short = 1_u8
+        by.change(&short)
+    }
+    *kept
+}
+// What is given for each reference is of no one that a `dyn` could state.
+trait Give[X] { type Given
+    fn give(self: &Self, x: X) -> Self.Given }
+trait GiveAny: Give[&u8] { }
+impl Give[&u8] for Same { type Given = &u8
+    fn give(self: &Self, x: &u8) -> &u8 { x } }
+impl GiveAny for Same { }
+fn any_bad(by: &Same) {
+    let _: &dyn GiveAny[Given = &u8] = by
+}
+fn one_ok(by: &Same, x: &u8) -> &u8 from x {
+    let by: &dyn Give[&u8, Given = &u8] = by
+    by.give(x)
+}
 fn main() { }
