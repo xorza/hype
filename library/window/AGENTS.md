@@ -141,7 +141,11 @@ window, and a file stands beside them for each thing that a person has at hand.
   that is fullscreen already stays on its monitor.
 - **Quit, in the menu and in the Dock, and the end of the person's session are the close of each window**, which is up to the program. So a person who logs out is told by the
   system that the program goes on, until it ends.
-- **The program has the least menu that a Mac's program has**: Hide, Hide Others, Show All and Quit, whose keys the program is not told of.
+- **The program has the least menu that a Mac's program has**: Hide, Hide Others, Show All and Quit, whose keys the program is not told of. It stays as it is beside those of the program.
+- **`macos/menu_bar.hype` shows a program's own menus, on macOS alone**, and a program calls it within `comptime if target.os == Os.Macos`. The user's choice. Elsewhere to name it is an error, as `DESIGN.md` has it of
+  [what a condition holds](../../docs/DESIGN.md#code-under-a-condition). Refused: a call that does nothing on the others, with a `Feature`, by which a program seems to have a menu there; Windows' own menus too, while a
+  program for Linux draws its own; menus that this package draws, which take fonts. `Event.MenuChosen` is there everywhere, as a variant takes no condition.
+- **A key that a menu shows is told as a key and never as a choice**, so a program has one place for its shortcuts. Where it has no window that has the keys, it is the choice.
 - **Each other key is the program's, by `performKeyEquivalent:`**, which AppKit asks first. macOS 26 keeps Control and Tab to itself where only `keyDown:` is there, and 27
   does not. Refused: a list of the keys to save so, as [Qt](https://code.qt.io/cgit/qt/qtbase.git/tree/src/plugins/platforms/cocoa/qnsview_keys.mm) has it.
 - **Keys go to a method of input only while there is a text area**, and a password goes to none. Elsewhere the library turns them into characters by

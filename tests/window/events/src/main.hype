@@ -6,6 +6,8 @@ use args.args.Args
 use core.alloc.Heap
 use core.panic.panic
 use core.string.String
+use core.target
+use core.target.Os
 use std.env.Env
 use std.out.Out
 use std.terminal.Terminal
@@ -16,6 +18,8 @@ use window.desktop_error.DesktopError
 use window.feature.Feature
 use window.geometry.Points
 use window.keyboard.{KeyCode, KeyPress, KeyState}
+use window.macos.menu_bar
+use window.macos.menu_bar.{Menu, MenuChoice, MenuItem, MenuKey}
 use window.pointer.Place
 use window.session.Session
 use window.text_area.{Around, Caret, TextArea, TextPurpose}
@@ -26,6 +30,7 @@ struct Asked {
     @Arg(help: "Say that it presented") shown: bool,
     @Arg(help: "Take no files") no_files: bool,
     @Arg(help: "Listen to gamepads") pads: bool,
+    @Arg(help: "Show menus in the bar of a Mac") menus: bool,
 }
 
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
@@ -50,6 +55,9 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
         if asked.pads {
             Out.print("Gamepads ${session.has(Feature.Gamepads)}")
             session.listen_to_pads()
+        }
+        if asked.menus {
+            show_menus(session, false)
         }
         let waker = session.waker()
         mut is_woken = false
@@ -116,6 +124,12 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
                     Out.print("PadPressed ${pad.number} ${button} ${is_down}")
                 },
                 .PadMoved(pad:, axis:, to:) => Out.print("PadMoved ${pad.number} ${axis} ${to}"),
+                .MenuChosen(id) => {
+                    Out.print("MenuChosen ${id}")
+                    if *id == 2 {
+                        show_menus(session, true)
+                    }
+                },
                 .MonitorsChanged => Out.print("MonitorsChanged"),
                 _ => Out.print("another"),
             }
@@ -123,6 +137,40 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
         })
     })?
     0
+}
+
+/// Menus of two depths, and one of nothing but what `is_changed` says.
+fn show_menus(session: &mut Session, is_changed: bool) {
+    comptime if target.os == Os.Macos {
+        let deep = [
+            MenuItem.Choice(MenuChoice(id: 3, title: "é", is_checked: true)),
+            MenuItem.Choice(MenuChoice(id: 4, title: "Not now", is_enabled: false)),
+        ]
+        let file = [
+            MenuItem.Choice(MenuChoice(id: 1, title: "Open", key: Some(MenuKey(key: 'o')))),
+            MenuItem.Line,
+            MenuItem.Under(Menu(title: "More", items: &deep)),
+            MenuItem.Choice(
+                MenuChoice(
+                    id: 2,
+                    title: "Change",
+                    key: Some(MenuKey(key: 'c', has_shift: true, has_option: true)),
+                ),
+            ),
+        ]
+        let changed = [MenuItem.Choice(MenuChoice(id: 4_294_967_295, title: "Last"))]
+        if is_changed {
+            menu_bar.set(session, &[Menu(title: "Changed", items: &changed)])
+        } else {
+            menu_bar.set(
+                session,
+                &[Menu(title: "File", items: &file), Menu(title: "Empty", items: &[])],
+            )
+        }
+    } else {
+        let _ = session
+        let _ = is_changed
+    }
 }
 
 fn obey(heap: Heap, number: u32, window: &Window, session: &mut Session)

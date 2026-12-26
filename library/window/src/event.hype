@@ -58,6 +58,8 @@ export enum Event {
     PadPressed(pad: PadId, button: PadButton, is_down: bool),
     /// An axis is at another place, while a window has the keys. Each starts at 0, and again as a window gets the keys.
     PadMoved(pad: PadId, axis: PadAxis, to: f32),
+    /// The person chose something in a menu of `macos.menu_bar`, by its `id`. No other system tells it.
+    MenuChosen(id: u32),
     /// A monitor was plugged in or out, or is another than it was: `Session.monitors` has them.
     MonitorsChanged,
     /// A `Waker` of the session was called, once or more often.
@@ -89,6 +91,7 @@ impl Event {
             .PadUnplugged(_) => None,
             .PadPressed(..) => None,
             .PadMoved(..) => None,
+            .MenuChosen(_) => None,
             .MonitorsChanged => None,
             .Woken => None,
         }

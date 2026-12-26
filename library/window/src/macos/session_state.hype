@@ -158,7 +158,7 @@ impl State {
             (post.call)(application, post.name, event, true)
             let menu = methods.application.mainMenu
             let menu = (menu.call)(application, menu.name)
-            let cancel = methods.foundation.cancelTracking
+            let cancel = methods.menu.cancelTracking
             (cancel.call)(menu, cancel.name)
         }
     }

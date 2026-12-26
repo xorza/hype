@@ -28,9 +28,10 @@ HAVE = {
     "ViewMethods": ["@NSView", "@NSTrackingArea", "@NSTextInputContext", "@CADisplayLink"],
     "CursorMethods": ["@NSCursor", "@NSImage"],
     "FoundationMethods": [
-        "@NSArray", "@NSAttributedString", "@NSBundle", "@NSDate", "@NSDictionary", "@NSMenu", "@NSMenuItem", "@NSNumber",
+        "@NSArray", "@NSAttributedString", "@NSBundle", "@NSDate", "@NSDictionary", "@NSNumber",
         "@NSObject", "@NSPasteboard", "@NSProcessInfo", "@NSRunLoop", "@NSScreen",
     ],
+    "MenuMethods": ["@NSMenu", "@NSMenuItem"],
     "DragMethods": ["NSDraggingInfo", "@NSDictionary", "@NSNumber", "@NSPasteboard", "@NSURL", "@NSView"],
     "PadMethods": [
         "@GCController", "@GCExtendedGamepad", "@GCControllerButtonInput", "@GCControllerDirectionPad", "@GCControllerAxisInput",

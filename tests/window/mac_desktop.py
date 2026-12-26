@@ -356,6 +356,25 @@ def play_menu(program):
     program.wait()
 
 
+def play_menus(program):
+    """Those that the program shows beside the system's own."""
+    program.act("menus", says=[
+        "= File", "=  Open 'o' 100000 0 1", "=  -", "=  More", "=   é '' 100000 1 1", "=   Not now '' 100000 0 0", "=  Change 'c' 1a0000 0 1", "= Empty",
+    ])
+    program.act("choose", "é", says=["MenuChosen 3"])
+    # A key that a menu shows is the window's.
+    key(program, 0x37, line("Pressed", *COMMAND_KEY))
+    O = ("Char('o')", "Char('o')", "O")
+    key(program, 0x1F, line("Pressed", *O, LOGO))
+    key(program, 0x1F, line("Released", *O, LOGO), is_down=False)
+    key(program, 0x37, line("Released", *COMMAND_KEY, LOGO), is_down=False)
+    program.act("choose", "Change", says=["MenuChosen 2"])
+    program.act("menus", says=["= Changed", "=  Last '' 100000 0 1"])
+    program.act("choose", "Last", says=["MenuChosen 4294967295"])
+    # The system's own is still there.
+    play_menu(program)
+
+
 def play_drag(program):
     """The person holds the edge as the program goes on, which draws each size, and ends it."""
     program.act("point", LEFT_DOWN, 799, 599)
@@ -420,8 +439,8 @@ def main():
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
                     "-framework", "Carbon", "-framework", "GameController", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", HERE / "mac_hand.m", "-o", hand], check=True)
     parts = [play_keyboard, play_pointer, play_clipboard, play_files, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
-    for played in (parts, [play_pads], *([[play_drag]] if has_ticks else []), [play_edge], [play_menu]):
-        program = Program(hand, events, "--shown", *(["--pads"] if played == [play_pads] else []), has_ticks=has_ticks)
+    for played in (parts, [play_pads], *([[play_drag]] if has_ticks else []), [play_edge], [play_menu], [play_menus]):
+        program = Program(hand, events, "--shown", *(["--pads"] if played == [play_pads] else []), *(["--menus"] if played == [play_menus] else []), has_ticks=has_ticks)
         try:
             play_start(program, *(["Gamepads true"] if played == [play_pads] else []))
             for play in played:

@@ -9,7 +9,7 @@ use core.target
 use core.target.Os
 use event.Event
 use macos.cursors.cursor_of
-use macos.{drag, pad_devices}
+use macos.{drag, menu, menu_bar, pad_devices}
 use macos.drag.Over
 use macos.frame.Frame
 use macos.keyboard.KeyMessage
@@ -44,6 +44,7 @@ pub unsafe fn make_classes() {
         if NewClass.new(DELEGATE, class("NSObject\0")) is Some(delegate) {
             delegate.add("applicationShouldTerminate:\0", "Q@:@\0", should_end)
             delegate.add("applicationDidChangeScreenParameters:\0", "v@:@\0", screens_changed)
+            delegate.add(menu_bar.CHOSEN, "v@:@\0", menu_chosen)
             delegate.add(pad_devices.CAME, "v@:@\0", pad_came)
             delegate.add(pad_devices.WENT, "v@:@\0", pad_went)
             delegate.finish()
@@ -339,7 +340,7 @@ unsafe fn message_of(state: *mut State, event: Id) -> KeyMessage {
 }
 
 /// AppKit asks this first of a key with Command or Control, and has a use of its own for some that nobody took, as Control and Tab, of which `keyDown:`
-/// is not told. So what is not the menu's is the program's here.
+/// is not told. So what is not of the system's own menu is the program's here, also what the program's menus show.
 extern fn shortcut(view: Id, name: Selector, event: Id) -> bool {
     unsafe {
         let state = state_of(view) else { return false }
@@ -348,7 +349,7 @@ extern fn shortcut(view: Id, name: Selector, event: Id) -> bool {
             return false
         }
         let ask = (*state).methods.application
-        let menu = (ask.mainMenu.call)((*state).application, ask.mainMenu.name)
+        let menu = menu.own(&(*state).methods, (*state).application)
         if !(ask.performKeyEquivalent_.call)(menu, ask.performKeyEquivalent_.name, event) {
             key_down(view, name, event)
         }
@@ -714,6 +715,15 @@ extern fn should_end(delegate: Id, _name: Selector, _application: Id) -> usize {
         }
     }
     app_kit.NSTerminateCancel
+}
+
+extern fn menu_chosen(delegate: Id, _name: Selector, item: Id) {
+    unsafe {
+        let state = state_of(delegate) else { return }
+        let tag = (*state).methods.menu.tag
+        let id = u32.wrapping_from((tag.call)(item, tag.name))
+        (*state).events.push_back(Event.MenuChosen(id))
+    }
 }
 
 extern fn pad_came(delegate: Id, _name: Selector, note: Id) {

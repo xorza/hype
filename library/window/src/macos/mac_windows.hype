@@ -64,7 +64,7 @@ pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
 }
 
 /// Calls `run`, and lets go of what methods gave meanwhile without being asked to make it.
-fn in_pool[T](run: fn() -> T) -> T {
+pub fn in_pool[T](run: fn() -> T) -> T {
     let pool = unsafe { objc_autoreleasePoolPush() }
     let result = run()
     unsafe { objc_autoreleasePoolPop(pool) }

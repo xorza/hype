@@ -210,6 +210,29 @@ static void drag(NSView *view, NSString *how, NSPoint place, NSUInteger allowed)
     else printf("= drag %d\n", [view performDragOperation:info]);
 }
 
+static void tell_menu(NSMenu *menu, NSString *before) {
+    for (NSMenuItem *item in menu.itemArray) {
+        if (item.separatorItem) printf("= %s-\n", before.UTF8String);
+        else if (item.submenu) {
+            printf("= %s%s\n", before.UTF8String, item.submenu.title.UTF8String);
+            tell_menu(item.submenu, [before stringByAppendingString:@" "]);
+        } else
+            printf("= %s%s '%s' %lx %d %d\n", before.UTF8String, item.title.UTF8String, item.keyEquivalent.UTF8String,
+                (unsigned long)item.keyEquivalentModifierMask, item.state == NSControlStateValueOn, item.isEnabled);
+    }
+}
+
+static BOOL choose(NSMenu *menu, NSString *title) {
+    for (NSMenuItem *item in menu.itemArray) {
+        if (item.submenu && choose(item.submenu, title)) return YES;
+        if (!item.submenu && [item.title isEqual:title]) {
+            [menu performActionForItemAtIndex:[menu indexOfItem:item]];
+            return YES;
+        }
+    }
+    return NO;
+}
+
 static GCController *controller;
 
 static void play_pad(NSArray<NSString *> *word) {
@@ -274,7 +297,15 @@ static void obey(NSString *line) {
         [view setMarkedText:word[1] selectedRange:range(n(2), n(3)) replacementRange:range(-1, 0)];
     else if ([does isEqual:@"board"]) fill_board(word);
     else if ([does isEqual:@"drag"]) drag(view, word[1], at(of, n(2), n(3)), n(4));
-    else if ([does isEqual:@"pad"]) play_pad(word);
+    else if ([does isEqual:@"menus"]) {
+        for (NSUInteger nth = 1; nth < NSApp.mainMenu.itemArray.count; nth++) {
+            NSMenu *menu = NSApp.mainMenu.itemArray[nth].submenu;
+            printf("= %s\n", menu.title.UTF8String);
+            tell_menu(menu, @" ");
+        }
+    } else if ([does isEqual:@"choose"]) {
+        if (!choose(NSApp.mainMenu, word[1])) printf("= there is no such choice\n");
+    } else if ([does isEqual:@"pad"]) play_pad(word);
     else if ([does isEqual:@"unmark"]) [view unmarkText];
     else if ([does isEqual:@"text"]) {
         NSRange selected = view.selectedRange, marked = view.markedRange;

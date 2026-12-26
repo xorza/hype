@@ -16,6 +16,7 @@ export struct ApplicationMethods {
     export sharedApplication: Method[extern fn(Id, Selector) -> Id],
     export setActivationPolicy_: Method[extern fn(Id, Selector, isize) -> bool],
     export activateIgnoringOtherApps_: Method[extern fn(Id, Selector, bool)],
+    export delegate: Method[extern fn(Id, Selector) -> Id],
     export setDelegate_: Method[extern fn(Id, Selector, Id)],
     export mainMenu: Method[extern fn(Id, Selector) -> Id],
     export setMainMenu_: Method[extern fn(Id, Selector, Id)],
@@ -142,7 +143,7 @@ export struct CursorMethods {
 
 impl MethodTable for CursorMethods { }
 
-/// What the screens are asked, the lists and texts that the frameworks give, the clipboard and the menu.
+/// What the screens are asked, the lists and texts that the frameworks give, and the clipboard.
 @derive(Copy)
 export struct FoundationMethods {
     export screens: Method[extern fn(Id, Selector) -> Id],
@@ -166,16 +167,35 @@ export struct FoundationMethods {
     export clearContents: Method[extern fn(Id, Selector) -> isize],
     export setString_forType_: Method[extern fn(Id, Selector, Id, Id) -> bool],
     export stringForType_: Method[extern fn(Id, Selector, Id) -> Id],
+}
+
+impl MethodTable for FoundationMethods { }
+
+/// What an `NSMenu` and an `NSMenuItem` are asked.
+@derive(Copy)
+export struct MenuMethods {
     export addItem_: Method[extern fn(Id, Selector, Id)],
     export addItemWithTitle_action_keyEquivalent_: Method[
         extern fn(Id, Selector, Id, Selector, Id) -> Id,
     ],
-    export setKeyEquivalentModifierMask_: Method[extern fn(Id, Selector, usize)],
     export cancelTracking: Method[extern fn(Id, Selector)],
+    export itemAtIndex_: Method[extern fn(Id, Selector, isize) -> Id],
+    export numberOfItems: Method[extern fn(Id, Selector) -> isize],
+    export removeItemAtIndex_: Method[extern fn(Id, Selector, isize)],
+    export separatorItem: Method[extern fn(Id, Selector) -> Id],
+    export setAutoenablesItems_: Method[extern fn(Id, Selector, bool)],
+    export setEnabled_: Method[extern fn(Id, Selector, bool)],
+    export setKeyEquivalentModifierMask_: Method[extern fn(Id, Selector, usize)],
+    export setState_: Method[extern fn(Id, Selector, isize)],
     export setSubmenu_: Method[extern fn(Id, Selector, Id)],
+    export setTag_: Method[extern fn(Id, Selector, isize)],
+    export setTarget_: Method[extern fn(Id, Selector, Id)],
+    export setTitle_: Method[extern fn(Id, Selector, Id)],
+    export submenu: Method[extern fn(Id, Selector) -> Id],
+    export tag: Method[extern fn(Id, Selector) -> isize],
 }
 
-impl MethodTable for FoundationMethods { }
+impl MethodTable for MenuMethods { }
 
 /// What a view is asked to hear of what is dragged over it, and what is asked of that and of its files.
 @derive(Copy)
@@ -203,6 +223,7 @@ export struct AppKitMethods {
     export view: ViewMethods,
     export cursor: CursorMethods,
     export foundation: FoundationMethods,
+    export menu: MenuMethods,
     export drag: DragMethods,
     export layer: LayerMethods,
 }
@@ -217,6 +238,7 @@ impl AppKitMethods {
             view: ViewMethods.load(),
             cursor: CursorMethods.load(),
             foundation: FoundationMethods.load(),
+            menu: MenuMethods.load(),
             drag: DragMethods.load(),
             layer: LayerMethods.load(),
         )
