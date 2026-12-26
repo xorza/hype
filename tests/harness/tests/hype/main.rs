@@ -38,7 +38,7 @@ mod texts;
 use bootstrap::{BOOTSTRAP, bootstrap};
 use host::{HOST, TARGETS, executable, executable_name, mark};
 use program::Program;
-use run::{Run, ended, fed, gave, printed, transcript};
+use run::{End, Run, ended, ended_into, fed, gave, printed, transcript};
 use texts::{OF_BOTH, Text, facts, trees, without_halves};
 
 /// A test function is handed nothing, so what they share is a static.
@@ -120,7 +120,7 @@ fn f() { a b }
     for args in [&["check"][..], &["check", "."]] {
         let run = bootstrap(&packages().join("errors"), args);
         assert_eq!(run.stderr, inside);
-        assert_eq!(run.status, Some(1));
+        assert_eq!(run.end, End::Status(1));
     }
 }
 
@@ -227,7 +227,7 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
         assert_eq!(
             bootstrap(&packages(), args),
             Run {
-                status: Some(2),
+                end: End::Status(2),
                 stdout: String::new(),
                 stderr: format!("error: {error}\n\n{USAGE}"),
             },
@@ -423,7 +423,7 @@ fn target() {
         let mut out = String::new();
         for (target, _) in TARGETS {
             let built = bootstrap(above, &["build", "--target", target, name]);
-            let is_built = built.status == Some(0);
+            let is_built = built.end == End::Status(0);
             writeln!(out, "=== {target}: build").unwrap();
             out.push_str(&transcript(built));
             if !is_built {
@@ -604,7 +604,7 @@ fn an_executable_is_written_where_it_is_asked_for() {
             &["build", "pong", "--target", target, "--output", "pong"],
         );
         assert!(run.stderr.starts_with("pong: error: "), "{run:?}");
-        assert_eq!(run.status, Some(1));
+        assert_eq!(run.end, End::Status(1));
     }
 
     // A target with no backend yet is one, and says so.
@@ -615,7 +615,7 @@ fn an_executable_is_written_where_it_is_asked_for() {
         run.stderr,
         "error: no code is generated for `aarch64-windows` yet\n"
     );
-    assert_eq!(run.status, Some(1));
+    assert_eq!(run.end, End::Status(1));
 }
 
 /// A program that prints each argument after its name, twice, then the variable `HYPE_A`.
@@ -699,7 +699,7 @@ fn a_program_reads_its_arguments_and_its_environment() {
     // What `main` returns is the status.
     check_env("env", ARGS_PROGRAM, &[], None, &printed(""));
     let given = Run {
-        status: Some(3),
+        end: End::Status(3),
         ..printed("")
     };
     check_env("env", ARGS_PROGRAM, &args, None, &given);
@@ -804,7 +804,7 @@ fn a_program_starts_others() {
     ];
     let is_refused = starts.iter().any(|start| run.stderr.starts_with(start));
     assert!(is_refused, "{}", run.stderr);
-    assert_eq!(run.status, Some(1));
+    assert_eq!(run.end, End::Status(1));
 }
 
 #[test]
@@ -848,7 +848,7 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
     let text = format!("abcd{long}");
     let bad = Run {
         stderr: String::from("error: not UTF-8\n"),
-        status: Some(1),
+        end: End::Status(1),
         ..printed("4: 97\n")
     };
     let cases: [(&[u8], Run); 3] = [
@@ -935,7 +935,7 @@ fn main() uses Out {
 nobody reads
 hype.std/src/out.hype:25:27: panic: nothing more is printed: the pipe is closed
 ";
-        let run = ended(command.stdout(writer), &program.above);
+        let run = ended_into(&mut command, &program.above, writer.into());
         assert_eq!(run, gave(101, "", error), "{command:?}");
     }
 }
@@ -999,7 +999,7 @@ fn the_examples_run() {
     assert_eq!(
         bootstrap(&examples, &["interpret", "tour"]),
         Run {
-            status: Some(0),
+            end: End::Status(0),
             // Eleven Fibonacci numbers, the areas 4 * 3 and 6 * 5, the largest square in
             // 30, a square found, and the eight steps from 6 to 1.
             stdout: String::from("0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n55\n12\n30\n5\n1\n8\n"),
@@ -1009,7 +1009,7 @@ fn the_examples_run() {
     assert_eq!(
         bootstrap(&examples, &["interpret", "overflow"]),
         Run {
-            status: Some(101),
+            end: End::Status(101),
             // 27 * 3 + 1 is 82, its half 41, 41 * 3 + 1 is 124, and 47 * 3 is 141.
             stdout: String::from("27\n82\n41\n124\n62\n31\n94\n47\n"),
             stderr: String::from("src/main.hype:17:17: panic: integer overflow\n"),
@@ -1021,7 +1021,7 @@ fn the_examples_run() {
 /// line, and the line starts with this.
 fn assert_not_loaded(folder: &Path, line_start: &str) {
     let run = bootstrap(folder, &["check"]);
-    assert_eq!(run.status, Some(1), "{run:?}");
+    assert_eq!(run.end, End::Status(1), "{run:?}");
     assert_eq!(run.stdout, "");
     assert!(run.stderr.starts_with(line_start), "{run:?}");
     assert_eq!(run.stderr.matches('\n').count(), 1, "{run:?}");
@@ -1036,7 +1036,7 @@ fn a_package_that_cannot_be_read_says_which_file() {
 
     assert_not_loaded(&no_manifest.join("src"), "package.hype: error: ");
     let no_folder = bootstrap(&no_manifest, &["check", "src/main.hype"]);
-    assert_eq!(no_folder.status, Some(1));
+    assert_eq!(no_folder.end, End::Status(1));
     assert!(
         no_folder
             .stderr
@@ -1097,7 +1097,7 @@ fn folders_nest_to_a_bound() {
         ],
     );
     let run = bootstrap(&at_bound, &["check"]);
-    assert_eq!(run.status, Some(1));
+    assert_eq!(run.end, End::Status(1));
     assert!(
         run.stderr.starts_with(&format!(
             "{}/deep.hype:1:7: error: expected a name, found `{{`\n",
@@ -1465,7 +1465,7 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
         let run = bootstrap(&root, args);
         let Run { stderr, .. } = of_the_workspace("workspace.hype");
         assert!(run.stderr.starts_with(&stderr), "{args:?}: {}", run.stderr);
-        assert_eq!(run.status, Some(1), "{args:?}");
+        assert_eq!(run.end, End::Status(1), "{args:?}");
     }
 }
 

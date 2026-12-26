@@ -1,0 +1,23 @@
+//- package
+name = "corpus.panic_random_stuck"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A source of one number for ever has none below an end that passes it over.
+use core.panic.assert
+use std.random.Random
+
+struct Stuck { }
+
+impl Random for Stuck {
+    fn bits(self: &Self) -> u64 {
+        0xffff_ffff_ffff_ffff
+    }
+}
+
+fn main() {
+    with Random = Stuck() {
+        assert(Random.below(4_u64) == 3)
+        Random.below(3_u64 << 62).drop()
+    }
+}

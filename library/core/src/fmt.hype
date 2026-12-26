@@ -122,7 +122,9 @@ impl Show for Fmt {
     fn show(self: &Self, out: &mut Writer) {
         if out.is_inside {
             out.put("\"")
-            Writer.new(|text| put_escaped(text, out)).write(*self)
+            mut escaper = Escaper(sink: out.sink, has_dollar: false)
+            Writer.new(|text| escaper.put(text)).write(*self)
+            escaper.finish()
             out.put("\"")
         } else {
             for piece in self.pieces {
@@ -136,7 +138,9 @@ impl Show for Str {
     fn show(self: &Self, out: &mut Writer) {
         if out.is_inside {
             out.put("\"")
-            put_escaped(self, out)
+            mut escaper = Escaper(sink: out.sink, has_dollar: false)
+            escaper.put(self)
+            escaper.finish()
             out.put("\"")
         } else {
             out.put(self)
@@ -144,27 +148,53 @@ impl Show for Str {
     }
 }
 
-/// Writes a text as it stands in a literal, with `\$` where a `${` would begin a substitution.
-fn put_escaped(text: &Str, out: &mut Writer) {
-    // What needs no escape goes in one piece.
-    mut start = 0_usize
-    mut chars = text.chars()
-    loop {
-        let at = text.len() - chars.as_str().len()
-        let c = chars.next() else break
-        let rest = chars.as_str()
-        let is_escaped = match c {
-            '"' | '\\' => true,
-            '$' => rest.starts_with('{'),
-            _ => c.is_control(),
+/// Writes a text, which comes in pieces, as it stands in a literal, with `\$` where a `${` would begin a substitution.
+struct Escaper {
+    sink: &mut fn(&Str),
+    /// Whether the last piece ended in a `$`, which is not written yet, as the next may start with a `{`.
+    has_dollar: bool,
+}
+
+impl Escaper {
+    fn put(self: &mut Self, text: &Str) {
+        if text.is_empty() {
+            return
         }
-        if is_escaped {
-            out.put(&text[start..at])
-            escape(c, out)
-            start = text.len() - rest.len()
+        if self.has_dollar {
+            self.has_dollar = false
+            (self.sink)(if text.starts_with('{') { "\\$" } else { "$" })
+        }
+        // What needs no escape goes in one piece.
+        mut start = 0_usize
+        mut chars = text.chars()
+        loop {
+            let at = text.len() - chars.as_str().len()
+            let c = chars.next() else break
+            let rest = chars.as_str()
+            if c == '$' && rest.is_empty() {
+                self.has_dollar = true
+                (self.sink)(&text[start..at])
+                return
+            }
+            let is_escaped = match c {
+                '"' | '\\' => true,
+                '$' => rest.starts_with('{'),
+                _ => c.is_hidden(),
+            }
+            if is_escaped {
+                (self.sink)(&text[start..at])
+                escape(c, &mut Writer.new(self.sink))
+                start = text.len() - rest.len()
+            }
+        }
+        (self.sink)(&text[start..])
+    }
+
+    fn finish(self: &mut Self) {
+        if self.has_dollar {
+            (self.sink)("$")
         }
     }
-    out.put(&text[start..])
 }
 
 /// Writes a character that a literal has no other way to hold.
@@ -255,7 +285,7 @@ fn show_piece(piece: &Piece, out: &mut Writer) {
         .Char(value:, width:) => {
             if out.is_inside {
                 out.put("'")
-                if value is '\'' | '\\' || value.is_control() {
+                if value is '\'' | '\\' || value.is_hidden() {
                     escape(value, out)
                 } else {
                     put_char(value, out)

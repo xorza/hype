@@ -82,6 +82,10 @@ static bool fail(Program *program, const char *path, const char *reason) {
     prefix(out, path);
     if (reason) {
         write_string(out, reason);
+    } else if (saved == ENOENT) {
+        write_string(out, "no such file or folder");
+    } else if (saved == ENOTDIR) {
+        write_string(out, "not a folder");
     } else {
         system_error(out, saved);
     }

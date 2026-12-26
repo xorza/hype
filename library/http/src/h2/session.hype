@@ -592,6 +592,10 @@ impl Session {
         if stream.failure is Some(_) {
             return self.refuse(block.stream, Code.StreamClosed)
         }
+        if stream.is_over() {
+            // As where its handler has let go of it: the client cannot know which.
+            fail Code.StreamClosed
+        }
         if stream.is_heard {
             let error = HttpError.Malformed(Malformed.BadFrame)
             return self.reset_by(nth, Code.StreamClosed, error)

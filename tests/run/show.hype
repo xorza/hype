@@ -8,6 +8,7 @@ dependencies = (std: (path: "../library/std"))
 use core.alloc.Heap
 use core.box.Box
 use core.fmt.{Show, Writer}
+use core.panic.assert
 use core.string.String
 use std.out.Out
 
@@ -77,6 +78,22 @@ fn inside(heap: Heap)
     for text in &texts {
         say(heap, "${Some(*text)}")
     }
+    // What nobody sees, and a `$` and a `{` that come in two pieces.
+    say(heap, "${["\u{202e}cba", "\u{feff}", "\u{2069}\u{202a}"]} ${['\u{2066}', 'a']}")
+    let hidden = String.from(heap, "${["\u{202e}cba"]}")
+    assert(!hidden.as_str().contains('\u{202e}'))
+    for c in &['\u{202a}', '\u{202e}', '\u{2066}', '\u{2069}', '\u{feff}', '\0', '\u{9f}'] {
+        assert(c.is_hidden())
+    }
+    for c in &['\u{2029}', '\u{202f}', '\u{2065}', '\u{206a}', '\u{fefe}', ' ', '\u{a0}'] {
+        assert(!c.is_hidden())
+    }
+    let dollar = "$"
+    say(
+        heap,
+        "${Some("${dollar}${"{x}"}")} ${Some("${dollar}${""}${"{x}"}")} ${Some("${dollar}${dollar}{x}")}",
+    )
+    say(heap, "${Some("a${dollar}")} ${Some("${dollar}x")} ${Some("a$")}")
     // One written by hand picks: what `write` is given is a text of its own.
     let at = Vec2(x: 1.5, y: -2.0)
     let mark = '"'

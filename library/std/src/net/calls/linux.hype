@@ -27,6 +27,7 @@ comptime GETPEERNAME = number(205, 52)
 comptime SETSOCKOPT = number(208, 54)
 comptime GETSOCKOPT = number(209, 55)
 comptime ACCEPT4 = number(242, 288)
+comptime IOCTL = number(29, 16)
 
 comptime ECONNABORTED = 103_isize
 
@@ -34,6 +35,11 @@ comptime SOCK_STREAM = 1_usize
 comptime SOCK_DGRAM = 2_usize
 /// No call waits, and a program this one starts does not get the socket.
 comptime FLAGS = 0x80800_usize
+
+comptime AF_INET = 2_i32
+comptime SIOCGIFINDEX = 0x8933_usize
+/// The bytes for the name of a link and a 0.
+comptime LINK_NAME_SIZE = 16_usize
 
 comptime SOL_SOCKET = 1_usize
 comptime SO_ERROR = 4_usize
@@ -143,6 +149,26 @@ pub unsafe fn close_socket(socket: usize) {
     unsafe { syscall(CLOSE, socket, 0, 0, 0, 0, 0) }.drop()
 }
 
+/// The number of a link, as `eth0`, or `None` where there is none of the name.
+pub unsafe fn link_of(name: &Str) -> Option[u32] {
+    // An `ifreq`: the name with a 0 after it, and what is asked for.
+    mut asked: Array[u64, 5] = Array.filled(0)
+    if name.len() >= LINK_NAME_SIZE {
+        return None
+    }
+    for nth in 0..name.len() {
+        asked[nth / 8] |= u64.from(name.as_bytes()[nth]) << u64.from(nth % 8) * 8
+    }
+    let at = asked.as_mut_slice().as_mut_ptr().address()
+    unsafe {
+        // Any socket will do.
+        let socket = new_socket(AF_INET, Kind.Datagram) catch _ { return None }
+        let given = syscall(IOCTL, socket, SIOCGIFINDEX, at, 0, 0, 0)
+        close_socket(socket)
+        if given < 0 { None } else { Some(u32.from(asked[2] & 0xffff_ffff)) }
+    }
+}
+
 unsafe fn named(number: usize, socket: usize, address: &mut RawAddress) -> isize {
     let len = usize.from(address.len)
     unsafe { syscall(number, socket, address.pointer().address(), len, 0, 0, 0) }
@@ -188,5 +214,14 @@ test "an error of the system is told by what it means" fn() {
         (code: 22, error: NetError.Other(22)),
     ] {
         assert(failure(*code) is .Error(told) && told == *error)
+    }
+}
+
+test "a link has its number" fn() {
+    unsafe {
+        // The first that a system has is its own.
+        assert(link_of("lo") == Some(1))
+        assert(link_of("no such link") is None)
+        assert(link_of("a name longer than a link has") is None)
     }
 }

@@ -17,7 +17,7 @@ use harness::sha256;
 
 use crate::compiler::COMPILER;
 use crate::lsp::real;
-use crate::run::{Run, ended, gave, printed};
+use crate::run::{End, Run, ended, gave, printed};
 use crate::{SCRATCH, copy_tree, library_beside, repository};
 
 /// What stands for a server: `https://example.org/<name>` is the repository `remotes/<name>`.
@@ -88,7 +88,7 @@ impl Remotes {
 
     fn git(&self, folder: &Path, args: &[&str]) -> String {
         let run = ended(self.command(Path::new("git")).args(args), folder);
-        assert_eq!(run.status, Some(0), "git {args:?}: {}", run.stderr);
+        assert_eq!(run.end, End::Status(0), "git {args:?}: {}", run.stderr);
         String::from(run.stdout.trim())
     }
 
@@ -400,7 +400,7 @@ fn git_opens_no_window_and_runs_no_hook() {
         .env("SSH_ASKPASS", &window)
         .env("no_proxy", "127.0.0.1");
     let run = ended(&mut command, &remotes.root);
-    assert_eq!(run.status, Some(1), "{}", run.stderr);
+    assert_eq!(run.end, End::Status(1), "{}", run.stderr);
     assert!(
         run.stderr.contains("v1.0.0 is not fetched\n    fatal: "),
         "{}",
@@ -480,7 +480,7 @@ fn all_there_is_is_fetched_only_after_a_refusal() {
         let mut command = remotes.command(&COMPILER);
         command.args(["check", "app"]).env("GIT_TRACE", &trace);
         let run = ended(&mut command, &remotes.root);
-        assert_eq!(run.status, Some(status), "{name}: {}", run.stderr);
+        assert_eq!(run.end, End::Status(status), "{name}: {}", run.stderr);
         let calls = remotes.read("trace");
         let count = calls
             .lines()
@@ -571,7 +571,7 @@ fn ssh_asks_nobody_and_does_not_wait_for_ever() {
         .env("PATH", path)
         .env("SSH_LOG", remotes.root.join("log"))
         .env_remove("GIT_ALLOW_PROTOCOL");
-    assert_eq!(ended(&mut command, &remotes.root).status, Some(1));
+    assert_eq!(ended(&mut command, &remotes.root).end, End::Status(1));
     let asked = remotes.read("log");
     let options =
         "-o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 ";
@@ -640,7 +640,12 @@ fn the_highest_version_that_is_asked_for_is_taken() {
     ]);
     let run = remotes.hype(&["run", "app"]);
     // 112 - 110.
-    assert_eq!((run.status, &*run.stdout), (Some(2), ""), "{}", run.stderr);
+    assert_eq!(
+        (run.end, &*run.stdout),
+        (End::Status(2), ""),
+        "{}",
+        run.stderr
+    );
     assert_eq!(remotes.cached("repositories").len(), 3);
 }
 
@@ -711,7 +716,7 @@ fn a_release_that_cannot_be_used_says_why() {
         let error = run.stderr.strip_prefix(&format!("fetching `{at}` {tag}\n"));
         let expected = format!("app/package.hype: error: `{at}` at {tag} {why}\n");
         assert_eq!(error.unwrap_or(&run.stderr), expected);
-        assert_eq!((run.status, &*run.stdout), (Some(1), ""));
+        assert_eq!((run.end, &*run.stdout), (End::Status(1), ""));
     }
     // What was not whole is not kept, nor is what it was made in.
     let mut kept = [&hash[3..], &bare[3..]];
@@ -795,9 +800,9 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
         ]);
         let run = remotes.hype(&["run", "app"]);
         let error = run.stderr.lines().find(|line| line.contains("error"));
-        (run.status.unwrap(), String::from(error.unwrap_or_default()))
+        (run.end, String::from(error.unwrap_or_default()))
     };
-    let well = |status: i32| (status, String::new());
+    let well = |status: i32| (End::Status(status), String::new());
     assert_eq!(run(&b, ""), well(11));
     // A pin is exact, though more is asked for.
     let pin = format!("pins = (a: {})\n", entry("a", "v1.0.0", &old));
@@ -809,7 +814,7 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
     folder("1.0.9");
     let older = "app/package.hype: error: `mona.a` in `a` is of the version 1.0.9, and \
                  `mona.b@v1.0.0/package.hype` asks for 1.1.0";
-    assert_eq!(run(&both, ""), (1, String::from(older)));
+    assert_eq!(run(&both, ""), (End::Status(1), String::from(older)));
     // Pinned, its version is not asked.
     assert_eq!(run(&b, "pins = (a: (path: \"../a\"))\n"), well(20));
     // Where nothing is fetched, there need be no place for what is.
@@ -873,11 +878,11 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
         ]);
         let run = remotes.hype_in("both", &["run", "app"]);
         assert_eq!(run.stderr, "");
-        run.status
+        run.end
     };
-    assert_eq!(value(""), Some(5));
-    assert_eq!(value(&pin), Some(10));
-    assert_eq!(value("pins = (a: (path: \"../a\"))\n"), Some(20));
+    assert_eq!(value(""), End::Status(5));
+    assert_eq!(value(&pin), End::Status(10));
+    assert_eq!(value("pins = (a: (path: \"../a\"))\n"), End::Status(20));
 
     // A pin of a package that is itself pinned away, by its repository being gone, is not fetched.
     fs::remove_dir_all(remotes.root.join("cache")).unwrap();
@@ -906,9 +911,9 @@ fn an_option_is_set_of_a_release_and_of_what_is_pinned_in_its_place() {
     ]);
     let run = || {
         let run = remotes.hype(&["run", "app"]);
-        (run.status.unwrap(), run.stdout)
+        (run.end, run.stdout)
     };
-    let gives = |status: i32| (status, String::new());
+    let gives = |status: i32| (End::Status(status), String::new());
     let plain = entry("a", "v1.0.0", &hash);
     let set = |size: u8| plain.replace("(git:", &format!("(options: (size: {size}), git:"));
     let pin = "pins = (a: (path: \"../a\"))\n";
@@ -1101,32 +1106,32 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
         ]);
         let run = remotes.hype(&["run", "app"]);
         let error = run.stderr.lines().find(|line| line.contains("error"));
-        (run.status.unwrap(), String::from(error.unwrap_or_default()))
+        (run.end, String::from(error.unwrap_or_default()))
     };
-    assert_eq!(run(&first, &second), (2, String::new()));
+    assert_eq!(run(&first, &second), (End::Status(2), String::new()));
     // By the first form of its protocol a server gives no commit by its name but the end of a branch.
     fs::remove_dir_all(remotes.root.join("cache")).unwrap();
     let config = remotes.root.join("gitconfig");
     let text = fs::read_to_string(&config).unwrap();
     fs::write(&config, format!("{text}[protocol]\n\tversion = 0\n")).unwrap();
-    assert_eq!(run(&second, &first), (2, String::new()));
-    assert_eq!(run(&first, &side), (3, String::new()));
+    assert_eq!(run(&second, &first), (End::Status(2), String::new()));
+    assert_eq!(run(&first, &side), (End::Status(3), String::new()));
     let apart = format!(
         "app/package.hype: error: `mona.a` is asked for at {} and at {}, and neither has the other in \
          its history",
         second.id, side.id
     );
-    let (status, error) = run(&second, &side);
+    let (end, error) = run(&second, &side);
     let swapped = format!(
         "app/package.hype: error: `mona.a` is asked for at {} and at {}, and neither has the other in \
          its history",
         side.id, second.id
     );
-    assert_eq!(status, 1);
+    assert_eq!(end, End::Status(1));
     assert!(error == apart || error == swapped, "{error}");
     // What was asked of the history is kept, so the next build needs no server.
     fs::remove_dir_all(remotes.root.join("remotes")).unwrap();
-    assert_eq!(run(&second, &first), (2, String::new()));
+    assert_eq!(run(&second, &first), (End::Status(2), String::new()));
 }
 
 /// What was asked of a history is asked again where a tag is moved to other files.
@@ -1166,7 +1171,7 @@ fn a_tag_that_is_moved_has_another_history() {
         remotes.hype(&["run", "app"])
     };
     let after = tagged("2");
-    assert_eq!(run(&after).status, Some(2));
+    assert_eq!(run(&after).end, End::Status(2));
     // What the tag named is fetched again where it is not known.
     let cache = remotes.root.join("cache");
     for kind in ["commits", "histories"] {
@@ -1174,7 +1179,7 @@ fn a_tag_that_is_moved_has_another_history() {
     }
     let found = run(&after);
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
-    assert_eq!((found.status, &*found.stderr), (Some(2), fetching));
+    assert_eq!((found.end, &*found.stderr), (End::Status(2), fetching));
     remotes.git(&folder, &["branch", "old"]);
     remotes.git(
         &folder,
@@ -1186,11 +1191,11 @@ fn a_tag_that_is_moved_has_another_history() {
     assert_eq!(run(&after), gave(2, "", ""));
     fs::remove_dir_all(&cache).unwrap();
     let found = run(&after);
-    assert_eq!(found.status, Some(1));
+    assert_eq!(found.end, End::Status(1));
     let other = "holds something else than is stated";
     assert!(found.stderr.contains(other), "{}", found.stderr);
     let found = run(&beside);
-    assert_eq!(found.status, Some(1));
+    assert_eq!(found.end, End::Status(1));
     assert!(
         found
             .stderr
@@ -1216,16 +1221,11 @@ fn builds_at_once_fetch_a_release_side_by_side() {
         ("app/package.hype", &app(&a, "")),
         ("app/src/main.hype", MAIN),
     ]);
-    let runs: Vec<_> = (0..8)
-        .map(|_| {
-            let mut command = remotes.command(&COMPILER);
-            command.args(["check", "app"]).current_dir(&remotes.root);
-            command.spawn().unwrap()
-        })
-        .collect();
-    for mut run in runs {
-        assert_eq!(run.wait().unwrap().code(), Some(0));
-    }
+    thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| assert_eq!(remotes.hype(&["check", "app"]).end, End::Status(0)));
+        }
+    });
     assert_eq!(remotes.cached("repositories").len(), 1);
     assert_eq!(remotes.cached("scratch"), [""; 0]);
     assert_eq!(remotes.hype(&["check", "app"]), printed(""));
@@ -1461,8 +1461,8 @@ fn a_workspace_adds_and_updates_for_its_members() {
     let added = |folder: &str, args: &[&str], stdout: &str| {
         let run = remotes.hype_in(folder, args);
         assert_eq!(
-            (run.status, &*run.stdout),
-            (Some(0), stdout),
+            (run.end, &*run.stdout),
+            (End::Status(0), stdout),
             "{}",
             run.stderr
         );
@@ -1482,7 +1482,7 @@ fn a_workspace_adds_and_updates_for_its_members() {
         remotes.read("app/package.hype"),
         "name = \"mona.app\"\ndependencies = (a: workspace)\n"
     );
-    assert_eq!(remotes.hype_in("app", &["run"]).status, Some(1));
+    assert_eq!(remotes.hype_in("app", &["run"]).end, End::Status(1));
 
     let list = |a: (&str, &str), b: (&str, &str)| {
         format!(
@@ -1521,7 +1521,7 @@ fn a_workspace_adds_and_updates_for_its_members() {
         ("workspace.hype", &list(old_a, old_b)),
         ("tool/package.hype", &tool(old_a)),
     ]);
-    assert_eq!(remotes.hype(&["fmt"]).status, Some(0));
+    assert_eq!(remotes.hype(&["fmt"]).end, End::Status(0));
     let a_2 = release("a", "1.2.0", "2");
     let b_2 = release("b", "2.0.0", "2");
     release("c", "2.0.0", "2");
@@ -1544,9 +1544,9 @@ fn a_workspace_adds_and_updates_for_its_members() {
     let run = remotes.hype_in("app", &["update"]);
     let up = |line: &str| line.replace("workspace.hype", "../workspace.hype");
     assert_eq!(
-        (run.status, run.stdout, run.stderr),
+        (run.end, run.stdout, run.stderr),
         (
-            Some(0),
+            End::Status(0),
             String::from(
                 "../workspace.hype: a v1.0.0 -> v1.2.0 of `https://example.org/a`\n\
                  ../tool/package.hype: own v1.0.0 -> v1.2.0 of `https://example.org/a`\n"
@@ -1590,7 +1590,7 @@ fn a_workspace_adds_and_updates_for_its_members() {
     );
     release("a", "1.3.0", "3");
     let run = remotes.hype(&["update"]);
-    assert_eq!(run.status, Some(1));
+    assert_eq!(run.end, End::Status(1));
     assert!(
         run.stderr
             .ends_with("workspace.hype: error: `mona.b` at v3.0.0 states the version 2.9.0\n"),
@@ -1603,7 +1603,7 @@ fn a_workspace_adds_and_updates_for_its_members() {
         &[("package.hype", &manifest("e", "3.0.0", ""))],
     );
     let run = remotes.hype(&["update", "b"]);
-    assert_eq!(run.status, Some(1));
+    assert_eq!(run.end, End::Status(1));
     holds(&list(new_a, new_b), &tool(new_a));
 }
 
@@ -1649,7 +1649,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
         )
     );
     let refused = remotes.hype_in("app", &["run"]);
-    assert_eq!(refused.status, Some(1));
+    assert_eq!(refused.end, End::Status(1));
     let grant = "allow_unsafe = [\"hype.std\"]";
     assert!(refused.stderr.contains(grant), "{}", refused.stderr);
     let added = remotes.read("app/package.hype");
@@ -1674,7 +1674,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     )]);
     // Its keys come of `Random`, which the program allows it, whatever it calls of it.
     let refused = remotes.hype_in("app", &["run"]);
-    assert_eq!(refused.status, Some(1));
+    assert_eq!(refused.end, End::Status(1));
     let grant = "allow_effects = (Random: [\"hype.crypto\"])";
     assert!(refused.stderr.contains(grant), "{}", refused.stderr);
     let added = remotes.read("app/package.hype");
@@ -1697,7 +1697,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     )]);
     // It asks two of the systems, reads the list of the third, and connects.
     let refused = remotes.hype_in("app", &["run"]);
-    assert_eq!(refused.status, Some(1));
+    assert_eq!(refused.end, End::Status(1));
     let grant = "allow_unsafe = [\"hype.tls\"]";
     assert!(refused.stderr.contains(grant), "{}", refused.stderr);
     let mut effects = String::from("[\"hype.crypto\", \"hype.tls\"]");

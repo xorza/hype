@@ -15,7 +15,7 @@ use std::time::Duration;
 use harness::{Mutator, Suite, side_by_side};
 
 use crate::compiler::COMPILER;
-use crate::run::fed;
+use crate::run::{End, fed};
 use crate::self_hosted::cases;
 use crate::{SCRATCH, repository};
 
@@ -24,7 +24,7 @@ fn frame(message: &str) -> String {
 }
 
 /// Sends `messages` from the folder `folder`, and gives what the server says and how it ends.
-fn talk(folder: &Path, messages: &[&str]) -> (Vec<String>, Option<i32>) {
+fn talk(folder: &Path, messages: &[&str]) -> (Vec<String>, End) {
     let input: String = messages.iter().map(|message| frame(message)).collect();
     let run = fed(
         Command::new(&*COMPILER)
@@ -43,7 +43,7 @@ fn talk(folder: &Path, messages: &[&str]) -> (Vec<String>, Option<i32>) {
         said.push(String::from(message));
         rest = after;
     }
-    (said, run.status)
+    (said, run.end)
 }
 
 #[test]
@@ -53,10 +53,10 @@ fn an_editor_opens_a_file_formats_it_and_leaves() {
     let start = r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{}}}"#;
     let open = r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"untitled:a.hype","languageId":"hype","version":1,"text":"fn a( ) { }\n"}}}"#;
     let format = r#"{"jsonrpc":"2.0","id":"f","method":"textDocument/formatting","params":{"textDocument":{"uri":"untitled:a.hype"},"options":{}}}"#;
-    let end = r#"{"jsonrpc":"2.0","id":1,"method":"shutdown"}"#;
+    let shutdown = r#"{"jsonrpc":"2.0","id":1,"method":"shutdown"}"#;
     let exit = r#"{"jsonrpc":"2.0","method":"exit"}"#;
-    let (said, status) = talk(&repository(), &[start, open, format, end, exit]);
-    assert_eq!(status, Some(0));
+    let (said, end) = talk(&repository(), &[start, open, format, shutdown, exit]);
+    assert_eq!(end, End::Status(0));
     assert!(said[0].starts_with(r#"{"jsonrpc":"2.0","id":0,"result":{"capabilities":{"#));
     assert_eq!(
         said[1..],
@@ -67,7 +67,7 @@ fn an_editor_opens_a_file_formats_it_and_leaves() {
         ]
     );
     // An editor that is gone ends the server, and it says so.
-    assert_eq!(talk(&repository(), &[start]).1, Some(1));
+    assert_eq!(talk(&repository(), &[start]).1, End::Status(1));
 }
 
 /// `text` as a string of JSON has it.

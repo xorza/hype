@@ -23,6 +23,9 @@ Some("\"it's\"")
 Some("\\ \0\t\r\n\u{1b}\u{7f}\u{85}")
 Some("$ \${ $\n")
 Some("héllo 😀")
+["\u{202e}cba", "\u{feff}", "\u{2069}\u{202a}"] ['\u{2066}', 'a']
+Some("\${x}") Some("\${x}") Some("$\${x}")
+Some("a$") Some("$x") Some("a$")
 Some((1.5, -2.0)) Some("\"a Some(\"b\")")
 a
 Some("a")

@@ -217,50 +217,6 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and belongs to sema-tables-10. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-1. A run has an end, and one fault hides no other
-Files: `run.rs`, `texts.rs`, `processor.rs`, `releases.rs`, `debugger.rs`, `self_hosted.rs`, `tests/harness/src/{side_by_side,corpus}.rs`, `tests/harness/tests/corpus.rs`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `run.rs:33-45`: `ended` and `fed` wait for a program for as long as it takes. `texts.rs:98-106`, `releases.rs:962`, `processor.rs:67`, `self_hosted.rs:1110-1117` and `debugger.rs:370,426,531` start programs beside them, with no limit either. A compiler that
-      hangs, which soundness and the checkers' areas have programs for, stops a lane of CI for 30 minutes and names nothing. Target: `output_of` as in section 2, and the others by it.
-      Test: in `run.rs`, by the test executable itself started with the name of an ignored test that sleeps: a limit of 100 ms gives `End::Late` with the line it printed before, in less than 5 s, and `transcript` ends with `--- not ended after`.
-- [ ] `run.rs:137`: a program that ends by a signal panics with "the program ends by itself" and no name. Target: `End::Signal`, and the transcript has the line `--- ended by a signal`.
-      Test: on Unix, `kill -SEGV $$` by `sh` gives `End::Signal` and that line.
-- [ ] `tests/harness/src/side_by_side.rs:28-33`: the first item that panics ends the test, and the results of all others are lost. Target: as in section 2.
-      Test: beside the one in `tests/harness/tests/corpus.rs:216`: of five items the second and the fourth panic; the message has both positions and both texts, and all five were worked on.
-- [ ] `run.rs:42`: `fed` writes the whole input before it reads, by the word that a pipe holds it. Target: the input is written by a thread, as in `texts.rs`, and a program that does not read it is no error of the test.
-      Test: 1 MiB given to a program that reads nothing and prints a line.
-
-#### harness-2. Checks of the harness that nothing can fail
-Files: `self_hosted.rs`, `formatter.rs`, `tests/harness/tests/corpus.rs`, `tests/harness/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `self_hosted.rs:1119`, `formatter.rs:371`: both look for `.hype-0`, and what a write leaves is `.hype-` with the time of the clock (`compiler/hype/driver/src/whole_file.hype:64`). Target: no name in the folder starts with `.hype-`.
-      Test: with the line that removes the file taken out by hand, both fail.
-- [ ] `self_hosted.rs:484-492`: seven packages are asked for by name whether their tests ran. `hype.http` and ten of the compiler's are not among them, so their tests may stop to run and nobody sees it. Target: each member of `workspace.hype` whose files hold a `test` is asked for.
-      Test: that test. A member with its tests taken out by hand is not asked for, one that the run leaves out fails.
-- [ ] `self_hosted.rs:536-546`: changed texts are made of `tests/syntax/` alone. The parsers of manifests are compared on right files and the cases, no more. Target: 16 changes of each case of `tests/manifest/` too, given as manifests.
-      Test: the lane has 16 for each case of both folders. If the two differ, that is a fault for this batch to mend.
-- [ ] `tests/harness/AGENTS.md:21`: "CI's `--locked` keeps `Cargo.lock` to this one package". `--locked` only refuses a lock that is not current, so a dependency that is added to both files passes. Target: the test, and the sentence names it.
-      Test: `Cargo.lock` has one `[[package]]`, named `harness`.
-- [ ] `self_hosted.rs:1082`: the comment "The first line of what is told…" stands above a test on names that start with a dot. Target: above `a_command_line_is_refused_as_the_bootstrap_refuses_it`, `:1124`, which it describes.
-
-#### harness-3. Network checks that could not fail
-Files: `tests/http/h2spec.py`, `tests/http/connect.py`, `tests/tls/{connect,bogo}.py`, `tests/crypto/vectors.py`, `tests/tls/harness/src/main.hype`, `library/crypto/src/hkdf.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/http/h2spec.py:33-39`: where h2spec prints nothing the script says "nothing ran" and gives 0. Target: right is the last line `146 tests, 146 passed, 0 skipped, 0 failed` alone, and the run has a limit of 300 s.
-      Test: a stand-in that prints nothing gives 1, and one that skips all gives 1.
-- [ ] `tests/tls/connect.py:232-269`: the status of neither end is read, so a connection that ends badly behind its text passes. Target: both are 0, but where the case says that the peer ends with an error.
-      Test: each right case has 0 and 0; one that has not is a bug of its own. Needs Go and OpenSSL.
-- [ ] `tests/tls/bogo.py:27`, `:127`: 1,061 tests pass and 1,050 are asked for. Target: `PASSED = 1061` and `UNIMPLEMENTED = 1043`; any other number fails and prints both.
-      Test: one more pattern in `DISABLED` fails. Needs Go.
-- [ ] `tests/crypto/vectors.py:24-29,183-189`: a file whose groups are all left out gives no request, and nothing says so. Target: each file gives at least one, or it is an error with the file's name.
-      Test: a file whose groups are all of an unknown size.
-- [ ] `tests/crypto/harness/src/operations.hype:133`: the test program refuses what is longer than 255 hashes itself, so the check of `library/crypto/src/hkdf.hype:26` is never met. Target: `hkdf` in `tests/crypto/vectors.py` leaves those vectors out and says why, and the line in the program goes.
-      Test: in `hkdf.hype`, `expand` to 8,160 bytes with SHA-256 works; that 8,161 ends in a panic is by reading, as no unit test holds one.
-- [ ] `tests/tls/harness/src/main.hype:74`: a line with an odd number of digits is read as if it were whole. Target: `None`, and the answer `error`, as in `tests/crypto/harness/src/request.hype`.
-      Test: `abc` as a certificate.
-- [ ] `tests/http/connect.py:29-60`: nothing shows that nginx was asked by HTTP/2. Target: `if ($server_protocol != "{protocol}") {{ return 505; }}` in `NGINX`.
-      Test: with the word changed by hand each case of that talk fails. Needs nginx.
-
 #### harness-4. What CI fetches is fetched once
 Files: `tests/peers.py` (new), `tests/crypto/vectors.py`, `tests/tls/{compare,bogo}.py`, `.github/workflows/ci.yml`
 Needs: nothing      Waits for the owner: nothing
@@ -270,7 +226,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### harness-5. The scripts start and end a program in one way
 Files: `tests/peers.py`, all scripts of `tests/{crypto,tls,http}/`
-Needs: harness-3, harness-4      Waits for the owner: nothing
+Needs: harness-4      Waits for the owner: nothing
 - [ ] `tests/tls/connect.py:185-191`: `port_of` reads a line with no limit, and what it raises neither caller catches, so `list(pool.map(…))` loses the results of every case. Target: `peers.Program`; a server with no port is the result of its case.
       Test: a server that prints nothing fails its cases within 30 s, the others are told, and no process is left.
 - [ ] `tests/http/connect.py:168-218`, `:247-266`: the same with the server's first line, `:206`; and on a timeout the case says "it did not end" and drops what the program printed. Target: `peers.Program`, and the last 400 characters of both streams in the message. `TIMEOUT_SECONDS` is 90, above the 60 s
@@ -332,21 +288,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `library/http/AGENTS.md:89`, `:124-125`, `library/http/package.hype:1`, `docs/release-roadmap.md:13`, `docs/todo.md`: a plan that is gone is cited; `date` is called the one header that is added, where HTTP adds what frames a message too; "HTTP/1.1" of a package with HTTP/2; "two examples" of three; two entries that are done, on the order of the tests and
       the number of the runner's threads. Target: the clause goes, "the one a program may give itself", "HTTP/1.1 and HTTP/2", "three", and the entries go.
 
-#### harness-10. The two compilers say one thing where the harness looked away
-Files: `run.rs`, `self_hosted.rs`, `program.rs`, `compiler/c/src/{driver/program.c, manifest/manifest.c, sema/check.c, syntax/lexer.c}`, `tests/{check,syntax,packages}/`, `.gitignore`, `docs/ISSUES.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/c/src/driver/program.c:79-90`: for a path that cannot be read C prints the system's text with its number, and `hype` "no such file or folder" or "not a folder". `run.rs:19-26` and `self_hosted.rs:254-265` hide it. Target: C says those two in the words of `hype`, by `errno`, and any other as the system does; `is_unread` knows the two alone and
-      `without_system_words` goes.
-      Test: `a_workspace_is_read_as_the_bootstrap_reads_it` with a member that is missing and one that is a file, whole texts compared.
-- [ ] `compiler/c/src/manifest/manifest.c:370-372`: C takes `version = "1.2"`, which `docs/DESIGN.md:459` refuses. Target: C says ``expected a version of three numbers, as `"1.4.0"` `` in the words of `hype`. The filter `versions`, `self_hosted.rs:1731-1736`, goes: changed versions are compared like all else.
-      Test: `version = "1.2"`, `"1.2.3"`, `"01.2.3"`, `"1.2.3-a"`, `"1.2.3+b"` and `""` among the manifests of `self_hosted.rs:1158`.
-- [ ] `compiler/c/src/syntax/lexer.c:293`: the suffix `_f16` is an unknown one, though `compiler/c/AGENTS.md:18` says that the parser takes all. `self_hosted.rs:513-521` leaves every file with `_f16` out. Target: the lexer takes it, the filter goes, and `known.c` leaves such files out as before.
-      Test: `1.5_f16`, `5_f16` and the error for `0x5_f16` in `tests/syntax/literals.hype` and `err_literals`.
-- [ ] `compiler/c/src/sema/check.c:1292`: `T.missing(x)` of a trait gives "is no function of the trait" where `hype` says "`T` has no method `missing`". Target: the words at `check.c:645`.
-      Test: in `tests/check/err_traits.hype`, `trait T { fn a(self: &Self) }` and `fn f(x: &i32) { T.missing(x) }`.
-- [ ] `tests/check/err_text_patterns.hype:25`, `tests/check/err_lent_constants.hype:62`: both get the error of an item that their copy of `core` lacks, and the rule they mean is held by `err_patterns` and by the line two above. Target: the two lines go, and "a text that is computed" in the comment.
-      Test: the `.err` files lose those errors and nothing else.
-
 #### harness-11. Rules and limits that no case shows
 Files: `tests/{run,check,syntax}/`, `.gitattributes`, `compiler/c/AGENTS.md`, `docs/DESIGN.md`, `tests/AGENTS.md`, `limits.rs` or `self_hosted.rs`
 Needs: harness-9      Waits for the owner: nothing
@@ -364,7 +305,7 @@ Needs: harness-9      Waits for the owner: nothing
 
 #### harness-12. What a manifest and a workspace mean has shared cases
 Files: `compiler/c/tests/fixture.c`, `tests/harness/src/fixture.rs`, `program.rs`, `tests/check/`, `tests/AGENTS.md`
-Needs: harness-10      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/c/tests/fixture.c`, `tests/harness/src/fixture.rs`: a case cannot have a `workspace.hype`. Target: the line `//- workspace`, in both readers. Test: `tests/check/workspace.hype` with two members and a dependency of the workspace.
 - [ ] `compiler/c/src/manifest/manifest.c:20-30,148-152,342-355`, `compiler/c/src/driver/program.c:98-425`: some 45 texts of either compiler are in no `.err`. The comparisons at `self_hosted.rs:1158,1284` show that the two agree, and not that what they say is right.
       Test: `err_manifest_keys` (an unknown key, a key twice, a key of the workspace), `err_manifest_values` (a wrong value for each key), `err_dependency_forms`, `err_workspace` (`members` that is no array, a member outside, a ring, two executables of one name).
@@ -392,7 +333,7 @@ Needs: harness-5 for the artifact; c-17, which takes `tsan` out      Waits for t
 
 #### harness-15. Deep texts, and what an accepted program does
 Files: `limits.rs` and `soundness.rs` (new), `compiler/c/src/sema/interpret.{c,h}`, `tests/interpret/undefined_*.out`, `compiler/c/AGENTS.md`
-Needs: harness-1      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/c/src/sema/interpret.c:866-874`: undefined behaviour ends with 1, as a missing function does. Target: `UNDEFINED_STATUS`. Test: the 17 files `tests/interpret/undefined_*.out` say `--- status 102`, and the other 6 stay.
 - [ ] No test runs a program that a checker accepted by mistake. Target: `no_accepted_program_does_what_is_undefined` in `gate-test`: 48 changes, one each, of every case of `tests/check/` and `tests/mir/` with a `fn main(`, by one seed for each file. What parses, is the bootstrap's to read and is accepted goes to `bootstrap-c interpret` for 2 s. Status 102 fails, unless the text has
       `unsafe`; late, out of steps and any other end is no failure. That `hype` accepts the same programs is what the changed copies of `gate-self` hold.
@@ -403,7 +344,7 @@ Needs: harness-1      Waits for the owner: nothing
 
 #### harness-16. The two large files stand by what they ask
 Files: `main.rs`, `self_hosted.rs`, the files of the table *Modules*, `tests/harness/AGENTS.md`
-Needs: harness-1, harness-2, harness-10      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `main.rs` (1,499 lines) is of the bootstrap and holds the helpers of all; `self_hosted.rs` (1,801 lines) has 25 tests on ten subjects and the helpers of three other files. Target: the table in section 2. A move alone, names and texts stay, and the bullet on `tests/hype/` in `AGENTS.md` says the new rule.
       Test: `cargo gate-test -- --list` and `cargo gate-self -- --list` have the same names behind the last `::` as before.
 - [ ] `self_hosted.rs:1660-1801`: the test of the changed copies is one function of 140 lines that makes, reads, sorts and runs them. Target: `changed(suite) -> Vec<Mutant>`, `placed(mutants) -> (Vec<Check>, Vec<Batch>)` and the test, in `mutants.rs`, as a commit of its own.
@@ -440,7 +381,7 @@ Needs: harness-14 to harness-16; c-6 for the last but one      Waits for the own
 
 #### harness-20. One package for what the test programs share
 Files: `tests/support/` (new), `workspace.hype`, `tests/{http,tls,crypto}/**/main.hype`, `tests/crypto/harness/src/request.hype`, `beside.rs`
-Needs: harness-3, harness-16      Waits for the owner: nothing
+Needs: harness-16      Waits for the owner: nothing
 - [ ] `tests/http/client/src/main.hype:157`, `tests/http/server/src/main.hype:127`, `tests/tls/connect/client/src/main.hype:120`, `tests/tls/connect/server/src/main.hype:94`: one `read_file` four times, and the digits of a hex text twice. Target: `tests/support` as in section 2; `read_file` goes there too, as `std` gets none: it panics, which is right in a test alone.
       `tests/tls/bogo/main.hype:443` is built inside a copy of the package and keeps its own. `leave_out_members` takes out what is not the bootstrap's by the head of each path and not by a count of 13 lines.
       Test: `hex.bytes("")` is empty, `"0aF"` is `None`, `"0aFf"` is `[10, 255]`.
@@ -476,7 +417,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### harness-25. What the removal left behind
 Files: `tests/harness/src/{lib,suite}.rs`, `tests/harness/clippy.toml`, `self_hosted.rs`, `README.md`, `compiler/c/tests/fixture.c`, `compiler/c/AGENTS.md`, `editors/tree-sitter-hype/grammar.js`, `compiler/hype/{source/src/width,syntax/src/error}.hype`
-Needs: harness-10      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/harness/src/lib.rs:1` "a dev-dependency of the crates whose tests it runs", `suite.rs:6-8` "apart from every crate", `clippy.toml` with `allowed-wildcard-imports` of the modules `x86_64`, `aarch64` and `arch`, which are gone. Target: "What the tests of both compilers read cases and executables by"; "apart from every compiler"; the key goes.
 - [ ] `README.md:27-28` "whose version `rust-toolchain.toml` pins" with no folder; `compiler/c/tests/fixture.c:86` names `corpus.rs` for what `src/fixture.rs` does; `editors/tree-sitter-hype/grammar.js:526` has `Parser::head`. Target: `tests/harness/rust-toolchain.toml`, `fixture.rs`, `Parser.head`.
 - [ ] `compiler/hype/source/src/width.hype:16`: says that a character is measured alone and no more why. Target: that terminals differ on a sequence joined by U+200D, and that the rules of the crate `unicode-width` are refused, as they measure such a sequence whole and are wrong on each terminal that does not join it.
@@ -504,3 +445,9 @@ Needs: nothing      Waits for the owner: nothing
       Test: the cases, among them `err_many_types`, a tuple that doubles 17 times: one error, "written with more than 65536 types", at the sixteenth and none at the seventeenth.
 - [ ] `compiler/c/CMakeLists.txt:234-256`: 22 panics of the language that only the bootstrap is asked. Target: those that no `tests/run/panic_*` has become cases, the others go. Test: "number is not a character", "integer overflow" and "division by zero" are each still in a `.out`, and so is each kind of conversion in the list.
 
+## Changed
+
+- **harness-1.** The limit is ten minutes, not five: the tests of the repository's packages run for the longest, and a slow machine of CI is given room. A stream that a program left open to another is waited for 5 s after
+  its end. The case `field_order` is out of the test of the refactorings, as it prints the size of a closure, which is of how it is written.
+- **harness-10.** `0x5_f16` is no error: `f`, `1` and `6` are digits of base 16, so it is the number 0x5f16, and stands in `tests/syntax/literals.hype` as such. The error is held by `0b1_f16`. The error of a substitution without `@lang(fmt)` was shown by the line of `err_text_patterns` alone, and is a line of `err_missing_lang` now.
+- **harness-3.** The other end is to have an error wherever `hype.tls` has one, but for one that made it itself by a cut, and OpenSSL's server, which goes on to the next client.

@@ -1,0 +1,28 @@
+//! What holds of every time and date. In a file of its own, as the bootstrap knows no `@cases`.
+
+@when(test) module
+
+use clock.Duration
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+use date.Date
+use time.Time
+
+@cases(1000)
+test "what is added is what lies between" fn(s: i64, ns: u32, length_ns: i64) {
+    let start = Time.from_unix(s / 2, ns % 1_000_000_000)
+    let length = Duration(ns: length_ns)
+    assert((start + length) - start == length)
+    assert((start + length > start) == (length_ns > 0))
+}
+
+@cases(1000)
+test "each time has a date, and each date a text" fn(heap: Heap, s: i64, ns: u32) {
+    // As likely near to now as anywhere.
+    for s in &[s, s % 100_000_000_000] {
+        let time = Time.from_unix(*s, ns % 1_000_000_000)
+        assert(time.date().time() == time)
+        assert(Date.parse(String.from(heap, "${time}").as_str()) == Some(time.date()))
+    }
+}

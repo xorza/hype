@@ -63,7 +63,13 @@ impl Sub[Time] for Time {
         let s = self.s - rhs.s
         let ns = i64.from(self.ns) - i64.from(rhs.ns)
         // Of one sign, so the seconds alone are not past a `Duration` that the two together fit.
-        let (s:, ns:) = if s < 0 && ns > 0 { (s: s + 1, ns: ns - NS_PER_S) } else { (s:, ns:) }
+        let (s:, ns:) = if s < 0 && ns > 0 {
+            (s: s + 1, ns: ns - NS_PER_S)
+        } else if s > 0 && ns < 0 {
+            (s: s - 1, ns: ns + NS_PER_S)
+        } else {
+            (s:, ns:)
+        }
         Duration(ns: s * NS_PER_S + ns)
     }
 }
@@ -109,4 +115,8 @@ test "a time and a length of time" {
     assert(at(0, 0) + longest == at(9_223_372_036, 854_775_807))
     assert(at(0, 0) - at(9_223_372_036, 854_775_808) == lowest)
     assert(at(9_223_372_036, 854_775_808) + lowest == at(0, 0))
+    // Where the seconds alone are more than that.
+    assert(at(9_223_372_037, 0) - at(0, 500_000_000) == Duration(ns: 9_223_372_036_500_000_000))
+    assert(at(9_223_372_037, 0) - at(0, 145_224_193) == longest)
+    assert(at(0, 145_224_192) - at(9_223_372_037, 0) == lowest)
 }

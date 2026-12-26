@@ -149,10 +149,13 @@ unsafe fn open(socket: usize, family: Family) -> Result[*mut Source, Failure] {
 
 /// A socket that sends messages to one address, and receives those from there alone. It is told where nobody is
 /// there.
-@when(target.os != Os.Windows)
-pub(parent) unsafe fn open_messages(to: Address) -> Result[*mut Source, NetError] {
+@when(target.os == Os.Linux)
+pub(parent) unsafe fn open_messages(
+    to: &mut RawAddress,
+    family: Family,
+) -> Result[*mut Source, NetError] {
     unsafe {
-        match messages(to) {
+        match messages(to, family) {
             Ok(source) => Ok(source),
             // Linux says so where no port is free for it.
             Err(.NotYet) => fail NetError.AddressInUse,
@@ -161,12 +164,11 @@ pub(parent) unsafe fn open_messages(to: Address) -> Result[*mut Source, NetError
     }
 }
 
-@when(target.os != Os.Windows)
-unsafe fn messages(to: Address) -> Result[*mut Source, Failure] {
+@when(target.os == Os.Linux)
+unsafe fn messages(to: &mut RawAddress, family: Family) -> Result[*mut Source, Failure] {
     unsafe {
-        let family = to.ip.family()
         let socket = calls.new_socket(family_number(family), Kind.Datagram)?
-        if calls.connect_to(socket, &mut RawAddress.of(to, family)) is Err(failure) {
+        if calls.connect_to(socket, to) is Err(failure) {
             calls.close_socket(socket)
             fail failure
         }

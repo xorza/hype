@@ -1,15 +1,15 @@
 //! Memory given back at once.
 
 use alloc.{Alloc, Heap}
-use cmp.min
+use cmp.{max, min}
 use marker.Send
 use mem.{align_of, size_of}
 use ops.Destroy
 
-/// The bytes of the first run an arena cuts from. Each next one is twice as large, and `GROWTH_MAX`
-/// larger at most, so no more than that lies unused.
+/// The bytes of the first run an arena cuts from. Each next one is twice as large, up to `RUN_MAX`,
+/// so no more than that lies unused.
 comptime RUN_MIN = 4096_usize
-comptime GROWTH_MAX = 0x20_0000_usize
+comptime RUN_MAX = 0x20_0000_usize
 
 /// Memory of another allocator that many values share and that goes back at once where the
 /// arena ends: what is freed before lies unused until then. Containers take a `&` to it, as
@@ -20,8 +20,8 @@ export struct Arena[A: Alloc = Heap] {
     alloc: A,
 }
 
-/// The run cut from now, its free bytes from `next` on, `left` of them.
-struct Cursor { run: Option[*mut Run], next: *mut u8, left: usize }
+/// The run cut from now, its free bytes from `next` on, `left` of them, and the size of the next run.
+struct Cursor { run: Option[*mut Run], next: *mut u8, left: usize, size_next: usize }
 
 /// What stands at the start of each run: the one before it, and what it was asked with, its
 /// bytes, these among them, and their alignment.
@@ -32,7 +32,7 @@ impl[A: Alloc] Arena[A] {
     export fn new(alloc: A) -> Arena[A] {
         let block = alloc.alloc(size_of[Cursor](), align_of[Cursor]())
         let cursor: *mut Cursor = block.cast()
-        unsafe { cursor.write(Cursor(run: None, next: block, left: 0)) }
+        unsafe { cursor.write(Cursor(run: None, next: block, left: 0, size_next: RUN_MIN)) }
         Arena(cursor:, alloc: alloc.move())
     }
 }
@@ -43,37 +43,39 @@ unsafe impl[A: Alloc + Send] Send for Arena[A] { }
 unsafe impl[A: Alloc] Alloc for Arena[A] {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
         let cursor = unsafe { &mut *self.cursor }
-        mut size_next = RUN_MIN
-        match cursor.run {
-            Some(run) => {
-                let run = unsafe { &*run }
-                let used = run.size - cursor.left
-                let skipped = up_to(used, align) - used
-                if align <= run.align && skipped <= cursor.left && size <= cursor.left - skipped {
-                    let block = unsafe { cursor.next.add(skipped) }
-                    cursor.next = unsafe { block.add(size) }
-                    cursor.left -= skipped + size
-                    return block
-                }
-                size_next = run.size + min(run.size, GROWTH_MAX)
-            },
-            None => { },
+        if cursor.run is Some(run) {
+            let run = unsafe { &*run }
+            let used = run.size - cursor.left
+            let skipped = up_to(used, align) - used
+            if align <= run.align && skipped <= cursor.left && size <= cursor.left - skipped {
+                let block = unsafe { cursor.next.add(skipped) }
+                cursor.next = unsafe { block.add(size) }
+                cursor.left -= skipped + size
+                return block
+            }
         }
-        // A run of its own size and alignment where the block asks for more.
-        let run_align = if align > align_of[Run]() { align } else { align_of[Run]() }
+        let run_align = max(align, align_of[Run]())
         let start = up_to(size_of[Run](), align)
-        if size_next < start + size {
-            size_next = start + size
-        }
-        let bytes = self.alloc.alloc(size_next, run_align)
+        let size_next = cursor.size_next
+        // Also after one of its own, so blocks that are all a little larger than a run come to share them.
+        cursor.size_next = min(size_next * 2, RUN_MAX)
+        let run_size = max(size_next, start + size)
+        let bytes = self.alloc.alloc(run_size, run_align)
         let run: *mut Run = bytes.cast()
-        unsafe { run.write(Run(before: cursor.run, size: size_next, align: run_align)) }
         let block = unsafe { bytes.add(start) }
-        *cursor = Cursor(
-            run: Some(run),
-            next: unsafe { block.add(size) },
-            left: size_next - start - size,
-        )
+        match cursor.run {
+            // A block that no run has room for has one of its own behind the one that is cut from, whose free bytes stay.
+            Some(current) if start + size > size_next => unsafe {
+                run.write(Run(before: (*current).before, size: run_size, align: run_align))
+                (*current).before = Some(run)
+            },
+            before => {
+                unsafe { run.write(Run(before:, size: run_size, align: run_align)) }
+                cursor.run = Some(run)
+                cursor.next = unsafe { block.add(size) }
+                cursor.left = run_size - start - size
+            },
+        }
         block
     }
 

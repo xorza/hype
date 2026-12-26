@@ -81,6 +81,27 @@ static bool package_name(const char *name) {
     const char *dot = strchr(name, '.');
     return dot && part(name, (size_t)(dot - name)) && part(dot + 1, strlen(dot + 1));
 }
+static bool version(const char *text) {
+    for (int nth = 0; nth < 3; nth++) {
+        const size_t len = strspn(text, "0123456789");
+        if (!len || (len > 1 && *text == '0')) {
+            return false;
+        }
+        uint64_t value = 0;
+        for (size_t i = 0; i < len; i++) {
+            value = value * 10 + (uint64_t)(text[i] - '0');
+            if (value > UINT32_MAX) {
+                return false;
+            }
+        }
+        text += len;
+        if (*text != (nth < 2 ? '.' : 0)) {
+            return false;
+        }
+        text += nth < 2;
+    }
+    return true;
+}
 static bool portable(const char *path) {
     if (!strcmp(path, ".")) {
         return true;
@@ -367,9 +388,13 @@ bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
                 wrong(s, v, wrong_name);
             }
             break;
-        case KEY_VERSION:
-            (void)string_value(s, v);
+        case KEY_VERSION: {
+            const char *text = string_value(s, v);
+            if (text && !version(text)) {
+                wrong(s, v, "expected a version of three numbers, as `\"1.4.0\"`");
+            }
             break;
+        }
         case KEY_EXECUTABLE:
             m->executable = string_value(s, v);
             m->executable_span = span_of(v);

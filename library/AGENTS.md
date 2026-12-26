@@ -593,10 +593,24 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   executable there holds no outside code: `/etc/hosts`, then the servers of `/etc/resolv.conf` over UDP, and over TCP where an answer
   is cut, as [Go's](https://pkg.go.dev/net#hdr-Name_Resolution). Cost: what only the C library knows, as a name by mDNS, is not found
   there. Both files are read for each name, as a network that changed writes them anew.
+- **What the resolver asks goes through an `Exchange`, one question to one server**, so whom it asks, for what and in which order is tested in a `World`, whose
+  clock says how long it takes. Refused: the resolver over `Net`, a layer above itself; the test over real sockets alone.
+- **Where no server says anything the ends of `search` are passed over**, and the name as it is alone is asked for yet, as each name waits for as long. As
+  [glibc](https://github.com/bminor/glibc/blob/master/resolv/res_query.c) ends a search that nobody answers.
+- **A question tells that an answer over UDP has room for 1232 bytes**, by [EDNS](https://www.rfc-editor.org/rfc/rfc6891), the size that
+  [no network cuts](https://www.dnsflagday.net/2020/), so a long answer needs no TCP. A server that does not understand it is asked again without.
+- **An answer of no address by a server that neither knows by itself nor asks others is no answer**, as
+  [glibc](https://github.com/bminor/glibc/blob/master/resolv/res_send.c) has it, and the next server is asked.
+- **A name has 16 addresses of each kind at the most**, the first of them, on every system.
+- **`localhost`, and each name that ends in it, is this machine on every system and in a `World`**, and no server is asked for it, as
+  [RFC 6761](https://www.rfc-editor.org/rfc/rfc6761#section-6.3) has it. On Linux the file of hosts goes first.
+- **A name whose server answers for one kind of address alone waits for the other to the end**, 10 s unasked, as Go and glibc do. Refused: 50 ms more, by
+  [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305#section-3), by which what a program gets depends on how busy a server is.
 - **A lookup that is stopped returns at once, and its thread throws the answer away**, as no system ends the call. So what is asked lies
   in a block of its own, and not in the frame.
 - **A socket takes IPv6 without a scope**, so `Ip.parse` refuses `fe80::1%eth0`, and a link-local address of another machine is not
-  reached. Refused, until a program needs it.
+  reached. Refused, until a program needs it. The resolver of Linux alone keeps the number of a link beside the address of a server, as routers
+  give such addresses for one, and without it a program there finds no name.
 - **A name nobody answered for is `NetError.NoAnswer`, beside `NameNotFound`**, as trying again helps with the one and not with the other.
 - **What a call of Windows gives is not whether a packet comes for it.** A message with no room is an error of the call and still
   [comes through the port](https://lenholgate.com/blog/2010/01/file-skip-completion-port-on-success-and-datagram-socket-read-errors.html),
@@ -611,7 +625,7 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **A path nobody listens at is `Refused` whether or not a file is there**, as Windows does not part the two, and so is one where too
   many wait to be accepted, which Linux alone tells apart.
 - **A name is refused before it is asked for where systems would differ**: one that ends in a number, `127.1`, which some read as an
-  address, and one not in ASCII, whose `xn--` form is the caller's to give.
+  address, one with `:`, `%`, `/` or a bracket, as an address that is written wrong has, and one not in ASCII, whose `xn--` form is the caller's to give.
 
 ## Child processes and the standard input
 

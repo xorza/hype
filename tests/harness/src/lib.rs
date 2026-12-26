@@ -19,7 +19,7 @@ pub mod sha256;
 mod side_by_side;
 mod suite;
 
-pub use crate::corpus::{Corpus, Half, Mode, Outcome};
+pub use crate::corpus::{Corpus, ENDED_BY_A_SIGNAL, Half, Mode, NOT_ENDED, Outcome};
 pub use crate::debug_info::{
     DebugCall, DebugFunction, DebugInfo, DebugPlace, DebugRow, DebugVariable,
 };

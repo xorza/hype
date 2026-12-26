@@ -171,14 +171,34 @@ fn counted(heap: Heap)
             paged.write(8)
             Out.print(i64.from(large.add(99999).read()) + i64.from(paged.read()))
         }
-        // A run is twice the one before, and 2 MiB larger at most: 32 bytes of each are its own.
+        // One too large for a run has its own, of 24 bytes more, and the run that was cut from has its room yet.
         let before = unsafe { *alloc.held }
         arena.alloc(0x40_0000, 1).drop()
         Out.print(unsafe { *alloc.held } - before)
         arena.alloc(1, 1).drop()
-        Out.print(unsafe { *alloc.held } - before - 0x40_0020)
+        Out.print(unsafe { *alloc.held } - before - 0x40_0018)
+        // A run is twice the one before, and 2 MiB at the most.
+        for _ in 0..0x1_0000_usize {
+            arena.alloc(1024, 1).drop()
+        }
+        let before = unsafe { *alloc.held }
+        while unsafe { *alloc.held } == before {
+            arena.alloc(1024, 1).drop()
+        }
+        Out.print(unsafe { *alloc.held } - before)
         // The list's bytes are given to the arena, which holds them until it ends.
         Out.print(if unsafe { *alloc.held } > 100000 { 1_i64 } else { 0 })
+    }
+    Out.print(held)
+    {
+        // The first block is larger than a run, and is given back with the others.
+        let alloc = Counted(asked: &mut asked, held: &mut held, heap:)
+        let arena = Arena.new(&alloc)
+        let empty = unsafe { *alloc.held }
+        arena.alloc(5000, 1).drop()
+        Out.print(unsafe { *alloc.held } - empty)
+        arena.alloc(1, 1).drop()
+        Out.print(unsafe { *alloc.held } - empty)
     }
     Out.print(held)
 }

@@ -107,33 +107,30 @@ src/main.hype:57:18: error: `TABLE` is known at compile time and never changes: 
 src/main.hype:58:18: error: `PLAIN` is known at compile time and never changes: `mut copy = PLAIN` makes a value that does
     let e = &mut PLAIN
                  ^^^^^
-src/main.hype:59:22: error: this operator calls the trait marked `@lang(index)`, which no package of the program declares
-    let first = &mut PLAIN[0..1]
-                     ^^^^^^^^^^^
-src/main.hype:60:16: error: `COUNT` is known at compile time and never changes: `mut copy = COUNT` makes a value that does
+src/main.hype:59:16: error: `COUNT` is known at compile time and never changes: `mut copy = COUNT` makes a value that does
     takes(&mut COUNT)
                ^^^^^
-src/main.hype:61:16: error: `N` is known at compile time and never changes: `mut copy = N` makes a value that does
+src/main.hype:60:16: error: `N` is known at compile time and never changes: `mut copy = N` makes a value that does
     takes(&mut N)
                ^
-src/main.hype:62:5: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
+src/main.hype:61:5: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
     POINT.change()
     ^^^^^
-src/main.hype:63:5: error: `PLAIN` is known at compile time and never changes: `mut copy = PLAIN` makes a value that does
+src/main.hype:62:5: error: `PLAIN` is known at compile time and never changes: `mut copy = PLAIN` makes a value that does
     PLAIN.change()
     ^^^^^
-src/main.hype:64:5: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
+src/main.hype:63:5: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
     POINT = Point(x: 1, y: 1)
     ^^^^^
-src/main.hype:65:5: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
+src/main.hype:64:5: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
     POINT.x = 2
     ^^^^^
-src/main.hype:66:5: error: `TABLE` is known at compile time and never changes: `mut copy = TABLE` makes a value that does
+src/main.hype:65:5: error: `TABLE` is known at compile time and never changes: `mut copy = TABLE` makes a value that does
     TABLE[0] = 3
     ^^^^^
-src/main.hype:67:5: error: `COUNT` is known at compile time and never changes: `mut copy = COUNT` makes a value that does
+src/main.hype:66:5: error: `COUNT` is known at compile time and never changes: `mut copy = COUNT` makes a value that does
     COUNT = 4
     ^^^^^
-src/main.hype:68:5: error: `COUNT` is known at compile time and never changes: `mut copy = COUNT` makes a value that does
+src/main.hype:67:5: error: `COUNT` is known at compile time and never changes: `mut copy = COUNT` makes a value that does
     COUNT += 4
     ^^^^^

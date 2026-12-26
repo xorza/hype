@@ -2,13 +2,13 @@
 //! `compiler/c/tests/texts.c` answers for many.
 
 use std::fmt::Write as _;
-use std::io::Write as _;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use harness::{Fixture, Half, is_manifest_path, side_by_side};
 
 use crate::bootstrap::BOOTSTRAP;
 use crate::host::{HOST, executable_name};
+use crate::run::{End, output_of};
 
 /// The cases that hold nothing but what both compilers know.
 pub(crate) const OF_BOTH: Half = Half::OfBoth(left_out);
@@ -95,15 +95,9 @@ fn asked<T: Send>(question: &str, texts: &[Text<'_>], read: fn(&mut Answer<'_>) 
             let length = text.text.len();
             write!(input, "{grammar} {length} {}\n{}", text.path, text.text).unwrap();
         }
-        let mut command = Command::new(&program);
-        let command = command.arg(question).stdin(Stdio::piped());
-        let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
-        // All of it is read before the first answer is written.
-        let mut stdin = child.stdin.take().unwrap();
-        stdin.write_all(input.as_bytes()).unwrap();
-        drop(stdin);
-        let output = child.wait_with_output().unwrap();
-        assert!(output.status.success(), "{question}: {}", output.status);
+        let output = output_of(Command::new(&program).arg(question), input.as_bytes());
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.end, End::Status(0), "{question}: {errors}");
         let output = String::from_utf8(output.stdout).unwrap();
         let mut answer = Answer(&output);
         let read: Vec<T> = texts.iter().map(|_| read(&mut answer)).collect();

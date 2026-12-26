@@ -23,8 +23,8 @@ SHOWN_MAX = 40
 RUSTLS = "b2228364e2f5165f81be82d9d1e8f871a22cf190"
 RUNNER = "9389a4af2c6c47a59ec39bfb51e4da2fe971d1bc"
 
-# A run that passes fewer than this skipped what it should not have.
-PASSED_MIN = 1050
+# How many pass, and how many are of what is not there. Of any other number a test was left out, or one more is there to be counted.
+COUNTS = (1061, 1043)
 
 # Of the tests that rustls passes, those of what `hype.tls` leaves out or tells otherwise.
 DISABLED = {
@@ -118,14 +118,15 @@ def main():
     for status, name in re.findall(r"^(PASSED|UNIMPLEMENTED|FAILED) \((.*)\)$", ran.stdout, re.MULTILINE):
         names.setdefault(status, []).append(name)
     failed = names.get("FAILED", [])
-    print(f"{len(names.get('PASSED', []))} passed, {len(names.get('UNIMPLEMENTED', []))} of what is not there, {len(failed)} failed")
+    counts = (len(names.get("PASSED", [])), len(names.get("UNIMPLEMENTED", [])))
+    print(f"{counts[0]} passed, {counts[1]} of what is not there, {len(failed)} failed")
     for name in failed[:SHOWN_MAX]:
         print(f"  {name}")
     if ran.returncode != 0 or failed:
         print(f"see {folder / 'bogo.txt'}")
         return 1
-    if not given.test and len(names.get("PASSED", [])) < PASSED_MIN:
-        print(f"fewer than {PASSED_MIN} passed")
+    if not given.test and counts != COUNTS:
+        print(f"{COUNTS[0]} are to pass, and {COUNTS[1]} to be of what is not there")
         return 1
     return 0
 

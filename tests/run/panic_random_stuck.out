@@ -1,0 +1,3 @@
+--- stderr
+hype.std/src/random.hype:77:5: panic: the source of random numbers gives none that fits
+--- status 101

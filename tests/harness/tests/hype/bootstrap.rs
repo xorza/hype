@@ -10,7 +10,7 @@ use harness::repository;
 
 use crate::SCRATCH;
 use crate::host::{HOST, executable_name};
-use crate::run::{Run, ended};
+use crate::run::{End, Run, ended};
 
 /// The one `HYPE_BOOTSTRAP` names, or the one built here of the source as it stands.
 pub(crate) static BOOTSTRAP: LazyLock<PathBuf> = LazyLock::new(|| {
@@ -32,7 +32,7 @@ fn built_here() -> PathBuf {
         &["--build", "--preset", "native", "--parallel", &threads],
     ] {
         let run = ended(Command::new("cmake").args(args), &folder);
-        assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
+        assert_eq!(run.end, End::Status(0), "{}{}", run.stdout, run.stderr);
     }
     let build = folder.join("build/native");
     let name = executable_name("bootstrap-c", *HOST);

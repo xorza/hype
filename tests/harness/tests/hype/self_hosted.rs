@@ -8,6 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::slice;
+#[cfg(unix)]
+use std::thread;
 
 use harness::{
     Corpus, Executable, Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path,
@@ -15,11 +17,11 @@ use harness::{
 };
 
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
-use crate::compiler::{COMPILER, PACKAGE, checkers, hype};
+use crate::compiler::{COMPILER, PACKAGE, checkers, hype, scratch_left_in};
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable_name, mark_of_hype};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
-use crate::run::{Run, WELL, ended, gave, printed, transcript};
+use crate::run::{End, Run, WELL, ended, gave, printed, transcript};
 use crate::texts::{OF_BOTH, OF_HYPE, Text, facts, trees};
 use crate::{
     SCRATCH, children_beside, copy_tree, leave_out, library_beside, lists_addresses,
@@ -56,7 +58,7 @@ fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
             Command::new(compiler).args(["check", "--dump", "mir"]),
             &root,
         );
-        assert_eq!(run.status, Some(0), "{}", run.stderr);
+        assert_eq!(run.end, End::Status(0), "{}", run.stderr);
         let names: Vec<_> = run
             .stdout
             .lines()
@@ -115,7 +117,7 @@ struct Runs {
 
 impl Runs {
     fn agree(&self, expects: Expects) -> bool {
-        let refuses = |run: &Run| run.status == Some(1) && run.stderr.contains(": error: ");
+        let refuses = |run: &Run| run.end == End::Status(1) && run.stderr.contains(": error: ");
         self.given == self.expected
             || expects == Expects::Verdict && refuses(&self.given) && refuses(&self.expected)
     }
@@ -126,7 +128,7 @@ impl Check {
     fn difference(&self) -> String {
         let runs = self.runs();
         let is_expected = match self.expects {
-            Expects::Dump => runs.expected.status == Some(0),
+            Expects::Dump => runs.expected.end == End::Status(0),
             Expects::Read => !runs.expected.is_unread(),
             Expects::Anything | Expects::Verdict => true,
         };
@@ -153,10 +155,6 @@ impl Check {
     }
 
     fn difference_of(&self, runs: Runs) -> String {
-        let runs = Runs {
-            given: without_system_words(runs.given),
-            expected: without_system_words(runs.expected),
-        };
         if runs.agree(self.expects) {
             return String::new();
         }
@@ -249,19 +247,6 @@ impl Batch {
             expects: self.expects,
         }
     }
-}
-
-/// Leaves the path alone of what the system refused: each language's library tells it in its own
-/// words.
-fn without_system_words(mut run: Run) -> Run {
-    if run.is_unread() {
-        let path = run
-            .stderr
-            .split_once(": error: ")
-            .map_or(0, |(path, _)| path.len());
-        run.stderr.truncate(path);
-    }
-    run
 }
 
 /// A build of a package by the compiler in Hype, and what that and the program give.
@@ -437,7 +422,7 @@ fn ir() {
         let Program { above, name } = Program::of_case("ir", case, text);
         let args = ["check", "--dump", "ir", "--target", TARGETS[0].0, &name];
         let run = hype(&above, &args);
-        assert_eq!(run.status, Some(0), "{}", run.stderr);
+        assert_eq!(run.end, End::Status(0), "{}", run.stderr);
         vec![Outcome {
             extension: "ir",
             text: run.stdout,
@@ -478,31 +463,42 @@ fn a_case_of_this_compiler_alone_is_checked() {
 fn the_packages_of_the_repository_pass_their_tests() {
     let above = repository_beside("self-tests");
     let run = hype(&above, &["test"]);
-    assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
+    assert_eq!(run.end, End::Status(0), "{}{}", run.stdout, run.stderr);
     // A test that no longer runs is no failure of its own.
-    for of in [
-        "hype.core/",
-        "hype.std/",
-        "hype.crypto/",
-        "hype.tls/",
-        "hype.platform/",
-        "hype.window/",
-        "hype.gpu/",
-        "hype.compiler/",
-        "hype.sema/",
-        "hype.ir/",
-    ] {
-        assert!(
-            run.stdout.contains(&format!("test {of}")),
-            "{of}: {}",
-            run.stdout
-        );
-    }
+    let mut left_out = members_with_tests();
+    assert!(left_out.len() > 20, "{left_out:?}");
+    left_out.retain(|name| !run.stdout.contains(&format!("test {name}/")));
+    assert_eq!(left_out, [""; 0], "{}", run.stdout);
+}
+
+/// The names of the packages of the workspace that have a test.
+fn members_with_tests() -> Vec<String> {
+    let read = |path: &str| fs::read_to_string(repository().join(path)).unwrap();
+    let workspace = read("workspace.hype");
+    let (_, members) = workspace.split_once("members = [").unwrap();
+    let (members, _) = members.split_once(']').unwrap();
+    let files = hype_files();
+    let has_test = |member: &str| {
+        let sources = format!("{member}/src/");
+        let mut files = files.iter().filter(|path| path.starts_with(&sources));
+        files.any(|path| read(path).lines().any(|line| line.starts_with("test \"")))
+    };
+    let members = members.split('"').skip(1).step_by(2);
+    let members = members.filter(|member| has_test(member));
+    let name_of = |member: &str| {
+        let manifest = read(&format!("{member}/package.hype"));
+        let name = manifest.lines().find_map(|line| {
+            let line = line.strip_prefix("name = \"")?;
+            line.strip_suffix('"')
+        });
+        String::from(name.unwrap())
+    };
+    members.map(name_of).collect()
 }
 
 /// The parser in C is held to `tests/syntax` and `tests/manifest` alone, and the one in Hype to what it
 /// prints: of those, of every other Hype file of the repository, and of
-/// changes of the suite's cases, most of which do not parse.
+/// changes of the cases of both suites, most of which do not parse.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_file_is_parsed_as_the_bootstrap_parses_it() {
@@ -515,37 +511,35 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
     let root = repository();
     let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
-        // The parser in C knows no such suffix.
-        .filter(|path| {
-            !fs::read_to_string(root.join(path))
-                .unwrap()
-                .contains("_f16")
-        })
         .partition(|path| is_manifest_path(path) || path.starts_with("tests/manifest/"));
 
     let mut mutator = Mutator::new(SEED);
-    let mut mutants = Vec::new();
-    for path in sources
-        .iter()
-        .filter(|path| path.starts_with("tests/syntax/"))
-    {
-        let mut text = fs::read_to_string(root.join(path)).unwrap();
-        for _ in 0..MUTANTS_PER_CASE {
-            mutator.mutate(&mut text);
-            mutants.push((format!("{}.hype", mutants.len()), text.clone()));
+    // Changes of the cases of a suite, one piled on the other, and the folder they lie in.
+    let mut mutants_of = |suite: &str, paths: &[String]| {
+        let mut mutants = Vec::new();
+        for path in paths.iter().filter(|path| path.starts_with(suite)) {
+            let mut text = fs::read_to_string(root.join(path)).unwrap();
+            for _ in 0..MUTANTS_PER_CASE {
+                mutator.mutate(&mut text);
+                mutants.push((format!("{}.hype", mutants.len()), text.clone()));
+            }
         }
-    }
-    let written: Vec<(&str, &[u8])> = mutants
-        .iter()
-        .map(|(path, text)| (path.as_str(), text.as_bytes()))
-        .collect();
-    let mutant_folder = SCRATCH.folder("self/syntax", &written);
-    let mutants: Vec<String> = mutants.into_iter().map(|(path, _)| path).collect();
+        let written: Vec<(&str, &[u8])> = mutants
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.as_bytes()))
+            .collect();
+        let folder = SCRATCH.folder(&format!("self/{suite}"), &written);
+        let paths: Vec<String> = mutants.into_iter().map(|(path, _)| path).collect();
+        (folder, paths)
+    };
+    let (source_folder, source_mutants) = mutants_of("tests/syntax/", &sources);
+    let (manifest_folder, manifest_mutants) = mutants_of("tests/manifest/", &manifests);
 
     let runs: Vec<(&Path, bool, &[String])> = [
         (root.as_path(), true, &manifests),
         (root.as_path(), false, &sources),
-        (mutant_folder.as_path(), false, &mutants),
+        (source_folder.as_path(), false, &source_mutants),
+        (manifest_folder.as_path(), true, &manifest_mutants),
     ]
     .into_iter()
     .flat_map(|(folder, is_manifest, paths)| {
@@ -793,7 +787,7 @@ fn programs_made_at_random_do_the_same() {
                 .args(verify)
                 .arg(name);
             let built = ended(&mut build, above);
-            if built.status != Some(0) {
+            if built.end != End::Status(0) {
                 return transcript(built);
             }
             let result = ended(&mut Command::new(&output), above);
@@ -903,7 +897,7 @@ fn main(heap: Heap) uses Env, Out {
         };
         let runs = [(); 8].map(|()| run(&[]));
         for one in &runs {
-            assert_eq!((one.status, &*one.stderr), (Some(0), ""));
+            assert_eq!((one.end, &*one.stderr), (End::Status(0), ""));
         }
         let addresses: HashSet<u64> = runs.iter().map(address).collect();
         // Windows chooses one for as long as the system runs.
@@ -911,9 +905,7 @@ fn main(heap: Heap) uses Env, Out {
             assert!(addresses.len() > 1, "{name}: {addresses:?}");
         }
         let written = run(&["write"]);
-        // Windows has a number for it, `STATUS_ACCESS_VIOLATION`, and the others a signal.
-        let denied = (*HOST == WINDOWS).then_some(0xc000_0005_u32.cast_signed());
-        assert_eq!(written.status, denied, "{name}");
+        assert_eq!(written.end, End::FAULT, "{name}");
         assert_eq!(written.stdout.lines().count(), 1, "{name}");
     }
 }
@@ -1085,13 +1077,10 @@ fn main() uses Env, Out, Threads {
             );
         }
         let faulted = ended(program.native_of(target).arg("nowhere"), &program.above);
-        // `STATUS_ACCESS_VIOLATION`, and elsewhere a signal, which is no status.
-        let status = (*HOST == WINDOWS).then_some(0xc000_0005_u32.cast_signed());
-        assert_eq!((faulted.status, &*faulted.stderr), (status, ""), "{name}");
+        assert_eq!((faulted.end, &*faulted.stderr), (End::FAULT, ""), "{name}");
     }
 }
 
-/// The first line of what is told, as the usage below it names each compiler's own commands.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_name_that_starts_with_a_dot_is_no_module() {
@@ -1116,21 +1105,24 @@ fn a_program_is_there_while_it_is_built_again() {
     let build = || {
         let mut command = Command::new(&*COMPILER);
         command.args(["build", "--output", "game", "--target", "x86_64-linux"]);
-        command.current_dir(&folder);
         command
     };
-    assert!(build().status().unwrap().success());
+    assert_eq!(ended(&mut build(), &folder), printed(""));
     let whole = fs::read(folder.join("game")).unwrap();
     for _ in 0..5 {
-        let mut again = build().spawn().unwrap();
-        while again.try_wait().unwrap().is_none() {
-            assert_eq!(fs::read(folder.join("game")).unwrap(), whole);
-        }
-        assert!(again.wait().unwrap().success());
+        let again = thread::scope(|scope| {
+            let again = scope.spawn(|| ended(&mut build(), &folder));
+            while !again.is_finished() {
+                assert_eq!(fs::read(folder.join("game")).unwrap(), whole);
+            }
+            again.join().unwrap()
+        });
+        assert_eq!(again, printed(""));
     }
-    assert!(!folder.join(".hype-0").exists());
+    assert_eq!(scratch_left_in(&folder), [""; 0]);
 }
 
+/// The first line of what is told, as the usage below it names each compiler's own commands.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_command_line_is_refused_as_the_bootstrap_refuses_it() {
@@ -1159,7 +1151,7 @@ fn a_command_line_is_refused_as_the_bootstrap_refuses_it() {
             run
         };
         let expected = refused(bootstrap(&folder, args));
-        assert_eq!(expected.status, Some(2), "{args:?}");
+        assert_eq!(expected.end, End::Status(2), "{args:?}");
         assert_eq!(refused(hype(&folder, args)), expected, "{args:?}");
     }
 }
@@ -1202,6 +1194,17 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
         "version = 1",
         "version = \"${a}\"",
         "version = \"1.0.0\"\nversion = \"1.0.0\"",
+        "version = \"\"",
+        "version = \"1.2\"",
+        "version = \"1.2.3\"",
+        "version = \"1.2.3.4\"",
+        "version = \"01.2.3\"",
+        "version = \"0.10.0\"",
+        "version = \"1.2.3-a\"",
+        "version = \"1.2.3+b\"",
+        "version = \"1.2.4294967295\"",
+        "version = \"1.2.4294967296\"",
+        "version = \"1.2.18446744073709551616\"",
         "executable = \"game\"",
         "executable = \"my-game\"",
         "executable = 1",
@@ -1312,6 +1315,8 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
         "members = [\"a\"]\ndependencies = 1",
         "title = 1\ndependencies = (fn: (path: \"b\"), b: 1)",
         "members = [\"gone\"]",
+        "members = [\"file\"]",
+        "members = [\"file/a\"]",
         // The options of `b` are set for every member, whether or not it takes the entry.
         "members = [\"a\"]\ndependencies = (b: (path: \"b\", options: (loud: true, size: 9)))",
         "members = [\"a\", \"b\"]\ndependencies = (b: (path: \"b\", options: (size: 300, other: 1)))",
@@ -1338,6 +1343,7 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
             &format!("self/workspaces/{nth}"),
             &[
                 ("workspace.hype", workspace.as_bytes()),
+                ("file", b""),
                 ("a/package.hype", member.as_bytes()),
                 ("a/src/main.hype", b"fn main() { 1 }\n"),
                 (
@@ -1405,8 +1411,8 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
         })
     };
     let same = |folder: &Path, args: &[&str]| {
-        let expected = (without_system_words(bootstrap(folder, args)), programs());
-        let given = (without_system_words(hype(folder, args)), programs());
+        let expected = (bootstrap(folder, args), programs());
+        let given = (hype(folder, args), programs());
         assert_eq!(given, expected, "{args:?}");
         expected
             .1
@@ -1440,7 +1446,7 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     for args in [&["check"][..], &["build", "app"]] {
         assert_eq!(same(&root, args), 0, "{args:?}");
     }
-    assert_eq!(hype(&root, &["build", "app"]).status, Some(1));
+    assert_eq!(hype(&root, &["build", "app"]).end, End::Status(1));
     write("libs/lib/package.hype", &manifest);
     // Two members of one executable's name.
     let manifest = fs::read_to_string(root.join("tool/package.hype")).unwrap();
@@ -1644,7 +1650,7 @@ fn a_match_of_any_length_is_checked_whole() {
         assert_eq!(
             ended(check.args(["check", "."]), &unreached.folder()),
             Run {
-                status: Some(1),
+                end: End::Status(1),
                 stdout: String::new(),
                 stderr: told.clone(),
             }
@@ -1740,15 +1746,7 @@ fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
             for nth in 0..MUTANTS_PER_CASE {
                 let changed = nth % case.files().len();
                 let ((_, text), facts) = (&mutants[nth], facts_of_mutants[nth]);
-                // What a version is, the compiler in Hype alone asks, as it alone fetches.
-                let versions = |text: &str| {
-                    let lines = text.lines().filter(|line| line.contains("version"));
-                    lines.map(String::from).collect::<Vec<_>>()
-                };
-                if versions(text) != versions(case.files()[changed].1)
-                    || facts.is_left_out
-                    || names_extern_value(text)
-                {
+                if facts.is_left_out || names_extern_value(text) {
                     continue;
                 }
                 let mutant = format!("{name}_{nth}");

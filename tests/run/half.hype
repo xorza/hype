@@ -105,7 +105,9 @@ fn all_gathered() -> u32 {
 }
 
 @cold
-fn narrowed(wide: f32) -> Option[f16] { f16.checked_from(wide) }
+fn narrowed(wide: f32) -> Option[f16] {
+    f16.checked_from(wide)
+}
 
 fn main(heap: Heap)
         uses Out {
@@ -114,18 +116,28 @@ fn main(heap: Heap)
     Out.print("${LARGEST} ${LARGEST:.0} ${LARGEST + LARGEST} ${-1.0_f16 / 0.0} ${0.0_f16 / 0.0}")
     Out.print("${f16_of(1)} ${f16_of(0x3ff)} ${f16_of(0x400)} ${1e-8_f16} ${2_f16}")
     Out.print("${2048.0_f16 + 1.0} ${2049.0_f16} ${2051.0_f16} ${1024.5_f16}")
-    Out.print("${size_of[f16]()} ${size_of[Sample]()} ${size_of[Option[f16]]()} ${size_of[Array[f16, 5]]()}")
-    Out.print("${sum(1.5_f16, 0.25)} ${2.0_f16.sqrt()} ${(-2.5_f16).floor()} ${(-2.5_f16).ceil()} ${2.5_f16.trunc()}")
-    Out.print("${2.5_f16.round()} ${(-0.4_f16).round()} ${(-2.5_f16).abs()}")
+    Out.print(
+        "${size_of[f16]()} ${size_of[Sample]()} ${size_of[Option[f16]]()} ${size_of[Array[f16, 5]]()}",
+    )
+    Out.print(
+        "${sum(1.5_f16, 0.25)} ${2.0_f16.sqrt()} ${(-2.5_f16).floor()} ${(-2.5_f16).ceil()} ${2.5_f16.trunc()}",
+    )
+    Out.print(
+        "${2.5_f16.round()} ${(-0.4_f16).round()} ${(-2.5_f16).abs()} ${(-7.5_f16).remainder(2.0)}",
+    )
     // By an `f32` it would be -10160.
     Out.print("${(-5376.0_f16).mul_add(1.890625, -0.00021076202)}")
 
     Out.print("${f16.from(65_519.0_f32)} ${f16.checked_from(65_520.0_f32)}")
     Out.print("${narrowed(-65_519.0)} ${narrowed(-65_520.0)} ${narrowed(-70_000.0)}")
-    Out.print("${f16.checked_from(65_519_u16)} ${f16.checked_from(65_520_u16)} ${f16.checked_from(-65_520_i32)}")
+    Out.print(
+        "${f16.checked_from(65_519_u16)} ${f16.checked_from(65_520_u16)} ${f16.checked_from(-65_520_i32)}",
+    )
     Out.print("${f16.from(1.0_f64 / 3.0)} ${f16.checked_from(1e300_f64)} ${f16.from(-7_i8)}")
     Out.print("${i32.from(-2.9_f16)} ${u8.checked_from(256.0_f16)} ${u8.checked_from(255.9_f16)}")
-    Out.print("${i64.from(LARGEST)} ${f64.from(tenth)} ${f32.from(tenth)} ${i8.checked_from(0.0_f16 / 0.0)}")
+    Out.print(
+        "${i64.from(LARGEST)} ${f64.from(tenth)} ${f32.from(tenth)} ${i8.checked_from(0.0_f16 / 0.0)}",
+    )
     Out.print("${f16.parse("0.1")} ${f16.parse("-65519")} ${f16.parse("65520")} ${f16.parse("1e")}")
     Out.print("${f16.parse("-inf")} ${f16.parse("NaN")}")
 

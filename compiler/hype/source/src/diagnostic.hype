@@ -9,7 +9,7 @@ use core.marker.Copy
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use hidden_char.{CODE_DIGITS, is_hidden, put_hidden}
+use hidden_char.{CODE_DIGITS, put_hidden}
 use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
 use width
@@ -248,7 +248,7 @@ fn push_text(text: &Str, out: &mut String) {
     for c in text.chars() {
         if c == '\t' {
             out.append(TAB)
-        } else if is_hidden(c) {
+        } else if c.is_hidden() {
             put_hidden(c, &mut Writer.new(|piece| out.append(piece)))
         } else {
             out.append(c)
@@ -260,7 +260,7 @@ fn push_text(text: &Str, out: &mut String) {
 fn cells(c: char) -> usize {
     if c == '\t' {
         TAB.len()
-    } else if is_hidden(c) {
+    } else if c.is_hidden() {
         "\\u{}".len() + CODE_DIGITS
     } else {
         width.cells(c)

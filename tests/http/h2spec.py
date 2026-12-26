@@ -15,6 +15,12 @@ import sys
 import connect
 
 
+TIMEOUT_SECONDS = 300
+
+# What it says last, where it asked all there is and was answered right.
+RIGHT = "146 tests, 146 passed, 0 skipped, 0 failed"
+
+
 def main():
     arguments = argparse.ArgumentParser()
     arguments.add_argument("hype", type=pathlib.Path)
@@ -28,15 +34,20 @@ def main():
     subprocess.run(["go", "build", "-o", folder / "h2spec", tool], cwd=connect.HERE / "h2spec", check=True)
     connect.make_certificates(folder)
     server = connect.Server(connect.server_command("hype", True, False, folder))
-    # What it asks for is to have a body.
-    asked = ["-t", "-k", "-h", "127.0.0.1", "-p", server.port, "-P", "/hello"]
-    ran = subprocess.run([folder / "h2spec", *asked], capture_output=True, text=True)
-    of_end = server.wrong_of_end()
+    # What it asks for is to have a body, and is not to be there before all of what is asked: behind its answer a server passes over
+    # what is wrong with the rest.
+    asked = ["-t", "-k", "-h", "127.0.0.1", "-p", server.port, "-P", "/heard"]
+    try:
+        ran = subprocess.run([folder / "h2spec", *asked], capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+    finally:
+        of_end = server.wrong_of_end()
     lines = ran.stdout.splitlines()
-    if ran.returncode != 0:
+    last = lines[-1] if lines else "nothing ran"
+    is_right = ran.returncode == 0 and last == RIGHT
+    if not is_right:
         print("\n".join(lines[lines.index("Failures: ") :] if "Failures: " in lines else [*lines, ran.stderr]))
-    print(f"{lines[-1] if lines else 'nothing ran'}, the end of the server: {of_end or 'as it is to be'}")
-    return 1 if ran.returncode != 0 or of_end else 0
+    print(f"{last}, the end of the server: {of_end or 'as it is to be'}")
+    return 0 if is_right and not of_end else 1
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ export effect Net {
     async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError]
 
     /// The addresses of a name, `example.org`, or of an address as a text, in the order they are to be tried.
-    /// There is one at least.
+    /// There is one at least, and 16 of each kind at the most.
     export async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError]
 
     /// Fills `into` from its start and gives how many bytes were read: 0 once the other end wrote its last.

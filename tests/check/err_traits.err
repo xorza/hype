@@ -1,151 +1,157 @@
-src/main.hype:24:19: error: `Hidden` is private to its module, and what is `pub` names it
+src/main.hype:21:26: error: `Eq` has no method `missing`
+fn unknown(x: &i32) { Eq.missing(x, nothing) }
+                         ^^^^^^^
+src/main.hype:21:37: error: `nothing` is not declared
+fn unknown(x: &i32) { Eq.missing(x, nothing) }
+                                    ^^^^^^^
+src/main.hype:26:19: error: `Hidden` is private to its module, and what is `pub` names it
 pub fn exposed[T: Hidden](x: T) { }
                   ^^^^^^
 src/main.hype:19:7: note: declared here
 trait Hidden { }
       ^^^^^^
-src/main.hype:27:29: error: `Secret` is private to its module, and what is `pub` names it
+src/main.hype:29:29: error: `Secret` is private to its module, and what is `pub` names it
     fn leak(self: &Self) -> Secret
                             ^^^^^^
-src/main.hype:21:8: note: declared here
+src/main.hype:23:8: note: declared here
 struct Secret { }
        ^^^^^^
-src/main.hype:37:6: error: this impl of `Named` overlaps another: some type fits both
+src/main.hype:39:6: error: this impl of `Named` overlaps another: some type fits both
 impl Named for Box[i32] { }
      ^^^^^
-src/main.hype:35:9: note: the other impl
+src/main.hype:37:9: note: the other impl
 impl[T] Named for Box[T] { }
         ^^^^^
-src/main.hype:40:6: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter
+src/main.hype:42:6: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter
 impl Mul[Vec2] for Vec2 {
      ^^^^^^^^^
 src/ops.hype:1:11: note: the trait is declared here
 pub trait Mul[Rhs] {
           ^^^
-src/main.hype:46:6: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter
+src/main.hype:48:6: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter
 impl Show for Thing { }
      ^^^^
 other/src/things.hype:1:14: note: the trait is declared here
 export trait Show { }
              ^^^^
-src/main.hype:57:14: error: `Text` does not implement `Print`
+src/main.hype:59:14: error: `Text` does not implement `Print`
 fn chain() { print_it(Box(value: Text())) }
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:55:16: note: required by this bound
+src/main.hype:57:16: note: required by this bound
 fn print_it[T: Print](x: T) { }
                ^^^^^
-src/main.hype:53:16: note: required by this impl
+src/main.hype:55:16: note: required by this impl
 impl[T: Print] Print for Box[T] { }
                ^^^^^
-src/main.hype:60:9: error: the impl lacks `eq`, which the trait declares with no default
+src/main.hype:62:9: error: the impl lacks `eq`, which the trait declares with no default
 @derive(Eq)
         ^^
 src/main.hype:10:8: note: declared here
     fn eq(self: &Self, other: &Self) -> bool
        ^^
-src/main.hype:67:9: error: `Copy` is implemented where every field is copied, and `Text` is not
+src/main.hype:69:9: error: `Copy` is implemented where every field is copied, and `Text` is not
 @derive(Copy)
         ^^^^
-src/main.hype:68:17: note: this field
+src/main.hype:70:17: note: this field
 struct Holder { text: Text }
                 ^^^^
-src/main.hype:71:13: error: `Pair[Text]` is not copyable: `.move()` gives it away
+src/main.hype:73:13: error: `Pair[Text]` is not copyable: `.move()` gives it away
     let q = p
             ^
-src/main.hype:72:13: error: `Pair[Text]` is not copyable: `.move()` gives it away
+src/main.hype:74:13: error: `Pair[Text]` is not copyable: `.move()` gives it away
     let r = p
             ^
-src/main.hype:78:6: error: `Plain` does not implement `Eq`
+src/main.hype:80:6: error: `Plain` does not implement `Eq`
 impl Ord for Plain {
      ^^^
 src/main.hype:15:12: note: required by this bound
 trait Ord: Eq {
            ^^
-src/main.hype:82:7: error: `Up` is bounded by itself, through its own bounds
+src/main.hype:84:7: error: `Up` is bounded by itself, through its own bounds
 trait Up: Down { }
       ^^
-src/main.hype:84:7: error: `Down` is bounded by itself, through its own bounds
+src/main.hype:86:7: error: `Down` is bounded by itself, through its own bounds
 trait Down: Up { }
       ^^^^
-src/main.hype:90:8: error: `eq` is not of the shape its trait declares, with the impl's arguments put in
+src/main.hype:92:8: error: `eq` is not of the shape its trait declares, with the impl's arguments put in
     fn eq(self: &Self, other: &Self) -> i32 { 0 }
        ^^
 src/main.hype:10:8: note: declared here
     fn eq(self: &Self, other: &Self) -> bool
        ^^
-src/main.hype:92:8: error: `extra` is no item of the trait
+src/main.hype:94:8: error: `extra` is no item of the trait
     fn extra(self: &Self) { }
        ^^^^^
 src/main.hype:9:7: note: the trait is declared here
 trait Eq {
       ^^
-src/main.hype:93:8: error: `absent` is no item of the trait
+src/main.hype:95:8: error: `absent` is no item of the trait
     fn absent(self: &Self)
        ^^^^^^
 src/main.hype:9:7: note: the trait is declared here
 trait Eq {
       ^^
-src/main.hype:93:8: error: this function has no body
+src/main.hype:95:8: error: this function has no body
     fn absent(self: &Self)
        ^^^^^^
-src/main.hype:103:10: error: `Size` of an impl states its type: `type Size = ...`
+src/main.hype:105:10: error: `Size` of an impl states its type: `type Size = ...`
     type Size
          ^^^^
-src/main.hype:108:6: error: `T` is a parameter of the impl that its header does not name
+src/main.hype:110:6: error: `T` is a parameter of the impl that its header does not name
 impl[T] Eq for Text {
      ^
-src/main.hype:112:36: error: `T` has no associated type `Size` of its bounds
+src/main.hype:114:36: error: `T` has no associated type `Size` of its bounds
 fn missing_assoc[T: Eq](x: T) -> T.Size { loop { } }
                                    ^^^^
-src/main.hype:114:6: error: `Copy` is implemented for a struct or an enum: the language decides whether `i32` is copied
+src/main.hype:116:6: error: `Copy` is implemented for a struct or an enum: the language decides whether `i32` is copied
 impl Copy for i32 { }
      ^^^^
-src/main.hype:119:6: error: `File` is must-close, and a must-close value is not copied
+src/main.hype:121:6: error: `File` is must-close, and a must-close value is not copied
 impl Copy for File { }
      ^^^^
-src/main.hype:121:6: error: expected a trait or an effect
+src/main.hype:123:6: error: expected a trait or an effect
 impl Coin for i32 { }
      ^^^^
-src/main.hype:123:6: error: `Mul` takes 1 generic argument, and 0 are written
+src/main.hype:125:6: error: `Mul` takes 1 generic argument, and 0 are written
 impl Mul for Coin { }
      ^^^
-src/main.hype:142:27: error: two traits give `go`: name the one called, `Trait.go(value)`
+src/main.hype:144:27: error: two traits give `go`: name the one called, `Trait.go(value)`
 fn ambiguous(c: Coin) { c.go() }
                           ^^
-src/main.hype:126:7: note: one trait that gives it
+src/main.hype:128:7: note: one trait that gives it
 trait Left {
       ^^^^
-src/main.hype:130:7: note: another
+src/main.hype:132:7: note: another
 trait Right {
       ^^^^^
-src/main.hype:146:6: error: `Str` has no size of its own, and `HasSize` takes no such type: a trait that does is marked `@unsized`
+src/main.hype:148:6: error: `Str` has no size of its own, and `HasSize` takes no such type: a trait that does is marked `@unsized`
 impl HasSize for Str { }
      ^^^^^^^
-src/main.hype:144:7: note: the trait is declared here
+src/main.hype:146:7: note: the trait is declared here
 trait HasSize { fn make(self: &Self) { } }
       ^^^^^^^
-src/main.hype:149:31: error: `Self` has no size of its own, so it is held behind a reference or a pointer
+src/main.hype:151:31: error: `Self` has no size of its own, so it is held behind a reference or a pointer
 trait Unsized { fn take(self: Self) -> i64 }
                               ^^^^
-src/main.hype:151:38: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+src/main.hype:153:38: error: `Str` has no size of its own, so it is held behind a reference or a pointer
 impl Unsized for Str { fn take(self: Self) -> i64 { 1 } }
                                      ^^^^
-src/main.hype:153:9: error: `[T]` has no size of its own, and `Copy` takes no such type: a trait that does is marked `@unsized`
+src/main.hype:155:9: error: `[T]` has no size of its own, and `Copy` takes no such type: a trait that does is marked `@unsized`
 impl[T] Copy for [T] { }
         ^^^^
 src/main.hype:7:11: note: the trait is declared here
 pub trait Copy { }
           ^^^^
-src/main.hype:153:9: error: `Copy` is implemented for a struct or an enum: the language decides whether `[T]` is copied
+src/main.hype:155:9: error: `Copy` is implemented for a struct or an enum: the language decides whether `[T]` is copied
 impl[T] Copy for [T] { }
         ^^^^
-src/main.hype:156:16: error: a tuple with fields has no traits and no methods of its own: a struct does
+src/main.hype:158:16: error: a tuple with fields has no traits and no methods of its own: a struct does
 impl Named for (a: i32) { }
                ^^^^^^^^
-src/main.hype:158:16: error: a tuple with fields has no traits and no methods of its own: a struct does
+src/main.hype:160:16: error: a tuple with fields has no traits and no methods of its own: a struct does
 impl Named for &(a: i32) { }
                ^^^^^^^^^
-src/main.hype:160:6: error: a tuple with fields has no traits and no methods of its own: a struct does
+src/main.hype:162:6: error: a tuple with fields has no traits and no methods of its own: a struct does
 impl (a: i32) { fn sum(self: &Self) -> i32 { self.a } }
      ^^^^^^^^
 src/vec.hype:5:9: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter

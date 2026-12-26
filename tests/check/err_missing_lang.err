@@ -19,3 +19,6 @@ fn main() -> Result[(), i32] { Ok(()) }
 src/main.hype:26:60: error: this operator calls the trait marked `@lang(from)`, which no package of the program declares
 fn converted(input: Result[i32, u8]) -> Result[i32, u32] { input? }
                                                            ^^^^^^
+src/main.hype:28:31: error: a literal with a substitution is the item marked `@lang(fmt)`, which no package of the program declares
+fn shown(n: i32) { let text = "${n}" }
+                              ^^^^^^

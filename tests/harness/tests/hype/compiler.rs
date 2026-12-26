@@ -88,3 +88,10 @@ fn the_kept_compiler_builds_the_one_the_bootstrap_builds() {
     fs::copy(&*COMPILER, &copy).unwrap();
     fs::rename(copy, kept).unwrap();
 }
+
+/// What stays in a folder of what the compiler writes a file by, whose name starts so.
+pub(crate) fn scratch_left_in(folder: &Path) -> Vec<String> {
+    let names = fs::read_dir(folder).unwrap();
+    let names = names.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    names.filter(|name| name.starts_with(".hype-")).collect()
+}

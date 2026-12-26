@@ -12,7 +12,7 @@ use std::process::Command;
 
 use crate::SCRATCH;
 use crate::compiler::hype;
-use crate::run::printed;
+use crate::run::{output_of, printed};
 
 const MAIN: &str = "\
 @cold fn add(a: i64, b: i64) -> i64 {
@@ -363,12 +363,9 @@ fn check_stops(package: &Path, debugger: Debugger) {
 fn run_script(package: &Path, debugger: Debugger, script: &str) -> String {
     let Debugger { program, args, .. } = debugger;
     fs::write(package.join("script"), script).unwrap();
-    let run = Command::new(program)
-        .args(args)
-        .args(["script", "./pong.exe"])
-        .current_dir(package)
-        .output()
-        .unwrap_or_else(|error| panic!("{program}: {error}"));
+    let mut command = Command::new(program);
+    let command = command.args(args).args(["script", "./pong.exe"]);
+    let run = output_of(command.current_dir(package), b"");
     let [text, errors] = [&run.stdout, &run.stderr].map(|bytes| String::from_utf8_lossy(bytes));
     format!("{text}\n{errors}")
 }
@@ -423,7 +420,7 @@ fn a_debugger_shows_what_a_callers_registers_held() {
         }
         "macos" => check_registers(&package, DEBUGGERS[1]),
         "windows" => {
-            let run = Command::new(package.join("pong.exe")).output().unwrap();
+            let run = output_of(&mut Command::new(package.join("pong.exe")), b"");
             let text = String::from_utf8_lossy(&run.stdout).replace('\r', "");
             assert_eq!(text, "1001\n1002\n1003\n1004\n1005\n");
         }
@@ -524,12 +521,10 @@ fn check_registers(package: &Path, lldb: Debugger) {
 /// Asks Windows for the lines of the program in `package`.
 fn check_lines(package: &Path) {
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/hype/debugger/lines.ps1");
-    let run = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script])
-        .args(["pong.exe", "main.add", "main.total", "main.main"])
-        .current_dir(package)
-        .output()
-        .unwrap();
+    let mut command = Command::new("powershell");
+    command.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]);
+    command.args(["pong.exe", "main.add", "main.total", "main.main"]);
+    let run = output_of(command.current_dir(package), b"");
     let text = String::from_utf8_lossy(&run.stdout).replace('\r', "");
     let errors = String::from_utf8_lossy(&run.stderr);
     assert_eq!(text, LINES, "{errors}");

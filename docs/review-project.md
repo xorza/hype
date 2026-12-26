@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 199 batches with 626 items in ten areas. No question for the owner is open.
+There are 192 batches with 585 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -13,9 +13,9 @@ There are 199 batches with 626 items in ten areas. No question for the owner is 
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 24 | 79 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
-| `core-std` | `library/core` and `library/std` | 17 | 81 |
+| `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
-| `harness` | tests, CI, editors and documents | 28 | 99 |
+| `harness` | tests, CI, editors and documents | 24 | 78 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -499,9 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-9 | The resolver of Linux by its rules | An answer of a server is misread, or its silence waited for again and again | - |
-| core-std-7 | Times, dates and random numbers | A date and a time are wrong at their ends, and `below` may never end | - |
-| core-std-8 | Numbers, texts and the arena | A result of `atan2` is wrong, and a text shows as another | - |
 
 ### Wave 2. Where the compilers and tools hang, end, or refuse what is right
 
@@ -509,10 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-1 | A run has an end, and one fault hides no other | Without an end for each run the cases of this wave stop the suites | - |
-| harness-2 | Checks of the harness that nothing can fail | Checks that nothing can fail hide what the next batches do | - |
-| harness-3 | Network checks that could not fail | The same, for the network | - |
-| harness-10 | The two compilers say one thing where the harness looked away | Four filters hide where the two compilers differ | - |
 | sema-tables-1 | Every walk of a type ends | Both compilers never end on eleven lines | - |
 | front-1 | No text hangs the parser or ends it | A text hangs the parser, the formatter and the editor | - |
 | front-3 | No text ends the language server | A text ends the language server | - |
@@ -579,7 +572,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | - |
 | core-std-12 | `Out` writes bytes | The signature of `Out` | - |
 | core-std-13 | Errors, open enums and what an implementation is handed | Open enums and errors of waits; no word helps later | c-11, core-std-12 |
-| core-std-14 | Names, texts and small impls of `std` | Names of `std` | core-std-7 |
+| core-std-14 | Names, texts and small impls of `std` | Names of `std` | - |
 | core-std-16 | What the language gives: `Hash`, `Ord`, and two intrinsics | What the language derives | - |
 | core-std-17 | The containers of `core` have one interface | What the containers offer; later batches use it | - |
 | core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | - |
@@ -603,10 +596,10 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-10 | Compare each operation at compile time with a run | The same, for values at compile time | - |
 | c-17 | Lanes that compare every byte | A lane that skips a case is seen, before the moves of C | - |
 | harness-4 | What CI fetches is fetched once | Fetched once, before the scripts change | - |
-| harness-5 | The scripts start and end a program in one way | The scripts report alike; needed by two batches | harness-3, harness-4 |
-| harness-16 | The two large files stand by what they ask | Two files of tests are parted, before others add to them | harness-1, harness-2, harness-10 |
-| harness-15 | Deep texts, and what an accepted program does | Programs that are accepted by mistake are found | harness-1 |
-| harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | harness-10 |
+| harness-5 | The scripts start and end a program in one way | The scripts report alike; needed by two batches | harness-4 |
+| harness-16 | The two large files stand by what they ask | Two files of tests are parted, before others add to them | - |
+| harness-15 | Deep texts, and what an accepted program does | Programs that are accepted by mistake are found | - |
+| harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | - |
 | driver-13 | `Standing` in a file of its own | A type out of its file, no change | - |
 | driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | driver-13 |
 | driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-14 |
@@ -653,7 +646,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | backend-8 |
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5, core-std-12, core-std-13 |
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | core-std-11 |
-| core-std-21 | `float.hype` is three modules | Floats in three modules | core-std-8 |
+| core-std-21 | `float.hype` is three modules | Floats in three modules | - |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
 | front-14 | The formatter's check of itself | The formatter's check compares trees | front-13 |
@@ -667,7 +660,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | c-17, harness-5 |
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | harness-16 |
 | harness-18 | What an executable states of itself | What an executable says of itself | harness-16 |
-| harness-20 | One package for what the test programs share | The helpers of the test programs once | harness-3, harness-16 |
+| harness-20 | One package for what the test programs share | The helpers of the test programs once | harness-16 |
 | front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | front-10, sema-bodies-15, sema-bodies-17, c-19 |
 
 ### Wave 5. Speed and memory
@@ -695,7 +688,7 @@ Each has its number before and after, measured on the final shape.
 | front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | sema-tables-14, driver-25 |
 | front-22 | Less waiting in the editor | The editor waits for one file and not for all | sema-tables-17, front-19 |
 | core-std-22 | The scheduler with less in common | A wake without a second thread | core-std-20 |
-| core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | core-std-8 |
+| core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
 | core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | core-std-18 |
 | net-libs-20 | Speed | Ciphers, headers and buffers | net-libs-16 |
 | driver-22 | The search runs nothing twice | A tenth to a third of the tries are repeated | driver-9 |
@@ -723,7 +716,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-21 | One grammar | The grammars that nobody uses go | harness-8 |
 | harness-22 | Pins that are one fact | One fact, one pin | harness-4 |
 | harness-24 | The documents say one thing once | The documents say one thing once | - |
-| harness-25 | What the removal left behind | Words about what is gone | harness-10 |
+| harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
 | harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-1, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-6, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-1, front-7, front-10 to front-12, front-21, harness-16 |

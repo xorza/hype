@@ -7,8 +7,8 @@ use std::process::Command;
 use std::slice;
 use std::{fs, iter};
 
-use crate::compiler::{COMPILER, hype};
-use crate::run::{Run, fed, gave, printed};
+use crate::compiler::{COMPILER, hype, scratch_left_in};
+use crate::run::{End, Run, fed, gave, printed};
 use crate::self_hosted::first_difference;
 use crate::texts::{Facts, Text, facts};
 use crate::{SCRATCH, workspace};
@@ -95,7 +95,7 @@ fn texts_formatted(folder: &str, sources: &[Source]) -> Result<Vec<String>, Stri
     let run = hype(&folder, &["fmt"]);
     let read = |path: &String| fs::read_to_string(folder.join(path)).unwrap();
     let texts: Vec<String> = paths.iter().map(read).collect();
-    if run.status != Some(0) || !run.stderr.is_empty() {
+    if run.end != End::Status(0) || !run.stderr.is_empty() {
         return Err(format!("{run:?}\n{}", sources[0].text));
     }
     let again = hype(&folder, &["fmt", "--check"]);
@@ -371,14 +371,14 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     assert_eq!(read("app/src/deep/one.hype"), FORMATTED);
     assert_eq!(read("app/src/deep/two.hype"), FORMATTED);
     // Nothing it was written by stays.
-    assert!(!app.join("src/.hype-0").exists());
+    assert_eq!(scratch_left_in(&app.join("src")), [""; 0]);
     // What it depends on is left alone.
     assert_eq!(read("json/src/main.hype"), UGLY);
     assert_eq!(hype(&app, &["fmt", "--check"]), printed(""));
 
     // A file with an error stays, and the one beside it does not.
     let run = hype(&folder, &["fmt", "wrong"]);
-    assert_eq!(run.status, Some(1));
+    assert_eq!(run.end, End::Status(1));
     assert_eq!(run.stdout, "wrong/src/b.hype\n");
     assert_eq!(
         run.stderr,

@@ -14,6 +14,7 @@ use core.vec.Vec
 use intrinsics.heap_alloc
 use net.address.{Address, Ip}
 use net.calls.{libsystem, windows, ws2_32}
+use net.names.ADDRESSES_MAX
 use net.net_error.NetError
 use net.raw_address.{RawAddress, family_number}
 use tasks.pool.{Block, Request}
@@ -31,10 +32,30 @@ struct Lookup {
     work: Placed[Lookup],
     /// The name, which `NAME_MAX` and a last `.` bound, and a 0 after it.
     name: Array[u8, 255],
-    /// The most addresses that are kept of a name.
-    ips: Array[Ip, 16],
-    count: usize,
+    ips: Kept,
     error: Option[NetError],
+}
+
+/// The addresses of a name in the order they came, as many of each kind as are kept.
+struct Kept { ips: Array[Ip, 32], count: usize, v4_count: usize }
+
+impl Kept {
+    fn new() -> Kept {
+        Kept(ips: Array.filled(NONE), count: 0, v4_count: 0)
+    }
+
+    fn add(self: &mut Self, ip: Ip) {
+        let is_v4 = ip is .V4(_)
+        let same_count = if is_v4 { self.v4_count } else { self.count - self.v4_count }
+        if same_count == ADDRESSES_MAX {
+            return
+        }
+        self.ips[self.count] = ip
+        self.count += 1
+        if is_v4 {
+            self.v4_count += 1
+        }
+    }
 }
 
 /// An `addrinfo`, or an `ADDRINFOW` of Windows: both are laid out so on these systems. The size has 8 bytes on
@@ -68,8 +89,7 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
                 request: Request.new(&(*lookup).work, task, Some(block)),
                 work: Placed.new(lookup),
                 name: ended(name),
-                ips: Array.filled(NONE),
-                count: 0,
+                ips: Kept.new(),
                 error: None,
             ),
         )
@@ -86,7 +106,7 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
         if (*lookup).error is Some(error) {
             fail error
         }
-        Ok(Vec.from_slice(heap, &(&(*lookup).ips)[..(*lookup).count]))
+        Ok(Vec.from_slice(heap, &(&(*lookup).ips.ips)[..(*lookup).ips.count]))
     }
 }
 
@@ -119,10 +139,9 @@ impl PlacedWork for Lookup {
                 return
             }
             mut next = first
-            while from_address[Info](next) is Some(info) && (*lookup).count < (*lookup).ips.len() {
+            while from_address[Info](next) is Some(info) {
                 if ip_of(&*info) is Some(ip) {
-                    (*lookup).ips[(*lookup).count] = ip
-                    (*lookup).count += 1
+                    (*lookup).ips.add(ip)
                 }
                 next = (*info).next
             }
@@ -131,7 +150,7 @@ impl PlacedWork for Lookup {
             } else {
                 libsystem.freeaddrinfo(first)
             }
-            if (*lookup).count == 0 {
+            if (*lookup).ips.count == 0 {
                 (*lookup).error = Some(NetError.NameNotFound)
             }
         }
@@ -199,4 +218,17 @@ test "an address that is none of IPv4 or IPv6 is passed over" {
     assert(unsafe { ip_of(&info) } == Some(v4.ip))
     info.family = family_number(Family.Unix)
     assert(unsafe { ip_of(&info) } is None)
+}
+
+test "of many addresses the first of each kind are kept" {
+    mut kept = Kept.new()
+    for nth in 0..20_u8 {
+        mut wide: Array[u8, 16] = Array.filled(0)
+        wide[15] = nth
+        kept.add(Ip.V6(wide))
+        kept.add(Ip.V4([192, 0, 2, nth]))
+    }
+    assert(kept.count == 32)
+    assert(kept.v4_count == 16)
+    assert(kept.ips[31] == Ip.V4([192, 0, 2, 15]))
 }

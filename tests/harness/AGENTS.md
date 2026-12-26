@@ -18,8 +18,10 @@ Decisions:
   Refused: a compiler kept in the repository, whose bytes no diff shows.
 - **Thousands of texts are asked of one run of `texts`**, a program the bootstrap's build has beside it. Refused: a run for each,
   most of whose time is the start of a process on Windows; a second parser here.
-- **No dependency.** CI's `--locked` keeps `Cargo.lock` to this one package. Refused: criterion, and snapshot crates such as
-  insta.
+- **No dependency**, which `the_harness_has_no_dependency` holds. Refused: criterion, and snapshot crates such as insta.
+- **Every program that a test starts goes through `run.rs`, and is killed after ten minutes**, as one that hangs else holds a lane of CI until
+  that ends and names nothing. How it ended, by its status, a signal or that limit, is in what is compared, and `HYPE_BLESS=1` writes a status alone.
+- **What is done side by side goes on where one item panics**, and the test tells of all that did.
 - **No unsafe code**: `unsafe_code = "forbid"`, which no `allow` lifts.
 
 ## Verification

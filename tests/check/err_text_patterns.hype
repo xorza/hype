@@ -10,8 +10,7 @@ trait Eq {
 
 impl Eq for Str { fn eq(self: &Self, other: &Self) -> bool { true } }
 
-// A `match` on a text with no `_`, an arm written twice, a text that is computed, and one
-// where the value is none.
+// A `match` on a text with no `_`, an arm written twice, and one where the value is none.
 fn missing(text: &Str) -> i32 { match text { "a" => 1, "b" => 2 } }
 
 fn twice(text: &Str) -> i32 {
@@ -21,8 +20,6 @@ fn twice(text: &Str) -> i32 {
         _ => 0,
     }
 }
-
-fn computed(text: &Str, n: i32) -> i32 { match text { "${n}" => 1, _ => 0 } }
 
 fn a_number(n: i32) -> i32 { match n { "1" => 1, _ => 0 } }
 

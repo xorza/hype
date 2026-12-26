@@ -91,6 +91,13 @@ impl RawAddress {
         raw
     }
 
+    /// Has an IPv6 address be of one link, by its number.
+    @when(target.os == Os.Linux)
+    pub(parent) fn set_scope(self: &mut Self, scope: u32) {
+        assert(self.len == u32.from(SIZE_V6))
+        self.words[3] = u64.from(scope)
+    }
+
     /// The path of a file. `None` is one that no system has room for, or that has a byte 0, where it would end.
     pub(parent) fn at_path(path: &Str) -> Option[RawAddress] {
         if path.is_empty() || path.len() >= SIZE_UNIX - PATH_START {

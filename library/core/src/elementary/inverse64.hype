@@ -109,7 +109,8 @@ fn of_point(y: f64, x: f64) -> f64 {
 /// The angle where `y / x` is below `2^-59` and both are above zero: just below the quotient.
 fn flat(y: f64, x: f64) -> f64 {
     let ratio = y / x
-    if ratio >= power_of_two(-1022) {
+    // The smallest that is no subnormal may be one that was rounded up to it.
+    if ratio > power_of_two(-1022) {
         return ratio
     }
     // In the middle between two floats the quotient goes to the even one, and the angle down.

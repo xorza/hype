@@ -1292,8 +1292,10 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                 if (f) {
                     return call_method(c, n, f, at, (CallSite){.want = want});
                 }
-                named(c, at, "` is no function of the trait");
-                return make_expr(c, n, CALL, unknown, NULL);
+                const char *start = combine(c->arena, "`", id, "` has no method `");
+                diagnose(c->syntax, (Problem){.span = at->span,
+                                              .text = combine(c->arena, start, text(c, at), "`")});
+                return failed_call(c, n);
             }
             if (u->node->kind == N_STRUCT || u->node->kind == N_ENUM) {
                 return record_method(c, n, base, u, at, want);

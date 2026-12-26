@@ -10,6 +10,9 @@ err_literals.hype:4:15: error: the suffix names no number type
 err_literals.hype:5:17: error: a float type cannot follow a number with a base prefix
     let d = 0b1_f32
                 ^^^
+err_literals.hype:6:17: error: a float type cannot follow a number with a base prefix
+    let e = 0b1_f16
+                ^^^
 
 File
   items:
@@ -30,3 +33,6 @@ File
           Let
             pattern: Name d
             value: Int 0b1_f32
+          Let
+            pattern: Name e
+            value: Int 0b1_f16

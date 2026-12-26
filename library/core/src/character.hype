@@ -39,6 +39,16 @@ impl char {
         self < ' ' || self >= '\x7f' && self <= '\u{9f}'
     }
 
+    /// Whether nobody sees it where it stands, or a terminal acts on it, by which a text reads as another than it is: a control
+    /// character, the byte order mark, and one of the nine that embed, override or isolate the direction of what follows
+    /// ([UAX #9](https://www.unicode.org/reports/tr9/#Explicit_Directional_Formatting_Characters)). Each is below U+10000.
+    export fn is_hidden(self: Self) -> bool {
+        self.is_control() ||
+            self == '\u{feff}' ||
+            self >= '\u{202a}' && self <= '\u{202e}' ||
+            self >= '\u{2066}' && self <= '\u{2069}'
+    }
+
     /// The characters it is in upper case, up to three: `ß` is `SS`. Those of a text are given by
     /// `Str.to_upper`.
     export fn to_upper(self: Self) -> CaseChars {

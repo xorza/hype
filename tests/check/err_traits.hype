@@ -22,6 +22,8 @@ trait Ord: Eq {
 
 trait Hidden { }
 
+fn unknown(x: &i32) { Eq.missing(x, nothing) }
+
 struct Secret { }
 
 // A private trait bounds a `pub` function, and a private type is in a `pub` trait's method.

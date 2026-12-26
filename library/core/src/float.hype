@@ -4,7 +4,9 @@
 
 use big.Big
 use cmp.max
-use elementary.{exp32, exp64, inverse32, inverse64, log32, log64, pow32, trig32, trig64}
+use elementary.{
+    exp32, exp64, inverse32, inverse64, log32, log64, pow32, remainder64, trig32, trig64,
+}
 use fmt.Writer
 use marker.Copy
 use panic.assert
@@ -85,6 +87,12 @@ impl f32 {
         (self + f32_of(half)).trunc()
     }
 
+    /// What is left of it divided by `by`, exact, with its own sign, as `%` of an integer has: `-7.5` by `2.0` is `-1.5`. No number
+    /// of an infinity or by zero.
+    export fn remainder(self: Self, by: f32) -> f32 {
+        f32.from(f64.from(self).remainder(f64.from(by)))
+    }
+
     /// `e` to the power of it.
     export fn exp(self: Self) -> f32 {
         exp32.exp(self)
@@ -156,6 +164,12 @@ impl f64 {
         // The largest below a half: with a half itself, what is just below one would round up.
         let half = f64_bits(0.49999999999999994) | f64_bits(self) & 0x8000_0000_0000_0000
         (self + f64_of(half)).trunc()
+    }
+
+    /// What is left of it divided by `by`, exact, with its own sign, as `%` of an integer has: `-7.5` by `2.0` is `-1.5`. No number
+    /// of an infinity or by zero.
+    export fn remainder(self: Self, by: f64) -> f64 {
+        remainder64.remainder(self, by)
     }
 
     /// `e` to the power of it.

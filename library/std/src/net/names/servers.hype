@@ -3,16 +3,25 @@
 
 use clock.Duration
 use core.alloc.Heap
-use core.cmp.{max, min}
+use core.cmp.{Eq, max, min}
 use core.iter.Iterator
+use core.marker.Copy
 use core.number.Parse
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use net.address.{Address, Ip}
 
+/// Whom to ask.
+@derive(Copy, Eq)
+pub(parent) struct Server {
+    pub(parent) address: Address,
+    /// The number of the link that the address is of, where it is one that each link has for itself, and else 0.
+    pub(parent) scope: u32,
+}
+
 pub(parent) struct Servers {
-    pub(parent) addresses: Vec[Address],
+    pub(parent) servers: Vec[Server],
     /// The ends to try a short name with.
     pub(parent) search: Vec[String],
     /// How many dots a name has that is tried as it is first.
@@ -32,10 +41,10 @@ fn seconds(count: i64) -> Duration {
     Duration(ns: count * 1_000_000_000)
 }
 
-/// What the text of the file says. Without any it is this machine that is asked.
-pub(parent) fn parse(heap: Heap, text: &Str) -> Servers {
+/// What the text of the file says. Without any it is this machine that is asked. `link_of` gives the number of a link by its name.
+pub(parent) fn parse(heap: Heap, text: &Str, link_of: &mut fn(&Str) -> Option[u32]) -> Servers {
     mut servers = Servers(
-        addresses: Vec.new(heap),
+        servers: Vec.new(heap),
         search: Vec.new(heap),
         dots: 1,
         wait: seconds(5),
@@ -50,9 +59,9 @@ pub(parent) fn parse(heap: Heap, text: &Str) -> Servers {
         match first {
             "nameserver" => {
                 let word = words.next() else { continue }
-                let ip = Ip.parse(word) else { continue }
-                if servers.addresses.len() < SERVERS_MAX {
-                    servers.addresses.push(Address(ip:, port: PORT))
+                let server = server_of(word, link_of) else { continue }
+                if servers.servers.len() < SERVERS_MAX {
+                    servers.servers.push(server)
                 }
             },
             // The last of them holds.
@@ -75,16 +84,44 @@ pub(parent) fn parse(heap: Heap, text: &Str) -> Servers {
             _ => (),
         }
     }
-    if servers.addresses.is_empty() {
-        servers.addresses.push(Address.local(PORT))
+    if servers.servers.is_empty() {
+        servers.servers.push(Server(address: Address.local(PORT), scope: 0))
     }
     servers
 }
 
+/// The server of a text as `192.0.2.1`, or `fe80::1%eth0` with its link after it, by the name or the number.
+fn server_of(text: &Str, link_of: &mut fn(&Str) -> Option[u32]) -> Option[Server] {
+    let (before: address, after: link) = text.split_once("%") else {
+        return Some(Server(address: Address(ip: Ip.parse(text)?, port: PORT), scope: 0))
+    }
+    let ip = Ip.parse(address)?
+    if ip is .V4(_) {
+        return None
+    }
+    let scope = u32.parse(link) catch _ { link_of(link)? }
+    Some(Server(address: Address(ip:, port: PORT), scope:))
+}
+
+/// The links of the tests, of which there is one.
+@when(test)
+fn link_of(name: &Str) -> Option[u32] {
+    if name == "eth0" { Some(3) } else { None }
+}
+
+@when(test)
+fn server(ip: &Str, scope: u32) -> Server {
+    let ip = Ip.parse(ip) else { panic("`${ip}` is an address") }
+    Server(address: Address(ip:, port: 53), scope:)
+}
+
 test "the file of servers is read" fn(heap: Heap) {
-    let none = parse(heap, "# nameserver 10.0.0.1\n;nameserver 10.0.0.1\nnameserver nobody\n")
-    assert(none.addresses.len() == 1)
-    assert(none.addresses[0] == Address(ip: Ip.V4([127, 0, 0, 1]), port: 53))
+    let none = parse(
+        heap,
+        "# nameserver 10.0.0.1\n;nameserver 10.0.0.1\nnameserver nobody\nnameserver fe80::1%nolink\n",
+        link_of,
+    )
+    assert(none.servers.as_slice() == &[server("127.0.0.1", 0)])
     assert(none.search.is_empty())
     assert(none.dots == 1)
     assert(none.wait == seconds(5))
@@ -92,11 +129,11 @@ test "the file of servers is read" fn(heap: Heap) {
     let some = parse(
         heap,
         "domain a.b\nsearch lan  example.org\nnameserver 10.0.0.1\nnameserver ::1\nnameserver 10.0.0.3\nnameserver 10.0.0.4\noptions edns0 ndots:2 timeout:0 attempts:99 rotate\n",
+        link_of,
     )
-    assert(some.addresses.len() == 3)
     assert(
-        some.addresses[1] ==
-            Address(ip: Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), port: 53),
+        some.servers.as_slice() ==
+            &[server("10.0.0.1", 0), server("::1", 0), server("10.0.0.3", 0)],
     )
     assert(some.search.len() == 2)
     assert(some.search[0].as_str() == "lan")
@@ -104,4 +141,20 @@ test "the file of servers is read" fn(heap: Heap) {
     assert(some.dots == 2)
     assert(some.wait == seconds(1))
     assert(some.attempts == 5)
+}
+
+test "a server may be of one link" {
+    for (text:, server: expected) in &[
+        (text: "fe80::1%7", server: Some(server("fe80::1", 7))),
+        (text: "fe80::1%eth0", server: Some(server("fe80::1", 3))),
+        (text: "fe80::1", server: Some(server("fe80::1", 0))),
+        (text: "fe80::1%nolink", server: None),
+        (text: "fe80::1%", server: None),
+        (text: "192.0.2.1%7", server: None),
+        (text: "nobody%7", server: None),
+    ] {
+        assert(server_of(*text, link_of) == *expected)
+    }
+    // An address alone has no link in it.
+    assert(Ip.parse("fe80::1%7") is None)
 }

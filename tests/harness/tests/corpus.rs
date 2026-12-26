@@ -1,12 +1,14 @@
 //! The corpus runner against folders it writes itself.
 
 use std::fs::{self, File, TryLockError};
+use std::panic;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use harness::{
-    Corpus, Fixture, FixtureModule, FixturePackage, Half, Mismatch, MismatchKind, Mode, Outcome,
-    Scratch, Suite, tests_folder,
+    Corpus, ENDED_BY_A_SIGNAL, Fixture, FixtureModule, FixturePackage, Half, Mismatch,
+    MismatchKind, Mode, NOT_ENDED, Outcome, Scratch, Suite, tests_folder,
 };
 
 /// A test function is handed nothing, so what they share is a static.
@@ -187,6 +189,30 @@ fn bless_writes_what_the_cases_give() {
 }
 
 #[test]
+fn a_run_that_did_not_end_by_itself_is_no_expectation() {
+    let folder = folder(
+        "unended",
+        &[("a.hype", ""), ("b.hype", ""), ("b.out", "well\n")],
+    );
+    let unended = |name: &str, _: &str| {
+        let text = if name == "a.hype" {
+            format!("{ENDED_BY_A_SIGNAL}\n")
+        } else {
+            format!("some\n{NOT_ENDED} 10s\n")
+        };
+        vec![Outcome {
+            extension: "out",
+            text,
+        }]
+    };
+    let blessed = corpus(&folder).run(Mode::Bless, unended);
+    assert_eq!(blessed, corpus(&folder).run(Mode::Compare, unended));
+    let paths: Vec<&Path> = blessed.iter().map(|one| &*one.path).collect();
+    assert_eq!(paths, [folder.join("a.out"), folder.join("b.out")]);
+    assert_eq!(files(&folder).len(), 3);
+}
+
+#[test]
 #[should_panic(expected = "no .hype case")]
 fn a_corpus_with_no_case_is_a_wrong_path() {
     let folder = folder("empty", &[("a.out", "x")]);
@@ -212,11 +238,20 @@ fn work_side_by_side_is_given_back_in_order() {
 }
 
 #[test]
-#[should_panic(expected = "the case says why")]
-fn a_panic_side_by_side_is_the_tests_own() {
-    harness::side_by_side(&[1, 2, 3], |_, &item| {
-        assert_ne!(item, 2, "the case says why");
+fn a_panic_side_by_side_stops_no_other() {
+    let begun = AtomicUsize::new(0);
+    let all = panic::catch_unwind(|| {
+        harness::side_by_side(&["a", "b", "c", "d", "e"], |_, &item| {
+            begun.fetch_add(1, Ordering::Relaxed);
+            assert!(item != "b", "why of the second");
+            assert!(item != "d", "why of the {}", "fourth");
+        })
     });
+    assert_eq!(
+        all.unwrap_err().downcast_ref::<String>().unwrap(),
+        "2 of 5 panicked:\n1: \"b\"\nwhy of the second\n3: \"d\"\nwhy of the fourth\n"
+    );
+    assert_eq!(begun.into_inner(), 5);
 }
 
 #[test]
@@ -384,4 +419,15 @@ fn a_half_has_its_cases_alone() {
     );
     let both = corpus(&folder).of(Half::OfBoth(left_out));
     assert_eq!(both.run(Mode::Compare, shout), []);
+}
+
+#[test]
+fn the_harness_has_no_dependency() {
+    let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.lock");
+    let lock = fs::read_to_string(lock).unwrap();
+    let packages: Vec<&str> = lock
+        .lines()
+        .filter(|line| line.starts_with("name ="))
+        .collect();
+    assert_eq!(packages, ["name = \"harness\""]);
 }
