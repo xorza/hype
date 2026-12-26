@@ -10,66 +10,72 @@ src/main.hype:4:1: error: the compiler has no marker `@inline(always)` here, and
 src/main.hype:5:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline struct Fast { a: i32 }
 ^^^^^^^
-src/main.hype:6:16: error: `@cold` hints how fast a function should be, and stands on one with a body
+src/main.hype:7:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline struct Unread { a: Missing }
+^^^^^^^
+src/main.hype:8:22: error: `@cold` hints how fast a function should be, and stands on one with a body
+struct UnreadField { @cold a: Missing }
+                     ^^^^^
+src/main.hype:9:16: error: `@cold` hints how fast a function should be, and stands on one with a body
 struct Quick { @cold a: i32 }
                ^^^^^
-src/main.hype:7:1: error: `@cold` hints how fast a function should be, and stands on one with a body
+src/main.hype:10:1: error: `@cold` hints how fast a function should be, and stands on one with a body
 @cold enum Rare { A }
 ^^^^^
-src/main.hype:8:12: error: `@cold` hints how fast a function should be, and stands on one with a body
+src/main.hype:11:12: error: `@cold` hints how fast a function should be, and stands on one with a body
 enum Few { @cold A, B(@inline a: i32) }
            ^^^^^
-src/main.hype:8:23: error: `@inline` hints how fast a function should be, and stands on one with a body
+src/main.hype:11:23: error: `@inline` hints how fast a function should be, and stands on one with a body
 enum Few { @cold A, B(@inline a: i32) }
                       ^^^^^^^
-src/main.hype:9:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+src/main.hype:12:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline trait Swift {
 ^^^^^^^
-src/main.hype:10:5: error: `@cold` hints how fast a function should be, and stands on one with a body
+src/main.hype:13:5: error: `@cold` hints how fast a function should be, and stands on one with a body
     @cold fn go(self: &Self)
     ^^^^^
-src/main.hype:13:1: error: `@cold` hints how fast a function should be, and stands on one with a body
+src/main.hype:16:1: error: `@cold` hints how fast a function should be, and stands on one with a body
 @cold effect Slow { @inline fn wait() }
 ^^^^^
-src/main.hype:13:21: error: `@inline` hints how fast a function should be, and stands on one with a body
+src/main.hype:16:21: error: `@inline` hints how fast a function should be, and stands on one with a body
 @cold effect Slow { @inline fn wait() }
                     ^^^^^^^
-src/main.hype:13:32: error: an operation of an effect takes `self`
+src/main.hype:16:32: error: an operation of an effect takes `self`
 @cold effect Slow { @inline fn wait() }
                                ^^^^
-src/main.hype:14:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+src/main.hype:17:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline impl Swift for Quick { fn go(self: &Self) { } }
 ^^^^^^^
-src/main.hype:15:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+src/main.hype:18:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline impl Quick { @cold fn new() -> Quick { Quick(a: 1) } }
 ^^^^^^^
-src/main.hype:16:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+src/main.hype:19:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline impl Absent for Unknown { }
 ^^^^^^^
-src/main.hype:17:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+src/main.hype:20:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
 @other impl Missing { }
 ^^^^^^
-src/main.hype:18:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
+src/main.hype:21:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
 @lang impl Swift for Quick { }
 ^^^^^
-src/main.hype:19:17: error: `Missing` is not declared
+src/main.hype:22:17: error: `Missing` is not declared
 impl Absent for Missing { }
                 ^^^^^^^
-src/main.hype:20:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+src/main.hype:23:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline @intrinsic fn target_os()
 ^^^^^^^
-src/main.hype:20:23: error: the compiler supplies `target_os` as `fn target_os() -> Os`
+src/main.hype:23:23: error: the compiler supplies `target_os` as `fn target_os() -> Os`
 @inline @intrinsic fn target_os()
                       ^^^^^^^^^
-src/main.hype:22:15: error: the compiler supplies `target_arch` as `fn target_arch() -> Arch`
+src/main.hype:25:15: error: the compiler supplies `target_arch` as `fn target_arch() -> Arch`
 @intrinsic fn target_arch() -> Os
               ^^^^^^^^^^^
-src/main.hype:24:1: error: `@cold` hints how fast a function should be, and stands on one with a body
+src/main.hype:27:1: error: `@cold` hints how fast a function should be, and stands on one with a body
 @cold unsafe extern fn outside() -> i32
 ^^^^^
-src/main.hype:24:24: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:27:24: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 @cold unsafe extern fn outside() -> i32
                        ^^^^^^^
-src/main.hype:25:12: error: `@inline` hints how fast a function should be, and stands on one with a body
+src/main.hype:28:12: error: `@inline` hints how fast a function should be, and stands on one with a body
 fn holds_a[@inline T](x: &T) { }
            ^^^^^^^

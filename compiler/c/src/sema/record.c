@@ -74,10 +74,13 @@ static void declared_fields(Checker *c, DerivedFields *fields, const Node *membe
             (Member){.name = name, .type = type, .at = id->first, .declaration = d, .index = i};
     }
 }
+// A hint is as wrong here as a marker the compiler has not, and `check_hints` tells of it.
 static bool member_markers(Syntax *syntax, const Node *member) {
     bool valid = true;
     for (const Node *a = child(member, R_ATTRIBUTES); a; a = a->next) {
-        if (!speed_hint(syntax, a) && !deprecated_marker(syntax, a) && !program_marker(syntax, a)) {
+        if (speed_hint(syntax, a)) {
+            valid = false;
+        } else if (!deprecated_marker(syntax, a) && !program_marker(syntax, a)) {
             unknown_marker(syntax, a);
             valid = false;
         }
@@ -316,14 +319,18 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
                        .syntax = item->module->syntax,
                        .type_depth = c->type_depth + 1};
     const size_t before = inner->syntax->error_count;
+    bool hinted = false;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        if (speed_hint(inner->syntax, a)) {
+            hinted = true;
+            continue;
+        }
         if (lang_marker(inner->syntax, a) || derive_marker(inner->syntax, a) ||
-            speed_hint(inner->syntax, a) || deprecated_marker(inner->syntax, a) ||
-            program_marker(inner->syntax, a)) {
+            deprecated_marker(inner->syntax, a) || program_marker(inner->syntax, a)) {
             continue;
         }
         const Node *mark = required(a, R_VALUE);
-        if (equals(spelling(inner->syntax, mark->first), "layout")) {
+        if (marker_of(inner->syntax, a, "layout")) {
             const Node *arg = child(mark, R_ARGS);
             if (!arg || arg->next || arg->kind != N_NAME ||
                 !equals(spelling(inner->syntax, arg->first), "c")) {
@@ -352,7 +359,7 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
     }
     const Tag visibility = exposed_by(inner->module, n, V_EXPORTED);
     declaration->visibility = visibility;
-    record->invalid_fields = before != inner->syntax->error_count;
+    record->invalid_fields = hinted || before != inner->syntax->error_count;
     if (!record->invalid_fields && !inner->module->scope->package->embedded) {
         const Node *members = child(n, n->kind == N_ENUM ? R_VARIANTS : R_MEMBERS);
         for (const Node *part = members; part; part = part->next) {

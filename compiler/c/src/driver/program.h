@@ -11,6 +11,8 @@ struct Module {
     const char *name;
     const Node *root;
     Scope *scope;
+    // Its place among all of the program, in the order that the sources give.
+    size_t index;
     Module *next;
 };
 typedef struct Package Package;

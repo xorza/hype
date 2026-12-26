@@ -96,10 +96,9 @@ static Selection explain(Arena *arena, Selection result, Note note) {
 }
 static Selection requirements(Arena *arena, const Implementation *impl, Generics args,
                               size_t depth) {
-    bool provisional = false;
     for (size_t i = 0; i < args.count; ++i) {
         const Parameter *p = args.params[i];
-        Type actual = args.args[i].type;
+        const Type actual = args.args[i].type;
         if (!p->unsized && unsized(actual) && actual.kind != FUNCTION_TYPE) {
             return (Selection){0};
         }
@@ -108,7 +107,10 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
                            (Note){&impl->module->syntax->file, span_of(impl->header.at),
                                   "required by this impl"});
         }
-        for (const Bound *b = p->bounds; b; b = b->next) {
+    }
+    bool provisional = false;
+    for (size_t i = 0; i < args.count; ++i) {
+        for (const Bound *b = args.params[i]->bounds; b; b = b->next) {
             Bound needed = *b;
             needed.args = substitute_arguments(arena, args, b->args);
             Selection selected = prerequisite(arena, &needed, depth);
@@ -193,14 +195,17 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
         // The search has a limit of its own, so it goes through the fields as they are declared.
         const bool declared = r->item && !r->derived && !r->closure;
         const Record *fields = declared ? r->item->value.record : record_of(type);
+        for (size_t i = 0; i < fields->count; i++) {
+            const Binding *capture = fields->members[i].capture;
+            if (capture && capture->effect && capture->effect->exclusive) {
+                return (Selection){.exclusive = capture->effect};
+            }
+        }
         bool provisional = false;
         for (size_t i = 0; i < fields->count; i++) {
             const Member *field = &fields->members[i];
+            // What is passed for an effect made for sharing is so, whatever its type.
             if (field->capture && field->capture->effect) {
-                const Trait *effect = field->capture->effect;
-                if (effect->exclusive) {
-                    return (Selection){.exclusive = effect};
-                }
                 continue;
             }
             const Type held = declared ? substitute(arena, r->generics, field->type) : field->type;
@@ -302,8 +307,13 @@ static Selection search(Arena *arena, const Bound *goal, size_t depth) {
         const Item *item = goal->trait->checked->lang.items[LI_ITERATOR];
         if (item && item->value.trait && item->value.trait->generics.count == 1) {
             const Bound iter = goal_for(arena, item->value.trait, type);
-            if (solve(arena, &iter, depth + 1).kind != MISSING) {
-                return (Selection){.kind = BUILT_IN};
+            const Selection found = prerequisite(arena, &iter, depth);
+            if (found.kind != MISSING) {
+                return (Selection){.kind = BUILT_IN, .provisional = found.provisional};
+            }
+            // An iterator but for a bound of its impl is told of by that bound.
+            if (type.kind != TYPE_PARAM && matching_impl(arena, &iter).impl) {
+                return found;
             }
         }
     }

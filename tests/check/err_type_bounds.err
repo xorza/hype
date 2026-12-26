@@ -164,3 +164,21 @@ fn holds[T: Holds[Cached[Count]]](value: &T) { }
 src/main.hype:229:27: error: this field makes `Endless[Left[u8]]` hold itself, by what an `impl` gives for its associated type
 struct Endless[T: Next] { a: T.A, b: T.B }
                           ^
+src/main.hype:250:19: error: `Dull` does not implement `Bright`
+fn each_shown() { each(Shown(value: Dull())) }
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:249:12: note: required by this bound
+fn each[I: IntoIterator](items: I) { }
+           ^^^^^^^^^^^^
+src/main.hype:244:17: note: required by this impl
+impl[T: Bright] Iterator for Shown[T] {
+                ^^^^^^^^
+src/main.hype:259:40: error: `Two[Dull, Open]` does not implement `Good`: a parameter of the impl is given a must-close type, and is not marked `@must_close`
+fn both_wrong(two: &Two[Dull, Open]) { good(two) }
+                                       ^^^^^^^^^
+src/main.hype:258:24: note: required by this bound
+fn good[@must_close T: Good](value: &T) { }
+                       ^^^^
+src/main.hype:257:20: note: required by this impl
+impl[A: Bright, B] Good for Two[A, B] { }
+                   ^^^^

@@ -1,237 +1,255 @@
-src/main.hype:17:18: error: `Fake` is there only where `test` holds, which is not known here
+src/main.hype:19:18: error: `Fake` is there only where `test` holds, which is not known here
 fn unasked(fake: Fake) {
                  ^^^^
-src/main.hype:12:8: note: declared here
+src/main.hype:14:8: note: declared here
 struct Fake { }
        ^^^^
-src/main.hype:18:5: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:20:5: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     of_linux()
     ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:19:13: error: `open` is there only where `target.os == Os.Windows` holds, which is not known here
+src/main.hype:21:13: error: `open` is there only where `target.os == Os.Windows` holds, which is not known here
     windows.open()
             ^^^^
 src/windows.hype:4:8: note: declared here
 pub fn open() { }
        ^^^^
-src/main.hype:20:32: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:22:32: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     if target.os == Os.Linux { of_linux() }
                                ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:21:43: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:23:43: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     comptime if target.os == Os.Windows { of_linux() } else { of_linux() }
                                           ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:21:63: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:23:63: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     comptime if target.os == Os.Windows { of_linux() } else { of_linux() }
                                                               ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:23:49: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:25:49: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     comptime if test || target.os == Os.Linux { of_linux() }
                                                 ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:24:40: error: `of_rows` is there only where `ROWS_MAX > 8 && test` holds, which is not known here
+src/main.hype:26:40: error: `of_rows` is there only where `ROWS_MAX > 8 && test` holds, which is not known here
     comptime if ROWS_MAX > 4 && test { of_rows() }
                                        ^^^^^^^
-src/main.hype:14:4: note: declared here
+src/main.hype:16:4: note: declared here
 fn of_rows() { }
    ^^^^^^^
-src/main.hype:25:24: error: `shipped` is there only where `!test` holds, which is not known here
+src/main.hype:27:24: error: `shipped` is there only where `!test` holds, which is not known here
     comptime if test { shipped() } else { shipped() }
                        ^^^^^^^
-src/main.hype:10:4: note: declared here
+src/main.hype:12:4: note: declared here
 fn shipped() { }
    ^^^^^^^
-src/main.hype:26:42: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:28:42: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     comptime match target.os { .Macos => of_linux(), .Linux if ROWS_MAX > 1 => of_linux(), _ => of_linux() }
                                          ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:26:97: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:28:97: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     comptime match target.os { .Macos => of_linux(), .Linux if ROWS_MAX > 1 => of_linux(), _ => of_linux() }
                                                                                                 ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:31:36: error: `of_tests` is there only where `test` holds, which is not known here
+src/main.hype:33:36: error: `of_tests` is there only where `test` holds, which is not known here
     comptime match test { false => of_tests(), true => { comptime if test { of_tests() } } }
                                    ^^^^^^^^
-src/main.hype:35:4: note: declared here
+src/main.hype:37:4: note: declared here
 fn of_tests() { }
    ^^^^^^^^
-src/main.hype:32:50: error: `of_tests` is there only where `test` holds, which is not known here
+src/main.hype:34:50: error: `of_tests` is there only where `test` holds, which is not known here
     comptime match !test { false => { }, true => of_tests() }
                                                  ^^^^^^^^
-src/main.hype:35:4: note: declared here
+src/main.hype:37:4: note: declared here
 fn of_tests() { }
    ^^^^^^^^
-src/main.hype:39:17: error: `size` is no comptime value: it is known only as the program runs
+src/main.hype:41:17: error: `size` is no comptime value: it is known only as the program runs
     comptime if size > 8 { of_rows() }
                 ^^^^
-src/main.hype:50:23: error: `big` is there only where `false` holds, which is not known here
+src/main.hype:52:23: error: `big` is there only where `false` holds, which is not known here
     comptime if BIG { big() }
                       ^^^
-src/main.hype:45:4: note: declared here
+src/main.hype:47:4: note: declared here
 fn big() { }
    ^^^
-src/main.hype:53:32: error: `large` is there only where `ROWS_MAX > 8` holds, which is not known here
+src/main.hype:55:32: error: `large` is there only where `ROWS_MAX > 8` holds, which is not known here
     comptime if ROWS_MAX > 8 { large() }
                                ^^^^^
-src/main.hype:47:4: note: declared here
+src/main.hype:49:4: note: declared here
 fn large() { }
    ^^^^^
-src/main.hype:57:14: note: found in the instance `taking[9]`
+src/main.hype:59:14: note: found in the instance `taking[9]`
 fn taken() { taking[9]() }
              ^^^^^^^^^^^
-src/main.hype:54:60: error: `shipped` is there only where `!test` holds, which is not known here
+src/main.hype:56:60: error: `shipped` is there only where `!test` holds, which is not known here
     comptime if ROWS_MAX > 8 && test { of_tests() } else { shipped() }
                                                            ^^^^^^^
-src/main.hype:10:4: note: declared here
+src/main.hype:12:4: note: declared here
 fn shipped() { }
    ^^^^^^^
-src/main.hype:57:14: note: found in the instance `taking[9]`
+src/main.hype:59:14: note: found in the instance `taking[9]`
 fn taken() { taking[9]() }
              ^^^^^^^^^^^
-src/main.hype:55:40: error: `of_tests` is there only where `test` holds, which is not known here
+src/main.hype:57:40: error: `of_tests` is there only where `test` holds, which is not known here
     comptime if ROWS_MAX > 8 || test { of_tests() } else { shipped() }
                                        ^^^^^^^^
-src/main.hype:35:4: note: declared here
+src/main.hype:37:4: note: declared here
 fn of_tests() { }
    ^^^^^^^^
-src/main.hype:57:14: note: found in the instance `taking[9]`
+src/main.hype:59:14: note: found in the instance `taking[9]`
 fn taken() { taking[9]() }
              ^^^^^^^^^^^
-src/main.hype:63:31: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:65:31: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
         .Linux | .Macos, 4 => of_linux(),
                               ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:64:17: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:66:17: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
         _, _ => of_linux(),
                 ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:84:39: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:86:39: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
 fn too_far() { comptime if LINUX_15 { of_linux() } }
                                       ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:86:52: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:88:52: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     comptime if target.os is Os.Linux | Os.Macos { of_linux() } else { of_linux() }
                                                    ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:86:72: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:88:72: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     comptime if target.os is Os.Linux | Os.Macos { of_linux() } else { of_linux() }
                                                                        ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:87:29: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:89:29: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
     comptime if 3_u8 is 3 { of_linux() }
                             ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:95:18: error: `named_test` is there only where `true` holds, which is not known here
+src/main.hype:97:18: error: `named_test` is there only where `true` holds, which is not known here
 fn asks_word() { named_test() }
                  ^^^^^^^^^^
-src/main.hype:93:4: note: declared here
+src/main.hype:95:4: note: declared here
 fn named_test() { }
    ^^^^^^^^^^
-src/main.hype:96:17: error: `named_test` is there only where `true` holds, which is not known here
+src/main.hype:98:17: error: `named_test` is there only where `true` holds, which is not known here
 test "a word" { named_test() }
                 ^^^^^^^^^^
-src/main.hype:93:4: note: declared here
+src/main.hype:95:4: note: declared here
 fn named_test() { }
    ^^^^^^^^^^
-src/main.hype:98:21: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
+src/main.hype:100:21: error: `of_linux` is there only where `target.os == Os.Linux` holds, which is not known here
 fn wrong_system() { of_linux() }
                     ^^^^^^^^
-src/main.hype:8:4: note: declared here
+src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
-src/main.hype:102:4: error: `twice` is already declared
+src/main.hype:104:4: error: `twice` is already declared
 fn twice() { }
    ^^^^^
-src/main.hype:100:4: note: declared here
+src/main.hype:102:4: note: declared here
 fn twice() { }
    ^^^^^
-src/main.hype:104:21: error: `Fake` is there only where `test` holds, which is not known here
+src/main.hype:106:21: error: `Fake` is there only where `test` holds, which is not known here
 struct Held { fake: Fake }
                     ^^^^
-src/main.hype:12:8: note: declared here
+src/main.hype:14:8: note: declared here
 struct Fake { }
        ^^^^
-src/main.hype:105:18: error: `Fake` is there only where `test` holds, which is not known here
+src/main.hype:107:18: error: `Fake` is there only where `test` holds, which is not known here
 comptime ALIAS = Fake
                  ^^^^
-src/main.hype:12:8: note: declared here
+src/main.hype:14:8: note: declared here
 struct Fake { }
        ^^^^
-src/main.hype:108:7: error: this value is in no place, and is given away without `.move()`
+src/main.hype:110:7: error: this value is in no place, and is given away without `.move()`
 @when(test.move()) fn moved_word() { }
       ^^^^
-src/main.hype:109:7: error: `bench` is not declared
+src/main.hype:111:7: error: `bench` is not declared
 @when(bench == true) fn compared_word() { }
       ^^^^^
-src/main.hype:110:7: error: `missing` is not declared
+src/main.hype:112:7: error: `missing` is not declared
 @when(missing) fn a() { }
       ^^^^^^^
-src/main.hype:111:7: error: expected `bool`, found an integer
+src/main.hype:113:7: error: expected `bool`, found an integer
 @when(16) fn b() { }
       ^^
-src/main.hype:112:7: error: computing `when` panicked: division by zero
+src/main.hype:114:7: error: computing `when` panicked: division by zero
 @when(divide(1, 0) == 1) fn c() { }
       ^^^^^^
-src/main.hype:120:36: note: panicked here
+src/main.hype:122:36: note: panicked here
 fn divide(a: i32, b: i32) -> i32 { a / b }
                                    ^^^^^
-src/main.hype:113:7: error: `Fake` is there only where `test` holds, which is not known here
+src/main.hype:115:7: error: `Fake` is there only where `test` holds, which is not known here
 @when(Fake) fn d() { }
       ^^^^
-src/main.hype:12:8: note: declared here
+src/main.hype:14:8: note: declared here
 struct Fake { }
        ^^^^
-src/main.hype:113:7: error: expected a value
+src/main.hype:115:7: error: expected a value
 @when(Fake) fn d() { }
       ^^^^
-src/main.hype:114:7: error: `IN_TESTS` is there only where `test` holds, which is not known here
+src/main.hype:116:7: error: `IN_TESTS` is there only where `test` holds, which is not known here
 @when(IN_TESTS) fn e() { }
       ^^^^^^^^
-src/main.hype:115:22: note: declared here
+src/main.hype:117:22: note: declared here
 @when(test) comptime IN_TESTS = true
                      ^^^^^^^^
-src/main.hype:118:20: error: `ROUND` needs its own value
+src/main.hype:120:20: error: `ROUND` needs its own value
 comptime ROUNDER = ROUND
                    ^^^^^
-src/main.hype:117:10: note: declared here
+src/main.hype:119:10: note: declared here
 comptime ROUND = ROUNDER
          ^^^^^
-src/main.hype:125:5: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
+src/main.hype:127:5: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
     @when(test) fn now(self: &Self)
     ^^^^^^^^^^^
-src/main.hype:127:1: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
+src/main.hype:129:1: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
 @when(test) impl Clock for Real {
 ^^^^^^^^^^^
-src/main.hype:131:5: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
+src/main.hype:133:5: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
     @when(test) fn now(self: &Self) { }
     ^^^^^^^^^^^
-src/main.hype:135:4: error: `main` is there in every build, as the language names it, and takes no condition
+src/main.hype:143:5: error: `first_words` is there only where `limits.WIDTH_MAX > 8` holds, which is not known here
+    first_words()
+    ^^^^^^^^^^^
+src/main.hype:138:4: note: declared here
+fn first_words() { }
+   ^^^^^^^^^^^
+src/main.hype:144:5: error: `other_words` is there only where `limits.WIDTH_MAX > 8` holds, which is not known here
+    other_words()
+    ^^^^^^^^^^^
+src/main.hype:141:4: note: declared here
+fn other_words() { }
+   ^^^^^^^^^^^
+src/main.hype:149:21: error: `over_two_lines` is there only where `limits.WIDTH_MAX > 9` holds, which is not known here
+fn of_two_lines() { over_two_lines() }
+                    ^^^^^^^^^^^^^^
+src/main.hype:148:4: note: declared here
+fn over_two_lines() { }
+   ^^^^^^^^^^^^^^
+src/main.hype:152:4: error: `main` is there in every build, as the language names it, and takes no condition
 fn main() { }
    ^^^^

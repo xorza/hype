@@ -488,10 +488,38 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         }
     }
 }
+static int by_source(const void *left, const void *right) {
+    const Item *a = (*(Trait *const *)left)->item, *b = (*(Trait *const *)right)->item;
+    if (a->module != b->module) {
+        return a->module->index < b->module->index ? -1 : 1;
+    }
+    return (a->at->span.start > b->at->span.start) - (a->at->span.start < b->at->span.start);
+}
+static void list_traits(const Module *m) {
+    Scope *scope = m->scope;
+    size_t count = 0;
+    for (size_t i = 0; i < scope->capacity; ++i) {
+        const Item *item = &scope->slots[i];
+        count += item->node && item->node->kind == N_TRAIT;
+    }
+    if (!count) {
+        return;
+    }
+    scope->traits = (Trait **)NEW(m->syntax->arena, Trait *, count);
+    for (size_t i = 0; i < scope->capacity; ++i) {
+        const Item *item = &scope->slots[i];
+        if (item->node && item->node->kind == N_TRAIT) {
+            scope->traits[scope->trait_count++] = item->value.trait;
+        }
+    }
+    qsort((void *)scope->traits, count, sizeof *scope->traits, by_source);
+}
 void resolve(Checked *checked) {
     Program *program = checked->program;
+    size_t count = 0;
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
+            m->index = count++;
             collect(&checked->lang, p, m);
             m->scope->checked = checked;
         }
@@ -500,6 +528,7 @@ void resolve(Checked *checked) {
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             imports(program, m);
+            list_traits(m);
             if (p->built) {
                 deprecated_blocks(m);
             }

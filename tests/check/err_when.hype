@@ -1,6 +1,8 @@
 //- package
 name = "hype.core"
 //- main
+use limits
+use limits.WIDTH_MAX
 use target
 use target.Os
 use windows
@@ -134,6 +136,21 @@ impl Clock for Other {
     @when(test) fn now(self: &Self) { }
 }
 
+// Each asks one thing, which is told of in the words of the first.
+@when(limits.WIDTH_MAX > 8)
+fn first_words() { }
+@when(WIDTH_MAX  >
+    8)
+fn other_words() { }
+fn in_words() {
+    first_words()
+    other_words()
+}
+@when(limits.WIDTH_MAX  >
+    9)
+fn over_two_lines() { }
+fn of_two_lines() { over_two_lines() }
+
 @when(!test)
 fn main() { }
 //- windows
@@ -160,3 +177,5 @@ trait Eq {
 impl Eq for Os {
     fn eq(self: &Self, other: &Self) -> bool { true }
 }
+//- limits
+pub comptime WIDTH_MAX = 16_i32

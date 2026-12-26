@@ -232,6 +232,18 @@ fn unread() {
     sync[dyn Named + Missing]()
     send[Box[fn() + Named]]()
 }
+
+// The effect is told of, wherever the pointer stands.
+fn used_and_captured(pointer: *mut u8) uses Clock {
+    own(move || {
+        let at = pointer
+        Clock.now().drop()
+    })
+    own(move || {
+        Clock.now().drop()
+        let at = pointer
+    })
+}
 //- lib
 @lang(send)
 @must_close

@@ -6,6 +6,9 @@ name = "hype.core"
 @inline @cold @inline fn twice() { }
 @inline(always) fn how_much() { }
 @inline struct Fast { a: i32 }
+// One error is told of each, as what is so marked is not read.
+@inline struct Unread { a: Missing }
+struct UnreadField { @cold a: Missing }
 struct Quick { @cold a: i32 }
 @cold enum Rare { A }
 enum Few { @cold A, B(@inline a: i32) }

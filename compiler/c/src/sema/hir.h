@@ -272,6 +272,8 @@ typedef struct {
     size_t projection_depth;
     bool endless_projection;
     const struct FieldValue *reading;
+    // What build conditions ask, by the hash of its words.
+    struct Question **questions;
     struct FieldCycle *cycles;
     Machine *machine;
     Buffer constants;

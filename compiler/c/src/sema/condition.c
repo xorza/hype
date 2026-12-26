@@ -26,6 +26,7 @@ enum { BUILD_COUNT = (OS_WINDOWS + 1) * (ARCH_X86_64 + 1) * MODE_COUNT, ASKED_MA
 static const unsigned all_builds = (1U << (unsigned)BUILD_COUNT) - 1U;
 typedef enum { BUILT_FOR, ON_OS, ON_ARCH } Selection;
 typedef enum { PLATFORM, ASKED, AND, OR } Form;
+typedef struct Question Question;
 struct BuildCondition {
     Form form;
     size_t depth;
@@ -37,7 +38,7 @@ struct BuildCondition {
             bool negated;
         } platform;
         struct {
-            const char *key, *written;
+            const Question *question;
             bool negated;
         } asked;
         struct {
@@ -46,14 +47,21 @@ struct BuildCondition {
     } value;
 };
 
+enum { QUESTION_BUCKETS = 127 };
+// An expression that a condition asks, once for all that write it alike: in the first one's words.
+struct Question {
+    const char *key, *written;
+    Question *next;
+};
+
 typedef struct {
-    const char *keys[ASKED_MAX];
+    const Question *asked[ASKED_MAX];
     size_t count;
 } Questions;
 
-static size_t index_of(const Questions *set, const char *key) {
+static size_t index_of(const Questions *set, const Question *question) {
     for (size_t i = 0; i < set->count; i++) {
-        if (!strcmp(set->keys[i], key)) {
+        if (set->asked[i] == question) {
             return i;
         }
     }
@@ -64,12 +72,12 @@ static bool gather(Questions *set, const BuildCondition *term) {
         return true;
     }
     if (term->form == ASKED) {
-        const char *key = term->value.asked.key;
-        if (index_of(set, key) == set->count) {
+        const Question *question = term->value.asked.question;
+        if (index_of(set, question) == set->count) {
             if (set->count == ASKED_MAX) {
                 return false;
             }
-            set->keys[set->count++] = key;
+            set->asked[set->count++] = question;
         }
         return true;
     }
@@ -83,7 +91,7 @@ static unsigned builds(const BuildCondition *term, const Questions *set, unsigne
         return term->value.platform.mask;
     }
     if (term->form == ASKED) {
-        const size_t i = index_of(set, term->value.asked.key);
+        const size_t i = index_of(set, term->value.asked.question);
         const bool yes = (answers & (1U << i)) != 0;
         return i == set->count || yes != term->value.asked.negated ? all_builds : 0;
     }
@@ -100,7 +108,7 @@ static bool identical(const BuildCondition *a, const BuildCondition *b) {
     }
     if (a->form == ASKED) {
         return a->value.asked.negated == b->value.asked.negated &&
-               !strcmp(a->value.asked.key, b->value.asked.key);
+               a->value.asked.question == b->value.asked.question;
     }
     if (a->form == PLATFORM) {
         return a->value.platform.mask == b->value.platform.mask;
@@ -193,7 +201,7 @@ static void show(Buffer *out, const BuildCondition *term, Form parent) {
             write_string(out, kind == ON_OS ? os_variant((Os)index) : arch_variant((Arch)index));
         }
     } else if (term->form == ASKED) {
-        const char *value = term->value.asked.written;
+        const char *value = term->value.asked.question->written;
         const bool group =
             term->value.asked.negated &&
             value[strspn(value,
@@ -288,6 +296,43 @@ static Checker in_module(const Checker *c, Module *m) {
     return (Checker){.module = m, .syntax = m->syntax, .arena = c->arena};
 }
 
+// The words of `n`, with one blank between them.
+static const char *words(const Syntax *s, const Node *n) {
+    const Text source = span_text(s, span_of(n));
+    Buffer out = {.arena = s->arena};
+    size_t end = 0;
+    bool blank = false;
+    while (end < source.length) {
+        const size_t start = end;
+        if (white_space(scalar(source.data, &end))) {
+            blank = true;
+            continue;
+        }
+        if (blank) {
+            repeat(&out, ' ', 1);
+            blank = false;
+        }
+        append(&out, (Text){source.data + start, end - start});
+    }
+    repeat(&out, 0, 1);
+    return out.data;
+}
+static const Question *question(Checked *checked, const char *key, const Syntax *s, const Node *n) {
+    if (!checked->questions) {
+        checked->questions = (Question **)NEW(s->arena, Question *, QUESTION_BUCKETS);
+        memset((void *)checked->questions, 0, sizeof(Question *) * QUESTION_BUCKETS);
+    }
+    Question **head = &checked->questions[name_hash(key) % QUESTION_BUCKETS];
+    for (Question *q = *head; q; q = q->next) {
+        if (!strcmp(q->key, key)) {
+            return q;
+        }
+    }
+    Question *made = NEW(s->arena, Question, 1);
+    *made = (Question){.key = key, .written = words(s, n), .next = *head};
+    *head = made;
+    return made;
+}
 static BuildFacts asked(const Checker *c, const Node *n) {
     if (names_body(c, n)) {
         return (BuildFacts){0};
@@ -324,10 +369,8 @@ static BuildFacts asked(const Checker *c, const Node *n) {
         repeat(&key, ' ', 1);
     }
     repeat(&key, 0, 1);
-    const Span span = span_of(n);
-    const char *written = copy_text(s->arena, span_text(s, span));
-    const BuildCondition term = {.form = ASKED,
-                                 .value.asked = {.key = key.data, .written = written}};
+    const BuildCondition term = {
+        .form = ASKED, .value.asked = {.question = question(m->scope->checked, key.data, s, n)}};
     return atom(m, make(m, term));
 }
 

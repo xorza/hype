@@ -385,3 +385,9 @@ src/main.hype:228:22: error: `Missing` is not declared
 src/main.hype:229:21: error: a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone
     send[Box[fn() + Named]]()
                     ^^^^^
+src/main.hype:234:9: error: a closure that uses `Clock` does not implement `Send`: an operation of the effect changes what implements it
+    own(move || {
+        ^^^^^^^^^
+src/main.hype:238:9: error: a closure that uses `Clock` does not implement `Send`: an operation of the effect changes what implements it
+    own(move || {
+        ^^^^^^^^^

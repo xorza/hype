@@ -89,6 +89,7 @@ void refuse_marker(Syntax *s, const Node *attr);
 void unknown_marker(Syntax *s, const Node *attr);
 bool speed_hint(const Syntax *s, const Node *a);
 void check_hints(Syntax *s, const Node *n);
+bool marker_of(const Syntax *s, const Node *attr, const char *name);
 bool lang_marker(const Syntax *s, const Node *attr);
 typedef enum { UNMARKED_IMPL, BUILTIN_IMPL, INTEGER_IMPL, INVALID_IMPL } ImplMark;
 ImplMark impl_mark(Syntax *s, const Node *block);

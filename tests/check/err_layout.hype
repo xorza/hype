@@ -43,3 +43,9 @@ fn main() {
 struct BadName { value: Plain, u16: i32 }
 @layout(c)
 struct AbsentFieldType { value: Plain, missing: Unknown }
+
+// `@layout(c)` alone lays out for C.
+@layout.c
+struct Dotted { a: i32 }
+@layout[c]
+struct Bracketed { a: i32 }

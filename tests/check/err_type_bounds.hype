@@ -2,7 +2,7 @@
 name = "corpus.err_type_bounds"
 //- main
 use core.alloc.Heap
-use core.iter.Iterator
+use core.iter.{IntoIterator, Iterator}
 use core.ops.Destroy
 use core.string.String
 
@@ -239,3 +239,24 @@ impl[T] Next for Right[T] {
     type B = Endless[Right[Right[T]]]
 }
 fn endless(n: Endless[Left[u8]]) { }
+
+// An iterator but for a bound of its impl: it is that bound that is not met.
+trait Bright { }
+struct Dull { }
+struct Shown[T] { value: T }
+impl[T: Bright] Iterator for Shown[T] {
+    type Item = T
+
+    fn next(self: &mut Self) -> Option[T] { None }
+}
+fn each[I: IntoIterator](items: I) { }
+fn each_shown() { each(Shown(value: Dull())) }
+
+// Of a must-close argument and a bound that both fail, the first is told of, wherever each stands.
+@must_close
+struct Open { value: i32 }
+trait Good { }
+struct Two[@must_close A, @must_close B] { first: A, second: B }
+impl[A: Bright, B] Good for Two[A, B] { }
+fn good[@must_close T: Good](value: &T) { }
+fn both_wrong(two: &Two[Dull, Open]) { good(two) }

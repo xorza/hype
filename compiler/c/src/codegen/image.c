@@ -230,7 +230,7 @@ bool executable(const Checked *checked, Buffer *image) {
         break;
     }
     if (!ok && !error->length) {
-        write_string(error, "error: the executable is too large\n");
+        write_string(error, "error: the program is too large for one executable\n");
     }
     return ok;
 }
