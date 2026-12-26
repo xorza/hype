@@ -10,7 +10,6 @@ use check.iteration.{range_index, range_item, range_of}
 use check.place.{changeable, place}
 use check.resolved.resolved
 use check.traits.oblige
-use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
 use hir.{Borrow, Expr, ExprId}
@@ -25,7 +24,7 @@ use resolve.lang.lang_def
 use resolve.signatures.signature
 use resolve.types.reference
 use syntax.node.{Mutability, NodeId}
-use types.impls.{impls_of, self_bindings}
+use types.impls.{header_of, impls_for, self_bindings}
 use types.solve.solve
 use types.subst.subst
 use value.bin_op.BinOp
@@ -319,8 +318,9 @@ fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec[Option
         return found
     }
     mut fitting = Vec.new(checker.heap)
-    for (block:, header:) in impls_of(checker.names.program, trait_def) {
+    for block in impls_for(checker.names.program, trait_def, ty) {
         if self_bindings(checker.names.program, block, ty) is Some(bindings) {
+            let header = header_of(checker.names.program, block)
             fitting.push((header:, bindings: bindings.move()))
         }
     }

@@ -2,14 +2,11 @@
 
 use core.alloc.Heap
 use core.map.Map
-use core.vec.Vec
-use program.def.DefId
 use program.goal.{AssocWalk, Goal, Source, Unmet}
-use program.impl_block.ImplId
+use program.impl_index.ImplIndex
 
 pub struct Solver {
-    /// Every impl of a trait whose header is read without an error, by its trait, in order.
-    impls: Vec[(def: DefId, block: ImplId)],
+    impls: ImplIndex,
     /// What was found of each goal that holds nothing being inferred, by the goal and the bounds that
     /// held.
     solutions: Map[Goal, Result[Source, Unmet]],
@@ -19,18 +16,18 @@ pub struct Solver {
 impl Solver {
     pub fn new(heap: Heap) -> Solver {
         Solver(
-            impls: Vec.new(heap),
+            impls: ImplIndex.new(heap),
             solutions: Map.new(heap),
             walk: AssocWalk(depth: 0, is_endless: false),
         )
     }
 
-    pub fn impls(self: &Self) -> &[(def: DefId, block: ImplId)] {
-        self.impls.as_slice()
+    pub fn impls(self: &Self) -> &ImplIndex {
+        &self.impls
     }
 
-    /// Has the solver go by `impls`, sorted by the trait. What was found before was found of others.
-    pub fn set_impls(self: &mut Self, heap: Heap, impls: Vec[(def: DefId, block: ImplId)]) {
+    /// Has the solver go by `impls`. What was found before was found of others.
+    pub fn set_impls(self: &mut Self, heap: Heap, impls: ImplIndex) {
         self.impls = impls.move()
         self.solutions = Map.new(heap)
     }

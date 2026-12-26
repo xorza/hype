@@ -210,7 +210,7 @@ pub struct Traits {
     pub used_effects: Map[DefId, Result[EffectsId, Reported]],
     pub effect_bounds: Map[DefId, usize],
     pub effect_defaults: Map[DefId, ImplId],
-    pub dyn_refusals: Map[DefId, Option[DynRefusal]],   // `DynRefusal` is declared in `soundness`
+    pub dyn_refusals: Map[DefId, Option[DynRefusal]],
 }
 // program/solver.hype
 pub struct Solver {
@@ -811,16 +811,6 @@ Three things hold for all of them:
 - **"Shared case" is a case of `tests/check/` that both compilers are held to**, text, place and order. Where one of them is wrong today, both are changed in the same batch. The bootstrap writes the file: `HYPE_BLESS=1 cargo gate-test <name>` in `tests/harness`.
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
-
-#### sema-tables-19. Impls by the head of their type
-Files: new `program/impl_index.hype`, `types/{impls,solve}.hype`, `resolve/traits/{coherence,conformance}.hype`, `check/overload.hype`, `borrowck/same_regions.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/solve.hype:513`: a goal tries every impl of its trait, up to 881 for `Copy`, with a list for the parameters of each generic one: 3 % of a check. Target: `ImplIndex.of_head`; the list is `Solver.bindings`, cleared for each. A type being inferred takes `of_trait`.
-      Test: in `impl_index.hype`, impls for `u8`, `A`, `A[T]`, `&T` and `T`: `of_head` of `u8` gives the first and the last, of `A` the second, the third and the last, of `B` the last; `head` of a parameter is `Any`.
-- [ ] `resolve/traits.hype:565`: coherence compares each pair of a trait's impls, 385,000 for `Copy`: 0.4 % of a check here, half a second at 8,000 impls. Target: within a head, and each with those of `Any`. Errors keep the order of the blocks: each later impl names the first one it overlaps.
-      Test: the cases of `ImplOverlap` as they are, and two that overlap only through `Any`, in both orders.
-- [ ] `resolve/traits.hype:685`: each impl is looked for among its trait's to know whether it was refused. Target: `ImplIndex.is_refused`.
-      Test: the suites as they are.
 
 #### sema-tables-23. One key for no bounds
 Files: `program/defs.hype`, `types/solve.hype`

@@ -115,3 +115,18 @@ impl[T] Count[7] for Pair[u8, T] { }
 trait Repeated { }
 impl[comptime N: usize] Repeated for Pair[Array[i32, N], Array[u8, N]] { }
 impl Repeated for Pair[Array[i32, 3], Array[u8, 4]] { }
+
+// An impl for any type overlaps one of every head, whichever comes first, and the first overlapped is told.
+trait Every { }
+impl Every for i32 { }
+impl Every for &u8 { }
+impl[T] Every for T { }
+impl Every for bool { }
+impl[T] Every for T { }
+impl Every for bool { }
+
+// Only where the trait's arguments are one too.
+trait Into[T] { }
+impl[T] Into[u8] for T { }
+impl Into[i32] for i32 { }
+impl Into[u8] for bool { }

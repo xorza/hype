@@ -6,7 +6,6 @@ use core.cmp.{Eq, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
-use core.path.name
 use core.set.Set
 use core.vec.Vec
 use program.Program
@@ -23,14 +22,13 @@ use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, ThreadTrait, TyId, TyK
 use program.used_effect.is_shared_effect
 use syntax.number_type.IntType
 use types.closure.fill_closure
-use types.impls.{has_impl_for, impl_of, impls_of, match_impl, match_ty}
+use types.impls.{has_impl_for, impl_of, impls_for, match_impl, self_bindings}
 use types.ownership.{copy_rule, is_must_close}
 use types.shape.{held_fields, is_derived}
 use types.stated.{asked_by, stated_other}
 use types.subst.{is_concrete, subst, subst_args}
 use types.unify.overlaps
 use types.vtable.{dyn_refusal, dyn_slot, dyn_traits}
-use value.Value
 
 /// What a call runs, as [`Program::instance_of`] finds it.
 @derive(Copy, Eq)
@@ -521,13 +519,7 @@ pub fn may_hold(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
             return true
         }
     }
-    for (block:, header:) in impls_of(program, goal.def) {
-        mut bindings = Vec.filled(program.heap, program.defs.impl_generics[block].len(), None)
-        if match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice()) {
-            return true
-        }
-    }
-    false
+    impls_for(program, goal.def, ty).any(|block| self_bindings(program, block, ty) is Some(_))
 }
 
 /// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.

@@ -1,0 +1,206 @@
+//! The impls of each trait, found by what their type is outermost.
+
+use collections.bit_set.BitSet
+use collections.groups.Groups
+use collections.interner.Interner
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.hash.Hash
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use machine.tests.Checked
+use program.Program
+use program.def.DefId
+use program.goal.self_arg
+use program.impl_block.{ImplBlock, ImplId}
+use program.ty.{ClosureTy, TyId}
+use syntax.node.Mutability
+
+/// Every impl of a trait whose header is read without an error.
+pub struct ImplIndex {
+    /// By their trait, and those of one in order.
+    rows: Vec[(def: DefId, block: ImplId)],
+    keys: Interner[Key],
+    /// Those of each of `keys`, in order.
+    by_key: Groups[ImplId],
+    kept: BitSet[ImplBlock],
+}
+
+/// What a type is, with nothing said of its parts. Two types of two heads are never one, and an impl for a
+/// type of the one is for none of the other, but for `Any`.
+@derive(Copy, Eq, Hash)
+pub enum Head {
+    /// A parameter, which stands for any type in an impl's header.
+    Any,
+    Adt(def: DefId),
+    Tuple,
+    ArrayTy,
+    Slice,
+    Ref(mutability: Mutability),
+    Ptr(mutability: Mutability),
+    Dyn(def: DefId),
+    Fn,
+    ExternFn,
+    Closure(def: DefId),
+    /// A type that is one with itself alone.
+    Itself(ty: TyId),
+}
+
+/// The impls of the trait `def` whose type is of `head`.
+@derive(Copy, Eq, Hash)
+struct Key { def: DefId, head: Head }
+
+impl Head {
+    pub fn of(program: &Program, ty: TyId) -> Head {
+        match program.types[ty] {
+            .Param(_) => Head.Any,
+            .Adt(def:, ..) => Head.Adt(def),
+            .Tuple(_) => Head.Tuple,
+            .ArrayTy(..) => Head.ArrayTy,
+            .Slice(_) => Head.Slice,
+            .Ref(mutability:, ..) => Head.Ref(mutability),
+            .Ptr(mutability:, ..) => Head.Ptr(mutability),
+            .Dyn(dyn_ty) => Head.Dyn(dyn_ty.def),
+            .Fn(_) => Head.Fn,
+            .ExternFn(..) => Head.ExternFn,
+            .Closure(ClosureTy(def:, ..)) => Head.Closure(def),
+            .Bool |
+            .Char |
+            .Int(_) |
+            .Float(_) |
+            .Unit |
+            .NeverTy |
+            .StrTy |
+            .Assoc(_) |
+            .Infer(_) |
+            .Error => Head.Itself(ty),
+        }
+    }
+}
+
+impl ImplIndex {
+    pub fn new(heap: Heap) -> ImplIndex {
+        ImplIndex(
+            rows: Vec.new(heap),
+            keys: Interner.new(heap),
+            by_key: Groups.new(heap),
+            kept: BitSet.new(heap, 0),
+        )
+    }
+
+    /// Of `rows`, each a block and the trait of its header, those of one trait in order.
+    pub fn of(program: &Program, mut rows: Vec[(def: DefId, block: ImplId)]) -> ImplIndex {
+        let heap = program.heap
+        rows.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
+        mut kept = BitSet.new(heap, program.defs.impls.len())
+        mut keys = Interner.new(heap)
+        mut key_of = Vec.new(heap)
+        for (def:, block:) in &rows {
+            kept.insert(*block)
+            let header = program.defs.impls[*block].header() else {
+                panic("an impl is listed with its header read")
+            }
+            let head = Head.of(program, self_arg(program, header))
+            key_of.push(keys.intern(Key(def: *def, head:)).index())
+        }
+        mut by_key = Groups.new(heap)
+        by_key.fill(keys.len(), ImplId.new(0), |give| {
+            for nth in 0..rows.len() {
+                give(key_of[nth], rows[nth].block)
+            }
+        })
+        ImplIndex(rows: rows.move(), keys: keys.move(), by_key: by_key.move(), kept: kept.move())
+    }
+
+    /// Every impl, by its trait.
+    pub fn rows(self: &Self) -> &[(def: DefId, block: ImplId)] {
+        self.rows.as_slice()
+    }
+
+    /// Whether `block` is listed: one with an error is not.
+    pub fn has(self: &Self, block: ImplId) -> bool {
+        self.kept.contains(block)
+    }
+
+    /// The impls of the trait `def`, in order.
+    pub fn of_trait(self: &Self, def: DefId) -> &[(def: DefId, block: ImplId)] {
+        let rows = self.rows.as_slice()
+        &rows[rows.count_before(|row| row.def < def)..rows.count_before(|row| row.def <= def)]
+    }
+
+    /// The impls of the trait `def` whose type is of `head` itself, in order.
+    pub fn at_head(self: &Self, def: DefId, head: Head) -> &[ImplId] {
+        match self.keys.get(&Key(def:, head:)) {
+            Some(key) => self.by_key.of(key.index()),
+            None => &[],
+        }
+    }
+
+    /// The impls of the trait `def` that may be for a type of `head`: its own, then those for any.
+    pub fn of_head(self: &Self, def: DefId, head: Head) -> OfHead {
+        let own: &[ImplId] = if head is .Any { &[] } else { self.at_head(def, head) }
+        OfHead(own:, any: self.at_head(def, Head.Any), next: 0)
+    }
+}
+
+pub struct OfHead { own: &[ImplId], any: &[ImplId], next: usize }
+
+impl Iterator for OfHead {
+    type Item = ImplId
+
+    fn next(self: &mut Self) -> Option[ImplId] {
+        self.next += 1
+        let nth = self.next - 1
+        if nth < self.own.len() {
+            return Some(self.own[nth])
+        }
+        self.any.get(nth - self.own.len()).map(|block| *block)
+    }
+}
+
+test "an impl is found by what its type is outermost, and one for any type by each" fn(heap: Heap) {
+    let of = Checked.new(heap, "
+        trait Named { }
+        struct A { }
+        struct B { }
+        struct C[T] { of: T }
+        impl Named for u8 { }
+        impl Named for A { }
+        impl Named for C[u8] { }
+        impl Named for C[A] { }
+        impl[T] Named for &T { }
+        trait Every { }
+        impl[T] Every for T { }
+        fn main() { }
+    ")
+    let program = &of.program
+    let impls = program.solver.impls()
+    let own = |name: &Str| {
+        let symbol = program.symbols.find(name) else { panic("it is written") }
+        let found = program.defs.ids().find(|def| program.defs[*def].name == symbol)
+        found else { panic("it is declared") }
+    }
+    let (named:, every:) = (named: own("Named"), every: own("Every"))
+    let blocks = |def: DefId, head: Head| impls.of_head(def, head).collect(heap)
+    let all = impls.of_trait(named)
+    assert(all.len() == 5)
+    let u8_head = Head.of(
+        program,
+        self_arg(program, program.defs.impls[all[0].block].header() else { panic("it is read") }),
+    )
+    assert(u8_head is .Itself(_))
+    assert(blocks(named, u8_head).as_slice() == &[all[0].block])
+    assert(blocks(named, Head.Adt(own("A"))).as_slice() == &[all[1].block])
+    assert(blocks(named, Head.Adt(own("C"))).as_slice() == &[all[2].block, all[3].block])
+    assert(blocks(named, Head.Ref(Mutability.Shared)).as_slice() == &[all[4].block])
+    assert(blocks(named, Head.Ref(Mutability.Mutable)).is_empty())
+    assert(blocks(named, Head.Adt(own("B"))).is_empty())
+    let any = impls.of_trait(every)
+    assert(any.len() == 1)
+    for head in &[Head.Any, u8_head, Head.Adt(own("B"))] {
+        assert(blocks(every, *head).as_slice() == &[any[0].block])
+    }
+    assert(impls.rows().iter().all(|row| impls.has(row.block)))
+}

@@ -151,3 +151,33 @@ impl[T] Count[7] for Pair[u8, T] { }
 src/main.hype:109:25: note: the other impl
 impl[comptime N: usize] Count[N] for Pair[u8, bool] { }
                         ^^^^^^^^
+src/main.hype:120:9: error: this impl of `Every` overlaps another: some type fits both
+impl[T] Every for T { }
+        ^^^^^
+src/main.hype:118:6: note: the other impl
+impl Every for i32 { }
+     ^^^^^
+src/main.hype:121:6: error: this impl of `Every` overlaps another: some type fits both
+impl Every for bool { }
+     ^^^^^
+src/main.hype:120:9: note: the other impl
+impl[T] Every for T { }
+        ^^^^^
+src/main.hype:122:9: error: this impl of `Every` overlaps another: some type fits both
+impl[T] Every for T { }
+        ^^^^^
+src/main.hype:118:6: note: the other impl
+impl Every for i32 { }
+     ^^^^^
+src/main.hype:123:6: error: this impl of `Every` overlaps another: some type fits both
+impl Every for bool { }
+     ^^^^^
+src/main.hype:120:9: note: the other impl
+impl[T] Every for T { }
+        ^^^^^
+src/main.hype:129:6: error: this impl of `Into[u8]` overlaps another: some type fits both
+impl Into[u8] for bool { }
+     ^^^^^^^^
+src/main.hype:127:9: note: the other impl
+impl[T] Into[u8] for T { }
+        ^^^^^^^^

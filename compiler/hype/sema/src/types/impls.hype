@@ -8,6 +8,7 @@ use program.Program
 use program.def.DefId
 use program.goal.self_arg
 use program.impl_block.ImplId
+use program.impl_index.{Head, OfHead}
 use program.names.owner_ref
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, ClosureTy, Sizing, TyId}
@@ -19,47 +20,27 @@ use value.ValueId
 /// Whether an impl of the trait `trait_def` is of the struct or the enum `def`, with any
 /// arguments.
 pub(parent) fn has_impl_for(program: &Program, trait_def: DefId, def: DefId) -> bool {
-    impls_of(program, trait_def).any(|found| {
-        match program.types[self_arg(program, found.header)] {
-            .Adt(def: of, ..) => of == def,
-            _ => false,
-        }
-    })
+    !program.solver.impls().at_head(trait_def, Head.Adt(def)).is_empty()
 }
 
 /// Whether an impl gives the type `ty` the trait `trait_def`, or the compiler does: a number has
 /// those of its operators, and an iterator `IntoIterator`.
 pub fn is_given(program: &Program, trait_def: DefId, ty: TyId) -> bool {
-    if impls_of(program, trait_def).any(|found| fits_impl_self(program, found.block, ty)) {
+    if impls_for(program, trait_def, ty).any(|block| self_bindings(program, block, ty) is Some(_)) {
         return true
     }
     let item = program.lang.item_of(trait_def) else { return false }
     is_builtin(program, item, ty)
 }
 
-/// The impls of the trait `trait_def`, each with its header.
-pub fn impls_of(program: &Program, trait_def: DefId) -> ImplsOf {
-    let first = program.solver.impls().count_before(|row| row.def < trait_def)
-    ImplsOf(program:, trait_def:, next: first)
+/// The impls of the trait `trait_def` that may be for the type `ty`, by what it is outermost.
+pub fn impls_for(program: &Program, trait_def: DefId, ty: TyId) -> OfHead {
+    program.solver.impls().of_head(trait_def, Head.of(program, ty))
 }
 
-pub struct ImplsOf { program: &Program, trait_def: DefId, next: usize }
-
-impl Iterator for ImplsOf {
-    type Item = (block: ImplId, header: TraitRef)
-
-    fn next(self: &mut Self) -> Option[(block: ImplId, header: TraitRef)] {
-        loop {
-            let row = *self.program.solver.impls().get(self.next)?
-            if row.def != self.trait_def {
-                return None
-            }
-            self.next += 1
-            if self.program.defs.impls[row.block].header() is Some(header) {
-                return Some((block: row.block, header:))
-            }
-        }
-    }
+/// The header of an impl that is listed.
+pub fn header_of(program: &Program, block: ImplId) -> TraitRef {
+    program.defs.impls[block].header() else { panic("an impl is listed with its header read") }
 }
 
 /// The impl whose header is `goal`, with the arguments of its parameters: one or none,
@@ -79,9 +60,14 @@ pub fn match_impl(
     trait_def: DefId,
     target: &[Arg],
 ) -> Option[(block: ImplId, args: Vec[Arg])] {
-    for (block:, header:) in impls_of(program, trait_def) {
-        let row = program.defs.impl_generics[block]
-        mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
+    let ty = match target[0] {
+        .Ty(ty) => ty,
+        .Value(_) => panic("a trait's first argument is its type, `Self`"),
+    }
+    mut bindings = Vec.new(program.heap)
+    for block in impls_for(program, trait_def, ty) {
+        let header = header_of(program, block)
+        bindings.refill(program.defs.impl_generics[block].len(), None)
         if match_args(
             program,
             program.types.args.get(header.args),
@@ -112,18 +98,11 @@ pub fn has_function(program: &Program, def: DefId, args: ArgsId) -> bool {
     match_args(program, pattern, of, bindings.as_mut_slice())
 }
 
-/// Whether the `Self` of the impl `block`'s header is `ty`, with some arguments of its
-/// parameters.
-fn fits_impl_self(program: &Program, block: ImplId, ty: TyId) -> bool {
-    self_bindings(program, block, ty) is Some(_)
-}
-
 /// The arguments of the impl `block`'s parameters by which the `Self` of its header is `ty`, `None` for one
 /// that `Self` does not name; or nothing where it is `ty` with none.
 pub fn self_bindings(program: &Program, block: ImplId, ty: TyId) -> Option[Vec[Option[Arg]]] {
     let header = program.defs.impls[block].header()?
-    let row = program.defs.impl_generics[block]
-    mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
+    mut bindings = Vec.filled(program.heap, program.defs.impl_generics[block].len(), None)
     match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice()).then(
         move || bindings.move(),
     )

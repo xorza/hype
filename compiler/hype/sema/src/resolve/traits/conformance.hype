@@ -1,8 +1,6 @@
 //! That each impl gives what its trait asks.
 
-use core.cmp.{Eq, Ord}
 use core.iter.Iterator
-use core.marker.Copy
 use core.panic.{panic, unreachable}
 use core.vec.Vec
 use program.Program
@@ -26,17 +24,15 @@ use program.signature.FnTypes
 use program.trait_ref.{Asked, Bound, TraitRef}
 use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, ThreadTrait, TyId}
 use program.used_effect.{is_effect, is_shared_effect}
-use resolve.{Resolver, types}
+use resolve.Resolver
 use resolve.borrowed_from.{Returned, reports_several}
 use resolve.effect_uses.{effect_default, impl_effects}
 use resolve.scope.Scope
 use resolve.signatures.signature
 use resolve.traits.assoc.{assoc_impl, assoc_types, dropped_assoc, has_unread_bound}
-use resolve.traits.bounds.asked
-use resolve.types.{self_ty, ty}
 use source.span.Location
 use syntax.node.NodeId
-use types.impls.impls_of
+use types.impls.header_of
 use types.named_values.is_unsure
 use types.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
 use types.solve.{solve, solve_asked, thread_goal}
@@ -71,7 +67,7 @@ pub fn trait_impls(resolver: &mut Resolver) {
     for block in resolver.program.defs.impls.ids() {
         let header = resolver.program.defs.impls[block].header() else { continue }
         // One coherence refused says nothing more.
-        if !impls_of(resolver.program, header.def).any(|found| found.block == block) {
+        if !resolver.program.solver.impls().has(block) {
             continue
         }
         resolver.scope = Scope.of_impl(resolver.program, block)
@@ -130,11 +126,9 @@ pub fn trait_impls(resolver: &mut Resolver) {
 /// Holds the types that an impl of a trait states, and those of the fields that one of `Copy`
 /// copies, to their traits, once each value they name is computed.
 pub fn impl_types(resolver: &mut Resolver) {
-    for nth in 0..resolver.program.solver.impls().len() {
-        let (def:, block:) = resolver.program.solver.impls()[nth]
-        let header = resolver.program.defs.impls[block].header() else {
-            panic("a block found by its trait has its header")
-        }
+    for nth in 0..resolver.program.solver.impls().rows().len() {
+        let (def:, block:) = resolver.program.solver.impls().rows()[nth]
+        let header = header_of(resolver.program, block)
         resolver.scope = Scope.of_impl(resolver.program, block)
         assoc_impl(resolver, block, header)
         if resolver.program.lang.get(LangItem.Copy) == Some(def) {

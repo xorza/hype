@@ -14,7 +14,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.Program
-use program.def.{Def, DefId, DefKind}
+use program.def.{DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.trait_error.TraitError
@@ -30,7 +30,7 @@ use program.used_effect.is_effect
 use resolve.traits.conformance
 use syntax.node.NodeId
 use syntax.token.TokenId
-use types.impls.{impls_of, is_given}
+use types.impls.{header_of, is_given}
 use types.normalize.iterator_bound
 use types.solve.{assoc_bounds, may_hold, solve, with_supertraits}
 use types.stated.{asked_by, stated_by_dyn, stated_pairs}
@@ -300,11 +300,12 @@ pub(parent) fn impls_that_may_be(
 ) -> Vec[(block: ImplId, own: TyId)] {
     mut found = Vec.new(checker.heap)
     mut blocks = Vec.new(checker.heap)
-    for each in impls_of(checker.names.program, def) {
-        blocks.push(each)
+    // Its arguments, and what it is, may be told later.
+    for row in checker.names.program.solver.impls().of_trait(def) {
+        blocks.push(row.block)
     }
-    for (block:, header:) in &blocks {
-        let own = self_arg(checker.names.program, *header)
+    for block in &blocks {
+        let own = self_arg(checker.names.program, header_of(checker.names.program, *block))
         if fresh_args(checker, *block) is Some(args) {
             let own = subst(checker.names.program, own, args)
             if could_be(checker, ty, own) {

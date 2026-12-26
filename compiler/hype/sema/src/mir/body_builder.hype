@@ -294,10 +294,13 @@ impl BodyBuilder {
 
         mut blocks = Table.new(heap)
         mut statements = Vec.new(heap)
+        statements.reserve(self.statements.len())
         mut nodes = Vec.new(heap)
+        nodes.reserve(self.nodes.len())
         mut cases = Slices.new(heap)
         mut case_list = Vec.new(heap)
         mut reads = Vec.new(heap)
+        reads.reserve(self.reads.len())
         for id in &self.entered {
             if is_reached[id.index()] {
                 let block = &self.blocks[id.index()]
