@@ -9,7 +9,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use mir.{Block, BlockId, Mir, Place, Point, Projection}
 use mir.entry_states.EntryStates
-use mir.lower.Lowered
+use mir.lowered.Lowered
 use mir.move_paths.{Effect, Found, MovePath, MovePathId, MovePaths}
 use program.Program
 use program.adt.{field_count, field_ty_in}

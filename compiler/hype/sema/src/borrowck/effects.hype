@@ -12,7 +12,7 @@ use core.marker.Copy
 use core.path.name
 use core.vec.Vec
 use mir.{ENTRY, Point}
-use mir.lower.{Given, Implementation}
+use mir.lowered.{Given, Implementation}
 use program.Program
 use program.def.DefId
 use program.error.SemaError

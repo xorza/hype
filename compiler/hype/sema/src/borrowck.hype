@@ -31,7 +31,7 @@ use mir.{
     Statement,
 }
 use mir.entry_states.EntryStates
-use mir.lower.{Given, Lowered, Root}
+use mir.lowered.{Given, Lowered, Root}
 use program.Program
 use program.adt.captures
 use program.adt_region.{TypeRegion, Variance, given_regions, region_count, regions_of_type}

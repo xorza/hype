@@ -18,7 +18,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use mir.{Local, Mir, Operand, Place, Point}
-use mir.lower.Implementation
+use mir.lowered.Implementation
 use program.Program
 use program.adt_region.region_count
 use program.def.DefId

@@ -45,7 +45,8 @@ use hir.dump.dump
 use mir.{Mir, keep_mir}
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
-use mir.lower.{Branches, Lowerer, Root}
+use mir.lower.{Branches, Lowerer}
+use mir.lowered.Root
 use mir.move_paths.MovePaths
 use mir.prepare.prepare
 use program.Program

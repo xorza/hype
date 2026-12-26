@@ -1,0 +1,137 @@
+//! What a body is lowered to, and what an error about it points at.
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use mir.{LocalId, Mir, Place, Point, Projection}
+use mir.move_paths.MovePaths
+use program.Program
+use program.def.DefId
+use program.ty.TyId
+use syntax.node.NodeId
+use types.ownership.has_destructor
+use value.symbol.Symbol
+
+/// A body lowered, and what its checks say of it with.
+pub struct Lowered {
+    pub mir: Mir,
+    /// In the order of the blocks, and of the statements in each.
+    pub(parent) reads: Vec[Read],
+    /// What the body has of its caller, and for each effect.
+    pub given: Vec[Given],
+    /// The values of the body's `with`s.
+    pub implementations: Vec[Implementation],
+    /// The locals of constants a reference is taken to that end with their statement, as their
+    /// types are not `Copy`.
+    pub uncopied: Vec[LocalId],
+    /// Whether it holds a branch that a `comptime` does not choose, which is checked and not run.
+    pub has_unchosen: bool,
+}
+
+/// A place that holds what the body was given, or what it passes for an effect.
+@derive(Copy)
+pub struct Given { pub place: Place, pub given: GivenAs }
+
+@derive(Copy)
+pub enum GivenAs {
+    /// What is passed for the effect: a parameter's, a capture's or a `with`'s.
+    Effect(def: DefId),
+    /// A parameter's value, or what a closure captured, of this name.
+    Value(name: Symbol),
+}
+
+/// The value of a `with` of `effect`, written at `node`.
+@derive(Copy)
+pub struct Implementation { pub effect_def: DefId, pub local: LocalId, pub node: NodeId }
+
+/// Where a statement or a block's end reads, lends or moves a place the body names: what an
+/// error about it points at.
+@derive(Copy, Eq)
+pub(parent) struct Read {
+    pub at: Point,
+    pub place: Place,
+    /// Where the place is written.
+    pub node: NodeId,
+}
+
+impl Lowered {
+    /// Where the read of `place` at a point is written, or else what reads it there.
+    pub fn read(self: &Self, at: Point, place: Place) -> NodeId {
+        self.find_read(at, place) else self.mir.node_of(at)
+    }
+
+    /// Where the read of `place` at a point is written, where the body names the place.
+    pub fn find_read(self: &Self, at: Point, place: Place) -> Option[NodeId] {
+        for read in &self.reads {
+            if read.at == at && read.place == place {
+                return Some(read.node)
+            }
+        }
+        None
+    }
+
+    /// Each part the body moves out of a value whose type has a destructor, or takes apart
+    /// whole, to `found`, with where it is written and the type: the destructor runs on the
+    /// whole value, as rustc refuses a move out of a type that implements `Drop`.
+    pub fn moves_out_of_destroyed(
+        self: &Self,
+        program: &Program,
+        found: &mut Vec[(node: NodeId, ty: TyId)],
+    ) {
+        for at in self.mir.points() {
+            MovePaths.effects(&self.mir, at, |effect_def| match effect_def {
+                .Move(place) => { self.moved_out(program, at, place, false, found) },
+                // One the body does not name is a `Box` made one of a `dyn`, whose parts
+                // the new one holds.
+                .Deinit(place) => if self.find_read(at, place) is Some(_) {
+                    self.moved_out(program, at, place, true, found)
+                } else { },
+                .Read(..) | .Write(..) | .Drop(..) => { },
+            })
+        }
+    }
+
+    /// The outermost type with a destructor whose part `place` is, or `place` itself where
+    /// it is taken as a whole.
+    fn moved_out(
+        self: &Self,
+        program: &Program,
+        at: Point,
+        place: Place,
+        is_whole: bool,
+        found: &mut Vec[(node: NodeId, ty: TyId)],
+    ) {
+        let projection = self.mir.projection(place)
+        mut ty = self.mir.locals[place.local].ty
+        for depth in 0..=projection.len() {
+            if depth == projection.len() && !is_whole {
+                return
+            }
+            let is_destroyed = match program.types[ty] {
+                .Adt(def:, ..) => has_destructor(program, def),
+                _ => false,
+            }
+            if is_destroyed {
+                let node = self.find_read(at, place) else self.mir.node_of(at)
+                // A pattern takes each of its parts at one place.
+                if !found.iter().any(|earlier| earlier.node == node && earlier.ty == ty) {
+                    found.push((node:, ty:))
+                }
+                return
+            }
+            if depth < projection.len() {
+                ty = Projection.ty_of(program, ty, &projection[depth..depth + 1], &self.mir.env)
+            }
+        }
+    }
+}
+
+/// Which body of a [`Hir`] is lowered.
+@derive(Copy)
+pub enum Root {
+    /// Its function's, which returns `ret`.
+    Function(ret: TyId),
+    /// The closure at a position of its closures.
+    Closure(value: usize),
+}
