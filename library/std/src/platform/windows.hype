@@ -751,6 +751,8 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
                 match error(last_error()) {
                     // One that lost its name meanwhile has none, or one in a folder of the disk's own.
                     .NotFound => continue,
+                    // Of one that is about to go the system says that there is no right to its name.
+                    .NoPermission if is_about_to_go(handle(file)) => continue,
                     why => fail why,
                 }
             }
