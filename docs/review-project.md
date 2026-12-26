@@ -515,9 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-17 | An instance has one state | Six maps become one state | - |
-| sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | - |
-| sema-tables-20 | The state of a type is one row | Five maps become one row | - |
 | sema-tables-21 | The shape of an intrinsic and the list of lang items stand once | The intrinsics stand in one table | - |
 | sema-bodies-13 | What is put off has one file | What is put off has one file, a move | - |
 | sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | sema-bodies-13 |
@@ -573,10 +570,10 @@ Each has its number before and after, measured on the final shape.
 | c-21 | Instances are found by hash | Half of the time of the bootstrap | - |
 | c-22 | A type with nothing to put in stays as it is | The rest of the same walk | c-21 |
 | c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | - |
-| sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | sema-tables-17 |
+| sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | - |
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |
 | sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | sema-bodies-15, sema-bodies-19 |
-| sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | sema-tables-18 |
+| sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | - |
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | backend-8 |
 | backend-32 | Write each file once, at its size | A file is written once | backend-18, backend-22 |
 | backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | backend-7 |
@@ -585,7 +582,7 @@ Each has its number before and after, measured on the final shape.
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |
 | backend-31 | Hold the sequences of the aarch64 assembler, and end a copy in one chunk | Shorter copies on aarch64 | - |
 | front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | - |
-| front-22 | Less waiting in the editor | The editor waits for one file and not for all | sema-tables-17, front-19 |
+| front-22 | Less waiting in the editor | The editor waits for one file and not for all | front-19 |
 | core-std-22 | The scheduler with less in common | A wake without a second thread | core-std-20 |
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
 | core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | core-std-18 |

@@ -1,0 +1,209 @@
+//! Every function a program runs, each with the arguments it runs with, and what is known of its body.
+
+use collections.id.Id
+use collections.interner.Interner
+use collections.table.{SideTable, Table}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.map.Map
+use core.marker.Copy
+use core.ops.Index
+use core.panic.{assert, panic}
+use core.vec.Vec
+use machine.tests.Checked
+use mir.Mir
+use program.def.DefId
+use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
+use program.reported.Reported
+use program.signature.Signature
+use program.ty.ArgsId
+use program.types.NO_ARGS
+use source.source_file.FileId
+use source.span.{Location, Span}
+
+export struct Instances {
+    named: Interner[Instance],
+    rows: SideTable[Instance, InstanceRow],
+    /// In the order they were made, which a backend and the dumps go by.
+    made: Table[MadeInstance],
+    /// The body of each generic function checked without an error, its parameters in it.
+    generic: Map[DefId, Mir],
+    pub defaults_taken: Vec[DefaultTaken],
+}
+
+@derive(Copy)
+struct InstanceRow {
+    /// Of a generic function.
+    caller: Option[Caller],
+    body: InstanceBody,
+}
+
+/// What is known of the body of an instance.
+@derive(Copy, Eq)
+pub enum InstanceBody {
+    /// It is named, and nothing more.
+    Named,
+    /// It is checked by itself, as its function reflects. The instance is of `signature`.
+    Checking(signature: Signature),
+    Made(made: Id[MadeInstance]),
+    /// It has an error, and is not tried again.
+    Failed(reported: Reported),
+}
+
+/// One whose body was checked without an error, which runs.
+export struct MadeInstance {
+    export instance: InstanceId,
+    export mir: Mir,
+    /// What it states, its arguments put in and its parameters as a call passes them.
+    pub signature: Signature,
+}
+
+impl Instances {
+    pub fn new(heap: Heap) -> Instances {
+        Instances(
+            named: Interner.new(heap),
+            rows: SideTable.new(heap),
+            made: Table.new(heap),
+            generic: Map.new(heap),
+            defaults_taken: Vec.new(heap),
+        )
+    }
+
+    pub fn name(self: &mut Self, instance: Instance) -> InstanceId {
+        let id = self.named.intern(instance)
+        if id.index() == self.rows.len() {
+            let row = self.rows.push(InstanceRow(caller: None, body: InstanceBody.Named))
+            assert(row == id)
+        }
+        id
+    }
+
+    /// The id of one that is named.
+    export fn find(self: &Self, instance: &Instance) -> Option[InstanceId] {
+        self.named.get(instance)
+    }
+
+    /// Says that `caller` reached `id`, of a generic function: the first to is kept.
+    pub fn reach(self: &mut Self, id: InstanceId, caller: Caller) {
+        let row = &mut self.rows[id]
+        if row.caller is None {
+            row.caller = Some(caller)
+        }
+    }
+
+    /// What reached `id` first, of a generic function.
+    pub fn caller(self: &Self, id: InstanceId) -> Option[Caller] {
+        self.rows[id].caller
+    }
+
+    pub fn body(self: &Self, id: InstanceId) -> InstanceBody {
+        self.rows[id].body
+    }
+
+    /// Begins to check the body of `id`.
+    pub fn begin(self: &mut Self, id: InstanceId, signature: Signature) {
+        let row = &mut self.rows[id]
+        assert(row.body is .Named)
+        row.body = InstanceBody.Checking(signature)
+    }
+
+    /// Keeps the body of `id`, a function of `signature` where no more was said as it was begun.
+    pub fn keep(self: &mut Self, id: InstanceId, mir: Mir, signature: Signature) {
+        let signature = match self.rows[id].body {
+            .Named => signature,
+            .Checking(signature) => signature,
+            .Made(_) | .Failed(_) => panic("an instance is made once"),
+        }
+        let made = self.made.push(MadeInstance(instance: id, mir: mir.move(), signature:))
+        self.rows[id].body = InstanceBody.Made(made)
+    }
+
+    /// Says that the body of `id` has an error. One that names a constant which calls it has it twice.
+    pub fn give_up(self: &mut Self, id: InstanceId, reported: Reported) {
+        let row = &mut self.rows[id]
+        assert(!(row.body is .Made(_)))
+        row.body = InstanceBody.Failed(reported)
+    }
+
+    /// Those with a body, each function with no generic parameters in the order declared, then each instance
+    /// of a generic one as it was reached.
+    export fn made(self: &Self) -> &Table[MadeInstance] {
+        &self.made
+    }
+
+    pub fn made_of(self: &Self, id: InstanceId) -> Option[&MadeInstance] {
+        match self.rows[id].body {
+            .Made(made) => Some(&self.made[made]),
+            _ => None,
+        }
+    }
+
+    pub fn mir_mut(self: &mut Self, id: InstanceId) -> &mut Mir {
+        match self.rows[id].body {
+            .Made(made) => &mut self.made[made].mir,
+            _ => panic("an instance that runs has its body"),
+        }
+    }
+
+    pub fn keep_generic(self: &mut Self, def: DefId, mir: Mir) {
+        let before = self.generic.insert(def, mir.move())
+        assert(before is None)
+    }
+
+    pub fn generic(self: &Self, def: DefId) -> Option[&Mir] {
+        self.generic.get(&def)
+    }
+}
+
+impl Index[InstanceId] for Instances {
+    type Output = Instance
+
+    fn index(self: &Self, id: InstanceId) -> &Instance {
+        &self.named[id]
+    }
+}
+
+test "a function with one list of arguments is one instance, which its first caller is kept of" fn(
+    heap: Heap,
+) {
+    mut instances = Instances.new(heap)
+    let (one:, other:) = (
+        one: Instance(def: DefId.new(3), args: ArgsId.new(1)),
+        other: Instance(def: DefId.new(3), args: ArgsId.new(2)),
+    )
+    let id = instances.name(one)
+    assert(instances.name(other) != id)
+    assert(instances.name(one) == id)
+    assert(instances.find(&one) == Some(id))
+    assert(instances.find(&Instance(def: DefId.new(4), args: ArgsId.new(1))) is None)
+    assert(instances[id] == one)
+    assert(instances.caller(id) is None)
+    let at = Location(file: FileId.new(0), span: Span.new(1, 2))
+    let first = Caller(instance: None, at:)
+    instances.reach(id, first)
+    instances.reach(id, Caller(instance: Some(id), at:))
+    assert(instances.caller(id) == Some(first))
+}
+
+test "an instance is named, checked, and then made or given up" fn(heap: Heap) {
+    let of = Checked.new(heap, "fn main() { }")
+    let program = &of.program
+    let main = &program.instances.made()[Id.new(0)]
+    let signature = main.signature
+    mut instances = Instances.new(heap)
+    mut ids = Vec.new(heap)
+    for nth in 1_usize..4 {
+        ids.push(instances.name(Instance(def: DefId.new(nth), args: NO_ARGS)))
+    }
+    assert(instances.body(ids[0]) == InstanceBody.Named)
+    instances.begin(ids[0], signature)
+    assert(instances.body(ids[0]) == InstanceBody.Checking(signature))
+    instances.keep(ids[0], main.mir.copied(heap), signature)
+    // One that nothing checks by itself is made as it is.
+    instances.keep(ids[2], main.mir.copied(heap), signature)
+    assert(instances.body(ids[2]) == InstanceBody.Made(Id.new(1)))
+    assert(instances.made_of(ids[1]) is None)
+    assert(instances.made().len() == 2)
+    assert(instances.made()[Id.new(0)].instance == ids[0])
+    assert(instances.made()[Id.new(1)].instance == ids[2])
+}

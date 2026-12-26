@@ -160,8 +160,8 @@ impl InstanceError {
                 (message: message.move(), location: at)
             },
             .InstanceHoldsTooLarge(instance) => {
-                if program.callers.get(&instance) is Some(Caller(instance: Some(caller), ..)) {
-                    program.note_callers(*caller, &mut notes)
+                if program.instances.caller(instance) is Some(Caller(instance: Some(caller), ..)) {
+                    program.note_callers(caller, &mut notes)
                 }
                 let message = String.from(
                     program.heap,
@@ -225,6 +225,6 @@ pub struct RingStep { pub instance: InstanceId, pub at: Location }
 
 /// The call that makes `instance`, which no root of a walk is.
 fn call_of(program: &Program, instance: InstanceId) -> Location {
-    let caller = program.callers.get(&instance)
+    let caller = program.instances.caller(instance)
     (caller else { panic("an instance with arguments is called") }).at
 }

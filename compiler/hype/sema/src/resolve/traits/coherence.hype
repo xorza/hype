@@ -1,0 +1,156 @@
+//! That no two impls are of one type, and that each stands where its trait or its type does.
+
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use program.Program
+use program.def.DefId
+use program.error.SemaError
+use program.error.trait_error.TraitError
+use program.impl_block.{ImplBlock, ImplId}
+use program.lang.LangItem
+use program.trait_ref.TraitRef
+use program.ty.{TyId, TyKind}
+use resolve.Resolver
+use resolve.scope.Scope
+use resolve.traits.assoc.names_each_param
+use types.impls.impls_of
+use types.solve.overlaps_builtin
+use types.unify.overlaps
+
+/// Holds every impl of a trait to where it is written and to the others: each parameter
+/// in its header, written in the module of its trait or of a type it names first, and
+/// none that overlaps another. Then lists them by their trait for the search.
+pub fn coherence(resolver: &mut Resolver) {
+    mut found = Vec.new(resolver.program.heap)
+    for block in resolver.program.defs.impls.ids() {
+        let header = resolver.program.defs.impls[block].header() else { continue }
+        let ImplBlock(module:, ..) = resolver.program.defs.impls[block]
+        resolver.scope = Scope.of_module(resolver.program, module)
+        if !is_placed(resolver, header, block) {
+            let at = resolver.program.header_location(block)
+            let trait_at = resolver.program.def_location(header.def)
+            resolver.error(SemaError.Trait(TraitError.ImplOrphan(at:, trait_at:))).drop()
+            continue
+        }
+        let row = resolver.program.defs.impl_generics[block]
+        let is_whole = names_each_param(resolver, header.args, row)
+        if is_whole && overlaps_builtin(resolver.program, header, row.len()) {
+            let at = resolver.program.header_location(block)
+            resolver.error(SemaError.Trait(TraitError.ImplOfBuiltin(at))).drop()
+            continue
+        }
+        if is_whole {
+            found.push((def: header.def, block:))
+        }
+    }
+    found.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
+    mut first = 0_usize
+    while first < found.len() {
+        let trait_def = found[first].def
+        let end = found.as_slice().count_before(|row| row.def <= trait_def)
+        for later in first + 1..end {
+            for earlier in first..later {
+                let a = found[earlier].block
+                let b = found[later].block
+                let header_a = resolver.program.defs.impls[a].header() else {
+                    panic("listed with its header")
+                }
+                let header_b = resolver.program.defs.impls[b].header() else {
+                    panic("listed with its header")
+                }
+                let count_a = resolver.program.defs.impl_generics[a].len()
+                let count_b = resolver.program.defs.impl_generics[b].len()
+                if overlaps(resolver.program, header_a.args, count_a, header_b.args, count_b) {
+                    let at = resolver.program.header_location(b)
+                    let first_at = resolver.program.header_location(a)
+                    resolver
+                        .error(SemaError.Trait(TraitError.ImplOverlap(at:, first: first_at)))
+                        .drop()
+                    break
+                }
+            }
+        }
+        first = end
+    }
+    resolver.program.solver.set_impls(resolver.program.heap, found.move())
+    converted_iterators(resolver)
+}
+
+/// Reports each impl of `IntoIterator` that fits a type with an impl of `Iterator`, which the
+/// language makes an iterator by itself.
+fn converted_iterators(resolver: &mut Resolver) {
+    let iterator = resolver.program.lang.get(LangItem.Iterator) else { return }
+    let into_iterator = resolver.program.lang.get(LangItem.IntoIterator) else { return }
+    let iterators = headers_of(resolver, iterator)
+    mut refused: Vec[ImplId] = Vec.new(resolver.program.heap)
+    for (block:, header:) in headers_of(resolver, into_iterator) {
+        let count = resolver.program.defs.impl_generics[block].len()
+        for (block: other, header: iterated) in &iterators {
+            let other_count = resolver.program.defs.impl_generics[*other].len()
+            if overlaps(resolver.program, header.args, count, iterated.args, other_count) {
+                let at = resolver.program.header_location(block)
+                let iterator_at = resolver.program.header_location(*other)
+                resolver
+                    .error(SemaError.Trait(TraitError.IteratorConverted(at:, iterator_at:)))
+                    .drop()
+                refused.push(block)
+                break
+            }
+        }
+    }
+    if refused.is_empty() {
+        return
+    }
+    mut kept: Vec[(def: DefId, block: ImplId)] = Vec.new(resolver.program.heap)
+    for row in resolver.program.solver.impls() {
+        if !refused.as_slice().contains(&row.block) {
+            kept.push(*row)
+        }
+    }
+    resolver.program.solver.set_impls(resolver.program.heap, kept.move())
+}
+
+/// The impls of the trait `def`, each with its header.
+fn headers_of(resolver: &Resolver, def: DefId) -> Vec[(block: ImplId, header: TraitRef)] {
+    mut all: Vec[(block: ImplId, header: TraitRef)] = Vec.new(resolver.program.heap)
+    for each in impls_of(resolver.program, def) {
+        all.push(each)
+    }
+    all.move()
+}
+
+/// What `ty` is, a `&T` standing for its `T`.
+pub(parent) fn behind_references(program: &Program, ty: TyId) -> TyKind {
+    mut ty = ty
+    loop {
+        match program.types[ty] {
+            .Ref(pointee:, ..) => { ty = pointee },
+            kind => return kind,
+        }
+    }
+}
+
+/// Whether an impl of a trait is written where `DESIGN.md` places it: in the module of
+/// its trait, or of a struct or an enum among its arguments before which no bare type
+/// parameter stands, `&T` standing for its `T`.
+fn is_placed(resolver: &Resolver, header: TraitRef, block: ImplId) -> bool {
+    let module = resolver.program.defs.impls[block].module
+    if resolver.program.defs[header.def].module == module {
+        return true
+    }
+    for arg in resolver.program.types.args.get(header.args) {
+        let ty = match *arg {
+            .Ty(ty) => ty,
+            .Value(..) => continue,
+        }
+        match behind_references(resolver.program, ty) {
+            .Adt(def:, ..) if resolver.program.defs[def].module == module => { return true },
+            .Param(..) => return false,
+            _ => { },
+        }
+    }
+    false
+}

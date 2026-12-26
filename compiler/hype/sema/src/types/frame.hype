@@ -3,7 +3,6 @@
 use core.iter.Iterator
 use core.panic.panic
 use program.Program
-use program.adt.captures
 use program.ty.{ArgsId, ClosureTy, TyId}
 use types.layouts.known_layout
 use value.layout.{Layout, POINTER}
@@ -36,11 +35,6 @@ export fn param_offset(program: &Program, params: &[TyId], nth: usize) -> u64 {
         before = placed(before, given(program, *param)).layout
     }
     placed(before, given(program, params[nth])).offset
-}
-
-/// Where the room of a run of an `async` closure starts, from where the closure does.
-export fn room_offset(program: &Program, closure: TyId) -> u64 {
-    placed(known_layout(program, captures(program, closure)), room(program, closure)).offset
 }
 
 /// The room of a run of an `async` closure. Before every body is known, what no closure has less than.

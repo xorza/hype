@@ -13,8 +13,8 @@ use program.comptime_value.{Comptime, ComptimeOf, Constant, GlobalId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
-use program.filled.NO_BOUNDS
 use program.instance.{Instance, InstanceId}
+use program.layouts.NO_BOUNDS
 use program.lazy.Lazy
 use program.reported.Reported
 use program.ty.TyId
@@ -90,7 +90,7 @@ pub fn put_constants(program: &mut Program, mir: &mut Mir, def: DefId) -> Result
             _ => { continue },
         }
         let at = program.node_location(program.def_file(def), mir.nodes[nth])
-        let instance = program.instances.intern(Instance(def: constant_def, args:))
+        let instance = program.instances.name(Instance(def: constant_def, args:))
         let Comptime(ty:, value:) = constant(program, instance, at)?
         let global = match value {
             .Global(global) => global,

@@ -19,6 +19,7 @@ use machine.Machine
 use mir.{Mir, keep_mir}
 use program.Program
 use program.audience.{Audience, audience_of_member}
+use program.body_state.BodyState
 use program.comptime_value.{Comptime, ComptimeOf, ComptimeValue}
 use program.condition.ConditionId
 use program.def.{Def, DefId}
@@ -77,12 +78,12 @@ pub fn evaluate(
     scope: &[(name: Symbol, local: Local)],
 ) -> Result[Comptime, Reported] {
     let module = program.defs[def].module
-    let (mir:, signature: Signature(ret: ty, ..)) = {
+    let (mir:, signature:) = {
         mut checker = Checker.new(program, module)
         let lowered = comptime_body(&mut checker, def, scope)
         let closures = checker.end_body().closure_defs.move()
         let done = match &lowered {
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(BodyState.Kept),
             Err(reported) => Err(*reported),
         }
         for closure in closures.move() {
@@ -90,9 +91,9 @@ pub fn evaluate(
         }
         lowered.move()?
     }
-    let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
-    keep_mir(program, instance, mir.move())
-    compute(program, instance, ty)
+    let instance = program.instances.name(Instance(def:, args: NO_ARGS))
+    keep_mir(program, instance, mir.move(), signature)
+    compute(program, instance, signature.ret)
 }
 
 /// Runs `instance`, the body of a `comptime` value of the type `ty`, with every function it
@@ -283,13 +284,13 @@ fn comptime_body(
 
 /// Checks the body of the constant `def` of an `impl` block with parameters, whose `Mir` is
 /// computed for each instance: its type is its value's where it states none.
-pub(parent) fn constant_body(checker: &mut Checker, def: DefId) {
+pub(parent) fn constant_body(checker: &mut Checker, def: DefId) -> Result[BodyState, Reported] {
     // The body of one that asks what its parameters are is each instance's own.
     let done = if !reflects(checker.names.program, def) {
         match comptime_body(checker, def, &[]) {
-            Ok((mir:, ..)) => {
-                checker.keep_mir(def, mir.move())
-                Ok(())
+            Ok((mir:, signature:)) => {
+                checker.keep_mir(def, mir.move(), signature)
+                Ok(BodyState.Kept)
             },
             Err(reported) => Err(reported),
         }
@@ -297,11 +298,12 @@ pub(parent) fn constant_body(checker: &mut Checker, def: DefId) {
         let at = checker.names.program.def_location(def)
         Err(checker.names.error(SemaError.Comptime(ComptimeError.ConstantUnstated(at))))
     } else {
-        Ok(())
+        Ok(BodyState.OfEachInstance)
     }
     if done is Err(reported) && checker.names.program.defs.signatures[def] == Lazy.Pending {
         checker.names.program.defs.signatures[def] = Lazy.Done(Err(reported))
     }
+    done
 }
 
 /// Declares the heap that the function of a `comptime` value is given, by its type, which
@@ -453,7 +455,7 @@ pub(parent) fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, 
         return
     }
     let at = checker.names.at(checker.node(expr))
-    let instance = checker.names.program.instances.intern(Instance(def:, args: generics))
+    let instance = checker.names.program.instances.name(Instance(def:, args: generics))
     match impl_constant.constant(checker.names.program, instance, at) {
         Ok(Comptime(value:, ..)) => checker.body.exprs[expr] = expr_of(value),
         Err(_) => {

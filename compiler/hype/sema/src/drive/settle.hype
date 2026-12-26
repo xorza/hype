@@ -13,10 +13,10 @@ use program.lazy.Lazy
 use program.named_values.UnsureFn
 use resolve.Resolver
 use resolve.signatures.signature
-use resolve.traits.impl_types
+use resolve.traits.conformance.impl_types
 use types.named_type.hold_named
 use types.named_values.{compute_named, def_text, fn_with_values, holds_error, settle_fields}
-use types.solve.is_written_alike
+use types.unify.is_written_alike
 use value.Value
 
 /// Holds each function of an impl that was not known to be of its trait to the trait's.

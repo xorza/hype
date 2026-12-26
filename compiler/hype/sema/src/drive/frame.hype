@@ -14,20 +14,19 @@ use machine.tests.Checked
 use mir.{BlockId, Local, LocalId, Mir, RESULT}
 use mir.held.{Held, is_behind_address, wait_of}
 use program.Program
-use program.adt.{adt_field_ty, adt_fields, captures}
+use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.{InstanceError, RingStep}
-use program.filled.NO_BOUNDS
 use program.frame.{Frame, LentCopy, Spot, Wait, WaitOf}
 use program.instance.{Instance, InstanceId}
-use program.laid.Slot
+use program.instances.MadeInstance
+use program.layouts.{Filled, Lies, NO_BOUNDS, Slot}
 use program.reported.Reported
 use program.ty.{ClosureTy, DynTy, TyId, TysId}
 use program.vtable.VTableId
 use syntax.node.NodeId
 use types.frame.{STATE, given, is_lent, names_room, param_offset, placed, result_offset, room}
 use types.layouts.{known_layout, lay_out, layout}
-use types.subst.is_concrete
 use value.layout.{EMPTY, Layout, POINTER, rounded_up}
 
 /// The largest value that is copied out of the frame as a run goes on and back as it waits. A larger
@@ -38,7 +37,7 @@ comptime SAVED_MAX: u64 = 64
 /// type that has the room of a run in it. An instance whose frame would hold itself is reported.
 pub(parent) fn lay_out_frames(program: &mut Program) {
     mut waiting: Vec[InstanceId] = Vec.new(program.heap)
-    for (key: instance, ..) in &program.mirs {
+    for MadeInstance(instance:, ..) in program.instances.made() {
         if program.is_async(program.instances[*instance].def) {
             waiting.push(*instance)
         }
@@ -56,13 +55,7 @@ pub(parent) fn lay_out_frames(program: &mut Program) {
     // A closure is made where no run of one is.
     for nth in 0..framer.program.types.len() {
         let ty = TyId.new(nth)
-        let is_laid_out = match framer.program.types[ty] {
-            .Adt(..) => framer.program.laid.contains(&ty),
-            .Closure(..) => framer.program.closures.tuple(ty) is Some(_) &&
-                is_concrete(framer.program, ty),
-            _ => false,
-        }
-        if is_laid_out {
+        if framer.program.layouts.laid(ty) is Some(_) {
             let _ = framer.settle(ty)
         }
     }
@@ -140,38 +133,66 @@ impl Framer {
         }
         if names_room(self.program, ty) {
             match self.program.types[ty] {
-                .Adt(def:, ..) => {
-                    let fields = adt_fields(self.program, def) else {
-                        fail self.program.assert_reported()
-                    }
-                    for field in 0..fields.len() {
-                        self.settle(adt_field_ty(self.program, ty, field, &NO_BOUNDS))?
-                    }
-                    self.program.laid.remove(&ty).drop()
-                    lay_out(self.program, ty)
-                    if !self.program.laid.contains(&ty) {
-                        fail self.program.assert_reported()
-                    }
-                },
-                .Tuple(fields) => for nth in 0..self.program.types.tuples.get(fields).len() {
-                    self.settle(self.program.types.tuples.get(fields)[nth].ty)?
-                },
+                .Adt(..) | .Tuple(_) | .Closure(..) => self.lay_out_again(ty)?,
                 .ArrayTy(elem:, ..) => self.settle(elem)?,
-                .Closure(ClosureTy(def:, args:)) => {
-                    self.settle(captures(self.program, ty))?
-                    let run = self.program.instances.get(&Instance(def:, args:))
-                    if self.program.is_async(def) && run is Some(run) {
-                        if self.program.mirs.contains(&run) {
-                            let room = self.frame(run)?
-                            self.program.frames.insert_room(ty, room)
-                        }
-                    }
-                },
                 _ => { },
             }
         }
         self.settled.insert(ty).drop()
         Ok(())
+    }
+
+    /// Lays out `ty` with the rooms of the runs in it, which are found. One that is too large by them is reported
+    /// once.
+    fn lay_out_again(self: &mut Self, ty: TyId) -> Result[(), Reported] {
+        let fields = match self.program.layouts.get(ty) {
+            .Held(fields:, lies: .At(_)) => fields,
+            .Held(lies: .Nowhere, ..) => fail self.program.assert_reported(),
+            // No body that runs holds one.
+            _ => return Ok(()),
+        }
+        for nth in fields {
+            self.settle(self.program.layouts.field_ty(nth))?
+        }
+        if self.program.types[ty] is .Closure(ClosureTy(def:, args:)) &&
+                self.program.is_async(def) {
+            let run = self.program.instances.find(&Instance(def:, args:))
+            if run is Some(run) && self.program.instances.made_of(run) is Some(_) {
+                let room = self.frame(run)?
+                self.program.frames.insert_room(ty, room)
+            }
+        }
+        let lies = lay_out(self.program, ty, fields)
+        let (lies:, settled:) = match lies {
+            .TooLarge => {
+                let run = self.run_in(ty) else { panic("only a run in it makes it larger") }
+                let at = self.program.def_location(run)
+                let error = SemaError.Instance(InstanceError.FrameTooLarge(at))
+                (lies: Lies.Nowhere, settled: Err(self.program.report(error)))
+            },
+            _ => (lies:, settled: Ok(())),
+        }
+        self.program.layouts.set(&self.program.types, ty, &NO_BOUNDS, Filled.Held(fields:, lies:))
+        settled
+    }
+
+    /// The first `async` closure that a value of `ty` holds.
+    fn run_in(self: &Self, ty: TyId) -> Option[DefId] {
+        match self.program.types[ty] {
+            .Closure(ClosureTy(def:, ..)) if self.program.is_async(def) => return Some(def),
+            .ArrayTy(elem:, ..) => return self.run_in(elem),
+            _ => { },
+        }
+        let fields = match self.program.layouts.get(ty) {
+            .Held(fields:, ..) => fields,
+            _ => return None,
+        }
+        for nth in fields {
+            if self.run_in(self.program.layouts.field_ty(nth)) is Some(def) {
+                return Some(def)
+            }
+        }
+        None
     }
 
     /// Finds the layouts of parameters. A closure is lent whatever it holds, and its run is given itself.

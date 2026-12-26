@@ -222,11 +222,11 @@ comptime TYPES: &Str = "
 @when(test)
 fn goes(of: &Checked, rules: CRules, way: Way, name: &Str, expected: &[Leaf]) {
     let program = &of.program
-    for (key: instance, ..) in program.bodies() {
-        if program.name(program.instances[*instance].def) != name {
+    for made in program.instances.made() {
+        if program.name(program.instances[made.instance].def) != name {
             continue
         }
-        let ty = program.signature_types(*instance).params[0]
+        let ty = program.signature_types(made.instance).params[0]
         mut parts = Vec.new(program.heap)
         assert(rules.add_parts(program, ty, way, &mut parts) == !expected.is_empty())
         assert(parts.as_slice() == expected)

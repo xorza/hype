@@ -33,7 +33,8 @@ use resolve.impl_constant.constant_before_dot
 use resolve.reflection.reflected_ty
 use resolve.scope.{Scope, SelfOf}
 use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
-use resolve.traits.{Stating, assoc_ty, own_assoc_ty, trait_written}
+use resolve.traits.{Stating, trait_written}
+use resolve.traits.assoc.{assoc_ty, own_assoc_ty}
 use resolve.type_names.{is_wrong_type_name, named_ty}
 use source.span.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}

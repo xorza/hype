@@ -26,13 +26,12 @@ use program.trait_ref.{Asked, NO_STATED, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId, VarKind}
 use program.types.NO_ITEMS
 use program.used_effect.is_effect
-use resolve.traits
+use resolve.traits.conformance
 use syntax.node.NodeId
 use syntax.token.TokenId
-use types.solve.{
-    assoc_bounds, impls_of, is_given, iterator_bound, may_hold, solve, solve_asked, thread_goal,
-    with_supertraits,
-}
+use types.impls.{impls_of, is_given}
+use types.normalize.iterator_bound
+use types.solve.{assoc_bounds, may_hold, solve, solve_asked, thread_goal, with_supertraits}
 use types.stated.{asked_by, stated_by_dyn, stated_pairs}
 use types.subst.subst
 use types.vtable.dyn_trait_ref
@@ -651,7 +650,7 @@ fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet: Unmet) {
         || program.location(obligation.callee, bound.node),
     )
     let at = checker.names.at(obligation.node)
-    traits.unmet(&mut checker.names, unmet.move(), at, bound_at).drop()
+    conformance.unmet(&mut checker.names, unmet.move(), at, bound_at).drop()
 }
 
 /// Holds each bound noted of a call to the arguments the body gives it, where the bounds
@@ -688,7 +687,7 @@ pub(parent) fn settle_hidings(checker: &mut Checker) {
         match solve(program, goal, env) {
             Err(unmet) => {
                 let at = checker.names.at(node)
-                traits.unmet(&mut checker.names, unmet.move(), at, None).drop()
+                conformance.unmet(&mut checker.names, unmet.move(), at, None).drop()
             },
             Ok(_) => if hides_other(checker, ty, dyn_ty) is
                     Some(StatedPair(item:, found:, stated:)) {
@@ -751,7 +750,7 @@ pub(parent) fn settle_crossings(checker: &mut Checker) {
                     match solve(program, goal, env) {
                         Err(unmet) => {
                             let at = checker.names.at(node)
-                            traits.unmet(&mut checker.names, unmet.move(), at, None).drop()
+                            conformance.unmet(&mut checker.names, unmet.move(), at, None).drop()
                             // What is in the way of one is most often in the way of the other.
                             break
                         },

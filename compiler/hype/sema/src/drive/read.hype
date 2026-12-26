@@ -6,7 +6,7 @@ use core.vec.Vec
 use drive.settle.{compute_conditions, settle_values}
 use program.Program
 use program.def.DefId
-use program.filled.NO_BOUNDS
+use program.layouts.NO_BOUNDS
 use program.limits.Limits
 use program.module.ModuleId
 use program.options.set_options
@@ -24,7 +24,10 @@ use resolve.generics.generics
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
 use resolve.stated_types.hold_stated_bounds
-use resolve.traits.{assoc_values, bounds, coherence, trait_impls, trait_signatures}
+use resolve.traits.assoc.assoc_values
+use resolve.traits.bounds.bounds
+use resolve.traits.coherence.coherence
+use resolve.traits.conformance.{trait_impls, trait_signatures}
 use resolve.type_names.{find_type_names, type_names}
 use syntax.ast.Unreadable
 use types.named_type.hold_named

@@ -1,3 +1,9 @@
-src/main.hype:10:10: error: what `large` holds as it waits is too large: a value has less than 2^63 bytes
+src/main.hype:13:10: error: what `large` holds as it waits is too large: a value has less than 2^63 bytes
 async fn large() {
          ^^^^^
+src/main.hype:32:9: error: what `async` holds as it waits is too large: a value has less than 2^63 bytes
+    run(async move || {
+        ^^^^^
+src/main.hype:42:44: error: what `async` holds as it waits is too large: a value has less than 2^63 bytes
+    let job: Box[async fn()] = boxed(heap, async move || {
+                                           ^^^^^

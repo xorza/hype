@@ -15,6 +15,7 @@ use mir.operators.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tes
 use mir.prepare.prepare
 use program.Program
 use program.bench.bench_ty
+use program.body_state.BodyState
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.defs.Made
@@ -246,11 +247,10 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Sta
             program.report(SemaError.Marker(MarkerError.CasesAlike(at))).drop()
         }
     }
-    let instance = program.instances.intern(Instance(def:, args:))
-    // One with an error has no body, and is reported.
-    if args != NO_ARGS && program.generic_mirs.contains(&def) && !program.mirs.contains(&instance) {
-        let made = instantiate(program, instance)
-        made catch _ { panic("its generic body is kept") }
+    let instance = program.instances.name(Instance(def:, args:))
+    if program.instances.body(instance) is .Named && program.instances.generic(def) is Some(_) {
+        // What is wrong with it is reported.
+        let _ = instantiate(program, instance)
     }
     let runs = match cases {
         Some(count) => TestRuns.Cases(count),
@@ -531,26 +531,23 @@ fn settle_own(
     asyncness: Asyncness,
     mir: Mir,
 ) -> InstanceId {
-    program.defs.signatures[def] = Lazy.Done(
-        Ok(
-            Signature(
-                params:,
-                ret:,
-                effects: NO_EFFECTS,
-                has_receiver: false,
-                safety: Safety.Safe,
-                asyncness:,
-                arity: Arity.Fixed,
-                result_from: program.types.result_sources.intern(&[]),
-                given: NO_POSITIONS,
-            ),
-        ),
+    let signature = Signature(
+        params:,
+        ret:,
+        effects: NO_EFFECTS,
+        has_receiver: false,
+        safety: Safety.Safe,
+        asyncness:,
+        arity: Arity.Fixed,
+        result_from: program.types.result_sources.intern(&[]),
+        given: NO_POSITIONS,
     )
-    program.defs.bodies[def] = Lazy.Done(Ok(()))
+    program.defs.signatures[def] = Lazy.Done(Ok(signature))
+    program.defs.bodies[def] = Lazy.Done(Ok(BodyState.Kept))
     if prepare(program, &mir, def) is Err(_) {
         panic("the body before `main` holds what is known alone")
     }
-    let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
-    keep_mir(program, instance, mir.move())
+    let instance = program.instances.name(Instance(def:, args: NO_ARGS))
+    keep_mir(program, instance, mir.move(), signature)
     instance
 }

@@ -120,8 +120,8 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
                     refuse_dyns(&mut Resolver.new(program, first), 0)
                 }
                 mut roots = Vec.new(program.heap)
-                for (key: root, ..) in &program.mirs {
-                    roots.push((instance: *root, depth: 0_usize))
+                for made in program.instances.made() {
+                    roots.push((instance: made.instance, depth: 0_usize))
                 }
                 let reach = Reach.new(program, roots.move(), RunBy.Executable)
                 program.progress = Progress.Instances(reach.move())

@@ -57,7 +57,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
         fail program.assert_reported()
     }
     assert(program.has_read(Read.Structs))
-    let instance = program.instances.intern(Instance(def:, args:))
+    let instance = program.instances.name(Instance(def:, args:))
     let shape = program.make_def(program.defs[def], Made.Shape(instance))
     let regions = ShapeRegions(positions: Vec.new(program.heap), of_field: Vec.new(program.heap))
     program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()

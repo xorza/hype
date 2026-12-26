@@ -29,13 +29,14 @@ pub(parent) fn signature_with(
     Ok(signature.of_types(FnTypes(params:, ret: subst(program, signature.ret, args))))
 }
 
-/// Checks the body of `instance`, of a function that reflects, as that of a function with no
-/// generic parameters, a definition of its own. What is wrong with it is told to be so in
-/// the instance.
-pub(parent) fn specialize(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
+/// Declares the function with no generic parameters, of `signature`, whose body is that of `instance`, of
+/// one that reflects.
+pub(parent) fn declare_own(
+    program: &mut Program,
+    instance: InstanceId,
+    signature: Signature,
+) -> DefId {
     let Instance(def:, args:) = program.instances[instance]
-    let signature = signature_with(program, def, args)?
-    let start = program.told.errors().len()
     let trait_fn = match program.defs.trait_fns.get(&def) {
         Some(of_trait) => {
             let Instance(def:, args: given) = *of_trait
@@ -43,10 +44,7 @@ pub(parent) fn specialize(program: &mut Program, instance: InstanceId) -> Result
         },
         None => None,
     }
-    let specialized = program.make_def(program.defs[def], Made.Copy(of: instance, trait_fn:))
-    program.defs.signatures[specialized] = Lazy.Done(Ok(signature))
-    program.specializations.insert(instance, specialized).drop()
-    Checker.check_body(program, specialized)
-    program.told.in_instance(instance, start)
-    if program.mirs.contains(&instance) { Ok(()) } else { fail program.assert_reported() }
+    let own = program.make_def(program.defs[def], Made.Copy(of: instance, trait_fn:))
+    program.defs.signatures[own] = Lazy.Done(Ok(signature))
+    own
 }

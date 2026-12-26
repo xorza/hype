@@ -1,0 +1,163 @@
+//! What each type that a body holds is made of, and how its values lie in memory.
+
+use collections.id.{Id, Run}
+use collections.table.{SideTable, Table}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.map.Map
+use core.marker.Copy
+use core.vec.Vec
+use program.ty.{TyId, TyKind}
+use program.types.Types
+use value.layout.Layout
+use value.spare.Spare
+use value.tag.Tag
+
+/// Where no bound is in force, as of a type with no parameter.
+pub comptime NO_BOUNDS: Run = Run.new(0, 0)
+
+/// The structs, the enums, the tuples and the closures that bodies hold.
+pub struct Layouts {
+    /// As long as the last type that was asked for.
+    filled: SideTable[TyKind, Filled],
+    /// Those with a parameter or an associated type in them.
+    open: Map[OpenTy, Filled],
+    field_tys: Vec[TyId],
+    laid: Table[Laid],
+    field_offsets: Vec[u64],
+}
+
+/// A type whose fields' types go by the bounds in force in a body, which may say what an associated type is.
+@derive(Copy, Eq, Hash)
+struct OpenTy { ty: TyId, env: Run }
+
+/// What is known of a type.
+@derive(Copy)
+pub enum Filled {
+    /// Nobody asked yet.
+    Not,
+    /// Its fields are not known, for what is reported.
+    Unknown,
+    /// Its fields' types are a run of [`Layouts.field_ty`]: those of a struct or a tuple, of every variant of an
+    /// enum, or what a closure captures.
+    Held(fields: Run, lies: Lies),
+}
+
+/// How the values of a type whose fields are known lie.
+@derive(Copy)
+pub enum Lies {
+    /// A parameter is in it, or what it holds is being found.
+    Open,
+    At(laid: Id[Laid]),
+    /// It has no size, for what is reported.
+    Nowhere,
+    /// It is larger than any value may be, which is told of where a body holds one.
+    TooLarge,
+    /// It holds an error, or itself, by value, which is reported: no body that holds one runs.
+    Broken,
+}
+
+/// How the values of a type lie in memory.
+@derive(Copy)
+pub struct Laid {
+    pub layout: Layout,
+    /// Where each field starts, in the order of the fields' run, and then the room of a run in an `async`
+    /// closure.
+    pub field_offsets: Run,
+    /// What a value of it never is.
+    pub spare: Option[Spare],
+    /// An enum's.
+    pub tag: Option[Tag],
+}
+
+/// Where a part of a value starts in it, in bytes, and the type the part has.
+@derive(Copy, Eq)
+export struct Slot { export offset: u64, export ty: TyId }
+
+impl Layouts {
+    pub fn new(heap: Heap) -> Layouts {
+        Layouts(
+            filled: SideTable.new(heap),
+            open: Map.new(heap),
+            field_tys: Vec.new(heap),
+            laid: Table.new(heap),
+            field_offsets: Vec.new(heap),
+        )
+    }
+
+    /// What is known of `ty` where the bounds `env` hold.
+    pub fn get_in(self: &Self, types: &Types, ty: TyId, env: &Run) -> Filled {
+        if is_open(types, ty) {
+            return match self.open.get(&OpenTy(ty:, env: *env)) {
+                Some(filled) => *filled,
+                None => Filled.Not,
+            }
+        }
+        self.get(ty)
+    }
+
+    /// What is known of `ty`, which has no parameter in it.
+    pub fn get(self: &Self, ty: TyId) -> Filled {
+        if ty.index() < self.filled.len() { self.filled[ty] } else { Filled.Not }
+    }
+
+    pub fn set(self: &mut Self, types: &Types, ty: TyId, env: &Run, filled: Filled) {
+        if is_open(types, ty) {
+            self.open.insert(OpenTy(ty:, env: *env), filled).drop()
+            return
+        }
+        while self.filled.len() <= ty.index() {
+            self.filled.push(Filled.Not).drop()
+        }
+        self.filled[ty] = filled
+    }
+
+    /// Keeps the types of the fields of one type.
+    pub fn push_fields(self: &mut Self, tys: &[TyId]) -> Run {
+        let start = self.field_tys.len()
+        for ty in tys {
+            self.field_tys.push(*ty)
+        }
+        Run.new(start, self.field_tys.len())
+    }
+
+    /// The type of the field at a position among those of every type.
+    pub fn field_ty(self: &Self, field: usize) -> TyId {
+        self.field_tys[field]
+    }
+
+    /// Keeps how the values of one type lie, whose fields start at `offsets`.
+    pub fn push_laid(
+        self: &mut Self,
+        layout: Layout,
+        offsets: &[u64],
+        spare: Option[Spare],
+        tag: Option[Tag],
+    ) -> Id[Laid] {
+        let start = self.field_offsets.len()
+        for offset in offsets {
+            self.field_offsets.push(*offset)
+        }
+        let field_offsets = Run.new(start, self.field_offsets.len())
+        self.laid.push(Laid(layout:, field_offsets:, spare:, tag:))
+    }
+
+    /// How the values of `ty` lie, or `None` where nobody asked or they have no layout.
+    pub fn laid(self: &Self, ty: TyId) -> Option[&Laid] {
+        match self.get(ty) {
+            .Held(lies: .At(laid), ..) => Some(&self.laid[laid]),
+            _ => None,
+        }
+    }
+
+    /// Where the field at a position of `laid` starts.
+    pub fn offset(self: &Self, laid: &Laid, field: usize) -> u64 {
+        self.field_offsets[laid.field_offsets.start() + field]
+    }
+}
+
+fn is_open(types: &Types, ty: TyId) -> bool {
+    let facts = types.facts(ty)
+    facts.holds_param || facts.holds_assoc
+}

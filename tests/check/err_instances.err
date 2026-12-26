@@ -1,0 +1,26 @@
+src/main.hype:4:10: error: computing `WRONG` panicked: division by zero
+comptime WRONG: u8 = 1_u8 / 0
+         ^^^^^
+src/main.hype:4:22: note: panicked here
+comptime WRONG: u8 = 1_u8 / 0
+                     ^^^^^^^^
+src/main.hype:9:23: error: expected `bool`, found `u8`
+        let a: bool = 1_u8
+                      ^^^^
+src/main.hype:37:5: note: found in the instance `fields[Pair]`
+    fields[Pair]()
+    ^^^^^^^^^^^^^^
+src/main.hype:15:14: error: computing `Held.SMALL` panicked: division by zero
+    comptime SMALL: u8 = size[T]() / 0
+             ^^^^^
+src/main.hype:15:26: note: panicked here
+    comptime SMALL: u8 = size[T]() / 0
+                         ^^^^^^^^^^^^^
+note: found in the instance `Held.SMALL[Pair]`
+src/main.hype:21:23: error: `Held.ROUND` needs its own value
+fn round[T]() -> u8 { Held[T].ROUND + 1 }
+                      ^^^^^^^^^^^^^
+src/main.hype:17:14: note: declared here
+    comptime ROUND: u8 = round[T]()
+             ^^^^^
+note: found in the instance `Held.ROUND[Pair]`

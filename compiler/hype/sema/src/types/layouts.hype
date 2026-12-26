@@ -5,19 +5,15 @@ use core.cmp.max
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
+use core.vec.Vec
 use program.Program
-use program.adt.{
-    adt_field_ty, adt_fields, captures, field_count, field_ty, option_inner, variant_field_index,
-    variant_field_ty, variants_of,
-}
+use program.adt.{adt_fields, option_inner, variant_field_index, variants_of}
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
-use program.filled.NO_BOUNDS
-use program.laid.{Laid, Slot, Unlaid}
 use program.lang.LangItem
+use program.layouts.{Laid, Lies, Slot}
 use program.marker.is_c_layout
-use program.reported.Reported
 use program.second_word.SecondWord
 use program.ty.{ClosureTy, TyId, TyKind}
 use syntax.number_type.{BitWidth, IntType, Signedness, U8}
@@ -42,7 +38,7 @@ export fn repr(program: &Program, ty: TyId) -> Repr {
         .Float(ty) => Repr.Scalar(Scalar.Float(ty)),
         .Unit | .NeverTy => Repr.Scalar(Scalar.Unit),
         // One that is an address, or 0 for its other variant, as C has a pointer that may be null.
-        .Adt(..) if is_address(laid(program, ty)) => Repr.Scalar(Scalar.Pointer),
+        .Adt(..) if is_address(known(program, ty).laid) => Repr.Scalar(Scalar.Pointer),
         // A closure's value is held in memory however small, so a function called
         // through a table is given where it is.
         .Adt(..) | .Tuple(..) | .ArrayTy(..) | .Closure(..) => { Repr.Aggregate },
@@ -67,52 +63,43 @@ export fn repr(program: &Program, ty: TyId) -> Repr {
     }
 }
 
-/// Where the field at a position starts in a struct, a tuple or an array, `ty`, and its
+/// Where the field at a position starts in a struct, a tuple, a closure or an array, `ty`, and its
 /// type: an array's at the position is its element there.
 export fn field_slot(program: &Program, ty: TyId, field: usize) -> Slot {
-    let fields = match program.types[ty] {
-        .Tuple(fields) => fields,
-        .Closure(..) => return field_slot(program, captures(program, ty), field),
-        .ArrayTy(elem:, ..) => {
-            return Slot(offset: u64.from(field) * stride(program, elem), ty: elem)
-        },
-        _ => {
-            return Slot(offset: field_offset(program, ty, field), ty: field_ty(program, ty, field))
-        },
+    if program.types[ty] is .ArrayTy(elem:, ..) {
+        return Slot(offset: u64.from(field) * stride(program, elem), ty: elem)
     }
-    let fields = program.types.tuples.get(fields)
-    let align = known_layout(program, fields[field].ty).align
-    mut offset = 0_u64
-    for nth in 0..fields.len() {
-        let other = known_layout(program, fields[nth].ty)
-        // Whether it lies before, as a struct's fields do.
-        if other.align > align || other.align == align && nth < field {
-            offset += other.size
-        }
-    }
-    Slot(offset:, ty: fields[field].ty)
+    let (fields:, laid:) = known(program, ty)
+    Slot(
+        offset: program.layouts.offset(laid, field),
+        ty: program.layouts.field_ty(fields.start() + field),
+    )
 }
 
 /// Where the field at a position of a variant of an enum, `ty`, starts in the enum, and
 /// its type.
 export fn variant_field_slot(program: &Program, ty: TyId, variant: usize, field: usize) -> Slot {
-    let nth = variant_field_index(program, ty, variant, field)
-    Slot(offset: field_offset(program, ty, nth), ty: variant_field_ty(program, ty, variant, field))
+    field_slot(program, ty, variant_field_index(program, ty, variant, field))
 }
 
-/// Where the field at a position of the run of a struct's or an enum's fields, `ty`,
-/// which has a layout, starts in it.
-fn field_offset(program: &Program, ty: TyId, field: usize) -> u64 {
-    program.field_offsets[laid(program, ty).field_offsets.start() + field]
+/// Where the room of a run of an `async` closure starts, from where the closure does: after what it
+/// captured.
+export fn room_offset(program: &Program, closure: TyId) -> u64 {
+    let (fields:, laid:) = known(program, closure)
+    program.layouts.offset(laid, fields.len())
 }
 
-fn laid(program: &Program, ty: TyId) -> &Laid {
-    program.laid.get(&ty) else { panic("a type of a body that runs is laid out") }
+/// The fields of a struct, an enum, a tuple or a closure, `ty`, and how it lies.
+fn known(program: &Program, ty: TyId) -> (fields: Run, laid: &Laid) {
+    match program.layouts.get(ty), program.layouts.laid(ty) {
+        .Held(fields:, ..), Some(laid) => (fields:, laid:),
+        _, _ => panic("a type of a body that runs is laid out"),
+    }
 }
 
 /// How an enum, `ty`, says which variant it holds.
 export fn tag(program: &Program, ty: TyId) -> Tag {
-    laid(program, ty).tag else { panic("an enum has a tag") }
+    known(program, ty).laid.tag else { panic("an enum has a tag") }
 }
 
 /// The type of the integer a body reads the position of the variant of an enum, `ty`, as.
@@ -136,28 +123,8 @@ export fn position(program: &Program, ty: TyId) -> IntType {
     })
 }
 
-/// Whether the program knows how the values of a type lie in memory, and each part of one: it knows
-/// nothing of a type that it only points to.
-export fn is_laid_out(program: &Program, ty: TyId) -> bool {
-    match program.types[ty] {
-        .Adt(..) => program.laid.contains(&ty),
-        .Tuple(fields) => {
-            program.types.tuples.get(fields).iter().all(|field| is_laid_out(program, field.ty))
-        },
-        .ArrayTy(elem:, len:) => {
-            program.types.values[len] is .Int(..) && is_laid_out(program, elem)
-        },
-        .Closure(..) => match program.closures.tuple(ty) {
-            Some(captures) => is_laid_out(program, captures),
-            None => false,
-        },
-        .StrTy | .Slice(..) | .Dyn(..) | .Param(..) | .Assoc(..) | .Infer(..) | .Error => false,
-        _ => true,
-    }
-}
-
-/// How a type's values lie in memory, or `None` for a type that is an error or holds
-/// one.
+/// How a type's values lie in memory, or `None` for a type that is an error or holds one, and for one that
+/// has fields and that no body holds, as what a pointer leads to may be.
 export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
     match program.types[ty] {
         .Bool => Some(BOOL),
@@ -165,15 +132,10 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
         .Int(ty) => Some(Layout.int(ty)),
         .Float(ty) => Some(Layout.float(ty)),
         .Unit | .NeverTy => Some(EMPTY),
-        .Adt(..) => program.laid.get(&ty).map(|found| found.layout),
-        .Param(..) | .Assoc(..) => None,
-        .Tuple(fields) => {
-            mut whole = EMPTY
-            for field in program.types.tuples.get(fields) {
-                whole = whole.join(layout(program, field.ty)?)?
-            }
-            whole.pad_to_align()
+        .Adt(..) | .Tuple(_) | .Closure(..) => {
+            program.layouts.laid(ty).map(|found| found.layout)
         },
+        .Param(..) | .Assoc(..) => None,
         .ArrayTy(elem:, len:) => match program.types.values[len] {
             .Int(bits:, ..) => layout(program, elem)?.repeat(bits),
             _ => None,
@@ -183,13 +145,6 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
         },
         .Fn(..) => Some(WIDE_POINTER),
         .ExternFn(..) => Some(POINTER),
-        .Closure(ClosureTy(def:, ..)) => {
-            let held = layout(program, captures(program, ty))?
-            if !program.is_async(def) {
-                return Some(held)
-            }
-            held.extend(room(program, ty))?.layout.pad_to_align()
-        },
         // One held as a value, `Option[Str]`, is reported where it is written.
         .StrTy | .Slice(..) | .Dyn(..) => None,
         .Infer(..) | .Error => None,
@@ -197,19 +152,10 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
 }
 
 /// What the values of a type, which has a layout, never are, or `None` where the compiler knows of
-/// nothing such. A closure has none, as one that waits writes over what it captured, nor has a
-/// `Shared`, where another thread may write while a tag is read.
+/// nothing such.
 fn spare(program: &Program, ty: TyId) -> Option[Spare] {
     match program.types[ty] {
-        .Adt(..) => laid(program, ty).spare,
-        .Tuple(fields) => {
-            mut found: Option[Spare] = None
-            for field in 0..program.types.tuples.get(fields).len() {
-                let slot = field_slot(program, ty, field)
-                found = most(found, spare_at(program, slot))
-            }
-            found
-        },
+        .Adt(..) | .Tuple(_) | .Closure(..) => known(program, ty).laid.spare,
         .ArrayTy(elem:, ..) if array_len(program, ty) != Some(0) => spare(program, elem),
         .Bool => Spare.of(Scalar.Bool),
         .Char => Spare.of(Scalar.Char),
@@ -285,160 +231,134 @@ export fn range_ty(program: &Program, ty: TyId) -> TyId {
     slice else { panic("a slice a place ranges over is interned") }
 }
 
-/// Lays out a struct or an enum, `ty`, whose fields' types have layouts, or reports it
-/// too large. An enum is each variant's fields as a struct's, all from its start, and its tag
-/// after the largest of them, or in it where that alone has bytes and never holds a number for
-/// each of the others. One with a field of no layout, as its type is an error, has none either.
-pub fn lay_out(program: &mut Program, ty: TyId) {
-    let def = match program.types[ty] {
-        .Adt(def:, ..) => def,
-        _ => { panic("a struct or an enum is laid out") },
+/// How the values of a struct, an enum, a tuple or a closure, `ty`, lie, whose fields' types are `fields`. One
+/// with no arguments that is too large is reported. An enum is each variant's fields as a struct's, all from
+/// its start, and its tag after the largest of them, or in it where that alone has bytes and never holds a
+/// number for each of the others.
+pub fn lay_out(program: &mut Program, ty: TyId, fields: Run) -> Lies {
+    mut offsets = Vec.new(program.heap)
+    if parts_of(program, ty, fields, &mut offsets) is Some(Parts(layout:, spare:, tag:)) {
+        return Lies.At(program.layouts.push_laid(layout, offsets.as_slice(), spare, tag))
     }
-    let start = program.field_offsets.len()
-    let layout = match program.defs[def].kind {
-        .Struct if has_c_layout(program, def) => lay_out_as_c(program, ty),
-        .Struct => lay_out_fields(program, ty, Run.new(0, field_count(program, ty))),
-        _ => lay_out_enum(program, ty),
-    }
-    let padded = match layout {
-        Ok(whole) => match whole.layout.pad_to_align() {
-            Some(layout) => Ok(Parts(layout:, spare: whole.spare, tag: whole.tag)),
-            None => Err(Unlaid.TooLarge),
-        },
-        Err(why) => Err(why),
-    }
-    match padded {
-        Ok(Parts(layout:, spare:, tag:)) => {
-            let is_shared = program.lang.get(LangItem.Shared) == Some(def)
-            let field_offsets = Run.new(start, program.field_offsets.len())
-            let spare = if is_shared { None } else { spare }
-            program.laid.insert(ty, Laid(layout:, field_offsets:, spare:, tag:)).drop()
-        },
-        Err(.TooLarge) => {
-            program.field_offsets.truncate(start)
-            // One with arguments is told of where a body uses it: its declaration is not at fault.
-            let fields = adt_fields(program, def) else {
-                panic("one that is laid out has its fields")
-            }
-            let is_reported = (0..fields.len()).any(|field| {
-                adt_field_layout(program, ty, field) is Err(.Reported)
-            })
-            let why = if is_reported {
-                Unlaid.Reported
-            } else if has_arguments(program, ty) {
-                Unlaid.TooLarge
-            } else {
-                let at = program.def_location(def)
-                program.report(SemaError.Instance(InstanceError.TooLarge(at))).drop()
-                Unlaid.Reported
-            }
-            program.unlaid.insert(ty, why).drop()
-        },
-        Err(.Reported) => {
+    for nth in fields {
+        let field = program.layouts.field_ty(nth)
+        if layout(program, field) is None && has_reported(program, field) {
             program.assert_reported().drop()
-            program.field_offsets.truncate(start)
-            program.unlaid.insert(ty, Unlaid.Reported).drop()
+            return Lies.Nowhere
+        }
+    }
+    // One with arguments is told of where a body uses it: its declaration is not at fault.
+    match program.types[ty] {
+        .Adt(def:, args:) if program.types.args.get(args).is_empty() => {
+            let at = program.def_location(def)
+            program.report(SemaError.Instance(InstanceError.TooLarge(at))).drop()
+            Lies.Nowhere
         },
+        _ => Lies.TooLarge,
     }
 }
 
-/// Lays out the fields at the positions `fields` of the run of a struct's or an enum's, `ty`,
-/// one after another from the largest alignment to the smallest, those of one in the order
+/// What [`lay_out`] finds, or `None` where a field has no layout, or all of them are too large.
+fn parts_of(program: &Program, ty: TyId, fields: Run, offsets: &mut Vec[u64]) -> Option[Parts] {
+    let parts = match program.types[ty] {
+        .Adt(def:, ..) => {
+            let parts = match program.defs[def].kind {
+                .Struct if has_c_layout(program, def) => lay_out_as_c(program, fields, offsets)?,
+                .Struct => lay_out_fields(program, fields, offsets)?,
+                _ => lay_out_enum(program, ty, fields, offsets)?,
+            }
+            // Another thread may write a `Shared` while a tag is read.
+            let is_shared = program.lang.get(LangItem.Shared) == Some(def)
+            Parts(
+                layout: parts.layout,
+                spare: if is_shared { None } else { parts.spare },
+                tag: parts.tag,
+            )
+        },
+        // What it captured hides no tag, as a run of one that waits writes over it.
+        .Closure(ClosureTy(def:, ..)) => {
+            let held = lay_out_fields(program, fields, offsets)?.layout
+            if !program.is_async(def) {
+                Parts(layout: held, spare: None)
+            } else {
+                let (layout:, offset:) = held.pad_to_align()?.extend(room(program, ty))?
+                offsets.push(offset)
+                Parts(layout:, spare: None)
+            }
+        },
+        _ => lay_out_fields(program, fields, offsets)?,
+    }
+    Some(Parts(layout: parts.layout.pad_to_align()?, spare: parts.spare, tag: parts.tag))
+}
+
+/// Lays out `fields` one after another from the largest alignment to the smallest, those of one in the order
 /// declared, their offsets pushed: the struct, not padded at its end, and what it never is.
-fn lay_out_fields(program: &mut Program, ty: TyId, fields: Run) -> Result[Parts, Unlaid] {
-    let start = program.field_offsets.len()
+fn lay_out_fields(program: &Program, fields: Run, offsets: &mut Vec[u64]) -> Option[Parts] {
+    let start = offsets.len()
     mut whole = EMPTY
-    for field in fields {
-        let of_field = adt_field_layout(program, ty, field)?
-        whole = whole.join(of_field) else { fail Unlaid.TooLarge }
+    for nth in fields {
+        whole = whole.join(layout(program, program.layouts.field_ty(nth))?)?
         // Each is known once all are.
-        program.field_offsets.push(0)
+        offsets.push(0)
     }
     mut next = 0_u64
     mut align = whole.align
     while align > 0 {
         for nth in 0..fields.len() {
-            let of_field = adt_field_layout(program, ty, fields.start() + nth)?
+            let of_field = layout(program, program.layouts.field_ty(fields.start() + nth))?
             if of_field.align == align {
-                program.field_offsets[start + nth] = next
+                offsets[start + nth] = next
                 next += of_field.size
             }
         }
         align = align / 2
     }
-    Ok(Parts(layout: whole, spare: fields_spare(program, ty, fields, start)))
+    Some(Parts(layout: whole, spare: fields_spare(program, fields, &offsets[start..])))
 }
 
-/// Lays out the fields of a struct marked `@layout(c)`, `ty`, as `lay_out_fields` does others: each at
-/// the next multiple of its alignment, in the order declared.
-fn lay_out_as_c(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
-    let start = program.field_offsets.len()
-    let fields = Run.new(0, field_count(program, ty))
+/// Lays out the fields of a struct marked `@layout(c)`, as `lay_out_fields` does others: each at the next
+/// multiple of its alignment, in the order declared.
+fn lay_out_as_c(program: &Program, fields: Run, offsets: &mut Vec[u64]) -> Option[Parts] {
     mut whole = EMPTY
-    for field in fields {
-        let of_field = adt_field_layout(program, ty, field)?
-        let (layout: extended, offset:) = whole.extend(of_field) else { fail Unlaid.TooLarge }
-        program.field_offsets.push(offset)
-        whole = extended
+    for nth in fields {
+        let (layout:, offset:) = whole.extend(layout(program, program.layouts.field_ty(nth))?)?
+        offsets.push(offset)
+        whole = layout
     }
-    Ok(Parts(layout: whole, spare: fields_spare(program, ty, fields, start)))
+    Some(Parts(layout: whole, spare: fields_spare(program, fields, offsets.as_slice())))
 }
 
-fn adt_field_layout(program: &Program, ty: TyId, field: usize) -> Result[Layout, Unlaid] {
-    let field_ty = adt_field_ty(program, ty, field, &NO_BOUNDS)
-    match layout(program, field_ty) {
-        Some(layout) => Ok(layout),
-        None => fail if has_reported(program, field_ty) {
-            Unlaid.Reported
-        } else {
-            Unlaid.TooLarge
-        },
-    }
-}
-
-/// What a value with the fields at the positions `fields` never is, whose offsets were pushed from
-/// `start` on.
-fn fields_spare(program: &Program, ty: TyId, fields: Run, start: usize) -> Option[Spare] {
+/// What a value with `fields`, which start at `offsets`, never is.
+fn fields_spare(program: &Program, fields: Run, offsets: &[u64]) -> Option[Spare] {
     mut found: Option[Spare] = None
     for nth in 0..fields.len() {
-        let field_ty = adt_field_ty(program, ty, fields.start() + nth, &NO_BOUNDS)
-        let slot = Slot(offset: program.field_offsets[start + nth], ty: field_ty)
-        found = most(found, spare_at(program, slot))
+        let ty = program.layouts.field_ty(fields.start() + nth)
+        found = most(found, spare_at(program, Slot(offset: offsets[nth], ty:)))
     }
     found
 }
 
-/// Whether a type with no layout has none for what is reported: an error, one of no size of its own,
-/// or a struct or an enum of no arguments, which reports why. Any other has none as a part of it has
-/// none, or as it is too large.
+/// Whether a type with no layout has none for what is reported. Any other is too large, or a part of it is.
 pub fn has_reported(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Error | .StrTy | .Slice(..) | .Dyn(..) => true,
-        .Adt(..) => !(program.unlaid.get(&ty) is Some(.TooLarge)),
-        .Closure(..) => has_reported(program, captures(program, ty)),
-        .Tuple(fields) => program.types.tuples
-            .get(fields)
-            .iter()
-            .any(|field| layout(program, field.ty) is None && has_reported(program, field.ty)),
+        .Adt(..) | .Tuple(_) | .Closure(..) => {
+            !(program.layouts.get(ty) is .Held(lies: .TooLarge, ..))
+        },
         .ArrayTy(elem:, ..) => layout(program, elem) is None && has_reported(program, elem),
         _ => false,
     }
 }
 
-fn has_arguments(program: &Program, ty: TyId) -> bool {
-    match program.types[ty] {
-        .Adt(args:, ..) => !program.types.args.get(args).is_empty(),
-        _ => false,
-    }
-}
-
-fn lay_out_enum(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
+fn lay_out_enum(program: &Program, ty: TyId, fields: Run, offsets: &mut Vec[u64]) -> Option[Parts] {
     let variant_count = variants_of(program, ty).len()
     mut payload = EMPTY
     mut with_bytes = 0_usize
     mut hidden: Option[HiddenTag] = None
     for variant in 0..variant_count {
-        let own = lay_out_fields(program, ty, own_fields(program, ty, variant))?
+        let own = own_fields(program, ty, variant)
+        let own = Run.new(fields.start() + own.start(), fields.start() + own.end())
+        let own = lay_out_fields(program, own, offsets)?
         payload = Layout(
             size: max(payload.size, own.layout.size),
             align: max(payload.align, own.layout.align),
@@ -451,16 +371,16 @@ fn lay_out_enum(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
     if hidden is Some(tag) && with_bytes == 1 && variant_count > 1 {
         let others = u64.from(variant_count - 1)
         if tag.spare.count >= others {
-            return Ok(
+            return Some(
                 Parts(layout: payload, spare: tag.spare.past(others), tag: Some(Tag.Hidden(tag))),
             )
         }
     }
     let ty = position(program, ty)
-    let (layout:, offset:) = payload.extend(Layout.int(ty)) else { fail Unlaid.TooLarge }
+    let (layout:, offset:) = payload.extend(Layout.int(ty))?
     let spare = Spare.of_position(Scalar.Int(ty), u64.from(variant_count))
         .map(|spare| spare.moved(offset))
-    Ok(Parts(layout:, spare:, tag: Some(Tag.Stated(ty:, offset:))))
+    Some(Parts(layout:, spare:, tag: Some(Tag.Stated(ty:, offset:))))
 }
 
 /// Whether an enum is one address, a number of which is its other variant.

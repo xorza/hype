@@ -30,8 +30,9 @@ use program.used_effect.operation_of
 use source.span.Location
 use types.assoc_regions
 use types.assoc_regions.ArgRegions
+use types.impls.match_impl
 use types.regions.{arg_region_count, declared_regions}
-use types.solve.{is_self, match_impl, own_assoc_bounds}
+use types.solve.{is_self, own_assoc_bounds}
 use types.stated.asked_by
 use types.subst.subst_args
 use types.vtable.{dyn_trait_ref, trait_arg_count}

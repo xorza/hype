@@ -8,8 +8,8 @@ use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.error.lang_error.{LangError, LangUse}
 use program.error.marker_error.MarkerError
-use program.filled.NO_BOUNDS
 use program.lang.LangItem
+use program.layouts.NO_BOUNDS
 use program.marker.MarkerKind
 use program.reported.Reported
 use program.ty.{Arg, TyId}
