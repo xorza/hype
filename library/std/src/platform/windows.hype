@@ -439,7 +439,14 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
             fail why
         }
     }
-    defer close_find(find)
+    unsafe {
+        defer close_find(find)
+        read_found(find, found, give)
+    }
+}
+
+/// Gives each name that `find` finds, of which the first is in `found`, a `WIN32_FIND_DATAW`.
+unsafe fn read_found(find: isize, found: *mut u8, give: &mut fn(&[u8])) -> Result[(), IoError] {
     loop {
         unsafe {
             let name: *u16 = found.add(44).cast()
@@ -456,8 +463,8 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
     }
 }
 
-fn close_find(find: isize) {
-    unsafe { kernel32.FindClose(find) }.drop()
+unsafe fn close_find(find: isize) {
+    unsafe { kernel32.FindClose(find).drop() }
 }
 
 /// Three bytes a unit at most, of as many units as a buffer has bytes at most.

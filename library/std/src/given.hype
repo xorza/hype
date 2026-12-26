@@ -7,6 +7,7 @@ use core.panic.panic
 /// itself, as it may never be called.
 pub struct Given[@must_close T] { at: *mut Option[T] }
 
+// It is put there once, and who reads it waits for the end of that.
 unsafe impl[@must_close T: Send] Send for Given[T] { }
 unsafe impl[@must_close T: Send] Sync for Given[T] { }
 

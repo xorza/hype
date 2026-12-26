@@ -201,7 +201,7 @@ pub(parent) fn no_connection(error: NetError) -> NetError {
 
 /// Starts what may wait, where it enters no socket first.
 pub(parent) async fn begin() -> Result[(), NetError] {
-    task.begin(task_of_system().await()).await()?
+    unsafe { task.begin(task_of_system().await()).await()? }
 }
 
 /// The task that asks, which waits for what the system tells.

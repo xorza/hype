@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 136 batches with 408 items in nine areas. No question for the owner is open.
+There are 135 batches with 403 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -12,7 +12,7 @@ There are 136 batches with 408 items in nine areas. No question for the owner is
 | `backend` | `ir`, `codegen` and `link` | 27 | 79 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
-| `core-std` | `library/core` and `library/std` | 14 | 61 |
+| `core-std` | `library/core` and `library/std` | 13 | 56 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
 
@@ -512,7 +512,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | - |
 | core-std-12 | `Out` writes bytes | The signature of `Out` | - |
 | core-std-13 | Errors, open enums and what an implementation is handed | Open enums and errors of waits; no word helps later | core-std-12 |
 | core-std-14 | Names, texts and small impls of `std` | Names of `std` | - |
@@ -588,7 +587,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | backend-11 |
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | backend-8 |
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5, core-std-12, core-std-13 |
-| core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | core-std-11 |
+| core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | - |
 | core-std-21 | `float.hype` is three modules | Floats in three modules | - |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |

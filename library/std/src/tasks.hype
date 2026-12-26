@@ -200,8 +200,8 @@ async fn run_both[@must_close A: Send, @must_close B: Send](
 
 /// Runs `job`, for which there is no time, with a turn's operations for itself. `deadline` stops it once its turn ends.
 async unsafe fn until_it_waits(task: *mut Task, deadline: *mut Deadline, job: &mut async fn()) {
-    spend(task).await()
     unsafe {
+        spend(task).await()
         // Within another of no time that one stops both.
         if (*task).due is Some(_) {
             job().await()
@@ -343,7 +343,7 @@ impl Tasks for SystemTasks {
 
     async fn sleep(self: &Self, time: Duration) -> Result[(), Stopped] {
         let task = this_task().await()
-        begin(task).await()?
+        unsafe { begin(task).await()? }
         unsafe {
             let scheduler = &*(*task).scheduler
             mut timer = Timer.new(after(scheduler.now_ns(), time), Calls.Task(task))

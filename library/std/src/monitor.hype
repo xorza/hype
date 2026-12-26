@@ -49,7 +49,7 @@ impl[T] Monitor[T] {
         take: &mut fn(&mut T) -> Option[R] + Send,
     ) -> Result[R, Stopped] {
         let task = this_task().await()
-        begin(task).await()?
+        unsafe { begin(task).await()? }
         mut taken: Option[R] = None
         let given = unsafe { Given.new(&mut taken) }
         mut take_it = |value: &mut T| match take(value) {

@@ -171,16 +171,22 @@ fn open_to_read(path: &Str) -> Result[i32, IoError] {
 }
 
 fn open_by(path: &Str, flags: usize, mode: usize) -> Result[i32, IoError] {
-    Ok(i32.from(at_path(OPENAT, path, flags | O_CLOEXEC, mode, 0)?))
+    Ok(i32.from(unsafe { at_path(OPENAT, path, flags | O_CLOEXEC, mode, 0)? }))
 }
 
-/// The call `number`, given a path and what follows it.
-fn at_path(number: usize, path: &Str, a: usize, b: usize, c: usize) -> Result[usize, IoError] {
-    below(AT_FDCWD, number, path.as_bytes(), a, b, c)
+/// The call `number`, given a path and what follows it, which the call may take for addresses.
+unsafe fn at_path(
+    number: usize,
+    path: &Str,
+    a: usize,
+    b: usize,
+    c: usize,
+) -> Result[usize, IoError] {
+    unsafe { below(AT_FDCWD, number, path.as_bytes(), a, b, c) }
 }
 
 /// As `at_path`, of a path that starts at an open folder.
-fn below(
+unsafe fn below(
     folder: i32,
     number: usize,
     path: &[u8],
@@ -198,7 +204,7 @@ pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
     // A `struct statx`, 256 bytes, the same on every processor.
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
-    at_path(STATX, path, 0, STATX_BASIC_STATS, start.address())?.drop()
+    unsafe { at_path(STATX, path, 0, STATX_BASIC_STATS, start.address())? }.drop()
     unsafe {
         Ok(
             FileInfo(
@@ -215,7 +221,7 @@ pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
 
 /// Whether this program may run the file at a path.
 pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
-    posix.is_allowed(at_path(FACCESSAT, path, X_OK, 0, 0))
+    posix.is_allowed(unsafe { at_path(FACCESSAT, path, X_OK, 0, 0) })
 }
 
 pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
@@ -258,7 +264,8 @@ comptime DT_DIR = 4_u8
 
 /// Opens a folder below another, or below the program's own, to read its names. A link is `NotAFolder`.
 fn open_folder(folder: i32, path: &[u8]) -> Result[i32, IoError] {
-    match below(folder, OPENAT, path, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, 0, 0) {
+    let flags = O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    match unsafe { below(folder, OPENAT, path, flags, 0, 0) } {
         Ok(file) => Ok(i32.from(file)),
         // `ELOOP`.
         Err(.Other(40)) => fail IoError.NotAFolder,
@@ -308,7 +315,7 @@ pub(parent) unsafe fn remove_below(
     what: Wanted,
 ) -> Result[(), IoError] {
     let flags = if what == Wanted.Folder { AT_REMOVEDIR } else { 0 }
-    below(i32.from(folder), UNLINKAT, name, flags, 0, 0)?.drop()
+    unsafe { below(i32.from(folder), UNLINKAT, name, flags, 0, 0)? }.drop()
 }
 
 @when(test)
@@ -326,15 +333,15 @@ pub(parent) unsafe fn close_folder(folder: usize) {
 }
 
 pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
-    at_path(MKDIRAT, path, MODE_RUN, 0, 0)?.drop()
+    unsafe { at_path(MKDIRAT, path, MODE_RUN, 0, 0)? }.drop()
 }
 
 pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
-    at_path(UNLINKAT, path, 0, 0, 0)?.drop()
+    unsafe { at_path(UNLINKAT, path, 0, 0, 0)? }.drop()
 }
 
 pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
-    at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0)?.drop()
+    unsafe { at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0)? }.drop()
 }
 
 pub(parent) unsafe fn rename_new(from: &Str, to: &Str) -> Result[Tried, IoError] {
@@ -354,7 +361,7 @@ pub(parent) unsafe fn rename_over(from: &Str, to: &Str) -> Result[(), IoError] {
 fn rename(from: &Str, to: &Str, flags: usize) -> Result[(), IoError] {
     let to = posix.zero_ended(to.as_bytes())
     let to = to.as_slice().as_ptr().address()
-    at_path(RENAMEAT2, from, usize.wrapping_from(AT_FDCWD), to, flags)?.drop()
+    unsafe { at_path(RENAMEAT2, from, usize.wrapping_from(AT_FDCWD), to, flags)? }.drop()
 }
 
 pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
@@ -365,7 +372,8 @@ pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
 fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
-    below(folder, STATX, path, AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS, start.address())?.drop()
+    let into = start.address()
+    unsafe { below(folder, STATX, path, AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS, into)?.drop() }
     unsafe {
         Ok(
             Itself(
@@ -701,7 +709,7 @@ test "a file whose name is no text is taken away with its folder" fn(
         uses Fs {
     make_empty(heap, "build/fs-bytes")?
     let folder = open_folder(AT_FDCWD, "build/fs-bytes".as_bytes())?
-    let file = below(folder, OPENAT, &[0xff], O_WRONLY | O_CREAT, MODE, 0)?
+    let file = unsafe { below(folder, OPENAT, &[0xff], O_WRONLY | O_CREAT, MODE, 0)? }
     unsafe {
         close(i32.from(file))
         close(folder)

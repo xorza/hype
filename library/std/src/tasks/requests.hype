@@ -112,7 +112,7 @@ impl Requests {
                 "nobody asks a task of a `World` to stop: put a `Signals` of the test's in the place",
             )
         }
-        begin(task).await()?
+        unsafe { begin(task).await()? }
         mut waiter: Waiter[()] = Waiter.new(task, None)
         let at: *mut Waiter[()] = &mut waiter
         unsafe {

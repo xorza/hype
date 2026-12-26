@@ -25,17 +25,18 @@ impl Texts {
         Texts(starts:, count: 0, writer: unsafe { Utf8Writer.new(bytes) })
     }
 
-    /// A text starts here.
-    fn start(self: &mut Self) {
+    /// A text starts here, one of those there is room for.
+    unsafe fn start(self: &mut Self) {
         unsafe { self.starts.add(self.count).write(self.writer.next) }
     }
 
-    fn put(self: &mut Self, unit: u16) {
+    /// A unit of it, one of those there is room for.
+    unsafe fn put(self: &mut Self, unit: u16) {
         self.writer.put(unit)
     }
 
     /// Ends the text that `start` started.
-    fn end(self: &mut Self) {
+    unsafe fn end(self: &mut Self) {
         self.writer.end()
         self.writer.put(0)
         self.count += 1

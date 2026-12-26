@@ -9,6 +9,7 @@ use core.panic.assert
 use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
+use intrinsics.atomic_load
 use platform.system
 use test.{LINE_START, print}
 use time.Time
@@ -106,7 +107,7 @@ impl Reading {
 
 /// How many blocks this program has asked its heap for.
 fn allocation_count() -> u64 {
-    unsafe { system.shared_word(system.ALLOCATIONS) }.load()
+    unsafe { atomic_load(system.shared_word(system.ALLOCATIONS)) }
 }
 
 /// What a turn found.

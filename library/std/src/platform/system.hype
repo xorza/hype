@@ -9,11 +9,10 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.{slice, target}
-use core.sync.Atomic
 use core.target.Os
 use core.vec.Vec
 use fs.{FileInfo, FileKind, OpenMode}
-use intrinsics.{fault_entry, start_data}
+use intrinsics.{atomic_compare_swap, atomic_load, fault_entry, start_data}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
 use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started}
 use time.Time
@@ -197,14 +196,28 @@ pub comptime PANICKING = 4_usize
 pub comptime FREE = 5_usize
 /// Where the scheduler of tasks is, 0 until something asks for it.
 pub comptime SCHEDULER = 6_usize
-/// The first of two: the list of the arguments behind a `Mutex`, made at the first call for it.
+/// The first of two: a lock, and where the list of the arguments is behind it, `None` until the first call for it.
 pub comptime LIST = 7_usize
 
 /// One of the words that are the library's, which threads change.
-pub unsafe fn shared_word(which: usize) -> &Atomic[u64] {
+pub unsafe fn shared_word(which: usize) -> *mut u64 {
     unsafe {
-        let words: *mut Atomic[u64] = start_data().cast()
-        &*words.add(which)
+        let words: *mut u64 = start_data().cast()
+        words.add(which)
+    }
+}
+
+/// Has the number at `word`, which threads change, be 1 more.
+pub unsafe fn count_one(word: *mut u64) {
+    unsafe {
+        mut held = atomic_load(word)
+        loop {
+            let now = atomic_compare_swap(word, held, held + 1)
+            if now == held {
+                return
+            }
+            held = now
+        }
     }
 }
 
@@ -700,10 +713,21 @@ pub unsafe fn processors() -> usize {
 }
 
 /// Starts a thread that runs `runtime_thread`, given `argument`, with a stack of 8 MiB, and fills the
-/// two words at `thread`. `false` where the system has none to give. In a program for Linux that loads a
-/// library `linked.start_linked_thread` stands in its place.
+/// two words at `thread`. `false` where the system has none to give. `argument` is there until the thread
+/// ends.
+pub unsafe fn spawn_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    start_thread(thread, argument)
+}
+
+/// Waits for the end of a thread `spawn_thread` started, once.
+pub unsafe fn join_thread(thread: *mut u64) {
+    wait_thread(thread)
+}
+
+/// Whom `spawn_thread` alone calls: what the language names is no `unsafe fn`. In a program for Linux that
+/// loads a library `linked.start_linked_thread` stands in its place.
 @lang(start_thread)
-pub fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     unsafe {
         comptime match target.os {
             .Linux => linux.start_thread(thread, argument),
@@ -713,10 +737,10 @@ pub fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     }
 }
 
-/// Waits for the end of a thread `start_thread` started, once. In a program for Linux that loads a library
-/// `linked.wait_linked_thread` stands in its place.
+/// Whom `join_thread` alone calls. In a program for Linux that loads a library `linked.wait_linked_thread`
+/// stands in its place.
 @lang(wait_thread)
-pub fn wait_thread(thread: *mut u64) {
+fn wait_thread(thread: *mut u64) {
     unsafe {
         comptime match target.os {
             .Linux => linux.wait_thread(thread),

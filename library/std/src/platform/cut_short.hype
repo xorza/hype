@@ -74,7 +74,7 @@ unsafe fn read_all(heap: Heap, waits: bool) -> Result[(), IoError] {
             assert(room[count - 1] == 7)
             len += count
         }
-        system.wait_thread(&mut thread[0])
+        system.join_thread(&mut thread[0])
         assert(len == bytes.len())
         Ok(())
     }

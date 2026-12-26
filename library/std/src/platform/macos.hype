@@ -162,7 +162,7 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
 }
 
 /// Gives each name in an open folder, from where it was read to, and the kind the disk tells of it, a `DT_`.
-fn read_entries(
+unsafe fn read_entries(
     folder: usize,
     give: &mut fn(&[u8], u8) -> Result[(), IoError],
 ) -> Result[(), IoError] {
@@ -223,18 +223,20 @@ pub(parent) unsafe fn read_names(
     if is_again {
         unsafe { c.rewinddir(folder) }
     }
-    read_entries(folder, |name, kind| {
-        let is_folder = if kind == DT_UNKNOWN {
-            is_folder_below(folder, name)?
-        } else {
-            kind == DT_DIR
-        }
-        give(name, is_folder)
-    })
+    unsafe {
+        read_entries(folder, |name, kind| {
+            let is_folder = if kind == DT_UNKNOWN {
+                unsafe { is_folder_below(folder, name)? }
+            } else {
+                kind == DT_DIR
+            }
+            give(name, is_folder)
+        })
+    }
 }
 
 /// Whether what has a name in an open folder is a folder, and no link to one.
-fn is_folder_below(folder: usize, name: &[u8]) -> Result[bool, IoError] {
+unsafe fn is_folder_below(folder: usize, name: &[u8]) -> Result[bool, IoError] {
     match itself_below(unsafe { c.dirfd(folder) }, name) {
         Ok(there) => Ok(there.is_folder),
         Err(.NotFound) => Ok(false),
@@ -251,9 +253,9 @@ pub(parent) unsafe fn remove_below(
     let ended = posix.zero_ended(name)
     let removed = unsafe { done(c.unlinkat(c.dirfd(folder), ended.as_slice().as_ptr(), flags)) }
     // As in `remove`.
-    if removed == Err(IoError.NoPermission) &&
-            what == Wanted.File &&
-            is_folder_below(folder, name)? {
+    if removed == Err(IoError.NoPermission) && what == Wanted.File && unsafe {
+        is_folder_below(folder, name)?
+    } {
         fail IoError.IsAFolder
     }
     removed.move()

@@ -463,21 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-11. Conditions on a caller are said by the types
-Files: `std/{tasks,threads,env}.hype`, `std/tasks/{pool,task,scheduler}.hype`, `std/platform/{system,linux,macos,windows,windows_child,windows_start,text_list}.hype`, `core/deque.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/tasks/pool.hype:43`: `Call.new` drops the `+ Send` of the closure it is given, and `Request.new` and `run_job` the `+ Sync`, so the checker cannot see a wrong one. Target: `new(job: &mut fn() + Send)` over a `*mut fn() + Send`, and `&dyn ThreadWork + Sync`.
-      Test: `tests/check` cannot reach it; a closure over an `Rc`-like type inside `std` was refused by `hype check` once by hand.
-- [ ] `std/threads.hype:101`, `std/tasks/task.hype:95`, `std/tasks/scheduler.hype:124`, `std/platform/linux.hype:170`, `macos.hype:160`, `windows.hype:401`, `windows_child.hype:187`, `:296`, `text_list.hype:79`, `:86`, `windows_start.hype:29`, `std/threads.hype:187`, `core/deque.hype:133`: functions that are safe only under a condition are not
-      `unsafe`. Target: `unsafe fn` on each, `unsafe trait PlacedWork` with "what other threads reach of it is behind its locks", and the condition in one line at each.
-      Test: it checks; no behavior changes.
-- [ ] `std/platform/system.hype:563`, `:576`: `start_thread` and `wait_thread` take raw pointers and any module may call them, as an item of the language may not be `unsafe`. Target: the two items stay private and call `pub unsafe fn`s, which `runtime`, `scheduler` and `pool` call. No word of the language changes.
-      Test: it checks.
-- [ ] `std/env.hype:88`, `std/platform/system.hype:207`: start words are read as a `Mutex` and as `Atomic`s, whose layout nothing promises. Target: `kept_list` locks its first word by `lock` and keeps the list's address in the second; `shared_word` gives a `*mut u64`, and its callers in `runtime`, `bench` and
-      `scheduler` use `atomic_load` and the others.
-      Test: `tests/run` has a case where eight threads ask for the arguments at once and get one list.
-- [ ] `std/tasks/scheduler.hype:58`, `pool.hype:45`, `std/tasks.hype:186`, `std/threads.hype:74`, `:89`: five `unsafe impl` with no reason. Target: a line each: "each field is set before a second thread, or is behind a lock or an atomic"; "one thread takes each number"; "one `put`, and who reads waits for its end".
-
 #### core-std-12. `Out` writes bytes
 Files: `std/out.hype`, `std/platform/{system,windows}.hype`, `compiler/hype/driver/src/streams.hype`, `tests/run/{out,print,effects}.hype`, `tests/packages/children`, `library/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
@@ -558,7 +543,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### core-std-20. The idle workers as a type that is tested
 Files: `std/tasks/idle.hype` (new), `std/tasks/{scheduler,worker,poller,pool,waiters,requests,source}.hype`, `std/{given (new),tasks,threads,channel,monitor}.hype`
-Needs: core-std-11      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `std/tasks/scheduler.hype:60`, `worker.hype:35`: who waits is five flags of a worker, eight fields of `Idle` and three of `Woken`, most of whose combinations never are, and no test drives them. Target: `Idle`, `Standing`, `Look`, `Wake` of 2.1; `scheduler.wake(Wake)` does what they say.
       Test: `@cases(1000)` over 1 to 8 workers and chance: after each step the counts are those of `standings`, one worker at most is the keeper, and a task that was made ready is seen by a worker that does not wait or is being called. `Dead` only where every started worker is settled.
 - [ ] `std/tasks/pool.hype:16`: the pool's bound is never met in a test. Target: `Pool.new(threads_max, start)`.

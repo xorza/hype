@@ -73,7 +73,7 @@ impl[T, A: Alloc] Channel[T, A] {
     /// Puts `value` in, once there is room. Where it gives an error the value is dropped.
     export async fn send(self: &Self, value: T) -> Result[(), ChannelError] {
         let task = this_task().await()
-        if begin(task).await() is Err(_) {
+        if unsafe { begin(task).await() } is Err(_) {
             fail ChannelError.Stopped
         }
         mut waiter = Waiter.new(task, Some(value.move()))
@@ -104,7 +104,7 @@ impl[T, A: Alloc] Channel[T, A] {
     /// The next value, once there is one. After `close` it gives those that are left, then `Closed`.
     export async fn receive(self: &Self) -> Result[T, ChannelError] {
         let task = this_task().await()
-        if begin(task).await() is Err(_) {
+        if unsafe { begin(task).await() } is Err(_) {
             fail ChannelError.Stopped
         }
         mut waiter: Waiter[T] = Waiter.new(task, None)

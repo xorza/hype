@@ -71,6 +71,7 @@ impl Threads {
 /// One closure of a `join`, and where what it gives goes.
 struct Half[T] { run: *mut fn() -> T + Send, result: *mut Option[T] }
 
+// The one thread that has its number runs it, and `join` reads what it gave after.
 unsafe impl[T: Send] Sync for Half[T] { }
 
 impl[T] Half[T] {
@@ -86,6 +87,7 @@ comptime MISSED = "`Threads.run` made fewer calls than it was asked for"
 
 struct Start[T] { at: *mut T }
 
+// One thread takes each number, and so each item.
 unsafe impl[T: Send] Sync for Start[T] { }
 
 /// The system's threads. The program runs no more of them than it has processors, and the thread
@@ -98,18 +100,21 @@ pub trait ThreadWork {
 }
 
 /// The work of a thread that changes the value it is for, through the pointer it is given: the thread itself
-/// is started with a `&`, through which nothing is written.
-pub trait PlacedWork {
+/// is started with a `&`, through which nothing is written. What other threads reach of the value meanwhile
+/// is behind its locks.
+pub unsafe trait PlacedWork {
     unsafe fn run(at: *mut Self)
 }
 
-/// The work of the value at a place, kept beside it. No other thread has the value but behind its locks.
+/// The work of the value at a place, kept beside it.
 pub struct Placed[T: PlacedWork] { at: *mut T }
 
+// Of a type that is `PlacedWork`, one thread runs it.
 unsafe impl[T: PlacedWork] Sync for Placed[T] { }
 
 impl[T: PlacedWork] Placed[T] {
-    pub fn new(at: *mut T) -> Placed[T] {
+    /// The value is there from the start of its thread to its end, which is started once.
+    pub unsafe fn new(at: *mut T) -> Placed[T] {
         Placed(at:)
     }
 }
@@ -124,6 +129,7 @@ impl[T: PlacedWork] ThreadWork for Placed[T] {
 pub struct ThreadStart { work: Erased }
 
 impl ThreadStart {
+    /// `work` is there until a thread has done it.
     pub unsafe fn new(work: &dyn ThreadWork + Sync) -> ThreadStart {
         ThreadStart(work: unsafe { Erased.new(work) })
     }
@@ -155,7 +161,7 @@ impl Threads for SystemThreads {
         mut last: Option[*mut Helper] = None
         mut threads = 1_usize
         while threads < count && run.next.load() < count {
-            match start_helper(&start, last) {
+            match unsafe { start_helper(&start, last) } {
                 Some(helper) => last = Some(helper),
                 None => break,
             }
@@ -183,8 +189,9 @@ impl Run {
     }
 }
 
-/// A thread that does the work of `start`, or `None` where there is none to have.
-fn start_helper(start: &ThreadStart, before: Option[*mut Helper]) -> Option[*mut Helper] {
+/// A thread that does the work of `start`, or `None` where there is none to have. `start` is there until
+/// `end_helper` was called.
+unsafe fn start_helper(start: &ThreadStart, before: Option[*mut Helper]) -> Option[*mut Helper] {
     let start: *ThreadStart = start
     unsafe {
         let block = match heap_alloc(size_of[Helper](), align_of[Helper]()) {
@@ -204,7 +211,7 @@ fn start_helper(start: &ThreadStart, before: Option[*mut Helper]) -> Option[*mut
 /// Waits for the end of a helper, and gives the one started before it.
 unsafe fn end_helper(helper: *mut Helper) -> Option[*mut Helper] {
     unsafe {
-        system.wait_thread(&mut (*helper).thread[0])
+        system.join_thread(&mut (*helper).thread[0])
         let before = (*helper).before
         heap_free(helper.cast(), size_of[Helper](), align_of[Helper]())
         before

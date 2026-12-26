@@ -117,7 +117,7 @@ fn ended(name: &Str) -> Array[u8, 255] {
     bytes
 }
 
-impl PlacedWork for Lookup {
+unsafe impl PlacedWork for Lookup {
     /// The thread of the pool alone has it until it is done.
     unsafe fn run(lookup: *mut Lookup) {
         // One of each address, and not one for each kind of socket.

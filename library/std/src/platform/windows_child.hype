@@ -170,7 +170,8 @@ pub(parent) unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
     }
 }
 
-fn open(path: *u16, access: u32) -> Result[i32, IoError] {
+/// `path` ends in a zero.
+unsafe fn open(path: *u16, access: u32) -> Result[i32, IoError] {
     let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
     if file == -1 { fail error(unsafe { last_error() }) } else { Ok(i32.wrapping_from(file)) }
 }
@@ -207,7 +208,7 @@ pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
             fail error(code)
         }
         let from = i32.wrapping_from(from)
-        return match open(name.start(), GENERIC_WRITE) {
+        return match unsafe { open(name.start(), GENERIC_WRITE) } {
             Ok(to) => Ok(Pipe(from:, to:)),
             Err(why) => {
                 unsafe { windows.close(from) }
@@ -245,7 +246,7 @@ pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[
         if *file >= 0 && failed is None {
             let wait = &mut waits[count - 1]
             wait.file = handle(*file)
-            failed = wait.start()
+            failed = unsafe { wait.start() }
             handles[count] = wait.file
             count += 1
             if !wait.is_pending {
@@ -278,8 +279,9 @@ struct EmptyRead { file: isize, overlapped: Array[u64, 4], is_pending: bool }
 comptime EMPTY_READ = EmptyRead(file: 0, overlapped: [0, 0, 0, 0], is_pending: false)
 
 impl EmptyRead {
-    /// Starts it, and gives why it cannot. One that has ended at once is told of as any.
-    fn start(self: &mut Self) -> Option[IoError] {
+    /// Starts it, and gives why it cannot. One that has ended at once is told of as any. This stays where it is until
+    /// `end`, as the system writes to it.
+    unsafe fn start(self: &mut Self) -> Option[IoError] {
         mut none = 0_u8
         let at = self.overlapped.as_mut_slice().as_mut_ptr().address()
         let is_read = unsafe { kernel32.ReadFile(self.file, &mut none, 0, None, at) }

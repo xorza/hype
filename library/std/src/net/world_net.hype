@@ -126,18 +126,18 @@ impl Net for WorldNet {
     }
 
     async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError] {
-        task.begin(self.task().await()).await()?
+        unsafe { task.begin(self.task().await()).await()? }
         let now = self.world.now_ns()
         self.connected(self.world.network(|network| network.connect(to, now))).await()
     }
 
     async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
-        task.begin(self.task().await()).await()?
+        unsafe { task.begin(self.task().await()).await()? }
         self.connected(self.world.network(|network| network.connect_at(path))?).await()
     }
 
     async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
-        task.begin(self.task().await()).await()?
+        unsafe { task.begin(self.task().await()).await()? }
         self.world.network(|network| network.resolve(heap, name))
     }
 
@@ -202,7 +202,7 @@ impl Net for WorldNet {
     }
 
     async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError] {
-        task.begin(self.task().await()).await()?
+        unsafe { task.begin(self.task().await()).await()? }
         self.world.network(|network| network.send(socket, bytes, to))
     }
 

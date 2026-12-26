@@ -13,6 +13,7 @@ use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
 use erased.Erased
+use intrinsics.{atomic_compare_swap, atomic_load}
 use platform.system
 use runtime
 use tasks.group.Group
@@ -56,6 +57,7 @@ pub struct Waits { pub task_count: usize }
 /// How many bytes of records are made at once.
 comptime SOURCES_SIZE = 65536_usize
 
+// Each field is set before a second thread has it, or is behind a lock or an atomic.
 unsafe impl Sync for Scheduler { }
 
 /// The workers that wait.
@@ -128,8 +130,8 @@ fn runtime_run(job: &mut async fn()) {
 }
 
 impl Scheduler {
-    /// One whose workers are yet to be written.
-    pub fn new(
+    /// One whose workers are yet to be written, all of them before it is asked for anything.
+    pub unsafe fn new(
         workers: *mut Worker,
         worker_count: usize,
         poller: Poller,
@@ -155,7 +157,7 @@ impl Scheduler {
     pub unsafe fn of_program() -> *mut Scheduler {
         unsafe {
             let word = system.shared_word(system.SCHEDULER)
-            if from_address(usize.from(word.load())) is Some(found) {
+            if from_address(usize.from(atomic_load(word))) is Some(found) {
                 return found
             }
             let count = system.processors()
@@ -175,12 +177,8 @@ impl Scheduler {
                 system.new_signal(&mut (*worker).signal)
             }
             // Where another thread was first, this one is of no use. It cost a few pages and files, once.
-            match word.compare_swap(0, u64.from(scheduler.address())) {
-                Ok(_) => scheduler,
-                Err(found) => from_address(usize.from(found)) else {
-                    panic("another thread wrote where its own is")
-                },
-            }
+            let found = atomic_compare_swap(word, 0, u64.from(scheduler.address()))
+            from_address(usize.from(found)) else scheduler
         }
     }
 
@@ -269,7 +267,7 @@ impl Scheduler {
                 }
                 let worker = woken.started else { return }
                 let start: *mut ThreadStart = &mut (*worker).start
-                if system.start_thread(&mut (*worker).thread[0], start.cast()) {
+                if system.spawn_thread(&mut (*worker).thread[0], start.cast()) {
                     return
                 }
                 runtime.give_place()

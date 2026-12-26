@@ -79,7 +79,7 @@ impl Source {
     /// that.
     pub async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), Stopped] {
         let task = this_task().await()
-        begin(task).await()?
+        unsafe { begin(task).await()? }
         mut waiter: Waiter[()] = Waiter.new(task, None)
         let at: *mut Waiter[()] = &mut waiter
         unsafe {
