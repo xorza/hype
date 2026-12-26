@@ -347,7 +347,7 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
     let root = repository();
     let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
-        .partition(|path| is_manifest_path(path) || path.starts_with("tests/manifest/"));
+        .partition(|path| is_manifest_path(path));
 
     let mut mutator = Mutator::new(SEED);
     // Changes of the cases of a suite, one piled on the other, and the folder they lie in.

@@ -111,7 +111,7 @@ fn texts_formatted(folder: &str, sources: &[Source]) -> Result<Vec<String>, Stri
 
 /// The files of a case, or of a file that is one.
 fn sources_of(path: &str, text: &str) -> Vec<Source> {
-    let is_manifest = is_manifest_path(path) || path.starts_with("tests/manifest/");
+    let is_manifest = is_manifest_path(path);
     let case = Fixture::parse(path, text);
     case.files()
         .iter()

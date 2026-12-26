@@ -145,30 +145,6 @@ tests/{crypto,tls,http}/*.py
 └─ peers.Wrong                              [I/O: wrong.txt, which CI uploads]
 ```
 
-### Modules
-
-`tests/harness/tests/hype/`, after harness-16:
-
-| File | What it holds | From |
-| --- | --- | --- |
-| `main.rs` | the list of modules, `SCRATCH` | |
-| `beside.rs` | what a test copies of the repository: `library_beside`, `package_beside`, `children_beside`, `repository_beside`, `workspace`, `copy_tree`, `leave_out`, `leave_out_members` | `main.rs:48-54,244-336,1215`, `self_hosted.rs:595` |
-| `compared.rs` | `Case`, `Check`, `Batch`, `Runs`, `Expects`, `Build`, `first_difference`, `hold` | `self_hosted.rs:82-430` |
-| `suites.rs` | a test a folder of `tests/`, for both compilers | `main.rs:337-480`, `self_hosted.rs:434-760` |
-| `mutants.rs` | changed copies | `self_hosted.rs:1645-1801` |
-| `images.rs` | what is in an executable | `main.rs:482-544`, `self_hosted.rs:842-1000` |
-| `commands.rs` | command lines, destinations, loading, workspaces | `main.rs:77-235,545-610,1015-1499`, `self_hosted.rs:31,1085-1460` |
-| `processes.rs` | what a program asks of the system | `main.rs:611-1012`, `self_hosted.rs:761-830,1005-1080` |
-| `limits.rs` | long and deep texts, and the memory they take | `self_hosted.rs:1466-1640` |
-| `examples.rs`, `soundness.rs` | new | |
-
-```text
-suites, mutants, images, commands, processes, limits, examples, soundness, formatter, refactorings, …
-   └─> compared ──> beside ──> run ──> (std)
-          └──────> texts, program, host, bootstrap, compiler
-```
-No cycle: today `formatter.rs` and `refactorings.rs` take their helpers from `self_hosted.rs`, and that takes its own from `main.rs`.
-
 ### What went with the bootstrap in Rust, and comes back
 
 Every test, check, script and decision of the tree before `9705fe97` was looked up by name. What is not here stands under `tests/harness`, beside the code in Hype or C, or was of the Rust code alone.
@@ -275,16 +251,9 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `Program.comptime_of` (`compiler/hype/sema/src/program.hype`): 128 values may wait on one another and each nest 256 deep, and 16 that each add 240 numbers, the last declared first, end `hype` by `panic: out of stack`; the bootstrap bears them. Target: a bound on how deep the values that wait nest together, the same in both.
       Test: the deepest that passes and one more, in `tests/check/`.
 
-#### harness-16. The two large files stand by what they ask
-Files: `main.rs`, `self_hosted.rs`, the files of the table *Modules*, `tests/harness/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `mutants.rs`: the test of the changed copies is one function of 140 lines that makes, reads, sorts and runs them. Target: `changed(suite) -> Vec<Mutant>`, `placed(mutants) -> (Vec<Check>, Vec<Batch>)` and the test, in `mutants.rs`, as a commit of its own.
-      Test: it writes the same folders under the scratch folder as before, by their list.
-- [ ] `texts.rs:31`, `suites.rs:350`: whether a path is a manifest is decided in two places. Target: `Text::of_file` alone.
-
 #### harness-17. `hype` is asked what the bootstrap is
 Files: `commands.rs`, `processes.rs`, `compiler/c/tests/driver.cmake`
-Needs: harness-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `main.rs:615-990`: arguments, the environment, the input, a stream that is closed, a print that fails and a word that is no UTF-8 are tried in a program of the bootstrap alone, and `hype` has its own code for the start of a program. Target: each test takes the compiler, with a `#[test]` for each, as `lists_addresses`.
       Test: the seven, for both: `a_program_reads_its_arguments_and_its_environment`, `a_variable_is_found_by_its_name`, `a_program_reads_its_input`, `a_stream_that_is_closed_is_no_other_file`, `a_print_that_cannot_be_written_panics`, `an_argument_or_a_variable_that_is_not_utf_8_is_an_error`, `a_child_is_waited_for`.
 - [ ] `main.rs:77-235`, `:545-610`, `:1015-1480`: the same for destinations, loading, links, rings, nesting of folders and workspaces, where the comparisons of `gate-self` hold that the two agree on some and not what is right. Target: as above, for all whose text both print. The usage text stays apart, as the commands differ. What `a_command_in_a_workspace_does_what_the_bootstrap_does` asks twice goes.
@@ -293,7 +262,7 @@ Needs: harness-16      Waits for the owner: nothing
 
 #### harness-18. What an executable states of itself
 Files: `images.rs`, `tests/harness/src/executable.rs`
-Needs: harness-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] No test reads which macOS a file asks for, how much stack a Windows program gets, or that the stack of a Linux program is not executable. A wrong value runs on the machine of CI. The bytes are written by `compiler/hype/link/src/{macho.hype:101, pe.hype:82, elf.hype:460}` and `compiler/c/src/codegen/{macho.c:140, pe.c:58, elf.c:63}`. Target: `Executable::stated`.
       Test: `examples/tour` built by both compilers for the four targets: `LC_BUILD_VERSION` has `minos` 12.0, 0x000c0000; the stack reserve is 8 MiB, 0x800000; `PT_GNU_STACK` is there with the flags 6. The bounds of the three writers are of backend-21.
 
@@ -312,7 +281,7 @@ Needs: harness-14 to harness-16; c-6 for the last but one      Waits for the own
 
 #### harness-20. One package for what the test programs share
 Files: `tests/support/` (new), `workspace.hype`, `tests/{http,tls,crypto}/**/main.hype`, `tests/crypto/harness/src/request.hype`, `beside.rs`
-Needs: harness-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/http/client/src/main.hype:157`, `tests/http/server/src/main.hype:127`, `tests/tls/connect/client/src/main.hype:120`, `tests/tls/connect/server/src/main.hype:94`: one `read_file` four times, and the digits of a hex text twice. Target: `tests/support` as in section 2; `read_file` goes there too, as `std` gets none: it panics, which is right in a test alone.
       `tests/tls/bogo/main.hype:443` is built inside a copy of the package and keeps its own. `leave_out_members` takes out what is not the bootstrap's by the head of each path and not by a count of 13 lines.
       Test: `hex.bytes("")` is empty, `"0aF"` is `None`, `"0aFf"` is `[10, 255]`.
@@ -358,7 +327,7 @@ Needs: harness-12      Waits for the owner: nothing
 
 #### harness-27. A changed program is told of alike
 Files: `compared.rs`, `mutants.rs`, `tests/harness/AGENTS.md`
-Needs: harness-16, and what changes a verdict or a text in both compilers: c-7 to c-16, soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4 to front-12      Waits for the owner: nothing
+Needs: and what changes a verdict or a text in both compilers: c-7 to c-16, soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4 to front-12      Waits for the owner: nothing
 - [ ] `self_hosted.rs:103-106`: a changed copy that parses and is wrong need only be refused by both, as "the bootstrap tells some errors in other words, and goes on from an error to others". The two are to agree. Target: in two steps, each green. First the first error is compared, its place and its text. Then all that is told, and `Expects::Verdict` goes.
       Test: the lane itself. What it finds is mended in the compiler that `docs/DESIGN.md` says is wrong, with a case in `tests/check/`; a difference that is not mended at once is in `docs/ISSUES.md`, and never a filter.
 
@@ -376,5 +345,6 @@ Needs: nothing      Waits for the owner: nothing
 - **harness-4.** The runner of BoringSSL is fetched by `peers.fetch_commit`, and built outside what is kept: the job of each processor has one cache with the other, and a program is of one.
 - **harness-5.** That nginx is started again was held by a program in its place that finds the port taken twice, as nginx is not on every machine. The line by which a server says its port is no part of its output.
 - **harness-16.** `examples.rs` was there already. The two tests that both files had by one name are `a_link_is_no_module` and `a_name_that_starts_with_a_dot_is_no_module`, and those of `hype` end with `_of_hype` until harness-17 has one ask both.
+  Whether a path is a manifest is said by `is_manifest_path` of `src/repository.rs`, as `suites.rs` asks it of a path with no text yet.
 - **harness-10.** `0x5_f16` is no error: `f`, `1` and `6` are digits of base 16, so it is the number 0x5f16, and stands in `tests/syntax/literals.hype` as such. The error is held by `0b1_f16`. The error of a substitution without `@lang(fmt)` was shown by the line of `err_text_patterns` alone, and is a line of `err_missing_lang` now.
 - **harness-3.** The other end is to have an error wherever `hype.tls` has one, but for one that made it itself by a cut, and OpenSSL's server, which goes on to the next client.

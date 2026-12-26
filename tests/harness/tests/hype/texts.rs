@@ -28,7 +28,7 @@ impl<'t> Text<'t> {
         Self {
             path,
             text,
-            is_manifest: is_manifest_path(path) || path.starts_with("tests/manifest/"),
+            is_manifest: is_manifest_path(path),
         }
     }
 

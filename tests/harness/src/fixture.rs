@@ -58,6 +58,11 @@ impl<'t> Fixture<'t> {
         }
     }
 
+    /// The name of the case.
+    pub const fn case(&self) -> &'t str {
+        self.case
+    }
+
     /// Each file's name and text, in the order written.
     pub fn files(&self) -> &[(&'t str, &'t str)] {
         &self.files

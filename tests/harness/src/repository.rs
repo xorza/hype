@@ -17,10 +17,11 @@ pub fn hype_files() -> Vec<String> {
     files
 }
 
-/// Whether the file at `path` is a package's or a workspace's manifest, by its name.
+/// Whether the file at `path` of the repository is a package's or a workspace's manifest, by its name, or a
+/// case of the suite of these.
 pub fn is_manifest_path(path: &str) -> bool {
     let name = path.rsplit('/').next();
-    matches!(name, Some("package.hype" | "workspace.hype"))
+    matches!(name, Some("package.hype" | "workspace.hype")) || path.starts_with("tests/manifest/")
 }
 
 fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<String>) {

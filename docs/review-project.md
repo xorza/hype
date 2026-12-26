@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 115 batches with 333 items in nine areas. No question for the owner is open.
+There are 114 batches with 331 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -14,7 +14,7 @@ There are 115 batches with 333 items in nine areas. No question for the owner is
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
-| `harness` | tests, CI, editors and documents | 17 | 52 |
+| `harness` | tests, CI, editors and documents | 16 | 50 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -516,7 +516,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-16 | The two large files stand by what they ask | Two files of tests are parted, before others add to them | - |
 | harness-15 | Deep texts, and what an accepted program does | Programs that are accepted by mistake are found | - |
 | harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | - |
 | driver-13 | `Standing` in a file of its own | A type out of its file, no change | - |
@@ -577,9 +576,9 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | c-19 | Layers, a move without a change | The layers of C, a move | - |
 | c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-19 |
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | - |
-| harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | harness-16 |
-| harness-18 | What an executable states of itself | What an executable says of itself | harness-16 |
-| harness-20 | One package for what the test programs share | The helpers of the test programs once | harness-16 |
+| harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | - |
+| harness-18 | What an executable states of itself | What an executable says of itself | - |
+| harness-20 | One package for what the test programs share | The helpers of the test programs once | - |
 | front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | sema-bodies-15, sema-bodies-17, c-19 |
 
 ### Wave 5. Speed and memory
@@ -638,7 +637,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12, harness-16 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
