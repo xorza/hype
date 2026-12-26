@@ -47,7 +47,7 @@ INSTEAD(warp, CGWarpMouseCursorPosition)
 
 static NSWindow *window(void) {
     for (NSWindow *each in NSApp.windows)
-        if (each.isVisible && [each.contentView respondsToSelector:@selector(tick:)]) return each;
+        if ((each.isVisible || each.isMiniaturized) && [each.contentView respondsToSelector:@selector(tick:)]) return each;
     return nil;
 }
 
@@ -185,6 +185,7 @@ static void obey(NSString *line) {
     else if ([does isEqual:@"focus"]) n(1) ? [of becomeKeyWindow] : [of resignKeyWindow];
     else if ([does isEqual:@"resize"]) [of setContentSize:NSMakeSize(n(1), n(2))];
     else if ([does isEqual:@"close"]) [of performClose:nil];
+    else if ([does isEqual:@"quit"]) [NSApp terminate:nil];
     else if ([does isEqual:@"screens"])
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp];
     else if ([does isEqual:@"insert"]) [view insertText:word[1] replacementRange:range(n(2), n(3))];

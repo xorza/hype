@@ -247,7 +247,8 @@ def play_state(program):
     program.rest()
 
 
-CHANGES = ("Resized", "Redraw", "Focused", "PointerLeft", "PointerMoved")
+# What the system tells of as a window goes to a screen of its own, which has no menu bar, and comes back.
+CHANGES = ("Resized", "Redraw", "Focused", "PointerLeft", "PointerMoved", "MonitorsChanged")
 
 
 def until_state(program, holds, what):
@@ -281,9 +282,15 @@ def play_screen(program):
 
 
 def play_end(program):
+    """By the menu of the program, or as the person leaves."""
+    program.act("quit", says=["CloseAsked"], but=CHANGES)
+    program.wait()
+
+
+def play_menu(program):
     """By the key of the menu, of which the program is told nothing else."""
-    key(program, 0x37, line("Pressed", *COMMAND_KEY), but=CHANGES)
-    program.act("key", 0x0C, 1, says=["CloseAsked"], but=CHANGES)
+    key(program, 0x37, line("Pressed", *COMMAND_KEY))
+    program.act("key", 0x0C, 1, says=["CloseAsked"])
     program.wait()
 
 
@@ -345,7 +352,7 @@ def main():
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
                     "-framework", "Carbon", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", HERE / "mac_hand.m", "-o", hand], check=True)
     parts = [play_keyboard, play_pointer, play_clipboard, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
-    for played in (parts, [play_drag]):
+    for played in (parts, [play_drag], [play_menu]):
         program = Program(hand, events, "shown", has_ticks=has_ticks)
         try:
             play_start(program)
